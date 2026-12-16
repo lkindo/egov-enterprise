@@ -137,7 +137,7 @@ OCI에서 대상 11종의 물리 컬럼을 확인했고, 2026-09-10 집계 당�
 
 ## 혼합 부하와 장애 복구
 
-재현 명령은 `./gradlew compileJava :api-server:readinessRuntimeClasspath -I scripts/readiness-runtime-classpath.gradle`
+재현 명령은 `./gradlew compileJava readinessRuntimeClasspath -I scripts/readiness-runtime-classpath.gradle`(멀티·단일 모듈 공통)
 후 `node scripts/run-isolated-readiness.mjs`다. 설치된 k6, Docker, Java와 e2e 시드용
 `TEST_USERNAME`/`TEST_PASSWORD` 환경변수가 필요하다. `K6_BINARY`로 실행 파일 위치를 지정한다.
 API 는 운영체제가 고른 빈 loopback 포트에 띄우고, 새 loopback PostgreSQL만 생성한다. 기존 `.env`나 운영 DB

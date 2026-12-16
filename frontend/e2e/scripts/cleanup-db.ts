@@ -12,14 +12,7 @@ interface PagePayload<T> {
 }
 
 interface CleanupUser { userId: string }
-interface CleanupBoard { bbsId: string; bbsTtl?: string; bbsNm?: string }
-interface CleanupPoll { pollSn: number; pollNm?: string }
-interface CleanupPopup { popupSn: number; popupTtlNm?: string }
-interface CleanupBanner { bnrSn: number; bnrNm?: string }
-interface CleanupPost { pstSn?: number; id?: string | number; pstTtl?: string; title?: string }
 interface CleanupMenu { menuNo: number; menuNm: string }
-interface CleanupAddress { adbkSn: number; adbkNm?: string }
-interface CleanupManual { onlnMnlSn: number; onlnMnlNm?: string }
 interface CleanupGroup { groupId: string; groupNm?: string }
 interface CleanupAuthority { code: string; version: string }
 
@@ -132,6 +125,8 @@ export function recordCleanupFailure(
   });
 }
 
+// 게시글 정리만 쓴다 — 게시판 블록과 함께 걷힌다.
+// reusable-base:board:start
 function recordCleanupInvariantFailure(
   failures: CleanupFailure[],
   context: CleanupOperationContext,
@@ -139,6 +134,7 @@ function recordCleanupInvariantFailure(
 ): void {
   appendCleanupFailure(failures, { ...context, status: null, reasonCode });
 }
+// reusable-base:board:end
 
 export function assertCleanupSucceeded(failures: CleanupFailure[]): void {
   if (failures.length === 0) return;
@@ -230,7 +226,11 @@ export async function cleanup() {
       console.log('DONE');
     }
 
+    // 기능 마커 블록은 그 기능이 빠진 생성물에서 걷힌다 — 빠진 기능의 관리 API 는 403·404 라 정리 전체가 실패로 끝난다.
+    // reusable-base:board:start
     // 3. Cleanup Boards (Prefix: E2E Test Board)
+    interface CleanupBoard { bbsId: string; bbsTtl?: string; bbsNm?: string }
+    interface CleanupPost { pstSn?: number; id?: string | number; pstTtl?: string; title?: string }
     console.log('>>> Cleaning up test boards...');
     activeContext = { stage: 'boards', method: 'GET', pathCategory: 'admin-board-masters-collection' };
     const boardsRes = await client.get<ApiEnvelope<PagePayload<CleanupBoard>>>(`${API_BASE}/admin/system/board-masters`, {
@@ -255,79 +255,7 @@ export async function cleanup() {
       console.log('DONE');
     }
 
-    // 4. Cleanup Polls (Prefix: E2E Poll, E2E Duplicate Test)
-    console.log('>>> Cleaning up test polls (surveys)...');
-    try {
-      activeContext = { stage: 'cleanup', method: 'GET', pathCategory: 'polls-collection' };
-      const pollsRes = await client.get<ApiEnvelope<PagePayload<CleanupPoll>>>(`${API_BASE}/polls`, {
-        headers,
-        params: { keyword: 'E2E', size: 100 } 
-      });
-      const polls = extractPage(pollsRes);
-      const testPolls = polls.filter((p) =>
-        p.pollNm?.startsWith('E2E Poll') || 
-        p.pollNm?.startsWith('E2E Duplicate Test') ||
-        p.pollNm?.startsWith('Debug')
-      );
-      for (const poll of testPolls) {
-        process.stdout.write('  - Deleting test poll... ');
-        activeContext = { stage: 'cleanup', method: 'DELETE', pathCategory: 'poll-item' };
-        await client.delete(`${API_BASE}/polls/${poll.pollSn}`, { headers });
-        console.log('DONE');
-      }
-      console.log(`  => ${testPolls.length} poll(s) cleaned.`);
-    } catch (error: unknown) {
-      recordCleanupFailure(failures, activeContext, error);
-    }
-    
-    // 5. Cleanup Popups (Prefix: E2E Popup)
-    console.log('>>> Cleaning up test popups...');
-    try {
-      activeContext = { stage: 'cleanup', method: 'GET', pathCategory: 'popups-collection' };
-      const popupsRes = await client.get<ApiEnvelope<PagePayload<CleanupPopup>>>(`${API_BASE}/admin/system/popups`, {
-        headers,
-        params: { searchWrd: 'E2E', size: 100 } 
-      });
-      const popups = extractPage(popupsRes);
-      const testPopups = popups.filter((p) => p.popupTtlNm?.startsWith('E2E Popup') || p.popupTtlNm?.startsWith('Debug'));
-      for (const popup of testPopups) {
-        process.stdout.write('  - Deleting test popup... ');
-        activeContext = { stage: 'cleanup', method: 'DELETE', pathCategory: 'popup-item' };
-        await client.delete(`${API_BASE}/admin/system/popups/${popup.popupSn}`, { headers });
-        console.log('DONE');
-      }
-      console.log(`  => ${testPopups.length} popup(s) cleaned.`);
-    } catch (error: unknown) {
-      recordCleanupFailure(failures, activeContext, error);
-    }
-
-    // 6. Cleanup Banners (Prefix: E2E Banner)
-    console.log('>>> Cleaning up test banners...');
-    try {
-      activeContext = { stage: 'cleanup', method: 'GET', pathCategory: 'banners-collection' };
-      const bannersRes = await client.get<ApiEnvelope<PagePayload<CleanupBanner>>>(`${API_BASE}/admin/system/banners`, {
-        headers,
-        params: { keyword: 'E2E', size: 100 } 
-      });
-      const banners = extractPage(bannersRes);
-      // [2026-07-27 정정] 필드명이 틀려 **한 건도 지워지지 않고 있었다**. BannerDto 의 실제 필드는
-      //   `bnrNm`·`bnrSn` 인데 `bannerNm`·`bannerId` 로 필터해 testBanners 가 항상 빈 배열이었고,
-      //   그래서 로그는 늘 "0 banner(s) cleaned" 를 찍으며 **청소된 것처럼 보였다**(false-green).
-      //   그 결과 E2E 배너가 무한 누적됐고, 메인 배너는 한 번에 1개만 보여주는 캐러셀이라
-      //   새로 만든 배너가 뒤로 밀려 05 Portal Promotion Flow 가 결정적으로 실패하게 됐다.
-      const testBanners = banners.filter((b) => b.bnrNm?.startsWith('E2E Banner') || b.bnrNm?.startsWith('Debug'));
-      for (const banner of testBanners) {
-        process.stdout.write('  - Deleting test banner... ');
-        activeContext = { stage: 'cleanup', method: 'DELETE', pathCategory: 'banner-item' };
-        await client.delete(`${API_BASE}/admin/system/banners/${banner.bnrSn}`, { headers });
-        console.log('DONE');
-      }
-      console.log(`  => ${testBanners.length} banner(s) cleaned.`);
-    } catch (error: unknown) {
-      recordCleanupFailure(failures, activeContext, error);
-    }
-
-    // 7. Cleanup Board Posts (Prefix: E2E Security FAQ, E2E ...)
+    // 4. Cleanup Board Posts (Prefix: E2E Security FAQ, E2E ...)
     console.log('>>> Cleaning up E2E board posts...');
     const targetBbsIds = ['BBSMSTR_AAAAAAAAAAAA', 'BBSMSTR_DDDDDDDDDDDD', 'BBSMSTR_EEEEEEEEEEEE'];
     for (const bbsId of targetBbsIds) {
@@ -361,6 +289,86 @@ export async function cleanup() {
         recordCleanupFailure(failures, activeContext, error);
       }
     }
+    // reusable-base:board:end
+
+    // reusable-base:survey:start
+    // 5. Cleanup Polls (Prefix: E2E Poll, E2E Duplicate Test)
+    interface CleanupPoll { pollSn: number; pollNm?: string }
+    console.log('>>> Cleaning up test polls (surveys)...');
+    try {
+      activeContext = { stage: 'cleanup', method: 'GET', pathCategory: 'polls-collection' };
+      const pollsRes = await client.get<ApiEnvelope<PagePayload<CleanupPoll>>>(`${API_BASE}/polls`, {
+        headers,
+        params: { keyword: 'E2E', size: 100 } 
+      });
+      const polls = extractPage(pollsRes);
+      const testPolls = polls.filter((p) =>
+        p.pollNm?.startsWith('E2E Poll') || 
+        p.pollNm?.startsWith('E2E Duplicate Test') ||
+        p.pollNm?.startsWith('Debug')
+      );
+      for (const poll of testPolls) {
+        process.stdout.write('  - Deleting test poll... ');
+        activeContext = { stage: 'cleanup', method: 'DELETE', pathCategory: 'poll-item' };
+        await client.delete(`${API_BASE}/polls/${poll.pollSn}`, { headers });
+        console.log('DONE');
+      }
+      console.log(`  => ${testPolls.length} poll(s) cleaned.`);
+    } catch (error: unknown) {
+      recordCleanupFailure(failures, activeContext, error);
+    }
+    // reusable-base:survey:end
+    
+    // reusable-base:promotion:start
+    // 6. Cleanup Popups (Prefix: E2E Popup)
+    interface CleanupPopup { popupSn: number; popupTtlNm?: string }
+    interface CleanupBanner { bnrSn: number; bnrNm?: string }
+    console.log('>>> Cleaning up test popups...');
+    try {
+      activeContext = { stage: 'cleanup', method: 'GET', pathCategory: 'popups-collection' };
+      const popupsRes = await client.get<ApiEnvelope<PagePayload<CleanupPopup>>>(`${API_BASE}/admin/system/popups`, {
+        headers,
+        params: { searchWrd: 'E2E', size: 100 } 
+      });
+      const popups = extractPage(popupsRes);
+      const testPopups = popups.filter((p) => p.popupTtlNm?.startsWith('E2E Popup') || p.popupTtlNm?.startsWith('Debug'));
+      for (const popup of testPopups) {
+        process.stdout.write('  - Deleting test popup... ');
+        activeContext = { stage: 'cleanup', method: 'DELETE', pathCategory: 'popup-item' };
+        await client.delete(`${API_BASE}/admin/system/popups/${popup.popupSn}`, { headers });
+        console.log('DONE');
+      }
+      console.log(`  => ${testPopups.length} popup(s) cleaned.`);
+    } catch (error: unknown) {
+      recordCleanupFailure(failures, activeContext, error);
+    }
+
+    // 7. Cleanup Banners (Prefix: E2E Banner)
+    console.log('>>> Cleaning up test banners...');
+    try {
+      activeContext = { stage: 'cleanup', method: 'GET', pathCategory: 'banners-collection' };
+      const bannersRes = await client.get<ApiEnvelope<PagePayload<CleanupBanner>>>(`${API_BASE}/admin/system/banners`, {
+        headers,
+        params: { keyword: 'E2E', size: 100 } 
+      });
+      const banners = extractPage(bannersRes);
+      // [2026-07-27 정정] 필드명이 틀려 **한 건도 지워지지 않고 있었다**. BannerDto 의 실제 필드는
+      //   `bnrNm`·`bnrSn` 인데 `bannerNm`·`bannerId` 로 필터해 testBanners 가 항상 빈 배열이었고,
+      //   그래서 로그는 늘 "0 banner(s) cleaned" 를 찍으며 **청소된 것처럼 보였다**(false-green).
+      //   그 결과 E2E 배너가 무한 누적됐고, 메인 배너는 한 번에 1개만 보여주는 캐러셀이라
+      //   새로 만든 배너가 뒤로 밀려 05 Portal Promotion Flow 가 결정적으로 실패하게 됐다.
+      const testBanners = banners.filter((b) => b.bnrNm?.startsWith('E2E Banner') || b.bnrNm?.startsWith('Debug'));
+      for (const banner of testBanners) {
+        process.stdout.write('  - Deleting test banner... ');
+        activeContext = { stage: 'cleanup', method: 'DELETE', pathCategory: 'banner-item' };
+        await client.delete(`${API_BASE}/admin/system/banners/${banner.bnrSn}`, { headers });
+        console.log('DONE');
+      }
+      console.log(`  => ${testBanners.length} banner(s) cleaned.`);
+    } catch (error: unknown) {
+      recordCleanupFailure(failures, activeContext, error);
+    }
+    // reusable-base:promotion:end
 
     // 8. Cleanup Menus (Prefix: Root_ or Menu E2E)
     console.log('>>> Cleaning up test menus...');
@@ -386,7 +394,9 @@ export async function cleanup() {
       recordCleanupFailure(failures, activeContext, error);
     }
 
+    // reusable-base:addressbook:start
     // 9. Cleanup Address Books (Prefix: Identity_)
+    interface CleanupAddress { adbkSn: number; adbkNm?: string }
     console.log('>>> Cleaning up test address books...');
     try {
       activeContext = { stage: 'cleanup', method: 'GET', pathCategory: 'address-books-collection' };
@@ -406,8 +416,11 @@ export async function cleanup() {
     } catch (error: unknown) {
       recordCleanupFailure(failures, activeContext, error);
     }
+    // reusable-base:addressbook:end
 
+    // reusable-base:help:start
     // 10. Cleanup Online Manuals (Prefix: E2E Manual)
+    interface CleanupManual { onlnMnlSn: number; onlnMnlNm?: string }
     console.log('>>> Cleaning up test online manuals...');
     try {
       activeContext = { stage: 'cleanup', method: 'GET', pathCategory: 'manuals-collection' };
@@ -427,6 +440,7 @@ export async function cleanup() {
     } catch (error: unknown) {
       recordCleanupFailure(failures, activeContext, error);
     }
+    // reusable-base:help:end
 
     // 11. Cleanup Security Artifacts (Authorities: ROLE_E2E_, Groups: GROUP_E2E_, Roles: URL_E2E_)
     // 02-admin-system.spec.ts 가 생성하는 권한/그룹/롤이 정리 대상에 없어 라이브 DB 에

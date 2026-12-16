@@ -165,12 +165,12 @@
               ]
             },
             "markerBlocks": {
-              "description": "이 기능의 마커 블록이 남은 화면 파일과 블록 수(11단계 C6). 마커 토큰은 이 기능 id 이고, 블록은 이 기능이 구성에 있을 때만 남는다.",
+              "description": "이 기능의 마커 블록이 남은 화면·E2E 파일과 블록 수(11단계 C6). 마커 토큰은 이 기능 id 이고, 블록은 이 기능이 구성에 있을 때만 남는다.",
               "type": "array",
               "items": {
                 "type": "object", "additionalProperties": false, "required": ["file", "blocks", "step", "reason"],
                 "properties": {
-                  "file": { "$ref": "#/$defs/frontendPath" },
+                  "file": { "type": "string", "pattern": "^(?:src|e2e)/[A-Za-z0-9_.\\-/\\[\\]@()]+$" },
                   "blocks": { "type": "integer", "minimum": 1 },
                   "step": { "$ref": "#/$defs/text" },
                   "reason": { "$ref": "#/$defs/text" }

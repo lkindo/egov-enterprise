@@ -99,6 +99,12 @@
         "blocks": 7,
         "step": "검색 이행(별도 PR, ADR-0009 승인 바인딩)",
         "reason": "통합 검색이 게시글 검색 결과를 직접 조립한다. 이 파일은 /search 검색어 승인 바인딩의 원천이다."
+      },
+      {
+        "file": "e2e/scripts/cleanup-db.ts",
+        "blocks": 2,
+        "step": "E2E 전역 정리",
+        "reason": "격리 E2E 의 Playwright 전역 정리가 시험이 만든 게시판과 고정 게시판의 E2E 게시글을 지운다. 게시판이 빠진 구성에는 그 관리 API 가 없어 정리가 403 으로 실패한다."
       }
     ],
     "commonCodeGroups": [
