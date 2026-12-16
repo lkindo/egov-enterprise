@@ -530,7 +530,7 @@ GAP-CONTRACT-001의 2026-09-06 보강은 길이·필수 제약에 더해 Memo/Wo
 
 ### GAP-COMPOSE-005
 
-`GAP-COMPOSE-005`(V1_0 기준선 번들 생성물의 수동 격리 도구가 구성과 맞지 않던 문제)는 2026-12-16 종료했다. 생성물의 readiness·릴리스 스모크·UIQ 기동·격리 E2E·`docker-compose.authz-e2e.yml` 은 리허설을 켜지 않고, 게시판·설문·홍보가 빠진 구성에서 e2e 기존 데이터 정리를 끄며, 격리 E2E 전역 정리는 구성에 있는 기능의 데이터만 지우고 단일 모듈 배치를 따른다(core·demo 실측). UIQ 실행기는 생성기가 구성에 남긴 시나리오만 측정 목록으로 받아([UIQ 실행 계획](../../frontend/scripts/ui-quality-baseline-core.mjs)의 측정 목록 한 줄을 투영한다) 모집단·봉인 수를 그 수로 정하고, 기동 전 계약은 잠금 파일의 투영 해시에 묶인 범위만 잰다. [보조 접근성 도구](../04-operations/ui-quality-assisted-accessibility.md)도 같은 목록을 쓴다. [UIQ 빌드](../../scripts/ui-quality-baseline-build.mjs)는 생성물 커밋에 `business-app/src/main` 이 있을 때만 그 경로를 아카이브에 싣는다(원본은 늘 싣는다). UIQ 기준선 전체 실행은 demo(멀티·단일 모듈, 상태 96·성능 48)와 core(시나리오 5개, 상태 54·성능 30, 봉인 165파일) 생성물에서 빌드부터 봉인까지 무효 0으로 통과했고, collaboration(시나리오 7개)은 기동 전 계약까지 확인했다. 원본은 시나리오 8개·봉인 282파일 그대로다. 남은 경계는 없다.
+`GAP-COMPOSE-005`(V1_0 기준선 번들 생성물의 수동 격리 도구가 구성과 맞지 않던 문제)는 2026-12-16 종료했다. 생성물의 readiness·릴리스 스모크·UIQ 기동·격리 E2E·`docker-compose.authz-e2e.yml` 은 리허설을 켜지 않고, 게시판·설문·홍보가 빠진 구성에서 e2e 기존 데이터 정리를 끄며, 격리 E2E 전역 정리는 구성에 있는 기능의 데이터만 지우고 단일 모듈 배치를 따른다(core·demo 실측). UIQ 실행기는 생성기가 구성에 남긴 시나리오만 측정 목록으로 받아([UIQ 실행 계획](../../frontend/scripts/ui-quality-baseline-core.mjs)의 측정 목록 한 줄을 투영한다) 모집단·봉인 수를 그 수로 정하고, 기동 전 계약은 잠금 파일의 투영 해시에 묶인 범위만 잰다. [보조 접근성 도구](../04-operations/ui-quality-assisted-accessibility.md)도 같은 목록을 쓴다. [UIQ 빌드](../../scripts/ui-quality-baseline-build.mjs)는 생성물 커밋에 `business-app/src/main` 이 있을 때만 그 경로를 아카이브에 싣는다(원본은 늘 싣는다). UIQ 기준선 전체 실행은 demo(멀티·단일 모듈, 상태 96·성능 48), core(시나리오 5개, 상태 54·성능 30, 봉인 165파일), collaboration(시나리오 7개, 상태 78·성능 42, 봉인 235파일) 생성물에서 빌드부터 봉인까지 무효 0으로 통과했다. 원본은 시나리오 8개·봉인 282파일 그대로다. 남은 경계는 없다.
 
 ## DEC-OPS-436
 
