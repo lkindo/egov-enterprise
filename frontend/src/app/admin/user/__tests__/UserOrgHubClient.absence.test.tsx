@@ -360,7 +360,8 @@ describe('대리결재 지정 단추', () => {
     if (typeof absence?.accessor !== 'function') throw new Error('부재 여부 열이 없다');
     render(<>{absence.accessor(ABSENT_USER as never)}</>);
     expect(screen.getByText('부재')).toBeInTheDocument();
-    expect(screen.queryByText('대리결재 이대리 · 12.01~12.31') !== null).toBe(approvalInProjection);
+    // 결재가 없으면 대리결재 낱말 자체가 없어야 한다 — 이름 대신 번호로 남는 표시도 잡는다.
+    expect(screen.queryByText(approvalInProjection ? '대리결재 이대리 · 12.01~12.31' : /대리결재/) !== null).toBe(approvalInProjection);
   });
 
   it('지정 처리기가 있으면 지정 단추를 둔다', () => {
