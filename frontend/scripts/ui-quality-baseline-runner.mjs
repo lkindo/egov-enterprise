@@ -95,7 +95,8 @@ const SYNTHETIC_MUTATION_DIAGNOSTIC = 'synthetic-mutation-v1';
 const SYNTHETIC_MUTATION_NAMESPACE = 'uiq-baseline-mutation-v1';
 const DEFAULT_SYNTHETIC_FAQ_BOARD_ID = 'BBSMSTR_AAAAAAAAAAAA';
 const READY_HEADINGS = Object.freeze({
-  'invalid-credentials': '엔터프라이즈',
+  // 로그인 화면의 1단계 제목은 사이트 짧은 이름(SITE_IDENTITY.siteShortName)이다. 계약 시험이 그 설정과 대조한다.
+  'invalid-credentials': 'Nuri SDLC',
   'successful-login': '관리자 업무 현황',
   'hub-ready': '관리자 업무 현황',
   'dense-list-ready': '사용자 로그',
@@ -2208,7 +2209,7 @@ async function auditStateCase(
     stage = 'state-preparation';
     await exerciseState(page, stateCase, preparation, { browser, baseOrigin, mutationRunNonce, requests });
     if (stateCase.stepId === 'successful-login' && preparation.coverage.startsWith('blocked-')) {
-      await page.getByRole('heading', { level: 1, name: '엔터프라이즈', exact: true })
+      await page.getByRole('heading', { level: 1, name: READY_HEADINGS['invalid-credentials'], exact: true })
         .waitFor({ state: 'visible', timeout: 30_000 });
     }
     stage = 'stabilization';
@@ -2427,7 +2428,7 @@ async function navigateForPerformance(page, stateCase) {
       waitUntil: 'domcontentloaded',
       timeout: 30_000,
     });
-    await page.getByRole('heading', { level: 1, name: '엔터프라이즈', exact: true })
+    await page.getByRole('heading', { level: 1, name: READY_HEADINGS['invalid-credentials'], exact: true })
       .waitFor({ state: 'visible', timeout: 30_000 });
     await page.locator('input[name="userId"]').fill(process.env.UI_BASELINE_ADMIN_ID);
     await page.locator('input[name="password"]').fill(process.env.UI_BASELINE_ADMIN_SECRET);
