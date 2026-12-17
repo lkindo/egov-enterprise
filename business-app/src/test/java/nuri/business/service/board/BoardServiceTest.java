@@ -3091,11 +3091,11 @@ class BoardServiceTest {
 
         // 3) accessibleCommunityIds returning null or missing viewer excludes community posts fail-closed.
         given(communityBoardAccess.accessibleCommunityIds("ESNTL_OWNER")).willReturn(null);
-        assertThat(boardAccess.findScrapablePosts(List.of(openRef, communityOwnRef)))
-                .containsExactlyInAnyOrder(openRef);
+        assertThat(boardAccess.findScrapablePosts(List.of(openRef, endedOwnRef, communityOwnRef)))
+                .containsExactlyInAnyOrder(openRef, endedOwnRef);
 
         securityUtilMock.when(nuri.business.security.util.SecurityUtil::getCurrentEsntlId).thenReturn(Optional.empty());
-        assertThat(boardAccess.findScrapablePosts(List.of(openRef, communityOwnRef)))
+        assertThat(boardAccess.findScrapablePosts(List.of(openRef, endedOwnRef, communityOwnRef)))
                 .containsExactlyInAnyOrder(openRef);
         verify(communityBoardAccess, times(1)).accessibleCommunityIds(anyString());
 
@@ -3111,7 +3111,7 @@ class BoardServiceTest {
     void assertNewFilesAllowed_shortCircuitsWhenUnlimitedOrAfterFirstOversize() {
         org.springframework.web.multipart.MultipartFile secondUninspected = mock(org.springframework.web.multipart.MultipartFile.class);
         given(secondUninspected.isEmpty()).willReturn(false);
-        given(secondUninspected.getSize()).willThrow(new IllegalStateException("must short-circuit before reading second file size"));
+        lenient().when(secondUninspected.getSize()).willThrow(new IllegalStateException("must short-circuit before reading second file size"));
 
         BoardMaster unlimited = BoardMaster.builder().bbsId("BBS_UNLIMITED").fileAtchPsbltyYn("Y").atchPsbltyFileSz(0L).build();
         BoardPolicySupport.assertNewFilesAllowed(unlimited, 0, List.of(secondUninspected));
