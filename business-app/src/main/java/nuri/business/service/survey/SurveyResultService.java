@@ -9,6 +9,7 @@ import nuri.business.service.survey.dto.SurveyResultDto;
 import nuri.business.service.survey.dto.SurveyStatsDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.util.EntityVersions;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -169,8 +171,7 @@ public class SurveyResultService {
                 throw ambiguousSubmission();
             }
             long count = perQuestion.merge(row.getSrvyQstnSn(), 1L, Long::sum);
-            int limit = question.getMaxChcCnt() == null || question.getMaxChcCnt() <= 0 ? 1 : question.getMaxChcCnt();
-            if (count > limit) throw ambiguousSubmission();
+            if (count > SurveyService.effectiveMaxChoice(question.getMaxChcCnt())) throw ambiguousSubmission();
         }
         Set<Long> required = articles.values().stream().map(SurveyArticle::getSrvyQstnSn).collect(Collectors.toSet());
         if (!perQuestion.keySet().equals(required)) throw ambiguousSubmission();
@@ -204,6 +205,11 @@ public class SurveyResultService {
      * <p>앵커는 이미 존재하는 설문 행이므로 개인정보를 보유한 응답자 테이블을 새로 쓰지 않는다.
      * 제출이 롤백되면 답변과 잠금이 함께 해제되어 이후 정상 제출이 가능하다.
      */
+    private record SubmissionCatalog(Map<Long, SurveyQuestion> questions,
+                                     Map<Long, SurveyQuestionRepository.SubmissionOption> articles,
+                                     Set<Long> answerableQuestions) {
+    }
+
     @Transactional
     public int submitResponse(Long srvySn, SurveyResponseSubmitDto dto) {
         Objects.requireNonNull(srvySn);
@@ -213,7 +219,7 @@ public class SurveyResultService {
         if (!survey.isReleased()) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.srvyVersion(), survey.getVersion());
+        EntityVersions.assertCurrent(dto.srvyVersion(), survey.getVersion());
         assertWithinPeriod(survey);
 
         String submitter = SecurityUtil.getCurrentLoginId()
@@ -224,6 +230,25 @@ public class SurveyResultService {
 
         // 제출된 문항·항목이 정말 이 설문의 것인지 확인한다. 확인하지 않으면 다른 설문의
         // 항목 ID 를 실어 보내 통계를 오염시킬 수 있다.
+        SubmissionCatalog catalog = loadSubmissionCatalog(srvySn);
+        validateAnswerUniquenessAndLimits(dto.answers(), catalog.questions());
+
+        // 응답자 이름은 인증 주체에서 온다 — 요청 본문의 이름은 위조할 수 있어 쓰지 않는다.
+        //   이름이 없는 계정만 로그인 ID 를 남긴다. 컬럼은 100자다.
+        String respondentName = SecurityUtil.getCurrentUserNm().orElse(submitter);
+        if (respondentName.length() > 100) {
+            respondentName = respondentName.substring(0, 100);
+        }
+
+        List<SurveyResult> rows = buildResultRows(srvySn, dto.answers(), catalog, respondentName);
+        assertAllQuestionsAnswered(dto.answers(), catalog);
+
+        // frstRgtrId 는 표준 Auditing(@CreatedBy)이 채운다 — 위 중복 검사와 같은 값이어야 한다.
+        resultRepository.saveAll(rows);
+        return rows.size();
+    }
+
+    private SubmissionCatalog loadSubmissionCatalog(Long srvySn) {
         Map<Long, SurveyQuestion> questions = new LinkedHashMap<>();
         Map<Long, SurveyQuestionRepository.SubmissionOption> articles = new LinkedHashMap<>();
         Set<Long> answerableQuestions = new HashSet<>();
@@ -235,61 +260,49 @@ public class SurveyResultService {
                 answerableQuestions.add(questionId);
             }
         }
+        return new SubmissionCatalog(questions, articles, answerableQuestions);
+    }
 
-        // 문항별 중복 항목 선택 방지
+    private void validateAnswerUniquenessAndLimits(List<SurveyResponseSubmitDto.Answer> answers,
+                                                   Map<Long, SurveyQuestion> questions) {
         Set<String> seenAnswers = new HashSet<>();
-        for (SurveyResponseSubmitDto.Answer a : dto.answers()) {
+        for (SurveyResponseSubmitDto.Answer a : answers) {
             if (!seenAnswers.add(a.srvyQstnSn() + ":" + a.srvyArtclSn())) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "동일한 항목을 중복 선택할 수 없습니다.");
             }
         }
-
-        // 문항별 선택 수 검증.
-        //
-        // ⚠ maxChcCnt 가 NULL·0·음수면 "무제한" 이 아니라 **단일선택**이다. 컬럼이 nullable 이라
-        //   기존 문항 대부분이 NULL 인데, 화면(SurveyDetailClient)은 `question.maxChcCnt ?? 1` 로
-        //   그 문항을 라디오로 그린다. 서버만 무제한으로 열어 두면 화면이 하나만 고르게 하는 문항에
-        //   조작된 요청이 임의 개수를 밀어 넣을 수 있어, 화면이 약속한 계약과 서버가 집행하는 계약이
-        //   어긋난다. 판정 규칙을 화면과 같은 자리에 맞춘다.
-        Map<Long, Long> countsByQuestion = dto.answers().stream()
+        // 문항별 선택 수 검증: maxChcCnt 가 NULL·0·음수면 화면(SurveyDetailClient)과 같이 단일선택이다.
+        Map<Long, Long> countsByQuestion = answers.stream()
                 .collect(Collectors.groupingBy(SurveyResponseSubmitDto.Answer::srvyQstnSn, Collectors.counting()));
         for (Map.Entry<Long, Long> entry : countsByQuestion.entrySet()) {
             SurveyQuestion q = questions.get(entry.getKey());
             if (q == null) {
                 continue; // 소속 문항 검증은 아래 저장 루프가 담당한다(같은 오류를 두 번 말하지 않는다).
             }
-            int maxChoice = (q.getMaxChcCnt() == null || q.getMaxChcCnt() <= 0) ? 1 : q.getMaxChcCnt();
+            int maxChoice = SurveyService.effectiveMaxChoice(q.getMaxChcCnt());
             if (entry.getValue() > maxChoice) {
                 throw new BusinessException(
                         CommonErrorCode.INVALID_INPUT_VALUE,
                         "문항의 최대 선택 개수를 초과했습니다 (최대 " + maxChoice + "개): " + q.getQstnCn());
             }
         }
+    }
 
-        // 응답자 이름은 인증 주체에서 온다 — 요청 본문의 이름은 위조할 수 있어 쓰지 않는다.
-        //   이름이 없는 계정만 로그인 ID 를 남긴다. 컬럼은 100자다.
-        String respondentName = SecurityUtil.getCurrentUserNm().orElse(submitter);
-        if (respondentName.length() > 100) {
-            respondentName = respondentName.substring(0, 100);
-        }
-
+    private List<SurveyResult> buildResultRows(Long srvySn, List<SurveyResponseSubmitDto.Answer> answers,
+                                             SubmissionCatalog catalog, String respondentName) {
         List<SurveyResult> rows = new ArrayList<>();
-        for (SurveyResponseSubmitDto.Answer a : dto.answers()) {
-            SurveyQuestion q = questions.get(a.srvyQstnSn());
+        for (SurveyResponseSubmitDto.Answer a : answers) {
+            SurveyQuestion q = catalog.questions().get(a.srvyQstnSn());
             if (q == null) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                         "해당 설문의 문항이 아닙니다: " + a.srvyQstnSn());
             }
-            var artcl = articles.get(a.srvyArtclSn());
+            var artcl = catalog.articles().get(a.srvyArtclSn());
             if (artcl == null || !q.getSrvyQstnSn().equals(artcl.question().getSrvyQstnSn())) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                         "해당 문항의 항목이 아닙니다: " + a.srvyArtclSn());
             }
-            // 답 칸은 문항 유형이 정한다. 화면(SurveyDetailClient)은 주관식에는 글 답만, 객관식에는 고른 항목이 '기타'일
-            //   때만 기타 답을 싣는다. 서버가 그 계약을 보지 않으면 API 를 직접 불러 객관식 응답에 임의 글을 실을 수 있고, 그 글이
-            //   응답 관리 화면과 내려받기에 그대로 나온다.
-            //   객관식의 글 답은 거부하지 않고 저장하지 않는다 — 고른 항목이 답이고 글 칸은 그 문항에 없다. 옛 호출자(원본의 실제 DB
-            //   시험 고정물 포함)는 고른 항목과 함께 글 칸을 채워 보낸다. 기타 답은 칸이 있는 항목에서만 뜻이 있어 그 밖은 거부한다.
+            // 객관식의 글 답은 거부하지 않고 저장하지 않는다(옛 호출자·시험 고정물 호환). 기타 답은 '기타' 항목에서만 받는다.
             boolean etcAnswer = a.etcAnsCn() != null && !a.etcAnsCn().isBlank();
             String writtenAnswer = q.isFreeText() ? a.rspdntAnsCn() : null;
             if (etcAnswer && (q.isFreeText() || !"Y".equals(artcl.etcAnsYn()))) {
@@ -311,26 +324,24 @@ public class SurveyResultService {
                     .etcAnsCn(a.etcAnsCn())
                     .build());
         }
-        // 전 문항 응답이 필수다(소속 검증 뒤 — 남의 문항·항목은 먼저 그 사유로 거부한다). 고를 선택지가 있는 문항에 하나도
-        //   답하지 않으면 400 이다 — 통계의 문항별 응답 수가 설문 응답 수와 어긋나지 않게 한다.
-        Set<Long> answeredQuestions = dto.answers().stream()
+        return rows;
+    }
+
+    private void assertAllQuestionsAnswered(List<SurveyResponseSubmitDto.Answer> answers, SubmissionCatalog catalog) {
+        // 전 문항 응답이 필수다(소속 검증 뒤 — 남의 문항·항목은 먼저 그 사유로 거부한다).
+        Set<Long> answeredQuestions = answers.stream()
                 .map(SurveyResponseSubmitDto.Answer::srvyQstnSn)
                 .collect(Collectors.toSet());
-        List<String> unanswered = questions.values().stream()
-                .filter(q -> answerableQuestions.contains(q.getSrvyQstnSn()))
+        List<String> unanswered = catalog.questions().values().stream()
+                .filter(q -> catalog.answerableQuestions().contains(q.getSrvyQstnSn()))
                 .filter(q -> !answeredQuestions.contains(q.getSrvyQstnSn()))
-                .sorted(java.util.Comparator.comparing(SurveyQuestion::getQstnSn,
-                        java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                .sorted(Comparator.comparing(SurveyQuestion::getQstnSn, Comparator.nullsLast(Comparator.naturalOrder())))
                 .map(SurveyQuestion::getQstnCn)
                 .toList();
         if (!unanswered.isEmpty()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "모든 문항에 답해 주세요. 답하지 않은 문항: " + String.join(", ", unanswered));
         }
-
-        // frstRgtrId 는 표준 Auditing(@CreatedBy)이 채운다 — 위 중복 검사와 같은 값이어야 한다.
-        resultRepository.saveAll(rows);
-        return rows.size();
     }
 
     /**
@@ -341,7 +352,7 @@ public class SurveyResultService {
      * 8자리 날짜가 아니면 판정 불가이므로 <b>열지 않는다</b> — 화면의 {@code survey-status} 판정과 같다.
      */
     private void assertWithinPeriod(SurveyInfo survey) {
-        String today = todayYmd();
+        String today = SurveyService.todaySeoulYmd();
         String begin = normalizeStorageYmd(survey.getSrvyBgngYmd());
         String end = normalizeStorageYmd(survey.getSrvyEndYmd());
         if (begin != null && today.compareTo(begin) < 0) {
@@ -364,8 +375,8 @@ public class SurveyResultService {
      * 이유가 되지 않는다).
      */
     private boolean hidesInProgressResults(SurveyInfo survey) {
-        if (nuri.business.security.util.SecurityUtil.hasPermission("SURVEY_READ_ALL")
-                || nuri.business.security.util.SecurityUtil.hasPermission("SURVEY_UPDATE_ALL")) {
+        if (SecurityUtil.hasPermission("SURVEY_READ_ALL")
+                || SecurityUtil.hasPermission("SURVEY_UPDATE_ALL")) {
             return false;
         }
         String begin = storageYmdOrBlank(survey.getSrvyBgngYmd());
@@ -373,12 +384,12 @@ public class SurveyResultService {
         if (begin == null || end == null) {
             return false;
         }
-        String today = todayYmd();
+        String today = SurveyService.todaySeoulYmd();
         boolean inProgress = (begin.isEmpty() || today.compareTo(begin) >= 0) && (end.isEmpty() || today.compareTo(end) <= 0);
         if (!inProgress) {
             return false;
         }
-        return nuri.business.security.util.SecurityUtil.getCurrentLoginId()
+        return SecurityUtil.getCurrentLoginId()
                 .map(loginId -> !resultRepository.existsBySrvySnAndFrstRgtrId(survey.getSrvySn(), loginId))
                 .orElse(true);
     }
@@ -390,10 +401,6 @@ public class SurveyResultService {
         }
         String digits = value.replace("-", "").trim();
         return digits.matches("\\d{8}") ? digits : null;
-    }
-
-    private static String todayYmd() {
-        return java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
     }
 
     private static String normalizeStorageYmd(String value) {
@@ -428,7 +435,7 @@ public class SurveyResultService {
         SurveyInfo survey = infoRepository.findById(Objects.requireNonNull(srvySn))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         // 작성 중인 설문은 설문을 고치는 사람에게만 보인다.
-        if (!survey.isReleased() && !nuri.business.security.util.SecurityUtil.hasPermission("SURVEY_UPDATE_ALL")) {
+        if (!survey.isReleased() && !SecurityUtil.hasPermission("SURVEY_UPDATE_ALL")) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
         if (hidesInProgressResults(survey)) {

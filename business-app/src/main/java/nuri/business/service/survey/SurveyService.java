@@ -1,24 +1,39 @@
 package nuri.business.service.survey;
-import nuri.foundation.core.exception.CommonErrorCode;
-
-import nuri.foundation.core.exception.BusinessException;
-import nuri.business.domain.survey.*;
-import nuri.business.service.survey.dto.SurveyInfoDto;
-import nuri.business.service.survey.dto.SurveyTemplateDto;
-import nuri.business.service.survey.dto.SurveyArticleDto;
-import nuri.business.service.survey.dto.SurveyQuestionDto;
-import nuri.business.service.survey.dto.SurveyChildWriteResult;
-import nuri.business.service.survey.dto.SurveyInfoMapper;
-import nuri.business.service.survey.dto.SurveyTemplateMapper;
-import nuri.business.service.survey.dto.SurveyArticleMapper;
-import nuri.business.service.survey.dto.SurveyQuestionMapper;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
+import nuri.business.domain.survey.*;
+import nuri.business.security.util.SecurityUtil;
+import nuri.business.service.survey.dto.SurveyArticleDto;
+import nuri.business.service.survey.dto.SurveyArticleMapper;
+import nuri.business.service.survey.dto.SurveyChildWriteResult;
+import nuri.business.service.survey.dto.SurveyCopyRequest;
+import nuri.business.service.survey.dto.SurveyInfoDto;
+import nuri.business.service.survey.dto.SurveyInfoMapper;
+import nuri.business.service.survey.dto.SurveyQuestionDto;
+import nuri.business.service.survey.dto.SurveyQuestionMapper;
+import nuri.business.service.survey.dto.SurveyTemplateDto;
+import nuri.business.service.survey.dto.SurveyTemplateMapper;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.util.EntityVersions;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -26,6 +41,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class SurveyService {
+
+    private static final ZoneId SEOUL_ZONE = ZoneId.of("Asia/Seoul");
 
     private final SurveyTemplateRepository tmplatRepository;
     private final SurveyInfoRepository infoRepository;
@@ -37,16 +54,16 @@ public class SurveyService {
     private final SurveyInfoMapper surveyInfoMapper;
     private final SurveyQuestionMapper surveyQuestionMapper;
     private final SurveyArticleMapper surveyArticleMapper;
-    private final jakarta.persistence.EntityManager entityManager;
+    private final EntityManager entityManager;
 
     /**
      * 선택지 순서 — 순번, 순번이 비면 뒤, 같으면 등록 순(PK). DB 의 NULL 정렬은 벤더마다 달라(PostgreSQL·Oracle 은 뒤,
      * MySQL·SQL Server 는 앞) 저장소 정렬만 믿으면 순번이 빈 옛 선택지와 번호 있는 선택지가 섞인 문항의 순서가 벤더마다 갈리고, 다시
      * 매기면 그 차이가 저장된다. 조회·다시 매김·복사·통계가 이 한 규칙을 쓴다.
      */
-    static final java.util.Comparator<SurveyArticle> ARTICLE_ORDER = java.util.Comparator
-            .comparing(SurveyArticle::getArtclSn, java.util.Comparator.nullsLast(java.util.Comparator.<Long>naturalOrder()))
-            .thenComparing(SurveyArticle::getSrvyArtclSn, java.util.Comparator.nullsLast(java.util.Comparator.<Long>naturalOrder()));
+    static final Comparator<SurveyArticle> ARTICLE_ORDER = Comparator
+            .comparing(SurveyArticle::getArtclSn, Comparator.nullsLast(Comparator.<Long>naturalOrder()))
+            .thenComparing(SurveyArticle::getSrvyArtclSn, Comparator.nullsLast(Comparator.<Long>naturalOrder()));
 
     // 설문 템플릿
     public Page<SurveyTemplateDto> getTmplatList(String keyword, Pageable pageable) {
@@ -66,7 +83,7 @@ public class SurveyService {
 
     @Transactional
     public Long insertTmplat(SurveyTemplateDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_CREATE_ALL");
+        SecurityUtil.assertPermission("SURVEY_CREATE_ALL");
         SurveyTemplate template = Objects.requireNonNull(SurveyTemplate.builder()
                 .srvyTmpltTypeCd(dto.getSrvyTmpltTypeCd())
                 .srvyTmpltPathNm(dto.getSrvyTmpltPathNm())
@@ -78,10 +95,10 @@ public class SurveyService {
 
     @Transactional
     public void updateTmplat(SurveyTemplateDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_UPDATE_ALL");
+        SecurityUtil.assertPermission("SURVEY_UPDATE_ALL");
         SurveyTemplate entity = tmplatRepository.findById(Objects.requireNonNull(dto.getSrvyTmpltSn()))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         entity.update(dto.getSrvyTmpltTypeCd(), dto.getSrvyTmpltPathNm(), dto.getSrvyTmpltExpln());
     }
 
@@ -91,7 +108,7 @@ public class SurveyService {
      */
     @Transactional
     public void deleteTmplat(Long srvyTmpltSn) {
-        nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_DELETE_ALL");
+        SecurityUtil.assertPermission("SURVEY_DELETE_ALL");
         Long id = Objects.requireNonNull(srvyTmpltSn);
         if (!tmplatRepository.existsById(id)) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
@@ -122,32 +139,41 @@ public class SurveyService {
      * 목록에서도 이미 응답한 설문을 알린다. 판정 축은 제출 중복 검사와 같은 로그인 ID 이고, 한 페이지를 한 번의 조회로 채운다. 모르면 null 이다.
      */
     private void markResponded(List<SurveyInfoDto> surveys) {
-        java.util.Optional<String> loginId = nuri.business.security.util.SecurityUtil.getCurrentLoginId();
+        Optional<String> loginId = SecurityUtil.getCurrentLoginId();
         if (loginId.isEmpty() || surveys.isEmpty()) {
             return;
         }
         List<Long> srvySns = surveys.stream().map(SurveyInfoDto::getSrvySn).filter(Objects::nonNull).toList();
-        java.util.Set<Long> responded = srvySns.isEmpty() ? java.util.Set.of()
-                : new java.util.HashSet<>(rsltRepository.findRespondedSurveySns(loginId.get(), srvySns));
+        Set<Long> responded = srvySns.isEmpty() ? Set.of()
+                : new HashSet<>(rsltRepository.findRespondedSurveySns(loginId.get(), srvySns));
         surveys.forEach(dto -> dto.setResponded(responded.contains(dto.getSrvySn())));
     }
 
     /** 작성 중인 설문을 볼 수 있는 사람 — 설문을 고치는 권한자. */
     private static boolean canEditSurveys() {
-        return nuri.business.security.util.SecurityUtil.hasPermission("SURVEY_UPDATE_ALL");
+        return SecurityUtil.hasPermission("SURVEY_UPDATE_ALL");
     }
 
-    public SurveyInfoDto getSurvey(Long srvySn) {
+    private SurveyInfo loadVisibleSurvey(Long srvySn) {
         SurveyInfo survey = infoRepository.findById(Objects.requireNonNull(srvySn))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         // 작성 중인 설문은 응답자에게 없는 설문과 같다(404).
         if (!survey.isReleased() && !canEditSurveys()) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
+        return survey;
+    }
+
+    static String todaySeoulYmd() {
+        return LocalDate.now(SEOUL_ZONE).format(DateTimeFormatter.BASIC_ISO_DATE);
+    }
+
+    public SurveyInfoDto getSurvey(Long srvySn) {
+        SurveyInfo survey = loadVisibleSurvey(srvySn);
         SurveyInfoDto dto = surveyInfoMapper.toDto(survey);
         // 화면을 열 때 이미 응답했는지 알린다(다 고른 뒤 제출에서야 거부되지 않게). 판정 축은 제출 중복 검사와 같은
         //   로그인 ID 다.
-        dto.setResponded(nuri.business.security.util.SecurityUtil.getCurrentLoginId()
+        dto.setResponded(SecurityUtil.getCurrentLoginId()
                 .map(loginId -> rsltRepository.existsBySrvySnAndFrstRgtrId(srvySn, loginId))
                 .orElse(null));
         return dto;
@@ -155,7 +181,7 @@ public class SurveyService {
 
     @Transactional
     public Long insertSurvey(SurveyInfoDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_CREATE_ALL");
+        SecurityUtil.assertPermission("SURVEY_CREATE_ALL");
         validateSurveyDates(dto.getSrvyBgngYmd(), dto.getSrvyEndYmd());
         if (!tmplatRepository.existsById(Objects.requireNonNull(dto.getSrvyTmpltSn()))) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
@@ -175,14 +201,14 @@ public class SurveyService {
 
     @Transactional
     public void updateSurvey(SurveyInfoDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_UPDATE_ALL");
+        SecurityUtil.assertPermission("SURVEY_UPDATE_ALL");
         validateSurveyDates(dto.getSrvyBgngYmd(), dto.getSrvyEndYmd());
         if (!tmplatRepository.existsById(Objects.requireNonNull(dto.getSrvyTmpltSn()))) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
         SurveyInfo entity = lockSurvey(dto.getSrvySn());
         // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다(제목·기간·공개 전환 모두) — 덮지 않고 409.
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         if (!Objects.equals(entity.getSrvyTmpltSn(), dto.getSrvyTmpltSn())
                 && (qesitmRepository.existsBySrvySn(entity.getSrvySn())
                         || rspdntRepository.existsBySrvySn(entity.getSrvySn()))) {
@@ -209,8 +235,8 @@ public class SurveyService {
      * @return 사본의 설문 일련번호
      */
     @Transactional
-    public Long copySurvey(Long srvySn, nuri.business.service.survey.dto.SurveyCopyRequest request) {
-        nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_CREATE_ALL");
+    public Long copySurvey(Long srvySn, SurveyCopyRequest request) {
+        SecurityUtil.assertPermission("SURVEY_CREATE_ALL");
         SurveyInfo source = lockSurvey(srvySn);
         validateSurveyDates(request.getSrvyBgngYmd(), request.getSrvyEndYmd());
         SurveyInfo copy = infoRepository.save(Objects.requireNonNull(SurveyInfo.builder()
@@ -224,7 +250,7 @@ public class SurveyService {
                 .build()));
         Long copySn = copy.getSrvySn();
 
-        java.util.Map<Long, Long> copiedQuestionIds = new java.util.LinkedHashMap<>();
+        Map<Long, Long> copiedQuestionIds = new LinkedHashMap<>();
         for (SurveyQuestion question : qesitmRepository.findBySrvySnOrderByQstnSnAsc(srvySn)) {
             SurveyQuestion copied = qesitmRepository.save(Objects.requireNonNull(SurveyQuestion.builder()
                     .srvySn(copySn)
@@ -256,7 +282,7 @@ public class SurveyService {
 
     @Transactional
     public void deleteSurvey(Long srvySn) {
-        nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_DELETE_ALL");
+        SecurityUtil.assertPermission("SURVEY_DELETE_ALL");
         lockSurvey(srvySn);
         // 설문 참조 FK(V2_6·V2_14 도입, 현 정의 V2_68, 모두 NO ACTION) 때문에 자식→부모 순으로 연쇄 정리한다.
         rsltRepository.deleteBySrvySn(srvySn);
@@ -268,35 +294,33 @@ public class SurveyService {
 
     // 설문 문항
     public List<SurveyQuestionDto> getQuestionList(Long srvySn) {
-        SurveyInfo survey = infoRepository.findById(Objects.requireNonNull(srvySn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        if (!survey.isReleased() && !canEditSurveys()) {
-            throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
-        }
+        SurveyInfo survey = loadVisibleSurvey(srvySn);
         // 설문 버전을 문항보다 먼저 읽는다. 그 사이 다른 쓰기가 끝나면 내용이 버전보다 새로울 뿐이라 다음 쓰기가 409 로 안전하게 멈춘다
         // (반대 순서면 낡은 내용에 새 버전이 붙어 앞선 저장을 덮는다).
         Integer srvyVersion = survey.getVersion();
         List<SurveyQuestion> questions = qesitmRepository.findBySrvySnOrderByQstnSnAsc(srvySn);
         List<Long> qstnSns = questions.stream().map(SurveyQuestion::getSrvyQstnSn).collect(Collectors.toList());
         // 전 문항 항목을 단일 IN 조회 후 문항ID 로 그룹핑한다(문항마다 조회하는 N+1 방지).
-        java.util.Map<Long, List<SurveyArticleDto>> itemsByQstn = qstnSns.isEmpty()
-                ? java.util.Collections.emptyMap()
+        Map<Long, List<SurveyArticleDto>> itemsByQstn = qstnSns.isEmpty()
+                ? Collections.emptyMap()
                 : iemRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(qstnSns).stream()
                         .sorted(ARTICLE_ORDER)
                         .collect(Collectors.groupingBy(SurveyArticle::getSrvyQstnSn,
-                                Collectors.mapping(item -> {
-                                    SurveyArticleDto itemDto = surveyArticleMapper.toDto(item);
-                                    itemDto.setSrvyVersion(srvyVersion);
-                                    return itemDto;
-                                }, Collectors.toList())));
+                                Collectors.mapping(item -> toArticleDto(item, srvyVersion), Collectors.toList())));
         return questions.stream()
                 .map(q -> {
                     SurveyQuestionDto dto = surveyQuestionMapper.toDto(q);
-                    dto.setItems(itemsByQstn.getOrDefault(q.getSrvyQstnSn(), java.util.Collections.emptyList()));
+                    dto.setItems(itemsByQstn.getOrDefault(q.getSrvyQstnSn(), Collections.emptyList()));
                     dto.setSrvyVersion(srvyVersion);
                     return dto;
                 })
                 .collect(Collectors.toList());
+    }
+
+    private SurveyArticleDto toArticleDto(SurveyArticle item, Integer srvyVersion) {
+        SurveyArticleDto dto = surveyArticleMapper.toDto(item);
+        dto.setSrvyVersion(srvyVersion);
+        return dto;
     }
 
     public SurveyQuestionDto getQuestion(Long srvyQstnSn) {
@@ -313,7 +337,7 @@ public class SurveyService {
      * 하위 항목 조회에 싣는 설문 버전({@code srvyVersion} 은 필수다). 문항 목록과 같이 내용보다 먼저 읽는다 — 그 사이 다른 쓰기가 끝나면
      * 내용이 버전보다 새로울 뿐이라 그 버전으로 보낸 쓰기는 409 로 멈춘다.
      */
-    private Integer surveyVersionBeforeContent(java.util.Optional<Long> srvySn) {
+    private Integer surveyVersionBeforeContent(Optional<Long> srvySn) {
         return srvySn.flatMap(infoRepository::findById)
                 .map(SurveyInfo::getVersion)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
@@ -321,7 +345,7 @@ public class SurveyService {
 
     @Transactional
     public SurveyChildWriteResult insertQuestion(SurveyQuestionDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_CREATE_ALL");
+        SecurityUtil.assertPermission("SURVEY_CREATE_ALL");
         SurveyInfo survey = lockSurvey(dto.getSrvySn());
         assertSurveyVersion(survey, dto.getSrvyVersion());
         assertNoResponses(survey.getSrvySn());
@@ -367,7 +391,7 @@ public class SurveyService {
 
     @Transactional
     public SurveyChildWriteResult updateQuestion(SurveyQuestionDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_UPDATE_ALL");
+        SecurityUtil.assertPermission("SURVEY_UPDATE_ALL");
         Locked<SurveyQuestion> locked = questionAfterSurveyLock(dto.getSrvyQstnSn());
         SurveyQuestion entity = locked.child();
         if (dto.getSrvySn() == null || !dto.getSrvySn().equals(entity.getSrvySn())) {
@@ -422,7 +446,7 @@ public class SurveyService {
     }
 
     /** 응답 판정과 같은 규칙 — NULL·0·음수는 하나만 고른다(SurveyResultService#submitResponse). */
-    private static int effectiveMaxChoice(Integer maxChcCnt) {
+    static int effectiveMaxChoice(Integer maxChcCnt) {
         return maxChcCnt == null || maxChcCnt <= 0 ? 1 : maxChcCnt;
     }
 
@@ -436,7 +460,7 @@ public class SurveyService {
 
     @Transactional
     public SurveyChildWriteResult deleteQuestion(Long srvySn, Long srvyQstnSn, Integer srvyVersion) {
-        nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_DELETE_ALL");
+        SecurityUtil.assertPermission("SURVEY_DELETE_ALL");
         SurveyInfo survey = lockSurvey(srvySn);
         Objects.requireNonNull(srvyQstnSn);
         SurveyQuestion question = qesitmRepository.findById(srvyQstnSn)
@@ -458,24 +482,20 @@ public class SurveyService {
     // 설문 항목
     public List<SurveyArticleDto> getItemList(Long srvyQstnSn) {
         Long id = Objects.requireNonNull(srvyQstnSn);
-        java.util.Optional<Long> srvySn = infoRepository.findSurveyIdByQuestionId(id);
+        Optional<Long> srvySn = infoRepository.findSurveyIdByQuestionId(id);
         if (srvySn.isEmpty()) {
             return List.of(); // 없는 문항의 선택 항목은 빈 목록이다 — 버전을 실을 행이 없다.
         }
         Integer srvyVersion = surveyVersionBeforeContent(srvySn);
         return iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(id).stream()
                 .sorted(ARTICLE_ORDER)
-                .map(item -> {
-                    SurveyArticleDto dto = surveyArticleMapper.toDto(item);
-                    dto.setSrvyVersion(srvyVersion);
-                    return dto;
-                })
+                .map(item -> toArticleDto(item, srvyVersion))
                 .collect(Collectors.toList());
     }
 
     @Transactional
     public SurveyChildWriteResult insertItem(SurveyArticleDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_CREATE_ALL");
+        SecurityUtil.assertPermission("SURVEY_CREATE_ALL");
         Locked<SurveyQuestion> locked = questionAfterSurveyLock(dto.getSrvyQstnSn());
         SurveyQuestion question = locked.child();
         assertSurveyVersion(locked.survey(), dto.getSrvyVersion());
@@ -502,7 +522,7 @@ public class SurveyService {
 
     @Transactional
     public SurveyChildWriteResult updateItem(SurveyArticleDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_UPDATE_ALL");
+        SecurityUtil.assertPermission("SURVEY_UPDATE_ALL");
         Locked<SurveyArticle> locked = itemAfterSurveyLock(dto.getSrvyArtclSn());
         SurveyArticle entity = locked.child();
         assertSurveyVersion(locked.survey(), dto.getSrvyVersion());
@@ -536,7 +556,7 @@ public class SurveyService {
 
     @Transactional
     public SurveyChildWriteResult deleteItem(Long srvyArtclSn, Integer srvyVersion) {
-        nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_DELETE_ALL");
+        SecurityUtil.assertPermission("SURVEY_DELETE_ALL");
         Locked<SurveyArticle> locked = itemAfterSurveyLock(srvyArtclSn);
         SurveyArticle item = locked.child();
         assertSurveyVersion(locked.survey(), srvyVersion);
@@ -576,7 +596,7 @@ public class SurveyService {
      * 대신 409 를 받아 화면이 다시 읽는다(예: 다른 관리자가 먼저 만든 답변 칸).
      */
     private static void assertSurveyVersion(SurveyInfo survey, Integer expectedVersion) {
-        nuri.foundation.core.util.EntityVersions.assertCurrent(expectedVersion, survey.getVersion());
+        EntityVersions.assertCurrent(expectedVersion, survey.getVersion());
     }
 
     /** 제출과 같은 설문 잠금 안에서 변경 후 남을 답변 칸을 검사한다. 빈 문항은 제외한다. */
@@ -591,7 +611,7 @@ public class SurveyService {
 
     /** 검증을 모두 지나 쓰기 직전에 설문 버전을 올리고 그 값을 돌려준다 — 거부되는 요청은 버전을 올리지 않는다. */
     private Integer bumpSurvey(SurveyInfo survey) {
-        entityManager.lock(survey, jakarta.persistence.LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        entityManager.lock(survey, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         return survey.getVersion();
     }
 
