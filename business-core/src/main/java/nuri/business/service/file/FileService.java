@@ -299,15 +299,15 @@ public class FileService extends BaseAbstractService {
                     .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
             return new Target(detail.getFileMaster().getAtchFileSn(), detail.getAtchFileSeq());
         });
-        deleteFile(target.masterId(), target.fileSn(), id);
+        deleteFileChecked(target.masterId(), target.fileSn(), id);
     }
 
     @Transactional(propagation = Propagation.SUPPORTS)
     public void deleteFile(Long atchFileSn, Integer fileSn) throws IOException {
-        deleteFile(atchFileSn, fileSn, null);
+        deleteFileChecked(atchFileSn, fileSn, null);
     }
 
-    private void deleteFile(Long atchFileSn, Integer fileSn, @Nullable UUID reclaimId) {
+    private void deleteFileChecked(Long atchFileSn, Integer fileSn, @Nullable UUID reclaimId) {
         Long masterId = required(atchFileSn, "atchFileSn 는 null 일 수 없습니다");
         Integer targetFileSn = required(fileSn, "fileSn 는 null 일 수 없습니다");
         if (storageCoordinator.isStandaloneTransaction()) {
