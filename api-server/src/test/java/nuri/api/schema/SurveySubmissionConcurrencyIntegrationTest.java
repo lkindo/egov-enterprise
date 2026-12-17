@@ -486,8 +486,9 @@ class SurveySubmissionConcurrencyIntegrationTest {
     }
 
     @Test
-    void responseListPreservesTextAnswersAndSkipsEmptyChoiceQueries() {
+    void responseListPreservesTextAnswersAndLooksUpOnlyOtherAnswerArticles() {
         String respondent = "text-answers-" + survey;
+        jdbc.update("UPDATE tb_srvy_artcl SET artcl_cn=? WHERE srvy_artcl_sn=? AND srvy_sn=?", "기타 의견", thirdArticle, survey);
         long textResponse = response(firstQuestion, firstArticle, respondent, "text-user", "직접 작성한 답", null);
         long otherResponse = response(secondQuestion, thirdArticle, respondent, "other-user", null, "직접 작성한 기타 답");
 
@@ -498,7 +499,12 @@ class SurveySubmissionConcurrencyIntegrationTest {
                 .containsExactly(textResponse, otherResponse);
         assertThat(page.getContent()).extracting(SurveyResultDto::rspdntAnsCn).containsExactly("직접 작성한 답", null);
         assertThat(page.getContent()).extracting(SurveyResultDto::etcAnsCn).containsExactly(null, "직접 작성한 기타 답");
-        assertThat(measuredArticleQueries(2)).as("선택 내용을 보충할 응답이 없으면 항목 조회 없음").isEmpty();
+        // 기타 답은 어느 항목의 글인지 알리도록 항목 내용을 따로 싣는다. 글 답 행은 항목을 찾지 않는다.
+        assertThat(page.getContent()).extracting(SurveyResultDto::artclCn).containsExactly(null, "기타 의견");
+        List<String> articleQueries = measuredArticleQueries(3);
+        assertThat(articleQueries).as("기타 답 행의 항목만 한 번에 조회").hasSize(1);
+        assertThat(articleQueries.getFirst().chars().filter(character -> character == '?').count())
+                .as("글 답 행의 항목은 조회 ID 에 넣지 않는다").isEqualTo(1);
 
         Page<SurveyResultDto> empty = measuredResponseList("no-responses-" + survey, 8);
 

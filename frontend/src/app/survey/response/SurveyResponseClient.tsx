@@ -282,11 +282,13 @@ export default function SurveyResponseClient() {
                       </TableCell>
                       {/* [2026-09-26 DIP V8] 이름은 이제 서버가 제출 시 채운다. 그 전에 쌓인 응답은 이름이 비어 있다. */}
                       <TableCell className="font-medium">{item.rspnsNm || '이름 없음(이전 응답)'}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {/* 선택 내용은 응답 조회 권한 안에서 서버가 보강한다. 기존 자유답·기타 답의 우선순위는 유지한다. */}
+                      {/* 항목 이름이 앞에 붙어 길어질 수 있다 — 표 폭을 넘기지 않고 한 줄로 줄인다. */}
+                      <TableCell className="whitespace-normal [overflow-wrap:anywhere] text-muted-foreground">
+                        {/* 선택 내용은 응답 조회 권한 안에서 서버가 보강한다. 기존 자유답·기타 답의 우선순위는 유지한다.
+                            기타 답 앞에는 고른 항목을 붙인다 — 한 문항에 '기타' 항목이 여럿이면 글만으로는 어느 항목의 답인지 모른다. */}
                         <span className="line-clamp-1">
                           {item.rspdntAnsCn?.trim() ? item.rspdntAnsCn
-                            : item.etcAnsCn?.trim() ? `기타: ${item.etcAnsCn}`
+                            : item.etcAnsCn?.trim() ? `${item.artclCn?.trim() || '기타'}: ${item.etcAnsCn}`
                               : item.srvyArtclSn > 0 ? '선택 항목을 확인할 수 없습니다.' : '-'}
                         </span>
                       </TableCell>

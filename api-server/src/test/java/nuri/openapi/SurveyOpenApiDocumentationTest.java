@@ -41,13 +41,14 @@ class SurveyOpenApiDocumentationTest {
             .build();
     tools.jackson.databind.JsonNode surveyJson = objectMapper.valueToTree(survey);
     assertThat(surveyJson.path("srvyTtl").isNull()).isTrue();
+    assertThat(surveyJson.path("artclCn").isNull()).isTrue();
     assertThat(surveyJson.path("rspdntAnsCn").isNull()).isTrue();
     assertThat(surveyJson.path("rspnsNm").isNull()).isTrue();
     assertThat(surveyJson.path("etcAnsCn").isNull()).isTrue();
     assertThat(surveyJson.path("frstRgtrId").isNull()).isTrue();
     assertThat(surveyJson.path("crtDt").isNull()).isTrue();
     assertNullableProperties(schemas.path("SurveyResultDto"),
-        "srvyTtl", "rspdntAnsCn", "rspnsNm", "etcAnsCn", "frstRgtrId", "crtDt");
+        "srvyTtl", "artclCn", "rspdntAnsCn", "rspnsNm", "etcAnsCn", "frstRgtrId", "crtDt");
   }
 
 
