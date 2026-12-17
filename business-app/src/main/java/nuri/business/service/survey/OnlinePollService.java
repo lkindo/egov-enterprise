@@ -1,16 +1,18 @@
 package nuri.business.service.survey;
-import nuri.foundation.core.exception.CommonErrorCode;
-
-import nuri.foundation.core.exception.BusinessException;
-import nuri.business.domain.survey.OnlinePollManage;
 import nuri.business.domain.survey.OnlinePollArticle;
-import nuri.business.domain.survey.OnlinePollResult;
-import nuri.business.domain.survey.OnlinePollManageRepository;
 import nuri.business.domain.survey.OnlinePollArticleRepository;
+import nuri.business.domain.survey.OnlinePollManage;
+import nuri.business.domain.survey.OnlinePollManageRepository;
+import nuri.business.domain.survey.OnlinePollResult;
 import nuri.business.domain.survey.OnlinePollResultRepository;
+import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.survey.dto.OnlinePollArticleDto;
-import nuri.business.service.survey.dto.OnlinePollManageDto;
 import nuri.business.service.survey.dto.OnlinePollArticleMapper;
+import nuri.business.service.survey.dto.OnlinePollManageDto;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.ServiceTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -18,14 +20,17 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.Objects;
-import java.util.List;
-import java.util.Map;
-import java.util.HashMap;
-import java.util.Set;
-import java.util.HashSet;
-import java.util.stream.Collectors;
+
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -39,26 +44,15 @@ public class OnlinePollService {
     private final OnlinePollArticleMapper onlinePollArticleMapper;
 
     /** 만족도 조사의 종류 코드 — 만족도 조사 관리 화면이 등록하는 값이다(001 일반 설문·002 투표). */
-    public static final java.util.List<String> SATISFACTION_KIND_CODES = java.util.List.of("001", "002");
+    public static final List<String> SATISFACTION_KIND_CODES = List.of("001", "002");
 
     /**
      * 투표 목록. kind 가 SATISFACTION 이면 만족도 조사만, POLL 이면 온라인 투표만, 비면 전부다 — 두 관리 화면이 같은 표를
      * 쓰므로 kind 로 갈라 서로의 항목이 섞이지 않게 한다.
      */
     public Page<OnlinePollManageDto> getPollList(String keyword, String kind, Pageable request) {
-        Pageable pageable = SurveyPageSort.newestFirst(Objects.requireNonNull(request), "pollSn");
-        Page<OnlinePollManage> entities;
-        String searchKeyword = (keyword == null) ? "" : keyword;
-        if (kind != null && !kind.isBlank()) {
-            if (!"SATISFACTION".equals(kind) && !"POLL".equals(kind)) {
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "종류 조건은 SATISFACTION 또는 POLL 이어야 합니다.");
-            }
-            entities = pollManageRepository.findByKind("SATISFACTION".equals(kind), SATISFACTION_KIND_CODES, searchKeyword, pageable);
-        } else if (searchKeyword.isEmpty()) {
-            entities = pollManageRepository.findAll(pageable);
-        } else {
-            entities = pollManageRepository.findByPollNmContaining(searchKeyword, pageable);
-        }
+        Page<OnlinePollManage> entities = loadPollPage(keyword, kind,
+                SurveyPageSort.newestFirst(Objects.requireNonNull(request), "pollSn"));
 
         // from() 은 스칼라 필드만 채우고, 항목(pollArticles)은 OnlinePollArticleMapper 로 매핑한다.
         Page<OnlinePollManageDto> dtoPage = entities.map(entity -> {
@@ -72,29 +66,20 @@ public class OnlinePollService {
         });
         // 페이지 내 모든 항목의 투표수를 단일 배치 쿼리로 채운다(항목마다 count 하는 N+1 방지).
         List<OnlinePollArticleDto> allItems = dtoPage.getContent().stream()
-                .map(dto -> dto.getPollArticles())
+                .map(OnlinePollManageDto::getPollArticles)
                 .filter(Objects::nonNull)
-                .flatMap(list -> list.stream())
+                .flatMap(Collection::stream)
                 .collect(Collectors.toList());
         applyItemVoteCounts(allItems);
 
-        String currentLoginId = nuri.business.security.util.SecurityUtil.getCurrentLoginId().orElse(null);
-        boolean isAdmin = nuri.business.security.util.SecurityUtil.hasPermission("POLL_READ_ALL");
+        String currentLoginId = SecurityUtil.getCurrentLoginId().orElse(null);
+        boolean isAdmin = SecurityUtil.hasPermission("POLL_READ_ALL");
 
         // hasVoted 는 '내가 참여했는가' 이므로 관리자에게도 사실대로 채운다. 관리자 여부는
         // 득표수 은닉에만 쓰인다 — 두 축을 묶으면 관리자의 hasVoted 가 항상 false 인 거짓이 된다.
-        Set<Long> votedPollSns = new HashSet<>();
-        if (currentLoginId != null) {
-            List<Long> pollSns = dtoPage.getContent().stream()
-                    .map(OnlinePollManageDto::getPollSn)
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toList());
-            if (!pollSns.isEmpty()) {
-                votedPollSns.addAll(pollResultRepository.findVotedPollSnsByLoginId(pollSns, currentLoginId));
-            }
-        }
+        Set<Long> votedPollSns = findVotedPollSns(dtoPage.getContent(), currentLoginId);
 
-        String today = today();
+        String today = SurveyService.todaySeoulYmd();
         Map<Long, OnlinePollManage> entityByPollSn = new HashMap<>();
         entities.getContent().forEach(entity -> entityByPollSn.put(entity.getPollSn(), entity));
 
@@ -109,13 +94,38 @@ public class OnlinePollService {
         return dtoPage;
     }
 
+    private Page<OnlinePollManage> loadPollPage(String keyword, String kind, Pageable pageable) {
+        String searchKeyword = (keyword == null) ? "" : keyword;
+        if (kind != null && !kind.isBlank()) {
+            if (!"SATISFACTION".equals(kind) && !"POLL".equals(kind)) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "종류 조건은 SATISFACTION 또는 POLL 이어야 합니다.");
+            }
+            return pollManageRepository.findByKind("SATISFACTION".equals(kind), SATISFACTION_KIND_CODES, searchKeyword, pageable);
+        }
+        return searchKeyword.isEmpty()
+                ? pollManageRepository.findAll(pageable)
+                : pollManageRepository.findByPollNmContaining(searchKeyword, pageable);
+    }
+
+    private Set<Long> findVotedPollSns(List<OnlinePollManageDto> content, String currentLoginId) {
+        if (currentLoginId == null) {
+            return Set.of();
+        }
+        List<Long> pollSns = content.stream()
+                .map(OnlinePollManageDto::getPollSn)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+        return pollSns.isEmpty() ? Set.of()
+                : new HashSet<>(pollResultRepository.findVotedPollSnsByLoginId(pollSns, currentLoginId));
+    }
+
     /** 항목별 투표수(pollIemCo)를 단일 배치 집계로 채운다. */
     private void applyItemVoteCounts(List<OnlinePollArticleDto> items) {
         if (items == null || items.isEmpty()) {
             return;
         }
         List<Long> artclSns = items.stream()
-                .map(item -> item.getPollArtclSn())
+                .map(OnlinePollArticleDto::getPollArtclSn)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
         if (artclSns.isEmpty()) {
@@ -137,7 +147,7 @@ public class OnlinePollService {
         dto.setHasVoted(hasVoted);
 
         List<OnlinePollArticleDto> items = loadPollItems(pollSn);
-        if (hidesVoteCounts(entity, hasVoted, nuri.business.security.util.SecurityUtil.hasPermission("POLL_READ_ALL"), today())) {
+        if (hidesVoteCounts(entity, hasVoted, SecurityUtil.hasPermission("POLL_READ_ALL"), SurveyService.todaySeoulYmd())) {
             maskVoteCounts(items);
         }
         dto.setPollArticles(items);
@@ -146,7 +156,7 @@ public class OnlinePollService {
 
     @Transactional
     public Long insertPoll(OnlinePollManageDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("POLL_CREATE");
+        SecurityUtil.assertPermission("POLL_CREATE");
         assertManagementReadPermissions();
         
         String beginDe = normalizeDate(dto.getPollBgngYmd());
@@ -154,24 +164,23 @@ public class OnlinePollService {
         validatePollDates(beginDe, endDe);
         
         OnlinePollManage pollManage = OnlinePollManage.builder()
-                .pollNm(dto.getPollNm().length() > 100 ? dto.getPollNm().substring(0, 100) : dto.getPollNm())
+                .pollNm(truncateRequired(dto.getPollNm(), 100))
                 .pollBgngYmd(beginDe)
                 .pollEndYmd(endDe)
-                .pollKndCd(dto.getPollKndCd() != null && dto.getPollKndCd().length() > 12 ? dto.getPollKndCd().substring(0, 12) : dto.getPollKndCd())
+                .pollKndCd(truncate(dto.getPollKndCd(), 12))
                 .pollDsuseYn(dto.getPollDsuseYn() != null ? dto.getPollDsuseYn() : "N")
                 .pollAtmcDsuseYn(dto.getPollAtmcDsuseYn() != null ? dto.getPollAtmcDsuseYn() : "N")
                 .pollArticles(new ArrayList<>())
                 .build();
 
-        String currentUserId = nuri.business.security.util.SecurityUtil.getCurrentLoginId().orElse("SYSTEM");
-        if (currentUserId.length() > 20) currentUserId = currentUserId.substring(0, 20);
+        String currentUserId = currentActorId();
         pollManage.setFrstRgtrId(currentUserId);
 
         if (dto.getPollArticles() != null) {
             for (OnlinePollArticleDto itemDto : dto.getPollArticles()) {
                 OnlinePollArticle item = OnlinePollArticle.builder()
                         .pollManage(pollManage)
-                        .pollArtclNm(itemDto.getPollArtclNm().length() > 100 ? itemDto.getPollArtclNm().substring(0, 100) : itemDto.getPollArtclNm())
+                        .pollArtclNm(pollArticleName(itemDto))
                         .build();
                 item.setFrstRgtrId(currentUserId);
                 pollManage.getPollArticles().add(item);
@@ -184,7 +193,7 @@ public class OnlinePollService {
 
     @Transactional
     public void updatePoll(OnlinePollManageDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("POLL_UPDATE");
+        SecurityUtil.assertPermission("POLL_UPDATE");
         assertManagementReadPermissions();
 
         String beginDe = normalizeDate(dto.getPollBgngYmd());
@@ -193,7 +202,7 @@ public class OnlinePollService {
 
         OnlinePollManage entity = pollManageRepository.findByIdForUpdate(Objects.requireNonNull(dto.getPollSn()))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         
         /*
          * 자동폐기 여부(pollAtmcDsuseYn)는 **요청에 없으면 기존 값을 유지한다**(GAP-POLL-001). 이 필드를 묻는 화면이 없어
@@ -210,19 +219,18 @@ public class OnlinePollService {
                 ? dto.getPollAtmcDsuseYn()
                 : entity.getPollAtmcDsuseYn();
 
-        entity.update(dto.getPollNm().length() > 100 ? dto.getPollNm().substring(0, 100) : dto.getPollNm(),
+        entity.update(truncateRequired(dto.getPollNm(), 100),
                 beginDe, endDe,
-                dto.getPollKndCd() != null && dto.getPollKndCd().length() > 12 ? dto.getPollKndCd().substring(0, 12) : dto.getPollKndCd(),
+                truncate(dto.getPollKndCd(), 12),
                 dto.getPollDsuseYn(), atmcDsuseYn);
         
-        String currentUserId = nuri.business.security.util.SecurityUtil.getCurrentLoginId().orElse("SYSTEM");
-        if (currentUserId.length() > 20) currentUserId = currentUserId.substring(0, 20);
+        String currentUserId = currentActorId();
         entity.setLastMdfrId(currentUserId);
 
         if (dto.getPollArticles() != null) {
             updatePollArticles(entity, dto.getPollArticles(), currentUserId);
             // 문항 이름만 바뀌어도 상위 설문 엔티티의 @Version 이 증가하도록 수정 시각을 명시 갱신한다.
-            entity.setMdfcnDt(nuri.foundation.core.util.ServiceTime.now());
+            entity.setMdfcnDt(ServiceTime.now());
         }
     }
 
@@ -265,13 +273,24 @@ public class OnlinePollService {
     }
 
     private static String pollArticleName(OnlinePollArticleDto item) {
-        String name = item.getPollArtclNm();
-        return name.length() > 100 ? name.substring(0, 100) : name;
+        return truncateRequired(item.getPollArtclNm(), 100);
+    }
+
+    private static String currentActorId() {
+        return truncateRequired(SecurityUtil.getCurrentLoginId().orElse("SYSTEM"), 20);
+    }
+
+    private static String truncate(String value, int maxLength) {
+        return value == null || value.length() <= maxLength ? value : value.substring(0, maxLength);
+    }
+
+    private static String truncateRequired(String value, int maxLength) {
+        return value.length() > maxLength ? value.substring(0, maxLength) : value;
     }
 
     @Transactional
     public void deletePoll(Long pollSn) {
-        nuri.business.security.util.SecurityUtil.assertPermission("POLL_DELETE");
+        SecurityUtil.assertPermission("POLL_DELETE");
         assertManagementReadPermissions();
 
         // 수정/투표와 같은 부모→자식 순서로 잠근다. 없는 ID 삭제는 no-op 이다.
@@ -290,7 +309,7 @@ public class OnlinePollService {
         List<OnlinePollArticleDto> items = loadPollItems(pollSn);
         boolean hasVoted = hasVoted(pollSn);
         OnlinePollManage poll = pollManageRepository.findById(Objects.requireNonNull(pollSn)).orElse(null);
-        if (hidesVoteCounts(poll, hasVoted, nuri.business.security.util.SecurityUtil.hasPermission("POLL_READ_ALL"), today())) {
+        if (hidesVoteCounts(poll, hasVoted, SecurityUtil.hasPermission("POLL_READ_ALL"), SurveyService.todaySeoulYmd())) {
             maskVoteCounts(items);
         }
         return items;
@@ -307,7 +326,7 @@ public class OnlinePollService {
 
     /** 현재 인증 주체가 이 투표에 이미 참여했는가. 미인증이면 false. */
     private boolean hasVoted(Long pollSn) {
-        return nuri.business.security.util.SecurityUtil.getCurrentLoginId()
+        return SecurityUtil.getCurrentLoginId()
                 .map(loginId -> pollResultRepository.countByPollSnAndFrstRegisterId(pollSn, loginId) > 0)
                 .orElse(false);
     }
@@ -349,25 +368,19 @@ public class OnlinePollService {
         items.forEach(item -> item.setPollIemCo(null));
     }
 
-    /** 기간 판정 기준일(Asia/Seoul). 설문(SurveyResultService)과 같은 시간대를 쓴다. */
-    private static String today() {
-        return java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"))
-                .format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
-    }
-
     @Transactional
     public void vote(Long pollSn, Long pollArtclSn, String userId, Integer version) {
         OnlinePollManage poll = pollManageRepository.findByIdForShare(pollSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "투표를 찾을 수 없습니다."));
 
         // 편집과 같은 행을 잠근 뒤 대조해야 선택지 이름이 바뀐 표를 막을 수 있다.
-        nuri.foundation.core.util.EntityVersions.assertCurrent(version, poll.getVersion());
+        EntityVersions.assertCurrent(version, poll.getVersion());
         // 참여 화면이 '투표'라 오류도 '투표'라 부른다('설문'이라 하면 문항형 설문조사와 헷갈린다).
         if ("Y".equals(poll.getPollDsuseYn())) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "종료되었거나 폐기된 투표입니다.");
         }
 
-        String today = today();
+        String today = SurveyService.todaySeoulYmd();
         if (poll.getPollBgngYmd() != null && poll.getPollBgngYmd().compareTo(today) > 0) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "투표 시작 전입니다.");
         }
@@ -393,9 +406,7 @@ public class OnlinePollService {
                 .pollArtclSn(pollArtclSn)
                 .build();
 
-        String currentUserId = userId;
-        if (currentUserId.length() > 20) currentUserId = currentUserId.substring(0, 20);
-        result.setFrstRgtrId(currentUserId);
+        result.setFrstRgtrId(truncateRequired(userId, 20));
 
         // saveAndFlush 로 즉시 flush 하여 유니크 제약 위반을 이 트랜잭션 내부에서 잡는다.
         // (save 는 flush 를 커밋 시점까지 지연시켜 예외가 메서드 밖 커밋 단계에서 터진다 → catch 불가.)
@@ -416,7 +427,7 @@ public class OnlinePollService {
     private boolean isDuplicateVoteViolation(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
             String msg = t.getMessage();
-            if (msg != null && msg.toLowerCase(java.util.Locale.ROOT).contains("uk_tb_onln_poll_rslt_poll_voter")) {
+            if (msg != null && msg.toLowerCase(Locale.ROOT).contains("uk_tb_onln_poll_rslt_poll_voter")) {
                 return true;
             }
         }
@@ -424,8 +435,8 @@ public class OnlinePollService {
     }
 
     private static void assertManagementReadPermissions() {
-        nuri.business.security.util.SecurityUtil.assertPermission("POLL_READ");
-        nuri.business.security.util.SecurityUtil.assertPermission("POLL_READ_ALL");
+        SecurityUtil.assertPermission("POLL_READ");
+        SecurityUtil.assertPermission("POLL_READ_ALL");
     }
 
     private void validatePollDates(String beginDe, String endDe) {
