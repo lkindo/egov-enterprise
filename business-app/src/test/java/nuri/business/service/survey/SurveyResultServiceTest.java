@@ -149,6 +149,9 @@ class SurveyResultServiceTest {
 
         assertThat(result.getContent()).extracting(SurveyResultDto::rspdntAnsCn)
                 .containsExactly("예", "문화", "예", "직접 쓴 답변", null);
+        // 기타 답 행의 항목도 같은 일괄 조회에서 해석해 따로 싣는다(402 는 이미 조회 대상이라 조회 ID 가 늘지 않는다).
+        assertThat(result.getContent()).extracting(SurveyResultDto::artclCn)
+                .containsExactly("예", "문화", "예", null, "문화");
         assertThat(result.getContent()).extracting(SurveyResultDto::srvyQstnSn).containsExactly(301L, 302L, 301L, 301L, 302L);
         assertThat(result.getContent().get(4).etcAnsCn()).isEqualTo("기타 원문");
         assertThat(result.getTotalElements()).isEqualTo(23);
@@ -200,20 +203,43 @@ class SurveyResultServiceTest {
     }
 
     @Test
-    @DisplayName("자유서술과 기타 답변이 있으면 원문을 보존하고 항목을 추가 조회하지 않는다")
-    void responseListPreservesFreeTextAndOtherAnswersWithoutLookup() {
+    @DisplayName("글 답이 저장된 행은 원문을 보존하고 항목을 추가 조회하지 않는다")
+    void responseListPreservesWrittenAnswersWithoutLookup() {
         var pageable = PageRequest.of(0, 10);
         given(resultRepository.searchResponses(null, "응답자", NEWEST)).willReturn(new PageImpl<>(List.of(
                 response(1L, 201L, 301L, 401L, "  자유서술 원문  ", null),
-                response(2L, 201L, 301L, 401L, null, "기타 원문"),
                 response(3L, 201L, 301L, 401L, "기존 답변 우선", "기타 원문"))));
 
         authenticateWithPermissions("SURVEY_RSP_READ");
         List<SurveyResultDto> result = service.getResponseList(null, "응답자", pageable).getContent();
 
-        assertThat(result).extracting(SurveyResultDto::rspdntAnsCn).containsExactly("  자유서술 원문  ", null, "기존 답변 우선");
-        assertThat(result).extracting(SurveyResultDto::etcAnsCn).containsExactly(null, "기타 원문", "기타 원문");
+        assertThat(result).extracting(SurveyResultDto::rspdntAnsCn).containsExactly("  자유서술 원문  ", "기존 답변 우선");
+        assertThat(result).extracting(SurveyResultDto::etcAnsCn).containsExactly(null, "기타 원문");
+        assertThat(result).extracting(SurveyResultDto::artclCn).containsExactly(null, null);
         verifyNoInteractions(articleRepository, questionRepository);
+    }
+
+    // 한 문항에 '기타' 항목이 여럿이면 관리자는 기타 답만으로 어느 항목의 글인지 알 수 없다. 응답 내용 칸은 비워 둔다 — 화면이
+    //   저장된 글 답과 보강한 항목 이름을 구별할 수 없게 되기 때문이다.
+    @Test
+    @DisplayName("기타 답 행은 응답 내용을 비워 두고 고른 항목의 내용을 따로 싣는다")
+    void responseListCarriesTheChosenArticleOfOtherAnswers() {
+        var pageable = PageRequest.of(0, 10);
+        given(resultRepository.searchResponses(null, "응답자", NEWEST)).willReturn(new PageImpl<>(List.of(
+                response(1L, 201L, 301L, 401L, null, "비용 원문"),
+                response(2L, 201L, 301L, 402L, "", "일정 원문"))));
+        given(articleRepository.findAllById(List.of(401L, 402L)))
+                .willReturn(List.of(article(401L, 301L, "기타 비용"), article(402L, 301L, "기타 일정")));
+
+        authenticateWithPermissions("SURVEY_RSP_READ");
+        List<SurveyResultDto> result = service.getResponseList(null, "응답자", pageable).getContent();
+
+        assertThat(result).extracting(SurveyResultDto::artclCn).containsExactly("기타 비용", "기타 일정");
+        assertThat(result).extracting(SurveyResultDto::rspdntAnsCn).containsExactly(null, "");
+        assertThat(result).extracting(SurveyResultDto::etcAnsCn).containsExactly("비용 원문", "일정 원문");
+        verify(articleRepository).findAllById(List.of(401L, 402L));
+        verifyNoMoreInteractions(articleRepository);
+        verifyNoInteractions(questionRepository);
     }
 
     @Test
@@ -223,7 +249,9 @@ class SurveyResultServiceTest {
         given(resultRepository.searchResponses(null, "", NEWEST)).willReturn(new PageImpl<>(List.of(
                 response(1L, 201L, 301L, 401L, null, null),
                 response(2L, 201L, 301L, 402L, null, null),
-                response(3L, 201L, 301L, 403L, "", null))));
+                response(3L, 201L, 301L, 403L, "", null),
+                response(4L, 201L, 301L, 401L, null, "기타 원문"),
+                response(5L, 201L, 301L, 402L, null, "기타 원문"))));
         given(articleRepository.findAllById(List.of(401L, 402L, 403L))).willReturn(List.of(
                 SurveyArticle.builder().srvyArtclSn(401L).srvySn(999L).srvyQstnSn(301L).artclCn("다른 설문의 내용").build(),
                 article(402L, 999L, "다른 문항의 내용")));
@@ -231,7 +259,9 @@ class SurveyResultServiceTest {
         authenticateWithPermissions("SURVEY_RSP_READ");
         List<SurveyResultDto> result = service.getResponseList(null, null, pageable).getContent();
 
-        assertThat(result).extracting(SurveyResultDto::rspdntAnsCn).containsExactly(null, null, "");
+        assertThat(result).extracting(SurveyResultDto::rspdntAnsCn).containsExactly(null, null, "", null, null);
+        // 기타 답 행의 항목 칸도 같은 소속 검사를 거친다.
+        assertThat(result).extracting(SurveyResultDto::artclCn).containsExactly(null, null, null, null, null);
         verifyNoInteractions(questionRepository);
     }
 
@@ -245,10 +275,25 @@ class SurveyResultServiceTest {
         authenticateWithPermissions("SURVEY_RSP_READ");
         SurveyResultDto detail = service.getResponse(1L);
         assertThat(detail.rspdntAnsCn()).isEqualTo("선택 내용");
+        assertThat(detail.artclCn()).isEqualTo("선택 내용");
         assertThat(detail.srvyTtl()).isEqualTo("만족도 조사");
 
         verify(articleRepository).findAllById(List.of(401L));
         verifyNoMoreInteractions(articleRepository);
+    }
+
+    @Test
+    @DisplayName("응답 단건의 기타 답도 응답 내용은 비워 두고 고른 항목의 내용을 따로 싣는다")
+    void responseDetailCarriesTheChosenArticleOfAnOtherAnswer() {
+        given(resultRepository.findById(1L)).willReturn(java.util.Optional.of(response(1L, 201L, 301L, 401L, null, "비용 원문")));
+        given(articleRepository.findAllById(List.of(401L))).willReturn(List.of(article(401L, 301L, "기타 비용")));
+        given(infoRepository.findAllById(List.of(201L))).willReturn(List.of(openSurvey()));
+
+        authenticateWithPermissions("SURVEY_RSP_READ");
+        SurveyResultDto detail = service.getResponse(1L);
+        assertThat(detail.artclCn()).isEqualTo("기타 비용");
+        assertThat(detail.rspdntAnsCn()).isNull();
+        assertThat(detail.etcAnsCn()).isEqualTo("비용 원문");
     }
 
     @Test

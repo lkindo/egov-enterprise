@@ -78,10 +78,10 @@ public class SurveyResultService {
         return titles;
     }
 
-    /** 자유서술·기타 답이 없는 선택 응답만 페이지 단위로 해석한다. */
+    /** 글 답이 없는 선택 응답(기타 답 포함)의 항목만 페이지 단위로 해석한다. */
     private Map<Long, SurveyArticle> selectedArticles(List<SurveyResult> results) {
         List<Long> articleIds = results.stream()
-                .filter(this::needsChoiceContent)
+                .filter(this::needsArticle)
                 .map(SurveyResult::getSrvyArtclSn)
                 .filter(Objects::nonNull)
                 .distinct()
@@ -93,20 +93,29 @@ public class SurveyResultService {
                 .collect(Collectors.toMap(SurveyArticle::getSrvyArtclSn, Function.identity()));
     }
 
+    /** 글 답이 저장된 행은 그 글이 답이라 항목을 찾지 않는다. */
+    private boolean needsArticle(SurveyResult result) {
+        return !StringUtils.hasText(result.getRspdntAnsCn());
+    }
+
+    /** 응답 내용 칸은 기타 답이 없는 선택 응답만 항목 내용으로 채운다 — 기타 답의 항목은 artclCn 으로 따로 싣는다. */
     private boolean needsChoiceContent(SurveyResult result) {
-        return !StringUtils.hasText(result.getRspdntAnsCn()) && !StringUtils.hasText(result.getEtcAnsCn());
+        return needsArticle(result) && !StringUtils.hasText(result.getEtcAnsCn());
     }
 
     private SurveyResultDto toResponseDto(SurveyResult result, Map<Long, SurveyArticle> articles, Map<Long, String> titles) {
         String answer = result.getRspdntAnsCn();
         SurveyArticle article = result.getSrvyArtclSn() == null ? null : articles.get(result.getSrvyArtclSn());
         // 저장된 식별자가 잘못 연결됐어도 다른 설문·문항의 내용을 응답 열람 권한으로 노출하지 않는다.
-        if (needsChoiceContent(result) && article != null
+        boolean resolved = needsArticle(result) && article != null
                 && result.getSrvySn() != null && result.getSrvySn().equals(article.getSrvySn())
-                && result.getSrvyQstnSn() != null && result.getSrvyQstnSn().equals(article.getSrvyQstnSn())) {
-            answer = article.getArtclCn();
+                && result.getSrvyQstnSn() != null && result.getSrvyQstnSn().equals(article.getSrvyQstnSn());
+        String articleContent = resolved ? article.getArtclCn() : null;
+        if (resolved && needsChoiceContent(result)) {
+            answer = articleContent;
         }
-        return SurveyResultDto.from(result, answer, result.getSrvySn() == null ? null : titles.get(result.getSrvySn()));
+        return SurveyResultDto.from(result, answer, articleContent,
+                result.getSrvySn() == null ? null : titles.get(result.getSrvySn()));
     }
 
     @Transactional

@@ -106,6 +106,8 @@ export interface QustnrRespondInfo {
   srvyQstnSn: number;
   srvyTmpltSn: number;
   srvyArtclSn: number;
+  /** 고른 항목의 내용. 글 답이 있거나 항목을 확인하지 못했으면 빈 문자열이다 — '기타' 답이 어느 항목의 글인지 알린다. */
+  artclCn: string;
   rspdntAnsCn: string;
   rspnsNm: string;
   etcAnsCn: string;

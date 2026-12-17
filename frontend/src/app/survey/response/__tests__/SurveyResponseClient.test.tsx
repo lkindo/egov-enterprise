@@ -463,4 +463,23 @@ describe('SurveyResponseClient destructive boundary', () => {
     expect(mocks.getResponses).toHaveBeenCalledTimes(1);
     expect(mocks.deleteResponse).not.toHaveBeenCalled();
   });
+
+  // 한 문항에 '기타' 항목이 여럿이면 글만으로는 어느 항목의 답인지 모른다. 서버가 확인한 항목 내용을 앞에 붙인다.
+  it("기타 답 앞에 고른 '기타' 항목의 이름을 붙여 같은 문항의 기타 답을 구별한다", async () => {
+    const base = {
+      srvySn: 201, srvyTmpltSn: 11, srvyQstnSn: 301, rspdntAnsCn: '', frstRgtrId: 'test-user', crtDt: '2026-12-17',
+    };
+    mocks.getResponses.mockResolvedValue({
+      list: [
+        { ...base, srvyRspnsSn: 31, srvyArtclSn: 411, rspnsNm: '응답자', artclCn: '기타 비용', etcAnsCn: '가격이 비쌉니다' },
+        { ...base, srvyRspnsSn: 32, srvyArtclSn: 412, rspnsNm: '응답자', artclCn: '기타 일정', etcAnsCn: '주말이 좋습니다' },
+      ],
+      total: 2,
+      totalPage: 1,
+    });
+    renderSubject();
+
+    expect(await screen.findByText('기타 비용: 가격이 비쌉니다')).toBeVisible();
+    expect(screen.getByText('기타 일정: 주말이 좋습니다')).toBeVisible();
+  });
 });

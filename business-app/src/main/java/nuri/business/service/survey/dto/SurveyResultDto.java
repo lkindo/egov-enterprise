@@ -33,6 +33,12 @@ public record SurveyResultDto(
         Long srvyQstnSn,
         /** 항목 일련번호 */
         Long srvyArtclSn,
+        /**
+         * 고른 항목의 내용 — 글 답이 없는 선택 응답에서 같은 설문·문항의 항목을 확인했을 때만 싣는다. '기타' 답이 어느 항목의
+         * 글인지 알리는 칸이다. 응답 내용 칸은 기타 답이 있는 행을 항목 내용으로 채우지 않는다 — 저장된 글 답과 섞이지 않게 한다.
+         */
+        @Schema(nullable = true, types = {"string", "null"})
+        String artclCn,
         /** 응답 내용 (주관식 답변 또는 선택 항목 내용) */
         @Schema(nullable = true, types = {"string", "null"})
         String rspdntAnsCn,
@@ -52,11 +58,11 @@ public record SurveyResultDto(
 
     /** 엔티티 → DTO. 조회 전용이라 역방향은 두지 않는다. */
     public static SurveyResultDto from(SurveyResult entity) {
-        return from(entity, entity.getRspdntAnsCn(), null);
+        return from(entity, entity.getRspdntAnsCn(), null, null);
     }
 
     /** 저장된 답변은 바꾸지 않고, 조회 계층이 확인한 선택 항목 내용과 설문 제목을 표시할 수 있다. */
-    public static SurveyResultDto from(SurveyResult entity, String answerContent, String surveyTitle) {
+    public static SurveyResultDto from(SurveyResult entity, String answerContent, String articleContent, String surveyTitle) {
         return SurveyResultDto.builder()
                 .srvyRspnsSn(entity.getSrvyRspnsSn())
                 .srvySn(entity.getSrvySn())
@@ -64,6 +70,7 @@ public record SurveyResultDto(
                 .srvyTmpltSn(entity.getSrvyTmpltSn())
                 .srvyQstnSn(entity.getSrvyQstnSn())
                 .srvyArtclSn(entity.getSrvyArtclSn())
+                .artclCn(articleContent)
                 .rspdntAnsCn(answerContent)
                 .rspnsNm(entity.getRspnsNm())
                 .etcAnsCn(entity.getEtcAnsCn())

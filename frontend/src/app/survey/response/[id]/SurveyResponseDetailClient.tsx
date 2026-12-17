@@ -97,8 +97,11 @@ export default function SurveyResponseDetailClient({ srvyRspnsSn }: { srvyRspnsS
                     <CardContent className="pt-8 space-y-8">
                         <div className="space-y-3">
                             <Label className="text-xs font-bold text-muted-foreground uppercase tracking-widest leading-none">설문 답변 내용</Label>
-                            <div className="p-6 rounded-lg bg-muted border-2 border-border min-h-[150px] leading-relaxed font-medium text-foreground shadow-inner">
-                                {response?.rspdntAnsCn || '응답 내용이 등록되지 않았습니다.'}
+                            <div className="p-6 rounded-lg bg-muted border-2 border-border min-h-[150px] leading-relaxed font-medium text-foreground shadow-inner [overflow-wrap:anywhere]">
+                                {/* '기타' 답은 응답 내용 칸이 비어 있다 — 고른 항목을 대신 보여, 아래 기타 답변이 어느 항목의 글인지 알린다. */}
+                                {response?.rspdntAnsCn?.trim() ? response.rspdntAnsCn
+                                    : response?.artclCn?.trim() ? response.artclCn
+                                        : response?.etcAnsCn?.trim() ? '선택 항목을 확인할 수 없습니다.' : '응답 내용이 등록되지 않았습니다.'}
                             </div>
                         </div>
 

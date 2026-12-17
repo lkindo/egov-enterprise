@@ -27,6 +27,7 @@ function requireSurveyResponse(
     || typeof item.srvyQstnSn !== 'number'
     || typeof item.srvyArtclSn !== 'number'
     || (item.srvyTtl != null && typeof item.srvyTtl !== 'string')
+    || (item.artclCn != null && typeof item.artclCn !== 'string')
     || (item.rspdntAnsCn !== null && typeof item.rspdntAnsCn !== 'string')
     || (item.rspnsNm !== null && typeof item.rspnsNm !== 'string')
     || (item.etcAnsCn !== null && typeof item.etcAnsCn !== 'string')
@@ -42,6 +43,7 @@ function requireSurveyResponse(
     srvyTmpltSn: item.srvyTmpltSn,
     srvyQstnSn: item.srvyQstnSn,
     srvyArtclSn: item.srvyArtclSn,
+    artclCn: item.artclCn ?? '',
     rspdntAnsCn: item.rspdntAnsCn ?? '',
     rspnsNm: item.rspnsNm ?? '',
     etcAnsCn: item.etcAnsCn ?? '',
