@@ -53,7 +53,7 @@ class SurveyOpenApiDocumentationTest {
   }
 
   @Test
-  @DisplayName("설문 조회의 operationId 번호는 경로 선언 순서(관리자 → 공개)를 따른다 — 생성 클라이언트의 같은 함수가 다른 경로를 부르지 않게")
+  @DisplayName("설문 조회의 operationId 번호는 경로 선언 순서(관리자 → 일반 사용자)를 따른다 — 생성 클라이언트의 같은 함수가 다른 경로를 부르지 않게")
   void multiPathOperationIds_followDeclarationOrder() throws Exception {
     assertOperationIds(objectMapper.readTree(mockMvc.perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
