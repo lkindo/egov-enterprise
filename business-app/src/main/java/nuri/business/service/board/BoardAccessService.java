@@ -201,7 +201,11 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
                 assertActiveBoardMaster(bbsId);
                 BoardDetailResult detail = boardRepository.findActiveArticleDetail(bbsId, pstSn)
                                 .orElseThrow(() -> new BusinessException(BoardErrorCode.ARTICLE_NOT_FOUND));
-                assertDetailVisibleToViewer(detail, today);
+                if ("Y".equalsIgnoreCase(detail.getScrtYn())) {
+                        SecurityUtil.assertOwnerOrPermissionByEsntlId(detail.getUserId(), "BOARD_READ_ALL");
+                }
+                // 게시 기간 밖의 글의 댓글·추천·만족도도 상세와 같은 사람만 닿는다(ADR-0040 결정 3).
+                assertPostingVisible(detail, today);
         }
 
         @Override
@@ -276,7 +280,10 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
                 assertCommentTargetPresent(bbsId, pstSn);
                 String today = today();
                 BoardDetailResult detail = readableDetail(loadReadableMaster(bbsId, false), bbsId, pstSn, false);
-                assertDetailVisibleToViewer(detail, today);
+                if ("Y".equalsIgnoreCase(detail.getScrtYn())) {
+                        SecurityUtil.assertOwnerOrPermissionByEsntlId(detail.getUserId(), "BOARD_READ_ALL");
+                }
+                assertPostingVisible(detail, today);
         }
 
         private static void assertCommentTargetPresent(String bbsId, Long pstSn) {
@@ -284,14 +291,6 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
                         throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                                         "댓글의 bbsId와 pstSn은 필수입니다.");
                 }
-        }
-
-        private static void assertDetailVisibleToViewer(BoardDetailResult detail, String today) {
-                if ("Y".equalsIgnoreCase(detail.getScrtYn())) {
-                        SecurityUtil.assertOwnerOrPermissionByEsntlId(detail.getUserId(), "BOARD_READ_ALL");
-                }
-                // 게시 기간 밖의 글의 댓글·추천·만족도도 상세와 같은 사람만 닿는다(ADR-0040 결정 3).
-                assertPostingVisible(detail, today);
         }
 
         /**
