@@ -4,6 +4,7 @@ import nuri.migration.identity.TypedKeyEncoding;
 import nuri.migration.identity.TypedKeyTuple;
 import nuri.migration.schema.MigrationSchemaManager;
 import nuri.migration.state.MigrationScratchIndex;
+import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.sql.Connection;
@@ -244,11 +245,20 @@ public class KeyMapRegistry implements AutoCloseable {
             if (page.isEmpty()) return;
             index.access(jdbc -> jdbc.batchUpdate(
                     "MERGE INTO scratch_keymap (source_table, legacy_key, new_key, pending_order)"
-                            + " KEY(source_table, legacy_key) VALUES (?, ?, ?, NULL)", page, PAGE_SIZE,
-                    (statement, mapping) -> {
-                        statement.setString(1, key(mapping.sourceTable()));
-                        statement.setString(2, mapping.legacyKey());
-                        statement.setString(3, mapping.newKey());
+                            + " KEY(source_table, legacy_key) VALUES (?, ?, ?, NULL)",
+                    new BatchPreparedStatementSetter() {
+                        @Override
+                        public void setValues(PreparedStatement statement, int i) throws SQLException {
+                            PendingMapping mapping = page.get(i);
+                            statement.setString(1, key(mapping.sourceTable()));
+                            statement.setString(2, mapping.legacyKey());
+                            statement.setString(3, mapping.newKey());
+                        }
+
+                        @Override
+                        public int getBatchSize() {
+                            return page.size();
+                        }
                     }));
             cursor = page.getLast();
         }

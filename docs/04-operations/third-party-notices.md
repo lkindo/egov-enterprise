@@ -8,7 +8,7 @@
 
 - **대상**: 공통컴포넌트 도메인 개념, 레거시 호환 식별자·표준 컬럼 규약 참조 자산
 - **라이선스**: Apache License 2.0 (`https://www.apache.org/licenses/LICENSE-2.0`)
-- **비고**: 본 저장소의 백엔드(Spring Boot 4.1 + JPA)·프런트엔드(Next.js App Router)·거버넌스 하네스 코드는 모더니제이션 아키텍처에 맞춰 재작성된 구현이며, eGovFrame 유래 오픈소스 구성요소는 Apache-2.0 조건을 따른다.
+- **비고**: 본 저장소의 백엔드(Spring Boot 4.2 + JPA)·프런트엔드(Next.js App Router)·거버넌스 하네스 코드는 모더니제이션 아키텍처에 맞춰 재작성된 구현이며, eGovFrame 유래 오픈소스 구성요소는 Apache-2.0 조건을 따른다.
 
 ## 2. 백엔드 런타임·빌드 오픈소스 (`gradle/libs.versions.toml`, `build.gradle`)
 

@@ -14,9 +14,6 @@ spring:
         - "classpath:/META-INF/resources/"
   resources:
     add-mappings: false
-  mvc:
-    pathmatch:
-      matching-strategy: ant_path_matcher
   jpa:
     hibernate:
       # [2026-09-06] create-drop → create. 이 프로파일의 H2 는 JVM 전체가 공유하는 단일 in-memory DB(DB_CLOSE_DELAY=-1)이고

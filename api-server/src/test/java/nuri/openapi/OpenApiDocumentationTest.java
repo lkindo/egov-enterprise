@@ -26,9 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
     //   설정은 이 컨텍스트에 도달하지 못한다 — 산출 api-docs.json 이 런타임 스펙과 달라진다.
     //   @TestPropertySource 는 그 shadow 보다 우선하므로 여기서 다시 못박는다.
     //   ⚠ main application.yml 의 springdoc 블록과 반드시 동일하게 유지할 것.
-    "springdoc.default-flat-param-object=true",
-    // 루트 build.gradle 이 고정한 swagger-ui webjar 의 판. 다르면 아래 Swagger UI 시험이 404 로 붉다.
-    "springdoc.swagger-ui.version=5.34.1"
+    "springdoc.default-flat-param-object=true"
 })
 class OpenApiDocumentationTest {
 
@@ -140,6 +138,27 @@ class OpenApiDocumentationTest {
       assertThat(paged).as(docs + " 페이지 연산이 하나도 없다 — 검사가 빈다").isPositive();
       assertThat(offenders).as(docs + " 허용 목록 없이 sort 를 싣는 페이지 연산 — Pageable 은 기본으로 클라이언트 정렬을 받지 않는다").isEmpty();
     }
+  }
+
+  @Test
+  @DisplayName("경로를 여럿 둔 컨트롤러의 operationId 번호는 경로 선언 순서를 따른다 — 생성 클라이언트의 같은 함수가 다른 경로를 부르지 않게")
+  void multiPathOperationIds_followDeclarationOrder() throws Exception {
+    assertOperationIds(objectMapper.readTree(mockMvc.perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8)), java.util.Map.of(
+        "post /api/v1/files", "uploadFiles",
+        "post /api/v1/admin/system/files", "uploadFiles_1",
+        "post /api/v1/admin/content/files", "uploadFiles_2",
+        "post /api/v1/admin/operation/files", "uploadFiles_3"));
+  }
+
+  /** {@code "메서드 경로" → operationId}. 기능과 함께 빠지는 컨트롤러(설문 등)는 그 기능의 문서 시험에서 쓴다. */
+  static void assertOperationIds(tools.jackson.databind.JsonNode spec, java.util.Map<String, String> expected) {
+    expected.forEach((operation, operationId) -> {
+      String[] methodAndPath = operation.split(" ", 2);
+      assertThat(spec.path("paths").path(methodAndPath[1]).path(methodAndPath[0]).path("operationId").asString())
+          .as(operation).isEqualTo(operationId);
+    });
   }
 
   @Test

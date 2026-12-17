@@ -5,6 +5,7 @@ import nuri.migration.identity.TypedKeyTuple;
 import nuri.migration.model.MappingSpec.RunContext;
 import nuri.migration.model.MappingSpec.TableMapping;
 import nuri.migration.schema.MigrationSchemaManager;
+import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 
@@ -231,18 +232,29 @@ public final class MigrationStateStore implements AutoCloseable {
     }
 
     public void accept(List<CheckpointEntry> entries) {
-        if (entries.isEmpty()) return;
-        checkpoints.access(index -> index.batchUpdate(
-                "MERGE INTO checkpoint (source_table, mapping_id, source_key, target_table, target_key, row_checksum)"
-                        + " KEY(source_table, mapping_id, source_key) VALUES (?, ?, ?, ?, ?, ?)",
-                entries, PAGE_SIZE, (statement, entry) -> {
-                    statement.setString(1, normalize(entry.sourceTable()));
-                    statement.setString(2, entry.mappingId());
-                    statement.setString(3, entry.sourceKey());
-                    statement.setString(4, normalize(entry.targetTable()));
-                    statement.setString(5, entry.targetKey());
-                    statement.setString(6, entry.rowChecksum());
-                }));
+        for (int from = 0; from < entries.size(); from += PAGE_SIZE) {
+            List<CheckpointEntry> page = entries.subList(from, Math.min(from + PAGE_SIZE, entries.size()));
+            checkpoints.access(index -> index.batchUpdate(
+                    "MERGE INTO checkpoint (source_table, mapping_id, source_key, target_table, target_key, row_checksum)"
+                            + " KEY(source_table, mapping_id, source_key) VALUES (?, ?, ?, ?, ?, ?)",
+                    new BatchPreparedStatementSetter() {
+                        @Override
+                        public void setValues(PreparedStatement statement, int i) throws SQLException {
+                            CheckpointEntry entry = page.get(i);
+                            statement.setString(1, normalize(entry.sourceTable()));
+                            statement.setString(2, entry.mappingId());
+                            statement.setString(3, entry.sourceKey());
+                            statement.setString(4, normalize(entry.targetTable()));
+                            statement.setString(5, entry.targetKey());
+                            statement.setString(6, entry.rowChecksum());
+                        }
+
+                        @Override
+                        public int getBatchSize() {
+                            return page.size();
+                        }
+                    }));
+        }
     }
 
     @Override public void close() { checkpoints.close(); }

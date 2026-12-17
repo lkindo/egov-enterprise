@@ -2,7 +2,7 @@
 
 > **Agent-Native Enterprise SDLC Framework**
 >
-> 전자정부 표준프레임워크 5.0(eGovFrame 5.0) 공통 컴포넌트를 **Next.js 16 (App Router)**와 **Spring Boot 4.1 + JPA** 기반의 현대적인 Full-stack 아키텍처로 전환하고, AI 에이전트 거버넌스·자동 검증 하네스·재사용 베이스 체계를 결합한 엔터프라이즈 SDLC 프레임워크입니다.
+> 전자정부 표준프레임워크 5.0(eGovFrame 5.0) 공통 컴포넌트를 **Next.js 16 (App Router)**와 **Spring Boot 4.2 + JPA** 기반의 현대적인 Full-stack 아키텍처로 전환하고, AI 에이전트 거버넌스·자동 검증 하네스·재사용 베이스 체계를 결합한 엔터프라이즈 SDLC 프레임워크입니다.
 
 ---
 
@@ -11,7 +11,7 @@
 Nuri SDLC는 전자정부 표준프레임워크의 공통 컴포넌트를 최신 기술 스택으로 재구축하여, 엔터프라이즈 환경에서의 확장성·유연성·사용자 경험(UX)과 검증된 개발 생명주기(SDLC)를 극대화하는 것을 목표로 합니다.
 
 - **Frontend**: 차세대 React 프레임워크인 Next.js 16을 활용한 고성능 UI/UX 구현.
-- **Backend**: Spring Boot 4.1 및 JPA를 통한 비즈니스 로직의 현대화 및 도메인 중심 설계.
+- **Backend**: Spring Boot 4.2 및 JPA를 통한 비즈니스 로직의 현대화 및 도메인 중심 설계.
 - **Visual Analytics**: 자체 SVG 차트 컴포넌트로 통계 대시보드 제공(외부 차트 라이브러리 없음).
 <!-- upstream-only:start -->
 - **재사용 베이스 프레임워크**: 이 저장소는 **신규 SI 구축·레거시 재개발을 위한 참조 구현과 재사용 베이스**다. 프로필 기반 추출과 레거시 이관 경계는 구현되어 있으나, 운영 투입 전에는 [활성 gap](./.agent/memory/known-gaps.md)과 환경별 검증을 확인한다. 시작은 [온보딩 런북](./docs/03-guides/getting-started.md)을 참조한다.
@@ -31,7 +31,7 @@ Nuri SDLC는 전자정부 표준프레임워크의 공통 컴포넌트를 최신
 - **Icons**: Lucide React
 
 ### Backend
-- **Core**: Spring Boot 4.1(Spring Framework 7), Java 21 (LTS)
+- **Core**: Spring Boot 4.2(Spring Framework 7), Java 21 (LTS)
 - **Database**: PostgreSQL (JPA/Hibernate)
 - **Architecture**: 멀티 모듈 (`foundation` / `business-core` / `business-app` / `api-server`). 단방향 의존·도메인 격리(ArchUnit)
 - **Mapping**: MapStruct (엔티티↔DTO 컴파일타임 매핑 표준)

@@ -8,16 +8,19 @@ buildscript {
             classpath('org.apache.httpcomponents.client5:httpclient5-cache:5.6.6')
             classpath('org.apache.httpcomponents.core5:httpcore5:5.5.1')
             classpath('org.apache.httpcomponents.core5:httpcore5-h2:5.5.1')
-            // jackson-databind 3.x 라인의 GHSA-q4xh-88c3-wmh7(<3.1.6) 하한. Boot Gradle 플러그인 4.1.3 은 3.1.8 을 요청한다 —
-            // Boot 플러그인을 올릴 때 이 줄을 남길지 함께 정한다.
-            classpath('tools.jackson.core:jackson-databind:3.3.0')
+            // tools.jackson 3.x 하한: GHSA-6rrf-47c2-6jh9·GHSA-wvjw-39xc-4jxc(databind)·GHSA-qfgh-52x5-cx93(core, databind 가
+            //   끌어온다)는 3.3 계열 3.3.1 미만이다. Boot Gradle 플러그인 4.2.0 은 3.1.8 을 요청한다 — 플러그인을 올릴 때 이 줄을 남길지 함께 정한다.
+            classpath('tools.jackson.core:jackson-databind:3.3.1')
+            // com.fasterxml 2.x 하한: 같은 권고와 GHSA-x6mh-m44j-q5vw 가 2.23 계열 2.23.1 미만에 걸린다(core 는 databind 가 끌어온다).
+            //   Dependency-Check 13.1.0 은 2.23.0 을 요청한다 — 플러그인을 올릴 때 이 줄을 남길지 함께 정한다.
+            classpath('com.fasterxml.jackson.core:jackson-databind:2.23.1')
         }
     }
 }
 
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '4.1.3' apply false
+    id 'org.springframework.boot' version '4.2.0' apply false
     id 'io.spring.dependency-management' version '1.1.7'
     id 'io.freefair.lombok' version '9.8.3' apply false
     id 'jacoco'
@@ -189,17 +192,6 @@ subprojects { subproject ->
     //   ⚠ 이 오버라이드는 "BOM 을 더 올리면 지워야 하는" 부채다.
     //   해당 버전을 BOM 이 따라잡으면 그 줄을 제거하고 BOM 판정에 되돌린다.
 
-    // [2026-10-29] opentelemetry-api GHSA-ccrj-gw8r-854m(medium, CVE-2026-118259) — W3C tracestate 파싱의
-    //   정규식 역추적으로 CPU 가 제곱으로 는다(<=1.66.0, 수정 1.67.0). 4.1.2 BOM 은 1.62.0 을 주고 4.1.x 는
-    //   OTel minor 를 올리지 않는다(1.67.0 은 4.2.0-RC1 부터). 기본 설정에서 W3C 추출이 켜져 있고 edge·Next 가
-    //   헤더를 그대로 넘겨 인증 전에 도달한다. micrometer-tracing-bridge-otel 1.7.2 는 1.62.0 으로 빌드돼 minor
-    //   도약이다 — 1.63~1.67 의 BREAKING 은 incubator·alpha·zipkin 과 이 앱이 쓰지 않는 OTLP sender SPI 속성명·
-    //   autoconfigure 속성에 있고, Boot 4.1.2·bridge·registry-otlp 가 참조하는 심볼은 1.67.0 에 모두 남는다.
-    //   1.67.0 은 깨진 baggage 항목마다 WARNING 을 남겨 baggage 를 끈다(application.yml management.tracing.baggage).
-    //   semconv·proto 는 이 BOM 밖이라 그대로다. 억제 규칙(config/dependency-check/suppressions.xml)도 같은 버전이다.
-    //   제거 조건: Boot BOM 이 opentelemetry 1.67.0 이상을 관리하면(Boot 4.2 전환 때 예상).
-    ext['opentelemetry.version'] = '1.67.0'
-
     //   [2026-08-07 CVE 상환 2차] 열린 Dependabot 알림 84건을 **실제 해석 버전**으로 재판정한 결과
     //   조치가 필요한 maven 항목은 12건이었다(나머지는 §아래 census 참조). BOM 이 관리하는 3종을
     //   BOM 속성으로 상향한다. 근거는 알림의 first_patched_version 과 로컬 해석값의 대조이며,
@@ -228,9 +220,18 @@ subprojects { subproject ->
     //     제거 조건: BOM 관리 좌표가 3.5.9+ 로 오르면(undici override 와 같은 형태).
     //   [2026-09-24 Boot 4.1.1 전환, ADR-0024] 제거 조건 충족 — 4.1.1 BOM 이 3.5.10 을 관리한다.
 
+    // Jackson 3(tools.jackson) 3.1.10·Jackson 2(com.fasterxml) 2.21.10 — Boot 4.2.0 BOM 의 3.1.8·2.21.8 에 걸리는
+    //   FasterXML 권고의 수정판이다: GHSA-qfgh-52x5-cx93(core — 기본 ObjectMapper 로 요청 본문을 읽기만 해도 해시 충돌로
+    //   CPU 를 크게 쓴다), GHSA-6rrf-47c2-6jh9·GHSA-wvjw-39xc-4jxc(databind 다형 타입), GHSA-x6mh-m44j-q5vw(Jackson 2 의
+    //   enableDefaultTyping). 같은 마이너의 패치라 API 는 그대로다. 제거 조건: BOM 이 관리하는 판이 그 계열의 수정판 이상이면
+    //   그 줄을 지운다 — Jackson 3 은 3.1 계열 3.1.10·3.2~3.3 계열 3.3.1, Jackson 2 는 2.21 계열 2.21.10·2.22~2.23 계열 2.23.1.
+    //   숫자만 높은 3.2.x·2.22.x 는 아직 영향 범위다. 남겨 두면 다음 BOM 상향 때 끌어내리는 고정값이 된다(위 jackson 사례).
+    ext['jackson-bom.version'] = '3.1.10'
+    ext['jackson-2-bom.version'] = '2.21.10'
+
     dependencyManagement {
         imports {
-            mavenBom "org.springframework.boot:spring-boot-dependencies:4.1.3"
+            mavenBom "org.springframework.boot:spring-boot-dependencies:4.2.0"
             // [2026-09-24 ADR-0024] junit-bom 5.12.2 import 제거. Boot 4 BOM 이 JUnit 6.0.3 을 관리하고
             //   Spring 7 의 SpringExtension 은 JUnit 6 API 를 요구한다 — 5.x 로 고정하면 컨텍스트 테스트가 기동하지 않는다.
         }
@@ -247,10 +248,6 @@ subprojects { subproject ->
             implementation('org.apache.commons:commons-configuration2') { version { require '2.15.0' } }
             // googleauth:1.5.0(TOTP 2FA) 경유. httpclient 4.x 는 Boot 3.x BOM 관리 대상이 아니다.
             implementation('org.apache.httpcomponents:httpclient') { version { require '4.5.13' } }
-            // springdoc 3.2.0 경유. swagger-ui 5.34.0 webjar 의 번들 JS 가 DOMPurify 3.4.16 을 묶는다
-            // (GHSA-cg2g-xh64-v4q7 critical·GHSA-mrv2-3pqr-j5jr high, <3.4.17). 5.34.1 은 3.4.17 을 묶는다.
-            // 2026-11-03 추가(주간 Dependency-Check 의 RetireJS 발견), springdoc 이 5.34.1 이상을 가져오면 제거.
-            implementation('org.webjars:swagger-ui') { version { require '5.34.1' } }
         }
     }
 
