@@ -1,6 +1,10 @@
 package nuri.business.domain.board;
 
+import java.time.LocalDateTime;
 import lombok.Data;
+import nuri.business.service.board.dto.PostingStatus;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import org.jspecify.annotations.NonNull;
 
 @Data
@@ -10,9 +14,8 @@ public class BoardSearchCondition {
     private String searchCnd;
     private String searchWrd;
     private String useYn;
-    private String frstRgtrId;
-    private java.time.LocalDateTime startDate;
-    private java.time.LocalDateTime endDate;
+    private LocalDateTime startDate;
+    private LocalDateTime endDate;
     // "views"·"comments" 는 그 열을 먼저 보고, 그 밖(비어 있음·"date"·모르는 값)은 게시 기준일 순이다(ADR-0040 결정 4).
     private String orderBy;
     private String qnaSttsCd;
@@ -40,7 +43,7 @@ public class BoardSearchCondition {
      */
     private String baseYmd;
     /** 게시 상태 조건(SCHEDULED·POSTING·ENDED, ADR-0040 결정 3). null 이면 조건 없음. 가시성과 독립이다. */
-    private nuri.business.service.board.dto.PostingStatus postingStatus;
+    private PostingStatus postingStatus;
     /**
      * [ADR-0040 결정 5, B2] 상단 고정 조건 — true 면 기준일({@link #baseYmd})에 고정 중인 글, false 면 그 밖의 글이다. null 이면 조건
      * 없음. 가시성과 독립이다.
@@ -69,8 +72,8 @@ public class BoardSearchCondition {
 
     public void validateDates() {
         if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
-            throw new nuri.foundation.core.exception.BusinessException(
-                nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE, "시작일은 종료일보다 빨라야 합니다.");
+            throw new BusinessException(
+                CommonErrorCode.INVALID_INPUT_VALUE, "시작일은 종료일보다 빨라야 합니다.");
         }
     }
 }

@@ -1,6 +1,8 @@
 package nuri.business.domain.board;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.stereotype.Repository;
 import org.jspecify.annotations.NonNull;
 import java.util.List;
@@ -31,9 +33,9 @@ public interface BoardMasterRepository extends JpaRepository<BoardMaster, String
      * createPost(sort_ordr) 의 MAX+1 채번을 게시판 단위로 직렬화하여
      * 락 없는 read-modify-write 경합(동시 등록의 순번 중복)을 방지한다.
      */
-    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-    @org.springframework.data.jpa.repository.Query("SELECT m FROM BoardMaster m WHERE m.bbsId = :bbsId")
-    Optional<BoardMaster> findByIdWithPessimisticLock(@org.springframework.data.repository.query.Param("bbsId") String bbsId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM BoardMaster m WHERE m.bbsId = :bbsId")
+    Optional<BoardMaster> findByIdWithPessimisticLock(@Param("bbsId") String bbsId);
 
     /**
      * 일괄 영구 삭제 대상과 자식 옵션을 한 번에 읽는다.

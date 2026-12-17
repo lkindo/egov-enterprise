@@ -3,12 +3,10 @@ package nuri.business.domain.board;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 import lombok.Builder;
 import java.time.LocalDateTime;
 
 @Getter
-@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
@@ -31,11 +29,9 @@ public class BoardDetailResult {
     private String useYn;
     private Long atchFileSn;
     private Long upPstSn;
-    private String replyYn;
     private Integer ansLv;
     private Long sortOrdr;
     private String ttlBoldYn;
-    private String noticeYn;
     private String scrtYn;
     private Integer commentCnt;
     private LocalDateTime evntDt;
