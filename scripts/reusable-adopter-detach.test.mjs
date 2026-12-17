@@ -252,6 +252,46 @@ test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례�
   assert.equal(get(lock), original);
   assert.equal(get(MANIFEST_PATH), manifest());
   assert.throws(extend, /no new Java/i);
+  const remove = path => extendIndependentJava(root, '독립 추가한 신청서 자료형을 제거한다', undefined, path);
+  const afterMove = [get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
+  assert.throws(() => remove(moved), /still exists/);
+  assert.throws(() => remove(java('Core')), /independent source/);
+  assert.throws(() => remove('../Extra.java'), /independent source/);
+  rmSync(file(moved));
+  assert.throws(extend, /cannot be removed/);
+  add('Other');
+  assert.throws(() => remove(moved), /another source/);
+  rmSync(file(java('Other')));
+  rmSync(file(java('Another')));
+  assert.throws(() => remove(moved), /cannot be removed/);
+  add('Another');
+  const args = [cli, 'extend-java', '--root', root, '--remove', moved, '--reason', '독립 추가한 신청서 자료형을 제거한다'];
+  assert.throws(() => execFileSync(process.execPath, [...args, '--move-from', moved], { stdio: 'pipe' }), /Usage|one source/);
+  assert.deepEqual([get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)], afterMove);
+  const result = JSON.parse(execFileSync(process.execPath, args, { encoding: 'utf8' }));
+  assert.deepEqual(result, { addedSources: [], removedSource: moved, certificationEligible: false, environmentApproved: false });
+  const reduced = JSON.parse(get(HARNESS_PROFILE_PATH));
+  assert.deepEqual(reduced.retained, updated.retained.slice(0, 2));
+  assert.deepEqual(reduced.census, { productionSources: 2, permissionCatalog: 2 });
+  assert.equal(get(lock), original);
+  assert.equal(get(MANIFEST_PATH), manifest());
+  assert.throws(() => remove(moved), /independent source/);
+  // 해제 직전 등록의 기준도 원본과 똑같이 보호한다. 등록된 타입에는 independentReason이 없다.
+  add('Registered');
+  const retained = [...reduced.retained, { path: java('Registered'), type: 'local.Registered' }];
+  const registered = { ...reduced, retained, census: { ...reduced.census, productionSources: retained.length } };
+  const anchor = { ...registered, retained: retained.filter(row => !row.independentReason),
+    census: { ...registered.census, productionSources: retained.length - 1 } };
+  put(HARNESS_PROFILE_PATH, JSON.stringify(anchor, null, 2) + '\n');
+  put(MANIFEST_PATH, manifest());
+  put('adopter-project.json', JSON.stringify({ revision: { addedSources: [retained.at(-1)] },
+    harnessProfileSha256: hash(HARNESS_PROFILE_PATH), harnessManifestSha256: hash(MANIFEST_PATH) }));
+  put(HARNESS_PROFILE_PATH, JSON.stringify(registered, null, 2) + '\n');
+  put(MANIFEST_PATH, manifest());
+  rmSync(file(java('Registered')));
+  assert.throws(() => remove(java('Registered')), /independent source/);
+  assert.throws(() => move(java('Registered')), /independent source/);
+  add('Registered');
   const before = [get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
   add('Removed');
   assert.throws(extend, /resurrected/);
