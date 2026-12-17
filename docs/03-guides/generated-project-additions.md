@@ -76,13 +76,20 @@ node scripts/adopter-project.mjs extend-java --move-from business-app/src/main/j
 node scripts/adopter-project.mjs verify
 ```
 
-이 경우 외에 기존 파일을 없애거나 옮긴 경우, 제외된 파일을 복원한 경우, 단순 클래스명이 기존·제외 타입과 겹치는 경우에는 추가할 수 없다. 새 엔티티·API처럼 다른 모집단이나 인가 계약도 바뀌는 기능은 이 명령만으로 검증을 통과할 수 없다. 새 권한과 조회 API가 필요하면 위의 추가 전용 등록을 결속 해제 **전에** 마친다.
+해제 뒤 `extend-java`로 등록한 파일 하나를 삭제할 때는 해당 파일을 먼저 지우고 아래처럼 이전 경로를 지정한다. 명령은 파일을 직접 지우지 않는다. 등록 목록에서 해당 항목만 빼고 파일 수와 매니페스트 해시를 갱신한다. 다른 파일의 추가·이동·삭제와 섞지 않는다.
+
+```sh
+node scripts/adopter-project.mjs extend-java --remove business-app/src/main/java/local/forms/Period.java --reason "기간 자료형의 마지막 사용처가 없어져 등록을 해제한다"
+node scripts/adopter-project.mjs verify
+```
+
+생성 당시 또는 해제 전에 등록한 파일은 위 명령으로 삭제하거나 옮길 수 없다. 제외된 파일을 복원하거나 단순 클래스명이 기존·제외 타입과 겹치는 파일을 추가할 수도 없다. 새 엔티티·API처럼 다른 모집단이나 인가 계약도 바뀌는 기능은 이 명령만으로 검증을 통과할 수 없다. 새 권한과 조회 API가 필요하면 위의 추가 전용 등록을 결속 해제 **전에** 마친다.
 
 ### 별도 검토가 필요한 변경
 
 다음 변경은 생성물 안의 하네스·스키마 시험·프런트 시험·권한 생성기가 생성 당시 스냅숏을 대조하는 범위에 남는다([known-gaps](../../.agent/memory/known-gaps.md) `GAP-COMPOSE-002`).
 
-- Java 파일 삭제·위에서 허용한 범위 밖의 이동과 도메인 일괄 추가 — `scripts/generate-domain.ps1` 은 생성 프로젝트에서 멈춘다.
+- 위에서 허용한 범위 밖의 Java 파일 삭제·이동과 도메인 일괄 추가 — `scripts/generate-domain.ps1` 은 생성 프로젝트에서 멈춘다.
 - 리브랜딩 — 구성 표지·원본 검증 이력 스냅숏까지 바뀌어 하네스가 시작하지 못한다. `scripts/rename-project.ps1` 은 생성 프로젝트에서 `-DryRun` 밖에서는 멈춘다.
 - 생성 CI 워크플로·Makefile·pre-push 변경 — 하네스의 진입점 계약이 생성 템플릿 전문과 대조한다.
 - 권한·메뉴 추가 — 권한 생성기·초기 관리자 시드 시험·화면의 권한 영역 시험이 생성 당시 구성을 기대값으로 쓴다.

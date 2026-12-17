@@ -421,6 +421,7 @@ export { getMyBookmarksOperation } from './generated-operations/menu';
 export { getMyBookmarkStatusOperation } from './generated-operations/menu';
 export { getReceivedReportsOperation } from './generated-operations/memoreport';
 export { getMyReportsOperation } from './generated-operations/memoreport';
+export { getMyAttachmentUsageOperation } from './generated-operations/file';
 export { getSentMailOperation } from './generated-operations/mail';
 export { deleteMailOperation } from './generated-operations/mail';
 export { getMailDeliveryStatusOperation } from './generated-operations/mail';
@@ -531,6 +532,7 @@ export { authzDepartmentsOperation } from './generated-operations/authorization'
 export { authzCatalogOperation } from './generated-operations/authorization';
 export { searchUserSelectionsOperation } from './generated-operations/addressbook';
 export { deleteNoteOperation } from './generated-operations/note';
+export { reclaimUnusedFileOperation } from './generated-operations/file';
 export { cancelEventApplicationOperation } from './generated-operations/event-participation';
 export { withdrawOperatorMemberOperation } from './generated-operations/community-operator';
 export { rejectOperatorMemberOperation } from './generated-operations/community-operator';

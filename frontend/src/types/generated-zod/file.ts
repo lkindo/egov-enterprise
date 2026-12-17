@@ -6,6 +6,35 @@
 import { z } from 'zod';
 import { FieldErrorItemRequestSchema, FieldErrorItemResponseSchema, FieldErrorItemSchema, FileDtoRequestSchema, FileDtoResponseSchema, FileDtoSchema } from './_shared';
 
+export const ApiResponsePageResponseAttachmentUsageSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => PageResponseAttachmentUsageSchema).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponsePageResponseAttachmentUsage = z.infer<typeof ApiResponsePageResponseAttachmentUsageSchema>;
+
+export const PageResponseAttachmentUsageSchema = /*#__PURE__*/ (() => z.object({
+  usedBytes: z.number().int(),
+  limitBytes: z.number().int(),
+  list: z.array(z.lazy(() => UsageItemSchema)),
+  total: z.number().int(),
+  page: z.number().int(),
+  size: z.number().int(),
+  totalPage: z.number().int(),
+}))();
+export type PageResponseAttachmentUsage = z.infer<typeof PageResponseAttachmentUsageSchema>;
+
+export const UsageItemSchema = /*#__PURE__*/ (() => z.object({
+  detailId: z.string().optional(),
+  originalName: z.string().optional(),
+  sizeBytes: z.number().int(),
+}))();
+export type UsageItem = z.infer<typeof UsageItemSchema>;
+
 export const ApiResponseListFileDtoSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
@@ -16,6 +45,58 @@ export const ApiResponseListFileDtoSchema = /*#__PURE__*/ (() => z.object({
   errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
 }))();
 export type ApiResponseListFileDto = z.infer<typeof ApiResponseListFileDtoSchema>;
+
+export const ApiResponsePageResponseAttachmentUsageRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => PageResponseAttachmentUsageRequestSchema.strict()).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponsePageResponseAttachmentUsageResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.lazy(() => PageResponseAttachmentUsageResponseSchema).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const PageResponseAttachmentUsageRequestSchema = /*#__PURE__*/ (() => z.object({
+  usedBytes: z.number().int(),
+  limitBytes: z.number().int(),
+  list: z.array(z.lazy(() => UsageItemRequestSchema.strict())),
+  total: z.number().int(),
+  page: z.number().int(),
+  size: z.number().int(),
+  totalPage: z.number().int(),
+}))();
+
+export const PageResponseAttachmentUsageResponseSchema = /*#__PURE__*/ (() => z.object({
+  usedBytes: z.number().int(),
+  limitBytes: z.number().int(),
+  list: z.array(z.lazy(() => UsageItemResponseSchema)),
+  total: z.number().int(),
+  page: z.number().int(),
+  size: z.number().int(),
+  totalPage: z.number().int(),
+}))();
+
+export const UsageItemRequestSchema = /*#__PURE__*/ (() => z.object({
+  detailId: z.string().optional(),
+  originalName: z.string().optional(),
+  sizeBytes: z.number().int(),
+}))();
+
+export const UsageItemResponseSchema = /*#__PURE__*/ (() => z.object({
+  detailId: z.string().optional().nullable(),
+  originalName: z.string().optional().nullable(),
+  sizeBytes: z.number().int(),
+}))();
 
 export const ApiResponseListFileDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),

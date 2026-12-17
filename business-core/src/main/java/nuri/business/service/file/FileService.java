@@ -9,6 +9,11 @@ import nuri.business.domain.file.FileMasterRepository;
 import nuri.business.service.file.FileUploadValidator.UploadProfile;
 import nuri.business.service.file.dto.FileDto;
 import nuri.business.service.file.dto.FileReadSnapshot;
+import nuri.business.service.file.dto.MyAttachmentUsage;
+import nuri.business.security.util.SecurityUtil;
+import nuri.foundation.core.response.PageResponse;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.job.DurableWork;
@@ -269,12 +274,44 @@ public class FileService extends BaseAbstractService {
         return readSupport.loadFileResource(atchFileSn, fileSn);
     }
 
+    public MyAttachmentUsage getMyAttachmentUsage(Pageable pageable) {
+        String loginId = SecurityUtil.getCurrentLoginId().orElseThrow(() -> new BusinessException(CommonErrorCode.ACCESS_DENIED));
+        var page = fileDetailRepository.findUsageByUploader(
+                loginId, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+        var ids = page.getContent().stream().map(FileDetailRepository.UsageRow::getMasterId)
+                .collect(java.util.stream.Collectors.toSet());
+        var unused = accessPolicy.unreferenced(ids);
+        var files = page.map(detail -> {
+            boolean reclaimable = loginId.equals(detail.getUploaderId()) && unused.contains(detail.getMasterId());
+            return new MyAttachmentUsage.UsageItem(reclaimable ? detail.getDetailId() : null,
+                    reclaimable ? detail.getOriginalName() : null, detail.getSizeBytes() == null ? 0L : detail.getSizeBytes());
+        });
+        return new MyAttachmentUsage(fileDetailRepository.sumFileSizeByUploader(loginId), attachmentQuota.limitBytes(),
+                PageResponse.of(files));
+    }
+
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public void reclaimUnusedFile(UUID detailId) {
+        var id = required(detailId, "detailId 는 null 일 수 없습니다");
+        record Target(Long masterId, Integer fileSn) {}
+        var target = storageCoordinator.executeReadOnly(() -> {
+            var detail = fileDetailRepository.findOneById(id)
+                    .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+            return new Target(detail.getFileMaster().getAtchFileSn(), detail.getAtchFileSeq());
+        });
+        deleteFileChecked(target.masterId(), target.fileSn(), id);
+    }
+
     @Transactional(propagation = Propagation.SUPPORTS)
     public void deleteFile(Long atchFileSn, Integer fileSn) throws IOException {
+        deleteFileChecked(atchFileSn, fileSn, null);
+    }
+
+    private void deleteFileChecked(Long atchFileSn, Integer fileSn, @Nullable UUID reclaimId) {
         Long masterId = required(atchFileSn, "atchFileSn 는 null 일 수 없습니다");
         Integer targetFileSn = required(fileSn, "fileSn 는 null 일 수 없습니다");
         if (storageCoordinator.isStandaloneTransaction()) {
-            deleteFileOutsideTransaction(masterId, targetFileSn);
+            deleteFileOutsideTransaction(masterId, targetFileSn, reclaimId);
             return;
         }
         FileMaster master = fileMasterRepository.findByIdForUpdate(masterId)
@@ -282,20 +319,30 @@ public class FileService extends BaseAbstractService {
         FileDetail detail = fileDetailRepository
                 .findByFileMasterAtchFileSnAndAtchFileSeq(master.getAtchFileSn(), targetFileSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        accessPolicy.assertDeletable(master);
+        checkDeletion(master, detail, reclaimId);
 
         fileDetailRepository.delete(required(detail, "detail 는 null 일 수 없습니다"));
         scheduleStoredFileDeletion(detail);
     }
 
-    private void deleteFileOutsideTransaction(Long masterId, Integer fileSn) {
+    private void checkDeletion(FileMaster master, FileDetail detail, @Nullable UUID reclaimId) {
+        if (reclaimId == null) {
+            accessPolicy.assertDeletable(master);
+        } else {
+            // 같은 순번으로 다시 올린 파일은 이전 화면의 삭제 대상이 아니다.
+            if (!reclaimId.equals(detail.getId())) throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION);
+            accessPolicy.assertReclaimable(master);
+        }
+    }
+
+    private void deleteFileOutsideTransaction(Long masterId, Integer fileSn, @Nullable UUID reclaimId) {
         DeletionCandidate candidate = storageCoordinator.executeReadOnly(() -> {
             FileMaster master = fileMasterRepository.findById(masterId)
                     .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
             FileDetail detail = fileDetailRepository
                     .findByFileMasterAtchFileSnAndAtchFileSeq(master.getAtchFileSn(), fileSn)
                     .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-            accessPolicy.assertDeletable(master);
+            checkDeletion(master, detail, reclaimId);
             return new DeletionCandidate(
                     required(detail.getId(), "file detail identity is required"),
                     required(detail.getStrgFileNm(), "detail.getStrgFileNm() 는 null 일 수 없습니다"),
@@ -316,7 +363,7 @@ public class FileService extends BaseAbstractService {
                 FileDetail managedDetail = fileDetailRepository
                         .findByFileMasterAtchFileSnAndAtchFileSeq(managedMaster.getAtchFileSn(), fileSn)
                         .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-                accessPolicy.assertDeletable(managedMaster);
+                checkDeletion(managedMaster, managedDetail, reclaimId);
                 if (!matchesDeletionCandidate(candidate, managedDetail)) {
                     throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION);
                 }

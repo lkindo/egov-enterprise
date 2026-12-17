@@ -124,6 +124,24 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
     expect(agree).not.toBeChecked();
   });
 
+  it('누적 투표가 5001건이어도 선택한 쪽만 읽고 그 쪽의 투표에 참여할 수 있다', async () => {
+    mocks.getPollList.mockImplementation(async ({ page, size }: { page: number; size: number }) => ({
+      list: Array.from({ length: size }, (_, i) => ({
+        ...activePoll, pollSn: (page - 1) * size + i + 1, pollNm: `안건 ${page}-${i}`, hasVoted: false,
+      })),
+      total: 5001, page, size, totalPage: Math.ceil(5001 / size),
+    }));
+    render(<OnlinePollParticipateClient />);
+    expect(await screen.findByText('안건 1-0')).toBeInTheDocument();
+    expect(mocks.getPollList).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText('2'));
+    fireEvent.click(await screen.findByText('안건 2-0'));
+    expect(await screen.findByRole('radio', { name: '찬성' })).toBeInTheDocument();
+    expect(mocks.getPollList).toHaveBeenCalledTimes(2);
+    expect(mocks.getPollList).toHaveBeenLastCalledWith({ page: 2, size: 20 });
+    expect(mocks.getPollItemList).toHaveBeenCalledWith(21);
+  });
+
   it('조회 실패와 빈 목록·로딩·브레드크럼을 투표 참여라는 이름으로 말한다', async () => {
     mocks.getPollList.mockRejectedValueOnce(new Error('down'));
     render(<OnlinePollParticipateClient />);

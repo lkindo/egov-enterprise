@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseLongResponseSchema, ApiResponseVoidResponseSchema, FileDtoResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseListFileDtoResponseSchema } from '../generated-zod/file';
+import { ApiResponseListFileDtoResponseSchema, ApiResponsePageResponseAttachmentUsageResponseSchema, PageResponseAttachmentUsageResponseSchema } from '../generated-zod/file';
 
 export const uploadFiles_1Operation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -87,6 +87,25 @@ export const uploadFilesOperation = /*#__PURE__*/ (() => {
 }).strict(),
   responseSchema: z.number().int(),
   envelopeSchema: ApiResponseLongResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const getMyAttachmentUsageOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "getMyAttachmentUsage",
+  method: "get",
+  path: "/api/v1/me/attachments",
+  requestKind: "none",
+  responseKind: "json",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: null,
+  querySchema: z.object({ "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
+  requestSchema: null,
+  responseSchema: z.lazy(() => PageResponseAttachmentUsageResponseSchema),
+  envelopeSchema: ApiResponsePageResponseAttachmentUsageResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });
@@ -315,6 +334,25 @@ export const getFileList_2Operation = /*#__PURE__*/ (() => {
   requestSchema: null,
   responseSchema: z.array(z.lazy(() => FileDtoResponseSchema)),
   envelopeSchema: ApiResponseListFileDtoResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const reclaimUnusedFileOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "reclaimUnusedFile",
+  method: "delete",
+  path: "/api/v1/me/attachments/{detailId}",
+  requestKind: "none",
+  responseKind: "void",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: z.object({ "detailId": z.string() }).strict(),
+  querySchema: null,
+  requestSchema: null,
+  responseSchema: null,
+  envelopeSchema: ApiResponseVoidResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });

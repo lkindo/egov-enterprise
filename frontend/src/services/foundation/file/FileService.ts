@@ -4,6 +4,8 @@ import {
   deleteFileOperation,
   downloadFileOperation,
   getFileListOperation,
+  getMyAttachmentUsageOperation,
+  reclaimUnusedFileOperation,
   uploadFilesOperation,
 } from '@/types/generated-operations';
 
@@ -23,6 +25,14 @@ interface FileVO {
  * 백엔드 FileApiController 연동 (/api/v1/files)
  */
 class FileService extends ApiService {
+  getMyAttachmentUsage(page: number, size: number, config?: AxiosRequestConfig) {
+    return this.executeGenerated(getMyAttachmentUsageOperation, { query: { page, size }, config });
+  }
+
+  async reclaimUnusedFile(detailId: string): Promise<void> {
+    await this.executeGenerated(reclaimUnusedFileOperation, { path: { detailId } });
+  }
+
   /**
    * 파일 업로드
    * @param files 업로드할 파일 리스트

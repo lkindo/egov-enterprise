@@ -57,8 +57,10 @@ export function useSurveyQuestionsPanel(
   const surveyDeletePendingRef = useRef(false);
   const releasePendingRef = useRef(false);
 
-  const { data: surveys } = useQuery<PageResponse<Survey>>({
+  const { data: surveys, isPending: surveysPending, isError: isSurveysError, refetch: refetchSurveys } = useQuery<PageResponse<Survey>>({
     queryKey: SURVEYS_FOR_QUESTIONS_KEY,
+    // 목록만 다시 불러올 때 고른 설문과 아직 저장하지 않은 문항을 보존한다.
+    throwOnError: false,
     // 선택지는 전부여야 맞다 — 한 쪽만 읽으면 그보다 오래된 항목을 고를 수 없다. 상한 크기로 끝까지 따라간다(건수가 어긋나면 던진다).
     queryFn: async () => {
       const list = await fetchAllPages((page, size) => surveyAdminService.getSurveyList({ page, size }));
@@ -171,6 +173,9 @@ export function useSurveyQuestionsPanel(
     templatesLoaded: templates !== undefined,
     isTemplatesError,
     refetchTemplates,
+    surveysPending,
+    isSurveysError,
+    refetchSurveys,
     surveyOptions,
     selectedSurvey,
   };

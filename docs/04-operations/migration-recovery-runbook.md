@@ -8,7 +8,7 @@
 승인된 실행에만 `--execute`를 추가한다. 미승인·만료·소스/근거/실행 파일 변경은 load 호출 전에 실패한다.
 기존 discover → plan → validate → load 승인과 실제 source/target 재검증은 그대로 필요하다.
 
-2026-12-16 사용자 승인 범위는 격리된 합성 데이터 검증까지다. PostgreSQL의 중단·재개와 Oracle Free·MySQL·MariaDB·SQL Server에서 PostgreSQL로 옮기는 스칼라 적재의 롤백·재개·변조 탐지를 확인했다. CUBRID는 지정 JDBC 드라이버 판정과 합성 행 조회까지 확인했다. Tibero 기동과 기관 데이터 전환은 검증 범위 밖이다. 원천별 공개 COMMIT 자격은 [기존 판정](readiness-followups.md#이관-oracle-free-표준화-리허설)을 유지한다.
+2026-12-16 사용자 승인 범위는 격리된 합성 데이터 검증까지다. PostgreSQL의 중단·재개와 Oracle Free·MySQL·MariaDB·SQL Server에서 PostgreSQL로 옮기는 스칼라 적재의 롤백·재개·변조 탐지를 확인했다. CUBRID 원천은 [별도 격리 실행](readiness-followups.md#이관-cubrid-실행-환경과-검증-경계)에서 스칼라 적재의 롤백·재개·변조 탐지도 확인했다. Tibero 기동과 기관 데이터 전환은 검증 범위 밖이다. 원천별 공개 COMMIT 자격은 [기존 판정](readiness-followups.md#이관-oracle-free-표준화-리허설)을 유지한다.
 
 ## 비 PostgreSQL 원천의 격리 복구 시험
 
@@ -21,12 +21,18 @@ node scripts/heavy-run-queue.mjs run --kind gradle -- ./gradlew :migration-tool:
 
 2026-12-17 격리 실행에서 위 대상의 통합 시험 46건이 실패·건너뜀 없이 통과했다. Oracle Free 12건(표준화 5건 포함), MySQL 9건, MariaDB 10건, SQL Server 15건이다. 실제 도입 버전과 기관 데이터의 처리량·복구 시간은 별도로 측정한다.
 
+승인 절차와 직접 적재 경계를 함께 확인할 때는 다음 묶음을 실행한다. 2026-12-18 격리 실행에서 Oracle Free 10건, MySQL 14건, MariaDB 14건, SQL Server 21건이 실패·건너뜀 없이 통과했다. 위 시험과 일반 적재 37건이 겹친다.
+
+```sh
+node scripts/heavy-run-queue.mjs run --kind gradle -- node scripts/run-gradle.mjs :migration-tool:test --tests '*MySqlWorkflowPostgresIntegrationTest' --tests '*MariaDbWorkflowPostgresIntegrationTest' --tests '*OracleWorkflowPostgresIntegrationTest' --tests '*SqlServerWorkflowPostgresIntegrationTest' --tests '*EtlMySqlPostgresIntegrationTest' --tests '*EtlOraclePostgresIntegrationTest' --tests '*EtlMariaDbPostgresIntegrationTest' --tests '*EtlSqlServerPostgresIntegrationTest'
+```
+
 각 실행 직후 `migration-tool/build/test-results/test`에서 요청한 시험 클래스별 XML과 실패·건너뜀 수를 확인한다. 다음 실행은 앞 실행의 결과를 교체할 수 있다.
 
 - 일반 적재 시험에서는 실패한 묶음의 롤백, 재개, 긴 본문과 이진 값의 보존, 대상 변조 탐지를 확인한다.
 - 프로세스 종료 시험에서는 체크포인트가 저장된 뒤 별도 JVM을 종료하고 같은 실행을 재개한다. 중복이나 누락이 생기면 전환을 보류한다.
 - Oracle Free 표준화 시험은 타임스탬프 경계, 조회 및 분할 매핑, 대사를 포함한다.
-- CUBRID와 Tibero는 위 명령의 실DB 시험 대상에서 제외된다. 어댑터 선택 시험 통과만으로 해당 원천의 적재·재개를 입증할 수 없다. 네 원천의 엔진 시험을 통과해도 공개 COMMIT 차단은 유지한다.
+- 위 명령에는 CUBRID와 Tibero가 포함되지 않는다. [CUBRID 격리 실행](readiness-followups.md#이관-cubrid-실행-환경과-검증-경계)은 내부 엔진을 직접 호출했다. Tibero는 시험용 라이선스가 필요하다. 엔진 시험을 통과해도 공개 COMMIT 차단은 유지한다.
 
 ## PostgreSQL 원천 사전 리허설
 

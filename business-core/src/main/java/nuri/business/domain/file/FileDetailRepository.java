@@ -6,6 +6,28 @@ import java.util.List;
 
 @Repository
 public interface FileDetailRepository extends JpaRepository<FileDetail, java.util.UUID> {
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "fileMaster")
+    java.util.Optional<FileDetail> findOneById(java.util.UUID id);
+
+    interface UsageRow {
+        Long getMasterId();
+        String getUploaderId();
+        java.util.UUID getDetailId();
+        String getOriginalName();
+        Long getSizeBytes();
+    }
+
+    @org.springframework.data.jpa.repository.Query("""
+            SELECT fm.atchFileSn AS masterId, fm.frstRgtrId AS uploaderId, fd.id AS detailId,
+                   fd.orgnlFileNm AS originalName, fd.fileSz AS sizeBytes
+              FROM FileDetail fd JOIN fd.fileMaster fm
+             WHERE fm.frstRgtrId = :uploaderId
+             ORDER BY fm.atchFileSn DESC, fd.atchFileSeq ASC
+            """)
+    org.springframework.data.domain.Page<UsageRow> findUsageByUploader(
+            @org.springframework.data.repository.query.Param("uploaderId") String uploaderId,
+            org.springframework.data.domain.Pageable pageable);
+
     boolean existsByFileStrgPathAndStrgFileNm(String fileStrgPath, String strgFileNm);
     List<FileDetail> findByFileMaster(FileMaster fileMaster);
 
