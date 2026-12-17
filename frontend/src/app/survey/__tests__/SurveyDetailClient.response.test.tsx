@@ -392,6 +392,19 @@ describe('설문 응답 제출', () => {
     ]);
   });
 
+  it('최대 선택 수가 남은 주관식에는 복수 선택 안내를 표시하지 않고 객관식에는 표시한다', async () => {
+    mocks.getQuestions.mockResolvedValue([
+      { ...QUESTIONS[0], maxChcCnt: 2 },
+      { ...QUESTIONS[0], srvyQstnSn: 13, qstnSn: 2, qstnTypeCd: '2', maxChcCnt: 3, qstnCn: '의견',
+        items: [{ ...QUESTIONS[0]!.items[0], srvyQstnSn: 13, srvyArtclSn: 301, artclCn: '자유 응답' }] },
+    ]);
+    renderClient();
+
+    expect(await screen.findByLabelText('의견 답변')).toBeVisible();
+    expect(screen.getByText('복수 선택 가능 (최대 2개)')).toBeVisible();
+    expect(screen.queryByText('복수 선택 가능 (최대 3개)')).toBeNull();
+  });
+
   it('답변 칸이 없는 주관식 문항은 답할 수 없다고 알리고 필수에서 뺀다 — 서버 판정과 같다', async () => {
     mocks.getQuestions.mockResolvedValue([
       ...QUESTIONS,
@@ -495,6 +508,25 @@ describe('설문 응답 제출', () => {
     expect(await screen.findByText('이미 응답한 설문입니다.')).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent('이미 응답한 설문입니다.');
     await waitFor(() => expect(screen.getByRole('button', { name: '응답 제출' })).toBeEnabled());
+  });
+
+  it('503이면 자동으로 재전송하지 않고 답변을 유지해 사용자가 같은 내용으로 다시 제출할 수 있다', async () => {
+    mocks.submitAnswers.mockRejectedValueOnce({
+      response: { status: 503, data: { code: 'S002', message: '서버가 과부하 상태입니다.' } },
+    });
+    renderClient();
+    fireEvent.click(await screen.findByRole('radio', { name: '만족' }));
+    fireEvent.click(screen.getByRole('button', { name: '응답 제출' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('서버가 과부하 상태입니다.');
+    expect(alert).toHaveTextContent('입력한 답변은 이 화면에 남아 있습니다. 잠시 후 다시 제출해 주세요.');
+    expect(screen.getByRole('radio', { name: '만족' })).toBeChecked();
+    expect(mocks.submitAnswers).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '응답 제출' }));
+    expect(await screen.findByRole('button', { name: '제출 완료' })).toBeDisabled();
+    expect(mocks.submitAnswers).toHaveBeenCalledTimes(2);
+    expect(mocks.submitAnswers.mock.calls[1]).toEqual(mocks.submitAnswers.mock.calls[0]);
   });
 
   it('문항이 없으면 제출 버튼을 내놓지 않는다 — 눌러도 아무 일이 없는 버튼을 만들지 않는다', async () => {

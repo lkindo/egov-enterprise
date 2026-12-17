@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { isConflictError } from '@/lib/query/list-query-defaults';
+import { getHttpStatus, isConflictError } from '@/lib/query/list-query-defaults';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
@@ -239,7 +239,9 @@ export default function SurveyDetailClient({
        * 서버는 중복 제출·소속 위반을 사유가 담긴 메시지로 돌려준다('이미 응답한 설문입니다.' 등).
        * 일반 문구로 덮으면 사용자가 왜 막혔는지 알 수 없으므로 그대로 보여 준다.
        */
-      const message = extractErrorMessage(submitException, '응답 제출에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+      const message = getHttpStatus(submitException) === 503
+        ? `${extractErrorMessage(submitException, '지금은 설문을 제출할 수 없습니다.')} 입력한 답변은 이 화면에 남아 있습니다. 잠시 후 다시 제출해 주세요.`
+        : extractErrorMessage(submitException, '응답 제출에 실패했습니다. 잠시 후 다시 시도해 주세요.');
       setSubmitError(message);
       toast(message, 'error');
     } finally {
@@ -318,7 +320,7 @@ export default function SurveyDetailClient({
               const items = question.items ?? [];
               const groupName = `survey-question-${question.srvyQstnSn}`;
               const chosenList = selected[question.srvyQstnSn] ?? [];
-              const isMultiple = (question.maxChcCnt ?? 1) > 1;
+              const isMultiple = !isFreeText(question) && (question.maxChcCnt ?? 1) > 1;
               const hasEtcChosen = items.some(
                 (item) => chosenList.includes(item.srvyArtclSn) && item.etcAnsYn === 'Y'
               );
