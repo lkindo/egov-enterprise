@@ -8,7 +8,8 @@ buildscript {
             classpath('org.apache.httpcomponents.client5:httpclient5-cache:5.6.6')
             classpath('org.apache.httpcomponents.core5:httpcore5:5.5.1')
             classpath('org.apache.httpcomponents.core5:httpcore5-h2:5.5.1')
-            // jackson-databind 3.x 라인의 GHSA-q4xh-88c3-wmh7(<3.1.6). Boot Gradle 플러그인 4.1.1 이 3.1.5 를 가져온다 — 플러그인 상향 때 제거.
+            // jackson-databind 3.x 라인의 GHSA-q4xh-88c3-wmh7(<3.1.6) 하한. Boot Gradle 플러그인 4.1.3 은 3.1.8 을 요청한다 —
+            // Boot 플러그인을 올릴 때 이 줄을 남길지 함께 정한다.
             classpath('tools.jackson.core:jackson-databind:3.3.0')
         }
     }

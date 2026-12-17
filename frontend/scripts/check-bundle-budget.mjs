@@ -118,13 +118,13 @@ const ROOT_LAYOUT_ENTRY = /(?:^|\/)src\/app\/layout$/u;
 /**
  * client reference 매니페스트 파일 하나의 페이지들. Next 16.5 의 매니페스트는 청크 경로를 접두사 변수·조각 함수로 줄인 즉시
  * 실행 함수라 JSON 으로 읽을 수 없다 — 전역을 하나도 넘기지 않은 별도 vm 맥락에서 실행해 `__RSC_MANIFEST` 에 등록된 값만 읽는다.
- * 실행하는 것은 이 빌드의 산출물이다(Next 서버도 같은 파일을 실행한다). 등록된 페이지가 없으면 측정할 수 없으므로 실패한다.
+ * 실행하는 것은 이 빌드의 산출물이다(Next 서버도 같은 파일을 실행한다). 페이지가 없거나 등록값이 객체가 아니면(측정에서 조용히 빠진다) 실패한다.
  */
 function parseClientReferenceManifest(source, file) {
   const context = vm.createContext({});
   vm.runInContext(source, context, { filename: file, timeout: 1_000 });
   const pages = Object.entries(context.__RSC_MANIFEST ?? {}).map(([page, manifest]) => ({ page, manifest }));
-  if (pages.length === 0) throw new Error(`client reference 매니페스트에 페이지가 없습니다: ${file}`);
+  if (pages.length === 0 || pages.some(({ manifest }) => typeof manifest !== 'object' || !manifest || Array.isArray(manifest))) throw new Error(`client reference 매니페스트에서 페이지를 읽지 못했습니다: ${file}`);
   return pages;
 }
 
