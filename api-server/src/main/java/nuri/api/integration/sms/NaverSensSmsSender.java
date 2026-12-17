@@ -28,6 +28,7 @@ import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import nuri.business.service.sms.SmsGatewayResult;
@@ -46,6 +47,9 @@ public final class NaverSensSmsSender implements SmsSender, AutoCloseable {
     private static final URI PRODUCTION_ORIGIN = URI.create("https://sens.apigw.ntruss.com");
     private static final Charset CONTENT_CHARSET = Charset.forName("EUC-KR");
     private static final int MAX_RESPONSE_BYTES = 64 * 1024;
+    private static final Pattern PHONE_PATTERN = Pattern.compile("[0-9]{1,11}");
+    private static final Pattern SENS_ID_PATTERN = Pattern.compile("[A-Za-z0-9_:.~-]{1,160}");
+    private static final Pattern RESULT_CODE_PATTERN = Pattern.compile("[A-Za-z0-9]{1,12}");
 
     private final HttpClient client;
     private final ObjectMapper json;
@@ -95,31 +99,42 @@ public final class NaverSensSmsSender implements SmsSender, AutoCloseable {
             return SmsGatewayResult.rejected(Reason.INVALID_REQUEST);
         }
         try {
-            var body = json.createObjectNode()
-                    .put("type", contentBytes <= 90 ? "SMS" : "LMS")
-                    .put("contentType", "COMM")
-                    .put("countryCode", "82")
-                    .put("from", registeredSender)
-                    .put("content", message);
-            body.putArray("messages").addObject().put("to", recipient);
-            HttpResponse<byte[]> response = exchange("POST", messagesPath, json.writeValueAsBytes(body));
-            if (response == null) return SmsGatewayResult.unknown(Reason.UNCONFIRMED);
-            if (response.statusCode() == 408) return SmsGatewayResult.unknown(Reason.UNCONFIRMED);
-            if (response.statusCode() >= 400 && response.statusCode() < 500) {
-                return SmsGatewayResult.rejected(Reason.PROVIDER_REJECTED);
-            }
-            if (response.statusCode() != 202) return SmsGatewayResult.unknown(Reason.UNCONFIRMED);
-            JsonNode accepted = json.readTree(response.body());
-            String requestId = text(accepted, "requestId");
-            if (!validId(requestId) || !optionalEquals(accepted, "statusCode", "202")
-                    || !optionalEquals(accepted, "statusName", "success")) {
-                return SmsGatewayResult.unknown(Reason.UNCONFIRMED);
-            }
-            return SmsGatewayResult.accepted(requestId);
+            byte[] payload = buildSendPayload(recipient, message, contentBytes);
+            return classifySendResponse(exchange("POST", messagesPath, payload));
         } catch (RuntimeException ignored) {
             // 공급자 원문이나 Jackson/HTTP 예외에는 전화번호·본문·인증 헤더가 들어갈 수 있다.
             return SmsGatewayResult.unknown(Reason.UNCONFIRMED);
         }
+    }
+
+    private byte[] buildSendPayload(String recipient, String message, int contentBytes) {
+        var body = json.createObjectNode()
+                .put("type", contentBytes <= 90 ? "SMS" : "LMS")
+                .put("contentType", "COMM")
+                .put("countryCode", "82")
+                .put("from", registeredSender)
+                .put("content", message);
+        body.putArray("messages").addObject().put("to", recipient);
+        return json.writeValueAsBytes(body);
+    }
+
+    private SmsGatewayResult classifySendResponse(HttpResponse<byte[]> response) {
+        if (response == null || response.statusCode() == 408) {
+            return SmsGatewayResult.unknown(Reason.UNCONFIRMED);
+        }
+        if (response.statusCode() >= 400 && response.statusCode() < 500) {
+            return SmsGatewayResult.rejected(Reason.PROVIDER_REJECTED);
+        }
+        if (response.statusCode() != 202) {
+            return SmsGatewayResult.unknown(Reason.UNCONFIRMED);
+        }
+        JsonNode accepted = json.readTree(response.body());
+        String requestId = text(accepted, "requestId");
+        if (!validId(requestId) || !optionalEquals(accepted, "statusCode", "202")
+                || !optionalEquals(accepted, "statusName", "success")) {
+            return SmsGatewayResult.unknown(Reason.UNCONFIRMED);
+        }
+        return SmsGatewayResult.accepted(requestId);
     }
 
     @Override
@@ -131,59 +146,81 @@ public final class NaverSensSmsSender implements SmsSender, AutoCloseable {
         String resolvedMessageId = messageId;
         try {
             if (resolvedMessageId == null) {
-                String target = messagesPath + "?requestId=" + encodeQuery(requestId) + "&pageSize=2";
-                HttpResponse<byte[]> response = exchange("GET", target, null);
-                if (response == null || (response.statusCode() != 200 && response.statusCode() != 202)) {
+                resolvedMessageId = resolveMessageId(requestId, recipient);
+                if (resolvedMessageId == null) {
                     return lookupFailed(requestId, null);
                 }
-                JsonNode listing = json.readTree(response.body());
-                if (!optionalSuccess(listing, "200", "202")
-                        || (listing.has("hasMore") && !listing.path("hasMore").isBoolean())
-                        || listing.path("hasMore").asBoolean(false)) {
-                    return lookupFailed(requestId, null);
-                }
-                JsonNode messages = listing.path("messages");
-                if (!messages.isArray() || messages.size() != 1) {
-                    return lookupFailed(requestId, null);
-                }
-                JsonNode candidate = messages.get(0);
-                if (!requestId.equals(text(candidate, "requestId"))
-                        || !recipient.equals(text(candidate, "to"))
-                        || !validId(text(candidate, "messageId"))) {
-                    return lookupFailed(requestId, null);
-                }
-                resolvedMessageId = text(candidate, "messageId");
             }
-            HttpResponse<byte[]> response = exchange("GET", messagesPath + "/" + resolvedMessageId, null);
-            if (response == null || response.statusCode() != 200) return lookupFailed(requestId, resolvedMessageId);
-            JsonNode receipt = json.readTree(response.body());
-            JsonNode messages = receipt.path("messages");
-            if (!optionalSuccess(receipt, "200") || !messages.isArray() || messages.size() != 1) {
+            JsonNode detail = fetchDeliveryReceipt(requestId, resolvedMessageId, recipient);
+            if (detail == null) {
                 return lookupFailed(requestId, resolvedMessageId);
             }
-            JsonNode detail = messages.get(0);
-            if (!requestId.equals(text(detail, "requestId"))
-                    || !resolvedMessageId.equals(text(detail, "messageId"))
-                    || !recipient.equals(text(detail, "to"))) {
-                return lookupFailed(requestId, resolvedMessageId);
-            }
-            String status = text(detail, "status");
-            if ("READY".equals(status) || "PROCESSING".equals(status)) {
-                return SmsGatewayResult.pending(requestId, resolvedMessageId);
-            }
-            if (!"COMPLETED".equals(status)) return lookupFailed(requestId, resolvedMessageId);
-            String resultCode = text(detail, "statusCode");
-            if ("0".equals(resultCode) && optionalEquals(detail, "statusName", "success")) {
-                return SmsGatewayResult.delivered(requestId, resolvedMessageId);
-            }
-            if (resultCode != null && resultCode.matches("[A-Za-z0-9]{1,12}") && !"0".equals(resultCode)
-                    && optionalEquals(detail, "statusName", "fail")) {
-                return SmsGatewayResult.rejected(requestId, resolvedMessageId, Reason.PROVIDER_REJECTED);
-            }
-            return lookupFailed(requestId, resolvedMessageId);
+            return classifyReceiptStatus(detail, requestId, resolvedMessageId);
         } catch (RuntimeException ignored) {
             return lookupFailed(requestId, resolvedMessageId);
         }
+    }
+
+    private String resolveMessageId(String requestId, String recipient) {
+        String target = messagesPath + "?requestId=" + encodeQuery(requestId) + "&pageSize=2";
+        HttpResponse<byte[]> response = exchange("GET", target, null);
+        if (response == null || (response.statusCode() != 200 && response.statusCode() != 202)) {
+            return null;
+        }
+        JsonNode listing = json.readTree(response.body());
+        if (!optionalSuccess(listing, "200", "202")
+                || (listing.has("hasMore") && !listing.path("hasMore").isBoolean())
+                || listing.path("hasMore").asBoolean(false)) {
+            return null;
+        }
+        JsonNode candidate = singleMessage(listing);
+        String candidateId = candidate == null ? null : text(candidate, "messageId");
+        if (candidate == null || !requestId.equals(text(candidate, "requestId"))
+                || !recipient.equals(text(candidate, "to")) || !validId(candidateId)) {
+            return null;
+        }
+        return candidateId;
+    }
+
+    private JsonNode fetchDeliveryReceipt(String requestId, String messageId, String recipient) {
+        HttpResponse<byte[]> response = exchange("GET", messagesPath + "/" + messageId, null);
+        if (response == null || response.statusCode() != 200) {
+            return null;
+        }
+        JsonNode receipt = json.readTree(response.body());
+        if (!optionalSuccess(receipt, "200")) {
+            return null;
+        }
+        JsonNode detail = singleMessage(receipt);
+        if (detail == null || !requestId.equals(text(detail, "requestId"))
+                || !messageId.equals(text(detail, "messageId")) || !recipient.equals(text(detail, "to"))) {
+            return null;
+        }
+        return detail;
+    }
+
+    private static JsonNode singleMessage(JsonNode response) {
+        JsonNode messages = response.path("messages");
+        return messages.isArray() && messages.size() == 1 ? messages.get(0) : null;
+    }
+
+    private static SmsGatewayResult classifyReceiptStatus(JsonNode detail, String requestId, String messageId) {
+        String status = text(detail, "status");
+        if ("READY".equals(status) || "PROCESSING".equals(status)) {
+            return SmsGatewayResult.pending(requestId, messageId);
+        }
+        if (!"COMPLETED".equals(status)) {
+            return lookupFailed(requestId, messageId);
+        }
+        String resultCode = text(detail, "statusCode");
+        if ("0".equals(resultCode) && optionalEquals(detail, "statusName", "success")) {
+            return SmsGatewayResult.delivered(requestId, messageId);
+        }
+        if (resultCode != null && RESULT_CODE_PATTERN.matcher(resultCode).matches() && !"0".equals(resultCode)
+                && optionalEquals(detail, "statusName", "fail")) {
+            return SmsGatewayResult.rejected(requestId, messageId, Reason.PROVIDER_REJECTED);
+        }
+        return lookupFailed(requestId, messageId);
     }
 
     @Override
@@ -250,11 +287,11 @@ public final class NaverSensSmsSender implements SmsSender, AutoCloseable {
     private static String canonicalPhone(String phone) {
         if (phone == null) return null;
         String value = phone.trim().replace("-", "");
-        return value.matches("[0-9]{1,11}") ? value : null;
+        return PHONE_PATTERN.matcher(value).matches() ? value : null;
     }
 
     private static boolean validId(String id) {
-        return id != null && id.matches("[A-Za-z0-9_:.~-]{1,160}") && !id.equals(".") && !id.equals("..");
+        return id != null && SENS_ID_PATTERN.matcher(id).matches() && !id.equals(".") && !id.equals("..");
     }
 
     private static String text(JsonNode object, String field) {
@@ -284,10 +321,14 @@ public final class NaverSensSmsSender implements SmsSender, AutoCloseable {
 
     private static URI requireLoopback(URI origin) {
         if (origin == null || !"http".equals(origin.getScheme()) || origin.getUserInfo() != null
-                || origin.getQuery() != null || origin.getFragment() != null
-                || (origin.getPath() != null && !origin.getPath().isEmpty() && !origin.getPath().equals("/"))
-                || !("127.0.0.1".equals(origin.getHost()) || "[::1]".equals(origin.getHost()))
-                || origin.getPort() < 1 || origin.getPort() > 65535) {
+                || origin.getQuery() != null || origin.getFragment() != null) {
+            throw new IllegalArgumentException("SENS test endpoint must be an explicit loopback HTTP origin");
+        }
+        String path = origin.getPath();
+        boolean validPath = path == null || path.isEmpty() || "/".equals(path);
+        boolean loopbackHost = "127.0.0.1".equals(origin.getHost()) || "[::1]".equals(origin.getHost());
+        boolean validPort = origin.getPort() >= 1 && origin.getPort() <= 65535;
+        if (!validPath || !loopbackHost || !validPort) {
             throw new IllegalArgumentException("SENS test endpoint must be an explicit loopback HTTP origin");
         }
         return origin;

@@ -66,12 +66,21 @@ public class ProdRequiredPropertiesGuard implements InitializingBean {
 
         validateCorsAllowedOrigins(missingOrUnresolved);
         validateMfaProperties(missingOrUnresolved);
+        collectUnresolvedProdProperties(missingOrUnresolved);
 
+        if (!missingOrUnresolved.isEmpty()) {
+            // 비밀 값이 예외 메시지와 로그에 노출되지 않도록 프로퍼티 키 이름만 기록한다.
+            throw new IllegalStateException(
+                    "Missing or unresolved required prod configuration properties: "
+                            + String.join(", ", missingOrUnresolved)
+            );
+        }
+    }
+
+    private void collectUnresolvedProdProperties(Set<String> missingOrUnresolved) {
         for (PropertySource<?> propertySource : flattenPropertySources()) {
-            if (!(propertySource instanceof EnumerablePropertySource<?> enumerableSource)) {
-                continue;
-            }
-            if (!isProdPropertySource(propertySource.getName())) {
+            if (!(propertySource instanceof EnumerablePropertySource<?> enumerableSource)
+                    || !isProdPropertySource(propertySource.getName())) {
                 continue;
             }
             for (String propertyName : enumerableSource.getPropertyNames()) {
@@ -83,22 +92,10 @@ public class ProdRequiredPropertiesGuard implements InitializingBean {
                 }
             }
         }
-
-        if (!missingOrUnresolved.isEmpty()) {
-            // 비밀 값이 예외 메시지와 로그에 노출되지 않도록 프로퍼티 키 이름만 기록한다.
-            throw new IllegalStateException(
-                    "Missing or unresolved required prod configuration properties: "
-                            + String.join(", ", missingOrUnresolved)
-            );
-        }
     }
 
     private void validateCorsAllowedOrigins(Set<String> missingOrUnresolved) {
-        if (isMissingOrUnresolved(KEY_CORS_ALLOWED_ORIGINS, true)) {
-            missingOrUnresolved.add(KEY_CORS_ALLOWED_ORIGINS);
-            return;
-        }
-        String rawOrigins = environment.getProperty(KEY_CORS_ALLOWED_ORIGINS);
+        String rawOrigins = resolveValidProperty(KEY_CORS_ALLOWED_ORIGINS, true);
         if (rawOrigins == null) {
             missingOrUnresolved.add(KEY_CORS_ALLOWED_ORIGINS);
             return;
@@ -120,16 +117,8 @@ public class ProdRequiredPropertiesGuard implements InitializingBean {
     }
 
     private void validateMfaProperties(Set<String> missingOrUnresolved) {
-        String requireProtected;
-        try {
-            requireProtected = environment.getProperty(KEY_MFA_REQUIRE_PROTECTED);
-        } catch (IllegalArgumentException ex) {
-            missingOrUnresolved.add(KEY_MFA_REQUIRE_PROTECTED);
-            return;
-        }
-        if (requireProtected == null
-                || requireProtected.isBlank()
-                || UNRESOLVED_PLACEHOLDER_PATTERN.matcher(requireProtected).find()) {
+        String requireProtected = resolveValidProperty(KEY_MFA_REQUIRE_PROTECTED, true);
+        if (requireProtected == null) {
             missingOrUnresolved.add(KEY_MFA_REQUIRE_PROTECTED);
             return;
         }
@@ -149,19 +138,21 @@ public class ProdRequiredPropertiesGuard implements InitializingBean {
     }
 
     private boolean isMissingOrUnresolved(String key, boolean rejectBlank) {
+        return resolveValidProperty(key, rejectBlank) == null;
+    }
+
+    private String resolveValidProperty(String key, boolean rejectBlank) {
         String resolved;
         try {
             resolved = environment.getProperty(key);
         } catch (IllegalArgumentException ex) {
-            return true;
+            return null;
         }
-        if (resolved == null) {
-            return true;
+        if (resolved == null || (rejectBlank && resolved.isBlank())
+                || UNRESOLVED_PLACEHOLDER_PATTERN.matcher(resolved).find()) {
+            return null;
         }
-        if (rejectBlank && resolved.isBlank()) {
-            return true;
-        }
-        return UNRESOLVED_PLACEHOLDER_PATTERN.matcher(resolved).find();
+        return resolved;
     }
 
     private static boolean isProdPropertySource(String sourceName) {

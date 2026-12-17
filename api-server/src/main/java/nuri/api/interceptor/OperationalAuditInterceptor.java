@@ -118,35 +118,9 @@ public class OperationalAuditInterceptor implements HandlerInterceptor {
     }
 
     static String resolveApplicationPath(HttpServletRequest request) {
-        String rawUri = request.getRequestURI();
-        if (rawUri == null) {
-            return null;
-        }
-        String normalizedCtx = normalizeContextPath(request.getContextPath());
-        if (!normalizedCtx.isEmpty() && rawUri.startsWith(normalizedCtx)) {
-            String remainder = rawUri.substring(normalizedCtx.length());
-            if (remainder.isEmpty()) {
-                return "/";
-            }
-            if (remainder.startsWith("/")) {
-                return remainder;
-            }
-        }
-        return rawUri;
-    }
-
-    private static String normalizeContextPath(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        String trimmed = raw.trim();
-        while (trimmed.endsWith("/") && trimmed.length() > 1) {
-            trimmed = trimmed.substring(0, trimmed.length() - 1);
-        }
-        if (trimmed.isEmpty() || "/".equals(trimmed)) {
-            return "";
-        }
-        return trimmed.startsWith("/") ? trimmed : "/" + trimmed;
+        return SensitiveAuditInterceptor.stripContextPath(
+                request.getRequestURI(),
+                SensitiveAuditInterceptor.normalizeContextPath(request.getContextPath()));
     }
 
     /** 감사 표기용 loginId. {@code tb_web_log}·{@code tb_sys_log}가 쓰는 식별자다. */

@@ -46,6 +46,7 @@ public class WebSocketAuthorizationInterceptor implements ChannelInterceptor {
             "/topic/dashboard/stats", "DASHBOARD_READ");
 
     private static final ThreadLocal<Map<String, CachedSubject>> BROADCAST_CACHE = new ThreadLocal<>();
+    private static final AccountStatusUserDetailsChecker ACCOUNT_STATUS_CHECKER = new AccountStatusUserDetailsChecker();
 
     private final UserDetailsService userDetailsService;
     private final Map<String, SessionAuthorization> sessions = new ConcurrentHashMap<>();
@@ -104,36 +105,7 @@ public class WebSocketAuthorizationInterceptor implements ChannelInterceptor {
             throw new AccessDeniedException("Authenticated WebSocket principal required");
         }
         if (command == StompCommand.CONNECT) {
-            try {
-                CustomUserDetails current = loadCurrent(authentication.getName());
-                CustomUserDetails handshake = (CustomUserDetails) authentication.getPrincipal();
-                if (!Objects.equals(handshake.getCredentialsChangedAt(), current.getCredentialsChangedAt())) {
-                    throw new AccessDeniedException("WebSocket credentials changed; authenticate again");
-                }
-                // 로그아웃 뒤의 연결은 받지 않는다 — 핸드셰이크와 지금 사이에 로그아웃했으면 그 토큰은 끝났다.
-                if (!Objects.equals(handshake.getLastLogoutAt(), current.getLastLogoutAt())) {
-                    throw new AccessDeniedException("WebSocket session ended by logout; authenticate again");
-                }
-                // [V2_153] 핸드셰이크와 지금 사이에 세션이 끊겼으면(세션차수 증가) 연결을 받지 않는다.
-                if (!Objects.equals(handshake.getSessionCycle(), current.getSessionCycle())) {
-                    throw new AccessDeniedException("WebSocket session was revoked; authenticate again");
-                }
-                MfaSessionEvidence evidence = authentication.getDetails() instanceof MfaSessionEvidence signed ? signed : null;
-                JwtTokenProvider.assertMfaSession(current, evidence);
-                var connected = new SessionAuthorization(current.getUsername(), current.getAuthorizationVersion(),
-                        current.getCredentialsChangedAt(), current.getLastLogoutAt(), current.getSessionCycle(), evidence,
-                        new ConcurrentHashMap<>());
-                if (sessions.putIfAbsent(sessionId, connected) != null) {
-                    throw new AccessDeniedException("WebSocket session is already connected");
-                }
-                var canonical = new UsernamePasswordAuthenticationToken(current, null, current.getAuthorities());
-                canonical.setDetails(evidence);
-                accessor.setUser(canonical);
-                return MessageBuilder.createMessage(message.getPayload(), accessor.getMessageHeaders());
-            } catch (RuntimeException denied) {
-                closeRevokedSession(sessionId);
-                throw denied;
-            }
+            return handleConnect(accessor, message, sessionId, authentication);
         }
 
         // HTTP 인증 당시 principal이나 연결 시점의 permission을 계속 신뢰하지 않는다.
@@ -150,32 +122,60 @@ public class WebSocketAuthorizationInterceptor implements ChannelInterceptor {
         };
     }
 
+    private Message<?> handleConnect(
+            StompHeaderAccessor accessor, Message<?> message, String sessionId, Authentication authentication) {
+        try {
+            CustomUserDetails current = loadCurrent(authentication.getName());
+            CustomUserDetails handshake = (CustomUserDetails) authentication.getPrincipal();
+            MfaSessionEvidence evidence = authentication.getDetails() instanceof MfaSessionEvidence signed ? signed : null;
+            assertSessionValid(handshake.getCredentialsChangedAt(), handshake.getLastLogoutAt(),
+                    handshake.getSessionCycle(), evidence, current);
+            var connected = new SessionAuthorization(current.getUsername(), current.getAuthorizationVersion(),
+                    current.getCredentialsChangedAt(), current.getLastLogoutAt(), current.getSessionCycle(), evidence,
+                    new ConcurrentHashMap<>());
+            if (sessions.putIfAbsent(sessionId, connected) != null) {
+                throw new AccessDeniedException("WebSocket session is already connected");
+            }
+            var canonical = new UsernamePasswordAuthenticationToken(current, null, current.getAuthorities());
+            canonical.setDetails(evidence);
+            accessor.setUser(canonical);
+            return MessageBuilder.createMessage(message.getPayload(), accessor.getMessageHeaders());
+        } catch (RuntimeException denied) {
+            closeRevokedSession(sessionId);
+            throw denied;
+        }
+    }
+
     /** 서버에서 보내는 개인 알림·topic 데이터도 수신 세션별 현재 권한을 확인한다. */
     public ChannelInterceptor outboundInterceptor() {
         return new ChannelInterceptor() {
             @Override
             public Message<?> preSend(Message<?> message, MessageChannel channel) {
-                if (SimpMessageHeaderAccessor.getMessageType(message.getHeaders()) != SimpMessageType.MESSAGE) {
-                    return message;
-                }
-                String sessionId = SimpMessageHeaderAccessor.getSessionId(message.getHeaders());
-                try {
-                    CurrentSession current = requireUnchangedAuthorization(sessionId);
-                    String subscriptionId = requireSubscriptionId(SimpMessageHeaderAccessor.getSubscriptionId(message.getHeaders()));
-                    Subscription subscription = current.connected().subscriptions().get(subscriptionId);
-                    if (subscription == null || !subscription.destination().equals(SimpMessageHeaderAccessor.getDestination(message.getHeaders()))
-                            || !current.principal().getPermissions().contains(subscription.permission())) {
-                        throw new AccessDeniedException("Current WebSocket subscription permission required");
-                    }
-                    return message;
-                } catch (RuntimeException denied) {
-                    // 한 수신자의 회수/저장소 장애가 다른 수신자에게 보내는 publish를 실패시키지 않는다.
-                    // 메시지는 전달하지 않고 해당 연결을 종료한다. 재연결은 현재 권한으로 다시 인증한다.
-                    closeRevokedSession(sessionId);
-                    return null;
-                }
+                return authorizeOutboundMessage(message);
             }
         };
+    }
+
+    private Message<?> authorizeOutboundMessage(Message<?> message) {
+        if (SimpMessageHeaderAccessor.getMessageType(message.getHeaders()) != SimpMessageType.MESSAGE) {
+            return message;
+        }
+        String sessionId = SimpMessageHeaderAccessor.getSessionId(message.getHeaders());
+        try {
+            CurrentSession current = requireUnchangedAuthorization(sessionId);
+            String subscriptionId = requireSubscriptionId(SimpMessageHeaderAccessor.getSubscriptionId(message.getHeaders()));
+            Subscription subscription = current.connected().subscriptions().get(subscriptionId);
+            if (subscription == null || !subscription.destination().equals(SimpMessageHeaderAccessor.getDestination(message.getHeaders()))
+                    || !current.principal().getPermissions().contains(subscription.permission())) {
+                throw new AccessDeniedException("Current WebSocket subscription permission required");
+            }
+            return message;
+        } catch (RuntimeException denied) {
+            // 한 수신자의 회수/저장소 장애가 다른 수신자에게 보내는 publish를 실패시키지 않는다.
+            // 메시지는 전달하지 않고 해당 연결을 종료한다. 재연결은 현재 권한으로 다시 인증한다.
+            closeRevokedSession(sessionId);
+            return null;
+        }
     }
 
     public void trackTransport(WebSocketSession session) {
@@ -204,23 +204,30 @@ public class WebSocketAuthorizationInterceptor implements ChannelInterceptor {
             if (!connected.version().equals(current.getAuthorizationVersion())) {
                 throw new AccessDeniedException("WebSocket authorization changed; reconnect required");
             }
-            if (!Objects.equals(connected.credentialsChangedAt(), current.getCredentialsChangedAt())) {
-                throw new AccessDeniedException("WebSocket credentials changed; authenticate again");
-            }
-            // 연결 뒤 로그아웃했으면 다음 프레임에서 연결을 끊는다(access token 무효화와 같은 기준).
-            if (!Objects.equals(connected.lastLogoutAt(), current.getLastLogoutAt())) {
-                throw new AccessDeniedException("WebSocket session ended by logout; authenticate again");
-            }
-            // [V2_153] 연결 뒤 세션이 끊겼으면(비밀번호 변경·잠금·권한 그룹 회수·강제 로그아웃) 다음 프레임에서 연결을 끊는다.
-            if (!Objects.equals(connected.sessionCycle(), current.getSessionCycle())) {
-                throw new AccessDeniedException("WebSocket session was revoked; authenticate again");
-            }
-            JwtTokenProvider.assertMfaSession(current, connected.mfaEvidence());
+            assertSessionValid(connected.credentialsChangedAt(), connected.lastLogoutAt(),
+                    connected.sessionCycle(), connected.mfaEvidence(), current);
             return new CurrentSession(connected, current);
         } catch (RuntimeException denied) {
             closeRevokedSession(sessionId);
             throw denied;
         }
+    }
+
+    private static void assertSessionValid(
+            Instant credentialsChangedAt, Instant lastLogoutAt, Integer sessionCycle,
+            MfaSessionEvidence mfaEvidence, CustomUserDetails current) {
+        if (!Objects.equals(credentialsChangedAt, current.getCredentialsChangedAt())) {
+            throw new AccessDeniedException("WebSocket credentials changed; authenticate again");
+        }
+        // 로그아웃 뒤의 연결은 받지 않는다 — 핸드셰이크와 지금 사이에 로그아웃했으면 그 토큰은 끝났다.
+        if (!Objects.equals(lastLogoutAt, current.getLastLogoutAt())) {
+            throw new AccessDeniedException("WebSocket session ended by logout; authenticate again");
+        }
+        // [V2_153] 연결 뒤 세션이 끊겼으면(비밀번호 변경·잠금·권한 그룹 회수·강제 로그아웃) 다음 프레임에서 연결을 끊는다.
+        if (!Objects.equals(sessionCycle, current.getSessionCycle())) {
+            throw new AccessDeniedException("WebSocket session was revoked; authenticate again");
+        }
+        JwtTokenProvider.assertMfaSession(current, mfaEvidence);
     }
 
     private CustomUserDetails loadCurrent(String subject) {
@@ -250,7 +257,7 @@ public class WebSocketAuthorizationInterceptor implements ChannelInterceptor {
                 || current.getAuthorizationVersion() == null || current.getAuthorizationVersion().isBlank()) {
             throw new AccessDeniedException("Current WebSocket authorization is unavailable");
         }
-        new AccountStatusUserDetailsChecker().check(current);
+        ACCOUNT_STATUS_CHECKER.check(current);
         if (current.isPasswordChangeRequired()) {
             throw new AccessDeniedException("Password change is required before using WebSocket");
         }

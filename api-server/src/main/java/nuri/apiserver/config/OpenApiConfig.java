@@ -1,17 +1,41 @@
 package nuri.apiserver.config;
 
-import org.springdoc.core.models.GroupedOpenApi;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.info.Contact;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
+import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.MediaType;
+import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.parameters.Parameter;
+import io.swagger.v3.oas.models.responses.ApiResponse;
+import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
+import nuri.api.support.PaginationRequestFilter;
+import nuri.api.support.SortableBy;
+import nuri.business.security.annotation.LoginUser;
+import nuri.business.security.authorization.PermissionPolicy;
+import nuri.foundation.security.service.CustomUserDetails;
+import org.springdoc.core.customizers.GlobalOperationCustomizer;
+import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springdoc.core.customizers.OperationCustomizer;
+import org.springdoc.core.models.GroupedOpenApi;
+import org.springdoc.core.utils.SpringDocUtils;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.web.method.HandlerMethod;
 
 /**
  * OpenAPI 3.0 (Swagger) 설정
@@ -30,9 +54,9 @@ public class OpenApiConfig {
         //
         //   타입 기준(addRequestWrapperToIgnore)으로도 막는다 — @LoginUser 없이 CustomUserDetails 를
         //   직접 선언하는 경우까지 덮기 위해서다. 컨트롤러 파라미터는 하나도 건드리지 않는다.
-        org.springdoc.core.utils.SpringDocUtils.getConfig()
-                .addAnnotationsToIgnore(nuri.business.security.annotation.LoginUser.class)
-                .addRequestWrapperToIgnore(nuri.foundation.security.service.CustomUserDetails.class);
+        SpringDocUtils.getConfig()
+                .addAnnotationsToIgnore(LoginUser.class)
+                .addRequestWrapperToIgnore(CustomUserDetails.class);
     }
 
     /**
@@ -46,30 +70,31 @@ public class OpenApiConfig {
      * (H4 — 의미가 다른 호출부를 같은 방식으로 쓸어담지 않는다.)
      */
     @Bean
-    public org.springdoc.core.customizers.OperationCustomizer jsonEnvelopeProducesCustomizer() {
+    public OperationCustomizer jsonEnvelopeProducesCustomizer() {
         return (operation, handlerMethod) -> {
-            io.swagger.v3.oas.models.responses.ApiResponses responses = operation.getResponses();
+            ApiResponses responses = operation.getResponses();
             if (responses == null) {
                 return operation;
             }
-            responses.values().forEach(response -> {
-                io.swagger.v3.oas.models.media.Content content = response.getContent();
-                if (content == null) {
-                    return;
-                }
-                io.swagger.v3.oas.models.media.MediaType wildcard = content.get("*/*");
-                if (wildcard == null || content.containsKey(APPLICATION_JSON)) {
-                    return;
-                }
-                String ref = wildcard.getSchema() == null ? null : wildcard.getSchema().get$ref();
-                if (ref == null || !ref.startsWith(ENVELOPE_REF_PREFIX)) {
-                    return; // 표준 봉투가 아니다 — 실제 미디어 타입을 모르므로 그대로 둔다.
-                }
-                content.remove("*/*");
-                content.addMediaType(APPLICATION_JSON, wildcard);
-            });
+            responses.values().forEach(response -> normalizeEnvelopeMediaType(response.getContent()));
             return operation;
         };
+    }
+
+    private static void normalizeEnvelopeMediaType(Content content) {
+        if (content == null) {
+            return;
+        }
+        MediaType wildcard = content.get("*/*");
+        if (wildcard == null || content.containsKey(APPLICATION_JSON)) {
+            return;
+        }
+        String ref = wildcard.getSchema() == null ? null : wildcard.getSchema().get$ref();
+        if (ref == null || !ref.startsWith(ENVELOPE_REF_PREFIX)) {
+            return; // 표준 봉투가 아니다 — 실제 미디어 타입을 모르므로 그대로 둔다.
+        }
+        content.remove("*/*");
+        content.addMediaType(APPLICATION_JSON, wildcard);
     }
 
     /**
@@ -86,44 +111,56 @@ public class OpenApiConfig {
      */
     @Bean
     // 전역 사용자화로 둔다 — 일반 OperationCustomizer 는 기본 문서에만 붙어 그룹 문서(all·admin)에는 정렬 허용 목록이 빠진다.
-    public org.springdoc.core.customizers.GlobalOperationCustomizer paginationParameterCustomizer(
-            @org.springframework.beans.factory.annotation.Value("${spring.data.web.sort.sort-parameter:sort}") String sortParameter) {
+    public GlobalOperationCustomizer paginationParameterCustomizer(
+            @Value("${spring.data.web.sort.sort-parameter:sort}") String sortParameter) {
         return (operation, handlerMethod) -> {
             if (operation.getParameters() == null) {
                 return operation;
             }
-            // Pageable 은 기본으로 클라이언트 정렬을 받지 않는다 — @SortableBy 가 있을 때만 sort 를 싣고 허용 속성을
-            //   설명에 적는다. @UnsortedPageable 과 표시 없는 Pageable 은 sort 를 뺀다(SortParameterGuard 가 같은 규칙으로 거부·무시한다).
-            var pageable = java.util.Arrays.stream(handlerMethod.getMethodParameters())
-                    .filter(parameter -> org.springframework.data.domain.Pageable.class.isAssignableFrom(parameter.getParameterType())
-                            || org.springframework.data.domain.Sort.class.isAssignableFrom(parameter.getParameterType()))
-                    .findFirst();
-            nuri.api.support.SortableBy sortable = pageable
-                    .map(parameter -> parameter.getParameterAnnotation(nuri.api.support.SortableBy.class)).orElse(null);
-            operation.getParameters().removeIf(parameter -> pageable.isPresent() && sortable == null
-                    && "query".equals(parameter.getIn()) && sortParameter.equals(parameter.getName()));
-            if (sortable != null) {
-                operation.getParameters().stream()
-                        .filter(parameter -> "query".equals(parameter.getIn()) && sortParameter.equals(parameter.getName()))
-                        .forEach(parameter -> parameter.setDescription("정렬 — 속성,방향(asc·desc). 허용 속성: "
-                                + String.join(", ", sortable.value()) + ". 그 밖의 속성은 400 이다."));
-            }
-            operation.getParameters().forEach(parameter -> {
-                if (!"query".equals(parameter.getIn()) || parameter.getSchema() == null) {
-                    return;
-                }
-                if (nuri.api.support.PaginationRequestFilter.PAGE.equals(parameter.getName())) {
-                    parameter.setDescription("1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).");
-                    parameter.getSchema().setMinimum(java.math.BigDecimal.ONE);
-                } else if (nuri.api.support.PaginationRequestFilter.SIZE.equals(parameter.getName())) {
-                    parameter.setDescription("페이지당 건수(1~" + nuri.api.support.PaginationRequestFilter.MAX_SIZE
-                            + "). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정).");
-                    parameter.getSchema().setMinimum(java.math.BigDecimal.ONE);
-                    parameter.getSchema().setMaximum(java.math.BigDecimal.valueOf(nuri.api.support.PaginationRequestFilter.MAX_SIZE));
-                }
-            });
+            customizeSortParameter(operation, handlerMethod, sortParameter);
+            operation.getParameters().forEach(OpenApiConfig::customizePaginationBounds);
             return operation;
         };
+    }
+
+    private static void customizeSortParameter(Operation operation, HandlerMethod handlerMethod, String sortParameter) {
+        // Pageable 은 기본으로 클라이언트 정렬을 받지 않는다 — @SortableBy 가 있을 때만 sort 를 싣고 허용 속성을
+        //   설명에 적는다. @UnsortedPageable 과 표시 없는 Pageable 은 sort 를 뺀다(SortParameterGuard 가 같은 규칙으로 거부·무시한다).
+        var pageable = Arrays.stream(handlerMethod.getMethodParameters())
+                .filter(parameter -> Pageable.class.isAssignableFrom(parameter.getParameterType())
+                        || Sort.class.isAssignableFrom(parameter.getParameterType()))
+                .findFirst();
+        SortableBy sortable = pageable.map(parameter -> parameter.getParameterAnnotation(SortableBy.class)).orElse(null);
+        if (pageable.isPresent() && sortable == null) {
+            operation.getParameters().removeIf(parameter -> isQueryParam(parameter, sortParameter));
+            return;
+        }
+        if (sortable != null) {
+            String description = "정렬 — 속성,방향(asc·desc). 허용 속성: "
+                    + String.join(", ", sortable.value()) + ". 그 밖의 속성은 400 이다.";
+            operation.getParameters().stream()
+                    .filter(parameter -> isQueryParam(parameter, sortParameter))
+                    .forEach(parameter -> parameter.setDescription(description));
+        }
+    }
+
+    private static void customizePaginationBounds(Parameter parameter) {
+        if (!"query".equals(parameter.getIn()) || parameter.getSchema() == null) {
+            return;
+        }
+        if (PaginationRequestFilter.PAGE.equals(parameter.getName())) {
+            parameter.setDescription("1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).");
+            parameter.getSchema().setMinimum(BigDecimal.ONE);
+        } else if (PaginationRequestFilter.SIZE.equals(parameter.getName())) {
+            parameter.setDescription("페이지당 건수(1~" + PaginationRequestFilter.MAX_SIZE
+                    + "). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정).");
+            parameter.getSchema().setMinimum(BigDecimal.ONE);
+            parameter.getSchema().setMaximum(BigDecimal.valueOf(PaginationRequestFilter.MAX_SIZE));
+        }
+    }
+
+    private static boolean isQueryParam(Parameter parameter, String name) {
+        return "query".equals(parameter.getIn()) && name.equals(parameter.getName());
     }
 
     private static final String APPLICATION_JSON = "application/json";
@@ -172,9 +209,10 @@ public class OpenApiConfig {
      * 아니면 받지 않으므로 오류 응답·{@code security: []} 표기가 없다({@code paginationParameterCustomizer} 는 Global* 라 그룹
      * 문서에도 걸린다). 그룹 문서까지 맞추려면 이 두 customizer 를 함께 Global* 로 옮긴다.
      */
+    private record MethodPath(String method, String path) {}
+
     @Bean
-    public org.springdoc.core.customizers.OpenApiCustomizer commonErrorResponsesCustomizer(
-            nuri.business.security.authorization.PermissionPolicy permissionPolicy) {
+    public OpenApiCustomizer commonErrorResponsesCustomizer(PermissionPolicy permissionPolicy) {
         return openApi -> {
             if (openApi.getPaths() == null) {
                 return;
@@ -182,118 +220,109 @@ public class OpenApiConfig {
             boolean envelopeAvailable = openApi.getComponents() != null
                     && openApi.getComponents().getSchemas() != null
                     && openApi.getComponents().getSchemas().containsKey(ERROR_ENVELOPE_SCHEMA);
+            Set<MethodPath> publicEndpoints = permissionPolicy.bindings().stream()
+                    .filter(binding -> "PUBLIC".equals(binding.access()))
+                    .map(binding -> new MethodPath(binding.method(), binding.path()))
+                    .collect(Collectors.toSet());
 
             openApi.getPaths().forEach((path, pathItem) -> {
                 boolean hasPathVariable = path.indexOf('{') >= 0;
-
-                pathItem.readOperationsMap().forEach((method, operation) -> {
-                    boolean isPublic = permissionPolicy.bindings().stream().anyMatch(binding ->
-                            binding.method().equals(method.name()) && binding.path().equals(path)
-                                    && "PUBLIC".equals(binding.access()));
-                    if (isPublic) {
-                        operation.setSecurity(new java.util.ArrayList<>());
-                    }
-                    io.swagger.v3.oas.models.responses.ApiResponses responses = operation.getResponses();
-                    if (responses == null) {
-                        return;
-                    }
-                    putIfAbsent(responses, "400",
-                            "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
-                            envelopeAvailable);
-                    if (!isPublic) {
-                        putIfAbsent(responses, "401",
-                                "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
-                                envelopeAvailable);
-                        putIfAbsent(responses, "403",
-                                "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
-                                envelopeAvailable);
-                    }
-                    if (hasPathVariable) {
-                        putIfAbsent(responses, "404",
-                                "대상을 찾을 수 없음 (code: C003/C007)",
-                                envelopeAvailable);
-                    }
-                    putIfAbsent(responses, "500",
-                            "서버 내부 오류 (code: C004/S001)",
-                            envelopeAvailable);
-                });
+                pathItem.readOperationsMap().forEach((method, operation) -> applyCommonErrors(
+                        operation,
+                        publicEndpoints.contains(new MethodPath(method.name(), path)),
+                        hasPathVariable,
+                        envelopeAvailable));
             });
         };
+    }
+
+    private static void applyCommonErrors(
+            Operation operation, boolean isPublic, boolean hasPathVariable, boolean envelopeAvailable) {
+        if (isPublic) {
+            operation.setSecurity(new ArrayList<>());
+        }
+        ApiResponses responses = operation.getResponses();
+        if (responses == null) {
+            return;
+        }
+        putIfAbsent(responses, "400",
+                "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+                envelopeAvailable);
+        if (!isPublic) {
+            putIfAbsent(responses, "401",
+                    "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+                    envelopeAvailable);
+            putIfAbsent(responses, "403",
+                    "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+                    envelopeAvailable);
+        }
+        if (hasPathVariable) {
+            putIfAbsent(responses, "404",
+                    "대상을 찾을 수 없음 (code: C003/C007)",
+                    envelopeAvailable);
+        }
+        putIfAbsent(responses, "500",
+                "서버 내부 오류 (code: C004/S001)",
+                envelopeAvailable);
     }
 
     /**
      * 에러 응답을 <b>없을 때만</b> 넣는다. 컨트롤러가 이미 선언한 코드는 그쪽이 더 정확하므로 존중한다.
      */
-    private static void putIfAbsent(io.swagger.v3.oas.models.responses.ApiResponses responses,
+    private static void putIfAbsent(ApiResponses responses,
             String statusCode, String description, boolean envelopeAvailable) {
         if (responses.containsKey(statusCode)) {
             return;
         }
-        io.swagger.v3.oas.models.responses.ApiResponse response =
-                new io.swagger.v3.oas.models.responses.ApiResponse().description(description);
+        ApiResponse response = new ApiResponse().description(description);
         if (envelopeAvailable) {
-            response.content(new io.swagger.v3.oas.models.media.Content()
-                    .addMediaType(APPLICATION_JSON, new io.swagger.v3.oas.models.media.MediaType()
-                            .schema(new io.swagger.v3.oas.models.media.Schema<>().$ref(ERROR_ENVELOPE_REF))));
+            response.content(new Content().addMediaType(APPLICATION_JSON,
+                    new MediaType().schema(new Schema<>().$ref(ERROR_ENVELOPE_REF))));
         }
         responses.addApiResponse(statusCode, response);
     }
 
+    private static GroupedOpenApi group(String name, String... pathsToMatch) {
+        return GroupedOpenApi.builder().group(name).pathsToMatch(pathsToMatch).build();
+    }
+
     @Bean
     public GroupedOpenApi allApi() {
-        return GroupedOpenApi.builder()
-                .group("all")
-                .pathsToMatch("/api/v1/**")
-                .build();
+        return group("all", "/api/v1/**");
     }
 
     @Bean
     public GroupedOpenApi adminApi() {
-        return GroupedOpenApi.builder()
-                .group("admin")
-                .pathsToMatch("/api/v1/admin/**")
-                .build();
+        return group("admin", "/api/v1/admin/**");
     }
 
     @Bean
     public GroupedOpenApi commonCodeApi() {
-        return GroupedOpenApi.builder()
-                .group("common-code")
-                .pathsToMatch("/api/v1/admin/system/codes/**", "/api/v1/codes/**")
-                .build();
+        return group("common-code", "/api/v1/admin/system/codes/**", "/api/v1/codes/**");
     }
 
     @Bean
     public GroupedOpenApi userApi() {
-        return GroupedOpenApi.builder()
-                .group("user")
-                .pathsToMatch("/api/v1/users/**")
-                .build();
+        return group("user", "/api/v1/users/**");
     }
 
     @Bean
     public GroupedOpenApi boardApi() {
-        return GroupedOpenApi.builder()
-                .group("board")
-                .pathsToMatch("/api/v1/boards/**")
-                .build();
+        return group("board", "/api/v1/boards/**");
     }
 
     @Bean
     public GroupedOpenApi foundationApi() {
-        return GroupedOpenApi.builder()
-            .group("1-foundation")
-            .pathsToMatch("/api/v1/auth/**", "/api/v1/users/**", "/api/v1/codes/**")
-            .build();
+        return group("1-foundation", "/api/v1/auth/**", "/api/v1/users/**", "/api/v1/codes/**");
     }
 
     @Bean
     public GroupedOpenApi businessApi() {
         return GroupedOpenApi.builder()
-            .group("2-business-suite")
-            .pathsToMatch("/api/v1/**")
-            .pathsToExclude("/api/v1/auth/**", "/api/v1/users/**", "/api/v1/codes/**")
-            .build();
+                .group("2-business-suite")
+                .pathsToMatch("/api/v1/**")
+                .pathsToExclude("/api/v1/auth/**", "/api/v1/users/**", "/api/v1/codes/**")
+                .build();
     }
 
     @Bean
