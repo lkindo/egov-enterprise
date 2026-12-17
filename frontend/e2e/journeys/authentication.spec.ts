@@ -3,11 +3,25 @@ import { readFileSync } from 'node:fs';
 import { createVisualAdmin } from '../fixtures/visual-admin';
 import { getAdminBearerToken } from '../utils/admin-token';
 import { request as playwrightRequest, type APIRequestContext, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { expect,test } from '../fixtures/browser-test';
+import { expect, test as browserTest } from '../fixtures/browser-test';
 import { anonymousCsrfRequestState } from '../fixtures/csrf';
 import { SITE_IDENTITY } from '../../src/config/site-identity';
 
 type SessionCookie = Parameters<BrowserContext['addCookies']>[0][number];
+
+// UI 재로그인과 비밀번호 실패 횟수가 다른 worker의 공용 세션에 영향을 주지 않도록 한다.
+const test = browserTest.extend<{ loginActor: Awaited<ReturnType<typeof createVisualAdmin>> }>({
+    loginActor: async ({ request, baseURL }, use) => {
+        if (!baseURL) throw new Error('The verified browser base URL is required.');
+        const actor = await createVisualAdmin(request, baseURL);
+        try {
+            await expectAccessTokenStatus(baseURL, actor.authorization, 200);
+            await use(actor);
+        } finally {
+            await actor.dispose();
+        }
+    },
+});
 
 /**
  * 같은 탭의 세션 쿠키를 빈 틈 없이 다른 계정으로 바꾼다. 끝난 뒤의 쿠키 집합은 `clearCookies()` → `addCookies()` 와 같다.
@@ -55,14 +69,15 @@ async function clickLogoutAndAwaitServer(page: Page, logoutButton: Locator) {
 }
 
 /**
- * 로그아웃 전에 받은 access token 으로 보호 API 를 부르면 서버가 거부해야 한다(최종로그아웃일시 기준).
+ * 로그아웃이나 재로그인 전의 access token 으로 보호 API의 세션 판정을 확인한다.
  * 쿠키 없는 새 요청 문맥을 쓴다 — 화면 서버 프록시는 accessToken 쿠키가 있으면 Authorization 을 그 값으로 바꾼다.
  */
-async function expectAccessTokenRevoked(baseURL: string, authorization: { Authorization: string }) {
+async function expectAccessTokenStatus(baseURL: string | undefined, authorization: { Authorization: string }, status: 200 | 401) {
+    if (!baseURL) throw new Error('The verified browser base URL is required.');
     const isolated = await playwrightRequest.newContext({ baseURL, ...anonymousCsrfRequestState(baseURL) });
     try {
         const response = await isolated.get('/api/v1/auth/me', { headers: authorization });
-        expect(response.status(), '로그아웃한 사용자의 이전 access token 이 아직 서버에서 통과한다').toBe(401);
+        expect(response.status(), '기존 세션으로 보호 API 접근').toBe(status);
     } finally {
         await isolated.dispose();
     }
@@ -127,7 +142,7 @@ test.describe('공통 셸과 인증', () => {
                         .toHaveURL(/\/login/, { timeout: 15000 });
                     console.log('>>> Step 6: 로그아웃 전에 받은 access token 이 서버에서도 끊겼는지');
                     // 브라우저 쿠키가 지워져도 토큰 원문을 가진 다른 곳(복사된 토큰·다른 탭)은 만료까지 쓸 수 있었다.
-                    await expectAccessTokenRevoked(baseURL, fixture.authorization);
+                    await expectAccessTokenStatus(baseURL, fixture.authorization, 401);
                 } finally {
                     await fixture.dispose();
                 }
@@ -175,7 +190,7 @@ test.describe('공통 셸과 인증', () => {
                     await clickLogoutAndAwaitServer(page, logoutButton);
                     console.log('>>> Step 3: Redirect to Login');
                     await expect(page).toHaveURL(/\/login/, { timeout: 15000 });
-                    await expectAccessTokenRevoked(baseURL, fixture.authorization);
+                    await expectAccessTokenStatus(baseURL, fixture.authorization, 401);
                 } finally {
                     await fixture.dispose();
                 }
@@ -304,7 +319,7 @@ test.describe('인증 경계', () => {
     //       의 백엔드 직결 로그인 storageState 를 재사용해 '성공 UI 로그인' 경로가 무검증이던 것이 원인.
     //       이 테스트는 실 LoginClient→authService→Route Handler 경로를 UI 로 구동해 그 공백을 메운다.
     test.describe('Login success (UI flow — anti-regression for double-prefix)', () => {
-        test('valid credentials authenticate via Route Handler and set HttpOnly session cookie', async ({ page, context, consoleGuard }) => {
+        test('valid credentials authenticate via Route Handler and set HttpOnly session cookie', async ({ loginActor, baseURL, page, context, consoleGuard }) => {
             // /login 초기 로드 시 AuthContext가 인증상태 확인차 /auth/me를 호출하는 401 한 건만 허용한다.
             consoleGuard.expectErrors([{
                     id: 'E2E-AUTH-LOGIN-PAGE-ME-401',
@@ -321,14 +336,15 @@ test.describe('인증 경계', () => {
             await page.goto('/login');
             const idInput = page.getByRole('textbox', { name: '아이디', exact: true });
             const passwordInput = page.getByLabel('비밀번호', { exact: true });
-            await idInput.fill('webmaster');
-            await passwordInput.fill('1');
+            await idInput.fill(loginActor.userId);
+            await loginActor.fillPassword(passwordInput);
             // Route Handler(/api/auth/login) 200 을 실제로 관측 — 이중 프리픽스면 이 응답이 오지 않는다.
             const [loginResp] = await Promise.all([
                 page.waitForResponse((r) => r.url().includes('/api/auth/login') && r.request().method() === 'POST', { timeout: 20000 }),
                 page.locator('button[type="submit"]').click(),
             ]);
             expect(loginResp.status(), 'UI 로그인이 Route Handler 200 을 받지 못함(이중 프리픽스 회귀 의심)').toBe(200);
+            await expectAccessTokenStatus(baseURL, loginActor.authorization, 401);
             /*
               인증 성공 시 기본 착지로 이동하고 /login 을 벗어난다.
     
@@ -348,6 +364,7 @@ test.describe('인증 경계', () => {
             expect(at, 'accessToken 쿠키 미설정').toBeTruthy();
             expect(at?.httpOnly, 'accessToken 이 HttpOnly 가 아님').toBe(true);
             expect(at?.sameSite, 'accessToken 이 SameSite=Strict 가 아님').toBe('Strict');
+            expect((await page.request.get('/api/v1/auth/me')).status(), '재로그인한 브라우저의 새 세션').toBe(200);
             if (process.env.CI === 'true') {
                 expect(at?.secure, 'production CI의 accessToken 에 Secure가 없음').toBe(true);
             }
@@ -355,7 +372,7 @@ test.describe('인증 경계', () => {
     });
     // ───────────────────────── E2: 로그인 실패(잘못된 자격증명) ─────────────────────────
     test.describe('Login failure (negative auth)', () => {
-        test('invalid password shows error and does NOT authenticate', async ({ page, consoleGuard }) => {
+        test('invalid password shows error and does NOT authenticate', async ({ loginActor, baseURL, page, consoleGuard }) => {
             // 초기 세션 확인 401과 의도적으로 잘못 보낸 로그인 401만 허용한다. 인증 거부는 사용자 오류
             // surface로 처리하며 AuthContext/LoginClient가 콘솔에 중복 오류를 남기지 않는 것이 현재 계약이다.
             consoleGuard.expectErrors([
@@ -387,7 +404,7 @@ test.describe('인증 경계', () => {
             await page.goto('/login');
             const idInput = page.getByRole('textbox', { name: '아이디', exact: true });
             const passwordInput = page.getByLabel('비밀번호', { exact: true });
-            await idInput.fill('webmaster');
+            await idInput.fill(loginActor.userId);
             await passwordInput.fill('definitely-wrong-pw-Zz9!');
             await page.locator('button[type="submit"]').click();
             // LoginClient는 실패 시 data-testid="login-error"로 오류를 표시하고 /admin으로 이동하지 않는다.
@@ -406,6 +423,7 @@ test.describe('인증 경계', () => {
             //   클릭 시 진짜 로그인 시도가 발사됐다(로그인 로그 오염·잠금 카운터 소모).
             await expect(page.getByText('비밀번호를 잊으셨나요?')).toHaveCount(0);
             await expect(page.locator('#remember')).toHaveCount(0);
+            await expectAccessTokenStatus(baseURL, loginActor.authorization, 200);
         });
     });
     // ───────────── E1: 위조 토큰 거부 — 미들웨어 JWT 서명 검증(Web Crypto HMAC) ─────────────
