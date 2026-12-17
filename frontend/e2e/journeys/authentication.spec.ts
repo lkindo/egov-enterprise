@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createVisualAdmin } from '../fixtures/visual-admin';
 import { getAdminBearerToken } from '../utils/admin-token';
-import { request as playwrightRequest, type APIRequestContext, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { request as playwrightRequest, type APIRequestContext, type BrowserContext, type Locator, type Page, type Request as PlaywrightRequest, type Response as PlaywrightResponse } from '@playwright/test';
 import { expect, test as browserTest } from '../fixtures/browser-test';
 import { anonymousCsrfRequestState } from '../fixtures/csrf';
 import { SITE_IDENTITY } from '../../src/config/site-identity';
@@ -840,7 +840,9 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
         // [V2_153] 배정 회수는 그 전에 받은 access·refresh token 을 모두 끊는다(세션차수). 옛 두 쿠키를 가진 열린 탭은
         //   다음 요청의 401 → 재발급 401 → 로그인 화면으로 가야 하고, 회수 전의 관리 메뉴를 남기지 않아야 한다.
         const specScope = 'authentication.spec.ts :: 그룹 배정 회수는 열린 탭의 세션을 끊는다 — 재발급도 거부되고 로그인 화면에 관리 메뉴가 남지 않는다';
-        const revokedProbe = (id: string, urlPattern: RegExp, method: string, maxOccurrences: number, reason: string) => ({
+        // 원장과 아래 수집기가 같은 주소만 본다 — 출처와 경로까지 고정해 잘못 붙은 경로(/api/v1/api/auth/reissue)는 받지 않는다.
+        const reissueAt = new RegExp(`^${new URL('/api/auth/reissue', baseURL).href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\?|$)`);
+        const revokedProbe =(id: string, urlPattern: RegExp, method: string, maxOccurrences: number, reason: string) => ({
             id, specScope, channel: 'response' as const, urlPattern, messagePattern: null, method, status: 401,
             minOccurrences: 0, maxOccurrences, reason, expiresAt: '2026-12-31',
         });
@@ -861,7 +863,14 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
                 //   로그인 화면 이동 전에 다시 묻는지는 시점에 달려 있어 조회 401 을 한 항목으로 묶고, 상한이 401 폭주를 잡는다.
                 //   쓰기 요청의 401 과 401 이 아닌 오류는 여전히 실패다.
                 revokedProbe('E2E-REVOKED-SESSION-API-GET-401', /\/api\/v1\//, 'GET', 12, '끊긴 세션의 화면 조회와 도착한 로그인 화면의 세션 확인이 인증 거부되는 지점이다.'),
-                revokedProbe('E2E-REVOKED-SESSION-REISSUE-401', /\/api\/auth\/reissue(?:\?|$)/, 'POST', 2, '회수 전에 받은 refresh token 의 재발급이 거부되는 지점이다(이 시험이 단언한다).'),
+                revokedProbe('E2E-REVOKED-SESSION-REISSUE-401', reissueAt, 'POST', 2, '회수 전에 받은 refresh token 의 재발급이 거부되는 지점이다(이 시험이 단언한다).'),
+                // 401 을 받은 재발급 요청이 로그인 문서로 넘어가는 사이 끊긴 것으로도 보고될 수 있다. 그 끊김 한 번만 받고, 401 을 받은
+                //   재발급인지는 아래에서 단언한다 — 다른 재발급이 끊긴 것(단일 실행이 깨진 경우)을 가리지 않게 한다.
+                {
+                    id: 'E2E-REVOKED-SESSION-REISSUE-ABORTED', specScope, channel: 'requestfailed' as const,
+                    urlPattern: reissueAt, messagePattern: /^net::ERR_ABORTED$/, method: 'POST', status: null,
+                    minOccurrences: 0, maxOccurrences: 1, reason: '401 을 받은 재발급 요청이 로그인 문서 전환 중 끊긴 것으로 보고되는 지점이다.', expiresAt: '2027-03-31',
+                },
                 revokedProbe('E2E-REVOKED-SESSION-SOCKJS-401', /\/ws\//, 'POST', 5, '끊긴 세션의 SockJS 폴백 전송이 인증 거부되는 지점이다.'),
                 revokedProbe('E2E-REVOKED-SESSION-SOCKJS-INFO-401', /\/ws\/info(?:\?|$)/, 'GET', 2, '끊긴 세션의 SockJS 재연결 handshake 가 인증 거부되는 지점이다.'),
                 revokedProbe('E2E-REVOKED-SESSION-SOCKJS-EVENTSOURCE-401', /\/ws\/[0-9]{3}\/[A-Za-z0-9_-]+\/eventsource(?:\?|$)/, 'GET', 2, '끊긴 세션의 SockJS EventSource 전송이 인증 거부되는 지점이다.'),
@@ -876,7 +885,19 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
                     minOccurrences: 0, maxOccurrences: 3, reason: '끊긴 세션의 알림 폴링 실패가 콘솔에 남는 에러다.', expiresAt: '2026-12-31',
                 },
             ]);
-            await page.goto('/');
+            const reissueResponses: PlaywrightResponse[] = [];
+            const failedReissues: PlaywrightRequest[] = [];
+            page.on('response', response => { if (reissueAt.test(response.url())) reissueResponses.push(response); });
+            page.on('requestfailed', failed => { if (reissueAt.test(failed.url())) failedReissues.push(failed); });
+            // 세션이 끊기면 앱은 진행 중인 조회를 취소한다(AuthContext.commitUser). 첫 화면의 셸 조회(늦게 하이드레이션되는 사이드바의
+            //   즐겨찾기 상태)를 끝낸 뒤 회수해야 그 의도적인 취소와 경쟁하지 않는다 — 위 로그아웃 시험과 같은 동기화다.
+            const [bookmarkStatus] = await Promise.all([
+                page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/menus/bookmarks/status'
+                    && response.request().method() === 'GET'),
+                page.goto('/'),
+            ]);
+            expect(bookmarkStatus.status(), '초기 즐겨찾기 상태 조회가 성공해야 한다').toBe(200);
+            expect(await bookmarkStatus.finished(), '회수 전에 초기 즐겨찾기 조회가 완료되어야 한다').toBeNull();
             await expect(page.getByRole('button', { name: /사용자 계정 메뉴$/ })).toBeVisible();
             const before = await page.evaluate(async () => {
                 const response = await fetch('/api/v1/menus/head', { credentials: 'same-origin', cache: 'no-store' });
@@ -891,8 +912,7 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
             const membership = await request.get(membershipUrl, { headers: administrator });
             expect(membership.status()).toBe(200);
             const snapshot = (await membership.json()).data as { version: string };
-            const reissue = page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/reissue'
-                && response.request().method() === 'POST');
+            const reissue = page.waitForResponse(response => reissueAt.test(response.url()) && response.request().method() === 'POST');
             expect((await request.put(membershipUrl, { headers: administrator, data: {
                 groups: ['ROLE_USER'], version: snapshot.version, complete: true,
             } })).status(), '관리자 그룹 회수').toBe(200);
@@ -913,6 +933,11 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
                 await expect(page.getByRole('navigation', { name, exact: true }), '로그인 화면에 회수 전 메뉴가 남지 않는다').toHaveCount(0);
             }
             await expect(page.locator('a[href="/admin/system/menus"]')).toHaveCount(0);
+            // 창을 닫아 관측을 끝낸 뒤 판정한다 — 판정 뒤에 온 끊김 보고를 원장이 조용히 받지 않게 한다.
+            await actor.context.close();
+            expect(reissueResponses.map(response => response.status()).filter(status => status !== 401), '재발급은 모두 거부된다').toEqual([]);
+            expect(failedReissues.filter(failed => !reissueResponses.some(response => response.request() === failed)).map(failed => failed.url()),
+                '끊긴 것으로 보고된 재발급은 401 을 받은 요청뿐이다').toEqual([]);
         } finally {
             if (actor) await actor.context.close();
             await fixture.dispose();
