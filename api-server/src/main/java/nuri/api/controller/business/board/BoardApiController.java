@@ -1,9 +1,14 @@
 package nuri.api.controller.business.board;
 
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.service.board.BoardService;
 import nuri.business.service.board.dto.BoardDto;
+import nuri.business.service.board.dto.BoardMetaDto;
+import nuri.business.service.board.dto.BoardOptionDto;
+import nuri.business.service.board.dto.BoardPostListFilter;
 import nuri.business.service.board.dto.BoardSaveRequest;
 import nuri.business.service.board.dto.BoardStatsResponse;
 import nuri.api.controller.business.board.dto.BoardSearchItemResponse;
@@ -11,14 +16,17 @@ import nuri.api.controller.business.board.dto.PublicFaqDetailResponse;
 import nuri.api.controller.business.board.dto.PublicFaqListItemResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
@@ -26,6 +34,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
 
 @Tag(name = "Board", description = "게시판 관리 API")
 @RestController
@@ -42,7 +51,7 @@ public class BoardApiController {
             + "먼저 두고, 그다음 게시 기준일(작성일자와 게시 시작일 중 늦은 값) 내림차순입니다. orderBy=views·comments 는 고정 우선을 "
             + "두지 않습니다.")
     @GetMapping("/{bbsId}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getPosts')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getPosts')")
     public ResponseEntity<ApiResponse<PageResponse<BoardDto>>> getPosts(
             @Parameter(description = "게시판 ID", example = "BBS_000000000001") @PathVariable String bbsId,
             @RequestParam(required = false, defaultValue = "0") String searchCnd,
@@ -56,7 +65,7 @@ public class BoardApiController {
             @RequestParam(required = false) String dateBasis,
             @Parameter(description = "게시 상태(서버 기준일 판정). 비우면 전체이고, 그 밖의 값은 400 입니다. 일반 사용자에게는 "
                     + "볼 수 있는 글 안에서만 좁혀집니다",
-                    schema = @io.swagger.v3.oas.annotations.media.Schema(allowableValues = { "SCHEDULED", "POSTING", "ENDED" }))
+                    schema = @Schema(allowableValues = { "SCHEDULED", "POSTING", "ENDED" }))
             @RequestParam(required = false) String postingStatus,
             @Parameter(description = "상단 고정 조건(서버 기준일 판정). true 면 지금 고정 중인 글, false 면 그 밖의 글이고 비우면 전체입니다. "
                     + "일반 사용자에게는 볼 수 있는 글 안에서만 좁혀집니다")
@@ -65,7 +74,7 @@ public class BoardApiController {
         Page<BoardDto> result = boardService.getBoardPosts(
                 bbsId, searchCnd, searchWrd, orderBy, startDate, endDate,
                 qnaStatus, qnaCategory, dateBasis, pageable,
-                nuri.business.service.board.dto.BoardPostListFilter.of(postingStatus, pinned));
+                BoardPostListFilter.of(postingStatus, pinned));
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(result)));
     }
 
@@ -84,11 +93,11 @@ public class BoardApiController {
                     검색어는 2자 이상이어야 하며(미달 시 빈 목록), 최대 20건까지 반환합니다.
                     비밀글은 작성자 본인과 관리자에게만 보입니다.""")
     @GetMapping("/search")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#searchPosts')")
-    public ResponseEntity<ApiResponse<java.util.List<BoardSearchItemResponse>>> searchPosts(
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#searchPosts')")
+    public ResponseEntity<ApiResponse<List<BoardSearchItemResponse>>> searchPosts(
             @Parameter(description = "제목 검색어(2자 이상)") @RequestParam(required = false) String keyword,
             @PageableDefault(size = 20) Pageable pageable) {
-        java.util.List<BoardSearchItemResponse> result = boardService.searchAcrossBoards(keyword, pageable)
+        List<BoardSearchItemResponse> result = boardService.searchAcrossBoards(keyword, pageable)
                 .map(BoardSearchItemResponse::from)
                 .getContent();
         return ResponseEntity.ok(ApiResponse.success(result));
@@ -102,14 +111,14 @@ public class BoardApiController {
             description = "사용 중인 게시판 가운데 호출자가 이용할 수 있는 것만 ID·이름으로 돌려줍니다. 커뮤니티 귀속 게시판은 "
                     + "승인 회원(또는 조회 대행 권한 보유자)에게만 보입니다.")
     @GetMapping("/options")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getBoardOptions')")
-    public ResponseEntity<ApiResponse<java.util.List<nuri.business.service.board.dto.BoardOptionDto>>> getBoardOptions() {
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getBoardOptions')")
+    public ResponseEntity<ApiResponse<List<BoardOptionDto>>> getBoardOptions() {
         return ResponseEntity.ok(ApiResponse.success(boardService.getBoardOptions()));
     }
 
     @Operation(summary = "공개 FAQ 목록 조회", description = "활성 FAQ 게시판의 공개 글 제목만 검색하여 조회합니다.")
     @GetMapping("/public-faqs")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getPublicFaqs')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getPublicFaqs')")
     public ResponseEntity<ApiResponse<PageResponse<PublicFaqListItemResponse>>> getPublicFaqs(
             @RequestParam(required = false, defaultValue = "") String keyword,
             @PageableDefault(size = 10) Pageable pageable) {
@@ -120,7 +129,7 @@ public class BoardApiController {
 
     @Operation(summary = "공개 FAQ 상세 조회", description = "활성 FAQ 게시판의 공개 글 상세만 조회합니다.")
     @GetMapping("/public-faqs/{pstSn}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getPublicFaqDetail')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getPublicFaqDetail')")
     public ResponseEntity<ApiResponse<PublicFaqDetailResponse>> getPublicFaqDetail(
             @Parameter(description = "FAQ 게시글 ID", example = "1") @PathVariable Long pstSn) {
         return ResponseEntity.ok(ApiResponse.success(
@@ -131,15 +140,15 @@ public class BoardApiController {
             description = "게시글 목록·상세 화면이 쓰는 게시판 제목·설명·템플릿·설정입니다. 커뮤니티 귀속 게시판은 회원만 조회합니다. "
                     + "사용 안 함 게시판은 조회 대행 권한 보유자만 조회하며 그때 inUse 는 false 입니다.")
     @GetMapping("/{bbsId}/meta")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getBoardMeta')")
-    public ResponseEntity<ApiResponse<nuri.business.service.board.dto.BoardMetaDto>> getBoardMeta(
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getBoardMeta')")
+    public ResponseEntity<ApiResponse<BoardMetaDto>> getBoardMeta(
             @Parameter(description = "게시판 ID", example = "BBSMSTR_AAAAAAAAAAAA") @PathVariable String bbsId) {
         return ResponseEntity.ok(ApiResponse.success(boardService.getBoardMeta(bbsId)));
     }
 
     @Operation(summary = "게시판 통계 조회", description = "특정 게시판의 전체 게시글 수, 조회수 총합 등의 통계 정보를 조회합니다.")
     @GetMapping("/{bbsId}/stats")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getStats')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getStats')")
     public ResponseEntity<ApiResponse<BoardStatsResponse>> getStats(
             @Parameter(description = "게시판 ID", example = "BBSMSTR_AAAAAAAAAAAA") @PathVariable String bbsId) {
         return ResponseEntity.ok(ApiResponse.success(boardService.getBoardStats(bbsId)));
@@ -148,7 +157,7 @@ public class BoardApiController {
     @Operation(summary = "게시글 상세 조회", description = "특정 게시판의 게시글 상세 정보를 조회합니다. "
             + "사용 안 함 게시판의 글은 조회 대행 권한 보유자만 조회합니다.")
     @GetMapping("/{bbsId}/posts/{pstSn}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getPost')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getPost')")
     public ResponseEntity<ApiResponse<BoardDto>> getPost(
             @Parameter(description = "게시판 ID", example = "BBS_000000000001") @PathVariable String bbsId,
             @Parameter(description = "게시글 ID", example = "1") @PathVariable Long pstSn,
@@ -168,15 +177,15 @@ public class BoardApiController {
                     description = "게시판이 없거나 이용할 수 없음(사용 안 함 게시판은 조회 대행 권한 보유자만 이용, B001), 지정한 첨부 묶음이 "
                             + "없음(C007), 또는 인증 뒤 작성자 계정이 삭제됨(U001) (code: B001/C007/U001)",
                     content = @io.swagger.v3.oas.annotations.media.Content(mediaType = "application/json",
-                            schema = @io.swagger.v3.oas.annotations.media.Schema(ref = "#/components/schemas/ApiResponseVoid")))
+                            schema = @Schema(ref = "#/components/schemas/ApiResponseVoid")))
     })
     @PostMapping("/posts")
-    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#createPost')")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#createPost')")
     public ResponseEntity<ApiResponse<Long>> createPost(
             @AuthenticationPrincipal UserDetails userDetails,
             @Valid @RequestBody BoardSaveRequest request) {
-        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.created(boardService.createPost(userDetails.getUsername(), request)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(boardService.createPost(userDetails.getUsername(), request)));
     }
 
     /**
@@ -192,11 +201,11 @@ public class BoardApiController {
                     description = "게시판이 없거나 이용할 수 없음(사용 안 함 게시판은 조회 대행 권한 보유자만 이용, B001), 파일 없이 보내며 "
                             + "지정한 첨부 묶음이 없음(C007), 또는 인증 뒤 작성자 계정이 삭제됨(U001) (code: B001/C007/U001)",
                     content = @io.swagger.v3.oas.annotations.media.Content(mediaType = "application/json",
-                            schema = @io.swagger.v3.oas.annotations.media.Schema(ref = "#/components/schemas/ApiResponseVoid")))
+                            schema = @Schema(ref = "#/components/schemas/ApiResponseVoid")))
     })
     @PostMapping(value = "/{bbsId}/posts/with-files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#createPostWithFiles')")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#createPostWithFiles')")
     public ResponseEntity<ApiResponse<Long>> createPostWithFiles(
             @AuthenticationPrincipal UserDetails userDetails,
             @Parameter(description = "게시판 ID", example = "BBS_000000000001") @PathVariable String bbsId,
@@ -204,10 +213,10 @@ public class BoardApiController {
             @RequestPart(value = "file", required = false) List<MultipartFile> files) throws IOException {
         assertSameBoard(bbsId, request);
         String userId = userDetails.getUsername();
-        Long pstSn = (files != null && !files.isEmpty())
+        Long pstSn = hasFiles(files)
                 ? boardService.createPostWithFiles(userId, request, files)
                 : boardService.createPost(userId, request);
-        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.created(pstSn));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(pstSn));
     }
 
     @Operation(summary = "게시글 수정", description = "기존 게시글 정보를 수정합니다. 첨부를 함께 올리려면 같은 경로에 /with-files 를 붙입니다. "
@@ -216,9 +225,8 @@ public class BoardApiController {
             + "새 미래 시작일과, 저장값과 합쳐 종료일이 시작일보다 빠른 기간은 400 입니다. 비밀글 정책이 REQUIRED 인 게시판은 scrtYn 과 "
             + "관계없이 비밀글로 저장합니다(공개 상태로 남아 있던 글도 고치면 비밀글이 됩니다).")
     @PutMapping("/{bbsId}/posts/{pstSn}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#updatePost')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#updatePost')")
     public ResponseEntity<ApiResponse<Void>> updatePost(
-            @AuthenticationPrincipal UserDetails userDetails,
             @Parameter(description = "게시판 ID", example = "BBS_000000000001") @PathVariable String bbsId,
             @Parameter(description = "게시글 ID", example = "1") @PathVariable Long pstSn,
             @Valid @RequestBody BoardSaveRequest request) {
@@ -235,15 +243,14 @@ public class BoardApiController {
     @Operation(summary = "게시글 수정(첨부 포함)", description = "게시글 정보와 새 첨부 파일을 함께 수정합니다. 경로와 본문의 게시판이 다르면 400 입니다. "
             + "비밀글 정책이 REQUIRED 인 게시판은 scrtYn 과 관계없이 비밀글로 저장합니다.")
     @PutMapping(value = "/{bbsId}/posts/{pstSn}/with-files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#updatePostWithFiles')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#updatePostWithFiles')")
     public ResponseEntity<ApiResponse<Void>> updatePostWithFiles(
-            @AuthenticationPrincipal UserDetails userDetails,
             @Parameter(description = "게시판 ID", example = "BBS_000000000001") @PathVariable String bbsId,
             @Parameter(description = "게시글 ID", example = "1") @PathVariable Long pstSn,
             @Valid @RequestPart("board") BoardSaveRequest request,
             @RequestPart(value = "file", required = false) List<MultipartFile> files) throws IOException {
         assertSameBoard(bbsId, request);
-        if (files != null && !files.isEmpty()) {
+        if (hasFiles(files)) {
             boardService.updatePostWithFiles(bbsId, pstSn, request, files);
         } else {
             boardService.updatePost(bbsId, pstSn, request);
@@ -253,7 +260,7 @@ public class BoardApiController {
 
     @Operation(summary = "게시글 삭제", description = "게시글을 삭제합니다.")
     @DeleteMapping("/{bbsId}/posts/{pstSn}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#deletePost')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#deletePost')")
     public ResponseEntity<ApiResponse<Void>> deletePost(
             @AuthenticationPrincipal UserDetails userDetails,
             @Parameter(description = "게시판 ID", example = "BBS_000000000001") @PathVariable String bbsId,
@@ -265,7 +272,7 @@ public class BoardApiController {
     @Operation(summary = "질문 해결 표시", description = "Q&A 게시판의 질문을 해결됨으로 표시합니다. "
             + "작성자 또는 게시글 전체 수정 권한이 있어야 하며, Q&A 게시판이 아니면 400 입니다.")
     @PatchMapping("/{bbsId}/posts/{pstSn}/solved")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#markQuestionSolved')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#markQuestionSolved')")
     public ResponseEntity<ApiResponse<Void>> markQuestionSolved(
             @Parameter(description = "게시판 ID", example = "BBSMSTR_DDDDDDDDDDDD") @PathVariable String bbsId,
             @Parameter(description = "게시글 ID", example = "1") @PathVariable Long pstSn) {
@@ -277,7 +284,7 @@ public class BoardApiController {
             description = "게시글을 추천하고 추천수를 돌려줍니다. 글을 읽을 수 있는 사용자만 한 번 추천할 수 있으며, "
                     + "이미 추천했으면 409 입니다. 추천을 받지 않는 게시판은 400 입니다(자기 추천 취소는 받습니다).")
     @PatchMapping("/{bbsId}/posts/{pstSn}/like")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#likePost')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#likePost')")
     public ResponseEntity<ApiResponse<Integer>> likePost(
             @Parameter(description = "게시판 ID", example = "BBS_000000000001") @PathVariable String bbsId,
             @Parameter(description = "게시글 ID", example = "1") @PathVariable Long pstSn) {
@@ -290,7 +297,7 @@ public class BoardApiController {
                     + "지금 추천수를 돌려줍니다. 게시판이 추천을 받지 않아도 내 추천은 취소할 수 있습니다. 다른 사람의 추천이나 이력이 없는 "
                     + "기존 추천수는 줄이지 않습니다. 추천과 같이 글을 읽을 수 있는 사용자만 부릅니다.")
     @DeleteMapping("/{bbsId}/posts/{pstSn}/like")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#cancelLikePost')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#cancelLikePost')")
     public ResponseEntity<ApiResponse<Integer>> cancelLikePost(
             @Parameter(description = "게시판 ID", example = "BBS_000000000001") @PathVariable String bbsId,
             @Parameter(description = "게시글 ID", example = "1") @PathVariable Long pstSn) {
@@ -298,15 +305,17 @@ public class BoardApiController {
         return ResponseEntity.ok(ApiResponse.success(boardService.cancelLike(bbsId, pstSn)));
     }
 
+    private static boolean hasFiles(List<MultipartFile> files) {
+        return files != null && !files.isEmpty();
+    }
+
     /**
      * 첨부 동반 쓰기는 경로와 본문이 같은 게시판을 가리켜야 한다(ADR-0040 결정 1). 서비스는 등록에서 본문의 게시판을,
      * 수정에서 경로의 게시판을 쓴다 — 둘이 다르면 판정한 게시판과 쓰는 게시판이 갈릴 수 있어 서비스에 닿기 전에 거부한다.
      */
     private static void assertSameBoard(String pathBbsId, BoardSaveRequest request) {
-        if (!java.util.Objects.equals(pathBbsId, request.bbsId())) {
-            throw new nuri.foundation.core.exception.BusinessException(
-                    nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,
-                    "경로의 게시판과 본문의 게시판이 다릅니다.");
+        if (!Objects.equals(pathBbsId, request.bbsId())) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "경로의 게시판과 본문의 게시판이 다릅니다.");
         }
     }
 }

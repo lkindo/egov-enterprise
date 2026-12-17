@@ -1,5 +1,6 @@
 package nuri.api.controller.business.file;
 
+import nuri.foundation.core.annotation.PrivacyAccess;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.business.service.file.FileService;
 import nuri.business.service.file.dto.FileDto;
@@ -7,12 +8,16 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -24,42 +29,38 @@ import java.util.List;
 @RequiredArgsConstructor
 public class FileApiController {
 
+    private static final String DEFAULT_DOWNLOAD_FILENAME = "download";
+
     private final FileService fileService;
 
     @Operation(summary = "파일 업로드", description = "여러 파일을 업로드하고 첨부파일 일련번호를 반환합니다.")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.file.FileApiController#uploadFiles')")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.file.FileApiController#uploadFiles')")
     public ResponseEntity<ApiResponse<Long>> uploadFiles(
             @RequestPart("files") List<MultipartFile> files) throws IOException {
         Long atchFileSn = fileService.uploadFiles(files);
-        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.created(atchFileSn));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(atchFileSn));
     }
 
     @Operation(summary = "파일 목록 조회", description = "첨부파일 일련번호에 속한 파일 목록을 조회합니다.")
     @GetMapping("/{atchFileSn}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.file.FileApiController#getFileList')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.file.FileApiController#getFileList')")
     public ResponseEntity<ApiResponse<List<FileDto>>> getFileList(@PathVariable Long atchFileSn) {
         return ResponseEntity.ok(ApiResponse.success(fileService.getFileList(atchFileSn)));
     }
 
     @Operation(summary = "파일 다운로드", description = "특정 파일을 다운로드합니다.")
-    @nuri.foundation.core.annotation.PrivacyAccess("첨부파일 다운로드")
+    @PrivacyAccess("첨부파일 다운로드")
     @GetMapping("/{atchFileSn}/{fileSn}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.file.FileApiController#downloadFile')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.file.FileApiController#downloadFile')")
     public ResponseEntity<Resource> downloadFile(
             @PathVariable Long atchFileSn,
             @PathVariable Integer fileSn) throws IOException {
         Resource resource = fileService.getFileResource(atchFileSn, fileSn);
-        String filename = sanitizeDownloadFilename(resource.getFilename());
-        org.springframework.http.ContentDisposition.Builder dispositionBuilder =
-                org.springframework.http.ContentDisposition.attachment();
-        String contentDisposition = java.nio.charset.StandardCharsets.US_ASCII.newEncoder().canEncode(filename)
-                ? dispositionBuilder.filename(filename).build().toString()
-                : dispositionBuilder.filename(filename, java.nio.charset.StandardCharsets.UTF_8).build().toString();
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition)
+                .header(HttpHeaders.CONTENT_DISPOSITION, attachmentContentDisposition(resource.getFilename()))
                 .body(resource);
     }
 
@@ -74,7 +75,7 @@ public class FileApiController {
      */
     @Operation(summary = "파일 삭제", description = "첨부파일 한 건을 삭제합니다. 업로더 본인, 참조 행의 소유자, 또는 개인 귀속이 아닌 첨부의 관리자만 삭제할 수 있습니다.")
     @DeleteMapping("/{atchFileSn}/{fileSn}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.file.FileApiController#deleteFile')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.file.FileApiController#deleteFile')")
     public ResponseEntity<ApiResponse<Void>> deleteFile(
             @PathVariable Long atchFileSn,
             @PathVariable Integer fileSn) throws IOException {
@@ -82,22 +83,30 @@ public class FileApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
+    private static String attachmentContentDisposition(String rawFilename) {
+        String filename = sanitizeDownloadFilename(rawFilename);
+        ContentDisposition.Builder dispositionBuilder = ContentDisposition.attachment();
+        ContentDisposition disposition = StandardCharsets.US_ASCII.newEncoder().canEncode(filename)
+                ? dispositionBuilder.filename(filename).build()
+                : dispositionBuilder.filename(filename, StandardCharsets.UTF_8).build();
+        return disposition.toString();
+    }
+
     /** 기존 DB 행에 경로 구분자·제어문자가 남아 있더라도 마지막 파일명만 취하고 제어문자를 제거해 {@code ContentDisposition} 이 400 으로 깨지지 않게 정제한다. */
     private static String sanitizeDownloadFilename(String raw) {
         if (raw == null || raw.isBlank()) {
-            return "download";
+            return DEFAULT_DOWNLOAD_FILENAME;
         }
         int lastSep = Math.max(raw.lastIndexOf('/'), raw.lastIndexOf('\\'));
         String base = lastSep >= 0 ? raw.substring(lastSep + 1) : raw;
         StringBuilder sanitized = new StringBuilder(base.length());
         for (int index = 0; index < base.length(); index++) {
             char ch = base.charAt(index);
-            if (FileService.isUnsafeFilenameControlChar(ch)) {
-                continue;
+            if (!FileService.isUnsafeFilenameControlChar(ch)) {
+                sanitized.append(ch);
             }
-            sanitized.append(ch);
         }
         String cleaned = sanitized.toString().trim();
-        return cleaned.isEmpty() || ".".equals(cleaned) || "..".equals(cleaned) ? "download" : cleaned;
+        return cleaned.isEmpty() || ".".equals(cleaned) || "..".equals(cleaned) ? DEFAULT_DOWNLOAD_FILENAME : cleaned;
     }
 }

@@ -68,9 +68,7 @@ public class EventApiController {
     @Operation(summary = "행사 정보 삭제", description = "행사 정보를 삭제합니다.")
     @DeleteMapping("/{evntSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.EventApiController#deleteEvent')")
-    public ResponseEntity<ApiResponse<Void>> deleteEvent(
-            @AuthenticationPrincipal UserDetails userDetails,
-            @PathVariable Long evntSn) {
+    public ResponseEntity<ApiResponse<Void>> deleteEvent(@PathVariable Long evntSn) {
         eventInfoService.deleteEvent(evntSn);
         return ResponseEntity.ok(ApiResponse.success(null));
     }

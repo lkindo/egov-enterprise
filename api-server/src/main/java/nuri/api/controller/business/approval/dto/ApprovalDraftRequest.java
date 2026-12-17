@@ -1,10 +1,16 @@
 package nuri.api.controller.business.approval.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.Setter;
 import nuri.business.service.informalsanction.dto.ApprovalStageRequest;
 import java.util.List;
 
@@ -16,6 +22,8 @@ import java.util.List;
  * 클라이언트가 <b>덮어써질 값을 채워 보내야 통과하는</b> 계약이었다. 이 요청은 화면이 실제로 아는 세
  * 값만 받는다.
  */
+@Getter
+@Setter
 @Schema(description = "전자결재 기안 요청 — 신청자는 현재 사용자로 고정된다")
 public class ApprovalDraftRequest {
 
@@ -38,7 +46,7 @@ public class ApprovalDraftRequest {
 
     @Schema(description = "진행 순서대로 나열한 결재 단계. 생략하면 aprvrId의 단일 결재로 처리합니다.")
     @Size(min = 1, max = 10)
-    private List<@jakarta.validation.constraints.NotNull @Valid ApprovalStageRequest> stages;
+    private List<@NotNull @Valid ApprovalStageRequest> stages;
 
     /**
      * [2026-10-04 D4 개정 1] 참조자. 재상신 요청이 이 클래스를 상속하므로 재상신에서도 지정한다. 보낸 사람은 모두 이 차수의
@@ -61,47 +69,11 @@ public class ApprovalDraftRequest {
      */
     @Schema(description = "첨부파일 일련번호(파일 업로드가 돌려준 값). 직접 올린 첨부만 붙일 수 있습니다. 결재가 진행 중이거나 끝나면 "
             + "첨부를 바꾸거나 지울 수 없고, 재상신에서 새 묶음으로 바꿀 수 있습니다(앞 차수의 첨부는 남습니다).")
-    @jakarta.validation.constraints.Positive
+    @Positive
     private Long atchFileSn;
 
-    public Long getAtchFileSn() { return atchFileSn; }
-    public void setAtchFileSn(Long atchFileSn) { this.atchFileSn = atchFileSn; }
-
-    public String getTaskSeCd() {
-        return taskSeCd;
-    }
-
-    public void setTaskSeCd(String taskSeCd) {
-        this.taskSeCd = taskSeCd;
-    }
-
-    public String getAprvrId() {
-        return aprvrId;
-    }
-
-    public void setAprvrId(String aprvrId) {
-        this.aprvrId = aprvrId;
-    }
-
-    public String getReqYmd() {
-        return reqYmd;
-    }
-
-    public void setReqYmd(String reqYmd) {
-        this.reqYmd = reqYmd;
-    }
-
-    public String getDocTtl() { return docTtl; }
-    public void setDocTtl(String docTtl) { this.docTtl = docTtl; }
-    public String getDocCn() { return docCn; }
-    public void setDocCn(String docCn) { this.docCn = docCn; }
-    public List<ApprovalStageRequest> getStages() { return stages; }
-    public void setStages(List<ApprovalStageRequest> stages) { this.stages = stages; }
-    public List<String> getReferences() { return references; }
-    public void setReferences(List<String> references) { this.references = references; }
-
-    @jakarta.validation.constraints.AssertTrue(message = "결재자를 지정하거나 결재선을 구성해 주세요.")
-    @com.fasterxml.jackson.annotation.JsonIgnore
+    @AssertTrue(message = "결재자를 지정하거나 결재선을 구성해 주세요.")
+    @JsonIgnore
     @Schema(hidden = true)
     public boolean isApprovalLinePresent() {
         return (stages != null && !stages.isEmpty()) || (aprvrId != null && !aprvrId.isBlank());

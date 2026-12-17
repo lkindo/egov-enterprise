@@ -1,27 +1,34 @@
 package nuri.api.controller.business.smarttoolkit;
-import nuri.api.support.PageRequests;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import nuri.foundation.core.response.ApiResponse;
-import nuri.foundation.core.response.PageResponse;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import lombok.RequiredArgsConstructor;
+import nuri.api.support.PageRequests;
+import nuri.api.support.UnsortedPageable;
+import nuri.business.security.annotation.LoginUser;
 import nuri.business.service.deptjob.DeptJobBoxService;
 import nuri.business.service.deptjob.DeptJobService;
 import nuri.business.service.deptjob.dto.DeptJobBoxDto;
 import nuri.business.service.deptjob.dto.DeptJobDto;
 import nuri.business.service.deptjob.dto.DeptJobSaveRequest;
-import nuri.business.security.annotation.LoginUser;
+import nuri.foundation.core.response.ApiResponse;
+import nuri.foundation.core.response.PageResponse;
 import nuri.foundation.security.service.CustomUserDetails;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "DeptJob", description = "부서 업무함 관리 API")
-@Slf4j
 @RestController
 @RequestMapping("/api/v1/dept-jobs")
 @RequiredArgsConstructor
@@ -33,22 +40,17 @@ public class DeptJobApiController {
     @Operation(summary = "부서 업무함 목록 조회",
             description = "부서 업무함 목록을 페이징하여 조회합니다. 일반 사용자는 본인 소속 부서의 업무함만 조회되며, assignableOnly=true 는 실제 업무 배정 가능 범위(전체 수정 권한자 외 본인 부서)만 반환합니다.")
     @GetMapping("/boxes")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#getDeptJobBoxList')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#getDeptJobBoxList')")
     public ResponseEntity<ApiResponse<PageResponse<DeptJobBoxDto>>> getDeptJobBoxList(
             @RequestParam(defaultValue = "") String searchWrd,
             @RequestParam(defaultValue = "") String deptId,
             @RequestParam(defaultValue = "false") boolean assignableOnly,
-            @org.springframework.data.web.PageableDefault(size = 10) @nuri.api.support.UnsortedPageable
-            org.springframework.data.domain.Pageable requestedPage) {
+            @PageableDefault(size = 10) @UnsortedPageable Pageable requestedPage) {
 
         PageRequest pageable = PageRequests.unsorted(requestedPage);
-        Page<DeptJobBoxDto> pageResult;
-
-        if (deptId != null && !deptId.isEmpty()) {
-            pageResult = egovDeptJobBoxService.getDeptJobBoxListByDept(deptId, assignableOnly, pageable);
-        } else {
-            pageResult = egovDeptJobBoxService.getDeptJobBoxList(searchWrd, assignableOnly, pageable);
-        }
+        Page<DeptJobBoxDto> pageResult = (deptId != null && !deptId.isEmpty())
+                ? egovDeptJobBoxService.getDeptJobBoxListByDept(deptId, assignableOnly, pageable)
+                : egovDeptJobBoxService.getDeptJobBoxList(searchWrd, assignableOnly, pageable);
 
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(pageResult)));
     }
@@ -56,7 +58,7 @@ public class DeptJobApiController {
     @Operation(summary = "부서 업무함 상세 조회",
             description = "특정 부서 업무함의 상세 정보를 조회합니다. assignableOnly=true 는 실제 업무 배정 가능 범위(전체 수정 권한자 외 본인 부서)로 제한합니다.")
     @GetMapping("/boxes/{deptTaskBoxSn}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#getDeptJobBox')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#getDeptJobBox')")
     public ResponseEntity<ApiResponse<DeptJobBoxDto>> getDeptJobBox(
             @PathVariable Long deptTaskBoxSn,
             @RequestParam(defaultValue = "false") boolean assignableOnly) {
@@ -66,34 +68,30 @@ public class DeptJobApiController {
 
     @Operation(summary = "부서 업무함 등록", description = "새로운 부서 업무함을 등록합니다.")
     @PostMapping("/boxes")
-    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#createDeptJobBox')")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#createDeptJobBox')")
     public ResponseEntity<ApiResponse<Long>> createDeptJobBox(
             @LoginUser CustomUserDetails userDetails,
             @Valid @RequestBody DeptJobBoxDto dto) {
-        String userId = userDetails.getEsntlId();
-        Long newSn = egovDeptJobBoxService.createDeptJobBox(userId, dto);
-        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.created(newSn));
+        Long newSn = egovDeptJobBoxService.createDeptJobBox(userDetails.getEsntlId(), dto);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(newSn));
     }
 
     @Operation(summary = "부서 업무함 수정", description = "기존 부서 업무함 정보를 수정합니다.")
     @PutMapping("/boxes/{deptTaskBoxSn}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#updateDeptJobBox')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#updateDeptJobBox')")
     public ResponseEntity<ApiResponse<Void>> updateDeptJobBox(
             @LoginUser CustomUserDetails userDetails,
             @PathVariable Long deptTaskBoxSn,
             @Valid @RequestBody DeptJobBoxDto dto) {
-        String userId = userDetails.getEsntlId();
-        egovDeptJobBoxService.updateDeptJobBox(deptTaskBoxSn, userId, dto);
+        egovDeptJobBoxService.updateDeptJobBox(deptTaskBoxSn, userDetails.getEsntlId(), dto);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
     @Operation(summary = "부서 업무함 삭제", description = "부서 업무함을 삭제합니다.")
     @DeleteMapping("/boxes/{deptTaskBoxSn}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#deleteDeptJobBox')")
-    public ResponseEntity<ApiResponse<Void>> deleteDeptJobBox(
-            @LoginUser CustomUserDetails userDetails,
-            @PathVariable Long deptTaskBoxSn) {
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#deleteDeptJobBox')")
+    public ResponseEntity<ApiResponse<Void>> deleteDeptJobBox(@PathVariable Long deptTaskBoxSn) {
         egovDeptJobBoxService.deleteDeptJobBox(deptTaskBoxSn);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
@@ -115,7 +113,7 @@ public class DeptJobApiController {
             description = "부서 업무 목록을 페이징하여 조회합니다. 기본값은 '내가 담당자인 업무'이며, "
                     + "scope=dept 는 내 소속 부서 업무함의 업무와 내 업무를 조회합니다(전체 수정 권한자는 모든 부서).")
     @GetMapping
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#getDeptJobList')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#getDeptJobList')")
     public ResponseEntity<ApiResponse<PageResponse<DeptJobDto>>> getDeptJobList(
             @RequestParam(required = false) String deptId,
             @RequestParam(required = false) Long deptTaskBoxSn,
@@ -127,8 +125,7 @@ public class DeptJobApiController {
             //   기본값을 mine 으로 두는 것이 이 파라미터의 핵심이다. 미지정 시 전체가 나오면
             //   토글을 달아도 실제 기본 노출은 전체라 스코프가 이름만 남는다.
             @RequestParam(defaultValue = "mine") String scope,
-            @org.springframework.data.web.PageableDefault(size = 10) @nuri.api.support.UnsortedPageable
-            org.springframework.data.domain.Pageable requestedPage) {
+            @PageableDefault(size = 10) @UnsortedPageable Pageable requestedPage) {
 
         // DeptJobService 는 searchCondition 이 "0"(업무명)/"1"(내용)/"2"(담당자) 중 하나일 때만
         // 검색 조건을 붙인다. null 이면 키워드를 받고도 아무 조건 없이 전체를 돌려준다 —
@@ -148,23 +145,23 @@ public class DeptJobApiController {
     @Operation(summary = "부서 업무 상세 조회",
             description = "특정 부서 업무의 상세 정보를 조회합니다. 담당자·같은 부서 구성원·전체 수정 권한자만 조회할 수 있습니다.")
     @GetMapping("/{deptTaskSn}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#getDeptJob')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#getDeptJob')")
     public ResponseEntity<ApiResponse<DeptJobDto>> getDeptJob(@PathVariable Long deptTaskSn) {
         return ResponseEntity.ok(ApiResponse.success(deptJobService.getDeptJob(deptTaskSn)));
     }
 
     @Operation(summary = "부서 업무 등록", description = "새로운 부서 업무를 등록합니다. 식별자는 서버가 채번합니다.")
     @PostMapping
-    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#createDeptJob')")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#createDeptJob')")
     public ResponseEntity<ApiResponse<Long>> createDeptJob(@Valid @RequestBody DeptJobSaveRequest dto) {
         Long newSn = deptJobService.createDeptJob(dto.toDto());
-        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.created(newSn));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(newSn));
     }
 
     @Operation(summary = "부서 업무 수정", description = "부서 업무를 수정합니다. 담당자 본인 또는 관리자만 가능합니다.")
     @PutMapping("/{deptTaskSn}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#updateDeptJob')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#updateDeptJob')")
     public ResponseEntity<ApiResponse<Void>> updateDeptJob(
             @PathVariable Long deptTaskSn,
             @Valid @RequestBody DeptJobSaveRequest dto) {
@@ -175,7 +172,7 @@ public class DeptJobApiController {
     @Operation(summary = "부서 업무 담당자 재지정",
             description = "담당자만 바꿉니다. 담당자·등록자·전체 수정 권한자가 할 수 있고, 새 담당자는 사용 중 계정이어야 합니다.")
     @PatchMapping("/{deptTaskSn}/assignee")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#reassignDeptJob')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#reassignDeptJob')")
     public ResponseEntity<ApiResponse<Void>> reassignDeptJob(
             @PathVariable Long deptTaskSn,
             @Valid @RequestBody DeptJobAssigneeRequest request) {
@@ -185,19 +182,19 @@ public class DeptJobApiController {
 
     /** 담당자 재지정 요청 — 새 담당자의 esntlId와 화면이 읽은 버전을 받는다. */
     public record DeptJobAssigneeRequest(
-            @jakarta.validation.constraints.NotBlank
-            @jakarta.validation.constraints.Size(max = 20)
-            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED)
+            @NotBlank
+            @Size(max = 20)
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             String picId,
             // 누락 버전은 서비스가 인가 판정 뒤 거부하므로 @NotNull을 붙이지 않는다.
-            @jakarta.validation.constraints.Min(0)
-            @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED)
+            @Min(0)
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             Integer version) {
     }
 
     @Operation(summary = "부서 업무 삭제", description = "부서 업무를 삭제합니다. 담당자 본인 또는 관리자만 가능합니다.")
     @DeleteMapping("/{deptTaskSn}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#deleteDeptJob')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#deleteDeptJob')")
     public ResponseEntity<ApiResponse<Void>> deleteDeptJob(@PathVariable Long deptTaskSn) {
         deptJobService.deleteDeptJob(deptTaskSn);
         return ResponseEntity.ok(ApiResponse.success(null));
