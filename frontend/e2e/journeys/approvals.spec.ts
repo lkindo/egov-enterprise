@@ -7,10 +7,29 @@ type ApprovalActor = Awaited<ReturnType<typeof createVisualAdmin>>;
 // 결재자는 신청자와 다른 계정이어야 한다(자기 결재 금지). 일회용 관리자는 현재 관리자와
 // 표시 이름이 같아(동명이인) 검색 결과 순서에 의존하지 않고 고유 ID 로 고르는 경로도 함께 검증한다.
 const test = baseTest.extend<{
+    drafter: ApprovalActor;
     approver: ApprovalActor;
     finalApprover: ApprovalActor;
     referee: ApprovalActor;
 }>({
+    // 결재 완주 시험의 기안자. 공유 관리자(webmaster)는 다른 시험도 기안자로 써서 '내가 올린 결재' 맨 위에 그 시험의 문서가
+    // 올 수 있다. 결재함은 고른 문서가 없으면 맨 위 문서를 열어 첨부 목록까지 읽으므로, 이 시험이 자기 문서를 고르면 그 읽기가
+    // 취소되고(ERR_ABORTED) 오류 감시가 결함으로 센다. 목록에 이 시험의 문서만 있도록 기안자를 따로 둔다.
+    drafter: async ({ playwright, baseURL }, use) => {
+        const fixtureRequest = await playwright.request.newContext({ baseURL, ...anonymousCsrfRequestState(baseURL) });
+        try {
+            const actor = await createVisualAdmin(fixtureRequest, baseURL!);
+            try {
+                await use(actor);
+            }
+            finally {
+                await actor.dispose();
+            }
+        }
+        finally {
+            await fixtureRequest.dispose();
+        }
+    },
     approver: async ({ playwright, baseURL }, use) => {
         const fixtureRequest = await playwright.request.newContext({
             baseURL, ...anonymousCsrfRequestState(baseURL),
@@ -70,36 +89,32 @@ test.describe('Enterprise Workflow & Productivity', () => {
         viewport: { width: 1920, height: 1080 }
     });
     /*
-     * [2026-09-05 계약 전환 — 실제 상신] 2026-08-04 에 이 테스트는 "상신 미지원을 숨기지 않는다" 로
-     * 바뀌었고, 주석은 "실제 상신이 구현되면 이 테스트는 red 가 된다 — 그때 '저장되고 목록에서
-     * 조회된다' 로 다시 바꾼다" 고 예고했다. 그 시점이다.
-     *
      * 결재함의 '새 결재 기안' 다이얼로그가 `POST /api/v1/approvals` 로 저장하고, 세 탭(대기·내가 올린·
      * 내가 처리한)이 각각 자기 축의 API 를 부른다.
      *
-     * 종전에는 결재자를 **자기 자신**으로 골라 한 계정으로 완주했다. 그 경로가 곧
-     * 결함(스스로 승인)이었으므로 서버가 막는다. 이제 신청자(관리자)가 다른 계정(일회용 관리자)을 결재자로
-     * 올리고, 그 계정의 세션이 대기함에서 승인한다. 본인에게 올리는 상신은 400 이어야 한다.
+     * 자기 결재는 서버가 막으므로 기안자(drafter)와 두 결재자는 서로 다른 일회용 관리자다. 각 결재자는 자기
+     * 세션에서 차례대로 처리하고, 본인에게 올리는 상신은 400 이어야 한다.
      *
      * ⚠ 업무 구분은 공통코드 COM075 의 상세코드다. 시드에는 상세코드가 없으므로(PD-DB-003 — 원천
      *   없는 임의 시드 금지) 테스트가 관리자 API 로 코드 하나를 보장한 뒤 시작한다. 이미 있으면
      *   등록 응답은 실패해도 되고, 실제 판정은 `/approvals/task-types` 가 그 코드를 돌려주는지다.
      */
-    // 역순 teardown: actor page의 관찰·종료를 마친 뒤 두 임시 결재자를 삭제한다.
-    test('Workflow: 결재를 올리고 승인해 세 탭을 완주한다', async ({ page, request, approver, finalApprover, actorPage }) => {
+    // 역순 teardown: actor page의 관찰·종료를 마친 뒤 기안자와 두 임시 결재자를 삭제한다.
+    test('Workflow: 결재를 올리고 승인해 세 탭을 완주한다', async ({ request, drafter, approver, finalApprover, actorPage }) => {
         const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1').replace(/\/$/, '');
         const authData = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'playwright', '.auth', 'admin.json'), 'utf-8'));
         const adminToken: string | undefined = authData.cookies.find((cookie: {
             name: string;
             value: string;
         }) => cookie.name === 'accessToken')?.value;
-        expect(adminToken, '기안자 인증 세션이 있어야 한다').toBeTruthy();
-        const headers = { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' };
+        expect(adminToken, '업무 구분 코드를 준비할 관리자 세션이 있어야 한다').toBeTruthy();
+        const adminHeaders = { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' };
+        const headers = { ...drafter.authorization, 'Content-Type': 'application/json' };
         const taskCode = 'E2ETASK';
         const taskName = 'E2E 업무';
         const documentTitle = `E2E 출장 결재 ${Date.now()}`;
         const revisedTitle = `${documentTitle} 보완`;
-        await request.post(`${API_BASE}/admin/system/codes/detail`, { headers, data: { cdId: 'COM075', dtlCd: taskCode, dtlCdNm: taskName, dtlCdExpln: 'e2e 결재 완주용', useYn: 'Y' } });
+        await request.post(`${API_BASE}/admin/system/codes/detail`, { headers: adminHeaders, data: { cdId: 'COM075', dtlCd: taskCode, dtlCdNm: taskName, dtlCdExpln: 'e2e 결재 완주용', useYn: 'Y' } });
         const typesRes = await request.get(`${API_BASE}/approvals/task-types`, { headers });
         expect(typesRes.ok()).toBeTruthy();
         expect(((await typesRes.json()).data as Array<{
@@ -118,6 +133,7 @@ test.describe('Enterprise Workflow & Productivity', () => {
         expect(finalApprover.esntlId).not.toBe(approver.esntlId);
         const selfDraft = await request.post(`${API_BASE}/approvals`, { headers, data: { taskSeCd: taskCode, docTtl: '자기 결재 거절 확인', stages: [{ kind: 'APPROVAL', approverIds: [me.esntlId] }] } });
         expect(selfDraft.status(), '새 단계 요청도 자기 결재를 거부해야 한다').toBe(400);
+        const { page } = await actorPage({ storageState: drafter.storageState, viewport: { width: 1920, height: 1080 } });
         await page.goto('/approvals');
         await expect(page.getByRole('heading', { name: '결재 허브' }).first()).toBeVisible();
         await page.getByRole('button', { name: '새 결재 기안' }).click();
