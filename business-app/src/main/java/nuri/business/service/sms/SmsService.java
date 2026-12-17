@@ -287,7 +287,7 @@ public class SmsService {
     private Map<String, String> resolveRecipients(SmsDto dto) {
         List<SmsRecptnDto> recipients = dto.getRecipients() == null ? List.of() : dto.getRecipients();
         List<String> esntlIds = collectUserRecipientIds(recipients);
-        Map<String, UserContactService.UserContact> contacts = resolveUserContacts(recipients, esntlIds);
+        Map<String, UserContactService.UserContact> contacts = resolveUserContacts(esntlIds);
 
         Map<String, String> receivers = new LinkedHashMap<>();
         for (SmsRecptnDto recipient : recipients) {
@@ -319,8 +319,7 @@ public class SmsService {
         return esntlIds;
     }
 
-    private Map<String, UserContactService.UserContact> resolveUserContacts(
-            List<SmsRecptnDto> recipients, List<String> esntlIds) {
+    private Map<String, UserContactService.UserContact> resolveUserContacts(List<String> esntlIds) {
         Map<String, UserContactService.UserContact> contacts = userContactService.resolve(esntlIds).stream()
                 .collect(Collectors.toMap(UserContactService.UserContact::esntlId, Function.identity(),
                         (first, second) -> first));
@@ -328,11 +327,7 @@ public class SmsService {
         // 번호가 없는 수신자를 한 번에 모두 알린다(부서 전체를 담았을 때 한 명씩 빼며 다시 보내지 않게). 발송은 전체를
         //   거부한다(부분 발송 금지).
         List<String> missing = new ArrayList<>();
-        for (SmsRecptnDto recipient : recipients) {
-            if (!hasText(recipient.getEsntlId())) {
-                continue;
-            }
-            String esntlId = recipient.getEsntlId().trim();
+        for (String esntlId : esntlIds) {
             UserContactService.UserContact contact = contacts.get(esntlId);
             if (contact == null || contact.mblTelno() == null) {
                 missing.add(contact == null || !hasText(contact.userNm()) ? esntlId : contact.userNm().trim());

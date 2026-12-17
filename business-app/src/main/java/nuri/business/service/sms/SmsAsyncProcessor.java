@@ -202,7 +202,7 @@ public class SmsAsyncProcessor {
 
     private Optional<String> prepareRowReconciliation(SmsRecptn row) {
         var parsed = SmsReceiptState.parse(row.getRsltMsg());
-        if (parsed.isEmpty()) {
+        if (parsed.isEmpty() || parsed.get().implausibleTiming(clock.millis())) {
             // Quarantine bad private envelopes. Otherwise old malformed candidates starve later receipts.
             if (row.getRsltMsg() != null && row.getRsltMsg().startsWith(SmsReceiptState.PREFIX)) {
                 quarantineMalformedReceipt(row);
@@ -210,36 +210,30 @@ public class SmsAsyncProcessor {
             return Optional.empty();
         }
         SmsReceiptState state = parsed.get();
-        long now = clock.millis();
-        if (state.implausibleTiming(now)) {
-            quarantineMalformedReceipt(row);
-            return Optional.empty();
-        }
         if (state.stage() != Stage.CLAIMED && state.stage() != Stage.ACCEPTED) {
             return Optional.empty();
         }
         // The last allowed GET already consumed its poll budget when this lease committed.
         // Preserve that worker's receipt until the lease ends so its result can still win the CAS.
-        if (state.stage() == Stage.ACCEPTED && state.nextPollAt() > now) {
+        if (state.stage() == Stage.ACCEPTED && state.nextPollAt() > clock.millis()) {
             return Optional.empty();
         }
-        if (state.expired(now)) {
+        if (state.expired(clock.millis())) {
             row.updateResult("P", state.expired().encode());
             meterRegistry.counter("sms.delivery.receipts.total", "result", "expired").increment();
             return Optional.empty();
         }
-        if (state.stage() == Stage.CLAIMED) {
+        if (state.stage() == Stage.CLAIMED || state.nextPollAt() > clock.millis()) {
             return Optional.empty();
         }
-        String claim = state.pollClaim(now).encode();
+        String claim = state.pollClaim(clock.millis()).encode();
         row.updateResult("P", claim);
         return Optional.of(claim);
     }
 
     private void quarantineMalformedReceipt(SmsRecptn row) {
-        long now = clock.millis();
-        row.updateResult("P", SmsReceiptState.claim(now)
-                .submitted(SmsGatewayResult.unknown(Reason.UNCONFIRMED), now).encode());
+        row.updateResult("P", SmsReceiptState.claim(clock.millis())
+                .submitted(SmsGatewayResult.unknown(Reason.UNCONFIRMED), clock.millis()).encode());
     }
 
     public void reconcileRecipient(Long smsTrsmSn, String recipientPhone, String expectedReceipt) {
