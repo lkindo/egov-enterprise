@@ -1,34 +1,43 @@
 package nuri.business.service.sms;
-import nuri.foundation.core.exception.CommonErrorCode;
-
-import nuri.foundation.core.exception.BusinessException;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.sms.Sms;
+import nuri.business.domain.sms.SmsRecipientNumber;
 import nuri.business.domain.sms.SmsRecptn;
 import nuri.business.domain.sms.SmsRecptnRepository;
 import nuri.business.domain.sms.SmsRepository;
+import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.sms.dto.SmsDeliveryStatusDto;
 import nuri.business.service.sms.dto.SmsDto;
-import nuri.business.service.sms.dto.SmsRecptnDto;
 import nuri.business.service.sms.dto.SmsMapper;
+import nuri.business.service.sms.dto.SmsRecptnDto;
 import nuri.business.service.sms.dto.SmsRecptnMapper;
 import nuri.business.service.sms.dto.SmsRecptnResponseDto;
 import nuri.business.service.sms.dto.SmsResponseDto;
 import nuri.business.service.user.UserContactService;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.function.Function;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.job.DurableWork;
+import nuri.foundation.core.job.DurableWorkPort;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.validation.annotation.Validated;
-import jakarta.validation.Valid;
-import java.util.Objects;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -40,7 +49,7 @@ public class SmsService {
 
     private final SmsRepository smsRepository;
     private final SmsRecptnRepository smsRecptnRepository;
-    private final nuri.foundation.core.job.DurableWorkPort durableWork;
+    private final DurableWorkPort durableWork;
     private final SmsMapper smsMapper;
     private final SmsRecptnMapper smsRecptnMapper;
     private final SmsSender smsSender;
@@ -50,7 +59,7 @@ public class SmsService {
     private SmsUserRateLimiter smsUserRateLimiter =
             new SmsUserRateLimiter(SmsUserRateLimiter.DEFAULT_DISPATCHES_PER_HOUR);
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public void setSmsUserRateLimiter(SmsUserRateLimiter smsUserRateLimiter) {
         this.smsUserRateLimiter = Objects.requireNonNull(smsUserRateLimiter);
     }
@@ -68,12 +77,13 @@ public class SmsService {
      * 배포 형상이므로 화면이 조회할 수 있게 노출한다.
      */
     public SmsDeliveryStatusDto getDeliveryStatus() {
-        String registered = smsSender.isDeliveryConfigured() ? smsSender.registeredSender() : null;
-        String sender = registered == null || registered.isBlank() ? defaultSenderTel : registered;
+        boolean configured = smsSender.isDeliveryConfigured();
+        String registered = configured ? smsSender.registeredSender() : null;
+        String sender = hasText(registered) ? registered : defaultSenderTel;
         return new SmsDeliveryStatusDto(
-                smsSender.isDeliveryConfigured(),
+                configured,
                 smsSender.getClass().getSimpleName(),
-                sender == null || sender.isBlank() ? null : sender.trim());
+                hasText(sender) ? sender.trim() : null);
     }
 
     public Page<SmsResponseDto> getSmsList(String keyword, Pageable pageable) {
@@ -83,7 +93,7 @@ public class SmsService {
 
     public Page<SmsResponseDto> getSmsList(String searchCondition, String searchKeyword, Pageable pageable) {
         log.debug("Searching SMS");
-        String currentLoginId = nuri.business.security.util.SecurityUtil.getCurrentLoginId().orElse(null);
+        String currentLoginId = SecurityUtil.getCurrentLoginId().orElse(null);
         Page<SmsResponseDto> page = smsRepository.searchSms(searchCondition, searchKeyword, currentLoginId, pageable)
                 .map(this::toResponseDto);
         attachResultCounts(page.getContent());
@@ -96,10 +106,10 @@ public class SmsService {
      */
     private void attachResultCounts(List<SmsResponseDto> rows) {
         List<Long> ids = rows.stream().map(SmsResponseDto::getSmsTrsmSn).filter(Objects::nonNull).toList();
-        Map<Long, Map<String, Long>> counts = new java.util.HashMap<>();
+        Map<Long, Map<String, Long>> counts = new HashMap<>();
         if (!ids.isEmpty()) {
             for (var row : smsRecptnRepository.countByResult(ids)) {
-                counts.computeIfAbsent(row.getSmsTrsmSn(), k -> new java.util.HashMap<>())
+                counts.computeIfAbsent(row.getSmsTrsmSn(), k -> new HashMap<>())
                         .merge(row.getRsltCd() == null ? "" : row.getRsltCd(), row.getCnt(), Long::sum);
             }
         }
@@ -137,7 +147,7 @@ public class SmsService {
         if (sender == null || sender.isBlank()) {
             return false;
         }
-        return nuri.business.security.util.SecurityUtil.getCurrentLoginId()
+        return SecurityUtil.getCurrentLoginId()
                 .map(sender::equals)
                 .orElse(false);
     }
@@ -185,10 +195,9 @@ public class SmsService {
     private SmsUserRateLimiter.Reservation reserveRateLimit(String actor, int dispatchCount) {
         SmsUserRateLimiter limiter = Objects.requireNonNull(smsUserRateLimiter);
         SmsUserRateLimiter.Reservation reservation = limiter.reserveOrThrow(actor, dispatchCount);
-        if (dispatchCount > 0
-                && org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
-            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
-                    new org.springframework.transaction.support.TransactionSynchronization() {
+        if (dispatchCount > 0 && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
                         @Override
                         public void afterCompletion(int status) {
                             if (status != STATUS_COMMITTED) {
@@ -201,8 +210,8 @@ public class SmsService {
     }
 
     private static String resolveRateLimitActor(String fallbackUserId) {
-        return nuri.business.security.util.SecurityUtil.getCurrentEsntlId()
-                .or(nuri.business.security.util.SecurityUtil::getCurrentLoginId)
+        return SecurityUtil.getCurrentEsntlId()
+                .or(SecurityUtil::getCurrentLoginId)
                 .filter(SmsService::hasText)
                 .orElseGet(() -> hasText(fallbackUserId) ? fallbackUserId.trim() : null);
     }
@@ -215,11 +224,11 @@ public class SmsService {
      * 수신자 해석)은 {@link #sendSms} 와 같다.
      */
     @Transactional
-    public Long sendSmsOnce(java.util.UUID intentKey, String userId, @Valid SmsDto dto) {
+    public Long sendSmsOnce(UUID intentKey, String userId, @Valid SmsDto dto) {
         Objects.requireNonNull(intentKey, "intentKey");
         log.info("Keyed SMS dispatch requested");
         assertDeliverable(dto);
-        nuri.foundation.core.job.DurableWork work = durableWork.enqueueOnce(intentKey, SmsDeliveryWorkHandler.TYPE, () -> {
+        DurableWork work = durableWork.enqueueOnce(intentKey, SmsDeliveryWorkHandler.TYPE, () -> {
             Map<String, String> recipients = resolveRecipients(dto);
             if (recipients.isEmpty()) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "수신자를 한 명 이상 지정해 주세요.");
@@ -238,7 +247,7 @@ public class SmsService {
     }
 
     private static String currentSenderEsntlId() {
-        return nuri.business.security.util.SecurityUtil.getCurrentEsntlId().orElse(null);
+        return SecurityUtil.getCurrentEsntlId().orElse(null);
     }
 
     /** 발송 헤더와 수신자 행(결과 P)을 저장한다. 발송 작업은 호출한 접수 경로가 같은 트랜잭션에 저장한다. */
@@ -277,6 +286,24 @@ public class SmsService {
      */
     private Map<String, String> resolveRecipients(SmsDto dto) {
         List<SmsRecptnDto> recipients = dto.getRecipients() == null ? List.of() : dto.getRecipients();
+        List<String> esntlIds = collectUserRecipientIds(recipients);
+        Map<String, UserContactService.UserContact> contacts = resolveUserContacts(esntlIds);
+
+        Map<String, String> receivers = new LinkedHashMap<>();
+        for (SmsRecptnDto recipient : recipients) {
+            if (hasText(recipient.getEsntlId())) {
+                // 번호가 없는 사용자는 위에서 모두 거부했다 — 여기의 연락처는 늘 번호가 있다.
+                String esntlId = recipient.getEsntlId().trim();
+                UserContactService.UserContact contact = contacts.get(esntlId);
+                addReceiver(receivers, SmsRecipientNumber.requireValid(contact.mblTelno()), esntlId);
+            } else {
+                addReceiver(receivers, SmsRecipientNumber.requireValid(recipient.getRcptnTelno()), null);
+            }
+        }
+        return receivers;
+    }
+
+    private static List<String> collectUserRecipientIds(List<SmsRecptnDto> recipients) {
         List<String> esntlIds = new ArrayList<>();
         for (SmsRecptnDto recipient : recipients) {
             boolean hasUser = hasText(recipient.getEsntlId());
@@ -289,6 +316,10 @@ public class SmsService {
                 esntlIds.add(recipient.getEsntlId().trim());
             }
         }
+        return esntlIds;
+    }
+
+    private Map<String, UserContactService.UserContact> resolveUserContacts(List<String> esntlIds) {
         Map<String, UserContactService.UserContact> contacts = userContactService.resolve(esntlIds).stream()
                 .collect(Collectors.toMap(UserContactService.UserContact::esntlId, Function.identity(),
                         (first, second) -> first));
@@ -296,12 +327,10 @@ public class SmsService {
         // 번호가 없는 수신자를 한 번에 모두 알린다(부서 전체를 담았을 때 한 명씩 빼며 다시 보내지 않게). 발송은 전체를
         //   거부한다(부분 발송 금지).
         List<String> missing = new ArrayList<>();
-        for (SmsRecptnDto recipient : recipients) {
-            if (!hasText(recipient.getEsntlId())) continue;
-            UserContactService.UserContact contact = contacts.get(recipient.getEsntlId().trim());
+        for (String esntlId : esntlIds) {
+            UserContactService.UserContact contact = contacts.get(esntlId);
             if (contact == null || contact.mblTelno() == null) {
-                missing.add(contact == null || !hasText(contact.userNm())
-                        ? recipient.getEsntlId().trim() : contact.userNm().trim());
+                missing.add(contact == null || !hasText(contact.userNm()) ? esntlId : contact.userNm().trim());
             }
         }
         if (missing.size() == 1) {
@@ -313,19 +342,7 @@ public class SmsService {
                     "등록된 휴대전화 번호가 없는 수신자가 " + missing.size() + "명 있어 문자를 보낼 수 없습니다: "
                             + String.join(", ", missing) + ". 이 수신자를 빼고 다시 보내 주세요.");
         }
-
-        Map<String, String> receivers = new LinkedHashMap<>();
-        for (SmsRecptnDto recipient : recipients) {
-            if (hasText(recipient.getEsntlId())) {
-                // 번호가 없는 사용자는 위에서 모두 거부했다 — 여기의 연락처는 늘 번호가 있다.
-                UserContactService.UserContact contact = contacts.get(recipient.getEsntlId().trim());
-                addReceiver(receivers, nuri.business.domain.sms.SmsRecipientNumber.requireValid(contact.mblTelno()),
-                        recipient.getEsntlId().trim());
-            } else {
-                addReceiver(receivers, nuri.business.domain.sms.SmsRecipientNumber.requireValid(recipient.getRcptnTelno()), null);
-            }
-        }
-        return receivers;
+        return contacts;
     }
 
     /** 한 번호에 다른 수신자가 겹치면 한 사람으로 특정할 수 없어 수신자를 비운다(감사 기록에 다른 사람을 남기지 않는다). */
