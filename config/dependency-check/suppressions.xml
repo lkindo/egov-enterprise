@@ -53,13 +53,13 @@
 
     <!-- 아래 항목은 CVE·패키지 단위로 좁혀 억제하고 재검토 기한(until)을 둔다. 기한이 지나면 억제가 풀려 보고서에 다시 나온다. -->
 
-    <!-- OpenTelemetry Java 1.68.0(Boot BOM 관리값) — JavaScript 패키지 @opentelemetry/core 의 CVE 가 CPE 이름만으로 매칭됐다 -->
+    <!-- OpenTelemetry Java 1.68.0(Boot BOM 관리값) — JavaScript 패키지 @opentelemetry/core 의 CVE 가 Java 모듈에 매칭됐다 -->
     <suppress until="2027-06-30Z">
         <notes><![CDATA[
         CVE-2026-54285 는 npm @opentelemetry/core (<2.8.0) 의 W3C Baggage 전파 메모리 결함이다(GitHub 권고 GHSA-8988-4f7v-96qf 도 npm 만 대상).
         NVD 의 CPE 는 cpe:2.3:a:opentelemetry:opentelemetry:*:*:*:*:*:node.js:*:* 로 대상 런타임이 Node.js 인데,
-        Dependency-Check 는 제품 이름과 판 범위만 맞춰 Java SDK 모듈(1.x)에 붙인다(오탐).
-        Java SDK 판이 바뀌어도 판정은 같아 버전만 옮긴다.
+        Dependency-Check 보고서에서는 Java SDK 모듈(1.x)에도 이 CVE 가 매칭된다(오탐).
+        Java SDK 판이 바뀌면 권고 대상과 실제 스캔 결과를 다시 확인한 뒤 판을 옮긴다.
         ]]></notes>
         <packageUrl regex="true">^pkg:maven/io\.opentelemetry/opentelemetry-.*@1\.68\.0$</packageUrl>
         <cve>CVE-2026-54285</cve>
