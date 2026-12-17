@@ -98,7 +98,7 @@ class PollApiControllerTest extends ControllerTestSupport {
     @DisplayName("등록은 선택지 두 개가 필요하고 수정도 교체할 때는 빈 목록과 null 원소를 거절한다")
     void invalidChoicesNeverReachTheService() throws Exception {
         String polls = "/api/v1/polls";
-        String name = "\"pollNm\":\"투표\"";
+        String name = "\"pollNm\":\"투표\",\"pollBgngYmd\":\"20260520\",\"pollEndYmd\":\"20260525\"";
         mockMvc.perform(post(polls).contentType(MediaType.APPLICATION_JSON).content("{" + name + "}"))
                 .andExpect(status().isBadRequest());
         for (String choices : List.of("[]", "[{\"pollArtclNm\":\"가\"}]", "[{\"pollArtclNm\":\"가\"},null]")) {
@@ -106,6 +106,24 @@ class PollApiControllerTest extends ControllerTestSupport {
             mockMvc.perform(post(polls).contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest());
             mockMvc.perform(put(polls + "/1").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        org.mockito.Mockito.verifyNoInteractions(pollService);
+    }
+
+    @Test
+    @DisplayName("투표 등록과 수정은 두 날짜를 모두 요구한다")
+    void missingPollDatesAreRejectedBeforeSaving() throws Exception {
+        String base = """
+                {"pollNm":"투표","pollArticles":[{"pollArtclNm":"가"},{"pollArtclNm":"나"}]%s}
+                """;
+        for (String dates : List.of("", ",\"pollBgngYmd\":\"20260520\"", ",\"pollEndYmd\":\"20260525\"",
+                ",\"pollBgngYmd\":\"\",\"pollEndYmd\":\"20260525\"",
+                ",\"pollBgngYmd\":\"20260520\",\"pollEndYmd\":\"\"")) {
+            String body = base.formatted(dates);
+            mockMvc.perform(post("/api/v1/polls").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+            mockMvc.perform(put("/api/v1/polls/1").contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest());
         }
         org.mockito.Mockito.verifyNoInteractions(pollService);

@@ -150,6 +150,8 @@ public enum AttachmentSource {
      * 예외는 {@link #POPUP} 하나이며, 그것이 이 술어를 참조원별로 선언하게 만든 이유다.
      */
     private static final String DEFAULT_LINKAGE = "atch_file_sn = ?";
+    private static final String POPUP_PATH = "/api/v1/files/";
+    private static final String POPUP_QUERY = "/api/v1/files/download?fileId=";
 
     private final String table;
     private final Sensitivity sensitivity;
@@ -195,7 +197,7 @@ public enum AttachmentSource {
     /** {@link #linkagePredicate()} 의 자리표시자에 순서대로 바인딩할 값. */
     public List<Object> linkageParameters(Long atchFileSn) {
         if (this == POPUP) {
-            return List.of("/api/v1/files/" + atchFileSn, "/api/v1/files/download?fileId=" + atchFileSn);
+            return List.of(POPUP_PATH + atchFileSn, POPUP_QUERY + atchFileSn);
         }
         return List.of(atchFileSn);
     }
@@ -203,6 +205,16 @@ public enum AttachmentSource {
     /** 전용 컬럼이 아니라 URL 문자열로 첨부를 참조하는가 — 레지스트리 린터의 판정 축이 갈린다. */
     public boolean linksByAttachmentSnColumn() {
         return DEFAULT_LINKAGE.equals(linkagePredicate);
+    }
+
+    /** 사용량 일괄 조회도 단건 검사와 같은 연결만 본다. m은 바깥 첨부 마스터의 별칭이다. */
+    String masterLinkage() {
+        if (linksByAttachmentSnColumn()) return "r.atch_file_sn = m.atch_file_sn";
+        if (this == POPUP) {
+            return "(r.file_url = CONCAT('" + POPUP_PATH + "', m.atch_file_sn)"
+                    + " OR r.file_url = CONCAT('" + POPUP_QUERY + "', m.atch_file_sn))";
+        }
+        throw new IllegalStateException("첨부 일괄 연결 조건이 필요합니다.");
     }
 
     public String table() {

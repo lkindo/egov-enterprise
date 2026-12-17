@@ -99,8 +99,16 @@ describe('PollUserService generated contract', () => {
     expect(client.requestRaw).not.toHaveBeenCalled();
   });
 
+  it('등록·수정 모두 투표 기간이 빠지면 전송 전에 거부한다', async () => {
+    for (const dates of [{ pollBgngYmd: undefined }, { pollEndYmd: undefined }, { pollEndYmd: '' }]) {
+      await expect(pollUserService.createPoll({ ...create, ...dates })).rejects.toThrow('생성 API 요청');
+      await expect(pollUserService.updatePoll({ ...poll, ...dates })).rejects.toThrow('생성 API 요청');
+    }
+    expect(client.requestRaw).not.toHaveBeenCalled();
+  });
+
   it('필수 pollNm이 없는 요청은 generated Zod에서 거부한다', async () => {
-    await expect(pollUserService.createPoll({ pollBgngYmd: '20260801', pollArticles: choices } as never))
+    await expect(pollUserService.createPoll({ ...create, pollNm: undefined }))
       .rejects.toThrow('생성 API 요청이 OpenAPI 계약과 일치하지 않습니다.');
     expect(client.requestRaw).not.toHaveBeenCalled();
   });

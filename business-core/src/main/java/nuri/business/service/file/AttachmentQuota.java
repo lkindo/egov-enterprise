@@ -8,6 +8,7 @@ import nuri.foundation.core.exception.CommonErrorCode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 사람당 첨부 저장 한도(ADR-0064). 그 사람이 올려 아직 남아 있는 첨부 크기의 합에 이번에 올리는 크기를 더해 한도를 넘으면 거부한다.
@@ -48,7 +49,12 @@ public class AttachmentQuota {
         return DISABLED;
     }
 
-    /** 저장소에 쓰기 전에 잠금 없이 본다. 판정은 {@link #reserve} 가 다시 한다. */
+    long limitBytes() {
+        return limitBytes;
+    }
+
+    /** 독립 업로드에서는 다음 쓰기 전에 선조회 연결을 반납한다. 한도는 {@link #reserve} 가 잠금 아래 다시 판정한다. */
+    @Transactional(readOnly = true)
     public void precheck(long incomingBytes) {
         String loginId = currentLoginId();
         if (loginId == null || incomingBytes <= 0) {

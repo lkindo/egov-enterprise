@@ -183,18 +183,20 @@ function javaAdditions(root, profile, entries) {
   });
 }
 
-/** 해제 뒤 추가한 파일 하나의 패키지 이동만 명시적으로 허용한다. 원본과 나머지 파일은 경로를 유지한다. */
-export function independentJavaAdditions(root, original, retained, moveFrom) {
+/** 해제 뒤 추가한 파일 하나의 이동·삭제만 명시적으로 허용한다. 원본과 나머지 파일은 경로를 유지한다. */
+export function independentJavaAdditions(root, original, retained, moveFrom, remove) {
   const entries = projectedCodeEntries(root).filter(([path]) => JAVA.test(path));
   const paths = new Set(entries.map(([path]) => path));
   const originals = new Set(original.retained.map(row => row.path));
-  if (moveFrom) {
-    requireThat(!originals.has(moveFrom) && retained.some(row => row.path === moveFrom && row.independentReason),
-      `Only an independent source can move: ${moveFrom}`);
-    requireThat(!paths.has(moveFrom), `Move source still exists: ${moveFrom}`);
+  requireThat(!(moveFrom && remove), 'Specify only one source to move or remove');
+  const missing = moveFrom || remove;
+  if (missing) {
+    requireThat(!originals.has(missing) && retained.some(row => row.path === missing && row.independentReason),
+      `Only an independent source can move or be removed: ${missing}`);
+    requireThat(!paths.has(missing), `Source still exists: ${missing}`);
   }
   for (const row of retained) {
-    requireThat(paths.has(row.path) || row.path === moveFrom, `Retained Java source cannot be removed: ${row.path}`);
+    requireThat(paths.has(row.path) || row.path === missing, `Retained Java source cannot be removed: ${row.path}`);
   }
   const additions = javaAdditions(root, original, entries.filter(([path]) => !originals.has(path)));
   const prior = new Map(retained.map(row => [row.path, row.type]));
@@ -202,6 +204,7 @@ export function independentJavaAdditions(root, original, retained, moveFrom) {
     requireThat(!prior.has(path) || prior.get(path) === type, `Independent Java type changed: ${path}`);
   }
   const added = additions.filter(row => !prior.has(row.path));
+  requireThat(!remove || !added.length, 'Cannot remove and add another source together');
   if (moveFrom) {
     const [target] = added;
     requireThat(added.length === 1 && basename(target.path) === basename(moveFrom)

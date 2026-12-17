@@ -48,7 +48,7 @@ export const surveyKeys = {
   adminOnlinePollsRoot: ['admin-online-polls'] as const,
   /** 온라인 투표 참여 목록 뿌리. */
   pollParticipateRoot: ['polls', 'participate'] as const,
-  pollParticipateList: () => [...surveyKeys.pollParticipateRoot, 'list'] as const,
+  pollParticipateList: (page: number) => [...surveyKeys.pollParticipateRoot, 'list', page] as const,
   /** 관리자 여론조사(만족도) 결과 통계 목록 뿌리. */
   adminSurveyStatsRoot: ['admin-survey-stats'] as const,
   adminSurveyStats: (page: number, keyword: string) => [...surveyKeys.adminSurveyStatsRoot, page, keyword] as const,

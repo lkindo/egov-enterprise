@@ -42,7 +42,8 @@ export default function SurveyQuestionsPanel() {
     deletingTarget, setDeletingTarget, questionPendingRef, itemPendingRef,
     deletePendingRef, surveyDeletePendingRef, releasePendingRef, surveysKey, invalidate,
     editing, navigate, questions, questionsVersion, isLoading, isQuestionsError,
-    questionsError, refetchQuestions, templateOptions, templatesLoaded, isTemplatesError, refetchTemplates, surveyOptions, selectedSurvey,
+    questionsError, refetchQuestions, templateOptions, templatesLoaded, isTemplatesError, refetchTemplates,
+    surveysPending, isSurveysError, refetchSurveys, surveyOptions, selectedSurvey,
   } = useSurveyQuestionsPanel(titleEditValidation);
 
   const {
@@ -97,6 +98,12 @@ export default function SurveyQuestionsPanel() {
         />
       )}
 
+      {isSurveysError && (
+        <p role="alert" className="text-sm text-destructive-emphasis">
+          설문 목록을 불러오지 못했습니다.{' '}
+          <button type="button" className="underline" onClick={() => void refetchSurveys()}>설문 목록 다시 불러오기</button>
+        </p>
+      )}
       <SurveySelectionBar
         surveyOptions={surveyOptions}
         srvySn={srvySn}
@@ -214,7 +221,11 @@ export default function SurveyQuestionsPanel() {
 
       {error && <p role="alert" className="text-sm text-destructive-emphasis">{error}</p>}
 
-      {srvySn === null ? (
+      {surveysPending ? (
+        <p role="status" className="text-sm text-muted-foreground">설문 목록을 불러오는 중입니다.</p>
+      ) : srvySn === null && surveyOptions.length === 0 ? (
+        !isSurveysError && <p role="status" className="text-sm text-muted-foreground">등록된 설문이 없습니다.</p>
+      ) : srvySn === null ? (
         <div className="p-16 text-center bg-card rounded-lg border-2 border-dashed">
           <ListChecks size={36} className="mx-auto text-muted-foreground/30 mb-3" aria-hidden="true" />
           <p className="text-muted-foreground">설문을 선택하면 문항과 선택 항목을 관리할 수 있습니다.</p>

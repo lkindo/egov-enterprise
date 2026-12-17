@@ -4026,6 +4026,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 내 첨부 사용량
+         * @description 업무에 연결된 파일은 크기만 표시합니다.
+         */
+        get: operations["getMyAttachmentUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mails/{emlDsptchSn}": {
         parameters: {
             query?: never;
@@ -6029,6 +6049,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/attachments/{detailId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 내 미사용 첨부 삭제
+         * @description 내가 올린 파일 중 어떤 업무에도 연결되지 않은 한 건만 삭제합니다.
+         */
+        delete: operations["reclaimUnusedFile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events/{evntSn}/applications/me": {
         parameters: {
             query?: never;
@@ -6341,9 +6381,9 @@ export interface components {
             /** @description 설문 제목 */
             pollNm: string;
             /** @description 설문 시작일 */
-            pollBgngYmd?: string;
+            pollBgngYmd: string;
             /** @description 설문 종료일 */
-            pollEndYmd?: string;
+            pollEndYmd: string;
             /** @description 설문 종류 코드 */
             pollKndCd?: string;
             /** @description 설문 폐기 여부 */
@@ -7961,9 +8001,9 @@ export interface components {
             /** @description 설문 제목 */
             pollNm: string;
             /** @description 설문 시작일 */
-            pollBgngYmd?: string;
+            pollBgngYmd: string;
             /** @description 설문 종료일 */
-            pollEndYmd?: string;
+            pollEndYmd: string;
             /** @description 설문 종류 코드 */
             pollKndCd?: string;
             /** @description 설문 폐기 여부 */
@@ -9617,6 +9657,55 @@ export interface components {
             /** Format: date-time */
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        ApiResponsePageResponseAttachmentUsage: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PageResponseAttachmentUsage"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        PageResponseAttachmentUsage: {
+            /** Format: int64 */
+            usedBytes: number;
+            /**
+             * Format: int64
+             * @description 0이면 한도 없음
+             */
+            limitBytes: number;
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["UsageItem"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
+        };
+        UsageItem: {
+            /** Format: uuid */
+            detailId?: string;
+            originalName?: string;
+            /** Format: int64 */
+            sizeBytes: number;
         };
         ApiResponsePageResponseSentMailDto: {
             success?: boolean;
@@ -35035,6 +35124,67 @@ export interface operations {
             };
         };
     };
+    getMyAttachmentUsage: {
+        parameters: {
+            query?: {
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseAttachmentUsage"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     getSentMail: {
         parameters: {
             query?: never;
@@ -42065,6 +42215,73 @@ export interface operations {
             path: {
                 /** @description 관계 일련번호 */
                 relationSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    reclaimUnusedFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                detailId: string;
             };
             cookie?: never;
         };
