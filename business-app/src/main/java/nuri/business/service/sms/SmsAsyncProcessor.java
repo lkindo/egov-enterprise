@@ -1,20 +1,48 @@
 package nuri.business.service.sms;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import nuri.business.domain.sms.SmsRecipientNumber;
 import nuri.business.domain.sms.SmsRecptn;
 import nuri.business.domain.sms.SmsRecptnId;
 import nuri.business.domain.sms.SmsRecptnRepository;
+import nuri.business.service.sms.SmsGatewayResult.Reason;
+import nuri.business.service.sms.SmsGatewayResult.State;
+import nuri.business.service.sms.SmsReceiptState.Stage;
+import nuri.foundation.core.event.NotificationRequestedEvent;
+import nuri.foundation.core.persistence.VendorSqlDialect;
+import nuri.foundation.core.util.PiiMaskUtil;
 import nuri.foundation.core.util.ServiceTime;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.retry.annotation.Backoff;
+import org.springframework.retry.annotation.Recover;
+import org.springframework.retry.annotation.Retryable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Claim commits before external POST. Its unknown outcome must never cause an automatic resend.
@@ -26,23 +54,23 @@ import java.util.concurrent.CompletableFuture;
 public class SmsAsyncProcessor {
     private final SmsSender smsSender;
     private final SmsRecptnRepository smsRecptnRepository;
-    private final io.micrometer.core.instrument.MeterRegistry meterRegistry;
-    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final MeterRegistry meterRegistry;
+    private final ApplicationEventPublisher eventPublisher;
     static final String SMS_ADMIN_PATH = "/admin/uss/ion/sms";
     private Clock clock = ServiceTime.clock();
     private SmsAsyncProcessor self;
-    @jakarta.persistence.PersistenceContext
-    private jakarta.persistence.EntityManager entityManager;
+    @PersistenceContext
+    private EntityManager entityManager;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private nuri.foundation.core.persistence.VendorSqlDialect vendorSql;
+    @Autowired(required = false)
+    private VendorSqlDialect vendorSql;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    public void setSelf(@org.springframework.context.annotation.Lazy SmsAsyncProcessor self) {
+    @Autowired
+    public void setSelf(@Lazy SmsAsyncProcessor self) {
         this.self = self;
     }
 
-    void setClock(Clock clock) { this.clock = java.util.Objects.requireNonNull(clock); }
+    void setClock(Clock clock) { this.clock = Objects.requireNonNull(clock); }
 
     /**
      * SmsDeliveryWorkHandler runs this for a committed SMS_DELIVERY job and blocks on the returned future.
@@ -60,7 +88,7 @@ public class SmsAsyncProcessor {
         RuntimeException deferred = null;
         for (SmsRecptn recipient : recipients) {
             if (Thread.currentThread().isInterrupted()) {
-                throw new java.util.concurrent.CancellationException("SMS batch interrupted before the next recipient");
+                throw new CancellationException("SMS batch interrupted before the next recipient");
             }
             try {
                 self.sendToRecipient(smsTrsmSn, recipient.getRcptnTelno(), senderTel, content);
@@ -68,7 +96,7 @@ public class SmsAsyncProcessor {
                 deferred = failure;
                 // A DB/worker failure does not prove the provider rejected a possibly accepted POST.
                 log.error("SMS dispatch remains unconfirmed: transmission={}, recipient={}, errorType={}",
-                        smsTrsmSn, nuri.foundation.core.util.PiiMaskUtil.phone(recipient.getRcptnTelno()),
+                        smsTrsmSn, PiiMaskUtil.phone(recipient.getRcptnTelno()),
                         failure.getClass().getSimpleName());
             }
         }
@@ -85,35 +113,32 @@ public class SmsAsyncProcessor {
         int failed = 0;
         for (SmsRecptn recipient : recipients) {
             var receipt = SmsReceiptState.parse(recipient.getRsltMsg());
-            if (("P".equals(recipient.getRsltCd()) && recipient.getRsltMsg() == null)
-                    || receipt.filter(state -> state.stage() == SmsReceiptState.Stage.CLAIMED).isPresent()) {
+            if (isUnclaimedPending(recipient)
+                    || receipt.filter(state -> state.stage() == Stage.CLAIMED).isPresent()) {
                 // Expiry alone does not settle CLAIMED: its worker may still commit a matching result CAS.
                 throw new IllegalStateException("SMS recipients are not fully processed");
             }
             // GET rejections retain requestId; legacy text does not prove an initial POST rejection.
             if ("F".equals(recipient.getRsltCd()) && receipt.filter(state ->
-                    state.stage() == SmsReceiptState.Stage.REJECTED && state.requestId() == null).isPresent()) failed++;
+                    state.stage() == Stage.REJECTED && state.requestId() == null).isPresent()) failed++;
         }
         if (failed == 0 || senderEsntlId == null || senderEsntlId.isBlank()) return;
-        java.util.UUID eventId = java.util.UUID.nameUUIDFromBytes(
-                ("SMS_DELIVERY_FAILURE:" + smsTrsmSn).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        eventPublisher.publishEvent(new nuri.foundation.core.event.NotificationRequestedEvent(eventId, senderEsntlId,
-                "문자 발송 실패", "문자 " + recipients.size() + "건 중 " + failed + "건을 보내지 못했습니다. 문자 관리에서 수신자 결과를 확인해 주세요.",
-                SMS_ADMIN_PATH));
+        publishNotice("SMS_DELIVERY_FAILURE:", smsTrsmSn, senderEsntlId, "문자 발송 실패",
+                "문자 " + recipients.size() + "건 중 " + failed + "건을 보내지 못했습니다. 문자 관리에서 수신자 결과를 확인해 주세요.");
     }
 
     /** No retry annotation: even an exception after acceptance cannot justify a second POST. */
-    public SmsGatewayResult.State sendToRecipient(Long smsTrsmSn, String recipientPhone, String senderTel, String content) {
+    public State sendToRecipient(Long smsTrsmSn, String recipientPhone, String senderTel, String content) {
         Optional<String> claimed = self.claimSending(smsTrsmSn, recipientPhone);
-        if (claimed.isEmpty()) return SmsGatewayResult.State.PENDING;
+        if (claimed.isEmpty()) return State.PENDING;
         SmsGatewayResult result;
         try {
-            result = java.util.Objects.requireNonNull(smsSender.send(recipientPhone, content, senderTel));
+            result = Objects.requireNonNull(smsSender.send(recipientPhone, content, senderTel));
         } catch (RuntimeException failure) {
             log.warn("SMS provider outcome unconfirmed: transmission={}, recipient={}, errorType={}",
-                    smsTrsmSn, nuri.foundation.core.util.PiiMaskUtil.phone(recipientPhone),
+                    smsTrsmSn, PiiMaskUtil.phone(recipientPhone),
                     failure.getClass().getSimpleName());
-            result = SmsGatewayResult.unknown(SmsGatewayResult.Reason.UNCONFIRMED);
+            result = SmsGatewayResult.unknown(Reason.UNCONFIRMED);
         }
         SmsReceiptState receipt = SmsReceiptState.parse(claimed.get()).orElseThrow().submitted(result, clock.millis());
         String metricResult = switch (receipt.stage()) {
@@ -124,9 +149,9 @@ public class SmsAsyncProcessor {
         meterRegistry.counter("sms.dispatch.total", "result", metricResult).increment();
         self.recordResult(smsTrsmSn, recipientPhone, claimed.get(), receipt.resultCode(), receipt.encode());
         return switch (receipt.stage()) {
-            case REJECTED -> SmsGatewayResult.State.REJECTED;
-            case UNKNOWN -> SmsGatewayResult.State.UNKNOWN;
-            default -> SmsGatewayResult.State.PENDING;
+            case REJECTED -> State.REJECTED;
+            case UNKNOWN -> State.UNKNOWN;
+            default -> State.PENDING;
         };
     }
 
@@ -135,7 +160,7 @@ public class SmsAsyncProcessor {
     public Optional<String> claimSending(Long smsTrsmSn, String recipientPhone) {
         boundRecipientLockWait();
         return lockedRecipient(smsTrsmSn, recipientPhone)
-                .filter(row -> "P".equals(row.getRsltCd()) && row.getRsltMsg() == null)
+                .filter(SmsAsyncProcessor::isUnclaimedPending)
                 .map(row -> {
                     String claim = SmsReceiptState.claim(clock.millis()).encode();
                     row.updateResult("P", claim);
@@ -146,10 +171,10 @@ public class SmsAsyncProcessor {
     /** Bounded candidates and elapsed start budget; the current in-flight query also has an HTTP timeout. */
     @Async("taskExecutor")
     public CompletableFuture<Void> reconcilePending() {
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         List<SmsRecptn> candidates = smsRecptnRepository.findPendingDeliveryReceipts(
                 SmsReceiptState.ACCEPTED_PATTERN, SmsReceiptState.CLAIMED_PATTERN,
-                org.springframework.data.domain.PageRequest.of(0, 200));
+                PageRequest.of(0, 200));
         int queried = 0;
         for (SmsRecptn row : candidates) {
             if (queried >= 50 || System.nanoTime() >= deadline) break;
@@ -170,67 +195,85 @@ public class SmsAsyncProcessor {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<String> prepareReconciliation(Long smsTrsmSn, String recipientPhone) {
         boundRecipientLockWait();
-        return lockedRecipient(smsTrsmSn, recipientPhone).filter(row -> "P".equals(row.getRsltCd())).flatMap(row -> {
-            var parsed = SmsReceiptState.parse(row.getRsltMsg());
-            if (parsed.isEmpty() || parsed.get().implausibleTiming(clock.millis())) {
-                // Quarantine bad private envelopes. Otherwise old malformed candidates starve later receipts.
-                if (row.getRsltMsg() != null && row.getRsltMsg().startsWith(SmsReceiptState.PREFIX))
-                    row.updateResult("P", SmsReceiptState.claim(clock.millis())
-                            .submitted(SmsGatewayResult.unknown(SmsGatewayResult.Reason.UNCONFIRMED), clock.millis()).encode());
-                return Optional.empty();
+        return lockedRecipient(smsTrsmSn, recipientPhone)
+                .filter(row -> "P".equals(row.getRsltCd()))
+                .flatMap(this::prepareRowReconciliation);
+    }
+
+    private Optional<String> prepareRowReconciliation(SmsRecptn row) {
+        var parsed = SmsReceiptState.parse(row.getRsltMsg());
+        if (parsed.isEmpty()) {
+            // Quarantine bad private envelopes. Otherwise old malformed candidates starve later receipts.
+            if (row.getRsltMsg() != null && row.getRsltMsg().startsWith(SmsReceiptState.PREFIX)) {
+                quarantineMalformedReceipt(row);
             }
-            SmsReceiptState state = parsed.get();
-            if (state.stage() != SmsReceiptState.Stage.CLAIMED && state.stage() != SmsReceiptState.Stage.ACCEPTED)
-                return Optional.empty();
-            // The last allowed GET already consumed its poll budget when this lease committed.
-            // Preserve that worker's receipt until the lease ends so its result can still win the CAS.
-            if (state.stage() == SmsReceiptState.Stage.ACCEPTED && state.nextPollAt() > clock.millis())
-                return Optional.empty();
-            if (state.expired(clock.millis())) {
-                row.updateResult("P", state.expired().encode());
-                meterRegistry.counter("sms.delivery.receipts.total", "result", "expired").increment();
-                return Optional.empty();
-            }
-            if (state.stage() == SmsReceiptState.Stage.CLAIMED || state.nextPollAt() > clock.millis())
-                return Optional.empty();
-            String claim = state.pollClaim(clock.millis()).encode();
-            row.updateResult("P", claim);
-            return Optional.of(claim);
-        });
+            return Optional.empty();
+        }
+        SmsReceiptState state = parsed.get();
+        long now = clock.millis();
+        if (state.implausibleTiming(now)) {
+            quarantineMalformedReceipt(row);
+            return Optional.empty();
+        }
+        if (state.stage() != Stage.CLAIMED && state.stage() != Stage.ACCEPTED) {
+            return Optional.empty();
+        }
+        // The last allowed GET already consumed its poll budget when this lease committed.
+        // Preserve that worker's receipt until the lease ends so its result can still win the CAS.
+        if (state.stage() == Stage.ACCEPTED && state.nextPollAt() > now) {
+            return Optional.empty();
+        }
+        if (state.expired(now)) {
+            row.updateResult("P", state.expired().encode());
+            meterRegistry.counter("sms.delivery.receipts.total", "result", "expired").increment();
+            return Optional.empty();
+        }
+        if (state.stage() == Stage.CLAIMED) {
+            return Optional.empty();
+        }
+        String claim = state.pollClaim(now).encode();
+        row.updateResult("P", claim);
+        return Optional.of(claim);
+    }
+
+    private void quarantineMalformedReceipt(SmsRecptn row) {
+        long now = clock.millis();
+        row.updateResult("P", SmsReceiptState.claim(now)
+                .submitted(SmsGatewayResult.unknown(Reason.UNCONFIRMED), now).encode());
     }
 
     public void reconcileRecipient(Long smsTrsmSn, String recipientPhone, String expectedReceipt) {
         SmsReceiptState previous = SmsReceiptState.parse(expectedReceipt).orElseThrow();
         SmsGatewayResult result;
         try {
-            result = java.util.Objects.requireNonNull(smsSender.query(previous.requestId(), previous.messageId(), recipientPhone));
+            result = Objects.requireNonNull(smsSender.query(previous.requestId(), previous.messageId(), recipientPhone));
         } catch (RuntimeException failure) {
             log.warn("SMS receipt lookup unconfirmed: transmission={}, errorType={}", smsTrsmSn, failure.getClass().getSimpleName());
-            result = SmsGatewayResult.unknown(SmsGatewayResult.Reason.LOOKUP_FAILED);
+            result = SmsGatewayResult.unknown(Reason.LOOKUP_FAILED);
         }
         SmsReceiptState receipt = previous.reconciled(result);
         self.recordResult(smsTrsmSn, recipientPhone, expectedReceipt, receipt.resultCode(), receipt.encode());
         String metricResult = switch (receipt.stage()) {
             case DELIVERED -> "success";
             case REJECTED -> "failure";
-            default -> receipt.reason() == SmsGatewayResult.Reason.LOOKUP_FAILED ? "lookup_failed" : "pending";
+            default -> receipt.reason() == Reason.LOOKUP_FAILED ? "lookup_failed" : "pending";
         };
         meterRegistry.counter("sms.delivery.receipts.total", "result", metricResult).increment();
     }
 
-    @org.springframework.retry.annotation.Retryable(
-        retryFor = { org.springframework.dao.DataAccessException.class, org.springframework.transaction.TransactionException.class },
+    @Retryable(
+        retryFor = { DataAccessException.class, TransactionException.class },
         recover = "recoverRecording", maxAttempts = 3,
-        backoff = @org.springframework.retry.annotation.Backoff(delay = 1000)
+        backoff = @Backoff(delay = 1000)
     )
     public void recordResult(Long smsTrsmSn, String recipientPhone, String expectedReceipt, String rsltCd, String rsltMsg) {
         self.updateResult(smsTrsmSn, recipientPhone, expectedReceipt, rsltCd, rsltMsg);
     }
 
-    @org.springframework.retry.annotation.Recover
+    @Recover
     public void recoverRecording(Exception failure, Long smsTrsmSn, String recipientPhone, String expectedReceipt, String rsltCd, String rsltMsg) {
         log.error("SMS result recording exhausted: transmission={}, recipient={}, intendedResult={}, errorType={}",
-                smsTrsmSn, nuri.foundation.core.util.PiiMaskUtil.phone(recipientPhone), rsltCd, failure.getClass().getSimpleName());
+                smsTrsmSn, PiiMaskUtil.phone(recipientPhone), rsltCd, failure.getClass().getSimpleName());
         meterRegistry.counter("sms.dispatch.recording.failures").increment();
     }
 
@@ -259,7 +302,7 @@ public class SmsAsyncProcessor {
                 row.updateResult("F", SmsReceiptState.UNSENT);
             } else {
                 SmsReceiptState.parse(row.getRsltMsg())
-                        .filter(state -> state.stage() == SmsReceiptState.Stage.CLAIMED)
+                        .filter(state -> state.stage() == Stage.CLAIMED)
                         .ifPresent(state -> row.updateResult("P", state.interrupted(clock.millis()).encode()));
             }
         }
@@ -277,7 +320,7 @@ public class SmsAsyncProcessor {
     }
 
     // A missing inbox owner must not roll back FAILED and restart the exhausted delivery loop.
-    @org.springframework.transaction.event.TransactionalEventListener
+    @TransactionalEventListener
     public void afterExhaustion(Exhausted exhausted) {
         try {
             self.notifyExhausted(exhausted);
@@ -290,25 +333,33 @@ public class SmsAsyncProcessor {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void notifyExhausted(Exhausted exhausted) {
-        var key = java.util.UUID.nameUUIDFromBytes(("SMS_DELIVERY_EXHAUSTED:" + exhausted.transmission())
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        eventPublisher.publishEvent(new nuri.foundation.core.event.NotificationRequestedEvent(key, exhausted.sender(),
-                "문자 발송 처리 중단", "재시도 한도에 도달했습니다. 문자 관리에서 수신자별 결과를 확인해 주세요. "
-                + "결과가 미확정인 문자는 다시 보내지 마세요. 미시도 건은 관리자 재처리 여부를 먼저 확인해 주세요.", SMS_ADMIN_PATH));
+        publishNotice("SMS_DELIVERY_EXHAUSTED:", exhausted.transmission(), exhausted.sender(), "문자 발송 처리 중단",
+                "재시도 한도에 도달했습니다. 문자 관리에서 수신자별 결과를 확인해 주세요. "
+                        + "결과가 미확정인 문자는 다시 보내지 마세요. 미시도 건은 관리자 재처리 여부를 먼저 확인해 주세요.");
     }
 
     /** Queue rejection is a failure only before any worker claimed the POST; accepted receipts stay P. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markBatchRejected(Long smsTrsmSn) {
         boundRecipientLockWait();
-        smsRecptnRepository.findRecipientNumbers(smsTrsmSn).stream()
-                .forEach(recipient -> lockedRecipient(smsTrsmSn, recipient)
-                        .filter(row -> "P".equals(row.getRsltCd()) && row.getRsltMsg() == null)
-                        .ifPresent(row -> row.updateResult("F", "Dispatch queue saturated")));
+        for (String recipient : smsRecptnRepository.findRecipientNumbers(smsTrsmSn)) {
+            lockedRecipient(smsTrsmSn, recipient)
+                    .filter(SmsAsyncProcessor::isUnclaimedPending)
+                    .ifPresent(row -> row.updateResult("F", "Dispatch queue saturated"));
+        }
+    }
+
+    private void publishNotice(String keyPrefix, long smsTrsmSn, String recipientEsntlId, String title, String content) {
+        UUID key = UUID.nameUUIDFromBytes((keyPrefix + smsTrsmSn).getBytes(StandardCharsets.UTF_8));
+        eventPublisher.publishEvent(new NotificationRequestedEvent(key, recipientEsntlId, title, content, SMS_ADMIN_PATH));
+    }
+
+    private static boolean isUnclaimedPending(SmsRecptn row) {
+        return "P".equals(row.getRsltCd()) && row.getRsltMsg() == null;
     }
 
     private Optional<SmsRecptn> lockedRecipient(Long smsTrsmSn, String recipientPhone) {
-        String canonical = nuri.business.domain.sms.SmsRecipientNumber.requireValid(recipientPhone);
+        String canonical = SmsRecipientNumber.requireValid(recipientPhone);
         return smsRecptnRepository.findByIdForUpdate(new SmsRecptnId(smsTrsmSn, canonical))
                 .or(() -> canonical.equals(recipientPhone) ? Optional.empty()
                         : smsRecptnRepository.findByIdForUpdate(new SmsRecptnId(smsTrsmSn, recipientPhone)));
@@ -318,8 +369,8 @@ public class SmsAsyncProcessor {
         // Production JPA injects this shared proxy. Pure port/proxy unit fixtures have no persistence context.
         // PostgreSQL's local transaction setting enforces the deadline, unlike a positive JPA lock hint.
         if (entityManager != null && entityManager.getEntityManagerFactory()
-                .unwrap(org.hibernate.engine.spi.SessionFactoryImplementor.class)
-                .getJdbcServices().getDialect() instanceof org.hibernate.dialect.PostgreSQLDialect)
-            entityManager.createNativeQuery(vendorSql.transactionLockWaitSql(java.time.Duration.ofSeconds(2))).executeUpdate();
+                .unwrap(SessionFactoryImplementor.class)
+                .getJdbcServices().getDialect() instanceof PostgreSQLDialect)
+            entityManager.createNativeQuery(vendorSql.transactionLockWaitSql(Duration.ofSeconds(2))).executeUpdate();
     }
 }
