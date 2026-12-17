@@ -35,6 +35,8 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.isInvalidUserId;
+
 /**
  * 기안 화면의 결재선 도우미(2026-10-03 결재 동선 개선 B안).
  *
@@ -147,7 +149,7 @@ public class ApprovalLineAssistService {
         }
         List<String> ids = new ArrayList<>(new LinkedHashSet<>(approverIds));
         for (String id : ids) {
-            if (id == null || id.isBlank() || id.length() > 20 || !id.equals(id.trim())) {
+            if (isInvalidUserId(id)) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "확인할 사용자를 지정해 주세요.");
             }
         }

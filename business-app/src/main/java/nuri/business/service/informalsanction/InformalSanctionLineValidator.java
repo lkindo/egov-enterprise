@@ -17,6 +17,7 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -62,38 +63,9 @@ final class InformalSanctionLineValidator {
     List<ApprovalStageRequest> validateStages(String applicant, List<ApprovalStageRequest> requests) {
         Set<String> participants = new LinkedHashSet<>();
         List<ApprovalStageRequest> stages = parseStageStructure(applicant, requests, participants);
-        List<User> found = userRepository.findAllById(participants);
-        // 거부 사유에 대상자 이름을 싣는다 — 여러 결재자 중 누가 문제인지 화면이 말할 수 있어야 한다.
-        //   존재하지 않는 식별자는 이름이 없어 일반 문구로 거부한다(식별자를 되돌려 주지 않는다).
-        List<String> inactiveNames = found.stream()
-                .filter(u -> !"P".equals(u.getUserSttsCd()))
-                .map(User::getUserNm)
-                .filter(name -> name != null && !name.isBlank())
-                .sorted()
-                .toList();
-        if (!inactiveNames.isEmpty()) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "사용 중이 아닌 계정은 결재자로 지정할 수 없습니다: " + String.join(", ", inactiveNames));
-        }
-        Set<String> active = found.stream()
-                .filter(u -> "P".equals(u.getUserSttsCd())).map(User::getEsntlId).collect(Collectors.toSet());
-        if (!active.containsAll(participants)) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "결재자로 지정할 수 없는 사용자입니다.");
-        }
         // 결재 권한(APPROVAL_APPROVE)이 없는 사람에게 올리면 그 단계의 승인이 403 이라 결재자 교체·대리결재 전까지 문서가
         //   멈춘다. 상신 시점에 이름을 밝혀 거부한다. 보유자 전체가 아니라 지정한 결재자 가운데 보유자만 읽는다.
-        Set<String> approvers = participants.isEmpty() ? Set.of()
-                : new HashSet<>(userRepository.findActiveEsntlIdsHoldingPermissionAmong(
-                        InformalSanctionService.APPROVE_PERMISSION, participants));
-        List<String> unauthorizedNames = found.stream()
-                .filter(u -> !approvers.contains(u.getEsntlId()))
-                .map(u -> u.getUserNm() == null || u.getUserNm().isBlank() ? "이름 없는 사용자" : u.getUserNm())
-                .sorted()
-                .toList();
-        if (!unauthorizedNames.isEmpty()) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "결재 권한이 없는 사용자는 결재자로 지정할 수 없습니다: " + String.join(", ", unauthorizedNames));
-        }
+        validateEligibleUsers(participants, InformalSanctionService.APPROVE_PERMISSION, "결재자", "결재 권한");
         return stages;
     }
 
@@ -106,8 +78,15 @@ final class InformalSanctionLineValidator {
         if (plan.users().isEmpty()) {
             return ReferencePlan.NONE;
         }
-        List<String> fresh = plan.users();
-        List<User> found = userRepository.findAllById(fresh);
+        validateEligibleUsers(plan.users(), InformalSanctionService.READ_PERMISSION, "참조자", "결재 조회 권한");
+        return plan;
+    }
+
+    private void validateEligibleUsers(Collection<String> userIds, String permission,
+                                       String roleLabel, String permissionLabel) {
+        List<User> found = userRepository.findAllById(userIds);
+        // 거부 사유에 대상자 이름을 싣는다 — 여러 명 중 누가 문제인지 화면이 말할 수 있어야 한다.
+        //   존재하지 않는 식별자는 이름이 없어 일반 문구로 거부한다(식별자를 되돌려 주지 않는다).
         List<String> inactiveNames = found.stream()
                 .filter(u -> !"P".equals(u.getUserSttsCd()))
                 .map(User::getUserNm)
@@ -116,25 +95,24 @@ final class InformalSanctionLineValidator {
                 .toList();
         if (!inactiveNames.isEmpty()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "사용 중이 아닌 계정은 참조자로 지정할 수 없습니다: " + String.join(", ", inactiveNames));
+                    "사용 중이 아닌 계정은 " + roleLabel + "로 지정할 수 없습니다: " + String.join(", ", inactiveNames));
         }
         Set<String> active = found.stream()
                 .filter(u -> "P".equals(u.getUserSttsCd())).map(User::getEsntlId).collect(Collectors.toSet());
-        if (!active.containsAll(fresh)) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "참조자로 지정할 수 없는 사용자입니다.");
+        if (!active.containsAll(userIds)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, roleLabel + "로 지정할 수 없는 사용자입니다.");
         }
-        Set<String> readers = new HashSet<>(userRepository.findActiveEsntlIdsHoldingPermissionAmong(
-                InformalSanctionService.READ_PERMISSION, fresh));
-        List<String> unreadableNames = found.stream()
-                .filter(u -> !readers.contains(u.getEsntlId()))
+        Set<String> permitted = userIds.isEmpty() ? Set.of()
+                : new HashSet<>(userRepository.findActiveEsntlIdsHoldingPermissionAmong(permission, userIds));
+        List<String> unauthorizedNames = found.stream()
+                .filter(u -> !permitted.contains(u.getEsntlId()))
                 .map(u -> u.getUserNm() == null || u.getUserNm().isBlank() ? "이름 없는 사용자" : u.getUserNm())
                 .sorted()
                 .toList();
-        if (!unreadableNames.isEmpty()) {
+        if (!unauthorizedNames.isEmpty()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "결재 조회 권한이 없는 사용자는 참조자로 지정할 수 없습니다: " + String.join(", ", unreadableNames));
+                    permissionLabel + "이 없는 사용자는 " + roleLabel + "로 지정할 수 없습니다: " + String.join(", ", unauthorizedNames));
         }
-        return plan;
     }
 
     /**

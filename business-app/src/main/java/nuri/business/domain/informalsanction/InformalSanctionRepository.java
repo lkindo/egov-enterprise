@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -52,7 +53,7 @@ public interface InformalSanctionRepository extends JpaRepository<InformalSancti
 
     @Query(PENDING_WITH_SUBSTITUTION + LIST_FILTER)
     Page<InformalSanction> findPendingWithSubstitution(@Param("aprvrId") String aprvrId,
-            @Param("delegators") java.util.Collection<String> delegators,
+            @Param("delegators") Collection<String> delegators,
             @Param("keyword") String keyword, @Param("fromYmd") String fromYmd, @Param("toYmd") String toYmd,
             @Param("status") String status, Pageable pageable);
 
@@ -65,7 +66,7 @@ public interface InformalSanctionRepository extends JpaRepository<InformalSancti
             + "and exists (select p.id from InformalSanctionDetail p where p.id.ifmlAtrzSn = s.ifmlAtrzSn "
             + "and p.id.atrzCycl = s.atrzCycl and p.aprvYn = 'A' and p.id.userId in :delegators)))")
     long countPendingWithSubstitution(@Param("aprvrId") String aprvrId,
-            @Param("delegators") java.util.Collection<String> delegators);
+            @Param("delegators") Collection<String> delegators);
 
     /**
      * 문서의 현재 상태와 관계없이 본인이 결정한 차수의 라인이 있는 문서. [V2_151] 대리결재자로 대신 결정한 줄도 본인이 결정한 줄이다.
@@ -74,7 +75,7 @@ public interface InformalSanctionRepository extends JpaRepository<InformalSancti
             + "where d.id.ifmlAtrzSn = s.ifmlAtrzSn and (d.id.userId = :aprvrId or d.sbtAprvrId = :aprvrId) "
             + "and d.aprvYn in :aprvYns)" + LIST_FILTER)
     Page<InformalSanction> findProcessed(@Param("aprvrId") String aprvrId,
-            @Param("aprvYns") java.util.Collection<String> aprvYns,
+            @Param("aprvYns") Collection<String> aprvYns,
             @Param("keyword") String keyword, @Param("fromYmd") String fromYmd, @Param("toYmd") String toYmd,
             @Param("status") String status, Pageable pageable);
 
