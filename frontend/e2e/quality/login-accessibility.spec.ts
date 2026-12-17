@@ -33,7 +33,7 @@ test.describe('공통 셸과 인증', () => {
                     status: 401,
                     maxOccurrences: 4,
                     reason: '비로그인 상태의 로그인 화면이 세션 유무를 확인하는 초기 요청이다.',
-                    expiresAt: '2026-12-31',
+                    expiresAt: '2027-06-30',
                 }]);
             // Axe 감사에만 reduced-motion을 적용한다. 일반 UI 회귀는 실제 motion 경로를 계속 검증한다.
             await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -67,7 +67,7 @@ test.describe('공통 셸과 인증', () => {
                     status: 401,
                     maxOccurrences: 4,
                     reason: '비로그인 상태의 로그인 화면이 세션 유무를 확인하는 초기 요청이다.',
-                    expiresAt: '2026-12-31',
+                    expiresAt: '2027-06-30',
                 }]);
             await openAnonymousLogin(page, '/login?e2e=true');
             await expect(page.getByRole('heading', { level: 1, name: SITE_IDENTITY.siteShortName })).toBeVisible({ timeout: 30000 });
@@ -111,7 +111,7 @@ test.describe('인증 경계', () => {
                     status: 401,
                     maxOccurrences: 2,
                     reason: '비로그인 상태의 로그인 화면이 세션 유무를 확인하는 초기 요청이다.',
-                    expiresAt: '2026-12-31',
+                    expiresAt: '2027-06-30',
                 }]);
             await openAnonymousLogin(page, '/login');
             // 04-quality의 a11y는 color-contrast/heading-order를 비활성했으나, 공개 진입점 /login은 엄격히 검사한다.

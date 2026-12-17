@@ -104,7 +104,7 @@ test.describe('공통 셸과 인증', () => {
                             minOccurrences: 0,
                             maxOccurrences: 2,
                             reason: '로그아웃 후 보호 경로 재진입 시 /login 으로 튕겨나와 세션 유무를 확인하는 요청이다.',
-                            expiresAt: '2026-12-31',
+                            expiresAt: '2027-06-30',
                         }]);
                     // CI 41282070271: 로그아웃은 진행 중인 이전 계정 조회를 취소한다. 초기 셸 조회를 끝낸 뒤 세션 종료를 검사한다.
                     const [bookmarkStatus] = await Promise.all([
@@ -165,7 +165,7 @@ test.describe('공통 셸과 인증', () => {
                             minOccurrences: 0,
                             maxOccurrences: 2,
                             reason: '로그아웃 뒤 도착한 로그인 화면이 세션 유무를 확인하는 요청이다.',
-                            expiresAt: '2026-12-31',
+                            expiresAt: '2027-06-30',
                         }]);
                     console.log('>>> Navigating to User Portal Home');
                     // 일반 사용자도 같은 셸 조회를 끝낸 뒤 로그아웃해야 의도적인 요청 취소와 경쟁하지 않는다.
@@ -221,12 +221,13 @@ test.describe('세션과 전역 탐색', () => {
                 minOccurrences: 0,
                 maxOccurrences,
                 reason,
-                expiresAt: '2026-12-31',
+                expiresAt: '2027-06-30',
             });
             consoleGuard.expectErrors([
                 sessionLossProbe('E2E-SESSION-CLEARED-NOTIFICATIONS-401', /\/api\/v1\/notifications(?:\?|$)/, 'GET', 3, '마운트된 알림 폴링이 세션 소실을 발견하는 지점이다.'),
                 sessionLossProbe('E2E-SESSION-CLEARED-UNREAD-COUNT-401', /\/api\/v1\/notifications\/unread-count(?:\?|$)/, 'GET', 3, '알림 폴링과 같은 회차에 나가는 미읽음 수 조회다.'),
-                sessionLossProbe('E2E-SESSION-CLEARED-REISSUE-401', /\/api\/auth\/reissue(?:\?|$)/, 'POST', 2, 'refreshToken 도 지워졌으므로 설계된 재발급 시도가 정상 실패한다.'),
+                // 재발급 거절이 확정되면 클라이언트는 로그아웃 상태로 바뀌어 늦은 401 이 재발급을 다시 부르지 않는다(lib/api/client.ts) — 한 번뿐이다.
+                sessionLossProbe('E2E-SESSION-CLEARED-REISSUE-401', /\/api\/auth\/reissue(?:\?|$)/, 'POST', 1, 'refreshToken 도 지워졌으므로 설계된 재발급 시도가 정상 실패한다.'),
                 sessionLossProbe('E2E-SESSION-CLEARED-ME-401', /\/api\/v1\/auth\/me(?:\?|$)/, 'GET', 2, '재발급 실패로 도착한 로그인 화면의 세션 확인 요청이다.'),
                 // SockJS 는 WebSocket 이 막히면 xhr_streaming/xhr_send 로 폴백해 계속 재시도한다.
                 // 쿠키가 지워졌으므로 그 전송도 401 이며, 이는 콘솔 채널 항목과 같은 사슬의
@@ -255,20 +256,7 @@ test.describe('세션과 전역 탐색', () => {
                     minOccurrences: 0,
                     maxOccurrences: 3,
                     reason: '토큰 삭제 후 SockJS WebSocket 연결이 인증 거부되는 콘솔 에러다.',
-                    expiresAt: '2026-12-31',
-                },
-                {
-                    id: 'E2E-SESSION-CLEARED-NOTIF-CONSOLE-ERROR',
-                    specScope: 'authentication.spec.ts :: Session Integrity: Handling Token Clearance',
-                    channel: 'console' as const,
-                    urlPattern: null,
-                    messagePattern: /Failed to fetch notifications.*유효하지 않은 토큰입니다/,
-                    method: null,
-                    status: null,
-                    minOccurrences: 0,
-                    maxOccurrences: 3,
-                    reason: '토큰 삭제 후 알림 폴링 실패 시 콘솔에 로깅되는 에러다.',
-                    expiresAt: '2026-12-31',
+                    expiresAt: '2027-06-30',
                 },
             ]);
             console.log('>>> Step 1: Navigating to a protected admin page');
@@ -288,11 +276,8 @@ test.describe('세션과 전역 탐색', () => {
             expect(menuStatus, '세션 소실 전 메뉴 조회는 인증된 상태로 성공해야 한다').toBe(200);
             await authenticatedMenus;
             console.log('>>> Step 2: Clearing cookies and localStorage to simulate session expiration');
-            // CI 34315391348 trace: 쿠키 삭제 뒤 GET /ws/083/zwtnev2m/eventsource가 401이고
-            // 로그인 화면에는 정상 도착했다. 인증된 진입 후에만 이 세션 소실 응답 1회를 검증한다.
-            consoleGuard.expectErrors([
-                sessionLossProbe('E2E-SESSION-CLEARED-SOCKJS-EVENTSOURCE-401', /\/ws\/[0-9]{3}\/[A-Za-z0-9_-]+\/eventsource(?:\?|$)/, 'GET', 1, '쿠키 삭제 뒤 SockJS EventSource 전송도 인증 거부되어야 한다.'),
-            ]);
+            // 앱은 SockJS eventsource 전송을 쓰지 않는다(websocket-context 의 transports). 서버가 그 전송도 세션 없이 거부하는지는
+            //   아래 직접 요청으로 본다 — 화면이 보낸 요청이 아니라 오류 감시 대상이 아니다.
             await context.clearCookies();
             await page.evaluate(() => localStorage.clear());
             const deniedEventSource = await context.request.get('/ws/000/expired0/eventsource');
@@ -331,7 +316,7 @@ test.describe('인증 경계', () => {
                     status: 401,
                     maxOccurrences: 1,
                     reason: '비로그인 상태의 로그인 화면이 세션 유무를 확인하는 초기 요청이다.',
-                    expiresAt: '2026-12-31',
+                    expiresAt: '2027-06-30',
                 }]);
             await page.goto('/login');
             const idInput = page.getByRole('textbox', { name: '아이디', exact: true });
@@ -386,7 +371,7 @@ test.describe('인증 경계', () => {
                     status: 401,
                     maxOccurrences: 1,
                     reason: '비로그인 상태의 로그인 화면이 세션 유무를 확인하는 초기 요청이다.',
-                    expiresAt: '2026-12-31',
+                    expiresAt: '2027-06-30',
                 },
                 {
                     id: 'E2E-AUTH-INVALID-CREDENTIALS-401',
@@ -398,7 +383,7 @@ test.describe('인증 경계', () => {
                     status: 401,
                     maxOccurrences: 1,
                     reason: '잘못된 비밀번호를 제출해 인증 거부 UI와 접근성 계약을 검증한다.',
-                    expiresAt: '2026-12-31',
+                    expiresAt: '2027-06-30',
                 },
             ]);
             await page.goto('/login');
@@ -442,7 +427,7 @@ test.describe('인증 경계', () => {
                 status: 401,
                 maxOccurrences: 3,
                 reason: '비로그인 상태의 로그인 화면이 세션 유무를 확인하는 초기 요청이다(첫 진입·새로고침).',
-                expiresAt: '2026-12-31',
+                expiresAt: '2027-06-30',
             }]);
             await page.goto('/login');
             await expect(page.locator('html')).toHaveAttribute('lang', 'ko');
@@ -548,7 +533,7 @@ test.describe('인증 경계', () => {
                     minOccurrences: 0,
                     maxOccurrences: 2,
                     reason: '거부 후 도착한 로그인 화면이 세션 유무를 확인하는 초기 요청이다.',
-                    expiresAt: '2026-12-31',
+                    expiresAt: '2027-06-30',
                 }]);
             // 유효 세션 쿠키를 위조 토큰으로 덮어쓴다. 미들웨어가 서명 검증 실패로 로그인으로 돌려보내야 한다.
             await context.addCookies([
@@ -574,7 +559,7 @@ test.describe('인증 경계', () => {
                     minOccurrences: 0,
                     maxOccurrences: 2,
                     reason: '거부 후 도착한 로그인 화면이 세션 유무를 확인하는 초기 요청이다.',
-                    expiresAt: '2026-12-31',
+                    expiresAt: '2027-06-30',
                 }]);
             // alg 화이트리스트(ES256 하나 — ADR-0060 2차) 밖은 거부. header.alg='none'.
             const NONE_ALG_TOKEN = 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJhZG1pbiIsInJvbGUiOiJST0xFX0FETUlOIiwiZXhwIjo5OTk5OTk5OTk5fQ.';
@@ -699,7 +684,7 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
                 channel: 'requestfailed', urlPattern: /\/api\/v1\/menus\/(?:head|bookmarks)(?:\?|$)/,
                 messagePattern: /^net::ERR_ABORTED$/, method: 'GET', status: null,
                 minOccurrences: 1, maxOccurrences: 6,
-                reason: '권한·계정 변경에서 이전 주체의 실행 중 메뉴 조회를 AbortSignal로 취소하는 반례다.', expiresAt: '2026-12-31',
+                reason: '권한·계정 변경에서 이전 주체의 실행 중 메뉴 조회를 AbortSignal로 취소하는 반례다.', expiresAt: '2027-06-30',
             }]);
             await page.goto('/');
             await expect(page.getByRole('button', { name: /사용자 계정 메뉴$/ })).toBeVisible();
@@ -844,7 +829,7 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
         const reissueAt = new RegExp(`^${new URL('/api/auth/reissue', baseURL).href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\?|$)`);
         const revokedProbe =(id: string, urlPattern: RegExp, method: string, maxOccurrences: number, reason: string) => ({
             id, specScope, channel: 'response' as const, urlPattern, messagePattern: null, method, status: 401,
-            minOccurrences: 0, maxOccurrences, reason, expiresAt: '2026-12-31',
+            minOccurrences: 0, maxOccurrences, reason, expiresAt: '2027-06-30',
         });
         const hasRoute = (nodes: { modernRoute?: string; url?: string; children?: unknown[] }[], route: string): boolean =>
             nodes.some(node => (node.modernRoute ?? node.url) === route
@@ -863,26 +848,21 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
                 //   로그인 화면 이동 전에 다시 묻는지는 시점에 달려 있어 조회 401 을 한 항목으로 묶고, 상한이 401 폭주를 잡는다.
                 //   쓰기 요청의 401 과 401 이 아닌 오류는 여전히 실패다.
                 revokedProbe('E2E-REVOKED-SESSION-API-GET-401', /\/api\/v1\//, 'GET', 12, '끊긴 세션의 화면 조회와 도착한 로그인 화면의 세션 확인이 인증 거부되는 지점이다.'),
-                revokedProbe('E2E-REVOKED-SESSION-REISSUE-401', reissueAt, 'POST', 2, '회수 전에 받은 refresh token 의 재발급이 거부되는 지점이다(이 시험이 단언한다).'),
+                // 이 시험은 재발급 거부를 기다리고, 거절이 확정되면 클라이언트는 재발급을 다시 부르지 않는다(lib/api/client.ts) — 정확히 한 번이다.
+                { ...revokedProbe('E2E-REVOKED-SESSION-REISSUE-401', reissueAt, 'POST', 1, '회수 전에 받은 refresh token 의 재발급이 거부되는 지점이다(이 시험이 단언한다).'), minOccurrences: 1 },
                 // 401 을 받은 재발급 요청이 로그인 문서로 넘어가는 사이 끊긴 것으로도 보고될 수 있다. 그 끊김 한 번만 받고, 401 을 받은
                 //   재발급인지는 아래에서 단언한다 — 다른 재발급이 끊긴 것(단일 실행이 깨진 경우)을 가리지 않게 한다.
                 {
                     id: 'E2E-REVOKED-SESSION-REISSUE-ABORTED', specScope, channel: 'requestfailed' as const,
                     urlPattern: reissueAt, messagePattern: /^net::ERR_ABORTED$/, method: 'POST', status: null,
-                    minOccurrences: 0, maxOccurrences: 1, reason: '401 을 받은 재발급 요청이 로그인 문서 전환 중 끊긴 것으로 보고되는 지점이다.', expiresAt: '2027-03-31',
+                    minOccurrences: 0, maxOccurrences: 1, reason: '401 을 받은 재발급 요청이 로그인 문서 전환 중 끊긴 것으로 보고되는 지점이다.', expiresAt: '2027-06-30',
                 },
                 revokedProbe('E2E-REVOKED-SESSION-SOCKJS-401', /\/ws\//, 'POST', 5, '끊긴 세션의 SockJS 폴백 전송이 인증 거부되는 지점이다.'),
                 revokedProbe('E2E-REVOKED-SESSION-SOCKJS-INFO-401', /\/ws\/info(?:\?|$)/, 'GET', 2, '끊긴 세션의 SockJS 재연결 handshake 가 인증 거부되는 지점이다.'),
-                revokedProbe('E2E-REVOKED-SESSION-SOCKJS-EVENTSOURCE-401', /\/ws\/[0-9]{3}\/[A-Za-z0-9_-]+\/eventsource(?:\?|$)/, 'GET', 2, '끊긴 세션의 SockJS EventSource 전송이 인증 거부되는 지점이다.'),
                 {
                     id: 'E2E-REVOKED-SESSION-WS-ERROR', specScope, channel: 'console' as const, urlPattern: null,
                     messagePattern: /HTTP Authentication failed|WebSocket connection to.*failed/, method: null, status: null,
-                    minOccurrences: 0, maxOccurrences: 3, reason: '끊긴 세션의 SockJS WebSocket 연결이 인증 거부되는 콘솔 에러다.', expiresAt: '2026-12-31',
-                },
-                {
-                    id: 'E2E-REVOKED-SESSION-NOTIF-CONSOLE-ERROR', specScope, channel: 'console' as const, urlPattern: null,
-                    messagePattern: /Failed to fetch notifications.*유효하지 않은 토큰입니다/, method: null, status: null,
-                    minOccurrences: 0, maxOccurrences: 3, reason: '끊긴 세션의 알림 폴링 실패가 콘솔에 남는 에러다.', expiresAt: '2026-12-31',
+                    minOccurrences: 0, maxOccurrences: 3, reason: '끊긴 세션의 SockJS WebSocket 연결이 인증 거부되는 콘솔 에러다.', expiresAt: '2027-06-30',
                 },
             ]);
             const reissueResponses: PlaywrightResponse[] = [];

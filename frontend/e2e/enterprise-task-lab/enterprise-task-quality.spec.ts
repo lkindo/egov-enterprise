@@ -283,7 +283,7 @@ async function approvalWorkflow(context: Context): Promise<Workflow> {
       approverGuard.expectErrors([{ id: 'E2E-LAB-APPROVAL-CONFLICT', specScope: context.scope, channel: 'response',
         urlPattern: new RegExp(`/api/v1/approvals/${approval}/confirm$`), method: 'PUT', status: 409,
         messagePattern: null, minOccurrences: 1, maxOccurrences: 1,
-        reason: '동일 결재자의 선행 승인 뒤 실제 낡은 화면 요청이 409인지 확인한다.', expiresAt: '2026-12-31' }]);
+        reason: '동일 결재자의 선행 승인 뒤 실제 낡은 화면 요청이 409인지 확인한다.', expiresAt: '2027-06-30' }]);
       const conflict = approverPage.waitForResponse(response => new URL(response.url()).pathname === `/api/v1/approvals/${approval}/confirm`
         && response.request().method() === 'PUT' && response.status() === 409);
       await observation.action('recover-conflict', () => actorObservation.enter(confirm, 'recover-conflict'), async () => {
@@ -332,7 +332,7 @@ async function reportWorkflow(context: Context): Promise<Workflow> {
       const ownedDeletePath = `/api/v1/work-reports/${id}`;
       context.guard.expectErrors([{ id: 'E2E-LAB-REPORT-DELETE-FAILURE', specScope: context.scope, channel: 'response',
         urlPattern: new RegExp(`${ownedDeletePath}$`), method: 'DELETE', status: 500, messagePattern: null,
-        minOccurrences: 1, maxOccurrences: 1, reason: '소유 보고서 한 건의 삭제 실패 후 행과 재시도 상태를 검증한다.', expiresAt: '2026-12-31' }]);
+        minOccurrences: 1, maxOccurrences: 1, reason: '소유 보고서 한 건의 삭제 실패 후 행과 재시도 상태를 검증한다.', expiresAt: '2027-06-30' }]);
       let injected = 0;
       const ownedDelete = (url: URL) => url.pathname === ownedDeletePath;
       await page.route(ownedDelete, async route => {
