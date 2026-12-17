@@ -489,6 +489,40 @@ describe('BoardSettingsTab', () => {
     expect(mocks.updateBoardMaster).not.toHaveBeenCalled();
   });
 
+  it('상단 고정을 끄면 읽기 전용이 되는 칸의 잘못된 값만 저장된 값으로 되돌려 저장을 막지 않는다', async () => {
+    // 저장된 상한(7)을 기본값(5)과 다르게 둬, 저장값으로 되돌리는지 가른다.
+    renderTab({ upendFixPsbltyYn: 'Y', upendFixUplmtNocs: 7 });
+    const limit = screen.getByRole('spinbutton', { name: '상단 고정 상한(건)' });
+    const days = screen.getByRole('spinbutton', { name: '상단 고정 기본 일수(일)' });
+    fireEvent.change(limit, { target: { value: '101' } });
+    fireEvent.change(days, { target: { value: '14' } });
+    fireEvent.click(screen.getByRole('button', { name: '변경 내용 확인' }));
+    expect(await screen.findByText('상단 고정 상한은 100건까지 정할 수 있습니다.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: /상단 고정 허용/ }));
+    expect(screen.queryAllByText(/상단 고정 상한은 100건까지/)).toHaveLength(0);
+    expect(limit).toHaveAttribute('readonly');
+    expect(limit).toHaveValue(7);
+    expect(limit).not.toHaveAttribute('aria-invalid', 'true');
+    // 올바르게 바꾼 기본 일수는 끈 뒤에도 그대로 싣는다.
+    expect(days).toHaveValue(14);
+    expect(changesStatus()).toHaveTextContent('변경 2건');
+    fireEvent.click(within(await openReview()).getByRole('button', { name: '설정 저장' }));
+    await waitFor(() => expect(mocks.updateBoardMaster).toHaveBeenCalledOnce());
+    expect(mocks.updateBoardMaster.mock.calls[0]![1]).toMatchObject({ upendFixPsbltyYn: 'N', upendFixUplmtNocs: 7, upendFixBscDayCnt: 14 });
+  });
+
+  it('저장된 상한까지 범위 밖이면 상단 고정을 꺼도 되돌릴 곳이 없어 오류를 지우지 않는다', async () => {
+    renderTab({ upendFixPsbltyYn: 'Y', upendFixUplmtNocs: 101 });
+    fireEvent.change(screen.getByRole('spinbutton', { name: '상단 고정 상한(건)' }), { target: { value: '150' } });
+    fireEvent.click(screen.getByRole('button', { name: '변경 내용 확인' }));
+    expect(await screen.findByText('상단 고정 상한은 100건까지 정할 수 있습니다.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: /상단 고정 허용/ }));
+    expect(screen.getByText('상단 고정 상한은 100건까지 정할 수 있습니다.')).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: '상단 고정 상한(건)' })).toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('다른 사용자가 먼저 고쳤으면(409) 덮어쓰지 않았다고 알리고 최신 값을 다시 읽되 입력은 남긴다', async () => {
     mocks.updateBoardMaster.mockRejectedValue({ response: { status: 409, data: { message: '다른 사용자가 먼저 수정했습니다.' } } });
     const { onReload } = renderTab();
