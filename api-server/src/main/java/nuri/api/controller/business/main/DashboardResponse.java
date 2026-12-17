@@ -3,7 +3,6 @@ package nuri.api.controller.business.main;
 import com.fasterxml.jackson.annotation.JsonAnyGetter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import nuri.business.service.board.dto.BoardDto;
 
@@ -21,7 +20,6 @@ import java.util.Map;
  * <p>결재 대기 건수는 싣지 않는다 — 업무 홈의 결재 대기 카드는 결재 기능이 자기 API(결재 대기 목록의 전체 건수)로 센다.</p>
  */
 @Getter
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Schema(name = "DashboardResponse")
 public final class DashboardResponse {
 
@@ -69,6 +67,23 @@ public final class DashboardResponse {
 
     @Getter(AccessLevel.NONE)
     private final Map<String, Object> extensions;
+
+    private DashboardResponse(
+            List<BoardDto> taskList,
+            List<BoardDto> notiList,
+            Long taskListTotal,
+            Long notiListTotal,
+            boolean taskListUnavailable,
+            boolean notiListUnavailable,
+            Map<String, Object> extensions) {
+        this.taskList = taskList;
+        this.notiList = notiList;
+        this.taskListTotal = taskListTotal;
+        this.notiListTotal = notiListTotal;
+        this.taskListUnavailable = taskListUnavailable;
+        this.notiListUnavailable = notiListUnavailable;
+        this.extensions = extensions;
+    }
 
     static DashboardResponse from(Map<String, Object> values) {
         Map<String, Object> extensions = new LinkedHashMap<>(values);

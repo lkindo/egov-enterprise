@@ -27,7 +27,7 @@ public class AuthorizationSchemaBarrierConfig {
         };
     }
 
-    static void addDependency(ConfigurableListableBeanFactory factory, String bean, String dependency) {
+    private static void addDependency(ConfigurableListableBeanFactory factory, String bean, String dependency) {
         if (factory.containsBeanDefinition(bean)) {
             var definition = factory.getBeanDefinition(bean);
             List<String> dependencies = new ArrayList<>();

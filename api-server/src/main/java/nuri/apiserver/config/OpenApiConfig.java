@@ -172,6 +172,8 @@ public class OpenApiConfig {
     private static final String ERROR_ENVELOPE_SCHEMA = "ApiResponseVoid";
     private static final String ERROR_ENVELOPE_REF = "#/components/schemas/" + ERROR_ENVELOPE_SCHEMA;
 
+    private record MethodPath(String method, String path) {}
+
     /**
      * 공통 에러 응답을 스펙에 주입한다.
      *
@@ -209,8 +211,6 @@ public class OpenApiConfig {
      * 아니면 받지 않으므로 오류 응답·{@code security: []} 표기가 없다({@code paginationParameterCustomizer} 는 Global* 라 그룹
      * 문서에도 걸린다). 그룹 문서까지 맞추려면 이 두 customizer 를 함께 Global* 로 옮긴다.
      */
-    private record MethodPath(String method, String path) {}
-
     @Bean
     public OpenApiCustomizer commonErrorResponsesCustomizer(PermissionPolicy permissionPolicy) {
         return openApi -> {

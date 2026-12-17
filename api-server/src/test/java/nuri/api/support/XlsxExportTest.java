@@ -101,6 +101,7 @@ class XlsxExportTest {
                 dto -> new PageImpl<>(List.of(), PageRequest.of(0, 1), 0));
         assertThat(empty).isEmpty();
 
+        // Deliberate improvement over legacy int cast: oversized counts fail immediately before fetching page data.
         AtomicInteger overCapCalls = new AtomicInteger();
         assertThatThrownBy(() -> XlsxExport.fetchAllWithinCap(new BaseSearchDto(), dto -> {
             overCapCalls.incrementAndGet();

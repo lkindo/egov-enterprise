@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import nuri.business.service.informalsanction.dto.ApprovalStageRequest;
@@ -46,6 +47,8 @@ public class ApprovalDraftRequest {
 
     @Schema(description = "진행 순서대로 나열한 결재 단계. 생략하면 aprvrId의 단일 결재로 처리합니다.")
     @Size(min = 1, max = 10)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     private List<@NotNull @Valid ApprovalStageRequest> stages;
 
     /**
@@ -57,6 +60,8 @@ public class ApprovalDraftRequest {
             + "결재선과 겹칠 수 없습니다. 보낸 사람은 이 차수의 참조자가 되며(이전 차수 참조자를 다시 보내도 같다) 한 문서에 서로 다른 "
             + "사람 누적 20명까지입니다.")
     @Size(max = 20)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     private List<@NotBlank @Size(max = 20) String> references;
 
     @Schema(description = "신청 일자(yyyyMMdd). 비우면 서버가 오늘(Asia/Seoul)로 채운다", pattern = "^\\d{8}$")
@@ -71,6 +76,23 @@ public class ApprovalDraftRequest {
             + "첨부를 바꾸거나 지울 수 없고, 재상신에서 새 묶음으로 바꿀 수 있습니다(앞 차수의 첨부는 남습니다).")
     @Positive
     private Long atchFileSn;
+
+    // Lombok @Getter/@Setter on List<@Valid/@NotBlank ...> copies TYPE_USE constraints onto getter return types.
+    public List<ApprovalStageRequest> getStages() {
+        return stages;
+    }
+
+    public void setStages(List<ApprovalStageRequest> stages) {
+        this.stages = stages;
+    }
+
+    public List<String> getReferences() {
+        return references;
+    }
+
+    public void setReferences(List<String> references) {
+        this.references = references;
+    }
 
     @AssertTrue(message = "결재자를 지정하거나 결재선을 구성해 주세요.")
     @JsonIgnore

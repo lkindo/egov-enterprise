@@ -3,13 +3,16 @@ package nuri.api.config;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 
 /** New log readers/writers cannot start with an incomplete Sync even when remote Flyway is disabled. */
@@ -19,8 +22,18 @@ import org.springframework.context.annotation.Profile;
 public class LogDurationReadinessConfig {
     @Bean
     static BeanFactoryPostProcessor logDurationReadinessDependency() {
-        return factory -> AuthorizationSchemaBarrierConfig.addDependency(
-                factory, "entityManagerFactory", "logDurationReadinessBarrier");
+        return factory -> {
+            if (!factory.containsBeanDefinition("entityManagerFactory")) {
+                return;
+            }
+            var definition = factory.getBeanDefinition("entityManagerFactory");
+            List<String> dependencies = new ArrayList<>();
+            if (definition.getDependsOn() != null) {
+                dependencies.addAll(Arrays.asList(definition.getDependsOn()));
+            }
+            dependencies.add("logDurationReadinessBarrier");
+            definition.setDependsOn(dependencies.toArray(String[]::new));
+        };
     }
 
     @Bean
