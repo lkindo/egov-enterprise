@@ -95,7 +95,7 @@ test.describe('Board Master Management (Admin Flow)', () => {
                 channel: 'response', urlPattern: new RegExp(`${endpoint}$`),
                 messagePattern: null, method: 'PUT', status: 409, minOccurrences: 1, maxOccurrences: 1,
                 reason: '오래된 게시판 설정은 한 번 거부되고 최신 설정을 확인한 뒤에만 저장한다.',
-                expiresAt: '2027-01-30',
+                expiresAt: '2027-06-30',
             }]);
             const saveThroughBrowser = async () => {
                 const [response] = await Promise.all([

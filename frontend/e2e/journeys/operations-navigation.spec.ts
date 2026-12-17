@@ -206,7 +206,7 @@ test.describe('메모 보고의 읽은 내용과 지시 저장', () => {
                     channel: 'response', urlPattern: new RegExp(`/api/v1/memo-reports/${memoId}/instr-cn$`),
                     messagePattern: null, method: 'PATCH', status: 409, minOccurrences: 1, maxOccurrences: 1,
                     reason: '읽은 본문 또는 첨부가 바뀐 지시 저장은 409 한 번으로 거부하고 명시적 재확인 뒤에만 성공해야 한다.',
-                    expiresAt: '2027-01-30',
+                    expiresAt: '2027-06-30',
                 }]);
                 userPage.on('request', request => {
                     if (request.method() === 'PATCH' && new URL(request.url()).pathname === `${memos}/${memoId}/instr-cn`) {
