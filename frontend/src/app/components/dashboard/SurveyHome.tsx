@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'use-intl';
 import { homeKeys } from '@/queries/home-keys';
 import { useAuth } from '@/contexts/AuthContext';
-import { todayStorageYmd } from '@/lib/format-date';
+import { useSurveyToday } from '@/app/survey/use-survey-today';
 import { getSurveyStatus } from '@/lib/survey-status';
 import { surveyParticipationService } from '@/services/foundation/survey/SurveyParticipationService';
 import { HomeSummaryCard, useSummaryValue } from './HomeSummaryCard';
@@ -31,7 +31,7 @@ export function SurveyToAnswerCard() {
     // 홈 카드의 보조 조회다 — 첫 5xx 도 오류 경계로 올리지 않고 카드 안에서 '조회 실패'로 말한다.
     throwOnError: false,
   });
-  const today = todayStorageYmd();
+  const today = useSurveyToday();
   const list = surveys.data?.list ?? [];
   const open = list.filter(survey => survey.rlsYn !== 'N' && survey.responded !== true && getSurveyStatus(survey, today) === 'active');
   const partial = typeof surveys.data?.total === 'number' && surveys.data.total > list.length;

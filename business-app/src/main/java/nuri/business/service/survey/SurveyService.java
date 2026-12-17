@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Service
@@ -189,12 +190,7 @@ public class SurveyService {
                     "문항 또는 응답자가 있는 설문의 템플릿은 변경할 수 없습니다.");
         }
         if ("Y".equals(dto.getRlsYn()) && !entity.isReleased()) {
-            // 공개 전환은 제출과 같은 설문 잠금 안에서, 답변 칸이 있는 문항을 기준으로 판단한다.
-            if (qesitmRepository.findSubmissionOptions(dto.getSrvySn()).stream()
-                    .noneMatch(option -> option.articleId() != null)) {
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                        "응답할 수 있는 문항을 하나 이상 추가한 뒤 공개해 주세요.");
-            }
+            requireAnswerableQuestion(entity, option -> true);
         }
         entity.update(dto.getSrvyTtl(), dto.getSrvyPrps(), dto.getSrvyWrtGdCn(),
                 dto.getSrvyBgngYmd(), dto.getSrvyEndYmd(), dto.getSrvyTrgt(), dto.getSrvyTmpltSn());
@@ -448,6 +444,9 @@ public class SurveyService {
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         assertSurveyVersion(survey, srvyVersion);
         assertNoResponses(rsltRepository.countBySrvyQstnSn(question.getSrvyQstnSn()), "문항");
+        if (survey.isReleased()) {
+            requireAnswerableQuestion(survey, option -> !srvyQstnSn.equals(option.question().getSrvyQstnSn()));
+        }
         Integer newVersion = bumpSurvey(survey);
         // 응답·항목을 먼저 지워 FK(fk_tb_srvy_artcl_tb_srvy_qstn·fk_tb_srvy_rslt_tb_srvy_qstn, 현 정의 V2_68) 순서를 지킨다.
         rsltRepository.deleteBySrvyQstnSn(question.getSrvyQstnSn());
@@ -554,6 +553,9 @@ public class SurveyService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "주관식 문항의 답변 칸은 지울 수 없습니다. 문항이 필요 없으면 문항을 삭제해 주세요.");
         }
+        if (locked.survey().isReleased()) {
+            requireAnswerableQuestion(locked.survey(), option -> !srvyArtclSn.equals(option.articleId()));
+        }
         Integer newVersion = bumpSurvey(locked.survey());
         // 항목의 응답을 먼저 지워 FK(fk_tb_srvy_rslt_tb_srvy_artcl, 현 정의 V2_68) 순서를 지킨다.
         rsltRepository.deleteBySrvyArtclSn(srvyArtclSn);
@@ -575,6 +577,16 @@ public class SurveyService {
      */
     private static void assertSurveyVersion(SurveyInfo survey, Integer expectedVersion) {
         nuri.foundation.core.util.EntityVersions.assertCurrent(expectedVersion, survey.getVersion());
+    }
+
+    /** 제출과 같은 설문 잠금 안에서 변경 후 남을 답변 칸을 검사한다. 빈 문항은 제외한다. */
+    private void requireAnswerableQuestion(SurveyInfo survey, Predicate<SurveyQuestionRepository.SubmissionOption> retained) {
+        if (qesitmRepository.findSubmissionOptions(survey.getSrvySn()).stream()
+                .noneMatch(option -> option.articleId() != null && retained.test(option))) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, survey.isReleased()
+                    ? "응답할 수 있는 문항을 하나 이상 남기거나 공개를 중단한 뒤 삭제해 주세요."
+                    : "응답할 수 있는 문항을 하나 이상 추가한 뒤 공개해 주세요.");
+        }
     }
 
     /** 검증을 모두 지나 쓰기 직전에 설문 버전을 올리고 그 값을 돌려준다 — 거부되는 요청은 버전을 올리지 않는다. */
