@@ -359,7 +359,7 @@ final class BoardPolicySupport {
                 : files.stream().filter(file -> file != null && !file.isEmpty()).toList();
         if (incoming.isEmpty()) return;
         assertAttachmentPolicy(master, existing, incoming.size());
-        assertFileSizesWithinLimit(master, incoming.stream().map(MultipartFile::getSize).toList());
+        assertFileSizesWithinLimit(master, incoming, MultipartFile::getSize);
     }
 
     /** 첨부 허용 여부와 파일 수. 파일 수가 0 이하이거나 비어 있으면 게시판 상한이 없다(서버 전역 상한만 적용). */
@@ -385,15 +385,17 @@ final class BoardPolicySupport {
     static void assertAttachedGroupAllowed(BoardMaster master, List<Long> fileSizes) {
         List<Long> sizes = fileSizes == null ? List.of() : fileSizes;
         assertAttachmentPolicy(master, 0, sizes.size());
-        assertFileSizesWithinLimit(master, sizes);
+        assertFileSizesWithinLimit(master, sizes, Function.identity());
     }
 
-    private static void assertFileSizesWithinLimit(BoardMaster master, List<Long> fileSizes) {
+    private static <T> void assertFileSizesWithinLimit(
+            BoardMaster master, List<T> items, Function<T, Long> sizeExtractor) {
         Long maxBytes = master.getAtchPsbltyFileSz();
         if (maxBytes == null || maxBytes <= 0) {
             return;
         }
-        for (Long size : fileSizes) {
+        for (T item : items) {
+            Long size = sizeExtractor.apply(item);
             if (size != null && size > maxBytes) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                         "이 게시판은 파일 하나당 최대 " + describeBytes(maxBytes) + "까지 받습니다.");

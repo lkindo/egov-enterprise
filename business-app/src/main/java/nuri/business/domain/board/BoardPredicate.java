@@ -21,7 +21,7 @@ public class BoardPredicate {
         // 검색어는 사용자 입력이라 로그에 평문으로 남기지 않는다.
 
         if (StringUtils.hasText(condition.getBbsId())) {
-            builder.and(board.bbsId.eq(condition.getBbsId()));
+            builder.and(bbsIdEq(condition.getBbsId()));
         }
 
         if (StringUtils.hasText(condition.getUseYn())) {
@@ -56,9 +56,9 @@ public class BoardPredicate {
         if (StringUtils.hasText(condition.getSearchWrd())) {
             String searchWrd = condition.getSearchWrd();
             BooleanExpression keywordPredicate = switch (condition.getSearchCnd()) {
-                case "0" -> board.pstTtl.contains(searchWrd);
-                case "1" -> board.pstCn.contains(searchWrd);
-                case "2" -> board.userNm.contains(searchWrd);
+                case "0" -> pstTtlContains(searchWrd);
+                case "1" -> pstCnContains(searchWrd);
+                case "2" -> userNmContains(searchWrd);
                 case null, default -> null;
             };
             if (keywordPredicate != null) {
@@ -210,5 +210,21 @@ public class BoardPredicate {
     /** 비밀글이 아닌 글. 값이 비어 있으면 비밀글이 아니다(목록 판정과 같다). */
     public static BooleanExpression notSecret() {
         return board.scrtYn.eq("N").or(board.scrtYn.isNull());
+    }
+
+    public static BooleanExpression bbsIdEq(String bbsId) {
+        return board.bbsId.eq(bbsId);
+    }
+
+    public static BooleanExpression pstTtlContains(String pstTtl) {
+        return board.pstTtl.contains(pstTtl);
+    }
+
+    public static BooleanExpression pstCnContains(String pstCn) {
+        return board.pstCn.contains(pstCn);
+    }
+
+    public static BooleanExpression userNmContains(String userNm) {
+        return board.userNm.contains(userNm);
     }
 }

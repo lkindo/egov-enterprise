@@ -20,12 +20,14 @@ public class BoardSearchResult {
     private Integer inqCnt;
     private Integer likeCnt;
     private Long upPstSn;
+    private String replyYn;
     private Integer ansLv;
     private String useYn;
     private Long atchFileSn;
     private String pstBgngYmd;
     private String pstEndYmd;
     private String ttlBoldYn;
+    private String noticeYn;
     private String scrtYn;
     private Integer commentCnt; 
     private LocalDateTime evntDt;

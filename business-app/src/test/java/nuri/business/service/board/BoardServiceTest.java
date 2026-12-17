@@ -3052,4 +3052,78 @@ class BoardServiceTest {
         verify(communityBoardAccess, times(1)).accessibleCommunityIds("ESNTL_VIEWER");
         verifyNoInteractions(viewCountService);
     }
+
+    @Test
+    @DisplayName("일괄 스크랩 조회는 readAll·포트 부재·null 커뮤니티·비로그인·작성자 기간 예외와 크기 단락 평가를 지킨다")
+    void findScrapablePosts_coversAdminNullPortNullViewerOwnerAndShortCircuit() {
+        var openRef = new nuri.foundation.core.board.BoardPostAccessPort.PostRef("BBS_OPEN", 1L);
+        var secretRef = new nuri.foundation.core.board.BoardPostAccessPort.PostRef("BBS_OPEN", 2L);
+        var endedOwnRef = new nuri.foundation.core.board.BoardPostAccessPort.PostRef("BBS_OPEN", 3L);
+        var communityOwnRef = new nuri.foundation.core.board.BoardPostAccessPort.PostRef("BBS_CMTY", 4L);
+
+        var openCandidate = new BoardScrapCandidate("BBS_OPEN", 1L, null, "OTHER", "N", null, null);
+        var secretCandidate = new BoardScrapCandidate("BBS_OPEN", 2L, null, "OTHER", "Y", null, null);
+        var endedOwnCandidate = new BoardScrapCandidate("BBS_OPEN", 3L, null, "ESNTL_OWNER", "N", "20200101", "20200102");
+        var communityOwnCandidate = new BoardScrapCandidate("BBS_CMTY", 4L, 55L, "ESNTL_OWNER", "N", null, null);
+
+        // 1) readAll=true skips community lookup and includes secret, ended, and community posts.
+        securityUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("BOARD_READ")).thenReturn(true);
+        securityUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("BOARD_READ_ALL")).thenReturn(true);
+        securityUtilMock.when(nuri.business.security.util.SecurityUtil::getCurrentEsntlId)
+                .thenReturn(Optional.of("ADMIN"));
+        given(boardRepository.findScrapCandidates(anyCollection())).willReturn(List.of(
+                openCandidate, secretCandidate, endedOwnCandidate, communityOwnCandidate));
+
+        assertThat(boardAccess.findScrapablePosts(List.of(openRef, secretRef, endedOwnRef, communityOwnRef)))
+                .containsExactlyInAnyOrder(openRef, secretRef, endedOwnRef, communityOwnRef);
+        verify(communityBoardAccess, never()).accessibleCommunityIds(anyString());
+
+        // 2) communityBoardAccess == null fails closed on community post even for owner, while keeping owner ended non-community post.
+        securityUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("BOARD_READ_ALL")).thenReturn(false);
+        securityUtilMock.when(nuri.business.security.util.SecurityUtil::getCurrentEsntlId)
+                .thenReturn(Optional.of("ESNTL_OWNER"));
+        BoardAccessService noPortAccess = new BoardAccessService(boardRepository, boardMasterRepository,
+                new nuri.business.core.config.BoardIdProperties(), null);
+        noPortAccess.useClock(FIXED_CLOCK);
+
+        assertThat(noPortAccess.findScrapablePosts(List.of(openRef, endedOwnRef, communityOwnRef)))
+                .containsExactlyInAnyOrder(openRef, endedOwnRef);
+
+        // 3) accessibleCommunityIds returning null or missing viewer excludes community posts fail-closed.
+        given(communityBoardAccess.accessibleCommunityIds("ESNTL_OWNER")).willReturn(null);
+        assertThat(boardAccess.findScrapablePosts(List.of(openRef, communityOwnRef)))
+                .containsExactlyInAnyOrder(openRef);
+
+        securityUtilMock.when(nuri.business.security.util.SecurityUtil::getCurrentEsntlId).thenReturn(Optional.empty());
+        assertThat(boardAccess.findScrapablePosts(List.of(openRef, communityOwnRef)))
+                .containsExactlyInAnyOrder(openRef);
+        verify(communityBoardAccess, times(1)).accessibleCommunityIds(anyString());
+
+        // 4) No community candidates -> never queries accessibleCommunityIds.
+        clearInvocations(communityBoardAccess);
+        given(boardRepository.findScrapCandidates(anyCollection())).willReturn(List.of(openCandidate));
+        assertThat(boardAccess.findScrapablePosts(List.of(openRef))).containsExactlyInAnyOrder(openRef);
+        verifyNoInteractions(communityBoardAccess);
+    }
+
+    @Test
+    @DisplayName("게시판 파일 크기 검사는 상한 미지정 시 getSize() 를 부르지 않고, 첫 초과 파일에서 즉시 중단한다")
+    void assertNewFilesAllowed_shortCircuitsWhenUnlimitedOrAfterFirstOversize() {
+        org.springframework.web.multipart.MultipartFile secondUninspected = mock(org.springframework.web.multipart.MultipartFile.class);
+        given(secondUninspected.isEmpty()).willReturn(false);
+        given(secondUninspected.getSize()).willThrow(new IllegalStateException("must short-circuit before reading second file size"));
+
+        BoardMaster unlimited = BoardMaster.builder().bbsId("BBS_UNLIMITED").fileAtchPsbltyYn("Y").atchPsbltyFileSz(0L).build();
+        BoardPolicySupport.assertNewFilesAllowed(unlimited, 0, List.of(secondUninspected));
+
+        org.springframework.web.multipart.MultipartFile oversized = mock(org.springframework.web.multipart.MultipartFile.class);
+        given(oversized.isEmpty()).willReturn(false);
+        given(oversized.getSize()).willReturn(1024L * 1024L + 1);
+        BoardMaster capped = BoardMaster.builder().bbsId("BBS_CAPPED").fileAtchPsbltyYn("Y").atchPsbltyFileSz(1024L * 1024L).build();
+
+        assertThatThrownBy(() -> BoardPolicySupport.assertNewFilesAllowed(capped, 0, List.of(oversized, secondUninspected)))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        verify(secondUninspected, never()).getSize();
+    }
 }

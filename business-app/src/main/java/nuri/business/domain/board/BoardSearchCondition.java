@@ -14,6 +14,7 @@ public class BoardSearchCondition {
     private String searchCnd;
     private String searchWrd;
     private String useYn;
+    private String frstRgtrId;
     private LocalDateTime startDate;
     private LocalDateTime endDate;
     // "views"·"comments" 는 그 열을 먼저 보고, 그 밖(비어 있음·"date"·모르는 값)은 게시 기준일 순이다(ADR-0040 결정 4).

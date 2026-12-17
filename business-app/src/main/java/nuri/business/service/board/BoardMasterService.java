@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -466,7 +467,7 @@ public class BoardMasterService extends BaseAbstractService {
 
         // [ADR-0043 결정 4] 지정 게시판은 사용 여부·글 수와 상관없이 영구 삭제하지 않는다(409).
         assertNotDesignated(master);
-        assertPurgeableState(master, hasAnyArticleRow(bbsId));
+        assertPurgeableState(master, () -> hasAnyArticleRow(bbsId));
 
         boardMasterRepository.deleteById(bbsId);
         // 같은 트랜잭션에 남긴다 — 원장 기록이 실패하면 삭제도 되돌아간다(SensitiveAuditPort#recordMutation 은 MANDATORY).
@@ -513,7 +514,7 @@ public class BoardMasterService extends BaseAbstractService {
         // 모든 대상을 먼저 검증한 뒤 삭제를 시작해, 뒤쪽 대상의 실패가 앞쪽 엔티티 삭제를
         // 이미 예약하는 부분 성공 상태를 만들지 않게 한다.
         for (BoardMaster master : masters) {
-            assertPurgeableState(master, bbsIdsHavingArticles.contains(master.getBbsId()));
+            assertPurgeableState(master, () -> bbsIdsHavingArticles.contains(master.getBbsId()));
         }
 
         // deleteAllInBatch는 JPQL bulk delete라 BoardMaster.option의 cascade/orphanRemoval을 우회하고
@@ -526,11 +527,11 @@ public class BoardMasterService extends BaseAbstractService {
                 .collect(Collectors.joining(",")));
     }
 
-    private static void assertPurgeableState(BoardMaster master, boolean hasArticles) {
+    private static void assertPurgeableState(BoardMaster master, BooleanSupplier hasArticles) {
         if (!"N".equals(master.getUseYn())) {
             throw new BusinessException(BoardErrorCode.CANNOT_DELETE_ACTIVE_BOARD);
         }
-        if (hasArticles) {
+        if (hasArticles.getAsBoolean()) {
             throw new BusinessException(BoardErrorCode.BOARD_HAS_ARTICLES);
         }
     }

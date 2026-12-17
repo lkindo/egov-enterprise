@@ -2,6 +2,7 @@ package nuri.business.service.board;
 
 import nuri.foundation.core.exception.BusinessException;
 import nuri.business.domain.board.*;
+import nuri.business.domain.board.exception.BoardErrorCode;
 import nuri.business.core.config.BoardIdProperties;
 import nuri.business.service.board.dto.BoardMasterDto;
 import nuri.business.service.board.dto.BoardMasterMapper;
@@ -779,8 +780,10 @@ class BoardMasterServiceTest {
         BoardMaster master = BoardMaster.builder().bbsId("BBS_01").useYn("Y").build();
         given(boardMasterRepository.findById("BBS_01")).willReturn(Optional.of(master));
 
-        assertThrows(BusinessException.class, 
-            () -> boardMasterService.deleteBoardMasterPhysically("user1", "BBS_01"));
+        assertThatThrownBy(() -> boardMasterService.deleteBoardMasterPhysically("user1", "BBS_01"))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", BoardErrorCode.CANNOT_DELETE_ACTIVE_BOARD);
+        verify(boardRepository, never()).findBbsIdsHavingAnyArticles(any());
         verifyNoInteractions(sensitiveAudit);
     }
 
