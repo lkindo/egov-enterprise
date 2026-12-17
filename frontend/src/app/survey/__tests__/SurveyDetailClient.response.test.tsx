@@ -190,6 +190,27 @@ describe('설문 응답 제출', () => {
     }
   });
 
+  it('한국 자정을 넘기면 열려 있던 설문에서 제출을 닫는다', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-10-01T14:59:59Z'));
+      const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+      render(
+        <QueryClientProvider client={client}>
+          <SurveyDetailClient srvySn={1} initialSurvey={{ ...OPEN_SURVEY, srvyEndYmd: '20261001' }}
+            initialQuestions={QUESTIONS} initialTodayYmd="20261001" />
+        </QueryClientProvider>,
+      );
+      fireEvent.click(screen.getByRole('radio', { name: '만족' }));
+      expect(screen.getByRole('button', { name: '응답 제출' })).toBeEnabled();
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(screen.getByText('종료')).toBeVisible();
+      expect(screen.queryByRole('button', { name: '응답 제출' })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('seed 이후 문항 재조회 실패도 재시도를 제공하고 선택·기타 입력을 복원한다', async () => {
     let rejectQuestions!: (error: Error) => void;
     mocks.getQuestions.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectQuestions = reject; }));

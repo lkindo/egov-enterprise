@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,7 +29,7 @@ vi.mock('@/app/components/patterns/work-list-page', () => ({
 const { default: SurveyClient } = await import('../SurveyClient');
 
 const BUSY_TEXT = '설문 조사 목록 불러오는 중…';
-const pageOf = (page: number, srvyTtl: string) => ({
+const pageOf = (page: number, srvyTtl: string, srvyEndYmd = '29991231') => ({
   list: [{
     srvySn: page,
     srvyTtl,
@@ -37,7 +37,7 @@ const pageOf = (page: number, srvyTtl: string) => ({
     srvyWrtGdCn: '',
     srvyTrgt: '전 직원',
     srvyBgngYmd: '20000101',
-    srvyEndYmd: '29991231',
+    srvyEndYmd,
     srvyTmpltSn: 1,
     crtDt: '2026-01-01T09:00:00',
   }],
@@ -70,6 +70,21 @@ const listTable = () => screen.getByRole('table', { name: '설문 조사 목록'
 describe('설문 조사 목록 — 쪽을 옮기는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('백그라운드에서 종료일이 지나면 화면 복귀 시 목록의 상태를 갱신한다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-10-01T14:59:59Z'));
+      mocks.getSurveys.mockResolvedValue(pageOf(1, '마감 설문', '20261001'));
+      renderList();
+      expect(await screen.findByText('진행중')).toBeVisible();
+      vi.setSystemTime(new Date('2026-10-01T15:00:01Z'));
+      fireEvent(document, new Event('visibilitychange'));
+      expect(screen.getByText('종료')).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('다음 쪽 응답을 기다리는 동안 직전 쪽 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {
