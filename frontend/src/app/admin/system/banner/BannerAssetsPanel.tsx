@@ -10,7 +10,6 @@ import { AttachmentImage } from '@/app/components/ui/attachment-image';
 import { Banner } from '@/types/foundation/banner';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
-import { fileAdminService } from '@/services/foundation/system/FileAdminService';
 import { bannerAdminService } from '@/services/foundation/system/BannerAdminService';
 import {
   Plus,
@@ -44,6 +43,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import {
   AssetUploadField,
+  useAssetUpload,
   numberInputProps,
   type PromotionAssetPanel,
   type PromotionAssetPanelProps,
@@ -92,11 +92,10 @@ export function useBannerAssetsPanel({
   const canCreateBanner = canPermission(user, 'BANNER_CREATE');
   const canUpdateBanner = canPermission(user, 'BANNER_UPDATE');
   const canDeleteBanner = canPermission(user, 'BANNER_DELETE');
-  const canUploadFile = canPermission(user, 'FILE_UPLOAD_ALL');
 
   const [isModalOpen, setIsOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Banner | null>(null);
-  const [formFiles, setFormFiles] = useState<File[]>([]);
+  const { canUploadFile, formFiles, setFormFiles, uploadSelection } = useAssetUpload();
 
   const { deletingAssetKey, setDeletingAssetKey, register, otherBusy } = coordination;
   const bannerValidationLock = useRef(false);
@@ -214,16 +213,8 @@ export function useBannerAssetsPanel({
         ...values,
         rfltYn: values.rfltYn as "Y" | "N"
       };
-      if (formFiles.length > 0) {
-        // [2026-09-03] 종전에는 `(uploadRes as any)?.data?.data || (uploadRes as any)?.data || uploadRes`
-        //   로 응답 형태를 **짐작**했다. 앞 두 항은 도달 불가능한 죽은 코드다 — `uploadFiles` 는
-        //   생성 계약(uploadFiles_1Operation, responseSchema `z.number().int()`)을 지나고,
-        //   생성 클라이언트가 envelope 을 이미 언랩·검증한 뒤 값만 돌려준다. 계약과 어긋나면
-        //   여기 도달하기 전에 예외가 난다. 짐작을 지우면 응답 형태가 바뀌었을 때 런타임에 조용히
-        //   undefined 가 되는 대신 컴파일 시점에 드러난다.
-        //   같은 이유로 `if (uploadedFileSn)` 가드도 걷었다 — atchFileSn 은 IDENTITY BIGINT PK 이고
-        //   서비스가 non-null 을 단언하므로(FileService#uploadFiles) falsy 값이 만들어질 경로가 없다.
-        data.atchFileSn = await fileAdminService.uploadFiles(formFiles);
+      if (canUploadFile && formFiles.length > 0) {
+        data.atchFileSn = await uploadSelection();
         data.bnrImgNm = formFiles[0]?.name;
       } else if (editingItem) {
         data.atchFileSn = editingItem.atchFileSn;
@@ -515,7 +506,7 @@ export function useBannerAssetsPanel({
                 />
               </div>
               <div className="space-y-4">
-                {canUploadFile && <AssetUploadField onFilesChange={(f) => setFormFiles(f)} />}
+                {canUploadFile && <AssetUploadField disabled={isAssetWritePending} onFilesChange={(f) => setFormFiles(f)} />}
                 {editingItem?.atchFileSn && (
                   <div className="space-y-2 rounded-md border border-surface-inverse-border bg-surface-inverse p-3 text-surface-inverse-foreground">
                     <span className="text-xs text-surface-inverse-foreground/70">기존 파일 식별자</span>

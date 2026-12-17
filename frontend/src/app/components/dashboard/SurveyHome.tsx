@@ -10,7 +10,7 @@ import { surveyParticipationService } from '@/services/foundation/survey/SurveyP
 import { HomeSummaryCard, useSummaryValue } from './HomeSummaryCard';
 
 /**
- * 업무 홈의 '참여할 설문' 카드(2026-10-20). 설문 기능 소유이고 업무 홈 셸에는 home-sections 기여(extensions/survey/home-sections.ts)로
+ * 업무 홈의 '미응답 설문' 카드. 설문 기능 소유이고 업무 홈 셸에는 home-sections 기여(extensions/survey/home-sections.ts)로
  * 들어간다. 노출은 카드가 부르는 설문 목록 API 의 권한(SURVEY_READ)이다.
  *
  * 원천은 설문 참여 화면(/survey)과 같은 목록이고, 같은 판정으로 고른다: 진행 중(getSurveyStatus — 서버의 응답 기간 판정과 같은 규칙)이고

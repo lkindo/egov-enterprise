@@ -12,7 +12,6 @@ const StandardModal = dynamic(() => import('@/app/components/ui/standard-modal')
 import { Popup, PublicPopup } from '@/types/foundation/banner';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
-import { fileAdminService } from '@/services/foundation/system/FileAdminService';
 import { popupAdminService, type PopupInput } from '@/services/foundation/system/PopupAdminService';
 import {
   Plus,
@@ -45,6 +44,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import {
   AssetUploadField,
+  useAssetUpload,
   numberInputProps,
   type PromotionAssetPanel,
   type PromotionAssetPanelProps,
@@ -163,12 +163,11 @@ export function usePopupAssetsPanel({
   const canCreatePopup = canPermission(user, 'POPUP_CREATE');
   const canUpdatePopup = canPermission(user, 'POPUP_UPDATE');
   const canDeletePopup = canPermission(user, 'POPUP_DELETE');
-  const canUploadFile = canPermission(user, 'FILE_UPLOAD_ALL');
 
   const todayYmd = useTodayStorageYmd();
   const [isModalOpen, setIsOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Popup | null>(null);
-  const [formFiles, setFormFiles] = useState<File[]>([]);
+  const { canUploadFile, formFiles, setFormFiles, uploadSelection } = useAssetUpload();
   /*
     미리보기용 새 그림의 주소. 올리기 전의 파일은 서버 주소가 없어 브라우저 객체 주소로 그린다. 고를 때 만들고(이전 것은 그때 놓는다),
     창을 닫거나 화면을 떠날 때 놓는다 — 미리보기 말고는 쓰지 않는다(저장은 종전대로 파일을 올려 받은 주소를 싣는다).
@@ -327,12 +326,8 @@ export function usePopupAssetsPanel({
         popupVrtcSz: values.popupVrtcSz
       };
 
-      if (formFiles.length > 0) {
-        // [2026-09-03] 배너 쪽과 같은 짐작을 걷었다. 두 호출부는 **모양이 달랐지만**
-        //   (여기는 `typeof === 'number'` 가드로 시작해 최종 폴백이 없고, 배너 쪽은 3중 `||` 였다)
-        //   실제 도달 가능한 표현은 양쪽 다 `uploadRes` 하나뿐이다 — 생성 계약이 number 를 보장한다.
-        //   같은 문법이 같은 의미가 아니므로 한쪽 형태를 복사하지 않고 각각의 도달 가능성을 확인했다.
-        const uploadedFileSn = await fileAdminService.uploadFiles(formFiles);
+      if (canUploadFile && formFiles.length > 0) {
+        const uploadedFileSn = await uploadSelection();
         // 종전에는 `/api/v1/files/download?fileId=…` 를 저장했는데 백엔드에 그 경로가 없다(매핑 0건).
         // 실존 경로를 저장한다. 렌더는 blob 으로 하되(헤더 인증), 값 자체는 실재하는 URL 이어야
         // 나중에 다른 소비자가 열어 보더라도 404 가 아니게 된다.
@@ -677,7 +672,7 @@ export function usePopupAssetsPanel({
               </div>
               <div className="space-y-4">
                 {canUploadFile && (
-                  <AssetUploadField onFilesChange={(f) => { setFormFiles(f); replacePreviewFile(f[0]); }} />
+                  <AssetUploadField disabled={isAssetWritePending} onFilesChange={(f) => { setFormFiles(f); replacePreviewFile(f[0]); }} />
                 )}
                 {editingItem?.fileUrl && (
                   <div className="space-y-2 rounded-md border border-surface-inverse-border bg-surface-inverse p-3 text-surface-inverse-foreground">

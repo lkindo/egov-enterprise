@@ -419,7 +419,7 @@
     "unreadNotesLabel": "안 읽은 쪽지",
     "todayScheduleLabel": "오늘 일정",
     "scheduleFallback": "제목 없는 일정",
-    "surveyToAnswerLabel": "참여할 설문",
+    "surveyToAnswerLabel": "미응답 설문",
     "surveyFallback": "{sn}번 설문",
     "surveyScopeNote": "설문 {count}건에서 셌습니다.",
     "bannerRegionLabel": "홍보 배너",

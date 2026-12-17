@@ -419,7 +419,7 @@
     "unreadNotesLabel": "Unread notes",
     "todayScheduleLabel": "Today's schedule",
     "scheduleFallback": "Untitled schedule",
-    "surveyToAnswerLabel": "Open surveys",
+    "surveyToAnswerLabel": "Unanswered surveys",
     "surveyFallback": "Survey #{sn}",
     "surveyScopeNote": "{count, plural, one {Counted from # survey.} other {Counted from # surveys.}}",
     "bannerRegionLabel": "Promotional banners",

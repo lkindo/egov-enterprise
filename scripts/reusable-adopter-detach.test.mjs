@@ -3,6 +3,8 @@
  * 해제는 승인 원장에 기록만 남기고 잠금을 고치지 않으며, 기록이 있을 때만 일반 검증(independent)으로 넘어간다.
  */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
@@ -222,6 +224,33 @@ test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례�
   assert.deepEqual(actual.census, { productionSources: 3, permissionCatalog: 2 });
   assert.equal(get(lock), original);
   assert.equal(upstreamRelinquished(root), true);
+  assert.throws(extend, /no new Java/i);
+
+  const move = from => extendIndependentJava(root, '기관 신청서 자료형의 패키지를 옮긴다', from);
+  const moved = java('forms/Extra');
+  const unchanged = [get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
+  assert.throws(() => move(java('Extra')), /still exists/);
+  rmSync(file(java('Extra')));
+  assert.throws(() => move(java('Core')), /independent source/);
+  assert.throws(() => move(java('Extra')), /destination/);
+  const wrongModule = moved.replace('business-app/', 'foundation/');
+  put(wrongModule, 'package local.forms; public record Extra(String value) {}');
+  assert.throws(() => move(java('Extra')), /same-module/);
+  rmSync(file(wrongModule));
+  put(moved, 'package local; public record Extra(String value) {}');
+  assert.throws(extend, /cannot be removed/);
+  assert.throws(() => move(java('Extra')), /package/);
+  assert.deepEqual([get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)], unchanged);
+  put(moved, 'package local.forms; public record Extra(String value) {}');
+  const cli = fileURLToPath(new URL('./adopter-project.mjs', import.meta.url));
+  const output = execFileSync(process.execPath, [cli, 'extend-java', '--root', root, '--move-from', java('Extra'),
+    '--reason', '기관 신청서 자료형의 패키지를 옮긴다'], { encoding: 'utf8' });
+  assert.equal(JSON.parse(output).addedSources[0].path, moved);
+  const updated = JSON.parse(get(HARNESS_PROFILE_PATH));
+  assert.deepEqual(updated.retained.map(row => row.type), ['local.Core', 'local.Another', 'local.forms.Extra']);
+  assert.deepEqual(updated.census, actual.census);
+  assert.equal(get(lock), original);
+  assert.equal(get(MANIFEST_PATH), manifest());
   assert.throws(extend, /no new Java/i);
   const before = [get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
   add('Removed');

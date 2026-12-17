@@ -466,14 +466,25 @@ class SurveyResultServiceTest {
      * 🔒 다른 설문의 항목 ID 를 실어 보내면 통계가 오염된다. 문항·항목이 정말 이 설문의 것인지
      * 검사하지 않으면 어떤 항목의 득표수든 임의로 올릴 수 있다.
      */
+    private void givenOptions(List<SurveyQuestion> questions, List<SurveyArticle> articles) {
+        var options = new java.util.ArrayList<SurveyQuestionRepository.SubmissionOption>();
+        for (var question : questions) {
+            var choices = articles.stream().filter(a -> question.getSrvyQstnSn().equals(a.getSrvyQstnSn())).toList();
+            if (choices.isEmpty()) options.add(new SurveyQuestionRepository.SubmissionOption(question, null, null));
+            for (var choice : choices) {
+                options.add(new SurveyQuestionRepository.SubmissionOption(question, choice.getSrvyArtclSn(), choice.getEtcAnsYn()));
+            }
+        }
+        given(questionRepository.findSubmissionOptions(201L)).willReturn(options);
+    }
+
     @Test
     @DisplayName("🔒 제출 - 다른 설문의 문항 ID 는 거부한다 (통계 오염 차단)")
     void submitRejectsForeignQuestion() {
         given(infoRepository.findByIdForSubmission(201L)).willReturn(java.util.Optional.of(openSurvey()));
         given(resultRepository.existsBySrvySnAndFrstRgtrId(anyLong(), anyString())).willReturn(false);
-        given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L)).willReturn(List.of(question(301L, "질문", "1")));
-        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
-                .willReturn(List.of(article(401L, 301L, "예")));
+        givenOptions(List.of(question(301L, "질문", "1")),
+                List.of(article(401L, 301L, "예")));
 
         SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "홍길동",
                 List.of(new SurveyResponseSubmitDto.Answer(999L, 401L, "예", null)));
@@ -495,10 +506,8 @@ class SurveyResultServiceTest {
     void submitRejectsArticleFromAnotherQuestion() {
         given(infoRepository.findByIdForSubmission(201L)).willReturn(java.util.Optional.of(openSurvey()));
         given(resultRepository.existsBySrvySnAndFrstRgtrId(anyLong(), anyString())).willReturn(false);
-        given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L))
-                .willReturn(List.of(question(301L, "질문1", "1"), question(302L, "질문2", "1")));
-        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
-                .willReturn(List.of(article(401L, 301L, "예"), article(402L, 302L, "예")));
+        givenOptions(List.of(question(301L, "질문1", "1"), question(302L, "질문2", "1")),
+                List.of(article(401L, 301L, "예"), article(402L, 302L, "예")));
 
         SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "홍길동",
                 List.of(new SurveyResponseSubmitDto.Answer(301L, 402L, null, null)));
@@ -558,10 +567,9 @@ class SurveyResultServiceTest {
     void submitRequiresEveryAnswerableQuestion() {
         given(infoRepository.findByIdForSubmission(201L)).willReturn(java.util.Optional.of(openSurvey()));
         given(resultRepository.existsBySrvySnAndFrstRgtrId(anyLong(), anyString())).willReturn(false);
-        given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L)).willReturn(List.of(
-                question(301L, "질문1", "1"), question(302L, "질문2", "1"), question(303L, "선택지 없는 문항", "2")));
-        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
-                .willReturn(List.of(article(401L, 301L, "예"), article(402L, 302L, "아니오")));
+        givenOptions(List.of(
+                question(301L, "질문1", "1"), question(302L, "질문2", "1"), question(303L, "선택지 없는 문항", "2")),
+                List.of(article(401L, 301L, "예"), article(402L, 302L, "아니오")));
 
         SurveyResponseSubmitDto partial = new SurveyResponseSubmitDto(0, "홍길동",
                 List.of(new SurveyResponseSubmitDto.Answer(301L, 401L, null, null)));
@@ -585,10 +593,8 @@ class SurveyResultServiceTest {
     void submitFreeTextRequiresWrittenAnswer() {
         given(infoRepository.findByIdForSubmission(201L)).willReturn(java.util.Optional.of(openSurvey()));
         given(resultRepository.existsBySrvySnAndFrstRgtrId(anyLong(), anyString())).willReturn(false);
-        given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L))
-                .willReturn(List.of(question(301L, "만족하십니까", "1"), question(302L, "개선할 점을 적어 주세요", "2")));
-        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
-                .willReturn(List.of(article(401L, 301L, "예"), article(402L, 302L, "자유 응답")));
+        givenOptions(List.of(question(301L, "만족하십니까", "1"), question(302L, "개선할 점을 적어 주세요", "2")),
+                List.of(article(401L, 301L, "예"), article(402L, 302L, "자유 응답")));
 
         try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
             mocked.when(nuri.business.security.util.SecurityUtil::getCurrentLoginId)
@@ -626,10 +632,8 @@ class SurveyResultServiceTest {
     void submitCreatesOneRowPerAnswer() {
         given(infoRepository.findByIdForSubmission(201L)).willReturn(java.util.Optional.of(openSurvey()));
         given(resultRepository.existsBySrvySnAndFrstRgtrId(anyLong(), anyString())).willReturn(false);
-        given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L))
-                .willReturn(List.of(question(301L, "질문1", "1"), question(302L, "질문2", "1")));
-        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
-                .willReturn(List.of(article(401L, 301L, "예"), article(402L, 302L, "아니오")));
+        givenOptions(List.of(question(301L, "질문1", "1"), question(302L, "질문2", "1")),
+                List.of(article(401L, 301L, "예"), article(402L, 302L, "아니오")));
 
         SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "홍길동", List.of(
                 new SurveyResponseSubmitDto.Answer(301L, 401L, null, null),
@@ -659,9 +663,8 @@ class SurveyResultServiceTest {
     void submitRecordsPrincipalName() {
         given(infoRepository.findByIdForSubmission(201L)).willReturn(java.util.Optional.of(openSurvey()));
         given(resultRepository.existsBySrvySnAndFrstRgtrId(anyLong(), anyString())).willReturn(false);
-        given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L)).willReturn(List.of(question(301L, "질문", "1")));
-        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
-                .willReturn(List.of(article(401L, 301L, "예")));
+        givenOptions(List.of(question(301L, "질문", "1")),
+                List.of(article(401L, 301L, "예")));
         SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "사칭한 이름",
                 List.of(new SurveyResponseSubmitDto.Answer(301L, 401L, null, null)));
 
@@ -689,10 +692,8 @@ class SurveyResultServiceTest {
         SurveyQuestion singleChoiceQuestion = SurveyQuestion.builder()
                 .srvyQstnSn(301L).srvySn(201L).srvyTmpltSn(101L).qstnSn(1L).qstnCn("단일선택 질문")
                 .qstnTypeCd("1").maxChcCnt(1).build();
-        given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L))
-                .willReturn(List.of(singleChoiceQuestion));
-        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
-                .willReturn(List.of(article(401L, 301L, "항목1"), article(402L, 301L, "항목2")));
+        givenOptions(List.of(singleChoiceQuestion),
+                List.of(article(401L, 301L, "항목1"), article(402L, 301L, "항목2")));
 
         SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "홍길동", List.of(
                 new SurveyResponseSubmitDto.Answer(301L, 401L, null, null),
@@ -717,10 +718,8 @@ class SurveyResultServiceTest {
         SurveyQuestion multiChoiceQuestion = SurveyQuestion.builder()
                 .srvyQstnSn(301L).srvySn(201L).srvyTmpltSn(101L).qstnSn(1L).qstnCn("복수선택 질문")
                 .qstnTypeCd("1").maxChcCnt(3).build();
-        given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L))
-                .willReturn(List.of(multiChoiceQuestion));
-        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
-                .willReturn(List.of(article(401L, 301L, "항목1")));
+        givenOptions(List.of(multiChoiceQuestion),
+                List.of(article(401L, 301L, "항목1")));
 
         SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "홍길동", List.of(
                 new SurveyResponseSubmitDto.Answer(301L, 401L, null, null),
@@ -746,10 +745,8 @@ class SurveyResultServiceTest {
         SurveyQuestion nullMaxQuestion = SurveyQuestion.builder()
                 .srvyQstnSn(301L).srvySn(201L).srvyTmpltSn(101L).qstnSn(1L).qstnCn("최대 선택 미지정 질문")
                 .qstnTypeCd("1").build();
-        given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L))
-                .willReturn(List.of(nullMaxQuestion));
-        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
-                .willReturn(List.of(article(401L, 301L, "항목1"), article(402L, 301L, "항목2")));
+        givenOptions(List.of(nullMaxQuestion),
+                List.of(article(401L, 301L, "항목1"), article(402L, 301L, "항목2")));
 
         SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "홍길동", List.of(
                 new SurveyResponseSubmitDto.Answer(301L, 401L, null, null),
@@ -772,9 +769,8 @@ class SurveyResultServiceTest {
     private void choiceAndFreeText() {
         given(infoRepository.findByIdForSubmission(201L)).willReturn(java.util.Optional.of(openSurvey()));
         given(resultRepository.existsBySrvySnAndFrstRgtrId(anyLong(), anyString())).willReturn(false);
-        given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L))
-                .willReturn(List.of(question(301L, "선호 시간대", "1"), question(302L, "개선할 점", "2")));
-        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any())).willReturn(List.of(
+        givenOptions(List.of(question(301L, "선호 시간대", "1"), question(302L, "개선할 점", "2")),
+                List.of(
                 article(401L, 301L, "오전"),
                 SurveyArticle.builder().srvyArtclSn(402L).srvyQstnSn(301L).srvySn(201L).srvyTmpltSn(101L).artclSn(2L)
                         .artclCn("기타").etcAnsYn("Y").build(),
@@ -891,9 +887,8 @@ class SurveyResultServiceTest {
     void submitAllowsUnboundedPeriod() {
         given(infoRepository.findByIdForSubmission(201L)).willReturn(java.util.Optional.of(surveyWithPeriod(null, null)));
         given(resultRepository.existsBySrvySnAndFrstRgtrId(201L, "user1")).willReturn(false);
-        given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L)).willReturn(List.of(question(301L, "질문1", "1")));
-        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
-                .willReturn(List.of(article(401L, 301L, "예")));
+        givenOptions(List.of(question(301L, "질문1", "1")),
+                List.of(article(401L, 301L, "예")));
 
         try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
             mocked.when(nuri.business.security.util.SecurityUtil::getCurrentLoginId)
@@ -912,9 +907,8 @@ class SurveyResultServiceTest {
         ZoneId seoul = ZoneId.of("Asia/Seoul");
         given(infoRepository.findByIdForSubmission(201L)).willReturn(java.util.Optional.of(surveyWithPeriod(start, end)));
         given(resultRepository.existsBySrvySnAndFrstRgtrId(201L, "user1")).willReturn(false);
-        given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L)).willReturn(List.of(question(301L, "질문1", "1")));
-        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
-                .willReturn(List.of(article(401L, 301L, "예")));
+        givenOptions(List.of(question(301L, "질문1", "1")),
+                List.of(article(401L, 301L, "예")));
 
         try (var dates = org.mockito.Mockito.mockStatic(LocalDate.class, org.mockito.Mockito.CALLS_REAL_METHODS);
                 var security = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {

@@ -1,17 +1,8 @@
 /**
  * 설문 응답 제출 경로 계약.
  *
- * ── 왜 필요한가 ──────────────────────────────────────────────────────────────
- * 목록(`SurveyClient`)은 '참여할 수 있는 설문'을 약속하고 행 액션도 '설문 응답 열기' 인데,
- * 그 목적지는 **결과 통계만** 렌더해 입력 요소가 하나도 없었다. 즉 설문에 응답할 화면이
- * 제품 어디에도 없었고, 사용자는 '참여'를 누른 뒤 남의 응답 통계를 보게 됐다.
- *
- * 필요한 것은 전부 이미 있었다 — 문항 조회와 제출이 둘 다 일반 사용자에게 열려 있고
- * (지금은 기능 권한 SURVEY_READ·SURVEY_SUBMIT, 기본 배정상 ROLE_USER 포함),
- * 서버가 문항·항목 소속 검증과 중복 제출 차단까지 한다. **프런트 서비스의
- * 제출 경로만 존재하지 않는 `/respond` 를 가리키고 있었고, 호출부가 0건이라 아무도 404 를
- * 보지 못했다.** 그래서 이 계약은 화면 동작과 **경로**를 함께 고정한다 — 화면만 만들고 경로가
- * 틀리면 사용자는 제출할 때마다 실패한다.
+ * 목록의 상세 보기는 조회 권한으로 열 수 있다. 문항 입력과 제출은 응답 권한 및 설문 상태에 따라 달라진다.
+ * 제출 경로가 실제 API와 어긋나면 입력을 마친 뒤에야 오류가 드러나므로 화면 동작과 호출 경로를 함께 검증한다.
  */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -103,6 +94,15 @@ describe('설문 응답 제출', () => {
     mocks.getQuestions.mockResolvedValue(QUESTIONS);
     mocks.getSurvey.mockResolvedValue(OPEN_SURVEY);
     mocks.submitAnswers.mockResolvedValue(1);
+  });
+
+  it('공개된 설문에 답할 문항이 하나도 없으면 완료로 안내하지 않는다', async () => {
+    mocks.getQuestions.mockResolvedValue([{ ...QUESTIONS[0], items: [] }]);
+    renderClient();
+    await screen.findByText(/선택 항목이 없어 응답할 수 없는 문항/);
+    expect(await screen.findByText(/응답할 수 있는 문항이 없습니다/)).toBeVisible();
+    expect(screen.queryByText(/모두 답했습니다/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '응답 제출' })).not.toBeInTheDocument();
   });
 
   it('문항과 선택 항목을 실제 입력 컨트롤로 렌더한다 — 종전에는 통계만 있었다', async () => {
@@ -268,11 +268,13 @@ describe('설문 응답 제출', () => {
     expect(screen.getByRole('button', { name: '응답 제출' })).toBeDisabled();
   });
 
-  it('조회 권한만 있으면 모든 문항에 답해도 제출이 닫혀 있고 요청을 보내지 않는다', async () => {
+  it('조회 권한만 있으면 문항과 제출을 비활성화하고 요청을 보내지 않는다', async () => {
     mocks.permissions = ['SURVEY_READ'];
     renderClient();
 
-    fireEvent.click(await screen.findByRole('radio', { name: '만족' }));
+    const choice = await screen.findByRole('radio', { name: '만족' });
+    expect(choice).toBeDisabled();
+    fireEvent.click(choice);
     const submit = screen.getByRole('button', { name: '응답 제출' });
     expect(submit).toBeDisabled();
     expect(submit).toHaveAccessibleDescription('설문 응답 권한이 없어 제출할 수 없습니다.');

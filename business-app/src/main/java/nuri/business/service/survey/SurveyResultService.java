@@ -215,11 +215,17 @@ public class SurveyResultService {
 
         // 제출된 문항·항목이 정말 이 설문의 것인지 확인한다. 확인하지 않으면 다른 설문의
         // 항목 ID 를 실어 보내 통계를 오염시킬 수 있다.
-        Map<Long, SurveyQuestion> questions = questionRepository.findBySrvySnOrderByQstnSnAsc(srvySn).stream()
-                .collect(Collectors.toMap(SurveyQuestion::getSrvyQstnSn, Function.identity()));
-        Map<Long, SurveyArticle> articles = articleRepository
-                .findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(questions.keySet()).stream()
-                .collect(Collectors.toMap(SurveyArticle::getSrvyArtclSn, Function.identity()));
+        Map<Long, SurveyQuestion> questions = new LinkedHashMap<>();
+        Map<Long, SurveyQuestionRepository.SubmissionOption> articles = new LinkedHashMap<>();
+        Set<Long> answerableQuestions = new HashSet<>();
+        for (var option : questionRepository.findSubmissionOptions(srvySn)) {
+            Long questionId = option.question().getSrvyQstnSn();
+            questions.put(questionId, option.question());
+            if (option.articleId() != null) {
+                articles.put(option.articleId(), option);
+                answerableQuestions.add(questionId);
+            }
+        }
 
         // 문항별 중복 항목 선택 방지
         Set<String> seenAnswers = new HashSet<>();
@@ -265,8 +271,8 @@ public class SurveyResultService {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                         "해당 설문의 문항이 아닙니다: " + a.srvyQstnSn());
             }
-            SurveyArticle artcl = articles.get(a.srvyArtclSn());
-            if (artcl == null || !q.getSrvyQstnSn().equals(artcl.getSrvyQstnSn())) {
+            var artcl = articles.get(a.srvyArtclSn());
+            if (artcl == null || !q.getSrvyQstnSn().equals(artcl.question().getSrvyQstnSn())) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                         "해당 문항의 항목이 아닙니다: " + a.srvyArtclSn());
             }
@@ -277,7 +283,7 @@ public class SurveyResultService {
             //   시험 고정물 포함)는 고른 항목과 함께 글 칸을 채워 보낸다. 기타 답은 칸이 있는 항목에서만 뜻이 있어 그 밖은 거부한다.
             boolean etcAnswer = a.etcAnsCn() != null && !a.etcAnsCn().isBlank();
             String writtenAnswer = q.isFreeText() ? a.rspdntAnsCn() : null;
-            if (etcAnswer && (q.isFreeText() || !"Y".equals(artcl.getEtcAnsYn()))) {
+            if (etcAnswer && (q.isFreeText() || !"Y".equals(artcl.etcAnsYn()))) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                         "기타 답은 '기타' 항목을 고를 때만 적을 수 있습니다: " + q.getQstnCn());
             }
@@ -300,9 +306,6 @@ public class SurveyResultService {
         //   답하지 않으면 400 이다 — 통계의 문항별 응답 수가 설문 응답 수와 어긋나지 않게 한다.
         Set<Long> answeredQuestions = dto.answers().stream()
                 .map(SurveyResponseSubmitDto.Answer::srvyQstnSn)
-                .collect(Collectors.toSet());
-        Set<Long> answerableQuestions = articles.values().stream()
-                .map(SurveyArticle::getSrvyQstnSn)
                 .collect(Collectors.toSet());
         List<String> unanswered = questions.values().stream()
                 .filter(q -> answerableQuestions.contains(q.getSrvyQstnSn()))

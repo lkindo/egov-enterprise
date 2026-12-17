@@ -28,7 +28,7 @@ describe('업무 홈 요약 카드의 첫 5xx', () => {
   });
 
   it.each<[string, () => ReactElement, string]>([
-    ['참여할 설문', () => <SurveyToAnswerCard />, '참여할 설문'],
+    ['미응답 설문', () => <SurveyToAnswerCard />, '미응답 설문'],
     ['받은 보고', () => <MemoReportReceivedCard />, '읽지 않은 받은 보고'],
     ['오늘 일정', () => <ScheduleTodayCard />, '오늘 일정'],
     ['내 담당 업무', () => <DeptJobHomeCard />, '내 담당 업무'],

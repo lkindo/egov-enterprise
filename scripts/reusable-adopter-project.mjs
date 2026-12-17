@@ -183,18 +183,33 @@ function javaAdditions(root, profile, entries) {
   });
 }
 
-/** 결속 해제 뒤에도 Java 삭제·이동은 추가로 처리하지 않으며, 앞서 더한 파일도 현재 선언을 다시 확인한다. */
-export function independentJavaAdditions(root, original, retained) {
+/** 해제 뒤 추가한 파일 하나의 패키지 이동만 명시적으로 허용한다. 원본과 나머지 파일은 경로를 유지한다. */
+export function independentJavaAdditions(root, original, retained, moveFrom) {
   const entries = projectedCodeEntries(root).filter(([path]) => JAVA.test(path));
   const paths = new Set(entries.map(([path]) => path));
-  for (const row of retained) requireThat(paths.has(row.path), `Retained Java source cannot be removed: ${row.path}`);
   const originals = new Set(original.retained.map(row => row.path));
+  if (moveFrom) {
+    requireThat(!originals.has(moveFrom) && retained.some(row => row.path === moveFrom && row.independentReason),
+      `Only an independent source can move: ${moveFrom}`);
+    requireThat(!paths.has(moveFrom), `Move source still exists: ${moveFrom}`);
+  }
+  for (const row of retained) {
+    requireThat(paths.has(row.path) || row.path === moveFrom, `Retained Java source cannot be removed: ${row.path}`);
+  }
   const additions = javaAdditions(root, original, entries.filter(([path]) => !originals.has(path)));
   const prior = new Map(retained.map(row => [row.path, row.type]));
   for (const { path, type } of additions) {
     requireThat(!prior.has(path) || prior.get(path) === type, `Independent Java type changed: ${path}`);
   }
-  return additions.filter(row => !prior.has(row.path));
+  const added = additions.filter(row => !prior.has(row.path));
+  if (moveFrom) {
+    const [target] = added;
+    requireThat(added.length === 1 && basename(target.path) === basename(moveFrom)
+      && target.path.split('/')[0] === moveFrom.split('/')[0], 'Expected one same-module destination with the same file name');
+    requireThat(target.type !== prior.get(moveFrom) && target.path.endsWith(`/src/main/java/${target.type.replaceAll('.', '/')}.java`),
+      'Move destination must match the new package');
+  }
+  return added;
 }
 
 export function validateAdopterRevision(root, baseline, revision) {

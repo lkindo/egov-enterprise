@@ -43,9 +43,7 @@ function sameQuestion(a: SurveyQuestion, b: SurveyQuestion): boolean {
  * 구 문자열 설문 ID 쿼리를 읽었고 `page.tsx` 도 {@code params} 를 넘기지 않았다.
  * 이제 경로 세그먼트를 그대로 받아 쓴다.
  *
- * <p><b>[2026-08-28] 응답 경로 신설.</b> 목록(`SurveyClient`)은 '참여할 수 있는 설문'을
- * 약속하고 행 액션도 '설문 응답 열기' 인데, 이 화면은 결과 통계만 렌더해 <b>입력 요소가
- * 하나도 없었다.</b> 즉 응답을 제출할 화면이 제품 어디에도 없었다.
+ * 설문 목록에서 상세로 들어온 사용자가 응답할 수 있는지는 이 화면에서 권한과 설문 상태로 판단한다.
  *
  * <p>필요한 것은 전부 이미 있었다 — 문항 조회 `GET /api/v1/surveys/{srvySn}/questions` 와
  * 제출 `POST /api/v1/surveys/{srvySn}/responses` 가 일반 사용자에게 열려 있고(지금은
@@ -139,7 +137,7 @@ export default function SurveyDetailClient({
   // 제출은 조회와 권한이 다르다(SURVEY_SUBMIT). 조회 권한만 있는 사람이 모든 문항에 답한 뒤에야 서버 거부를 만나지 않게 화면이 먼저
   //   닫는다 — 표시 판정이며 서버 인가는 그대로 집행된다.
   const { user, loading: authLoading } = useAuth();
-  const maySubmit = canPermission(user, 'SURVEY_SUBMIT');
+  const maySubmit = !authLoading && canPermission(user, 'SURVEY_SUBMIT');
   const canSubmit = srvyVersion != null && maySubmit && isOpen && answerableQuestions.length > 0 && unansweredCount === 0 && !isSubmitting && !answered;
 
   const handleSelectOption = (question: SurveyQuestion, articleSn: number) => {
@@ -331,7 +329,7 @@ export default function SurveyDetailClient({
               return (
                 <li key={question.srvyQstnSn} className="rounded-lg border border-border p-6">
                   {/* 기간 밖·판정 불가면 입력을 잠근다 — 골라 놓고 제출에서 거부당하는 경험을 만들지 않는다. */}
-                  <fieldset disabled={answered || !isOpen || isSubmitting}>
+                  <fieldset disabled={!maySubmit || answered || !isOpen || isSubmitting}>
                     <legend className="mb-4 text-sm font-bold text-foreground flex flex-wrap items-center gap-2">
                       <span>
                         {index + 1}. {question.qstnCn}
@@ -429,7 +427,12 @@ export default function SurveyDetailClient({
           </p>
         )}
 
-        {questionList.length > 0 && isOpen && (
+        {questionList.length > 0 && isOpen && answerableQuestions.length === 0 && (
+          <p role="status" className="text-sm text-muted-foreground">
+            응답할 수 있는 문항이 없습니다. 설문 관리자에게 알려 주세요.
+          </p>
+        )}
+        {answerableQuestions.length > 0 && isOpen && (
           <div className="flex items-center gap-4">
             <Button
               type="button"
