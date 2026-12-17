@@ -72,7 +72,10 @@ export default function SurveyDetailClient({
 
   /** 문항별 선택 항목 목록. key = srvyQstnSn, value = srvyArtclSn[]. 복수선택(maxChcCnt > 1) 지원 */
   const [selected, setSelected] = useState<Record<number, number[]>>({});
-  /** '기타' 항목을 고른 문항의 자유 입력. key = srvyQstnSn. */
+  /**
+   * 고른 '기타' 항목의 직접 입력. key = srvyArtclSn — 서버는 답 행(항목)마다 기타 답을 받으므로, 한 문항에 '기타' 항목이 둘
+   * 이상이어도 각 항목의 글이 따로 나간다.
+   */
   const [etcText, setEtcText] = useState<Record<number, string>>({});
   /** 주관식 문항의 답. key = srvyQstnSn. 답은 그 문항의 답변 칸(첫 항목)에 담겨 제출된다. */
   const [writtenAnswer, setWrittenAnswer] = useState<Record<number, string>>({});
@@ -192,11 +195,11 @@ export default function SurveyDetailClient({
             const srvyQstnSn = Number(questionSn);
             const question = questionList.find((q) => q.srvyQstnSn === srvyQstnSn);
             if (question && isFreeText(question)) return [];
-            const etc = etcText[srvyQstnSn]?.trim();
 
             return articleSns.map((articleSn) => {
               const item = question?.items?.find((it) => it.srvyArtclSn === articleSn);
               const isEtc = item?.etcAnsYn === 'Y';
+              const etc = etcText[articleSn]?.trim();
               return {
                 srvyQstnSn,
                 srvyArtclSn: articleSn,
@@ -229,7 +232,10 @@ export default function SurveyDetailClient({
         }
         setSelected(unchanged(selected));
         setWrittenAnswer(unchanged(writtenAnswer));
-        setEtcText(unchanged(etcText));
+        // 기타 입력은 항목 번호로 보관한다 — 그대로인 문항은 항목까지 같으므로 그 문항의 항목 글만 남긴다.
+        const keptArticles = new Set(latest.data.filter(q => keep.has(q.srvyQstnSn))
+          .flatMap(q => (q.items ?? []).map(item => item.srvyArtclSn)));
+        setEtcText(Object.fromEntries(Object.entries(etcText).filter(([id]) => keptArticles.has(Number(id)))));
         setDraftQuestions(latest.data);
         void queryClient.invalidateQueries({ queryKey: surveyKeys.detail(srvySn) });
         setSubmitError('설문이 변경되었습니다. 변경된 문항을 확인하고 다시 제출해 주세요.');
@@ -321,9 +327,6 @@ export default function SurveyDetailClient({
               const groupName = `survey-question-${question.srvyQstnSn}`;
               const chosenList = selected[question.srvyQstnSn] ?? [];
               const isMultiple = !isFreeText(question) && (question.maxChcCnt ?? 1) > 1;
-              const hasEtcChosen = items.some(
-                (item) => chosenList.includes(item.srvyArtclSn) && item.etcAnsYn === 'Y'
-              );
 
               return (
                 <li key={question.srvyQstnSn} className="rounded-lg border border-border p-6">
@@ -371,49 +374,46 @@ export default function SurveyDetailClient({
                           const isChecked = chosenList.includes(item.srvyArtclSn);
                           // 내용이 빈 항목도 고를 수 있다 — 이름 없는 칸으로 두면 무엇을 골랐는지 모르는 응답이 집계된다.
                           const optionLabel = item.artclCn?.trim() ? item.artclCn : `내용이 없는 항목 ${itemIndex + 1}`;
+                          // 직접 입력 칸은 고른 '기타' 항목마다 그 항목 바로 아래에 둔다 — 칸 이름에 항목 이름을 넣어 어느 항목의 글인지 구별한다.
+                          const etcInputId = `${optionId}-etc`;
 
                           return (
-                            <div
-                              key={item.srvyArtclSn}
-                              className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
-                            >
-                              <input
-                                id={optionId}
-                                type={isMultiple ? 'checkbox' : 'radio'}
-                                name={groupName}
-                                value={item.srvyArtclSn}
-                                aria-label={optionLabel}
-                                checked={isChecked}
-                                onChange={() => handleSelectOption(question, item.srvyArtclSn)}
-                                className="size-4"
-                              />
-                              <label htmlFor={optionId} className="cursor-pointer">
-                                {optionLabel}
-                              </label>
+                            <div key={item.srvyArtclSn}>
+                              <div className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
+                                <input
+                                  id={optionId}
+                                  type={isMultiple ? 'checkbox' : 'radio'}
+                                  name={groupName}
+                                  value={item.srvyArtclSn}
+                                  aria-label={optionLabel}
+                                  checked={isChecked}
+                                  onChange={() => handleSelectOption(question, item.srvyArtclSn)}
+                                  className="size-4"
+                                />
+                                <label htmlFor={optionId} className="cursor-pointer">
+                                  {optionLabel}
+                                </label>
+                              </div>
+                              {isChecked && item.etcAnsYn === 'Y' && (
+                                <div className="mt-1 mb-2 space-y-1.5 pl-9">
+                                  <label htmlFor={etcInputId} className="text-xs font-bold text-foreground">
+                                    {optionLabel} 답변
+                                  </label>
+                                  <Textarea
+                                    id={etcInputId}
+                                    value={etcText[item.srvyArtclSn] ?? ''}
+                                    onChange={(event) =>
+                                      setEtcText((prev) => ({ ...prev, [item.srvyArtclSn]: event.target.value }))
+                                    }
+                                    maxLength={4000}
+                                    placeholder="직접 입력해 주세요 (최대 4000자)"
+                                    className="min-h-[80px]"
+                                  />
+                                </div>
+                              )}
                             </div>
                           );
                         })}
-                      </div>
-                    )}
-
-                    {hasEtcChosen && (
-                      <div className="mt-3 space-y-1.5">
-                        <label
-                          htmlFor={`${groupName}-etc`}
-                          className="text-xs font-bold text-foreground"
-                        >
-                          기타 답변
-                        </label>
-                        <Textarea
-                          id={`${groupName}-etc`}
-                          value={etcText[question.srvyQstnSn] ?? ''}
-                          onChange={(event) =>
-                            setEtcText((prev) => ({ ...prev, [question.srvyQstnSn]: event.target.value }))
-                          }
-                          maxLength={4000}
-                          placeholder="직접 입력해 주세요 (최대 4000자)"
-                          className="min-h-[80px]"
-                        />
                       </div>
                     )}
                   </fieldset>
