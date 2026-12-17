@@ -10,6 +10,39 @@
 
 2026-12-16 사용자 승인 범위는 격리된 합성 데이터 검증까지다. PostgreSQL의 중단·재개와 Oracle Free·MySQL·MariaDB·SQL Server에서 PostgreSQL로 옮기는 스칼라 적재의 롤백·재개·변조 탐지를 확인했다. CUBRID는 지정 JDBC 드라이버 판정과 합성 행 조회까지 확인했다. Tibero 기동과 기관 데이터 전환은 검증 범위 밖이다. 원천별 공개 COMMIT 자격은 [기존 판정](readiness-followups.md#이관-oracle-free-표준화-리허설)을 유지한다.
 
+## PostgreSQL 원천 사전 리허설
+
+2026-12-17 기준 `postgres:17-alpine`(17.10)과 번들 JDBC 42.7.15로 아래 14개 시험 클래스의 73건을 확인했다. 어댑터·카탈로그 단위 시험 27건과 격리 통합 시험 46건이 통과했으며 건너뛴 시험은 없다.
+
+기관 데이터에 접근하기 전에 원본 저장소에서 다음 묶음을 실행한다. Docker와 Testcontainers가 격리한 PostgreSQL 17을 쓰며 기관 접속 정보가 필요 없다.
+
+```sh
+node scripts/heavy-run-queue.mjs run --kind gradle -- ./gradlew :migration-tool:test \
+  --tests '*PostgreSql*Test' \
+  --tests '*EtlCrashRecoveryPostgresIntegrationTest' \
+  --tests '*EtlPartialLoadRecoveryPostgresIntegrationTest' \
+  --tests '*TargetEnvironmentBindingPostgresIntegrationTest' \
+  --tests '*ReconciliationPostgresIntegrationTest' \
+  --tests '*EtlPostgresCopyIntegrationTest' \
+  --tests '*EtlGeneratedIdentityPostgresIntegrationTest' \
+  --tests '*EtlSequenceResetPostgresIntegrationTest' \
+  --tests '*EtlSplitMappingPostgresIntegrationTest' \
+  --tests '*SourceAdapterCapabilityContractTest' \
+  --rerun --warning-mode fail
+```
+
+Windows PowerShell에서는 줄 연결 문자 대신 한 줄로 실행하고 `./gradlew`를 `.\gradlew.bat`로 바꾼다. Docker Desktop의 `desktop-linux` 컨텍스트와 API 1.44를 쓸 때는 실행할 셸에서 `$env:DOCKER_HOST='npipe:////./pipe/dockerDesktopLinuxEngine'`, `$env:DOCKER_API_VERSION='1.44'`를 설정한다.
+
+`migration-tool/build/test-results/test`에서 실패·오류·건너뛴 시험이 없는지와 다음 결과를 확인한다.
+
+| 확인할 경계 | 통과 조건 |
+|---|---|
+| 원천 가시성·대상 고정 | 스키마 접근 권한이나 카탈로그 조회 증거가 부족하면 진행을 막고, 같은 스키마와 이름을 가진 다른 인스턴스에 기존 승인을 적용하지 않는다. |
+| 강제 종료·부분 실패 | 미완료 청크는 롤백되고 앞서 커밋한 청크는 유지된다. 새 프로세스에서 재개해 중복 없이 원천과 대사된다. |
+| 적재 후 검증 | 생성 키·시퀀스와 후속 입력이 충돌하지 않고, 값 변조와 건수 차이는 대사에서 드러난다. |
+
+기관 전환 판단에는 실제 서버·드라이버 버전, 읽기 권한, 원천 동결 시점, 대상 식별값과 승인된 매핑으로 수행한 리허설 증거가 별도로 필요하다. 격리 시험 통과 후에도 PostgreSQL은 `EXPERIMENTAL`·`MANUAL_ONLY`를 유지한다.
+
 ## 대상 고정과 승인
 
 1. 소스 쓰기 중지, 대상 쓰기 중지, DB·첨부·암호화 키의 일관된 백업을 준비한다. 절차는 대상 온라인 애플리케이션 저장소의 [백업·복원 런북](backup-and-restore-runbook.md)(`docs/04-operations/backup-and-restore-runbook.md` — 독립 이관 제품에는 싣지 않는다)을 따른다. 그 런북의 백업·복원은 번들 PostgreSQL·첨부 볼륨 전용이므로 관리형·외부 DB(예: OCI)에는 번들 Compose 절차를 그대로 실행하지 않는다 — DB 는 기관이 승인한 DB 공급자 절차로, 첨부는 그 저장소의 절차로, 암호화 키는 그 시점의 key-id/version 을 기록해 기관 비밀 관리 절차로 따로 받고, 셋을 같은 시점의 한 세트로 묶어 둔다.
