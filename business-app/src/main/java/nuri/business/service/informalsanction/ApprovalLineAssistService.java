@@ -10,7 +10,6 @@ import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.code.CommonCodeService;
-import nuri.business.service.code.dto.CommonCodeDto;
 import nuri.business.service.informalsanction.dto.ApprovalLineStageDto;
 import nuri.business.service.informalsanction.dto.ApprovalLineSuggestionDto;
 import nuri.business.service.informalsanction.dto.ApprovalSuggestionsDto;
@@ -34,6 +33,9 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.isInvalidUserId;
+import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.toTaskTypeNameMap;
 
 /**
  * 기안 화면의 결재선 도우미(2026-10-03 결재 동선 개선 B안).
@@ -147,7 +149,7 @@ public class ApprovalLineAssistService {
         }
         List<String> ids = new ArrayList<>(new LinkedHashSet<>(approverIds));
         for (String id : ids) {
-            if (id == null || id.isBlank() || id.length() > 20 || !id.equals(id.trim())) {
+            if (isInvalidUserId(id)) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "확인할 사용자를 지정해 주세요.");
             }
         }
@@ -209,10 +211,7 @@ public class ApprovalLineAssistService {
     }
 
     private Map<String, String> taskTypeNames() {
-        return commonCodeService.getCodesByGroup(InformalSanctionService.TASK_TYPE_CODE_GROUP).stream()
-                .filter(c -> c.dtlCd() != null)
-                .collect(Collectors.toMap(CommonCodeDto::dtlCd, c -> c.dtlCdNm() == null ? "" : c.dtlCdNm(),
-                        (first, second) -> first));
+        return toTaskTypeNameMap(commonCodeService.getCodesByGroup(InformalSanctionService.TASK_TYPE_CODE_GROUP));
     }
 
     private static void requireApplicant(String applicant) {

@@ -21,7 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -29,6 +28,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.parseSavedStages;
 
 /**
  * 나의 결재선.
@@ -52,8 +53,6 @@ public class ApprovalSavedLineService {
     static final int MAX_LINES = 20;
     private static final int MAX_NAME = 200;
     private static final int MAX_STAGES = 10;
-    private static final int MAX_STAGE_APPROVERS = 10;
-    private static final int MAX_APPROVERS = 50;
 
     private final ApprovalSavedLineRepository lineRepository;
     private final ApprovalSavedLineApproverRepository approverRepository;
@@ -222,29 +221,7 @@ public class ApprovalSavedLineService {
         if (requests == null || requests.isEmpty() || requests.size() > MAX_STAGES) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "결재 단계를 1개 이상 10개 이하로 지정해 주세요.");
         }
-        Set<String> participants = new HashSet<>();
-        List<ApprovalStageRequest> stages = new ArrayList<>();
-        for (ApprovalStageRequest request : requests) {
-            if (request == null || request.kind() == null || request.approverIds() == null
-                    || request.approverIds().isEmpty() || request.approverIds().size() > MAX_STAGE_APPROVERS) {
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                        "결재자가 없는 단계는 저장하지 않습니다. 단계마다 결재자를 1명 이상 10명 이하로 지정해 주세요.");
-            }
-            for (String user : request.approverIds()) {
-                if (user == null || user.isBlank() || user.length() > 20 || !user.equals(user.trim())) {
-                    throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "결재자를 지정해 주세요.");
-                }
-                if (!participants.add(user)) {
-                    throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                            "같은 결재자를 한 결재선에 중복 지정할 수 없습니다.");
-                }
-            }
-            stages.add(new ApprovalStageRequest(request.kind(), List.copyOf(request.approverIds())));
-        }
-        if (participants.size() > MAX_APPROVERS) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "전체 결재자는 50명 이하로 지정해 주세요.");
-        }
-        return List.copyOf(stages);
+        return parseSavedStages(requests, "같은 결재자를 한 결재선에 중복 지정할 수 없습니다.");
     }
 
     private static List<ApprovalSavedLineApprover> approvers(Long savedLineSn, List<ApprovalStageRequest> stages) {
