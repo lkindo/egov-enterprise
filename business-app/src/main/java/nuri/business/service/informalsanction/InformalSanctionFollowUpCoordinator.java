@@ -77,7 +77,7 @@ final class InformalSanctionFollowUpCoordinator {
                     "이미 처리한 결재자는 바꿀 수 없습니다. 최신 상태를 확인해 주세요.");
         }
         // 이 차수에서 다른 결재자 대신 결정한 대리결재자도 결재선에 있는 사람이다 — 넣으면 한 차수에서 두 번 결정한다.
-        if (lines.stream().anyMatch(d -> d.getId().getUserId().equals(toUserId) || toUserId.equals(d.getSbtAprvrId()))) {
+        if (lines.stream().anyMatch(d -> isParticipantOnLine(d, toUserId))) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이미 결재선에 있는 사람입니다.");
         }
         if (referenceRepository.findForDocuments(List.of(id)).stream().anyMatch(r ->
@@ -94,11 +94,7 @@ final class InformalSanctionFollowUpCoordinator {
         String representative = lines.stream().map(d -> d == previous ? replacement : d)
                 .filter(d -> d.status() == ApprovalStatus.ACTIVE).map(d -> d.getId().getUserId()).sorted().findFirst()
                 .orElse(sanction.getAprvrId());
-        if (representative.equals(sanction.getAprvrId())) {
-            entityManager.lock(sanction, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-        } else {
-            sanction.selectRepresentativeApprover(representative);
-        }
+        updateRepresentativeOrBumpVersion(sanction, representative);
         recordProcess(sanction, ApprovalProcessType.REPLACE, sanction.getAplcntId(), toUserId, fromUserId, null,
                 LocalDateTime.now());
         UUID eventId = UUID.randomUUID();
@@ -200,9 +196,6 @@ final class InformalSanctionFollowUpCoordinator {
             throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
                     "이미 처리한 결재입니다. 최신 상태를 확인해 주세요.");
         }
-        if (expectedVersion == null) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "상세에서 받은 문서 버전을 함께 보내 주세요.");
-        }
         assertVersion(sanction, expectedVersion);
         List<InformalSanctionReference> existing = referenceRepository.findForDocuments(List.of(id));
         if (drafterDesignated(sanction, existing)) {
@@ -243,13 +236,21 @@ final class InformalSanctionFollowUpCoordinator {
         }
     }
 
+    void updateRepresentativeOrBumpVersion(InformalSanction sanction, String representative) {
+        if (representative.equals(sanction.getAprvrId())) {
+            entityManager.lock(sanction, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        } else {
+            sanction.selectRepresentativeApprover(representative);
+        }
+    }
+
     private List<String> activeDelegatesFor(InformalSanction sanction, List<InformalSanctionDetail> currentLines,
                                             List<String> active) {
         return userAbsenceRepository.findActiveDelegatesFor(active, InformalSanctionService.serviceToday()).stream()
                 .filter(delegate -> delegate != null && !delegate.isBlank())
                 .filter(delegate -> !delegate.equals(sanction.getAplcntId()))
                 .filter(delegate -> currentLines.stream()
-                        .noneMatch(d -> delegate.equals(d.getId().getUserId()) || delegate.equals(d.getSbtAprvrId())))
+                        .noneMatch(d -> isParticipantOnLine(d, delegate)))
                 .toList();
     }
 

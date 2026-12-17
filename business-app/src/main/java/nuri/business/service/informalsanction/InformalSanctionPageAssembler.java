@@ -4,6 +4,7 @@ import static nuri.business.service.informalsanction.InformalSanctionReadAssembl
 
 import java.math.BigDecimal;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import nuri.business.domain.informalsanction.*;
 import nuri.business.domain.user.entity.User;
@@ -12,6 +13,7 @@ import nuri.business.service.code.CommonCodeService;
 import nuri.business.service.code.dto.CommonCodeDto;
 import nuri.business.service.informalsanction.dto.InformalSanctionDto;
 import nuri.business.service.informalsanction.dto.InformalSanctionMapper;
+import nuri.business.service.user.dto.UserSearchDto;
 import org.springframework.data.domain.Page;
 
 /**
@@ -53,25 +55,14 @@ final class InformalSanctionPageAssembler {
     Page<InformalSanctionDto> toDtoPage(Page<InformalSanction> page, String actor, Set<String> delegators) {
         if (page.isEmpty()) return page.map(informalSanctionMapper::toDto);
         List<Long> ids = page.stream().map(InformalSanction::getIfmlAtrzSn).toList();
-        Map<Long, BigDecimal> currentCycles = new java.util.HashMap<>();
-        page.forEach(sanction -> currentCycles.put(sanction.getIfmlAtrzSn(), sanction.getAtrzCycl()));
         List<InformalSanctionDetail> visibleLines = detailRepository.findVisibleForDocuments(ids, actor);
-        Set<Long> seesAny = visibleLines.stream().map(d -> d.getId().getIfmlAtrzSn()).collect(Collectors.toSet());
-        Set<Long> seesCurrent = delegators.isEmpty() ? Set.of() : visibleLines.stream()
-                .filter(d -> {
-                    BigDecimal current = currentCycles.get(d.getId().getIfmlAtrzSn());
-                    return current != null && d.getId().getAtrzCycl() != null && d.getId().getAtrzCycl().compareTo(current) == 0;
-                })
-                .map(d -> d.getId().getIfmlAtrzSn()).collect(Collectors.toSet());
-        // 보이는 줄이 없으면(대신 결정만 한 문서) 넓히고, 오늘 맡긴 사람이 있으면 지금 차수가 보이지 않는 문서도 넓힌다.
-        Set<Long> widenedIds = ids.stream().filter(id -> !seesAny.contains(id)
-                || (!delegators.isEmpty() && !seesCurrent.contains(id))).collect(Collectors.toSet());
-        List<Long> widened = ids.stream().filter(widenedIds::contains).toList();
+        Set<Long> widenedIds = findWidenedDocumentIds(page, ids, visibleLines, delegators);
         List<InformalSanctionDetail> lines = new ArrayList<>(visibleLines.stream()
                 .filter(d -> !widenedIds.contains(d.getId().getIfmlAtrzSn())).toList());
         List<InformalSanctionHistory> history = new ArrayList<>(historyRepository.findVisibleForDocuments(ids, actor)
                 .stream().filter(h -> !widenedIds.contains(h.getId().getIfmlAtrzSn())).toList());
-        if (!widened.isEmpty()) {
+        if (!widenedIds.isEmpty()) {
+            List<Long> widened = List.copyOf(widenedIds);
             lines.addAll(detailRepository.findForDocuments(widened));
             history.addAll(historyRepository.findForDocuments(widened));
         }
@@ -93,13 +84,39 @@ final class InformalSanctionPageAssembler {
                 delegators));
     }
 
+    private static Set<Long> findWidenedDocumentIds(Page<InformalSanction> page, List<Long> ids,
+                                                      List<InformalSanctionDetail> visibleLines,
+                                                      Set<String> delegators) {
+        Set<Long> seesAny = visibleLines.stream()
+                .map(d -> d.getId().getIfmlAtrzSn())
+                .collect(Collectors.toSet());
+        Set<Long> seesCurrent = delegators.isEmpty() ? Set.of()
+                : findDocumentsShowingCurrentCycle(page, visibleLines);
+        // 보이는 줄이 없으면(대신 결정만 한 문서) 넓히고, 오늘 맡긴 사람이 있으면 지금 차수가 보이지 않는 문서도 넓힌다.
+        return ids.stream()
+                .filter(id -> !seesAny.contains(id) || (!delegators.isEmpty() && !seesCurrent.contains(id)))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    private static Set<Long> findDocumentsShowingCurrentCycle(Page<InformalSanction> page,
+                                                                List<InformalSanctionDetail> visibleLines) {
+        Map<Long, BigDecimal> currentCycles = new HashMap<>();
+        page.forEach(sanction -> currentCycles.put(sanction.getIfmlAtrzSn(), sanction.getAtrzCycl()));
+        return visibleLines.stream()
+                .filter(d -> {
+                    BigDecimal current = currentCycles.get(d.getId().getIfmlAtrzSn());
+                    return current != null && d.getId().getAtrzCycl() != null
+                            && d.getId().getAtrzCycl().compareTo(current) == 0;
+                })
+                .map(d -> d.getId().getIfmlAtrzSn())
+                .collect(Collectors.toSet());
+    }
+
     /** 상세의 참조자 이름·부서(사용자 검색과 같은 최소 필드). 참조자가 없으면 조회하지 않는다. */
-    Map<String, nuri.business.service.user.dto.UserSearchDto> referenceProfiles(
-            List<InformalSanctionReference> references) {
+    Map<String, UserSearchDto> referenceProfiles(List<InformalSanctionReference> references) {
         if (references.isEmpty()) return Map.of();
         return userRepository.findProfilesByEsntlIds(references.stream().map(r -> r.getId().getUserId()).distinct().toList())
-                .stream().collect(Collectors.toMap(nuri.business.service.user.dto.UserSearchDto::esntlId,
-                        java.util.function.Function.identity(), (first, second) -> first));
+                .stream().collect(Collectors.toMap(UserSearchDto::esntlId, Function.identity(), (first, second) -> first));
     }
 
     Map<String, String> userNames(List<InformalSanction> sanctions, List<InformalSanctionDetail> lines,
@@ -127,12 +144,13 @@ final class InformalSanctionPageAssembler {
         if (ids.isEmpty()) return Set.of();
         return userRepository.findProfilesByEsntlIds(ids).stream()
                 .filter(profile -> Boolean.TRUE.equals(profile.absent()))
-                .map(nuri.business.service.user.dto.UserSearchDto::esntlId).collect(Collectors.toSet());
+                .map(UserSearchDto::esntlId).collect(Collectors.toSet());
     }
 
     /** 업무 유형 코드 → 이름. 서비스의 {@code getTaskTypes()} 와 같은 공통코드 그룹을 읽는다. */
     Map<String, String> taskTypeNames() {
-        return commonCodeService.getCodesByGroup(InformalSanctionService.TASK_TYPE_CODE_GROUP).stream().filter(c -> c.dtlCd() != null)
+        return commonCodeService.getCodesByGroup(InformalSanctionService.TASK_TYPE_CODE_GROUP).stream()
+                .filter(c -> c.dtlCd() != null)
                 .collect(Collectors.toMap(CommonCodeDto::dtlCd, c -> c.dtlCdNm() == null ? "" : c.dtlCdNm(),
                         (first, second) -> first));
     }

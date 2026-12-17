@@ -76,7 +76,7 @@ public class InformalSanctionDetail extends BaseEntity {
      * 서비스가 이 줄을 지우고 새 줄을 넣는다. 이미 결정한 줄은 넘길 수 없다.
      */
     public InformalSanctionDetail reassignTo(String userId) {
-        if (status() != ApprovalStatus.WAITING && status() != ApprovalStatus.ACTIVE) {
+        if (!isUndecided()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "이미 처리한 결재자는 바꿀 수 없습니다.");
         }
         InformalSanctionDetail replacement = new InformalSanctionDetail();
@@ -92,8 +92,13 @@ public class InformalSanctionDetail extends BaseEntity {
     }
 
     public void cancel() {
-        if (status() == ApprovalStatus.WAITING || status() == ApprovalStatus.ACTIVE) {
+        if (isUndecided()) {
             this.aprvYn = ApprovalStatus.CANCELLED.getCode();
         }
+    }
+
+    private boolean isUndecided() {
+        ApprovalStatus current = status();
+        return current == ApprovalStatus.WAITING || current == ApprovalStatus.ACTIVE;
     }
 }
