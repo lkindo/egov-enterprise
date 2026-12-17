@@ -1,5 +1,6 @@
 package nuri.api.support;
 
+import nuri.business.domain.common.BaseSearchDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import org.apache.poi.ss.usermodel.Cell;
@@ -8,6 +9,7 @@ import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +20,8 @@ import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
 /**
  * 전체 결과 xlsx export 의 공통 규칙.
@@ -53,6 +57,7 @@ public final class XlsxExport {
 
     /** SXSSF 메모리 창 — 이 행 수를 넘는 행은 임시 파일로 flush 되어 힙에 남지 않는다. */
     private static final int SXSSF_ROW_WINDOW = 200;
+    private static final String FORMULA_PREFIXES = "=+-@";
 
     private XlsxExport() {
     }
@@ -70,11 +75,48 @@ public final class XlsxExport {
      * 빈 파일은 그 사실을 정확히 전달한다.
      */
     public static void assertWithinCap(int totalCount) {
+        assertTotalWithinCap(totalCount);
+    }
+
+    private static void assertTotalWithinCap(long totalCount) {
         if (totalCount > MAX_EXPORT_ROWS) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "export 대상이 " + totalCount + "행으로 상한(" + MAX_EXPORT_ROWS
                             + "행)을 초과합니다. 검색 기간이나 조건을 좁혀 다시 시도해 주세요.");
         }
+    }
+
+    /** 페이지 기반 검색 서비스에서 총 건수 확인 후 조건 일치 전량을 상한 내에서 조회한다. */
+    public static <T> List<T> fetchAllWithinCap(
+            BaseSearchDto searchDto, Function<BaseSearchDto, Page<T>> pageQuery) {
+        searchDto.setPageIndex(1);
+        searchDto.setPageUnit(1);
+        assertTotalWithinCap(pageQuery.apply(searchDto).getTotalElements());
+        searchDto.setPageUnit(READ_PAGE_SIZE);
+        List<T> rows = pageQuery.apply(searchDto).getContent();
+        assertWithinCap(rows.size());
+        return rows;
+    }
+
+    /** 건수/목록 분리 서비스에서 총 건수 확인 후 조건 일치 전량을 상한 내에서 조회한다. */
+    public static <T> List<T> fetchAllWithinCap(
+            BaseSearchDto searchDto, ToIntFunction<BaseSearchDto> countQuery, Function<BaseSearchDto, List<T>> listQuery) {
+        assertWithinCap(countQuery.applyAsInt(searchDto));
+        searchDto.setPageIndex(1);
+        searchDto.setPageUnit(READ_PAGE_SIZE);
+        List<T> rows = listQuery.apply(searchDto);
+        assertWithinCap(rows.size());
+        return rows;
+    }
+
+    /** 문자열 셀 배열을 열 순서대로 쓰는 기본 행 작성기. */
+    public static <T> RowWriter<T> textRow(Function<T, Object[]> values) {
+        return (row, item) -> {
+            Object[] cells = values.apply(item);
+            for (int i = 0; i < cells.length; i++) {
+                row.createCell(i).setCellValue(cells[i] != null ? String.valueOf(cells[i]) : "");
+            }
+        };
     }
 
     /**
@@ -127,19 +169,20 @@ public final class XlsxExport {
             SXSSFWorkbook workbook, Row row, Map<Short, CellStyle> quotePrefixedStyles) {
 
         for (Cell cell : row) {
-            if (cell.getCellType() == CellType.STRING && isFormulaTrigger(cell.getStringCellValue())) {
-                CellStyle baseStyle = cell.getCellStyle();
-                short key = baseStyle != null ? baseStyle.getIndex() : 0;
-                CellStyle protectedStyle = quotePrefixedStyles.computeIfAbsent(key, ignored -> {
-                    CellStyle next = workbook.createCellStyle();
-                    if (baseStyle != null && key != 0) {
-                        next.cloneStyleFrom(baseStyle);
-                    }
-                    next.setQuotePrefixed(true);
-                    return next;
-                });
-                cell.setCellStyle(protectedStyle);
+            if (cell.getCellType() != CellType.STRING || !isFormulaTrigger(cell.getStringCellValue())) {
+                continue;
             }
+            CellStyle baseStyle = cell.getCellStyle();
+            short key = baseStyle != null ? baseStyle.getIndex() : 0;
+            CellStyle protectedStyle = quotePrefixedStyles.computeIfAbsent(key, ignored -> {
+                CellStyle next = workbook.createCellStyle();
+                if (baseStyle != null && key != 0) {
+                    next.cloneStyleFrom(baseStyle);
+                }
+                next.setQuotePrefixed(true);
+                return next;
+            });
+            cell.setCellStyle(protectedStyle);
         }
     }
 
@@ -149,18 +192,14 @@ public final class XlsxExport {
             return false;
         }
         char first = value.charAt(0);
-        if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+        if (first == '\t' || first == '\r') {
             return true;
         }
         int index = 0;
         while (index < value.length() && Character.isWhitespace(value.charAt(index))) {
             index++;
         }
-        if (index < value.length()) {
-            char leading = value.charAt(index);
-            return leading == '=' || leading == '+' || leading == '-' || leading == '@';
-        }
-        return false;
+        return index < value.length() && FORMULA_PREFIXES.indexOf(value.charAt(index)) >= 0;
     }
 
     /** 빈 셀과 {@code "null"} 문자열을 구분하며 원본 문자열을 그대로 유지한다. */

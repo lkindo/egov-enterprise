@@ -6,11 +6,16 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import nuri.api.support.UnsortedPageable;
 import nuri.api.support.XlsxExport;
 import nuri.business.service.log.SensitiveAuditQueryService;
 import nuri.business.service.log.dto.AuditJournalEntry;
+import nuri.foundation.core.annotation.PrivacyAccess;
+import nuri.foundation.core.annotation.SensitiveOperation;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,7 +43,7 @@ public class AuditJournalApiController {
 
     @Operation(operationId = "auditJournalList", summary = "민감 작업 감사 원장 목록",
             description = "최신순이다. 행위자 로그인 ID·작업 이름은 정확히 일치하는 값으로, 기간은 시작·종료를 함께 주어야 거른다.")
-    @nuri.foundation.core.annotation.SensitiveOperation("민감 작업 감사 원장 조회")
+    @SensitiveOperation("민감 작업 감사 원장 조회")
     @GetMapping
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.AuditJournalApiController#getAuditJournal')")
     public ResponseEntity<ApiResponse<PageResponse<AuditJournalEntry>>> getAuditJournal(
@@ -46,8 +51,7 @@ public class AuditJournalApiController {
             @RequestParam(required = false) String operation,
             @RequestParam(required = false) String fromDate,
             @RequestParam(required = false) String toDate,
-            @org.springframework.data.web.PageableDefault(size = 20) @nuri.api.support.UnsortedPageable
-            org.springframework.data.domain.Pageable page) {
+            @PageableDefault(size = 20) @UnsortedPageable Pageable page) {
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(
                 service.search(actorId, operation, fromDate, toDate, page.getPageNumber(), page.getPageSize()))));
     }
@@ -77,7 +81,7 @@ public class AuditJournalApiController {
             description = "xlsx 바이너리 스트림",
             content = @Content(mediaType = XlsxExport.XLSX_MEDIA_TYPE,
                     schema = @Schema(type = "string", format = "binary")))
-    @nuri.foundation.core.annotation.PrivacyAccess(value = "민감 작업 감사 원장 내보내기(행위자 로그인 ID·접속 IP)", reasonParameter = "reason")
+    @PrivacyAccess(value = "민감 작업 감사 원장 내보내기(행위자 로그인 ID·접속 IP)", reasonParameter = "reason")
     @GetMapping(value = "/export.xlsx", produces = XlsxExport.XLSX_MEDIA_TYPE)
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.AuditJournalApiController#exportAuditJournal')")
     public ResponseEntity<StreamingResponseBody> exportAuditJournal(
@@ -91,17 +95,9 @@ public class AuditJournalApiController {
         return XlsxExport.attachment("audit-journal.xlsx", "audit-journal",
                 new String[]{"일련번호", "일시", "작업", "설명", "단계", "행위자 로그인 ID", "대상", "접속 IP", "응답 상태", "요청 ID"},
                 rows,
-                (row, entry) -> {
-                    row.createCell(0).setCellValue(XlsxExport.nullSafe(entry.id()));
-                    row.createCell(1).setCellValue(entry.occurredAt() != null ? entry.occurredAt().toString() : "");
-                    row.createCell(2).setCellValue(XlsxExport.nullSafe(entry.operation()));
-                    row.createCell(3).setCellValue(XlsxExport.nullSafe(entry.description()));
-                    row.createCell(4).setCellValue(XlsxExport.nullSafe(entry.stage()));
-                    row.createCell(5).setCellValue(XlsxExport.nullSafe(entry.actorId()));
-                    row.createCell(6).setCellValue(XlsxExport.nullSafe(entry.targetId()));
-                    row.createCell(7).setCellValue(XlsxExport.nullSafe(entry.clientIp()));
-                    row.createCell(8).setCellValue(XlsxExport.nullSafe(entry.httpStatus()));
-                    row.createCell(9).setCellValue(XlsxExport.nullSafe(entry.requestId()));
-                });
+                XlsxExport.textRow(entry -> new Object[]{
+                        entry.id(), entry.occurredAt(), entry.operation(), entry.description(), entry.stage(),
+                        entry.actorId(), entry.targetId(), entry.clientIp(), entry.httpStatus(), entry.requestId()
+                }));
     }
 }

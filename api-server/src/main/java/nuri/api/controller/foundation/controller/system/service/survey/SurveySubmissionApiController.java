@@ -1,24 +1,31 @@
 package nuri.api.controller.foundation.controller.system.service.survey;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import nuri.api.support.XlsxExport;
 import nuri.business.service.survey.SurveyResultService;
 import nuri.business.service.survey.dto.SurveyResponseSubmitDto;
 import nuri.business.service.survey.dto.SurveyStatsDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.response.ApiResponse;
-import nuri.api.support.XlsxExport;
+import nuri.foundation.core.util.ServiceTime;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 /**
  * 설문 참여 API — 응답 제출과 결과 통계.
@@ -42,18 +49,12 @@ import java.util.concurrent.locks.ReentrantLock;
 public class SurveySubmissionApiController {
 
     private final SurveyResultService surveyResultService;
-    private final ConcurrentHashMap<Long, SubmissionQueue> submissions = new ConcurrentHashMap<>();
-
-    // references는 compute 안에서만 바꾼다. 대기자도 세야 같은 설문에 두 잠금이 생기지 않는다.
-    private static final class SubmissionQueue {
-        final ReentrantLock lock = new ReentrantLock(true);
-        int references;
-    }
+    private final KeyedSubmissionGate submissionGate = new KeyedSubmissionGate();
 
     @Operation(summary = "설문 결과 통계",
             description = "문항 × 항목 단위의 평면 분포를 반환한다. 응답이 0건인 항목도 0% 행으로 포함한다.")
     @GetMapping("/stats")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveySubmissionApiController#getStats')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveySubmissionApiController#getStats')")
     public ResponseEntity<ApiResponse<List<SurveyStatsDto>>> getStats(@PathVariable Long srvySn) {
         return ResponseEntity.ok(ApiResponse.success(surveyResultService.getStats(srvySn)));
     }
@@ -65,17 +66,16 @@ public class SurveySubmissionApiController {
             description = "결과 통계와 같은 문항 × 항목 행을 xlsx 로 내려받는다. 응답자 이름·기타 답은 싣지 않는다.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
             description = "xlsx 바이너리 스트림",
-            content = @io.swagger.v3.oas.annotations.media.Content(mediaType = XlsxExport.XLSX_MEDIA_TYPE,
-                    schema = @io.swagger.v3.oas.annotations.media.Schema(type = "string", format = "binary")))
+            content = @Content(mediaType = XlsxExport.XLSX_MEDIA_TYPE,
+                    schema = @Schema(type = "string", format = "binary")))
     @GetMapping(value = "/stats/export.xlsx", produces = XlsxExport.XLSX_MEDIA_TYPE)
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveySubmissionApiController#exportStats')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveySubmissionApiController#exportStats')")
     public ResponseEntity<StreamingResponseBody> exportStats(@PathVariable Long srvySn) {
         // 조회는 요청 스레드에서 끝낸다 — 스트리밍 람다 안에는 트랜잭션·보안 컨텍스트가 없다(XlsxExport 계약).
         List<SurveyStatsDto> rows = surveyResultService.getStats(srvySn);
         XlsxExport.assertWithinCap(rows.size());
         String fileName = "survey-" + srvySn + "-stats-"
-                + java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"))
-                        .format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE) + ".xlsx";
+                + LocalDate.now(ServiceTime.ZONE).format(DateTimeFormatter.BASIC_ISO_DATE) + ".xlsx";
         return XlsxExport.attachment(fileName, "설문 결과", STATS_EXPORT_HEADERS, rows, (row, stat) -> {
             row.createCell(0).setCellValue(XlsxExport.nullSafe(stat.qstnCn()));
             row.createCell(1).setCellValue(XlsxExport.nullSafe(stat.qstnTypeCd()));
@@ -89,27 +89,47 @@ public class SurveySubmissionApiController {
     @Operation(summary = "설문 응답 제출",
             description = "문항 조회 시 받은 srvyVersion이 다르면 409입니다. 같은 사용자의 재제출은 거부합니다.")
     @PostMapping("/responses")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveySubmissionApiController#submit')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveySubmissionApiController#submit')")
     public ResponseEntity<ApiResponse<Integer>> submit(
             @PathVariable Long srvySn,
             @Valid @RequestBody SurveyResponseSubmitDto dto) {
         // 서비스 트랜잭션 전에 기다린다. 노드 간 직렬화와 버전 확인은 DB 행 잠금이 맡는다.
-        SubmissionQueue queue = submissions.compute(srvySn, (key, existing) -> {
-            SubmissionQueue current = existing == null ? new SubmissionQueue() : existing;
-            current.references++;
-            return current;
-        });
-        boolean acquired = false;
-        try {
-            acquired = queue.lock.tryLock(3, TimeUnit.SECONDS);
-            if (!acquired) throw new BusinessException(CommonErrorCode.SERVER_OVERLOAD);
-            return ResponseEntity.ok(ApiResponse.success(surveyResultService.submitResponse(srvySn, dto)));
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new BusinessException(CommonErrorCode.SERVER_OVERLOAD);
-        } finally {
-            if (acquired) queue.lock.unlock();
-            submissions.compute(srvySn, (key, current) -> --current.references == 0 ? null : current);
+        return ResponseEntity.ok(ApiResponse.success(
+                submissionGate.runExclusive(srvySn, () -> surveyResultService.submitResponse(srvySn, dto))));
+    }
+
+    private static final class KeyedSubmissionGate {
+        private static final long WAIT_SECONDS = 3;
+        private final ConcurrentHashMap<Long, SubmissionQueue> submissions = new ConcurrentHashMap<>();
+
+        // references는 compute 안에서만 바꾼다. 대기자도 세야 같은 설문에 두 잠금이 생기지 않는다.
+        private static final class SubmissionQueue {
+            final ReentrantLock lock = new ReentrantLock(true);
+            int references;
+        }
+
+        <T> T runExclusive(Long srvySn, Supplier<T> action) {
+            SubmissionQueue queue = submissions.compute(srvySn, (key, existing) -> {
+                SubmissionQueue current = existing == null ? new SubmissionQueue() : existing;
+                current.references++;
+                return current;
+            });
+            boolean acquired = false;
+            try {
+                acquired = queue.lock.tryLock(WAIT_SECONDS, TimeUnit.SECONDS);
+                if (!acquired) {
+                    throw new BusinessException(CommonErrorCode.SERVER_OVERLOAD);
+                }
+                return action.get();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new BusinessException(CommonErrorCode.SERVER_OVERLOAD);
+            } finally {
+                if (acquired) {
+                    queue.lock.unlock();
+                }
+                submissions.compute(srvySn, (key, current) -> --current.references == 0 ? null : current);
+            }
         }
     }
 }

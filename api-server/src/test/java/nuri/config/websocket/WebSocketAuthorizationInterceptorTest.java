@@ -492,6 +492,41 @@ class WebSocketAuthorizationInterceptorTest {
                 .isInstanceOf(AccessDeniedException.class).hasMessageContaining("logout");
     }
 
+    @Test
+    void sessionCycleChangeBetweenHandshakeAndConnectIsDenied() {
+        var before = withSessionCycle(principal(List.of("NOTI_READ"), null, false, null), 1);
+        when(userDetailsService.loadUserByUsername("USR_001"))
+                .thenReturn(withSessionCycle(principal(List.of("NOTI_READ"), null, false, null), 2));
+        assertThatThrownBy(() -> interceptor.preSend(connectMessage(before, null), channel))
+                .isInstanceOf(AccessDeniedException.class).hasMessageContaining("revoked");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void sessionCycleChangeRevokesAnOpenConnectionOnItsNextFrame(boolean outbound) throws Exception {
+        var before = withSessionCycle(principal(List.of("NOTI_READ"), null, false, null), 1);
+        connect(before);
+        subscribeNotifications();
+        var transport = trackTransport();
+        when(userDetailsService.loadUserByUsername("USR_001"))
+                .thenReturn(withSessionCycle(principal(List.of("NOTI_READ"), null, false, null), 2));
+        if (outbound) {
+            assertThat(interceptor.outboundInterceptor().preSend(outbound(), channel)).isNull();
+        } else {
+            assertThatThrownBy(() -> interceptor.preSend(message(StompCommand.ACK, null, true), channel))
+                    .isInstanceOf(AccessDeniedException.class).hasMessageContaining("revoked");
+        }
+        verify(transport).close(CloseStatus.POLICY_VIOLATION);
+    }
+
+    private static CustomUserDetails withSessionCycle(CustomUserDetails current, Integer sessionCycle) {
+        return CustomUserDetails.builder().esntlId(current.getEsntlId()).enabled(true).lockAt("N").groups(List.of())
+                .permissions(current.getPermissions()).authorizationVersion(current.getAuthorizationVersion())
+                .credentialsChangedAt(current.getCredentialsChangedAt())
+                .mfaCredentialVersion(current.getMfaCredentialVersion()).mfaRequired(current.isMfaRequired())
+                .lastLogoutAt(current.getLastLogoutAt()).sessionCycle(sessionCycle).build();
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void logoutRevokesAnOpenConnectionOnItsNextFrame(boolean outbound) throws Exception {

@@ -2,11 +2,13 @@ package nuri.api.controller.foundation.controller.system.log;
 
 import jakarta.validation.Valid;
 import nuri.api.support.XlsxExport;
-import nuri.foundation.core.response.ApiResponse;
-import nuri.foundation.core.response.PageResponse;
 import nuri.business.domain.common.BaseSearchDto;
+import nuri.business.domain.common.ServerSortWhitelist;
 import nuri.business.service.log.LoginLogManageService;
 import nuri.business.service.log.dto.LoginLogDto;
+import nuri.foundation.core.annotation.PrivacyAccess;
+import nuri.foundation.core.response.ApiResponse;
+import nuri.foundation.core.response.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -14,11 +16,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Tag(name = "LoginLog", description = "로그인 로그 관리 API (Admin)")
@@ -39,20 +44,19 @@ public class LoginLogApiController {
      * 로그인 로그 정렬 허용 목록(GAP-UI-001) — 접속일시(ix_tb_login_log_crt_dt) 하나다. 비우면 최신순이고, 같은 시각은 로그인
      * 일련번호로 끊는다. 그 밖의 열(로그인 ID·접속 방식)은 인덱스가 없어 받지 않는다(400).
      */
-    private static final nuri.business.domain.common.ServerSortWhitelist LOGIN_LOG_SORT =
-            nuri.business.domain.common.ServerSortWhitelist.of(java.util.Map.of("crtDt", "crtDt"));
+    private static final ServerSortWhitelist LOGIN_LOG_SORT =
+            ServerSortWhitelist.of(Map.of("crtDt", "crtDt"));
 
     @Operation(summary = "로그인 로그 목록 조회",
             description = "정렬은 sortBy=crtDt(접속일시)와 sortDir(asc·desc)로 목록 전체에 걸린다. 비우면 접속일시 최신순이고 그 밖의 값은 400 입니다.")
     @GetMapping
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.LoginLogApiController#getLoginLogList')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.LoginLogApiController#getLoginLogList')")
     public ResponseEntity<ApiResponse<PageResponse<LoginLogDto>>> getLoginLogList(
             @Valid @ModelAttribute BaseSearchDto searchDto,
-            @org.springframework.web.bind.annotation.RequestParam(required = false) String sortBy,
-            @org.springframework.web.bind.annotation.RequestParam(required = false) String sortDir) throws Exception {
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDir) {
 
-        org.springframework.data.domain.Page<LoginLogDto> page =
-                loginLogManageService.selectLoginLogPage(searchDto, LOGIN_LOG_SORT.resolve(sortBy, sortDir));
+        Page<LoginLogDto> page = loginLogManageService.selectLoginLogPage(searchDto, LOGIN_LOG_SORT.resolve(sortBy, sortDir));
 
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(page)));
     }
@@ -81,43 +85,31 @@ public class LoginLogApiController {
             description = "xlsx 바이너리 스트림",
             content = @Content(mediaType = XLSX_MEDIA_TYPE,
                     schema = @Schema(type = "string", format = "binary")))
-    @nuri.foundation.core.annotation.PrivacyAccess(value = "운영 로그 내보내기(사용자 식별자·접속 정보)", reasonParameter = "reason")
+    @PrivacyAccess(value = "운영 로그 내보내기(사용자 식별자·접속 정보)", reasonParameter = "reason")
     @GetMapping(value = "/export.xlsx", produces = XLSX_MEDIA_TYPE)
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.LoginLogApiController#exportLoginLogs')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.LoginLogApiController#exportLoginLogs')")
     public ResponseEntity<StreamingResponseBody> exportLoginLogs(
             @Valid @ModelAttribute BaseSearchDto searchDto,
             @Parameter(description = "내보내기 사유(2~200자). 감사 원장의 내보내기 기록에 함께 남는다.")
             @RequestParam String reason) {
 
-        int totalCount = loginLogManageService.selectLoginLogListTotCnt(searchDto);
-        XlsxExport.assertWithinCap(totalCount);
-
-        // 페이지 파라미터를 전체 결과로 덮어쓴다 — 화면 페이징 값이 무엇이든 export 는 전량이다.
-        // (0건이어도 effectivePageUnit 이 기본값으로 대체하므로 안전하다.)
-        searchDto.setPageIndex(1);
-        searchDto.setPageUnit(XlsxExport.READ_PAGE_SIZE);
-        List<LoginLogDto> rows = loginLogManageService.selectLoginLogList(searchDto);
-        XlsxExport.assertWithinCap(rows.size());
+        List<LoginLogDto> rows = XlsxExport.fetchAllWithinCap(
+                searchDto, loginLogManageService::selectLoginLogListTotCnt, loginLogManageService::selectLoginLogList);
 
         return XlsxExport.attachment("login-logs.xlsx", "login-logs",
                 new String[]{"로그인 일련번호", "접속 ID", "접속 IP", "접속 방법", "오류발생여부", "오류코드", "생성일시"},
                 rows,
-                (row, dto) -> {
-                    row.createCell(0).setCellValue(XlsxExport.nullSafe(dto.getLgnSn()));
-                    row.createCell(1).setCellValue(XlsxExport.nullSafe(dto.getLoginId()));
-                    row.createCell(2).setCellValue(XlsxExport.nullSafe(dto.getLoginIp()));
-                    row.createCell(3).setCellValue(XlsxExport.nullSafe(dto.getLoginMthd()));
-                    row.createCell(4).setCellValue(XlsxExport.nullSafe(dto.getErrOccrrAt()));
-                    row.createCell(5).setCellValue(XlsxExport.nullSafe(dto.getErrorCode()));
-                    row.createCell(6).setCellValue(XlsxExport.nullSafe(dto.getCreatDt()));
-                });
+                XlsxExport.textRow(dto -> new Object[]{
+                        dto.getLgnSn(), dto.getLoginId(), dto.getLoginIp(), dto.getLoginMthd(),
+                        dto.getErrOccrrAt(), dto.getErrorCode(), dto.getCreatDt()
+                }));
     }
 
     @Operation(summary = "로그인 로그 상세 조회")
     @GetMapping("/{lgnSn}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.LoginLogApiController#getLoginLog')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.LoginLogApiController#getLoginLog')")
     public ResponseEntity<ApiResponse<LoginLogDto>> getLoginLog(
-            @PathVariable("lgnSn") Long lgnSn) throws Exception {
+            @PathVariable("lgnSn") Long lgnSn) {
         LoginLogDto result = loginLogManageService.selectLoginLogDetail(lgnSn);
         return ResponseEntity.ok(ApiResponse.success(result));
     }

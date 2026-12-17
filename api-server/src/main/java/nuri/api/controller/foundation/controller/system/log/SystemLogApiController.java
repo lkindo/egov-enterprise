@@ -2,6 +2,7 @@ package nuri.api.controller.foundation.controller.system.log;
 
 import nuri.api.support.XlsxExport;
 import jakarta.validation.Valid;
+import nuri.foundation.core.annotation.PrivacyAccess;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.domain.common.BaseSearchDto;
@@ -9,12 +10,14 @@ import nuri.business.domain.common.ServerSortWhitelist;
 import nuri.business.service.log.LogManageService;
 import nuri.business.service.log.dto.SysLogDto;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import java.util.List;
@@ -39,11 +42,11 @@ public class SystemLogApiController {
     @Operation(summary = "시스템 로그 목록 조회",
             description = "정렬은 sortBy=ocrnYmd|dmndId 와 sortDir(asc·desc)로 목록 전체에 걸린다. 비우면 발생일자 최신순이고 그 밖의 값은 400 입니다.")
     @GetMapping
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.SystemLogApiController#getSysLogList')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.SystemLogApiController#getSysLogList')")
     public ResponseEntity<ApiResponse<PageResponse<SysLogDto>>> getSysLogList(
             @Valid @ModelAttribute BaseSearchDto searchDto,
             @RequestParam(required = false) String sortBy,
-            @RequestParam(required = false) String sortDir) throws Exception {
+            @RequestParam(required = false) String sortDir) {
         return ResponseEntity.ok(ApiResponse.success(
                 PageResponse.of(logManageService.selectSysLogPage(searchDto, SYS_LOG_SORT.resolve(sortBy, sortDir)))));
     }
@@ -67,49 +70,33 @@ public class SystemLogApiController {
             description = "xlsx 바이너리 스트림",
             content = @Content(mediaType = XlsxExport.XLSX_MEDIA_TYPE,
                     schema = @Schema(type = "string", format = "binary")))
-    @nuri.foundation.core.annotation.PrivacyAccess(value = "운영 로그 내보내기(사용자 식별자·접속 정보)", reasonParameter = "reason")
+    @PrivacyAccess(value = "운영 로그 내보내기(사용자 식별자·접속 정보)", reasonParameter = "reason")
     @GetMapping(value = "/export.xlsx", produces = XlsxExport.XLSX_MEDIA_TYPE)
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.SystemLogApiController#exportSystemLogs')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.SystemLogApiController#exportSystemLogs')")
     public ResponseEntity<StreamingResponseBody> exportSystemLogs(
             @Valid @ModelAttribute BaseSearchDto searchDto,
-            @io.swagger.v3.oas.annotations.Parameter(description = "내보내기 사유(2~200자). 감사 원장의 내보내기 기록에 함께 남는다.")
-            @RequestParam String reason) throws Exception {
+            @Parameter(description = "내보내기 사유(2~200자). 감사 원장의 내보내기 기록에 함께 남는다.")
+            @RequestParam String reason) {
 
-        int totalCount = logManageService.selectSysLogListTotCnt(searchDto);
-        XlsxExport.assertWithinCap(totalCount);
-
-        // 화면 페이징 값이 무엇이든 export 는 전량이다(0건이어도 pageUnit 하한 가드가 기본값으로 수렴).
-        searchDto.setPageIndex(1);
-        searchDto.setPageUnit(XlsxExport.READ_PAGE_SIZE);
-        List<SysLogDto> rows = logManageService.selectSysLogList(searchDto);
-        XlsxExport.assertWithinCap(rows.size());
+        List<SysLogDto> rows = XlsxExport.fetchAllWithinCap(
+                searchDto, logManageService::selectSysLogListTotCnt, logManageService::selectSysLogList);
 
         return XlsxExport.attachment("system-logs.xlsx", "system-logs",
                 new String[]{"로그 일련번호", "요청 ID", "서비스명", "메서드명", "처리구분", "처리시간",
                         "요청자 ID", "요청 IP", "발생일자", "응답코드", "오류구분", "오류코드"},
                 rows,
-                (row, dto) -> {
-                    row.createCell(0).setCellValue(XlsxExport.nullSafe(dto.getSysLogSn()));
-                    row.createCell(1).setCellValue(XlsxExport.nullSafe(dto.getDmndId()));
-                    row.createCell(2).setCellValue(XlsxExport.nullSafe(dto.getSrvcNm()));
-                    row.createCell(3).setCellValue(XlsxExport.nullSafe(dto.getMethodNm()));
-                    row.createCell(4).setCellValue(XlsxExport.nullSafe(dto.getPrcsSeCd()));
-                    row.createCell(5).setCellValue(XlsxExport.nullSafe(dto.getPrcsTm()));
-                    row.createCell(6).setCellValue(XlsxExport.nullSafe(dto.getDmndUserId()));
-                    row.createCell(7).setCellValue(XlsxExport.nullSafe(dto.getRqesterIp()));
-                    row.createCell(8).setCellValue(XlsxExport.nullSafe(dto.getOcrnYmd()));
-                    // 실패 분류 3종 — 화면과 같은 값을 내보낸다.
-                    row.createCell(9).setCellValue(XlsxExport.nullSafe(dto.getRspnsCd()));
-                    row.createCell(10).setCellValue(XlsxExport.nullSafe(dto.getErrSeCd()));
-                    row.createCell(11).setCellValue(XlsxExport.nullSafe(dto.getErrCd()));
-                });
+                XlsxExport.textRow(dto -> new Object[]{
+                        dto.getSysLogSn(), dto.getDmndId(), dto.getSrvcNm(), dto.getMethodNm(),
+                        dto.getPrcsSeCd(), dto.getPrcsTm(), dto.getDmndUserId(), dto.getRqesterIp(),
+                        dto.getOcrnYmd(), dto.getRspnsCd(), dto.getErrSeCd(), dto.getErrCd()
+                }));
     }
 
     @Operation(summary = "시스템 로그 상세 조회")
     @GetMapping("/{sysLogSn}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.SystemLogApiController#getSysLog')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.SystemLogApiController#getSysLog')")
     public ResponseEntity<ApiResponse<SysLogDto>> getSysLog(
-            @PathVariable("sysLogSn") Long sysLogSn) throws Exception {
+            @PathVariable("sysLogSn") Long sysLogSn) {
         SysLogDto result = logManageService.selectSysLogDetail(sysLogSn);
         return ResponseEntity.ok(ApiResponse.success(result));
     }

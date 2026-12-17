@@ -3,6 +3,7 @@ package nuri.api.controller.foundation.controller.system.log;
 import nuri.api.support.XlsxExport;
 import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -11,15 +12,18 @@ import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.common.BaseSearchDto;
 import nuri.business.service.log.UserLogManageService;
 import nuri.business.service.log.dto.UserLogDto;
+import nuri.foundation.core.annotation.PrivacyAccess;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -45,7 +49,7 @@ public class UserLogApiController {
     @Operation(summary = "사용자 활동 로그 목록",
             description = "사용자명 부분일치 검색과 페이징을 지원한다. 검색 대상은 연관 사용자의 이름이다.")
     @GetMapping
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.UserLogApiController#getUserLogList')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.UserLogApiController#getUserLogList')")
     public ResponseEntity<ApiResponse<PageResponse<UserLogDto>>> getUserLogList(
             @Valid @ModelAttribute BaseSearchDto searchDto) {
         Page<UserLogDto> page = userLogManageService.selectUserLogList(searchDto);
@@ -74,22 +78,15 @@ public class UserLogApiController {
             description = "xlsx 바이너리 스트림",
             content = @Content(mediaType = XlsxExport.XLSX_MEDIA_TYPE,
                     schema = @Schema(type = "string", format = "binary")))
-    @nuri.foundation.core.annotation.PrivacyAccess(value = "운영 로그 내보내기(사용자 식별자·접속 정보)", reasonParameter = "reason")
+    @PrivacyAccess(value = "운영 로그 내보내기(사용자 식별자·접속 정보)", reasonParameter = "reason")
     @GetMapping(value = "/export.xlsx", produces = XlsxExport.XLSX_MEDIA_TYPE)
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.UserLogApiController#exportUserLogs')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.UserLogApiController#exportUserLogs')")
     public ResponseEntity<StreamingResponseBody> exportUserLogs(
             @Valid @ModelAttribute BaseSearchDto searchDto,
-            @io.swagger.v3.oas.annotations.Parameter(description = "내보내기 사유(2~200자). 감사 원장의 내보내기 기록에 함께 남는다.")
-            @org.springframework.web.bind.annotation.RequestParam String reason) {
+            @Parameter(description = "내보내기 사유(2~200자). 감사 원장의 내보내기 기록에 함께 남는다.")
+            @RequestParam String reason) {
 
-        searchDto.setPageIndex(1);
-        searchDto.setPageUnit(1);
-        int totalCount = (int) userLogManageService.selectUserLogList(searchDto).getTotalElements();
-        XlsxExport.assertWithinCap(totalCount);
-
-        searchDto.setPageUnit(XlsxExport.READ_PAGE_SIZE);
-        List<UserLogDto> rows = userLogManageService.selectUserLogList(searchDto).getContent();
-        XlsxExport.assertWithinCap(rows.size());
+        List<UserLogDto> rows = XlsxExport.fetchAllWithinCap(searchDto, userLogManageService::selectUserLogList);
 
         // 출력 건수는 측정되지 않는다 — ProcessTypeCode 가 채우지 않아 otpt_cnt 는 늘 0 이다.
         //   화면은 미측정으로 고지하는데 엑셀만 숫자를 쓰면 "출력이 한 번도 없었다" 로 읽힌다(화면 용어 원장의
@@ -99,18 +96,9 @@ public class UserLogApiController {
         return XlsxExport.attachment("user-logs.xlsx", "user-logs",
                 new String[]{"발생일자", "요청자 고유 ID", "성명", "서비스명", "메서드명", "등록", "수정", "조회", "삭제", "출력(미측정)", "오류"},
                 rows,
-                (row, dto) -> {
-                    row.createCell(0).setCellValue(XlsxExport.nullSafe(dto.ocrnYmd()));
-                    row.createCell(1).setCellValue(XlsxExport.nullSafe(dto.dmndUserId()));
-                    row.createCell(2).setCellValue(XlsxExport.nullSafe(dto.userNm()));
-                    row.createCell(3).setCellValue(XlsxExport.nullSafe(dto.srvcNm()));
-                    row.createCell(4).setCellValue(XlsxExport.nullSafe(dto.mthdNm()));
-                    row.createCell(5).setCellValue(XlsxExport.nullSafe(dto.crtCnt()));
-                    row.createCell(6).setCellValue(XlsxExport.nullSafe(dto.mdfcnCnt()));
-                    row.createCell(7).setCellValue(XlsxExport.nullSafe(dto.inqCnt()));
-                    row.createCell(8).setCellValue(XlsxExport.nullSafe(dto.delCnt()));
-                    row.createCell(9).setCellValue("");
-                    row.createCell(10).setCellValue(XlsxExport.nullSafe(dto.errCnt()));
-                });
+                XlsxExport.textRow(dto -> new Object[]{
+                        dto.ocrnYmd(), dto.dmndUserId(), dto.userNm(), dto.srvcNm(), dto.mthdNm(),
+                        dto.crtCnt(), dto.mdfcnCnt(), dto.inqCnt(), dto.delCnt(), "", dto.errCnt()
+                }));
     }
 }

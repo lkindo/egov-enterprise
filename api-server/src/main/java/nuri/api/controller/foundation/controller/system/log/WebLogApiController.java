@@ -3,6 +3,7 @@ package nuri.api.controller.foundation.controller.system.log;
 import nuri.api.support.XlsxExport;
 import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -12,10 +13,12 @@ import nuri.business.domain.common.BaseSearchDto;
 import nuri.business.domain.common.ServerSortWhitelist;
 import nuri.business.service.log.WebLogManageService;
 import nuri.business.service.log.dto.WebLogDto;
+import nuri.foundation.core.annotation.PrivacyAccess;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import java.util.List;
 import java.util.Map;
@@ -52,7 +55,7 @@ public class WebLogApiController {
     @Operation(summary = "웹 로그 목록 조회",
             description = "URL 부분일치 검색과 페이징을 지원합니다. 정렬은 sortBy=occrYmd|webLogSn 과 sortDir(asc·desc)로 목록 전체에 걸리며 비우면 발생일자 최신순이고 그 밖의 값은 400 입니다.")
     @GetMapping
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.WebLogApiController#getWebLogList')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.WebLogApiController#getWebLogList')")
     public ResponseEntity<ApiResponse<PageResponse<WebLogDto>>> getWebLogList(
             @Valid @ModelAttribute BaseSearchDto searchDto,
             @RequestParam(required = false) String sortBy,
@@ -83,33 +86,21 @@ public class WebLogApiController {
             description = "xlsx 바이너리 스트림",
             content = @Content(mediaType = XlsxExport.XLSX_MEDIA_TYPE,
                     schema = @Schema(type = "string", format = "binary")))
-    @nuri.foundation.core.annotation.PrivacyAccess(value = "운영 로그 내보내기(사용자 식별자·접속 정보)", reasonParameter = "reason")
+    @PrivacyAccess(value = "운영 로그 내보내기(사용자 식별자·접속 정보)", reasonParameter = "reason")
     @GetMapping(value = "/export.xlsx", produces = XlsxExport.XLSX_MEDIA_TYPE)
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.WebLogApiController#exportWebLogs')")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.WebLogApiController#exportWebLogs')")
     public ResponseEntity<StreamingResponseBody> exportWebLogs(
             @Valid @ModelAttribute BaseSearchDto searchDto,
-            @io.swagger.v3.oas.annotations.Parameter(description = "내보내기 사유(2~200자). 감사 원장의 내보내기 기록에 함께 남는다.")
-            @org.springframework.web.bind.annotation.RequestParam String reason) {
+            @Parameter(description = "내보내기 사유(2~200자). 감사 원장의 내보내기 기록에 함께 남는다.")
+            @RequestParam String reason) {
 
-        searchDto.setPageIndex(1);
-        searchDto.setPageUnit(1);
-        int totalCount = (int) webLogManageService.selectWebLogList(searchDto).getTotalElements();
-        XlsxExport.assertWithinCap(totalCount);
-
-        searchDto.setPageUnit(XlsxExport.READ_PAGE_SIZE);
-        List<WebLogDto> rows = webLogManageService.selectWebLogList(searchDto).getContent();
-        XlsxExport.assertWithinCap(rows.size());
+        List<WebLogDto> rows = XlsxExport.fetchAllWithinCap(searchDto, webLogManageService::selectWebLogList);
 
         return XlsxExport.attachment("web-logs.xlsx", "web-logs",
                 new String[]{"웹 로그 일련번호", "URL", "요청자 ID", "요청 IP", "발생일자", "처리시간(ms)"},
                 rows,
-                (row, dto) -> {
-                    row.createCell(0).setCellValue(XlsxExport.nullSafe(dto.webLogSn()));
-                    row.createCell(1).setCellValue(XlsxExport.nullSafe(dto.url()));
-                    row.createCell(2).setCellValue(XlsxExport.nullSafe(dto.dmndUserId()));
-                    row.createCell(3).setCellValue(XlsxExport.nullSafe(dto.dmndUserIpAddr()));
-                    row.createCell(4).setCellValue(XlsxExport.nullSafe(dto.occrYmd()));
-                    row.createCell(5).setCellValue(XlsxExport.nullSafe(dto.prcsTm()));
-                });
+                XlsxExport.textRow(dto -> new Object[]{
+                        dto.webLogSn(), dto.url(), dto.dmndUserId(), dto.dmndUserIpAddr(), dto.occrYmd(), dto.prcsTm()
+                }));
     }
 }
