@@ -113,7 +113,7 @@ public class CmsPageAdminService {
     @Transactional
     public CmsPageDetailDto saveDraft(Long contsSn, CmsPageDraftRequest request) {
         SecurityUtil.assertPermission("CMS_UPDATE");
-        CmsContent content = lockAndVerifyVersion(contsSn, request.getVersion());
+        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
         if (content.isArchived()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "보관한 페이지는 고칠 수 없습니다. 보관을 먼저 해제해 주세요");
         }
@@ -136,7 +136,7 @@ public class CmsPageAdminService {
     @Transactional
     public CmsPageDetailDto publish(Long contsSn, CmsPagePublishRequest request) {
         SecurityUtil.assertPermission("CMS_PUBLISH");
-        CmsContent content = lockAndVerifyVersion(contsSn, request.getVersion());
+        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
         if (content.isArchived()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "보관한 페이지는 게시할 수 없습니다. 보관을 먼저 해제해 주세요");
         }
@@ -173,7 +173,7 @@ public class CmsPageAdminService {
         SecurityUtil.assertPermission("CMS_PUBLISH");
         // 홈 설정 행 → 콘텐츠 행 순서로 잠근다(홈 지정과 같은 순서 — 게시 중지된 페이지가 홈으로 남는 경합을 막는다).
         CmsSiteSetting home = homeService.lockHome();
-        CmsContent content = lockAndVerifyVersion(contsSn, request.getVersion());
+        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
         if (!content.isPublished()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "게시 중인 페이지가 아닙니다");
         }
@@ -190,7 +190,7 @@ public class CmsPageAdminService {
     @Transactional
     public CmsPageDetailDto archive(Long contsSn, CmsPageStateRequest request) {
         SecurityUtil.assertPermission("CMS_PUBLISH");
-        CmsContent content = lockAndVerifyVersion(contsSn, request.getVersion());
+        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
         if (content.isPublished()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "게시 중인 페이지는 보관할 수 없습니다. 게시를 먼저 중지해 주세요");
         }
@@ -205,7 +205,7 @@ public class CmsPageAdminService {
     @Transactional
     public CmsPageDetailDto unarchive(Long contsSn, CmsPageStateRequest request) {
         SecurityUtil.assertPermission("CMS_PUBLISH");
-        CmsContent content = lockAndVerifyVersion(contsSn, request.getVersion());
+        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
         if (!content.isArchived()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "보관한 페이지가 아닙니다");
         }
@@ -221,7 +221,7 @@ public class CmsPageAdminService {
     @Transactional
     public void deleteDraftPage(Long contsSn, Integer version) {
         SecurityUtil.assertPermission("CMS_UPDATE");
-        CmsContent content = lockAndVerifyVersion(contsSn, version);
+        CmsContent content = verifyVersion(findForUpdate(contsSn), version);
         if (revisionRepository.existsByContsSn(contsSn)) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE,
                     "게시한 적이 있는 페이지는 지울 수 없습니다. 보관하거나, 지워야 할 내용이 있으면 파기 권한자에게 요청해 주세요");
@@ -242,7 +242,7 @@ public class CmsPageAdminService {
     public void purgePage(Long contsSn, CmsPagePurgeRequest request) {
         SecurityUtil.assertPermission("CMS_PURGE");
         CmsSiteSetting home = homeService.lockHome();
-        CmsContent content = lockAndVerifyVersion(contsSn, request.getVersion());
+        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
         if (content.isPublished()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "게시 중인 페이지는 파기할 수 없습니다. 게시를 먼저 중지해 주세요");
         }
@@ -269,7 +269,7 @@ public class CmsPageAdminService {
     @Transactional
     public CmsPageDetailDto purgeRevision(Long contsSn, Long contsRvsnSn, CmsRevisionPurgeRequest request) {
         SecurityUtil.assertPermission("CMS_PURGE");
-        CmsContent content = lockAndVerifyVersion(contsSn, request.getVersion());
+        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
         findRevision(contsSn, contsRvsnSn);
         if (contsRvsnSn.equals(content.getContsRvsnSn())) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE,
@@ -386,9 +386,12 @@ public class CmsPageAdminService {
                 .orElseThrow(CmsPageAdminService::pageNotFound);
     }
 
-    private CmsContent lockAndVerifyVersion(Long contsSn, Integer expectedVersion) {
-        CmsContent content = contentRepository.findByIdForUpdate(Objects.requireNonNull(contsSn))
+    private CmsContent findForUpdate(Long contsSn) {
+        return contentRepository.findByIdForUpdate(Objects.requireNonNull(contsSn))
                 .orElseThrow(CmsPageAdminService::pageNotFound);
+    }
+
+    private static CmsContent verifyVersion(CmsContent content, Integer expectedVersion) {
         EntityVersions.assertCurrent(expectedVersion, content.getVersion());
         return content;
     }

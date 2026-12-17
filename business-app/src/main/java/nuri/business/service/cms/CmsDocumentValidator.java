@@ -489,10 +489,11 @@ public class CmsDocumentValidator {
         ArrayNode outWidths = NODES.arrayNode();
         boolean any = false;
         for (JsonNode width : widths) {
-            int px = width.isIntegralNumber() ? width.intValue() : -1;
-            if (px < 0 || px > 1200 || (px > 0 && px < 72)) {
+            if (!width.isIntegralNumber() || width.intValue() < 0 || width.intValue() > 1200
+                    || (width.intValue() > 0 && width.intValue() < 72)) {
                 throw invalid(path, "표 열 너비는 72~1200px 이어야 합니다");
             }
+            int px = width.intValue();
             any |= px > 0;
             outWidths.add(px);
         }
