@@ -8,27 +8,6 @@ import { defineGeneratedOperation } from './_define';
 import { ApiResponseLongResponseSchema, ApiResponseVoidResponseSchema, FileDtoResponseSchema } from '../generated-zod/_shared';
 import { ApiResponseListFileDtoResponseSchema } from '../generated-zod/file';
 
-export const uploadFilesOperation = /*#__PURE__*/ (() => {
-  return defineGeneratedOperation({
-  id: "uploadFiles",
-  method: "post",
-  path: "/api/v1/files",
-  requestKind: "multipart",
-  responseKind: "json",
-  requestRequired: false,
-  multipartParts: [{"name":"files","required":true,"multiple":true,"mediaType":"application/octet-stream","schemaRef":null}],
-  pathSchema: null,
-  querySchema: null,
-  requestSchema: z.object({
-  "files": z.array(z.custom<Blob>((value) => typeof Blob !== 'undefined' && value instanceof Blob)).min(1)
-}).strict(),
-  responseSchema: z.number().int(),
-  envelopeSchema: ApiResponseLongResponseSchema,
-  requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
-  });
-})();
-
 export const uploadFiles_1Operation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
   id: "uploadFiles_1",
@@ -87,6 +66,65 @@ export const uploadFiles_3Operation = /*#__PURE__*/ (() => {
 }).strict(),
   responseSchema: z.number().int(),
   envelopeSchema: ApiResponseLongResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const uploadFilesOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "uploadFiles",
+  method: "post",
+  path: "/api/v1/files",
+  requestKind: "multipart",
+  responseKind: "json",
+  requestRequired: false,
+  multipartParts: [{"name":"files","required":true,"multiple":true,"mediaType":"application/octet-stream","schemaRef":null}],
+  pathSchema: null,
+  querySchema: null,
+  requestSchema: z.object({
+  "files": z.array(z.custom<Blob>((value) => typeof Blob !== 'undefined' && value instanceof Blob)).min(1)
+}).strict(),
+  responseSchema: z.number().int(),
+  envelopeSchema: ApiResponseLongResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const downloadFile_3Operation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "downloadFile_3",
+  method: "get",
+  path: "/api/v1/admin/operation/files/{atchFileSn}/{fileSn}",
+  requestKind: "none",
+  responseKind: "binary",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: z.object({ "atchFileSn": z.number().int(), "fileSn": z.number().int() }).strict(),
+  querySchema: null,
+  requestSchema: null,
+  responseSchema: null,
+  envelopeSchema: null,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const deleteFile_3Operation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "deleteFile_3",
+  method: "delete",
+  path: "/api/v1/admin/operation/files/{atchFileSn}/{fileSn}",
+  requestKind: "none",
+  responseKind: "void",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: z.object({ "atchFileSn": z.number().int(), "fileSn": z.number().int() }).strict(),
+  querySchema: null,
+  requestSchema: null,
+  responseSchema: null,
+  envelopeSchema: ApiResponseVoidResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });
@@ -206,39 +244,20 @@ export const deleteFile_2Operation = /*#__PURE__*/ (() => {
   });
 })();
 
-export const downloadFile_3Operation = /*#__PURE__*/ (() => {
+export const getFileList_1Operation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
-  id: "downloadFile_3",
+  id: "getFileList_1",
   method: "get",
-  path: "/api/v1/admin/operation/files/{atchFileSn}/{fileSn}",
+  path: "/api/v1/admin/system/files/{atchFileSn}",
   requestKind: "none",
-  responseKind: "binary",
+  responseKind: "json",
   requestRequired: false,
   multipartParts: null,
-  pathSchema: z.object({ "atchFileSn": z.number().int(), "fileSn": z.number().int() }).strict(),
+  pathSchema: z.object({ "atchFileSn": z.number().int() }).strict(),
   querySchema: null,
   requestSchema: null,
-  responseSchema: null,
-  envelopeSchema: null,
-  requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
-  });
-})();
-
-export const deleteFile_3Operation = /*#__PURE__*/ (() => {
-  return defineGeneratedOperation({
-  id: "deleteFile_3",
-  method: "delete",
-  path: "/api/v1/admin/operation/files/{atchFileSn}/{fileSn}",
-  requestKind: "none",
-  responseKind: "void",
-  requestRequired: false,
-  multipartParts: null,
-  pathSchema: z.object({ "atchFileSn": z.number().int(), "fileSn": z.number().int() }).strict(),
-  querySchema: null,
-  requestSchema: null,
-  responseSchema: null,
-  envelopeSchema: ApiResponseVoidResponseSchema,
+  responseSchema: z.array(z.lazy(() => FileDtoResponseSchema)),
+  envelopeSchema: ApiResponseListFileDtoResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });
@@ -263,11 +282,11 @@ export const getFileListOperation = /*#__PURE__*/ (() => {
   });
 })();
 
-export const getFileList_1Operation = /*#__PURE__*/ (() => {
+export const getFileList_3Operation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
-  id: "getFileList_1",
+  id: "getFileList_3",
   method: "get",
-  path: "/api/v1/admin/system/files/{atchFileSn}",
+  path: "/api/v1/admin/operation/files/{atchFileSn}",
   requestKind: "none",
   responseKind: "json",
   requestRequired: false,
@@ -287,25 +306,6 @@ export const getFileList_2Operation = /*#__PURE__*/ (() => {
   id: "getFileList_2",
   method: "get",
   path: "/api/v1/admin/content/files/{atchFileSn}",
-  requestKind: "none",
-  responseKind: "json",
-  requestRequired: false,
-  multipartParts: null,
-  pathSchema: z.object({ "atchFileSn": z.number().int() }).strict(),
-  querySchema: null,
-  requestSchema: null,
-  responseSchema: z.array(z.lazy(() => FileDtoResponseSchema)),
-  envelopeSchema: ApiResponseListFileDtoResponseSchema,
-  requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
-  });
-})();
-
-export const getFileList_3Operation = /*#__PURE__*/ (() => {
-  return defineGeneratedOperation({
-  id: "getFileList_3",
-  method: "get",
-  path: "/api/v1/admin/operation/files/{atchFileSn}",
   requestKind: "none",
   responseKind: "json",
   requestRequired: false,

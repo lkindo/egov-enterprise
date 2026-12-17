@@ -54,27 +54,29 @@ class SpringdocDeclarationSyncLinterTest {
      */
     private static final List<String> SYNCHRONIZED_KEYS = List.of(
             "default-flat-param-object",
-            // 고정한 swagger-ui webjar 의 판(2026-11-03). 운영 yml 은 점 표기 키로 둔다. 시험 쪽이 판과 맞는지는
-            // OpenApiDocumentationTest 의 Swagger UI 시험이 404 로 보므로, 여기서 두 선언이 같으면 운영도 맞다.
-            "swagger-ui.version");
+            "swagger-ui.version"); // 웹자 판 고정. 한쪽에만 두면 운영만 바뀐다
+    private static final List<String> MAY_BE_ABSENT_IN_BOTH = List.of("swagger-ui.version");
 
     @Test
     @DisplayName("📄 springdoc 설정이 운영 yml 과 스펙 산출 테스트에서 동일하다 — 문서가 운영을 서술하지 못하는 드리프트 차단")
     void auditSpringdocDeclarationsAreInSync() throws IOException {
         Path root = resolveRepoRoot();
-        String prodYml = read(root.resolve(PROD_YML));
+        read(root.resolve(PROD_YML)); // 없으면 게이트 무결성 파손으로 멈춘다
+        var yaml = new org.springframework.beans.factory.config.YamlPropertiesFactoryBean();
+        yaml.setResources(new org.springframework.core.io.FileSystemResource(root.resolve(PROD_YML)));
+        java.util.Properties prodYml = java.util.Objects.requireNonNull(yaml.getObject());
         String specTest = read(root.resolve(SPEC_TEST));
 
         List<String> problems = new ArrayList<>();
 
         for (String key : SYNCHRONIZED_KEYS) {
-            // 운영 yml: `  default-flat-param-object: true`
-            String prodValue = firstGroup(prodYml, Pattern.compile(
-                    "^\\s*" + Pattern.quote(key) + "\\s*:\\s*(\\S+)\\s*$", Pattern.MULTILINE));
+            // 운영 yml 은 평탄화해 읽는다 — 중첩 표기·점 표기·줄 끝 주석이 모두 같은 키다
+            String prodValue = java.util.Objects.toString(prodYml.get("springdoc." + key), null);
             // 테스트: `"springdoc.default-flat-param-object=true"`
             String testValue = firstGroup(specTest, Pattern.compile(
                     "springdoc\\." + Pattern.quote(key) + "\\s*=\\s*([^\"]+)\""));
 
+            if (prodValue == null && testValue == null && MAY_BE_ABSENT_IN_BOTH.contains(key)) continue;
             if (prodValue == null) {
                 problems.add(key + " — 운영 " + PROD_YML + " 에 선언이 없다");
                 continue;

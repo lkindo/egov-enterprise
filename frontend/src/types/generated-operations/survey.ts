@@ -84,63 +84,6 @@ export const deleteQuestion_1Operation = /*#__PURE__*/ (() => {
   });
 })();
 
-export const getSurveyOperation = /*#__PURE__*/ (() => {
-  return defineGeneratedOperation({
-  id: "getSurvey",
-  method: "get",
-  path: "/api/v1/admin/system/surveys/{srvySn}",
-  requestKind: "none",
-  responseKind: "json",
-  requestRequired: false,
-  multipartParts: null,
-  pathSchema: z.object({ "srvySn": z.number().int() }).strict(),
-  querySchema: null,
-  requestSchema: null,
-  responseSchema: z.lazy(() => SurveyInfoDtoResponseSchema),
-  envelopeSchema: ApiResponseSurveyInfoDtoResponseSchema,
-  requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
-  });
-})();
-
-export const updateSurveyOperation = /*#__PURE__*/ (() => {
-  return defineGeneratedOperation({
-  id: "updateSurvey",
-  method: "put",
-  path: "/api/v1/admin/system/surveys/{srvySn}",
-  requestKind: "json",
-  responseKind: "void",
-  requestRequired: true,
-  multipartParts: null,
-  pathSchema: z.object({ "srvySn": z.number().int() }).strict(),
-  querySchema: null,
-  requestSchema: SurveyInfoDtoRequestSchema.strict(),
-  responseSchema: null,
-  envelopeSchema: ApiResponseVoidResponseSchema,
-  requestForbiddenPaths: [["responded"]],
-  responseForbiddenPaths: [],
-  });
-})();
-
-export const deleteSurveyOperation = /*#__PURE__*/ (() => {
-  return defineGeneratedOperation({
-  id: "deleteSurvey",
-  method: "delete",
-  path: "/api/v1/admin/system/surveys/{srvySn}",
-  requestKind: "none",
-  responseKind: "void",
-  requestRequired: false,
-  multipartParts: null,
-  pathSchema: z.object({ "srvySn": z.number().int() }).strict(),
-  querySchema: null,
-  requestSchema: null,
-  responseSchema: null,
-  envelopeSchema: ApiResponseVoidResponseSchema,
-  requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
-  });
-})();
-
 export const getSurvey_1Operation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
   id: "getSurvey_1",
@@ -198,54 +141,54 @@ export const deleteSurvey_1Operation = /*#__PURE__*/ (() => {
   });
 })();
 
-export const getTemplateOperation = /*#__PURE__*/ (() => {
+export const getSurveyOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
-  id: "getTemplate",
+  id: "getSurvey",
   method: "get",
-  path: "/api/v1/admin/system/surveys/templates/{srvyTmpltSn}",
+  path: "/api/v1/admin/system/surveys/{srvySn}",
   requestKind: "none",
   responseKind: "json",
   requestRequired: false,
   multipartParts: null,
-  pathSchema: z.object({ "srvyTmpltSn": z.number().int() }).strict(),
+  pathSchema: z.object({ "srvySn": z.number().int() }).strict(),
   querySchema: null,
   requestSchema: null,
-  responseSchema: z.lazy(() => SurveyTemplateDtoResponseSchema),
-  envelopeSchema: ApiResponseSurveyTemplateDtoResponseSchema,
+  responseSchema: z.lazy(() => SurveyInfoDtoResponseSchema),
+  envelopeSchema: ApiResponseSurveyInfoDtoResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });
 })();
 
-export const updateTemplateOperation = /*#__PURE__*/ (() => {
+export const updateSurveyOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
-  id: "updateTemplate",
+  id: "updateSurvey",
   method: "put",
-  path: "/api/v1/admin/system/surveys/templates/{srvyTmpltSn}",
+  path: "/api/v1/admin/system/surveys/{srvySn}",
   requestKind: "json",
   responseKind: "void",
   requestRequired: true,
   multipartParts: null,
-  pathSchema: z.object({ "srvyTmpltSn": z.number().int() }).strict(),
+  pathSchema: z.object({ "srvySn": z.number().int() }).strict(),
   querySchema: null,
-  requestSchema: SurveyTemplateDtoRequestSchema.strict(),
+  requestSchema: SurveyInfoDtoRequestSchema.strict(),
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
-  requestForbiddenPaths: [],
+  requestForbiddenPaths: [["responded"]],
   responseForbiddenPaths: [],
   });
 })();
 
-export const deleteTemplateOperation = /*#__PURE__*/ (() => {
+export const deleteSurveyOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
-  id: "deleteTemplate",
+  id: "deleteSurvey",
   method: "delete",
-  path: "/api/v1/admin/system/surveys/templates/{srvyTmpltSn}",
+  path: "/api/v1/admin/system/surveys/{srvySn}",
   requestKind: "none",
   responseKind: "void",
   requestRequired: false,
   multipartParts: null,
-  pathSchema: z.object({ "srvyTmpltSn": z.number().int() }).strict(),
+  pathSchema: z.object({ "srvySn": z.number().int() }).strict(),
   querySchema: null,
   requestSchema: null,
   responseSchema: null,
@@ -312,39 +255,58 @@ export const deleteTemplate_1Operation = /*#__PURE__*/ (() => {
   });
 })();
 
-export const updateItemOperation = /*#__PURE__*/ (() => {
+export const getTemplateOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
-  id: "updateItem",
-  method: "put",
-  path: "/api/v1/admin/system/surveys/questions/items/{srvyArtclSn}",
-  requestKind: "json",
+  id: "getTemplate",
+  method: "get",
+  path: "/api/v1/admin/system/surveys/templates/{srvyTmpltSn}",
+  requestKind: "none",
   responseKind: "json",
-  requestRequired: true,
+  requestRequired: false,
   multipartParts: null,
-  pathSchema: z.object({ "srvyArtclSn": z.number().int() }).strict(),
+  pathSchema: z.object({ "srvyTmpltSn": z.number().int() }).strict(),
   querySchema: null,
-  requestSchema: SurveyArticleDtoRequestSchema.strict(),
-  responseSchema: z.lazy(() => SurveyChildWriteResultResponseSchema),
-  envelopeSchema: ApiResponseSurveyChildWriteResultResponseSchema,
+  requestSchema: null,
+  responseSchema: z.lazy(() => SurveyTemplateDtoResponseSchema),
+  envelopeSchema: ApiResponseSurveyTemplateDtoResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });
 })();
 
-export const deleteItemOperation = /*#__PURE__*/ (() => {
+export const updateTemplateOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
-  id: "deleteItem",
+  id: "updateTemplate",
+  method: "put",
+  path: "/api/v1/admin/system/surveys/templates/{srvyTmpltSn}",
+  requestKind: "json",
+  responseKind: "void",
+  requestRequired: true,
+  multipartParts: null,
+  pathSchema: z.object({ "srvyTmpltSn": z.number().int() }).strict(),
+  querySchema: null,
+  requestSchema: SurveyTemplateDtoRequestSchema.strict(),
+  responseSchema: null,
+  envelopeSchema: ApiResponseVoidResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const deleteTemplateOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "deleteTemplate",
   method: "delete",
-  path: "/api/v1/admin/system/surveys/questions/items/{srvyArtclSn}",
+  path: "/api/v1/admin/system/surveys/templates/{srvyTmpltSn}",
   requestKind: "none",
-  responseKind: "json",
+  responseKind: "void",
   requestRequired: false,
   multipartParts: null,
-  pathSchema: z.object({ "srvyArtclSn": z.number().int() }).strict(),
-  querySchema: z.object({ "srvyVersion": z.number().int().min(0) }).strict(),
+  pathSchema: z.object({ "srvyTmpltSn": z.number().int() }).strict(),
+  querySchema: null,
   requestSchema: null,
-  responseSchema: z.lazy(() => SurveyChildWriteResultResponseSchema),
-  envelopeSchema: ApiResponseSurveyChildWriteResultResponseSchema,
+  responseSchema: null,
+  envelopeSchema: ApiResponseVoidResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });
@@ -388,37 +350,37 @@ export const deleteItem_1Operation = /*#__PURE__*/ (() => {
   });
 })();
 
-export const getQuestionsOperation = /*#__PURE__*/ (() => {
+export const updateItemOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
-  id: "getQuestions",
-  method: "get",
-  path: "/api/v1/admin/system/surveys/{srvySn}/questions",
-  requestKind: "none",
+  id: "updateItem",
+  method: "put",
+  path: "/api/v1/admin/system/surveys/questions/items/{srvyArtclSn}",
+  requestKind: "json",
   responseKind: "json",
-  requestRequired: false,
+  requestRequired: true,
   multipartParts: null,
-  pathSchema: z.object({ "srvySn": z.number().int() }).strict(),
+  pathSchema: z.object({ "srvyArtclSn": z.number().int() }).strict(),
   querySchema: null,
-  requestSchema: null,
-  responseSchema: z.array(z.lazy(() => SurveyQuestionDtoResponseSchema)),
-  envelopeSchema: ApiResponseListSurveyQuestionDtoResponseSchema,
+  requestSchema: SurveyArticleDtoRequestSchema.strict(),
+  responseSchema: z.lazy(() => SurveyChildWriteResultResponseSchema),
+  envelopeSchema: ApiResponseSurveyChildWriteResultResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });
 })();
 
-export const insertQuestionOperation = /*#__PURE__*/ (() => {
+export const deleteItemOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
-  id: "insertQuestion",
-  method: "post",
-  path: "/api/v1/admin/system/surveys/{srvySn}/questions",
-  requestKind: "json",
+  id: "deleteItem",
+  method: "delete",
+  path: "/api/v1/admin/system/surveys/questions/items/{srvyArtclSn}",
+  requestKind: "none",
   responseKind: "json",
-  requestRequired: true,
+  requestRequired: false,
   multipartParts: null,
-  pathSchema: z.object({ "srvySn": z.number().int() }).strict(),
-  querySchema: null,
-  requestSchema: SurveyQuestionDtoRequestSchema.strict(),
+  pathSchema: z.object({ "srvyArtclSn": z.number().int() }).strict(),
+  querySchema: z.object({ "srvyVersion": z.number().int().min(0) }).strict(),
+  requestSchema: null,
   responseSchema: z.lazy(() => SurveyChildWriteResultResponseSchema),
   envelopeSchema: ApiResponseSurveyChildWriteResultResponseSchema,
   requestForbiddenPaths: [],
@@ -450,6 +412,44 @@ export const insertQuestion_1Operation = /*#__PURE__*/ (() => {
   id: "insertQuestion_1",
   method: "post",
   path: "/api/v1/surveys/{srvySn}/questions",
+  requestKind: "json",
+  responseKind: "json",
+  requestRequired: true,
+  multipartParts: null,
+  pathSchema: z.object({ "srvySn": z.number().int() }).strict(),
+  querySchema: null,
+  requestSchema: SurveyQuestionDtoRequestSchema.strict(),
+  responseSchema: z.lazy(() => SurveyChildWriteResultResponseSchema),
+  envelopeSchema: ApiResponseSurveyChildWriteResultResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const getQuestionsOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "getQuestions",
+  method: "get",
+  path: "/api/v1/admin/system/surveys/{srvySn}/questions",
+  requestKind: "none",
+  responseKind: "json",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: z.object({ "srvySn": z.number().int() }).strict(),
+  querySchema: null,
+  requestSchema: null,
+  responseSchema: z.array(z.lazy(() => SurveyQuestionDtoResponseSchema)),
+  envelopeSchema: ApiResponseListSurveyQuestionDtoResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const insertQuestionOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "insertQuestion",
+  method: "post",
+  path: "/api/v1/admin/system/surveys/{srvySn}/questions",
   requestKind: "json",
   responseKind: "json",
   requestRequired: true,
@@ -578,25 +578,6 @@ export const insertTemplate_1Operation = /*#__PURE__*/ (() => {
   });
 })();
 
-export const insertItemOperation = /*#__PURE__*/ (() => {
-  return defineGeneratedOperation({
-  id: "insertItem",
-  method: "post",
-  path: "/api/v1/admin/system/surveys/questions/{srvyQstnSn}/items",
-  requestKind: "json",
-  responseKind: "json",
-  requestRequired: true,
-  multipartParts: null,
-  pathSchema: z.object({ "srvyQstnSn": z.number().int() }).strict(),
-  querySchema: null,
-  requestSchema: SurveyArticleDtoRequestSchema.strict(),
-  responseSchema: z.lazy(() => SurveyChildWriteResultResponseSchema),
-  envelopeSchema: ApiResponseSurveyChildWriteResultResponseSchema,
-  requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
-  });
-})();
-
 export const insertItem_1Operation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
   id: "insertItem_1",
@@ -616,40 +597,21 @@ export const insertItem_1Operation = /*#__PURE__*/ (() => {
   });
 })();
 
-export const getSurveysOperation = /*#__PURE__*/ (() => {
+export const insertItemOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
-  id: "getSurveys",
-  method: "get",
-  path: "/api/v1/admin/system/surveys",
-  requestKind: "none",
-  responseKind: "json",
-  requestRequired: false,
-  multipartParts: null,
-  pathSchema: null,
-  querySchema: z.object({ "keyword": z.string().optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
-  requestSchema: null,
-  responseSchema: z.lazy(() => PageResponseSurveyInfoDtoResponseSchema),
-  envelopeSchema: ApiResponsePageResponseSurveyInfoDtoResponseSchema,
-  requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
-  });
-})();
-
-export const insertSurveyOperation = /*#__PURE__*/ (() => {
-  return defineGeneratedOperation({
-  id: "insertSurvey",
+  id: "insertItem",
   method: "post",
-  path: "/api/v1/admin/system/surveys",
+  path: "/api/v1/admin/system/surveys/questions/{srvyQstnSn}/items",
   requestKind: "json",
   responseKind: "json",
   requestRequired: true,
   multipartParts: null,
-  pathSchema: null,
+  pathSchema: z.object({ "srvyQstnSn": z.number().int() }).strict(),
   querySchema: null,
-  requestSchema: SurveyInfoDtoRequestSchema.strict(),
-  responseSchema: z.number().int(),
-  envelopeSchema: ApiResponseLongResponseSchema,
-  requestForbiddenPaths: [["responded"]],
+  requestSchema: SurveyArticleDtoRequestSchema.strict(),
+  responseSchema: z.lazy(() => SurveyChildWriteResultResponseSchema),
+  envelopeSchema: ApiResponseSurveyChildWriteResultResponseSchema,
+  requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });
 })();
@@ -678,6 +640,44 @@ export const insertSurvey_1Operation = /*#__PURE__*/ (() => {
   id: "insertSurvey_1",
   method: "post",
   path: "/api/v1/surveys",
+  requestKind: "json",
+  responseKind: "json",
+  requestRequired: true,
+  multipartParts: null,
+  pathSchema: null,
+  querySchema: null,
+  requestSchema: SurveyInfoDtoRequestSchema.strict(),
+  responseSchema: z.number().int(),
+  envelopeSchema: ApiResponseLongResponseSchema,
+  requestForbiddenPaths: [["responded"]],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const getSurveysOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "getSurveys",
+  method: "get",
+  path: "/api/v1/admin/system/surveys",
+  requestKind: "none",
+  responseKind: "json",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: null,
+  querySchema: z.object({ "keyword": z.string().optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
+  requestSchema: null,
+  responseSchema: z.lazy(() => PageResponseSurveyInfoDtoResponseSchema),
+  envelopeSchema: ApiResponsePageResponseSurveyInfoDtoResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const insertSurveyOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "insertSurvey",
+  method: "post",
+  path: "/api/v1/admin/system/surveys",
   requestKind: "json",
   responseKind: "json",
   requestRequired: true,

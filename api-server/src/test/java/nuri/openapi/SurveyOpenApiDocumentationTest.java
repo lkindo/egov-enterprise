@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.assertj.core.api.Assertions.assertThat;
 import static nuri.openapi.OpenApiDocumentationTest.assertNullableProperties;
+import static nuri.openapi.OpenApiDocumentationTest.assertOperationIds;
 
 /** Domain fixture is removed with its explicit source dependency; common spec generation remains. */
 @ApiHttpIntegrationTest
@@ -49,6 +50,16 @@ class SurveyOpenApiDocumentationTest {
     assertThat(surveyJson.path("crtDt").isNull()).isTrue();
     assertNullableProperties(schemas.path("SurveyResultDto"),
         "srvyTtl", "artclCn", "rspdntAnsCn", "rspnsNm", "etcAnsCn", "frstRgtrId", "crtDt");
+  }
+
+  @Test
+  @DisplayName("설문 조회의 operationId 번호는 경로 선언 순서(관리자 → 일반 사용자)를 따른다 — 생성 클라이언트의 같은 함수가 다른 경로를 부르지 않게")
+  void multiPathOperationIds_followDeclarationOrder() throws Exception {
+    assertOperationIds(objectMapper.readTree(mockMvc.perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8)), java.util.Map.of(
+        "get /api/v1/admin/system/surveys/{srvySn}", "getSurvey",
+        "get /api/v1/surveys/{srvySn}", "getSurvey_1"));
   }
 
 

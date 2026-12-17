@@ -59,7 +59,7 @@ class GoldenSignalMetricsTest {
         PrometheusMeterRegistry prometheus = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
         prometheus.config().commonTags("application", "egov-enterprise");
         ObservationRegistry observationRegistry = ObservationRegistry.create();
-        observationRegistry.observationConfig().observationHandler(new DefaultMeterObservationHandler(prometheus));
+        observationRegistry.observationConfig().observationHandler(DefaultMeterObservationHandler.builder(prometheus).build());
 
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new ProbeController())
                 .setControllerAdvice(new GlobalExceptionHandler())
@@ -157,7 +157,7 @@ class GoldenSignalMetricsTest {
         runner.run(context -> {
             PrometheusMeterRegistry prometheus = context.getBean(PrometheusMeterRegistry.class);
             ObservationRegistry observationRegistry = ObservationRegistry.create();
-            observationRegistry.observationConfig().observationHandler(new DefaultMeterObservationHandler(prometheus));
+            observationRegistry.observationConfig().observationHandler(DefaultMeterObservationHandler.builder(prometheus).build());
 
             MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new ProbeController())
                     .setControllerAdvice(new GlobalExceptionHandler())
