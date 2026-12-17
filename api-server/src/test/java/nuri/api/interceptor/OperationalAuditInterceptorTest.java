@@ -207,4 +207,24 @@ class OperationalAuditInterceptorTest {
 
         assertDoesNotThrow(() -> interceptor.publishSecurityFailure(request, 401));
     }
+
+    @Test
+    @DisplayName("normalizeContextPath·stripContextPath - 컨텍스트 경로 정규화·접두 충돌·쿼리 제거 일관성")
+    void contextPathNormalizationAndStrippingHandleEdgeCases() {
+        assertEquals("", SensitiveAuditInterceptor.normalizeContextPath(null));
+        assertEquals("", SensitiveAuditInterceptor.normalizeContextPath("  /  "));
+        assertEquals("/app", SensitiveAuditInterceptor.normalizeContextPath("app//"));
+
+        assertEquals("/api/v1/users", SensitiveAuditInterceptor.stripContextPath("/app/api/v1/users?page=1", "/app"));
+        assertEquals("/", SensitiveAuditInterceptor.stripContextPath("/app", "/app"));
+        assertEquals("/app2/api/v1/users", SensitiveAuditInterceptor.stripContextPath("/app2/api/v1/users", "/app"));
+
+        MockHttpServletRequest rootReq = new MockHttpServletRequest("GET", "/app");
+        rootReq.setContextPath("/app/");
+        assertEquals("/", OperationalAuditInterceptor.resolveApplicationPath(rootReq));
+
+        MockHttpServletRequest collisionReq = new MockHttpServletRequest("GET", "/app2/api/v1/users");
+        collisionReq.setContextPath("/app");
+        assertEquals("/app2/api/v1/users", OperationalAuditInterceptor.resolveApplicationPath(collisionReq));
+    }
 }
