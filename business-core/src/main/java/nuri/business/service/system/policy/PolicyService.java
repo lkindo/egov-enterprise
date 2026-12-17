@@ -152,7 +152,7 @@ public class PolicyService {
 
     /**
      * 이미 있는 정책은 화면이 읽은 버전과 대조해 동시 덮어쓰기를 409로 거부하며,
-     * 없는 유형의 첫 저장은 버전을 보지 않는다. 커밋 시 민감 작업 감사 원장에 기록한다.
+     * 없는 유형에 버전을 보내면 삭제된 정책의 재생성을 막기 위해 409로 거부한다. 커밋 시 민감 작업 감사 원장에 기록한다.
      */
     @Transactional
     public void updatePolicy(String type, String title, String content, Integer version) {

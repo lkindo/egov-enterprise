@@ -23,8 +23,8 @@ public record PolicyUpdateRequest(
         @Size(max = 4000, message = "{validation.size.max}")
         String plcyCn,
 
-        @Schema(description = "낙관적 잠금 버전(V2_155). 조회한 값을 수정 요청에 그대로 돌려보내며 이미 있는 정책을 고칠 때 필수다 "
-                + "— 다르면 409. 등록과 없는 유형의 첫 저장에서는 무시한다.")
+        @Schema(description = "낙관적 잠금 버전. PUT으로 기존 정책을 수정할 때 조회한 값을 보낸다(누락 400, 불일치 409). "
+                + "없는 유형의 첫 PUT에서는 생략한다(값을 보내면 409). 신규 등록 POST에서는 사용하지 않는다.")
         @jakarta.validation.constraints.Min(0)
         Integer version) {
 

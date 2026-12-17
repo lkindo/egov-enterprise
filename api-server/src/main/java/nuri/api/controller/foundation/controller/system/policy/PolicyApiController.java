@@ -47,6 +47,14 @@ public class PolicyApiController {
     }
 
     @Operation(summary = "정책 내용 수정")
+    @io.swagger.v3.oas.annotations.responses.ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+                    description = "저장 성공", useReturnTypeSchema = true),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+                    description = "조회한 버전과 다르거나 해당 유형의 정책이 없는데 버전을 전달함",
+                    content = @io.swagger.v3.oas.annotations.media.Content(mediaType = "application/json",
+                            schema = @io.swagger.v3.oas.annotations.media.Schema(ref = "#/components/schemas/ApiResponseVoid")))
+    })
     @nuri.foundation.core.annotation.SensitiveOperation("시스템 정책 수정")
     @PutMapping("/{type}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.policy.PolicyApiController#updatePolicy')")
