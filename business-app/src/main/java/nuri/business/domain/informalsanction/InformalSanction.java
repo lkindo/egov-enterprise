@@ -13,8 +13,11 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import java.time.LocalDateTime;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
 
 /**
  * 비정형 결재 Entity
@@ -24,6 +27,8 @@ import java.math.BigDecimal;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class InformalSanction extends BaseEntity {
+
+    private static final BigDecimal MAX_ATRZ_CYCL = BigDecimal.valueOf(9_999_999);
 
     @Version
     private Integer version;
@@ -84,7 +89,7 @@ public class InformalSanction extends BaseEntity {
         this.rjctRsnCn = rjctRsnCn;
         this.docTtl = docTtl;
         this.docCn = docCn;
-        this.atrzCycl = atrzCycl == null ? BigDecimal.ONE : atrzCycl.setScale(0, java.math.RoundingMode.UNNECESSARY);
+        this.atrzCycl = atrzCycl == null ? BigDecimal.ONE : atrzCycl.setScale(0, RoundingMode.UNNECESSARY);
         this.atchFileSn = atchFileSn;
     }
 
@@ -105,9 +110,7 @@ public class InformalSanction extends BaseEntity {
      * {@code null} 이면 새 차수는 첨부가 없다. 앞 차수의 묶음은 차수 이력에 남는다. 업로더 확인은 서비스가 먼저 한다.
      */
     public void replaceAttachment(Long atchFileSn) {
-        if (!SanctionStatus.REJECTED.getCode().equals(aprvYn) && !SanctionStatus.WITHDRAWN.getCode().equals(aprvYn)) {
-            throw new nuri.foundation.core.exception.BusinessException(nuri.foundation.core.exception.CommonErrorCode.INVALID_STATE);
-        }
+        validateResubmittableState();
         this.atchFileSn = atchFileSn;
     }
 
@@ -124,12 +127,9 @@ public class InformalSanction extends BaseEntity {
     }
 
     public void resubmit(String taskSeCd, String reqYmd, String docTtl, String docCn, String approverId) {
-        if (!SanctionStatus.REJECTED.getCode().equals(aprvYn)
-                && !SanctionStatus.WITHDRAWN.getCode().equals(aprvYn)) {
-            throw new nuri.foundation.core.exception.BusinessException(nuri.foundation.core.exception.CommonErrorCode.INVALID_STATE);
-        }
-        if (atrzCycl.compareTo(BigDecimal.valueOf(9_999_999)) >= 0) {
-            throw new nuri.foundation.core.exception.BusinessException(nuri.foundation.core.exception.CommonErrorCode.INVALID_STATE);
+        validateResubmittableState();
+        if (atrzCycl.compareTo(MAX_ATRZ_CYCL) >= 0) {
+            throw new BusinessException(CommonErrorCode.INVALID_STATE);
         }
         Ymd.validateCompatible(reqYmd);
         this.taskSeCd = taskSeCd;
@@ -162,8 +162,7 @@ public class InformalSanction extends BaseEntity {
     public void reject(String reason) {
         validateRequestedState();
         if (reason == null || reason.trim().isEmpty()) {
-            throw new nuri.foundation.core.exception.BusinessException(
-                nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE, "반려 사유는 필수입니다.");
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "반려 사유는 필수입니다.");
         }
         this.aprvYn = SanctionStatus.REJECTED.getCode();
         this.rjctRsnCn = reason;
@@ -172,9 +171,15 @@ public class InformalSanction extends BaseEntity {
 
     private void validateRequestedState() {
         if (!SanctionStatus.REQUESTED.getCode().equals(this.aprvYn)) {
-            throw new nuri.foundation.core.exception.BusinessException(
-                nuri.foundation.core.exception.CommonErrorCode.INVALID_STATE,
+            throw new BusinessException(
+                CommonErrorCode.INVALID_STATE,
                 "이미 처리가 완료된 결재 건입니다. (현재 상태: " + SanctionStatus.fromCode(this.aprvYn).getDescription() + ")");
+        }
+    }
+
+    private void validateResubmittableState() {
+        if (!SanctionStatus.REJECTED.getCode().equals(aprvYn) && !SanctionStatus.WITHDRAWN.getCode().equals(aprvYn)) {
+            throw new BusinessException(CommonErrorCode.INVALID_STATE);
         }
     }
 

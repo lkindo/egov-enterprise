@@ -1,8 +1,15 @@
 package nuri.business.service.informalsanction.event;
 
 import lombok.extern.slf4j.Slf4j;
+import nuri.business.service.informalsanction.ApprovalRecipients;
+import nuri.foundation.core.event.NotificationRequestedEvent;
+import nuri.foundation.core.job.DurableWorkPort;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 /** 결재 승인·반려 시 알림 발송 로직 등을 처리한다. */
 @Slf4j
@@ -14,24 +21,24 @@ public class SanctionEventListener {
      * {@code NotificationService} 를 주입하면 결재가 세 도메인에 결합된다(교차 도메인 결합 census, GAP-ARCH-001) — 어느 쪽도 상대를 import 하지
      * 않아 실제로 떼어 낼 수 있다. 문자·메일 요청은 {@link SanctionExternalNotificationWorkHandler} 가 커밋 뒤에 발행한다.
      */
-    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final ApplicationEventPublisher eventPublisher;
 
     /** 앱 알림 전에 기안자 계정이 있는지 본다 — 예외 없이 묻는다(업무 트랜잭션 안이라 던지면 결재까지 되돌아간다). */
-    private final nuri.business.service.informalsanction.ApprovalRecipients approvalRecipients;
+    private final ApprovalRecipients approvalRecipients;
 
     /** 문자·메일 요청 의도를 결재와 같은 트랜잭션에 저장한다. */
-    private final nuri.foundation.core.job.DurableWorkPort durableWork;
+    private final DurableWorkPort durableWork;
 
-    public SanctionEventListener(org.springframework.context.ApplicationEventPublisher eventPublisher,
-                                nuri.business.service.informalsanction.ApprovalRecipients approvalRecipients,
-                                nuri.foundation.core.job.DurableWorkPort durableWork) {
+    public SanctionEventListener(ApplicationEventPublisher eventPublisher,
+                                 ApprovalRecipients approvalRecipients,
+                                 DurableWorkPort durableWork) {
         this.eventPublisher = eventPublisher;
         this.approvalRecipients = approvalRecipients;
         this.durableWork = durableWork;
     }
 
     @EventListener
-    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    @Transactional(propagation = Propagation.MANDATORY)
     public void handleStatusChanged(SanctionStatusChangedEvent event) {
         boolean applicantExists = publishInAppNotification(event);
         if (applicantExists) {
@@ -62,7 +69,7 @@ public class SanctionEventListener {
      * @return 기안자 계정이 있으면 true — 외부 채널 의도도 그때만 저장한다
      */
     private boolean publishInAppNotification(SanctionStatusChangedEvent event) {
-        if (!org.springframework.util.StringUtils.hasText(event.getApplicantId())) {
+        if (!StringUtils.hasText(event.getApplicantId())) {
             return false;
         }
         // 기안자 계정이 지워졌으면 앱 알림을 남기지 않는다. 결재 행은 사용자 삭제 뒤에도 남지만 알림 행은 사용자 FK 가 있고
@@ -72,7 +79,7 @@ public class SanctionEventListener {
                     event.getInformalSanctionSn());
             return false;
         }
-        eventPublisher.publishEvent(new nuri.foundation.core.event.NotificationRequestedEvent(
+        eventPublisher.publishEvent(new NotificationRequestedEvent(
                 event.getEventId(),
                 event.getApplicantId(),
                 "결재 상태 변경",
@@ -87,7 +94,7 @@ public class SanctionEventListener {
     /** 제목이 있으면 제목으로, 번호는 결재함 목록에서 찾는 열쇠로 함께 싣는다. 문자·메일 본문은 번호만 쓴다. */
     private static String documentLabel(SanctionStatusChangedEvent event) {
         String number = "결재(번호 " + event.getInformalSanctionSn() + ")";
-        return org.springframework.util.StringUtils.hasText(event.getDocumentTitle())
+        return StringUtils.hasText(event.getDocumentTitle())
                 ? "「" + event.getDocumentTitle().trim() + "」 " + number
                 : number;
     }

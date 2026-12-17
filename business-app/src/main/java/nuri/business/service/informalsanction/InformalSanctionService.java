@@ -1,16 +1,19 @@
 package nuri.business.service.informalsanction;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import nuri.business.domain.informalsanction.*;
+import nuri.business.domain.user.repository.UserAbsenceRepository;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.code.CommonCodeService;
 import nuri.business.service.code.dto.CommonCodeDto;
+import nuri.business.service.file.AttachmentAssignmentPolicy;
 import nuri.business.service.informalsanction.dto.*;
+import nuri.foundation.core.audit.SensitiveAuditPort;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.util.ServiceTime;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,7 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.*;
@@ -38,11 +43,11 @@ public class InformalSanctionService {
     private final InformalSanctionReferenceRepository referenceRepository;
     private final EntityManager entityManager;
     /** [V2_151] 첨부 묶음 할당은 원 업로더만 — 새 묶음을 문서에 붙이기 전에 확인한다. */
-    private final nuri.business.service.file.AttachmentAssignmentPolicy attachmentAssignmentPolicy;
+    private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
     /** [V2_151] 대리결재 — 오늘 부재 기간에 나에게 결재를 맡긴 사람. */
-    private final nuri.business.domain.user.repository.UserAbsenceRepository userAbsenceRepository;
+    private final UserAbsenceRepository userAbsenceRepository;
     /** [V2_151] 대리결재는 응답 전에 민감 작업 감사 원장에 남긴다(같은 트랜잭션). */
-    private final nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit;
+    private final SensitiveAuditPort sensitiveAudit;
     /** 결재 알림을 받을 수 있는 사람(계정이 있는 사람)만 고른다. */
     private final ApprovalRecipients approvalRecipients;
 
@@ -145,9 +150,10 @@ public class InformalSanctionService {
         List<InformalSanctionHistory> history = historyRepository.findForDocuments(List.of(id));
         List<InformalSanctionProcess> processes = processRepository.findForDocuments(List.of(id));
         List<InformalSanctionReference> references = referenceRepository.findForDocuments(List.of(id));
+        InformalSanctionPageAssembler pageAssembler = pages();
         return toParticipantDto(informalSanctionMapper, sanction, participantId, lines, history, processes, references,
-                pages().userNames(List.of(sanction), lines, processes), pages().absentUsers(lines),
-                pages().taskTypeNames(), pages().referenceProfiles(references), true, delegators);
+                pageAssembler.userNames(List.of(sanction), lines, processes), pageAssembler.absentUsers(lines),
+                pageAssembler.taskTypeNames(), pageAssembler.referenceProfiles(references), true, delegators);
     }
 
     private Optional<InformalSanction> currentSubstitution(Long id, String actor, Set<String> delegators) {
@@ -174,8 +180,7 @@ public class InformalSanctionService {
     }
 
     static String serviceToday() {
-        return java.time.LocalDate.now(nuri.foundation.core.util.ServiceTime.clock())
-                .format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+        return LocalDate.now(ServiceTime.clock()).format(DateTimeFormatter.BASIC_ISO_DATE);
     }
 
     /** 기존 단일 aprvrId 요청은 한 단계의 승인으로 유지한다. */
@@ -343,17 +348,30 @@ public class InformalSanctionService {
             ownLine.decide("C".equals(aprvYn), opinion, LocalDateTime.now());
         }
         if ("R".equals(aprvYn)) {
-            List<String> otherActiveApprovers = lines.stream()
-                    .filter(d -> d.status() == ApprovalStatus.ACTIVE && !actor.equals(d.getId().getUserId()))
-                    .map(d -> d.getId().getUserId()).sorted().toList();
-            sanction.reject(opinion);
-            lines.forEach(InformalSanctionDetail::cancel);
-            history.updateResult(sanction);
-            notifier.publishFinalStatus(sanction, actor, opinion, lines);
-            notifier.notifyExisting(UUID.randomUUID(), otherActiveApprovers, "결재가 반려되었습니다",
-                    documentLabel(sanction) + "를 다른 결재자가 반려했습니다. 처리할 필요가 없습니다.", "/approvals");
+            handleRejection(sanction, history, lines, notifier, actor, opinion);
             return;
         }
+        advanceAfterApproval(coordinator, sanction, history, lines, ownLine, notifier, actor, opinion);
+    }
+
+    private void handleRejection(InformalSanction sanction, InformalSanctionHistory history,
+                                 List<InformalSanctionDetail> lines, InformalSanctionNotifier notifier,
+                                 String actor, String opinion) {
+        List<String> otherActiveApprovers = lines.stream()
+                .filter(d -> d.status() == ApprovalStatus.ACTIVE && !actor.equals(d.getId().getUserId()))
+                .map(d -> d.getId().getUserId()).sorted().toList();
+        sanction.reject(opinion);
+        lines.forEach(InformalSanctionDetail::cancel);
+        history.updateResult(sanction);
+        notifier.publishFinalStatus(sanction, actor, opinion, lines);
+        notifier.notifyExisting(UUID.randomUUID(), otherActiveApprovers, "결재가 반려되었습니다",
+                documentLabel(sanction) + "를 다른 결재자가 반려했습니다. 처리할 필요가 없습니다.", "/approvals");
+    }
+
+    private void advanceAfterApproval(InformalSanctionFollowUpCoordinator coordinator, InformalSanction sanction,
+                                      InformalSanctionHistory history, List<InformalSanctionDetail> lines,
+                                      InformalSanctionDetail ownLine, InformalSanctionNotifier notifier,
+                                      String actor, String opinion) {
         BigDecimal stage = ownLine.getId().getAtrzSeq();
         boolean stageFinished = lines.stream().filter(d -> d.getId().getAtrzSeq().compareTo(stage) == 0)
                 .allMatch(d -> d.status() == ApprovalStatus.APPROVED);
@@ -373,11 +391,7 @@ public class InformalSanctionService {
         String representative = lines.stream().filter(d -> d.status() == ApprovalStatus.ACTIVE)
                 .map(d -> d.getId().getUserId()).sorted().findFirst()
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.INVALID_STATE));
-        if (representative.equals(sanction.getAprvrId())) {
-            entityManager.lock(sanction, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-        } else {
-            sanction.selectRepresentativeApprover(representative);
-        }
+        coordinator.updateRepresentativeOrBumpVersion(sanction, representative);
     }
 
     /** 기안자가 지금 차례인 결재자에게 하루 한 번 재알림을 보낸다. */

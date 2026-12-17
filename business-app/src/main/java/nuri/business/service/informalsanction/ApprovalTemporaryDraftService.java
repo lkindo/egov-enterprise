@@ -11,6 +11,7 @@ import nuri.business.domain.informalsanction.ApprovalTemporaryDraftReferenceRepo
 import nuri.business.domain.informalsanction.ApprovalTemporaryDraftRepository;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
+import nuri.business.service.file.AttachmentAssignmentPolicy;
 import nuri.business.service.informalsanction.dto.ApprovalLineStageDto;
 import nuri.business.service.informalsanction.dto.ApprovalStageRequest;
 import nuri.business.service.informalsanction.dto.ApprovalTemporaryDraftDto;
@@ -35,6 +36,9 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.isInvalidUserId;
+import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.parseSavedStages;
 
 /**
  * 결재 기안 서버 임시저장.
@@ -62,8 +66,6 @@ public class ApprovalTemporaryDraftService {
     /** 한 사람이 둘 수 있는 임시저장 수 — 기안 화면이 한 번에 읽는 목록이라 상한을 둔다. */
     static final int MAX_DRAFTS = 20;
     private static final int MAX_STAGES = 10;
-    private static final int MAX_STAGE_APPROVERS = 10;
-    private static final int MAX_APPROVERS = 50;
     /** 참조자 상한 — 상신 검사의 문서당 상한({@link InformalSanctionService#MAX_REFERENCES})과 같다. */
     private static final int MAX_REFERENCES = InformalSanctionService.MAX_REFERENCES;
 
@@ -74,7 +76,7 @@ public class ApprovalTemporaryDraftService {
     private final ApprovalLineAssistService lineAssistService;
     private final InformalSanctionService informalSanctionService;
     /** [V2_151] 첨부 묶음 할당은 원 업로더만, 임시저장을 지우면 남은 참조가 없는 묶음을 수거한다. */
-    private final nuri.business.service.file.AttachmentAssignmentPolicy attachmentAssignmentPolicy;
+    private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
 
     /** 형식을 확인하고 빈 문자열을 비운 저장 내용. [V2_151] 첨부 묶음은 저장할 때 원 업로더인지 따로 확인한다. */
     private record Content(String taskSeCd, String docTtl, String docCn, List<ApprovalStageRequest> stages,
@@ -311,7 +313,7 @@ public class ApprovalTemporaryDraftService {
         stages.forEach(stage -> approvers.addAll(stage.approverIds()));
         Set<String> references = new LinkedHashSet<>();
         for (String user : requests) {
-            if (user == null || user.isBlank() || user.length() > 20 || !user.equals(user.trim())) {
+            if (isInvalidUserId(user)) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "참조자를 지정해 주세요.");
             }
             if (!references.add(user)) {
@@ -334,29 +336,7 @@ public class ApprovalTemporaryDraftService {
         if (requests.size() > MAX_STAGES) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "결재 단계는 10개까지 저장할 수 있습니다.");
         }
-        Set<String> participants = new HashSet<>();
-        List<ApprovalStageRequest> stages = new ArrayList<>();
-        for (ApprovalStageRequest request : requests) {
-            if (request == null || request.kind() == null || request.approverIds() == null
-                    || request.approverIds().isEmpty() || request.approverIds().size() > MAX_STAGE_APPROVERS) {
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                        "결재자가 없는 단계는 저장하지 않습니다. 단계마다 결재자를 1명 이상 10명 이하로 지정해 주세요.");
-            }
-            for (String user : request.approverIds()) {
-                if (user == null || user.isBlank() || user.length() > 20 || !user.equals(user.trim())) {
-                    throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "결재자를 지정해 주세요.");
-                }
-                if (!participants.add(user)) {
-                    throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                            "같은 결재자를 한 문서에 중복 지정할 수 없습니다.");
-                }
-            }
-            stages.add(new ApprovalStageRequest(request.kind(), List.copyOf(request.approverIds())));
-        }
-        if (participants.size() > MAX_APPROVERS) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "전체 결재자는 50명 이하로 지정해 주세요.");
-        }
-        return List.copyOf(stages);
+        return parseSavedStages(requests, "같은 결재자를 한 문서에 중복 지정할 수 없습니다.");
     }
 
     private static List<ApprovalTemporaryDraftLine> lines(Long temporaryDraftSn, List<ApprovalStageRequest> stages) {
