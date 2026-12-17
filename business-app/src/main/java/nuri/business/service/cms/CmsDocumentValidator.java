@@ -76,6 +76,17 @@ public class CmsDocumentValidator {
     private static final Set<String> SPACINGS = Set.of("compact", "normal", "relaxed");
     private static final Set<String> ALIGNS = Set.of("left", "center", "right");
     private static final Set<String> SIMPLE_MARKS = Set.of("bold", "italic", "underline", "strike");
+    private static final Set<String> DOCUMENT_KEYS = Set.of("schemaVersion", "sections");
+    private static final Set<String> SECTION_KEYS = Set.of("id", "label", "layout", "tone", "spacing", "cells");
+    private static final Set<String> CELL_KINDS = Set.of("rich", "image", "links", "files");
+    private static final Set<String> RICH_CELL_KEYS = Set.of("kind", "doc");
+    private static final Set<String> IMAGE_CELL_KEYS = Set.of("kind", "atchFileSn", "alt", "decorative", "caption");
+    private static final Set<String> ITEMS_CELL_KEYS = Set.of("kind", "items");
+    private static final Set<String> FILE_ITEM_KEYS = Set.of("atchFileSn", "title");
+    private static final Set<String> LINK_ITEM_KEYS = Set.of("title", "url");
+    private static final Set<String> LIST_CHILDREN = Set.of("listItem");
+    private static final Set<String> LIST_ITEM_CHILDREN = Set.of("paragraph", "bulletList", "orderedList");
+    private static final Set<String> BLOCKQUOTE_CHILDREN = Set.of("paragraph");
 
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
@@ -139,6 +150,10 @@ public class CmsDocumentValidator {
         if (!lower.startsWith("https://")) {
             return null;
         }
+        return safeHttpsHref(href);
+    }
+
+    private static String safeHttpsHref(String href) {
         String rest = href.substring("https://".length());
         int authorityEnd = 0;
         while (authorityEnd < rest.length() && "/?#".indexOf(rest.charAt(authorityEnd)) < 0) {
@@ -178,7 +193,7 @@ public class CmsDocumentValidator {
     }
 
     private ObjectNode document(JsonNode root, Context context) {
-        object(root, "문서", Set.of("schemaVersion", "sections"));
+        object(root, "문서", DOCUMENT_KEYS);
         JsonNode version = root.get("schemaVersion");
         if (version == null || !version.isIntegralNumber() || version.intValue() != SCHEMA_VERSION) {
             throw invalid("문서", "지원하지 않는 문서 형식입니다");
@@ -195,7 +210,7 @@ public class CmsDocumentValidator {
     }
 
     private ObjectNode section(JsonNode node, String path, Set<String> ids, Context context) {
-        object(node, path, Set.of("id", "label", "layout", "tone", "spacing", "cells"));
+        object(node, path, SECTION_KEYS);
         String id = text(node.get("id"), path + " 식별자", 40, true);
         if (!SECTION_ID.matcher(id).matches() || !ids.add(id)) {
             throw invalid(path, "영역 식별자가 올바르지 않거나 겹칩니다");
@@ -223,83 +238,90 @@ public class CmsDocumentValidator {
         if (node == null || !node.isObject()) {
             throw invalid(path, "칸 형식이 올바르지 않습니다");
         }
-        String kind = token(node.get("kind"), path + " 종류", Set.of("rich", "image", "links", "files"));
-        boolean publish = context.mode == Mode.PUBLISH;
+        String kind = token(node.get("kind"), path + " 종류", CELL_KINDS);
         ObjectNode result = NODES.objectNode();
         result.put("kind", kind);
         switch (kind) {
             case "rich" -> {
-                object(node, path, Set.of("kind", "doc"));
+                object(node, path, RICH_CELL_KEYS);
                 result.set("doc", richDocument(node.get("doc"), path, context));
             }
-            case "image" -> {
-                object(node, path, Set.of("kind", "atchFileSn", "alt", "decorative", "caption"));
-                // 초안은 아직 고르지 않은 이미지(0·빈 값)를 받는다. 게시는 이미지가 있어야 한다.
-                JsonNode sn = node.get("atchFileSn");
-                boolean unselected = sn == null || sn.isNull() || (sn.isIntegralNumber() && sn.longValue() == 0);
-                if (unselected ? publish : !sn.isIntegralNumber() || sn.longValue() < 0) {
-                    throw invalid(path, "이미지를 선택해 주세요");
-                }
-                long atchFileSn = unselected ? 0 : sn.longValue();
-                JsonNode decorativeNode = node.get("decorative");
-                boolean decorative = decorativeNode != null && decorativeNode.isBoolean() && decorativeNode.booleanValue();
-                if (decorativeNode != null && !decorativeNode.isBoolean()) {
-                    throw invalid(path, "장식 이미지 여부가 올바르지 않습니다");
-                }
-                String alt = text(node.get("alt"), path + " 대체 텍스트", 300, false);
-                if (publish && !decorative && alt.isBlank()) {
-                    throw invalid(path, "이미지 설명(대체 텍스트)을 입력하거나 장식 이미지로 지정해 주세요");
-                }
-                result.put("atchFileSn", atchFileSn);
-                result.put("alt", decorative ? "" : alt);
-                result.put("decorative", decorative);
-                result.put("caption", text(node.get("caption"), path + " 설명", 300, false));
-                if (atchFileSn > 0) {
-                    attachment(context, context.images, atchFileSn, path);
-                }
-            }
-            case "files" -> {
-                object(node, path, Set.of("kind", "items"));
-                ArrayNode items = array(node.get("items"), path + " 내려받기 파일", publish ? 1 : 0, MAX_FILES);
-                ArrayNode outItems = result.putArray("items");
-                for (int i = 0; i < items.size(); i++) {
-                    String itemPath = path + " 내려받기 파일 " + (i + 1);
-                    JsonNode item = items.get(i);
-                    object(item, itemPath, Set.of("atchFileSn", "title"));
-                    // 파일 항목은 올린 뒤에만 생긴다 — 초안이라도 첨부 번호가 있어야 한다.
-                    JsonNode sn = item.get("atchFileSn");
-                    if (sn == null || !sn.isIntegralNumber() || sn.longValue() <= 0) {
-                        throw invalid(itemPath, "파일을 올려 주세요");
-                    }
-                    String title = text(item.get("title"), itemPath + " 이름", 200, publish);
-                    attachment(context, context.files, sn.longValue(), itemPath);
-                    ObjectNode outItem = outItems.addObject();
-                    outItem.put("atchFileSn", sn.longValue());
-                    outItem.put("title", title);
-                }
-            }
-            default -> {
-                object(node, path, Set.of("kind", "items"));
-                ArrayNode items = array(node.get("items"), path + " 바로가기", 1, MAX_LINKS);
-                ArrayNode outItems = result.putArray("items");
-                for (int i = 0; i < items.size(); i++) {
-                    String itemPath = path + " 바로가기 " + (i + 1);
-                    JsonNode item = items.get(i);
-                    object(item, itemPath, Set.of("title", "url"));
-                    // 초안은 이름·주소가 빈 바로가기를 받는다. 채운 주소는 초안이라도 허용 규칙을 지나야 저장한다.
-                    String title = text(item.get("title"), itemPath + " 이름", 100, publish);
-                    String rawUrl = text(item.get("url"), itemPath + " 주소", MAX_URL_LENGTH, publish);
-                    String url = rawUrl.isEmpty() ? "" : safeHref(rawUrl);
-                    if (url == null) {
-                        throw invalid(itemPath, "주소는 https 주소, /로 시작하는 사이트 내부 경로, mailto·tel 만 쓸 수 있습니다");
-                    }
-                    ObjectNode outItem = outItems.addObject();
-                    outItem.put("title", title);
-                    outItem.put("url", url);
-                }
-            }
+            case "image" -> imageCell(node, result, path, context);
+            case "files" -> filesCell(node, result, path, context);
+            default -> linksCell(node, result, path, context.mode == Mode.PUBLISH);
         }
         return result;
+    }
+
+    private void imageCell(JsonNode node, ObjectNode result, String path, Context context) {
+        boolean publish = context.mode == Mode.PUBLISH;
+        object(node, path, IMAGE_CELL_KEYS);
+        // 초안은 아직 고르지 않은 이미지(0·빈 값)를 받는다. 게시는 이미지가 있어야 한다.
+        JsonNode sn = node.get("atchFileSn");
+        boolean unselected = sn == null || sn.isNull() || (sn.isIntegralNumber() && sn.longValue() == 0);
+        if (unselected ? publish : !sn.isIntegralNumber() || sn.longValue() < 0) {
+            throw invalid(path, "이미지를 선택해 주세요");
+        }
+        long atchFileSn = unselected ? 0 : sn.longValue();
+        JsonNode decorativeNode = node.get("decorative");
+        boolean decorative = decorativeNode != null && decorativeNode.isBoolean() && decorativeNode.booleanValue();
+        if (decorativeNode != null && !decorativeNode.isBoolean()) {
+            throw invalid(path, "장식 이미지 여부가 올바르지 않습니다");
+        }
+        String alt = text(node.get("alt"), path + " 대체 텍스트", 300, false);
+        if (publish && !decorative && alt.isBlank()) {
+            throw invalid(path, "이미지 설명(대체 텍스트)을 입력하거나 장식 이미지로 지정해 주세요");
+        }
+        result.put("atchFileSn", atchFileSn);
+        result.put("alt", decorative ? "" : alt);
+        result.put("decorative", decorative);
+        result.put("caption", text(node.get("caption"), path + " 설명", 300, false));
+        if (atchFileSn > 0) {
+            attachment(context, context.images, atchFileSn, path);
+        }
+    }
+
+    private void filesCell(JsonNode node, ObjectNode result, String path, Context context) {
+        boolean publish = context.mode == Mode.PUBLISH;
+        object(node, path, ITEMS_CELL_KEYS);
+        ArrayNode items = array(node.get("items"), path + " 내려받기 파일", publish ? 1 : 0, MAX_FILES);
+        ArrayNode outItems = result.putArray("items");
+        for (int i = 0; i < items.size(); i++) {
+            String itemPath = path + " 내려받기 파일 " + (i + 1);
+            JsonNode item = items.get(i);
+            object(item, itemPath, FILE_ITEM_KEYS);
+            // 파일 항목은 올린 뒤에만 생긴다 — 초안이라도 첨부 번호가 있어야 한다.
+            JsonNode sn = item.get("atchFileSn");
+            if (sn == null || !sn.isIntegralNumber() || sn.longValue() <= 0) {
+                throw invalid(itemPath, "파일을 올려 주세요");
+            }
+            String title = text(item.get("title"), itemPath + " 이름", 200, publish);
+            attachment(context, context.files, sn.longValue(), itemPath);
+            ObjectNode outItem = outItems.addObject();
+            outItem.put("atchFileSn", sn.longValue());
+            outItem.put("title", title);
+        }
+    }
+
+    private void linksCell(JsonNode node, ObjectNode result, String path, boolean publish) {
+        object(node, path, ITEMS_CELL_KEYS);
+        ArrayNode items = array(node.get("items"), path + " 바로가기", 1, MAX_LINKS);
+        ArrayNode outItems = result.putArray("items");
+        for (int i = 0; i < items.size(); i++) {
+            String itemPath = path + " 바로가기 " + (i + 1);
+            JsonNode item = items.get(i);
+            object(item, itemPath, LINK_ITEM_KEYS);
+            // 초안은 이름·주소가 빈 바로가기를 받는다. 채운 주소는 초안이라도 허용 규칙을 지나야 저장한다.
+            String title = text(item.get("title"), itemPath + " 이름", 100, publish);
+            String rawUrl = text(item.get("url"), itemPath + " 주소", MAX_URL_LENGTH, publish);
+            String url = rawUrl.isEmpty() ? "" : safeHref(rawUrl);
+            if (url == null) {
+                throw invalid(itemPath, "주소는 https 주소, /로 시작하는 사이트 내부 경로, mailto·tel 만 쓸 수 있습니다");
+            }
+            ObjectNode outItem = outItems.addObject();
+            outItem.put("title", title);
+            outItem.put("url", url);
+        }
     }
 
     /** 칸이 가리키는 첨부를 모은다. 한 첨부를 이미지와 내려받기 파일로 함께 쓰거나, 내려받기 목록에 두 번 넣지 않는다. */
@@ -346,46 +368,50 @@ public class CmsDocumentValidator {
                 align(attrs, result);
                 inlineContent(node, result, path);
             }
-            case "heading" -> {
-                JsonNode level = attrs == null ? null : attrs.get("level");
-                if (level == null || !level.isIntegralNumber() || (level.intValue() != 2 && level.intValue() != 3)) {
-                    throw invalid(path, "본문 제목은 제목 2·제목 3 만 쓸 수 있습니다");
-                }
-                ObjectNode outAttrs = result.putObject("attrs");
-                outAttrs.put("level", level.intValue());
-                String textAlign = alignOf(attrs);
-                if (textAlign != null) {
-                    outAttrs.put("textAlign", textAlign);
-                }
-                inlineContent(node, result, path);
+            case "heading" -> headingBlock(node, attrs, result, path);
+            case "bulletList" -> children(node, result, path, depth, context, LIST_CHILDREN);
+            case "orderedList" -> {
+                orderedListStart(attrs, result, path);
+                children(node, result, path, depth, context, LIST_CHILDREN);
             }
-            case "bulletList", "orderedList" -> {
-                if ("orderedList".equals(type)) {
-                    JsonNode start = attrs == null ? null : attrs.get("start");
-                    if (start != null && !start.isNull()) {
-                        if (!start.isIntegralNumber() || start.intValue() < 1 || start.intValue() > 10_000) {
-                            throw invalid(path, "번호 목록의 시작 번호가 올바르지 않습니다");
-                        }
-                        if (start.intValue() != 1) {
-                            result.putObject("attrs").put("start", start.intValue());
-                        }
-                    }
-                }
-                children(node, result, path, depth, context, Set.of("listItem"), 1);
-            }
-            case "listItem" -> children(node, result, path, depth, context,
-                    Set.of("paragraph", "bulletList", "orderedList"), 1);
-            case "blockquote" -> children(node, result, path, depth, context, Set.of("paragraph"), 1);
+            case "listItem" -> children(node, result, path, depth, context, LIST_ITEM_CHILDREN);
+            case "blockquote" -> children(node, result, path, depth, context, BLOCKQUOTE_CHILDREN);
             case "table" -> table(node, result, path, depth, context);
             default -> throw invalid(path, "본문에 쓸 수 없는 요소입니다(" + type + ")");
         }
         return result;
     }
 
-    private void children(JsonNode node, ObjectNode result, String path, int depth, Context context,
-            Set<String> allowed, int min) {
+    private void headingBlock(JsonNode node, JsonNode attrs, ObjectNode result, String path) {
+        JsonNode level = attrs == null ? null : attrs.get("level");
+        if (level == null || !level.isIntegralNumber() || (level.intValue() != 2 && level.intValue() != 3)) {
+            throw invalid(path, "본문 제목은 제목 2·제목 3 만 쓸 수 있습니다");
+        }
+        ObjectNode outAttrs = result.putObject("attrs");
+        outAttrs.put("level", level.intValue());
+        String textAlign = alignOf(attrs);
+        if (textAlign != null) {
+            outAttrs.put("textAlign", textAlign);
+        }
+        inlineContent(node, result, path);
+    }
+
+    private static void orderedListStart(JsonNode attrs, ObjectNode result, String path) {
+        JsonNode start = attrs == null ? null : attrs.get("start");
+        if (start == null || start.isNull()) {
+            return;
+        }
+        if (!start.isIntegralNumber() || start.intValue() < 1 || start.intValue() > 10_000) {
+            throw invalid(path, "번호 목록의 시작 번호가 올바르지 않습니다");
+        }
+        if (start.intValue() != 1) {
+            result.putObject("attrs").put("start", start.intValue());
+        }
+    }
+
+    private void children(JsonNode node, ObjectNode result, String path, int depth, Context context, Set<String> allowed) {
         ArrayNode content = optionalContent(node, path);
-        if (content.size() < min) {
+        if (content.isEmpty()) {
             throw invalid(path, "비어 있는 목록·인용은 쓸 수 없습니다");
         }
         ArrayNode out = result.putArray("content");
@@ -416,47 +442,61 @@ public class CmsDocumentValidator {
             outRow.put("type", "tableRow");
             ArrayNode outCells = outRow.putArray("content");
             for (JsonNode cell : cells) {
-                String cellType = nodeType(cell, path);
-                if (!"tableCell".equals(cellType) && !"tableHeader".equals(cellType)) {
-                    throw invalid(path, "표 행 안에는 칸만 둘 수 있습니다");
-                }
-                ObjectNode outCell = outCells.addObject();
-                outCell.put("type", cellType);
-                JsonNode attrs = cell.get("attrs");
-                int colspan = boundedInt(attrs, "colspan", 1, MAX_TABLE_COLUMNS, path);
-                int rowspan = boundedInt(attrs, "rowspan", 1, MAX_TABLE_ROWS, path);
-                ObjectNode outAttrs = NODES.objectNode();
-                if (colspan != 1) {
-                    outAttrs.put("colspan", colspan);
-                }
-                if (rowspan != 1) {
-                    outAttrs.put("rowspan", rowspan);
-                }
-                JsonNode widths = attrs == null ? null : attrs.get("colwidth");
-                if (widths != null && !widths.isNull()) {
-                    if (!widths.isArray() || widths.size() != colspan) {
-                        throw invalid(path, "표 열 너비가 칸 수와 맞지 않습니다");
-                    }
-                    ArrayNode outWidths = NODES.arrayNode();
-                    boolean any = false;
-                    for (JsonNode width : widths) {
-                        if (!width.isIntegralNumber() || width.intValue() < 0 || width.intValue() > 1200
-                                || (width.intValue() > 0 && width.intValue() < 72)) {
-                            throw invalid(path, "표 열 너비는 72~1200px 이어야 합니다");
-                        }
-                        any |= width.intValue() > 0;
-                        outWidths.add(width.intValue());
-                    }
-                    if (any) {
-                        outAttrs.set("colwidth", outWidths);
-                    }
-                }
-                if (!outAttrs.isEmpty()) {
-                    outCell.set("attrs", outAttrs);
-                }
-                children(cell, outCell, path, depth + 2, context, Set.of("paragraph", "bulletList", "orderedList"), 1);
+                outCells.add(tableCell(cell, path, depth, context));
             }
         }
+    }
+
+    private ObjectNode tableCell(JsonNode cell, String path, int depth, Context context) {
+        String cellType = nodeType(cell, path);
+        if (!"tableCell".equals(cellType) && !"tableHeader".equals(cellType)) {
+            throw invalid(path, "표 행 안에는 칸만 둘 수 있습니다");
+        }
+        ObjectNode outCell = NODES.objectNode();
+        outCell.put("type", cellType);
+        ObjectNode outAttrs = tableCellAttrs(cell.get("attrs"), path);
+        if (!outAttrs.isEmpty()) {
+            outCell.set("attrs", outAttrs);
+        }
+        children(cell, outCell, path, depth + 2, context, LIST_ITEM_CHILDREN);
+        return outCell;
+    }
+
+    private static ObjectNode tableCellAttrs(JsonNode attrs, String path) {
+        int colspan = boundedSpan(attrs, "colspan", MAX_TABLE_COLUMNS, path);
+        int rowspan = boundedSpan(attrs, "rowspan", MAX_TABLE_ROWS, path);
+        ObjectNode outAttrs = NODES.objectNode();
+        if (colspan != 1) {
+            outAttrs.put("colspan", colspan);
+        }
+        if (rowspan != 1) {
+            outAttrs.put("rowspan", rowspan);
+        }
+        ArrayNode outWidths = tableColWidths(attrs == null ? null : attrs.get("colwidth"), colspan, path);
+        if (outWidths != null) {
+            outAttrs.set("colwidth", outWidths);
+        }
+        return outAttrs;
+    }
+
+    private static ArrayNode tableColWidths(JsonNode widths, int colspan, String path) {
+        if (widths == null || widths.isNull()) {
+            return null;
+        }
+        if (!widths.isArray() || widths.size() != colspan) {
+            throw invalid(path, "표 열 너비가 칸 수와 맞지 않습니다");
+        }
+        ArrayNode outWidths = NODES.arrayNode();
+        boolean any = false;
+        for (JsonNode width : widths) {
+            int px = width.isIntegralNumber() ? width.intValue() : -1;
+            if (px < 0 || px > 1200 || (px > 0 && px < 72)) {
+                throw invalid(path, "표 열 너비는 72~1200px 이어야 합니다");
+            }
+            any |= px > 0;
+            outWidths.add(px);
+        }
+        return any ? outWidths : null;
     }
 
     private void inlineContent(JsonNode node, ObjectNode result, String path) {
@@ -562,12 +602,12 @@ public class CmsDocumentValidator {
         return type;
     }
 
-    private static int boundedInt(JsonNode attrs, String name, int min, int max, String path) {
+    private static int boundedSpan(JsonNode attrs, String name, int max, String path) {
         JsonNode value = attrs == null ? null : attrs.get(name);
         if (value == null || value.isNull()) {
             return 1;
         }
-        if (!value.isIntegralNumber() || value.intValue() < min || value.intValue() > max) {
+        if (!value.isIntegralNumber() || value.intValue() < 1 || value.intValue() > max) {
             throw invalid(path, "표 병합 범위가 올바르지 않습니다");
         }
         return value.intValue();
