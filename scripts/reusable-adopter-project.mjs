@@ -141,27 +141,12 @@ export function deriveAdopterRevision(root, baseline, { reason } = {}) {
   const current = new Map(entries);
   const profile = JSON.parse(baseline.profileText);
   const derived = path => DERIVED.has(path) || (Boolean(baseline.apiDocsText) && isAdopterContractArtifact(path));
-  const removedPaths = new Set(profile.removed.map(row => row.path));
-  const knownTypes = new Set([...profile.retained, ...profile.removed].map(row => row.type));
   for (const [path, hash] of originals) {
     requireThat(current.has(path) || (Boolean(baseline.apiDocsText) && isAdopterContractArtifact(path)), `Original retained source cannot be removed: ${path}`);
     requireThat(current.get(path) === hash || derived(path) || [CATALOG, POLICIES].includes(path), `Original retained source changed: ${path}`);
   }
-  const addedSources = [];
-  for (const [path, hash] of entries.filter(([path]) => !originals.has(path))) {
-    if (Boolean(baseline.apiDocsText) && isAdopterContractArtifact(path)) continue;
-    requireThat(JAVA.test(path), `Unsupported adopter source scope; only new Java sources may be added: ${path}`);
-    requireThat(!removedPaths.has(path), `Removed original source cannot be resurrected: ${path}`);
-    const source = stripJavaComments(text(root, path));
-    const packageName = source.match(/^\s*package\s+([\w.]+)\s*;/mu)?.[1];
-    requireThat(packageName, `Added Java package missing: ${path}`);
-    const type = `${packageName}.${basename(path, '.java')}`;
-    requireThat(!knownTypes.has(type), `Duplicate/removed original Java type: ${type}`);
-    requireThat(![...knownTypes].some(prior => prior.split('.').at(-1) === basename(path, '.java')),
-      `Ambiguous added Java simple class name: ${type}`);
-    knownTypes.add(type);
-    addedSources.push({ path, type, sha256: hash });
-  }
+  const addedSources = javaAdditions(root, profile, entries.filter(([path]) =>
+    !originals.has(path) && !(baseline.apiDocsText && isAdopterContractArtifact(path))));
   const permissions = additivePermissions(root, baseline, addedSources);
   let contract = null;
   if (baseline.apiDocsText) {
@@ -176,6 +161,40 @@ export function deriveAdopterRevision(root, baseline, { reason } = {}) {
       ...(contract ? [[API_DOCS_PATH, contract.contractDocsSha256]] : [])]
       .sort(([a], [b]) => a.localeCompare(b, 'en')), codeScope: codeScopeForEntries(entries),
     addedSources, contract, ...permissions };
+}
+
+function javaAdditions(root, profile, entries) {
+  const removedPaths = new Set(profile.removed.map(row => row.path));
+  const knownTypes = new Set([...profile.retained, ...profile.removed].map(row => row.type));
+  const names = new Set([...knownTypes].map(type => type.split('.').at(-1)));
+  return entries.map(([path, hash]) => {
+    requireThat(JAVA.test(path), `Unsupported adopter source scope; only new Java sources may be added: ${path}`);
+    requireThat(!removedPaths.has(path), `Removed original source cannot be resurrected: ${path}`);
+    const source = stripJavaComments(text(root, path));
+    const packageName = source.match(/^\s*package\s+([\w.]+)\s*;/mu)?.[1];
+    requireThat(packageName, `Added Java package missing: ${path}`);
+    const name = basename(path, '.java');
+    const type = `${packageName}.${name}`;
+    requireThat(!knownTypes.has(type), `Duplicate/removed original Java type: ${type}`);
+    requireThat(!names.has(name), `Ambiguous added Java simple class name: ${type}`);
+    knownTypes.add(type);
+    names.add(name);
+    return { path, type, sha256: hash };
+  });
+}
+
+/** 결속 해제 뒤에도 Java 삭제·이동은 추가로 처리하지 않으며, 앞서 더한 파일도 현재 선언을 다시 확인한다. */
+export function independentJavaAdditions(root, original, retained) {
+  const entries = projectedCodeEntries(root).filter(([path]) => JAVA.test(path));
+  const paths = new Set(entries.map(([path]) => path));
+  for (const row of retained) requireThat(paths.has(row.path), `Retained Java source cannot be removed: ${row.path}`);
+  const originals = new Set(original.retained.map(row => row.path));
+  const additions = javaAdditions(root, original, entries.filter(([path]) => !originals.has(path)));
+  const prior = new Map(retained.map(row => [row.path, row.type]));
+  for (const { path, type } of additions) {
+    requireThat(!prior.has(path) || prior.get(path) === type, `Independent Java type changed: ${path}`);
+  }
+  return additions.filter(row => !prior.has(row.path));
 }
 
 export function validateAdopterRevision(root, baseline, revision) {
