@@ -11,6 +11,9 @@ buildscript {
             // tools.jackson 3.x 하한: GHSA-6rrf-47c2-6jh9·GHSA-wvjw-39xc-4jxc(databind)·GHSA-qfgh-52x5-cx93(core, databind 가
             //   끌어온다)는 3.3 계열 3.3.1 미만이다. Boot Gradle 플러그인 4.2.0 은 3.1.8 을 요청한다 — 플러그인을 올릴 때 이 줄을 남길지 함께 정한다.
             classpath('tools.jackson.core:jackson-databind:3.3.1')
+            // com.fasterxml 2.x 하한: 같은 권고와 GHSA-x6mh-m44j-q5vw 가 2.23 계열 2.23.1 미만에 걸린다(core 는 databind 가 끌어온다).
+            //   Dependency-Check 13.1.0 은 2.23.0 을 요청한다 — 플러그인을 올릴 때 이 줄을 남길지 함께 정한다.
+            classpath('com.fasterxml.jackson.core:jackson-databind:2.23.1')
         }
     }
 }
@@ -216,6 +219,15 @@ subprojects { subproject ->
     //     3.5.10 이라 런타임 노출은 없지만, dependency graph 제출은 BOM 관리 좌표를 함께 싣는다.
     //     제거 조건: BOM 관리 좌표가 3.5.9+ 로 오르면(undici override 와 같은 형태).
     //   [2026-09-24 Boot 4.1.1 전환, ADR-0024] 제거 조건 충족 — 4.1.1 BOM 이 3.5.10 을 관리한다.
+
+    // Jackson 3(tools.jackson) 3.1.10·Jackson 2(com.fasterxml) 2.21.10 — Boot 4.2.0 BOM 의 3.1.8·2.21.8 에 걸리는
+    //   FasterXML 권고의 수정판이다: GHSA-qfgh-52x5-cx93(core — 기본 ObjectMapper 로 요청 본문을 읽기만 해도 해시 충돌로
+    //   CPU 를 크게 쓴다), GHSA-6rrf-47c2-6jh9·GHSA-wvjw-39xc-4jxc(databind 다형 타입), GHSA-x6mh-m44j-q5vw(Jackson 2 의
+    //   enableDefaultTyping). 같은 마이너의 패치라 API 는 그대로다. 제거 조건: BOM 이 관리하는 판이 그 계열의 수정판 이상이면
+    //   그 줄을 지운다 — Jackson 3 은 3.1 계열 3.1.10·3.2~3.3 계열 3.3.1, Jackson 2 는 2.21 계열 2.21.10·2.22~2.23 계열 2.23.1.
+    //   숫자만 높은 3.2.x·2.22.x 는 아직 영향 범위다. 남겨 두면 다음 BOM 상향 때 끌어내리는 고정값이 된다(위 jackson 사례).
+    ext['jackson-bom.version'] = '3.1.10'
+    ext['jackson-2-bom.version'] = '2.21.10'
 
     dependencyManagement {
         imports {
