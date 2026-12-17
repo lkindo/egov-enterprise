@@ -188,6 +188,14 @@ public class SurveyService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "문항 또는 응답자가 있는 설문의 템플릿은 변경할 수 없습니다.");
         }
+        if ("Y".equals(dto.getRlsYn()) && !entity.isReleased()) {
+            // 공개 전환은 제출과 같은 설문 잠금 안에서, 답변 칸이 있는 문항을 기준으로 판단한다.
+            if (qesitmRepository.findSubmissionOptions(dto.getSrvySn()).stream()
+                    .noneMatch(option -> option.articleId() != null)) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                        "응답할 수 있는 문항을 하나 이상 추가한 뒤 공개해 주세요.");
+            }
+        }
         entity.update(dto.getSrvyTtl(), dto.getSrvyPrps(), dto.getSrvyWrtGdCn(),
                 dto.getSrvyBgngYmd(), dto.getSrvyEndYmd(), dto.getSrvyTrgt(), dto.getSrvyTmpltSn());
         // 공개 여부는 값이 올 때만 바꾼다 — 제목만 고치는 저장이 공개 상태를 되돌리지 않는다.

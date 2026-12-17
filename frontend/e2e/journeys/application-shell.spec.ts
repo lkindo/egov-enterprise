@@ -123,7 +123,7 @@ test.describe('공통 셸과 인증', () => {
                 const cards: Array<[label: string, href: string]> = [
                     ['읽지 않은 받은 보고', '/admin/operation/memo-reports'],
                     ['오늘 일정', '/smart-toolkit/schedule'],
-                    ['참여할 설문', '/survey'],
+                    ['미응답 설문', '/survey'],
                     ['내 담당 업무', '/smart-toolkit/dept-job'],
                 ];
                 for (const [label, href] of cards) {

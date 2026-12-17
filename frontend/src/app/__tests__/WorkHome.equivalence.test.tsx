@@ -76,7 +76,7 @@ vi.mock('@/services/business/user/NoteService', () => ({
     },
   },
 }));
-// 처리 대기 카드(2026-10-20) — 오늘 일정 없음·읽지 않은 받은 보고 1건·참여할 설문 없음·내 담당 업무 없음.
+// 처리 대기 카드(2026-10-20) — 오늘 일정 없음·읽지 않은 받은 보고 1건·미응답 설문 없음·내 담당 업무 없음.
 vi.mock('@/services/business/schedule/deptScheduleService', () => ({
   getDeptScheduleMonthList: async () => {
     if (!can('SCHEDULE_READ')) throw httpError(403);
@@ -215,7 +215,7 @@ const header = () => screen.getByRole('heading', { level: 1, name: '업무 홈' 
 const pendingWorkCards = () => [
   ...(present.memo ? ['읽지 않은 받은 보고1건주간 보고'] : []),
   ...(present.schedule ? ['오늘 일정0건'] : []),
-  ...(present.survey ? ['참여할 설문0건'] : []),
+  ...(present.survey ? ['미응답 설문0건'] : []),
   '내 담당 업무0건',
 ];
 const summaryCards = () => [...(screen.getByText('업무게시판 글').closest('ul') as HTMLElement).children].map(item => item.textContent);
@@ -224,7 +224,7 @@ const expectAccessDenied = async () => {
   expect(screen.getByRole('heading', { level: 1, name: '업무 홈' })).toBeInTheDocument();
   expect(status).toHaveTextContent('업무 홈 대시보드에 접근할 권한이 없습니다.');
   expect(status).toHaveTextContent('메뉴에서 이용 가능한 업무를 선택해 주세요.');
-  for (const text of ['업무게시판 글', '결재 대기', '안 읽은 쪽지', '읽지 않은 받은 보고', '오늘 일정', '참여할 설문', '내 담당 업무', '실시간 상태']) {
+  for (const text of ['업무게시판 글', '결재 대기', '안 읽은 쪽지', '읽지 않은 받은 보고', '오늘 일정', '미응답 설문', '내 담당 업무', '실시간 상태']) {
     expect(screen.queryByText(text)).toBeNull();
   }
   for (const name of ['새 게시글 작성', '결재함 열기']) expect(screen.queryByRole('link', { name })).toBeNull();
@@ -266,7 +266,7 @@ if (boardInProjection) describe('업무 홈 동등성 그물 (Phase 2 H0)', () =
     expect(screen.getByText('내 담당 업무').closest('a')).toHaveAttribute('href', '/smart-toolkit/dept-job');
     if (present.memo) expect(screen.getByText('읽지 않은 받은 보고').closest('a')).toHaveAttribute('href', '/admin/operation/memo-reports');
     if (present.schedule) expect(screen.getByText('오늘 일정').closest('a')).toHaveAttribute('href', '/smart-toolkit/schedule');
-    if (present.survey) expect(screen.getByText('참여할 설문').closest('a')).toHaveAttribute('href', '/survey');
+    if (present.survey) expect(screen.getByText('미응답 설문').closest('a')).toHaveAttribute('href', '/survey');
 
     const taskList = screen.getByRole('heading', { level: 2, name: '업무게시판 최근 글' }).closest('section') as HTMLElement;
     expect(within(taskList).getByRole('link', { name: '주간 업무 정리' }))

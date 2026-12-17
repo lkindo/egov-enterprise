@@ -26,7 +26,7 @@
 
 ## 3. 한 설문의 동시 제출 상한
 
-설문 제출은 설문 행을 먼저 잠가 한 설문의 제출을 하나씩 처리한다([`findByIdForSubmission`](../../business-app/src/main/java/nuri/business/domain/survey/SurveyInfoRepository.java)). 중복 응답과 편집 중 제출을 막는 경계라 DB 에 있고, API 노드를 늘려도 한 설문의 처리량은 늘지 않는다. 2026-12-16 사용자 승인으로 [제출 API](../../api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveySubmissionApiController.java)는 노드마다 같은 설문 한 건만 서비스 트랜잭션에 진입시킨다. 나머지 요청은 DB 연결을 얻기 전에 최대 3초 기다린다. 시간 안에 진입하지 못하면 저장 없이 503을 반환한다. 다른 설문은 별도로 처리한다. 이 제한은 전체 응답 시간의 상한이 아니다.
+설문 제출은 설문 행을 먼저 잠가 한 설문의 제출을 하나씩 처리한다([`findByIdForSubmission`](../../business-app/src/main/java/nuri/business/domain/survey/SurveyInfoRepository.java)). 중복 응답과 편집 중 제출을 막는 경계라 DB 에 있고, API 노드를 늘려도 같은 설문의 제출은 DB에서 직렬화된다. 아래 격리 시험에서 노드를 늘렸을 때 성공 처리량은 늘었으나 노드 수에 비례하지는 않았다. 2026-12-16 사용자 승인으로 [제출 API](../../api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveySubmissionApiController.java)는 노드마다 같은 설문 한 건만 서비스 트랜잭션에 진입시킨다. 나머지 요청은 DB 연결을 얻기 전에 최대 3초 기다린다. 시간 안에 진입하지 못하면 저장 없이 503을 반환한다. 다른 설문은 별도로 처리한다. 이 제한은 전체 응답 시간의 상한이 아니다.
 
 노드별 제한 적용 전 2026-12-03 격리 스택 실측(API 노드 1대, 연결 풀 20·대기 3초 기본값, 3문항 설문, 같은 순간 동시 제출, 두 번 반복):
 
@@ -55,6 +55,8 @@
 | 2 | 200 / 20 | 200·200 | 0% | 0.31~0.50초 | 14.82~36.82ms | 12.222~15.943ms |
 
 정책 조회 직전에 같은 풀에 별도로 연결을 요청하고, 요청부터 연결을 받을 때까지의 시간을 쟀다. 과부하는 `SERVER_OVERLOAD` 예외로 집계했다. 매 회차 저장된 응답자 수는 성공 건수와 같았고 답변 행 수는 그 3배였다.
+
+표와 아래의 처리량은 제출 검증용 문항·항목 조회를 한 문장으로 합치기 전에 측정했다. [동시성 시험](../../api-server/src/test/java/nuri/api/schema/SurveySubmissionConcurrencyIntegrationTest.java)의 `submissionReadsQuestionsAndChoicesInOneStatementUnderLock`은 SQL 횟수만 검증한다.
 
 한 설문에 500건이 몰리면 측정 구간의 성공 처리량은 인스턴스 1개에서 초당 48~51건, 2개에서 72~94건이었다. 두 인스턴스에서도 DB 행 잠금은 하나이며, 이 수치는 예열·기기 부하에 따라 달라진다. 한 설문에 많은 참여자가 몰리는 공지는 시간을 나눠 발송한다. 여러 설문을 동시에 열면 연결 획득 시간이 길어지므로 풀 대기와 다른 API 지연도 함께 본다. 배포 용량은 실제 HTTP 경로와 별도 호스트에서 다시 측정한다([`GAP-SURVEY-001`](../../.agent/memory/known-gaps.md)).
 

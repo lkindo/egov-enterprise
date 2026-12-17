@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from 'react';
+import { Component, useState, type ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -79,17 +79,25 @@ vi.mock('next/dynamic', () => ({
 
 vi.mock('@/hooks/useAppForm', () => ({
   useAppForm: (_schema: unknown, options: any) => {
+    const [isSubmitting, setSubmitting] = useState(false);
     const isBanner = Object.hasOwn(options.defaultValues, 'bnrNm');
     const values = isBanner ? bannerValues : popupValues;
     return {
       control: { values },
       reset: isBanner ? mocks.resetBanner : mocks.resetPopup,
-      handleSubmit: (submit: (value: any) => unknown) => () => submit(values),
+      handleSubmit: (submit: (value: any) => unknown) => async () => {
+        setSubmitting(true);
+        try {
+          await submit(values);
+        } finally {
+          setSubmitting(false);
+        }
+      },
       // 팝업 창의 미리보기가 입력 중인 값을 읽는다.
       watch: () => values,
       applyServerErrors: vi.fn(() => false),
       focusError: vi.fn(),
-      formState: { isSubmitting: false },
+      formState: { isSubmitting },
     };
   },
 }));
@@ -156,8 +164,8 @@ vi.mock('@/app/components/ui/attachment-image', () => ({
   extractAtchFileSn: () => null,
 }));
 vi.mock('@/app/components/ui/standard-file-uploader', () => ({
-  StandardFileUploader: ({ onFilesChange }: any) => (
-    <button type="button" onClick={() => onFilesChange([new File(['image'], 'asset.png', { type: 'image/png' })])}>
+  StandardFileUploader: ({ onFilesChange, disabled }: any) => (
+    <button type="button" disabled={disabled} onClick={() => onFilesChange([new File(['image'], 'asset.png', { type: 'image/png' })])}>
       테스트 파일 선택
     </button>
   ),
@@ -281,6 +289,51 @@ describe('BannerAdminClient', () => {
     expect(mocks.toast).toHaveBeenCalledWith('배너 저장 완료', 'success');
   });
 
+  it.each([
+    { label: '배너', tab: '', save: mocks.saveBanner },
+    { label: '팝업', tab: 'tab=popup&page=1', save: mocks.savePopup },
+  ])('$label 저장 재시도는 같은 업로드를 쓰고 파일을 다시 선택하면 새로 올린다', async ({ label, tab, save }) => {
+    renderClient(tab);
+    save.mockResolvedValueOnce({ success: false, message: '첫 저장 실패' })
+      .mockResolvedValueOnce({ success: false, message: '두 번째 저장 실패' });
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`신규 ${label} 등록`) }));
+    const choose = () => fireEvent.click(screen.getByRole('button', { name: '테스트 파일 선택' }));
+    const submit = () => fireEvent.click(screen.getByRole('button', { name: `${label} 등록` }));
+    choose();
+    submit();
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    submit();
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(mocks.upload).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[1]![1].data).toEqual(save.mock.calls[0]![1].data);
+    mocks.upload.mockResolvedValueOnce(1001);
+    choose();
+    submit();
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(3));
+    expect(mocks.upload).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[2]![1].data).toMatchObject(label === '배너'
+      ? { atchFileSn: 1001 } : { fileUrl: '/api/v1/files/1001' });
+  });
+
+  it('업로드 중에는 선택을 잠그고 업로드 자체가 실패하면 같은 파일로 다시 시도한다', async () => {
+    renderClient();
+    const pending = deferred<number>();
+    mocks.upload.mockReturnValueOnce(pending.promise);
+    fireEvent.click(screen.getByRole('button', { name: /신규 배너 등록/ }));
+    const choose = screen.getByRole('button', { name: '테스트 파일 선택' });
+    fireEvent.click(choose);
+    const submit = screen.getByRole('button', { name: '배너 등록' });
+    fireEvent.click(submit);
+    await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
+    expect(choose).toBeDisabled();
+    pending.reject(new Error('upload failed'));
+    await waitFor(() => expect(choose).toBeEnabled());
+    expect(mocks.saveBanner).not.toHaveBeenCalled();
+    fireEvent.click(submit);
+    await waitFor(() => expect(mocks.saveBanner).toHaveBeenCalledTimes(1));
+    expect(mocks.upload).toHaveBeenCalledTimes(2);
+  });
+
   it('loads popup metadata and covers edit, delete and uploaded file save', async () => {
     renderClient('tab=popup&page=1');
 
@@ -400,6 +453,19 @@ describe('BannerAdminClient', () => {
     expect(await screen.findByRole('button', { name: '긴급 공지 팝업 수정' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /신규 팝업 등록/ })).toBeNull();
     expect(screen.queryByRole('button', { name: '긴급 공지 팝업 삭제' })).toBeNull();
+  });
+
+  it('선택 뒤 업로드 권한을 잃으면 재시도에 남은 첨부를 싣지 않는다', async () => {
+    renderClient();
+    fireEvent.click(await screen.findByRole('button', { name: '메인 배너 배너 수정' }));
+    auth.permissions = FULL_PERMISSIONS.filter(permission => permission !== 'FILE_UPLOAD_ALL');
+    fireEvent.click(screen.getByRole('button', { name: '테스트 파일 선택' }));
+    expect(screen.queryByRole('button', { name: '테스트 파일 선택' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /자산 수정/ }));
+    await waitFor(() => expect(mocks.saveBanner).toHaveBeenCalledWith(null, expect.objectContaining({
+      data: expect.objectContaining({ atchFileSn: 77 }),
+    })));
+    expect(mocks.upload).not.toHaveBeenCalled();
   });
 
   it('업로드 권한이 없으면 파일 첨부 컨트롤만 두지 않는다 — 수정은 기존 파일을 그대로 실어 보낸다', async () => {

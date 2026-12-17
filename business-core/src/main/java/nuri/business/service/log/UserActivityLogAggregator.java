@@ -50,6 +50,7 @@ public class UserActivityLogAggregator {
 
     /** 유실 카운터 메트릭 이름 — 대시보드·알람이 이 이름에 결속한다. 바꾸면 관측이 끊긴다. */
     public static final String DROP_METRIC = "audit.useractivity.persist.failure";
+    private static final String MISSING_USER_METRIC = "audit.useractivity.user.missing";
 
     private final UserLogRepository userLogRepository;
     private final ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meterRegistryProvider;
@@ -141,15 +142,19 @@ public class UserActivityLogAggregator {
                 continue;
             }
             try {
-                userLogRepository.upsertActivityCounts(
+                int affected = userLogRepository.upsertActivityCounts(
                         key.ocrnYmd(), key.esntlId(), key.srvcNm(), key.mthdNm(),
                         counters.create.get(), counters.update.get(), counters.read.get(),
                         counters.delete.get(), counters.output.get(), counters.error.get());
+                if (affected == 0) {
+                    recordMetric(MISSING_USER_METRIC);
+                    continue;
+                }
                 flushed++;
             } catch (Exception e) {
                 failed++;
                 persistFailureCount.incrementAndGet();
-                recordDropMetric();
+                recordMetric(DROP_METRIC);
                 // esntlId는 사용자 식별자이므로 애플리케이션 로그에 다시 노출하지 않는다.
                 log.error("사용자 활동 로그 누적 실패 — 일자={}, 서비스={}, 메서드={}, 예외유형={}",
                         key.ocrnYmd(), key.srvcNm(), key.mthdNm(), e.getClass().getSimpleName());
@@ -173,10 +178,10 @@ public class UserActivityLogAggregator {
         return value.length() <= NAME_MAX ? value : value.substring(0, NAME_MAX);
     }
 
-    private void recordDropMetric() {
+    private void recordMetric(String metric) {
         io.micrometer.core.instrument.MeterRegistry registry = meterRegistryProvider.getIfAvailable();
         if (registry != null) {
-            registry.counter(DROP_METRIC).increment();
+            registry.counter(metric).increment();
         }
     }
 

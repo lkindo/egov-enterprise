@@ -300,7 +300,23 @@ class SurveyServiceTest {
     }
 
     @Test
-    @DisplayName("🚨 공개 여부는 값이 올 때만 바뀐다 — 제목만 고치는 저장은 공개 상태를 되돌리지 않는다 (2026-10-01 결정 21)")
+    void releaseRequiresAnAnswerableQuestion() {
+        SurveyInfo entity = SurveyInfo.builder().srvySn(201L).srvyTtl("제목").srvyTmpltSn(101L).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
+        given(tmplatRepository.existsById(101L)).willReturn(true);
+        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(entity));
+        SurveyInfoDto publish = SurveyInfoDto.builder().srvySn(201L).srvyTtl("제목").srvyTmpltSn(101L).rlsYn("Y").version(0).build();
+        assertThatThrownBy(() -> surveyService.updateSurvey(publish)).isInstanceOf(BusinessException.class)
+                .hasMessageContaining("응답할 수 있는 문항");
+        given(qesitmRepository.findSubmissionOptions(201L)).willReturn(List.of(
+                new SurveyQuestionRepository.SubmissionOption(SurveyQuestion.builder().srvyQstnSn(1L).build(), null, null)));
+        assertThatThrownBy(() -> surveyService.updateSurvey(publish)).isInstanceOf(BusinessException.class)
+                .hasMessageContaining("응답할 수 있는 문항");
+        assertThat(entity.isReleased()).isFalse();
+    }
+
+    @Test
+    @DisplayName("공개 여부는 값이 올 때만 바뀐다 — 제목만 고치는 저장은 공개 상태를 되돌리지 않는다")
     void updateSurvey_changesReleaseOnlyWhenGiven() {
         SurveyInfo entity = SurveyInfo.builder().srvySn(201L).srvyTtl("제목").srvyTmpltSn(101L).build();
         org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
@@ -308,6 +324,8 @@ class SurveyServiceTest {
         given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(entity));
 
         SurveyInfoDto publish = SurveyInfoDto.builder().srvySn(201L).srvyTtl("제목").srvyTmpltSn(101L).rlsYn("Y").version(0).build();
+        given(qesitmRepository.findSubmissionOptions(201L)).willReturn(List.of(
+                new SurveyQuestionRepository.SubmissionOption(SurveyQuestion.builder().srvyQstnSn(1L).build(), 101L, null)));
         surveyService.updateSurvey(publish);
         assertThat(entity.isReleased()).isTrue();
 
