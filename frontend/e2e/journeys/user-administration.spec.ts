@@ -91,7 +91,8 @@ test.describe('사용자와 권한 관리', () => {
                 await expect(page.locator('text=신규 사용자 등록')).not.toBeVisible({ timeout: 5000 });
                 const searchInput = page.locator('input[placeholder*="검색"], input[placeholder*="identity"]').first();
                 await searchInput.fill(testName);
-                await page.keyboard.press('Enter');
+                // 등록 창도 닫힐 때 '사용자 등록' 단추로 포커스를 되돌릴 수 있으므로 Enter 는 검색창에 포커스를 준 뒤 보낸다.
+                await searchInput.press('Enter');
                 const createdUserAction = page.getByRole('button', {
                     name: `${testName} 상세 열기`,
                     exact: true,
@@ -157,10 +158,13 @@ test.describe('사용자와 권한 관리', () => {
                     .locator('[data-sonner-toast][data-type="success"]')
                     .filter({ hasText: '수정되었습니다' });
                 await expect(updateSuccessAlert.first()).toBeVisible({ timeout: 20000 });
+                // 수정 창은 닫힐 때 창을 연 '정보 수정' 단추로 포커스를 되돌릴 수 있다 — 그 단추가 Enter 를 받으면 창이 다시 열려
+                //   목록을 가린다. 닫힘을 기다리고, Enter 는 검색창에 포커스를 준 뒤 보낸다.
+                await expect(page.getByRole('dialog', { name: '사용자 정보 수정' })).toBeHidden({ timeout: 10000 });
                 // 토스트만 보고 통과하지 않는다 — 이 저장소에는 **API 를 부르지 않고 성공 토스트만 띄우던**
                 // 결재 상신 사례가 있다(11 티어 주석). 목록에 실제로 반영됐는지까지 확인한다.
                 await searchInput.fill(updatedName);
-                await page.keyboard.press('Enter');
+                await searchInput.press('Enter');
                 const updatedUserAction = page.getByRole('button', {
                     name: `${updatedName} 상세 열기`,
                     exact: true,
