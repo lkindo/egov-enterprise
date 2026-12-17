@@ -40,6 +40,7 @@ const response = {
   srvyTmpltSn: 3,
   srvyQstnSn: 4,
   srvyArtclSn: 5,
+  artclCn: '응답',
   rspdntAnsCn: '응답',
   rspnsNm: '홍길동',
   etcAnsCn: '',
@@ -69,14 +70,15 @@ describe('survey API generated boundary', () => {
     expect(SurveyResultDtoResponseSchema.safeParse({
       ...response,
       srvyTtl: null,
+      artclCn: null,
       rspdntAnsCn: null,
       rspnsNm: null,
       etcAnsCn: null,
       frstRgtrId: null,
       crtDt: null,
     }).success).toBe(true);
-    // 스키마가 모르는 필드는 파싱에서 떨어진다 — 설문 제목이 파싱 결과에 남는지 본다.
-    expect(SurveyResultDtoResponseSchema.parse(response)).toMatchObject({ srvyTtl: '만족도 조사' });
+    // 스키마가 모르는 필드는 파싱에서 떨어진다 — 설문 제목과 고른 항목 내용이 파싱 결과에 남는지 본다.
+    expect(SurveyResultDtoResponseSchema.parse(response)).toMatchObject({ srvyTtl: '만족도 조사', artclCn: '응답' });
   });
 
   it('목록·상세·전체 제출 취소·통계 4건을 exact generated operation으로 실행한다', async () => {
@@ -129,6 +131,7 @@ describe('survey API generated boundary', () => {
     executeGeneratedOperationMock.mockResolvedValue({
       ...response,
       srvyTtl: null,
+      artclCn: null,
       rspdntAnsCn: null,
       rspnsNm: null,
       etcAnsCn: null,
@@ -139,6 +142,7 @@ describe('survey API generated boundary', () => {
     await expect(getQustnrRespondInfoDetail(11)).resolves.toEqual({
       ...response,
       srvyTtl: '',
+      artclCn: '',
       rspdntAnsCn: '',
       rspnsNm: '',
       etcAnsCn: '',

@@ -51850,6 +51850,12 @@
             "type": "integer",
             "format": "int64"
           },
+          "artclCn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "rspdntAnsCn": {
             "type": [
               "string",

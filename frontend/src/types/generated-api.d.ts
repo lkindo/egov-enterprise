@@ -11520,6 +11520,7 @@ export interface components {
             srvyQstnSn?: number;
             /** Format: int64 */
             srvyArtclSn?: number;
+            artclCn?: string | null;
             rspdntAnsCn?: string | null;
             rspnsNm?: string | null;
             etcAnsCn?: string | null;
