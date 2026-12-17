@@ -29,8 +29,8 @@ export const DEFAULT_MIGRATIONS = 'api-server/src/main/resources/db/migration';
 export const AUTHORIZATION_CONTRACT = 'api-server/src/main/resources/db/cutover/authorization-contract.sql';
 const COMPOSE_BASE = 'docker-compose.yml';
 const COMPOSE_PROD = 'docker-compose.prod.yml';
-/** 앱과 같은 Flyway(Spring Boot 4.1.1 BOM 의 12.4.0). 다른 판의 validate 가 다른 판정을 내리지 않게 digest 로 고정한다. */
-export const FLYWAY_IMAGE = 'flyway/flyway:12.4.0@sha256:5be18367a9b3979a9f37234c371b80da457a448fb9577bd94d4bf24d923fafac';
+/** 앱과 같은 Flyway(Spring Boot 4.2.0 BOM 의 12.11.0). 다른 판의 validate 가 다른 판정을 내리지 않게 digest 로 고정한다. */
+export const FLYWAY_IMAGE = 'flyway/flyway:12.11.0@sha256:d24a5083a9d423bbbd5b8faa49819b6211740efef9c9d4c9d5d6307788952936';
 const OWNER_LABEL = 'egov.restore-drill.run';
 const DB_USER = 'drill';
 const DB_NAME = 'drill';

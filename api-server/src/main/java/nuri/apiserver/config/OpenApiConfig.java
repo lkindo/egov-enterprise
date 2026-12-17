@@ -222,6 +222,66 @@ public class OpenApiConfig {
     }
 
     /**
+     * 클래스 {@code @RequestMapping} 에 경로를 여럿 둔 핸들러의 operationId 를 <b>경로 선언 순서</b>로 짝짓는다.
+     *
+     * <p>springdoc 은 겹치는 이름에 문서의 경로 순서대로 {@code _1}·{@code _2} 를 붙이는데, 한 메서드가 여러 경로에 걸리면 그
+     * 경로를 PathPattern 의 구체성 순으로 문서에 싣는다. 그대로 두면 이름과 경로의 짝이 경로 문자열의 모양에 따라 정해져, 경로가
+     * 바뀌거나 정렬 기준이 바뀌면 생성 클라이언트의 같은 함수({@code getSurvey_1Operation} 등)가 <b>다른 경로</b>를 부른다 —
+     * 요청·응답 타입이 같아 tsc 도 시험도 못 잡는다. 그래서 선언 순서로 첫 경로에 원래 이름을, 그다음부터 {@code _1}·{@code _2}
+     * 를 미리 붙인다(이 사용자화가 돌 때는 아직 번호가 없다). 겹치지 않게 된 이름은 springdoc 이 다시 바꾸지 않는다.
+     */
+    @Bean
+    public org.springdoc.core.customizers.OpenApiCustomizer multiPathOperationIdCustomizer(
+            @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
+            org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping handlerMapping) {
+        return openApi -> {
+            if (openApi.getPaths() == null) {
+                return;
+            }
+            handlerMapping.getHandlerMethods().forEach((info, handler) -> {
+                org.springframework.web.bind.annotation.RequestMapping type = org.springframework.core.annotation.AnnotatedElementUtils
+                        .findMergedAnnotation(handler.getBeanType(), org.springframework.web.bind.annotation.RequestMapping.class);
+                if (type == null || type.path().length < 2) {
+                    return;
+                }
+                java.util.List<io.swagger.v3.oas.models.Operation> operations = info.getPatternValues().stream()
+                        .sorted(java.util.Comparator.comparingInt((String pattern) -> declarationIndex(type.path(), pattern))
+                                .thenComparing(java.util.Comparator.naturalOrder()))
+                        .flatMap(pattern -> info.getMethodsCondition().getMethods().stream().sorted()
+                                .map(method -> java.util.Optional.ofNullable(openApi.getPaths().get(pattern))
+                                        .map(item -> item.readOperationsMap()
+                                                .get(io.swagger.v3.oas.models.PathItem.HttpMethod.valueOf(method.name())))
+                                        .orElse(null)))
+                        .filter(java.util.Objects::nonNull)
+                        .toList();
+                // 이미 번호가 붙어 왔어도 가장 짧은 이름이 원래 이름이다(getSurvey < getSurvey_1).
+                String base = operations.stream().map(io.swagger.v3.oas.models.Operation::getOperationId)
+                        .filter(java.util.Objects::nonNull)
+                        .min(java.util.Comparator.comparingInt(String::length).thenComparing(java.util.Comparator.naturalOrder()))
+                        .orElse(null);
+                for (int i = 0; base != null && i < operations.size(); i++) {
+                    operations.get(i).setOperationId(i == 0 ? base : base + "_" + i);
+                }
+            });
+        };
+    }
+
+    /** 패턴이 속한 클래스 경로의 선언 위치. 겹치는 접두사가 있으면 가장 긴 쪽이다. */
+    private static int declarationIndex(String[] typePaths, String pattern) {
+        int index = Integer.MAX_VALUE;
+        int length = -1;
+        for (int i = 0; i < typePaths.length; i++) {
+            String prefix = typePaths[i].startsWith("/") ? typePaths[i] : "/" + typePaths[i];
+            boolean matches = pattern.equals(prefix) || pattern.startsWith(prefix.endsWith("/") ? prefix : prefix + "/");
+            if (matches && prefix.length() > length) {
+                index = i;
+                length = prefix.length();
+            }
+        }
+        return index;
+    }
+
+    /**
      * 에러 응답을 <b>없을 때만</b> 넣는다. 컨트롤러가 이미 선언한 코드는 그쪽이 더 정확하므로 존중한다.
      */
     private static void putIfAbsent(io.swagger.v3.oas.models.responses.ApiResponses responses,
@@ -304,7 +364,7 @@ public class OpenApiConfig {
                         .description("""
                                 ### 전자정부 프레임워크 모더니제이션 API 문서
                                 
-                                본 API 는 Next.js 16 + Spring Boot 4.1 기반의 전자정부 표준프레임워크 공통 컴포넌트를 제공합니다.
+                                본 API 는 Next.js 16 + Spring Boot 4.2 기반의 전자정부 표준프레임워크 공통 컴포넌트를 제공합니다.
                                 
                                 #### 주요 기능
                                 - 시스템 관리 (공통코드, 메뉴, 권한)

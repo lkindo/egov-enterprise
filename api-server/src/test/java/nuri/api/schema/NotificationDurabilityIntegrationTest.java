@@ -196,12 +196,7 @@ class NotificationDurabilityIntegrationTest {
         LocalDateTime now = ServiceTime.now();
         LocalDateTime expired = now.minusYears(1);
         String insert = "INSERT INTO tb_user_noti(rcvr_id,noti_ttl_nm,read_yn,crt_dt) VALUES (?, ?, ?, ?)";
-        jdbc.batchUpdate(insert, Collections.nCopies(10_001, receiver), 500, (statement, recipient) -> {
-            statement.setString(1, recipient);
-            statement.setString(2, "expired-read");
-            statement.setString(3, "Y");
-            statement.setObject(4, expired);
-        });
+        jdbc.batchUpdate(insert, Collections.nCopies(10_001, new Object[]{receiver, "expired-read", "Y", expired}));
         jdbc.update(insert, receiver, "expired-unread", "N", expired);
         jdbc.update(insert, receiver, "recent-read", "Y", now);
         Long lastExpiredId = jdbc.queryForObject(

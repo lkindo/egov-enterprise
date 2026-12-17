@@ -351,5 +351,3 @@ cors:
 springdoc:
   # ?searchWrd=&page= 형태의 평면 쿼리 파라미터 계약 유지(대상: Pageable·BaseSearchDto).
   default-flat-param-object: true
-  # 루트 build.gradle이 DOMPurify 취약점 대응으로 올린 swagger-ui webjar 판과 일치시킨다(불일치 시 /swagger-ui/index.html 404; 고정 해제 시 함께 제거).
-  swagger-ui.version: 5.34.1
