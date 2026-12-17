@@ -4,9 +4,14 @@ import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.CaseBuilder;
+import com.querydsl.core.types.dsl.DateTimeExpression;
 import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.core.types.dsl.StringExpression;
+import java.time.LocalDateTime;
+import nuri.business.service.board.dto.PostingStatus;
 import org.springframework.util.StringUtils;
+
+import static nuri.business.domain.board.QBoard.board;
 
 public class BoardPredicate {
 
@@ -20,15 +25,11 @@ public class BoardPredicate {
         }
 
         if (StringUtils.hasText(condition.getUseYn())) {
-            builder.and(QBoard.board.useYn.eq(condition.getUseYn()));
+            builder.and(board.useYn.eq(condition.getUseYn()));
         }
 
         if (!condition.isSecretPostAdminOverride()) {
-            BooleanBuilder visiblePosts = new BooleanBuilder(notSecret());
-            if (StringUtils.hasText(condition.getViewerEsntlId())) {
-                visiblePosts.or(QBoard.board.userId.eq(condition.getViewerEsntlId()));
-            }
-            builder.and(visiblePosts);
+            builder.and(orViewerOwned(notSecret(), condition.getViewerEsntlId()));
         }
 
         // 게시 기간 밖의 글(시작일 전·종료일 뒤)은 일반 사용자의 목록·검색·통계·업무 홈 카드에서 뺀다(ADR-0040 결정 3).
@@ -36,11 +37,7 @@ public class BoardPredicate {
         //   이 조건을 받지 않는다. 날짜는 yyyyMMdd 문자열이라 사전순 비교가 날짜 비교와 같다. 비어 있으면 시작일은 곧바로 게시,
         //   종료일은 기한 없음이다.
         if (StringUtils.hasText(condition.getPostingOpenOn())) {
-            BooleanBuilder posting = new BooleanBuilder(postingWithin(condition.getPostingOpenOn()));
-            if (StringUtils.hasText(condition.getViewerEsntlId())) {
-                posting.or(QBoard.board.userId.eq(condition.getViewerEsntlId()));
-            }
-            builder.and(posting);
+            builder.and(orViewerOwned(postingWithin(condition.getPostingOpenOn()), condition.getViewerEsntlId()));
         }
 
         // 게시 상태 조건(ADR-0040 결정 3) — 가시성과 독립이라 서버 기준일(baseYmd)로 건다. 조회 대행 권한자도 이 조건으로
@@ -58,19 +55,21 @@ public class BoardPredicate {
 
         if (StringUtils.hasText(condition.getSearchWrd())) {
             String searchWrd = condition.getSearchWrd();
-            if ("0".equals(condition.getSearchCnd())) { // Title
-                builder.and(pstTtlContains(searchWrd));
-            } else if ("1".equals(condition.getSearchCnd())) { // Content
-                builder.and(pstCnContains(searchWrd));
-            } else if ("2".equals(condition.getSearchCnd())) { // Writer
-                builder.and(userNmContains(searchWrd));
+            BooleanExpression keywordPredicate = switch (condition.getSearchCnd()) {
+                case "0" -> pstTtlContains(searchWrd);
+                case "1" -> pstCnContains(searchWrd);
+                case "2" -> userNmContains(searchWrd);
+                case null, default -> null;
+            };
+            if (keywordPredicate != null) {
+                builder.and(keywordPredicate);
             }
         }
 
         // 캘린더는 행사일(없으면 작성일)로 칸을 배치하므로 기간도 같은 날짜로 거른다.
-        com.querydsl.core.types.dsl.DateTimeExpression<java.time.LocalDateTime> periodDate = condition.isEventDateBasis()
-                ? QBoard.board.evntDt.coalesce(QBoard.board.crtDt)
-                : QBoard.board.crtDt;
+        DateTimeExpression<LocalDateTime> periodDate = condition.isEventDateBasis()
+                ? board.evntDt.coalesce(board.crtDt)
+                : board.crtDt;
 
         if (condition.getStartDate() != null) {
             builder.and(periodDate.goe(condition.getStartDate()));
@@ -81,14 +80,22 @@ public class BoardPredicate {
         }
 
         if (StringUtils.hasText(condition.getQnaSttsCd())) {
-            builder.and(QBoard.board.qnaSttsCd.eq(condition.getQnaSttsCd()));
+            builder.and(board.qnaSttsCd.eq(condition.getQnaSttsCd()));
         }
 
         if (StringUtils.hasText(condition.getQnaCatCd())) {
-            builder.and(QBoard.board.qnaCatCd.eq(condition.getQnaCatCd()));
+            builder.and(board.qnaCatCd.eq(condition.getQnaCatCd()));
         }
 
         return builder;
+    }
+
+    private static BooleanBuilder orViewerOwned(BooleanExpression base, String viewerEsntlId) {
+        BooleanBuilder predicate = new BooleanBuilder(base);
+        if (StringUtils.hasText(viewerEsntlId)) {
+            predicate.or(board.userId.eq(viewerEsntlId));
+        }
+        return predicate;
     }
 
     /**
@@ -96,9 +103,9 @@ public class BoardPredicate {
      * {@link #postingWithin} 으로 시작 쪽과 함께 쓴다(ADR-0040 A0·결정 3).
      */
     public static BooleanExpression postingOpenOn(String ymd) {
-        return QBoard.board.pstEndYmd.isNull()
-                .or(QBoard.board.pstEndYmd.isEmpty())
-                .or(QBoard.board.pstEndYmd.goe(ymd));
+        return board.pstEndYmd.isNull()
+                .or(board.pstEndYmd.isEmpty())
+                .or(board.pstEndYmd.goe(ymd));
     }
 
     /**
@@ -106,9 +113,9 @@ public class BoardPredicate {
      * 시작일이 기준일보다 뒤인 글은 예약 글이다.
      */
     public static BooleanExpression postingStartedOn(String ymd) {
-        return QBoard.board.pstBgngYmd.isNull()
-                .or(QBoard.board.pstBgngYmd.isEmpty())
-                .or(QBoard.board.pstBgngYmd.loe(ymd));
+        return board.pstBgngYmd.isNull()
+                .or(board.pstBgngYmd.isEmpty())
+                .or(board.pstBgngYmd.loe(ymd));
     }
 
     /**
@@ -123,7 +130,7 @@ public class BoardPredicate {
      * 기준일의 게시 상태가 {@code status} 인 글(ADR-0040 결정 3). 우선순위는 단건 판정과 같다: 종료일이 지났으면 ENDED,
      * 아니고 시작일 전이면 SCHEDULED, 그 밖은 POSTING 이다.
      */
-    public static BooleanExpression postingStatusIs(nuri.business.service.board.dto.PostingStatus status, String ymd) {
+    public static BooleanExpression postingStatusIs(PostingStatus status, String ymd) {
         // 아래 not() 때문에 구성요소에 빈 문자열 비교를 쓰지 않는다. Oracle 의 x = '' 는 UNKNOWN 이고 NOT 을 씌워도 UNKNOWN 이라 행이 빠진다.
         BooleanExpression ended = postingOpenOn(ymd).not();
         BooleanExpression scheduled = postingStartedOn(ymd).not();
@@ -140,10 +147,10 @@ public class BoardPredicate {
      * 이식 가능한 식이라 인덱스로 받지 못한다 — PostgreSQL 은 같은 값을 돌려주는 {@link #postingBaseKey()} 를 쓴다.
      */
     public static StringExpression postingBaseYmd() {
-        StringExpression created = Expressions.stringTemplate("format({0} as 'yyyyMMdd')", QBoard.board.crtDt);
+        StringExpression created = Expressions.stringTemplate("format({0} as 'yyyyMMdd')", board.crtDt);
         return new CaseBuilder()
-                .when(QBoard.board.pstBgngYmd.isNotNull().and(QBoard.board.pstBgngYmd.gt(created)))
-                .then(QBoard.board.pstBgngYmd)
+                .when(board.pstBgngYmd.isNotNull().and(board.pstBgngYmd.gt(created)))
+                .then(board.pstBgngYmd)
                 .otherwise(created);
     }
 
@@ -154,7 +161,7 @@ public class BoardPredicate {
      */
     public static StringExpression postingBaseKey() {
         return Expressions.stringTemplate("function('fn_bbs_pst_base_ymd', {0}, {1})",
-                QBoard.board.crtDt, QBoard.board.pstBgngYmd);
+                board.crtDt, board.pstBgngYmd);
     }
 
     /**
@@ -165,10 +172,10 @@ public class BoardPredicate {
     public static OrderSpecifier<?>[] postingOrder(boolean indexed) {
         return new OrderSpecifier<?>[] {
                 indexed ? postingBaseKey().desc() : postingBaseYmd().desc().nullsLast(),
-                QBoard.board.crtDt.desc(),
-                QBoard.board.sortOrdr.desc(),
-                QBoard.board.ansSn.asc(),
-                QBoard.board.pstSn.asc()
+                board.crtDt.desc(),
+                board.sortOrdr.desc(),
+                board.ansSn.asc(),
+                board.pstSn.asc()
         };
     }
 
@@ -178,7 +185,7 @@ public class BoardPredicate {
      * 한다.
      */
     public static BooleanExpression pinActiveOn(String ymd) {
-        return QBoard.board.upendFixYn.eq("Y").and(QBoard.board.upendFixEndYmd.goe(ymd));
+        return board.upendFixYn.eq("Y").and(board.upendFixEndYmd.goe(ymd));
     }
 
     /**
@@ -186,10 +193,10 @@ public class BoardPredicate {
      * NOT 도 UNKNOWN 이라 행이 빠진다). 고정 순위 정렬의 '그 밖(1)' 과 같은 행이다.
      */
     public static BooleanExpression notPinnedOn(String ymd) {
-        return QBoard.board.upendFixYn.isNull()
-                .or(QBoard.board.upendFixYn.ne("Y"))
-                .or(QBoard.board.upendFixEndYmd.isNull())
-                .or(QBoard.board.upendFixEndYmd.lt(ymd));
+        return board.upendFixYn.isNull()
+                .or(board.upendFixYn.ne("Y"))
+                .or(board.upendFixEndYmd.isNull())
+                .or(board.upendFixEndYmd.lt(ymd));
     }
 
     /**
@@ -202,22 +209,22 @@ public class BoardPredicate {
 
     /** 비밀글이 아닌 글. 값이 비어 있으면 비밀글이 아니다(목록 판정과 같다). */
     public static BooleanExpression notSecret() {
-        return QBoard.board.scrtYn.eq("N").or(QBoard.board.scrtYn.isNull());
+        return board.scrtYn.eq("N").or(board.scrtYn.isNull());
     }
 
     public static BooleanExpression bbsIdEq(String bbsId) {
-        return QBoard.board.bbsId.eq(bbsId);
+        return board.bbsId.eq(bbsId);
     }
 
     public static BooleanExpression pstTtlContains(String pstTtl) {
-        return QBoard.board.pstTtl.contains(pstTtl);
+        return board.pstTtl.contains(pstTtl);
     }
 
     public static BooleanExpression pstCnContains(String pstCn) {
-        return QBoard.board.pstCn.contains(pstCn);
+        return board.pstCn.contains(pstCn);
     }
 
     public static BooleanExpression userNmContains(String userNm) {
-        return QBoard.board.userNm.contains(userNm);
+        return board.userNm.contains(userNm);
     }
 }

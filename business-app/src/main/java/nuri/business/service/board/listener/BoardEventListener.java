@@ -1,5 +1,6 @@
 package nuri.business.service.board.listener;
 
+import nuri.business.domain.board.Board;
 import nuri.business.domain.board.BoardRepository;
 import nuri.business.domain.board.exception.BoardErrorCode;
 import nuri.foundation.core.event.NotificationRequestedEvent;
@@ -11,7 +12,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 /**
  * 게시글 통계(댓글 수) 반영 리스너. comment 도메인이 같은 트랜잭션에서 {@link PostCommentCountChangedEvent} 를 발행하면 이
@@ -33,28 +36,24 @@ public class BoardEventListener {
 
     // 댓글 상태 전이와 board delta를 같은 트랜잭션에 묶어 commit/rollback과 순서를 함께 보존한다.
     // 이 handler에 @Async를 붙이면 0에서 -1이 +1보다 먼저 실행될 때 최종 count가 1로 어긋난다.
-    @EventListener
-    @Transactional
-    public void handleCommentCountChanged(PostCommentCountChangedEvent event) {
-        adjustCommentCount(event.bbsId(), event.pstSn(), event.delta());
-    }
-
     /**
      * 댓글 수 반영 — 감사 컬럼({@code last_mdfr_id})·{@code version} 을 건드리지 않는 벌크 UPDATE 다. 엔티티 더티체킹 저장이면
      * 수정자가 덮이고 버전이 올라 글을 편집 중인 사용자가 409 를 받는다.
      */
-    private void adjustCommentCount(String bbsId, Long pstSn, int delta) {
-        int affected = boardRepository.adjustCmntCntAtomic(bbsId, pstSn, delta);
+    @EventListener
+    @Transactional
+    public void handleCommentCountChanged(PostCommentCountChangedEvent event) {
+        int affected = boardRepository.adjustCmntCntAtomic(event.bbsId(), event.pstSn(), event.delta());
         if (affected == 0) {
-            if (delta > 0) {
+            if (event.delta() > 0) {
                 // 존재하지 않거나 논리 삭제된 게시글에는 댓글만 고아로 남겨서는 안 된다.
                 throw new BusinessException(BoardErrorCode.ARTICLE_NOT_FOUND);
             }
             // 게시글이 먼저 삭제된 뒤 남은 댓글을 정리하는 경로는 기존 의미를 보존한다.
-            log.debug(">>> comment count sync skipped (post not found): pstSn={}", pstSn);
+            log.debug(">>> comment count sync skipped (post not found): pstSn={}", event.pstSn());
             return;
         }
-        log.debug(">>> Adjusted comment count for pstSn={}, delta={}", pstSn, delta);
+        log.debug(">>> Adjusted comment count for pstSn={}, delta={}", event.pstSn(), event.delta());
     }
 
     /**
@@ -71,30 +70,25 @@ public class BoardEventListener {
      * <p>댓글과 알림 의도는 함께 저장한다. 저장 실패는 전파하고 실제 전달은 worker가 재시도한다.
      */
     @EventListener
-    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    @Transactional(propagation = Propagation.MANDATORY)
     public void handlePostCommented(PostCommentedEvent event) {
-            boardRepository.findById(event.pstSn()).filter(post -> event.bbsId().equals(post.getBbsId())).ifPresent(post -> {
-                String authorEsntlId = post.getUserId();
-                if (!org.springframework.util.StringUtils.hasText(authorEsntlId)) {
-                    return;
-                }
-                if (authorEsntlId.equals(event.commenterEsntlId())) {
-                    return;
-                }
-                String commenter = org.springframework.util.StringUtils.hasText(event.commenterName())
-                        ? event.commenterName()
-                        : "누군가";
-                eventPublisher.publishEvent(new NotificationRequestedEvent(
-                        event.eventId(),
-                        authorEsntlId,
-                        "새 댓글",
-                        String.format("%s 님이 '%s' 글에 댓글을 남겼습니다.",
-                                commenter,
-                                org.springframework.util.StringUtils.hasText(post.getPstTtl())
-                                        ? post.getPstTtl()
-                                        : "(제목 없음)"),
-                        String.format("/admin/community/boards/detail?bbsId=%s&pstSn=%d",
-                                post.getBbsId(), post.getPstSn())));
-            });
+        Board post = boardRepository.findById(event.pstSn())
+                .filter(found -> event.bbsId().equals(found.getBbsId()))
+                .orElse(null);
+        if (post == null) {
+            return;
+        }
+        String authorEsntlId = post.getUserId();
+        if (!StringUtils.hasText(authorEsntlId) || authorEsntlId.equals(event.commenterEsntlId())) {
+            return;
+        }
+        String commenter = StringUtils.hasText(event.commenterName()) ? event.commenterName() : "누군가";
+        String title = StringUtils.hasText(post.getPstTtl()) ? post.getPstTtl() : "(제목 없음)";
+        eventPublisher.publishEvent(new NotificationRequestedEvent(
+                event.eventId(),
+                authorEsntlId,
+                "새 댓글",
+                String.format("%s 님이 '%s' 글에 댓글을 남겼습니다.", commenter, title),
+                String.format("/admin/community/boards/detail?bbsId=%s&pstSn=%d", post.getBbsId(), post.getPstSn())));
     }
 }

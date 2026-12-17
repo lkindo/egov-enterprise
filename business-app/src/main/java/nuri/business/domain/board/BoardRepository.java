@@ -8,6 +8,7 @@ import nuri.foundation.core.stats.StatsTimestamp;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -101,8 +102,8 @@ public interface BoardRepository extends JpaRepository<Board, Long>, BoardReposi
          * (조회수 {@link #increaseInqCntAtomic} 는 숨김 글 집계가 무해하므로 조건을 두지 않는다 —
          * 두 메서드의 차이는 의도한 것이다.)
          */
-        @org.springframework.transaction.annotation.Transactional
-        @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+        @Transactional
+        @Modifying(clearAutomatically = true, flushAutomatically = true)
         @Query(value = "UPDATE tb_bbs_item SET like_cnt = COALESCE(like_cnt, 0) + 1 "
                         + "WHERE pst_sn = :pstSn AND use_yn = 'Y'",
                         nativeQuery = true)
@@ -116,8 +117,8 @@ public interface BoardRepository extends JpaRepository<Board, Long>, BoardReposi
          * (댓글 수 {@link #adjustCmntCntAtomic} 의 감소 규칙과 같다). {@code GREATEST(..., 0)} 은 이중 방어다 — 감소는 이력 DELETE
          * 영향 수로 한 번만 일어나지만, 어긋난 옛 값이 있어도 음수가 되지 않는다.
          */
-        @org.springframework.transaction.annotation.Transactional
-        @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+        @Transactional
+        @Modifying(clearAutomatically = true, flushAutomatically = true)
         @Query(value = "UPDATE tb_bbs_item SET like_cnt = GREATEST(COALESCE(like_cnt, 0) - 1, 0) WHERE pst_sn = :pstSn",
                         nativeQuery = true)
         int decrementLikeCntAtomic(@Param("pstSn") Long pstSn);
@@ -154,8 +155,8 @@ public interface BoardRepository extends JpaRepository<Board, Long>, BoardReposi
                 return endYmd == null ? updatePinWithoutEndDate(bbsId, pstSns, yn) : updatePinUntil(bbsId, pstSns, yn, endYmd);
         }
 
-        @org.springframework.transaction.annotation.Transactional
-        @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+        @Transactional
+        @Modifying(clearAutomatically = true, flushAutomatically = true)
         @Query(value = """
                         UPDATE tb_bbs_item
                         SET upend_fix_yn = :yn, upend_fix_end_ymd = :endYmd
@@ -166,8 +167,8 @@ public interface BoardRepository extends JpaRepository<Board, Long>, BoardReposi
         int updatePinUntil(@Param("bbsId") String bbsId, @Param("pstSns") List<Long> pstSns,
                         @Param("yn") String yn, @Param("endYmd") String endYmd);
 
-        @org.springframework.transaction.annotation.Transactional
-        @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+        @Transactional
+        @Modifying(clearAutomatically = true, flushAutomatically = true)
         @Query(value = """
                         UPDATE tb_bbs_item
                         SET upend_fix_yn = :yn, upend_fix_end_ymd = NULL
@@ -186,8 +187,8 @@ public interface BoardRepository extends JpaRepository<Board, Long>, BoardReposi
          *
          * @return 영향 행 수. 0 이면 해당 게시글이 없다(삭제된 글의 조회수 등).
          */
-        @org.springframework.transaction.annotation.Transactional
-        @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+        @Transactional
+        @Modifying(clearAutomatically = true, flushAutomatically = true)
         @Query(value = "UPDATE tb_bbs_item SET inq_cnt = COALESCE(inq_cnt, 0) + :delta WHERE pst_sn = :pstSn",
                         nativeQuery = true)
         int increaseInqCntAtomic(@Param("pstSn") Long pstSn, @Param("delta") int delta);
@@ -208,8 +209,8 @@ public interface BoardRepository extends JpaRepository<Board, Long>, BoardReposi
          * @return 영향 행 수. 등록({@code +1})은 활성 게시글만, 삭제({@code -1})는 게시글의
          *         논리 삭제와 경합해도 물리 키가 일치하면 반영한다.
          */
-        @org.springframework.transaction.annotation.Transactional
-        @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+        @Transactional
+        @Modifying(clearAutomatically = true, flushAutomatically = true)
         @Query(value = """
                         UPDATE tb_bbs_item
                         SET cmnt_cnt = GREATEST(COALESCE(cmnt_cnt, 0) + :delta, 0)
@@ -224,8 +225,8 @@ public interface BoardRepository extends JpaRepository<Board, Long>, BoardReposi
 
         // [V2_12 결속] 사용자 삭제 시 게시글 저자를 시스템 계정으로 재귀속 — 콘텐츠 보존 정책
         // (fk_tb_bbs_item_tb_user_info NO ACTION 하에서 저자 행 삭제 전 필수)
-        @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true)
+        @Modifying(clearAutomatically = true)
         @Query("UPDATE Board b SET b.userId = :newUserId WHERE b.userId IN :userIds")
-        int reassignAuthorByUserIdIn(@Param("userIds") java.util.List<String> userIds,
+        int reassignAuthorByUserIdIn(@Param("userIds") List<String> userIds,
                         @Param("newUserId") String newUserId);
 }

@@ -1,10 +1,16 @@
 package nuri.business.domain.board;
 
+import nuri.business.domain.comment.Comment;
+import nuri.business.domain.file.FileMaster;
 import nuri.foundation.domain.common.BaseEntity;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.io.Serializable;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 게시물 엔티티(pst_sn IDENTITY). 빌더는 정적 팩토리 {@link #create} 의 {@code @Builder} 이고, 컬럼 기본값
@@ -22,7 +28,7 @@ import java.io.Serializable;
 })
 // 변경된 컬럼만 UPDATE 한다. 조회수·좋아요는 원자 네이티브 UPDATE 로 오르므로, 엔티티 저장이 전(全)컬럼을 쓰면 자기 트랜잭션
 //   시작 시점의 inqCnt 를 되써 편집 중에 쌓인 조회수를 지운다.
-@org.hibernate.annotations.DynamicUpdate
+@DynamicUpdate
 public class Board extends BaseEntity implements Serializable {
     private static final long serialVersionUID = 1L;
 
@@ -88,12 +94,12 @@ public class Board extends BaseEntity implements Serializable {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "atch_file_sn", referencedColumnName = "atch_file_sn", insertable = false, updatable = false,
         foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
-    private nuri.business.domain.file.FileMaster fileMaster;
+    private FileMaster fileMaster;
 
     @Column(length = 1)
     private String scrtYn;
 
-    private java.time.LocalDateTime evntDt;
+    private LocalDateTime evntDt;
 
     @Column(length = 12)
     private String qnaSttsCd = "OPEN";
@@ -129,7 +135,7 @@ public class Board extends BaseEntity implements Serializable {
     private Integer fileCnt = 0;
 
     @OneToMany(mappedBy = "board", cascade = CascadeType.ALL, orphanRemoval = true)
-    private java.util.List<nuri.business.domain.comment.Comment> comments = new java.util.ArrayList<>();
+    private List<Comment> comments = new ArrayList<>();
 
     @Version
     private Integer version;
@@ -137,7 +143,7 @@ public class Board extends BaseEntity implements Serializable {
     private Board(Long pstSn, String bbsId, Long ansSn, String pstTtl, String pstCn, Long upPstSn,
             Long sortOrdr, String ttlBoldYn, Integer ansLv, Integer inqCnt, String useYn,
             String pstBgngYmd, String pstEndYmd, String userId, String userNm, String pswd,
-            Long atchFileSn, String scrtYn, java.time.LocalDateTime evntDt,
+            Long atchFileSn, String scrtYn, LocalDateTime evntDt,
             String qnaSttsCd, String qnaCatCd, Integer likeCnt, String ansYn, String ntcYn,
             Integer cmntCnt, Integer fileCnt) {
         this.pstSn = pstSn;
@@ -176,7 +182,7 @@ public class Board extends BaseEntity implements Serializable {
     public static Board create(Long pstSn, String bbsId, Long ansSn, String pstTtl, String pstCn, Long upPstSn,
             Long sortOrdr, String ttlBoldYn, Integer ansLv, Integer inqCnt, String useYn,
             String pstBgngYmd, String pstEndYmd, String userId, String userNm, String pswd,
-            Long atchFileSn, String scrtYn, java.time.LocalDateTime evntDt,
+            Long atchFileSn, String scrtYn, LocalDateTime evntDt,
             String qnaSttsCd, String qnaCatCd, Integer likeCnt, String ansYn, String ntcYn,
             Integer cmntCnt, Integer fileCnt) {
         return new Board(pstSn, bbsId, ansSn, pstTtl, pstCn, upPstSn, sortOrdr, ttlBoldYn, ansLv, inqCnt, useYn,
@@ -185,7 +191,7 @@ public class Board extends BaseEntity implements Serializable {
     }
 
     public void update(String pstTtl, String pstCn, String userId, String userNm, String pswd, String pstBgngYmd,
-            String pstEndYmd, Long atchFileSn, java.time.LocalDateTime evntDt, String qnaSttsCd, String qnaCatCd, String scrtYn) {
+            String pstEndYmd, Long atchFileSn, LocalDateTime evntDt, String qnaSttsCd, String qnaCatCd, String scrtYn) {
         this.pstTtl = pstTtl;
         this.pstCn = pstCn;
         this.userId = userId;
