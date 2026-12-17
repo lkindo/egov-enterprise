@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -38,7 +39,6 @@ import java.util.stream.Collectors;
 
 import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.isInvalidUserId;
 import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.parseSavedStages;
-import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.toTaskTypeNameMap;
 
 /**
  * 결재 기안 서버 임시저장.
@@ -365,7 +365,11 @@ public class ApprovalTemporaryDraftService {
 
     /** 업무 구분 이름. 상신 화면과 같은 공통코드(COM075)를 같은 도메인 서비스로 읽는다. 지금 쓰지 않는 코드는 이름이 없다. */
     private Map<String, String> taskTypeNames() {
-        return toTaskTypeNameMap(informalSanctionService.getTaskTypes());
+        Map<String, String> names = new HashMap<>();
+        informalSanctionService.getTaskTypes().forEach(code -> {
+            if (code.dtlCd() != null) names.putIfAbsent(code.dtlCd(), code.dtlCdNm() == null ? "" : code.dtlCdNm());
+        });
+        return names;
     }
 
     private static String blankToNull(String value) {

@@ -1,7 +1,6 @@
 package nuri.business.service.informalsanction;
 
 import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.toParticipantDto;
-import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.toTaskTypeNameMap;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -11,6 +10,7 @@ import nuri.business.domain.informalsanction.*;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.service.code.CommonCodeService;
+import nuri.business.service.code.dto.CommonCodeDto;
 import nuri.business.service.informalsanction.dto.InformalSanctionDto;
 import nuri.business.service.informalsanction.dto.InformalSanctionMapper;
 import nuri.business.service.user.dto.UserSearchDto;
@@ -149,6 +149,9 @@ final class InformalSanctionPageAssembler {
 
     /** 업무 유형 코드 → 이름. 서비스의 {@code getTaskTypes()} 와 같은 공통코드 그룹을 읽는다. */
     Map<String, String> taskTypeNames() {
-        return toTaskTypeNameMap(commonCodeService.getCodesByGroup(InformalSanctionService.TASK_TYPE_CODE_GROUP));
+        return commonCodeService.getCodesByGroup(InformalSanctionService.TASK_TYPE_CODE_GROUP).stream()
+                .filter(c -> c.dtlCd() != null)
+                .collect(Collectors.toMap(CommonCodeDto::dtlCd, c -> c.dtlCdNm() == null ? "" : c.dtlCdNm(),
+                        (first, second) -> first));
     }
 }

@@ -10,7 +10,6 @@ import nuri.business.domain.informalsanction.InformalSanctionHistory;
 import nuri.business.domain.informalsanction.InformalSanctionProcess;
 import nuri.business.domain.informalsanction.InformalSanctionReference;
 import nuri.business.security.util.SecurityUtil;
-import nuri.business.service.code.dto.CommonCodeDto;
 import nuri.business.service.informalsanction.dto.ApprovalApproverDto;
 import nuri.business.service.informalsanction.dto.ApprovalProcessDto;
 import nuri.business.service.informalsanction.dto.ApprovalReferenceDto;
@@ -33,7 +32,6 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -444,16 +442,6 @@ final class InformalSanctionReadAssembler {
 
     static boolean isCycle(InformalSanctionDetail detail, BigDecimal cycle) {
         return detail.getId().getAtrzCycl().compareTo(cycle) == 0;
-    }
-
-    static Map<String, String> toTaskTypeNameMap(List<CommonCodeDto> codes) {
-        Map<String, String> names = new HashMap<>();
-        for (CommonCodeDto code : codes) {
-            if (code.dtlCd() != null) {
-                names.putIfAbsent(code.dtlCd(), code.dtlCdNm() == null ? "" : code.dtlCdNm());
-            }
-        }
-        return names;
     }
 
     static List<ApprovalStageRequest> parseSavedStages(List<ApprovalStageRequest> requests, String duplicateMessage) {
