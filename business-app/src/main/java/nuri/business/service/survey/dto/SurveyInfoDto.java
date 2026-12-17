@@ -5,6 +5,7 @@ import nuri.foundation.core.validation.YmdRange;
 
 import jakarta.validation.constraints.*;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -62,7 +63,7 @@ public class SurveyInfoDto {
 
     // [2026-09-26 DIP V8] 현재 사용자가 이미 응답했는지. 상세 조회에서만 채우고(목록은 null) 요청으로는 받지 않는다.
     @Schema(description = "현재 사용자의 응답 여부(상세 조회에서만 채운다)", accessMode = Schema.AccessMode.READ_ONLY, nullable = true)
-    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Boolean responded;
 
     /**
@@ -70,7 +71,7 @@ public class SurveyInfoDto {
      * 있을 때만 바꾸며 비우면 그대로 둔다.
      */
     @Schema(description = "공개 여부(Y 공개 · N 작성 중)", nullable = true, types = {"string", "null"})
-    @jakarta.validation.constraints.Pattern(regexp = "^(?:Y|N)$")
+    @Pattern(regexp = "^(?:Y|N)$")
     private String rlsYn;
 
     @Schema(description = "낙관적 잠금 버전(V2_133). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. "
