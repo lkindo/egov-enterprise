@@ -146,8 +146,8 @@ export function adopterStatus(root) {
   return { generated, upstreamInheritance: generated && upstreamRelinquished(root) ? 'relinquished' : 'inherited' };
 }
 
-/** 기관이 추가한 Java만 모집단에 덧붙인다. 원본과 마지막 등록의 다른 하네스 수치·규칙은 재동결하지 않는다. */
-export function extendIndependentJava(root, reason) {
+/** 해제 뒤 기관이 추가한 Java의 등록과 패키지 이동을 반영한다. 원본과 마지막 등록의 다른 하네스 수치·규칙은 재동결하지 않는다. */
+export function extendIndependentJava(root, reason, moveFrom) {
   check(upstreamRelinquished(root), 'Independent Java additions require upstream relinquishment');
   check(reason?.trim().length >= 10 && reason.length <= 1000, 'Specify --reason (10–1000 characters)');
   const registration = existsSync(resolve(root, ADOPTER_PROJECT_PATH)) && read(root, ADOPTER_PROJECT_PATH);
@@ -164,8 +164,9 @@ export function extendIndependentJava(root, reason) {
   const key = `__registry.${HARNESS_PROFILE_PATH}`;
   entries.set(key, anchor.harnessProfileSha256.slice(0, 12));
   check(sha256(renderHarnessBaselineManifest(entries, header)) === anchor.harnessManifestSha256, 'Original harness baseline changed');
-  const addedSources = independentJavaAdditions(root, original, profile.retained);
+  const addedSources = independentJavaAdditions(root, original, profile.retained, moveFrom);
   check(addedSources.length, 'No new Java sources');
+  if (moveFrom) profile.retained = profile.retained.filter(row => row.path !== moveFrom);
   profile.retained.push(...addedSources.map(({ path, type }) => ({ path, type, independentReason: reason.trim() })));
   profile.census.productionSources = profile.retained.length;
   const next = render(profile);
@@ -196,16 +197,17 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const [command, ...args] = process.argv.slice(2);
     const options = { root: ROOT };
-    const usage = 'Usage: init|register|verify|detach|extend-java|status [--root PATH] [--reason TEXT] [--owner NAME]';
+    const usage = 'Usage: init|register|verify|detach|extend-java|status [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: --move-from OLD_PATH]';
     for (let i = 0; i < args.length; i += 2) {
-      check(['--root', '--reason', '--owner'].includes(args[i]) && args[i + 1], usage);
+      const move = command === 'extend-java' && args[i] === '--move-from' && !options['move-from'];
+      check((move || ['--root', '--reason', '--owner'].includes(args[i])) && args[i + 1], usage);
       options[args[i].slice(2)] = args[i + 1];
     }
     check(['init', 'register', 'verify', 'detach', 'extend-java', 'status'].includes(command), usage);
     if (command === 'status') {
       console.log(JSON.stringify(adopterStatus(resolve(options.root))));
     } else if (command === 'extend-java') {
-      console.log(JSON.stringify(extendIndependentJava(resolve(options.root), options.reason)));
+      console.log(JSON.stringify(extendIndependentJava(resolve(options.root), options.reason, options['move-from'])));
     } else if (command === 'verify') {
       const report = verifyCurrentProject(resolve(options.root));
       console.log(JSON.stringify(report));

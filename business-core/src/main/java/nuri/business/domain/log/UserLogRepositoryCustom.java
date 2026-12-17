@@ -18,7 +18,7 @@ public interface UserLogRepositoryCustom {
      * <p>[COALESCE 가 필요한 이유] 카운터 컬럼은 모두 nullable 이고 과거 데이터에 NULL 이 있을 수
      * 있다. {@code NULL + 1 = NULL} 이므로 감싸지 않으면 누적이 조용히 NULL 로 리셋된다.
      *
-     * @return 영향받은 행 수(항상 1)
+     * @return 사용자 행이 없으면 0, 있으면 누적한 행 수
      */
     int upsertActivityCounts(String ocrnYmd, String dmndUserId, String srvcNm, String mthdNm,
             long crtCnt, long mdfcnCnt, long inqCnt, long delCnt, long otptCnt, long errCnt);

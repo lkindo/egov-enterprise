@@ -147,14 +147,28 @@ describe('SurveyQuestionsPanel', () => {
     }
   });
 
+  it.each([[], [QUESTION_WITHOUT_ITEMS]].map(questions => ({ questions })))('답할 문항이 없으면 공개 요청을 보내지 않는다 ($questions.length)', async ({ questions }) => {
+    mocked.getSurveyList.mockResolvedValue({ ...SURVEYS, list: [{ ...SURVEYS.list[0], rlsYn: 'N' }] } as never);
+    mocked.getQuestions.mockResolvedValue(questions as never);
+    renderPanel();
+    await screen.findByRole('option', { name: '만족도 조사 (작성 중)' });
+    fireEvent.change(screen.getByLabelText('설문 선택'), { target: { value: '201' } });
+    await screen.findByText(questions.length ? /선택 항목이 없습니다/ : '등록된 문항이 없습니다.');
+    fireEvent.click(screen.getByRole('button', { name: '응답자에게 공개' }));
+    expect(await screen.findByText(/응답할 수 있는 문항/)).toBeVisible();
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(mocked.updateSurvey).not.toHaveBeenCalled();
+  });
+
   it('[결정 21] 작성 중 설문은 선택지에 표시하고, 공개는 확인 뒤 나머지 필드를 되돌려 실어 공개 여부만 바꾼다', async () => {
     const user = userEvent.setup();
     mocked.getSurveyList.mockResolvedValue({ ...SURVEYS, list: [{ ...SURVEYS.list[0], rlsYn: 'N' }] } as any);
+    mocked.getQuestions.mockResolvedValue([QUESTION_WITH_ITEM] as never);
     mocked.updateSurvey.mockResolvedValue(undefined);
     renderPanel();
     await screen.findByRole('option', { name: '만족도 조사 (작성 중)' });
     await user.selectOptions(screen.getByLabelText('설문 선택'), '201');
-    await screen.findByText('등록된 문항이 없습니다.');
+    await screen.findByRole('button', { name: '예 항목 삭제' });
 
     await user.click(screen.getByRole('button', { name: '응답자에게 공개' }));
 
@@ -171,11 +185,12 @@ describe('SurveyQuestionsPanel', () => {
   it('[결정 21] 공개 전환(handleToggleRelease)은 처리 중 한 번만 보내고 상태를 드러내며, 실패 사유를 보여 준다', async () => {
     let rejectRelease!: (reason?: unknown) => void;
     mocked.getSurveyList.mockResolvedValue({ ...SURVEYS, list: [{ ...SURVEYS.list[0], rlsYn: 'N' }] } as any);
+    mocked.getQuestions.mockResolvedValue([QUESTION_WITH_ITEM] as never);
     mocked.updateSurvey.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectRelease = reject; }));
     renderPanel();
     await screen.findByRole('option', { name: '만족도 조사 (작성 중)' });
     fireEvent.change(screen.getByLabelText('설문 선택'), { target: { value: '201' } });
-    await screen.findByText('등록된 문항이 없습니다.');
+    await screen.findByRole('button', { name: '예 항목 삭제' });
     fireEvent.click(screen.getByRole('button', { name: '응답자에게 공개' }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: '응답자에게 공개' })).toBeDisabled());

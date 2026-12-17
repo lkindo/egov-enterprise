@@ -22,8 +22,8 @@ export default function SurveyClient() {
   // 행 동작의 보이는 글자와 접근 이름이 같은 판정을 쓰게 한 곳에서 정한다.
   const rowAction = (item: Survey) => {
     const status = getSurveyStatus(item, today);
-    if (status === 'draft') return '상세 보기';
-    return status === 'active' && item.responded !== true ? '응답 열기' : '결과 보기';
+    if (status === 'draft' || (status === 'active' && item.responded !== true)) return '상세 보기';
+    return '결과 보기';
   };
 
   const columns = [
@@ -91,7 +91,7 @@ export default function SurveyClient() {
     */
     <WorkListPage
       title="온라인 설문 조사"
-      description="진행 중인 설문에 응답하고, 종료된 설문은 결과 통계를 확인합니다."
+      description="설문 상세에서 응답 가능 여부를 확인하고, 종료된 설문은 결과 통계를 볼 수 있습니다."
       breadcrumbItems={[{ label: '업무지원' }, { label: '설문조사' }]}
       totalCount={isError ? undefined : data?.total}
     >

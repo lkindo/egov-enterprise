@@ -56,6 +56,7 @@ export default function SurveyQuestionsPanel() {
     addQuestion, removeQuestion, addItem, removeItem, handleDeleteSurvey,
   } = useSurveyQuestionsMutations({
     queryClient, confirm, srvySn, setSrvySn, surveyOptions, questionsVersion, isQuestionsError,
+    hasAnswerableQuestion: questions.some(question => (question.items?.length ?? 0) > 0),
     invalidate, surveysKey, setError, setDeletingTarget, setNewQuestion,
     setNewQuestionMultiple, setNewQuestionFreeText, setNewQuestionMaxChoice,
     setNewItemFor, setNewItemText, editSurveyPending: editSurvey.isPending,

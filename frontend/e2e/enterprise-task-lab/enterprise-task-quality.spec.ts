@@ -435,7 +435,7 @@ async function surveyWorkflow(context: Context): Promise<Workflow> {
     execute: async () => {
       const current = await page.evaluate(async () => (await (await fetch('/api/v1/auth/me', { cache: 'no-store' })).json()).data as { id: string; permissions: string[] });
       expect(current.id).toBe(userId); expect(current.permissions).not.toContain('SURVEY_READ_ALL');
-      await observation.enter(page.getByRole('button', { name: `${title} 설문 응답 열기`, exact: true }));
+      await observation.enter(page.getByRole('button', { name: `${title} 설문 상세 보기`, exact: true }));
       for (const choice of choices) { await observation.tabTo(page.getByRole('radio', { name: choice.label, exact: true })); await page.keyboard.press('Space'); }
       const submit = page.getByRole('button', { name: '응답 제출', exact: true }); await observation.tabTo(submit);
       // 제출을 확인한 그 조회 결과의 행을 쓴다 — 다시 조회하면 다른 응답을 받을 수 있다.

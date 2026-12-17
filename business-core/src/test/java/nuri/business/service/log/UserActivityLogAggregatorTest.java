@@ -187,6 +187,19 @@ class UserActivityLogAggregatorTest {
     }
 
     @Test
+    @DisplayName("삭제가 확정된 사용자의 집계는 별도로 세고 저장 실패로 기록하지 않는다")
+    void missingUserDoesNotCountAsPersistenceFailure() {
+        var registry = new SimpleMeterRegistry();
+        var aggregator = aggregator(mock(UserLogRepository.class), registry);
+        aggregator.onAuditEvent(event("GET", 200, "E-GONE", "A", "m"));
+        aggregator.flush();
+        assertThat(aggregator.getBufferedKeyCount()).isZero();
+        assertThat(aggregator.getPersistFailureCount()).isZero();
+        assertThat(registry.find(UserActivityLogAggregator.DROP_METRIC).counter()).isNull();
+        assertThat(registry.get("audit.useractivity.user.missing").counter().count()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("버퍼가 비어 있으면 저장소를 건드리지 않는다")
     void flushIsNoOpWhenEmpty() {
         UserLogRepository repository = mock(UserLogRepository.class);

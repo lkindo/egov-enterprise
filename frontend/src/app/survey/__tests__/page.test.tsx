@@ -2,7 +2,11 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const mocks = vi.hoisted(() => ({ getSurveys: vi.fn(), push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getSurveys: vi.fn(), push: vi.fn(), permissions: ['SURVEY_SUBMIT'] }));
+
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { permissions: mocks.permissions, authorizationVersion: 'v1' } }),
+}));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mocks.push }),
@@ -31,7 +35,18 @@ const survey = (srvySn: number) => ({
 });
 
 describe('설문 목록 탐색과 복구', () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.permissions = ['SURVEY_READ', 'SURVEY_SUBMIT'];
+  });
+
+  it('조회만 가능한 사용자는 미응답 설문을 상세 보기로 연다', async () => {
+    mocks.permissions = ['SURVEY_READ'];
+    mocks.getSurveys.mockResolvedValue({ list: [survey(1)], total: 1, totalPage: 1, page: 1, size: 10 });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: '1번째 설문 설문 상세 보기' }));
+    expect(mocks.push).toHaveBeenCalledWith('/survey/1');
+  });
 
   it('작성 중인 설문은 기간 안이어도 응답 대신 상세로 안내한다', async () => {
     mocks.getSurveys.mockResolvedValue({
@@ -55,7 +70,7 @@ describe('설문 목록 탐색과 복구', () => {
     expect(await screen.findByText('11번째 설문')).toBeInTheDocument();
     expect(mocks.getSurveys).toHaveBeenLastCalledWith({ page: 2, size: 10 }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(screen.getByRole('button', { name: '다음 페이지' })).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(screen.getByRole('button', { name: '11번째 설문 설문 응답 열기' }));
+    fireEvent.click(screen.getByRole('button', { name: '11번째 설문 설문 상세 보기' }));
     expect(mocks.push).toHaveBeenCalledWith('/survey/11');
     fireEvent.click(screen.getByRole('button', { name: '이전 페이지' }));
     expect(await screen.findByText('1번째 설문')).toBeInTheDocument();
@@ -85,7 +100,7 @@ describe('설문 목록 탐색과 복구', () => {
     for (const badge of screen.getAllByText('진행중')) expect(badge).toHaveAttribute('data-variant', 'success-soft');
     // 접근 이름은 어느 설문인지까지 말하고, 단추에 보이는 글자는 짧은 동작만이다 — 긴 제목이 동작 칸을 밀어내지 않는다.
     expect(screen.getByRole('button', { name: '1번째 설문 설문 결과 보기' })).toHaveTextContent(/^결과 보기$/);
-    expect(screen.getByRole('button', { name: '2번째 설문 설문 응답 열기' })).toHaveTextContent(/^응답 열기$/);
+    expect(screen.getByRole('button', { name: '2번째 설문 설문 상세 보기' })).toHaveTextContent(/^상세 보기$/);
   });
 
   it('성공한 빈 응답에서만 등록된 설문이 없다고 안내한다', async () => {

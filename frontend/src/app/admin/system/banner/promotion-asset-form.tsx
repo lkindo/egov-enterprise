@@ -1,6 +1,9 @@
 'use client';
 
 import React, { useCallback, useRef, useState } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
+import { fileAdminService } from '@/services/foundation/system/FileAdminService';
 import { UploadCloud } from 'lucide-react';
 import { StandardFileUploader } from '@/app/components/ui/standard-file-uploader';
 import { FormItem } from '@/components/ui/form';
@@ -81,13 +84,32 @@ export function numberInputProps(
   };
 }
 
+// 저장만 실패하면 같은 선택의 업로드 번호를 재사용한다. 파일명만으로 같은 파일인지 판단하지 않는다.
+export function useAssetUpload() {
+  const { user } = useAuth();
+  const canUploadFile = canPermission(user, 'FILE_UPLOAD_ALL');
+  const [formFiles, setFormFiles] = useState<File[]>([]);
+  const lastUpload = useRef<{ files: File[]; sn: number } | null>(null);
+  const selectFiles = (files: File[]) => {
+    lastUpload.current = null;
+    setFormFiles(files);
+  };
+  const uploadSelection = async () => {
+    if (lastUpload.current?.files === formFiles) return lastUpload.current.sn;
+    const sn = await fileAdminService.uploadFiles(formFiles);
+    lastUpload.current = { files: formFiles, sn };
+    return sn;
+  };
+  return { canUploadFile, formFiles, setFormFiles: selectFiles, uploadSelection };
+}
+
 /** 배너·팝업 폼이 같은 모양으로 쓰는 미디어 1건 업로드 칸. */
-export function AssetUploadField({ onFilesChange }: { onFilesChange: (files: File[]) => void }) {
+export function AssetUploadField({ onFilesChange, disabled }: { onFilesChange: (files: File[]) => void; disabled: boolean }) {
   return (
     <FormItem className="space-y-1.5 p-0.5">
       <Label className="flex items-center gap-1.5 text-[length:var(--font-size-body)] font-medium text-foreground">미디어 자산 업로드</Label>
       <div className="rounded-md border border-dashed border-border bg-muted/50 p-3 transition-colors hover:bg-muted">
-        <StandardFileUploader onFilesChange={onFilesChange} maxFiles={1} />
+        <StandardFileUploader disabled={disabled} onFilesChange={onFilesChange} maxFiles={1} />
         <div className="mt-2 flex items-center justify-center gap-2 text-muted-foreground">
           <UploadCloud size={16} aria-hidden="true" />
           <span className="text-center text-xs">여기로 파일을 드래그하여 업로드</span>

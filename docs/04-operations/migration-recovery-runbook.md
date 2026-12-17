@@ -10,6 +10,24 @@
 
 2026-12-16 사용자 승인 범위는 격리된 합성 데이터 검증까지다. PostgreSQL의 중단·재개와 Oracle Free·MySQL·MariaDB·SQL Server에서 PostgreSQL로 옮기는 스칼라 적재의 롤백·재개·변조 탐지를 확인했다. CUBRID는 지정 JDBC 드라이버 판정과 합성 행 조회까지 확인했다. Tibero 기동과 기관 데이터 전환은 검증 범위 밖이다. 원천별 공개 COMMIT 자격은 [기존 판정](readiness-followups.md#이관-oracle-free-표준화-리허설)을 유지한다.
 
+## 비 PostgreSQL 원천의 격리 복구 시험
+
+Docker와 해당 이미지의 사용 허가를 갖춘 시험기에서 실행한다. Testcontainers가 원천과 대상 PostgreSQL을 띄우며 합성 데이터만 쓴다. 실제 기관의 접속 정보나 실행 승인은 필요하지 않다. Windows에서는 저장소의 무거운 검증 대기열을 사용한다.
+
+```sh
+node scripts/heavy-run-queue.mjs run --kind gradle -- ./gradlew :migration-tool:test --tests '*EtlMySqlPostgresIntegrationTest' --tests '*EtlMySqlCrashRecoveryIntegrationTest' --tests '*EtlMariaDbPostgresIntegrationTest' --tests '*EtlMariaDbCrashRecoveryIntegrationTest' --tests '*EtlOraclePostgresIntegrationTest' --tests '*EtlOracleCrashRecoveryIntegrationTest' --tests '*OracleStandardizationRehearsalIntegrationTest'
+node scripts/heavy-run-queue.mjs run --kind gradle -- ./gradlew :migration-tool:test --tests '*EtlSqlServerPostgresIntegrationTest' --tests '*EtlSqlServerCrashRecoveryIntegrationTest'
+```
+
+2026-12-17 격리 실행에서 위 대상의 통합 시험 46건이 실패·건너뜀 없이 통과했다. Oracle Free 12건(표준화 5건 포함), MySQL 9건, MariaDB 10건, SQL Server 15건이다. 실제 도입 버전과 기관 데이터의 처리량·복구 시간은 별도로 측정한다.
+
+각 실행 직후 `migration-tool/build/test-results/test`에서 요청한 시험 클래스별 XML과 실패·건너뜀 수를 확인한다. 다음 실행은 앞 실행의 결과를 교체할 수 있다.
+
+- 일반 적재 시험에서는 실패한 묶음의 롤백, 재개, 긴 본문과 이진 값의 보존, 대상 변조 탐지를 확인한다.
+- 프로세스 종료 시험에서는 체크포인트가 저장된 뒤 별도 JVM을 종료하고 같은 실행을 재개한다. 중복이나 누락이 생기면 전환을 보류한다.
+- Oracle Free 표준화 시험은 타임스탬프 경계, 조회 및 분할 매핑, 대사를 포함한다.
+- CUBRID와 Tibero는 위 명령의 실DB 시험 대상에서 제외된다. 어댑터 선택 시험 통과만으로 해당 원천의 적재·재개를 입증할 수 없다. 네 원천의 엔진 시험을 통과해도 공개 COMMIT 차단은 유지한다.
+
 ## PostgreSQL 원천 사전 리허설
 
 2026-12-17 기준 `postgres:17-alpine`(17.10)과 번들 JDBC 42.7.15로 아래 14개 시험 클래스의 73건을 확인했다. 어댑터·카탈로그 단위 시험 27건과 격리 통합 시험 46건이 통과했으며 건너뛴 시험은 없다.

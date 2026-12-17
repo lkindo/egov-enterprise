@@ -1,6 +1,7 @@
 package nuri.business.domain.log;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
 import jakarta.persistence.criteria.*;
@@ -39,6 +40,14 @@ public class UserLogRepositoryImpl implements UserLogRepositoryCustom {
     @Transactional
     public int upsertActivityCounts(String ocrnYmd, String dmndUserId, String srvcNm, String mthdNm,
             long crtCnt, long mdfcnCnt, long inqCnt, long delCnt, long otptCnt, long errCnt) {
+        // 삭제와 같은 순서로 부모 행부터 잠근다. 다른 노드에 남은 버퍼도 삭제 확정 뒤에는 적재하지 않는다.
+        // 삭제가 롤백되면 잠금을 얻은 뒤 정상 누적하고, 다른 저장 오류는 호출자에게 그대로 전달한다.
+        if (entityManager.createQuery("select u.esntlId from User u where u.esntlId = :id", String.class)
+                .setParameter("id", dmndUserId)
+                .setLockMode(LockModeType.PESSIMISTIC_READ)
+                .getResultList().isEmpty()) {
+            return 0;
+        }
         return entityManager.createNativeQuery(activityUpsertSql(vendorSql))
                 .setParameter("ocrnYmd", ocrnYmd)
                 .setParameter("dmndUserId", dmndUserId)

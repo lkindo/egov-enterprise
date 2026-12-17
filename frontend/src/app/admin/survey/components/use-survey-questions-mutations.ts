@@ -23,6 +23,7 @@ export function useSurveyQuestionsMutations({
   setSrvySn,
   surveyOptions,
   questionsVersion,
+  hasAnswerableQuestion,
   isQuestionsError,
   invalidate,
   surveysKey,
@@ -51,6 +52,7 @@ export function useSurveyQuestionsMutations({
   setSrvySn: (sn: number | null) => void;
   surveyOptions: Survey[];
   questionsVersion: SurveyVersion;
+  hasAnswerableQuestion: boolean;
   isQuestionsError: boolean;
   invalidate: () => Promise<unknown>;
   surveysKey: readonly unknown[];
@@ -107,6 +109,10 @@ export function useSurveyQuestionsMutations({
     if (releasing && (isQuestionsError || questionsVersion == null || questionsVersion !== survey.version)) {
       setError('설문 내용이 바뀌었을 수 있어 문항과 설문지를 다시 불러왔습니다. 문항을 확인한 뒤 다시 공개해 주세요.');
       void invalidate();
+      return;
+    }
+    if (releasing && !hasAnswerableQuestion) {
+      setError('응답할 수 있는 문항을 하나 이상 추가한 뒤 공개해 주세요.');
       return;
     }
     releasePendingRef.current = true;

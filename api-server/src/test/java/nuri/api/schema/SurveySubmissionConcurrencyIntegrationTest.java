@@ -140,6 +140,22 @@ class SurveySubmissionConcurrencyIntegrationTest {
     }
 
     @Test
+    void submissionReadsQuestionsAndChoicesInOneStatementUnderLock() {
+        authenticate("survey-lock-user");
+        var payload = answers(false);
+        QueryCountInspector.start();
+        try {
+            assertThat(service.submitResponse(survey, payload)).isEqualTo(2);
+            measuredSql = QueryCountInspector.getQueries();
+        } finally {
+            QueryCountInspector.clear();
+        }
+        assertThat(measuredSql.stream().map(sql -> sql.toLowerCase(Locale.ROOT))
+                .filter(sql -> sql.contains("tb_srvy_qstn") || sql.contains("tb_srvy_artcl")))
+                .singleElement().asString().contains("tb_srvy_qstn", "tb_srvy_artcl");
+    }
+
+    @Test
     void rolledBackSubmissionCanRetryAndOtherUserCanSubmitMultipleAnswers() {
         authenticate("survey-lock-user");
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {

@@ -247,6 +247,49 @@ class VendorSqlPortPostgresIntegrationTest {
         });
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void bufferedActivityWaitsForUserDeletion(boolean commit) throws Exception {
+        String actor = "VSQL" + UUID.randomUUID().toString().substring(0, 8);
+        jdbc.update("""
+                INSERT INTO tb_user_info(esntl_id,user_id,user_nm,pswd,user_stts_cd,lck_yn,sbscrb_ymd)
+                VALUES(?,?,'fixture','unused','P','N','20310305')
+                """, actor, actor);
+        try (var worker = Executors.newSingleThreadExecutor(); var deleting = dataSource.getConnection()) {
+            deleting.setAutoCommit(false);
+            try (var delete = deleting.prepareStatement("DELETE FROM tb_user_info WHERE esntl_id = ? RETURNING pg_backend_pid()")) {
+                delete.setString(1, actor);
+                try (var result = delete.executeQuery()) {
+                    assertThat(result.next()).isTrue();
+                    int pid = result.getInt(1);
+                    capturedSql.statements.clear();
+                    var flush = worker.submit(() -> userLogs.upsertActivityCounts(
+                            "20310305", actor, "VSQL_SERVICE", "m", 0, 0, 1, 0, 0, 0));
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                    while (!Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                            Boolean.class, pid))) {
+                        assertThat(flush.isDone()).isFalse();
+                        assertThat(System.nanoTime()).isLessThan(deadline);
+                        Thread.sleep(25);
+                    }
+                    if (commit) deleting.commit();
+                    else deleting.rollback();
+                    assertThat(flush.get(10, TimeUnit.SECONDS)).isEqualTo(commit ? 0 : 1);
+                }
+            }
+            if (commit) {
+                assertThat(capturedSql.statements).noneMatch(sql -> sql.toLowerCase(Locale.ROOT).contains("insert into tb_user_log"));
+                assertThat(userLogs.upsertActivityCounts("20310305", actor, "VSQL_SERVICE", "m", 0, 0, 1, 0, 0, 0)).isZero();
+            }
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_user_log WHERE dmnd_user_id = ?", Integer.class, actor))
+                    .isEqualTo(commit ? 0 : 1);
+        } finally {
+            jdbc.update("DELETE FROM tb_user_log WHERE dmnd_user_id = ?", actor);
+            jdbc.update("DELETE FROM tb_user_info WHERE esntl_id = ?", actor);
+        }
+    }
+
     @Test
     @DisplayName("활동 카운터 upsert 는 포트 문장으로 누적하고 NULL 카운터도 잇는다")
     void activityUpsertAccumulates() {
