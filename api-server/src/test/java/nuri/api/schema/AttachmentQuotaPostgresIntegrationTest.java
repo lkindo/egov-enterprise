@@ -218,28 +218,42 @@ class AttachmentQuotaPostgresIntegrationTest {
         } finally {
             SecurityContextHolder.getContext().setAuthentication(current);
         }
-        for (String prefix : List.of("/api/v1/files/", "/api/v1/files/download?fileId=")) {
-            String url = prefix + first;
-            jdbc.update("INSERT INTO tb_popup_info(popup_ttl_nm,file_url,ntce_yn,frst_rgtr_id) VALUES (?,?,?,?)",
-                    "quota fixture", url, "N", actor);
-            try {
-                var linked = files.getMyAttachmentUsage(page);
-                assertThat(linked.getUsedBytes()).isEqualTo(SIX_HUNDRED_KB);
-                assertThat(linked.getList()).singleElement().satisfies(item -> {
-                    assertThat(item.detailId()).isNull();
-                    assertThat(item.originalName()).isNull();
-                    assertThat(item.sizeBytes()).isEqualTo(SIX_HUNDRED_KB);
-                });
-                assertThatThrownBy(() -> files.reclaimUnusedFile(id)).isInstanceOf(BusinessException.class)
-                        .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
-            } finally {
-                jdbc.update("DELETE FROM tb_popup_info WHERE frst_rgtr_id=? AND file_url=?", actor, url);
+        // 모든 구성에 있는 부서 업무로 귀속을 확인하고 팝업 포함 구성에서는 URL 연결도 확인한다.
+        jdbc.update("INSERT INTO tb_dept_task_info(dept_task_nm,atch_file_sn,frst_rgtr_id) VALUES (?,?,?)",
+                "quota fixture", first, actor);
+        try {
+            assertLinkedFileIsProtected(id);
+        } finally {
+            jdbc.update("DELETE FROM tb_dept_task_info WHERE frst_rgtr_id=? AND atch_file_sn=?", actor, first);
+        }
+        if (VendorTestSql.tableExists(jdbc, "tb_popup_info")) {
+            for (String prefix : List.of("/api/v1/files/", "/api/v1/files/download?fileId=")) {
+                String url = prefix + first;
+                jdbc.update("INSERT INTO tb_popup_info(popup_ttl_nm,file_url,ntce_yn,frst_rgtr_id) VALUES (?,?,?,?)",
+                        "quota fixture", url, "N", actor);
+                try {
+                    assertLinkedFileIsProtected(id);
+                } finally {
+                    jdbc.update("DELETE FROM tb_popup_info WHERE frst_rgtr_id=? AND file_url=?", actor, url);
+                }
             }
         }
         deletionJobs.add(id.toString());
         files.reclaimUnusedFile(id);
         assertThat(files.getMyAttachmentUsage(page).getUsedBytes()).isZero();
         assertThat(files.getMyAttachmentUsage(page).getTotal()).isZero();
+    }
+
+    private void assertLinkedFileIsProtected(UUID id) {
+        var linked = files.getMyAttachmentUsage(org.springframework.data.domain.PageRequest.of(0, 10));
+        assertThat(linked.getUsedBytes()).isEqualTo(SIX_HUNDRED_KB);
+        assertThat(linked.getList()).singleElement().satisfies(item -> {
+            assertThat(item.detailId()).isNull();
+            assertThat(item.originalName()).isNull();
+            assertThat(item.sizeBytes()).isEqualTo(SIX_HUNDRED_KB);
+        });
+        assertThatThrownBy(() -> files.reclaimUnusedFile(id)).isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
     }
 
     @Test

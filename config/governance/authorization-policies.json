@@ -4874,7 +4874,12 @@
       "source": "business-core/src/main/java/nuri/business/service/file/FileService.java",
       "policy": "STRICT_SELF",
       "denyReferences": 1,
-      "requiredTokens": ["SecurityUtil.getCurrentLoginId()", "fileDetailRepository.findUsageByUploader(", "loginId.equals(detail.getUploaderId())", "unused.contains(detail.getMasterId())"],
+      "requiredTokens": [
+        "SecurityUtil.getCurrentLoginId()",
+        "fileDetailRepository.findUsageByUploader(",
+        "loginId.equals(detail.getUploaderId())",
+        "unused.contains(detail.getMasterId())"
+      ],
       "forbiddenTokens": []
     },
     {
@@ -4882,8 +4887,15 @@
       "source": "business-core/src/main/java/nuri/business/service/file/FileAccessPolicy.java",
       "policy": "STRICT_OWNER",
       "denyReferences": 1,
-      "requiredTokens": ["assertAttachable(master)", "if (!isUnattachedUpload(master, loginId, grants))", "throw new BusinessException(CommonErrorCode.ACCESS_DENIED);"],
-      "forbiddenTokens": ["assertDeletable(", "SecurityUtil.hasPermission("]
+      "requiredTokens": [
+        "assertAttachable(master)",
+        "if (!isUnattachedUpload(master, loginId, grants))",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED);"
+      ],
+      "forbiddenTokens": [
+        "assertDeletable(",
+        "SecurityUtil.hasPermission("
+      ]
     },
     {
       "target": "FileAccessPolicy#assertDeletable",
