@@ -12,7 +12,6 @@ import nuri.business.domain.sms.SmsRecptnRepository;
 import nuri.business.service.sms.SmsGatewayResult.Reason;
 import nuri.business.service.sms.SmsGatewayResult.State;
 import nuri.business.service.sms.SmsReceiptState.Stage;
-import nuri.foundation.core.event.NotificationRequestedEvent;
 import nuri.foundation.core.persistence.VendorSqlDialect;
 import nuri.foundation.core.util.PiiMaskUtil;
 import nuri.foundation.core.util.ServiceTime;
@@ -345,7 +344,8 @@ public class SmsAsyncProcessor {
 
     private void publishNotice(String keyPrefix, long smsTrsmSn, String recipientEsntlId, String title, String content) {
         UUID key = UUID.nameUUIDFromBytes((keyPrefix + smsTrsmSn).getBytes(StandardCharsets.UTF_8));
-        eventPublisher.publishEvent(new NotificationRequestedEvent(key, recipientEsntlId, title, content, SMS_ADMIN_PATH));
+        eventPublisher.publishEvent(new nuri.foundation.core.event.NotificationRequestedEvent(
+                key, recipientEsntlId, title, content, SMS_ADMIN_PATH));
     }
 
     private static boolean isUnclaimedPending(SmsRecptn row) {
