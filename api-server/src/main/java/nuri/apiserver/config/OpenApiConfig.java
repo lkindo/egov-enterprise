@@ -227,15 +227,22 @@ public class OpenApiConfig {
      * <p>springdoc 은 겹치는 이름에 문서의 경로 순서대로 {@code _1}·{@code _2} 를 붙이는데, 한 메서드가 여러 경로에 걸리면 그
      * 경로를 PathPattern 의 구체성 순으로 문서에 싣는다. 그대로 두면 이름과 경로의 짝이 경로 문자열의 모양에 따라 정해져, 경로가
      * 바뀌거나 정렬 기준이 바뀌면 생성 클라이언트의 같은 함수({@code getSurvey_1Operation} 등)가 <b>다른 경로</b>를 부른다 —
-     * 요청·응답 타입이 같아 tsc 도 시험도 못 잡는다. 그래서 선언 순서로 첫 경로에 원래 이름을, 그다음부터 {@code _1}·{@code _2}
-     * 를 미리 붙인다(이 사용자화가 돌 때는 아직 번호가 없다). 겹치지 않게 된 이름은 springdoc 이 다시 바꾸지 않는다.
+     * 요청·응답 타입이 같아 tsc 는 못 잡고, 실제 경로를 단언하는 일부 프런트 시험만 잡는다. 그래서 선언 순서로 첫 경로에 원래
+     * 이름을, 그다음부터 {@code _1}·{@code _2} 를 미리 붙인다(이 사용자화가 돌 때는 아직 번호가 없다). 겹치지 않게 된 이름은
+     * springdoc 이 다시 바꾸지 않는다.
+     *
+     * <p>다루는 꼴은 지금의 설문·첨부 컨트롤러다(클래스 경로 여럿, 메서드마다 경로·HTTP 메서드 하나). 메서드 수준 경로가 여럿이면
+     * 문자열 순, HTTP 메서드가 여럿이면 enum 순으로 번호가 붙고, HTTP 메서드를 정하지 않은 매핑은 건너뛴다. 다른 핸들러가 같은
+     * {@code 이름_n} 을 이미 쓰는지는 보지 않는다. 웹 서버 없이 띄우는 프로필에는 요청 매핑 빈이 없으므로 있을 때만 쓴다.
      */
     @Bean
     public org.springdoc.core.customizers.OpenApiCustomizer multiPathOperationIdCustomizer(
             @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
-            org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping handlerMapping) {
+            org.springframework.beans.factory.ObjectProvider<
+                    org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping> handlerMappings) {
         return openApi -> {
-            if (openApi.getPaths() == null) {
+            var handlerMapping = handlerMappings.getIfAvailable();
+            if (openApi.getPaths() == null || handlerMapping == null) {
                 return;
             }
             handlerMapping.getHandlerMethods().forEach((info, handler) -> {

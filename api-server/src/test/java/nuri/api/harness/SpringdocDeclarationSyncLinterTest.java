@@ -53,7 +53,9 @@ class SpringdocDeclarationSyncLinterTest {
      * <b>예외 목록이 아니라 대조 대상</b>이다 — 줄어들면 감시 범위가 조용히 축소되므로 매니페스트로 동결한다.
      */
     private static final List<String> SYNCHRONIZED_KEYS = List.of(
-            "default-flat-param-object");
+            "default-flat-param-object",
+            "swagger-ui.version"); // 웹자 판 고정(운영 yml 은 점 표기 키). 한쪽에만 두면 운영만 바뀐다
+    private static final List<String> MAY_BE_ABSENT_IN_BOTH = List.of("swagger-ui.version");
 
     @Test
     @DisplayName("📄 springdoc 설정이 운영 yml 과 스펙 산출 테스트에서 동일하다 — 문서가 운영을 서술하지 못하는 드리프트 차단")
@@ -72,6 +74,7 @@ class SpringdocDeclarationSyncLinterTest {
             String testValue = firstGroup(specTest, Pattern.compile(
                     "springdoc\\." + Pattern.quote(key) + "\\s*=\\s*([^\"]+)\""));
 
+            if (prodValue == null && testValue == null && MAY_BE_ABSENT_IN_BOTH.contains(key)) continue;
             if (prodValue == null) {
                 problems.add(key + " — 운영 " + PROD_YML + " 에 선언이 없다");
                 continue;

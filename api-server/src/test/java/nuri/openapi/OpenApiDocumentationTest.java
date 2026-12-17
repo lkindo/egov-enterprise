@@ -141,6 +141,26 @@ class OpenApiDocumentationTest {
   }
 
   @Test
+  @DisplayName("경로를 여럿 둔 컨트롤러의 operationId 번호는 경로 선언 순서를 따른다 — 생성 클라이언트의 같은 함수가 다른 경로를 부르지 않게")
+  void multiPathOperationIds_followDeclarationOrder() throws Exception {
+    tools.jackson.databind.JsonNode paths = objectMapper.readTree(mockMvc.perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8)).path("paths");
+    java.util.Map<String, String> expected = java.util.Map.of(
+        "get /api/v1/admin/system/surveys/{srvySn}", "getSurvey",
+        "get /api/v1/surveys/{srvySn}", "getSurvey_1",
+        "post /api/v1/files", "uploadFiles",
+        "post /api/v1/admin/system/files", "uploadFiles_1",
+        "post /api/v1/admin/content/files", "uploadFiles_2",
+        "post /api/v1/admin/operation/files", "uploadFiles_3");
+    expected.forEach((operation, operationId) -> {
+      String[] methodAndPath = operation.split(" ", 2);
+      assertThat(paths.path(methodAndPath[1]).path(methodAndPath[0]).path("operationId").asString())
+          .as(operation).isEqualTo(operationId);
+    });
+  }
+
+  @Test
   @DisplayName("서버 URL 과 경로를 이어 붙여도 API 기본 경로가 한 번만 나온다")
   void serverUrls_doNotRepeatThePathPrefix() throws Exception {
     tools.jackson.databind.JsonNode spec = objectMapper.readTree(mockMvc.perform(get("/v3/api-docs"))
