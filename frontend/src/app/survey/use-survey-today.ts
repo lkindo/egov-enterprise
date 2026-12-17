@@ -9,16 +9,21 @@ export function useSurveyToday(initialTodayYmd?: string) {
   const [today, setToday] = useState(() => initialTodayYmd ?? todayStorageYmd());
 
   useEffect(() => {
-    const refresh = () => setToday(todayStorageYmd());
-    const now = new Date();
-    const delay = today === todayStorageYmd(now) ? nextKoreanMidnight(now) - now.getTime() : 0;
-    const timer = window.setTimeout(refresh, delay);
+    let timer = window.setTimeout(refresh, 0);
+    function refresh() {
+      const now = new Date();
+      const day = todayStorageYmd(now);
+      setToday(initialTodayYmd && day < initialTodayYmd ? initialTodayYmd : day);
+      // 시계 보정으로 자정 직전에 깨어나도 다음 확인을 예약한다.
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, nextKoreanMidnight(now) - now.getTime());
+    }
     document.addEventListener('visibilitychange', refresh);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [today]);
+  }, [initialTodayYmd]);
 
   return today;
 }

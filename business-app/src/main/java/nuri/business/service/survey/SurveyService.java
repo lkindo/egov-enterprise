@@ -583,8 +583,9 @@ public class SurveyService {
     private void requireAnswerableQuestion(SurveyInfo survey, Predicate<SurveyQuestionRepository.SubmissionOption> retained) {
         if (qesitmRepository.findSubmissionOptions(survey.getSrvySn()).stream()
                 .noneMatch(option -> option.articleId() != null && retained.test(option))) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "공개 설문에는 응답할 수 있는 문항이 하나 이상 필요합니다.");
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, survey.isReleased()
+                    ? "응답할 수 있는 문항을 하나 이상 남기거나 공개를 중단한 뒤 삭제해 주세요."
+                    : "응답할 수 있는 문항을 하나 이상 추가한 뒤 공개해 주세요.");
         }
     }
 
