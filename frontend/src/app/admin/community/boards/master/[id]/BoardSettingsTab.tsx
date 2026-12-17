@@ -50,6 +50,8 @@ import {
   type ImpactContext,
 } from './board-settings-schema';
 
+const PIN_COUNT_FIELDS = ['upendFixUplmtNocs', 'upendFixBscDayCnt'] as const;
+
 /** 게시판 운영 화면의 설정 탭(A3-1 인라인 편집, 확인 표·영향 고지·영구 삭제 포함). */
 export function BoardSettingsTab({ detail, onReload }: {
   detail: BoardMasterDetail;
@@ -118,8 +120,21 @@ export function BoardSettingsTab({ detail, onReload }: {
     activePins,
   };
 
+  // 상단 고정을 끄면 상한·기본 일수 칸은 읽기 전용이 된다. 그 칸에 남은 잘못된 값은 저장된 값으로 되돌려, 고칠 수 없는 칸의
+  //   오류가 저장을 막지 않게 한다. 올바르게 바꾼 값은 끈 뒤에도 그대로 싣는다. 저장된 값까지 범위 밖이면(정상 API 로는 생기지
+  //   않는다) 되돌려도 오류가 그대로라 손대지 않는다.
+  const validPinCount = (field: (typeof PIN_COUNT_FIELDS)[number], raw: string | number | undefined) =>
+    settingsSchema.shape[field].safeParse(Number(raw)).success;
   const edit = (key: FieldKey, next: string | number) => {
-    setDraft((current) => ({ ...current, [key]: next }));
+    const reverted = key === 'upendFixPsbltyYn' && next === 'N'
+      ? PIN_COUNT_FIELDS.filter((field) => !validPinCount(field, value(field)) && validPinCount(field, baseline[field]))
+      : [];
+    reverted.forEach((field) => validation.clearError(field));
+    setDraft((current) => {
+      const updated: Draft = { ...current, [key]: next };
+      reverted.forEach((field) => { delete updated[field]; });
+      return updated;
+    });
   };
 
   const openMenu = (link: BoardMenuLink) => {

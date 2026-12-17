@@ -68,6 +68,10 @@ import {
 export { boardMakerFormSchema, findJustCreatedBoard, type BoardMakerFormValues };
 type FormValues = BoardMakerFormValues;
 
+// 상단 고정 상한·기본 일수의 처음 값 — 기존 게시판 기본값(5건·30일)이다.
+const PIN_COUNT_DEFAULTS = { upendFixUplmtNocs: 5, upendFixBscDayCnt: 30 } as const;
+const PIN_COUNT_FIELDS = Object.keys(PIN_COUNT_DEFAULTS) as Array<keyof typeof PIN_COUNT_DEFAULTS>;
+
 export function BoardMakerWizard() {
   const router = useRouter();
   const confirm = useConfirm();
@@ -122,8 +126,8 @@ export function BoardMakerWizard() {
       rsvtPstgPsbltyYn: 'N',
       // [2026-10-23 ADR-0040 결정 5·6] 상단 고정도 기존 게시판 기본값(허용 안 함 · 5건 · 30일)으로 시작한다 — 공지형 용도만 켠다.
       upendFixPsbltyYn: 'N',
-      upendFixUplmtNocs: 5,
-      upendFixBscDayCnt: 30,
+      upendFixUplmtNocs: PIN_COUNT_DEFAULTS.upendFixUplmtNocs,
+      upendFixBscDayCnt: PIN_COUNT_DEFAULTS.upendFixBscDayCnt,
       // [2026-10-23 ADR-0040 결정 6·7] 비밀글 정책·추천 받기도 기존 게시판 기본값(없음·받음)으로 시작한다 — 질의응답형은 선택,
       //   공지형은 추천을 받지 않는다.
       prvtPstPlcyCd: 'NONE',
@@ -141,15 +145,25 @@ export function BoardMakerWizard() {
       if (targetStep) setCurrentStep(targetStep);
     },
   });
-  const { register, handleSubmit, formState: { errors, isDirty }, watch, setValue, trigger, getFieldState } = form;
+  const { register, handleSubmit, formState: { errors, isDirty }, watch, setValue, trigger, getFieldState, clearErrors } = form;
   // 단계 오류는 제출 전에 trigger 로 띄운 것이라 react-hook-form 이 값이 바뀌어도 다시 검증하지 않는다(재검증은 제출 뒤에만 한다).
   //   오류가 걸린 칸이 바뀌면 그 칸만 다시 검증해, 고친 칸의 오류가 다음 단계를 누를 때까지 남지 않게 한다.
+  // 상단 고정이 꺼지면(직접 끄거나 용도 추천값이 끄면) 상한·기본 일수 칸은 읽기 전용이 된다. 그 칸에 남은 잘못된 값은 처음 값으로
+  //   되돌려, 고칠 수 없는 칸의 오류가 다음 단계를 막지 않게 한다. 올바르게 바꾼 값은 끈 뒤에도 그대로 싣는다.
   React.useEffect(() => {
-    const subscription = watch((_, { name }) => {
+    const subscription = watch((values, { name }) => {
+      if (name === 'upendFixPsbltyYn' && values.upendFixPsbltyYn !== 'Y') {
+        for (const field of PIN_COUNT_FIELDS) {
+          if (boardMakerFormSchema.shape[field].safeParse(values[field]).success) continue;
+          touchedRef.current.delete(field);
+          clearErrors(field);
+          setValue(field, PIN_COUNT_DEFAULTS[field], { shouldDirty: true });
+        }
+      }
       if (name && getFieldState(name).invalid) void trigger(name);
     });
     return () => subscription.unsubscribe();
-  }, [watch, getFieldState, trigger]);
+  }, [watch, getFieldState, trigger, clearErrors, setValue]);
   useUnsavedChanges(() => ({
     dirty: createdBoard === null && isDirty,
     pending: submittingRef.current || switchingRef.current,
