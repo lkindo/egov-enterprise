@@ -69,6 +69,7 @@
  */
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import vm from 'node:vm';
 import { gzipSync } from 'node:zlib';
 
 const CHUNK_ROOT = path.resolve('.next/static/chunks');
@@ -113,19 +114,17 @@ const APP_SERVER_ROOT = path.resolve('.next/server/app');
 const CLIENT_REFERENCE_MANIFEST = 'page_client-reference-manifest.js';
 /** entryJSFiles 의 루트 레이아웃 키(`[project]/frontend/src/app/layout` — turbopack root 에 따라 앞부분이 달라진다). */
 const ROOT_LAYOUT_ENTRY = /(?:^|\/)src\/app\/layout$/u;
-/** 매니페스트 한 줄: `globalThis.__RSC_MANIFEST["/login/page"] = {...};` — 실행하지 않고 JSON 으로 읽는다. */
-const MANIFEST_ASSIGNMENT = /^globalThis\.__RSC_MANIFEST\[("(?:[^"\\]|\\.)*")\]\s*=\s*(\{.*\});?\s*$/u;
 
-/** client reference 매니페스트 파일 하나의 페이지들. 형식을 모르면 측정할 수 없으므로 실패한다. */
+/**
+ * client reference 매니페스트 파일 하나의 페이지들. Next 16.5 의 매니페스트는 청크 경로를 접두사 변수·조각 함수로 줄인 즉시
+ * 실행 함수라 JSON 으로 읽을 수 없다 — 전역을 하나도 넘기지 않은 별도 vm 맥락에서 실행해 `__RSC_MANIFEST` 에 등록된 값만 읽는다.
+ * 실행하는 것은 이 빌드의 산출물이다(Next 서버도 같은 파일을 실행한다). 페이지가 없거나 등록값이 객체가 아니면(측정에서 조용히 빠진다) 실패한다.
+ */
 function parseClientReferenceManifest(source, file) {
-  const pages = [];
-  for (const line of source.split(/\r?\n/u)) {
-    if (!line.startsWith('globalThis.__RSC_MANIFEST[')) continue;
-    const match = MANIFEST_ASSIGNMENT.exec(line);
-    if (!match) throw new Error(`client reference 매니페스트 형식을 읽지 못했습니다: ${file}`);
-    pages.push({ page: JSON.parse(match[1]), manifest: JSON.parse(match[2]) });
-  }
-  if (pages.length === 0) throw new Error(`client reference 매니페스트에 페이지가 없습니다: ${file}`);
+  const context = vm.createContext({});
+  vm.runInContext(source, context, { filename: file, timeout: 1_000 });
+  const pages = Object.entries(context.__RSC_MANIFEST ?? {}).map(([page, manifest]) => ({ page, manifest }));
+  if (pages.length === 0 || pages.some(({ manifest }) => typeof manifest !== 'object' || !manifest || Array.isArray(manifest))) throw new Error(`client reference 매니페스트에서 페이지를 읽지 못했습니다: ${file}`);
   return pages;
 }
 
