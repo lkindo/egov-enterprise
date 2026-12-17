@@ -23,11 +23,15 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { isConflictError } from '@/lib/query/list-query-defaults';
 import { pollListKeys, surveyKeys } from '@/queries/survey-keys';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
+import { useAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
 
 export default function OnlinePollParticipateClient() {
   const toast = useToast();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
+  const { user, loading: authLoading } = useAuth();
+  const mayVote = !authLoading && canPermission(user, 'POLL_VOTE');
   const choicesId = useId();
   /** 확인 대화상자가 열리기 전의 연속 클릭이 두 번째 확인·제출을 만들지 않게 하는 동기 잠금. */
   const voteLockRef = useRef(false);
@@ -160,7 +164,7 @@ export default function OnlinePollParticipateClient() {
    * 고른 항목을 밝혀 확인을 받는다 — 종전에는 버튼 한 번에 바로 제출돼, 잘못 고른 항목을 되돌릴 길이 없었다.
    */
   const handleVote = async () => {
-    if (!selectedPoll || !selectedItemSn || voteLockRef.current) return;
+    if (!mayVote || !selectedPoll || !selectedItemSn || voteLockRef.current) return;
     voteLockRef.current = true;
     try {
       const itemName = pollItems.find((item) => item.pollArtclSn === selectedItemSn)?.pollArtclNm;
@@ -258,7 +262,8 @@ export default function OnlinePollParticipateClient() {
   };
 
   // 항목 갱신의 응답 순서와 무관하게 참여가 확인된 상세 화면은 결과로만 표시한다.
-  const detailMode = selectedPoll?.hasVoted || viewMode === 'result' ? 'result' : 'vote';
+  const eligiblePoll = viewMode === 'vote' && !selectedPoll?.hasVoted;
+  const detailMode = eligiblePoll && mayVote ? 'vote' : 'result';
   // 서버가 득표를 비공개로 보낸 항목이 있으면 전체 집계를 숨긴다. 참여 뒤 다시 읽는 중이거나 읽지 못했으면 그렇다고 말한다.
   const countsHidden = countsState !== 'ready' || pollItems.some((item) => item.pollIemCo == null);
   const hiddenLabel = countsState === 'loading' ? '집계 불러오는 중' : countsState === 'failed' ? '집계 확인 못 함' : '집계 비공개';
@@ -360,6 +365,11 @@ export default function OnlinePollParticipateClient() {
               </div>
 
               <div className="p-4 space-y-4">
+                {eligiblePoll && !mayVote && (
+                  <p role="status" className="text-[length:var(--font-size-body)] text-muted-foreground">
+                    {authLoading ? '투표 참여 권한을 확인하고 있습니다.' : '투표 참여 권한이 없어 항목만 볼 수 있습니다.'}
+                  </p>
+                )}
                 {detailMode === 'vote' ? (
                   <fieldset className="min-w-0 space-y-2">
                     <legend className="ml-1 mb-2 text-[length:var(--font-size-body)] font-semibold text-muted-foreground">

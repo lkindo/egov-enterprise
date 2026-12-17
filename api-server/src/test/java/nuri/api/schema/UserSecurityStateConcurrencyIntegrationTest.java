@@ -222,6 +222,8 @@ class UserSecurityStateConcurrencyIntegrationTest {
                 java.time.LocalDateTime.now().minusDays(1), subject);
         assertThat(authentication.login(LoginRequest.builder().userId(login(subject)).password(ORIGINAL_PASSWORD).build(),
                 "127.0.0.1")).isNotNull();
+        int sessionAfterLogin = jdbc.queryForObject("SELECT ssn_cycl FROM tb_user_info WHERE esntl_id=?", Integer.class, subject);
+        assertThat(sessionAfterLogin).isEqualTo(sessionBefore + 1);
         assertThat(jdbc.queryForObject("SELECT pswd_fail_nmtm FROM tb_user_info WHERE esntl_id=?", Integer.class, subject)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT lck_yn FROM tb_user_info WHERE esntl_id=?", String.class, subject)).isEqualTo("N");
         authenticate(subject, List.of());
@@ -233,7 +235,7 @@ class UserSecurityStateConcurrencyIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT lck_cnt FROM tb_user_info WHERE esntl_id=?", Integer.class, subject)).isZero();
         assertThat(jdbc.queryForObject("SELECT pswd_fail_nmtm FROM tb_user_info WHERE esntl_id=?", Integer.class, subject)).isNull();
         assertThat(jdbc.queryForObject("SELECT ssn_cycl FROM tb_user_info WHERE esntl_id=?", Integer.class, subject))
-                .isEqualTo(sessionBefore + 1);
+                .isEqualTo(sessionAfterLogin + 1);
     }
 
     @ParameterizedTest(name = "password change before {0}")

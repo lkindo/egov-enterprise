@@ -54,13 +54,28 @@ node scripts/adopter-project.mjs detach --owner "<책임자>" --reason "기관 �
 - 그 뒤 생성 CI·pre-push(`node scripts/adopter-project.mjs verify`)는 원본 결속 검사(거버넌스·UI 거버넌스·진입점 계약 단계) 대신 일반 검증을 돈다: 컴파일·하네스·스키마(벤더 구성은 벤더 통합·차등)·프런트 lint·빌드(빌드가 타입 검사를 한다). CI 의 비밀 스캔·백엔드 시험·프런트 시험은 그대로다. 보고서는 `build/reports/reusable-base/independent.json`(`certificationEligible: false`)이다.
 - 실측(2026-12-07, core 생성물): 해제 뒤 기존 서비스·화면 수정과 새 마이그레이션을 더한 상태로 이 검증이 모두 통과했다.
 - 벤더 구성은 벤더 기준선(`V1_0__vendor_baseline.sql`)과 번역 입력을 고치면 해제 뒤에도 벤더 통합 단계가 멈춘다 — 스키마는 더 높은 번호의 마이그레이션으로 바꾼다.
-- 잠금·투영·하네스 기준선·`adopter-project.json` 은 고치지 않는다. 해제 뒤에는 추가분 등록(`init`·`register`)을 쓰지 않는다.
+- 해제 자체는 잠금·투영·하네스 기준선·`adopter-project.json` 을 고치지 않는다. 해제 뒤에는 추가분 등록(`init`·`register`)을 쓰지 않는다.
 - 해제한 프로젝트는 원본 인증·벤더 인증을 승계한다고 말하지 않는다. 해제한 프로젝트의 보고서는 어느 범위든 인증 증거가 아니다(`certificationEligible: false`, 벤더 지문 없음, 벤더 증거 수집기가 거부한다). 환경 승인은 소스 범위 digest 에 묶여 있어 소스가 바뀌면 다시 받는다.
 - 되돌리는 명령은 없다. 기록을 지우면 원본 결속 검사가 다시 돈다 — 등록이 없으면 생성 당시 기준선, 유효한 등록이 있으면 그 등록 기준선과 같을 때만 통과한다. `npm run verify`·`verify:full` 은 계속 생성 당시 결속을 검사하므로 해제 뒤 소스를 바꾸면 실패하는 것이 정상이다(해제만 하고 소스가 그대로면 통과하지만 인증 증거는 아니다).
 
-해제 뒤에도 아직 붉은 변경이 있다. 생성물 안의 하네스·스키마 시험·프런트 시험·권한 생성기가 생성 당시 스냅숏을 그대로 대조하기 때문이다. 검사마다 해제 상태의 기준을 따로 정해야 해서 이 절차는 풀지 않는다([known-gaps](../../.agent/memory/known-gaps.md) `GAP-COMPOSE-002`).
+### 결속 해제 후 Java 파일 추가
 
-- Java 파일 추가·삭제·이동 — 하네스가 생성 때의 Java 모집단·투영 타입과 대조한다. `scripts/generate-domain.ps1` 은 생성 프로젝트에서 멈춘다.
+기존 온라인 모듈의 `src/main/java`에 새 자료형이나 계산 로직을 추가하고 다음 명령을 실행한다. 기존 서비스·화면 수정과 함께 쓸 수 있다. 새 파일을 더할 때마다 실행하며, 실행 시점에 추가된 모든 Java 파일이 대상이다.
+
+```sh
+node scripts/adopter-project.mjs extend-java --reason "기관 신청서의 기간 검증에 필요한 자료형을 추가한다"
+node scripts/adopter-project.mjs verify
+```
+
+첫 명령은 생성 당시 또는 해제 전 마지막 등록 때의 하네스 기준을 확인한다. `config/governance/reusable-harness-profile.json`의 `retained`에 파일 경로·타입·사유를 더하고 `productionSources`와 하네스 매니페스트의 해당 파일 해시만 갱신한다. 두 파일과 Java 변경을 함께 검토한다. 잠금·원본 투영·등록 파일과 인증 자격은 그대로다. 두 번째 명령으로 일반 검증을 실행한다.
+
+기존 파일을 없애거나 옮긴 경우, 제외된 파일을 복원한 경우, 단순 클래스명이 기존·제외 타입과 겹치는 경우에는 추가할 수 없다. 새 엔티티·API처럼 다른 모집단이나 인가 계약도 바뀌는 기능은 이 명령만으로 검증을 통과할 수 없다. 새 권한과 조회 API가 필요하면 위의 추가 전용 등록을 결속 해제 **전에** 마친다.
+
+### 별도 검토가 필요한 변경
+
+다음 변경은 생성물 안의 하네스·스키마 시험·프런트 시험·권한 생성기가 생성 당시 스냅숏을 대조하는 범위에 남는다([known-gaps](../../.agent/memory/known-gaps.md) `GAP-COMPOSE-002`).
+
+- Java 파일 삭제·이동과 도메인 일괄 추가 — `scripts/generate-domain.ps1` 은 생성 프로젝트에서 멈춘다.
 - 리브랜딩 — 구성 표지·원본 검증 이력 스냅숏까지 바뀌어 하네스가 시작하지 못한다. `scripts/rename-project.ps1` 은 생성 프로젝트에서 `-DryRun` 밖에서는 멈춘다.
 - 생성 CI 워크플로·Makefile·pre-push 변경 — 하네스의 진입점 계약이 생성 템플릿 전문과 대조한다.
 - 권한·메뉴 추가 — 권한 생성기·초기 관리자 시드 시험·화면의 권한 영역 시험이 생성 당시 구성을 기대값으로 쓴다.

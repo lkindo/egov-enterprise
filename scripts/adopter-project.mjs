@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ADOPTION_REVIEW_PATH, UPSTREAM_INHERITED, assertRelinquishmentTarget, containedFile, generatedLockSha256,
   upstreamInheritanceErrors, upstreamRelinquished } from './adoption-review.mjs';
-import { createAdopterBaseline, deriveAdopterRevision, adopterHarnessProfile, readAdopterProject,
+import { createAdopterBaseline, deriveAdopterRevision, adopterHarnessProfile, readAdopterProject, independentJavaAdditions,
   ADOPTER_PROJECT_PATH, HARNESS_PROFILE_PATH, validateAdopterHarnessManifest, adopterContractChanged } from './reusable-adopter-project.mjs';
 import { buildAdopterContractArtifacts, isAdopterContractArtifact } from './adopter-api-contract.mjs';
 import { verifyReusableGovernance } from './verify-reusable-governance.mjs';
@@ -146,6 +146,42 @@ export function adopterStatus(root) {
   return { generated, upstreamInheritance: generated && upstreamRelinquished(root) ? 'relinquished' : 'inherited' };
 }
 
+/** 기관이 추가한 Java만 모집단에 덧붙인다. 원본과 마지막 등록의 다른 하네스 수치·규칙은 재동결하지 않는다. */
+export function extendIndependentJava(root, reason) {
+  check(upstreamRelinquished(root), 'Independent Java additions require upstream relinquishment');
+  check(reason?.trim().length >= 10 && reason.length <= 1000, 'Specify --reason (10–1000 characters)');
+  const registration = existsSync(resolve(root, ADOPTER_PROJECT_PATH)) && read(root, ADOPTER_PROJECT_PATH);
+  const anchor = registration?.revision ? registration : read(root, 'reusable-base-lock.json').adopterBaseline;
+  const profile = read(root, HARNESS_PROFILE_PATH);
+  const retained = profile.retained.filter(row => !Object.hasOwn(row, 'independentReason'));
+  const original = { ...profile, retained, census: { ...profile.census, productionSources: retained.length } };
+  check(profile.census.productionSources === profile.retained.length && sha256(render(original)) === anchor?.harnessProfileSha256,
+    'Existing harness profile differs from its baseline');
+  const before = text(root, MANIFEST_PATH);
+  const header = manifestHeader(before);
+  const entries = computeHarnessBaselineEntries(root);
+  check(renderHarnessBaselineManifest(entries, header) === before, 'Existing harness baseline drift');
+  const key = `__registry.${HARNESS_PROFILE_PATH}`;
+  entries.set(key, anchor.harnessProfileSha256.slice(0, 12));
+  check(sha256(renderHarnessBaselineManifest(entries, header)) === anchor.harnessManifestSha256, 'Original harness baseline changed');
+  const addedSources = independentJavaAdditions(root, original, profile.retained);
+  check(addedSources.length, 'No new Java sources');
+  profile.retained.push(...addedSources.map(({ path, type }) => ({ path, type, independentReason: reason.trim() })));
+  profile.census.productionSources = profile.retained.length;
+  const next = render(profile);
+  entries.set(key, sha256(next).slice(0, 12));
+  const files = [HARNESS_PROFILE_PATH, MANIFEST_PATH].map(path => containedFile(root, path));
+  const saved = files.map(path => readFileSync(path));
+  try {
+    writeFileSync(files[0], next);
+    writeFileSync(files[1], renderHarnessBaselineManifest(entries, header));
+  } catch (error) {
+    files.forEach((path, i) => writeFileSync(path, saved[i]));
+    throw error;
+  }
+  return { addedSources, certificationEligible: false, environmentApproved: false };
+}
+
 /**
  * CI/pre-push 가 현재 프로젝트를 검사한다. 승계를 포기했으면 일반 검증(independent), 등록이 있으면 도입자 범위(adopter),
  * 아니면 생성 당시 결속 그대로(full)다. 명시적 `npm run verify`·`verify:full` 은 계속 생성 당시 결속을 검사한다.
@@ -160,14 +196,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const [command, ...args] = process.argv.slice(2);
     const options = { root: ROOT };
-    const usage = 'Usage: init|register|verify|detach|status [--root PATH] [--reason TEXT] [--owner NAME]';
+    const usage = 'Usage: init|register|verify|detach|extend-java|status [--root PATH] [--reason TEXT] [--owner NAME]';
     for (let i = 0; i < args.length; i += 2) {
       check(['--root', '--reason', '--owner'].includes(args[i]) && args[i + 1], usage);
       options[args[i].slice(2)] = args[i + 1];
     }
-    check(['init', 'register', 'verify', 'detach', 'status'].includes(command), usage);
+    check(['init', 'register', 'verify', 'detach', 'extend-java', 'status'].includes(command), usage);
     if (command === 'status') {
       console.log(JSON.stringify(adopterStatus(resolve(options.root))));
+    } else if (command === 'extend-java') {
+      console.log(JSON.stringify(extendIndependentJava(resolve(options.root), options.reason)));
     } else if (command === 'verify') {
       const report = verifyCurrentProject(resolve(options.root));
       console.log(JSON.stringify(report));

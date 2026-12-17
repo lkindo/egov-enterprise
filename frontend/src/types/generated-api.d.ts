@@ -7003,7 +7003,7 @@ export interface components {
             plcyCn: string;
             /**
              * Format: int32
-             * @description 낙관적 잠금 버전(V2_155). 조회한 값을 수정 요청에 그대로 돌려보내며 이미 있는 정책을 고칠 때 필수다 — 다르면 409. 등록과 없는 유형의 첫 저장에서는 무시한다.
+             * @description 낙관적 잠금 버전. PUT으로 기존 정책을 수정할 때 조회한 값을 보낸다(누락 400, 불일치 409). 없는 유형의 첫 PUT에서는 생략한다(값을 보내면 409). 신규 등록 POST에서는 사용하지 않는다.
              */
             version?: number;
         };
@@ -19686,7 +19686,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 저장 성공 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -19724,6 +19724,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 조회한 버전과 다르거나 해당 유형의 정책이 없는데 버전을 전달함 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

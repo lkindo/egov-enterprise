@@ -100,6 +100,11 @@ public interface UserRepository extends JpaRepository<User, String>, UserReposit
     @Query(value = "UPDATE tb_user_info SET ssn_cycl = ssn_cycl + 1 WHERE esntl_id IN (:esntlIds)", nativeQuery = true)
     int advanceSessionCycle(@Param("esntlIds") java.util.Collection<String> esntlIds);
 
+    /** 인증 뒤 보안 상태가 달라진 요청은 새 세션을 열 수 없다. 새 토큰 저장과 함께 커밋하거나 함께 되돌린다. */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query(value = "UPDATE tb_user_info SET ssn_cycl = ssn_cycl + 1 WHERE esntl_id = :esntlId AND ssn_cycl = :expectedCycle", nativeQuery = true)
+    int advanceSessionCycleForLogin(@Param("esntlId") String esntlId, @Param("expectedCycle") int expectedCycle);
+
     /**
      * 세션차수가 아직 {@code expectedCycle} 일 때만 1 올리고 <b>호출한 트랜잭션과 따로</b> 커밋한다. refresh token 재사용으로 세션을
      * 끊을 때 쓴다 — 그 요청은 거부로 끝나 바깥 트랜잭션이 롤백되므로, 같은 트랜잭션에 두면 폐기도 함께 사라진다. 차수를 대조하므로

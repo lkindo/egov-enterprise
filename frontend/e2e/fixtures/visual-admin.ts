@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { expect, request as playwrightRequest, type APIRequestContext } from '@playwright/test';
+import { expect, request as playwrightRequest, type APIRequestContext, type Locator } from '@playwright/test';
 import { getAdminBearerToken } from '../utils/admin-token';
 import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
 import { anonymousCsrfRequestState } from './csrf';
@@ -86,6 +86,7 @@ export async function createVisualAdmin(request: APIRequestContext, baseURL: str
         return {
             // [2026-10-20] 로그인 ID — 감사 로그 여정이 행위자·조회 대상을 이 값으로 찾는다.
             userId,
+            fillPassword: (input: Locator) => input.fill(password),
             // 결재 완주 테스트가 이 계정을 결재자로 고른다(자기 결재 금지).
             esntlId,
             refreshToken,

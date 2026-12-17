@@ -18,6 +18,7 @@ import nuri.business.service.auth.dto.TokenResponse;
 import nuri.business.service.auth.mfa.MfaRejectedException;
 import nuri.business.service.auth.mfa.MfaResults;
 import nuri.business.service.auth.mfa.MfaService;
+import nuri.business.service.log.UserActivityLogAggregator;
 import nuri.business.service.user.UserService;
 import nuri.foundation.core.audit.SensitiveAuditPort;
 import nuri.foundation.core.exception.BusinessException;
@@ -74,6 +75,7 @@ class MfaFlowIntegrationTest {
     @Autowired private AuthService auth;
     @Autowired private MfaService mfa;
     @Autowired private UserService users;
+    @Autowired private UserActivityLogAggregator activityLogs;
     @MockitoSpyBean private JwtTokenProvider jwt;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DataSource dataSource;
@@ -116,12 +118,18 @@ class MfaFlowIntegrationTest {
         // 사이트 스위치는 전역 한 행이다 — 남기면 이 컨텍스트의 다른 시험이 비밀번호만으로 로그인한다.
         jdbc.update("DELETE FROM tb_auth_site_stng");
         if (subject == null) return;
+        // HTTP 요청의 활동 기록은 집계 버퍼에 남는다. 사용자 외래 키가 유효할 때 저장하고 이 시험의 행만 정리한다.
+        long failuresBeforeFlush = activityLogs.getPersistFailureCount();
+        activityLogs.flush();
+        jdbc.update("DELETE FROM tb_user_log WHERE dmnd_user_id IN (?,?)", subject, operator);
         jdbc.update("DELETE FROM tb_login_policy WHERE user_id IN (?,?)", loginId(subject), loginId(operator));
         jdbc.update("DELETE FROM tb_auth_rfsh_tk WHERE user_id IN (?,?)", subject, operator);
         jdbc.update("DELETE FROM tb_authrt_user_map WHERE scrty_dcsn_trgt_id IN (?,?)", subject, operator);
         jdbc.update("DELETE FROM tb_authrt_grnt_map WHERE authrt_cd IN (?,?)", group, operatorGroup);
         jdbc.update("DELETE FROM tb_authrt_info WHERE authrt_cd IN (?,?)", group, operatorGroup);
         jdbc.update("DELETE FROM tb_user_info WHERE esntl_id IN (?,?)", subject, operator);
+        assertThat(activityLogs.getPersistFailureCount()).as("MFA 시험의 사용자 활동 기록 저장 실패 없음")
+                .isEqualTo(failuresBeforeFlush);
     }
 
     @Test
@@ -174,15 +182,45 @@ class MfaFlowIntegrationTest {
     }
 
     @Test
+    void newLoginInvalidatesBothOldTokensWithoutRevokingTheNewSession() {
+        TokenResponse first = login(subject);
+        TokenResponse next = login(subject);
+        assertThatThrownBy(() -> jwt.getAuthentication(first.getAccessToken())).isInstanceOf(CredentialsExpiredException.class);
+        assertThatThrownBy(() -> auth.reissue(first.getRefreshToken(), IP)).isInstanceOf(BusinessException.class);
+        assertThat(jwt.getAuthentication(next.getAccessToken()).isAuthenticated()).isTrue();
+        TokenResponse rotated = auth.reissue(next.getRefreshToken(), IP);
+        assertThat(jwt.getAuthentication(rotated.getAccessToken()).isAuthenticated()).isTrue();
+        assertThat(jwt.getSessionCycle(rotated.getAccessToken())).isEqualTo(jwt.getSessionCycle(next.getAccessToken()));
+    }
+
+    @Test
+    void logoutAuthenticatedBeforeAnotherLoginCannotCloseItsSuccessor() {
+        TokenResponse first = login(subject);
+        var authenticatedBeforeLogin = jwt.getAuthentication(first.getAccessToken());
+        TokenResponse next = login(subject);
+        SecurityContextHolder.getContext().setAuthentication(authenticatedBeforeLogin);
+        try {
+            auth.logout(subject, first.getRefreshToken());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        assertThat(jwt.getAuthentication(next.getAccessToken()).isAuthenticated()).isTrue();
+        assertThat(auth.reissue(next.getRefreshToken(), IP).getAccessToken()).isNotBlank();
+    }
+
+    @Test
     void passwordLoginCannotIssueTokensAndRefreshPreservesCompletedMfaEvidence() {
         Enrolled enrolled = enroll(subject);
         TokenResponse challenge = login(subject);
         assertRestricted(challenge, "MFA_REQUIRED");
+        assertThat(jwt.getAuthentication(enrolled.session().getAccessToken()).isAuthenticated()).isTrue();
         assertThatThrownBy(() -> auth.verifyMfaLogin(challenge.getMfaChallenge(), code(enrolled.secret()), null, IP))
                 .isInstanceOf(MfaRejectedException.class);
         advance(30);
         TokenResponse complete = auth.verifyMfaLogin(challenge.getMfaChallenge(), code(enrolled.secret()), null, IP);
         var evidence = jwt.getMfaEvidence(complete.getAccessToken());
+        assertThatThrownBy(() -> jwt.getAuthentication(enrolled.session().getAccessToken()))
+                .isInstanceOf(CredentialsExpiredException.class);
         assertThat(evidence.verifiedAt()).isEqualTo(now);
         TokenResponse refreshed = auth.reissue(complete.getRefreshToken(), IP);
         assertThat(jwt.getMfaEvidence(refreshed.getAccessToken())).isEqualTo(evidence);
@@ -509,7 +547,8 @@ class MfaFlowIntegrationTest {
         assertThat(legacy.getAuthenticationStage()).isEqualTo("AUTHENTICATED");
         assertThat(jwt.getAuthentication(legacy.getAccessToken()).isAuthenticated()).isTrue();
         assertThat(state()).isEqualTo("RECOVER");
-        authenticate(admin.session());
+        assertThatThrownBy(() -> authenticate(admin.session())).isInstanceOf(CredentialsExpiredException.class);
+        authenticate(verified);
         mfa.changeSitePolicy(true, PASSWORD, null);
         SecurityContextHolder.clearContext();
         assertThatThrownBy(() -> jwt.getAuthentication(legacy.getAccessToken())).isInstanceOf(CredentialsExpiredException.class);

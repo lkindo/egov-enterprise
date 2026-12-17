@@ -225,7 +225,7 @@ class PolicyServiceTest {
     }
 
     @Test
-    @DisplayName("정책 수정 성공 - 신규 데이터(없는 유형의 첫 저장은 버전을 보지 않는다)")
+    @DisplayName("정책 유형이 없고 버전을 생략하면 처음 저장한다")
     void updatePolicy_New() {
         // given
         given(systemPolicyRepository.findById("COPYRIGHT")).willReturn(Optional.empty());
@@ -235,6 +235,18 @@ class PolicyServiceTest {
 
         // then
         verify(systemPolicyRepository).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("조회한 버전이 있는데 정책이 사라졌으면 최초 저장으로 처리하지 않고 409를 반환한다")
+    void updatePolicy_missingWithVersionConflicts() {
+        given(systemPolicyRepository.findById("COPYRIGHT")).willReturn(Optional.empty());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> policyService.updatePolicy("COPYRIGHT", "제목", "본문", 0))
+                .isInstanceOf(nuri.foundation.core.exception.BusinessException.class)
+                .extracting("errorCode").isEqualTo(nuri.foundation.core.exception.CommonErrorCode.CONCURRENT_MODIFICATION);
+        verify(systemPolicyRepository, org.mockito.Mockito.never()).saveAndFlush(any());
+        org.mockito.Mockito.verifyNoInteractions(sensitiveAudit);
     }
 
     /*

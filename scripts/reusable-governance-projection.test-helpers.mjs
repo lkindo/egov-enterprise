@@ -28,7 +28,7 @@ import { SCREEN_REGISTRY_OUTPUT, readScreenRegistryArtifact } from './screen-reg
 import { activeCompositionEntry, writeProjectedModules } from './generate-reusable-base-source.mjs';
 import { MODULES_DIRECTORY, RETIRED_OWNERSHIP_DECLARATION, composerOwnership, loadComposerModules } from './composer-modules.mjs';
 import { writeHarnessBaseline } from './reusable-source-harness.mjs';
-import { initializeAdopterProject, registerAdopterProject } from './adopter-project.mjs';
+import { initializeAdopterProject, registerAdopterProject, detachFromUpstream, extendIndependentJava } from './adopter-project.mjs';
 import { readAdopterProject } from './reusable-adopter-project.mjs';
 import { generatePermissions } from './generate-permissions.mjs';
 import { relative } from 'node:path';
@@ -155,6 +155,16 @@ function exerciseAdopterRegistration(pristine, { profile, composition }) {
     for (const [path, bytes] of generated) assert.ok(readFileSync(join(output, path)).equals(bytes), `failed registration must restore ${path}`);
     assert.ok(!readFileSync(join(output, gate)).equals(originalGate), '등록 실패는 사용자 입력 수정을 덮어쓰지 않는다');
     writeFileSync(join(output, gate), originalGate);
+    const profilePath = 'config/governance/reusable-harness-profile.json';
+    const before = readJson(output, profilePath);
+    const registration = readFileSync(join(output, 'adopter-project.json'));
+    detachFromUpstream(output, { owner: '기관 담당자', reason: '등록 뒤 기관의 독립 개발로 전환' });
+    writeFileSync(join(output, added), 'package nuri.business.adopter; public record AdopterProbe(int changed) {}\n');
+    writeFileSync(join(dirname(join(output, added)), 'LocalData.java'), 'package nuri.business.adopter; public record LocalData(int id) {}\n');
+    assert.equal(extendIndependentJava(output, '기관 업무에 사용할 자료형을 독립 추가').addedSources.length, 1);
+    assert.deepEqual(readJson(output, profilePath).census, { ...before.census, productionSources: before.retained.length + 1 });
+    assert.deepEqual(readFileSync(join(output, 'adopter-project.json')), registration);
+    for (const [path, bytes] of originalEvidence.slice(0, 2)) assert.deepEqual(readFileSync(join(output, path)), bytes);
     console.log('core adopter fixture: registered inputs, original-evidence red, drift red and rollback guard passed');
 
   } finally { cleanupOwnedFixture(output); }

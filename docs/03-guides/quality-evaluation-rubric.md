@@ -111,7 +111,6 @@
 | 한계 | 근거 |
 |---|---|
 | 배포가 실패해도 마이그레이션이 바뀐 전환은 직전 이미지로 자동으로 되돌리지 않는다 — DB 를 먼저 되돌려야 해서다(재기동 중의 짧은 중단 자체는 §5.3 의 무중단 배포 결정) | [deploy-receiver.sh](../../scripts/deploy-receiver.sh), [지속 배포 4절](../04-operations/continuous-deploy.md#4-되돌리기) |
-| 단일 세션이지만 다른 기기에서 다시 로그인해도 이전 접근 토큰은 만료(설정, 기본 1시간)까지 유효하다 | [AuthServiceImpl](../../business-core/src/main/java/nuri/business/service/auth/impl/AuthServiceImpl.java) 주석 |
 | 장기 미접속 계정을 잠그는 선택 항목이 없다(비밀번호 사용 기간·최근 비밀번호 재사용 금지만 있다) | 사용자 행에 마지막 로그인 시각이 없고, 접속 로그는 비동기 기록이라 빠질 수 있어 잠금 근거로 쓰지 않았다 — 2026-12-07 승인 스키마 범위 밖. [application.yml](../../api-server/src/main/resources/application.yml) 의 `nuri.security.login` |
 | 게시글 만족도 목록은 쪽 나누기 없이 전부 준다(1인 1건이라 상한은 평가한 사람 수) | 쪽 나누기는 응답 계약(목록→쪽)과 화면을 함께 바꾸는 일이라 2026-12-08 하 등급 정리에서 하지 않았다 — [SatisfactionApiController](../../api-server/src/main/java/nuri/api/controller/business/board/SatisfactionApiController.java) |
 | 숫자를 로케일 없이 `toLocaleString()` 으로 그리는 곳이 많아 ko·en 밖의 브라우저 로케일에서는 서버 렌더와 글자가 달라 하이드레이션을 다시 한다 | 곳곳의 일괄 치환은 값마다 의미(숫자·날짜)를 따로 봐야 해 2026-12-08 정리에서 하지 않았다(H4) |
@@ -125,7 +124,7 @@
 
 | 결정(날짜·근거) | 항목 |
 |---|---|
-| 확정 경계(체크리스트 11항) | 단일 세션 유지 — 중복 로그인 허용 컬럼을 읽지 않는다. 다른 기기의 이전 접근 토큰이 만료까지 남는 영향은 §5.2 에서 한 번만 센다 |
+| 확정 경계(체크리스트 11항) | 단일 세션 유지 — 중복 로그인 허용 컬럼을 읽지 않는다. [로그인 완료 시 이전 차수 무효화](../02-architecture/domain-resilience.md#동시성과-데이터-무결성)를 확인한다. |
 | 2026-12-07 | 포매터·정적 분석 도입, 부서 폐지 이력, 행정구역 일괄 적재, 무중단(블루그린) 배포, 자동 업그레이드 키트, 공통코드 표시 순서 컬럼 |
 | 2026-12-06 | 배포 때 이미지 출처 증명 검증 — 다시 넣을 조건은 known-gaps `GAP-DEPLOY-001` |
 | 2026-11-28 | `UserService` 분할, 시연 화면 둘(패턴 갤러리·테마) 제거 |

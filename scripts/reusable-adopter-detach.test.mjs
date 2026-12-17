@@ -8,7 +8,10 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
 import { createPendingAdoptionReview, generatedLockSha256, upstreamInheritanceErrors, upstreamRelinquished, validateAdoptionReview } from './adoption-review.mjs';
-import { adopterStatus, detachFromUpstream, initializeAdopterProject, verifyCurrentProject } from './adopter-project.mjs';
+import { adopterStatus, detachFromUpstream, extendIndependentJava, initializeAdopterProject, verifyCurrentProject } from './adopter-project.mjs';
+import { HARNESS_SCAN_ROOTS, MANIFEST_PATH, computeHarnessBaselineEntries, renderHarnessBaselineManifest } from './harness-baseline-manifest.mjs';
+import { HARNESS_PROFILE_PATH } from './reusable-adopter-project.mjs';
+import { createHash } from 'node:crypto';
 import { INDEPENDENT_SCOPE, verificationSteps, verifyReusableArtifact } from './verify-reusable-artifact.mjs';
 
 const REVIEW = 'config/governance/adoption-review.json';
@@ -179,6 +182,54 @@ test('해제한 프로젝트는 추가분 등록을 쓰지 않는다', (t) => {
   const root = generatedProject(t);
   detachFromUpstream(root, { owner: '담당자', reason: '사유', now: NOW });
   assert.throws(() => initializeAdopterProject(root), /relinquished/);
+});
+
+test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례로 더하되 다른 기준선은 바꾸지 않는다', t => {
+  const root = generatedProject(t);
+  const file = path => join(root, path);
+  const get = path => readFileSync(file(path), 'utf8');
+  const put = (path, content) => {
+    mkdirSync(join(file(path), '..'), { recursive: true });
+    writeFileSync(file(path), content);
+  };
+  const hash = path => createHash('sha256').update(get(path)).digest('hex');
+  for (const path of HARNESS_SCAN_ROOTS) mkdirSync(file(path), { recursive: true });
+  for (const path of ['frontend/src/proxy.ts', 'frontend/next.config.ts', 'build.gradle', 'settings.gradle', 'package.json',
+    ...['foundation', 'business-core', 'business-app', 'api-server'].map(module => `${module}/build.gradle`)]) put(path, '');
+  const java = name => `business-app/src/main/java/local/${name}.java`;
+  const add = name => put(java(name), `package local; public record ${name}(String value) {}\n`);
+  add('Core');
+  const initial = { retained: [{ path: java('Core'), type: 'local.Core' }], removed: [{ path: java('Removed'), type: 'local.Removed' }],
+    census: { productionSources: 1, permissionCatalog: 2 } };
+  put(HARNESS_PROFILE_PATH, JSON.stringify(initial, null, 2) + '\n');
+  const manifest = () => renderHarnessBaselineManifest(computeHarnessBaselineEntries(root));
+  put(MANIFEST_PATH, manifest());
+  const lock = 'reusable-base-lock.json';
+  put(lock, JSON.stringify({ ...JSON.parse(get(lock)), adopterBaseline: {
+    harnessProfileSha256: hash(HARNESS_PROFILE_PATH), harnessManifestSha256: hash(MANIFEST_PATH) } }));
+  const original = get(lock);
+  const extend = () => extendIndependentJava(root, '기관 업무에 필요한 자료형을 추가한다');
+  assert.throws(extend, /relinquishment/);
+  detachFromUpstream(root, { owner: '담당자', reason: '기관 업무 개발', now: NOW });
+  put(java('Core'), 'package local; public record Core(int id) {}');
+  for (const name of ['Extra', 'Another']) {
+    add(name);
+    assert.equal(extend().addedSources.length, 1);
+    assert.equal(get(MANIFEST_PATH), manifest());
+  }
+  const actual = JSON.parse(get(HARNESS_PROFILE_PATH));
+  assert.deepEqual(actual.retained.map(row => row.type), ['local.Core', 'local.Extra', 'local.Another']);
+  assert.deepEqual(actual.census, { productionSources: 3, permissionCatalog: 2 });
+  assert.equal(get(lock), original);
+  assert.equal(upstreamRelinquished(root), true);
+  assert.throws(extend, /no new Java/i);
+  const before = [get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
+  add('Removed');
+  assert.throws(extend, /resurrected/);
+  assert.deepEqual([get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)], before);
+  put('config/governance/authorization-policies.json', '{}');
+  assert.throws(extend, /baseline/);
+  assert.deepEqual([get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)], before);
 });
 
 test('승계 기록은 일부만 채운 해제·앞날의 해제·잠금 digest 없는 해제·승계 상태의 해제 흔적을 거부한다', () => {

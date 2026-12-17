@@ -19,6 +19,7 @@ const render = (ui: React.ReactElement) => rtlRender(ui, {
  * 제출해야 비로소 "이미 참여" 로 거부됐다. 참여한 투표는 결과로 연다.
  */
 const mocks = vi.hoisted(() => ({
+  auth: { permissions: ['POLL_READ', 'POLL_VOTE'], authorizationVersion: '1' },
   getPollList: vi.fn(),
   getPollItemList: vi.fn(),
   participatePoll: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock('@/services/business/user/poll/PollUserService', () => ({
     participatePoll: mocks.participatePoll,
   },
 }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: mocks.auth, loading: false }) }));
 vi.mock('@/lib/hooks/use-today-ymd', () => ({ useTodayStorageYmd: () => '20260926' }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => mocks.toastApi }));
@@ -80,6 +82,25 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
     expect(within(results).getAllByRole('listitem').map((item) => item.tabIndex)).toEqual([-1, -1]);
     expect(within(results).getByText('3표')).toBeVisible();
     expect(within(results).queryByRole('button')).toBeNull();
+  });
+
+  it('조회 권한만 있으면 진행 중인 투표의 선택지와 비공개 표시를 읽되 제출할 수 없다', async () => {
+    mocks.auth.permissions = ['POLL_READ'];
+    try {
+      mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }], total: 1 });
+      mocks.getPollItemList.mockResolvedValue([{ pollSn: 1, pollArtclSn: 11, pollArtclNm: '찬성', pollIemCo: null }]);
+      render(<OnlinePollParticipateClient />);
+
+      fireEvent.click(await screen.findByRole('button', { name: /점심 메뉴/ }));
+      expect(await screen.findByText('찬성')).toBeVisible();
+      expect(screen.getByText(/투표 참여 권한이 없/)).toBeVisible();
+      expect(screen.getByText('집계 비공개')).toBeVisible();
+      expect(screen.queryByRole('radio')).toBeNull();
+      expect(screen.queryByRole('button', { name: /투표 제출하기/ })).toBeNull();
+      expect(mocks.participatePoll).not.toHaveBeenCalled();
+    } finally {
+      mocks.auth.permissions = ['POLL_READ', 'POLL_VOTE'];
+    }
   });
 
   it('대조군: 참여하지 않은 진행 중 투표는 투표 화면으로 연다', async () => {

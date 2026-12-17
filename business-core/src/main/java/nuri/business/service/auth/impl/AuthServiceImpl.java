@@ -42,6 +42,7 @@ public class AuthServiceImpl implements AuthService {
     /** 로그아웃 시각과 세션차수 기록(access/refresh token 무효화 기준). */
     private final nuri.business.domain.user.repository.UserRepository userRepository;
     private final @Nullable EgovAuthenticationProvider authenticationProvider;
+    private final org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     /**
      * 회전 뒤 옛 refresh token 을 경합으로 보는 시간. 여러 탭이나 느린 응답이 같은 토큰으로 거의 동시에 재발급하면 진 쪽은 회전된
@@ -58,23 +59,9 @@ public class AuthServiceImpl implements AuthService {
             nuri.business.domain.login.LoginPolicyRepository loginPolicyRepository,
             nuri.business.service.log.LogService logService,
             nuri.business.service.auth.mfa.MfaService mfaService,
-            nuri.business.domain.user.repository.UserRepository userRepository) {
-        this(authenticationManager, jwtTokenProvider, userDetailsService, refreshTokenRepository,
-                loginPolicyManageService, loginPolicyRepository, logService, mfaService, userRepository, null);
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired
-    public AuthServiceImpl(
-            AuthenticationManager authenticationManager,
-            JwtTokenProvider jwtTokenProvider,
-            UserDetailsService userDetailsService,
-            nuri.business.domain.auth.RefreshTokenRepository refreshTokenRepository,
-            nuri.business.service.login.LoginPolicyManageService loginPolicyManageService,
-            nuri.business.domain.login.LoginPolicyRepository loginPolicyRepository,
-            nuri.business.service.log.LogService logService,
-            nuri.business.service.auth.mfa.MfaService mfaService,
             nuri.business.domain.user.repository.UserRepository userRepository,
-            @Nullable EgovAuthenticationProvider authenticationProvider) {
+            @Nullable EgovAuthenticationProvider authenticationProvider,
+            org.springframework.transaction.PlatformTransactionManager transactionManager) {
         this.authenticationManager = authenticationManager;
         this.jwtTokenProvider = jwtTokenProvider;
         this.userDetailsService = userDetailsService;
@@ -85,6 +72,7 @@ public class AuthServiceImpl implements AuthService {
         this.mfaService = mfaService;
         this.userRepository = userRepository;
         this.authenticationProvider = authenticationProvider;
+        this.transactionManager = transactionManager;
     }
 
     /**
@@ -94,7 +82,7 @@ public class AuthServiceImpl implements AuthService {
      * 바닥나 로그인과 상관없는 요청까지 연결 대기 시간 초과로 실패한다(2026-11-15 부하 시험, bcrypt 비용 12). 그래서
      * 호출자가 트랜잭션을 열지 않은 실제 경로(컨트롤러)에서는 단계마다 자기 트랜잭션을 쓴다 — 정책 검증·사용자 조회는 각자의
      * 읽기 트랜잭션, 해시 대조는 트랜잭션 밖, 실패 카운터·잠금과 인증 주체 계산은 {@code EgovAuthenticationProvider} 의 짧은
-     * 쓰기 트랜잭션, MFA 시작은 그 서비스의 트랜잭션이다.
+     * 쓰기 트랜잭션, MFA 시작은 그 서비스의 트랜잭션이다. 인증이 끝난 뒤에만 세션 발급 트랜잭션을 연다.
      *
      * <p>호출자가 이미 트랜잭션을 열었으면 거기에 참여한다(그 호출자의 연결로 해시를 대조한다 — 호출자의 선택이다).
      * 그때 비밀번호 불일치 예외가 이 인터셉터를 지나도 공유 트랜잭션을 롤백 전용으로 만들지 않도록 {@code noRollbackFor} 를 둔다
@@ -155,11 +143,22 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private TokenResponse issueSession(CustomUserDetails principal, java.time.Instant mfaVerifiedAt, String clientIp) {
+        Integer current = principal.getSessionCycle();
+        if (current == null) return persistSession(principal, mfaVerifiedAt, clientIp, null);
+        // 비밀번호 대조 중에는 연결을 점유하지 않는다. MFA 완료 시에는 이미 진행 중인 트랜잭션에 참여한다.
+        return new org.springframework.transaction.support.TransactionTemplate(transactionManager).execute(status -> {
+            if (userRepository.advanceSessionCycleForLogin(principal.getEsntlId(), current) != 1) {
+                throw new org.springframework.security.authentication.CredentialsExpiredException("Login state changed");
+            }
+            return persistSession(principal, mfaVerifiedAt, clientIp, Math.incrementExact(current));
+        });
+    }
+
+    private TokenResponse persistSession(CustomUserDetails principal, java.time.Instant mfaVerifiedAt, String clientIp,
+                                         Integer sessionCycle) {
         String esntlId = principal.getEsntlId();
         String loginId = principal.getLoginId();
         String version = principal.getMfaCredentialVersion();
-        // [V2_153] 토큰은 발급 때의 세션차수를 담는다 — 그 뒤 차수가 오르면(비밀번호 변경·강제 로그아웃 등) 두 토큰 모두 거부된다.
-        Integer sessionCycle = principal.getSessionCycle();
         String accessToken = sessionCycle != null
                 ? jwtTokenProvider.createAccessToken(esntlId, principal.getAuthorCode(), version,
                         version == null ? null : mfaVerifiedAt, sessionCycle)
@@ -189,9 +188,7 @@ public class AuthServiceImpl implements AuthService {
         try {
             refreshTokenRepository.save(rt);
         } catch (org.springframework.dao.DataIntegrityViolationException raced) {
-            // 로그아웃 직후 같은 계정의 두 로그인이 같은 순간 행을 새로 만들면 한쪽이 키 충돌로 진다. 일반 로그인(트랜잭션 밖)이면
-            //   먼저 생긴 행을 이 로그인의 토큰으로 고친다 — 단일 세션이라 나중 저장이 남는다. 트랜잭션 안(MFA 완료)에서는 이미
-            //   롤백 표시가 붙어 다시 쓸 수 없으므로 그대로 올린다.
+            // 세션차수 없는 주체의 트랜잭션 밖 저장만 재시도한다. 트랜잭션 안에서는 차수 증가까지 롤백해야 한다.
             if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) throw raced;
             nuri.business.domain.auth.RefreshToken winner = refreshTokenRepository.findById(esntlId).orElseThrow(() -> raced);
             winner.updateToken(storedDigest, refreshExpiry);
@@ -461,6 +458,11 @@ public class AuthServiceImpl implements AuthService {
         //   로그아웃이 성공처럼 끝난다. 이미 지워진 토큰은 아래 ifPresent·0행 삭제가 받으므로 예외가 아니다.
         if (userId != null) {
             log.info(">>> [Logout] Deleting refresh token for user: {}", userId);
+            // 로그인과 같은 순서(사용자 → 재발급 행)로 잠가 동시 로그아웃과의 교착을 피한다.
+            var locked = userRepository.findByEsntlIdForUpdate(userId);
+            var authenticatedCycle = nuri.business.security.util.SecurityUtil.getCurrentSessionCycle();
+            if (authenticatedCycle.isPresent() && locked.isPresent()
+                    && locked.get().getSessionCycle() != authenticatedCycle.get()) return;
             refreshTokenRepository.findById(userId).ifPresent(this::deleteNow);
             recordLogout(userId);
             return;
@@ -469,7 +471,11 @@ public class AuthServiceImpl implements AuthService {
         //   로그아웃이 서버 세션을 남겨, 그 토큰을 가진 다른 사람이 최대 7일 동안 계속 재발급할 수 있다.
         //   원문을 가진 것이 곧 증명이다.
         if (refreshToken != null && !refreshToken.isBlank()) {
-            refreshTokenRepository.findByRfshTkn(RefreshTokenDigest.of(refreshToken)).ifPresent(token -> {
+            String digest = RefreshTokenDigest.of(refreshToken);
+            refreshTokenRepository.findByRfshTkn(digest).ifPresent(token -> {
+                userRepository.findByEsntlIdForUpdate(token.getUserId());
+                // 사용자 잠금을 기다리는 동안 새 로그인으로 교체된 세션은 지우지 않는다.
+                if (refreshTokenRepository.findByRfshTkn(digest).isEmpty()) return;
                 deleteNow(token);
                 recordLogout(token.getUserId());
             });
