@@ -160,7 +160,7 @@ test.describe('Quality & Resilience', () => {
                     // 글꼴 캐시 예열로 로그인 화면을 두 번 연다 — 한 번 열 때의 상한(4)의 두 배다.
                     maxOccurrences: 8,
                     reason: '비로그인 상태의 로그인 화면이 세션 유무를 확인하는 초기 요청이다(발생 시에만 소비, 예열로 두 번 연다).',
-                    expiresAt: '2026-12-31',
+                    expiresAt: '2027-06-30',
                 }]);
             // ?e2e=true: 온보딩 투어 자동 비활성(quality/login-accessibility 로그인 a11y 테스트와 동일 진입 계약).
             //   이 컨텍스트는 캐시가 따로라 여기서도 본문 글꼴을 예열한 뒤 다시 연다.

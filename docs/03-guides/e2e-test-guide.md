@@ -121,7 +121,7 @@ E2E가 방문한 경로에서 기능 단언 외의 브라우저 오류를 놓치
 
 ### 4. 특정 테스트에서 의도된 오류를 등록하는 방법
 
-광역 정규식이나 상태 코드 전체를 무시하지 않는다. 의도한 오류는 stable ID, 정확한 spec scope, channel, URL 또는 message, method/status, 최대 횟수, 사유와 만료일을 가진 ledger로 등록한다. 미발생·초과·만료·scope 불일치도 실패하므로 예외가 영구 allow-list로 변하지 않는다.
+광역 정규식이나 상태 코드 전체를 무시하지 않는다. 의도한 오류는 stable ID, 정확한 spec scope, channel, URL 또는 message, method/status, 최대 횟수, 사유와 만료일을 가진 ledger로 등록한다. 미발생(시점에 따라 날 수도 안 날 수도 있어 `minOccurrences: 0` 으로 둔 항목은 제외)·초과·만료·scope 불일치도 실패하므로 예외가 영구 allow-list로 변하지 않는다. 그래서 최소 0 항목은 만료 때 그 오류가 아직 날 수 있는지(가리키는 주소·문구가 제품에 남았는지)를 따로 확인한다.
 
 ```typescript
 test('API 500 복원력을 검증한다', async ({ page, consoleGuard }) => {
@@ -135,7 +135,7 @@ test('API 500 복원력을 검증한다', async ({ page, consoleGuard }) => {
     status: 500,
     maxOccurrences: 1,
     reason: '이 테스트가 의도적으로 주입한 단일 upstream 500 응답',
-    expiresAt: '2026-12-31',
+    expiresAt: '2027-06-30',
   }]);
 
   // 500 주입과 복구 UI를 검증한다.

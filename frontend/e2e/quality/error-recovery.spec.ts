@@ -14,7 +14,7 @@ test.describe('오류 피드백', () => {
                     // 전역 QueryClient retry:1 때문에 같은 fault injection이 최대 두 번 관측될 수 있다.
                     maxOccurrences: 2,
                     reason: '사용자 목록의 graceful degradation을 검증하려고 이 테스트가 500 응답을 주입한다.',
-                    expiresAt: '2026-12-31',
+                    expiresAt: '2027-06-30',
                 }]);
             console.log('>>> Step 1: Navigating to User Management');
             await page.goto('/admin/user/manage');
