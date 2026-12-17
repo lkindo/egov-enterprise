@@ -7,6 +7,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import nuri.business.service.board.dto.BoardDto;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -70,7 +71,7 @@ public final class DashboardResponse {
     private final Map<String, Object> extensions;
 
     static DashboardResponse from(Map<String, Object> values) {
-        Map<String, Object> extensions = new java.util.LinkedHashMap<>(values);
+        Map<String, Object> extensions = new LinkedHashMap<>(values);
         List<BoardDto> taskList = boardItems(extensions.remove(TASK_LIST), TASK_LIST);
         List<BoardDto> notiList = boardItems(extensions.remove(NOTICE_LIST), NOTICE_LIST);
         Long taskListTotal = nonNegativeCount(extensions.remove(TASK_LIST_TOTAL), TASK_LIST_TOTAL);

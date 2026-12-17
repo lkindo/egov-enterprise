@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
@@ -128,7 +129,7 @@ public class SensitiveAuditInterceptor implements AsyncHandlerInterceptor {
         return resolveApplicationPath(event.url());
     }
 
-    private java.util.Optional<Map.Entry<RequestMappingInfo, HandlerMethod>> findMostSpecificMarkedHandler(
+    private Optional<Map.Entry<RequestMappingInfo, HandlerMethod>> findMostSpecificMarkedHandler(
             RequestMappingHandlerMapping mapping, String httpMethod, PathContainer path) {
         String matchMethod = "HEAD".equals(httpMethod) ? "GET" : httpMethod;
         return markedHandlers(mapping).stream()
