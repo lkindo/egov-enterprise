@@ -101,9 +101,7 @@ public class CmsPageAdminService {
     @Transactional
     public Long createPage(CmsPageCreateRequest request) {
         SecurityUtil.assertPermission("CMS_UPDATE");
-        if (contentRepository.existsByContsPathNm(request.getContsPathNm())) {
-            throw new BusinessException(CommonErrorCode.DUPLICATE_RESOURCE, "이미 쓰는 주소입니다. 다른 주소를 입력해 주세요");
-        }
+        assertPathAvailable(request.getContsPathNm());
         CmsDocumentValidator.Normalized document = validator.normalize(request.getDocument(), Mode.DRAFT);
         CmsContent content = contentRepository.save(Objects.requireNonNull(CmsContent.create(
                 request.getContsPathNm(), request.getContsTtl().strip(), blankToNull(request.getContsExpln()),
@@ -115,8 +113,7 @@ public class CmsPageAdminService {
     @Transactional
     public CmsPageDetailDto saveDraft(Long contsSn, CmsPageDraftRequest request) {
         SecurityUtil.assertPermission("CMS_UPDATE");
-        CmsContent content = findForUpdate(contsSn);
-        EntityVersions.assertCurrent(request.getVersion(), content.getVersion());
+        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
         if (content.isArchived()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "보관한 페이지는 고칠 수 없습니다. 보관을 먼저 해제해 주세요");
         }
@@ -125,9 +122,7 @@ public class CmsPageAdminService {
             if (revisionRepository.existsByContsSn(contsSn)) {
                 throw new BusinessException(CommonErrorCode.INVALID_STATE, "게시한 적이 있는 페이지의 주소는 바꿀 수 없습니다");
             }
-            if (contentRepository.existsByContsPathNm(path)) {
-                throw new BusinessException(CommonErrorCode.DUPLICATE_RESOURCE, "이미 쓰는 주소입니다. 다른 주소를 입력해 주세요");
-            }
+            assertPathAvailable(path);
         }
         CmsDocumentValidator.Normalized document = validator.normalize(request.getDocument(), Mode.DRAFT);
         // 경로(slug) 고유 제약을 첨부(FileMaster) 잠금보다 먼저 flush해 createPage와 잠금 순서를 맞춘다.
@@ -141,8 +136,7 @@ public class CmsPageAdminService {
     @Transactional
     public CmsPageDetailDto publish(Long contsSn, CmsPagePublishRequest request) {
         SecurityUtil.assertPermission("CMS_PUBLISH");
-        CmsContent content = findForUpdate(contsSn);
-        EntityVersions.assertCurrent(request.getVersion(), content.getVersion());
+        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
         if (content.isArchived()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "보관한 페이지는 게시할 수 없습니다. 보관을 먼저 해제해 주세요");
         }
@@ -163,11 +157,10 @@ public class CmsPageAdminService {
         CmsContentRevision revision = revisionRepository.save(Objects.requireNonNull(CmsContentRevision.create(contsSn,
                 content.getContsTtl(), content.getContsExpln(), document.json(), blankToNull(request.getRvsnRsn()),
                 loginId, now)));
-        List<CmsContentRevisionFile> revisionFiles = new ArrayList<>();
-        for (CmsContentFile file : files.values()) {
-            revisionFiles.add(CmsContentRevisionFile.create(revision.getContsRvsnSn(), file.getContsFileSn(), contsSn,
-                    loginId, now));
-        }
+        List<CmsContentRevisionFile> revisionFiles = files.values().stream()
+                .map(file -> CmsContentRevisionFile.create(revision.getContsRvsnSn(), file.getContsFileSn(), contsSn,
+                        loginId, now))
+                .toList();
         revisionFileRepository.saveAll(revisionFiles);
         content.publish(revision.getContsRvsnSn());
         contentRepository.flush();
@@ -180,8 +173,7 @@ public class CmsPageAdminService {
         SecurityUtil.assertPermission("CMS_PUBLISH");
         // 홈 설정 행 → 콘텐츠 행 순서로 잠근다(홈 지정과 같은 순서 — 게시 중지된 페이지가 홈으로 남는 경합을 막는다).
         CmsSiteSetting home = homeService.lockHome();
-        CmsContent content = findForUpdate(contsSn);
-        EntityVersions.assertCurrent(request.getVersion(), content.getVersion());
+        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
         if (!content.isPublished()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "게시 중인 페이지가 아닙니다");
         }
@@ -198,8 +190,7 @@ public class CmsPageAdminService {
     @Transactional
     public CmsPageDetailDto archive(Long contsSn, CmsPageStateRequest request) {
         SecurityUtil.assertPermission("CMS_PUBLISH");
-        CmsContent content = findForUpdate(contsSn);
-        EntityVersions.assertCurrent(request.getVersion(), content.getVersion());
+        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
         if (content.isPublished()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "게시 중인 페이지는 보관할 수 없습니다. 게시를 먼저 중지해 주세요");
         }
@@ -214,8 +205,7 @@ public class CmsPageAdminService {
     @Transactional
     public CmsPageDetailDto unarchive(Long contsSn, CmsPageStateRequest request) {
         SecurityUtil.assertPermission("CMS_PUBLISH");
-        CmsContent content = findForUpdate(contsSn);
-        EntityVersions.assertCurrent(request.getVersion(), content.getVersion());
+        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
         if (!content.isArchived()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "보관한 페이지가 아닙니다");
         }
@@ -231,8 +221,7 @@ public class CmsPageAdminService {
     @Transactional
     public void deleteDraftPage(Long contsSn, Integer version) {
         SecurityUtil.assertPermission("CMS_UPDATE");
-        CmsContent content = findForUpdate(contsSn);
-        EntityVersions.assertCurrent(version, content.getVersion());
+        CmsContent content = verifyVersion(findForUpdate(contsSn), version);
         if (revisionRepository.existsByContsSn(contsSn)) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE,
                     "게시한 적이 있는 페이지는 지울 수 없습니다. 보관하거나, 지워야 할 내용이 있으면 파기 권한자에게 요청해 주세요");
@@ -253,8 +242,7 @@ public class CmsPageAdminService {
     public void purgePage(Long contsSn, CmsPagePurgeRequest request) {
         SecurityUtil.assertPermission("CMS_PURGE");
         CmsSiteSetting home = homeService.lockHome();
-        CmsContent content = findForUpdate(contsSn);
-        EntityVersions.assertCurrent(request.getVersion(), content.getVersion());
+        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
         if (content.isPublished()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "게시 중인 페이지는 파기할 수 없습니다. 게시를 먼저 중지해 주세요");
         }
@@ -281,10 +269,8 @@ public class CmsPageAdminService {
     @Transactional
     public CmsPageDetailDto purgeRevision(Long contsSn, Long contsRvsnSn, CmsRevisionPurgeRequest request) {
         SecurityUtil.assertPermission("CMS_PURGE");
-        CmsContent content = findForUpdate(contsSn);
-        EntityVersions.assertCurrent(request.getVersion(), content.getVersion());
-        revisionRepository.findByContsRvsnSnAndContsSn(contsRvsnSn, contsSn)
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "게시 이력을 찾을 수 없습니다"));
+        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
+        findRevision(contsSn, contsRvsnSn);
         if (contsRvsnSn.equals(content.getContsRvsnSn())) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE,
                     "지금 사용자에게 보이는 게시본은 파기할 수 없습니다. 고친 본을 다시 게시하거나 게시를 중지한 뒤 파기해 주세요");
@@ -309,7 +295,7 @@ public class CmsPageAdminService {
     public List<CmsRevisionSummaryDto> getRevisions(Long contsSn) {
         List<CmsRevisionHistoryRow> revisions = revisionRepository.findHistory(Objects.requireNonNull(contsSn));
         if (revisions.isEmpty()) {
-            throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "콘텐츠 페이지를 찾을 수 없습니다");
+            throw pageNotFound();
         }
         if (revisions.getFirst().contsRvsnSn() == null) {
             return List.of();
@@ -324,8 +310,7 @@ public class CmsPageAdminService {
     }
 
     public CmsRevisionDetailDto getRevision(Long contsSn, Long contsRvsnSn) {
-        CmsContentRevision revision = revisionRepository.findByContsRvsnSnAndContsSn(contsRvsnSn, contsSn)
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "게시 이력을 찾을 수 없습니다"));
+        CmsContentRevision revision = findRevision(contsSn, contsRvsnSn);
         return new CmsRevisionDetailDto(revision.getContsRvsnSn(), number(revision), revision.getContsTtl(),
                 revision.getContsExpln(), validator.toResponse(revision.getContsDocCn()), revision.getRvsnRsn(),
                 revision.getFrstRgtrId(), revision.getCrtDt());
@@ -390,14 +375,34 @@ public class CmsPageAdminService {
         return contsSn + ":" + contsPathNm;
     }
 
+    private void assertPathAvailable(String contsPathNm) {
+        if (contentRepository.existsByContsPathNm(contsPathNm)) {
+            throw new BusinessException(CommonErrorCode.DUPLICATE_RESOURCE, "이미 쓰는 주소입니다. 다른 주소를 입력해 주세요");
+        }
+    }
+
     private CmsContent find(Long contsSn) {
         return contentRepository.findById(Objects.requireNonNull(contsSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "콘텐츠 페이지를 찾을 수 없습니다"));
+                .orElseThrow(CmsPageAdminService::pageNotFound);
     }
 
     private CmsContent findForUpdate(Long contsSn) {
         return contentRepository.findByIdForUpdate(Objects.requireNonNull(contsSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "콘텐츠 페이지를 찾을 수 없습니다"));
+                .orElseThrow(CmsPageAdminService::pageNotFound);
+    }
+
+    private static CmsContent verifyVersion(CmsContent content, Integer expectedVersion) {
+        EntityVersions.assertCurrent(expectedVersion, content.getVersion());
+        return content;
+    }
+
+    private CmsContentRevision findRevision(Long contsSn, Long contsRvsnSn) {
+        return revisionRepository.findByContsRvsnSnAndContsSn(contsRvsnSn, contsSn)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "게시 이력을 찾을 수 없습니다"));
+    }
+
+    private static BusinessException pageNotFound() {
+        return new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "콘텐츠 페이지를 찾을 수 없습니다");
     }
 
     private static String blankToNull(String value) {
