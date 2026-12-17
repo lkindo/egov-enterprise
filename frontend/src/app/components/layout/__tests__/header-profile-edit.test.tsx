@@ -95,8 +95,10 @@ const headMenus: MenuInfo[] = [
 
 const CURRENT_USER: UserInfo = { id: 'staff-1', name: '홍길동', role: 'USER', userSe: 'USR', groups: ['USER'], permissions: [], authorizationVersion: 'v1' };
 
-function renderHeader() {
-  testState.user = CURRENT_USER;
+vi.mock('@/components/account/MyAttachments', () => ({ MyAttachments: () => <p>첨부 사용량 목록</p> }));
+
+function renderHeader(currentUser: UserInfo = CURRENT_USER) {
+  testState.user = currentUser;
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
@@ -126,6 +128,18 @@ describe('Header 내 정보 수정 경계', () => {
       version: 6,
     });
     testState.updateMe.mockResolvedValue(undefined);
+  });
+
+  it('파일 조회 권한이 있을 때만 계정 메뉴에서 내 첨부 사용량을 연다', async () => {
+    const user = userEvent.setup();
+    const denied = renderHeader();
+    await user.click(await screen.findByRole('button', { name: /사용자 계정 메뉴$/ }));
+    expect(screen.queryByRole('button', { name: '내 첨부 사용량' })).toBeNull();
+    denied.unmount();
+    renderHeader({ ...CURRENT_USER, permissions: ['FILE_READ'] });
+    await user.click(await screen.findByRole('button', { name: /사용자 계정 메뉴$/ }));
+    await user.click(screen.getByRole('button', { name: '내 첨부 사용량' }));
+    expect(await screen.findByText('첨부 사용량 목록')).toBeVisible();
   });
 
   it('현재 값을 먼저 읽어 폼을 채운다 — 빈 폼을 지움 의도로 저장하게 두지 않는다', async () => {

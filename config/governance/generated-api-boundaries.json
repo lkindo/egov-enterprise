@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 439,
-    "generatedDescriptorCount": 439
+    "openApiOperationCount": 441,
+    "generatedDescriptorCount": 441
   },
   "target": {
     "generatedPercent": 100,
@@ -28,12 +28,12 @@
     ]
   },
   "summary": {
-    "total": 421,
-    "eligible": 397,
+    "total": 423,
+    "eligible": 399,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 397,
+      "generated": 399,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "bfedcbcad3dce43c468cbce7d66306f62a7a237414494045b54297b6b55c9491",
+  "inventoryHash": "5733ea552955b1931734b284b917c95f7e105e0870e91e4f9cbb038315a748d6",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -3408,6 +3408,38 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "4be5ba45d323f83ffbab"
+    },
+    {
+      "file": "frontend/src/services/foundation/file/FileService.ts",
+      "owner": "FileService.getMyAttachmentUsage",
+      "ordinal": 1,
+      "enclosingMethod": "getMyAttachmentUsage",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "get",
+      "target": "/api/v1/me/attachments",
+      "operationId": "getMyAttachmentUsage",
+      "descriptorName": "getMyAttachmentUsageOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "3d96f8ade8126ccafb6c"
+    },
+    {
+      "file": "frontend/src/services/foundation/file/FileService.ts",
+      "owner": "FileService.reclaimUnusedFile",
+      "ordinal": 1,
+      "enclosingMethod": "reclaimUnusedFile",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "delete",
+      "target": "/api/v1/me/attachments/{detailId}",
+      "operationId": "reclaimUnusedFile",
+      "descriptorName": "reclaimUnusedFileOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "839dbed17d0eb2ae4306"
     },
     {
       "file": "frontend/src/services/foundation/file/FileService.ts",

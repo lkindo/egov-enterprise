@@ -13,6 +13,7 @@ import {
   X,
   ShieldCheck,
   KeyRound,
+  Paperclip,
   UserCog,
   CircleDot,
   Search,
@@ -21,6 +22,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { canOpenPage } from '@/lib/auth/page-access';
+import { canPermission } from '@/lib/auth/permissions';
 import { useLayout } from '@/contexts/LayoutContext';
 import { setSidebarCollapsed, useSidebarCollapsed } from '@/lib/layout/use-sidebar-collapsed';
 import { ACCOUNT_MFA_OPEN_EVENT, requestCommandCenter } from '@/lib/navigation/command-center-bridge';
@@ -93,6 +95,8 @@ export function Header({
   const [isAccountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const [isPasswordOpen, setPasswordOpen] = useState(false);
+  const [isUsageOpen, setUsageOpen] = useState(false);
+  const showUsage = isUsageOpen && canPermission(user, 'FILE_READ');
   const [isMfaOpen, setMfaOpen] = useState(false);
   const [isMfaLocked, setMfaLocked] = useState(false);
   // [결정 18] 사용자 상세의 '추가 인증 복구 승인' 이 대상을 인계한 뒤 이 대화상자를 연다.
@@ -132,7 +136,7 @@ export function Header({
     }
   };
 
-  const anyModalOpen = profileInitial !== null || isPasswordOpen || isMfaOpen;
+  const anyModalOpen = profileInitial !== null || isPasswordOpen || isMfaOpen || showUsage;
   const modalChunk = useLazyComponent(
     anyModalOpen,
     () => import('@/app/components/ui/standard-modal').then((mod) => mod.StandardModal),
@@ -149,6 +153,14 @@ export function Header({
     isMfaOpen,
     () => import('@/components/account/MfaSettings').then((mod) => mod.MfaSettings),
   );
+  const usageChunk = useLazyComponent(
+    showUsage,
+    () => import('@/components/account/MyAttachments').then((mod) => mod.MyAttachments),
+  );
+  const closeUsage = () => {
+    if (usageChunk.status === 'error') usageChunk.retry();
+    setUsageOpen(false);
+  };
 
   const closeProfileModal = () => {
     if (isProfilePending) return;
@@ -173,6 +185,7 @@ export function Header({
     closeProfileModal();
     closePasswordModal();
     closeMfaModal();
+    closeUsage();
   };
 
   const closeActiveModalsFromAlert = () => {
@@ -184,6 +197,7 @@ export function Header({
   const ProfileEditForm = profileFormChunk.Component;
   const ChangePasswordForm = passwordFormChunk.Component;
   const MfaSettings = mfaChunk.Component;
+  const MyAttachments = usageChunk.Component;
 
   // 서버 prefetch 가 비어 있으면(토큰 부재·백엔드 장애) 클라이언트가 직접 조회해 GNB 를 복구한다.
   // 기존에는 서버가 준 값을 그대로 쓰기만 해(const menus = resolvedMenus) 복구 수단이 전혀 없었다.
@@ -413,6 +427,14 @@ export function Header({
                       >
                         <UserCog size={14} aria-hidden="true" /> {isProfileLoading ? t('loadingEllipsis') : t('editProfile')}
                       </Button>
+                      {canPermission(user, 'FILE_READ') && (
+                        <Button variant="ghost" className="w-full justify-start text-sm gap-2 font-medium" onClick={() => {
+                          setAccountMenuOpen(false);
+                          setUsageOpen(true);
+                        }}>
+                          <Paperclip size={14} aria-hidden="true" /> {t('attachmentUsage')}
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         aria-label={t('changePassword')}
@@ -575,6 +597,19 @@ export function Header({
                   </LocalChunkErrorBoundary>
                 ) : null}
               </StandardModal>
+              {showUsage && (
+                <StandardModal isOpen onClose={closeUsage} title={t('attachmentUsage')} maxWidth="lg">
+                  <LocalChunkErrorBoundary resetKey={user?.id} message={t('usageLoadError')} onRetry={usageChunk.retry} onClose={closeUsage}>
+                    {MyAttachments ? (
+                      <MyAttachments key={user?.id} />
+                    ) : usageChunk.status === 'error' ? (
+                      <LazyChunkAlert message={t('usageLoadError')} onRetry={usageChunk.retry} onClose={closeUsage} />
+                    ) : (
+                      <p role="status" className="text-sm text-muted-foreground">{t('loadingEllipsis')}</p>
+                    )}
+                  </LocalChunkErrorBoundary>
+                </StandardModal>
+              )}
               <StandardModal isOpen={isMfaOpen} onClose={closeMfaModal} closeDisabled={isMfaLocked} title={t('manageMfa')} maxWidth="md">
                 {isMfaOpen && (
                   <LocalChunkErrorBoundary

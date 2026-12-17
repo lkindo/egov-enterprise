@@ -110,6 +110,20 @@ public class FileAccessPolicy {
         return referenceResolver.referenced(atchFileSn);
     }
 
+    java.util.Set<Long> unreferenced(java.util.Set<Long> ids) {
+        return referenceResolver.unreferenced(ids);
+    }
+
+    /** 본인 사용량 화면에서는 관리자도 다른 사람이나 업무에 귀속된 파일을 회수할 수 없다. */
+    public void assertReclaimable(FileMaster master) {
+        assertAttachable(master);
+        String loginId = SecurityUtil.getCurrentLoginId().orElse(null);
+        var grants = referenceResolver.resolve(master.getAtchFileSn(), loginId, SecurityUtil.getCurrentEsntlId().orElse(null));
+        if (!isUnattachedUpload(master, loginId, grants)) {
+            throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+        }
+    }
+
     /**
      * 현재 인증 주체가 이 첨부를 <b>삭제</b>할 수 있는지 검증한다.
      *

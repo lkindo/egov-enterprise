@@ -124,6 +124,21 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
     }
 
     @Override
+    public Set<Long> unreferenced(Set<Long> ids) {
+        if (ids.isEmpty()) return Set.of();
+        // 사용자 입력은 모두 바인딩한다. 참조원이 하나라도 실패하면 목록 전체가 실패한다.
+        StringBuilder sql = new StringBuilder("SELECT m.atch_file_sn FROM tb_file_master m WHERE m.atch_file_sn IN (")
+                .append(String.join(",", java.util.Collections.nCopies(ids.size(), "?"))).append(")");
+        for (AttachmentSource source : sources) {
+            if (source.sensitivity() != AttachmentSource.Sensitivity.DERIVED) {
+                sql.append(" AND NOT EXISTS (SELECT 1 FROM ").append(source.table())
+                        .append(" r WHERE ").append(source.masterLinkage()).append(")");
+            }
+        }
+        return Set.copyOf(jdbcTemplate.queryForList(sql.toString(), Long.class, ids.toArray()));
+    }
+
+    @Override
     public boolean referenced(Long atchFileSn) {
         for (AttachmentSource source : sources) {
             if (source.sensitivity() == AttachmentSource.Sensitivity.DERIVED) {

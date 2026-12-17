@@ -51,6 +51,21 @@ class FileAccessPolicyTest {
     // ------------------------------------------------------------------ 허용
 
     @Test
+    void onlyUploaderMayReclaimAnUnreferencedFileEvenForAdmins() {
+        FileMaster master = masterOwnedBy(UPLOADER_LOGIN_ID);
+        var unused = unattached(grantsNone());
+        assertThatThrownBy(() -> unused.assertReclaimable(master)).isInstanceOf(BusinessException.class);
+        authenticate(OTHER_LOGIN_ID, OTHER_ESNTL_ID, "ROLE_ADMIN");
+        assertThatThrownBy(() -> unused.assertReclaimable(master)).isInstanceOf(BusinessException.class);
+        authenticate(UPLOADER_LOGIN_ID, "USR_0000000000000001", "ROLE_ADMIN");
+        assertThatCode(() -> unused.assertReclaimable(master)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> policy(new AttachmentReferenceResolver.Grants(true, true, false, false, false))
+                .assertReclaimable(master)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> unattached(new AttachmentReferenceResolver.Grants(false, false, false, false, true))
+                .assertReclaimable(master)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
     @DisplayName("업로더 본인은 참조 행이 없어도 열람한다 — 업로드 직후 미첨부 창")
     void uploaderCanReadOwnOrphanUpload() {
         authenticate(UPLOADER_LOGIN_ID, "USR_0000000000000001", "ROLE_USER");
