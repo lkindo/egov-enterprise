@@ -562,6 +562,51 @@ describe('BoardMakerWizard validation', () => {
     expect(createBoardMaster.mock.calls[0]![0]).toMatchObject({ upendFixPsbltyYn: 'N', upendFixUplmtNocs: 3, upendFixBscDayCnt: 30 });
   });
 
+  it('상단 고정을 끄면 읽기 전용이 되는 칸의 잘못된 값만 처음 값으로 되돌려 다음 단계를 막지 않는다', async () => {
+    createBoardMaster.mockResolvedValue(BOARD_ID);
+    render(<BoardMakerWizard />);
+    fireEvent.change(screen.getByRole('textbox', { name: '게시판 명칭' }), { target: { value: '사내 소식' } });
+    await goToStep('화면·기능');
+    const pin = screen.getByRole('checkbox', { name: /상단 고정 받기/ });
+    const limit = screen.getByRole('spinbutton', { name: '상단 고정 상한(건)' });
+    const days = screen.getByRole('spinbutton', { name: '상단 고정 기본 일수(일)' });
+    fireEvent.click(pin);
+    fireEvent.change(limit, { target: { value: '101' } });
+    fireEvent.click(screen.getByRole('button', { name: /다음 단계로/ }));
+    expect(await screen.findByText('상단 고정 상한은 100건까지 정할 수 있습니다.')).toBeInTheDocument();
+    // 아직 검사하지 않은 칸의 잘못된 값(비운 기본 일수)도 끄는 순간 되돌린다.
+    fireEvent.change(days, { target: { value: '' } });
+
+    fireEvent.click(pin);
+    await waitFor(() => expect(screen.queryByText('상단 고정 상한은 100건까지 정할 수 있습니다.')).toBeNull());
+    expect(limit).toHaveAttribute('readonly');
+    expect(limit).toHaveValue(5);
+    expect(limit).toHaveAttribute('aria-invalid', 'false');
+    expect(days).toHaveValue(30);
+    await goToStep('최종 확인');
+    fireEvent.click(screen.getByRole('button', { name: '게시판 만들기' }));
+    await waitFor(() => expect(createBoardMaster).toHaveBeenCalledTimes(1));
+    expect(createBoardMaster.mock.calls[0]![0]).toMatchObject({ upendFixPsbltyYn: 'N', upendFixUplmtNocs: 5, upendFixBscDayCnt: 30 });
+  });
+
+  it('용도 추천값이 상단 고정을 끌 때도 남은 잘못된 상한을 처음 값으로 되돌리고 직접 바꾼 항목으로 세지 않는다', async () => {
+    createBoardMaster.mockResolvedValue(BOARD_ID);
+    render(<BoardMakerWizard />);
+    fireEvent.change(screen.getByRole('textbox', { name: '게시판 명칭' }), { target: { value: '전사 공지' } });
+    fireEvent.click(screen.getByRole('radio', { name: '공지형' }));
+    await goToStep('화면·기능');
+    fireEvent.change(screen.getByRole('spinbutton', { name: '상단 고정 상한(건)' }), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: /이전 단계/ }));
+    await screen.findByRole('heading', { name: '용도·기본정보' });
+    fireEvent.click(screen.getByRole('radio', { name: '자유형' }));
+    expect(screen.getByText('화면 유형과 기능 칸을 자유형 추천값으로 채웠습니다.')).toBeInTheDocument();
+    await goToStep('최종 확인');
+    expect(summaryValue('상단 고정')).toBe('허용 안 함');
+    fireEvent.click(screen.getByRole('button', { name: '게시판 만들기' }));
+    await waitFor(() => expect(createBoardMaster).toHaveBeenCalledTimes(1));
+    expect(createBoardMaster.mock.calls[0]![0]).toMatchObject({ upendFixPsbltyYn: 'N', upendFixUplmtNocs: 5, upendFixBscDayCnt: 30 });
+  });
+
   // [2026-10-23 ADR-0040 결정 6·7, §5.3] 비밀글 정책은 기본 없음·추천은 기본 받음이고, 질의응답형은 선택, 공지형은 추천을 받지 않는다.
   it('비밀글 정책·추천 받기는 기본 없음·받음으로 생성 요청에 싣는다', async () => {
     createBoardMaster.mockResolvedValue(BOARD_ID);
