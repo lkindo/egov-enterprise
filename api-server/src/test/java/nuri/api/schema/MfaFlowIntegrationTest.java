@@ -174,15 +174,45 @@ class MfaFlowIntegrationTest {
     }
 
     @Test
+    void newLoginInvalidatesBothOldTokensWithoutRevokingTheNewSession() {
+        TokenResponse first = login(subject);
+        TokenResponse next = login(subject);
+        assertThatThrownBy(() -> jwt.getAuthentication(first.getAccessToken())).isInstanceOf(CredentialsExpiredException.class);
+        assertThatThrownBy(() -> auth.reissue(first.getRefreshToken(), IP)).isInstanceOf(BusinessException.class);
+        assertThat(jwt.getAuthentication(next.getAccessToken()).isAuthenticated()).isTrue();
+        TokenResponse rotated = auth.reissue(next.getRefreshToken(), IP);
+        assertThat(jwt.getAuthentication(rotated.getAccessToken()).isAuthenticated()).isTrue();
+        assertThat(jwt.getSessionCycle(rotated.getAccessToken())).isEqualTo(jwt.getSessionCycle(next.getAccessToken()));
+    }
+
+    @Test
+    void logoutAuthenticatedBeforeAnotherLoginCannotCloseItsSuccessor() {
+        TokenResponse first = login(subject);
+        var authenticatedBeforeLogin = jwt.getAuthentication(first.getAccessToken());
+        TokenResponse next = login(subject);
+        SecurityContextHolder.getContext().setAuthentication(authenticatedBeforeLogin);
+        try {
+            auth.logout(subject, first.getRefreshToken());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        assertThat(jwt.getAuthentication(next.getAccessToken()).isAuthenticated()).isTrue();
+        assertThat(auth.reissue(next.getRefreshToken(), IP).getAccessToken()).isNotBlank();
+    }
+
+    @Test
     void passwordLoginCannotIssueTokensAndRefreshPreservesCompletedMfaEvidence() {
         Enrolled enrolled = enroll(subject);
         TokenResponse challenge = login(subject);
         assertRestricted(challenge, "MFA_REQUIRED");
+        assertThat(jwt.getAuthentication(enrolled.session().getAccessToken()).isAuthenticated()).isTrue();
         assertThatThrownBy(() -> auth.verifyMfaLogin(challenge.getMfaChallenge(), code(enrolled.secret()), null, IP))
                 .isInstanceOf(MfaRejectedException.class);
         advance(30);
         TokenResponse complete = auth.verifyMfaLogin(challenge.getMfaChallenge(), code(enrolled.secret()), null, IP);
         var evidence = jwt.getMfaEvidence(complete.getAccessToken());
+        assertThatThrownBy(() -> jwt.getAuthentication(enrolled.session().getAccessToken()))
+                .isInstanceOf(CredentialsExpiredException.class);
         assertThat(evidence.verifiedAt()).isEqualTo(now);
         TokenResponse refreshed = auth.reissue(complete.getRefreshToken(), IP);
         assertThat(jwt.getMfaEvidence(refreshed.getAccessToken())).isEqualTo(evidence);
@@ -509,7 +539,8 @@ class MfaFlowIntegrationTest {
         assertThat(legacy.getAuthenticationStage()).isEqualTo("AUTHENTICATED");
         assertThat(jwt.getAuthentication(legacy.getAccessToken()).isAuthenticated()).isTrue();
         assertThat(state()).isEqualTo("RECOVER");
-        authenticate(admin.session());
+        assertThatThrownBy(() -> authenticate(admin.session())).isInstanceOf(CredentialsExpiredException.class);
+        authenticate(verified);
         mfa.changeSitePolicy(true, PASSWORD, null);
         SecurityContextHolder.clearContext();
         assertThatThrownBy(() -> jwt.getAuthentication(legacy.getAccessToken())).isInstanceOf(CredentialsExpiredException.class);

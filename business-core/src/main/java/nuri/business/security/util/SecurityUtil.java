@@ -74,6 +74,16 @@ public class SecurityUtil {
         return Optional.of(esntlId);
     }
  
+    /** 로그아웃이 기다리는 동안 교체된 세션을 구별할 때 쓰는 요청 인증 시점의 세션차수. */
+    public static Optional<Integer> getCurrentSessionCycle() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.isAuthenticated()
+                && authentication.getPrincipal() instanceof CustomUserDetails principal) {
+            return Optional.ofNullable(principal.getSessionCycle());
+        }
+        return Optional.empty();
+    }
+
     /**
      * 현재 인증 주체가 관리자가 초기화한 임시 비밀번호로 로그인했는가. 인증이 없거나 주체가
      * 표시를 갖지 않으면 false 다 — 이 판정은 접근을 좁히는 데만 쓴다.

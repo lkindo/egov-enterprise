@@ -83,6 +83,7 @@ class AuthServiceImplTest {
     private static final String CLIENT_IP = "192.168.0.10";
 
     @Mock private AuthenticationManager authenticationManager;
+    @Mock private org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Mock private JwtTokenProvider jwtTokenProvider;
     @Mock private UserRepository userRepository;
     @Mock private UserDetailsService userDetailsService;
@@ -126,7 +127,7 @@ class AuthServiceImplTest {
         org.springframework.test.util.ReflectionTestUtils.invokeMethod(realProvider, "init");
         AuthServiceImpl service = new AuthServiceImpl(authenticationManager, realProvider,
                 userDetailsService, refreshTokenRepository, loginPolicyManageService, loginPolicyRepository,
-                logService, mfaService, userRepository);
+                logService, mfaService, userRepository, null, transactionManager);
         if (relogin) {
             given(refreshTokenRepository.findById(ESNTL_ID)).willReturn(Optional.of(RefreshToken.builder()
                     .userId(ESNTL_ID).rfshTkn("old-digest")
@@ -154,6 +155,39 @@ class AuthServiceImplTest {
     @Nested
     @DisplayName("login")
     class Login {
+
+        @Test
+        @DisplayName("인증 이후 세션차수가 달라진 요청은 최신 세션을 덮어쓰지 않는다")
+        void rejectsAStaleLoginBeforeIssuingEitherToken() {
+            given(authentication.getPrincipal()).willReturn(CustomUserDetails.builder()
+                    .userId(LOGIN_ID).esntlId(ESNTL_ID).enabled(true).lockAt("N").sessionCycle(4).build());
+            var status = new org.springframework.transaction.support.SimpleTransactionStatus();
+            given(transactionManager.getTransaction(any())).willReturn(status);
+            given(userRepository.advanceSessionCycleForLogin(ESNTL_ID, 4)).willReturn(0);
+
+            assertThatThrownBy(() -> authService.login(loginRequest(null), CLIENT_IP))
+                    .isInstanceOf(org.springframework.security.authentication.CredentialsExpiredException.class);
+            verify(transactionManager).rollback(status);
+            verify(refreshTokenRepository, never()).save(any());
+            verify(jwtTokenProvider, never()).createRefreshToken(any(), any(), any(), any(Integer.class));
+        }
+
+        @Test
+        @DisplayName("새 세션을 저장하지 못하면 이전 세션차수도 그대로 둔다")
+        void rollsBackCycleWhenRefreshPersistenceFails() {
+            given(authentication.getPrincipal()).willReturn(CustomUserDetails.builder()
+                    .userId(LOGIN_ID).esntlId(ESNTL_ID).enabled(true).lockAt("N").sessionCycle(4).build());
+            var status = new org.springframework.transaction.support.SimpleTransactionStatus();
+            given(transactionManager.getTransaction(any())).willReturn(status);
+            given(userRepository.advanceSessionCycleForLogin(ESNTL_ID, 4)).willReturn(1);
+            given(jwtTokenProvider.createRefreshToken(eq(ESNTL_ID), any(), any(), eq(5))).willReturn(java.util.UUID.randomUUID().toString());
+            var failure = new org.springframework.dao.DataAccessResourceFailureException("unavailable");
+            given(refreshTokenRepository.save(any(RefreshToken.class))).willThrow(failure);
+
+            assertThatThrownBy(() -> authService.login(loginRequest(null), CLIENT_IP)).isSameAs(failure);
+            verify(transactionManager).rollback(status);
+            verify(transactionManager, never()).commit(any());
+        }
 
         @Test
         @DisplayName("로그인 정책 검증이 인증보다 먼저, 그리고 인증 주체를 읽은 뒤 다시 호출된다 (검사 제거를 탐지)")
@@ -869,6 +903,22 @@ class AuthServiceImplTest {
         }
 
         @Test
+        @DisplayName("로그아웃이 사용자 잠금을 기다리던 사이 새 로그인이 저장한 세션은 남긴다")
+        void staleCookieCannotDeleteAReplacementSession() {
+            var cookie = java.util.UUID.randomUUID().toString();
+            var digest = nuri.business.domain.auth.RefreshTokenDigest.of(cookie);
+            var stored = RefreshToken.builder().userId(ESNTL_ID).rfshTkn(digest).build();
+            given(refreshTokenRepository.findByRfshTkn(digest)).willReturn(Optional.of(stored)).willReturn(Optional.empty());
+            authService.logout(null, cookie);
+            var order = org.mockito.Mockito.inOrder(refreshTokenRepository, userRepository);
+            order.verify(refreshTokenRepository).findByRfshTkn(digest);
+            order.verify(userRepository).findByEsntlIdForUpdate(ESNTL_ID);
+            order.verify(refreshTokenRepository).findByRfshTkn(digest);
+            verify(refreshTokenRepository, never()).deleteAllByEsntlIdIn(any());
+            verify(userRepository, never()).advanceSessionCycle(any());
+        }
+
+        @Test
         @DisplayName("신원도 쿠키도 없으면 아무것도 지우지 않는다")
         void isNoOpWithoutIdentityOrCookie() {
             authService.logout(null, null);
@@ -938,7 +988,7 @@ class AuthServiceImplTest {
             var provider = org.mockito.Mockito.mock(nuri.business.security.iam.EgovAuthenticationProvider.class);
             var paddedService = new AuthServiceImpl(authenticationManager, jwtTokenProvider,
                     userDetailsService, refreshTokenRepository, loginPolicyManageService, loginPolicyRepository,
-                    logService, mfaService, userRepository, provider);
+                    logService, mfaService, userRepository, provider, transactionManager);
             org.mockito.BDDMockito.willThrow(
                             new BusinessException(nuri.foundation.core.exception.CommonErrorCode.LOGIN_POLICY_IP_MISMATCH))
                     .given(loginPolicyManageService).validateLoginPolicy(LOGIN_ID, CLIENT_IP);
