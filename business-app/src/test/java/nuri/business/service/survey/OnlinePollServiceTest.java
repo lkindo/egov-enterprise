@@ -506,12 +506,14 @@ class OnlinePollServiceTest {
         org.springframework.test.util.ReflectionTestUtils.setField(poll, "version", 3);
 
         assertThatThrownBy(() -> onlinePollService.updatePoll(
-                OnlinePollManageDto.builder().pollSn(1L).pollNm("NoVer").build()))
+                OnlinePollManageDto.builder().pollSn(1L).pollNm("NoVer")
+                        .pollBgngYmd("20240101").pollEndYmd("20241231").build()))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
 
         assertThatThrownBy(() -> onlinePollService.updatePoll(
-                OnlinePollManageDto.builder().pollSn(1L).pollNm("Stale").version(2).build()))
+                OnlinePollManageDto.builder().pollSn(1L).pollNm("Stale").version(2)
+                        .pollBgngYmd("20240101").pollEndYmd("20241231").build()))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
 
@@ -697,6 +699,7 @@ class OnlinePollServiceTest {
             OnlinePollManageDto dto = OnlinePollManageDto.builder()
                     .pollSn(1L)
                     .pollNm("New")
+                    .pollBgngYmd("20240101").pollEndYmd("20241231")
                     .pollArticles(null)
                     .version(0)
                     .build();
@@ -715,7 +718,8 @@ class OnlinePollServiceTest {
             mockedSecurity.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("POLL_READ")).thenReturn(true);
             mockedSecurity.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("POLL_READ_ALL")).thenReturn(true);
             given(pollManageRepository.findByIdForUpdate(99L)).willReturn(Optional.empty());
-            OnlinePollManageDto dto = OnlinePollManageDto.builder().pollSn(99L).build();
+            OnlinePollManageDto dto = OnlinePollManageDto.builder().pollSn(99L)
+                    .pollBgngYmd("20240101").pollEndYmd("20241231").build();
             assertThat(assertThrows(BusinessException.class, () -> onlinePollService.updatePoll(dto))
                     .getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
@@ -863,6 +867,21 @@ class OnlinePollServiceTest {
         assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1", 0))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("종료되었거나 폐기된 투표입니다.");
+    }
+
+    @Test
+    @DisplayName("손상된 투표 기간은 문자열 순서상 진행 중이어도 참여할 수 없다")
+    void voteRejectsMalformedPeriod() {
+        for (String start : List.of("2000-01-", "20010229")) {
+            OnlinePollManage poll = OnlinePollManage.builder().pollSn(1L).pollDsuseYn("N")
+                    .pollBgngYmd(start).pollEndYmd(seoulToday(1)).build();
+            org.springframework.test.util.ReflectionTestUtils.setField(poll, "version", 0);
+            given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(poll));
+            assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1", 0))
+                    .isInstanceOfSatisfying(BusinessException.class, e ->
+                            assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE));
+        }
+        org.mockito.Mockito.verifyNoInteractions(pollResultRepository);
     }
 
     @Test
@@ -1044,6 +1063,7 @@ class OnlinePollServiceTest {
             OnlinePollManageDto dto = OnlinePollManageDto.builder()
                     .pollSn(1L)
                     .pollNm("New")
+                    .pollBgngYmd("20240101").pollEndYmd("20241231")
                     .pollDsuseYn("")
                     .pollAtmcDsuseYn(" ")
                     .pollArticles(List.of(keepItem, newItem, emptyItem))
@@ -1084,7 +1104,7 @@ class OnlinePollServiceTest {
     }
     
     @Test
-    @DisplayName("설문 등록 - 시작일, 종료일 null 테스트")
+    @DisplayName("투표 기간이 없으면 등록하지 않는다")
     void insertPoll_DatesNull() {
         try (var mockedSecurity = mockStatic(nuri.business.security.util.SecurityUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             mockedSecurity.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("POLL_CREATE")).thenReturn(true);
@@ -1096,8 +1116,8 @@ class OnlinePollServiceTest {
                     .pollEndYmd(null)
                     .build();
 
-            onlinePollService.insertPoll(dto);
-            verify(pollManageRepository, times(1)).save(any(OnlinePollManage.class));
+            assertThatThrownBy(() -> onlinePollService.insertPoll(dto)).isInstanceOf(BusinessException.class);
+            org.mockito.Mockito.verifyNoInteractions(pollManageRepository);
         }
     }
 
@@ -1112,6 +1132,7 @@ class OnlinePollServiceTest {
             // Null case
             OnlinePollManageDto dto1 = OnlinePollManageDto.builder()
                     .pollNm("P1")
+                    .pollBgngYmd("20240101").pollEndYmd("20241231")
                     .pollKndCd(null)
                     .build();
             onlinePollService.insertPoll(dto1);
@@ -1119,6 +1140,7 @@ class OnlinePollServiceTest {
             // Short case
             OnlinePollManageDto dto2 = OnlinePollManageDto.builder()
                     .pollNm("P2")
+                    .pollBgngYmd("20240101").pollEndYmd("20241231")
                     .pollKndCd("SHORT")
                     .build();
             onlinePollService.insertPoll(dto2);
@@ -1146,8 +1168,8 @@ class OnlinePollServiceTest {
     }
 
     @Test
-    @DisplayName("설문 투표 - 날짜가 null인 경우")
-    void vote_Success_NullDates() {
+    @DisplayName("기간이 없는 기존 투표는 참여할 수 없다")
+    void voteRejectsMissingDates() {
         OnlinePollManage entity = OnlinePollManage.builder()
                 .pollSn(1L)
                 .pollDsuseYn("N")
@@ -1156,9 +1178,9 @@ class OnlinePollServiceTest {
                 .build();
         org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(entity));
-        given(pollResultRepository.countByPollSnAndFrstRegisterId(1L, "user1")).willReturn(0L);
-
-        onlinePollService.vote(1L, 11L, "user1", 0);
-        verify(pollResultRepository, times(1)).saveAndFlush(any(OnlinePollResult.class));
+        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1", 0))
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE));
+        org.mockito.Mockito.verifyNoInteractions(pollResultRepository);
     }
 }

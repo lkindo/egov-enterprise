@@ -147,6 +147,26 @@ describe('SurveyQuestionsPanel', () => {
     }
   });
 
+  it('설문 목록 실패를 알리고 재조회한 설문을 선택할 수 있다', async () => {
+    const user = userEvent.setup();
+    mocked.getSurveyList.mockRejectedValueOnce(new Error('network'));
+    renderPanel();
+    expect(await screen.findByRole('alert')).toHaveTextContent('설문 목록을 불러오지 못했습니다.');
+    expect(screen.queryByText('등록된 설문이 없습니다.')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '설문 목록 다시 불러오기' }));
+    await selectSurvey(user);
+    expect(screen.queryByText(/설문 목록을 불러오지 못했습니다/)).not.toBeInTheDocument();
+    expect(mocked.getSurveyList).toHaveBeenCalledTimes(2);
+  });
+
+  it('설문 목록을 읽는 동안과 정상적으로 비어 있을 때를 구별한다', async () => {
+    mocked.getSurveyList.mockResolvedValueOnce({ ...SURVEYS, list: [], total: 0 });
+    renderPanel();
+    expect(screen.getByText('설문 목록을 불러오는 중입니다.')).toBeInTheDocument();
+    expect(await screen.findByText('등록된 설문이 없습니다.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it.each([[], [QUESTION_WITHOUT_ITEMS]].map(questions => ({ questions })))('답할 문항이 없으면 공개 요청을 보내지 않는다 ($questions.length)', async ({ questions }) => {
     mocked.getSurveyList.mockResolvedValue({ ...SURVEYS, list: [{ ...SURVEYS.list[0], rlsYn: 'N' }] } as never);
     mocked.getQuestions.mockResolvedValue(questions as never);

@@ -6341,9 +6341,9 @@ export interface components {
             /** @description 설문 제목 */
             pollNm: string;
             /** @description 설문 시작일 */
-            pollBgngYmd?: string;
+            pollBgngYmd: string;
             /** @description 설문 종료일 */
-            pollEndYmd?: string;
+            pollEndYmd: string;
             /** @description 설문 종류 코드 */
             pollKndCd?: string;
             /** @description 설문 폐기 여부 */
@@ -7961,9 +7961,9 @@ export interface components {
             /** @description 설문 제목 */
             pollNm: string;
             /** @description 설문 시작일 */
-            pollBgngYmd?: string;
+            pollBgngYmd: string;
             /** @description 설문 종료일 */
-            pollEndYmd?: string;
+            pollEndYmd: string;
             /** @description 설문 종류 코드 */
             pollKndCd?: string;
             /** @description 설문 폐기 여부 */

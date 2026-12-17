@@ -2,6 +2,7 @@ package nuri.business.service.survey;
 import nuri.foundation.core.exception.CommonErrorCode;
 
 import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.validation.Ymd;
 import nuri.business.domain.survey.OnlinePollManage;
 import nuri.business.domain.survey.OnlinePollArticle;
 import nuri.business.domain.survey.OnlinePollResult;
@@ -367,11 +368,13 @@ public class OnlinePollService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "종료되었거나 폐기된 투표입니다.");
         }
 
+        // 과거 저장분에도 기간을 확인한다. 잘린 값은 문자열 순서만으로 개방할 수 없다.
+        validatePollDates(poll.getPollBgngYmd(), poll.getPollEndYmd());
         String today = today();
-        if (poll.getPollBgngYmd() != null && poll.getPollBgngYmd().compareTo(today) > 0) {
+        if (poll.getPollBgngYmd().compareTo(today) > 0) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "투표 시작 전입니다.");
         }
-        if (poll.getPollEndYmd() != null && poll.getPollEndYmd().compareTo(today) < 0) {
+        if (poll.getPollEndYmd().compareTo(today) < 0) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이미 종료된 투표입니다.");
         }
 
@@ -428,12 +431,14 @@ public class OnlinePollService {
         nuri.business.security.util.SecurityUtil.assertPermission("POLL_READ_ALL");
     }
 
-    private void validatePollDates(String beginDe, String endDe) {
-        if (beginDe != null && endDe != null) {
-            if (beginDe.compareTo(endDe) > 0) {
-                // 만족도 조사 관리 화면도 이 검증을 지나므로 '투표'·'설문' 어느 쪽도 붙이지 않는다.
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "시작일은 종료일보다 빨라야 합니다.");
-            }
+    private static void validatePollDates(String beginDe, String endDe) {
+        if (beginDe == null || endDe == null || beginDe.length() != 8 || endDe.length() != 8) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "시작일과 종료일을 모두 확인해 주세요.");
+        }
+        Ymd.validateCompatible(beginDe);
+        Ymd.validateCompatible(endDe);
+        if (beginDe.compareTo(endDe) > 0) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "시작일은 종료일보다 빨라야 합니다.");
         }
     }
 

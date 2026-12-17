@@ -22,9 +22,12 @@ import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { isConflictError } from '@/lib/query/list-query-defaults';
 import { pollListKeys, surveyKeys } from '@/queries/survey-keys';
-import { fetchAllPages } from '@/lib/api/fetch-all-pages';
+import { PagePagination } from '@/components/common/PagePagination';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+
+const PAGE_SIZE = 20;
 
 export default function OnlinePollParticipateClient() {
   const toast = useToast();
@@ -61,14 +64,15 @@ export default function OnlinePollParticipateClient() {
   // 저장 포맷과 같은 'yyyyMMdd' 8자 기준일.
   const todayStr = useTodayStorageYmd();
 
+  const [page, setPage] = useState(1);
   const pollListQuery = useQuery({
-    queryKey: surveyKeys.pollParticipateList(),
-    // 선택지는 전부여야 맞다 — 한 쪽만 읽으면 그보다 오래된 항목을 고를 수 없다. 상한 크기로 끝까지 따라간다(건수가 어긋나면 던진다).
-    queryFn: async () => {
-      const list = await fetchAllPages((page, size) => pollUserService.getPollList({ page, size }));
-      return { list, total: list.length, page: 1, size: list.length, totalPage: 1 };
-    },
+    queryKey: surveyKeys.pollParticipateList(page),
+    queryFn: () => pollUserService.getPollList({ page, size: PAGE_SIZE }),
+    placeholderData: undefined,
     retry: false,
+  });
+  const recovering = useQueryPageClamp({
+    query: pollListQuery, page, size: PAGE_SIZE, keyForPage: surveyKeys.pollParticipateList, onPageChange: setPage,
   });
 
   const polls: OnlinePollManageDetailVO[] = (pollListQuery.data?.list || []).map((poll) => (
@@ -78,7 +82,7 @@ export default function OnlinePollParticipateClient() {
   ));
   /** 조회 실패 사유. null 이면 정상 — 실패와 '없음' 을 같은 화면으로 그리지 않는다. */
   const loadError = pollListQuery.isError ? '투표 목록을 불러오지 못했습니다.' : null;
-  const listLoading = pollListQuery.isPending || (!pollListQuery.data && pollListQuery.isFetching);
+  const listLoading = recovering || pollListQuery.isPending || (!pollListQuery.data && pollListQuery.isFetching);
   const loading = viewMode === 'list' ? listLoading || detailLoading : detailLoading;
 
   useEffect(() => {
@@ -142,7 +146,7 @@ export default function OnlinePollParticipateClient() {
     if (pollSn !== undefined) {
       completedPollsRef.current.add(pollSn);
       setVotedPollSns((current) => (current.includes(pollSn) ? current : [...current, pollSn]));
-      queryClient.setQueryData<{ list?: OnlinePollManageDetailVO[] }>(surveyKeys.pollParticipateList(), (current) => (
+      queryClient.setQueriesData<{ list?: OnlinePollManageDetailVO[] }>({ queryKey: surveyKeys.pollParticipateRoot }, (current) => (
         current?.list
           ? {
               ...current,
@@ -338,6 +342,10 @@ export default function OnlinePollParticipateClient() {
               ))
             )}
           </div>
+        )}
+
+        {viewMode === 'list' && !loadError && (
+          <PagePagination total={pollListQuery.data?.total} page={page} size={PAGE_SIZE} onPageChange={setPage} />
         )}
 
         {(viewMode === 'vote' || viewMode === 'result') && selectedPoll && (
