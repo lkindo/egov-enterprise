@@ -21,7 +21,14 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 import static nuri.business.service.board.BoardPolicySupport.*;
 
@@ -69,7 +76,7 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
 
         /** 날짜 경계 회귀 시험에서 운영과 같은 시간대의 시계를 고정한다(ADR-0040 결정 3). */
         void useClock(Clock clock) {
-                this.clock = java.util.Objects.requireNonNull(clock, "clock");
+                this.clock = Objects.requireNonNull(clock, "clock");
         }
 
         /** 게시 기간 판정의 기준일(yyyyMMdd, Asia/Seoul). 공개 메서드가 요청마다 한 번 부른다. */
@@ -79,7 +86,7 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
 
         /** 두 설정이 같은 게시판을 가리키면 두 편집 권한이 모두 필요하다. */
         List<String> requiredEditPermissions(String bbsId) {
-                var permissions = new java.util.ArrayList<String>();
+                var permissions = new ArrayList<String>();
                 if (bbsId.equals(boardIdProperties.getNoticeId())) permissions.add("NOTICE_EDIT");
                 if (bbsId.equals(boardIdProperties.getFaqId())) permissions.add("FAQ_EDIT");
                 return List.copyOf(permissions);
@@ -173,7 +180,7 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
                 Board board = boardRepository
                                 .findById(required(pstSn, "pstSn 는 null 일 수 없습니다"))
                                 .orElseThrow(() -> new BusinessException(BoardErrorCode.ARTICLE_NOT_FOUND));
-                if (!java.util.Objects.equals(bbsId, board.getBbsId()) || "N".equals(board.getUseYn())) {
+                if (!Objects.equals(bbsId, board.getBbsId()) || "N".equals(board.getUseYn())) {
                         throw new BusinessException(BoardErrorCode.ARTICLE_NOT_FOUND);
                 }
                 return board;
@@ -188,10 +195,7 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
          */
         @Transactional(readOnly = true)
         public void assertCommentAccess(String bbsId, Long pstSn) {
-                if (!StringUtils.hasText(bbsId) || pstSn == null) {
-                        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                                        "댓글의 bbsId와 pstSn은 필수입니다.");
-                }
+                assertCommentTargetPresent(bbsId, pstSn);
                 String today = today();
                 // 상세와 같은 경계(PD-CMTY-001) — 회원 전용 게시판의 댓글도 회원만 읽고 쓴다. 사용 여부를 먼저 본다.
                 assertActiveBoardMaster(bbsId);
@@ -212,51 +216,58 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
 
         @Override
         @Transactional(readOnly = true)
-        public java.util.Set<PostRef> findScrapablePosts(java.util.Collection<PostRef> targets) {
+        public Set<PostRef> findScrapablePosts(Collection<PostRef> targets) {
                 if (targets == null || targets.isEmpty() || !SecurityUtil.hasPermission("BOARD_READ")) {
-                        return java.util.Set.of();
+                        return Set.of();
                 }
-                java.util.List<PostRef> distinct = targets.stream()
+                List<PostRef> distinct = targets.stream()
                                 .filter(ref -> ref != null && StringUtils.hasText(ref.bbsId()) && ref.pstSn() > 0)
                                 .distinct()
                                 .toList();
                 if (distinct.isEmpty()) {
-                        return java.util.Set.of();
+                        return Set.of();
                 }
-                java.util.List<BoardScrapCandidate> candidates = boardRepository.findScrapCandidates(distinct);
+                List<BoardScrapCandidate> candidates = boardRepository.findScrapCandidates(distinct);
                 if (candidates.isEmpty()) {
-                        return java.util.Set.of();
+                        return Set.of();
                 }
                 boolean readAll = SecurityUtil.hasPermission("BOARD_READ_ALL");
                 String viewerEsntlId = SecurityUtil.getCurrentEsntlId()
                                 .filter(StringUtils::hasText)
                                 .orElse(null);
-                boolean needsCommunityLookup = !readAll && candidates.stream().anyMatch(c -> c.cmntySn() != null);
-                java.util.Set<Long> accessibleCommunities = java.util.Set.of();
-                if (needsCommunityLookup && viewerEsntlId != null && communityBoardAccess != null) {
-                        java.util.Set<Long> resolved = communityBoardAccess.accessibleCommunityIds(viewerEsntlId);
-                        if (resolved != null) {
-                                accessibleCommunities = resolved;
-                        }
-                }
+                Set<Long> accessibleCommunities = resolveAccessibleCommunities(readAll, candidates, viewerEsntlId);
                 String today = today();
-                java.util.Set<PostRef> accessible = new java.util.LinkedHashSet<>();
+                Set<PostRef> accessible = new LinkedHashSet<>();
                 for (BoardScrapCandidate candidate : candidates) {
-                        if (candidate.cmntySn() != null && !readAll
-                                        && !accessibleCommunities.contains(candidate.cmntySn())) {
-                                continue;
+                        if (isScrapCandidateVisible(candidate, readAll, viewerEsntlId, accessibleCommunities, today)) {
+                                accessible.add(new PostRef(candidate.bbsId(), candidate.pstSn()));
                         }
-                        boolean isOwner = viewerEsntlId != null && viewerEsntlId.equals(candidate.userId());
-                        if ("Y".equalsIgnoreCase(candidate.scrtYn()) && !readAll && !isOwner) {
-                                continue;
-                        }
-                        if (postingStatusOf(candidate.pstBgngYmd(), candidate.pstEndYmd(), today) != PostingStatus.POSTING
-                                        && !readAll && !isOwner) {
-                                continue;
-                        }
-                        accessible.add(new PostRef(candidate.bbsId(), candidate.pstSn()));
                 }
-                return java.util.Collections.unmodifiableSet(accessible);
+                return Collections.unmodifiableSet(accessible);
+        }
+
+        private Set<Long> resolveAccessibleCommunities(
+                        boolean readAll, List<BoardScrapCandidate> candidates, String viewerEsntlId) {
+                if (readAll || viewerEsntlId == null || communityBoardAccess == null
+                                || candidates.stream().noneMatch(candidate -> candidate.cmntySn() != null)) {
+                        return Set.of();
+                }
+                Set<Long> resolved = communityBoardAccess.accessibleCommunityIds(viewerEsntlId);
+                return resolved != null ? resolved : Set.of();
+        }
+
+        private static boolean isScrapCandidateVisible(BoardScrapCandidate candidate, boolean readAll,
+                        String viewerEsntlId, Set<Long> accessibleCommunities, String today) {
+                if (candidate.cmntySn() != null && !readAll
+                                && !accessibleCommunities.contains(candidate.cmntySn())) {
+                        return false;
+                }
+                boolean isOwner = viewerEsntlId != null && viewerEsntlId.equals(candidate.userId());
+                if ("Y".equalsIgnoreCase(candidate.scrtYn()) && !readAll && !isOwner) {
+                        return false;
+                }
+                return postingStatusOf(candidate.pstBgngYmd(), candidate.pstEndYmd(), today) == PostingStatus.POSTING
+                                || readAll || isOwner;
         }
 
         /**
@@ -266,16 +277,20 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
          */
         @Transactional(readOnly = true)
         public void assertCommentReadAccess(String bbsId, Long pstSn) {
-                if (!StringUtils.hasText(bbsId) || pstSn == null) {
-                        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                                        "댓글의 bbsId와 pstSn은 필수입니다.");
-                }
+                assertCommentTargetPresent(bbsId, pstSn);
                 String today = today();
                 BoardDetailResult detail = readableDetail(loadReadableMaster(bbsId, false), bbsId, pstSn, false);
                 if ("Y".equalsIgnoreCase(detail.getScrtYn())) {
                         SecurityUtil.assertOwnerOrPermissionByEsntlId(detail.getUserId(), "BOARD_READ_ALL");
                 }
                 assertPostingVisible(detail, today);
+        }
+
+        private static void assertCommentTargetPresent(String bbsId, Long pstSn) {
+                if (!StringUtils.hasText(bbsId) || pstSn == null) {
+                        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                                        "댓글의 bbsId와 pstSn은 필수입니다.");
+                }
         }
 
         /**
@@ -286,11 +301,11 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
          */
         BoardDetailResult readableDetail(BoardMaster master, String bbsId, Long pstSn, boolean includeDeleted) {
                 boolean boardInUse = "Y".equals(master.getUseYn());
-                java.util.Optional<BoardDetailResult> active = boardInUse
+                Optional<BoardDetailResult> active = boardInUse
                                 ? boardRepository.findActiveArticleDetail(bbsId, pstSn)
                                 : boardRepository.findArticleDetailOnInactiveBoard(bbsId, pstSn, false);
                 return active
-                                .or(() -> !includeDeleted ? java.util.Optional.empty()
+                                .or(() -> !includeDeleted ? Optional.empty()
                                                 : boardInUse ? boardRepository.findArticleDetailIncludingDeleted(bbsId, pstSn)
                                                 : boardRepository.findArticleDetailOnInactiveBoard(bbsId, pstSn, true))
                                 .orElseThrow(() -> new BusinessException(BoardErrorCode.ARTICLE_NOT_FOUND));

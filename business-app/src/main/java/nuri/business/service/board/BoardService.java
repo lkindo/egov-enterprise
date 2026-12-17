@@ -35,6 +35,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -223,11 +224,9 @@ public class BoardService extends BaseAbstractService {
         boolean hasFiles = files != null && !files.isEmpty();
         if (!writeHelper.isStandaloneTransaction()) {
             BoardMaster master = accessGate.loadWritableMaster(request.bbsId(), false);
-            assertQnaStatusAllowed(master, request.qnaSttsCd());
-            assertFutureStartAllowed(master, requestedYmd(request.pstBgngYmd()), today());
+            assertCreatablePostPolicy(master, request, hasFiles, files);
             Long atchFileSn = request.atchFileSn();
             if (hasFiles) {
-                assertNewFilesAllowed(master, 0, files);
                 atchFileSn = fileService.uploadBoardFiles(files);
             }
             BoardSaveRequest newRequest = writeHelper.withFileGroupId(request, atchFileSn);
@@ -237,11 +236,7 @@ public class BoardService extends BaseAbstractService {
         // 1단계(읽기 TX) → 2단계(TX 밖 파일 저장) → 3단계(짧은 쓰기 TX 커밋 + 롤백 보상)
         writeHelper.executeReadOnly(() -> {
             BoardMaster master = accessGate.loadWritableMaster(request.bbsId(), false);
-            assertQnaStatusAllowed(master, request.qnaSttsCd());
-            assertFutureStartAllowed(master, requestedYmd(request.pstBgngYmd()), today());
-            if (hasFiles) {
-                assertNewFilesAllowed(master, 0, files);
-            }
+            assertCreatablePostPolicy(master, request, hasFiles, files);
             return null;
         });
         FileService.PreparedBoardUpload prepared = hasFiles ? fileService.prepareBoardFiles(null, files) : null;
@@ -296,8 +291,7 @@ public class BoardService extends BaseAbstractService {
     public void updatePost(@NonNull String bbsId, @NonNull Long pstSn, @NonNull BoardSaveRequest request) {
         BoardMaster master = accessGate.loadWritableMaster(bbsId, false);
         Board board = findOwnedPost(bbsId, pstSn);
-        assertQnaStatusAllowed(master, request.qnaSttsCd());
-        writeHelper.assertPeriodChange(master, board, request);
+        assertUpdatablePostPolicy(master, board, request);
         updateOwnedPost(master, board, request, false);
     }
 
@@ -335,8 +329,7 @@ public class BoardService extends BaseAbstractService {
         if (!writeHelper.isStandaloneTransaction()) {
             BoardMaster master = accessGate.loadWritableMaster(bbsId, false);
             Board board = findOwnedPost(bbsId, pstSn);
-            assertQnaStatusAllowed(master, request.qnaSttsCd());
-            writeHelper.assertPeriodChange(master, board, request);
+            assertUpdatablePostPolicy(master, board, request);
             Long atchFileSn = request.atchFileSn() != null ? request.atchFileSn() : board.getAtchFileSn();
             boolean attachmentAlreadyValidated = false;
             if (atchFileSn != null && !Objects.equals(board.getAtchFileSn(), atchFileSn)) {
@@ -361,8 +354,7 @@ public class BoardService extends BaseAbstractService {
         Long targetFileGroupId = writeHelper.executeReadOnly(() -> {
             BoardMaster master = accessGate.loadWritableMaster(bbsId, false);
             Board board = findOwnedPost(bbsId, pstSn);
-            assertQnaStatusAllowed(master, request.qnaSttsCd());
-            writeHelper.assertPeriodChange(master, board, request);
+            assertUpdatablePostPolicy(master, board, request);
             Long requestedOrExisting = request.atchFileSn() != null ? request.atchFileSn() : board.getAtchFileSn();
             if (requestedOrExisting != null && !Objects.equals(board.getAtchFileSn(), requestedOrExisting)) {
                 attachmentAssignmentPolicy.assertAssignable(requestedOrExisting);
@@ -377,8 +369,7 @@ public class BoardService extends BaseAbstractService {
         writeHelper.runWithPreparedCompensationVoid(prepared, "updatePostWithFiles rolled back", () -> {
             BoardMaster master = accessGate.loadWritableMaster(bbsId, false);
             Board board = findOwnedPost(bbsId, pstSn);
-            assertQnaStatusAllowed(master, request.qnaSttsCd());
-            writeHelper.assertPeriodChange(master, board, request);
+            assertUpdatablePostPolicy(master, board, request);
             Long atchFileSn = request.atchFileSn() != null ? request.atchFileSn() : board.getAtchFileSn();
             boolean attachmentAlreadyValidated = false;
             if (atchFileSn != null && !Objects.equals(board.getAtchFileSn(), atchFileSn)) {
@@ -408,6 +399,20 @@ public class BoardService extends BaseAbstractService {
         board.delete();
     }
 
+    private void assertCreatablePostPolicy(
+            BoardMaster master, BoardSaveRequest request, boolean hasFiles, List<MultipartFile> files) {
+        assertQnaStatusAllowed(master, request.qnaSttsCd());
+        assertFutureStartAllowed(master, requestedYmd(request.pstBgngYmd()), today());
+        if (hasFiles) {
+            assertNewFilesAllowed(master, 0, files);
+        }
+    }
+
+    private void assertUpdatablePostPolicy(BoardMaster master, Board board, BoardSaveRequest request) {
+        assertQnaStatusAllowed(master, request.qnaSttsCd());
+        writeHelper.assertPeriodChange(master, board, request);
+    }
+
     /** 추천 수를 원자 UPDATE 로 올린다. */
     @Transactional
     public Integer incrementLike(@NonNull String bbsId, @NonNull Long pstSn) {
@@ -421,7 +426,7 @@ public class BoardService extends BaseAbstractService {
         }
         try {
             recommendationRepository.saveAndFlush(BoardRecommendation.of(id, esntlId));
-        } catch (org.springframework.dao.DataIntegrityViolationException concurrentDuplicate) {
+        } catch (DataIntegrityViolationException concurrentDuplicate) {
             throw new BusinessException(CommonErrorCode.DUPLICATE_RESOURCE, "이미 추천한 게시글입니다.");
         }
         if (boardRepository.incrementLikeCntAtomic(id) == 0) {

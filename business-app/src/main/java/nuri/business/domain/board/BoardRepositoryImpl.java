@@ -7,6 +7,7 @@ import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.Projections;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.NumberExpression;
+import com.querydsl.jpa.impl.JPAQuery;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.ObjectProvider;
@@ -15,11 +16,17 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.jspecify.annotations.NonNull;
 import org.springframework.util.StringUtils;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import nuri.foundation.core.board.BoardPostAccessPort.PostRef;
 import nuri.foundation.core.persistence.VendorSqlDialect;
+
+import static nuri.business.domain.board.QBoard.board;
+import static nuri.business.domain.board.QBoardMaster.boardMaster;
 
 public class BoardRepositoryImpl implements BoardRepositoryCustom {
 
@@ -67,24 +74,24 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                         @NonNull String bbsId, @NonNull Long pstSn, @NonNull String today) {
                 BoardDetailResult result = queryFactory
                                 .select(Projections.fields(BoardDetailResult.class,
-                                                QBoard.board.bbsId,
-                                                QBoard.board.pstSn,
-                                                QBoard.board.pstTtl,
-                                                QBoard.board.pstCn,
-                                                QBoard.board.inqCnt,
-                                                QBoard.board.crtDt.as("crtDt"),
-                                                QBoard.board.useYn,
-                                                QBoard.board.scrtYn))
-                                .from(QBoard.board)
-                                .innerJoin(QBoardMaster.boardMaster)
-                                .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId))
-                                .where(QBoard.board.bbsId.eq(bbsId),
-                                                QBoard.board.pstSn.eq(pstSn),
-                                                QBoard.board.useYn.eq("Y"),
+                                                board.bbsId,
+                                                board.pstSn,
+                                                board.pstTtl,
+                                                board.pstCn,
+                                                board.inqCnt,
+                                                board.crtDt.as("crtDt"),
+                                                board.useYn,
+                                                board.scrtYn))
+                                .from(board)
+                                .innerJoin(boardMaster)
+                                .on(board.bbsId.eq(boardMaster.bbsId))
+                                .where(board.bbsId.eq(bbsId),
+                                                board.pstSn.eq(pstSn),
+                                                board.useYn.eq("Y"),
                                                 BoardPredicate.notSecret(),
                                                 // 목록과 같은 게시 기간(시작일·종료일) 술어다(ADR-0040 결정 3).
                                                 BoardPredicate.postingWithin(today),
-                                                QBoardMaster.boardMaster.useYn.eq("Y"))
+                                                boardMaster.useYn.eq("Y"))
                                 .fetchOne();
 
                 return Optional.ofNullable(result);
@@ -101,57 +108,57 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
         private Optional<BoardDetailResult> findArticleDetail(
                         String bbsId, Long pstSn, boolean includeDeleted, boolean onInactiveBoard) {
                 BooleanBuilder visibility = new BooleanBuilder()
-                                .and(QBoard.board.bbsId.eq(bbsId))
-                                .and(QBoard.board.pstSn.eq(pstSn))
-                                .and(QBoardMaster.boardMaster.useYn.eq(onInactiveBoard ? "N" : "Y"));
+                                .and(board.bbsId.eq(bbsId))
+                                .and(board.pstSn.eq(pstSn))
+                                .and(boardMaster.useYn.eq(onInactiveBoard ? "N" : "Y"));
 
                 if (!includeDeleted) {
-                        visibility.and(QBoard.board.useYn.eq("Y"));
+                        visibility.and(board.useYn.eq("Y"));
                 }
 
                 BoardDetailResult result = queryFactory
                                 .select(Projections.fields(BoardDetailResult.class,
-                                                 QBoard.board.bbsId,
-                                                 QBoard.board.pstSn,
-                                                 QBoard.board.pstTtl,
-                                                 QBoard.board.userId,
-                                                 QBoard.board.ansSn,
-                                                 QBoard.board.pstCn,
-                                                 QBoard.board.pswd,
-                                                 QBoard.board.frstRgtrId.as("frstRgtrId"),
+                                                 board.bbsId,
+                                                 board.pstSn,
+                                                 board.pstTtl,
+                                                 board.userId,
+                                                 board.ansSn,
+                                                 board.pstCn,
+                                                 board.pswd,
+                                                 board.frstRgtrId.as("frstRgtrId"),
                                                  // 작성 시점에 저장한 이름이다 — 목록도 같은 값을 보인다. 등록자 감사 컬럼(로그인 ID)을
                                                  // 사용자 고유 ID 와 잇던 조인은 다른 사람의 현재 이름을 가져올 수 있어 두지 않는다.
-                                                 QBoard.board.userNm,
-                                                 QBoard.board.crtDt.as("crtDt"),
-                                                 QBoard.board.pstBgngYmd,
-                                                 QBoard.board.pstEndYmd,
-                                                 QBoard.board.inqCnt,
-                                                 QBoard.board.likeCnt,
-                                                 QBoard.board.useYn,
-                                                 QBoard.board.atchFileSn,
-                                                 QBoard.board.upPstSn,
-                                                 QBoard.board.sortOrdr,
-                                                 QBoard.board.ttlBoldYn,
-                                                 QBoard.board.scrtYn,
-                                                 QBoard.board.evntDt,
-                                                 QBoard.board.qnaSttsCd,
-                                                 QBoard.board.qnaCatCd,
+                                                 board.userNm,
+                                                 board.crtDt.as("crtDt"),
+                                                 board.pstBgngYmd,
+                                                 board.pstEndYmd,
+                                                 board.inqCnt,
+                                                 board.likeCnt,
+                                                 board.useYn,
+                                                 board.atchFileSn,
+                                                 board.upPstSn,
+                                                 board.sortOrdr,
+                                                 board.ttlBoldYn,
+                                                 board.scrtYn,
+                                                 board.evntDt,
+                                                 board.qnaSttsCd,
+                                                 board.qnaCatCd,
                                                  // 수정 요청이 돌려보낼 게시글 버전(ADR-0040 결정 10).
-                                                 QBoard.board.version,
+                                                 board.version,
                                                  // [ADR-0040 결정 5] 상단 고정 — 목록과 같이 서비스가 기준일로 판정한다.
-                                                 QBoard.board.upendFixYn,
-                                                 QBoard.board.upendFixEndYmd,
+                                                 board.upendFixYn,
+                                                 board.upendFixEndYmd,
                                                  // 댓글 수(화면의 '댓글 N'). 컬럼은 BoardEventListener 가
                                                  //   PostCommentCountChangedEvent 를 받아 adjustCmntCntAtomic 으로 유지한다.
-                                                 QBoard.board.cmntCnt.as("commentCnt"),
-                                                 QBoardMaster.boardMaster.bbsTypeCd.as("bbsTypeCd"),
-                                                 QBoardMaster.boardMaster.ansPsbltyYn.as("ansPsbltyYn"),
-                                                 QBoardMaster.boardMaster.fileAtchPsbltyYn.as("fileAtchPsbltyYn"),
-                                                 QBoardMaster.boardMaster.atchPsbltyFileQty.as("atchPsbltyFileQty"),
-                                                 QBoardMaster.boardMaster.bbsTtl.as("bbsTtl")))
-                                .from(QBoard.board)
-                                .leftJoin(QBoardMaster.boardMaster)
-                                .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId))
+                                                 board.cmntCnt.as("commentCnt"),
+                                                 boardMaster.bbsTypeCd.as("bbsTypeCd"),
+                                                 boardMaster.ansPsbltyYn.as("ansPsbltyYn"),
+                                                 boardMaster.fileAtchPsbltyYn.as("fileAtchPsbltyYn"),
+                                                 boardMaster.atchPsbltyFileQty.as("atchPsbltyFileQty"),
+                                                 boardMaster.bbsTtl.as("bbsTtl")))
+                                .from(board)
+                                .leftJoin(boardMaster)
+                                .on(board.bbsId.eq(boardMaster.bbsId))
                                 .where(visibility)
                                 .fetchOne();
 
@@ -165,13 +172,13 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                 //   조인된 QBoardMaster 에 걸어야 하므로 BoardPredicate 가 아닌 여기서 더한다.
                 //   꺼져 있으면 null 이라 where 절에 아무 조건도 붙지 않는다.
                 BooleanExpression communityScope = condition.isExcludeCommunityBoards()
-                                ? QBoardMaster.boardMaster.cmntySn.isNull()
+                                ? boardMaster.cmntySn.isNull()
                                 : null;
                 // 사용 중인 게시판만 싣는다(ADR-0040 결정 1). 조회 대행 권한자가 사용 안 함 게시판의 목록을 여는
                 //   경우에만 호출부가 축을 켜고, 그때는 이 조건을 걸지 않는다(null 은 where 에서 빠진다).
                 BooleanExpression boardInUse = condition.isIncludeInactiveBoard()
                                 ? null
-                                : QBoardMaster.boardMaster.useYn.eq("Y");
+                                : boardMaster.useYn.eq("Y");
 
                 // 일반 정렬은 게시 기준일(작성일자와 게시 시작일 중 늦은 값) 순이다(ADR-0040 결정 4) — 정렬값이 없거나
                 //   'date'·모르는 값이면 그 순서이고, 'views'·'comments' 는 그 열을 먼저 본 뒤 같은 순서로 동률을 가른다(결정적 순서).
@@ -184,28 +191,12 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                 if (condition.isPinFirst() && !userChosenOrder && StringUtils.hasText(condition.getBaseYmd())) {
                         if (indexed) {
                                 return new PageImpl<>(pinnedFirstWindow(condition, pageable, builder, boardInUse, communityScope),
-                                                pageable, countArticles(builder, boardInUse, communityScope));
+                                                pageable, countWhere(builder, boardInUse, communityScope));
                         }
                         orderSpecifiers = leading(BoardPredicate.pinFirstOrder(condition.getBaseYmd()), orderSpecifiers);
                 }
 
-                if (StringUtils.hasText(condition.getOrderBy())) {
-                        switch (condition.getOrderBy()) {
-                                case "views":
-                                        orderSpecifiers = leading(QBoard.board.inqCnt.desc(), orderSpecifiers);
-                                        break;
-
-                                // 화면의 정렬 선택지 '댓글순'(orderBy=comments). cmnt_cnt 는 BoardEventListener 가
-                                //   유지하는 값이다(views 축과 대칭).
-                                case "comments":
-                                        orderSpecifiers = leading(QBoard.board.cmntCnt.desc(), orderSpecifiers);
-                                        break;
-
-                                default:
-                                        // 'date'·'latest' 등은 게시 기준일 순 그대로다.
-                                        break;
-                        }
-                }
+                orderSpecifiers = applyOrderBy(condition.getOrderBy(), orderSpecifiers);
 
                 List<BoardSearchResult> results = selectArticles()
                                 .where(builder, boardInUse, communityScope)
@@ -214,7 +205,17 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                                 .limit(pageable.getPageSize())
                                 .fetch();
 
-                return new PageImpl<>(results, pageable, countArticles(builder, boardInUse, communityScope));
+                return new PageImpl<>(results, pageable, countWhere(builder, boardInUse, communityScope));
+        }
+
+        private static OrderSpecifier<?>[] applyOrderBy(String orderBy, OrderSpecifier<?>[] base) {
+                return switch (orderBy) {
+                        case "views" -> leading(board.inqCnt.desc(), base);
+                        // 화면의 정렬 선택지 '댓글순'(orderBy=comments). cmnt_cnt 는 BoardEventListener 가 유지한다(views 축과 대칭).
+                        case "comments" -> leading(board.cmntCnt.desc(), base);
+                        // 'date'·'latest'·null 등은 게시 기준일 순 그대로다.
+                        case null, default -> base;
+                };
         }
 
         /**
@@ -236,7 +237,7 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                 String today = condition.getBaseYmd();
                 OrderSpecifier<?>[] order = BoardPredicate.postingOrder(true);
                 int size = pageable.getPageSize();
-                List<BoardSearchResult> window = new java.util.ArrayList<>(size);
+                List<BoardSearchResult> window = new ArrayList<>(size);
 
                 List<BoardSearchResult> pinned = selectArticles()
                                 .where(builder, boardInUse, communityScope, BoardPredicate.pinActiveOn(today))
@@ -293,10 +294,10 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                 if (!StringUtils.hasText(condition.getPostingOpenOn())) {
                         return null;
                 }
-                BooleanExpression createdLater = QBoard.board.crtDt.goe(java.time.LocalDate
-                                .parse(today, java.time.format.DateTimeFormatter.BASIC_ISO_DATE).plusDays(1).atStartOfDay());
+                BooleanExpression createdLater = board.crtDt.goe(LocalDate
+                                .parse(today, DateTimeFormatter.BASIC_ISO_DATE).plusDays(1).atStartOfDay());
                 return StringUtils.hasText(condition.getViewerEsntlId())
-                                ? QBoard.board.userId.eq(condition.getViewerEsntlId()).or(createdLater)
+                                ? board.userId.eq(condition.getViewerEsntlId()).or(createdLater)
                                 : createdLater;
         }
 
@@ -306,84 +307,80 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
          */
         private static BooleanExpression notTaken(List<BoardSearchResult> window) {
                 return window.isEmpty() ? null
-                                : QBoard.board.pstSn.notIn(window.stream().map(BoardSearchResult::getPstSn).toList());
-        }
-
-        private long countArticles(BooleanBuilder builder, BooleanExpression boardInUse, BooleanExpression communityScope) {
-                return countWhere(builder, boardInUse, communityScope);
+                                : board.pstSn.notIn(window.stream().map(BoardSearchResult::getPstSn).toList());
         }
 
         private long countWhere(Predicate... where) {
                 Long total = queryFactory
-                                .select(QBoard.board.count())
-                                .from(QBoard.board)
-                                .innerJoin(QBoardMaster.boardMaster)
-                                .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId))
+                                .select(board.count())
+                                .from(board)
+                                .innerJoin(boardMaster)
+                                .on(board.bbsId.eq(boardMaster.bbsId))
                                 .where(where)
                                 .fetchOne();
                 return total != null ? total : 0L;
         }
 
-        private com.querydsl.jpa.impl.JPAQuery<BoardSearchResult> selectArticles() {
+        private JPAQuery<BoardSearchResult> selectArticles() {
                 return queryFactory
                                 .select(Projections.fields(BoardSearchResult.class,
-                                                 QBoard.board.pstSn,
-                                                 QBoard.board.bbsId,
-                                                 QBoard.board.pstTtl,
-                                                 QBoard.board.userNm,
-                                                 QBoard.board.crtDt.as("crtDt"),
-                                                 QBoard.board.inqCnt,
-                                                 QBoard.board.likeCnt,
-                                                 QBoard.board.upPstSn,
-                                                 QBoard.board.sortOrdr,
-                                                 QBoard.board.ansSn,
-                                                 QBoard.board.scrtYn,
-                                                 QBoard.board.evntDt,
-                                                 QBoard.board.qnaSttsCd,
-                                                 QBoard.board.qnaCatCd,
+                                                 board.pstSn,
+                                                 board.bbsId,
+                                                 board.pstTtl,
+                                                 board.userNm,
+                                                 board.crtDt.as("crtDt"),
+                                                 board.inqCnt,
+                                                 board.likeCnt,
+                                                 board.upPstSn,
+                                                 board.sortOrdr,
+                                                 board.ansSn,
+                                                 board.scrtYn,
+                                                 board.evntDt,
+                                                 board.qnaSttsCd,
+                                                 board.qnaCatCd,
                                                  // 게시 기간 — 목록 템플릿의 '게시 종료' 배지가 그려 작성자가 자기 종료 글을
                                                  //   목록에서 구분한다(ADR-0040 A0).
-                                                 QBoard.board.pstBgngYmd,
-                                                 QBoard.board.pstEndYmd,
+                                                 board.pstBgngYmd,
+                                                 board.pstEndYmd,
                                                  // 운영 화면 빠른 편집이 돌려보낼 게시글 버전(ADR-0040 결정 10).
-                                                 QBoard.board.version,
+                                                 board.version,
                                                  // [ADR-0040 결정 5] 상단 고정 — 서비스가 기준일로 '지금 고정 중' 을 판정한다.
-                                                 QBoard.board.upendFixYn,
-                                                 QBoard.board.upendFixEndYmd,
+                                                 board.upendFixYn,
+                                                 board.upendFixEndYmd,
                                                  // 상세와 같이 목록에도 댓글 수를 싣는다.
-                                                 QBoard.board.cmntCnt.as("commentCnt"),
+                                                 board.cmntCnt.as("commentCnt"),
                                                  // [ADR-0043, NAV-10] 이미 잇는 게시판 마스터의 이름 — 통합 검색 결과가
                                                  //   어느 게시판의 글인지 알린다(새 조인 없음, 응답은 통합 검색만 싣는다).
-                                                 QBoardMaster.boardMaster.bbsTtl.as("bbsTtl")))
-                                .from(QBoard.board)
-                                .innerJoin(QBoardMaster.boardMaster)
-                                .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId));
+                                                 boardMaster.bbsTtl.as("bbsTtl")))
+                                .from(board)
+                                .innerJoin(boardMaster)
+                                .on(board.bbsId.eq(boardMaster.bbsId));
         }
 
         @Override
         public BoardStatsResult aggregateVisibleStats(@NonNull BoardSearchCondition condition) {
                 BooleanBuilder visibility = BoardPredicate.searchBoard(condition);
-                NumberExpression<Long> articleCount = QBoard.board.count();
-                NumberExpression<Long> viewSum = QBoard.board.inqCnt.longValue().sumLong();
+                NumberExpression<Long> articleCount = board.count();
+                NumberExpression<Long> viewSum = board.inqCnt.longValue().sumLong();
 
                 Tuple totals = queryFactory
                                 .select(articleCount, viewSum)
-                                .from(QBoard.board)
-                                .innerJoin(QBoardMaster.boardMaster)
-                                .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId))
-                                .where(visibility, QBoardMaster.boardMaster.useYn.eq("Y"))
+                                .from(board)
+                                .innerJoin(boardMaster)
+                                .on(board.bbsId.eq(boardMaster.bbsId))
+                                .where(visibility, boardMaster.useYn.eq("Y"))
                                 .fetchOne();
 
-                NumberExpression<Long> contributorArticleCount = QBoard.board.count();
+                NumberExpression<Long> contributorArticleCount = board.count();
                 String topContributor = queryFactory
-                                .select(QBoard.board.userNm)
-                                .from(QBoard.board)
-                                .innerJoin(QBoardMaster.boardMaster)
-                                .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId))
+                                .select(board.userNm)
+                                .from(board)
+                                .innerJoin(boardMaster)
+                                .on(board.bbsId.eq(boardMaster.bbsId))
                                 .where(visibility,
-                                                QBoardMaster.boardMaster.useYn.eq("Y"))
-                                .groupBy(QBoard.board.userNm)
-                                .orderBy(contributorArticleCount.desc(), QBoard.board.userNm.asc())
+                                                boardMaster.useYn.eq("Y"))
+                                .groupBy(board.userNm)
+                                .orderBy(contributorArticleCount.desc(), board.userNm.asc())
                                 .fetchFirst();
 
                 Long totalArticles = totals != null ? totals.get(articleCount) : null;
@@ -400,27 +397,27 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                 // 공개 FAQ 는 누구에게나 같은 목록이다 — 비밀글과 같이 게시 종료 글(ADR-0040 A0)과 예약 글(시작일 전, 결정 3)도
                 //   권한과 상관없이 뺀다.
                 BooleanBuilder visibility = new BooleanBuilder()
-                                .and(QBoard.board.bbsId.eq(bbsId))
-                                .and(QBoard.board.useYn.eq("Y"))
+                                .and(board.bbsId.eq(bbsId))
+                                .and(board.useYn.eq("Y"))
                                 .and(BoardPredicate.notSecret())
                                 .and(BoardPredicate.postingWithin(today))
-                                .and(QBoardMaster.boardMaster.useYn.eq("Y"));
+                                .and(boardMaster.useYn.eq("Y"));
                 if (StringUtils.hasText(keyword)) {
-                        visibility.and(QBoard.board.pstTtl.contains(keyword));
+                        visibility.and(board.pstTtl.contains(keyword));
                 }
 
                 List<BoardSearchResult> results = queryFactory
                                 .select(Projections.fields(BoardSearchResult.class,
-                                                QBoard.board.pstSn,
-                                                QBoard.board.bbsId,
-                                                QBoard.board.pstTtl,
-                                                QBoard.board.crtDt.as("crtDt"),
-                                                QBoard.board.inqCnt,
-                                                QBoard.board.useYn,
-                                                QBoard.board.scrtYn))
-                                .from(QBoard.board)
-                                .innerJoin(QBoardMaster.boardMaster)
-                                .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId))
+                                                board.pstSn,
+                                                board.bbsId,
+                                                board.pstTtl,
+                                                board.crtDt.as("crtDt"),
+                                                board.inqCnt,
+                                                board.useYn,
+                                                board.scrtYn))
+                                .from(board)
+                                .innerJoin(boardMaster)
+                                .on(board.bbsId.eq(boardMaster.bbsId))
                                 .where(visibility)
                                 // 게시판 목록의 기본 정렬과 같다(ADR-0040 결정 4·5) — 고정 중인 글이 먼저, 그다음 게시 기준일 순이다.
                                 .orderBy(leading(BoardPredicate.pinFirstOrder(today), BoardPredicate.postingOrder(indexedOrdering())))
@@ -428,15 +425,7 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                                 .limit(pageable.getPageSize())
                                 .fetch();
 
-                Long total = queryFactory
-                                .select(QBoard.board.count())
-                                .from(QBoard.board)
-                                .innerJoin(QBoardMaster.boardMaster)
-                                .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId))
-                                .where(visibility)
-                                .fetchOne();
-
-                return new PageImpl<>(results, pageable, total != null ? total : 0L);
+                return new PageImpl<>(results, pageable, countWhere(visibility));
         }
 
         /** 앞에 한 정렬 키를 더한 새 배열. 뒤의 키는 결정적 동률 처리다. */
@@ -448,20 +437,20 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
         }
 
         @Override
-        public Page<Board> search(BoardSearchCondition condition, @NonNull Pageable pageable) {  
+        public Page<Board> search(BoardSearchCondition condition, @NonNull Pageable pageable) {
                 BooleanBuilder builder = BoardPredicate.searchBoard(condition);
 
                 List<Board> content = queryFactory
-                                .selectFrom(QBoard.board)
+                                .selectFrom(board)
                                 .where(builder)
-                                .orderBy(QBoard.board.sortOrdr.desc(), QBoard.board.ansSn.asc()) 
+                                .orderBy(board.sortOrdr.desc(), board.ansSn.asc())
                                 .offset(pageable.getOffset())
                                 .limit(pageable.getPageSize())
                                 .fetch();
 
                 Long totalResult = queryFactory
-                                .select(QBoard.board.count())
-                                .from(QBoard.board)
+                                .select(board.count())
+                                .from(board)
                                 .where(builder)
                                 .fetchOne();
 
@@ -478,8 +467,8 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                         if (ref == null || !StringUtils.hasText(ref.bbsId())) {
                                 continue;
                         }
-                        targetPairs.or(QBoard.board.bbsId.eq(ref.bbsId())
-                                        .and(QBoard.board.pstSn.eq(ref.pstSn())));
+                        targetPairs.or(board.bbsId.eq(ref.bbsId())
+                                        .and(board.pstSn.eq(ref.pstSn())));
                         hasPair = true;
                 }
                 if (!hasPair) {
@@ -487,18 +476,18 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                 }
                 return queryFactory
                                 .select(Projections.constructor(BoardScrapCandidate.class,
-                                                QBoard.board.bbsId,
-                                                QBoard.board.pstSn,
-                                                QBoardMaster.boardMaster.cmntySn,
-                                                QBoard.board.userId,
-                                                QBoard.board.scrtYn,
-                                                QBoard.board.pstBgngYmd,
-                                                QBoard.board.pstEndYmd))
-                                .from(QBoard.board)
-                                .innerJoin(QBoardMaster.boardMaster)
-                                .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId))
-                                .where(QBoard.board.useYn.eq("Y"),
-                                                QBoardMaster.boardMaster.useYn.eq("Y"),
+                                                board.bbsId,
+                                                board.pstSn,
+                                                boardMaster.cmntySn,
+                                                board.userId,
+                                                board.scrtYn,
+                                                board.pstBgngYmd,
+                                                board.pstEndYmd))
+                                .from(board)
+                                .innerJoin(boardMaster)
+                                .on(board.bbsId.eq(boardMaster.bbsId))
+                                .where(board.useYn.eq("Y"),
+                                                boardMaster.useYn.eq("Y"),
                                                 targetPairs)
                                 .fetch();
         }

@@ -8,6 +8,7 @@ import nuri.business.domain.board.BoardStatsResult;
 import nuri.business.domain.board.exception.BoardErrorCode;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.board.dto.BoardDto;
+import nuri.business.service.board.dto.BoardLayoutIds;
 import nuri.business.service.board.dto.BoardStatsResponse;
 import nuri.business.service.board.dto.PostingStatus;
 import nuri.foundation.core.exception.BusinessException;
@@ -358,15 +359,7 @@ final class BoardPolicySupport {
                 : files.stream().filter(file -> file != null && !file.isEmpty()).toList();
         if (incoming.isEmpty()) return;
         assertAttachmentPolicy(master, existing, incoming.size());
-        Long maxBytes = master.getAtchPsbltyFileSz();
-        if (maxBytes != null && maxBytes > 0) {
-            for (MultipartFile file : incoming) {
-                if (file.getSize() > maxBytes) {
-                    throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                            "이 게시판은 파일 하나당 최대 " + describeBytes(maxBytes) + "까지 받습니다.");
-                }
-            }
-        }
+        assertFileSizesWithinLimit(master, incoming, MultipartFile::getSize);
     }
 
     /** 첨부 허용 여부와 파일 수. 파일 수가 0 이하이거나 비어 있으면 게시판 상한이 없다(서버 전역 상한만 적용). */
@@ -392,19 +385,26 @@ final class BoardPolicySupport {
     static void assertAttachedGroupAllowed(BoardMaster master, List<Long> fileSizes) {
         List<Long> sizes = fileSizes == null ? List.of() : fileSizes;
         assertAttachmentPolicy(master, 0, sizes.size());
+        assertFileSizesWithinLimit(master, sizes, Function.identity());
+    }
+
+    private static <T> void assertFileSizesWithinLimit(
+            BoardMaster master, List<T> items, Function<T, Long> sizeExtractor) {
         Long maxBytes = master.getAtchPsbltyFileSz();
-        if (maxBytes != null && maxBytes > 0) {
-            for (Long size : sizes) {
-                if (size != null && size > maxBytes) {
-                    throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                            "이 게시판은 파일 하나당 최대 " + describeBytes(maxBytes) + "까지 받습니다.");
-                }
+        if (maxBytes == null || maxBytes <= 0) {
+            return;
+        }
+        for (T item : items) {
+            Long size = sizeExtractor.apply(item);
+            if (size != null && size > maxBytes) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                        "이 게시판은 파일 하나당 최대 " + describeBytes(maxBytes) + "까지 받습니다.");
             }
         }
     }
 
     /** Q&A 화면 유형 템플릿 — 해결 상태를 가진 게시판은 이것뿐이다(화면 BoardTemplates 와 같은 판정). */
-    static final String QNA_TEMPLATE_ID = nuri.business.service.board.dto.BoardLayoutIds.QNA;
+    static final String QNA_TEMPLATE_ID = BoardLayoutIds.QNA;
 
     /**
      * Q&A 상태 값을 이 게시판이 받는가. 상태 값은 Q&A 화면 유형 게시판의 글만 가진다(ADR-0043) — 다른 게시판에 보낸 값은
