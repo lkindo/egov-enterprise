@@ -3054,7 +3054,7 @@ class BoardServiceTest {
     }
 
     @Test
-    @DisplayName("일괄 스크랩 조회는 readAll·포트 부재·null 커뮤니티·비로그인·작성자 기간 예외와 크기 단락 평가를 지킨다")
+    @DisplayName("일괄 스크랩 조회는 readAll·포트 부재·null 커뮤니티·비로그인·작성자 기간 예외와 커뮤니티 조회 단락을 지킨다")
     void findScrapablePosts_coversAdminNullPortNullViewerOwnerAndShortCircuit() {
         var openRef = new nuri.foundation.core.board.BoardPostAccessPort.PostRef("BBS_OPEN", 1L);
         var secretRef = new nuri.foundation.core.board.BoardPostAccessPort.PostRef("BBS_OPEN", 2L);
@@ -3111,7 +3111,7 @@ class BoardServiceTest {
     void assertNewFilesAllowed_shortCircuitsWhenUnlimitedOrAfterFirstOversize() {
         org.springframework.web.multipart.MultipartFile secondUninspected = mock(org.springframework.web.multipart.MultipartFile.class);
         given(secondUninspected.isEmpty()).willReturn(false);
-        lenient().when(secondUninspected.getSize()).willThrow(new IllegalStateException("must short-circuit before reading second file size"));
+        lenient().when(secondUninspected.getSize()).thenThrow(new IllegalStateException("must short-circuit before reading second file size"));
 
         BoardMaster unlimited = BoardMaster.builder().bbsId("BBS_UNLIMITED").fileAtchPsbltyYn("Y").atchPsbltyFileSz(0L).build();
         BoardPolicySupport.assertNewFilesAllowed(unlimited, 0, List.of(secondUninspected));
