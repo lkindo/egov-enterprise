@@ -143,19 +143,20 @@ class OpenApiDocumentationTest {
   @Test
   @DisplayName("경로를 여럿 둔 컨트롤러의 operationId 번호는 경로 선언 순서를 따른다 — 생성 클라이언트의 같은 함수가 다른 경로를 부르지 않게")
   void multiPathOperationIds_followDeclarationOrder() throws Exception {
-    tools.jackson.databind.JsonNode paths = objectMapper.readTree(mockMvc.perform(get("/v3/api-docs"))
+    assertOperationIds(objectMapper.readTree(mockMvc.perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
-        .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8)).path("paths");
-    java.util.Map<String, String> expected = java.util.Map.of(
-        "get /api/v1/admin/system/surveys/{srvySn}", "getSurvey",
-        "get /api/v1/surveys/{srvySn}", "getSurvey_1",
+        .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8)), java.util.Map.of(
         "post /api/v1/files", "uploadFiles",
         "post /api/v1/admin/system/files", "uploadFiles_1",
         "post /api/v1/admin/content/files", "uploadFiles_2",
-        "post /api/v1/admin/operation/files", "uploadFiles_3");
+        "post /api/v1/admin/operation/files", "uploadFiles_3"));
+  }
+
+  /** {@code "메서드 경로" → operationId}. 기능과 함께 빠지는 컨트롤러(설문 등)는 그 기능의 문서 시험에서 쓴다. */
+  static void assertOperationIds(tools.jackson.databind.JsonNode spec, java.util.Map<String, String> expected) {
     expected.forEach((operation, operationId) -> {
       String[] methodAndPath = operation.split(" ", 2);
-      assertThat(paths.path(methodAndPath[1]).path(methodAndPath[0]).path("operationId").asString())
+      assertThat(spec.path("paths").path(methodAndPath[1]).path(methodAndPath[0]).path("operationId").asString())
           .as(operation).isEqualTo(operationId);
     });
   }
