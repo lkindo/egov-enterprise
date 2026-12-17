@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { StandardModal } from '../standard-modal';
@@ -23,6 +23,21 @@ function ControlledModal() {
 }
 
 describe('controlled modal keyboard focus with real Radix', () => {
+  it('keeps focus in the next field when the user moves before focus restoration', async () => {
+    render(<><ControlledModal /><input aria-label="검색" /></>);
+    const search = screen.getByRole('textbox', { name: '검색' });
+    const invoker = screen.getByRole('button', { name: '과업 편집 열기' });
+    invoker.focus();
+    fireEvent.click(invoker);
+    expect(screen.getByRole('heading', { name: '과업 편집' })).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    search.focus();
+    // Radix dispatches closeAutoFocus on the next task.
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(search).toHaveFocus();
+  });
+
   it('starts at the title and keeps forward and reverse Tab inside the modal', async () => {
     const user = userEvent.setup(); render(<ControlledModal />);
     const invoker = screen.getByRole('button', { name: '과업 편집 열기' });

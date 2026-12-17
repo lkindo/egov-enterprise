@@ -1494,6 +1494,35 @@ class SurveyServiceTest {
             };
         }
 
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.EnumSource(value = ChildWrite.class, names = {"DELETE_QUESTION", "DELETE_ITEM"})
+        void releasedSurveyMustKeepAnAnswerableQuestion(ChildWrite kind) {
+            survey.changeRelease(true);
+            var empty = SurveyQuestion.builder().srvyQstnSn(302L).build();
+            given(qesitmRepository.findSubmissionOptions(201L)).willReturn(List.of(
+                    new SurveyQuestionRepository.SubmissionOption(question, 401L, null),
+                    new SurveyQuestionRepository.SubmissionOption(empty, null, null)));
+
+            assertThatThrownBy(() -> write(kind, 0)).isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("응답할 수 있는 문항");
+            assertNothingWritten(0);
+            assertThat(survey.isReleased()).isTrue();
+        }
+
+        @Test
+        void releasedSurveyCanLoseOneChoiceButNotTheWholeQuestion() {
+            survey.changeRelease(true);
+            given(qesitmRepository.findSubmissionOptions(201L)).willReturn(List.of(
+                    new SurveyQuestionRepository.SubmissionOption(question, 401L, null),
+                    new SurveyQuestionRepository.SubmissionOption(question, 402L, null)));
+
+            assertThatThrownBy(() -> write(ChildWrite.DELETE_QUESTION, 0)).isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("응답할 수 있는 문항");
+            assertNothingWritten(0);
+            assertThat(write(ChildWrite.DELETE_ITEM, 0).srvyVersion()).isEqualTo(1);
+            verify(iemRepository).deleteById(401L);
+        }
+
         private void assertNothingWritten(int surveyVersion) {
             verify(qesitmRepository, never()).save(any());
             verify(qesitmRepository, never()).deleteById(any());

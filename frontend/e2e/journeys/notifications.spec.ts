@@ -345,6 +345,7 @@ test('Notification: 일반 사용자 알림함의 페이지 이동·갱신·읽�
         await expect(page.getByRole('heading', { level: 1, name: '업무 홈' })).toBeVisible();
         await expect.poll(async () => (await inbox()).find(item => item.notiTtlNm === title(11))?.readYn).toBe('Y');
 
+        const api = trackApiRequests(page);
         await page.goto('/admin/notifications');
         await expect(row(11)).toBeVisible();
         await expect(page.getByRole('button', { name: '알림 보내기', exact: true })).toHaveCount(0);
@@ -354,6 +355,8 @@ test('Notification: 일반 사용자 알림함의 페이지 이동·갱신·읽�
 
         await row(11).getByRole('button', { name: `${title(11)} 삭제` }).click();
         await page.getByRole('dialog', { name: '알림 삭제' }).getByRole('button', { name: '삭제', exact: true }).click();
+        // 대화상자가 표를 숨긴 동안에도 행이 0개로 보인다. 삭제 응답과 목록 갱신이 끝난 뒤 확인한다.
+        await api.settled(search);
         await expect(row(11)).toHaveCount(0);
         await expect.poll(async () => (await inbox()).map(item => item.notiTtlNm)).not.toContain(title(11));
         await page.goto('about:blank');

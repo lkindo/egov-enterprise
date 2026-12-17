@@ -8,7 +8,7 @@ import { StandardDataTable } from '@/app/components/ui/standard-data-table';
 import { surveyListOptions } from '@/queries/survey-query-options';
 import { Survey } from '@/types/business/survey';
 import { Badge } from '@/components/ui/badge';
-import { todayStorageYmd } from '@/lib/format-date';
+import { useSurveyToday } from './use-survey-today';
 import { SURVEY_STATUS_LABEL, displaySurveyYmd, getSurveyStatus } from '@/lib/survey-status';
 import { Calendar, ArrowRight } from 'lucide-react';
 
@@ -17,8 +17,7 @@ export default function SurveyClient() {
   const [page, setPage] = useState(1); // 1부터 (표·서버 page 와 같은 번호, ADR-0036)
   const [pageSize, setPageSize] = useState(10);
   const { data, isPending, isFetching, isError, error, refetch } = useQuery(surveyListOptions(page, pageSize));
-  // 목록은 클라이언트에서 불러오므로 기준일이 SSR 마크업에 실리지 않는다.
-  const [today] = useState(() => todayStorageYmd());
+  const today = useSurveyToday();
   // 행 동작의 보이는 글자와 접근 이름이 같은 판정을 쓰게 한 곳에서 정한다.
   const rowAction = (item: Survey) => {
     const status = getSurveyStatus(item, today);

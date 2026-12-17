@@ -190,6 +190,48 @@ describe('설문 응답 제출', () => {
     }
   });
 
+  function renderOneDaySurvey() {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    const survey = { ...OPEN_SURVEY, srvyBgngYmd: '20261001', srvyEndYmd: '20261001' };
+    render(
+      <QueryClientProvider client={client}>
+        <SurveyDetailClient srvySn={1} initialSurvey={survey} initialQuestions={QUESTIONS} initialTodayYmd="20261001" />
+      </QueryClientProvider>,
+    );
+  }
+
+  it('기기 시계가 느려도 서버 기준일에 열린 설문을 시작 전으로 되돌리지 않는다', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-09-30T14:59:59Z'));
+      renderOneDaySurvey();
+      fireEvent(document, new Event('visibilitychange'));
+      expect(screen.getByText('진행중')).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('한국 자정 직전 시계가 조정돼도 종료일을 넘기면 제출을 닫는다', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-10-01T14:59:59Z'));
+      renderOneDaySurvey();
+      fireEvent.click(screen.getByRole('radio', { name: '만족' }));
+      expect(screen.getByRole('button', { name: '응답 제출' })).toBeEnabled();
+      act(() => { vi.advanceTimersByTime(0); });
+      // 대기 중 시계가 1ms 늦춰지면 예약한 타이머는 자정 직전에 깨어난다.
+      vi.setSystemTime(new Date('2026-10-01T14:59:58.999Z'));
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(screen.getByText('진행중')).toBeVisible();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(screen.getByText('종료')).toBeVisible();
+      expect(screen.queryByRole('button', { name: '응답 제출' })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('seed 이후 문항 재조회 실패도 재시도를 제공하고 선택·기타 입력을 복원한다', async () => {
     let rejectQuestions!: (error: Error) => void;
     mocks.getQuestions.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectQuestions = reject; }));

@@ -13,7 +13,7 @@ import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { surveyParticipationService } from '@/services/foundation/survey/SurveyParticipationService';
 import { invalidateAfterSurveyResponse } from '@/queries/survey-query-options';
 import { FREE_TEXT_QUESTION_TYPE, type Survey, type SurveyQuestion, type SurveyResponseSubmit } from '@/types/business/survey';
-import { todayStorageYmd } from '@/lib/format-date';
+import { useSurveyToday } from '../use-survey-today';
 import {
   SURVEY_STATUS_LABEL,
   describeSurveyAvailability,
@@ -111,8 +111,7 @@ export default function SurveyDetailClient({
     queryFn: () => surveyParticipationService.getSurvey(srvySn),
     initialData: initialSurvey,
   });
-  // 서버가 전달한 KST 기준일을 첫 렌더와 수화에 함께 사용하고 마운트 동안 고정한다.
-  const [today] = useState(() => initialTodayYmd ?? todayStorageYmd());
+  const today = useSurveyToday(initialTodayYmd);
   const surveyStatus = survey ? getSurveyStatus(survey, today) : null;
   const availability = survey ? describeSurveyAvailability(survey, today) : null;
   const isOpen = surveyStatus === 'active';
