@@ -431,6 +431,91 @@ describe('설문 응답 제출', () => {
     });
   });
 
+  // 서버는 답 행(항목)마다 기타 답을 받는다. 화면이 문항에 칸 하나만 두면 고른 '기타' 항목마다 같은 글이 저장된다.
+  it("한 문항에서 '기타' 항목을 둘 고르면 항목마다 입력 칸이 따로 나오고 각자의 글이 그 항목으로 나간다", async () => {
+    const base = QUESTIONS[0]!;
+    mocks.getQuestions.mockResolvedValue([{
+      ...base,
+      maxChcCnt: 3,
+      items: [
+        base.items![0]!,
+        base.items![1]!,
+        { ...base.items![1]!, srvyArtclSn: 103, artclSn: 3, artclCn: '그 밖의 의견' },
+      ],
+    }]);
+    renderClient();
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: '기타' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: '그 밖의 의견' }));
+    fireEvent.change(screen.getByLabelText('기타 답변'), { target: { value: '가격이 비쌉니다' } });
+    fireEvent.change(screen.getByLabelText('그 밖의 의견 답변'), { target: { value: ' 안내가 부족합니다 ' } });
+    // 선택을 풀면 그 항목의 칸만 사라지고, 다시 고르면 적어 둔 글이 돌아온다.
+    fireEvent.click(screen.getByRole('checkbox', { name: '기타' }));
+    expect(screen.queryByLabelText('기타 답변')).toBeNull();
+    expect(screen.getByLabelText('그 밖의 의견 답변')).toHaveValue(' 안내가 부족합니다 ');
+    fireEvent.click(screen.getByRole('checkbox', { name: '기타' }));
+    expect(screen.getByLabelText('기타 답변')).toHaveValue('가격이 비쌉니다');
+    fireEvent.click(screen.getByRole('button', { name: '응답 제출' }));
+
+    await waitFor(() => expect(mocks.submitAnswers).toHaveBeenCalledTimes(1));
+    expect(mocks.submitAnswers.mock.calls[0]![1].answers).toEqual([
+      { srvyQstnSn: 11, srvyArtclSn: 103, etcAnsCn: '안내가 부족합니다' },
+      { srvyQstnSn: 11, srvyArtclSn: 102, etcAnsCn: '가격이 비쌉니다' },
+    ]);
+  });
+
+  it("단일 선택에서 다른 '기타' 항목으로 바꾸면 앞 항목에 쓴 글을 새 항목의 답으로 보내지 않는다", async () => {
+    const base = QUESTIONS[0]!;
+    mocks.getQuestions.mockResolvedValue([{
+      ...base,
+      items: [...base.items!, { ...base.items![1]!, srvyArtclSn: 103, artclSn: 3, artclCn: '그 밖의 의견' }],
+    }]);
+    renderClient();
+
+    fireEvent.click(await screen.findByRole('radio', { name: '기타' }));
+    fireEvent.change(screen.getByLabelText('기타 답변'), { target: { value: '앞 항목의 글' } });
+    fireEvent.click(screen.getByRole('radio', { name: '그 밖의 의견' }));
+    fireEvent.click(screen.getByRole('button', { name: '응답 제출' }));
+
+    await waitFor(() => expect(mocks.submitAnswers).toHaveBeenCalledTimes(1));
+    expect(mocks.submitAnswers.mock.calls[0]![1].answers).toEqual([{ srvyQstnSn: 11, srvyArtclSn: 103 }]);
+  });
+
+  it('409 뒤 그대로인 문항의 기타 글은 남기고 바뀐 문항의 기타 글은 비운다', async () => {
+    const changed = QUESTIONS[0]!;
+    const kept: SurveyQuestion = { ...changed, srvyQstnSn: 12, qstnSn: 2, qstnCn: '다시 이용하시겠습니까?',
+      items: [
+        { ...changed.items![0]!, srvyQstnSn: 12, srvyArtclSn: 201, artclCn: '예' },
+        { ...changed.items![1]!, srvyQstnSn: 12, srvyArtclSn: 202, artclCn: '기타 의견' },
+      ] };
+    mocks.getQuestions.mockResolvedValueOnce([changed, kept]).mockResolvedValue([
+      { ...changed, srvyVersion: 1, qstnCn: '변경된 문항' }, { ...kept, srvyVersion: 1 },
+    ]);
+    renderClient();
+    fireEvent.click(await screen.findByRole('radio', { name: '기타' }));
+    fireEvent.change(screen.getByLabelText('기타 답변'), { target: { value: '버릴 글' } });
+    fireEvent.click(screen.getByRole('radio', { name: '기타 의견' }));
+    fireEvent.change(screen.getByLabelText('기타 의견 답변'), { target: { value: '남길 글' } });
+    // 거절은 제출 직전에 건다 — 앞 단계에서 실패하면 쓰이지 않은 거절이 다음 시험의 제출로 넘어간다(clearAllMocks 는 지우지 않는다).
+    mocks.submitAnswers.mockRejectedValueOnce({ response: { status: 409 } });
+    fireEvent.click(screen.getByRole('button', { name: '응답 제출' }));
+
+    await screen.findByText('1. 변경된 문항');
+    expect(screen.getByLabelText('기타 의견 답변')).toHaveValue('남길 글');
+    fireEvent.click(screen.getByRole('radio', { name: '기타' }));
+    expect(screen.getByLabelText('기타 답변')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: '응답 제출' }));
+
+    await waitFor(() => expect(mocks.submitAnswers).toHaveBeenCalledTimes(2));
+    expect(mocks.submitAnswers.mock.calls[1]![1]).toEqual({
+      srvyVersion: 1,
+      answers: [
+        { srvyQstnSn: 11, srvyArtclSn: 102 },
+        { srvyQstnSn: 12, srvyArtclSn: 202, etcAnsCn: '남길 글' },
+      ],
+    });
+  });
+
   it('제출에 성공하면 다시 제출할 수 없다 — 서버도 재제출을 거부한다', async () => {
     renderClient();
 
