@@ -14,6 +14,7 @@ import nuri.business.service.board.dto.BoardMasterMapper;
 import nuri.business.service.board.dto.BoardMasterUpdateRequest;
 import nuri.business.service.board.dto.CommunityBoardDto;
 import nuri.business.domain.board.BoardMasterSearchCondition;
+import nuri.business.security.util.SecurityUtil;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.business.core.service.BaseAbstractService;
 import nuri.foundation.core.util.EntityVersions;
@@ -31,11 +32,16 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.unit.DataSize;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -91,7 +97,7 @@ public class BoardMasterService extends BaseAbstractService {
      * ({@code BoardService#requiredEditPermissions})과 뜻이 다른 축이라 합치지 않는다(H4).
      */
     public List<String> designationsOf(String bbsId) {
-        List<String> designations = new java.util.ArrayList<>(5);
+        List<String> designations = new ArrayList<>(5);
         if (Objects.equals(bbsId, boardIdProperties.getNoticeId())) designations.add(DESIGNATION_NOTICE);
         if (Objects.equals(bbsId, boardIdProperties.getFaqId())) designations.add(DESIGNATION_FAQ);
         if (Objects.equals(bbsId, boardIdProperties.getTaskId())) designations.add(DESIGNATION_TASK);
@@ -137,8 +143,8 @@ public class BoardMasterService extends BaseAbstractService {
     }
 
     /** 한 쪽의 게시판들이 귀속된 커뮤니티 요약 — 커뮤니티마다 한 번만 묻는다. 귀속이 없는 게시판은 담지 않는다. */
-    public Map<Long, BoardMasterCommunity> communitiesOf(java.util.Collection<Long> cmntySns) {
-        Map<Long, BoardMasterCommunity> communities = new java.util.HashMap<>();
+    public Map<Long, BoardMasterCommunity> communitiesOf(Collection<Long> cmntySns) {
+        Map<Long, BoardMasterCommunity> communities = new HashMap<>();
         for (Long cmntySn : cmntySns) {
             if (cmntySn != null) {
                 communities.computeIfAbsent(cmntySn, this::communityOf);
@@ -216,11 +222,11 @@ public class BoardMasterService extends BaseAbstractService {
     private void assertCommunityMember(Long cmntySn) {
         // BBS_MST_READ_ALL 과, 게시판 진입 게이트(BoardAccessService#assertCommunityAccess)가 회원 검사를 면제하는
         //   BOARD_READ_ALL 은 목록을 본다.
-        if (nuri.business.security.util.SecurityUtil.hasPermission("BBS_MST_READ_ALL")
-                || nuri.business.security.util.SecurityUtil.hasPermission("BOARD_READ_ALL")) {
+        if (SecurityUtil.hasPermission("BBS_MST_READ_ALL")
+                || SecurityUtil.hasPermission("BOARD_READ_ALL")) {
             return;
         }
-        String esntlId = nuri.business.security.util.SecurityUtil.getCurrentEsntlId().orElse(null);
+        String esntlId = SecurityUtil.getCurrentEsntlId().orElse(null);
         if (esntlId == null || communityBoardAccess == null
                 || !communityBoardAccess.isApprovedMember(cmntySn, esntlId)) {
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED,
@@ -251,7 +257,7 @@ public class BoardMasterService extends BaseAbstractService {
 
     @Transactional
     public String createBoardMaster(String userId, BoardMasterDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("BBS_MST_CREATE");
+        SecurityUtil.assertPermission("BBS_MST_CREATE");
         assertAttachmentFileSizeWithinServerLimit(dto.getAtchPsbltyFileSz());
         assertCommunityExists(dto.getCmntySn());
         String bbsId = dto.getBbsId();
@@ -298,7 +304,7 @@ public class BoardMasterService extends BaseAbstractService {
      */
     @Transactional
     public void updateBoardMaster(String userId, @NonNull String bbsId, BoardMasterUpdateRequest request) {
-        nuri.business.security.util.SecurityUtil.assertPermission("BBS_MST_UPDATE");
+        SecurityUtil.assertPermission("BBS_MST_UPDATE");
         BoardMaster entity = boardMasterRepository.findById(Objects.requireNonNull(bbsId))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         // 값을 합치기 전에 대조한다 — 늦은 저장이 앞 저장을 덮지 않게 한다.
@@ -307,12 +313,11 @@ public class BoardMasterService extends BaseAbstractService {
 
         // 저장값과 뜻이 같은 요청값은 저장값을 그대로 둔다 — 화면은 건드리지 않은 칸도 정규화해 보낸다(빈 소개 '', 빈 크기 0,
         //   빈 답글 허용 N, 앞뒤 공백을 지운 명칭·소개). 그대로 쓰면 운영자가 바꾸지 않은 항목이 이력에 남고 저장값도 조용히 바뀐다.
-        String bbsTtl = keepIfSameMeaning(entity.getBbsTtl(), request.getBbsTtl(), value -> value == null ? "" : value.strip());
-        String bbsExpln = keepIfSameMeaning(entity.getBbsExpln(), request.getBbsExpln(), value -> value == null ? "" : value.strip());
-        String ansPsbltyYn = keepIfSameMeaning(entity.getAnsPsbltyYn(), request.getAnsPsbltyYn(),
-                value -> "Y".equals(value) ? "Y" : "N");
-        String fileAtchPsbltyYn = request.getFileAtchPsbltyYn() != null ? request.getFileAtchPsbltyYn() : entity.getFileAtchPsbltyYn();
-        Integer atchPsbltyFileQty = request.getAtchPsbltyFileQty() != null ? request.getAtchPsbltyFileQty() : entity.getAtchPsbltyFileQty();
+        String bbsTtl = keepIfSameMeaning(entity.getBbsTtl(), request.getBbsTtl(), BoardMasterService::stripToEmpty);
+        String bbsExpln = keepIfSameMeaning(entity.getBbsExpln(), request.getBbsExpln(), BoardMasterService::stripToEmpty);
+        String ansPsbltyYn = keepIfSameMeaning(entity.getAnsPsbltyYn(), request.getAnsPsbltyYn(), BoardMasterService::normalizeYn);
+        String fileAtchPsbltyYn = coalesce(request.getFileAtchPsbltyYn(), entity.getFileAtchPsbltyYn());
+        Integer atchPsbltyFileQty = coalesce(request.getAtchPsbltyFileQty(), entity.getAtchPsbltyFileQty());
         // 0 이하와 NULL 은 모두 '게시판 상한 없음(서버 전역 상한)' 이다(BoardPolicySupport#assertNewFilesAllowed).
         Long atchPsbltyFileSz = keepIfSameMeaning(entity.getAtchPsbltyFileSz(), request.getAtchPsbltyFileSz(),
                 value -> value == null || value <= 0 ? 0L : value);
@@ -321,27 +326,25 @@ public class BoardMasterService extends BaseAbstractService {
         if (!Objects.equals(atchPsbltyFileSz, entity.getAtchPsbltyFileSz())) {
             assertAttachmentFileSizeWithinServerLimit(atchPsbltyFileSz);
         }
-        String useYn = request.getUseYn() != null ? request.getUseYn() : entity.getUseYn();
-        String ansYn = request.getAnsYn() != null ? request.getAnsYn() : entity.getAnsYn();
-        String stsfdgYn = request.getStsfdgYn() != null ? request.getStsfdgYn() : entity.getStsfdgYn();
+        String useYn = coalesce(request.getUseYn(), entity.getUseYn());
+        String ansYn = coalesce(request.getAnsYn(), entity.getAnsYn());
+        String stsfdgYn = coalesce(request.getStsfdgYn(), entity.getStsfdgYn());
 
         entity.update(bbsTtl, bbsExpln, ansPsbltyYn, fileAtchPsbltyYn,
                 atchPsbltyFileQty, atchPsbltyFileSz, entity.getTmpltId(), useYn,
                 ansYn, stsfdgYn);
         // [ADR-0040 결정 3·6] 예약 게시는 새 미래 시작일을 받을지만 정한다 — 이미 있는 글은 손대지 않는다.
-        entity.changeReservation(request.getRsvtPstgPsbltyYn() != null
-                ? request.getRsvtPstgPsbltyYn() : entity.getRsvtPstgPsbltyYn());
+        entity.changeReservation(coalesce(request.getRsvtPstgPsbltyYn(), entity.getRsvtPstgPsbltyYn()));
         // [ADR-0040 결정 5·6] 상단 고정 정책은 새 고정만 정한다 — 끄거나 상한을 낮춰도 이미 고정된 글은 종료일까지 그대로다.
         entity.changePinPolicy(
-                keepIfSameMeaning(entity.getUpendFixPsbltyYn(), request.getUpendFixPsbltyYn(),
-                        value -> "Y".equals(value) ? "Y" : "N"),
-                keepIfSameMeaning(entity.getUpendFixUplmtNocs(), toBigInteger(request.getUpendFixUplmtNocs()), value -> value),
-                keepIfSameMeaning(entity.getUpendFixBscDayCnt(), toBigInteger(request.getUpendFixBscDayCnt()), value -> value));
+                keepIfSameMeaning(entity.getUpendFixPsbltyYn(), request.getUpendFixPsbltyYn(), BoardMasterService::normalizeYn),
+                keepIfSameMeaning(entity.getUpendFixUplmtNocs(), toBigInteger(request.getUpendFixUplmtNocs())),
+                keepIfSameMeaning(entity.getUpendFixBscDayCnt(), toBigInteger(request.getUpendFixBscDayCnt())));
         // [ADR-0040 결정 6·7] 비밀글 정책은 앞으로 저장하는 글에만, 추천 받기는 새 추천에만 적용된다 — 이미 있는 글의 비밀 여부와
         //   추천 수는 손대지 않는다. 보내지 않으면 지금 값이다.
         entity.changePostPolicies(
-                request.getPrvtPstPlcyCd() != null ? request.getPrvtPstPlcyCd() : entity.getPrvtPstPlcyCd(),
-                request.getRcmdtnUseYn() != null ? request.getRcmdtnUseYn() : entity.getRcmdtnUseYn());
+                coalesce(request.getPrvtPstPlcyCd(), entity.getPrvtPstPlcyCd()),
+                coalesce(request.getRcmdtnUseYn(), entity.getRcmdtnUseYn()));
 
         SettingSnapshot after = SettingSnapshot.of(entity);
         // 바뀐 값이 없으면 수정자도 쓰지 않는다 — 수정자만 바뀌어도 행이 고쳐져 버전이 올라, 그 사이 설정을 연 다른 운영자가
@@ -352,13 +355,30 @@ public class BoardMasterService extends BaseAbstractService {
         before.recordChangesTo(after, entity.getBbsId(), changeRecorder);
     }
 
+    private static <T> T coalesce(T requested, T stored) {
+        return requested != null ? requested : stored;
+    }
+
+    private static String stripToEmpty(String value) {
+        return value == null ? "" : value.strip();
+    }
+
+    private static String normalizeYn(String value) {
+        return "Y".equals(value) ? "Y" : "N";
+    }
+
     /** 화면의 정수 입력을 numeric 컬럼 값으로 바꾼다. 없으면 null(생성은 기본값, 수정은 지금 값)이다. */
-    private static java.math.BigInteger toBigInteger(Integer value) {
-        return value == null ? null : java.math.BigInteger.valueOf(value);
+    private static BigInteger toBigInteger(Integer value) {
+        return value == null ? null : BigInteger.valueOf(value);
+    }
+
+    /** 요청값이 없거나 저장값과 같으면 저장값, 아니면 요청값이다. */
+    private static <T> T keepIfSameMeaning(T stored, T requested) {
+        return requested == null || Objects.equals(stored, requested) ? stored : requested;
     }
 
     /** 요청값이 없거나 저장값과 뜻이 같으면 저장값, 아니면 요청값이다. */
-    private static <T> T keepIfSameMeaning(T stored, T requested, java.util.function.Function<T, Object> meaning) {
+    private static <T> T keepIfSameMeaning(T stored, T requested, Function<T, Object> meaning) {
         if (requested == null) return stored;
         return Objects.equals(meaning.apply(stored), meaning.apply(requested)) ? stored : requested;
     }
@@ -369,7 +389,7 @@ public class BoardMasterService extends BaseAbstractService {
      */
     @Transactional
     public void deleteBoardMaster(String userId, String bbsId) {
-        nuri.business.security.util.SecurityUtil.assertPermission("BBS_MST_DELETE");
+        SecurityUtil.assertPermission("BBS_MST_DELETE");
         BoardMaster entity = boardMasterRepository.findById(bbsId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         String beforeUse = entity.getUseYn();
@@ -388,8 +408,8 @@ public class BoardMasterService extends BaseAbstractService {
      */
     private record SettingSnapshot(String bbsTtl, String bbsExpln, String ansPsbltyYn, String fileAtchPsbltyYn,
             Integer atchPsbltyFileQty, Long atchPsbltyFileSz, String ansYn, String stsfdgYn, String useYn,
-            String rsvtPstgPsbltyYn, String upendFixPsbltyYn, java.math.BigInteger upendFixUplmtNocs,
-            java.math.BigInteger upendFixBscDayCnt, String prvtPstPlcyCd, String rcmdtnUseYn) {
+            String rsvtPstgPsbltyYn, String upendFixPsbltyYn, BigInteger upendFixUplmtNocs,
+            BigInteger upendFixBscDayCnt, String prvtPstPlcyCd, String rcmdtnUseYn) {
         static final String USE_ITEM = "게시판 사용";
 
         static SettingSnapshot of(BoardMaster master) {
@@ -421,20 +441,13 @@ public class BoardMasterService extends BaseAbstractService {
     }
 
     public boolean isDeletable(String bbsId) {
-        java.util.Optional<BoardMaster> o = boardMasterRepository.findById(bbsId);
-        if (o.isEmpty()) {
-            return false;
-        }
-        BoardMaster master = o.get();
         // 영구 삭제({@link #deleteBoardMasterPhysically})와 같은 판정이다 — 지정 게시판은 사용 안 함·글 0건이어도 지우지 않는다
         //   (ADR-0043 결정 4).
-        if (!designationsOf(bbsId).isEmpty()) {
-            return false;
-        }
-        if (!"N".equals(master.getUseYn())) {
-            return false;
-        }
-        return !hasAnyArticleRow(bbsId);
+        return boardMasterRepository.findById(bbsId)
+                .filter(master -> "N".equals(master.getUseYn()))
+                .filter(ignored -> designationsOf(bbsId).isEmpty())
+                .filter(ignored -> !hasAnyArticleRow(bbsId))
+                .isPresent();
     }
 
     /**
@@ -447,20 +460,13 @@ public class BoardMasterService extends BaseAbstractService {
 
     @Transactional
     public void deleteBoardMasterPhysically(String userId, String bbsId) {
-        nuri.business.security.util.SecurityUtil.assertPermission("BBS_MST_DELETE");
+        SecurityUtil.assertPermission("BBS_MST_DELETE");
         BoardMaster master = boardMasterRepository.findById(bbsId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
 
         // [ADR-0043 결정 4] 지정 게시판은 사용 여부·글 수와 상관없이 영구 삭제하지 않는다(409).
         assertNotDesignated(master);
-
-        if (!"N".equals(master.getUseYn())) {
-            throw new BusinessException(BoardErrorCode.CANNOT_DELETE_ACTIVE_BOARD);
-        }
-
-        if (hasAnyArticleRow(bbsId)) {
-            throw new BusinessException(BoardErrorCode.BOARD_HAS_ARTICLES);
-        }
+        assertPurgeableState(master, hasAnyArticleRow(bbsId));
 
         boardMasterRepository.deleteById(bbsId);
         // 같은 트랜잭션에 남긴다 — 원장 기록이 실패하면 삭제도 되돌아간다(SensitiveAuditPort#recordMutation 은 MANDATORY).
@@ -469,7 +475,7 @@ public class BoardMasterService extends BaseAbstractService {
 
     @Transactional
     public void updateBoardMasterStatusInBatch(String userId, List<String> bbsIds, String useYn) {
-        nuri.business.security.util.SecurityUtil.assertPermission("BBS_MST_UPDATE");
+        SecurityUtil.assertPermission("BBS_MST_UPDATE");
         if (bbsIds == null || bbsIds.isEmpty()) {
             return;
         }
@@ -490,7 +496,7 @@ public class BoardMasterService extends BaseAbstractService {
 
     @Transactional
     public void deleteBoardMastersInBatch(String userId, List<String> bbsIds) {
-        nuri.business.security.util.SecurityUtil.assertPermission("BBS_MST_DELETE");
+        SecurityUtil.assertPermission("BBS_MST_DELETE");
         if (bbsIds == null || bbsIds.isEmpty()) {
             return;
         }
@@ -507,13 +513,7 @@ public class BoardMasterService extends BaseAbstractService {
         // 모든 대상을 먼저 검증한 뒤 삭제를 시작해, 뒤쪽 대상의 실패가 앞쪽 엔티티 삭제를
         // 이미 예약하는 부분 성공 상태를 만들지 않게 한다.
         for (BoardMaster master : masters) {
-            if (!"N".equals(master.getUseYn())) {
-                throw new BusinessException(BoardErrorCode.CANNOT_DELETE_ACTIVE_BOARD);
-            }
-
-            if (bbsIdsHavingArticles.contains(master.getBbsId())) {
-                throw new BusinessException(BoardErrorCode.BOARD_HAS_ARTICLES);
-            }
+            assertPurgeableState(master, bbsIdsHavingArticles.contains(master.getBbsId()));
         }
 
         // deleteAllInBatch는 JPQL bulk delete라 BoardMaster.option의 cascade/orphanRemoval을 우회하고
@@ -524,6 +524,15 @@ public class BoardMasterService extends BaseAbstractService {
         //   기록이 유일 제약에 걸려 일괄 삭제 전체가 롤백된다. 요청 상한(100건)이면 스냅숏 상한 안에 든다.
         sensitiveAudit.recordMutation(PURGE_AUDIT_OPERATION, masters.stream().map(BoardMaster::getBbsId).sorted()
                 .collect(Collectors.joining(",")));
+    }
+
+    private static void assertPurgeableState(BoardMaster master, boolean hasArticles) {
+        if (!"N".equals(master.getUseYn())) {
+            throw new BusinessException(BoardErrorCode.CANNOT_DELETE_ACTIVE_BOARD);
+        }
+        if (hasArticles) {
+            throw new BusinessException(BoardErrorCode.BOARD_HAS_ARTICLES);
+        }
     }
 
     private List<BoardMaster> loadBoardMastersInRequestOrder(List<String> distinctBbsIds) {

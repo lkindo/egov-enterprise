@@ -22,7 +22,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import static nuri.business.service.board.BoardPolicySupport.*;
 
@@ -69,7 +73,7 @@ public class BoardPostOperationService extends BaseAbstractService {
 
         /** 날짜 경계 회귀 시험에서 운영과 같은 시간대의 시계를 고정한다(ADR-0040 결정 3). 접근 판정도 같은 시계를 쓴다. */
         void useClock(Clock clock) {
-                this.clock = java.util.Objects.requireNonNull(clock, "clock");
+                this.clock = Objects.requireNonNull(clock, "clock");
                 accessGate.useClock(clock);
         }
 
@@ -134,47 +138,25 @@ public class BoardPostOperationService extends BaseAbstractService {
 
                 String today = today();
                 String end = requestedYmd(request.pstEndYmd());
-                boolean clear = BoardPostPeriodBatchRequest.CLEAR_END.equals(request.action());
-                if (clear) {
-                        if (end != null) {
-                                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                                                "종료일 해제(CLEAR_END)에는 종료일을 보내지 않습니다.");
-                        }
-                } else if (BoardPostPeriodBatchRequest.END_DATE.equals(request.action())) {
-                        if (end == null) {
-                                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                                                "종료일 바꾸기(END_DATE)에는 새 종료일이 필요합니다.");
-                        }
-                        assertEndNotPast(end, today);
-                } else {
-                        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                                        "action 은 END_DATE 또는 CLEAR_END 여야 합니다.");
-                }
+                boolean clear = validateBatchPeriodAction(request.action(), end, today);
 
                 // 1단계: 모든 대상을 읽고 판정한다 — 하나라도 어긋나면 아무것도 바꾸지 않는다.
-                List<Board> targets = new java.util.ArrayList<>();
+                List<Board> targets = new ArrayList<>();
                 for (Long id : required(request.pstSns(), "pstSns 는 null 일 수 없습니다").stream().distinct().toList()) {
                         targets.add(accessGate.findPostInBoard(bbsId, id));
                 }
                 // 버전이 비어 있는 옛 글은 고치지 않는다 — 이 경로는 요청 버전을 받지 않지만 저장할 때 버전을 올리므로,
                 //   NULL 이면 Hibernate 가 버전을 늘리다 실패해 500 이 된다. 판정 단계에서 전체를 거절한다.
-                List<String> unversioned = targets.stream()
-                                .filter(target -> target.getVersion() == null)
-                                .map(target -> String.valueOf(target.getPstSn()))
-                                .toList();
+                String unversioned = joinPostIds(targets, target -> target.getVersion() == null);
                 if (!unversioned.isEmpty()) {
                         throw new BusinessException(CommonErrorCode.INVALID_STATE,
-                                        UNVERSIONED_POST_MESSAGE + " 아무것도 바꾸지 않았습니다: " + String.join(", ", unversioned));
+                                        UNVERSIONED_POST_MESSAGE + " 아무것도 바꾸지 않았습니다: " + unversioned);
                 }
                 if (!clear) {
-                        List<String> reversed = targets.stream()
-                                        .filter(target -> periodReversed(target.getPstBgngYmd(), end))
-                                        .map(target -> String.valueOf(target.getPstSn()))
-                                        .toList();
+                        String reversed = joinPostIds(targets, target -> periodReversed(target.getPstBgngYmd(), end));
                         if (!reversed.isEmpty()) {
                                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                                                "시작일보다 이른 종료일이 되는 글이 있어 아무것도 바꾸지 않았습니다: "
-                                                                + String.join(", ", reversed));
+                                                "시작일보다 이른 종료일이 되는 글이 있어 아무것도 바꾸지 않았습니다: " + reversed);
                         }
                 }
 
@@ -182,13 +164,40 @@ public class BoardPostOperationService extends BaseAbstractService {
                 for (Board target : targets) {
                         String storedEnd = target.getPstEndYmd();
                         String storedMeaning = storedEnd == null || storedEnd.isEmpty() ? null : normalizeYmd(storedEnd);
-                        if (java.util.Objects.equals(storedMeaning, end)) {
+                        if (Objects.equals(storedMeaning, end)) {
                                 continue;
                         }
                         changeRecorder.recordPost(bbsId, target.getPstSn(), BoardChangeRecorder.ChangeType.PERIOD,
                                         PERIOD_END_ITEM, storedEnd, end);
                         target.changePostingPeriod(target.getPstBgngYmd(), end);
                 }
+        }
+
+        private static boolean validateBatchPeriodAction(String action, String end, String today) {
+                if (BoardPostPeriodBatchRequest.CLEAR_END.equals(action)) {
+                        if (end != null) {
+                                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                                                "종료일 해제(CLEAR_END)에는 종료일을 보내지 않습니다.");
+                        }
+                        return true;
+                }
+                if (BoardPostPeriodBatchRequest.END_DATE.equals(action)) {
+                        if (end == null) {
+                                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                                                "종료일 바꾸기(END_DATE)에는 새 종료일이 필요합니다.");
+                        }
+                        assertEndNotPast(end, today);
+                        return false;
+                }
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                                "action 은 END_DATE 또는 CLEAR_END 여야 합니다.");
+        }
+
+        private static String joinPostIds(List<Board> targets, Predicate<Board> matcher) {
+                return targets.stream()
+                                .filter(matcher)
+                                .map(target -> String.valueOf(target.getPstSn()))
+                                .collect(Collectors.joining(", "));
         }
 
         /**
@@ -229,7 +238,7 @@ public class BoardPostOperationService extends BaseAbstractService {
                 boolean pin = parsePinRequest(upendFixYn);
                 BoardMaster master = accessGate.loadWritableMaster(bbsId, true);
 
-                List<Board> targets = new java.util.ArrayList<>();
+                List<Board> targets = new ArrayList<>();
                 for (Long id : pstSns.stream().distinct().toList()) {
                         Board target = accessGate.findPostInBoard(bbsId, id);
                         // 고정한 답글이 원글과 떨어져 맨 위로 가지 않게 원글만 다룬다.
@@ -260,7 +269,7 @@ public class BoardPostOperationService extends BaseAbstractService {
                 String yn = pin ? "Y" : "N";
                 List<Board> changed = targets.stream()
                                 .filter(target -> !yn.equals(target.getUpendFixYn())
-                                                || !java.util.Objects.equals(end, target.getUpendFixEndYmd()))
+                                                || !Objects.equals(end, target.getUpendFixEndYmd()))
                                 .toList();
                 if (changed.isEmpty()) {
                         return; // 이미 그 상태다 — 쓰지도 남기지도 않는다.
