@@ -27,6 +27,11 @@ public interface AttachmentReferenceResolver {
         return true;
     }
 
+    /** 사용량 한 페이지에서 어느 업무도 가리키지 않는 묶음만 반환한다. */
+    default java.util.Set<Long> unreferenced(java.util.Set<Long> ids) {
+        return ids.stream().filter(id -> !referenced(id)).collect(java.util.stream.Collectors.toSet());
+    }
+
     /**
      * 이 묶음을 바꿀 수 없는 업무 참조원(상신한 결재 문서·결재 차수 이력)이 가리키는가. 그런 묶음은 원 업로더라도 일반 파일 경로(게시글
      * 첨부 추가 등)로 파일을 더하지 못한다 — 묶음을 바꾸는 일은 그 업무의 재상신이 새 묶음으로 한다. 조회에 실패하면 묶인 것으로 본다

@@ -1876,6 +1876,20 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/me/attachments",
+    "handler": "nuri.api.controller.business.file.MyAttachmentApiController#getMyAttachmentUsage",
+    "access": "PERMISSION",
+    "permission": "FILE_READ"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/me/attachments/{detailId}",
+    "handler": "nuri.api.controller.business.file.MyAttachmentApiController#reclaimUnusedFile",
+    "access": "PERMISSION",
+    "permission": "FILE_DELETE"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/memo-reports",
     "handler": "nuri.api.controller.business.memoreport.MemoReportApiController#getMemoReports",
     "access": "PERMISSION",

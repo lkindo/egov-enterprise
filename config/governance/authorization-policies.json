@@ -1194,6 +1194,15 @@
       "guardRef": "MailService#assertSender"
     },
     {
+      "method": "DELETE",
+      "path": "/api/v1/me/attachments/{detailId}",
+      "handler": "nuri.api.controller.business.file.MyAttachmentApiController#reclaimUnusedFile",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.file.MyAttachmentApiController#reclaimUnusedFile')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "FileAccessPolicy#assertReclaimable"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/memo-reports",
       "handler": "nuri.api.controller.business.memoreport.MemoReportApiController#createMemoReport",
@@ -4861,6 +4870,34 @@
       ]
     },
     {
+      "target": "FileService#getMyAttachmentUsage",
+      "source": "business-core/src/main/java/nuri/business/service/file/FileService.java",
+      "policy": "STRICT_SELF",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "SecurityUtil.getCurrentLoginId()",
+        "fileDetailRepository.findUsageByUploader(",
+        "loginId.equals(detail.getUploaderId())",
+        "unused.contains(detail.getMasterId())"
+      ],
+      "forbiddenTokens": []
+    },
+    {
+      "target": "FileAccessPolicy#assertReclaimable",
+      "source": "business-core/src/main/java/nuri/business/service/file/FileAccessPolicy.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "assertAttachable(master)",
+        "if (!isUnattachedUpload(master, loginId, grants))",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED);"
+      ],
+      "forbiddenTokens": [
+        "assertDeletable(",
+        "SecurityUtil.hasPermission("
+      ]
+    },
+    {
       "target": "FileAccessPolicy#assertDeletable",
       "source": "business-core/src/main/java/nuri/business/service/file/FileAccessPolicy.java",
       "policy": "REACHABILITY_WITH_PRIVACY",
@@ -7741,6 +7778,20 @@
       "handler": "nuri.api.controller.business.mail.MailApiController#getSentMail",
       "access": "PERMISSION",
       "permission": "MAIL_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/attachments",
+      "handler": "nuri.api.controller.business.file.MyAttachmentApiController#getMyAttachmentUsage",
+      "access": "PERMISSION",
+      "permission": "FILE_READ"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/me/attachments/{detailId}",
+      "handler": "nuri.api.controller.business.file.MyAttachmentApiController#reclaimUnusedFile",
+      "access": "PERMISSION",
+      "permission": "FILE_DELETE"
     },
     {
       "method": "GET",

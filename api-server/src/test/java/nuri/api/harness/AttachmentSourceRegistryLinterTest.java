@@ -71,9 +71,11 @@ class AttachmentSourceRegistryLinterTest {
             "(?<![\\w$.])(?:createFileGroup|appendToFileGroup|storeFileDetails)\\s*\\(");
     private static final Set<String> UPLOAD_ENTRY_POINTS =
             Set.of("uploadFiles", "updateFiles", "uploadBoardFiles", "updateBoardFiles");
-    private static final Set<String> CMS_RELEASE_ENTRY_POINTS = Set.of(
+    private static final Set<String> EXPLICIT_ATTACHMENT_ENTRY_POINTS = Set.of(
             "business-app/src/main/java/nuri/business/service/cms/CmsContentFileService.java#releaseUnused",
             "business-app/src/main/java/nuri/business/service/cms/CmsContentFileService.java#syncDraftAttachments",
+            "business-core/src/main/java/nuri/business/service/file/FileService.java#deleteFile",
+            "business-core/src/main/java/nuri/business/service/file/FileService.java#checkDeletion",
             "business-core/src/main/java/nuri/business/service/file/FileService.java#prepareBoardFiles",
             "business-core/src/main/java/nuri/business/service/file/FileService.java#commitPreparedBoardUpload");
     private static final Pattern ATTACHMENT_IDENTIFIER = Pattern.compile("\\batchFileSn\\b");
@@ -135,6 +137,8 @@ class AttachmentSourceRegistryLinterTest {
                     readOnly()),
             entry("business-core/src/main/java/nuri/business/service/file/FileAccessPolicy.java#assertDeletable",
                     readOnly()),
+            entry("business-core/src/main/java/nuri/business/service/file/FileAccessPolicy.java#assertReclaimable",
+                    readOnly()),
             entry("business-core/src/main/java/nuri/business/service/file/FileService.java#uploadFiles",
                     uploadDelegate("return createFileGroup(files, UploadProfile.GENERAL)")),
             entry("business-core/src/main/java/nuri/business/service/file/FileService.java#uploadBoardFiles",
@@ -155,13 +159,22 @@ class AttachmentSourceRegistryLinterTest {
                             "fileDetailRepository.findByFileMaster(", "storeFileDetails(")),
             entry("business-core/src/main/java/nuri/business/service/file/FileService.java#convertToDto",
                     readOnly()),
-            // 부모 잠금 뒤 최신 detail을 읽는 삭제 경로도 인가가 메타·실물 삭제보다 먼저여야 한다.
             entry("business-core/src/main/java/nuri/business/service/file/FileService.java#deleteFile",
-                    guarded("accessPolicy.assertDeletable(master)",
+                    new AttachmentMethodRule("deleteFileChecked(atchFileSn, fileSn, null)", List.of(), List.of(), true)),
+            entry("business-core/src/main/java/nuri/business/service/file/FileService.java#reclaimUnusedFile",
+                    delegate("deleteFileChecked(target.masterId(), target.fileSn(), id)",
+                            ".delete(", "scheduleStoredFileDeletion(", "enqueueFileDeletion(")),
+            entry("business-core/src/main/java/nuri/business/service/file/FileService.java#checkDeletion",
+                    required("if (reclaimId == null) { accessPolicy.assertDeletable(master); } else {"
+                            + "if (!reclaimId.equals(detail.getId())) throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION);"
+                            + "accessPolicy.assertReclaimable(master); }")),
+            // 부모 잠금 뒤 최신 detail을 읽는 삭제 경로도 인가가 메타·실물 삭제보다 먼저여야 한다.
+            entry("business-core/src/main/java/nuri/business/service/file/FileService.java#deleteFileChecked",
+                    guarded("checkDeletion(master, detail, reclaimId)",
                             "fileDetailRepository.delete(", "scheduleStoredFileDeletion(")),
             // 단독 호출 3단계 삭제도 잠금 후 재인가(Phase 3)가 메타·실물 의도 저장보다 먼저여야 한다.
             entry("business-core/src/main/java/nuri/business/service/file/FileService.java#deleteFileOutsideTransaction",
-                    guarded("accessPolicy.assertDeletable(managedMaster)",
+                    guarded("checkDeletion(managedMaster, managedDetail, reclaimId)",
                             "fileDetailRepository.delete(", "enqueueFileDeletion(")),
             // 불변 스냅샷·응답 변환은 저장소를 변경하지 않는다(중첩 record도 소비 census에 포함된다).
             entry("business-core/src/main/java/nuri/business/service/file/dto/FileReadSnapshot.java#FileReadSnapshot",
@@ -355,7 +368,15 @@ class AttachmentSourceRegistryLinterTest {
         String filePath = "business-core/src/main/java/nuri/business/service/file/FileService.java";
         if (sources.containsKey(filePath)) {
             String original = sources.get(filePath);
-            String guard = "accessPolicy.assertDeletable(master);";
+            for (String token : List.of("accessPolicy.assertDeletable(master);", "accessPolicy.assertReclaimable(master);",
+                    "!reclaimId.equals(detail.getId())")) {
+                assertTrue(original.contains(token));
+                Map<String, String> mutated = new LinkedHashMap<>(sources);
+                mutated.put(filePath, original.replace(token, ""));
+                assertTrue(attachmentMethodViolations(mutated, rules).stream().anyMatch(value ->
+                        value.contains(filePath + "#checkDeletion") && value.contains("가드 토큰 소실")), token);
+            }
+            String guard = "checkDeletion(master, detail, reclaimId);";
             String schedule = "scheduleStoredFileDeletion(detail);";
             assertTrue(original.contains(guard));
             assertTrue(original.contains(schedule));
@@ -365,9 +386,9 @@ class AttachmentSourceRegistryLinterTest {
                 Map<String, String> mutated = new LinkedHashMap<>(sources);
                 mutated.put(filePath, mutation.getValue());
                 assertTrue(attachmentMethodViolations(mutated, rules).stream().anyMatch(value ->
-                        value.contains(filePath + "#deleteFile") && value.contains(mutation.getKey())));
+                        value.contains(filePath + "#deleteFileChecked") && value.contains(mutation.getKey())));
             }
-            String outsideGuard = "accessPolicy.assertDeletable(managedMaster);";
+            String outsideGuard = "checkDeletion(managedMaster, managedDetail, reclaimId);";
             String outsideDelete = "fileDetailRepository.delete(managedDetail);";
             assertTrue(original.contains(outsideGuard));
             assertTrue(original.contains(outsideDelete));
@@ -881,7 +902,7 @@ class AttachmentSourceRegistryLinterTest {
                 methodBodies.put(key, body);
                 if (containsAttachmentCarrier(body)
                         || UPLOAD_ENTRY_POINTS.contains(methodName)
-                        || CMS_RELEASE_ENTRY_POINTS.contains(key)) {
+                        || EXPLICIT_ATTACHMENT_ENTRY_POINTS.contains(key)) {
                     discovered.add(key);
                 }
             });
@@ -901,7 +922,7 @@ class AttachmentSourceRegistryLinterTest {
             String normalized = body.replaceAll("\\s+", "");
             if (rule.soleDelegate()
                     && !normalized.equals("{" + rule.requiredToken().replaceAll("\\s+", "") + ";}")) {
-                violations.add("업로드 진입점의 단일 위임 계약 위반: " + key);
+                violations.add("첨부 진입점의 단일 위임 계약 위반: " + key);
             }
             for (String forbiddenToken : rule.forbiddenTokens()) {
                 if (normalized.contains(forbiddenToken.replaceAll("\\s+", ""))) {

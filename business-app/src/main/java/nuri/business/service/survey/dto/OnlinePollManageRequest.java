@@ -1,5 +1,6 @@
 package nuri.business.service.survey.dto;
 
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -22,12 +23,16 @@ public class OnlinePollManageRequest extends OnlinePollManageDto {
     }
 
     @Override
+    @NotBlank
+    @Size(min = 8, max = 8)
     @Pattern(regexp = Ymd.OPTIONAL_PATTERN, message = "날짜는 유효한 yyyyMMdd 형식이어야 합니다.")
     public String getPollBgngYmd() {
         return super.getPollBgngYmd();
     }
 
     @Override
+    @NotBlank
+    @Size(min = 8, max = 8)
     @Pattern(regexp = Ymd.OPTIONAL_PATTERN, message = "날짜는 유효한 yyyyMMdd 형식이어야 합니다.")
     public String getPollEndYmd() {
         return super.getPollEndYmd();

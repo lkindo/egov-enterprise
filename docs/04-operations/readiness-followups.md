@@ -204,6 +204,14 @@ Oracle 19.3 폐기용 환경에서 승인 workflow, 패키징 CLI, 엔진 복구
 
 ## 이관 CUBRID 실행 환경과 검증 경계
 
+2026-12-18에 별도 Testcontainers 환경에서 CUBRID 11.4.6.1963에서 PostgreSQL 17로 옮기는 내부 적재 엔진을 시험했다. [공급자 배포 JDBC 11.3.1.0050](https://ftp.cubrid.org/CUBRID_Drivers/JDBC_Driver/JDBC-11.3.1.0050-cubrid.jar)의 이번 SHA-256은 `dd227f992826f55ebcb49857b3253b2ac77ea8de5476af0f926d4e79da1fae52`다. 과거 기록과 해시가 다르며 이번 Maven 배포본과 대조한 압축 내부 파일 115개 중 매니페스트만 달랐다.
+
+1. 격리 원천에 정수 키와 한글 문자열 1,001행을 만들었다. `EtlExecutor`에 `CubridSourceAdapter`의 읽기 정책을 넘겨 DRY_RUN에서 1,001행을 읽고 대상이 비어 있음을 확인했다.
+2. 대상 제약으로 501번을 거부했다. 첫 500행과 체크포인트 500건만 남았고 검증은 실패했다.
+3. 시험 원천의 해당 값을 고친 뒤 같은 실행 ID로 재개하고 한 번 더 반복했다. 두 번 모두 원천과 대상의 키 순서별 본문이 같았고 체크포인트는 1,001건이었다. 대상 한 행만 훼손하자 검증기가 거부했다.
+
+이 일회성 시험은 합성 데이터와 전용 컨테이너의 소유 계정으로 진행했다. 운영 최소 권한, 장문·LOB, 프로세스 강제 종료 복구, 공개 CLI 전환은 검증 범위에 포함되지 않는다. 공개 COMMIT 차단은 유지한다.
+
 격리 환경에서 CUBRID 11.4.6과 JDBC 11.3.1을 확인했다. 이관 어댑터는 `UNVERIFIED/MANUAL_ONLY`이며 공개 COMMIT을 차단한다. [현재 지원 범위](../02-architecture/legacy-migration-tool-design.md#source-adapter와-discovery-범위) · [실측 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/04-operations/readiness-followups.md#이관-cubrid-실행-환경과-검증-경계)
 
 ## 이관 프로세스 종료와 큰 필드

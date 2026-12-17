@@ -27,7 +27,7 @@ class DateInputValidationTest {
             ExternalHrDto.class, List.of("brdtYmd"));
 
     @Test
-    void everyDateRejectsImpossibleDatesAndWhitespaceButAllowsOptionalAbsence() throws Exception {
+    void datesRejectInvalidValuesAndRequireBothPollDates() throws Exception {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var validator = factory.getValidator();
             for (var entry : DATES.entrySet()) {
@@ -38,7 +38,12 @@ class DateInputValidationTest {
                         bean.setPropertyValue(field, invalid);
                         assertThat(validator.validateProperty(dto, field)).as("%s.%s=%s", entry.getKey(), field, invalid).isNotEmpty();
                     }
-                    for (String valid : new String[] {null, "", "20240229", "20000229", "20260910"}) {
+                    for (String absent : new String[] {null, ""}) {
+                        bean.setPropertyValue(field, absent);
+                        assertThat(validator.validateProperty(dto, field).isEmpty()).as("%s.%s", entry.getKey(), field)
+                                .isEqualTo(entry.getKey() != OnlinePollManageRequest.class);
+                    }
+                    for (String valid : List.of("20240229", "20000229", "20260910")) {
                         bean.setPropertyValue(field, valid);
                         assertThat(validator.validateProperty(dto, field)).as(field).isEmpty();
                     }
@@ -48,7 +53,7 @@ class DateInputValidationTest {
     }
 
     @Test
-    void reversedPeriodsReportEndFieldAndEqualOrOptionalDatesAreAllowed() throws Exception {
+    void periodsRejectReversalAndOnlyPollRequestsRequireTheEndDate() throws Exception {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var validator = factory.getValidator();
             for (var entry : DATES.entrySet()) {
@@ -60,7 +65,12 @@ class DateInputValidationTest {
                 bean.setPropertyValue(start, "20260910");
                 bean.setPropertyValue(end, "20260909");
                 assertThat(validator.validate(dto)).anyMatch(v -> v.getPropertyPath().toString().equals(end));
-                for (String valid : new String[] {null, "", "20260910", "20260911"}) {
+                for (String absent : new String[] {null, ""}) {
+                    bean.setPropertyValue(end, absent);
+                    boolean missingEnd = validator.validate(dto).stream().anyMatch(v -> v.getPropertyPath().toString().equals(end));
+                    assertThat(missingEnd).as("%s.%s", entry.getKey(), end).isEqualTo(entry.getKey() == OnlinePollManageRequest.class);
+                }
+                for (String valid : List.of("20260910", "20260911")) {
                     bean.setPropertyValue(end, valid);
                     assertThat(validator.validate(dto)).noneMatch(v -> v.getPropertyPath().toString().equals(end));
                 }

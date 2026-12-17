@@ -409,6 +409,44 @@ class FileUploadTransactionBoundaryTest {
     }
 
     @Test
+    void newlyLinkedFileCannotBeReclaimedAfterStorageCapture() throws Exception {
+        UUID id = UUID.randomUUID();
+        FileDetail detail = storedTextDetail(id, "newly-linked.txt");
+        given(details.findOneById(id)).willAnswer(invocation -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            return Optional.of(detail);
+        });
+        given(masters.findById(123L)).willReturn(Optional.of(master));
+        given(details.findByFileMasterAtchFileSnAndAtchFileSeq(123L, 1)).willReturn(Optional.of(detail));
+        org.mockito.Mockito.doNothing().doThrow(new BusinessException(CommonErrorCode.ACCESS_DENIED))
+                .when(policy).assertReclaimable(master);
+        assertThatThrownBy(() -> fileService.reclaimUnusedFile(id)).isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+        var order = inOrder(policy, storage, masters);
+        order.verify(policy).assertReclaimable(master);
+        order.verify(storage).captureDeletionIdentity("newly-linked.txt", "general/123");
+        order.verify(masters).findByIdForUpdate(123L);
+        order.verify(policy).assertReclaimable(master);
+        verify(storage).releaseDeletionIdentity(anyString());
+        assertThat(txManager.readOnlyFlags).containsExactly(true, true, false);
+        verify(details, never()).delete(any());
+        verify(work, never()).enqueue(any());
+    }
+
+    @Test
+    void reusedFileSequenceCannotDeleteAReplacement() throws Exception {
+        UUID id = UUID.randomUUID();
+        given(details.findOneById(id)).willReturn(Optional.of(storedTextDetail(id, "old.txt")));
+        given(masters.findById(123L)).willReturn(Optional.of(master));
+        given(details.findByFileMasterAtchFileSnAndAtchFileSeq(123L, 1))
+                .willReturn(Optional.of(storedTextDetail(UUID.randomUUID(), "new.txt")));
+        assertThatThrownBy(() -> fileService.reclaimUnusedFile(id)).isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        verify(storage, never()).captureDeletionIdentity(anyString(), anyString());
+        verify(details, never()).delete(any());
+    }
+
+    @Test
     void standaloneDeleteSkipsStorageWhenPhase1Fails() {
         given(masters.findById(123L)).willReturn(Optional.of(master));
         FileDetail detail = FileDetail.builder().fileMaster(master).atchFileSeq(1)

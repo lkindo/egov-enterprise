@@ -77,12 +77,14 @@ class AttachmentAccessPostgresIntegrationTest {
         assertThat(attachments.resolve(file, REGISTRAR_LOGIN, registrar).resolutionFailed())
                 .as("참조원 조회가 실패했다 — 표·컬럼 이름을 확인한다").isFalse();
         assertThat(attachments.referenced(file)).as("참조 행이 없는 첨부").isFalse();
+        assertThat(attachments.unreferenced(java.util.Set.of(file))).containsExactly(file);
     }
 
     @Test
     @DisplayName("🔐 부서 업무 첨부는 등록자·담당자·같은 부서만 열고, 다른 부서는 열지 못한다")
     void deptTaskIsSharedOnlyWithTheBodyReaders() {
         task(box, assignee);
+        assertThat(attachments.unreferenced(java.util.Set.of(file))).isEmpty();
 
         assertThat(grants(ASSIGNEE_LOGIN, assignee).sharedGrant()).as("다른 부서의 담당자").isTrue();
         assertThat(grants(REGISTRAR_LOGIN, registrar).sharedGrant()).as("등록자").isTrue();
