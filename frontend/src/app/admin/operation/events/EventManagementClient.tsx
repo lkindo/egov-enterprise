@@ -14,6 +14,7 @@ import { operationKeys } from '@/queries/operation-keys';
 import { Button } from '@/components/ui/button';
 import { FormErrorSummary } from '@/components/ui/form';
 import { EventInfoRequestSchema } from '@/types/generated-zod';
+import { fromDateInputValue } from '@/lib/format-date';
 import { EventApplicationsPanel } from './EventApplicationsPanel';
 
 /**
@@ -36,17 +37,7 @@ const ymdToInput = (value?: string) => {
   return ymd.length === 8 ? `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}` : '';
 };
 
-function isValidInputDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const ymd = inputToYmd(value);
-  const year = Number(ymd.slice(0, 4));
-  const month = Number(ymd.slice(4, 6));
-  const day = Number(ymd.slice(6, 8));
-  const parsed = new Date(year, month - 1, day);
-  return parsed.getFullYear() === year
-    && parsed.getMonth() === month - 1
-    && parsed.getDate() === day;
-}
+const isValidInputDate = (value: string): boolean => fromDateInputValue(value) !== '';
 
 const eventInputDate = (label: string, generated: z.ZodOptional<z.ZodString>) => z.string()
   .trim()

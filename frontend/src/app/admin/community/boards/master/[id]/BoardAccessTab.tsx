@@ -10,6 +10,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { handOffMenuFocus, handOffScreen, type HandoffReturn } from '@/lib/navigation/target-handoff';
+import { formatMenuExposure } from '@/lib/navigation/route-menu-links';
 import {
   boardMenuRoute,
   findBoardMenuLinks,
@@ -18,7 +19,6 @@ import {
   type BoardMenuLink,
   type CheckState,
   type GroupSource,
-  type MenuExposure,
   type ReadinessWarning,
 } from '@/lib/board/board-menu-links';
 import type { BoardMasterDetail } from '@/services/foundation/system/BoardAdminService';
@@ -99,17 +99,6 @@ const POST_PERMISSIONS: readonly { action: string; codes: string[]; condition: s
   { action: '댓글 보기', codes: ['COMMENT_READ'], condition: `글을 볼 수 있어야 함${READ_ALL_EXEMPTS_UNUSED}`, community: true, specialEdit: false },
   { action: '댓글 쓰기', codes: ['COMMENT_CREATE'], condition: '게시판 사용 중, 글을 볼 수 있어야 함, 게시판이 댓글을 받음', community: true, specialEdit: false },
 ];
-
-function exposureText(exposure: MenuExposure): string {
-  switch (exposure.kind) {
-    case 'inactive': return '— (메뉴 비활성)';
-    case 'hidden': return '어느 그룹에도 보이지 않음';
-    case 'admin-only': return `관리자 그룹만: ${exposure.groups.join(', ')}`;
-    case 'general': return `일반 그룹 표시: ${exposure.groups.join(', ')}`;
-    case 'no-permission': return '확인 권한 없음';
-    case 'unknown': return '확인 불가';
-  }
-}
 
 function basisText(link: BoardMenuLink): string {
   if (link.basis.kind === 'board-address') return '게시판 주소';
@@ -359,7 +348,7 @@ export function BoardAccessTab({ detail }: { detail: BoardMasterDetail }) {
                       <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{link.route}</p>
                     </td>
                     <td className="p-3">{link.exposure.kind === 'inactive' ? '비활성' : '활성'}</td>
-                    <td className="p-3">{exposureText(link.exposure)}</td>
+                    <td className="p-3">{formatMenuExposure(link.exposure)}</td>
                     <td className="p-3">
                       {canOpenMenus
                         ? <Button type="button" variant="outline" size="sm" onClick={() => openMenu(link)}>메뉴 관리에서 열기</Button>

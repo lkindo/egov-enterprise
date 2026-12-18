@@ -51,3 +51,13 @@ export function HubEmptyState({ message }: { message: string }) {
     </div>
   );
 }
+
+/** 요약 지표 한 칸. 값의 출처는 ReportPage 의 basis 가 설명한다. */
+export function SummaryStat({ title, value }: { title: string; value: string }) {
+  return (
+    <div className="rounded-md border border-border bg-card px-4 py-3">
+      <p className="text-[length:var(--font-size-body)] text-muted-foreground">{title}</p>
+      <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{value}</p>
+    </div>
+  );
+}
