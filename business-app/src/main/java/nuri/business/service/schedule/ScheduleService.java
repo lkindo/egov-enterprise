@@ -4,20 +4,28 @@ import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.business.domain.schedule.Schedule;
 import nuri.business.domain.schedule.ScheduleRepository;
 import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.file.AttachmentAssignmentPolicy;
 import nuri.business.service.schedule.dto.ScheduleDto;
 import nuri.business.service.schedule.dto.ScheduleMapper;
 import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.util.EntityVersions;
 import nuri.foundation.core.validation.Ymd;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.jspecify.annotations.NonNull;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -42,41 +50,41 @@ public class ScheduleService {
      * 일정 수정·삭제 대행 권한 보유자만 한다(등록자라도 권한이 없으면 못 한다, H3).
      */
     static final String COMPANY_WIDE = "3";
-    private static final java.util.Set<String> SCOPES = java.util.Set.of("1", "2", COMPANY_WIDE);
+    private static final Set<String> SCOPES = Set.of("1", "2", COMPANY_WIDE);
 
     /** 일정 구분을 확인하고 전사 일정이면 수정 대행 권한을 요구한다. 비어 있는 구분도 받는다(개인 목록·달력이 담당자로 거른다). */
     private static void assertScope(String schdlSeCd) {
-        if (schdlSeCd == null || schdlSeCd.isBlank()) return;
+        if (!hasText(schdlSeCd)) return;
         if (!SCOPES.contains(schdlSeCd)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "일정 공유 범위를 확인해 주세요.");
         }
         if (COMPANY_WIDE.equals(schdlSeCd)) {
-            nuri.business.security.util.SecurityUtil.assertPermission("SCHEDULE_UPDATE_ALL");
+            SecurityUtil.assertPermission("SCHEDULE_UPDATE_ALL");
         }
     }
 
     /** 저장된 전사 일정을 고치려면 일정 수정 대행 권한이 있어야 한다 — 등록자라도 권한이 없으면 403 이다. */
     private static void assertCompanyWideUpdate(String storedScope) {
         if (COMPANY_WIDE.equals(storedScope)) {
-            nuri.business.security.util.SecurityUtil.assertPermission("SCHEDULE_UPDATE_ALL");
+            SecurityUtil.assertPermission("SCHEDULE_UPDATE_ALL");
         }
     }
 
     /** 저장된 전사 일정을 지우려면 일정 삭제 대행 권한이 있어야 한다 — 등록자라도 권한이 없으면 403 이다. */
     private static void assertCompanyWideDelete(String storedScope) {
         if (COMPANY_WIDE.equals(storedScope)) {
-            nuri.business.security.util.SecurityUtil.assertPermission("SCHEDULE_DELETE_ALL");
+            SecurityUtil.assertPermission("SCHEDULE_DELETE_ALL");
         }
     }
 
     /** 로그인 사용자의 소속 조직 ID. 미배정이면 기본조직으로 폴백한다. */
     private String resolveDeptId(String loginId) {
-        if (loginId == null || loginId.isBlank()) {
+        if (!hasText(loginId)) {
             return DEFAULT_ORG_ID;
         }
         return userRepository.findByUserId(loginId)
                 .map(u -> u.getOgnzId())
-                .filter(ognzId -> ognzId != null && !ognzId.isBlank())
+                .filter(ScheduleService::hasText)
                 .orElse(DEFAULT_ORG_ID);
     }
 
@@ -86,7 +94,7 @@ public class ScheduleService {
 
     /** 개인 축 목록 — 내가 담당자인 일정. 담당자를 알 수 없으면 열지 않는다(전체 조회로 새지 않게). */
     public Page<ScheduleDto> getScheduleList(String userId, String searchWrd, @NonNull Pageable pageable) {
-        if (userId == null || userId.isBlank()) {
+        if (!hasText(userId)) {
             return Page.empty(Objects.requireNonNull(pageable));
         }
         return scheduleRepository.searchSchedules(null, userId, searchWrd, Objects.requireNonNull(pageable))
@@ -108,7 +116,7 @@ public class ScheduleService {
     }
 
     /** 월별 조회 키 — 6자리 yyyyMM. 질의가 이 값에 '01'·'31' 을 붙여 문자열로 비교하므로 형식이 다르면 엉뚱한 범위가 된다. */
-    private static final java.util.regex.Pattern YEAR_MONTH = java.util.regex.Pattern.compile("[0-9]{4}(?:0[1-9]|1[0-2])");
+    private static final Pattern YEAR_MONTH = Pattern.compile("[0-9]{4}(?:0[1-9]|1[0-2])");
 
     /**
      * 월 형식을 확인한다 — 검사 없이 질의에 붙이면 {@code 2026-10}·{@code 202613}·빈 값이 오류 없이 빈 목록이나 다른 달의
@@ -129,46 +137,54 @@ public class ScheduleService {
      * 저장값은 yyyyMMdd 문자열이라 두 날짜를 yyyyMMdd 로 정규화하고 순서와 기간 상한을 검증한다.
      */
     public List<ScheduleDto> getScheduleListByDateRange(String userId, String startDate, String endDate) {
-        String[] bounds = normalizeBoundedRange(startDate, endDate);
-        String normalizedUserId = (userId != null && !userId.isBlank()) ? userId : null;
-        return scheduleRepository.findVisibleSchedulesByDateRange(normalizedUserId, DEFAULT_ORG_ID, bounds[0], bounds[1]).stream()
+        DateRange bounds = normalizeBoundedRange(startDate, endDate);
+        String normalizedUserId = hasText(userId) ? userId : null;
+        return scheduleRepository.findVisibleSchedulesByDateRange(
+                        normalizedUserId, DEFAULT_ORG_ID, bounds.from(), bounds.to()).stream()
                 .map(this::convertToDto)
                 .collect(Collectors.toList());
     }
 
-    private static String[] normalizeBoundedRange(String startDate, String endDate) {
+    private record DateRange(String from, String to) {
+    }
+
+    private static DateRange normalizeBoundedRange(String startDate, String endDate) {
         String from = Ymd.compact(startDate), to = Ymd.compact(endDate);
         if (from == null || from.isEmpty() || to == null || to.isEmpty()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "조회 시작일과 종료일을 모두 입력해 주세요.");
         }
-        java.time.LocalDate first = java.time.LocalDate.parse(from, java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
-        java.time.LocalDate last = java.time.LocalDate.parse(to, java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
-        if (last.isBefore(first) || java.time.temporal.ChronoUnit.DAYS.between(first, last) >= MAX_RANGE_DAYS) {
+        LocalDate first = LocalDate.parse(from, DateTimeFormatter.BASIC_ISO_DATE);
+        LocalDate last = LocalDate.parse(to, DateTimeFormatter.BASIC_ISO_DATE);
+        if (last.isBefore(first) || ChronoUnit.DAYS.between(first, last) >= MAX_RANGE_DAYS) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "조회 기간은 시작일부터 종료일까지 " + MAX_RANGE_DAYS + "일 이내여야 합니다.");
         }
-        return new String[] { from, to };
+        return new DateRange(from, to);
     }
 
     public ScheduleDto getSchedule(@NonNull Long schdlSn) {
-        Schedule entity = scheduleRepository.findById(schdlSn)
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        Schedule entity = findSchedule(schdlSn);
         // 월별·부서 목록과 같은 공개 범위다. 인증된 같은 부서원에게 공유한 일정만 읽게 하며 쓰기 소유권은 유지한다.
         boolean sharedWithCurrentDepartment = "1".equals(entity.getSchdlSeCd())
-                && nuri.business.security.util.SecurityUtil.getCurrentLoginId()
-                .filter(loginId -> !loginId.isBlank())
+                && SecurityUtil.getCurrentLoginId()
+                .filter(ScheduleService::hasText)
                 .filter(loginId -> Objects.equals(entity.getSchdlDeptId(), resolveDeptId(loginId)))
                 .isPresent();
         // [V2_152] 전사 일정은 로그인 사용자 모두에게 공유된다(월별 달력과 같은 범위).
         boolean sharedCompanyWide = COMPANY_WIDE.equals(entity.getSchdlSeCd())
-                && nuri.business.security.util.SecurityUtil.getCurrentLoginId().filter(loginId -> !loginId.isBlank()).isPresent();
+                && SecurityUtil.getCurrentLoginId().filter(ScheduleService::hasText).isPresent();
         if (!sharedWithCurrentDepartment && !sharedCompanyWide) {
-            nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCHEDULE_READ_ALL");
+            SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCHEDULE_READ_ALL");
         }
         return convertToDto(entity);
     }
 
-    private static final java.util.regex.Pattern STORAGE_DATE = java.util.regex.Pattern.compile(Ymd.OPTIONAL_PATTERN);
+    private Schedule findSchedule(Long schdlSn) {
+        return scheduleRepository.findById(schdlSn)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+    }
+
+    private static final Pattern STORAGE_DATE = Pattern.compile(Ymd.OPTIONAL_PATTERN);
 
     /**
      * 등록·수정의 시작일은 필수다. 월별 달력({@code findMonthlySchedules})과 기간 조회가 시작일로 거르므로 시작일 없이 저장된
@@ -176,16 +192,20 @@ public class ScheduleService {
      * 계속 읽혀야 한다({@code ScheduleDto}).
      */
     private static void requireStartDate(ScheduleDto dto) {
-        if (dto.getSchdlBgngYmd() == null || dto.getSchdlBgngYmd().isBlank()) {
+        if (!hasText(dto.getSchdlBgngYmd())) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "일정 시작일을 입력하세요.");
         }
     }
 
     private static String requireScheduleName(ScheduleDto dto) {
-        if (dto.getSchdlNm() == null || dto.getSchdlNm().isBlank()) {
+        if (!hasText(dto.getSchdlNm())) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "일정명을 입력해 주세요.");
         }
         return dto.getSchdlNm().trim();
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     private static String normalizeAndValidateDate(String value) {
@@ -246,11 +266,10 @@ public class ScheduleService {
 
     @Transactional
     public void updateSchedule(Long schdlSn, String userId, ScheduleDto dto) {
-        Schedule entity = scheduleRepository.findById(Objects.requireNonNull(schdlSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCHEDULE_UPDATE_ALL"); // [IDOR] 소유자/관리자만 수정
+        Schedule entity = findSchedule(Objects.requireNonNull(schdlSn));
+        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCHEDULE_UPDATE_ALL"); // [IDOR] 소유자/관리자만 수정
         // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         requireStartDate(dto);
         // [V2_152] 전사 일정을 고치거나 전사로 바꾸는 일은 대행 권한 보유자만 — 등록자라는 이유로 전사 공지를 고치지 못한다.
         assertCompanyWideUpdate(entity.getSchdlSeCd());
@@ -295,12 +314,11 @@ public class ScheduleService {
 
     @Transactional
     public void deleteSchedule(@NonNull Long schdlSn, String userId) {
-        Schedule entity = scheduleRepository.findById(schdlSn)
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        Schedule entity = findSchedule(schdlSn);
 
         // 소유 축은 frstRgtrId(loginId)다. 매개변수 userId 가 아니라 SecurityUtil 이 SecurityContext 에서 읽은 loginId 로
         // 소유자/관리자를 판정한다(IDOR 방어).
-        nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCHEDULE_DELETE_ALL");
+        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCHEDULE_DELETE_ALL");
         // [V2_152] 전사 일정은 삭제 대행 권한 보유자만 지운다.
         assertCompanyWideDelete(entity.getSchdlSeCd());
 
@@ -325,10 +343,10 @@ public class ScheduleService {
      * 화면이 소유를 모르고 버튼을 그리면 누를 때마다 403 이 난다. 표시용 힌트이고 인가는 쓰기 경로가 집행한다.
      */
     private boolean canModify(Schedule entity, String operationPermission, String overridePermission) {
-        if (!nuri.business.security.util.SecurityUtil.hasPermission(operationPermission)) {
+        if (!SecurityUtil.hasPermission(operationPermission)) {
             return false;
         }
-        if (nuri.business.security.util.SecurityUtil.hasPermission(overridePermission)) {
+        if (SecurityUtil.hasPermission(overridePermission)) {
             return true;
         }
         // [V2_152] 전사 일정은 대행 권한 보유자만 고치고 지운다(쓰기 경로와 같은 판정).
@@ -336,7 +354,7 @@ public class ScheduleService {
             return false;
         }
         String owner = entity.getFrstRgtrId();
-        return org.springframework.util.StringUtils.hasText(owner)
-                && nuri.business.security.util.SecurityUtil.getCurrentLoginId().filter(owner::equals).isPresent();
+        return StringUtils.hasText(owner)
+                && SecurityUtil.getCurrentLoginId().filter(owner::equals).isPresent();
     }
 }

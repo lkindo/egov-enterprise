@@ -20,9 +20,14 @@ import org.jspecify.annotations.Nullable;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 @Service
 @Transactional(readOnly = true)
@@ -32,6 +37,7 @@ public class ScrapService {
     private static final String INVALID_SCRAP_URL_MESSAGE = "안전한 참조 URL 형식이 아닙니다.";
     private static final String INVALID_BOARD_SCRAP_URL_MESSAGE = "유효한 게시글 참조 URL 형식이 아닙니다.";
     private static final int MAX_BBS_ID_LENGTH = 20;
+    private static final Pattern POSITIVE_LONG_PATTERN = Pattern.compile("^[1-9][0-9]{0,18}$");
 
     private final ScrapRepository scrapRepository;
     /** 엔티티↔DTO 매핑 단일 창구(MapStruct) — 수기 매핑의 필드 누락(스크랩 URL/설명 소실)을 막는다. */
@@ -71,9 +77,9 @@ public class ScrapService {
         // 게시글 상세 API 는 기능 권한 BOARD_READ 를 요구한다. 판정 포트는 글 단위 조건(게시판·회원·비밀글·게시 기간)만 보므로,
         //   그 권한이 없으면(회수됐으면) 글마다 묻지 않고 모두 '열 수 없음' 이다 — 권한 밖에서 원본 상태 변화를 알려 주지 않는다.
         boolean mayReadBoards = SecurityUtil.hasPermission("BOARD_READ");
-        java.util.List<ScrapDto> rows = page.getContent();
-        java.util.List<BoardTarget> parsedTargets = new java.util.ArrayList<>(rows.size());
-        java.util.Set<BoardPostAccessPort.PostRef> queryRefs = new java.util.LinkedHashSet<>();
+        List<ScrapDto> rows = page.getContent();
+        List<BoardTarget> parsedTargets = new ArrayList<>(rows.size());
+        Set<BoardPostAccessPort.PostRef> queryRefs = new LinkedHashSet<>();
         for (ScrapDto dto : rows) {
             BoardTarget parsed = parseBoardTargetOrNull(dto.getScrapUrl());
             parsedTargets.add(parsed);
@@ -81,8 +87,8 @@ public class ScrapService {
                 queryRefs.add(new BoardPostAccessPort.PostRef(parsed.bbsId(), parsed.pstSn()));
             }
         }
-        java.util.Set<BoardPostAccessPort.PostRef> accessible =
-                queryRefs.isEmpty() ? java.util.Set.of() : boardPostAccess.findScrapablePosts(queryRefs);
+        Set<BoardPostAccessPort.PostRef> accessible =
+                queryRefs.isEmpty() ? Set.of() : boardPostAccess.findScrapablePosts(queryRefs);
         for (int i = 0; i < rows.size(); i++) {
             BoardTarget parsed = parsedTargets.get(i);
             if (parsed == null) {
@@ -120,11 +126,15 @@ public class ScrapService {
     }
 
     public ScrapDto getScrap(@NonNull Long scrapSn) {
-        Scrap entity = scrapRepository.findById(scrapSn)
-                .filter(s -> "Y".equals(s.getUseYn()))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        Scrap entity = findActiveScrap(scrapSn);
         SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCRAP_READ_ALL"); // [IDOR] 소유자/관리자만 조회
         return scrapMapper.toDto(entity);
+    }
+
+    private Scrap findActiveScrap(Long scrapSn) {
+        return scrapRepository.findById(scrapSn)
+                .filter(s -> "Y".equals(s.getUseYn()))
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
     }
 
     /**
@@ -168,9 +178,7 @@ public class ScrapService {
 
     @Transactional
     public void updateScrap(Long scrapSn, String userId, ScrapDto dto) {
-        Scrap entity = scrapRepository.findById(Objects.requireNonNull(scrapSn))
-                .filter(s -> "Y".equals(s.getUseYn()))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        Scrap entity = findActiveScrap(Objects.requireNonNull(scrapSn));
         SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCRAP_UPDATE_ALL"); // [IDOR] 소유자/관리자만 수정
         String normalizedUrl = normalizeAndValidateUrl(dto.getScrapUrl());
         String existingNormalizedUrl = entity.getScrapUrl() != null && !entity.getScrapUrl().strip().isEmpty()
@@ -223,9 +231,9 @@ public class ScrapService {
     }
 
     /** 내부 게시판 글 주소를 게시판·글 번호로 읽는다. 게시판 주소가 아니면 비어 있고, 게시판 주소인데 형식이 어긋나면 400 이다. */
-    private java.util.Optional<BoardTarget> internalBoardTarget(@Nullable String normalizedUrl) {
+    private Optional<BoardTarget> internalBoardTarget(@Nullable String normalizedUrl) {
         if (normalizedUrl == null || !normalizedUrl.startsWith("/")) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         int fragmentIdx = normalizedUrl.indexOf('#');
         String withoutFragment = fragmentIdx >= 0 ? normalizedUrl.substring(0, fragmentIdx) : normalizedUrl;
@@ -253,30 +261,22 @@ public class ScrapService {
                 String key = decodeUrlComponent(rawKey);
                 if ("bbsid".equalsIgnoreCase(key)) {
                     seenBoardQueryParam = true;
-                    String decoded = decodeUrlComponent(rawVal).strip();
-                    if (bbsId != null && !bbsId.equals(decoded)) {
-                        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, INVALID_BOARD_SCRAP_URL_MESSAGE);
-                    }
-                    bbsId = decoded;
+                    bbsId = requireConsistentParam(bbsId, rawVal);
                 } else if ("pstsn".equalsIgnoreCase(key) || "nttid".equalsIgnoreCase(key)) {
                     seenBoardQueryParam = true;
-                    String decoded = decodeUrlComponent(rawVal).strip();
-                    if (postIdRaw != null && !postIdRaw.equals(decoded)) {
-                        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, INVALID_BOARD_SCRAP_URL_MESSAGE);
-                    }
-                    postIdRaw = decoded;
+                    postIdRaw = requireConsistentParam(postIdRaw, rawVal);
                 }
             }
         }
 
         if (!explicitBoardPath && !seenBoardQueryParam) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
         if (bbsId == null || bbsId.isEmpty() || bbsId.length() > MAX_BBS_ID_LENGTH
                 || bbsId.chars().anyMatch(Character::isISOControl)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, INVALID_BOARD_SCRAP_URL_MESSAGE);
         }
-        if (postIdRaw == null || !postIdRaw.matches("^[1-9][0-9]{0,18}$")) {
+        if (postIdRaw == null || !POSITIVE_LONG_PATTERN.matcher(postIdRaw).matches()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, INVALID_BOARD_SCRAP_URL_MESSAGE);
         }
         final long pstSn;
@@ -286,7 +286,15 @@ public class ScrapService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, INVALID_BOARD_SCRAP_URL_MESSAGE);
         }
 
-        return java.util.Optional.of(new BoardTarget(bbsId, pstSn));
+        return Optional.of(new BoardTarget(bbsId, pstSn));
+    }
+
+    private static String requireConsistentParam(@Nullable String existing, String rawValue) {
+        String decoded = decodeUrlComponent(rawValue).strip();
+        if (existing != null && !existing.equals(decoded)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, INVALID_BOARD_SCRAP_URL_MESSAGE);
+        }
+        return decoded;
     }
 
     private void assertBoardTargetScrapable(String bbsId, long pstSn) {

@@ -3,11 +3,17 @@ package nuri.business.service.comment;
 import nuri.business.domain.comment.Comment;
 import nuri.business.domain.comment.CommentRepository;
 import nuri.business.domain.comment.exception.CommentErrorCode;
+import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.comment.dto.CommentDto;
 import nuri.foundation.core.community.CommunityBoardAccessPort;
 import nuri.foundation.core.event.PostCommentCountChangedEvent;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.util.ServiceTime;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -51,20 +57,19 @@ public class CommentService {
     }
 
     private String todayYmd() {
-        return java.time.LocalDate.now(nuri.foundation.core.util.ServiceTime.clock())
-                .format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+        return LocalDate.now(ServiceTime.clock()).format(DateTimeFormatter.BASIC_ISO_DATE);
     }
 
     private String currentViewerEsntlId() {
-        return nuri.business.security.util.SecurityUtil.getCurrentEsntlId()
+        return SecurityUtil.getCurrentEsntlId()
                 .filter(id -> !id.isBlank())
                 .orElse(null);
     }
 
-    private java.util.Set<Long> accessibleCommunitiesFor(String viewerEsntlId) {
+    private Set<Long> accessibleCommunitiesFor(String viewerEsntlId) {
         return communityBoardAccess != null
                 ? communityBoardAccess.accessibleCommunityIds(viewerEsntlId)
-                : java.util.Set.of();
+                : Set.of();
     }
 
     /**
@@ -79,18 +84,8 @@ public class CommentService {
         Pageable page = pageable.getSort().isSorted() ? pageable
                 : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(Sort.Direction.DESC, "ansSn"));
         boolean hasBoard = bbsId != null && !bbsId.isBlank();
-        Page<Comment> comments;
-        if (nuri.business.security.util.SecurityUtil.hasPermission("BOARD_READ_ALL")) {
-            if (hasBoard && pstSn != null) {
-                comments = commentRepository.findByBbsIdAndPstSn(bbsId, pstSn, page);
-            } else if (hasBoard) {
-                comments = commentRepository.findByBbsIdAndUseYn(bbsId, "Y", page);
-            } else if (pstSn != null) {
-                comments = commentRepository.findByPstSnAndUseYn(pstSn, "Y", page);
-            } else {
-                comments = commentRepository.findByUseYn("Y", page);
-            }
-            return comments.map(this::toDto);
+        if (SecurityUtil.hasPermission("BOARD_READ_ALL")) {
+            return findAllCommentsForModeration(bbsId, hasBoard, pstSn, page).map(this::toDto);
         }
 
         String viewerEsntlId = currentViewerEsntlId();
@@ -98,34 +93,56 @@ public class CommentService {
             return Page.empty(page);
         }
         String today = todayYmd();
-        java.util.Set<Long> accessibleCommunities = accessibleCommunitiesFor(viewerEsntlId);
-        if (accessibleCommunities == null || accessibleCommunities.isEmpty()) {
-            if (hasBoard && pstSn != null) {
-                comments = commentRepository.findVisiblePublicForModerationByBbsIdAndPstSn(
-                        bbsId, pstSn, viewerEsntlId, today, page);
-            } else if (hasBoard) {
-                comments = commentRepository.findVisiblePublicForModerationByBbsId(bbsId, viewerEsntlId, today, page);
-            } else if (pstSn != null) {
-                comments = commentRepository.findVisiblePublicForModerationByPstSn(pstSn, viewerEsntlId, today, page);
-            } else {
-                comments = commentRepository.findVisiblePublicForModeration(viewerEsntlId, today, page);
-            }
-            return comments.map(this::toDto);
-        }
-        if (hasBoard && pstSn != null) {
-            comments = commentRepository.findVisibleForModerationByBbsIdAndPstSn(
-                    bbsId, pstSn, viewerEsntlId, today, accessibleCommunities, page);
-        } else if (hasBoard) {
-            comments = commentRepository.findVisibleForModerationByBbsId(
-                    bbsId, viewerEsntlId, today, accessibleCommunities, page);
-        } else if (pstSn != null) {
-            comments = commentRepository.findVisibleForModerationByPstSn(
-                    pstSn, viewerEsntlId, today, accessibleCommunities, page);
-        } else {
-            comments = commentRepository.findVisibleForModeration(
-                    viewerEsntlId, today, accessibleCommunities, page);
-        }
+        Set<Long> accessibleCommunities = accessibleCommunitiesFor(viewerEsntlId);
+        Page<Comment> comments = (accessibleCommunities == null || accessibleCommunities.isEmpty())
+                ? findVisiblePublicComments(bbsId, hasBoard, pstSn, viewerEsntlId, today, page)
+                : findVisibleCommunityComments(bbsId, hasBoard, pstSn, viewerEsntlId, today, accessibleCommunities, page);
         return comments.map(this::toDto);
+    }
+
+    private Page<Comment> findAllCommentsForModeration(String bbsId, boolean hasBoard, Long pstSn, Pageable page) {
+        if (hasBoard && pstSn != null) {
+            return commentRepository.findByBbsIdAndPstSn(bbsId, pstSn, page);
+        }
+        if (hasBoard) {
+            return commentRepository.findByBbsIdAndUseYn(bbsId, "Y", page);
+        }
+        if (pstSn != null) {
+            return commentRepository.findByPstSnAndUseYn(pstSn, "Y", page);
+        }
+        return commentRepository.findByUseYn("Y", page);
+    }
+
+    private Page<Comment> findVisiblePublicComments(String bbsId, boolean hasBoard, Long pstSn,
+            String viewerEsntlId, String today, Pageable page) {
+        if (hasBoard && pstSn != null) {
+            return commentRepository.findVisiblePublicForModerationByBbsIdAndPstSn(
+                    bbsId, pstSn, viewerEsntlId, today, page);
+        }
+        if (hasBoard) {
+            return commentRepository.findVisiblePublicForModerationByBbsId(bbsId, viewerEsntlId, today, page);
+        }
+        if (pstSn != null) {
+            return commentRepository.findVisiblePublicForModerationByPstSn(pstSn, viewerEsntlId, today, page);
+        }
+        return commentRepository.findVisiblePublicForModeration(viewerEsntlId, today, page);
+    }
+
+    private Page<Comment> findVisibleCommunityComments(String bbsId, boolean hasBoard, Long pstSn,
+            String viewerEsntlId, String today, Set<Long> accessibleCommunities, Pageable page) {
+        if (hasBoard && pstSn != null) {
+            return commentRepository.findVisibleForModerationByBbsIdAndPstSn(
+                    bbsId, pstSn, viewerEsntlId, today, accessibleCommunities, page);
+        }
+        if (hasBoard) {
+            return commentRepository.findVisibleForModerationByBbsId(
+                    bbsId, viewerEsntlId, today, accessibleCommunities, page);
+        }
+        if (pstSn != null) {
+            return commentRepository.findVisibleForModerationByPstSn(
+                    pstSn, viewerEsntlId, today, accessibleCommunities, page);
+        }
+        return commentRepository.findVisibleForModeration(viewerEsntlId, today, accessibleCommunities, page);
     }
 
     /**
@@ -189,7 +206,7 @@ public class CommentService {
         Comment comment = commentRepository.findByIdForUpdate(commentNo)
                 .filter(c -> "Y".equals(c.getUseYn()))
                 .orElseThrow(() -> new BusinessException(CommentErrorCode.COMMENT_NOT_FOUND));
-        nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(comment.getFrstRgtrId(), "COMMENT_UPDATE_ALL"); // [IDOR] 작성자/관리자만 수정
+        SecurityUtil.assertOwnerOrPermission(comment.getFrstRgtrId(), "COMMENT_UPDATE_ALL"); // [IDOR] 작성자/관리자만 수정
         comment.update(content);
     }
 
@@ -197,7 +214,7 @@ public class CommentService {
     public void deleteComment(Long commentNo) {
         Comment comment = commentRepository.findByIdForUpdate(commentNo)
                 .orElseThrow(() -> new BusinessException(CommentErrorCode.COMMENT_NOT_FOUND));
-        nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(comment.getFrstRgtrId(), "COMMENT_DELETE_ALL"); // [IDOR] 작성자/관리자만 삭제
+        SecurityUtil.assertOwnerOrPermission(comment.getFrstRgtrId(), "COMMENT_DELETE_ALL"); // [IDOR] 작성자/관리자만 삭제
         softDelete(comment);
     }
 
@@ -208,7 +225,7 @@ public class CommentService {
     @Transactional
     public void deleteCommentForModeration(Long commentNo) {
         Comment comment;
-        if (nuri.business.security.util.SecurityUtil.hasPermission("BOARD_READ_ALL")) {
+        if (SecurityUtil.hasPermission("BOARD_READ_ALL")) {
             comment = commentRepository.findByIdForUpdate(commentNo)
                     .orElseThrow(() -> new BusinessException(CommentErrorCode.COMMENT_NOT_FOUND));
         } else {
@@ -217,13 +234,13 @@ public class CommentService {
                 throw new BusinessException(CommentErrorCode.COMMENT_NOT_FOUND);
             }
             String today = todayYmd();
-            java.util.Set<Long> accessibleCommunities = accessibleCommunitiesFor(viewerEsntlId);
-            java.util.Optional<Comment> visible = (accessibleCommunities == null || accessibleCommunities.isEmpty())
+            Set<Long> accessibleCommunities = accessibleCommunitiesFor(viewerEsntlId);
+            Optional<Comment> visible = (accessibleCommunities == null || accessibleCommunities.isEmpty())
                     ? commentRepository.findVisiblePublicForModerationUpdate(commentNo, viewerEsntlId, today)
                     : commentRepository.findVisibleForModerationUpdate(commentNo, viewerEsntlId, today, accessibleCommunities);
             comment = visible.orElseThrow(() -> new BusinessException(CommentErrorCode.COMMENT_NOT_FOUND));
         }
-        nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(comment.getFrstRgtrId(), "COMMENT_DELETE_ALL"); // [IDOR] 작성자/관리자만 삭제
+        SecurityUtil.assertOwnerOrPermission(comment.getFrstRgtrId(), "COMMENT_DELETE_ALL"); // [IDOR] 작성자/관리자만 삭제
         softDelete(comment);
     }
 
@@ -269,7 +286,7 @@ public class CommentService {
     }
 
     private CommentDto toDto(Comment entity) {
-        boolean owner = nuri.business.security.util.SecurityUtil.getCurrentLoginId()
+        boolean owner = SecurityUtil.getCurrentLoginId()
                 .filter(loginId -> loginId.equals(entity.getFrstRgtrId())).isPresent();
         return CommentDto.builder()
                 .ansSn(entity.getAnsSn())
@@ -277,10 +294,10 @@ public class CommentService {
                 .bbsId(entity.getBbsId())
                 .wrterId(entity.getWrterId())
                 .wrterNm(entity.getWrterNm())
-                .editable(nuri.business.security.util.SecurityUtil.hasPermission("COMMENT_UPDATE")
-                        && (owner || nuri.business.security.util.SecurityUtil.hasPermission("COMMENT_UPDATE_ALL")))
-                .deletable(nuri.business.security.util.SecurityUtil.hasPermission("COMMENT_DELETE")
-                        && (owner || nuri.business.security.util.SecurityUtil.hasPermission("COMMENT_DELETE_ALL")))
+                .editable(SecurityUtil.hasPermission("COMMENT_UPDATE")
+                        && (owner || SecurityUtil.hasPermission("COMMENT_UPDATE_ALL")))
+                .deletable(SecurityUtil.hasPermission("COMMENT_DELETE")
+                        && (owner || SecurityUtil.hasPermission("COMMENT_DELETE_ALL")))
                 .ansCn(entity.getAnsCn())
                 .crtDt(entity.getCrtDt() != null ? entity.getCrtDt().toString() : null)
                 .build();

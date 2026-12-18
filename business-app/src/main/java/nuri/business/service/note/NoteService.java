@@ -11,16 +11,23 @@ import nuri.business.service.note.dto.NoteDto;
 import nuri.business.service.note.dto.NoteRecipientDto;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.service.file.AttachmentAssignmentPolicy;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import nuri.foundation.core.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import java.util.Objects;
 
 @Slf4j
@@ -44,14 +51,14 @@ public class NoteService {
      * <p>주입하면 note→notification 이라는 교차 도메인 결합이 생긴다(교차 도메인 결합 census, GAP-ARCH-001). 발행만 하면 어느 쪽도
      * 상대를 import 하지 않는다.
      */
-    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 발신자·수신자 이름 해석. 페이지 단위로 한 번에 조회해 행마다 조회하는 N+1 을 만들지 않는다. 이름만 싣고 연락처는
      * 내보내지 않는다.
      */
     private final UserRepository userRepository;
-    private final nuri.business.service.file.AttachmentAssignmentPolicy attachmentAssignmentPolicy;
+    private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
 
     public Page<NoteDto> getReceivedNotes(String userId, String searchWrd, Pageable pageable) {
         Page<NoteRecptn> page = noteRecptnRepository
@@ -162,7 +169,7 @@ public class NoteService {
             // 소유자 검증을 통과한 뒤에만 읽음 처리한다 — 남의 쪽지를 '읽음' 으로 만들 수 없다.
             recptn.markOpened();
             NoteDto dto = convertRecptnToDto(recptn);
-            dto.setTrnsmiterNm(userNames(java.util.Collections.singletonList(dto.getDsptchUserId()))
+            dto.setTrnsmiterNm(userNames(Collections.singletonList(dto.getDsptchUserId()))
                     .get(dto.getDsptchUserId()));
             return dto;
         }
@@ -170,50 +177,8 @@ public class NoteService {
 
     @Transactional
     public Long sendNote(String dsptchUserId, NoteDto dto) {
-        // 수신자 필드가 없으면 공백 수신자(V2_21)와 같은 입력 오류로 저장 전에 거부한다 — 수신자 없는 쪽지가 저장되지 않게.
-        if (dto.getRcverId() == null || dto.getRcverId().isBlank()) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
-        }
-        List<String> rawReceiverIds = java.util.Arrays.stream(dto.getRcverId().split(","))
-                .map(String::trim)
-                .filter(id -> !id.isEmpty())
-                .toList();
-        if (rawReceiverIds.isEmpty()) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
-        }
-        // 화면(note-form-validation.ts)과 같은 원시 토큰 수 상한을 중복 제거 전에 검사해 반복 ID 도배 요청을 차단한다.
-        if (rawReceiverIds.size() > MAX_RECEIVERS) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "수신자는 최대 " + MAX_RECEIVERS + "명까지 지정할 수 있습니다.");
-        }
-        // 입력 순서를 보존한 채 중복 수신자를 제거해 수신행·알림 중복 발송을 막는다.
-        List<String> receiverIds = rawReceiverIds.stream().distinct().toList();
-        if (receiverIds.stream().anyMatch(id -> id.length() > MAX_RECEIVER_ID_LENGTH)) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "수신자 식별자가 올바르지 않습니다 (개별 최대 " + MAX_RECEIVER_ID_LENGTH + "자).");
-        }
-        // 피커를 우회한 요청도 저장 전에 모든 수신자의 현재 사용 중 상태를 확인한다.
-        List<User> receivers = userRepository.findByEsntlIdIn(receiverIds);
-        java.util.Set<String> activeReceiverIds = receivers.stream()
-                .filter(user -> "P".equals(user.getUserSttsCd()))
-                .map(User::getEsntlId)
-                .collect(Collectors.toSet());
-        if (!activeReceiverIds.containsAll(receiverIds)) {
-            // 사용 중이 아닌 수신자는 이름을 밝혀 거부한다 — 결재자 지정과 같은 규칙.
-            //   없는 식별자는 기본 입력 오류 문구로 거부하고 식별자를 되돌려 주지 않는다.
-            List<String> inactiveNames = receivers.stream()
-                    .filter(user -> !"P".equals(user.getUserSttsCd()))
-                    .map(User::getUserNm)
-                    .filter(org.springframework.util.StringUtils::hasText)
-                    .distinct()
-                    .toList();
-            if (!inactiveNames.isEmpty()) {
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                        String.join(", ", inactiveNames) + " 님은 사용 중인 계정이 아니어서 쪽지를 받을 수 없습니다."
-                                + " 이 수신자를 빼고 다시 보내 주세요.");
-            }
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
-        }
+        List<String> receiverIds = parseAndValidateReceiverIds(dto.getRcverId());
+        assertAllReceiversActive(receiverIds);
 
         Long atchFileSn = dto.getAtchFileSn();
         if (atchFileSn != null) {
@@ -248,6 +213,57 @@ public class NoteService {
         return note.getNoteSn();
     }
 
+    private static List<String> parseAndValidateReceiverIds(String rawRcverId) {
+        // 수신자 필드가 없으면 공백 수신자(V2_21)와 같은 입력 오류로 저장 전에 거부한다 — 수신자 없는 쪽지가 저장되지 않게.
+        if (rawRcverId == null || rawRcverId.isBlank()) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
+        }
+        List<String> rawReceiverIds = Arrays.stream(rawRcverId.split(","))
+                .map(String::trim)
+                .filter(id -> !id.isEmpty())
+                .toList();
+        if (rawReceiverIds.isEmpty()) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
+        }
+        // 화면(note-form-validation.ts)과 같은 원시 토큰 수 상한을 중복 제거 전에 검사해 반복 ID 도배 요청을 차단한다.
+        if (rawReceiverIds.size() > MAX_RECEIVERS) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "수신자는 최대 " + MAX_RECEIVERS + "명까지 지정할 수 있습니다.");
+        }
+        // 입력 순서를 보존한 채 중복 수신자를 제거해 수신행·알림 중복 발송을 막는다.
+        List<String> receiverIds = rawReceiverIds.stream().distinct().toList();
+        if (receiverIds.stream().anyMatch(id -> id.length() > MAX_RECEIVER_ID_LENGTH)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "수신자 식별자가 올바르지 않습니다 (개별 최대 " + MAX_RECEIVER_ID_LENGTH + "자).");
+        }
+        return receiverIds;
+    }
+
+    private void assertAllReceiversActive(List<String> receiverIds) {
+        // 피커를 우회한 요청도 저장 전에 모든 수신자의 현재 사용 중 상태를 확인한다.
+        List<User> receivers = userRepository.findByEsntlIdIn(receiverIds);
+        Set<String> activeReceiverIds = receivers.stream()
+                .filter(user -> "P".equals(user.getUserSttsCd()))
+                .map(User::getEsntlId)
+                .collect(Collectors.toSet());
+        if (!activeReceiverIds.containsAll(receiverIds)) {
+            // 사용 중이 아닌 수신자는 이름을 밝혀 거부한다 — 결재자 지정과 같은 규칙.
+            //   없는 식별자는 기본 입력 오류 문구로 거부하고 식별자를 되돌려 주지 않는다.
+            List<String> inactiveNames = receivers.stream()
+                    .filter(user -> !"P".equals(user.getUserSttsCd()))
+                    .map(User::getUserNm)
+                    .filter(StringUtils::hasText)
+                    .distinct()
+                    .toList();
+            if (!inactiveNames.isEmpty()) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                        String.join(", ", inactiveNames) + " 님은 사용 중인 계정이 아니어서 쪽지를 받을 수 없습니다."
+                                + " 이 수신자를 빼고 다시 보내 주세요.");
+            }
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
+        }
+    }
+
     /**
      * 쪽지 수신 알림 요청.
      *
@@ -257,12 +273,12 @@ public class NoteService {
      * 본문을 복제하면 쪽지의 열람 통제({@code NoteRecptn} 소유자 가드)를 우회하는 사본이 생긴다.
      * 알림은 "왔다" 를 알리고, 내용은 쪽지함에서 본인이 연다.
      */
-    private void publishReceivedNotifications(java.util.List<String> receiverIds, String subject) {
+    private void publishReceivedNotifications(List<String> receiverIds, String subject) {
         if (receiverIds.isEmpty()) {
             return;
         }
-        String title = org.springframework.util.StringUtils.hasText(subject) ? subject : "(제목 없음)";
-        java.util.UUID eventId = java.util.UUID.randomUUID();
+        String title = StringUtils.hasText(subject) ? subject : "(제목 없음)";
+        UUID eventId = UUID.randomUUID();
         // 알림 저장은 같은 트랜잭션에서 tb_user_noti.rcvr_id FK 로 사용자 행을 참조한다.
         // 일괄 사용자 삭제(UserService#cleanupDependentsAndDelete)와 같은 esntlId 오름차순으로 발행해 교착을 막는다.
         for (String receiverId : receiverIds.stream().sorted().toList()) {
@@ -380,7 +396,7 @@ public class NoteService {
         List<String> ids = esntlIds.stream().filter(Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) {
             // Map.of() 는 null 키 조회에서 예외를 던진다 — 발신자가 비어 있는 레거시 행도 조회할 수 있어야 한다.
-            return java.util.Collections.emptyMap();
+            return Collections.emptyMap();
         }
         return userRepository.findByEsntlIdIn(ids).stream()
                 .filter(user -> user.getEsntlId() != null && user.getUserNm() != null)
