@@ -9,10 +9,14 @@ import nuri.business.domain.event.EventInfoRepository;
 import nuri.business.domain.event.ExternalHrRepository;
 import nuri.business.service.event.dto.EventInfoDto;
 import nuri.business.service.event.dto.EventInfoMapper;
+import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.validation.Ymd;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.Objects;
@@ -32,9 +36,7 @@ public class EventInfoService {
         log.debug("Fetching event list");
         Pageable raw = Objects.requireNonNull(pageable);
         Pageable ordered = raw.getSort().isSorted() ? raw
-                : org.springframework.data.domain.PageRequest.of(
-                        raw.getPageNumber(), raw.getPageSize(),
-                        org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "evntSn"));
+                : PageRequest.of(raw.getPageNumber(), raw.getPageSize(), Sort.by(Sort.Direction.DESC, "evntSn"));
         if (searchWrd == null || searchWrd.trim().isEmpty()) {
             return eventInfoRepository.findAll(ordered).map(eventInfoMapper::toDto);
         }
@@ -52,24 +54,21 @@ public class EventInfoService {
     public Long createEvent(String userId, EventInfoDto dto) {
         SecurityUtil.assertPermission("EVENT_CREATE");
         log.info("Creating new event");
- 
-        String bgngYmd = normalizeYmd(dto.getEvntBgngYmd());
-        String endYmd = normalizeYmd(dto.getEvntEndYmd());
-        assertOrderedDates(bgngYmd, endYmd);
-        String deadlineYmd = applicationDeadline(dto.getAplyDdlnYmd(), endYmd);
+
+        NormalizedEventDates dates = normalizeEventDates(dto);
 
         EventInfo eventInfo = EventInfo.builder()
                 .bizYr(dto.getBizYr())
                 .evntNm(dto.getEvntNm())
                 .evntCn(dto.getEvntCn())
-                .evntBgngYmd(bgngYmd)
-                .evntEndYmd(endYmd)
+                .evntBgngYmd(dates.bgngYmd())
+                .evntEndYmd(dates.endYmd())
                 .evntUseCnt(dto.getEvntUseCnt())
                 .picNm(dto.getPicNm())
                 .prepMttr(dto.getPrepMttr())
                 .evntTypeCd(dto.getEvntTypeCd())
                 .pscpNope(dto.getPscpNope())
-                .aplyDdlnYmd(deadlineYmd)
+                .aplyDdlnYmd(dates.deadlineYmd())
                 .build();
 
         EventInfo saved = eventInfoRepository.save(Objects.requireNonNull(eventInfo));
@@ -81,10 +80,9 @@ public class EventInfoService {
     public void updateEvent(Long evntSn, String userId, EventInfoDto dto) {
         SecurityUtil.assertPermission("EVENT_UPDATE");
         log.info("Updating event serial number: {}", evntSn);
-        EventInfo eventInfo = eventInfoRepository.findByIdForUpdate(Objects.requireNonNull(evntSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        EventInfo eventInfo = lockEvent(evntSn);
         assertUpdateOwnerOrAll(eventInfo);
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), eventInfo.getVersion());
+        EntityVersions.assertCurrent(dto.getVersion(), eventInfo.getVersion());
         // [V2_152] 정원을 이미 자리를 차지한 신청 수보다 작게 줄이지 않는다 — 줄이면 화면의 남은 자리가 음수가 되고
         //   누구를 떨어뜨릴지 정할 규칙이 없다. 행 잠금(findByIdForUpdate) 뒤라 동시 신청과 맞물리지 않는다.
         if (dto.getPscpNope() != null) {
@@ -95,38 +93,44 @@ public class EventInfoService {
             }
         }
 
-        String bgngYmd = normalizeYmd(dto.getEvntBgngYmd());
-        String endYmd = normalizeYmd(dto.getEvntEndYmd());
-        assertOrderedDates(bgngYmd, endYmd);
-        String deadlineYmd = applicationDeadline(dto.getAplyDdlnYmd(), endYmd);
+        NormalizedEventDates dates = normalizeEventDates(dto);
 
         eventInfo.update(
                 dto.getBizYr(),
                 dto.getEvntNm(),
                 dto.getEvntCn(),
-                bgngYmd,
-                endYmd,
+                dates.bgngYmd(),
+                dates.endYmd(),
                 dto.getEvntUseCnt(),
                 dto.getPicNm(),
                 dto.getPrepMttr(),
                 dto.getEvntTypeCd(),
                 dto.getPscpNope(),
-                deadlineYmd);
+                dates.deadlineYmd());
         log.info("Event updated successfully: {}", evntSn);
+    }
+
+    private record NormalizedEventDates(String bgngYmd, String endYmd, String deadlineYmd) {
+    }
+
+    private static NormalizedEventDates normalizeEventDates(EventInfoDto dto) {
+        String bgngYmd = normalizeYmd(dto.getEvntBgngYmd());
+        String endYmd = normalizeYmd(dto.getEvntEndYmd());
+        assertOrderedDates(bgngYmd, endYmd);
+        String deadlineYmd = applicationDeadline(dto.getAplyDdlnYmd(), endYmd);
+        return new NormalizedEventDates(bgngYmd, endYmd, deadlineYmd);
     }
 
     /**
      * 행사 일자(YYYY-MM-DD 또는 YYYYMMDD)를 검증한 뒤 물리 컬럼 표준(YYYYMMDD, varchar(8))으로 정규화한다.
      */
     private static String normalizeYmd(String ymd) {
-        return nuri.foundation.core.validation.Ymd.compact(ymd);
+        return Ymd.compact(ymd);
     }
 
     /** 행사 시작일은 종료일보다 늦을 수 없다(400). */
     private static void assertOrderedDates(String bgngYmd, String endYmd) {
-        if (bgngYmd != null && !bgngYmd.isBlank()
-                && endYmd != null && !endYmd.isBlank()
-                && bgngYmd.compareTo(endYmd) > 0) {
+        if (hasText(bgngYmd) && hasText(endYmd) && bgngYmd.compareTo(endYmd) > 0) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "행사 시작일은 종료일보다 늦을 수 없습니다.");
         }
     }
@@ -134,13 +138,22 @@ public class EventInfoService {
     /** 신청 마감일(V2_152)을 정해야 신청을 받는다(비우면 받지 않는다). 행사 종료일보다 늦은 마감일은 받지 않는다(400). */
     private static String applicationDeadline(String rawDeadline, String end) {
         String deadline = normalizeYmd(rawDeadline);
-        if (deadline == null || deadline.isBlank()) {
+        if (!hasText(deadline)) {
             return null;
         }
-        if (end != null && !end.isBlank() && deadline.compareTo(end) > 0) {
+        if (hasText(end) && deadline.compareTo(end) > 0) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "신청 마감일은 행사 종료일보다 늦을 수 없습니다.");
         }
         return deadline;
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private EventInfo lockEvent(Long evntSn) {
+        return eventInfoRepository.findByIdForUpdate(Objects.requireNonNull(evntSn))
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
     }
 
     @Transactional
@@ -149,8 +162,7 @@ public class EventInfoService {
         log.warn("Deleting event serial number: {}", evntSn);
         // 신청·취소·승인(EventApplicationService)과 같은 행 잠금 뒤에 센다. 잠그지 않고 세면, 센 뒤 커밋 전에 들어온 신청이
         //   아래 삭제와 함께 CASCADE 로 지워진다 — 신청자는 접수됐다는 응답을 받고도 기록이 사라진다.
-        EventInfo eventInfo = eventInfoRepository.findByIdForUpdate(Objects.requireNonNull(evntSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        EventInfo eventInfo = lockEvent(evntSn);
         assertDeleteOwnerOrAll(eventInfo);
         // [2026-09-26 DIP V9] 외부인사가 이 행사를 참조한다(fk_tb_extrl_hr_info_tb_event_info, NO ACTION).
         //   종전에는 삭제가 DB 무결성 오류로 끝나 사용자는 이유를 몰랐다. 건수를 밝혀 거부하고,

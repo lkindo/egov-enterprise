@@ -8,6 +8,8 @@ import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.file.AttachmentAssignmentPolicy;
 import nuri.business.service.promotion.banner.dto.BannerDto;
 import nuri.business.service.promotion.banner.dto.BannerMapper;
+import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.SafeUrls;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -45,8 +47,11 @@ public class BannerService {
     }
 
     public BannerDto getBanner(Long bnrSn) {
+        return bannerMapper.toDto(findBanner(bnrSn));
+    }
+
+    private Banner findBanner(Long bnrSn) {
         return bannerRepository.findById(Objects.requireNonNull(bnrSn))
-                .map(bannerMapper::toDto)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
     }
 
@@ -73,10 +78,9 @@ public class BannerService {
     @Transactional
     public void updateBanner(BannerDto dto) {
         SecurityUtil.assertPermission("BANNER_UPDATE");
-        Banner entity = bannerRepository.findById(Objects.requireNonNull(dto.getBnrSn()))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        Banner entity = findBanner(dto.getBnrSn());
         // [2026-10-18] 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         if (!Objects.equals(entity.getLinkUrl(), dto.getLinkUrl())) {
             assertLinkable(dto.getLinkUrl());
         }
@@ -100,8 +104,7 @@ public class BannerService {
     @Transactional
     public void deleteBanner(Long bnrSn) {
         SecurityUtil.assertPermission("BANNER_DELETE");
-        Banner entity = bannerRepository.findById(Objects.requireNonNull(bnrSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        Banner entity = findBanner(bnrSn);
         Long atchFileSn = entity.getAtchFileSn();
         bannerRepository.delete(entity);
         if (atchFileSn != null) {
@@ -111,7 +114,7 @@ public class BannerService {
     }
 
     private static void assertLinkable(String linkUrl) {
-        if (!nuri.foundation.core.util.SafeUrls.isLinkable(linkUrl)) {
+        if (!SafeUrls.isLinkable(linkUrl)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "링크 주소는 /로 시작하는 사이트 안 경로이거나 http(s) 주소여야 합니다.");
         }

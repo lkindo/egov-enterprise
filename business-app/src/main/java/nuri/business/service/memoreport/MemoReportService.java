@@ -5,6 +5,7 @@ import nuri.business.domain.memoreport.MemoReport;
 import nuri.business.domain.memoreport.MemoReportParties;
 import nuri.business.domain.memoreport.MemoReportRepository;
 import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.file.AttachmentAssignmentPolicy;
 import nuri.business.service.file.FileService;
 import nuri.business.service.file.dto.FileReadSnapshot;
@@ -12,27 +13,34 @@ import nuri.business.service.memoreport.dto.MemoInstructionRequest;
 import nuri.business.service.memoreport.dto.MemoReportDto;
 import nuri.business.service.memoreport.dto.MemoReportMapper;
 import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.persistence.VendorSqlDialect;
 import nuri.foundation.core.user.UserDisplayNameLookup;
+import nuri.foundation.core.util.EntityVersions;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.jspecify.annotations.NonNull;
 
-import java.util.Objects;
-import java.util.Collection;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Comparator;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -45,8 +53,8 @@ public class MemoReportService {
     private final UserDisplayNameLookup userDisplayNameLookup;
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
     private final FileService fileService;
-    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
-    private final nuri.foundation.core.persistence.VendorSqlDialect vendorSql;
+    private final ApplicationEventPublisher eventPublisher;
+    private final VendorSqlDialect vendorSql;
 
     /**
      * 알림의 목적지. 쿼리를 싣지 않는다 — 승인된 URL 키 없이 딥링크를 만들지 않는다. 수신자는 화면의 기본 탭이
@@ -67,7 +75,7 @@ public class MemoReportService {
      */
     public Page<MemoReportDto> getMemoReportList(String keyword, @NonNull Pageable pageable) {
         Objects.requireNonNull(pageable);
-        nuri.business.security.util.SecurityUtil.assertPermission("MEMO_RPT_READ_ALL");
+        SecurityUtil.assertPermission("MEMO_RPT_READ_ALL");
         return toDtoPage(memoReportRepository.searchByTitle(keyword != null ? keyword : "", newestFirst(pageable)));
     }
 
@@ -115,19 +123,19 @@ public class MemoReportService {
      * {@code assertOwnerOrPermission} 과 컨트롤러 기능 권한이 그대로 집행한다(백엔드 헌법 제8조 — 이중 검증).
      */
     private boolean canModify(MemoReport entity, String operationPermission, String overridePermission) {
-        if (!nuri.business.security.util.SecurityUtil.hasPermission(operationPermission)) {
+        if (!SecurityUtil.hasPermission(operationPermission)) {
             return false;
         }
-        if (nuri.business.security.util.SecurityUtil.hasPermission(overridePermission)) {
+        if (SecurityUtil.hasPermission(overridePermission)) {
             return true;
         }
         String owner = entity.getFrstRgtrId();
-        if (!org.springframework.util.StringUtils.hasText(owner)) {
+        if (!StringUtils.hasText(owner)) {
             // 작성자 정보가 없으면 소유 판정이 불가능하다 — assertOwnerOrPermission 도 같은 입력에서
             // 거부하므로(현재 loginId 와 null 은 같을 수 없다) 화면에도 열어 주지 않는다.
             return false;
         }
-        return nuri.business.security.util.SecurityUtil.getCurrentLoginId()
+        return SecurityUtil.getCurrentLoginId()
                 .filter(owner::equals)
                 .isPresent();
     }
@@ -141,8 +149,8 @@ public class MemoReportService {
     private Map<String, String> participantNames(Collection<MemoReport> reports) {
         var ids = new LinkedHashSet<String>();
         for (MemoReport report : reports) {
-            if (org.springframework.util.StringUtils.hasText(report.getUserId())) ids.add(report.getUserId());
-            if (org.springframework.util.StringUtils.hasText(report.getRptrId())) ids.add(report.getRptrId());
+            if (StringUtils.hasText(report.getUserId())) ids.add(report.getUserId());
+            if (StringUtils.hasText(report.getRptrId())) ids.add(report.getRptrId());
         }
         return ids.isEmpty() ? Map.of() : userDisplayNameLookup.findDisplayNames(ids);
     }
@@ -156,7 +164,7 @@ public class MemoReportService {
         // 지시가 달린 보고는 작성자가 지우지 못한다 — 수정과 같이 지시가 가리키던 내용이 사라진다.
         //   전체 삭제 권한자는 정리할 수 있고, 그때는 두 당사자에게 알린다(deleteMemoReport).
         dto.setDeletable(canModify(entity, "MEMO_RPT_DELETE", "MEMO_RPT_DELETE_ALL")
-                && (!hasInstruction(entity) || nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL")));
+                && (!hasInstruction(entity) || SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL")));
         dto.setInstructable(canInstruct(entity));
         return dto;
     }
@@ -174,7 +182,7 @@ public class MemoReportService {
         MemoReportParties parties = memoReportRepository.findParties(memoRptSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         assertPartyOrAdminBeforeLock(parties);
-        boolean recipientRead = nuri.business.security.util.SecurityUtil.getCurrentEsntlId()
+        boolean recipientRead = SecurityUtil.getCurrentEsntlId()
                 .map(current -> current.equals(parties.recipientId())).orElse(false);
         MemoReport entity = (recipientRead ? memoReportRepository.findByIdForUpdate(memoRptSn)
                 : memoReportRepository.findByIdForShare(memoRptSn))
@@ -185,11 +193,11 @@ public class MemoReportService {
         boolean participant = recipient || actor.equals(entity.getUserId());
         // 본문 권한은 파일 목록 작업권한을 대신하지 않는다. 허용된 참여자도 기존 파일 인가를 통과해야 한다.
         FileReadSnapshot snapshot = participant && canReadAttachments(entity) ? readAttachments(entity, false) : null;
-        java.time.LocalDateTime firstReadAt = entity.getRptrInqDt();
+        LocalDateTime firstReadAt = entity.getRptrInqDt();
         if (recipient && firstReadAt == null) {
             // PostgreSQL timestamp(6)에 저장되는 정밀도로 응답도 맞춘다. 첫 응답과 재조회가 같은 최초 시각이다.
             // 열람만으로 @Version·감사 수정자를 올리지 않도록 벌크 조건부 UPDATE 로 기록한다.
-            firstReadAt = vendorSql.storedTimestamp(java.time.LocalDateTime.now());
+            firstReadAt = vendorSql.storedTimestamp(LocalDateTime.now());
             memoReportRepository.recordFirstReadIfUnread(memoRptSn, firstReadAt);
         }
         MemoReportDto dto = toDtoWithPermission(entity, participantNames(List.of(entity)));
@@ -202,8 +210,8 @@ public class MemoReportService {
 
     private boolean canReadAttachments(MemoReport entity) {
         return entity.getAtchFileSn() == null
-                || nuri.business.security.util.SecurityUtil.hasPermission("FILE_READ")
-                || nuri.business.security.util.SecurityUtil.hasPermission("FILE_READ_ALL");
+                || SecurityUtil.hasPermission("FILE_READ")
+                || SecurityUtil.hasPermission("FILE_READ_ALL");
     }
 
     private FileReadSnapshot readAttachments(MemoReport entity, boolean forUpdate) {
@@ -259,7 +267,7 @@ public class MemoReportService {
      * <b>esntlId</b> 축이며, loginId 로 비교하면 수신자가 자기 앞으로 온 보고를 열지 못하는 오탐이 난다.</p>
      */
     private void assertParticipantOrAdmin(MemoReport entity) {
-        if (nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_READ_ALL")) {
+        if (SecurityUtil.hasPermission("MEMO_RPT_READ_ALL")) {
             return;
         }
         String esntlId = currentEsntlIdOrDeny();
@@ -273,7 +281,7 @@ public class MemoReportService {
      * 남의 보고 요청이 진행 중인 수정을 기다리지 않게 한다. 최종 판정은 잠근 행으로 다시 한다.
      */
     private void assertPartyOrAdminBeforeLock(MemoReportParties parties) {
-        if (nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_READ_ALL")) {
+        if (SecurityUtil.hasPermission("MEMO_RPT_READ_ALL")) {
             return;
         }
         String esntlId = currentEsntlIdOrDeny();
@@ -284,7 +292,7 @@ public class MemoReportService {
 
     /** 현재 주체의 esntlId. 인증 정보가 없으면 조회를 허용하지 않는다(fail-closed). */
     private String currentEsntlIdOrDeny() {
-        return nuri.business.security.util.SecurityUtil.getCurrentEsntlId()
+        return SecurityUtil.getCurrentEsntlId()
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.ACCESS_DENIED));
     }
 
@@ -314,18 +322,18 @@ public class MemoReportService {
         Long memoRptSn = memoReportRepository.save(entity).getMemoRptSn();
         // 받은 사람에게 알린다. 자기에게 보낸 보고는 알리지 않는다.
         String recipient = dto.getRptrId();
-        if (org.springframework.util.StringUtils.hasText(recipient) && !recipient.equals(userId)) {
+        if (StringUtils.hasText(recipient) && !recipient.equals(userId)) {
             publishNotification(recipient, "메모 보고가 도착했습니다", titleOf(dto.getRptTtl()), MEMO_REPORT_ROUTE);
         }
         return memoRptSn;
     }
 
     private static String titleOf(String rptTtl) {
-        return org.springframework.util.StringUtils.hasText(rptTtl) ? rptTtl : "(제목 없음)";
+        return StringUtils.hasText(rptTtl) ? rptTtl : "(제목 없음)";
     }
 
     /** 여러 당사자의 사용자 행을 계정 삭제와 같은 순서(식별자 오름차순)로 잠근다 — 서로 기다리다 교착하지 않게 한다. */
-    private void lockPartiesInIdOrder(java.util.Collection<String> esntlIds) {
+    private void lockPartiesInIdOrder(Collection<String> esntlIds) {
         esntlIds.stream().distinct().sorted().forEach(userRepository::findByEsntlIdForUpdate);
     }
 
@@ -354,24 +362,28 @@ public class MemoReportService {
      * (GAP-MEMO-001). 첨부 묶음이 있으면 파일 목록 기능 권한도 필요하다. 실제 파일 접근과 저장 검증은 상세·쓰기 경로가 집행한다.
      */
     private boolean canInstruct(MemoReport entity) {
-        if (!nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_INSTRUCT") || !canReadAttachments(entity)) {
+        if (!SecurityUtil.hasPermission("MEMO_RPT_INSTRUCT") || !canReadAttachments(entity)) {
             return false;
         }
-        return nuri.business.security.util.SecurityUtil.getCurrentEsntlId()
+        return SecurityUtil.getCurrentEsntlId()
                 .filter(id -> id.equals(entity.getRptrId()))
                 .isPresent();
     }
 
     /** 지시가 달렸는가. 지시는 그때의 본문을 두고 내린 것이라, 달린 뒤에는 본문을 바꾸지 않는다. */
     private static boolean hasInstruction(MemoReport entity) {
-        return org.springframework.util.StringUtils.hasText(entity.getDrctnMttr());
+        return StringUtils.hasText(entity.getDrctnMttr());
+    }
+
+    private MemoReport findForUpdate(Long memoRptSn) {
+        return memoReportRepository.findByIdForUpdate(memoRptSn)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
     }
 
     @Transactional
     public void updateMemoReport(Long memoRptSn, String userId, MemoReportDto dto) {
-        MemoReport entity = memoReportRepository.findByIdForUpdate(Objects.requireNonNull(memoRptSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "MEMO_RPT_UPDATE_ALL"); // [IDOR] 작성자/관리자만 수정
+        MemoReport entity = findForUpdate(Objects.requireNonNull(memoRptSn));
+        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "MEMO_RPT_UPDATE_ALL"); // [IDOR] 작성자/관리자만 수정
         if (!Objects.equals(entity.getRptrId(), dto.getRptrId())) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "등록한 보고의 수신자는 변경할 수 없습니다. 새 보고를 작성해 주세요.");
@@ -380,7 +392,7 @@ public class MemoReportService {
         if (hasInstruction(entity)) {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE, "지시가 달린 보고는 고칠 수 없습니다. 새 보고로 올려 주세요.");
         }
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         Long previousAtchFileSn = entity.getAtchFileSn();
         Long atchFileSn = dto.getAtchFileSn();
         boolean attachmentChanged = !Objects.equals(previousAtchFileSn, atchFileSn);
@@ -396,7 +408,7 @@ public class MemoReportService {
         }
         entity.update(dto.getRptTtl(), dto.getMemoRptYmd(), entity.getUserId(), dto.getRptrId(),
                 dto.getRptCn(), atchFileSn);
-        entity.setLastMdfrId(nuri.business.security.util.SecurityUtil.getCurrentLoginId().orElse(userId));
+        entity.setLastMdfrId(SecurityUtil.getCurrentLoginId().orElse(userId));
         memoReportRepository.flush();
         if (previousAtchFileSn != null && !Objects.equals(previousAtchFileSn, entity.getAtchFileSn())) {
             attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
@@ -405,13 +417,12 @@ public class MemoReportService {
 
     @Transactional
     public void deleteMemoReport(@NonNull Long memoRptSn) {
-        MemoReport entity = memoReportRepository.findByIdForUpdate(memoRptSn)
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "MEMO_RPT_DELETE_ALL"); // [IDOR] 작성자/관리자만 삭제
+        MemoReport entity = findForUpdate(memoRptSn);
+        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "MEMO_RPT_DELETE_ALL"); // [IDOR] 작성자/관리자만 삭제
         // 지시가 달린 보고는 작성자가 지우지 못한다 — 수정 차단을 삭제로 우회하면 지시와 함께 받은 사람의 수신함에서도
         //   알림 없이 사라진다. 전체 삭제 권한자는 정리할 수 있되 두 당사자에게 알린다.
         boolean instructed = hasInstruction(entity);
-        if (instructed && !nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL")) {
+        if (instructed && !SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL")) {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
                     "지시가 달린 보고는 지울 수 없습니다. 지시를 받은 뒤의 기록이라 그대로 둡니다.");
         }
@@ -421,9 +432,9 @@ public class MemoReportService {
             attachmentAssignmentPolicy.lockForRelease(atchFileSn);
         }
         if (instructed) {
-            String actor = nuri.business.security.util.SecurityUtil.getCurrentEsntlId().orElse(null);
-            java.util.Set<String> parties = new LinkedHashSet<>(java.util.Arrays.asList(entity.getUserId(), entity.getRptrId()));
-            parties.removeIf(party -> !org.springframework.util.StringUtils.hasText(party) || party.equals(actor));
+            String actor = SecurityUtil.getCurrentEsntlId().orElse(null);
+            Set<String> parties = new LinkedHashSet<>(Arrays.asList(entity.getUserId(), entity.getRptrId()));
+            parties.removeIf(party -> !StringUtils.hasText(party) || party.equals(actor));
             lockPartiesInIdOrder(parties);
             for (String party : parties) {
                 publishNotification(party, "지시가 달린 메모 보고가 삭제되었습니다", titleOf(entity.getRptTtl()), MEMO_REPORT_ROUTE);
@@ -438,14 +449,9 @@ public class MemoReportService {
 
     @Transactional
     public void updateDrctMatter(Long memoRptSn, String instrCn, String instructionReadToken) {
-        MemoReport entity = memoReportRepository.findByIdForUpdate(memoRptSn)
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        MemoReport entity = findForUpdate(memoRptSn);
         assertRecipient(entity); // [IDOR] 지시는 보고를 받은 사람만 남긴다 — 관리자 우회 없음(GAP-MEMO-001)
-        if (instructionReadToken == null || instructionReadToken.length() != 64
-                || !instructionReadToken.matches(MemoInstructionRequest.READ_TOKEN_PATTERN)
-                || instrCn == null || instrCn.isBlank() || instrCn.length() > 2000) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
-        }
+        validateInstructionInput(instrCn, instructionReadToken);
         FileReadSnapshot snapshot = readAttachments(entity, true);
         if (!instructionReadToken.equals(instructionReadToken(entity, snapshot))) {
             throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION);
@@ -457,14 +463,21 @@ public class MemoReportService {
         }
         // 이미 지시가 있던 보고에 다른 지시를 남기면 '변경' 으로 알린다 — 작성자가 새 지시인지 바뀐 지시인지 구분할 수 있게.
         boolean replacing = hasInstruction(entity);
-        entity.updateDrctMatter(instrCn, java.time.LocalDateTime.now());
+        entity.updateDrctMatter(instrCn, LocalDateTime.now());
         // 보고한 사람에게 지시가 달렸다고 알린다. 자기 보고는 알리지 않는다.
         String author = entity.getUserId();
-        String actor = nuri.business.security.util.SecurityUtil.getCurrentEsntlId().orElse(null);
-        if (org.springframework.util.StringUtils.hasText(instrCn)
-                && org.springframework.util.StringUtils.hasText(author) && !author.equals(actor)) {
+        String actor = SecurityUtil.getCurrentEsntlId().orElse(null);
+        if (StringUtils.hasText(instrCn) && StringUtils.hasText(author) && !author.equals(actor)) {
             publishNotification(author, replacing ? "메모 보고의 지시가 변경되었습니다" : "메모 보고에 지시가 달렸습니다",
                     titleOf(entity.getRptTtl()), MEMO_REPORT_SENT_ROUTE);
+        }
+    }
+
+    private static void validateInstructionInput(String instrCn, String instructionReadToken) {
+        if (instructionReadToken == null || instructionReadToken.length() != 64
+                || !instructionReadToken.matches(MemoInstructionRequest.READ_TOKEN_PATTERN)
+                || instrCn == null || instrCn.isBlank() || instrCn.length() > 2000) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
         }
     }
 

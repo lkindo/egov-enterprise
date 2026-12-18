@@ -20,8 +20,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 import tools.jackson.databind.ObjectMapper;
-import java.util.Objects;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
@@ -43,7 +46,7 @@ public class NotificationService {
     public Page<NotificationDto> getNotificationList(String userId, String keyword, String readYn, Pageable pageable) {
         requireUserId(userId);
         String readFilter = normalizeReadFilter(readYn);
-        String keywordFilter = keyword == null || keyword.isBlank() ? null : keyword.trim();
+        String keywordFilter = hasText(keyword) ? keyword.trim() : null;
         log.debug("Fetching notification list (keywordPresent={}, readFilter={})", keywordFilter != null, readFilter);
         return notificationRepository.searchNotificationsByReceiver(userId, keywordFilter, readFilter, pageable)
                 .map(notificationMapper::toDto);
@@ -51,7 +54,7 @@ public class NotificationService {
 
     /** 받은 값을 돌려주지 않고 상수를 돌려준다 — 요청 문자열이 조회 조건과 로그로 흘러가지 않게 한다. */
     private static String normalizeReadFilter(String readYn) {
-        if (readYn == null || readYn.isBlank()) return null;
+        if (!hasText(readYn)) return null;
         return switch (readYn.trim()) {
             case "Y" -> "Y";
             case "N" -> "N";
@@ -122,19 +125,19 @@ public class NotificationService {
         return recipients.size();
     }
 
-    private static final java.util.regex.Pattern MALFORMED_PERCENT_ESCAPE =
-            java.util.regex.Pattern.compile("%(?![0-9a-fA-F]{2})");
-    private static final java.util.regex.Pattern ENCODED_CONTROL_CHARACTER =
-            java.util.regex.Pattern.compile("%(?:25)*(?:0[0-9a-f]|1[0-9a-f]|7f)", java.util.regex.Pattern.CASE_INSENSITIVE);
-    private static final java.util.regex.Pattern ENCODED_PATH_SEPARATOR_OR_DOT =
-            java.util.regex.Pattern.compile("%(?:25)*(?:2e|2f|5c)", java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final Pattern MALFORMED_PERCENT_ESCAPE =
+            Pattern.compile("%(?![0-9a-fA-F]{2})");
+    private static final Pattern ENCODED_CONTROL_CHARACTER =
+            Pattern.compile("%(?:25)*(?:0[0-9a-f]|1[0-9a-f]|7f)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ENCODED_PATH_SEPARATOR_OR_DOT =
+            Pattern.compile("%(?:25)*(?:2e|2f|5c)", Pattern.CASE_INSENSITIVE);
 
     /**
      * 알림 링크는 이 앱 안의 경로만 받는다 — 외부 주소·스킴·백슬래시·점 세그먼트는 저장 전에 거부한다(화면 use-notifications 도
      * 내부 경로가 아니면 링크를 버린다). 비어 있으면 링크가 없는 알림이다.
      */
     static void requireInternalLink(String link) {
-        if (link == null || link.isBlank()) {
+        if (!hasText(link)) {
             return;
         }
         // 화면의 경로 경계(frontend/src/lib/navigation/internal-route.ts normalizeInternalRoute)와 같은 규칙이다 — 서버가 받은
@@ -146,7 +149,7 @@ public class NotificationService {
                 && !ENCODED_CONTROL_CHARACTER.matcher(link).find()
                 && path.startsWith("/") && !path.contains("//")
                 && !ENCODED_PATH_SEPARATOR_OR_DOT.matcher(path).find()
-                && java.util.Arrays.stream(path.split("/", -1)).noneMatch(segment -> segment.equals(".") || segment.equals(".."));
+                && Arrays.stream(path.split("/", -1)).noneMatch(segment -> segment.equals(".") || segment.equals(".."));
         if (!internal) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "알림 링크는 이 앱 안의 경로(/로 시작)만 쓸 수 있습니다.");
         }
@@ -185,13 +188,17 @@ public class NotificationService {
         owned.markAsRead();
     }
 
-    private java.util.Optional<Notification> findOwnedNotification(Long notiSn, String userId) {
+    private Optional<Notification> findOwnedNotification(Long notiSn, String userId) {
         return notificationRepository.findByNotiSnAndRcvrId(Objects.requireNonNull(notiSn), userId);
     }
 
     private static void requireUserId(String userId) {
-        if (userId == null || userId.isBlank()) {
+        if (!hasText(userId)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
         }
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 }
