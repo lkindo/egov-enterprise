@@ -143,7 +143,7 @@ class DispatchRetryBoundaryIntegrationTest {
         try (var context = context()) {
             context.getBean(MailAsyncProcessor.class).dispatchCommitted(1L, QUEUED, "title", "body", "from", "to", null).join();
             verify(emailSender, times(1)).send(anyString(), anyString(), anyString(), anyString());
-            verify(mails).recordResult(eq(1L), any(), eq("F"));
+            verify(mails).recordResult(eq(1L), any(), eq("U"));
         }
     }
 

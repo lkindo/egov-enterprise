@@ -275,7 +275,7 @@ export default function AdminDashboardClient() {
           {canReadUsers && (
             <DashboardStatCard
               title="등록 사용자"
-              value={isUsersError ? '조회 실패' : (usersData?.total?.toLocaleString() ?? '-')}
+              value={isUsersError ? '조회 실패' : (usersData?.total?.toLocaleString('ko-KR') ?? '-')}
               icon={<Users className="w-5 h-5" />}
               color="blue"
               link={canOpenUsers ? "/admin/user/manage" : undefined}
@@ -285,7 +285,7 @@ export default function AdminDashboardClient() {
           {canReadAuthorities && (
             <DashboardStatCard
               title="권한 그룹"
-              value={isAuthorsError ? '조회 실패' : `${authorsData?.total?.toLocaleString() ?? '-'}개 그룹`}
+              value={isAuthorsError ? '조회 실패' : `${authorsData?.total?.toLocaleString('ko-KR') ?? '-'}개 그룹`}
               icon={<ShieldCheck className="w-5 h-5" />}
               color="emerald"
               link={canOpenAuthority ? "/admin/security/authority" : undefined}
@@ -295,7 +295,7 @@ export default function AdminDashboardClient() {
           {canReadSystemLog && (
             <DashboardStatCard
               title="실패 요청 로그"
-              value={isAuditError ? '조회 실패' : (auditData?.total?.toLocaleString() ?? '-')}
+              value={isAuditError ? '조회 실패' : (auditData?.total?.toLocaleString('ko-KR') ?? '-')}
               icon={<Activity className="w-5 h-5" />}
               color="rose"
               link={canOpenSystemLog ? SYSTEM_LOG_ROUTE : undefined}
@@ -325,7 +325,7 @@ export default function AdminDashboardClient() {
                 <DashboardStatCard
                   key={signal.kind}
                   title={view.title}
-                  value={signal.count === null ? '조회 실패' : `${signal.count.toLocaleString()}건`}
+                  value={signal.count === null ? '조회 실패' : `${signal.count.toLocaleString('ko-KR')}건`}
                   icon={view.icon}
                   color="amber"
                   link={canOpenPage(user, view.href) ? view.href : undefined}

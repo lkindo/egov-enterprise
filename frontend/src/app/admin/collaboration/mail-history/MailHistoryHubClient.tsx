@@ -29,8 +29,8 @@ const PAGE_SIZE = 20;
 const PENDING_POLL_MS = 5_000;
 const PENDING_POLL_WINDOW_MS = 2 * 60_000;
 
-type ResultFilter = '' | 'F' | 'P' | 'S';
-const RESULT_FILTER_LABEL: Record<Exclude<ResultFilter, ''>, string> = { F: '실패', P: '대기', S: '성공' };
+type ResultFilter = '' | (typeof MAIL_SEND_RESULT)[keyof typeof MAIL_SEND_RESULT];
+const RESULT_FILTER_LABEL: Record<Exclude<ResultFilter, ''>, string> = { F: '실패', P: '대기', S: '성공', U: '미확정' };
 
 function sendResultBadge(code?: string) {
   switch (code) {
@@ -38,6 +38,11 @@ function sendResultBadge(code?: string) {
       return {
         label: '성공',
         className: 'border-success bg-success text-success-foreground',
+      };
+    case MAIL_SEND_RESULT.UNCONFIRMED:
+      return {
+        label: '미확정',
+        className: 'border-warning bg-warning text-warning-foreground',
       };
     case MAIL_SEND_RESULT.PENDING:
       return {
@@ -125,6 +130,7 @@ export default function MailHistoryHubClient() {
   const hasVisibleSelection = selectedMail !== null;
   const pageSuccess = mails.filter((mail) => mail.sndngResultCode === MAIL_SEND_RESULT.SUCCESS).length;
   const pagePending = mails.filter((mail) => mail.sndngResultCode === MAIL_SEND_RESULT.PENDING).length;
+  const pageUnconfirmed = mails.filter((mail) => mail.sndngResultCode === MAIL_SEND_RESULT.UNCONFIRMED).length;
   const pageFailure = mails.filter((mail) => mail.sndngResultCode === MAIL_SEND_RESULT.FAILURE).length;
 
   const deleteMutation = useMutation({
@@ -141,13 +147,13 @@ export default function MailHistoryHubClient() {
   });
 
   /*
-   * [2026-09-26 DIP B5 F7] 실패했거나 대기에 멈춘 본인 메일을 같은 이력으로 다시 보낸다. 가능 여부는 서버가 판정해
+   * 과거의 실패 기록에도 전송 결과 미확정 건이 있어 재발송은 항상 확인한다. 가능 여부는 서버가 판정해
    * resendable 로 알린다. 다시 보내는 동안과 삭제하는 동안은 서로를 잠근다 — 지우는 중인 이력을 다시 보내지 않는다.
    */
   const resendMutation = useMutation({
     mutationFn: (emlDsptchSn: number) => mailService.resendMail(emlDsptchSn),
     onSuccess: () => {
-      toast('메일을 다시 보냈습니다. 결과는 잠시 뒤 이 목록에 반영됩니다.', 'success');
+      toast('메일 재발송을 접수했습니다. 결과는 잠시 뒤 이 목록에 반영됩니다.', 'success');
       pollUntilRef.current = Date.now() + PENDING_POLL_WINDOW_MS;
       void queryClient.invalidateQueries({ queryKey: mailHistoryKeys.all });
     },
@@ -161,13 +167,19 @@ export default function MailHistoryHubClient() {
     if (resendRequestRef.current || deleteRequestRef.current || resendMutation.isPending) return;
     resendRequestRef.current = true;
     try {
-      await resendMutation.mutateAsync(mail.emlDsptchSn);
+      const confirmed = await confirm({
+        title: '메일 다시 보내기',
+        message: '이미 전달된 메일일 수 있습니다. 중복 발송을 피하려면 수신 여부를 먼저 확인해 주세요. 다시 보내시겠습니까?',
+        confirmText: '다시 보내기',
+        cancelText: '취소',
+      });
+      if (confirmed) await resendMutation.mutateAsync(mail.emlDsptchSn);
     } catch {
       // useMutation.onError 가 사용자 피드백을 소유한다.
     } finally {
       resendRequestRef.current = false;
     }
-  }, [resendMutation]);
+  }, [confirm, resendMutation]);
 
   const handleDelete = useCallback(async (mail: SentMail) => {
     if (deleteRequestRef.current || resendRequestRef.current || deleteMutation.isPending) return;
@@ -202,7 +214,7 @@ export default function MailHistoryHubClient() {
   };
 
   const handleResultFilterChange = (value: string) => {
-    setResultFilter(value === 'F' || value === 'P' || value === 'S' ? value : '');
+    setResultFilter(value === 'F' || value === 'P' || value === 'S' || value === 'U' ? value : '');
     setPage(1);
     setSelectedMailId(null);
   };
@@ -231,7 +243,7 @@ export default function MailHistoryHubClient() {
       ? '발신 이력을 조회하고 있습니다.'
       : resultFilter
         ? `${RESULT_FILTER_LABEL[resultFilter]} ${totalCount.toLocaleString()}건`
-        : `전체 ${totalCount.toLocaleString()}건 · 현재 페이지 성공 ${pageSuccess} · 대기 ${pagePending} · 실패 ${pageFailure}`;
+        : `전체 ${totalCount.toLocaleString()}건 · 현재 페이지 성공 ${pageSuccess} · 대기 ${pagePending} · 실패 ${pageFailure} · 미확정 ${pageUnconfirmed}`;
 
   return (
     <MasterDetailPage
@@ -302,6 +314,7 @@ export default function MailHistoryHubClient() {
             >
               <option value="">결과 전체</option>
               <option value="F">실패만</option>
+              <option value="U">미확정만</option>
               <option value="P">대기만</option>
               <option value="S">성공만</option>
             </NativeSelect>
@@ -458,9 +471,14 @@ export default function MailHistoryHubClient() {
               <dd className="mt-2">
                 <SendResultBadge code={selectedMail.sndngResultCode} />
               </dd>
+              {selectedMail.sndngResultCode === MAIL_SEND_RESULT.UNCONFIRMED ? (
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                  전송 결과를 확인할 수 없습니다. 다시 보내기 전에 수신 여부를 확인해 주세요.
+                </p>
+              ) : null}
               {selectedMail.sndngResultCode !== MAIL_SEND_RESULT.SUCCESS && !selectedMail.resendable ? (
                 <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                  다시 보내기는 보낸 사람 본인이, 실패했거나 10분 넘게 대기 중인 메일에만 할 수 있습니다.
+                  다시 보내기는 보낸 사람 본인이, 실패·미확정이거나 10분 넘게 대기 중인 메일에만 할 수 있습니다.
                 </p>
               ) : null}
             </div>

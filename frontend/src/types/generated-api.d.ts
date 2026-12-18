@@ -1862,7 +1862,7 @@ export interface paths {
         };
         /**
          * 만족도 목록
-         * @description 해당 게시글의 사용 중(use_yn='Y') 만족도만 반환한다.
+         * @description 해당 게시글의 사용 중(use_yn='Y') 만족도를 등록 번호 역순으로 한 쪽씩 반환한다.
          */
         get: operations["getList"];
         put?: never;
@@ -8181,7 +8181,7 @@ export interface components {
             recptnPerson?: string;
             /** @description 수신자 목록 — 사용자(esntlId) 또는 주소(emlAddr). 발송 요청 전용(응답에는 실리지 않는다) */
             recipients?: components["schemas"]["MailRecipientDto"][];
-            /** @description Description */
+            /** @description 발송 결과(P 대기·S 성공·F 실패·U 미확정) */
             sndngResultCode?: string;
             /** @description Description */
             sndngDe?: string;
@@ -10674,16 +10674,40 @@ export interface components {
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
         };
-        ApiResponseListSatisfactionDto: {
+        ApiResponsePageResponseSatisfactionDto: {
             success?: boolean;
             /** Format: int32 */
             status?: number;
             code?: string;
             message?: string;
-            data?: components["schemas"]["SatisfactionDto"][];
+            data?: components["schemas"]["PageResponseSatisfactionDto"];
             /** Format: date-time */
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        PageResponseSatisfactionDto: {
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["SatisfactionDto"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
         };
         ApiResponseSatisfactionAverageResponse: {
             success?: boolean;
@@ -25127,7 +25151,7 @@ export interface operations {
             query?: {
                 searchCondition?: string;
                 searchKeyword?: string;
-                /** @description 발송 결과(P 대기·S 성공·F 실패). 비우면 전체 */
+                /** @description 발송 결과(P 대기·S 성공·F 실패·U 미확정). 비우면 전체 */
                 resultCode?: string;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
@@ -26070,7 +26094,12 @@ export interface operations {
     };
     getList: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+            };
             header?: never;
             path: {
                 bbsId: string;
@@ -26086,7 +26115,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseListSatisfactionDto"];
+                    "application/json": components["schemas"]["ApiResponsePageResponseSatisfactionDto"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */

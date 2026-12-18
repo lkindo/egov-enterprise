@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseLongResponseSchema, ApiResponseVoidResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseListSatisfactionDtoResponseSchema, ApiResponseSatisfactionAverageResponseResponseSchema, SatisfactionAverageResponseResponseSchema, SatisfactionDtoRequestSchema, SatisfactionDtoResponseSchema } from '../generated-zod/satisfaction';
+import { ApiResponsePageResponseSatisfactionDtoResponseSchema, ApiResponseSatisfactionAverageResponseResponseSchema, PageResponseSatisfactionDtoResponseSchema, SatisfactionAverageResponseResponseSchema, SatisfactionDtoRequestSchema } from '../generated-zod/satisfaction';
 
 export const updateOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -56,10 +56,10 @@ export const getListOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: z.object({ "bbsId": z.string(), "pstSn": z.number().int() }).strict(),
-  querySchema: null,
+  querySchema: z.object({ "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
   requestSchema: null,
-  responseSchema: z.array(z.lazy(() => SatisfactionDtoResponseSchema)),
-  envelopeSchema: ApiResponseListSatisfactionDtoResponseSchema,
+  responseSchema: z.lazy(() => PageResponseSatisfactionDtoResponseSchema),
+  envelopeSchema: ApiResponsePageResponseSatisfactionDtoResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });

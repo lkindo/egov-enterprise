@@ -5,7 +5,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { http, HttpResponse } from 'msw';
 import { server } from '@/mocks/server';
 import SatisfactionSection from '../SatisfactionSection';
-import { satisfactionService } from '@/services/business/board/SatisfactionService';
+import { satisfactionService, type Satisfaction } from '@/services/business/board/SatisfactionService';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { satisfactionCreateSchema } from '../satisfaction-form-validation';
 
@@ -35,6 +35,7 @@ vi.mock('@/services/business/board/SatisfactionService', () => ({
   },
 }));
 
+const firstPage = (list: Satisfaction[]) => ({ list, total: list.length, page: 1, size: 10, totalPage: list.length ? 1 : 0 });
 const mocked = vi.mocked(satisfactionService);
 
 function renderWidget(acceptsNewRatings = true) {
@@ -64,7 +65,7 @@ const http503 = () => Object.assign(new Error('HTTP 503'), { response: { status:
 describe('SatisfactionSection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocked.list.mockResolvedValue([]);
+    mocked.list.mockResolvedValue(firstPage([]));
     // list 가 비어 있으면 서버는 average 를 싣지 않는다. 종전 fixture 의 { average: 0 } 은
     // 서버가 만들지 않는 조합이었고, 그래서 화면이 0.0 을 그리는 것이 정상처럼 보였다.
     mocked.average.mockResolvedValue({});
@@ -76,8 +77,26 @@ describe('SatisfactionSection', () => {
     testState.confirm.mockResolvedValue(true);
   });
 
+  it('전체 인원과 현재 쪽을 구별하고 마지막 쪽이 비면 앞쪽을 다시 읽는다', async () => {
+    const first = { list: [{ dgstfnSn: 12, dgstfnScr: 5, dgstfnCn: '최신 평가', useYn: 'Y' }], page: 1, size: 10, total: 11, totalPage: 2 };
+    const last = { ...first, page: 2, list: [{ dgstfnSn: 2, dgstfnScr: 4, dgstfnCn: '이전 평가', useYn: 'Y' }] };
+    mocked.average.mockResolvedValue({ average: 4 });
+    mocked.list.mockResolvedValueOnce(first).mockResolvedValueOnce(last)
+      .mockResolvedValueOnce({ ...last, list: [], total: 10, totalPage: 1 })
+      .mockResolvedValue({ ...first, total: 10, totalPage: 1 });
+    renderWidget();
+    expect(await screen.findByText('(11명)')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('2'));
+    expect(await screen.findByText('이전 평가')).toBeInTheDocument();
+    expect(mocked.list).toHaveBeenLastCalledWith('BBS_01', 1, 2);
+    fireEvent.click(screen.getByRole('button', { name: /삭제/ }));
+    expect(await screen.findByText('(10명)')).toBeInTheDocument();
+    expect(await screen.findByText('최신 평가')).toBeInTheDocument();
+    expect(mocked.list).toHaveBeenLastCalledWith('BBS_01', 1, 1);
+  });
+
   it('[DIP B5 F9] 만족도 조사를 쓰지 않는 게시판은 입력 폼 대신 사유를 보이고, 남은 평가는 그대로 보인다', async () => {
-    mocked.list.mockResolvedValue([{ dgstfnSn: 1, bbsId: 'BBS_01', pstSn: 1, dgstfnScr: 4, dgstfnCn: '좋아요', useYn: 'Y' }]);
+    mocked.list.mockResolvedValue(firstPage([{ dgstfnSn: 1, bbsId: 'BBS_01', pstSn: 1, dgstfnScr: 4, dgstfnCn: '좋아요', useYn: 'Y' }]));
     mocked.average.mockResolvedValue({ average: 4 });
     renderWidget(false);
 
@@ -90,7 +109,7 @@ describe('SatisfactionSection', () => {
     renderWidget();
 
     await waitFor(() => {
-      expect(mocked.list).toHaveBeenCalledWith('BBS_01', 1);
+      expect(mocked.list).toHaveBeenCalledWith('BBS_01', 1, 1);
       expect(mocked.average).toHaveBeenCalledWith('BBS_01', 1);
     });
   });
@@ -112,10 +131,10 @@ describe('SatisfactionSection', () => {
 
   it('평균과 응답 수를 표시한다', async () => {
     mocked.average.mockResolvedValue({ average: 4.25 });
-    mocked.list.mockResolvedValue([
+    mocked.list.mockResolvedValue(firstPage([
       { dgstfnSn: 1, dgstfnScr: 5, dgstfnCn: '좋아요', useYn: 'Y' },
       { dgstfnSn: 2, dgstfnScr: 3, useYn: 'Y' },
-    ]);
+    ]));
 
     renderWidget();
 
@@ -125,7 +144,7 @@ describe('SatisfactionSection', () => {
   });
 
   it('평가자는 비공개로 표시한다', async () => {
-    mocked.list.mockResolvedValue([{ dgstfnSn: 1, dgstfnScr: 4, useYn: 'Y' }]);
+    mocked.list.mockResolvedValue(firstPage([{ dgstfnSn: 1, dgstfnScr: 4, useYn: 'Y' }]));
 
     renderWidget();
 
@@ -135,7 +154,7 @@ describe('SatisfactionSection', () => {
   // 별 아이콘은 이름이 없어 보조기술에서 빠진다 — 개별 평가는 점수를 글자로 함께 두고, 숫자가 옆에 보이는 평균은 두 번 읽지 않는다.
   it('개별 평가의 점수를 보조기술에 글자로 알리고 평균 별점은 숫자와 겹쳐 읽지 않는다', async () => {
     mocked.average.mockResolvedValue({ average: 4.25 });
-    mocked.list.mockResolvedValue([{ dgstfnSn: 1, dgstfnScr: 3, useYn: 'Y' }]);
+    mocked.list.mockResolvedValue(firstPage([{ dgstfnSn: 1, dgstfnScr: 3, useYn: 'Y' }]));
 
     renderWidget();
 
@@ -187,7 +206,7 @@ describe('SatisfactionSection', () => {
     );
     mocked.average.mockImplementation(actual.satisfactionService.average);
     server.use(http.get('*/api/v1/boards/:bbsId/posts/:pstSn/satisfactions/average', () => new HttpResponse(null, { status: 503 })));
-    mocked.list.mockResolvedValue([{ dgstfnSn: 1, dgstfnScr: 4, dgstfnCn: '좋아요', useYn: 'Y' }]);
+    mocked.list.mockResolvedValue(firstPage([{ dgstfnSn: 1, dgstfnScr: 4, dgstfnCn: '좋아요', useYn: 'Y' }]));
     const apiErrors: Array<{ status?: number }> = [];
     const onApiError = (event: Event) => apiErrors.push((event as CustomEvent<{ status?: number }>).detail);
     window.addEventListener('api-error', onApiError);
@@ -305,7 +324,7 @@ describe('SatisfactionSection', () => {
    */
   it('🔒 삭제 실패(권한 없음) 시 서버 판정을 그대로 노출한다', async () => {
     const user = userEvent.setup();
-    mocked.list.mockResolvedValue([{ dgstfnSn: 7, dgstfnScr: 5, useYn: 'Y' }]);
+    mocked.list.mockResolvedValue(firstPage([{ dgstfnSn: 7, dgstfnScr: 5, useYn: 'Y' }]));
     mocked.remove.mockRejectedValue(new Error('본인 확인에 실패했습니다.'));
 
     renderWidget();
@@ -318,7 +337,7 @@ describe('SatisfactionSection', () => {
 
   it('새 평가를 받지 않는 게시판에서도 삭제 실패를 알린다 — 오류 문구가 등록 폼 안에만 있으면 폼이 없을 때 보이지 않는다', async () => {
     const user = userEvent.setup();
-    mocked.list.mockResolvedValue([{ dgstfnSn: 7, dgstfnScr: 5, useYn: 'Y' }]);
+    mocked.list.mockResolvedValue(firstPage([{ dgstfnSn: 7, dgstfnScr: 5, useYn: 'Y' }]));
     mocked.remove.mockRejectedValue(new Error('본인 확인에 실패했습니다.'));
 
     renderWidget(false);
@@ -331,7 +350,7 @@ describe('SatisfactionSection', () => {
 
   it('삭제는 같은 tick 중복 실행을 막고 pending 상태를 안내한다', async () => {
     let rejectDelete!: (reason?: unknown) => void;
-    mocked.list.mockResolvedValue([{ dgstfnSn: 7, dgstfnScr: 5, useYn: 'Y' }]);
+    mocked.list.mockResolvedValue(firstPage([{ dgstfnSn: 7, dgstfnScr: 5, useYn: 'Y' }]));
     mocked.remove.mockReturnValueOnce(new Promise((_, reject) => { rejectDelete = reject; }));
     renderWidget();
     const deleteButton = await screen.findByRole('button', { name: '비공개 평가자의 만족도 삭제' });
@@ -358,9 +377,9 @@ describe('SatisfactionSection', () => {
   */
   it('수정은 기존 점수·내용으로 열리고 저장하면 그 둘을 보낸다', async () => {
     const user = userEvent.setup();
-    mocked.list.mockResolvedValue([
+    mocked.list.mockResolvedValue(firstPage([
       { dgstfnSn: 7, dgstfnScr: 2, dgstfnCn: '보통입니다', useYn: 'Y' },
-    ]);
+    ]));
     renderWidget();
 
     await user.click(await screen.findByRole('button', { name: '비공개 평가자의 만족도 수정' }));
@@ -383,9 +402,9 @@ describe('SatisfactionSection', () => {
 
   it('🔒 수정 실패(권한 없음)는 서버 판정을 그대로 노출하고 편집 값을 지키지 않는다', async () => {
     const user = userEvent.setup();
-    mocked.list.mockResolvedValue([
+    mocked.list.mockResolvedValue(firstPage([
       { dgstfnSn: 7, dgstfnScr: 3, dgstfnCn: '보통', useYn: 'Y' },
-    ]);
+    ]));
     mocked.update.mockRejectedValue(new Error('수정 권한이 없습니다.'));
     renderWidget();
 
@@ -399,9 +418,9 @@ describe('SatisfactionSection', () => {
 
   it('수정 중에는 삭제 버튼을 잠근다 — 편집 중인 항목이 사라지지 않게 한다', async () => {
     const user = userEvent.setup();
-    mocked.list.mockResolvedValue([
+    mocked.list.mockResolvedValue(firstPage([
       { dgstfnSn: 7, dgstfnScr: 3, dgstfnCn: '보통', useYn: 'Y' },
-    ]);
+    ]));
     renderWidget();
 
     await user.click(await screen.findByRole('button', { name: '비공개 평가자의 만족도 수정' }));
@@ -421,9 +440,9 @@ describe('SatisfactionSection', () => {
     ADR-0011 이전의 익명 평가처럼 작성자 정보가 없는 행은 대리 삭제로만 지울 수 있다.
   */
   it('일반 사용자의 삭제는 일반 경로로 나간다', async () => {
-    mocked.list.mockResolvedValue([
+    mocked.list.mockResolvedValue(firstPage([
       { dgstfnSn: 7, dgstfnScr: 3, dgstfnCn: '보통', useYn: 'Y' },
-    ]);
+    ]));
     renderWidget();
 
     fireEvent.click(await screen.findByRole('button', { name: /비공개 평가자의 만족도 삭제/ }));
@@ -437,9 +456,9 @@ describe('SatisfactionSection', () => {
   it('관리자의 삭제는 대리 삭제 경로로 나가고 대상을 밝힌 확인을 거친다', async () => {
     testState.role = 'ADMIN';
     testState.permissions = ['SATISFY_MODERATE'];
-    mocked.list.mockResolvedValue([
+    mocked.list.mockResolvedValue(firstPage([
       { dgstfnSn: 7, dgstfnScr: 3, dgstfnCn: '보통', useYn: 'Y' },
-    ]);
+    ]));
     renderWidget();
 
     fireEvent.click(await screen.findByRole('button', { name: /비공개 평가자의 만족도 삭제/ }));
@@ -455,9 +474,9 @@ describe('SatisfactionSection', () => {
     testState.role = 'ROLE_SYSTEM';
     testState.permissions = ['SATISFY_MODERATE'];
     testState.confirm.mockResolvedValue(false);
-    mocked.list.mockResolvedValue([
+    mocked.list.mockResolvedValue(firstPage([
       { dgstfnSn: 7, dgstfnScr: 3, dgstfnCn: '보통', useYn: 'Y' },
-    ]);
+    ]));
     renderWidget();
 
     fireEvent.click(await screen.findByRole('button', { name: /비공개 평가자의 만족도 삭제/ }));
@@ -479,7 +498,7 @@ describe('SatisfactionSection', () => {
     const user = userEvent.setup();
     mocked.average.mockResolvedValue({ average: 4 });
     mocked.list.mockRejectedValueOnce(new Error('upstream 500'));
-    mocked.list.mockResolvedValue([{ dgstfnSn: 1, dgstfnScr: 4, dgstfnCn: '좋아요', useYn: 'Y' }]);
+    mocked.list.mockResolvedValue(firstPage([{ dgstfnSn: 1, dgstfnScr: 4, dgstfnCn: '좋아요', useYn: 'Y' }]));
 
     renderWidget();
 
@@ -498,7 +517,7 @@ describe('SatisfactionSection', () => {
 
   it('평균을 읽지 못하면 머리글이 평가가 없다고 말하지 않는다', async () => {
     mocked.average.mockRejectedValue(new Error('network'));
-    mocked.list.mockResolvedValue([{ dgstfnSn: 1, dgstfnScr: 4, dgstfnCn: '좋아요', useYn: 'Y' }]);
+    mocked.list.mockResolvedValue(firstPage([{ dgstfnSn: 1, dgstfnScr: 4, dgstfnCn: '좋아요', useYn: 'Y' }]));
 
     renderWidget();
 
@@ -513,7 +532,7 @@ describe('SatisfactionSection', () => {
    */
   it('평가가 하나도 없으면 별점 대신 그 사실을 말한다', async () => {
     mocked.average.mockResolvedValue({});
-    mocked.list.mockResolvedValue([]);
+    mocked.list.mockResolvedValue(firstPage([]));
 
     renderWidget();
 
@@ -538,7 +557,7 @@ describe('SatisfactionSection', () => {
     // ⚠ 목록을 비워 두면 **로딩 상태와 빈 상태의 출력이 같아** 쿼리가 해결되기 전에 통과한다
     //   (실측: `=== undefined` 로 되돌려도 green 이었다 — vacuous). 목록 항목을 로드 완료의
     //   신호로 삼아, 단언이 실제 응답을 본 뒤에 일어나게 한다.
-    mocked.list.mockResolvedValue([{ dgstfnSn: 1, dgstfnScr: 4, dgstfnCn: '좋아요', useYn: 'Y' }]);
+    mocked.list.mockResolvedValue(firstPage([{ dgstfnSn: 1, dgstfnScr: 4, dgstfnCn: '좋아요', useYn: 'Y' }]));
 
     renderWidget();
     expect(await screen.findByText('좋아요')).toBeInTheDocument();
@@ -551,7 +570,7 @@ describe('SatisfactionSection', () => {
 
   it('실제로 0점대 평균이면 수치를 그린다 — 빈 상태와 다르다', async () => {
     mocked.average.mockResolvedValue({ average: 0 });
-    mocked.list.mockResolvedValue([{ dgstfnSn: 1, dgstfnScr: 1, useYn: 'Y' }]);
+    mocked.list.mockResolvedValue(firstPage([{ dgstfnSn: 1, dgstfnScr: 1, useYn: 'Y' }]));
 
     renderWidget();
 

@@ -34,6 +34,7 @@ export const MAIL_SEND_RESULT = {
   SUCCESS: 'S',
   /** 발송 실패 (`MailAsyncProcessor.markResult(id, "F")`) */
   FAILURE: 'F',
+  UNCONFIRMED: 'U',
   /** 발송 대기/진행중 (`MailService` 최초 저장 시 `dsptchRsltCd("P")`) */
   PENDING: 'P',
 } as const;
@@ -45,7 +46,7 @@ class MailService extends ApiService {
   async getSentMails(params?: {
     searchCondition?: string;
     searchKeyword?: string;
-    /** 발송 결과(P·S·F). 비우면 전체 — 서버가 어휘 밖 값을 400 으로 거부한다. */
+    /** 발송 결과(P·S·F·U). 비우면 전체 — 서버가 어휘 밖 값을 400 으로 거부한다. */
     resultCode?: string;
     page?: number;
     size?: number;

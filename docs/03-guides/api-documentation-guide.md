@@ -168,6 +168,10 @@ CI 에서 API 관련 파일 변경 시 자동으로 OpenAPI Spec 을 아티팩�
 
 ---
 
+### 게시글 만족도 목록 전환
+
+`GET /api/v1/boards/{bbsId}/posts/{pstSn}/satisfactions`의 `data`가 배열에서 `PageResponse`로 바뀌었다. 서버와 화면을 함께 배포한다. 직접 호출하는 클라이언트는 배열을 `data.list`에서 읽고, 전체 평가 인원은 `data.total`을 쓴다. 기본 요청은 등록 번호 내림차순 첫 10건이다. 이후에는 `?page=2&size=10`처럼 1 기반으로 요청한다. `data.totalPage`까지 읽어야 전체 목록을 얻게 된다. 평균 API와 접근 권한은 동일하다.
+
 ## 🛠️ 문제 해결
 
 ### Swagger UI 가 표시되지 않음

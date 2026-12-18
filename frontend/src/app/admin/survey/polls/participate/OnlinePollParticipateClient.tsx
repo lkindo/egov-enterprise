@@ -16,7 +16,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { toDisplayYmd } from '@/lib/format-date';
-import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
+import { useSurveyToday } from '@/app/survey/use-survey-today';
 import { getPollStatus, POLL_STATUS_LABEL, isPollActive } from '@/lib/poll-status';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
@@ -62,7 +62,7 @@ export default function OnlinePollParticipateClient() {
   const countsRefreshRef = useRef(new Map<number, { requestId: number; state: 'loading' | 'failed' }>());
   const lastErrorAtRef = useRef(0);
   // 저장 포맷과 같은 'yyyyMMdd' 8자 기준일.
-  const todayStr = useTodayStorageYmd();
+  const todayStr = useSurveyToday();
 
   const [page, setPage] = useState(1);
   const pollListQuery = useQuery({
@@ -178,6 +178,12 @@ export default function OnlinePollParticipateClient() {
         confirmText: '투표 제출',
       });
       if (!ok) return;
+      // 확인 창이 열린 사이 한국 자정이 지나면 기존 렌더의 기준일은 이미 낡았다.
+      if (getPollStatus(selectedPoll) !== 'active') {
+        setViewMode('result');
+        toast.error('투표 참여 기간이 아닙니다.');
+        return;
+      }
       await submitVote(selectedPoll, selectedItemSn);
     } finally {
       voteLockRef.current = false;
@@ -266,7 +272,8 @@ export default function OnlinePollParticipateClient() {
   };
 
   // 항목 갱신의 응답 순서와 무관하게 참여가 확인된 상세 화면은 결과로만 표시한다.
-  const eligiblePoll = viewMode === 'vote' && !selectedPoll?.hasVoted;
+  const eligiblePoll = viewMode === 'vote' && selectedPoll && !selectedPoll.hasVoted
+    && getPollStatus(selectedPoll, todayStr) === 'active';
   const detailMode = eligiblePoll && mayVote ? 'vote' : 'result';
   // 서버가 득표를 비공개로 보낸 항목이 있으면 전체 집계를 숨긴다. 참여 뒤 다시 읽는 중이거나 읽지 못했으면 그렇다고 말한다.
   const countsHidden = countsState !== 'ready' || pollItems.some((item) => item.pollIemCo == null);

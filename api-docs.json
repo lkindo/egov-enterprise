@@ -14356,7 +14356,7 @@
           {
             "name": "resultCode",
             "in": "query",
-            "description": "발송 결과(P 대기·S 성공·F 실패). 비우면 전체",
+            "description": "발송 결과(P 대기·S 성공·F 실패·U 미확정). 비우면 전체",
             "required": false,
             "schema": {
               "type": "string"
@@ -15661,7 +15661,7 @@
           "Satisfaction"
         ],
         "summary": "만족도 목록",
-        "description": "해당 게시글의 사용 중(use_yn='Y') 만족도만 반환한다.",
+        "description": "해당 게시글의 사용 중(use_yn='Y') 만족도를 등록 번호 역순으로 한 쪽씩 반환한다.",
         "operationId": "getList",
         "parameters": [
           {
@@ -15680,6 +15680,29 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 10,
+              "maximum": 100,
+              "minimum": 1
+            }
           }
         ],
         "responses": {
@@ -15688,7 +15711,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseListSatisfactionDto"
+                  "$ref": "#/components/schemas/ApiResponsePageResponseSatisfactionDto"
                 }
               }
             }
@@ -43668,7 +43691,7 @@
           },
           "sndngResultCode": {
             "type": "string",
-            "description": "Description"
+            "description": "발송 결과(P 대기·S 성공·F 실패·U 미확정)"
           },
           "sndngDe": {
             "type": "string",
@@ -49761,7 +49784,7 @@
           }
         }
       },
-      "ApiResponseListSatisfactionDto": {
+      "ApiResponsePageResponseSatisfactionDto": {
         "type": "object",
         "properties": {
           "success": {
@@ -49778,10 +49801,7 @@
             "type": "string"
           },
           "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SatisfactionDto"
-            }
+            "$ref": "#/components/schemas/PageResponseSatisfactionDto"
           },
           "timestamp": {
             "type": "string",
@@ -49794,6 +49814,45 @@
             }
           }
         }
+      },
+      "PageResponseSatisfactionDto": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "description": "현재 페이지의 항목",
+            "items": {
+              "$ref": "#/components/schemas/SatisfactionDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "전체 건수"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "현재 페이지 번호(1부터, 요청의 page 와 같다)"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "페이지당 건수"
+          },
+          "totalPage": {
+            "type": "integer",
+            "format": "int32",
+            "description": "전체 페이지 수"
+          }
+        },
+        "required": [
+          "list",
+          "page",
+          "size",
+          "total",
+          "totalPage"
+        ]
       },
       "ApiResponseSatisfactionAverageResponse": {
         "type": "object",

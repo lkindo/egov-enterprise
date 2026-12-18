@@ -690,9 +690,40 @@ export function resultPath(options, runId) {
   return path.resolve(options['output-dir'] ?? path.join(ROOT, '.agent', 'temp'), `restore-drill-${runId}`, 'result.json');
 }
 
+/** 배포 전 합성 백업을 일회용 DB에 올려 다음 릴리스를 적용한다. 복원 검사는 별도 DB에서 다시 시작한다. */
+export function upgradeSyntheticRestore(runtime, backup, next) {
+  if (!backup.synthetic) throw fail('배포 리허설에는 합성 백업만 허용한다');
+  runtime.flyway(next, ['migrate']);
+  runtime.flyway(next, ['validate']);
+  const from = backup.schemaVersion;
+  const to = runtime.psql(`${SCHEMA_VERSION_SQL};`).trim();
+  if (!/^\d+(?:\.\d+)*$/u.test(to) || to.localeCompare(from, 'en', { numeric: true }) <= 0) {
+    throw fail('리허설 대상의 스키마 버전이 상승하지 않았다');
+  }
+  return { from, to };
+}
+
+async function rehearseUpgrade({ backupDir, migrations, verbose }, next) {
+  const postgres = postgresImage(readFileSync(path.join(ROOT, COMPOSE_BASE), 'utf8'));
+  const runtime = createRuntime({ postgres, verbose });
+  const context = { backupDir, migrations, runtime, postgres, summary: { durations: {} } };
+  await checkBackupSet(context);
+  const backup = context.summary.backup;
+  if (!backup.synthetic) throw fail('배포 리허설에는 합성 백업만 허용한다');
+  try {
+    await restoreDatabase(context);
+    await validateFlyway(context);
+    await checkSchemaVersion(context);
+    return { ...upgradeSyntheticRestore(runtime, backup, next), dumpSha256: backup.sha256['db.dump'] };
+  } finally {
+    const cleanup = runtime.cleanup();
+    if (cleanup.residualResources || cleanup.listingFailed) throw fail('배포 리허설 자원 정리를 확인하지 못했다');
+  }
+}
+
 function parseArguments(argv) {
   const options = {};
-  const values = new Set(['--backup-dir', '--migrations', '--output', '--output-dir', '--storage-prefix', '--synthetic-backup']);
+  const values = new Set(['--backup-dir', '--migrations', '--output', '--output-dir', '--storage-prefix', '--synthetic-backup', '--rehearse-upgrade']);
   for (let index = 0; index < argv.length; index++) {
     const argument = argv[index];
     if (argument === '--verbose') options.verbose = true;
@@ -700,6 +731,7 @@ function parseArguments(argv) {
     else throw fail(`알 수 없는 인자: ${argument}`);
   }
   if (Boolean(options['backup-dir']) === Boolean(options['synthetic-backup'])) throw fail('--backup-dir 와 --synthetic-backup 중 하나만 준다');
+  if (options['rehearse-upgrade'] && !options['backup-dir']) throw fail('--rehearse-upgrade 는 --backup-dir 가 필요하다');
   if (options.output && options['output-dir']) throw fail('--output 과 --output-dir 중 하나만 준다');
   if (options['storage-prefix'] && !/^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/u.test(options['storage-prefix'])) throw fail('--storage-prefix 형식이 잘못됐다');
   return options;
@@ -719,8 +751,15 @@ async function main(argv) {
     process.stdout.write(`합성 백업 세트를 만들었다(운영 증거 아님): ${output}\n`);
     return 0;
   }
-  const summary = await runDrill({ backupDir: options['backup-dir'], migrations, storagePrefix: options['storage-prefix'] ?? 'uploads',
-    verbose: options.verbose });
+  const config = { backupDir: path.resolve(options['backup-dir']), migrations, storagePrefix: options['storage-prefix'] ?? 'uploads',
+    verbose: options.verbose };
+  const upgrade = options['rehearse-upgrade'] && await rehearseUpgrade(config, path.resolve(options['rehearse-upgrade']));
+  const summary = await runDrill(config);
+  if (upgrade) {
+    summary.upgrade = upgrade;
+    if (!summary.backup?.synthetic || summary.backup.sha256['db.dump'] !== upgrade.dumpSha256
+      || summary.backup.schemaVersion !== upgrade.from) throw fail('배포 전 합성 백업이 바뀌었다');
+  }
   const output = resultPath(options, summary.runId);
   mkdirSync(path.dirname(output), { recursive: true });
   writeFileSync(output, `${JSON.stringify(summary, null, 2)}\n`, { mode: 0o600, flag: 'wx' });

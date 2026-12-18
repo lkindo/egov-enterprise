@@ -61,6 +61,21 @@ tasks.named('test', Test) {
     }
 }
 
+// Keep the optional vendor driver out of the application, normal test classpath and repositories.
+tasks.register('cubridRecoveryDrill', JavaExec) {
+    group = 'verification'
+    description = 'Rehearse synthetic CUBRID to PostgreSQL recovery with -PcubridDrillDriver=<local JDBC jar>'
+    dependsOn tasks.named('testClasses')
+    mainClass = 'nuri.migration.CubridRecoveryDrill'
+    def driver = providers.gradleProperty('cubridDrillDriver')
+    classpath = sourceSets.test.runtimeClasspath + files(driver.orElse(''))
+    doFirst {
+        if (!driver.isPresent() || !file(driver.get()).isFile()) {
+            throw new GradleException('Supply -PcubridDrillDriver=<local JDBC jar>')
+        }
+    }
+}
+
 // PIT runs the same crash drill in its own minion JVM, outside Gradle's Test task.
 tasks.named('pitest') { dependsOn tasks.named('bootJar') }
 pitest {

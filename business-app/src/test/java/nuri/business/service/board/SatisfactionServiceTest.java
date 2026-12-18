@@ -21,6 +21,8 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.Arrays;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import java.util.List;
 import java.util.Optional;
 
@@ -280,10 +282,15 @@ class SatisfactionServiceTest {
     @Test
     @DisplayName("만족도 목록 조회")
     void getSatisfactionList() {
-        given(satisfactionRepository.findByPstSnAndBbsIdAndUseYn(any(Long.class), anyString(), anyString()))
-                .willReturn(List.of(Satisfaction.builder().dgstfnSn(1L).build()));
+        var request = PageRequest.of(1, 10);
+        var clientSort = request.withSort(org.springframework.data.domain.Sort.by("frstRgtrId"));
+        given(satisfactionRepository.findByPstSnAndBbsIdAndUseYn(1L, "BBS_01", "Y", request))
+                .willReturn(new PageImpl<>(List.of(Satisfaction.builder().dgstfnSn(1L).build()), request, 11));
 
-        assertThat(satisfactionService.getSatisfactionList("BBS_01", 1L)).hasSize(1);
+        var page = satisfactionService.getSatisfactionList("BBS_01", 1L, clientSort);
+        assertThat(page.getContent()).hasSize(1);
+        assertThat(page.getTotalElements()).isEqualTo(11);
+        assertThat(page.getNumber()).isEqualTo(1);
     }
 
     @Test
