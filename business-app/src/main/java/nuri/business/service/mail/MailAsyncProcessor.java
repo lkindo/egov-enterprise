@@ -1,12 +1,28 @@
 package nuri.business.service.mail;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import nuri.business.domain.mail.SentMailRepository;
+import nuri.foundation.core.util.ServiceTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.DataAccessException;
+import org.springframework.retry.annotation.Backoff;
+import org.springframework.retry.annotation.Recover;
+import org.springframework.retry.annotation.Retryable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,44 +38,43 @@ public class MailAsyncProcessor {
 
     private final EmailSender emailSender;
     private final SentMailRepository sentMailRepository;
-    private final io.micrometer.core.instrument.MeterRegistry meterRegistry;
-    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final MeterRegistry meterRegistry;
+    private final ApplicationEventPublisher eventPublisher;
 
     /** 발신 이력 화면. 실패 알림을 누르면 여기서 결과를 확인하고 다시 보낸다. */
     static final String MAIL_HISTORY_PATH = "/admin/collaboration/mail-history";
 
     private MailAsyncProcessor self;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    public void setSelf(@org.springframework.context.annotation.Lazy MailAsyncProcessor self) {
+    @Autowired
+    public void setSelf(@Lazy MailAsyncProcessor self) {
         this.self = self;
     }
 
     /** The durable worker awaits this bounded executor task before acknowledging its job. */
     @Async("taskExecutor")
-    public java.util.concurrent.CompletableFuture<Void> dispatchCommitted(Long emlDsptchSn,
-            java.time.LocalDateTime queuedAt, String sj, String emailCn, String dsptchPerson, String recptnPerson,
+    public CompletableFuture<Void> dispatchCommitted(Long emlDsptchSn,
+            LocalDateTime queuedAt, String sj, String emailCn, String dsptchPerson, String recptnPerson,
             String senderEsntlId) {
         if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("Mail delivery interrupted");
         // MailService 의 접수 시각·재발송 판정과 같은 서비스 시계(한국 표준시)를 쓴다 — JVM 기본 시간대에 기대지 않는다.
-        java.time.LocalDateTime claimedAt = nuri.foundation.core.util.ServiceTime.now()
-                .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        LocalDateTime claimedAt = ServiceTime.now().truncatedTo(ChronoUnit.MICROS);
         if (!self.claimQueued(emlDsptchSn, queuedAt, claimedAt)) {
-            return java.util.concurrent.CompletableFuture.completedFuture(null);
+            return CompletableFuture.completedFuture(null);
         }
         boolean delivered = self.deliverMail(emlDsptchSn, sj, emailCn, dsptchPerson, recptnPerson);
         meterRegistry.counter("mail.dispatch.total", "result", delivered ? "success" : "failure").increment();
         self.recordResult(emlDsptchSn, queuedAt, claimedAt, delivered ? "S" : "F", senderEsntlId);
-        return java.util.concurrent.CompletableFuture.completedFuture(null);
+        return CompletableFuture.completedFuture(null);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean claimQueued(Long emlDsptchSn, java.time.LocalDateTime queuedAt, java.time.LocalDateTime claimedAt) {
+    public boolean claimQueued(Long emlDsptchSn, LocalDateTime queuedAt, LocalDateTime claimedAt) {
         return sentMailRepository.claimQueued(emlDsptchSn, queuedAt, claimedAt) == 1;
     }
 
     /** 결과 CAS를 이긴 시도의 알림을 같은 트랜잭션에 저장한다. */
-    private void notifyDeliveryFailure(Long emlDsptchSn, java.time.LocalDateTime queuedAt, String senderEsntlId) {
+    private void notifyDeliveryFailure(Long emlDsptchSn, LocalDateTime queuedAt, String senderEsntlId) {
         // intent에서 전달받은 시각을 사용한다. DB 재조회 시각의 정밀도로 시도 식별자를 바꾸지 않는다.
         UUID eventId = UUID.nameUUIDFromBytes(
                 ("MAIL_FAILURE:" + emlDsptchSn + ":" + queuedAt).getBytes(StandardCharsets.UTF_8));
@@ -69,9 +84,13 @@ public class MailAsyncProcessor {
     }
 
     static String failureNotice(String title, String receiverName) {
-        String subject = title == null || title.isBlank() ? "메일" : "「" + title.trim() + "」 메일";
-        String receiver = receiverName == null || receiverName.isBlank() ? "" : receiverName.trim() + "에게 ";
+        String subject = hasText(title) ? "「" + title.trim() + "」 메일" : "메일";
+        String receiver = hasText(receiverName) ? receiverName.trim() + "에게 " : "";
         return subject + "을 " + receiver + "보내지 못했습니다. 발신 이력에서 결과를 확인하고 다시 보낼 수 있습니다.";
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     /**
@@ -82,11 +101,11 @@ public class MailAsyncProcessor {
      * 원칙으로 한 번에 그친다(SmsAsyncProcessor — 수락 뒤 예외로는 두 번째 전송을 정당화할 수 없다). 실패로 기록되고 발신자에게 실패
      * 알림이 가며, 발신 이력에서 사람이 다시 보낼 수 있다.
      */
-    @org.springframework.retry.annotation.Retryable(
+    @Retryable(
         retryFor = { MailNotTransmittedException.class },
         recover = "recoverSending",
         maxAttempts = 3,
-        backoff = @org.springframework.retry.annotation.Backoff(delay = 2000)
+        backoff = @Backoff(delay = 2000)
     )
     public boolean deliverMail(Long emlDsptchSn, String sj, String emailCn, String dsptchPerson, String recptnPerson) {
         log.info("Async mail processing started for dispatch serial number: {}", emlDsptchSn);
@@ -119,9 +138,9 @@ public class MailAsyncProcessor {
         Throwable current = failure;
         for (int depth = 0; current != null && depth < 16; depth++) {
             if (ANGUS_MAIL_CONNECT_EXCEPTION.equals(current.getClass().getName())
-                    || current instanceof java.net.ConnectException
-                    || current instanceof java.net.UnknownHostException
-                    || current instanceof java.net.NoRouteToHostException) {
+                    || current instanceof ConnectException
+                    || current instanceof UnknownHostException
+                    || current instanceof NoRouteToHostException) {
                 return true;
             }
             Throwable next = current.getCause();
@@ -144,7 +163,7 @@ public class MailAsyncProcessor {
         }
     }
 
-    @org.springframework.retry.annotation.Recover
+    @Recover
     public boolean recoverSending(Exception e, Long emlDsptchSn, String sj, String emailCn, String dsptchPerson, String recptnPerson) {
         log.error("All retry attempts failed for mail dispatch serial number: {}, errorType: {}",
                 emlDsptchSn, e.getClass().getSimpleName());
@@ -152,20 +171,20 @@ public class MailAsyncProcessor {
     }
 
     /** 트랜잭션 프록시 밖에서 커밋 실패까지 포함해 기록만 재시도한다. */
-    @org.springframework.retry.annotation.Retryable(
-        retryFor = { org.springframework.dao.DataAccessException.class, org.springframework.transaction.TransactionException.class },
+    @Retryable(
+        retryFor = { DataAccessException.class, TransactionException.class },
         recover = "recoverRecording",
         maxAttempts = 3,
-        backoff = @org.springframework.retry.annotation.Backoff(delay = 1000)
+        backoff = @Backoff(delay = 1000)
     )
-    public boolean recordResult(Long emlDsptchSn, java.time.LocalDateTime queuedAt,
-            java.time.LocalDateTime claimedAt, String resultCode, String senderEsntlId) {
+    public boolean recordResult(Long emlDsptchSn, LocalDateTime queuedAt,
+            LocalDateTime claimedAt, String resultCode, String senderEsntlId) {
         return self.markResult(emlDsptchSn, queuedAt, claimedAt, resultCode, senderEsntlId);
     }
 
-    @org.springframework.retry.annotation.Recover
-    public boolean recoverRecording(Exception e, Long emlDsptchSn, java.time.LocalDateTime queuedAt,
-            java.time.LocalDateTime claimedAt, String resultCode, String senderEsntlId) {
+    @Recover
+    public boolean recoverRecording(Exception e, Long emlDsptchSn, LocalDateTime queuedAt,
+            LocalDateTime claimedAt, String resultCode, String senderEsntlId) {
         log.error("Mail result recording exhausted for dispatch serial number: {}, intendedResult: {}, errorType: {}",
                 emlDsptchSn, resultCode, e.getClass().getSimpleName());
         meterRegistry.counter("mail.dispatch.recording.failures").increment();
@@ -175,7 +194,7 @@ public class MailAsyncProcessor {
         // 결과 전용 CAS는 한 번만 시도하며 SMTP를 다시 호출하지 않는다.
         try {
             boolean recorded = self.markFailureWithoutNotice(emlDsptchSn, claimedAt);
-            if (recorded && senderEsntlId != null && !senderEsntlId.isBlank()) {
+            if (recorded && hasText(senderEsntlId)) {
                 meterRegistry.counter("mail.dispatch.failure.notices.lost").increment();
                 log.error("Mail failure notice was not recorded for dispatch serial number: {}, errorType: {}",
                         emlDsptchSn, e.getClass().getSimpleName());
@@ -193,10 +212,10 @@ public class MailAsyncProcessor {
      * 발송 결과와 실패 알림을 함께 기록한다. 커밋 실패도 recordResult 프록시가 재시도한다.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean markResult(Long emlDsptchSn, java.time.LocalDateTime queuedAt,
-            java.time.LocalDateTime claimedAt, String resultCode, String senderEsntlId) {
+    public boolean markResult(Long emlDsptchSn, LocalDateTime queuedAt,
+            LocalDateTime claimedAt, String resultCode, String senderEsntlId) {
         if (sentMailRepository.recordResult(emlDsptchSn, claimedAt, resultCode) != 1) return false;
-        if ("F".equals(resultCode) && senderEsntlId != null && !senderEsntlId.isBlank()) {
+        if ("F".equals(resultCode) && hasText(senderEsntlId)) {
             notifyDeliveryFailure(emlDsptchSn, queuedAt, senderEsntlId);
         }
         return true;
@@ -204,7 +223,7 @@ public class MailAsyncProcessor {
 
     /** 알림 저장이 소진돼도 확정 실패는 보존한다. 이 저장마저 실패하면 기존 P/UNKNOWN이 남는다. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean markFailureWithoutNotice(Long emlDsptchSn, java.time.LocalDateTime claimedAt) {
+    public boolean markFailureWithoutNotice(Long emlDsptchSn, LocalDateTime claimedAt) {
         return sentMailRepository.recordResult(emlDsptchSn, claimedAt, "F") == 1;
     }
 }

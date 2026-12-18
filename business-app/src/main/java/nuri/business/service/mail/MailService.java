@@ -2,26 +2,41 @@ package nuri.business.service.mail;
 
 import nuri.business.domain.mail.SentMail;
 import nuri.business.domain.mail.SentMailRepository;
+import nuri.business.security.util.SecurityUtil;
+import nuri.business.service.file.AttachmentAssignmentPolicy;
 import nuri.business.service.mail.dto.MailDeliveryStatusDto;
 import nuri.business.service.mail.dto.MailRecipientDto;
 import nuri.business.service.mail.dto.SentMailDto;
 import nuri.business.service.user.UserContactService;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.job.DurableWork;
+import nuri.foundation.core.job.DurableWorkPort;
+import nuri.foundation.core.persistence.VendorSqlDialect;
+import nuri.foundation.core.util.ServiceTime;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Slf4j
 @Service
@@ -30,19 +45,19 @@ import org.springframework.transaction.annotation.Transactional;
 public class MailService {
 
     private final SentMailRepository sentMailRepository;
-    private final nuri.foundation.core.job.DurableWorkPort durableWork;
+    private final DurableWorkPort durableWork;
     /** esntlId → 이메일 해석(코어). 결과는 발송에만 쓰고 응답으로 내보내지 않는다. */
     private final UserContactService userContactService;
     /** 현재 배포의 발송 구현. 발송 가능 상태를 알리는 데만 쓴다 — 발송은 {@link MailAsyncProcessor} 가 한다. */
     private final EmailSender emailSender;
-    private final nuri.foundation.core.persistence.VendorSqlDialect vendorSql;
+    private final VendorSqlDialect vendorSql;
     /** 이력을 지울 때 그 행만 가리키던 옛 첨부를 거둔다(메일은 새 첨부를 받지 않는다 — {@link #assertNoAttachment}). */
-    private final nuri.business.service.file.AttachmentAssignmentPolicy attachmentAssignmentPolicy;
+    private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
     /** 사용자별 메일 발송 한도 제한기(GAP-MAIL-001 ②). Spring 컨텍스트에서는 설정 빈이 주입된다. */
     private MailUserRateLimiter mailUserRateLimiter =
             new MailUserRateLimiter(MailUserRateLimiter.DEFAULT_DISPATCHES_PER_HOUR);
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public void setMailUserRateLimiter(MailUserRateLimiter mailUserRateLimiter) {
         this.mailUserRateLimiter = Objects.requireNonNull(mailUserRateLimiter);
     }
@@ -51,21 +66,22 @@ public class MailService {
      * 대기('P')에 이 시간보다 오래 멈춘 메일은 재발송할 수 있다. 비동기 발송은 재시도를 포함해도
      * 수십 초 안에 끝나므로, 그보다 넉넉히 두어 진행 중인 발송을 다시 보내 같은 메일이 두 번 나가지 않게 한다.
      */
-    static final java.time.Duration RESEND_STUCK_AFTER = java.time.Duration.ofMinutes(10);
+    static final Duration RESEND_STUCK_AFTER = Duration.ofMinutes(10);
 
     /** 이력의 수신자 칸이 직접 입력한 주소인가 — 사용자 수신자는 이름, 직접 입력은 주소다. */
-    private static final java.util.regex.Pattern ADDRESS = java.util.regex.Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    private static final Pattern ADDRESS = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
     /** 사용자 수신자의 이름을 모를 때 이력에 남기는 표시값. 주소를 대신 적지 않는다. */
     static final String UNNAMED_RECIPIENT = "(이름 미등록)";
+
+    private static final int MAX_DISPLAY_LENGTH = 100;
 
     /**
      * 발송에 쓰는 시스템 메일 주소(SMTP {@code From}). 요청 본문이 아니라 설정에서 가져와 위조 가능한 축을 클라이언트가 정하지
      * 않는다. 운영에서 개인 주소를 {@code From} 에 넣으면 SPF/DMARC 로 거부되므로 시스템 메일함 주소를 쓴다. "누가 보냈는가" 는
      * 별도로 이력에 남긴다.
      */
-    @org.springframework.beans.factory.annotation.Value(
-            "${nuri.mail.from:${spring.mail.username:no-reply@egov.local}}")
+    @Value("${nuri.mail.from:${spring.mail.username:no-reply@egov.local}}")
     private String systemSenderAddress;
 
     /** 제목 키워드 조회. 검색조건 "1"(제목)로 위임하여 발신자 스코프가 동일하게 적용되도록 한다. */
@@ -78,7 +94,7 @@ public class MailService {
     }
 
     /** 발송 결과 조건의 어휘. 이력 행의 {@code dsptch_rslt_cd} 값과 같다. */
-    private static final java.util.Set<String> RESULT_CODES = java.util.Set.of("P", "S", "F");
+    private static final Set<String> RESULT_CODES = Set.of("P", "S", "F");
 
     /**
      * 발신 이력을 조회한다. {@code resultCode} 로 발송 결과를 좁힐 수 있다 — 실패한 메일을 찾으려고
@@ -106,10 +122,14 @@ public class MailService {
 
     public SentMailDto getSentMail(Long emlDsptchSn) {
         log.debug("Fetching mail details for dispatch serial number: {}", emlDsptchSn);
-        SentMail sentMail = sentMailRepository.findById(Objects.requireNonNull(emlDsptchSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(sentMail.getFrstRgtrId(), "MAIL_READ_ALL"); // [IDOR] 발신자/관리자만 열람
+        SentMail sentMail = findSentMail(emlDsptchSn);
+        SecurityUtil.assertOwnerOrPermission(sentMail.getFrstRgtrId(), "MAIL_READ_ALL"); // [IDOR] 발신자/관리자만 열람
         return toResponse(sentMail);
+    }
+
+    private SentMail findSentMail(Long emlDsptchSn) {
+        return sentMailRepository.findById(Objects.requireNonNull(emlDsptchSn))
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
     }
 
     /**
@@ -129,12 +149,12 @@ public class MailService {
         if (!sender) {
             dto.setEmailCn(null);
         }
-        dto.setResendable(sender && isResendState(sentMail, nuri.foundation.core.util.ServiceTime.now()) && canResolveRecipient(sentMail));
+        dto.setResendable(sender && isResendState(sentMail, ServiceTime.now()) && canResolveRecipient(sentMail));
         return dto;
     }
 
     /** 실패했거나 대기에 {@link #RESEND_STUCK_AFTER} 넘게 멈춘 메일인가. 저장소 차지 조건과 같다. */
-    private static boolean isResendState(SentMail sentMail, java.time.LocalDateTime now) {
+    private static boolean isResendState(SentMail sentMail, LocalDateTime now) {
         String code = sentMail.getDsptchRsltCd();
         if ("F".equals(code)) {
             return true;
@@ -142,7 +162,7 @@ public class MailService {
         if (!"P".equals(code)) {
             return false;
         }
-        java.time.LocalDateTime attemptedAt = sentMail.getDsptchDt();
+        LocalDateTime attemptedAt = sentMail.getDsptchDt();
         return attemptedAt == null || attemptedAt.isBefore(now.minus(RESEND_STUCK_AFTER));
     }
 
@@ -162,17 +182,12 @@ public class MailService {
      */
     @Transactional
     public void resendMail(Long emlDsptchSn) {
-        SentMail sentMail = sentMailRepository.findById(Objects.requireNonNull(emlDsptchSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        SentMail sentMail = findSentMail(emlDsptchSn);
         String loginId = assertSender(sentMail);
         String address = resolveResendAddress(sentMail);
-        java.time.LocalDateTime now = acceptanceTime();
+        LocalDateTime now = acceptanceTime();
         if (!isResendState(sentMail, now)) {
-            if ("S".equals(sentMail.getDsptchRsltCd())) {
-                throw new BusinessException(CommonErrorCode.INVALID_STATE, "이미 발송된 메일입니다.");
-            }
-            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
-                    "발송을 처리하고 있습니다. 잠시 뒤 결과를 확인한 다음 다시 시도해 주세요.");
+            throw resendNotAllowed(sentMail);
         }
         String rateLimitActor = resolveRateLimitActor(sentMail.getFrstRgtrId());
         if (mailUserRateLimiter != null && rateLimitActor != null) {
@@ -180,15 +195,11 @@ public class MailService {
         }
         int claimed = sentMailRepository.claimForResend(emlDsptchSn, loginId, now, now.minus(RESEND_STUCK_AFTER));
         if (claimed == 0) {
-            if ("S".equals(sentMail.getDsptchRsltCd())) {
-                throw new BusinessException(CommonErrorCode.INVALID_STATE, "이미 발송된 메일입니다.");
-            }
-            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
-                    "발송을 처리하고 있습니다. 잠시 뒤 결과를 확인한 다음 다시 시도해 주세요.");
+            throw resendNotAllowed(sentMail);
         }
         MailUserRateLimiter.Reservation reservation = reserveRateLimit(rateLimitActor, 1);
         try {
-            String senderEsntlId = nuri.business.security.util.SecurityUtil.getCurrentEsntlId().orElse(null);
+            String senderEsntlId = SecurityUtil.getCurrentEsntlId().orElse(null);
             durableWork.enqueue(MailDeliveryWorkHandler.work(emlDsptchSn, now, address, systemSenderAddress, senderEsntlId));
         } catch (RuntimeException | Error ex) {
             reservation.release();
@@ -196,12 +207,20 @@ public class MailService {
         }
     }
 
+    private static BusinessException resendNotAllowed(SentMail sentMail) {
+        if ("S".equals(sentMail.getDsptchRsltCd())) {
+            return new BusinessException(CommonErrorCode.INVALID_STATE, "이미 발송된 메일입니다.");
+        }
+        return new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
+                "발송을 처리하고 있습니다. 잠시 뒤 결과를 확인한 다음 다시 시도해 주세요.");
+    }
+
     /**
      * 재발송은 발신자 본인만 한다. 관리자 전체 조회 권한({@code MAIL_READ_ALL})은 "누가 누구에게 보냈는가" 를 보는
      * 권한이지 남의 이름으로 다시 보내는 권한이 아니다. 소유 축은 조회 스코프와 같은 {@code frstRgtrId}(loginId)다.
      */
     private static String assertSender(SentMail sentMail) {
-        String loginId = nuri.business.security.util.SecurityUtil.getCurrentLoginId()
+        String loginId = SecurityUtil.getCurrentLoginId()
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.ACCESS_DENIED));
         if (!loginId.equals(sentMail.getFrstRgtrId())) {
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
@@ -223,9 +242,8 @@ public class MailService {
             }
             return contact.emlAddr().trim();
         }
-        String recorded = sentMail.getRcvrNm() == null ? "" : sentMail.getRcvrNm().trim();
         if (isRecordedDirectAddress(sentMail.getRcvrNm())) {
-            return recorded;
+            return sentMail.getRcvrNm().trim();
         }
         throw new BusinessException(CommonErrorCode.INVALID_STATE,
                 "이 메일은 수신자를 다시 찾을 수 없어 재발송할 수 없습니다. 새로 작성해 주세요.");
@@ -238,7 +256,7 @@ public class MailService {
 
     private static boolean isSender(SentMail sentMail) {
         String owner = sentMail.getFrstRgtrId();
-        return owner != null && nuri.business.security.util.SecurityUtil.getCurrentLoginId()
+        return owner != null && SecurityUtil.getCurrentLoginId()
                 .map(owner::equals)
                 .orElse(false);
     }
@@ -251,10 +269,10 @@ public class MailService {
      * esntlId 가 아니다. — 백엔드 헌법 제8조(서비스 레이어 권한 재검증)</p>
      */
     private String resolveSenderScope() {
-        if (nuri.business.security.util.SecurityUtil.hasPermission("MAIL_READ_ALL")) {
+        if (SecurityUtil.hasPermission("MAIL_READ_ALL")) {
             return null;
         }
-        return nuri.business.security.util.SecurityUtil.getCurrentLoginId()
+        return SecurityUtil.getCurrentLoginId()
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.ACCESS_DENIED));
     }
 
@@ -278,9 +296,9 @@ public class MailService {
             return MailUserRateLimiter.Reservation.NOOP;
         }
         MailUserRateLimiter.Reservation reservation = mailUserRateLimiter.reserveOrThrow(actor, dispatchCount);
-        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
-            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
-                    new org.springframework.transaction.support.TransactionSynchronization() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
                         @Override
                         public void afterCompletion(int status) {
                             if (status != STATUS_COMMITTED) {
@@ -293,8 +311,8 @@ public class MailService {
     }
 
     private static String resolveRateLimitActor(String fallbackUserId) {
-        return nuri.business.security.util.SecurityUtil.getCurrentEsntlId()
-                .or(nuri.business.security.util.SecurityUtil::getCurrentLoginId)
+        return SecurityUtil.getCurrentEsntlId()
+                .or(SecurityUtil::getCurrentLoginId)
                 .filter(MailService::hasText)
                 .orElseGet(() -> hasText(fallbackUserId) ? fallbackUserId.trim() : null);
     }
@@ -309,11 +327,7 @@ public class MailService {
     public Long sendToResolvedAddress(String requesterId, SentMailDto dto, String address, String recipientName) {
         assertRequiredContent(dto);
         assertNoAttachment(dto);
-        if (!hasText(address)) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "수신자를 한 명 이상 지정해 주세요.");
-        }
-        return dispatchAll(requesterId, dto,
-                List.of(new ResolvedRecipient(address.trim(), displayNameOf(recipientName), null)));
+        return dispatchAll(requesterId, dto, List.of(resolveDirectRecipient(address, recipientName)));
     }
 
     private static void assertRequiredContent(SentMailDto dto) {
@@ -366,41 +380,8 @@ public class MailService {
      */
     private List<ResolvedRecipient> resolveRecipients(SentMailDto dto) {
         List<MailRecipientDto> recipients = dto.getRecipients() == null ? List.of() : dto.getRecipients();
-        List<String> esntlIds = new ArrayList<>();
-        for (MailRecipientDto recipient : recipients) {
-            boolean hasUser = hasText(recipient.getEsntlId());
-            boolean hasAddress = hasText(recipient.getEmlAddr());
-            if (hasUser == hasAddress) {
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                        "수신자는 사용자 또는 이메일 주소 중 하나로 지정해야 합니다.");
-            }
-            if (hasUser) {
-                esntlIds.add(recipient.getEsntlId().trim());
-            }
-        }
-        Map<String, UserContactService.UserContact> contacts = userContactService.resolve(esntlIds).stream()
-                .collect(Collectors.toMap(UserContactService.UserContact::esntlId, Function.identity(),
-                        (first, second) -> first));
-
-        // 연락처가 없는 수신자를 한 번에 모두 알린다 — 첫 사람에서 멈추면 부서 전체를 담은 사용자가 한 명씩 빼며 다시
-        //   보내야 한다. 부분 발송은 하지 않는다(전체 거부).
-        List<String> missing = new ArrayList<>();
-        for (MailRecipientDto recipient : recipients) {
-            if (!hasText(recipient.getEsntlId())) continue;
-            UserContactService.UserContact contact = contacts.get(recipient.getEsntlId().trim());
-            if (contact == null || contact.emlAddr() == null) {
-                missing.add(contact == null ? recipient.getEsntlId().trim() : displayNameOf(contact.userNm()));
-            }
-        }
-        if (missing.size() == 1) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "'" + missing.getFirst() + "' 님은 등록된 이메일 주소가 없어 메일을 보낼 수 없습니다.");
-        }
-        if (missing.size() > 1) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "등록된 이메일 주소가 없는 수신자가 " + missing.size() + "명 있어 메일을 보낼 수 없습니다: "
-                            + String.join(", ", missing) + ". 이 수신자를 빼고 다시 보내 주세요.");
-        }
+        List<String> esntlIds = collectUserRecipientIds(recipients);
+        Map<String, UserContactService.UserContact> contacts = resolveUserContacts(esntlIds);
 
         // 주소 → 이력 표시값·수신자 식별자. 같은 주소는 먼저 나온 수신자로 한 번만 보낸다.
         LinkedHashMap<String, ResolvedRecipient> byAddress = new LinkedHashMap<>();
@@ -426,14 +407,67 @@ public class MailService {
         return new ArrayList<>(byAddress.values());
     }
 
+    private static List<String> collectUserRecipientIds(List<MailRecipientDto> recipients) {
+        List<String> esntlIds = new ArrayList<>();
+        for (MailRecipientDto recipient : recipients) {
+            boolean hasUser = hasText(recipient.getEsntlId());
+            boolean hasAddress = hasText(recipient.getEmlAddr());
+            if (hasUser == hasAddress) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                        "수신자는 사용자 또는 이메일 주소 중 하나로 지정해야 합니다.");
+            }
+            if (hasUser) {
+                esntlIds.add(recipient.getEsntlId().trim());
+            }
+        }
+        return esntlIds;
+    }
+
+    private Map<String, UserContactService.UserContact> resolveUserContacts(List<String> esntlIds) {
+        Map<String, UserContactService.UserContact> contacts = userContactService.resolve(esntlIds).stream()
+                .collect(Collectors.toMap(UserContactService.UserContact::esntlId, Function.identity(),
+                        (first, second) -> first));
+
+        // 연락처가 없는 수신자를 한 번에 모두 알린다 — 첫 사람에서 멈추면 부서 전체를 담은 사용자가 한 명씩 빼며 다시
+        //   보내야 한다. 부분 발송은 하지 않는다(전체 거부).
+        List<String> missing = new ArrayList<>();
+        for (String esntlId : esntlIds) {
+            UserContactService.UserContact contact = contacts.get(esntlId);
+            if (contact == null || contact.emlAddr() == null) {
+                missing.add(contact == null ? esntlId : displayNameOf(contact.userNm()));
+            }
+        }
+        if (missing.size() == 1) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "'" + missing.getFirst() + "' 님은 등록된 이메일 주소가 없어 메일을 보낼 수 없습니다.");
+        }
+        if (missing.size() > 1) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "등록된 이메일 주소가 없는 수신자가 " + missing.size() + "명 있어 메일을 보낼 수 없습니다: "
+                            + String.join(", ", missing) + ". 이 수신자를 빼고 다시 보내 주세요.");
+        }
+        return contacts;
+    }
+
+    private static ResolvedRecipient resolveDirectRecipient(String address, String recipientName) {
+        if (!hasText(address)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "수신자를 한 명 이상 지정해 주세요.");
+        }
+        return new ResolvedRecipient(address.trim(), displayNameOf(recipientName), null);
+    }
+
     /** 접수 시각은 시도 토큰이다. 작업이 실어 간 값과 저장된 값을 Java 에서 비교하므로 이 벤더가 저장하는 정밀도로 만든다(VendorSqlDialect). */
-    private java.time.LocalDateTime acceptanceTime() {
-        return vendorSql.storedTimestamp(nuri.foundation.core.util.ServiceTime.now());
+    private LocalDateTime acceptanceTime() {
+        return vendorSql.storedTimestamp(ServiceTime.now());
     }
 
     private static boolean isRecordedDirectAddress(String recorded) {
         // A 100-character display value may be a truncated longer address, even if it still matches ADDRESS.
-        return recorded != null && recorded.length() < 100 && ADDRESS.matcher(recorded.trim()).matches();
+        return recorded != null && recorded.length() < MAX_DISPLAY_LENGTH && ADDRESS.matcher(recorded.trim()).matches();
+    }
+
+    private static String truncateDisplayColumn(String value) {
+        return value.length() > MAX_DISPLAY_LENGTH ? value.substring(0, MAX_DISPLAY_LENGTH) : value;
     }
 
     private static String displayNameOf(String userNm) {
@@ -474,16 +508,13 @@ public class MailService {
      * 않는다(백엔드 헌법 제10조 1항). 처음 접수가 이미 발송을 마쳐 작업 payload 를 비웠으면 번호를 알 수 없으므로 {@code null} 이다.
      */
     @Transactional
-    public Long sendToResolvedAddressOnce(java.util.UUID intentKey, String requesterId, SentMailDto dto, String address,
+    public Long sendToResolvedAddressOnce(UUID intentKey, String requesterId, SentMailDto dto, String address,
             String recipientName) {
         Objects.requireNonNull(intentKey, "intentKey");
         assertRequiredContent(dto);
         assertNoAttachment(dto);
-        if (!hasText(address)) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "수신자를 한 명 이상 지정해 주세요.");
-        }
-        ResolvedRecipient recipient = new ResolvedRecipient(address.trim(), displayNameOf(recipientName), null);
-        nuri.foundation.core.job.DurableWork work = durableWork.enqueueOnce(intentKey, MailDeliveryWorkHandler.TYPE, () -> {
+        ResolvedRecipient recipient = resolveDirectRecipient(address, recipientName);
+        DurableWork work = durableWork.enqueueOnce(intentKey, MailDeliveryWorkHandler.TYPE, () -> {
             AcceptedMail accepted = acceptOne(requesterId, dto, recipient);
             return MailDeliveryWorkHandler.payload(accepted.emlDsptchSn(), accepted.queuedAt(), recipient.address(),
                     systemSenderAddress, accepted.senderEsntlId());
@@ -492,30 +523,28 @@ public class MailService {
     }
 
     /** 접수한 발송 1건 — 이력 번호, 접수 시각(작업과 이력을 잇는 표지), 접수한 사람. */
-    private record AcceptedMail(Long emlDsptchSn, java.time.LocalDateTime queuedAt, String senderEsntlId) {
+    private record AcceptedMail(Long emlDsptchSn, LocalDateTime queuedAt, String senderEsntlId) {
     }
 
     private AcceptedMail acceptOne(String userId, SentMailDto dto, ResolvedRecipient recipient) {
-        String displayName = recipient.displayName();
-
         // 발신자 이력은 **인증 주체**에서 온다. 요청 본문의 dsptchPerson 은 클라이언트가 스스로를 다른 사람이라 주장할 수
         // 있는 축이다(게시글과 같은 규칙).
         SentMail sentMail = Objects.requireNonNull(SentMail.builder()
                 .emlTtl(dto.getSj())
                 .emlCn(dto.getEmailCn())
                 .sndptyNm(resolveSenderName(userId, dto))
-                .rcvrNm(displayName.length() > 100 ? displayName.substring(0, 100) : displayName)
+                .rcvrNm(truncateDisplayColumn(recipient.displayName()))
                 .rcvrId(recipient.rcvrId())
                 .dsptchRsltCd("Q") // Committed queue, not yet claimed for SMTP
                 .build());
 
-        java.time.LocalDateTime queuedAt = acceptanceTime();
+        LocalDateTime queuedAt = acceptanceTime();
         sentMail.queueAt(queuedAt);
         SentMail savedMail = sentMailRepository.save(Objects.requireNonNull(sentMail));
         Long emlDsptchSn = Objects.requireNonNull(savedMail.getEmlDsptchSn(),
                 "Generated email dispatch serial number must not be null");
 
-        String senderEsntlId = nuri.business.security.util.SecurityUtil.getCurrentEsntlId().orElse(null);
+        String senderEsntlId = SecurityUtil.getCurrentEsntlId().orElse(null);
         return new AcceptedMail(emlDsptchSn, queuedAt, senderEsntlId);
     }
 
@@ -533,20 +562,19 @@ public class MailService {
      */
     private String resolveSenderName(String userId, SentMailDto dto) {
         String resolved = hasText(userId) ? senderDisplayName(userId.trim()) : null;
-        if (resolved == null || resolved.isBlank()) {
+        if (!hasText(resolved)) {
             resolved = dto.getDsptchPerson();
         }
-        if (resolved == null || resolved.isBlank()) {
+        if (!hasText(resolved)) {
             resolved = systemSenderAddress;
         }
-        return resolved.length() > 100 ? resolved.substring(0, 100) : resolved;
+        return truncateDisplayColumn(resolved);
     }
 
     @Transactional
     public void deleteMail(Long emlDsptchSn) {
-        SentMail sentMail = sentMailRepository.findById(Objects.requireNonNull(emlDsptchSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(sentMail.getFrstRgtrId(), "MAIL_DELETE_ALL"); // [IDOR] 발신자/관리자만 삭제
+        SentMail sentMail = findSentMail(emlDsptchSn);
+        SecurityUtil.assertOwnerOrPermission(sentMail.getFrstRgtrId(), "MAIL_DELETE_ALL"); // [IDOR] 발신자/관리자만 삭제
         Long atchFileSn = sentMail.getAtchFileSn();
         if (atchFileSn != null) {
             // 다른 첨부 해제 경로와 같은 순서로 첨부 묶음을 먼저 잠근다.
