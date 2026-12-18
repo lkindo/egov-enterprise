@@ -8,10 +8,8 @@ import { getAdminBearerToken } from '../utils/admin-token';
 import { anonymousCsrfRequestState } from '../fixtures/csrf';
 
 /**
- * 관측 여정 — 알려진 행동을 하고, 그 행동이 남긴 기록 행을 화면에서 찾는다(2026-10-20).
- *
- * 종전 이 파일은 리다이렉트 화면(/admin/system/audit)에서 페이지 아무 곳의 날짜 문자열 하나만 확인했다. 기록이 실제로 남는지,
- * 화면이 그 기록을 조건으로 찾게 해 주는지는 보지 않았다. 이제 세 기록을 행동부터 따라간다.
+ * 관측 여정 — 알려진 행동을 하고, 그 행동이 남긴 기록 행을 화면에서 찾는다. 기록이 실제로 남는지와 화면이 그 기록을 조건으로
+ * 찾게 해 주는지를 함께 보려고 세 기록을 행동부터 따라간다.
  *
  * - 권한 없는 요청 → 실패 요청(시스템) 로그: 보안 필터가 거부한 요청은 핸들러가 없어 서비스 칸에 요청 경로가 남는다.
  *   경로에 이 실행만의 표지를 넣어 다른 실행의 행과 섞이지 않게 한다. 기록은 비동기 리스너가 쓰므로 API 로 도착을 기다린 뒤 화면을 연다.
@@ -287,7 +285,8 @@ test.describe('관측 여정 — 행동이 남긴 기록을 찾는다', () => {
             const row = page.getByRole('table', { name: '개인정보 접근 로그 목록' }).getByRole('row').filter({ hasText: auditor.userId });
             await expect(row.first()).toBeVisible({ timeout: 20_000 });
             await expect(row.first()).toContainText('사용자 상세');
-            const viewed = row.filter({ has: page.getByRole('cell', { name: subject.esntlId, exact: true }) });
+            // 조회자 칸과 뒤바뀌어도 통과하지 않도록 '정보주체 ID' 열의 칸에서 찾는다.
+            const viewed = row.filter({ has: page.locator('td[data-label="정보주체 ID"]').getByText(subject.esntlId, { exact: true }) });
             await expect(viewed, '정보주체 ID 칸에 조회당한 사용자가 남아야 한다').toHaveCount(1);
         });
 

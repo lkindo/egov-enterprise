@@ -77,7 +77,7 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
                     return (await r.json()).data?.rptTtl;
                 }, { timeout: 20000, message: 'UI 수정이 서버에 반영되어야 한다' })
                     .toBe(editedTitle);
-                // 서버는 요청의 모든 칸으로 덮어쓰므로, 제목만 고쳐도 폼이 실어 보낸 나머지 칸이 그대로여야 한다.
+                // 서버는 내용·구분을 요청 값 그대로 덮어쓰므로(일자만 비어 오면 보존한다), 제목만 고쳐도 폼이 나머지 칸을 그대로 실어 보내야 한다.
                 const stored = await request.get(`${REPORT_API}/${rptpSn}`, { headers: auth });
                 expect((await stored.json()).data, '고치지 않은 내용·구분·일자는 그대로여야 한다').toMatchObject({
                     rptCn: '행 조작 검증',

@@ -163,8 +163,8 @@ describe('WorkReportClient composed write contract', () => {
     mocks.reportRows = [{
       rptpSn: 23,
       rptTtl: '기존 보고',
-      rptCn: '보존할 보고 내용',
-      rptSeCd: '1',
+      rptCn: null,
+      rptSeCd: null,
       atchFileSn: null,
       rptYmd: '20260901',
       userId: 'writer',
@@ -182,9 +182,36 @@ describe('WorkReportClient composed write contract', () => {
 
     await waitFor(() => expect(mocks.updateReport).toHaveBeenCalledWith(23, expect.objectContaining({
       rptTtl: '기존 보고',
-      rptCn: '보존할 보고 내용',
-      rptSeCd: '1',
       rptYmd: '20260902',
+    })));
+  });
+
+  it('업무 보고 수정은 제목만 고쳐도 손대지 않은 내용·구분을 그대로 보낸다', async () => {
+    // 서버는 내용·구분을 요청 값 그대로 덮어쓰므로, 폼이 이 칸을 빠뜨리면 저장만으로 기존 값이 지워진다.
+    mocks.reportRows = [{
+      rptpSn: 24,
+      rptTtl: '보존 확인 보고',
+      rptCn: '보존할 보고 내용',
+      rptSeCd: '2',
+      atchFileSn: null,
+      rptYmd: '20260901',
+      userId: 'writer',
+    }];
+    const user = userEvent.setup();
+
+    render(<WorkReportClient initialYmd="20260906" />);
+    await user.click(screen.getByRole('button', { name: '보존 확인 보고 보고 수정' }));
+    const dialog = screen.getByRole('dialog', { name: '업무 보고 수정' });
+    const reportTitle = within(dialog).getByRole('textbox', { name: /보고 제목/ });
+    await user.clear(reportTitle);
+    await user.type(reportTitle, '제목만 고친 보고');
+    await user.click(within(dialog).getByRole('button', { name: '수정 저장' }));
+
+    await waitFor(() => expect(mocks.updateReport).toHaveBeenCalledWith(24, expect.objectContaining({
+      rptTtl: '제목만 고친 보고',
+      rptCn: '보존할 보고 내용',
+      rptSeCd: '2',
+      rptYmd: '20260901',
     })));
   });
 

@@ -24,7 +24,7 @@ class PopupActiveQueryTest extends PersistenceTestSupport {
     private PopupDomainRepository popupRepository;
 
     @Test
-    @DisplayName("게시 중(Y)이고 오늘이 게시 기간 안(양 끝 포함)인 팝업만 고른다")
+    @DisplayName("게시 중(Y)이고 오늘이 게시 기간 안(양 끝 포함)인 팝업만 고르고, 기간·게시 여부가 비면 고르지 않는다")
     void selectsOnlyPublishedPopupsWithinTheirPeriod() {
         save("IN_PERIOD", "Y", TODAY.minusDays(3), TODAY.plusDays(3));
         save("STARTS_TODAY", "Y", TODAY, TODAY.plusDays(3));
@@ -32,6 +32,10 @@ class PopupActiveQueryTest extends PersistenceTestSupport {
         save("NOT_PUBLISHED", "N", TODAY.minusDays(3), TODAY.plusDays(3));
         save("ALREADY_ENDED", "Y", TODAY.minusDays(10), TODAY.minusDays(1));
         save("NOT_STARTED", "Y", TODAY.plusDays(1), TODAY.plusDays(10));
+        // 등록은 기간을 비워 둘 수 있다. 도메인 규칙(Popup#isPublishedOn)과 같이 빈 기간은 무기한 게시가 아니다.
+        save("NO_START", "Y", null, TODAY.plusDays(3));
+        save("NO_END", "Y", TODAY.minusDays(3), null);
+        save("NO_FLAG", null, TODAY.minusDays(3), TODAY.plusDays(3));
         popupRepository.flush();
 
         List<String> active = popupRepository.findActivePopups(TODAY).stream()
