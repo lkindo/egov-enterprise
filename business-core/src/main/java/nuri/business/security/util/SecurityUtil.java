@@ -1,20 +1,21 @@
 package nuri.business.security.util;
  
+import java.util.Optional;
+import nuri.business.security.authorization.PermissionPolicy;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.security.service.CustomUserDetails;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
-import java.util.Optional;
-import nuri.foundation.security.service.CustomUserDetails;
-import nuri.foundation.core.exception.BusinessException;
-import nuri.foundation.core.exception.CommonErrorCode;
- 
+
 @Component
 public class SecurityUtil {
 
     public static boolean hasPermission(String permission) {
-        return nuri.business.security.authorization.PermissionPolicy.has(
-                SecurityContextHolder.getContext().getAuthentication(), permission);
+        return PermissionPolicy.has(SecurityContextHolder.getContext().getAuthentication(), permission);
     }
 
     public static void assertPermission(String permission) {
@@ -56,7 +57,7 @@ public class SecurityUtil {
 
         if (authentication == null
                 || !authentication.isAuthenticated()
-                || authentication instanceof org.springframework.security.authentication.AnonymousAuthenticationToken) {
+                || authentication instanceof AnonymousAuthenticationToken) {
             return Optional.empty();
         }
 
@@ -73,15 +74,19 @@ public class SecurityUtil {
 
         return Optional.of(esntlId);
     }
- 
-    /** 로그아웃이 기다리는 동안 교체된 세션을 구별할 때 쓰는 요청 인증 시점의 세션차수. */
-    public static Optional<Integer> getCurrentSessionCycle() {
+
+    private static Optional<CustomUserDetails> currentCustomUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.isAuthenticated()
                 && authentication.getPrincipal() instanceof CustomUserDetails principal) {
-            return Optional.ofNullable(principal.getSessionCycle());
+            return Optional.of(principal);
         }
         return Optional.empty();
+    }
+
+    /** 로그아웃이 기다리는 동안 교체된 세션을 구별할 때 쓰는 요청 인증 시점의 세션차수. */
+    public static Optional<Integer> getCurrentSessionCycle() {
+        return currentCustomUser().map(CustomUserDetails::getSessionCycle);
     }
 
     /**
@@ -91,7 +96,7 @@ public class SecurityUtil {
     public static boolean isPasswordChangeRequired() {
         final Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication != null
-                && authentication.getPrincipal() instanceof nuri.foundation.security.service.CustomUserDetails principal
+                && authentication.getPrincipal() instanceof CustomUserDetails principal
                 && principal.isPasswordChangeRequired();
     }
 
@@ -103,8 +108,6 @@ public class SecurityUtil {
     public static Optional<String> getCurrentUserId() {
         return getCurrentEsntlId();
     }
- 
-
 
     /**
      * 현재 인증 주체의 <b>로그인 ID</b>(CustomUserDetails.getUserId)를 반환한다.
@@ -112,13 +115,7 @@ public class SecurityUtil {
      * 일치시켜야 하므로 esntlId 가 아닌 loginId 를 쓴다.
      */
     public static Optional<String> getCurrentLoginId() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null
-                && authentication.isAuthenticated()
-                && authentication.getPrincipal() instanceof CustomUserDetails userDetails) {
-            return Optional.ofNullable(userDetails.getLoginId());
-        }
-        return Optional.empty();
+        return currentCustomUser().map(CustomUserDetails::getLoginId);
     }
 
     /** 감사 컬럼(frstRgtrId/lastMdfrId)용 loginId 를 우선 반환하고, 비표준 UserDetails 만 username 으로 폴백한다. */
@@ -135,20 +132,11 @@ public class SecurityUtil {
      * 요청 본문이 주장하는 이름 대신 서버가 기록할 표시 이름이 필요할 때 쓴다.
      */
     public static Optional<String> getCurrentUserNm() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null
-                && authentication.isAuthenticated()
-                && authentication.getPrincipal() instanceof CustomUserDetails userDetails) {
-            String name = userDetails.getUserNm();
-            return name == null || name.isBlank() ? Optional.empty() : Optional.of(name.trim());
-        }
-        return Optional.empty();
+        return currentCustomUser()
+                .map(CustomUserDetails::getUserNm)
+                .filter(name -> !name.isBlank())
+                .map(String::trim);
     }
-
-
-
-
-
 
     /**
      * 리소스 소유권(본인) 검증. <b>관리자도 우회하지 못한다.</b> — 대리 수행이 허용되지 않는
@@ -167,8 +155,4 @@ public class SecurityUtil {
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
         }
     }
-
-
-
-
 }

@@ -1,28 +1,54 @@
 package nuri.business.service.auth.impl;
-import nuri.foundation.core.exception.CommonErrorCode;
 
-import nuri.foundation.core.exception.BusinessException;
-import nuri.foundation.core.util.ServiceTime;
-import nuri.foundation.security.jwt.JwtTokenProvider;
-import nuri.foundation.security.service.CustomUserDetails;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Date;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
+import nuri.business.domain.auth.RefreshToken;
 import nuri.business.domain.auth.RefreshTokenDigest;
+import nuri.business.domain.auth.RefreshTokenRepository;
+import nuri.business.domain.login.LoginPolicyRepository;
+import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.iam.EgovAuthenticationProvider;
+import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.auth.AuthService;
 import nuri.business.service.auth.LoginFailureReason;
 import nuri.business.service.auth.LoginRejectedException;
 import nuri.business.service.auth.dto.LoginRequest;
 import nuri.business.service.auth.dto.TokenResponse;
+import nuri.business.service.auth.mfa.MfaRejectedException;
+import nuri.business.service.auth.mfa.MfaResults.Completion;
+import nuri.business.service.auth.mfa.MfaService;
+import nuri.business.service.log.LogService;
+import nuri.business.service.login.LoginPolicyManageService;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.util.ServiceTime;
+import nuri.foundation.security.jwt.JwtTokenProvider;
+import nuri.foundation.security.service.CustomUserDetails;
 import org.jspecify.annotations.Nullable;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AccountStatusUserDetailsChecker;
+import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.CredentialsExpiredException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 
 @Slf4j
@@ -33,35 +59,35 @@ public class AuthServiceImpl implements AuthService {
     private final AuthenticationManager authenticationManager;
     private final JwtTokenProvider jwtTokenProvider;
     private final UserDetailsService userDetailsService;
-    private final nuri.business.domain.auth.RefreshTokenRepository refreshTokenRepository;
-    private final nuri.business.service.login.LoginPolicyManageService loginPolicyManageService;
-    private final nuri.business.domain.login.LoginPolicyRepository loginPolicyRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final LoginPolicyManageService loginPolicyManageService;
+    private final LoginPolicyRepository loginPolicyRepository;
     /** 로그인 감사 기록(tb_login_log). */
-    private final nuri.business.service.log.LogService logService;
-    private final nuri.business.service.auth.mfa.MfaService mfaService;
+    private final LogService logService;
+    private final MfaService mfaService;
     /** 로그아웃 시각과 세션차수 기록(access/refresh token 무효화 기준). */
-    private final nuri.business.domain.user.repository.UserRepository userRepository;
+    private final UserRepository userRepository;
     private final @Nullable EgovAuthenticationProvider authenticationProvider;
-    private final org.springframework.transaction.PlatformTransactionManager transactionManager;
+    private final PlatformTransactionManager transactionManager;
 
     /**
      * 회전 뒤 옛 refresh token 을 경합으로 보는 시간. 여러 탭이나 느린 응답이 같은 토큰으로 거의 동시에 재발급하면 진 쪽은 회전된
      * 토큰을 들고 온다 — 이 시간 안에는 거부만 하고 세션을 끊지 않는다. 그 뒤에 온 옛 토큰은 재사용(탈취 의심)으로 본다.
      */
-    static final java.time.Duration REUSE_GRACE = java.time.Duration.ofSeconds(60);
+    static final Duration REUSE_GRACE = Duration.ofSeconds(60);
 
     public AuthServiceImpl(
             AuthenticationManager authenticationManager,
             JwtTokenProvider jwtTokenProvider,
             UserDetailsService userDetailsService,
-            nuri.business.domain.auth.RefreshTokenRepository refreshTokenRepository,
-            nuri.business.service.login.LoginPolicyManageService loginPolicyManageService,
-            nuri.business.domain.login.LoginPolicyRepository loginPolicyRepository,
-            nuri.business.service.log.LogService logService,
-            nuri.business.service.auth.mfa.MfaService mfaService,
-            nuri.business.domain.user.repository.UserRepository userRepository,
+            RefreshTokenRepository refreshTokenRepository,
+            LoginPolicyManageService loginPolicyManageService,
+            LoginPolicyRepository loginPolicyRepository,
+            LogService logService,
+            MfaService mfaService,
+            UserRepository userRepository,
             @Nullable EgovAuthenticationProvider authenticationProvider,
-            org.springframework.transaction.PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager) {
         this.authenticationManager = authenticationManager;
         this.jwtTokenProvider = jwtTokenProvider;
         this.userDetailsService = userDetailsService;
@@ -95,8 +121,7 @@ public class AuthServiceImpl implements AuthService {
      * {@code UserSecurityStateConcurrencyIntegrationTest}(호출자 트랜잭션 안에서 프로필 변경과 겹친 로그인 실패 잠금).
      */
     @Override
-    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS,
-            noRollbackFor = org.springframework.security.authentication.BadCredentialsException.class)
+    @Transactional(propagation = Propagation.SUPPORTS, noRollbackFor = BadCredentialsException.class)
     public TokenResponse login(LoginRequest request, String clientIp) {
         try {
             return authenticateAndIssue(request, clientIp);
@@ -142,55 +167,48 @@ public class AuthServiceImpl implements AuthService {
         return issueSession(principal, null, clientIp);
     }
 
-    private TokenResponse issueSession(CustomUserDetails principal, java.time.Instant mfaVerifiedAt, String clientIp) {
+    private TokenResponse issueSession(CustomUserDetails principal, Instant mfaVerifiedAt, String clientIp) {
         Integer current = principal.getSessionCycle();
         if (current == null) return persistSession(principal, mfaVerifiedAt, clientIp, null);
         // 비밀번호 대조 중에는 연결을 점유하지 않는다. MFA 완료 시에는 이미 진행 중인 트랜잭션에 참여한다.
-        return new org.springframework.transaction.support.TransactionTemplate(transactionManager).execute(status -> {
+        return new TransactionTemplate(transactionManager).execute(status -> {
             if (userRepository.advanceSessionCycleForLogin(principal.getEsntlId(), current) != 1) {
-                throw new org.springframework.security.authentication.CredentialsExpiredException("Login state changed");
+                throw new CredentialsExpiredException("Login state changed");
             }
             return persistSession(principal, mfaVerifiedAt, clientIp, Math.incrementExact(current));
         });
     }
 
-    private TokenResponse persistSession(CustomUserDetails principal, java.time.Instant mfaVerifiedAt, String clientIp,
+    private TokenResponse persistSession(CustomUserDetails principal, Instant mfaVerifiedAt, String clientIp,
                                          Integer sessionCycle) {
         String esntlId = principal.getEsntlId();
         String loginId = principal.getLoginId();
         String version = principal.getMfaCredentialVersion();
-        String accessToken = sessionCycle != null
-                ? jwtTokenProvider.createAccessToken(esntlId, principal.getAuthorCode(), version,
-                        version == null ? null : mfaVerifiedAt, sessionCycle)
-                : version == null ? jwtTokenProvider.createAccessToken(esntlId, principal.getAuthorCode())
-                : jwtTokenProvider.createAccessToken(esntlId, principal.getAuthorCode(), version, mfaVerifiedAt);
-        String refreshToken = sessionCycle != null
-                ? jwtTokenProvider.createRefreshToken(esntlId, version, version == null ? null : mfaVerifiedAt, sessionCycle)
-                : version == null ? jwtTokenProvider.createRefreshToken(esntlId)
-                : jwtTokenProvider.createRefreshToken(esntlId, version, mfaVerifiedAt);
+        String accessToken = createAccessToken(esntlId, principal.getAuthorCode(), version, mfaVerifiedAt, sessionCycle);
+        String refreshToken = createRefreshToken(esntlId, version, mfaVerifiedAt, sessionCycle);
         // JWT에 기록된 초 단위 절대 만료를 저장해야 설정 수명과 회전 후 exp가 일치한다.
-        java.time.LocalDateTime refreshExpiry = ServiceTime.toLocal(jwtTokenProvider.getExpiration(refreshToken).toInstant());
+        LocalDateTime refreshExpiry = ServiceTime.toLocal(jwtTokenProvider.getExpiration(refreshToken).toInstant());
 
         // Refresh Token 저장/갱신 (esntlId 로 키잉).
         // 원문이 아니라 SHA-256 해시를 저장한다 — DB 를 읽을 수 있는 사람이 저장된 값으로
         //   재발급할 수 없게 한다. 클라이언트에게는 원문을 쿠키로 준다.
         String storedDigest = RefreshTokenDigest.of(refreshToken);
-        nuri.business.domain.auth.RefreshToken rt = refreshTokenRepository.findById(esntlId)
+        RefreshToken rt = refreshTokenRepository.findById(esntlId)
                 .map(token -> {
                     token.updateToken(storedDigest, refreshExpiry);
                     return token;
                 })
-                .orElseGet(() -> nuri.business.domain.auth.RefreshToken.builder()
+                .orElseGet(() -> RefreshToken.builder()
                         .userId(esntlId)
                         .rfshTkn(storedDigest)
                         .exprtnDt(refreshExpiry)
                         .build());
         try {
             refreshTokenRepository.save(rt);
-        } catch (org.springframework.dao.DataIntegrityViolationException raced) {
+        } catch (DataIntegrityViolationException raced) {
             // 세션차수 없는 주체의 트랜잭션 밖 저장만 재시도한다. 트랜잭션 안에서는 차수 증가까지 롤백해야 한다.
-            if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) throw raced;
-            nuri.business.domain.auth.RefreshToken winner = refreshTokenRepository.findById(esntlId).orElseThrow(() -> raced);
+            if (TransactionSynchronizationManager.isActualTransactionActive()) throw raced;
+            RefreshToken winner = refreshTokenRepository.findById(esntlId).orElseThrow(() -> raced);
             winner.updateToken(storedDigest, refreshExpiry);
             refreshTokenRepository.save(winner);
         }
@@ -203,28 +221,28 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    @Transactional(noRollbackFor = nuri.business.service.auth.mfa.MfaRejectedException.class)
+    @Transactional(noRollbackFor = MfaRejectedException.class)
     public TokenResponse confirmMfaEnrollment(String challenge, String code, String clientIp) {
         return completeMfa(mfaService.confirmEnrollment(challenge, code, clientIp), clientIp);
     }
 
     @Override
-    @Transactional(noRollbackFor = nuri.business.service.auth.mfa.MfaRejectedException.class)
+    @Transactional(noRollbackFor = MfaRejectedException.class)
     public TokenResponse verifyMfaLogin(String challenge, String code, String recoveryCode, String clientIp) {
         return completeMfa(mfaService.verifyLogin(challenge, code, recoveryCode, clientIp), clientIp);
     }
 
     @Override
-    @Transactional(noRollbackFor = nuri.business.service.auth.mfa.MfaRejectedException.class)
+    @Transactional(noRollbackFor = MfaRejectedException.class)
     public TokenResponse regenerateMfaRecoveryCodes(String proof, String clientIp) {
         return completeMfa(mfaService.regenerateRecoveryCodes(proof, clientIp), clientIp);
     }
 
-    private TokenResponse completeMfa(nuri.business.service.auth.mfa.MfaResults.Completion completed, String clientIp) {
+    private TokenResponse completeMfa(Completion completed, String clientIp) {
         if (completed.nextChallenge() != null) return TokenResponse.challenge(completed.nextChallenge());
         CustomUserDetails principal = requireCurrentPrincipal(userDetailsService.loadUserByUsername(completed.subject()), completed.subject());
-        if (!java.util.Objects.equals(principal.getMfaCredentialVersion(), completed.credentialVersion())
-                || completed.verifiedAt() == null) throw new nuri.business.service.auth.mfa.MfaRejectedException();
+        if (!Objects.equals(principal.getMfaCredentialVersion(), completed.credentialVersion())
+                || completed.verifiedAt() == null) throw new MfaRejectedException();
         assertLoginPolicy(principal.getLoginId(), clientIp);
         return issueSession(principal, completed.verifiedAt(), clientIp).withRecoveryCodes(completed.recoveryCodes());
     }
@@ -258,19 +276,19 @@ public class AuthServiceImpl implements AuthService {
      * 제시된 리프레시 토큰이 형식상 유효하고, 저장돼 있으며, 저장된 절대 만료가 지나지 않았는지 확인한다.
      * 어느 하나라도 아니면 {@code INVALID_TOKEN} 이다. 만료된 행은 별도 트랜잭션으로 지운다.
      */
-    private nuri.business.domain.auth.RefreshToken requireLiveStoredToken(String refreshToken, String clientIp) {
+    private RefreshToken requireLiveStoredToken(String refreshToken, String clientIp) {
         // 리프레시 자리에는 리프레시 토큰만. 액세스 토큰을 제시하면 거부한다.
         if (refreshToken == null || !jwtTokenProvider.validateRefreshToken(refreshToken)) {
             throw new BusinessException(CommonErrorCode.INVALID_TOKEN);
         }
-        
+
         // DB에 저장된 토큰과 일치하는지 검증 — 저장값은 해시다.
         String presentedDigest = RefreshTokenDigest.of(refreshToken);
-        java.util.Optional<nuri.business.domain.auth.RefreshToken> found = refreshTokenRepository.findByRfshTkn(presentedDigest);
+        Optional<RefreshToken> found = refreshTokenRepository.findByRfshTkn(presentedDigest);
         if (found.isEmpty()) {
             throw new BusinessException(classifyMissingStoredToken(refreshToken, clientIp));
         }
-        nuri.business.domain.auth.RefreshToken storedToken = found.get();
+        RefreshToken storedToken = found.get();
 
         if (storedToken.getExprtnDt().isBefore(ServiceTime.now())) {
             // 별도 트랜잭션으로 지운다. 아래 예외가 RuntimeException 이라 같은 트랜잭션에서
@@ -290,7 +308,7 @@ public class AuthServiceImpl implements AuthService {
             String presentedDigest) {
         try {
             JwtTokenProvider.assertSessionCycle(principal, jwtTokenProvider.getSessionCycle(refreshToken));
-        } catch (org.springframework.security.authentication.CredentialsExpiredException revoked) {
+        } catch (CredentialsExpiredException revoked) {
             log.warn(">>> [Reissue] Rejected: session was revoked after this refresh token was issued");
             refreshTokenRepository.deleteIfCurrent(userId, presentedDigest);
             throw new BusinessException(CommonErrorCode.INVALID_TOKEN);
@@ -303,10 +321,10 @@ public class AuthServiceImpl implements AuthService {
         // 제시된 토큰의 검증(형식·저장 여부·만료)은 헬퍼에 둔다. 이 메서드 본문에는 요청 값에 좌우되는 분기 없이
         //   정책 재검사까지 곧게 이어지게 한다 — 분기 뒤에 놓인 정책 검사는 정적 분석(CodeQL
         //   java/user-controlled-bypass)이 "요청이 검사를 건너뛸 수 있다" 로 읽는다.
-        nuri.business.domain.auth.RefreshToken storedToken = requireLiveStoredToken(refreshToken, clientIp);
+        RefreshToken storedToken = requireLiveStoredToken(refreshToken, clientIp);
         String presentedDigest = RefreshTokenDigest.of(refreshToken);
         String userId = storedToken.getUserId();
-        
+
         CustomUserDetails principal = requireCurrentPrincipal(
                 userDetailsService.loadUserByUsername(userId), userId);
         var mfaEvidence = jwtTokenProvider.getMfaEvidence(refreshToken);
@@ -328,31 +346,24 @@ public class AuthServiceImpl implements AuthService {
         }
 
         String mfaVersion = principal.getMfaCredentialVersion();
-        java.time.Instant verifiedAt = mfaEvidence == null ? null : mfaEvidence.verifiedAt();
+        Instant verifiedAt = mfaEvidence == null ? null : mfaEvidence.verifiedAt();
         Integer sessionCycle = principal.getSessionCycle();
-        String newAccessToken = sessionCycle != null
-                ? jwtTokenProvider.createAccessToken(userId, principal.getAuthorCode(), mfaVersion,
-                        mfaVersion == null ? null : verifiedAt, sessionCycle)
-                : mfaVersion == null ? jwtTokenProvider.createAccessToken(userId, principal.getAuthorCode())
-                : jwtTokenProvider.createAccessToken(userId, principal.getAuthorCode(), mfaVersion, verifiedAt);
+        String newAccessToken = createAccessToken(userId, principal.getAuthorCode(), mfaVersion, verifiedAt, sessionCycle);
 
         // 리프레시 토큰 회전 — 재발급 시점에 이전 토큰이 무효가 되어, 정상 사용자와 탈취한 쪽이 같은 토큰을 함께 쓸 수 있는
         //   창이 만료(최대 7일)에서 재발급 주기로 좁혀진다.
         //
         //   ⚠ **절대 만료를 유지한다** — 최초 로그인 시점에 정해진 exprtnDt 를 그대로 물려준다.
         //   회전할 때마다 7일을 새로 주면(슬라이딩 세션) 탈취된 토큰이 무기한 연장되어 회전의 목적이 사라진다.
-        java.time.Instant absoluteExpiry = ServiceTime.toInstant(storedToken.getExprtnDt());
+        Instant absoluteExpiry = ServiceTime.toInstant(storedToken.getExprtnDt());
         // DB 만료와 제시된 JWT 만료 중 이른 쪽을 따른다 — 이전 버전이 저장한 행은 DB 만료가 7일로 고정돼 JWT 보다 늦을 수 있다.
-        java.time.Instant presentedExpiry = jwtTokenProvider.getExpiration(refreshToken).toInstant();
+        Instant presentedExpiry = jwtTokenProvider.getExpiration(refreshToken).toInstant();
         if (presentedExpiry.isBefore(absoluteExpiry)) {
             absoluteExpiry = presentedExpiry;
         }
-        absoluteExpiry = absoluteExpiry.truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
-        String rotatedRefreshToken = sessionCycle != null
-                ? jwtTokenProvider.createRefreshToken(userId, java.util.Date.from(absoluteExpiry), mfaVersion,
-                        mfaVersion == null ? null : verifiedAt, sessionCycle)
-                : mfaVersion == null ? jwtTokenProvider.createRefreshToken(userId, java.util.Date.from(absoluteExpiry))
-                : jwtTokenProvider.createRefreshToken(userId, java.util.Date.from(absoluteExpiry), mfaVersion, verifiedAt);
+        absoluteExpiry = absoluteExpiry.truncatedTo(ChronoUnit.SECONDS);
+        String rotatedRefreshToken = createRefreshToken(
+                userId, Date.from(absoluteExpiry), mfaVersion, verifiedAt, sessionCycle);
 
         //   ⚠ **회전은 원자적이어야 한다** — 제시된 토큰이 아직 저장값일 때만 바꾼다.
         //   읽어 온 엔티티를 덮어쓰면, 같은 토큰으로 동시에 재발급한 두 요청이 **둘 다 성공**하고
@@ -366,6 +377,39 @@ public class AuthServiceImpl implements AuthService {
         return TokenResponse.from(newAccessToken, rotatedRefreshToken, principal);
     }
 
+    private String createAccessToken(String esntlId, String role, String mfaVersion,
+            Instant verifiedAt, Integer sessionCycle) {
+        if (sessionCycle != null) {
+            return jwtTokenProvider.createAccessToken(esntlId, role, mfaVersion,
+                    mfaVersion == null ? null : verifiedAt, sessionCycle);
+        }
+        return mfaVersion == null
+                ? jwtTokenProvider.createAccessToken(esntlId, role)
+                : jwtTokenProvider.createAccessToken(esntlId, role, mfaVersion, verifiedAt);
+    }
+
+    private String createRefreshToken(String esntlId, String mfaVersion,
+            Instant verifiedAt, Integer sessionCycle) {
+        if (sessionCycle != null) {
+            return jwtTokenProvider.createRefreshToken(esntlId, mfaVersion,
+                    mfaVersion == null ? null : verifiedAt, sessionCycle);
+        }
+        return mfaVersion == null
+                ? jwtTokenProvider.createRefreshToken(esntlId)
+                : jwtTokenProvider.createRefreshToken(esntlId, mfaVersion, verifiedAt);
+    }
+
+    private String createRefreshToken(String esntlId, Date expiresAt, String mfaVersion,
+            Instant verifiedAt, Integer sessionCycle) {
+        if (sessionCycle != null) {
+            return jwtTokenProvider.createRefreshToken(esntlId, expiresAt, mfaVersion,
+                    mfaVersion == null ? null : verifiedAt, sessionCycle);
+        }
+        return mfaVersion == null
+                ? jwtTokenProvider.createRefreshToken(esntlId, expiresAt)
+                : jwtTokenProvider.createRefreshToken(esntlId, expiresAt, mfaVersion, verifiedAt);
+    }
+
     /**
      * DB 에서 일치하는 해시를 찾지 못한 리프레시 토큰의 성격을 판정한다.
      *
@@ -377,11 +421,11 @@ public class AuthServiceImpl implements AuthService {
      */
     private CommonErrorCode classifyMissingStoredToken(String refreshToken, String clientIp) {
         String esntlId = jwtTokenProvider.getUserId(refreshToken);
-        java.util.Date presentedExpDate = jwtTokenProvider.getExpiration(refreshToken);
+        Date presentedExpDate = jwtTokenProvider.getExpiration(refreshToken);
         if (esntlId == null || presentedExpDate == null) {
             return CommonErrorCode.INVALID_TOKEN;
         }
-        nuri.business.domain.auth.RefreshToken stored = refreshTokenRepository.findById(esntlId).orElse(null);
+        RefreshToken stored = refreshTokenRepository.findById(esntlId).orElse(null);
         if (stored == null || stored.getExprtnDt() == null) {
             return CommonErrorCode.INVALID_TOKEN;
         }
@@ -391,7 +435,7 @@ public class AuthServiceImpl implements AuthService {
                 return CommonErrorCode.INVALID_TOKEN;
             }
             principal = loaded;
-        } catch (org.springframework.security.core.userdetails.UsernameNotFoundException gone) {
+        } catch (UsernameNotFoundException gone) {
             return CommonErrorCode.INVALID_TOKEN;
         }
         Integer currentCycle = principal.getSessionCycle();
@@ -399,9 +443,9 @@ public class AuthServiceImpl implements AuthService {
         if (currentCycle == null || currentCycle != presentedCycle) {
             return CommonErrorCode.INVALID_TOKEN;
         }
-        java.time.LocalDateTime presentedExpiry = ServiceTime.toLocal(presentedExpDate.toInstant())
-                .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
-        java.time.LocalDateTime storedExpiry = stored.getExprtnDt().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        LocalDateTime presentedExpiry = ServiceTime.toLocal(presentedExpDate.toInstant())
+                .truncatedTo(ChronoUnit.SECONDS);
+        LocalDateTime storedExpiry = stored.getExprtnDt().truncatedTo(ChronoUnit.SECONDS);
         if (presentedExpiry.equals(storedExpiry)) {
             revokeReplayedFamily(stored, esntlId, principal, currentCycle, clientIp);
             return CommonErrorCode.INVALID_TOKEN;
@@ -412,7 +456,7 @@ public class AuthServiceImpl implements AuthService {
         if (stored.getExprtnDt().isAfter(ServiceTime.now()) && storedExpiry.isAfter(presentedExpiry)) {
             try {
                 JwtTokenProvider.assertMfaSession(principal, jwtTokenProvider.getMfaEvidence(refreshToken));
-            } catch (org.springframework.security.core.AuthenticationException mfaMismatch) {
+            } catch (AuthenticationException mfaMismatch) {
                 return CommonErrorCode.INVALID_TOKEN;
             }
             return CommonErrorCode.SESSION_REPLACED;
@@ -428,7 +472,7 @@ public class AuthServiceImpl implements AuthService {
      * <p>판정한 저장 행을 그 해시로 먼저 지우고, 지운 경우에만 세션차수를 올린다 — 판정 뒤 새 로그인이 행을 바꿨으면
      * 해시가 달라 0건이 되어 새 세션을 건드리지 않는다.
      */
-    private void revokeReplayedFamily(nuri.business.domain.auth.RefreshToken stored, String esntlId,
+    private void revokeReplayedFamily(RefreshToken stored, String esntlId,
             CustomUserDetails principal, int currentCycle, String clientIp) {
         if (stored.getMdfcnDt() == null
                 || stored.getMdfcnDt().isAfter(ServiceTime.now().minus(REUSE_GRACE))) {
@@ -460,7 +504,7 @@ public class AuthServiceImpl implements AuthService {
             log.info(">>> [Logout] Deleting refresh token for user: {}", userId);
             // 로그인과 같은 순서(사용자 → 재발급 행)로 잠가 동시 로그아웃과의 교착을 피한다.
             var locked = userRepository.findByEsntlIdForUpdate(userId);
-            var authenticatedCycle = nuri.business.security.util.SecurityUtil.getCurrentSessionCycle();
+            var authenticatedCycle = SecurityUtil.getCurrentSessionCycle();
             if (authenticatedCycle.isPresent() && locked.isPresent()
                     && locked.get().getSessionCycle() != authenticatedCycle.get()) return;
             refreshTokenRepository.findById(userId).ifPresent(this::deleteNow);
@@ -482,8 +526,8 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
-    private void deleteNow(nuri.business.domain.auth.RefreshToken token) {
-        refreshTokenRepository.deleteAllByEsntlIdIn(java.util.List.of(token.getUserId()));
+    private void deleteNow(RefreshToken token) {
+        refreshTokenRepository.deleteAllByEsntlIdIn(List.of(token.getUserId()));
     }
 
     /**
@@ -497,8 +541,8 @@ public class AuthServiceImpl implements AuthService {
      */
     private void recordLogout(String esntlId) {
         if (esntlId != null && !esntlId.isBlank()) {
-            userRepository.advanceSessionCycle(java.util.List.of(esntlId));
-            userRepository.recordLogout(esntlId, java.time.LocalDateTime.now());
+            userRepository.advanceSessionCycle(List.of(esntlId));
+            userRepository.recordLogout(esntlId, LocalDateTime.now());
         }
     }
 }

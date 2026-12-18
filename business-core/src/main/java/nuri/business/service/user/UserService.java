@@ -1,33 +1,61 @@
 package nuri.business.service.user;
-import nuri.business.domain.user.repository.UserListFilter;
+
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-
-import nuri.foundation.core.exception.CommonErrorCode;
-import nuri.business.domain.user.exception.UserErrorCode;
-
-import nuri.foundation.constants.Constants;
-import nuri.foundation.core.exception.BusinessException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
 import nuri.business.core.service.BaseAbstractService;
 import nuri.business.domain.auth.RefreshTokenRepository;
+import nuri.business.domain.auth.mfa.MfaCredential;
+import nuri.business.domain.auth.mfa.MfaCredentialRepository;
+import nuri.business.domain.deptjob.DeptJobRepository;
+import nuri.business.domain.log.UserLogRepository;
 import nuri.business.domain.login.LoginPolicyRepository;
 import nuri.business.domain.user.entity.Role;
 import nuri.business.domain.user.entity.User;
+import nuri.business.domain.user.exception.CurrentPasswordMismatchException;
+import nuri.business.domain.user.exception.UserErrorCode;
+import nuri.business.domain.user.repository.DeptManageRepository;
+import nuri.business.domain.user.repository.UserAbsenceRepository;
+import nuri.business.domain.user.repository.UserListFilter;
 import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.security.authorization.AuthorizationSnapshotService;
+import nuri.business.security.util.SecurityUtil;
+import nuri.business.service.auth.AuthorizationAdministrationService;
+import nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts;
 import nuri.business.service.user.dto.DepartmentRecipientsDto;
 import nuri.business.service.user.dto.UserDto;
 import nuri.business.service.user.dto.UserResponse;
 import nuri.business.service.user.dto.UserSearchDto;
 import nuri.business.service.user.dto.UserSignupRequest;
 import nuri.business.service.user.event.UserDeletionEvent;
-import lombok.extern.slf4j.Slf4j;
+import nuri.foundation.constants.Constants;
+import nuri.foundation.core.audit.SensitiveAuditPort;
+import nuri.foundation.core.event.UserCredentialsChangedEvent;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.IdGenerationUtil;
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.jspecify.annotations.NonNull;
+import org.springframework.orm.ObjectRetrievalFailureException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -35,10 +63,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import java.util.List;
-import java.util.Optional;
-import java.util.function.Supplier;
-import java.util.stream.Collectors;
+import org.springframework.util.StringUtils;
 
 /** 사용자 계정 관리 — 조회·등록·수정·비밀번호·관리 조치(잠금 해제·상태·부서 이동·삭제). */
 @Slf4j
@@ -55,7 +80,7 @@ public class UserService extends BaseAbstractService {
 
         /** 테스트 전용 — 가입일자 판정의 기준 시각을 고정한다. */
         void useSignupClock(Clock clock) {
-                this.signupClock = java.util.Objects.requireNonNull(clock, "clock");
+                this.signupClock = Objects.requireNonNull(clock, "clock");
         }
 
         private String todaySignupYmd() {
@@ -66,10 +91,10 @@ public class UserService extends BaseAbstractService {
          * 현재 비밀번호 불일치는 전용 횟수로 세되 로그인 인증({@code EgovAuthenticationProvider})과 같은 설정 키·한도로 잠근다 —
          * 한도를 따로 두면 로그인에서 막힌 대입이 이 경로로 옮겨 온다. 0 이하이면 잠그지 않는다.
          */
-        @org.springframework.beans.factory.annotation.Value("${nuri.security.login.max-failures:5}")
+        @Value("${nuri.security.login.max-failures:5}")
         private int maxLoginFailures = 5;
 
-        @org.springframework.beans.factory.annotation.Value("${nuri.security.login.lock-minutes:15}")
+        @Value("${nuri.security.login.lock-minutes:15}")
         private long lockMinutes = 15;
 
         /** 테스트 전용 — 실패 한도와 잠금 시간을 고정한다. */
@@ -93,31 +118,31 @@ public class UserService extends BaseAbstractService {
         private final UserRepository userRepository;
         private final RefreshTokenRepository refreshTokenRepository;
         private final LoginPolicyRepository loginPolicyRepository;
-        private final nuri.business.domain.user.repository.UserAbsenceRepository userAbsenceRepository;
-        private final nuri.business.domain.log.UserLogRepository userLogRepository;
-        private final nuri.business.domain.deptjob.DeptJobRepository deptJobRepository;
-        private final nuri.business.domain.user.repository.DeptManageRepository deptManageRepository;
+        private final UserAbsenceRepository userAbsenceRepository;
+        private final UserLogRepository userLogRepository;
+        private final DeptJobRepository deptJobRepository;
+        private final DeptManageRepository deptManageRepository;
         private final PasswordEncoder passwordEncoder;
         private final ApplicationEventPublisher eventPublisher;
-        private final nuri.business.security.authorization.AuthorizationSnapshotService authorizationSnapshots;
-        private final nuri.business.service.auth.AuthorizationAdministrationService authorizationAdministration;
-        private final nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit;
-        private final nuri.business.domain.auth.mfa.MfaCredentialRepository mfaCredentials;
+        private final AuthorizationSnapshotService authorizationSnapshots;
+        private final AuthorizationAdministrationService authorizationAdministration;
+        private final SensitiveAuditPort sensitiveAudit;
+        private final MfaCredentialRepository mfaCredentials;
         private final LoginIdReuseGuard loginIdReuseGuard;
         private final PlatformTransactionManager transactionManager;
 
         public UserService(UserRepository userRepository,
                         RefreshTokenRepository refreshTokenRepository, LoginPolicyRepository loginPolicyRepository,
-                        nuri.business.domain.user.repository.UserAbsenceRepository userAbsenceRepository,
-                        nuri.business.domain.log.UserLogRepository userLogRepository,
-                        nuri.business.domain.deptjob.DeptJobRepository deptJobRepository,
-                        nuri.business.domain.user.repository.DeptManageRepository deptManageRepository,
+                        UserAbsenceRepository userAbsenceRepository,
+                        UserLogRepository userLogRepository,
+                        DeptJobRepository deptJobRepository,
+                        DeptManageRepository deptManageRepository,
                         PasswordEncoder passwordEncoder,
                         ApplicationEventPublisher eventPublisher,
-                        nuri.business.security.authorization.AuthorizationSnapshotService authorizationSnapshots,
-                        nuri.business.service.auth.AuthorizationAdministrationService authorizationAdministration,
-                        nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit,
-                        nuri.business.domain.auth.mfa.MfaCredentialRepository mfaCredentials,
+                        AuthorizationSnapshotService authorizationSnapshots,
+                        AuthorizationAdministrationService authorizationAdministration,
+                        SensitiveAuditPort sensitiveAudit,
+                        MfaCredentialRepository mfaCredentials,
                         LoginIdReuseGuard loginIdReuseGuard) {
                 this(userRepository, refreshTokenRepository, loginPolicyRepository, userAbsenceRepository,
                                 userLogRepository, deptJobRepository, deptManageRepository, passwordEncoder,
@@ -128,16 +153,16 @@ public class UserService extends BaseAbstractService {
         @Autowired
         public UserService(UserRepository userRepository,
                         RefreshTokenRepository refreshTokenRepository, LoginPolicyRepository loginPolicyRepository,
-                        nuri.business.domain.user.repository.UserAbsenceRepository userAbsenceRepository,
-                        nuri.business.domain.log.UserLogRepository userLogRepository,
-                        nuri.business.domain.deptjob.DeptJobRepository deptJobRepository,
-                        nuri.business.domain.user.repository.DeptManageRepository deptManageRepository,
+                        UserAbsenceRepository userAbsenceRepository,
+                        UserLogRepository userLogRepository,
+                        DeptJobRepository deptJobRepository,
+                        DeptManageRepository deptManageRepository,
                         PasswordEncoder passwordEncoder,
                         ApplicationEventPublisher eventPublisher,
-                        nuri.business.security.authorization.AuthorizationSnapshotService authorizationSnapshots,
-                        nuri.business.service.auth.AuthorizationAdministrationService authorizationAdministration,
-                        nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit,
-                        nuri.business.domain.auth.mfa.MfaCredentialRepository mfaCredentials,
+                        AuthorizationSnapshotService authorizationSnapshots,
+                        AuthorizationAdministrationService authorizationAdministration,
+                        SensitiveAuditPort sensitiveAudit,
+                        MfaCredentialRepository mfaCredentials,
                         LoginIdReuseGuard loginIdReuseGuard,
                         PlatformTransactionManager transactionManager) {
                 this.userRepository = required(userRepository, "UserRepository 는 null 일 수 없습니다");
@@ -189,7 +214,7 @@ public class UserService extends BaseAbstractService {
          * @return 최대 {@value #PIC_SEARCH_MAX_RESULTS}건. 검색어가 짧으면 빈 목록.
          */
         public List<UserSearchDto> searchAssignableUsers(String keyword) {
-                if (nuri.business.security.util.SecurityUtil.getCurrentEsntlId().isEmpty()) {
+                if (SecurityUtil.getCurrentEsntlId().isEmpty()) {
                         throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
                 }
 
@@ -225,7 +250,7 @@ public class UserService extends BaseAbstractService {
                 // 관리자가 초기화 뒤 상태와 복구 승인 대상인지 볼 수 있게 비밀번호 변경 필요·추가 인증 사용 여부를 싣는다.
                 //   인증앱 비밀값·복구 코드는 싣지 않는다.
                 boolean mfaActive = mfaCredentials.findBySubject(user.getEsntlId())
-                        .map(nuri.business.domain.auth.mfa.MfaCredential::isActive).orElse(false);
+                        .map(MfaCredential::isActive).orElse(false);
                 boolean temporary = user.isTemporaryPassword();
                 boolean expired = passwordExpiry.isExpired(user);
                 return UserDto.from(user).withAuthorization(authorizationSnapshots.load(user.getEsntlId())).toBuilder()
@@ -257,7 +282,7 @@ public class UserService extends BaseAbstractService {
                 String roleName = dto.role();
 
                 // 단독 호출이면 비밀번호 해시를 트랜잭션 밖에서 계산한다(DB 연결·전역 잠금 점유 최소화).
-                nuri.business.security.util.SecurityUtil.assertPermission("USER_CREATE");
+                SecurityUtil.assertPermission("USER_CREATE");
                 String encodedPassword = passwordEncoder.encode(pswd);
 
                 return executeWrite(() -> {
@@ -265,10 +290,10 @@ public class UserService extends BaseAbstractService {
 
                         assertLoginIdAvailable(userId);
 
-                        String esntlId = nuri.foundation.core.util.IdGenerationUtil.generateUserId();
+                        String esntlId = IdGenerationUtil.generateUserId();
 
                         Role role = Role.USER;
-                        if (org.springframework.util.StringUtils.hasText(roleName)
+                        if (StringUtils.hasText(roleName)
                                 && !"USER".equals(roleName) && !"ROLE_USER".equals(roleName)) {
                             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                                     "신규 사용자 그룹은 USER입니다. 추가 그룹은 권한 관리에서 배정해 주세요.");
@@ -317,10 +342,10 @@ public class UserService extends BaseAbstractService {
 
                 // 본인 또는 USER_UPDATE 만 수정한다(인가를 전역 잠금보다 먼저 판정). 보호계정 가드는 걸지 않는다 — 이 경로는
                 //   비밀번호 힌트·정답·역할을 못 바꾸고, 보호 관리자의 이름·연락처·부서 수정은 허용한다.
-                nuri.business.security.util.SecurityUtil.assertOwnerOrPermissionByEsntlId(user.getEsntlId(), "USER_UPDATE");
+                SecurityUtil.assertOwnerOrPermissionByEsntlId(user.getEsntlId(), "USER_UPDATE");
 
                 boolean isSelf = Optional.ofNullable(user.getEsntlId())
-                        .equals(nuri.business.security.util.SecurityUtil.getCurrentEsntlId());
+                        .equals(SecurityUtil.getCurrentEsntlId());
                 // 잠금 전 소속은 낡을 수 있다. 소속 입력이 있으면 전역→사용자 순서를 먼저 확보한다.
                 if (!isSelf || userDto.ognzId() != null) {
                         authorizationAdministration.lockAdministration();
@@ -328,7 +353,7 @@ public class UserService extends BaseAbstractService {
                 refreshForUpdateOrThrow(user);
                 // 행 잠금 뒤 읽은 편집 버전과 대조해 늦은 저장이 앞 저장을 덮지 않게 한다(V2_156). 없으면 400, 다르면 409.
                 //   로그인 실패 횟수 같은 보안 상태 쓰기는 이 버전을 올리지 않는다(User.editVersion).
-                nuri.foundation.core.util.EntityVersions.assertCurrent(userDto.version(), user.getEditVersion());
+                EntityVersions.assertCurrent(userDto.version(), user.getEditVersion());
 
                 // 부분 수정 계약 — null 은 '보내지 않음'이라 기존 값을 두고 "" 는 '지움'이다(keepIfAbsent). User.updateProfile() 은
                 //   모든 칸을 대입하는데 화면은 일부 필드만 보내고 나머지를 받지도 못하므로, 이 규칙이 없으면 보내지 않은 칸이
@@ -373,7 +398,7 @@ public class UserService extends BaseAbstractService {
          * {@link nuri.business.domain.user.exception.CurrentPasswordMismatchException}({@code noRollbackFor})으로 실패 횟수·잠금을 커밋한다.
          */
         @Transactional(propagation = Propagation.SUPPORTS,
-                        noRollbackFor = nuri.business.domain.user.exception.CurrentPasswordMismatchException.class)
+                        noRollbackFor = CurrentPasswordMismatchException.class)
         public void changePassword(@NonNull String userId, @NonNull String oldPassword, @NonNull String newPassword) {
                 boolean standalone = isStandaloneTransaction();
                 PasswordSnapshot snapshot = executeReadOnly(() -> {
@@ -428,7 +453,7 @@ public class UserService extends BaseAbstractService {
                         return Boolean.FALSE;
                 });
                 if (Boolean.TRUE.equals(mismatchRecorded)) {
-                        throw new nuri.business.domain.user.exception.CurrentPasswordMismatchException();
+                        throw new CurrentPasswordMismatchException();
                 }
         }
 
@@ -460,7 +485,7 @@ public class UserService extends BaseAbstractService {
          */
         private void applyCurrentPasswordFailure(User user, String observedPassword) {
                 refreshForUpdateOrThrow(user);
-                if (!java.util.Objects.equals(observedPassword, user.getPswd()) || isLockedNow(user)) {
+                if (!Objects.equals(observedPassword, user.getPswd()) || isLockedNow(user)) {
                         throw new BusinessException(UserErrorCode.INVALID_PASSWORD);
                 }
                 int failures = user.incrementCurrentPasswordFailures();
@@ -485,7 +510,7 @@ public class UserService extends BaseAbstractService {
                 if (!user.isLocked()) {
                         return false;
                 }
-                if (user.hasLockExpired(java.time.Duration.ofMinutes(lockMinutes))) {
+                if (user.hasLockExpired(Duration.ofMinutes(lockMinutes))) {
                         user.unlockAccount();
                         return false;
                 }
@@ -518,7 +543,7 @@ public class UserService extends BaseAbstractService {
         private void revokeRefreshTokens(User user) {
                 // 사용자→MFA 자격→refresh 순서로 잠근다. 비밀번호 이전의 도전은 더 이상 증명이 아니다.
                 userRepository.flush();
-                eventPublisher.publishEvent(new nuri.foundation.core.event.UserCredentialsChangedEvent(user.getEsntlId()));
+                eventPublisher.publishEvent(new UserCredentialsChangedEvent(user.getEsntlId()));
                 revokeSessions(List.of(user.getEsntlId()));
         }
 
@@ -534,7 +559,7 @@ public class UserService extends BaseAbstractService {
          */
         @Transactional
         public void forceLogout(@NonNull String userId) {
-                nuri.business.security.util.SecurityUtil.assertPermission("USER_STATUS");
+                SecurityUtil.assertPermission("USER_STATUS");
                 authorizationAdministration.lockAndAuthorize("USER_STATUS");
                 User user = findByLoginIdOrEsntlIdOrThrow(userId);
                 authorizationAdministration.authorizeProtectedAccountChange(user.getEsntlId());
@@ -545,7 +570,7 @@ public class UserService extends BaseAbstractService {
 
         @Transactional
         public void deleteUser(@NonNull String userId) {
-                nuri.business.security.util.SecurityUtil.assertPermission("USER_DELETE");
+                SecurityUtil.assertPermission("USER_DELETE");
 
                 User user = findByLoginIdOrEsntlIdOrThrow(userId);
 
@@ -562,7 +587,7 @@ public class UserService extends BaseAbstractService {
                 if (users.isEmpty()) {
                         return;
                 }
-                List<String> esntlIds = users.stream().map(u -> u.getEsntlId()).collect(Collectors.toList());
+                List<String> esntlIds = users.stream().map(User::getEsntlId).toList();
                 if (esntlIds.contains(Constants.User.SYSTEM_ADMIN_ESNTL_ID)) {
                         // 재귀속 종착 계정이라 지우면 콘텐츠 보존이 무너진다. 일괄 선택에 섞였음을 알도록 사유를 말한다(전체가 거부된다).
                         throw new BusinessException(CommonErrorCode.ACCESS_DENIED,
@@ -577,7 +602,7 @@ public class UserService extends BaseAbstractService {
                 refreshTokenRepository.deleteAllByEsntlIdIn(esntlIds);
                 // 로그인 정책은 loginId, 부재 표지는 esntlId 가 키다(V2_13).
                 loginPolicyRepository.deleteAllByIdInBatch(
-                                users.stream().map(u -> u.getUserId()).collect(Collectors.toList()));
+                                users.stream().map(User::getUserId).toList());
                 userAbsenceRepository.deleteAllByIdInBatch(esntlIds);
                 userAbsenceRepository.clearDelegationsBySubstituteIds(esntlIds);
                 // 사용 통계 로그는 개인 단위라 파기한다(보존기간 정책은 접속기록에만 적용된다). FK 때문에 사용자보다 먼저 지운다.
@@ -595,13 +620,13 @@ public class UserService extends BaseAbstractService {
          * 감사 대상 좌표 — 정렬한 esntlId 를 쉼표로 잇는다. 원장은 요청마다 커밋 기록을 한 행만 받으므로(요청 ID·처리 상태 유일) 일괄
          * 작업도 한 행이다. 일괄 상한({@link #MAX_BULK_USERS})이면 스냅숏 상한(4000자) 안에 든다.
          */
-        private static String auditTargets(java.util.Collection<String> esntlIds) {
+        private static String auditTargets(Collection<String> esntlIds) {
                 return esntlIds.stream().distinct().sorted().collect(Collectors.joining(","));
         }
 
         @Transactional(propagation = Propagation.SUPPORTS)
         public UserResponse signup(UserSignupRequest request) {
-                nuri.business.security.util.SecurityUtil.assertPermission("USER_CREATE");
+                SecurityUtil.assertPermission("USER_CREATE");
                 required(request, "회원가입 요청 정보는 null 일 수 없습니다");
                 required(request.getUserId(), "사용자 ID 는 null 일 수 없습니다");
                 String pswd = required(request.getPswd(), "비밀번호 는 null 일 수 없습니다");
@@ -615,7 +640,7 @@ public class UserService extends BaseAbstractService {
 
                         assertLoginIdAvailable(request.getUserId());
 
-                        String esntlId = nuri.foundation.core.util.IdGenerationUtil.generateUserId();
+                        String esntlId = IdGenerationUtil.generateUserId();
 
                         User user = User.builder()
                                         .userId(request.getUserId())
@@ -642,7 +667,7 @@ public class UserService extends BaseAbstractService {
 
         @Transactional
         public void deleteUserList(@NonNull List<String> userIds) {
-                nuri.business.security.util.SecurityUtil.assertPermission("USER_DELETE");
+                SecurityUtil.assertPermission("USER_DELETE");
                 required(userIds, "사용자 ID 목록은 null 일 수 없습니다");
                 if (userIds.size() > MAX_BULK_DELETE_USERS) {
                         throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
@@ -654,37 +679,40 @@ public class UserService extends BaseAbstractService {
 
                 // 화면은 loginId 를 보내므로 deleteUser 처럼 loginId → esntlId 순으로 일괄 조회한다. 없는 ID 는 멱등 삭제로 건너뛰고 경고만 남긴다.
                 List<String> requestedIds = userIds.stream()
-                                .filter(java.util.Objects::nonNull)
+                                .filter(Objects::nonNull)
                                 .distinct()
                                 .toList();
-                java.util.Map<String, User> byLoginId = requestedIds.isEmpty()
-                                ? java.util.Map.of()
-                                : userRepository.findByUserIdIn(requestedIds).stream()
-                                                .collect(Collectors.toMap(User::getUserId,
-                                                                java.util.function.Function.identity(),
-                                                                (existing, duplicate) -> existing));
+                List<User> users = resolveUsersForDeletion(requestedIds);
+                if (users.size() < userIds.size()) {
+                        log.warn("deleteUserList: 요청 {}건 중 {}건만 실존 — 나머지는 건너뜀", userIds.size(), users.size());
+                }
+                cleanupDependentsAndDelete(users);
+        }
+
+        private List<User> resolveUsersForDeletion(List<String> requestedIds) {
+                if (requestedIds.isEmpty()) {
+                        return List.of();
+                }
+                Map<String, User> byLoginId = indexByKey(userRepository.findByUserIdIn(requestedIds), User::getUserId);
                 List<String> unresolvedIds = requestedIds.stream()
                                 .filter(id -> !byLoginId.containsKey(id))
                                 .toList();
-                java.util.Map<String, User> byEsntlId = unresolvedIds.isEmpty()
-                                ? java.util.Map.of()
-                                : userRepository.findByEsntlIdIn(unresolvedIds).stream()
-                                                .collect(Collectors.toMap(User::getEsntlId,
-                                                                java.util.function.Function.identity(),
-                                                                (existing, duplicate) -> existing));
-
-                java.util.Map<String, User> resolvedByEsntlId = new java.util.LinkedHashMap<>();
+                Map<String, User> byEsntlId = unresolvedIds.isEmpty()
+                                ? Map.of()
+                                : indexByKey(userRepository.findByEsntlIdIn(unresolvedIds), User::getEsntlId);
+                Map<String, User> resolvedByEsntlId = new LinkedHashMap<>();
                 for (String id : requestedIds) {
                         User resolved = byLoginId.containsKey(id) ? byLoginId.get(id) : byEsntlId.get(id);
                         if (resolved != null) {
                                 resolvedByEsntlId.putIfAbsent(resolved.getEsntlId(), resolved);
                         }
                 }
-                List<User> users = new java.util.ArrayList<>(resolvedByEsntlId.values());
-                if (users.size() < userIds.size()) {
-                        log.warn("deleteUserList: 요청 {}건 중 {}건만 실존 — 나머지는 건너뜀", userIds.size(), users.size());
-                }
-                cleanupDependentsAndDelete(users);
+                return new ArrayList<>(resolvedByEsntlId.values());
+        }
+
+        private static Map<String, User> indexByKey(List<User> users, Function<User, String> keyExtractor) {
+                return users.stream().collect(Collectors.toMap(keyExtractor, Function.identity(),
+                                (existing, duplicate) -> existing));
         }
 
         public boolean checkIdDplct(@NonNull String userId) {
@@ -695,7 +723,7 @@ public class UserService extends BaseAbstractService {
         @Transactional(propagation = Propagation.SUPPORTS)
         public void updatePasswordByAdmin(@NonNull String userId, @NonNull String newPassword) {
                 // 단독 호출이면 비밀번호 해시를 트랜잭션 밖에서 계산한다(DB 연결·전역 잠금 점유 최소화).
-                nuri.business.security.util.SecurityUtil.assertPermission("USER_PASSWORD");
+                SecurityUtil.assertPermission("USER_PASSWORD");
                 String encodedPassword = passwordEncoder.encode(newPassword);
 
                 executeWrite(() -> {
@@ -706,7 +734,7 @@ public class UserService extends BaseAbstractService {
                         refreshForUpdateOrThrow(user);
                         // 바뀌기 전 비밀번호도 최근 비밀번호에 남긴다(재사용 금지가 켜져 있을 때) — 초기화를 거쳐 옛 비밀번호로 돌아가지 못한다.
                         passwordReuse.recordReplaced(user.getEsntlId(), user.getPswd(), user.isTemporaryPassword(),
-                                        nuri.business.security.util.SecurityUtil.getCurrentLoginId().orElse(null));
+                                        SecurityUtil.getCurrentLoginId().orElse(null));
                         // 관리자 초기화 비밀번호는 임시 비밀번호로 발급하며, 본인이 새 비밀번호로 로그인·변경할 수 있게 잠금도 함께 푼다.
                         user.issueTemporaryPassword(encodedPassword);
                         user.unlockAccount();
@@ -719,7 +747,7 @@ public class UserService extends BaseAbstractService {
         /** 잠금 시간이 지나기 전에 관리자가 계정 잠금을 푼다. 비밀번호와 세션은 건드리지 않는다. */
         @Transactional
         public void unlockUser(@NonNull String userId) {
-                nuri.business.security.util.SecurityUtil.assertPermission("USER_STATUS");
+                SecurityUtil.assertPermission("USER_STATUS");
                 authorizationAdministration.lockAndAuthorize("USER_STATUS");
                 User user = findByLoginIdOrEsntlIdOrThrow(userId);
                 authorizationAdministration.authorizeProtectedAccountChange(user.getEsntlId());
@@ -731,9 +759,9 @@ public class UserService extends BaseAbstractService {
 
         @Transactional
         public void updateUsersStatus(@NonNull List<String> userIds, @NonNull String status) {
-                nuri.business.security.util.SecurityUtil.assertPermission("USER_STATUS");
+                SecurityUtil.assertPermission("USER_STATUS");
                 authorizationAdministration.lockAndAuthorize("USER_STATUS");
-                nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts managerCount = authorizationAdministration.managerCounts();
+                ManagerCounts managerCount = authorizationAdministration.managerCounts();
                 List<User> users = findAllByLoginIdOrThrow(userIds);
                 users.forEach(user -> authorizationAdministration.authorizeProtectedAccountChange(user.getEsntlId()));
                 refreshAllForUpdate(users);
@@ -755,7 +783,7 @@ public class UserService extends BaseAbstractService {
         @Transactional
         public void moveUsersToDept(@NonNull List<String> userIds, @NonNull String ognzId) {
                 authorizationAdministration.lockAndAuthorize("USER_DEPT");
-                nuri.business.security.util.SecurityUtil.assertPermission("USER_DEPT");
+                SecurityUtil.assertPermission("USER_DEPT");
                 assertDepartmentExists(ognzId);
                 List<User> users = findAllByLoginIdOrThrow(userIds);
                 refreshAllForUpdate(users);
@@ -768,14 +796,14 @@ public class UserService extends BaseAbstractService {
 
         /** 전역 잠금 뒤 일정한 순서로 모두 새로 읽는다. 하나라도 수정하기 전에 끝내 auto-flush를 피한다. */
         private void refreshAllForUpdate(List<User> users) {
-                users.stream().sorted(java.util.Comparator.comparing(User::getEsntlId))
+                users.stream().sorted(Comparator.comparing(User::getEsntlId))
                                 .forEach(this::refreshForUpdateOrThrow);
         }
 
         private void refreshForUpdateOrThrow(User user) {
                 try {
                         userRepository.refreshForUpdate(user);
-                } catch (org.springframework.orm.ObjectRetrievalFailureException deletedWhileWaiting) {
+                } catch (ObjectRetrievalFailureException deletedWhileWaiting) {
                         throw new BusinessException(UserErrorCode.USER_NOT_FOUND);
                 }
         }
@@ -833,12 +861,12 @@ public class UserService extends BaseAbstractService {
         private boolean assertDepartmentChange(String requested, String current) {
                 // null 은 '보내지 않음'. 빈 문자열은 '소속 없음' 이라 저장값 null 과 같은 상태다 — 소속 없는 사용자의 이름만
                 //   고치는 폼은 "" 를 보내므로, 정규화 없이 비교하면 부서 변경으로 오판해 USER_DEPT 없는 담당자를 403 으로 막는다.
-                if (requested == null || java.util.Objects.equals(blankToNull(requested), blankToNull(current))) {
+                if (requested == null || Objects.equals(blankToNull(requested), blankToNull(current))) {
                         return false;
                 }
                 // 소속 변경은 USER_DEPT 의 의미라 USER_UPDATE 만으로 우회하지 못한다(H3). 판정은 요청 시점 권한이다(전역 잠금은
                 //   소속 입력이 있으면 updateUser 가 이미 잡았다). 일괄 이동은 잠금 뒤 DB 재확인까지 한다.
-                nuri.business.security.util.SecurityUtil.assertPermission("USER_DEPT");
+                SecurityUtil.assertPermission("USER_DEPT");
                 assertDepartmentExists(requested);
                 return true;
         }

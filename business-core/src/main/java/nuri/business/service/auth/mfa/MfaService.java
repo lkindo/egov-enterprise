@@ -5,16 +5,16 @@ import jakarta.persistence.LockModeType;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.Supplier;
-import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.auth.AuthSiteSetting;
 import nuri.business.domain.auth.RefreshTokenRepository;
 import nuri.business.domain.auth.mfa.*;
@@ -26,15 +26,20 @@ import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.auth.AuthorizationAdministrationService;
 import nuri.business.service.auth.mfa.MfaResults.*;
 import nuri.business.service.login.LoginPolicyManageService;
+import nuri.foundation.core.audit.SensitiveAuditPort;
+import nuri.foundation.core.event.UserCredentialsChangedEvent;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.ServiceTime;
+import nuri.foundation.domain.common.BaseEntity;
 import nuri.foundation.security.mfa.MfaChallengePolicy;
 import nuri.foundation.security.mfa.MfaChallengePolicy.Purpose;
 import nuri.foundation.security.mfa.MfaOpaqueTokens;
 import nuri.foundation.security.mfa.TotpVerifier;
 import nuri.foundation.security.service.CustomUserDetails;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.EventListener;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -63,7 +68,7 @@ public class MfaService {
     private final MfaSettings settings;
     private final MfaSitePolicy sitePolicy;
     private final EntityManager entityManager;
-    private final nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit;
+    private final SensitiveAuditPort sensitiveAudit;
     private final PlatformTransactionManager transactionManager;
     private final TotpVerifier totp = new TotpVerifier();
     private final MfaOpaqueTokens tokens = new MfaOpaqueTokens();
@@ -73,8 +78,7 @@ public class MfaService {
             MfaRecoveryCodeRepository recoveryCodes, RefreshTokenRepository refreshTokens,
             AuthorizationSnapshotService snapshots, AuthorizationAdministrationService administration,
             LoginPolicyManageService loginPolicies, PasswordEncoder passwordEncoder, MfaSettings settings,
-            MfaSitePolicy sitePolicy, EntityManager entityManager,
-            nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit) {
+            MfaSitePolicy sitePolicy, EntityManager entityManager, SensitiveAuditPort sensitiveAudit) {
         this(users, credentials, challenges, recoveryCodes, refreshTokens, snapshots, administration, loginPolicies,
                 passwordEncoder, settings, sitePolicy, entityManager, sensitiveAudit, null);
     }
@@ -85,7 +89,7 @@ public class MfaService {
             AuthorizationSnapshotService snapshots, AuthorizationAdministrationService administration,
             LoginPolicyManageService loginPolicies, PasswordEncoder passwordEncoder, MfaSettings settings,
             MfaSitePolicy sitePolicy, EntityManager entityManager,
-            nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit,
+            SensitiveAuditPort sensitiveAudit,
             PlatformTransactionManager transactionManager) {
         this.users = users;
         this.credentials = credentials;
@@ -104,7 +108,7 @@ public class MfaService {
     }
 
     /** 로그인 인증과 같은 연속 실패 잠금 시간(분). 지나면 잠금을 푼다. */
-    @org.springframework.beans.factory.annotation.Value("${nuri.security.login.lock-minutes:15}")
+    @Value("${nuri.security.login.lock-minutes:15}")
     private long lockMinutes = 15;
 
     void useClock(Clock clock) { this.clock = Objects.requireNonNull(clock); }
@@ -151,7 +155,8 @@ public class MfaService {
         // 보관 키 없이 켜면 등록한 계정이 로그인하지 못하고, 다시 끄는 데 필요한 인증앱 코드도 확인할 수 없다.
         if (enabled) settings.cipher();
         PreverifiedPassword preverified = enabled
-                ? preverifyPasswordForSiteEnable(password) : preverifyPasswordForReauthentication(password);
+                ? preverifyPasswordForSiteEnable(password)
+                : preverifyPasswordForReauthentication(password);
         return executeWriteCommittingRejection(() -> {
             administration.lockAndAuthorize("LOGIN_POL_UPDATE");
             if (!enabled) {
@@ -169,25 +174,6 @@ public class MfaService {
             sensitiveAudit.recordMutation(enabled ? "MFA_SITE_ENABLE" : "MFA_SITE_DISABLE", AuthSiteSetting.MFA);
             return sitePolicy();
         });
-    }
-
-    /** 켜는 쪽은 인증앱이 없는 계정도 할 수 있어 자격의 등록 상태를 묻지 않는다. */
-    private PreverifiedPassword preverifyPasswordForSiteEnable(String password) {
-        if (!isStandaloneTransaction()) {
-            return null;
-        }
-        String subject = currentSubject();
-        String observedHash = readOnlyTx(status -> {
-            User user = users.findById(subject).orElseThrow(MfaRejectedException::new);
-            MfaCredential existing = credentials.findBySubject(subject).orElse(null);
-            if (!"P".equals(user.getUserSttsCd()) || isActiveFailureLock(user) || (existing != null
-                    && MfaChallengePolicy.isAccountLocked(instant(existing.getLockedAt()), clock.instant()))) {
-                throw new MfaRejectedException();
-            }
-            return user.getPswd();
-        });
-        boolean matched = password != null && passwordEncoder.matches(password, observedHash);
-        return new PreverifiedPassword(observedHash, matched);
     }
 
     /** 비밀번호 검증 뒤 호출한다. null은 MFA가 필요 없는 현재 자격만 의미한다. */
@@ -236,34 +222,6 @@ public class MfaService {
         });
     }
 
-    private PreverifiedPassword preverifyPasswordForEnrollment(String password) {
-        if (!isStandaloneTransaction()) {
-            return null;
-        }
-        String subject = currentSubject();
-        String observedHash = readOnlyTx(status -> {
-            // 꺼져 있으면 비밀번호를 검증하기 전에 거부한다 — 실패 횟수를 세거나 해시를 계산할 이유가 없다.
-            assertSiteEnabled();
-            User user = users.findById(subject).orElseThrow(MfaRejectedException::new);
-            if (!"P".equals(user.getUserSttsCd()) || isActiveFailureLock(user)) {
-                throw new MfaRejectedException();
-            }
-            MfaCredential existing = credentials.findBySubject(subject).orElse(null);
-            if (existing != null) {
-                if (MfaChallengePolicy.isAccountLocked(instant(existing.getLockedAt()), clock.instant())) {
-                    throw new MfaRejectedException();
-                }
-                if (existing.isActive()) {
-                    throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                            "이미 등록되어 있습니다. 인증 수단을 잃었다면 복구 절차를 이용해 주세요.");
-                }
-            }
-            return user.getPswd();
-        });
-        boolean matched = password != null && passwordEncoder.matches(password, observedHash);
-        return new PreverifiedPassword(observedHash, matched);
-    }
-
     @Transactional(noRollbackFor = MfaRejectedException.class)
     public Enrollment prepareEnrollment(String token, String clientIp) {
         LockedChallenge locked = lockChallenge(token, Purpose.ENROLL, null, clientIp);
@@ -300,32 +258,37 @@ public class MfaService {
         MfaCredential credential = locked.credential();
         if (!credential.isActive()) throw new MfaRejectedException();
         if (recoveryCode != null) {
-            // 복구 코드는 인증앱 등록과 남은 복구 코드를 폐기한다. 꺼진 동안에는 비밀번호만으로 로그인할 수 있으므로 보존할 자격을
-            //   지우지 않는다. 인증앱 코드 확인은 자격을 바꾸지 않아 꺼지기 전에 받은 도전을 그대로 마치게 둔다.
-            //   도전을 확인한 뒤에 판정하는 이유는 등록 준비와 같다.
-            assertSiteEnabled();
-            String digest;
-            try {
-                digest = MfaOpaqueTokens.recoveryDigest(credential.getSubject(), credential.getCredentialVersion(), recoveryCode);
-            } catch (IllegalArgumentException invalid) {
-                fail(credential, locked.challenge());
-                throw new MfaRejectedException();
-            }
-            MfaRecoveryCode stored = recoveryCodes.findByCredentialIdAndCodeDigest(credential.getId(), digest).orElse(null);
-            if (stored == null || stored.getUsedAt() != null
-                    || !credential.getCredentialVersion().equals(stored.getCredentialVersion())) {
-                fail(credential, locked.challenge());
-                throw new MfaRejectedException();
-            }
-            stored.consume(storedNow());
-            revoke(credential, true);
-            Challenge enrollment = beginEnrollment(locked.user(), credential);
-            sensitiveAudit.recordMutation("MFA_RECOVERY_CODE_USED", credential.getSubject());
-            return new Completion(credential.getSubject(), credential.getCredentialVersion(), null, List.of(), enrollment);
+            return verifyRecoveryCode(locked, recoveryCode);
         }
         verifyTotp(credential, locked.challenge(), code);
         locked.challenge().consume(storedNow());
         return completed(credential, List.of());
+    }
+
+    private Completion verifyRecoveryCode(LockedChallenge locked, String recoveryCode) {
+        // 복구 코드는 인증앱 등록과 남은 복구 코드를 폐기한다. 꺼진 동안에는 비밀번호만으로 로그인할 수 있으므로 보존할 자격을
+        //   지우지 않는다. 인증앱 코드 확인은 자격을 바꾸지 않아 꺼지기 전에 받은 도전을 그대로 마치게 둔다.
+        //   도전을 확인한 뒤에 판정하는 이유는 등록 준비와 같다.
+        assertSiteEnabled();
+        MfaCredential credential = locked.credential();
+        String digest;
+        try {
+            digest = MfaOpaqueTokens.recoveryDigest(credential.getSubject(), credential.getCredentialVersion(), recoveryCode);
+        } catch (IllegalArgumentException invalid) {
+            fail(credential, locked.challenge());
+            throw new MfaRejectedException();
+        }
+        MfaRecoveryCode stored = recoveryCodes.findByCredentialIdAndCodeDigest(credential.getId(), digest).orElse(null);
+        if (stored == null || stored.getUsedAt() != null
+                || !credential.getCredentialVersion().equals(stored.getCredentialVersion())) {
+            fail(credential, locked.challenge());
+            throw new MfaRejectedException();
+        }
+        stored.consume(storedNow());
+        revoke(credential, true);
+        Challenge enrollment = beginEnrollment(locked.user(), credential);
+        sensitiveAudit.recordMutation("MFA_RECOVERY_CODE_USED", credential.getSubject());
+        return new Completion(credential.getSubject(), credential.getCredentialVersion(), null, List.of(), enrollment);
     }
 
     @Transactional(propagation = Propagation.SUPPORTS, noRollbackFor = MfaRejectedException.class)
@@ -343,25 +306,70 @@ public class MfaService {
         });
     }
 
-    private PreverifiedPassword preverifyPasswordForReauthentication(String password) {
-        if (!isStandaloneTransaction()) {
-            return null;
-        }
-        String subject = currentSubject();
-        String observedHash = readOnlyTx(status -> {
+    /** 켜는 쪽은 인증앱이 없는 계정도 할 수 있어 자격의 등록 상태를 묻지 않는다. */
+    private PreverifiedPassword preverifyPasswordForSiteEnable(String password) {
+        return preverifyPassword(password, subject -> {
             User user = users.findById(subject).orElseThrow(MfaRejectedException::new);
-            if (!"P".equals(user.getUserSttsCd()) || isActiveFailureLock(user)) {
-                throw new MfaRejectedException();
-            }
             MfaCredential existing = credentials.findBySubject(subject).orElse(null);
-            if (existing == null || !existing.isActive()
-                    || MfaChallengePolicy.isAccountLocked(instant(existing.getLockedAt()), clock.instant())) {
+            if (isUserIneligible(user) || (existing != null && isCredentialLocked(existing))) {
                 throw new MfaRejectedException();
             }
             return user.getPswd();
         });
+    }
+
+    private PreverifiedPassword preverifyPasswordForEnrollment(String password) {
+        return preverifyPassword(password, subject -> {
+            // 꺼져 있으면 비밀번호를 검증하기 전에 거부한다 — 실패 횟수를 세거나 해시를 계산할 이유가 없다.
+            assertSiteEnabled();
+            User user = users.findById(subject).orElseThrow(MfaRejectedException::new);
+            if (isUserIneligible(user)) {
+                throw new MfaRejectedException();
+            }
+            MfaCredential existing = credentials.findBySubject(subject).orElse(null);
+            if (existing != null) {
+                if (isCredentialLocked(existing)) {
+                    throw new MfaRejectedException();
+                }
+                if (existing.isActive()) {
+                    throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                            "이미 등록되어 있습니다. 인증 수단을 잃었다면 복구 절차를 이용해 주세요.");
+                }
+            }
+            return user.getPswd();
+        });
+    }
+
+    private PreverifiedPassword preverifyPasswordForReauthentication(String password) {
+        return preverifyPassword(password, subject -> {
+            User user = users.findById(subject).orElseThrow(MfaRejectedException::new);
+            if (isUserIneligible(user)) {
+                throw new MfaRejectedException();
+            }
+            MfaCredential existing = credentials.findBySubject(subject).orElse(null);
+            if (existing == null || !existing.isActive() || isCredentialLocked(existing)) {
+                throw new MfaRejectedException();
+            }
+            return user.getPswd();
+        });
+    }
+
+    private PreverifiedPassword preverifyPassword(String password, Function<String, String> passwordHashLoader) {
+        if (!isStandaloneTransaction()) {
+            return null;
+        }
+        String subject = currentSubject();
+        String observedHash = readOnlyTx(status -> passwordHashLoader.apply(subject));
         boolean matched = password != null && passwordEncoder.matches(password, observedHash);
         return new PreverifiedPassword(observedHash, matched);
+    }
+
+    private boolean isUserIneligible(User user) {
+        return !"P".equals(user.getUserSttsCd()) || isActiveFailureLock(user);
+    }
+
+    private boolean isCredentialLocked(MfaCredential credential) {
+        return MfaChallengePolicy.isAccountLocked(instant(credential.getLockedAt()), clock.instant());
     }
 
     @Transactional(noRollbackFor = MfaRejectedException.class)
@@ -411,9 +419,9 @@ public class MfaService {
     }
 
     /** 비밀번호를 바꾼 트랜잭션이 이미 사용자 행을 잠근 뒤 동기로 호출한다. MFA 자체는 끄지 않는다. */
-    @org.springframework.context.event.EventListener
-    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
-    public void passwordChanged(nuri.foundation.core.event.UserCredentialsChangedEvent event) {
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void passwordChanged(UserCredentialsChangedEvent event) {
         credentials.findBySubjectForUpdate(event.esntlId())
                 .ifPresent(credential -> challenges.deleteForCredential(credential.getId()));
     }
@@ -432,7 +440,7 @@ public class MfaService {
      */
     private boolean failureLockActive(User user) {
         if (!user.isLocked()) return false;
-        if (user.hasLockExpired(java.time.Duration.ofMinutes(lockMinutes))) {
+        if (user.hasLockExpired(Duration.ofMinutes(lockMinutes))) {
             user.unlockAccount();
             return false;
         }
@@ -601,13 +609,13 @@ public class MfaService {
         return SecurityUtil.getCurrentEsntlId().orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHORIZED));
     }
 
-    private static void audit(nuri.foundation.domain.common.BaseEntity entity, User user) {
+    private static void audit(BaseEntity entity, User user) {
         entity.setFrstRgtrId(user.getUserId());
         entity.setLastMdfrId(user.getUserId());
     }
 
     private boolean isActiveFailureLock(User user) {
-        return user.isLocked() && !user.hasLockExpired(java.time.Duration.ofMinutes(lockMinutes));
+        return user.isLocked() && !user.hasLockExpired(Duration.ofMinutes(lockMinutes));
     }
 
     private boolean isStandaloneTransaction() {

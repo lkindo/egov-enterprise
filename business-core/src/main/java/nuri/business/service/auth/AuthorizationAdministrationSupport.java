@@ -34,6 +34,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -182,9 +183,14 @@ final class AuthorizationAdministrationSupport {
     }
 
     static String describeUsers(List<UserChoice> users) {
-        return users.stream().limit(5)
-                .map(user -> Objects.toString(user.userNm(), user.id()) + "(" + Objects.toString(user.userId(), user.id()) + ")")
-                .collect(Collectors.joining(", ")) + (users.size() > 5 ? " 외 " + (users.size() - 5) + "명" : "");
+        return summarizeOverflow(users,
+                user -> Objects.toString(user.userNm(), user.id()) + "(" + Objects.toString(user.userId(), user.id()) + ")",
+                "명");
+    }
+
+    static <T> String summarizeOverflow(List<T> items, Function<? super T, String> formatter, String unit) {
+        return items.stream().limit(5).map(formatter).collect(Collectors.joining(", "))
+                + (items.size() > 5 ? " 외 " + (items.size() - 5) + unit : "");
     }
 
     static String placeholders(int count) {
