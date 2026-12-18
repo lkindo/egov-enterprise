@@ -1,4 +1,5 @@
 import { Page, Locator, expect } from '@playwright/test';
+import { waitForHydration } from '../fixtures/hydration';
 import { screenYmd } from '../helpers/screen-date';
 
 export class SurveyPage {
@@ -196,13 +197,25 @@ export class SurveyPage {
         console.log(`>>> [Survey] Searching for: ${keyword}`);
         
         for (let i = 0; i < 3; i++) {
+            // 검색창은 서버가 그린 화면에도 있다 — 하이드레이션 전에 채우면 React 가 검색어를 몰라 그 검색어의 요청이 나가지 않는다.
+            await waitForHydration(this.searchInput);
             await this.searchInput.fill(keyword);
-            // [2026-11-26 PR-3b] 검색어 칸이 든 검색 폼의 '조회' 단추 하나만 누른다 — 종전에는 이름이 맞지 않는 /SEARCH/ 를 찾다가 Enter 로
-            //   넘어가, 단추가 사라지거나 이름이 바뀌어도 시험이 조용히 지나갔다(대체 선택자). 단추가 없으면 여기서 실패한다.
+            // 조회가 그 검색어를 서버에 실어 보냈는지 응답으로 확인한다 — 검색 전 목록에도 방금 만든 행이 있어, 화면만 보면
+            //   검색어가 전달되지 않아도 지나간다.
+            const listed = this.page.waitForResponse(response => {
+                const url = new URL(response.url());
+                return response.request().method() === 'GET' && url.pathname === '/api/v1/polls'
+                    && url.searchParams.get('kind') === 'SATISFACTION' && url.searchParams.get('keyword') === keyword;
+            }, { timeout: 20_000 });
+            // 검색어 칸이 든 검색 폼의 '조회' 단추 하나만 누른다 — 대체 선택자를 두지 않아, 단추가 사라지거나 이름이 바뀌면 여기서 실패한다.
             await this.page.getByRole('search').filter({ has: this.searchInput }).getByRole('button', { name: '조회', exact: true }).click();
+            expect((await listed).status(), '여론조사 목록 검색이 성공해야 한다').toBe(200);
+            // 새 결과가 올 때까지 앞 결과를 그대로 두는 표다 — 다시 불러오는 표시가 걷힌 뒤에 행을 본다.
+            await expect(this.page.locator('table[aria-busy="true"]')).toHaveCount(0);
             
             if (expectedText) {
-                const expectedLoc = this.page.getByText(expectedText).first();
+                // 빈 결과 문구('"<검색어>"에 대한 검색 결과가 없습니다.')도 검색어를 품는다 — 목록 행의 이름 칸에서 찾는다.
+                const expectedLoc = this.page.locator('td[data-label="여론조사 명칭"]').filter({ hasText: expectedText }).first();
                 if (await expectedLoc.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false)) {
                     console.log(`>>> [Survey] Found expected text: ${expectedText}`);
                     return;

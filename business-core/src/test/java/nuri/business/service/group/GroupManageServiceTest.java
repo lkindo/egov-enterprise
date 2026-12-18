@@ -232,14 +232,18 @@ class GroupManageServiceTest {
     @DisplayName("그룹 등록 성공 - ID 직접 지정")
     void insertGroup_WithId() {
         // Given
-        GroupManageDto dto = GroupManageDto.builder().groupId("CUSTOM_ID").groupNm("New Group").build();
+        GroupManageDto dto = GroupManageDto.builder().groupId("CUSTOM_ID").groupNm("New Group").groupDc("New Group description").build();
 
         // When
         String groupId = groupManageService.insertGroup(dto);
 
-        // Then
+        // Then — 저장하는 엔티티에 요청의 이름·설명이 그대로 실려야 한다(어느 칸이 빠지거나 바뀌어도 등록은 성공으로 끝난다).
         assertThat(groupId).isEqualTo("CUSTOM_ID");
-        verify(groupManageRepository).insert(any(GroupManage.class));
+        var saved = org.mockito.ArgumentCaptor.forClass(GroupManage.class);
+        verify(groupManageRepository).insert(saved.capture());
+        assertThat(saved.getValue().getGroupId()).isEqualTo("CUSTOM_ID");
+        assertThat(saved.getValue().getGroupNm()).isEqualTo("New Group");
+        assertThat(saved.getValue().getGroupDc()).isEqualTo("New Group description");
     }
 
     @Test

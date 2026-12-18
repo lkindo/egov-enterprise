@@ -16,11 +16,23 @@ test.describe('Advanced Collaboration & Intelligence', () => {
         const suffix = Math.random().toString(36).substring(7);
         const testName = `Identity_${suffix}`;
         const testEmail = `${testName}@egov.enterprise.com`;
+        // 주소록 명칭과 다른 값으로 넣어야 등록 창이 두 칸을 바꿔 싣거나 한쪽을 복제하는 배선을 가를 수 있다.
+        const memberName = `구성원 ${suffix}`;
         const tracker = trackApiRequests(page);
         try {
             await collabPage.goto();
-            await collabPage.createContact(testName, testEmail);
+            await collabPage.createContact(testName, memberName, testEmail);
             console.log('>>> Identity registered. Verifying visibility in Address Book.');
+            // 토스트는 요청이 성공했다는 것만 말한다 — 서버에 저장된 명칭과 구성원의 성명·이메일·전화번호를 다시 읽는다.
+            const listed = await adminRequest.get(`/api/v1/address-books?searchWrd=${encodeURIComponent(testName)}&page=1&size=20`);
+            expect(listed.status()).toBe(200);
+            const books = ((await listed.json()).data?.list ?? []) as Array<{ adbkSn: number; adbkNm: string }>;
+            expect(books.map(book => book.adbkNm), '등록한 주소록 하나만 그 명칭으로 저장되어야 한다').toEqual([testName]);
+            const stored = await adminRequest.get(`/api/v1/address-books/${books[0]!.adbkSn}`);
+            expect(stored.status()).toBe(200);
+            expect((await stored.json()).data?.adbkMan, '구성원은 등록 창의 성명·이메일·전화번호로 저장되어야 한다').toEqual([
+                expect.objectContaining({ nm: memberName, emlAddr: testEmail, mblTelno: '01000000000' }),
+            ]);
             // 주소록은 collaboration 허브의 탭이 아니라 demo pack 전용 목록 라우트에서 관리한다.
             await expect(page).toHaveURL(/\/admin\/collaboration\/address-book\/select-address-book-list/);
             await collabPage.verifyIdentityInList(testName);

@@ -7,14 +7,20 @@ test.describe('조직과 메뉴 설정', () => {
      */
     test.describe('Ops Governance', () => {
         test.use({ viewport: { width: 1920, height: 1080 } });
-        test("권한 그룹을 선택하면 그룹별 메뉴 트리 또는 명시적 빈 상태를 표시한다", async ({ adminPage }) => {
+        test("관리자 그룹을 선택하면 그 그룹에 배정된 메뉴 트리를 표시한다", async ({ adminPage }) => {
             const opsPage = new OpsGovernancePage(adminPage);
             await test.step('Admin: Navigate to Menu By Authority', async () => {
                 await opsPage.gotoMenuByAuthority();
             });
             await test.step('Admin: Verify Role-based Menu Tree Generation', async () => {
-                // Selecting an existing role like SYSTEM_ADMIN or general Admin
-                await opsPage.verifyMenuRoleMapping('관리자');
+                await opsPage.selectRole('ROLE_ADMIN');
+                // 다른 그룹의 트리를 돌려줘도 노드는 그려진다 — 관리자 그룹에만 배정된 영역 이름까지 본다.
+                await expect(opsPage.menuNode('관리 센터').first()).toBeVisible();
+            });
+            await test.step('Admin: Another group shows its own tree', async () => {
+                // 그룹 코드를 버리고 모든 그룹에 같은 트리를 주는 결함은 관리자 그룹만으로는 드러나지 않는다.
+                await opsPage.selectRole('ROLE_USER');
+                await expect(opsPage.menuNode('관리 센터')).toHaveCount(0);
             });
         });
     });

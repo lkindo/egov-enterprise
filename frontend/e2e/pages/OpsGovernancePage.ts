@@ -42,24 +42,33 @@ export class OpsGovernancePage {
         await expect(this.page.getByRole('heading', { name: '그룹별 메뉴 현황', exact: true })).toBeVisible();
     }
 
-    async verifyMenuRoleMapping(roleName: string) {
-        console.log(`>>> Selecting role: ${roleName}`);
-        
-        // Wait for combobox
+    /** 메뉴 계층 영역. 왼쪽 메뉴·머리글에 같은 이름이 있으므로 이 영역 안에서만 찾는다. */
+    get menuHierarchy(): Locator {
+        return this.page.locator('section[aria-labelledby="menu-hierarchy-title"]');
+    }
+
+    /**
+     * 권한 그룹을 코드로 골라 그 그룹의 메뉴 트리가 그려질 때까지 기다린다.
+     * 그 그룹의 조회 응답을 받은 뒤에 노드를 본다 — 앞서 고른 그룹의 트리가 남은 순간을 새 트리로 읽지 않기 위해서다.
+     */
+    async selectRole(authrtCd: string) {
+        console.log(`>>> Selecting role: ${authrtCd}`);
         await this.roleSelectTrigger.first().waitFor({ state: 'visible' });
         await this.roleSelectTrigger.first().click();
-        
-        // Select the role
-        const roleOption = this.page.getByRole('option', { name: new RegExp(roleName, 'i') });
-        await roleOption.click();
-        
-        // Wait for tree to load
-        console.log(`>>> Verifying menu tree for role`);
+        const menusLoaded = this.page.waitForResponse(response =>
+            response.request().method() === 'GET'
+            && new URL(response.url()).pathname.endsWith(`/authorities/${authrtCd}/menus`));
+        await this.page.getByRole('option', { name: new RegExp(`\\(${authrtCd}\\)$`) }).click();
+        expect((await menusLoaded).status()).toBe(200);
         await expect(this.page.getByRole('heading', { name: /메뉴 계층$/ })).toBeVisible();
-        
-        // Check that either nodes are rendered or the "no menus" message is visible
-        const nodeIcons = this.page.locator('.lucide-folder, .lucide-file');
-        const emptyState = this.page.getByText('할당된 메뉴 없음');
-        await expect(nodeIcons.first().or(emptyState)).toBeVisible({ timeout: 10000 });
+
+        // 메뉴가 배정된 그룹을 고른다 — 빈 상태도 통과로 받으면, 조회가 그룹을 잘못 넘겨 모든 그룹의 트리가 비는 결함을 놓친다.
+        await expect(this.menuHierarchy.locator('.lucide-folder, .lucide-file').first()).toBeVisible({ timeout: 10000 });
+        await expect(this.menuHierarchy.getByText('할당된 메뉴 없음')).toHaveCount(0);
+    }
+
+    /** 메뉴 계층에 그려진 메뉴 이름. */
+    menuNode(name: string): Locator {
+        return this.menuHierarchy.getByText(name, { exact: true });
     }
 }

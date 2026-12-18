@@ -158,6 +158,13 @@ test.describe('쪽지함 및 협업 허브 쪽지 과업 여정', () => {
                 await expect(detailDialog).toBeVisible();
                 await expect(detailDialog).toContainText(noteBody);
                 await expect(detailDialog).toContainText('읽음');
+                // 화면은 연 받은 쪽지를 스스로 '읽음'으로 그린다 — 서버가 읽음을 저장했는지는 받은 쪽지함을 다시 읽어 본다.
+                //   열지 않은 대조군은 그대로 안 읽음이어야 한다.
+                const received = await userRequest.get(`/api/v1/notes/received?searchWrd=${encodeURIComponent(marker)}&page=1&size=50`);
+                expect(received.status()).toBe(200);
+                const receivedRows = ((await received.json()).data?.list ?? []) as Array<{ noteSj?: string; openYn?: string }>;
+                expect(receivedRows.find(row => row.noteSj === noteSubject)?.openYn, '연 쪽지는 서버에 읽음으로 남아야 한다').toBe('Y');
+                expect(receivedRows.find(row => row.noteSj === distractorSubject)?.openYn, '열지 않은 쪽지는 안 읽음이어야 한다').toBe('N');
 
                 await detailDialog.getByRole('button', { name: '답장', exact: true }).click();
                 const replyDialog = userPage.getByRole('dialog', { name: '쪽지 쓰기', exact: true });

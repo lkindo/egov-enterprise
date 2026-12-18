@@ -111,9 +111,10 @@ test.describe('행사 참가 신청', () => {
       ]);
       expect(approved.ok()).toBe(true);
 
-      // 7. 두 번째 사용자 화면에서 승인으로 보인다.
+      // 7. 두 번째 사용자 화면을 서버에서 다시 읽으면 승인으로 보인다. '승인'은 '승인 대기'의 일부라 칸 글자를 정확히 본다.
       await secondPage.reload();
-      await expect(secondCard).toContainText('승인');
+      await expect(secondCard.getByText('승인', { exact: true }), '승인이 저장되어 내 신청 칸이 승인이어야 한다').toBeVisible();
+      await expect(secondCard).not.toContainText('승인 대기');
       await expect(secondCard.getByRole('button', { name: `${name} 신청 취소`, exact: true })).toBeVisible();
     } finally {
       // 자리를 차지한 신청이 남은 행사는 지우지 않으므로 먼저 반려한 뒤 지운다.

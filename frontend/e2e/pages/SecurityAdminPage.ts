@@ -38,14 +38,19 @@ export class SecurityAdminPage {
         await this.page.getByRole('button', { name: /분류 그룹 등록/i }).click();
         await expect(this.page.locator('#groupId')).toBeVisible({ timeout: 10000 });
 
+        const groupDc = `${groupNm} description for E2E`;
         await this.page.locator('#groupId').fill(groupId);
         await this.page.locator('#groupNm').fill(groupNm);
-        await this.page.locator('#groupDc').fill(`${groupNm} description for E2E`);
-        
+        await this.page.locator('#groupDc').fill(groupDc);
+
         console.log(`>>> Clicking '그룹 등록' button`);
         await this.page.getByRole('button', { name: /^그룹 등록$/ }).click({ force: true });
         console.log(`>>> Waiting for success toast`);
         await expect(this.page.getByText('분류 그룹을 등록했습니다.').first()).toBeVisible({ timeout: 10000 });
+        // 토스트는 요청이 성공했다는 것만 말한다 — 서버가 이름·설명을 실제로 저장했는지 그 그룹을 다시 읽는다.
+        const stored = await this.page.request.get(`/api/v1/admin/system/groups/${groupId}`);
+        expect(stored.status(), '등록한 분류 그룹을 다시 읽을 수 있어야 한다').toBe(200);
+        expect((await stored.json()).data, '분류 그룹의 이름·설명이 등록 창의 값으로 저장되어야 한다').toMatchObject({ groupId, groupNm, groupDc });
         console.log(`>>> Group Created Successfully`);
     }
 
