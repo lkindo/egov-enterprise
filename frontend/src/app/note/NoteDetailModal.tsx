@@ -17,6 +17,7 @@ const StandardModal = dynamic(
 );
 
 interface NoteDetailModalProps {
+  canSend: boolean;
   isOpen: boolean;
   tab: NoteTab;
   detailLoading: boolean;
@@ -30,6 +31,7 @@ interface NoteDetailModalProps {
 }
 
 export function NoteDetailModal({
+  canSend,
   isOpen,
   tab,
   detailLoading,
@@ -107,13 +109,12 @@ export function NoteDetailModal({
           )}
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="ghost" onClick={onClose}>닫기</Button>
-            <Button
-              variant="outline"
-              onClick={() => onForward(selectedNote, tab)}
-            >
-              <Forward size={14} aria-hidden="true" /> 전달
-            </Button>
-            {tab === 'received' && (
+            {canSend && (
+              <Button variant="outline" onClick={() => onForward(selectedNote, tab)}>
+                <Forward size={14} aria-hidden="true" /> 전달
+              </Button>
+            )}
+            {canSend && tab === 'received' && (
               <Button onClick={() => onReply(selectedNote)}>
                 <SendHorizonal size={14} aria-hidden="true" /> 답장
               </Button>
