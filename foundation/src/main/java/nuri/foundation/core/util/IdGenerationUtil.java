@@ -1,7 +1,9 @@
 package nuri.foundation.core.util;
 
 import nuri.foundation.constants.Constants;
+import java.security.SecureRandom;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * 고유 ID 생성을 위한 통합 유틸리티 클래스
@@ -48,7 +50,7 @@ public final class IdGenerationUtil {
      * @param exists 후보 ID가 이미 존재하는지 검사(보통 {@code repository::existsById})
      * @throws IllegalStateException 재시도 한도 내 고유 ID 확보 실패 시(사실상 발생 불가 — 방어적)
      */
-    public static String generateUniqueId(String prefix, int length, java.util.function.Predicate<String> exists) {
+    public static String generateUniqueId(String prefix, int length, Predicate<String> exists) {
         if (exists == null) {
             throw new IllegalArgumentException("exists predicate must not be null");
         }
@@ -73,7 +75,7 @@ public final class IdGenerationUtil {
 
     private static final long AUDIT_RANDOM_BOUND = 78_364_164_096L; // 36^7
 
-    private static final java.security.SecureRandom AUDIT_RANDOM = new java.security.SecureRandom();
+    private static final SecureRandom AUDIT_RANDOM = new SecureRandom();
 
     /**
      * 감사 로그의 요청 ID를 생성한다 — 정확히 {@value #AUDIT_REQUEST_ID_LENGTH}자.
@@ -83,7 +85,7 @@ public final class IdGenerationUtil {
      *
      * <p>앞 13자리는 epoch millis라 <b>시간 순으로 정렬</b>된다 — 인덱스 없는 로그 테이블에서
      * 요청 ID만으로 대략의 시각을 읽을 수 있고, B-tree 삽입도 끝에 몰려 단편화가 적다.
-     * 뒤 7자리는 {@link java.security.SecureRandom} base36이라 같은 밀리초 안에서만 경쟁한다.
+     * 뒤 7자리는 {@link SecureRandom} base36이라 같은 밀리초 안에서만 경쟁한다.
      *
      * <p>충돌은 최종적으로 DB UNIQUE 제약이 막는다. 감사 적재는 best-effort 경로이므로
      * 재시도 대신 리스너가 실패를 세고 넘어간다 — 요청 처리를 막지 않는 것이 우선이다.

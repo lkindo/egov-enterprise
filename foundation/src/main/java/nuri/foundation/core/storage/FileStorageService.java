@@ -3,12 +3,14 @@ package nuri.foundation.core.storage;
 import org.springframework.core.io.Resource;
 import org.springframework.web.multipart.MultipartFile;
 import java.nio.file.Path;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 public interface FileStorageService {
     record StoredObject(String filename, String identity) {
         public StoredObject {
-            java.util.Objects.requireNonNull(filename, "filename");
+            Objects.requireNonNull(filename, "filename");
         }
     }
 
@@ -51,7 +53,7 @@ public interface FileStorageService {
     }
 
     /** Idempotently remove only the captured object, never a replacement at the same path. */
-    default void deleteCaptured(java.util.UUID intent, String filename, String targetPath, String identity) {
+    default void deleteCaptured(UUID intent, String filename, String targetPath, String identity) {
         throw new UnsupportedOperationException("This storage adapter does not support safe deferred deletion");
     }
 

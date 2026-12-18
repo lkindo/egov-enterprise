@@ -1,13 +1,18 @@
 package nuri.foundation.core.config;
 
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.AsyncConfigurer;
 import org.springframework.aop.interceptor.AsyncUncaughtExceptionHandler;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.retry.annotation.EnableRetry;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionHandler;
 
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.beans.factory.ObjectProvider;
@@ -17,6 +22,7 @@ import org.springframework.boot.task.SimpleAsyncTaskSchedulerBuilder;
 import org.springframework.boot.task.ThreadPoolTaskSchedulerBuilder;
 import org.springframework.boot.thread.Threading;
 import org.springframework.scheduling.concurrent.SimpleAsyncTaskScheduler;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
@@ -53,7 +59,7 @@ public class AsyncConfig implements AsyncConfigurer {
      */
     @Configuration(proxyBeanMethods = false)
     @EnableScheduling
-    @org.springframework.context.annotation.Conditional(SchedulingNotSwitchedOff.class)
+    @Conditional(SchedulingNotSwitchedOff.class)
     static class SchedulingActivation {
     }
 
@@ -62,10 +68,10 @@ public class AsyncConfig implements AsyncConfigurer {
      * '켜지 않음' 이 되어, 앱은 정상으로 뜨는데 메일·문자 워커와 보존 작업이 조용히 멈춘다. 끄는 쪽만 명시
      * 값으로 받고 그 밖은 켠 채로 둔다.
      */
-    static final class SchedulingNotSwitchedOff implements org.springframework.context.annotation.Condition {
+    static final class SchedulingNotSwitchedOff implements Condition {
         @Override
-        public boolean matches(org.springframework.context.annotation.ConditionContext context,
-                org.springframework.core.type.AnnotatedTypeMetadata metadata) {
+        public boolean matches(ConditionContext context,
+                AnnotatedTypeMetadata metadata) {
             String value = context.getEnvironment().getProperty("nuri.scheduling.enabled");
             return value == null || !"false".equalsIgnoreCase(value.trim());
         }
@@ -110,29 +116,20 @@ public class AsyncConfig implements AsyncConfigurer {
      * 막거나 깨뜨리지 않고 거부를 계측한다. 영속 재시도는 별도 outbox 과제다.
      */
     @Bean(name = "notificationExecutor")
-    public Executor notificationExecutor(
-            org.springframework.beans.factory.ObjectProvider<
-                    io.micrometer.core.instrument.MeterRegistry> meterRegistries) {
-        org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor executor =
-                new org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor();
-        executor.setThreadNamePrefix("NotificationAsync-");
-        executor.setCorePoolSize(NOTIFICATION_POOL_SIZE);
-        executor.setMaxPoolSize(NOTIFICATION_POOL_SIZE);
-        executor.setQueueCapacity(NOTIFICATION_QUEUE_CAPACITY);
-        executor.setWaitForTasksToCompleteOnShutdown(true);
-        executor.setAwaitTerminationSeconds(60);
-        executor.setTaskDecorator(new ThreadLocalCopyTaskDecorator());
-        executor.setRejectedExecutionHandler((task, poolExecutor) -> {
-            io.micrometer.core.instrument.MeterRegistry registry = meterRegistries.getIfAvailable();
-            if (registry != null) {
-                registry.counter(NOTIFICATION_REJECTED_METRIC).increment();
-            }
-            log.warn("[NOTIFICATION] 알림 태스크를 수락하지 못했습니다 — 큐 포화(capacity={}). "
-                            + "유실은 {} 메트릭으로 관측하십시오.",
-                    NOTIFICATION_QUEUE_CAPACITY, NOTIFICATION_REJECTED_METRIC);
-        });
-        executor.initialize();
-        return executor;
+    public Executor notificationExecutor(ObjectProvider<MeterRegistry> meterRegistries) {
+        return buildBoundedTaskExecutor(
+                "NotificationAsync-",
+                NOTIFICATION_POOL_SIZE,
+                NOTIFICATION_QUEUE_CAPACITY,
+                (task, poolExecutor) -> {
+                    MeterRegistry registry = meterRegistries.getIfAvailable();
+                    if (registry != null) {
+                        registry.counter(NOTIFICATION_REJECTED_METRIC).increment();
+                    }
+                    log.warn("[NOTIFICATION] 알림 태스크를 수락하지 못했습니다 — 큐 포화(capacity={}). "
+                                    + "유실은 {} 메트릭으로 관측하십시오.",
+                            NOTIFICATION_QUEUE_CAPACITY, NOTIFICATION_REJECTED_METRIC);
+                });
     }
 
     /**
@@ -175,30 +172,37 @@ public class AsyncConfig implements AsyncConfigurer {
      * 별개 과제이므로 미이행으로 남긴다 — 완료로 적지 않는다.
      */
     @Bean(name = "auditExecutor")
-    public Executor auditExecutor(
-            org.springframework.beans.factory.ObjectProvider<
-                    io.micrometer.core.instrument.MeterRegistry> meterRegistries) {
-        org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor executor =
-                new org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor();
-        executor.setThreadNamePrefix("AuditAsync-");
-        executor.setCorePoolSize(AUDIT_POOL_SIZE);
-        executor.setMaxPoolSize(AUDIT_POOL_SIZE);
-        executor.setQueueCapacity(AUDIT_QUEUE_CAPACITY);
-        // 정상 종료에서는 이미 수락한 감사 작업을 큐에서 버리지 않는다. 무한 대기를 피하도록
-        // api-server 의 outbound executor 와 같은 bounded 종료 유예를 둔다.
+    public Executor auditExecutor(ObjectProvider<MeterRegistry> meterRegistries) {
+        return buildBoundedTaskExecutor(
+                "AuditAsync-",
+                AUDIT_POOL_SIZE,
+                AUDIT_QUEUE_CAPACITY,
+                (task, poolExecutor) -> {
+                    MeterRegistry registry = meterRegistries.getIfAvailable();
+                    if (registry != null) {
+                        registry.counter(AUDIT_REJECTED_METRIC).increment();
+                    }
+                    // 요청 스레드로 되돌리지도(CallerRuns), 예외를 던지지도(Abort) 않는다.
+                    // 되돌리면 블로킹 문제가 그대로고, 던지면 @Async 호출부(=요청 스레드)가 깨진다.
+                    log.warn("[AUDIT] 감사 로그 태스크를 버렸습니다 — 큐 포화(capacity={}). 유실은 {} 메트릭으로 관측하십시오.",
+                            AUDIT_QUEUE_CAPACITY, AUDIT_REJECTED_METRIC);
+                });
+    }
+
+    private ThreadPoolTaskExecutor buildBoundedTaskExecutor(
+            String threadNamePrefix,
+            int poolSize,
+            int queueCapacity,
+            RejectedExecutionHandler rejectedHandler) {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setThreadNamePrefix(threadNamePrefix);
+        executor.setCorePoolSize(poolSize);
+        executor.setMaxPoolSize(poolSize);
+        executor.setQueueCapacity(queueCapacity);
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(60);
         executor.setTaskDecorator(new ThreadLocalCopyTaskDecorator());
-        executor.setRejectedExecutionHandler((task, poolExecutor) -> {
-            io.micrometer.core.instrument.MeterRegistry registry = meterRegistries.getIfAvailable();
-            if (registry != null) {
-                registry.counter(AUDIT_REJECTED_METRIC).increment();
-            }
-            // 요청 스레드로 되돌리지도(CallerRuns), 예외를 던지지도(Abort) 않는다.
-            // 되돌리면 블로킹 문제가 그대로고, 던지면 @Async 호출부(=요청 스레드)가 깨진다.
-            log.warn("[AUDIT] 감사 로그 태스크를 버렸습니다 — 큐 포화(capacity={}). 유실은 {} 메트릭으로 관측하십시오.",
-                    AUDIT_QUEUE_CAPACITY, AUDIT_REJECTED_METRIC);
-        });
+        executor.setRejectedExecutionHandler(rejectedHandler);
         executor.initialize();
         return executor;
     }

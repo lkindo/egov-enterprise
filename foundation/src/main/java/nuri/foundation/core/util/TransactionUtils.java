@@ -1,5 +1,7 @@
 package nuri.foundation.core.util;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -12,8 +14,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 public final class TransactionUtils {
 
-    private static final org.slf4j.Logger log =
-            org.slf4j.LoggerFactory.getLogger(TransactionUtils.class);
+    private static final Logger log =
+            LoggerFactory.getLogger(TransactionUtils.class);
 
     private TransactionUtils() {
     }

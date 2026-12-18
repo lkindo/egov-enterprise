@@ -1,28 +1,61 @@
 package nuri.foundation.core.exception;
 
 
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import nuri.foundation.core.persistence.VendorErrorCodes;
 import nuri.foundation.core.persistence.VendorSqlDialect;
 import nuri.foundation.core.response.ApiResponse;
+import nuri.foundation.core.response.FieldErrorItem;
 import nuri.foundation.core.storage.StorageObjectMissingException;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.UnsatisfiedServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
+import java.sql.SQLException;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /** 모든 모듈의 예외를 ApiResponse 규격으로 통합해 돌려준다. */
@@ -31,12 +64,12 @@ import java.util.stream.Collectors;
 public class GlobalExceptionHandler {
 
     /** 검증 오류 응답의 순서 — 필드, 제약 코드, 문구 순. 값이 없으면 뒤로 보낸다. */
-    private static final java.util.Comparator<org.springframework.validation.FieldError> FIELD_ERROR_ORDER =
-            java.util.Comparator.comparing(org.springframework.validation.FieldError::getField)
-                    .thenComparing(org.springframework.validation.FieldError::getCode,
-                            java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))
-                    .thenComparing(org.springframework.validation.FieldError::getDefaultMessage,
-                            java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()));
+    private static final Comparator<FieldError> FIELD_ERROR_ORDER =
+            Comparator.comparing(FieldError::getField)
+                    .thenComparing(FieldError::getCode,
+                            Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(FieldError::getDefaultMessage,
+                            Comparator.nullsLast(Comparator.naturalOrder()));
 
     private final MessageSource messageSource;
 
@@ -70,7 +103,7 @@ public class GlobalExceptionHandler {
 
     private GlobalExceptionHandler(MessageSource messageSource, VendorErrorCodes errorCodes) {
         this.messageSource = messageSource;
-        this.errorCodes = java.util.Objects.requireNonNull(errorCodes, "errorCodes");
+        this.errorCodes = Objects.requireNonNull(errorCodes, "errorCodes");
     }
 
     /**
@@ -103,17 +136,17 @@ public class GlobalExceptionHandler {
         // 합친 message 는 그것을 읽는 클라이언트를 위해 두고 필드별 오류를 덧붙인다. Bean Validation 은 위반 순서를 보장하지
         //   않아 필드 → 제약 코드 → 문구 순으로 고정한다(필드마다 보이는 첫 오류가 요청마다 바뀌지 않게). 제약 코드는 언어와
         //   무관해 ko/en 응답이 같은 제약의 문구를 고른다.
-        java.util.List<org.springframework.validation.FieldError> sorted =
+        List<FieldError> sorted =
                 e.getBindingResult().getFieldErrors().stream()
                         .sorted(FIELD_ERROR_ORDER)
                         .toList();
 
         String message = sorted.stream()
-                .map(error -> error.getDefaultMessage())
+                .map(FieldError::getDefaultMessage)
                 .collect(Collectors.joining(", "));
 
-        java.util.List<nuri.foundation.core.response.FieldErrorItem> fieldErrors = sorted.stream()
-                .map(error -> new nuri.foundation.core.response.FieldErrorItem(
+        List<FieldErrorItem> fieldErrors = sorted.stream()
+                .map(error -> new FieldErrorItem(
                         error.getField(), error.getDefaultMessage()))
                 .toList();
 
@@ -122,13 +155,13 @@ public class GlobalExceptionHandler {
     }
 
     /** 검증 오류 항목의 정렬 — 필드/파라미터명, 제약 코드, 문구 순. */
-    private static final java.util.Comparator<ValidationEntry> VALIDATION_ENTRY_ORDER =
-            java.util.Comparator.comparing(ValidationEntry::field,
-                            java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))
+    private static final Comparator<ValidationEntry> VALIDATION_ENTRY_ORDER =
+            Comparator.comparing(ValidationEntry::field,
+                            Comparator.nullsLast(Comparator.naturalOrder()))
                     .thenComparing(ValidationEntry::code,
-                            java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))
+                            Comparator.nullsLast(Comparator.naturalOrder()))
                     .thenComparing(ValidationEntry::message,
-                            java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()));
+                            Comparator.nullsLast(Comparator.naturalOrder()));
 
     private record ValidationEntry(String field, String code, String message) {
     }
@@ -141,7 +174,7 @@ public class GlobalExceptionHandler {
     protected ResponseEntity<ApiResponse<Object>> handleHandlerMethodValidationException(
             HandlerMethodValidationException e) {
         log.warn(">>> Handler Method Validation Failed: {}", e.getMethod().getName());
-        java.util.List<ValidationEntry> entries = e.getParameterValidationResults().stream()
+        List<ValidationEntry> entries = e.getParameterValidationResults().stream()
                 .flatMap(result -> {
                     String fallbackParam = result.getMethodParameter().getParameterName();
                     if (fallbackParam == null || fallbackParam.isBlank()) {
@@ -149,7 +182,7 @@ public class GlobalExceptionHandler {
                     }
                     final String paramName = fallbackParam;
                     return result.getResolvableErrors().stream().map(error -> {
-                        if (error instanceof org.springframework.validation.FieldError fe) {
+                        if (error instanceof FieldError fe) {
                             return new ValidationEntry(fe.getField(), fe.getCode(), fe.getDefaultMessage());
                         }
                         String[] codes = error.getCodes();
@@ -172,8 +205,8 @@ public class GlobalExceptionHandler {
         if (message.isBlank()) {
             message = resolve(CommonErrorCode.INVALID_INPUT_VALUE);
         }
-        java.util.List<nuri.foundation.core.response.FieldErrorItem> fieldErrors = entries.stream()
-                .map(entry -> new nuri.foundation.core.response.FieldErrorItem(entry.field(), entry.message()))
+        List<FieldErrorItem> fieldErrors = entries.stream()
+                .map(entry -> new FieldErrorItem(entry.field(), entry.message()))
                 .toList();
         return ResponseEntity.badRequest()
                 .body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE, message, fieldErrors));
@@ -213,16 +246,15 @@ public class GlobalExceptionHandler {
     protected ResponseEntity<ApiResponse<Void>> handleAuthenticationServiceException(AuthenticationServiceException e) {
         // 예외 메시지나 원인에는 연결 정보가 포함될 수 있다. 응답과 이 경계의 로그에는 복제하지 않는다.
         log.error(">>> Authentication service failure: {}", e.getClass().getSimpleName());
-        java.util.Set<Throwable> visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Throwable cause = e; cause != null && visited.add(cause); cause = cause.getCause()) {
-            if (cause instanceof org.springframework.transaction.CannotCreateTransactionException
-                    || cause instanceof org.springframework.dao.DataAccessResourceFailureException) {
+            if (cause instanceof CannotCreateTransactionException
+                    || cause instanceof DataAccessResourceFailureException) {
                 return connectionUnavailableResponse();
             }
         }
         // 확인된 연결 장애만 503이다. 파손된 해시·인코더 설정·principal 계약 오류는 500으로 남긴다.
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ApiResponse.error(CommonErrorCode.INTERNAL_SERVER_ERROR, resolve(CommonErrorCode.INTERNAL_SERVER_ERROR)));
+        return internalServerErrorResponse();
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)
@@ -238,24 +270,22 @@ public class GlobalExceptionHandler {
     }
 
     /** 잠금 획득 실패·교착/직렬화 충돌은 최신 상태를 확인해야 하는 409이다. 쓰기를 자동 재시도하지 않는다. */
-    @ExceptionHandler(org.springframework.dao.PessimisticLockingFailureException.class)
+    @ExceptionHandler(PessimisticLockingFailureException.class)
     protected ResponseEntity<ApiResponse<Void>> handlePessimisticLockingFailure(
-            org.springframework.dao.PessimisticLockingFailureException e) {
+            PessimisticLockingFailureException e) {
         log.warn(">>> Database concurrency conflict: {}", e.getClass().getSimpleName());
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(ApiResponse.error(CommonErrorCode.CONCURRENT_MODIFICATION,
-                        resolve(CommonErrorCode.CONCURRENT_MODIFICATION)));
+        return concurrentModificationResponse();
     }
 
-    @ExceptionHandler(org.springframework.dao.QueryTimeoutException.class)
-    protected ResponseEntity<ApiResponse<Void>> handleQueryTimeout(org.springframework.dao.QueryTimeoutException e) {
+    @ExceptionHandler(QueryTimeoutException.class)
+    protected ResponseEntity<ApiResponse<Void>> handleQueryTimeout(QueryTimeoutException e) {
         log.error(">>> Database query timed out: {}", e.getClass().getSimpleName());
         return connectionUnavailableResponse();
     }
 
     /** JDBC 기본 변환기가 분류하지 않은 PostgreSQL 잠금 실패와 벤더 번호의 잠금 실패도 같은 동시성 계약을 따른다. */
-    @ExceptionHandler(org.springframework.dao.DataAccessException.class)
-    protected ResponseEntity<ApiResponse<Void>> handleUnclassifiedDataAccess(org.springframework.dao.DataAccessException e) {
+    @ExceptionHandler(DataAccessException.class)
+    protected ResponseEntity<ApiResponse<Void>> handleUnclassifiedDataAccess(DataAccessException e) {
         String sqlState = extractSqlState(e);
         int vendorCode = extractVendorCode(e);
         // Oracle 의 길이 초과(72000)·숫자 변환(42000), MySQL·MariaDB 의 CHECK·기본값 없음·형식(HY000·22007)은
@@ -267,25 +297,21 @@ public class GlobalExceptionHandler {
         log.error(">>> Unclassified database failure: {} SQLState={}", e.getClass().getSimpleName(), sqlState);
         if ("55P03".equals(sqlState) || "40001".equals(sqlState) || "40P01".equals(sqlState)
                 || errorCodes.lockFailures().contains(vendorCode)) {
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(ApiResponse.error(CommonErrorCode.CONCURRENT_MODIFICATION,
-                            resolve(CommonErrorCode.CONCURRENT_MODIFICATION)));
+            return concurrentModificationResponse();
         }
         if ("57014".equals(sqlState) || errorCodes.cancelled().contains(vendorCode)) {
             return connectionUnavailableResponse();
         }
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ApiResponse.error(CommonErrorCode.INTERNAL_SERVER_ERROR,
-                        resolve(CommonErrorCode.INTERNAL_SERVER_ERROR)));
+        return internalServerErrorResponse();
     }
 
     /**
      * 데이터 무결성 위반. check-then-act 사전 검사를 동시 요청이 함께 통과해 나는 유니크 위반은 500 이 아닌
      * 409(DUPLICATE_RESOURCE)다. 도메인 의미가 필요한 제약(예: 투표 이중참여)은 서비스가 BusinessException 으로 먼저 바꾼다.
      */
-    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    @ExceptionHandler(DataIntegrityViolationException.class)
     protected ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(
-            org.springframework.dao.DataIntegrityViolationException e) {
+            DataIntegrityViolationException e) {
         String sqlState = extractSqlState(e);
         // SQL 본문·실패한 행/값은 개인정보를 포함할 수 있으므로 이 경계에서는 종류만 기록한다.
         log.warn(">>> Data Integrity Violation: SQLState={}", sqlState);
@@ -296,9 +322,7 @@ public class GlobalExceptionHandler {
         int vendorCode = extractVendorCode(e);
         // 드라이버가 SQLState 를 입력 오류 계열로 바꿔 올리는 서버 계산 오류(MySQL 의 0 나누기 1365 → 22001)는 아래 분기보다 먼저 500 이다.
         if (errorCodes.serverFaults().contains(vendorCode)) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(ApiResponse.error(CommonErrorCode.INTERNAL_SERVER_ERROR,
-                            resolve(CommonErrorCode.INTERNAL_SERVER_ERROR)));
+            return internalServerErrorResponse();
         }
         if ("23514".equals(sqlState) || "23502".equals(sqlState)
                 || "22001".equals(sqlState) || "22003".equals(sqlState)
@@ -308,9 +332,7 @@ public class GlobalExceptionHandler {
         }
         // 22 전체를 입력 오류로 취급하면 0으로 나누기·시퀀스 고갈 같은 서버 결함을 감춘다.
         if (sqlState != null && !sqlState.startsWith("23") && !errorCodes.duplicates().contains(vendorCode)) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(ApiResponse.error(CommonErrorCode.INTERNAL_SERVER_ERROR,
-                            resolve(CommonErrorCode.INTERNAL_SERVER_ERROR)));
+            return internalServerErrorResponse();
         }
         return new ResponseEntity<>(
                 ApiResponse.error(CommonErrorCode.DUPLICATE_RESOURCE,
@@ -325,15 +347,22 @@ public class GlobalExceptionHandler {
                         "허용되지 않는 값이 포함되어 있습니다. 입력값을 확인해 주세요.")));
     }
 
+    private ResponseEntity<ApiResponse<Void>> concurrentModificationResponse() {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error(CommonErrorCode.CONCURRENT_MODIFICATION,
+                        resolve(CommonErrorCode.CONCURRENT_MODIFICATION)));
+    }
+
+    private ResponseEntity<ApiResponse<Void>> internalServerErrorResponse() {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(ApiResponse.error(CommonErrorCode.INTERNAL_SERVER_ERROR,
+                        resolve(CommonErrorCode.INTERNAL_SERVER_ERROR)));
+    }
+
     /** 원인 체인의 벤더 오류 번호. 없으면 0 이다. 어느 표에도 0 은 없다. */
     private static int extractVendorCode(Throwable cause) {
-        java.util.Set<Throwable> visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        for (Throwable t = cause; t != null && visited.add(t); t = t.getCause()) {
-            if (t instanceof java.sql.SQLException sqlEx && sqlEx.getErrorCode() != 0) {
-                return sqlEx.getErrorCode();
-            }
-        }
-        return 0;
+        SQLException sqlEx = findSqlException(cause, ex -> ex.getErrorCode() != 0);
+        return sqlEx != null ? sqlEx.getErrorCode() : 0;
     }
 
     /**
@@ -341,21 +370,21 @@ public class GlobalExceptionHandler {
      * 메시지는 판정에만 쓰고 기록하지 않는다 — 값이 들어 있을 수 있다.
      */
     private static String extractVendorMessage(Throwable cause) {
-        java.util.Set<Throwable> visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        for (Throwable t = cause; t != null && visited.add(t); t = t.getCause()) {
-            if (t instanceof java.sql.SQLException sqlEx && sqlEx.getErrorCode() != 0) {
-                return sqlEx.getMessage();
-            }
-        }
-        return null;
+        SQLException sqlEx = findSqlException(cause, ex -> ex.getErrorCode() != 0);
+        return sqlEx != null ? sqlEx.getMessage() : null;
     }
 
     /** Spring/Hibernate 원인 체인의 SQLState를 읽으며 순환한 예외 체인에도 종료한다. */
     private static String extractSqlState(Throwable cause) {
-        java.util.Set<Throwable> visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        SQLException sqlEx = findSqlException(cause, ex -> ex.getSQLState() != null);
+        return sqlEx != null ? sqlEx.getSQLState() : null;
+    }
+
+    private static SQLException findSqlException(Throwable cause, Predicate<SQLException> match) {
+        Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Throwable t = cause; t != null && visited.add(t); t = t.getCause()) {
-            if (t instanceof java.sql.SQLException sqlEx && sqlEx.getSQLState() != null) {
-                return sqlEx.getSQLState();
+            if (t instanceof SQLException sqlEx && match.test(sqlEx)) {
+                return sqlEx;
             }
         }
         return null;
@@ -371,37 +400,37 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE, resolve(CommonErrorCode.INVALID_INPUT_VALUE)));
     }
 
-    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    @ExceptionHandler(HttpMessageNotReadableException.class)
     protected ResponseEntity<ApiResponse<Void>> handleHttpMessageNotReadableException(
-            org.springframework.http.converter.HttpMessageNotReadableException e) {
+            HttpMessageNotReadableException e) {
         log.warn(">>> JSON Deserialization Failed: {}", e.getMessage());
         String detailMessage = resolve("handler.message_not_readable", null,
                 "잘못된 데이터 형식이거나 정의되지 않은 필드가 포함되어 있습니다.");
         // HTTP 변환기가 Jackson 3 이라 원인 예외도 tools.jackson 타입이다(ADR-0024). Jackson 2 타입으로 판별하면
         //   조용히 빗나가 필드 이름이 없는 일반 메시지로 떨어진다.
-        if (e.getCause() instanceof tools.jackson.databind.exc.UnrecognizedPropertyException cause) {
+        if (e.getCause() instanceof UnrecognizedPropertyException cause) {
             detailMessage = resolve("handler.unrecognized_field", new Object[]{cause.getPropertyName()},
                     String.format("정의되지 않은 필드 '%s'가 포함되어 있습니다.", cause.getPropertyName()));
         }
         return ResponseEntity.badRequest().body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE, detailMessage));
     }
 
-    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     protected ResponseEntity<ApiResponse<Void>> handleHttpRequestMethodNotSupportedException(
-            org.springframework.web.HttpRequestMethodNotSupportedException e) {
+            HttpRequestMethodNotSupportedException e) {
         return new ResponseEntity<>(ApiResponse.error(CommonErrorCode.METHOD_NOT_ALLOWED, resolve(CommonErrorCode.METHOD_NOT_ALLOWED)), HttpStatus.METHOD_NOT_ALLOWED);
     }
 
-    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     protected ResponseEntity<ApiResponse<Void>> handleHttpMediaTypeNotSupportedException(
-            org.springframework.web.HttpMediaTypeNotSupportedException e) {
+            HttpMediaTypeNotSupportedException e) {
         return new ResponseEntity<>(ApiResponse.error(CommonErrorCode.UNSUPPORTED_MEDIA_TYPE, resolve(CommonErrorCode.UNSUPPORTED_MEDIA_TYPE)), HttpStatus.UNSUPPORTED_MEDIA_TYPE);
     }
 
     /** 경로·쿼리 파라미터 타입 불일치(예: Long 자리에 {@code abc})는 잘못된 요청이라 500 이 아닌 400 이다. */
-    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     protected ResponseEntity<ApiResponse<Void>> handleMethodArgumentTypeMismatch(
-            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException e) {
+            MethodArgumentTypeMismatchException e) {
         return new ResponseEntity<>(ApiResponse.error(CommonErrorCode.INVALID_TYPE_VALUE, resolve(CommonErrorCode.INVALID_TYPE_VALUE)), HttpStatus.BAD_REQUEST);
     }
 
@@ -410,14 +439,14 @@ public class GlobalExceptionHandler {
      * 않으면 최상위 {@code Exception} 처리로 떨어진다. 파라미터 이름은 서버 코드가 정한 값이라 안내에 싣는다.
      */
     @ExceptionHandler({
-            org.springframework.web.bind.MissingServletRequestParameterException.class,
-            org.springframework.web.multipart.support.MissingServletRequestPartException.class,
-            org.springframework.web.bind.UnsatisfiedServletRequestParameterException.class })
+            MissingServletRequestParameterException.class,
+            MissingServletRequestPartException.class,
+            UnsatisfiedServletRequestParameterException.class })
     protected ResponseEntity<ApiResponse<Void>> handleMissingRequestInput(Exception e) {
         log.warn(">>> Missing request input: {}", e.getMessage());
-        String name = e instanceof org.springframework.web.bind.MissingServletRequestParameterException missing
+        String name = e instanceof MissingServletRequestParameterException missing
                 ? missing.getParameterName()
-                : e instanceof org.springframework.web.multipart.support.MissingServletRequestPartException part
+                : e instanceof MissingServletRequestPartException part
                         ? part.getRequestPartName()
                         : null;
         String message = name == null
@@ -431,9 +460,9 @@ public class GlobalExceptionHandler {
      * 업로드가 서블릿 크기 한도({@code spring.servlet.multipart.max-file-size}·{@code max-request-size})를 넘었다 — edge
      * nginx 가 본문 한도 초과에 주는 상태와 같은 413 이다. 한도는 환경 변수로 바뀌므로 문구에 숫자를 싣지 않는다.
      */
-    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
     protected ResponseEntity<ApiResponse<Void>> handleMaxUploadSizeExceeded(
-            org.springframework.web.multipart.MaxUploadSizeExceededException e) {
+            MaxUploadSizeExceededException e) {
         log.warn(">>> Upload size exceeded: {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(ApiResponse.error(HttpStatus.CONTENT_TOO_LARGE,
                 CommonErrorCode.INVALID_INPUT_VALUE,
@@ -445,8 +474,8 @@ public class GlobalExceptionHandler {
      * 예외가 서버 쪽 임시 파일 IO 실패에서도 나와, 가장 안쪽 원인이 형식 거부일 때만 좁히고 나머지는 500 이다. 컨테이너
      * 클래스를 로드하지 않도록 이름으로 판별한다.
      */
-    @ExceptionHandler(org.springframework.web.multipart.MultipartException.class)
-    protected ResponseEntity<ApiResponse<Void>> handleMultipart(org.springframework.web.multipart.MultipartException e) {
+    @ExceptionHandler(MultipartException.class)
+    protected ResponseEntity<ApiResponse<Void>> handleMultipart(MultipartException e) {
         if (malformedMultipartBody(e)) {
             log.warn(">>> Malformed multipart request: {}", rootCause(e).getMessage());
             return ResponseEntity.badRequest().body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE,
@@ -455,7 +484,7 @@ public class GlobalExceptionHandler {
         return handleException(e);
     }
 
-    private static final java.util.Set<String> MALFORMED_MULTIPART_ROOT_CAUSES = java.util.Set.of(
+    private static final Set<String> MALFORMED_MULTIPART_ROOT_CAUSES = Set.of(
             "org.apache.tomcat.util.http.fileupload.MultipartStream$MalformedStreamException",
             "org.apache.tomcat.util.http.fileupload.FileUploadException",
             "org.apache.tomcat.util.http.fileupload.impl.InvalidContentTypeException");
@@ -476,9 +505,9 @@ public class GlobalExceptionHandler {
      * 없는 필드로 정렬을 요청했다 — 500 이 아닌 400. 예) {@code ?sort=foo} 는 Spring Data 가
      * {@code PropertyReferenceException} 으로 거부한다. 입력값은 응답에 되비추지 않는다.
      */
-    @ExceptionHandler(org.springframework.data.core.PropertyReferenceException.class)
+    @ExceptionHandler(PropertyReferenceException.class)
     protected ResponseEntity<ApiResponse<Void>> handleUnknownSortProperty(
-            org.springframework.data.core.PropertyReferenceException e) {
+            PropertyReferenceException e) {
         log.warn(">>> Unknown sort property: {}", e.getMessage());
         return invalidSort();
     }
@@ -488,9 +517,9 @@ public class GlobalExceptionHandler {
      * 정렬에서 Hibernate {@code UnknownPathException} 의 속성이 요청 {@code sort} 값에 실제로 있을 때. 같은 예외 타입이 코드
      * 결함(잘못된 저장소 사용·JPQL 오타)에서도 나오므로 나머지는 500 이다.
      */
-    @ExceptionHandler(org.springframework.dao.InvalidDataAccessApiUsageException.class)
+    @ExceptionHandler(InvalidDataAccessApiUsageException.class)
     protected ResponseEntity<ApiResponse<Void>> handleInvalidDataAccessApiUsage(
-            org.springframework.dao.InvalidDataAccessApiUsageException e, jakarta.servlet.http.HttpServletRequest request) {
+            InvalidDataAccessApiUsageException e, HttpServletRequest request) {
         if (rejectedBySortCheck(e) || unknownSortProperty(e, request.getParameterValues("sort"))) {
             log.warn(">>> Rejected sort: {}", e.getMessage());
             return invalidSort();
@@ -498,8 +527,8 @@ public class GlobalExceptionHandler {
         return handleException(e);
     }
 
-    private static final java.util.regex.Pattern UNRESOLVED_ATTRIBUTE =
-            java.util.regex.Pattern.compile("attribute '([^']+)'");
+    private static final Pattern UNRESOLVED_ATTRIBUTE =
+            Pattern.compile("attribute '([^']+)'");
 
     static boolean unknownSortProperty(Throwable e, String[] sortParameters) {
         if (sortParameters == null || sortParameters.length == 0) {
@@ -509,7 +538,7 @@ public class GlobalExceptionHandler {
             if (!"org.hibernate.query.sqm.UnknownPathException".equals(cause.getClass().getName())) {
                 continue;
             }
-            java.util.regex.Matcher attribute = UNRESOLVED_ATTRIBUTE.matcher(String.valueOf(cause.getMessage()));
+            Matcher attribute = UNRESOLVED_ATTRIBUTE.matcher(String.valueOf(cause.getMessage()));
             if (!attribute.find()) {
                 return false;
             }
@@ -550,9 +579,9 @@ public class GlobalExceptionHandler {
     }
 
     /** 미매핑 경로(존재하지 않는 엔드포인트/정적 리소스)는 500 이 아닌 404 다. */
-    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    @ExceptionHandler(NoResourceFoundException.class)
     protected ResponseEntity<ApiResponse<Void>> handleNoResourceFound(
-            org.springframework.web.servlet.resource.NoResourceFoundException e) {
+            NoResourceFoundException e) {
         return new ResponseEntity<>(ApiResponse.error(CommonErrorCode.RESOURCE_NOT_FOUND, resolve(CommonErrorCode.RESOURCE_NOT_FOUND)), HttpStatus.NOT_FOUND);
     }
 
@@ -561,9 +590,9 @@ public class GlobalExceptionHandler {
      * {@code spring.web.resources.add-mappings} 가 정한다(true=운영 기본값 → 앞의 것, false=테스트 프로파일 → 이것). 둘을 같은
      * 404 로 묶어 정적 리소스 매핑을 꺼도 없는 경로가 500 이 되지 않게 한다.
      */
-    @ExceptionHandler(org.springframework.web.servlet.NoHandlerFoundException.class)
+    @ExceptionHandler(NoHandlerFoundException.class)
     protected ResponseEntity<ApiResponse<Void>> handleNoHandlerFound(
-            org.springframework.web.servlet.NoHandlerFoundException e) {
+            NoHandlerFoundException e) {
         return new ResponseEntity<>(ApiResponse.error(CommonErrorCode.RESOURCE_NOT_FOUND, resolve(CommonErrorCode.RESOURCE_NOT_FOUND)), HttpStatus.NOT_FOUND);
     }
 
@@ -573,8 +602,8 @@ public class GlobalExceptionHandler {
      * {@code CannotCreateTransactionException}, 쿼리 중 {@code DataAccessResourceFailureException} 으로 온다.
      */
     @ExceptionHandler({
-            org.springframework.transaction.CannotCreateTransactionException.class,
-            org.springframework.dao.DataAccessResourceFailureException.class })
+            CannotCreateTransactionException.class,
+            DataAccessResourceFailureException.class })
     protected ResponseEntity<ApiResponse<Void>> handleConnectionUnavailable(Exception e) {
         log.error(">>> DB connection unavailable (pool exhausted or DB down): {}", e.getMessage(), e);
         return connectionUnavailableResponse();
