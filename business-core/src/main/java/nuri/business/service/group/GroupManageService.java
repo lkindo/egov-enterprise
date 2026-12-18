@@ -1,22 +1,26 @@
 package nuri.business.service.group;
 
+import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import nuri.business.domain.common.BaseSearchDto;
 import nuri.business.domain.group.GroupManage;
 import nuri.business.domain.group.GroupManageRepository;
 import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.group.dto.GroupManageDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
-import lombok.RequiredArgsConstructor;
+import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.IdGenerationUtil;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Objects;
-import java.util.stream.Collectors;
 
 @Service("projectGroupManageService")
 @RequiredArgsConstructor
@@ -30,6 +34,7 @@ public class GroupManageService {
      * 목록의 고정 순서. 정렬 없는 쪽 나누기는 쪽 사이 순서가 정해지지 않아 같은 그룹이 두 쪽에 나오거나 빠질 수 있다.
      */
     private static final Sort LIST_ORDER = Sort.by(Sort.Direction.ASC, "groupId");
+    private static final DateTimeFormatter GROUP_CRT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final GroupManageRepository groupManageRepository;
     private final UserRepository userRepository;
@@ -67,10 +72,10 @@ public class GroupManageService {
      */
     @Transactional
     public String insertGroup(GroupManageDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("CLASS_GRP_CREATE");
+        SecurityUtil.assertPermission("CLASS_GRP_CREATE");
         String groupId = dto.getGroupId();
         if (groupId == null || groupId.isEmpty()) {
-            groupId = nuri.foundation.core.util.IdGenerationUtil.generateId("GROUP_", 10);
+            groupId = IdGenerationUtil.generateId("GROUP_", 10);
         }
         if (groupManageRepository.existsById(groupId)) {
             throw new BusinessException(CommonErrorCode.DUPLICATE_RESOURCE, "이미 등록된 그룹 ID 입니다: " + groupId);
@@ -87,11 +92,11 @@ public class GroupManageService {
 
     @Transactional
     public void updateGroup(GroupManageDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("CLASS_GRP_UPDATE");
+        SecurityUtil.assertPermission("CLASS_GRP_UPDATE");
         GroupManage entity = groupManageRepository.findById(Objects.requireNonNull(dto.getGroupId()))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "그룹을 찾을 수 없습니다: " + dto.getGroupId()));
         // 화면이 읽은 버전과 대조한다 — 다르면 다른 관리자가 먼저 고친 것이다(409, V2_155).
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         entity.update(requireGroupName(dto), dto.getGroupDc());
     }
 
@@ -108,7 +113,7 @@ public class GroupManageService {
 
     @Transactional
     public void deleteGroup(String groupId) {
-        nuri.business.security.util.SecurityUtil.assertPermission("CLASS_GRP_DELETE");
+        SecurityUtil.assertPermission("CLASS_GRP_DELETE");
         Objects.requireNonNull(groupId);
         // [V2_14 결속] fk_tb_user_info_tb_authrt_group_info(NO ACTION) — 배정 사용자 참조 해제 후 삭제
         userRepository.clearGroupIdByGroupIdIn(List.of(groupId));
@@ -117,7 +122,7 @@ public class GroupManageService {
 
     @Transactional
     public void deleteGroups(String[] groupIds) {
-        nuri.business.security.util.SecurityUtil.assertPermission("CLASS_GRP_DELETE");
+        SecurityUtil.assertPermission("CLASS_GRP_DELETE");
         List<String> ids = Arrays.asList(Objects.requireNonNull(groupIds));
         if (ids.size() > MAX_BULK_DELETE_GROUPS) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
@@ -136,7 +141,7 @@ public class GroupManageService {
                 .groupId(entity.getGroupId())
                 .groupNm(entity.getGroupNm())
                 .groupDc(entity.getGroupDc())
-                .groupCrtDt(entity.getGroupCrtDt() != null ? entity.getGroupCrtDt().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")) : "")
+                .groupCrtDt(entity.getGroupCrtDt() != null ? entity.getGroupCrtDt().format(GROUP_CRT_FORMAT) : "")
                 .version(entity.getVersion())
                 .build();
     }

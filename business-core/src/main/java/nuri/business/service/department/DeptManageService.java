@@ -1,22 +1,27 @@
 package nuri.business.service.department;
-import nuri.foundation.core.exception.CommonErrorCode;
-
-import nuri.foundation.core.exception.BusinessException;
-import nuri.foundation.core.util.IdGenerationUtil;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import nuri.business.domain.deptjob.DeptJobBoxRepository;
 import nuri.business.domain.user.entity.DeptManage;
 import nuri.business.domain.user.repository.DeptManageRepository;
 import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.department.dto.DeptManageDto;
 import nuri.business.service.department.dto.DeptManageMapper;
-import lombok.RequiredArgsConstructor;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.IdGenerationUtil;
+import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.List;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -33,9 +38,9 @@ public class DeptManageService {
     /** 부서 삭제 시 소속 사용자 잔존 여부 확인용. */
     private final UserRepository userRepository;
     /** 부서 삭제 시 그 부서를 담당으로 둔 업무함 잔존 여부 확인용(tb_dept_job_bx.dept_id 에 DB FK 가 없다). */
-    private final nuri.business.domain.deptjob.DeptJobBoxRepository deptJobBoxRepository;
+    private final DeptJobBoxRepository deptJobBoxRepository;
 
-    public Page<DeptManageDto> getDeptManageList(String keyword, @org.jspecify.annotations.NonNull Pageable pageable) {
+    public Page<DeptManageDto> getDeptManageList(String keyword, @NonNull Pageable pageable) {
         return deptManageRepository.searchDeptManages(keyword, pageable).map(deptManageMapper::toDto);
     }
 
@@ -47,7 +52,7 @@ public class DeptManageService {
 
     @Transactional
     public String insertDeptManage(DeptManageDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("DEPT_CREATE");
+        SecurityUtil.assertPermission("DEPT_CREATE");
         // PK 는 서버가 채번한다(등록 폼은 이 값을 수집하지 않는다). 기존 데이터 컨벤션(ORGNZT_...)을 잇고,
         //   'ORGNZT_'(7) + 13 = 20자(컬럼 상한).
         String ognzId = IdGenerationUtil.generateUniqueId("ORGNZT_", 13, deptManageRepository::existsById);
@@ -76,12 +81,12 @@ public class DeptManageService {
 
     @Transactional
     public void updateDeptManage(DeptManageDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("DEPT_UPDATE");
+        SecurityUtil.assertPermission("DEPT_UPDATE");
         DeptManage entity = deptManageRepository.findByIdForUpdate(Objects.requireNonNull(dto.getOgnzId()))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         // 행 잠금은 같은 순간의 저장만 줄 세운다 — 화면이 읽은 버전과 대조해 읽은 뒤 다른 관리자가 고친 내용을
         //   덮지 않는다(409, V2_155).
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         entity.update(dto.getOgnzNm(), dto.getOgnzExpln());
     }
 
@@ -90,7 +95,7 @@ public class DeptManageService {
      */
     @Transactional
     public void updateDeptHierarchy(List<DeptManageDto> items) {
-        nuri.business.security.util.SecurityUtil.assertPermission("DEPT_UPDATE");
+        SecurityUtil.assertPermission("DEPT_UPDATE");
         if (items == null || items.isEmpty()) {
             return;
         }
@@ -125,7 +130,7 @@ public class DeptManageService {
         for (DeptManageDto item : changes.values()) {
             DeptManage entity = deptManageRepository.findById(item.getOgnzId())
                     .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-            nuri.foundation.core.util.EntityVersions.assertCurrent(item.getVersion(), entity.getVersion());
+            EntityVersions.assertCurrent(item.getVersion(), entity.getVersion());
             entities.put(item.getOgnzId(), entity);
         }
         for (DeptManageDto item : changes.values()) {
@@ -136,7 +141,7 @@ public class DeptManageService {
 
     private void validateParentPath(String ognzId, Map<String, String> parents) {
         String cursor = parents.get(ognzId);
-        java.util.Set<String> visited = new java.util.HashSet<>();
+        Set<String> visited = new HashSet<>();
         for (int depth = 0; cursor != null && depth < MAX_HIERARCHY_DEPTH; depth++) {
             if (cursor.equals(ognzId) || !visited.add(cursor)) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "순환 참조가 발생하는 상위 부서입니다.");
@@ -154,14 +159,14 @@ public class DeptManageService {
      */
     @Transactional
     public void deleteDeptManage(String ognzId, Integer version) {
-        nuri.business.security.util.SecurityUtil.assertPermission("DEPT_DELETE");
+        SecurityUtil.assertPermission("DEPT_DELETE");
         Objects.requireNonNull(ognzId);
         // 부서 행을 먼저 잠근다 — 업무함 생성·담당 부서 변경(DeptJobBoxService)이 같은 행을 잠그고 존재를 확인하므로, 동시에 들어온
         //   배정과 삭제가 서로의 검사를 비켜 고아 업무함을 남기지 못한다(배정이 먼저면 아래 업무함 수가 그것을 센다).
         // 없는 부서는 조용히 성공하지 않고 404 다.
         DeptManage dept = deptManageRepository.findByIdForUpdate(ognzId).orElseThrow(() -> new BusinessException(
                 CommonErrorCode.RESOURCE_NOT_FOUND, "부서를 찾을 수 없습니다: " + ognzId));
-        nuri.foundation.core.util.EntityVersions.assertCurrent(version, dept.getVersion());
+        EntityVersions.assertCurrent(version, dept.getVersion());
 
         // 소속 사용자·하위 부서가 남아 있으면 409 로 막고 사용자가 먼저 정리하게 한다. V2_102 의 FK(tb_user_info.ognz_id·
         //   tb_ognz_info.up_ognz_id)도 참조 중인 부서 삭제를 막지만, FK 위반 대신 건수와 함께 알린다.
@@ -210,7 +215,7 @@ public class DeptManageService {
         }
         // 조상 사슬을 거슬러 올라가며 자기 자신이 나오면 순환이다. 깊이는 데이터 이상 시의 무한루프 방지용 상한.
         String cursor = upOgnzId;
-        java.util.Set<String> visited = new java.util.HashSet<>();
+        Set<String> visited = new HashSet<>();
         for (int depth = 0; cursor != null && depth < MAX_HIERARCHY_DEPTH; depth++) {
             if (cursor.equals(ognzId) || !visited.add(cursor)) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "순환 참조가 발생하는 상위 부서입니다.");

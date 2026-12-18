@@ -1,15 +1,17 @@
 package nuri.business.service.log;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import java.time.format.DateTimeFormatter;
+import java.util.concurrent.atomic.AtomicLong;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.log.WebLog;
 import nuri.business.domain.log.WebLogRepository;
 import nuri.foundation.core.event.AuditEvent;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
-
-import java.time.format.DateTimeFormatter;
 
 /**
  * API 접근 감사 이벤트({@link AuditEvent})를 {@code tb_web_log}로 영속화하는 비동기 리스너.
@@ -44,8 +46,7 @@ public class WebAuditLogListener {
      * <p>프로세스 내부 값이라 <b>외부에서 관측할 수 없다</b> — 그래서 아래 Micrometer 카운터를 함께 올린다.
      * 이 필드는 레지스트리가 없는 컨텍스트(단위 테스트 슬라이스)의 폴백이자 테스트 관측점으로 남긴다.
      */
-    private final java.util.concurrent.atomic.AtomicLong persistFailureCount =
-            new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong persistFailureCount = new AtomicLong();
 
     /**
      * 유실 카운터의 <b>외부 관측</b> 경로.
@@ -55,8 +56,7 @@ public class WebAuditLogListener {
      * 실패하고, 그러면 <b>감사 로깅이 통째로 빠진 채 테스트가 초록</b>이 된다.
      * 지연 조회로 두면 레지스트리가 있을 때만 계측하고, 없으면 조용히 폴백한다 — 어느 쪽도 깨지지 않는다.
      */
-    private final org.springframework.beans.factory.ObjectProvider<
-            io.micrometer.core.instrument.MeterRegistry> meterRegistryProvider;
+    private final ObjectProvider<MeterRegistry> meterRegistryProvider;
 
     /**
      * {@code auditExecutor} 로 한정한다 — 모든 API 요청이 감사 INSERT 를 유발하므로, 한정자 없는 {@code @Async} 가 해소되는
@@ -97,7 +97,7 @@ public class WebAuditLogListener {
 
     /** 레지스트리가 있을 때만 계측한다. 없으면 프로세스 내부 카운터만 남는다(폴백). */
     private void recordDropMetric() {
-        io.micrometer.core.instrument.MeterRegistry registry = meterRegistryProvider.getIfAvailable();
+        MeterRegistry registry = meterRegistryProvider.getIfAvailable();
         if (registry != null) {
             registry.counter(DROP_METRIC).increment();
         }
