@@ -5,6 +5,7 @@ import nuri.foundation.core.storage.StorageObjectMissingException;
 import nuri.foundation.core.storage.FileStorageService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
@@ -47,7 +48,7 @@ import java.util.stream.Stream;
  */
 @Slf4j
 @Service
-@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "file.storage", name = "type",
+@ConditionalOnProperty(prefix = "file.storage", name = "type",
         havingValue = "local", matchIfMissing = true)
 public class LocalFileStorageService implements FileStorageService {
 

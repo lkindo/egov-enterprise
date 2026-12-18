@@ -13,8 +13,12 @@ import nuri.foundation.core.util.ValidationUtils;
 import org.springframework.core.io.Resource;
 import org.springframework.util.StringUtils;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.URL;
+import java.nio.channels.ReadableByteChannel;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -82,11 +86,7 @@ final class FileReadSupport {
 
     Resource loadFileResource(Long masterId, Integer fileSn) throws IOException {
         StoredResourceRef ref = storageCoordinator.executeReadOnly(() -> {
-            FileDetail detail = fileDetailRepository
-                    .findByFileMasterAtchFileSnAndAtchFileSeq(
-                            ValidationUtils.required(masterId, "atchFileSn 는 null 일 수 없습니다"),
-                            ValidationUtils.required(fileSn, "fileSn 는 null 일 수 없습니다"))
-                    .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+            FileDetail detail = findDetail(masterId, fileSn);
             accessPolicy.assertReadable(detail.getFileMaster());
             return new StoredResourceRef(
                     ValidationUtils.required(detail.getStrgFileNm(), "detail.getStrgFileNm() 는 null 일 수 없습니다"),
@@ -102,13 +102,17 @@ final class FileReadSupport {
     }
 
     FileDto getDetail(Long masterId, Integer fileSn, Function<FileDetail, FileDto> dtoMapper) {
-        FileDetail detail = fileDetailRepository
+        FileDetail detail = findDetail(masterId, fileSn);
+        accessPolicy.assertReadable(detail.getFileMaster());
+        return dtoMapper.apply(detail);
+    }
+
+    private FileDetail findDetail(Long masterId, Integer fileSn) {
+        return fileDetailRepository
                 .findByFileMasterAtchFileSnAndAtchFileSeq(
                         ValidationUtils.required(masterId, "atchFileSn 는 null 일 수 없습니다"),
                         ValidationUtils.required(fileSn, "fileSn 는 null 일 수 없습니다"))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        accessPolicy.assertReadable(detail.getFileMaster());
-        return dtoMapper.apply(detail);
     }
 
     boolean discardUnreferenced(Long masterId, Consumer<FileDetail> deletionScheduler) {
@@ -134,10 +138,10 @@ final class FileReadSupport {
         @Override public boolean isReadable() { return delegate.isReadable(); }
         @Override public boolean isOpen() { return delegate.isOpen(); }
         @Override public boolean isFile() { return delegate.isFile(); }
-        @Override public java.net.URL getURL() throws IOException { return delegate.getURL(); }
-        @Override public java.net.URI getURI() throws IOException { return delegate.getURI(); }
-        @Override public java.io.File getFile() throws IOException { return delegate.getFile(); }
-        @Override public java.nio.channels.ReadableByteChannel readableChannel() throws IOException { return delegate.readableChannel(); }
+        @Override public URL getURL() throws IOException { return delegate.getURL(); }
+        @Override public URI getURI() throws IOException { return delegate.getURI(); }
+        @Override public File getFile() throws IOException { return delegate.getFile(); }
+        @Override public ReadableByteChannel readableChannel() throws IOException { return delegate.readableChannel(); }
         @Override public long contentLength() throws IOException { return delegate.contentLength(); }
         @Override public long lastModified() throws IOException { return delegate.lastModified(); }
         @Override public Resource createRelative(String relativePath) throws IOException { return delegate.createRelative(relativePath); }

@@ -1,26 +1,31 @@
 package nuri.business.service.system.policy;
 
-import nuri.business.domain.system.policy.SystemPolicy;
-import nuri.business.domain.system.policy.SystemPolicyRepository;
-import nuri.business.domain.system.policy.SystemPolicyRevision;
-import nuri.business.domain.system.policy.SystemPolicyRevisionRepository;
-import nuri.foundation.core.util.RichTextHtmlSanitizer;
-import nuri.foundation.core.util.ServiceTime;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
+import nuri.business.domain.system.policy.SystemPolicy;
+import nuri.business.domain.system.policy.SystemPolicyRepository;
+import nuri.business.domain.system.policy.SystemPolicyRevision;
+import nuri.business.domain.system.policy.SystemPolicyRevisionRepository;
+import nuri.business.security.util.SecurityUtil;
+import nuri.foundation.core.audit.SensitiveAuditPort;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.RichTextHtmlSanitizer;
+import nuri.foundation.core.util.ServiceTime;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.stream.Collectors;
 
 /**
  * 시스템 정책(저작권, 개인정보처리방침 등) 관련 서비스 클래스.
@@ -34,7 +39,7 @@ public class PolicyService {
     public static final int MAX_PREVIOUS_REVISIONS = 50;
 
     private final SystemPolicyRepository systemPolicyRepository;
-    private final nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit;
+    private final SensitiveAuditPort sensitiveAudit;
     private final SystemPolicyRevisionRepository revisionRepository;
 
     @Data
@@ -88,8 +93,7 @@ public class PolicyService {
 
     /** 관리용 정책 조회. PK 가 대문자 규약이라 일반 사용자용 조회와 같이 정규화한다 — 소문자 유형으로 불러도 같은 정책을 찾는다. */
     public Optional<Policy> getPolicy(String type) {
-        String normalized = type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
-        return systemPolicyRepository.findById(normalized).map(PolicyService::toPolicy);
+        return systemPolicyRepository.findById(normalizeType(type)).map(PolicyService::toPolicy);
     }
 
     /**
@@ -97,7 +101,7 @@ public class PolicyService {
      * 미등록 또는 비정규 유형은 기본 본문을 만들지 않고 빈 값을 반환한다.
      */
     public Optional<PublicPolicy> getPublicPolicy(String type) {
-        String normalized = type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
+        String normalized = normalizeType(type);
         if (!isValidPolicyType(normalized)) {
             return Optional.empty();
         }
@@ -109,7 +113,7 @@ public class PolicyService {
      * 미등록·비정규 유형은 {@link #getPublicPolicy} 와 같이 빈 값이다(404).
      */
     public Optional<List<PublicPolicyRevision>> getPublicPolicyRevisions(String type) {
-        String normalized = type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
+        String normalized = normalizeType(type);
         if (!isValidPolicyType(normalized) || !systemPolicyRepository.existsById(normalized)) {
             return Optional.empty();
         }
@@ -127,6 +131,10 @@ public class PolicyService {
                     .build());
         }
         return Optional.of(previous);
+    }
+
+    private static String normalizeType(String type) {
+        return type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
     }
 
     private static Policy toPolicy(SystemPolicy entity) {
@@ -156,15 +164,15 @@ public class PolicyService {
      */
     @Transactional
     public void updatePolicy(String type, String title, String content, Integer version) {
-        nuri.business.security.util.SecurityUtil.assertPermission("POLICY_UPDATE");
+        SecurityUtil.assertPermission("POLICY_UPDATE");
         validatePolicyType(type);
         Optional<SystemPolicy> existing = systemPolicyRepository.findById(type);
         if (existing.isEmpty() && version != null) {
-            throw new nuri.foundation.core.exception.BusinessException(
-                    nuri.foundation.core.exception.CommonErrorCode.CONCURRENT_MODIFICATION,
-                    nuri.foundation.core.util.EntityVersions.STALE_VERSION_MESSAGE);
+            throw new BusinessException(
+                    CommonErrorCode.CONCURRENT_MODIFICATION,
+                    EntityVersions.STALE_VERSION_MESSAGE);
         }
-        existing.ifPresent(current -> nuri.foundation.core.util.EntityVersions.assertCurrent(version, current.getVersion()));
+        existing.ifPresent(current -> EntityVersions.assertCurrent(version, current.getVersion()));
         SystemPolicy policy = existing.orElseGet(() -> SystemPolicy.builder()
                 .plcyTypeCd(type)
                 .build());
@@ -173,8 +181,8 @@ public class PolicyService {
         // 제목·본문이 그대로인 저장은 새 판이 아니다. 바뀐 필드가 없어 버전 조건 UPDATE 도 나가지 않으므로, 판을 더하면 그사이
         //   다른 관리자가 고친 지금 정책보다 옛 내용이 '가장 최근 판'이 되고 지금 정책이 이전 방침으로 보인다.
         boolean revised = existing.isEmpty()
-                || !java.util.Objects.equals(policy.getPlcyTtl(), title)
-                || !java.util.Objects.equals(policy.getPlcyCn(), sanitized);
+                || !Objects.equals(policy.getPlcyTtl(), title)
+                || !Objects.equals(policy.getPlcyCn(), sanitized);
         policy.update(title, sanitized);
         // 정책 변경을 감사 호출 전에 flush해 실제 낙관적 잠금 실패(409)가 감사 catch-block 에서 503으로 변환되지 않게 한다.
         systemPolicyRepository.saveAndFlush(policy);
@@ -186,18 +194,18 @@ public class PolicyService {
 
     /** 저장한 판을 개정 이력에 더한다(V2_165). 같은 트랜잭션이라 정책 저장이 실패하면 판도 남지 않는다. */
     private void appendRevision(String type, String title, String sanitizedContent) {
-        revisionRepository.save(java.util.Objects.requireNonNull(SystemPolicyRevision.create(type, title, sanitizedContent,
-                nuri.business.security.util.SecurityUtil.getCurrentLoginId().orElse(null), ServiceTime.now())));
+        revisionRepository.save(Objects.requireNonNull(SystemPolicyRevision.create(type, title, sanitizedContent,
+                SecurityUtil.getCurrentLoginId().orElse(null), ServiceTime.now())));
     }
 
     /** 첫 등록은 기존 PUT upsert와 구분하고 DB PK로 동시 중복 생성도 거부한다. */
     @Transactional
     public void createPolicy(String type, String title, String content) {
-        nuri.business.security.util.SecurityUtil.assertPermission("POLICY_UPDATE");
+        SecurityUtil.assertPermission("POLICY_UPDATE");
         validatePolicyType(type);
         if (systemPolicyRepository.existsById(type)) {
-            throw new nuri.foundation.core.exception.BusinessException(
-                    nuri.foundation.core.exception.CommonErrorCode.DUPLICATE_RESOURCE,
+            throw new BusinessException(
+                    CommonErrorCode.DUPLICATE_RESOURCE,
                     "이미 등록된 정책 유형입니다. 기존 정책을 수정해 주세요.");
         }
         String sanitized = sanitizeContent(content);
@@ -217,13 +225,13 @@ public class PolicyService {
     private static String sanitizeContent(String content) {
         String sanitized = RichTextHtmlSanitizer.sanitize(content);
         if (!RichTextHtmlSanitizer.hasVisibleText(sanitized)) {
-            throw new nuri.foundation.core.exception.BusinessException(
-                    nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,
+            throw new BusinessException(
+                    CommonErrorCode.INVALID_INPUT_VALUE,
                     "정책 내용이 비어 있거나 허용되지 않는 태그만 들어 있습니다.");
         }
         if (sanitized.length() > POLICY_CONTENT_MAX_LENGTH) {
-            throw new nuri.foundation.core.exception.BusinessException(
-                    nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,
+            throw new BusinessException(
+                    CommonErrorCode.INVALID_INPUT_VALUE,
                     "정책 내용이 허용 길이(" + POLICY_CONTENT_MAX_LENGTH + "자)를 넘었습니다.");
         }
         return sanitized;
@@ -252,18 +260,18 @@ public class PolicyService {
      */
     private static void validatePolicyType(String type) {
         if (type == null || type.isBlank()) {
-            throw new nuri.foundation.core.exception.BusinessException(
-                    nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,
+            throw new BusinessException(
+                    CommonErrorCode.INVALID_INPUT_VALUE,
                     "정책 유형 코드는 비어 있을 수 없습니다.");
         }
         if (type.length() > POLICY_TYPE_MAX_LENGTH) {
-            throw new nuri.foundation.core.exception.BusinessException(
-                    nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,
+            throw new BusinessException(
+                    CommonErrorCode.INVALID_INPUT_VALUE,
                     "정책 유형 코드는 " + POLICY_TYPE_MAX_LENGTH + "자 이내여야 합니다: " + type.length() + "자");
         }
         if (!type.matches("[A-Z0-9_]+")) {
-            throw new nuri.foundation.core.exception.BusinessException(
-                    nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,
+            throw new BusinessException(
+                    CommonErrorCode.INVALID_INPUT_VALUE,
                     "정책 유형 코드는 영대문자·숫자·밑줄만 쓸 수 있습니다.");
         }
     }

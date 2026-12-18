@@ -1,14 +1,5 @@
 package nuri.business.service.stats;
 
-import lombok.RequiredArgsConstructor;
-import nuri.business.service.stats.dto.StatsPoint;
-import nuri.business.service.stats.dto.UserActivityStats;
-import nuri.foundation.core.exception.BusinessException;
-import nuri.foundation.core.exception.CommonErrorCode;
-import nuri.foundation.core.stats.PostStatisticsContributor;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.LocalDate;
@@ -20,6 +11,19 @@ import java.util.List;
 import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.TreeMap;
+import lombok.RequiredArgsConstructor;
+import nuri.business.domain.log.LoginLogRepository;
+import nuri.business.domain.log.UserLogRepository;
+import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.service.stats.dto.StatsPoint;
+import nuri.business.service.stats.dto.SummaryStatsDto;
+import nuri.business.service.stats.dto.UserActivityStats;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.stats.PostStatisticsContributor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 통계 화면의 시계열과 요약을 내는 서비스.
@@ -50,9 +54,9 @@ public class ReportStatsService {
 
     private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
 
-    private final nuri.business.domain.log.UserLogRepository userLogRepository;
-    private final nuri.business.domain.log.LoginLogRepository loginLogRepository;
-    private final nuri.business.domain.user.repository.UserRepository userRepository;
+    private final UserLogRepository userLogRepository;
+    private final LoginLogRepository loginLogRepository;
+    private final UserRepository userRepository;
 
     /**
      * 게시글 집계를 세는 포트. 게시판 도메인이 구현하며 여기서는 숫자만 받는다 — stats→board 교차 도메인 결합을 두지 않는다
@@ -104,7 +108,7 @@ public class ReportStatsService {
      * 통계 요약(총 사용자/총 게시글/오늘 성공 로그인) — 대시보드 상단 요약 카드용.
      * 프런트 StatsAdminService.getSummary()가 호출하는 GET /api/v1/admin/system/statistics/summary 백엔드.
      */
-    public nuri.business.service.stats.dto.SummaryStatsDto getSummary() {
+    public SummaryStatsDto getSummary() {
         long totalUsers = userRepository.count();
         PostStatisticsContributor posts = postStatistics.getIfAvailable();
         long totalPosts = posts == null ? 0L : posts.countPosts();
@@ -113,7 +117,7 @@ public class ReportStatsService {
                 .filter(row -> row.length > 1 && row[1] != null)
                 .mapToLong(row -> ((Number) row[1]).longValue())
                 .sum();
-        return nuri.business.service.stats.dto.SummaryStatsDto.builder()
+        return SummaryStatsDto.builder()
                 .totalUsers(totalUsers)
                 .totalPosts(totalPosts)
                 .todayConnects(todayConnects)
@@ -195,8 +199,7 @@ public class ReportStatsService {
         private static LocalDate rowDate(Object value) {
             if (value instanceof String text) {
                 try {
-                    return LocalDate.parse(text, text.indexOf('-') >= 0
-                            ? DateTimeFormatter.ISO_LOCAL_DATE : DateTimeFormatter.BASIC_ISO_DATE);
+                    return parseIsoOrBasicDate(text);
                 } catch (DateTimeException e) {
                     throw new IllegalStateException("통계 집계 행의 날짜를 읽을 수 없습니다: " + text, e);
                 }
@@ -231,11 +234,15 @@ public class ReportStatsService {
 
     private static LocalDate parseDate(String value, String name) {
         try {
-            return LocalDate.parse(value, value.indexOf('-') >= 0
-                    ? DateTimeFormatter.ISO_LOCAL_DATE : DateTimeFormatter.BASIC_ISO_DATE);
+            return parseIsoOrBasicDate(value);
         } catch (DateTimeException e) {
             throw invalidDate(name);
         }
+    }
+
+    private static LocalDate parseIsoOrBasicDate(String text) {
+        return LocalDate.parse(text,
+                text.indexOf('-') >= 0 ? DateTimeFormatter.ISO_LOCAL_DATE : DateTimeFormatter.BASIC_ISO_DATE);
     }
 
     private static BusinessException invalidDate(String name) {

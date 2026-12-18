@@ -1,5 +1,8 @@
 package nuri.business.service.system.user.impl;
 
+import java.time.Duration;
+import java.util.List;
+import java.util.stream.Stream;
 import nuri.business.domain.user.dto.UserAbsenceDto;
 import nuri.business.domain.user.dto.UserAbsenceMapper;
 import nuri.business.domain.user.entity.User;
@@ -7,17 +10,17 @@ import nuri.business.domain.user.entity.UserAbsence;
 import nuri.business.domain.user.exception.UserErrorCode;
 import nuri.business.domain.user.repository.UserAbsenceRepository;
 import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.system.user.UserAbsenceService;
+import nuri.foundation.core.audit.SensitiveAuditPort;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.validation.Ymd;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
-import java.util.stream.Stream;
 
 @Service
 @Transactional(readOnly = true)
@@ -29,14 +32,14 @@ public class UserAbsenceServiceImpl implements UserAbsenceService {
     private final UserAbsenceMapper userAbsenceMapper;
     private final UserRepository userRepository;
     /** 부재·대리결재 지정의 커밋 사실(2026-11-25, ADR-0025 D13) — 엔드포인트 표지는 시도와 HTTP 결과만 남긴다. */
-    private final nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit;
+    private final SensitiveAuditPort sensitiveAudit;
 
     /** 로그인 인증과 같은 연속 실패 잠금 시간(분). 지난 잠금은 다음 로그인에서 풀리므로 잠긴 계정으로 보지 않는다. */
-    @org.springframework.beans.factory.annotation.Value("${nuri.security.login.lock-minutes:15}")
+    @Value("${nuri.security.login.lock-minutes:15}")
     private long lockMinutes = 15;
 
     public UserAbsenceServiceImpl(UserAbsenceRepository userAbsenceRepository, UserAbsenceMapper userAbsenceMapper,
-            UserRepository userRepository, nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit) {
+            UserRepository userRepository, SensitiveAuditPort sensitiveAudit) {
         this.userAbsenceRepository = userAbsenceRepository;
         this.userAbsenceMapper = userAbsenceMapper;
         this.userRepository = userRepository;
@@ -84,7 +87,7 @@ public class UserAbsenceServiceImpl implements UserAbsenceService {
     @Override
     @Transactional
     public void updateAbsence(String userId, UserAbsenceDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("ABSENCE_UPDATE");
+        SecurityUtil.assertPermission("ABSENCE_UPDATE");
         // [V2_13 결속] tb_user_absn.user_id 는 esntl_id 규약 — 실존 사용자 검증이 키 규약의 코드 확정을 겸함
         // (fk_tb_user_absn_tb_user_info 하에서 유령 id 업서트는 FK 위반이 되므로 도메인 예외로 선차단)
         if (!userRepository.existsById(userId)) {
@@ -138,7 +141,7 @@ public class UserAbsenceServiceImpl implements UserAbsenceService {
         User delegate = userRepository.findById(substitute)
                 .orElseThrow(() -> invalid("대리결재자로 지정할 수 없는 사용자입니다."));
         if (!"P".equals(delegate.getUserSttsCd())
-                || (delegate.isLocked() && !delegate.hasLockExpired(java.time.Duration.ofMinutes(lockMinutes)))) {
+                || (delegate.isLocked() && !delegate.hasLockExpired(Duration.ofMinutes(lockMinutes)))) {
             throw invalid("사용 중이 아니거나 잠긴 계정은 대리결재자로 지정할 수 없습니다.");
         }
         userAbsenceRepository.findById(substitute)

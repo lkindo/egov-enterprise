@@ -2,6 +2,9 @@ package nuri.business.service.system.job;
 
 import java.math.BigInteger;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import nuri.business.domain.system.job.DurableJob;
 import nuri.business.domain.system.job.DurableJobRepository;
@@ -24,10 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class DurableJobAdministrationService {
     private final DurableJobRepository repository;
     private final SensitiveAuditPort audit;
-    private final java.util.List<DurableWorkHandler> handlers;
+    private final List<DurableWorkHandler> handlers;
 
     /** 처리 상태 어휘 — 이 밖의 값으로 거르면 조용히 0건이 되므로 400 으로 알린다. */
-    static final java.util.Set<String> STATUSES = java.util.Set.of("PENDING", "RETRY", "RUNNING", "SUCCEEDED", "FAILED");
+    static final Set<String> STATUSES = Set.of("PENDING", "RETRY", "RUNNING", "SUCCEEDED", "FAILED");
 
     /**
      * 최신순 목록. 상태를 주면 그 상태만 본다 — 성공 행이 쌓여도 관리자 홈의 '실패한 후속 작업'에서 실패만 연다.
@@ -39,7 +42,7 @@ public class DurableJobAdministrationService {
         if (page < 0 || size < 1 || size > 100) throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
         PageRequest request = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "jobSn"));
         if (status == null || status.isBlank()) return repository.findAll(request).map(Status::from);
-        String normalized = status.trim().toUpperCase(java.util.Locale.ROOT);
+        String normalized = status.trim().toUpperCase(Locale.ROOT);
         if (!STATUSES.contains(normalized)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "알 수 없는 처리 상태입니다: " + status);
         }

@@ -9,10 +9,13 @@ import nuri.business.service.file.dto.StoredFileKey;
 import nuri.foundation.core.storage.FileStorageService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -77,12 +80,12 @@ public class AttachmentIntegrityService {
      * @return 점검 결과. 어긋난 건수와 조치 대상 예시를 담는다.
      */
     public AttachmentIntegrityReport scan() {
-        return scanWithBudget(new ScanBudget(Long.MAX_VALUE, java.time.Duration.ofDays(1)));
+        return scanWithBudget(new ScanBudget(Long.MAX_VALUE, Duration.ofDays(1)));
     }
 
     /** Scheduled scans stop between I/O operations and never report a partial scan as success. */
-    @Transactional(readOnly = true, timeout = 60, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-    public AttachmentIntegrityReport scanBounded(int maxItems, java.time.Duration duration) {
+    @Transactional(readOnly = true, timeout = 60, isolation = Isolation.REPEATABLE_READ)
+    public AttachmentIntegrityReport scanBounded(int maxItems, Duration duration) {
         return scanWithBudget(new ScanBudget(maxItems, duration));
     }
 
@@ -95,8 +98,7 @@ public class AttachmentIntegrityService {
         Page<FileDetail> page;
         do {
             budget.checkTime();
-            page = fileDetailRepository.findAll(PageRequest.of(pageNumber, SCAN_PAGE_SIZE,
-                    org.springframework.data.domain.Sort.by("id")));
+            page = fileDetailRepository.findAll(PageRequest.of(pageNumber, SCAN_PAGE_SIZE, Sort.by("id")));
             for (FileDetail detail : page.getContent()) {
                 budget.step();
                 checked++;
@@ -318,7 +320,7 @@ public class AttachmentIntegrityService {
         private final long durationNanos;
         private long items;
 
-        private ScanBudget(long maxItems, java.time.Duration duration) {
+        private ScanBudget(long maxItems, Duration duration) {
             if (maxItems < 1 || duration.isNegative() || duration.isZero()) {
                 throw new IllegalArgumentException("Positive scan limits are required");
             }

@@ -15,6 +15,8 @@ import org.w3c.dom.NodeList;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
+import java.io.ByteArrayInputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -446,7 +448,7 @@ public class S3FileStorageService implements FileStorageService {
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
             factory.setExpandEntityReferences(false);
             factory.setNamespaceAware(false);
-            return factory.newDocumentBuilder().parse(new java.io.ByteArrayInputStream(xml));
+            return factory.newDocumentBuilder().parse(new ByteArrayInputStream(xml));
         } catch (Exception e) {
             log.error("Object storage answered with a body that could not be parsed: {}", e.getClass().getSimpleName());
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
@@ -488,7 +490,7 @@ public class S3FileStorageService implements FileStorageService {
                     HttpResponse.BodyHandlers.ofInputStream(), transferTimeout);
             if (response.statusCode() / 100 != 2) {
                 response.body().close();
-                throw new java.io.FileNotFoundException("Object storage object is not readable");
+                throw new FileNotFoundException("Object storage object is not readable");
             }
             return response.body();
         }
