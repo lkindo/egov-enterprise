@@ -5,8 +5,10 @@ import lombok.extern.slf4j.Slf4j;
 import nuri.foundation.core.persistence.DistributedSchedulerLock;
 import nuri.foundation.core.util.ServiceTime;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -18,6 +20,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
 @Component
@@ -35,7 +38,7 @@ public class AttachmentIntegrityScheduler {
     private final ObjectProvider<PlatformTransactionManager> transactionManagerProvider;
     private final Clock clock;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public AttachmentIntegrityScheduler(AttachmentIntegrityService files, AttachmentReferenceIntegrityService references,
             AttachmentIntegrityReportStore store, MeterRegistry metrics,
             @Value("${nuri.attachment.integrity.max-items:50000}") int maxItems, AttachmentIntegrityMetrics health,
@@ -86,9 +89,9 @@ public class AttachmentIntegrityScheduler {
     }
 
     @Scheduled(cron = "${nuri.attachment.integrity.cron:0 15 3 * * *}", zone = "Asia/Seoul")
-    @org.springframework.scheduling.annotation.Async("attachmentIntegrityExecutor")
+    @Async("attachmentIntegrityExecutor")
     public void scan() {
-        var published = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var published = new AtomicBoolean(false);
         boolean ran = schedulerLock.runExclusive(LOCK_NAME, lease -> published.set(doScan(lease)));
         if (!ran || !published.get()) {
             // 분산 잠금과 DB 트랜잭션을 모두 반환한 뒤 공유 저장소와 건강 지표를 동기화한다.
@@ -97,7 +100,7 @@ public class AttachmentIntegrityScheduler {
     }
 
     @Scheduled(fixedDelayString = "${nuri.attachment.integrity.health-refresh-ms:60000}")
-    @org.springframework.scheduling.annotation.Async("attachmentIntegrityHealthExecutor")
+    @Async("attachmentIntegrityHealthExecutor")
     public void refreshHealth() {
         health.refreshFromStore();
     }

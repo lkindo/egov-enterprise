@@ -7,6 +7,7 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
@@ -107,7 +108,7 @@ final class S3RequestSigner {
 
     /** 경로 조각마다 인코딩하고 구분자 / 는 남긴다. */
     static String encodePath(String path) {
-        return java.util.Arrays.stream(path.split("/", -1)).map(S3RequestSigner::encode).collect(Collectors.joining("/"));
+        return Arrays.stream(path.split("/", -1)).map(S3RequestSigner::encode).collect(Collectors.joining("/"));
     }
 
     static String sha256Hex(String value) {

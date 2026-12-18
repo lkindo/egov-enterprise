@@ -1,25 +1,30 @@
 package nuri.business.service.deptjob;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import nuri.business.domain.deptjob.DeptJobBox;
 import nuri.business.domain.deptjob.DeptJobBoxRepository;
 import nuri.business.domain.deptjob.DeptJobRepository;
 import nuri.business.domain.user.entity.DeptManage;
-import nuri.business.service.deptjob.dto.DeptJobBoxDto;
+import nuri.business.domain.user.repository.DeptManageRepository;
 import nuri.business.security.util.SecurityUtil;
+import nuri.business.service.deptjob.dto.DeptJobBoxDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
-import lombok.RequiredArgsConstructor;
+import nuri.foundation.core.util.EntityVersions;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 @Service("deptJobBoxService")
 @RequiredArgsConstructor
@@ -30,9 +35,9 @@ public class DeptJobBoxService {
     /** 삭제 전 산하 업무 존재 검사용 — 업무함과 업무는 별개 엔티티다(연관관계 매핑 없음). */
     private final DeptJobRepository deptJobRepository;
     /** 담당 부서 존재 검사용 — tb_dept_job_bx.dept_id 에는 DB FK 가 없다. */
-    private final nuri.business.domain.user.repository.DeptManageRepository deptManageRepository;
+    private final DeptManageRepository deptManageRepository;
     /** 수정 전 업무함 행 잠금용(MfaService 와 같은 방식) — 저장소에 잠금 조회를 더하면 벤더 증거 입력이 바뀐다. */
-    private final jakarta.persistence.EntityManager entityManager;
+    private final EntityManager entityManager;
 
     public Page<DeptJobBoxDto> getDeptJobBoxList(String keyword, Pageable pageable) {
         return getDeptJobBoxList(keyword, false, pageable);
@@ -161,11 +166,9 @@ public class DeptJobBoxService {
         //   잠금 없이 읽은 낡은 부서를 그대로 쓰면, 그 사이 다른 요청이 이 업무함을 옮기고 원래 부서를 지운 뒤 이 저장이 지워진 부서를
         //   되살린다. 잠근 뒤의 현재 값과 비교하므로, 바뀌지 않은 부서는 지금도 이 업무함이 가리키는 부서이고 부서 삭제가 그
         //   업무함을 센다.
-        DeptJobBox entity = java.util.Optional.ofNullable(entityManager.find(DeptJobBox.class,
-                        Objects.requireNonNull(deptTaskBoxSn), jakarta.persistence.LockModeType.PESSIMISTIC_WRITE))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다: " + deptTaskBoxSn));
+        DeptJobBox entity = lockBox(deptTaskBoxSn);
         // 행 잠금은 같은 순간의 저장만 줄 세운다 — 먼저 연 화면의 늦은 저장이 그 사이의 저장을 덮지 않게 읽은 버전과 대조한다(없으면 400, 다르면 409).
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         // 이미 고아가 된 담당 부서를 그대로 왕복시키는 수정(이름·순서만 고침)은 막지 않는다 — 바뀐 값만 묻는다.
         if (!Objects.equals(dto.getDeptId(), entity.getDeptId())) {
             assertDepartmentExists(dto.getDeptId());
@@ -194,14 +197,19 @@ public class DeptJobBoxService {
 
         // 없는 업무함은 조용히 성공하지 않고 404 다. 수정과 같은 행 잠금으로 읽어, 같은 업무함을 동시에 지우는 두 요청 가운데
         //   뒤 요청도 앞 삭제가 커밋된 뒤의 상태(없음)를 보고 404 가 된다.
-        DeptJobBox entity = java.util.Optional.ofNullable(entityManager.find(DeptJobBox.class, boxSn,
-                        jakarta.persistence.LockModeType.PESSIMISTIC_WRITE))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다: " + boxSn));
+        DeptJobBox entity = lockBox(boxSn);
         if (deptJobRepository.existsByDeptTaskBoxSn(boxSn)) {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE);
         }
 
         deptJobBoxRepository.delete(entity);
+    }
+
+    private DeptJobBox lockBox(Long boxSn) {
+        return Optional.ofNullable(entityManager.find(DeptJobBox.class, Objects.requireNonNull(boxSn),
+                        LockModeType.PESSIMISTIC_WRITE))
+                .orElseThrow(() -> new BusinessException(
+                        CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다: " + boxSn));
     }
 
     /**

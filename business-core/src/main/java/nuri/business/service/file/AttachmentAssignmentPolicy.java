@@ -1,5 +1,7 @@
 package nuri.business.service.file;
 
+import java.util.Arrays;
+import java.util.Objects;
 import nuri.business.domain.file.FileMaster;
 import nuri.business.domain.file.FileMasterRepository;
 import nuri.foundation.core.exception.BusinessException;
@@ -79,8 +81,8 @@ public class AttachmentAssignmentPolicy {
         if (atchFileSns == null || atchFileSns.length == 0) {
             return;
         }
-        java.util.Arrays.stream(atchFileSns)
-                .filter(java.util.Objects::nonNull)
+        Arrays.stream(atchFileSns)
+                .filter(Objects::nonNull)
                 .distinct()
                 .sorted()
                 .forEach(fileMasterRepository::findByIdForUpdate);

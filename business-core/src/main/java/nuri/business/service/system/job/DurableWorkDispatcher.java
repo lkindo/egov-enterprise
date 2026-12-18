@@ -13,6 +13,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.locks.ReentrantLock;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
+import nuri.business.domain.system.job.DurableJob;
 import nuri.business.domain.system.job.DurableJobRepository;
 import nuri.foundation.core.job.DurableWork;
 import nuri.foundation.core.job.DurableWorkHandler;
@@ -222,7 +223,7 @@ public class DurableWorkDispatcher {
         }
     }
 
-    private void completePayload(nuri.business.domain.system.job.DurableJob job, DurableWork work, boolean succeeded) {
+    private void completePayload(DurableJob job, DurableWork work, boolean succeeded) {
         DurableWorkHandler handler = handlers.get(work.type());
         handler.onTerminal(work, succeeded);
         if (handler.discardPayloadOnCompletion()) job.discardPayload();

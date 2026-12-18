@@ -1,38 +1,48 @@
 package nuri.business.service.deptjob;
 
-import nuri.foundation.core.exception.CommonErrorCode;
-import nuri.foundation.core.exception.BusinessException;
-import nuri.business.core.service.BaseAbstractService;
-import nuri.business.domain.deptjob.DeptJob;
-import nuri.business.domain.deptjob.DeptJobRepository;
-import nuri.business.domain.deptjob.DeptJobBoxRepository;
-import nuri.business.domain.organization.OrganizationManageRepository;
-import nuri.business.domain.user.entity.QUser;
-import nuri.business.domain.user.repository.UserRepository;
-import nuri.business.service.file.AttachmentAssignmentPolicy;
-import nuri.business.service.deptjob.dto.DeptJobDto;
-import nuri.business.service.deptjob.dto.DeptJobSaveRequest;
-import nuri.business.service.deptjob.dto.DeptJobMapper;
-import nuri.business.security.util.SecurityUtil;
-import nuri.business.domain.deptjob.QDeptJob;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.jpa.JPAExpressions;
-
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import nuri.business.core.service.BaseAbstractService;
+import nuri.business.domain.deptjob.DeptJob;
+import nuri.business.domain.deptjob.DeptJobBox;
+import nuri.business.domain.deptjob.DeptJobBoxRepository;
+import nuri.business.domain.deptjob.DeptJobRepository;
+import nuri.business.domain.deptjob.QDeptJob;
+import nuri.business.domain.organization.OrganizationManageRepository;
+import nuri.business.domain.user.entity.QUser;
+import nuri.business.domain.user.entity.User;
+import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.security.util.SecurityUtil;
+import nuri.business.service.deptjob.dto.DeptJobDto;
+import nuri.business.service.deptjob.dto.DeptJobMapper;
+import nuri.business.service.deptjob.dto.DeptJobSaveRequest;
+import nuri.business.service.file.AttachmentAssignmentPolicy;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.util.EntityVersions;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.List;
-import java.util.Objects;
-import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
 public class DeptJobService extends BaseAbstractService {
-    private static final java.util.regex.Pattern PRIORITY_PATTERN =
-            java.util.regex.Pattern.compile(DeptJobSaveRequest.PRIORITY_PATTERN);
+    private static final Pattern PRIORITY_PATTERN =
+            Pattern.compile(DeptJobSaveRequest.PRIORITY_PATTERN);
 
     private final DeptJobRepository deptJobRepository;
     private final DeptJobBoxRepository deptJobBoxRepository;
@@ -41,7 +51,7 @@ public class DeptJobService extends BaseAbstractService {
     private final DeptJobMapper deptJobMapper;
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
     /** 담당자로 지정된 사람에게 알린다(커밋 뒤). */
-    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final ApplicationEventPublisher eventPublisher;
 
     public DeptJobService(DeptJobRepository deptJobRepository,
             DeptJobBoxRepository deptJobBoxRepository,
@@ -49,7 +59,7 @@ public class DeptJobService extends BaseAbstractService {
             OrganizationManageRepository organizationManageRepository,
             DeptJobMapper deptJobMapper,
             AttachmentAssignmentPolicy attachmentAssignmentPolicy,
-            org.springframework.context.ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher) {
         this.deptJobRepository = required(deptJobRepository, "DeptJobRepository 는 null 일 수 없습니다");
         this.deptJobBoxRepository = required(deptJobBoxRepository, "DeptJobBoxRepository 는 null 일 수 없습니다");
         this.userRepository = required(userRepository, "UserRepository 는 null 일 수 없습니다");
@@ -172,13 +182,17 @@ public class DeptJobService extends BaseAbstractService {
                 : PageRequest.of(requested.getPageNumber(), requested.getPageSize(), Sort.by(Sort.Direction.DESC, "deptTaskSn"));
         // 업무함·부서·담당자 이름은 페이지 단위로 한 번에 읽는다(행마다 조회하면 N+1).
         Page<DeptJob> page = deptJobRepository.findAll(builder, ordered);
-        return new org.springframework.data.domain.PageImpl<>(toDtos(page.getContent()), page.getPageable(),
+        return new PageImpl<>(toDtos(page.getContent()), page.getPageable(),
                 page.getTotalElements());
     }
 
-    public DeptJobDto getDeptJob(Long deptTaskSn) {
-        DeptJob deptJob = deptJobRepository.findById(required(deptTaskSn, "deptTaskSn 은 null 일 수 없습니다"))
+    private DeptJob findDeptJob(Long deptTaskSn) {
+        return deptJobRepository.findById(required(deptTaskSn, "deptTaskSn 은 null 일 수 없습니다"))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+    }
+
+    public DeptJobDto getDeptJob(Long deptTaskSn) {
+        DeptJob deptJob = findDeptJob(deptTaskSn);
         assertCanViewDeptJob(deptJob);
         return toDto(deptJob);
     }
@@ -228,10 +242,9 @@ public class DeptJobService extends BaseAbstractService {
      */
     @Transactional
     public void reassignDeptJob(Long deptTaskSn, String picId, Integer expectedVersion) {
-        DeptJob deptJob = deptJobRepository.findById(required(deptTaskSn, "deptTaskSn 은 null 일 수 없습니다"))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        DeptJob deptJob = findDeptJob(deptTaskSn);
         assertCanReassign(deptJob);
-        nuri.foundation.core.util.EntityVersions.assertCurrent(expectedVersion, deptJob.getVersion());
+        EntityVersions.assertCurrent(expectedVersion, deptJob.getVersion());
         if (picId == null || picId.isBlank()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "새 담당자를 골라 주세요.");
         }
@@ -242,8 +255,12 @@ public class DeptJobService extends BaseAbstractService {
         LockedUsers lockedUsers = lockUsersInOrder(previousPicId, picId);
         assertActiveAssignee(picId, lockedUsers);
         deptJob.reassign(picId);
+        notifyAssigneeChange(previousPicId, picId, deptJob);
+    }
+
+    private void notifyAssigneeChange(String previousPicId, String nextPicId, DeptJob deptJob) {
         String actor = SecurityUtil.getCurrentEsntlId().orElse(null);
-        notifyAssignee(picId, actor, deptJob);
+        notifyAssignee(nextPicId, actor, deptJob);
         notifyPreviousAssignee(previousPicId, actor, deptJob);
     }
 
@@ -275,7 +292,7 @@ public class DeptJobService extends BaseAbstractService {
     }
 
     /** 현재 사용자의 소속 부서. 신원이나 소속이 없으면 비어 있다. */
-    private java.util.Optional<String> currentDeptId() {
+    private Optional<String> currentDeptId() {
         return SecurityUtil.getCurrentEsntlId()
                 .flatMap(userRepository::findByEsntlId)
                 .map(user -> user.getOgnzId())
@@ -283,8 +300,8 @@ public class DeptJobService extends BaseAbstractService {
     }
 
     private record LockedUsers(
-            java.util.Map<String, java.util.Optional<nuri.business.domain.user.entity.User>> byEsntlId) {
-        static final LockedUsers EMPTY = new LockedUsers(java.util.Map.of());
+            Map<String, Optional<User>> byEsntlId) {
+        static final LockedUsers EMPTY = new LockedUsers(Map.of());
     }
 
     /**
@@ -292,12 +309,12 @@ public class DeptJobService extends BaseAbstractService {
      * 같은 esntlId 오름차순으로 확보해 상호 잠금 순환(교착)을 막는다.
      */
     private LockedUsers lockUsersInOrder(String... esntlIds) {
-        java.util.List<String> orderedIds = java.util.Arrays.stream(esntlIds)
+        List<String> orderedIds = Arrays.stream(esntlIds)
                 .filter(id -> id != null && !id.isBlank())
                 .distinct()
                 .sorted()
                 .toList();
-        java.util.Map<String, java.util.Optional<nuri.business.domain.user.entity.User>> locked = new java.util.HashMap<>();
+        Map<String, Optional<User>> locked = new HashMap<>();
         for (String id : orderedIds) {
             locked.put(id, userRepository.findByEsntlIdForUpdate(id));
         }
@@ -342,15 +359,14 @@ public class DeptJobService extends BaseAbstractService {
 
     @Transactional
     public void updateDeptJob(Long deptTaskSn, DeptJobDto dto) {
-        DeptJob deptJob = deptJobRepository.findById(required(deptTaskSn, "deptTaskSn 은 null 일 수 없습니다"))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        DeptJob deptJob = findDeptJob(deptTaskSn);
 
         // 소유권 검증(IDOR 방어): 담당자 본인 또는 관리자만 수정 가능.
         // URL 의 id 만으로 남의 업무를 고칠 수 없게 한다.
         assertPicOrAdmin(deptJob, "DEPT_JOB_UPDATE_ALL");
         // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
         //   담당자 재지정(reassignDeptJob)도 버전을 올리므로, 재지정 뒤 옛 화면의 저장은 409 가 된다.
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), deptJob.getVersion());
+        EntityVersions.assertCurrent(dto.getVersion(), deptJob.getVersion());
         validatePriority(dto.getPrrtyRnk());
         Long previousAtchFileSn = deptJob.getAtchFileSn();
         Long nextAtchFileSn = dto.getAtchFileSn();
@@ -403,17 +419,14 @@ public class DeptJobService extends BaseAbstractService {
             attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
         }
         if (!Objects.equals(previousPicId, picId)) {
-            String actor = SecurityUtil.getCurrentEsntlId().orElse(null);
-            notifyAssignee(picId, actor, deptJob);
-            notifyPreviousAssignee(previousPicId, actor, deptJob);
+            notifyAssigneeChange(previousPicId, picId, deptJob);
         }
     }
 
     @Transactional
     public void deleteDeptJob(Long deptTaskSn) {
         // 없는 id 는 404 로, 남의 업무는 인가 실패로 되돌린다.
-        DeptJob deptJob = deptJobRepository.findById(required(deptTaskSn, "deptTaskSn 은 null 일 수 없습니다"))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        DeptJob deptJob = findDeptJob(deptTaskSn);
 
         assertPicOrAdmin(deptJob, "DEPT_JOB_DELETE_ALL");
 
@@ -469,7 +482,7 @@ public class DeptJobService extends BaseAbstractService {
         if (boxSn == null) {
             return lockUsersInOrder(extraUserIdsToLock);
         }
-        nuri.business.domain.deptjob.DeptJobBox box = deptJobBoxRepository.findByIdForUpdate(boxSn)
+        DeptJobBox box = deptJobBoxRepository.findByIdForUpdate(boxSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다."));
         if (isDeptJobAdmin()) {
             return lockUsersInOrder(extraUserIdsToLock);
@@ -480,8 +493,8 @@ public class DeptJobService extends BaseAbstractService {
         System.arraycopy(extraUserIdsToLock, 0, allIds, 1, extraUserIdsToLock.length);
         LockedUsers lockedUsers = lockUsersInOrder(allIds);
         String myDept = actorEsntlId == null ? null
-                : lockedUsers.byEsntlId().getOrDefault(actorEsntlId, java.util.Optional.empty())
-                        .map(nuri.business.domain.user.entity.User::getOgnzId)
+                : lockedUsers.byEsntlId().getOrDefault(actorEsntlId, Optional.empty())
+                        .map(User::getOgnzId)
                         .filter(ognzId -> !ognzId.isBlank())
                         .orElse(null);
         if (myDept == null || !myDept.equals(box.getDeptId())) {
@@ -500,7 +513,7 @@ public class DeptJobService extends BaseAbstractService {
      *
      * <p><b>[담당자 축 = esntlId]</b> {@code pic_id} 에는 esntlId 가 저장되므로
      * {@code getCurrentEsntlId()} 와 비교한다. 감사 컬럼용
-     * {@link nuri.business.security.util.SecurityUtil#assertOwnerOrPermission(String, String)}(loginId 기준)을
+     * {@link SecurityUtil#assertOwnerOrPermission(String, String)}(loginId 기준)을
      * 여기에 쓰면 축이 어긋나 담당자 본인이 상시 403 을 맞는다.</p>
      *
      * <p><b>[담당자 공석 폴백]</b> {@code pic_id} 는 nullable 이다. 담당자가 비어 있는 행에
@@ -516,11 +529,11 @@ public class DeptJobService extends BaseAbstractService {
         String picId = deptJob.getPicId();
         if (picId == null || picId.isBlank()) {
             // 담당자 공석 — 등록자 기준(loginId)으로 판정한다.
-            nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(deptJob.getFrstRgtrId(), overridePermission);
+            SecurityUtil.assertOwnerOrPermission(deptJob.getFrstRgtrId(), overridePermission);
             return;
         }
 
-        nuri.business.security.util.SecurityUtil.assertOwnerOrPermissionByEsntlId(picId, overridePermission);
+        SecurityUtil.assertOwnerOrPermissionByEsntlId(picId, overridePermission);
     }
 
     /** 인증된 CustomUserDetails에서만 생성 actor의 esntlId를 취한다. */
@@ -535,7 +548,7 @@ public class DeptJobService extends BaseAbstractService {
 
     /** 신규 배정만 현재 사용 중 계정인지 확인한다. 기존 비활성 담당자의 업무 정정은 허용한다. */
     private void assertActiveAssignee(String esntlId, LockedUsers lockedUsers) {
-        java.util.Optional<nuri.business.domain.user.entity.User> user = lockedUsers.byEsntlId().containsKey(esntlId)
+        Optional<User> user = lockedUsers.byEsntlId().containsKey(esntlId)
                 ? lockedUsers.byEsntlId().get(esntlId)
                 : userRepository.findByEsntlId(esntlId);
         user.filter(found -> "P".equals(found.getUserSttsCd()))
@@ -585,20 +598,20 @@ public class DeptJobService extends BaseAbstractService {
 
     /** 업무함·부서·담당자 이름을 페이지 단위로 한 번씩 읽어 붙인다 — 행마다 따로 읽으면 한 페이지(20행)에 최대 60번을 더 조회한다. */
     private List<DeptJobDto> toDtos(List<DeptJob> entities) {
-        java.util.Map<Long, nuri.business.domain.deptjob.DeptJobBox> boxes = new java.util.HashMap<>();
-        java.util.Set<Long> boxSns = entities.stream().map(DeptJob::getDeptTaskBoxSn).filter(Objects::nonNull)
+        Map<Long, DeptJobBox> boxes = new HashMap<>();
+        Set<Long> boxSns = entities.stream().map(DeptJob::getDeptTaskBoxSn).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (!boxSns.isEmpty()) {
             deptJobBoxRepository.findAllById(boxSns).forEach(box -> boxes.put(box.getDeptTaskBoxSn(), box));
         }
-        java.util.Map<String, String> deptNames = new java.util.HashMap<>();
-        java.util.Set<String> deptIds = boxes.values().stream().map(nuri.business.domain.deptjob.DeptJobBox::getDeptId)
+        Map<String, String> deptNames = new HashMap<>();
+        Set<String> deptIds = boxes.values().stream().map(DeptJobBox::getDeptId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         if (!deptIds.isEmpty()) {
             organizationManageRepository.findByOgnzIdIn(deptIds).forEach(org -> deptNames.put(org.getOgnzId(), org.getOgnzNm()));
         }
-        java.util.Map<String, String> picNames = new java.util.HashMap<>();
-        java.util.Set<String> picIds = entities.stream().map(DeptJob::getPicId).filter(Objects::nonNull)
+        Map<String, String> picNames = new HashMap<>();
+        Set<String> picIds = entities.stream().map(DeptJob::getPicId).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (!picIds.isEmpty()) {
             userRepository.findByEsntlIdIn(picIds).forEach(user -> picNames.put(user.getEsntlId(), user.getUserNm()));
@@ -606,8 +619,8 @@ public class DeptJobService extends BaseAbstractService {
         return entities.stream().map(entity -> toDto(entity, boxes, deptNames, picNames)).toList();
     }
 
-    private DeptJobDto toDto(DeptJob entity, java.util.Map<Long, nuri.business.domain.deptjob.DeptJobBox> boxes,
-            java.util.Map<String, String> deptNames, java.util.Map<String, String> picNames) {
+    private DeptJobDto toDto(DeptJob entity, Map<Long, DeptJobBox> boxes,
+            Map<String, String> deptNames, Map<String, String> picNames) {
         DeptJobDto dto = deptJobMapper.toDto(entity);
         dto.setEditable(canWrite(entity, "DEPT_JOB_UPDATE", "DEPT_JOB_UPDATE_ALL"));
         dto.setDeletable(canWrite(entity, "DEPT_JOB_DELETE", "DEPT_JOB_DELETE_ALL"));
@@ -617,7 +630,7 @@ public class DeptJobService extends BaseAbstractService {
         // nullable 데이터에 required() 를 걸지 않는다 — dept_task_box_sn·dept_id·pic_id 는 모두 물리 스키마상 nullable 이고,
         //   업무함은 선택 항목이라 미지정 업무가 계속 만들어진다(null 이면 예외를 내면 목록·상세 조회가 통째로 깨진다).
         //   required() 는 프로그래밍 오류를 잡는 가드이지 비어 있을 수 있는 도메인 값에 쓸 것이 아니므로, id 가 없으면 조회를 건너뛴다.
-        nuri.business.domain.deptjob.DeptJobBox box = entity.getDeptTaskBoxSn() == null ? null
+        DeptJobBox box = entity.getDeptTaskBoxSn() == null ? null
                 : boxes.get(entity.getDeptTaskBoxSn());
         if (box != null) {
             dto.setDeptTaskBoxNm(box.getDeptTaskBoxNm());

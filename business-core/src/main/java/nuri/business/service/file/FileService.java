@@ -1,29 +1,35 @@
 package nuri.business.service.file;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.core.service.BaseAbstractService;
 import nuri.business.domain.file.FileDetail;
 import nuri.business.domain.file.FileDetailRepository;
 import nuri.business.domain.file.FileMaster;
 import nuri.business.domain.file.FileMasterRepository;
+import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.file.FileUploadValidator.UploadProfile;
 import nuri.business.service.file.dto.FileDto;
 import nuri.business.service.file.dto.FileReadSnapshot;
 import nuri.business.service.file.dto.MyAttachmentUsage;
-import nuri.business.security.util.SecurityUtil;
-import nuri.foundation.core.response.PageResponse;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.PageRequest;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.job.DurableWork;
 import nuri.foundation.core.job.DurableWorkPort;
+import nuri.foundation.core.response.PageResponse;
 import nuri.foundation.core.storage.FileStorageService;
 import nuri.foundation.core.util.TransactionUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -32,12 +38,6 @@ import org.springframework.util.StringUtils;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.ObjectMapper;
-
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.UUID;
 
 /** 첨부 묶음(FileMaster)과 상세(FileDetail)의 업로드·조회·다운로드·삭제. */
 @Slf4j
@@ -279,7 +279,7 @@ public class FileService extends BaseAbstractService {
         var page = fileDetailRepository.findUsageByUploader(
                 loginId, PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
         var ids = page.getContent().stream().map(FileDetailRepository.UsageRow::getMasterId)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
         var unused = accessPolicy.unreferenced(ids);
         var files = page.map(detail -> {
             boolean reclaimable = loginId.equals(detail.getUploaderId()) && unused.contains(detail.getMasterId());
@@ -316,9 +316,7 @@ public class FileService extends BaseAbstractService {
         }
         FileMaster master = fileMasterRepository.findByIdForUpdate(masterId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        FileDetail detail = fileDetailRepository
-                .findByFileMasterAtchFileSnAndAtchFileSeq(master.getAtchFileSn(), targetFileSn)
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        FileDetail detail = findDetail(master.getAtchFileSn(), targetFileSn);
         checkDeletion(master, detail, reclaimId);
 
         fileDetailRepository.delete(required(detail, "detail 는 null 일 수 없습니다"));
@@ -339,9 +337,7 @@ public class FileService extends BaseAbstractService {
         DeletionCandidate candidate = storageCoordinator.executeReadOnly(() -> {
             FileMaster master = fileMasterRepository.findById(masterId)
                     .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-            FileDetail detail = fileDetailRepository
-                    .findByFileMasterAtchFileSnAndAtchFileSeq(master.getAtchFileSn(), fileSn)
-                    .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+            FileDetail detail = findDetail(master.getAtchFileSn(), fileSn);
             checkDeletion(master, detail, reclaimId);
             return new DeletionCandidate(
                     required(detail.getId(), "file detail identity is required"),
@@ -360,9 +356,7 @@ public class FileService extends BaseAbstractService {
                 TransactionUtils.runAfterRollback(() -> storageService.releaseDeletionIdentity(identity));
                 FileMaster managedMaster = fileMasterRepository.findByIdForUpdate(masterId)
                         .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-                FileDetail managedDetail = fileDetailRepository
-                        .findByFileMasterAtchFileSnAndAtchFileSeq(managedMaster.getAtchFileSn(), fileSn)
-                        .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+                FileDetail managedDetail = findDetail(managedMaster.getAtchFileSn(), fileSn);
                 checkDeletion(managedMaster, managedDetail, reclaimId);
                 if (!matchesDeletionCandidate(candidate, managedDetail)) {
                     throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION);
@@ -416,6 +410,11 @@ public class FileService extends BaseAbstractService {
         return candidate.detailId().equals(detail.getId())
                 && candidate.storedFilename().equals(detail.getStrgFileNm())
                 && candidate.storagePath().equals(detail.getFileStrgPath());
+    }
+
+    private FileDetail findDetail(Long masterId, Integer fileSn) {
+        return fileDetailRepository.findByFileMasterAtchFileSnAndAtchFileSeq(masterId, fileSn)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
     }
 
     private record DeletionCandidate(UUID detailId, String storedFilename, String storagePath) {}
