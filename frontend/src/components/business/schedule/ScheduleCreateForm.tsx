@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { ScheduleDtoSchema } from '@/types/generated-zod';
+import { isStorageYmd } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
@@ -24,10 +25,7 @@ import { canPermission } from '@/lib/auth/permissions';
 import { AttachmentFileList } from '@/app/components/ui/attachment-file-list';
 import { StandardFileUploader } from '@/app/components/ui/standard-file-uploader';
 import { fileService } from '@/services/foundation/file/FileService';
-
-function scheduleFilesKey(files: File[]): string {
-  return files.map((file) => `${file.name}:${file.size}:${file.lastModified}`).join('|');
-}
+import { useAttachmentSelection } from '@/lib/attachments/use-attachment-selection';
 
 const scheduleValidationLabels: Record<string, string> = {
   schdlNm: '일정명',
@@ -37,17 +35,6 @@ const scheduleValidationLabels: Record<string, string> = {
   schdlCn: '내용',
   schdlSeCd: '공유 범위',
 };
-
-function isValidYmd(value: string): boolean {
-  if (!/^\d{8}$/.test(value)) return false;
-  const year = Number(value.slice(0, 4));
-  const month = Number(value.slice(4, 6));
-  const day = Number(value.slice(6, 8));
-  const parsed = new Date(year, month - 1, day);
-  return parsed.getFullYear() === year
-    && parsed.getMonth() === month - 1
-    && parsed.getDate() === day;
-}
 
 /**
  * 일정 등록 폼 스키마.
@@ -70,14 +57,14 @@ export const scheduleFormSchema = ScheduleDtoSchema.extend({
     .min(1, '시작일을 선택하세요.')
     .length(8, '시작일 형식을 확인해 주세요.')
     .regex(/^\d{8}$/, '시작일 형식을 확인해 주세요.')
-    .refine(isValidYmd, '시작일을 확인해 주세요.')
+    .refine(isStorageYmd, '시작일을 확인해 주세요.')
     .pipe(ScheduleDtoSchema.shape.schdlBgngYmd.unwrap()),
   schdlEndYmd: z.string()
     .trim()
     .min(1, '종료일을 선택하세요.')
     .length(8, '종료일 형식을 확인해 주세요.')
     .regex(/^\d{8}$/, '종료일 형식을 확인해 주세요.')
-    .refine(isValidYmd, '종료일을 확인해 주세요.')
+    .refine(isStorageYmd, '종료일을 확인해 주세요.')
     .pipe(ScheduleDtoSchema.shape.schdlEndYmd.unwrap()),
   schdlPlcNm: z.string()
     .trim()
@@ -154,18 +141,9 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', o
   const canShareCompanyWide = canPermission(user, 'SCHEDULE_UPDATE_ALL');
   const canUploadAttachments = canPermission(user, 'FILE_UPLOAD');
   const existingAtchFileSn = initialData?.atchFileSn ?? undefined;
-  const [attachmentSelection, setAttachmentSelection] = useState<{
-    forSn: number | undefined;
-    files: File[];
-  }>({ forSn: existingAtchFileSn, files: [] });
-  const pendingFiles = attachmentSelection.forSn === existingAtchFileSn ? attachmentSelection.files : [];
-  const [clearedForSn, setClearedForSn] = useState<number | null>(null);
-  const clearedExisting = typeof existingAtchFileSn === 'number' && clearedForSn === existingAtchFileSn;
-  const uploadedSnRef = useRef<{ forSn: number | undefined; key: string; atchFileSn: number } | null>(null);
-  // 새로 고른 파일은 기존 묶음에 더해지지 않고 그 묶음을 대신한다(일반 첨부 API 는 늘 새 묶음을 만든다).
-  const replacesExistingAttachment = isEdit && typeof existingAtchFileSn === 'number' && existingAtchFileSn > 0 && !clearedExisting;
+  const attachments = useAttachmentSelection(existingAtchFileSn, isEdit);
 
-  const isDirty = form.formState.isDirty || pendingFiles.length > 0 || clearedExisting;
+  const isDirty = form.formState.isDirty || attachments.hasAttachmentChanges;
 
   useEffect(() => {
     onEditStateChange?.({ dirty: isDirty, pending: isSavePending });
@@ -176,17 +154,11 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', o
     submitPendingRef.current = true;
     setSubmitPending(true);
     try {
-      let nextAtchFileSn = clearedExisting ? undefined : values.atchFileSn;
-      if (canUploadAttachments && pendingFiles.length > 0) {
-        const key = scheduleFilesKey(pendingFiles);
-        if (uploadedSnRef.current?.forSn === existingAtchFileSn && uploadedSnRef.current?.key === key) {
-          nextAtchFileSn = uploadedSnRef.current.atchFileSn;
-        } else {
-          const uploaded = await fileService.uploadFiles(pendingFiles);
-          uploadedSnRef.current = { forSn: existingAtchFileSn, key, atchFileSn: uploaded };
-          nextAtchFileSn = uploaded;
-        }
-      }
+      const nextAtchFileSn = await attachments.resolveAtchFileSn(
+        values.atchFileSn,
+        canUploadAttachments,
+        () => fileService.uploadFiles(attachments.pendingFiles),
+      );
       const payload = nextAtchFileSn === values.atchFileSn
         ? values
         : { ...values, atchFileSn: nextAtchFileSn };
@@ -362,13 +334,9 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', o
           <AttachmentFileList
             atchFileSn={existingAtchFileSn}
             clearable
-            cleared={clearedExisting}
-            onToggleClear={() =>
-              setClearedForSn((prev) =>
-                prev === existingAtchFileSn ? null : existingAtchFileSn,
-              )
-            }
-            replacing={pendingFiles.length > 0}
+            cleared={attachments.clearedExisting}
+            onToggleClear={attachments.toggleClearExisting}
+            replacing={attachments.pendingFiles.length > 0}
             title="현재 첨부파일"
           />
         )}
@@ -376,14 +344,11 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', o
         {canUploadAttachments && (
           <div className="space-y-1.5">
             <span className="text-xs font-bold text-muted-foreground">
-              {replacesExistingAttachment ? '새 첨부파일로 교체' : '첨부파일'}
+              {attachments.replacesExistingAttachment ? '새 첨부파일로 교체' : '첨부파일'}
             </span>
             <StandardFileUploader
               key={existingAtchFileSn ?? 'none'}
-              onFilesChange={(files) => {
-                setAttachmentSelection({ forSn: existingAtchFileSn, files });
-                uploadedSnRef.current = null;
-              }}
+              onFilesChange={attachments.handleFilesChange}
               disabled={isSavePending}
             />
           </div>

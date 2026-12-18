@@ -154,6 +154,17 @@ export function findRouteMenuLinks<B>(menuSource: MenuSource, groupSource: Group
   return { status: 'ready', links };
 }
 
+export function formatMenuExposure(exposure: MenuExposure): string {
+  switch (exposure.kind) {
+    case 'inactive': return '— (메뉴 비활성)';
+    case 'hidden': return '어느 그룹에도 보이지 않음';
+    case 'admin-only': return `관리자 그룹만: ${exposure.groups.join(', ')}`;
+    case 'general': return `일반 그룹 표시: ${exposure.groups.join(', ')}`;
+    case 'no-permission': return '확인 권한 없음';
+    case 'unknown': return '확인 불가';
+  }
+}
+
 /**
  * 일반 그룹에 보이는 활성 메뉴가 있는가 — 공개 준비 점검의 메뉴 항목.
  *   · 활성이고 관리자 그룹 밖의 그룹에 보이는 연결이 있으면 'pass'.

@@ -1,8 +1,8 @@
 'use client';
 
-import React, { Suspense, useId } from 'react';
+import React, { useId } from 'react';
 import { cn } from '@/lib/utils';
-import { DynamicBreadcrumb } from '@/app/components/layout/DynamicBreadcrumb';
+import { PageBreadcrumbSlot } from './page-breadcrumb-slot';
 
 /**
  * A7 — 현황 + 원본 표(Report) archetype 셸.
@@ -85,17 +85,7 @@ export function ReportPage({
 
   return (
     <div data-testid="report-page" className={cn('space-y-4', className)}>
-      {showBreadcrumb && (
-        // DynamicBreadcrumb 는 useSearchParams 를 쓰므로 Suspense 경계가 필수다.
-        <div className="[&>nav]:mb-0">
-          <Suspense fallback={<div className="h-5" aria-hidden="true" />}>
-            <DynamicBreadcrumb
-              customItems={breadcrumbItems?.map(({ label, href }) => ({ name: label, href }))}
-              currentLabel={title}
-            />
-          </Suspense>
-        </div>
-      )}
+      {showBreadcrumb && <PageBreadcrumbSlot items={breadcrumbItems} currentLabel={title} />}
 
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">

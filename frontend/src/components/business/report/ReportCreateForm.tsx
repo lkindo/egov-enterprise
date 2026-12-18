@@ -14,12 +14,9 @@ import { canPermission } from '@/lib/auth/permissions';
 import { AttachmentFileList } from '@/app/components/ui/attachment-file-list';
 import { StandardFileUploader } from '@/app/components/ui/standard-file-uploader';
 import { fileService } from '@/services/foundation/file/FileService';
+import { useAttachmentSelection } from '@/lib/attachments/use-attachment-selection';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
-
-function reportFilesKey(files: File[]): string {
-    return files.map((file) => `${file.name}:${file.size}:${file.lastModified}`).join('|');
-}
 
 /**
  * 업무 보고 등록 폼.
@@ -81,18 +78,9 @@ export function ReportCreateForm({ defaultYmd, initialData, mode = 'create', onS
     const canUploadAttachments = canPermission(user, 'FILE_UPLOAD');
     const toastApi = useToast();
     const existingAtchFileSn = initialData?.atchFileSn ?? undefined;
-    const [attachmentSelection, setAttachmentSelection] = useState<{
-        forSn: number | undefined;
-        files: File[];
-    }>({ forSn: existingAtchFileSn, files: [] });
-    const pendingFiles = attachmentSelection.forSn === existingAtchFileSn ? attachmentSelection.files : [];
-    const [clearedForSn, setClearedForSn] = useState<number | null>(null);
-    const clearedExisting = typeof existingAtchFileSn === 'number' && clearedForSn === existingAtchFileSn;
-    const uploadedSnRef = useRef<{ forSn: number | undefined; key: string; atchFileSn: number } | null>(null);
-    // 새로 고른 파일은 기존 묶음에 더해지지 않고 그 묶음을 대신한다(일반 첨부 API 는 늘 새 묶음을 만든다).
-    const replacesExistingAttachment = isEdit && typeof existingAtchFileSn === 'number' && existingAtchFileSn > 0 && !clearedExisting;
+    const attachments = useAttachmentSelection(existingAtchFileSn, isEdit);
 
-    const isDirty = form.formState.isDirty || pendingFiles.length > 0 || clearedExisting;
+    const isDirty = form.formState.isDirty || attachments.hasAttachmentChanges;
 
     useEffect(() => {
         onEditStateChange?.({ dirty: isDirty, pending: isSavePending });
@@ -103,26 +91,21 @@ export function ReportCreateForm({ defaultYmd, initialData, mode = 'create', onS
         submitPendingRef.current = true;
         setSubmitPending(true);
         try {
-            let nextAtchFileSn = clearedExisting ? undefined : values.atchFileSn;
-            if (canUploadAttachments && pendingFiles.length > 0) {
-                const key = reportFilesKey(pendingFiles);
-                if (uploadedSnRef.current?.forSn === existingAtchFileSn && uploadedSnRef.current?.key === key) {
-                    nextAtchFileSn = uploadedSnRef.current.atchFileSn;
+            let nextAtchFileSn: number | undefined;
+            try {
+                nextAtchFileSn = await attachments.resolveAtchFileSn(
+                    values.atchFileSn,
+                    canUploadAttachments,
+                    () => fileService.uploadFiles(attachments.pendingFiles),
+                );
+            } catch (uploadError) {
+                const msg = extractErrorMessage(uploadError, '첨부파일을 올리지 못했습니다.');
+                if (typeof toastApi.error === 'function') {
+                    toastApi.error(msg);
                 } else {
-                    try {
-                        const uploaded = await fileService.uploadFiles(pendingFiles);
-                        uploadedSnRef.current = { forSn: existingAtchFileSn, key, atchFileSn: uploaded };
-                        nextAtchFileSn = uploaded;
-                    } catch (uploadError) {
-                        const msg = extractErrorMessage(uploadError, '첨부파일을 올리지 못했습니다.');
-                        if (typeof toastApi.error === 'function') {
-                            toastApi.error(msg);
-                        } else {
-                            toastApi.toast(msg, 'error');
-                        }
-                        return;
-                    }
+                    toastApi.toast(msg, 'error');
                 }
+                return;
             }
             const payload = nextAtchFileSn === values.atchFileSn
                 ? values
@@ -214,13 +197,9 @@ export function ReportCreateForm({ defaultYmd, initialData, mode = 'create', onS
                     <AttachmentFileList
                         atchFileSn={existingAtchFileSn}
                         clearable
-                        cleared={clearedExisting}
-                        onToggleClear={() =>
-                            setClearedForSn((prev) =>
-                                prev === existingAtchFileSn ? null : existingAtchFileSn,
-                            )
-                        }
-                        replacing={pendingFiles.length > 0}
+                        cleared={attachments.clearedExisting}
+                        onToggleClear={attachments.toggleClearExisting}
+                        replacing={attachments.pendingFiles.length > 0}
                         title="현재 첨부파일"
                     />
                 )}
@@ -228,14 +207,11 @@ export function ReportCreateForm({ defaultYmd, initialData, mode = 'create', onS
                 {canUploadAttachments && (
                     <div className="space-y-1.5">
                         <span className="text-xs font-bold text-muted-foreground">
-                            {replacesExistingAttachment ? '새 첨부파일로 교체' : '첨부파일'}
+                            {attachments.replacesExistingAttachment ? '새 첨부파일로 교체' : '첨부파일'}
                         </span>
                         <StandardFileUploader
                             key={existingAtchFileSn ?? 'none'}
-                            onFilesChange={(files) => {
-                                setAttachmentSelection({ forSn: existingAtchFileSn, files });
-                                uploadedSnRef.current = null;
-                            }}
+                            onFilesChange={attachments.handleFilesChange}
                             disabled={isSavePending}
                         />
                     </div>
