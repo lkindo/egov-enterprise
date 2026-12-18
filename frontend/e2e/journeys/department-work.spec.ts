@@ -209,7 +209,12 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
             await expect(page.getByText(editedName).first(), '수정 결과가 상세에 반영되어야 한다').toBeVisible({ timeout: 30000 });
             const stored = await request.get(`${JOB_API}/${deptTaskSn}`, { headers: auth });
             expect(stored.status()).toBe(200);
-            expect((await stored.json()).data.prrtyRnk).toBe('3');
+            // 폼은 상세의 모든 칸을 다시 보내고 서버는 모든 칸을 덮어쓰므로, 손대지 않은 내용도 함께 본다.
+            expect((await stored.json()).data, '고친 칸은 바뀌고 고치지 않은 내용은 그대로여야 한다').toMatchObject({
+                deptTaskNm: editedName,
+                prrtyRnk: '3',
+                deptTaskCn: '원본 내용',
+            });
             // 삭제 — useConfirm 확인 후 목록으로 되돌아간다.
             await page.getByRole('button', { name: '삭제' }).click();
             await deptJobPage.confirmDialogButton('삭제').click();

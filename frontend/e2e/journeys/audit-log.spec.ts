@@ -16,8 +16,8 @@ import { anonymousCsrfRequestState } from '../fixtures/csrf';
  * - 권한 없는 요청 → 실패 요청(시스템) 로그: 보안 필터가 거부한 요청은 핸들러가 없어 서비스 칸에 요청 경로가 남는다.
  *   경로에 이 실행만의 표지를 넣어 다른 실행의 행과 섞이지 않게 한다. 기록은 비동기 리스너가 쓰므로 API 로 도착을 기다린 뒤 화면을 연다.
  * - 사용자 상세 조회(개인정보 접근) → 개인정보 조회 기록과 민감 작업 감사 원장: 응답 준비 단계가 정보주체를 대상으로 남긴다.
- *   개인정보 조회 기록 화면은 정보주체 칸을 보이지 않으므로(API 도 싣지 않는다) 정보주체는 같은 준비 단계를 담은 감사 원장의
- *   '대상'으로 확인한다. 감사 원장 열람 권한(ADT_LOG_READ)은 기본 그룹에 없어, 이 테스트만의 그룹과 일회용 관리자를 쓴다.
+ *   정보주체는 개인정보 조회 기록의 '정보주체 ID' 칸과 감사 원장의 '대상' 양쪽에서 확인한다 — 두 기록은 따로 적재되므로
+ *   한쪽만 보면 다른 쪽의 누락을 놓친다. 감사 원장 열람 권한(ADT_LOG_READ)은 기본 그룹에 없어, 이 테스트만의 그룹과 일회용 관리자를 쓴다.
  * - 감사 원장 내보내기 → 원장에 사유와 함께 남는다.
  *
  * 날짜·기간 조건을 쓰지 않는다 — 앱은 한국 시각, 러너는 UTC 라 자정 근처에 날짜 경계가 어긋난다. 일회용 계정은 브라우저 관찰이
@@ -278,7 +278,7 @@ test.describe('관측 여정 — 행동이 남긴 기록을 찾는다', () => {
 
         const { page } = await actorPage({ storageState: auditor.storageState });
 
-        await test.step('개인정보 조회 기록에 그 조회가 조회자와 함께 남는다', async () => {
+        await test.step('개인정보 조회 기록에 그 조회가 조회자·정보주체와 함께 남는다', async () => {
             await page.goto('/admin/system/logs/privacy');
             // 표의 열 머리도 같은 이름이라 검색 입력란을 역할로 고른다.
             const search = page.getByRole('textbox', { name: '조회 대상 정보', exact: true });
@@ -287,6 +287,8 @@ test.describe('관측 여정 — 행동이 남긴 기록을 찾는다', () => {
             const row = page.getByRole('table', { name: '개인정보 접근 로그 목록' }).getByRole('row').filter({ hasText: auditor.userId });
             await expect(row.first()).toBeVisible({ timeout: 20_000 });
             await expect(row.first()).toContainText('사용자 상세');
+            const viewed = row.filter({ has: page.getByRole('cell', { name: subject.esntlId, exact: true }) });
+            await expect(viewed, '정보주체 ID 칸에 조회당한 사용자가 남아야 한다').toHaveCount(1);
         });
 
         await test.step('감사 원장을 행위자·작업 종류로 찾으면 응답 준비 단계가 정보주체를 대상으로 남아 있다', async () => {

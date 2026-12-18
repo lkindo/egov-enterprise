@@ -163,8 +163,8 @@ describe('WorkReportClient composed write contract', () => {
     mocks.reportRows = [{
       rptpSn: 23,
       rptTtl: '기존 보고',
-      rptCn: null,
-      rptSeCd: null,
+      rptCn: '보존할 보고 내용',
+      rptSeCd: '1',
       atchFileSn: null,
       rptYmd: '20260901',
       userId: 'writer',
@@ -182,6 +182,8 @@ describe('WorkReportClient composed write contract', () => {
 
     await waitFor(() => expect(mocks.updateReport).toHaveBeenCalledWith(23, expect.objectContaining({
       rptTtl: '기존 보고',
+      rptCn: '보존할 보고 내용',
+      rptSeCd: '1',
       rptYmd: '20260902',
     })));
   });

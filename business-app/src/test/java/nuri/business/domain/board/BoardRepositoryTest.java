@@ -485,6 +485,47 @@ class BoardRepositoryTest {
     }
 
     @Test
+    @DisplayName("커뮤니티 제외 축을 켜면 커뮤니티 귀속 게시판의 글이 목록과 건수 모두에서 빠진다")
+    void searchArticlesExcludesCommunityBoardsFromListAndCount() {
+        BoardMaster communityMaster = boardMasterRepository.save(BoardMaster.builder()
+                .bbsId("BBS_TEST_CMNTY")
+                .bbsTtl("Community Board")
+                .bbsTypeCd("COM004")
+                .bbsAtrbCd("COM009")
+                .useYn("Y")
+                .cmntySn(77L)
+                .build());
+        String keyword = "CommunityScopeKeyword";
+        boardRepository.save(Board.builder().bbsId(testMaster.getBbsId())
+                .pstTtl(keyword + " general").pstCn("body").useYn("Y").build());
+        boardRepository.save(Board.builder().bbsId(communityMaster.getBbsId())
+                .pstTtl(keyword + " community").pstCn("body").useYn("Y").build());
+        em.flush();
+        em.clear();
+
+        // 통합 검색처럼 게시판을 지정하지 않고 제목으로 찾는다.
+        BoardSearchCondition condition = new BoardSearchCondition();
+        condition.setSearchWrd(keyword);
+        condition.setSearchCnd("0");
+
+        condition.setExcludeCommunityBoards(true);
+        assertThat(boardRepository.searchArticles(condition, PageRequest.of(0, 10)).getContent())
+                .extracting(BoardSearchResult::getPstTtl)
+                .containsExactly(keyword + " general");
+        // 쪽 크기를 1 로 두어야 건수가 결과 수로 덮이지 않고 건수 질의의 값이 그대로 나온다.
+        assertThat(boardRepository.searchArticles(condition, PageRequest.of(0, 1)).getTotalElements())
+                .as("건수 질의도 커뮤니티 글을 빼야 한다")
+                .isEqualTo(1);
+
+        // 대조군: 축을 끄면 두 글이 모두 잡힌다.
+        condition.setExcludeCommunityBoards(false);
+        assertThat(boardRepository.searchArticles(condition, PageRequest.of(0, 10)).getContent())
+                .extracting(BoardSearchResult::getPstTtl)
+                .containsExactlyInAnyOrder(keyword + " general", keyword + " community");
+        assertThat(boardRepository.searchArticles(condition, PageRequest.of(0, 1)).getTotalElements()).isEqualTo(2);
+    }
+
+    @Test
     @DisplayName("공개 FAQ 전용 목록은 활성 공개 제목만 검색해 비밀 제목과 본문 membership을 숨긴다")
     void searchPublicFaqArticlesBindsVisibilityAndTitleOnlySearch() {
         boardRepository.save(Board.builder()
