@@ -44,7 +44,9 @@ vi.mock('@/app/components/layout/DynamicBreadcrumb', () => ({ DynamicBreadcrumb:
 vi.mock('@/hooks/api/use-board-list', () => ({
   useBoardList: () => mocks.boardList,
 }));
-vi.mock('../components/BoardListFilters', () => ({ BoardListFilters: () => <div /> }));
+vi.mock('../components/BoardListFilters', () => ({
+  BoardListFilters: ({ onReset }: { onReset: () => void }) => <button onClick={onReset}>조건 지우기</button>,
+}));
 vi.mock('../components/BoardPagination', () => ({ BoardPagination: () => <div /> }));
 vi.mock('../components/BoardTemplates', () => {
   const Template = ({ list, handleLike, pendingLikePstSn }: any) => {
@@ -134,6 +136,17 @@ describe('BoardListClient empty state (DIP B5 F9 · G15)', () => {
   it('사용 안 함 게시판이면 운영자에게만 열려 있다고 알리고, 사용 중이면 알리지 않는다', async () => {
     await renderList([], false);
     expect(screen.getByRole('note')).toHaveTextContent('사용 안 함 게시판입니다. 이용자에게 닫혀 있고, 운영자는 글을 정리할 수 있습니다.');
+  });
+
+  it.each(['조건 지우기', '필터 초기화'])('%s는 게시판 ID만 한 값으로 보존한다', async name => {
+    const id = '게시판&tab=review#1+2';
+    mocks.params.set('bbsId', id);
+    mocks.params.set('searchWrd', '검색');
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name }));
+    const target = new URL(mocks.replace.mock.calls.at(-1)![0], 'https://example.test');
+    expect([...target.searchParams]).toEqual([['bbsId', id]]);
+    expect(target.hash).toBe('');
   });
 
   it('검색 결과의 마지막 쪽이 사라지면 검색 조건을 보존해 마지막 유효 쪽으로 이동한다', async () => {

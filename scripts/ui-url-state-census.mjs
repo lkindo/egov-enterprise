@@ -52,6 +52,7 @@ const DEFAULT_REPO_ROOT = resolve(dirname(SCRIPT_PATH), '..');
 const DEFAULT_MANIFEST_PATH = join(DEFAULT_REPO_ROOT, 'config', 'ui-url-state-census.json');
 const CENSUS_AUTHORITY = 'generated-url-state-census-not-policy';
 const URL_STATE_DECISION_REF = 'docs/02-architecture/decisions/ADR-0009-controlled-url-search-state.md';
+const UNRESOLVED_CLASSES = ['path-intent', 'hand-assembled-segment', 'opaque', 'content-page-path', 'status-filter'];
 const URL_STATE_OVERLAY_AUTHORITY = 'non-normative-url-state-class-registry';
 const URL_SEARCH_STATE_ITEM_NAMES = ['q', 'searchCnd', 'searchWrd'];
 // ADR-0018: 기존 검토 일정은 보존한다. 날짜 경과는 별도 운영 검토에서 보고하며,
@@ -1285,7 +1286,7 @@ export function buildUrlStateCensus(options = {}) {
     authority: CENSUS_AUTHORITY,
     decision: {
       searchPolicyAcceptedRef: URL_STATE_DECISION_REF,
-      unresolvedClasses: ['path-intent', 'hand-assembled-segment', 'opaque'],
+      unresolvedClasses: [...UNRESOLVED_CLASSES],
       classRegistryStatus: 'class-governed',
       accountableOwner: 'repository-owner',
       decisionSafe: false,
@@ -1502,7 +1503,7 @@ export function validateUrlStateCensus(census, options = {}) {
   if (census?.schemaVersion !== 1) errors.push('schemaVersion must be 1');
   if (census?.authority !== CENSUS_AUTHORITY) errors.push('authority must remain generated evidence, not policy');
   if (census?.decision?.searchPolicyAcceptedRef !== URL_STATE_DECISION_REF
-    || JSON.stringify(census?.decision?.unresolvedClasses) !== JSON.stringify(['path-intent', 'hand-assembled-segment', 'opaque'])) {
+    || JSON.stringify(census?.decision?.unresolvedClasses) !== JSON.stringify(UNRESOLVED_CLASSES)) {
     errors.push('URL search policy must remain linked to ADR-0009 with an explicit unresolved remainder');
   }
   if (census?.decision?.classRegistryStatus !== 'class-governed' || census?.decision?.decisionSafe !== false) {

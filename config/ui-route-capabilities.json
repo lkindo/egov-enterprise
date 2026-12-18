@@ -12760,12 +12760,13 @@
     {
       "route": "/survey/response",
       "source": "frontend/src/app/survey/response/page.tsx",
-      "sourceShellAccess": "authenticated",
-      "shellAccess": "authenticated",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
       "roles": [
-        "AUTHENTICATED"
+        "ADMIN",
+        "SYSTEM"
       ],
-      "surface": "authenticated-workspace",
+      "surface": "admin-console",
       "status": "live",
       "dataSource": "admin-survey-responses-api",
       "supportedActions": [
@@ -12881,12 +12882,13 @@
     {
       "route": "/survey/response/[id]",
       "source": "frontend/src/app/survey/response/[id]/page.tsx",
-      "sourceShellAccess": "authenticated",
-      "shellAccess": "authenticated",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
       "roles": [
-        "AUTHENTICATED"
+        "ADMIN",
+        "SYSTEM"
       ],
-      "surface": "authenticated-workspace",
+      "surface": "admin-console",
       "status": "live",
       "dataSource": "admin-survey-responses-api",
       "supportedActions": [

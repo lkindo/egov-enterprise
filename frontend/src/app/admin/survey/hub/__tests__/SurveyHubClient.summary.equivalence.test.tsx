@@ -30,8 +30,9 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/survey/hub',
   useSearchParams: () => new URLSearchParams(),
 }));
+const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { permissions: ['SURVEY_READ_ALL', 'POLL_READ'], authorizationVersion: 'v1' } }),
+  useAuth: () => ({ user: { permissions: auth.permissions, authorizationVersion: 'v1' } }),
 }));
 
 import SurveyHubPage from '../page';
@@ -97,9 +98,21 @@ const RETRY = { name: /다시 시도$/ };
 describe('설문 관리 허브 요약 — 동등성', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    auth.permissions = ['SURVEY_READ_ALL', 'SURVEY_RSP_READ', 'POLL_READ', 'STATS_ADMIN_READ'];
     surveys = surveyCount(7);
     summary = summaryOf({ totalUsers: 1234, totalPosts: 5, todayConnects: null });
     client.getRaw.mockImplementation((url, config) => routeGet(url, config));
+  });
+
+  it('통계 권한이 없으면 통계 요청과 카드 없이 설문 건수를 보여 준다', async () => {
+    auth.permissions = ['SURVEY_READ_ALL', 'SURVEY_RSP_READ'];
+    renderHub();
+    await settled();
+    expect(cardValue('등록된 설문지').textContent).toBe('7건');
+    expect(callsTo(SUMMARY_URL)).toEqual([]);
+    expect(screen.queryByText('총 사용자')).not.toBeInTheDocument();
+    expect(screen.queryByText('오늘 접속')).not.toBeInTheDocument();
+    expect(screen.queryByText(/일부 조회 실패/)).not.toBeInTheDocument();
   });
 
   it('설문지 건수는 한 건짜리 첫 페이지로, 사용자·접속은 요약 통계로 한 번씩 조회한다', async () => {

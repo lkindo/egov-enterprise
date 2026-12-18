@@ -339,13 +339,20 @@ describe('proxy 인증 게이트', () => {
   });
 
   // /admin 밖 등록 화면과 문자 관리 정본 모두 역할 대신 현재 기능 권한으로 판정한다.
-  for (const [page, permission] of [['/events', 'EVENT_APPLY'], ['/admin/uss/ion/sms', 'SMS_READ']] as const) {
-    if (pageInProjection(page)) it(`gates ${page} by ${permission}`, async () => {
-      expect((PAGE_PERMISSIONS as Record<string, readonly string[]>)[page]).toEqual([permission]);
+  for (const [route, permission] of [
+    ['/events', 'EVENT_APPLY'], ['/admin/uss/ion/sms', 'SMS_READ'],
+    ['/survey/response', 'SURVEY_RSP_READ'], ['/survey/response/[id]', 'SURVEY_RSP_READ'],
+  ] as const) {
+    if (pageInProjection(route)) it(`gates ${route} by ${permission}`, async () => {
+      const page = route.replace('[id]', '123');
+      expect((PAGE_PERMISSIONS as Record<string, readonly string[]>)[route]).toEqual([permission]);
       const token = signToken({ sub: SUBJECT, role: 'ADMIN', exp: futureExp() });
       const denied = await proxy(requestWith(token, page));
       expect(denied.headers.get('x-mw-auth')).toContain('deny=permission');
       expect(new URL(denied.headers.get('location')!).searchParams.get('auth_error')).toBe('unauthorized');
+      fetchMock.mockRejectedValueOnce(new Error('조회 실패'));
+      const unavailable = await proxy(requestWith(token, page));
+      expect(unavailable.headers.get('x-mw-auth')).toContain('deny=permission');
       const mimicked = await proxy(requestWith(token, page.toUpperCase()));
       expect(mimicked.headers.get('x-mw-auth')).toContain('deny=permission');
 

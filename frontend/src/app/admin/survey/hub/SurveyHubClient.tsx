@@ -20,6 +20,7 @@ import SurveyQuestionsPanel from '../components/SurveyQuestionsPanel';
 import SurveyTemplatesPanel from '../components/SurveyTemplatesPanel';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { DEFAULT_SURVEY_TAB, parseSurveyTab, type SurveyTab } from './survey-hub-tabs';
 import { surveyKeys } from '@/queries/survey-keys';
@@ -87,6 +88,7 @@ const SURVEY_HUB_PANEL_ID = 'survey-hub-panel';
 export function SurveyHubClient() {
   // 투표 관리는 설문과 권한이 다르다(POLL_READ_ALL) — 라우트 게이트와 같은 판정으로만 길을 보인다(DIP B4 P1).
   const { user } = useAuth();
+  const canReadStats = canPermission(user, 'STATS_ADMIN_READ');
   const canOpenPolls = canOpenPage(user, '/admin/survey/polls');
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -106,10 +108,11 @@ export function SurveyHubClient() {
   const {
     data: statsData,
     isLoading: isStatsLoading,
-    isError: isStatsError,
+    isError: statsFailed,
     refetch: refetchStats,
   } = useQuery({
     queryKey: ['admin-stats-summary'],
+    enabled: canReadStats,
     queryFn: () => statsAdminService.getSummary(),
   });
 
@@ -117,8 +120,9 @@ export function SurveyHubClient() {
   const totalUsers = toCount(statsData?.totalUsers);
   const todayConnects = toCount(statsData?.todayConnects);
 
+  const isStatsError = canReadStats && statsFailed;
   const hasError = isSurveyError || isStatsError;
-  const isLoading = isSurveyLoading || isStatsLoading;
+  const isLoading = isSurveyLoading || (canReadStats && isStatsLoading);
 
   const retryFailed = () => {
     if (isSurveyError) void refetchSurveys();
@@ -188,7 +192,7 @@ export function SurveyHubClient() {
           </div>
         </TabPanel>
       </div>
-      <details className="rounded-lg border p-4 space-y-4"><summary className="cursor-pointer font-medium">설문지 및 서비스 이용 현황{hasError ? ' — 일부 조회 실패' : ''}</summary>
+      <details className="rounded-lg border p-4 space-y-4"><summary className="cursor-pointer font-medium">{canReadStats ? '설문지 및 서비스 이용 현황' : '설문지 현황'}{hasError ? ' — 일부 조회 실패' : ''}</summary>
         {/* 2. 지표 — 조회 실패 시 0 을 보여주지 않고 실패 사실을 드러낸다(P1-1) */}
         {hasError && (
           <div
@@ -216,21 +220,21 @@ export function SurveyHubClient() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 px-2">
+        <div className={cn('grid grid-cols-1 gap-6 px-2', canReadStats && 'md:grid-cols-3')}>
           {isLoading ? (
             <>
               <MetricCardSkeleton />
-              <MetricCardSkeleton />
-              <MetricCardSkeleton />
+              {canReadStats && <><MetricCardSkeleton /><MetricCardSkeleton /></>}
             </>
           ) : (
             <>
-              {/* 값의 출처를 라벨과 일치시킨다 — 종전 'Global Response'/'Daily Active' 는 각각
-         총 사용자 수·오늘 접속 수를 다른 의미로 표기한 거짓 지표였다(P1-5).
-         근거가 없던 'Insight Score 88/100' 카드와 +12.4%/+2.1% 증감 배지는 삭제했다. */}
               <MetricCard label="등록된 설문지" value={totalSurveys} unit="건" icon={Layers} color="rose" />
-              <MetricCard label="총 사용자" value={totalUsers} unit="명" icon={Users} color="primary" />
-              <MetricCard label="오늘 접속" value={todayConnects} unit="회" icon={Activity} color="emerald" />
+              {canReadStats && (
+                <>
+                  <MetricCard label="총 사용자" value={totalUsers} unit="명" icon={Users} color="primary" />
+                  <MetricCard label="오늘 접속" value={todayConnects} unit="회" icon={Activity} color="emerald" />
+                </>
+              )}
             </>
           )}
         </div>

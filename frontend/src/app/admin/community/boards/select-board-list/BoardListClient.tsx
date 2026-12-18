@@ -202,7 +202,7 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
    setOrderBy("date");
    setStartDate(undefined);
    setEndDate(undefined);
-   router.replace(`${pathname}?bbsId=${bbsId}`);
+   router.replace(`${pathname}?bbsId=${encodeURIComponent(bbsId)}`);
  };
 
  const handlePageChange = (page: number) => {
@@ -427,9 +427,7 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
                  {querySearchWrd ? '다른 검색어를 시도하거나, 필터 조건을 변경해 보세요.' : '기간을 넓히거나 필터를 초기화해 보세요.'}
                </p>
                <button
-                 onClick={() => {
-                  router.replace(`${pathname}?bbsId=${bbsId}`);
-                 }}
+                 onClick={handleReset}
                  className="mx-auto mt-2 inline-flex h-[var(--control-h-sm)] items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[length:var(--font-size-body)] font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                  aria-label="필터 초기화"
                >
