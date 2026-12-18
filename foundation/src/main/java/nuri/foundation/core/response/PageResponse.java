@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.springframework.data.domain.Page;
 import java.util.List;
 
 /**
@@ -41,8 +42,8 @@ public class PageResponse<T> {
                 .build();
     }
 
-    /** Spring Data 의 0 기반 {@link org.springframework.data.domain.Page} 를 외부 1 기반 번호로 바꾼다. */
-    public static <T> PageResponse<T> of(org.springframework.data.domain.Page<T> page) {
+    /** Spring Data 의 0 기반 {@link Page} 를 외부 1 기반 번호로 바꾼다. */
+    public static <T> PageResponse<T> of(Page<T> page) {
         return PageResponse.<T>builder()
                 .list(page.getContent())
                 .total(page.getTotalElements())
