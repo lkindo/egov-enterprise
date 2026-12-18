@@ -1,29 +1,39 @@
 package nuri.business.security.iam;
 
+import jakarta.annotation.PostConstruct;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import nuri.business.domain.user.entity.User;
+import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.service.EgovPasswordEncoder;
 import nuri.business.security.service.PasswordEncoders;
 import nuri.foundation.security.service.CustomUserDetails;
-import nuri.business.domain.user.entity.User;
-import nuri.business.domain.user.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.AccountStatusException;
 import org.springframework.security.authentication.AccountStatusUserDetailsChecker;
-import org.springframework.security.authentication.DisabledException;
-import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-
-import java.time.Duration;
 
 @Slf4j
 @Component
@@ -38,12 +48,9 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
     private String unknownIdentityPasswordHash;
 
     /** 현재 표준 인코더의 비용으로 한 번 준비하며 원문·해시는 출력하지 않는다. */
-    @jakarta.annotation.PostConstruct
+    @PostConstruct
     void initializeUnknownIdentityPassword() {
-        byte[] random = new byte[32];
-        new java.security.SecureRandom().nextBytes(random);
-        unknownIdentityPasswordHash = passwordEncoder.encode(java.util.Base64.getEncoder().encodeToString(random));
-        java.util.Arrays.fill(random, (byte) 0);
+        unknownIdentityPasswordHash = passwordEncoder.encode(randomSecret());
         if (unknownIdentityPasswordHash == null || unknownIdentityPasswordHash.isBlank()) {
             throw new IllegalStateException("Password verification configuration is unavailable");
         }
@@ -96,7 +103,7 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
             //   연결을 하나 더 요구해 동시 로그인이 풀 크기만큼 모이면 서로를 기다린다(LoginFailureCounterConcurrencyIntegrationTest).
             TransactionTemplate readOnly = new TransactionTemplate(transactionManager);
             readOnly.setReadOnly(true);
-            User snapshot = java.util.Optional.ofNullable(readOnly.execute(status -> userRepository.findByUserId(userId).orElse(null)))
+            User snapshot = Optional.ofNullable(readOnly.execute(status -> userRepository.findByUserId(userId).orElse(null)))
                     .orElseThrow(() -> {
                         // 결과에 관계없이 존재하지 않는 계정은 거부한다. 현재 표준 해시의 작업만 동일하게 수행한다.
                         padRejectedLoginAttempt(password);
@@ -166,7 +173,7 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
         validateAccountStatus(userEntity);
         boolean isMatched = verified;
         Rehash rehash = preparedRehash;
-        if (!java.util.Objects.equals(encodedPassword, userEntity.getPswd())) {
+        if (!Objects.equals(encodedPassword, userEntity.getPswd())) {
             // 해시 검증과 잠금 사이에 비밀번호가 바뀌었다 — 옛 해시와 맞은 결과로 판정하지 않는다(드문 경로라 잠금 안에서 다시 대조).
             isMatched = verifyPassword(userEntity, password, userEntity.getPswd());
             rehash = isMatched ? prepareRehash(userEntity, password, userEntity.getPswd()) : null;
@@ -274,17 +281,16 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
     }
 
     /** 실패 경로 작업량 맞춤용 검증기 — bcrypt 는 비용을 해시에서 읽으므로 이 인코더의 강도는 결과와 시간에 상관없다. */
-    private static final org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder PADDING_VERIFIER =
-            new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder();
+    private static final BCryptPasswordEncoder PADDING_VERIFIER = new BCryptPasswordEncoder();
 
-    private static final java.util.regex.Pattern STANDARD_BCRYPT_COST =
-            java.util.regex.Pattern.compile("^\\{bcrypt}\\$2[abxy]?\\$(\\d{2})\\$");
+    private static final Pattern STANDARD_BCRYPT_COST =
+            Pattern.compile("^\\{bcrypt}\\$2[abxy]?\\$(\\d{2})\\$");
 
     /** bcrypt 가 받는 가장 낮은 비용. 이보다 낮은 값은 해시가 아니므로 맞추지 않는다. */
     private static final int MIN_BCRYPT_COST = 4;
 
     /** 비용별 더미 해시. 처음 쓸 때 한 번만 만든다(낮은 비용이라 싸다). */
-    private final java.util.Map<Integer, String> lowerCostDummies = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<Integer, String> lowerCostDummies = new ConcurrentHashMap<>();
 
     /**
      * 비밀번호가 틀린 경로의 해시 작업량을 현재 표준 비용({@link PasswordEncoders#BCRYPT_STRENGTH})에 맞춘다.
@@ -306,7 +312,7 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
             return;
         }
         String dummy = lowerCostDummies.computeIfAbsent(cost,
-                c -> new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(c).encode(randomSecret()));
+                c -> new BCryptPasswordEncoder(c).encode(randomSecret()));
         for (int i = 0; i < rounds; i++) {
             PADDING_VERIFIER.matches(raw, dummy);
         }
@@ -317,7 +323,7 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
         if (encodedPassword == null) {
             return -1;
         }
-        java.util.regex.Matcher matcher = STANDARD_BCRYPT_COST.matcher(encodedPassword);
+        Matcher matcher = STANDARD_BCRYPT_COST.matcher(encodedPassword);
         return matcher.find() ? Integer.parseInt(matcher.group(1)) : -1;
     }
 
@@ -331,11 +337,11 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
 
     private static String randomSecret() {
         byte[] random = new byte[32];
-        new java.security.SecureRandom().nextBytes(random);
+        new SecureRandom().nextBytes(random);
         try {
-            return java.util.Base64.getEncoder().encodeToString(random);
+            return Base64.getEncoder().encodeToString(random);
         } finally {
-            java.util.Arrays.fill(random, (byte) 0);
+            Arrays.fill(random, (byte) 0);
         }
     }
 

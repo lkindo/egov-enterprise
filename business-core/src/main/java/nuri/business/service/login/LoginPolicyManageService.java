@@ -1,28 +1,34 @@
 package nuri.business.service.login;
-import nuri.foundation.core.exception.CommonErrorCode;
-import nuri.business.domain.user.exception.UserErrorCode;
-
-import nuri.foundation.core.exception.BusinessException;
-import nuri.foundation.security.net.IpAddressCanonicalizer;
+import java.time.Clock;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import nuri.business.domain.auth.RefreshTokenRepository;
+import nuri.business.domain.common.BaseSearchDto;
 import nuri.business.domain.login.LoginPolicy;
 import nuri.business.domain.login.LoginPolicyRepository;
+import nuri.business.domain.login.LoginPolicySearchResult;
 import nuri.business.domain.user.entity.User;
+import nuri.business.domain.user.exception.UserErrorCode;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.login.dto.LoginPolicyDto;
-import nuri.business.domain.common.BaseSearchDto;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import nuri.foundation.core.audit.SensitiveAuditPort;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.security.net.IpAddressCanonicalizer;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.time.Clock;
-import java.time.ZoneId;
-import java.util.List;
-import java.util.Objects;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -33,7 +39,7 @@ public class LoginPolicyManageService {
     private final LoginPolicyRepository loginPolicyRepository;
     private final UserRepository userRepository;
     /** 접속 조건을 걸거나 바꿀 때 그 전에 발급된 세션을 끊는다(refresh token 삭제, 세션차수는 {@link UserRepository}). */
-    private final nuri.business.domain.auth.RefreshTokenRepository refreshTokenRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
 
     /**
      * 보호 계정 가드(GAP-SEC-006).
@@ -58,7 +64,7 @@ public class LoginPolicyManageService {
      * 민감 작업 감사. 등록·변경·삭제 엔드포인트의 표지(@SensitiveOperation)는 시도와 HTTP 결과를 남기고, 이 기록은 실제
      * 변경과 같은 트랜잭션에서 대상(esntlId)과 함께 커밋된 사실을 남긴다(ADR-0025 D13) — 강제 로그아웃·비밀번호 초기화와 같다.
      */
-    private final nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit;
+    private final SensitiveAuditPort sensitiveAudit;
 
     /**
      * 접속 허용 시간창 판정의 기준 시계. 운영에서는 항상 Asia/Seoul 시스템 시계다.
@@ -74,7 +80,7 @@ public class LoginPolicyManageService {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
-    public org.springframework.data.domain.Page<LoginPolicyDto> selectLoginPolicyPage(BaseSearchDto searchVO) {
+    public Page<LoginPolicyDto> selectLoginPolicyPage(BaseSearchDto searchVO) {
         Pageable pageable = searchVO.toPageable();
         return loginPolicyRepository.searchLoginPolicies(searchVO.getSearchKeyword(), pageable)
                 .map(this::toListDto);
@@ -84,7 +90,7 @@ public class LoginPolicyManageService {
         return selectLoginPolicyPage(searchVO).getContent();
     }
 
-    private LoginPolicyDto toListDto(nuri.business.domain.login.LoginPolicySearchResult res) {
+    private LoginPolicyDto toListDto(LoginPolicySearchResult res) {
         /*
          * 보안 필드를 상세 조회(selectLoginPolicy)와 같이 싣는다. 목록 화면은 '제한 IP'·'허용 시간'·'계정 제한'·'2단계 인증'
          * 열을 보여 주므로, 비우면 모든 사용자가 '제한 없음'·'24시간'·'정상'·'미적용' 으로 보여 관리자가 아무도 제한이 없다고
@@ -138,9 +144,7 @@ public class LoginPolicyManageService {
     @Transactional
     public void insertLoginPolicy(LoginPolicyDto dto) {
         SecurityUtil.assertPermission("LOGIN_POL_CREATE");
-        rejectUnsupportedOtp(dto);
-        requireTimePair(dto);
-        String canonicalIpAddr = canonicalizeConfiguredIp(dto.getIpAddr());
+        String canonicalIpAddr = validateWriteRequest(dto);
         // [V2_14 결속] fk_tb_login_policy_tb_user_info(user_id UNIQUE 대상) — 유령 loginId 등록 차단
         User target = userRepository.findByUserId(dto.getUserId())
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
@@ -167,8 +171,7 @@ public class LoginPolicyManageService {
         entity.setFrstRgtrId("SYSTEM"); // 시스템 정책 작성자는 SYSTEM 으로 명시 유지(하위 호환)
         loginPolicyRepository.save(entity);
         keepAnActiveManager(managersBefore);
-        revokeSessionsWhenRestrictionChanges(target, null,
-                LoginRestriction.of(entity.getLmtYn(), entity.getIpAddr(), entity.getBgngTm(), entity.getEndTm()));
+        revokeSessionsWhenRestrictionChanges(target, null, LoginRestriction.of(entity));
         sensitiveAudit.recordMutation("LOGIN_POLICY_CREATE", target.getEsntlId());
     }
 
@@ -180,6 +183,10 @@ public class LoginPolicyManageService {
      * 있지 않을 때만 창이고, 같은 시각은 판정이 24시간 허용하므로 창이 아니다.
      */
     private record LoginRestriction(boolean limited, String ip, String window) {
+        static LoginRestriction of(LoginPolicy entity) {
+            return of(entity.getLmtYn(), entity.getIpAddr(), entity.getBgngTm(), entity.getEndTm());
+        }
+
         static LoginRestriction of(String lmtYn, String ipAddr, String bgngTm, String endTm) {
             boolean limited = "Y".equals(lmtYn);
             String ip = ipAddr == null || ipAddr.isEmpty() ? null : comparableIp(ipAddr);
@@ -200,8 +207,8 @@ public class LoginPolicyManageService {
         private static String comparableWindow(String start, String end) {
             if (start == null || start.isEmpty() || end == null || end.isEmpty()) return null;
             try {
-                java.time.LocalTime from = parseClockTime(start);
-                java.time.LocalTime to = parseClockTime(end);
+                LocalTime from = parseClockTime(start);
+                LocalTime to = parseClockTime(end);
                 return from.equals(to) ? null : from + "-" + to;
             } catch (RuntimeException unreadable) {
                 // 판정은 읽지 못한 시간창을 그 사용자의 로그인 차단으로 처리한다.
@@ -279,23 +286,26 @@ public class LoginPolicyManageService {
         }
     }
 
-    private static final java.util.regex.Pattern CLOCK_TIME = java.util.regex.Pattern.compile("([01]\\d|2[0-3]):?[0-5]\\d");
-    private static final java.time.format.DateTimeFormatter CLOCK_TIME_FORMATTER =
-            java.time.format.DateTimeFormatter.ofPattern("HH:mm");
+    private static final Pattern CLOCK_TIME = Pattern.compile("([01]\\d|2[0-3]):?[0-5]\\d");
+    private static final DateTimeFormatter CLOCK_TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
 
-    private static java.time.LocalTime parseClockTime(String raw) {
+    private static LocalTime parseClockTime(String raw) {
         String normalized = (!raw.contains(":") && raw.length() >= 4)
                 ? raw.substring(0, 2) + ":" + raw.substring(2, 4)
                 : raw;
-        return java.time.LocalTime.parse(normalized, CLOCK_TIME_FORMATTER);
+        return LocalTime.parse(normalized, CLOCK_TIME_FORMATTER);
+    }
+
+    private static String validateWriteRequest(LoginPolicyDto dto) {
+        rejectUnsupportedOtp(dto);
+        requireTimePair(dto);
+        return canonicalizeConfiguredIp(dto.getIpAddr());
     }
 
     @Transactional
     public void updateLoginPolicy(LoginPolicyDto dto) {
         SecurityUtil.assertPermission("LOGIN_POL_UPDATE");
-        rejectUnsupportedOtp(dto);
-        requireTimePair(dto);
-        String canonicalIpAddr = canonicalizeConfiguredIp(dto.getIpAddr());
+        String canonicalIpAddr = validateWriteRequest(dto);
         // [GAP-SEC-006] 정책 행이 있으면 FK(fk_tb_login_policy_tb_user_info)로 사용자도 있다. 그래도 사용자를 찾지 못하면
         //   보호 계정인지 판정할 수 없으므로 바꾸지 않고 거부한다(fail-closed). 수정은 제한을 걸거나 푸는 일이라 가린다.
         User target = userRepository.findByUserId(dto.getUserId())
@@ -307,7 +317,7 @@ public class LoginPolicyManageService {
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         // 화면이 읽은 버전과 대조한다(V2_155) — 관리 잠금은 같은 순간의 저장만 줄 세우고, 읽은 뒤 다른 관리자가
         //   고친 조건은 이 대조가 지킨다(409).
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         ProtectedAccountChangeGuard.ManagerCounts managersBefore = protectedAccountGuard.managerCounts();
         /*
           중복 로그인 허용 여부는 요청에 없으면 기존 값을 유지한다(GAP-POLICY-001).
@@ -324,12 +334,11 @@ public class LoginPolicyManageService {
           비대칭은 의도다 — 다섯 필드는 컨트롤이 있고 이 하나는 없다. 컨트롤이 생기면 이 분기를 걷는다.
         */
         String dpcnPrmYn = dto.getDpcnPrmYn() != null ? dto.getDpcnPrmYn() : entity.getDpcnPrmYn();
-        LoginRestriction before = LoginRestriction.of(entity.getLmtYn(), entity.getIpAddr(), entity.getBgngTm(), entity.getEndTm());
+        LoginRestriction before = LoginRestriction.of(entity);
         entity.update(canonicalIpAddr, dpcnPrmYn, dto.getLmtYn(), canonicalClockTime(dto.getBgngTm()),
                 canonicalClockTime(dto.getEndTm()), dto.getOtpUseYn());
         keepAnActiveManager(managersBefore);
-        revokeSessionsWhenRestrictionChanges(target, before,
-                LoginRestriction.of(entity.getLmtYn(), entity.getIpAddr(), entity.getBgngTm(), entity.getEndTm()));
+        revokeSessionsWhenRestrictionChanges(target, before, LoginRestriction.of(entity));
         sensitiveAudit.recordMutation("LOGIN_POLICY_UPDATE", target.getEsntlId());
     }
 
@@ -338,7 +347,7 @@ public class LoginPolicyManageService {
         SecurityUtil.assertPermission("LOGIN_POL_DELETE");
         // [GAP-SEC-006] 삭제는 보호 계정에 걸린 제한을 푸는 일이다 — 대상 사용자가 있으면 가린다. 사용자가 없으면 FK 때문에
         //   정책 행도 없어 지울 것이 없으므로 멱등 삭제(없는 행은 아무 일도 하지 않는다)로 둔다.
-        java.util.Optional<User> policyUser = userRepository.findByUserId(dto.getUserId());
+        Optional<User> policyUser = userRepository.findByUserId(dto.getUserId());
         policyUser.ifPresent(target -> protectedAccountGuard.authorizeProtectedAccountChange(target.getEsntlId()));
         // 지울 행이 있었는지는 관리 잠금(위 가드) 뒤에 본다 — 사용자가 없으면 FK 때문에 정책도 없다.
         boolean existed = policyUser.isPresent() && loginPolicyRepository.existsById(dto.getUserId());
@@ -365,9 +374,9 @@ public class LoginPolicyManageService {
             }
             if (policy.getBgngTm() != null && !policy.getBgngTm().isEmpty() && policy.getEndTm() != null && !policy.getEndTm().isEmpty()) {
                 try {
-                    java.time.LocalTime now = java.time.LocalTime.now(clock);
-                    java.time.LocalTime startTime = parseClockTime(policy.getBgngTm());
-                    java.time.LocalTime endTime = parseClockTime(policy.getEndTm());
+                    LocalTime now = LocalTime.now(clock);
+                    LocalTime startTime = parseClockTime(policy.getBgngTm());
+                    LocalTime endTime = parseClockTime(policy.getEndTm());
                     // 새 쓰기는 requireTimePair 에서 동일 시각을 거부하지만, 기존 동일 시각 행은 업그레이드 호환성과
                     // AuthorizationAdministrationService.managerCounts()(GAP-SEC-006) 정합성을 위해 종전 24시간 허용을 유지한다.
                     // 자정 넘는 허용 창(start > end, 예: 22:00~06:00) 처리: 그 경우 [start,24:00) ∪ [00:00,end] 를 허용.

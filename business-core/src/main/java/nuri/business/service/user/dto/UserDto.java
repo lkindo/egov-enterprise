@@ -3,15 +3,20 @@ package nuri.business.service.user.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.Builder;
-import org.jspecify.annotations.NonNull;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Objects;
-import nuri.business.domain.user.entity.User;
+import lombok.Builder;
 import nuri.business.domain.auth.UserAuthority;
+import nuri.business.domain.user.entity.User;
+import nuri.business.security.authorization.AuthorizationSnapshotService.Snapshot;
+import nuri.business.service.user.PasswordPolicy;
+import nuri.foundation.core.util.PiiMaskUtil;
+import org.jspecify.annotations.NonNull;
 
 /**
  * 사용자 관리 DTO (Record 버전)
@@ -42,8 +47,8 @@ public record UserDto(
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @NotBlank(message = "비밀번호는 필수입니다", groups = UserValidationGroups.OnCreate.class)
     // 공용 규칙(PasswordPolicy) — 가입·본인 변경·관리자 초기화와 같은 규칙을 쓴다.
-    @Size(min = nuri.business.service.user.PasswordPolicy.MIN_LENGTH, max = nuri.business.service.user.PasswordPolicy.MAX_LENGTH, message = nuri.business.service.user.PasswordPolicy.LENGTH_MESSAGE, groups = UserValidationGroups.OnCreate.class)
-    @Pattern(regexp = nuri.business.service.user.PasswordPolicy.PATTERN, message = nuri.business.service.user.PasswordPolicy.PATTERN_MESSAGE, groups = UserValidationGroups.OnCreate.class)
+    @Size(min = PasswordPolicy.MIN_LENGTH, max = PasswordPolicy.MAX_LENGTH, message = PasswordPolicy.LENGTH_MESSAGE, groups = UserValidationGroups.OnCreate.class)
+    @Pattern(regexp = PasswordPolicy.PATTERN, message = PasswordPolicy.PATTERN_MESSAGE, groups = UserValidationGroups.OnCreate.class)
     String pswd,
 
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
@@ -129,9 +134,9 @@ public record UserDto(
 
     LocalDateTime crtDt,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
-    @Schema(accessMode = Schema.AccessMode.READ_ONLY, requiredMode = Schema.RequiredMode.REQUIRED) java.util.List<String> groups,
+    @Schema(accessMode = Schema.AccessMode.READ_ONLY, requiredMode = Schema.RequiredMode.REQUIRED) List<String> groups,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
-    @Schema(accessMode = Schema.AccessMode.READ_ONLY, requiredMode = Schema.RequiredMode.REQUIRED) java.util.List<String> permissions,
+    @Schema(accessMode = Schema.AccessMode.READ_ONLY, requiredMode = Schema.RequiredMode.REQUIRED) List<String> permissions,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Schema(accessMode = Schema.AccessMode.READ_ONLY, requiredMode = Schema.RequiredMode.REQUIRED) String authorizationVersion,
     /**
@@ -150,10 +155,10 @@ public record UserDto(
      * 없으면 400. 등록에서는 무시한다. 목록 행은 채우지 않는다(수정 폼은 상세를 읽은 뒤 연다).
      */
     @Schema(description = "프로필 편집 버전(V2_156). 조회한 값을 프로필 수정 요청에 그대로 돌려보낸다 — 다르면 409, 없으면 400.")
-    @jakarta.validation.constraints.Min(0)
+    @Min(0)
     Integer version
 ) {
-    public UserDto withAuthorization(nuri.business.security.authorization.AuthorizationSnapshotService.Snapshot snapshot) {
+    public UserDto withAuthorization(Snapshot snapshot) {
         return toBuilder().groups(snapshot.groups()).permissions(snapshot.permissions())
                 .authorizationVersion(snapshot.authorizationVersion())
                 .role(snapshot.groups().stream().findFirst().orElse(null)).build();
@@ -168,8 +173,8 @@ public record UserDto(
      */
     public UserDto withMaskedContacts() {
         return toBuilder()
-                .mblTelno(mblTelno == null || mblTelno.isBlank() ? mblTelno : nuri.foundation.core.util.PiiMaskUtil.phone(mblTelno))
-                .emlAddr(emlAddr == null || emlAddr.isBlank() ? emlAddr : nuri.foundation.core.util.PiiMaskUtil.email(emlAddr))
+                .mblTelno(mblTelno == null || mblTelno.isBlank() ? mblTelno : PiiMaskUtil.phone(mblTelno))
+                .emlAddr(emlAddr == null || emlAddr.isBlank() ? emlAddr : PiiMaskUtil.email(emlAddr))
                 .build();
     }
 
@@ -219,7 +224,7 @@ public record UserDto(
             userSttsCd,
             lckYn,
             crtDt,
-            java.util.List.of(), java.util.List.of(), null, null, null, null,
+            List.of(), List.of(), null, null, null, null,
             null // version — 목록 행은 편집 버전을 싣지 않는다
         );
     }
@@ -266,34 +271,10 @@ public record UserDto(
         UserDto dto = from(user);
         String roleVal = authority != null ? authority.getAuthrtId() : null;
         String userSeVal = authority != null ? authority.getMbrTypeCd() : "USR";
-
-        return UserDto.builder()
-                .userId(dto.userId())
-                .userNm(dto.userNm())
-                .esntlId(dto.esntlId())
+        return dto.toBuilder()
                 .role(roleVal)
-                .emplNo(dto.emplNo())
-                .gndrCd(dto.gndrCd())
-                .brthYmd(dto.brthYmd())
-                .areaNo(dto.areaNo())
-                .middleTelno(dto.middleTelno())
-                .endTelno(dto.endTelno())
-                .faxNo(dto.faxNo())
-                .pstinstCd(dto.pstinstCd())
-                .ognzId(dto.ognzId())
-                .groupId(dto.groupId())
-                .homeAddr(dto.homeAddr())
-                .daddr(dto.daddr())
-                .zip(dto.zip())
-                .officeTelno(dto.officeTelno())
-                .mblTelno(dto.mblTelno())
-                .emlAddr(dto.emlAddr())
-                .ofcpsNm(dto.ofcpsNm())
-                .certDnVl(dto.certDnVl())
                 .userSe(userSeVal)
-                .userSttsCd(dto.userSttsCd())
-                .lckYn(dto.lckYn())
-                .crtDt(dto.crtDt())
+                .version(null)
                 .build();
     }
 }

@@ -2,19 +2,23 @@ package nuri.business.service.auth;
 
 import static nuri.business.service.auth.AuthorizationAdministrationSupport.*;
 
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.stream.Collectors;
+import java.util.function.Function;
 import nuri.business.security.authorization.PermissionCodes;
 import nuri.business.security.authorization.ProtectedPermissions;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.auth.dto.AuthorizationDto.*;
-import nuri.foundation.core.persistence.VendorSqlDialect;
-import nuri.foundation.core.persistence.VendorSqlDialect.RowLock;
 import nuri.business.service.login.ProtectedAccountChangeGuard;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.persistence.VendorSqlDialect;
+import nuri.foundation.core.persistence.VendorSqlDialect.RowLock;
+import nuri.foundation.core.util.ServiceTime;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -34,7 +38,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     /** 그룹·권한·배정·이력 표의 조회와 쓰기 SQL. */
     private final AuthorizationAdministrationDao dao;
     /** 로그인 잠금이 스스로 풀리는 시간 — 인증({@code EgovAuthenticationProvider})과 같은 설정을 읽어 같은 규칙으로 판정한다. */
-    private final java.time.Duration lockDuration;
+    private final Duration lockDuration;
     private static final Set<String> RESERVED = Set.of("ROLE_ADMIN", "ROLE_SYSTEM", "ROLE_USER", "ROLE_ANONYMOUS");
     private static final Set<String> PROTECTED_PERMISSIONS = ProtectedPermissions.CODES;
     // Recovery authority needs the same trusted administration boundary without changing D02 account classification.
@@ -45,11 +49,11 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
             Set.of("AUTHRT_GRANT", "AUTHRT_ASSIGN", "USER_PASSWORD", "MFA_RECOVER", "ADT_LOG_READ");
 
     public AuthorizationAdministrationService(JdbcTemplate jdbc, VendorSqlDialect vendorSql,
-            @org.springframework.beans.factory.annotation.Value("${nuri.security.login.lock-minutes:15}") long lockMinutes) {
+            @Value("${nuri.security.login.lock-minutes:15}") long lockMinutes) {
         this.jdbc = jdbc;
         this.vendorSql = vendorSql;
         this.dao = new AuthorizationAdministrationDao(jdbc, vendorSql);
-        this.lockDuration = java.time.Duration.ofMinutes(lockMinutes);
+        this.lockDuration = Duration.ofMinutes(lockMinutes);
     }
 
     public List<GroupSummary> groups() {
@@ -262,7 +266,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         var unknown = desired.stream().filter(grant -> "OPERATION".equals(grant.type()) && !PermissionCodes.ALL.contains(grant.code()))
                 .map(Grant::code).toList();
         if (!unknown.isEmpty()) invalid("원본 그룹에 알 수 없는 기능 권한이 있습니다: "
-                + String.join(", ", unknown.stream().limit(5).toList()) + (unknown.size() > 5 ? " 외 " + (unknown.size()-5) + "개" : "")
+                + summarizeOverflow(unknown, Function.identity(), "개")
                 + ". 원본 그룹의 기능 권한을 먼저 정리해 주세요.");
         String id = UUID.randomUUID().toString();
         String reason = "복제 원본: " + source;
@@ -275,8 +279,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     /** 메시지용 메뉴 이름. 지워진 메뉴는 번호로 남는다. */
     private String menuNames(List<String> codes) {
         var names = dao.findMenuNames();
-        return codes.stream().limit(5).map(code -> "'" + names.getOrDefault(code,code) + "'")
-                .collect(Collectors.joining(", ")) + (codes.size() > 5 ? " 외 " + (codes.size()-5) + "개" : "");
+        return summarizeOverflow(codes, code -> "'" + names.getOrDefault(code, code) + "'", "개");
     }
 
     /** 전체 그룹의 권한을 한 스냅샷으로 읽는다(코드 순). */
@@ -672,7 +675,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
      */
     @Override
     public ManagerCounts managerCounts() {
-        java.time.LocalDateTime lockedBefore = nuri.foundation.core.util.ServiceTime.now().minus(lockDuration);
+        LocalDateTime lockedBefore = ServiceTime.now().minus(lockDuration);
         return Objects.requireNonNull(jdbc.query("""
                   SELECT u.esntl_id, MAX(CASE WHEN coalesce(u.lck_yn,'N')<>'Y' OR u.lck_last_pnttm IS NULL
                     OR u.lck_last_pnttm<=? THEN 1 ELSE 0 END) AS unlocked
@@ -685,8 +688,8 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
                     AND MAX(CASE WHEN g.authrt_grnt_cd='AUTHRT_GRANT' THEN 1 ELSE 0 END)=1
                     AND MAX(CASE WHEN g.authrt_grnt_cd='AUTHRT_ASSIGN' THEN 1 ELSE 0 END)=1
                 """, rs -> {
-                    Set<String> managers = new java.util.HashSet<>();
-                    Set<String> unlocked = new java.util.HashSet<>();
+                    Set<String> managers = new HashSet<>();
+                    Set<String> unlocked = new HashSet<>();
                     while (rs.next()) {
                         managers.add(rs.getString("esntl_id"));
                         if (rs.getInt("unlocked") == 1) unlocked.add(rs.getString("esntl_id"));
@@ -716,7 +719,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
 
     /** 잠금만 보아 지금 로그인할 수 있는가 — {@link #managerCounts} 의 unlocked 와 같은 판정이다. 자격·상태는 보지 않는다. */
     private boolean canSignInByLock(String esntlId) {
-        java.time.LocalDateTime lockedBefore = nuri.foundation.core.util.ServiceTime.now().minus(lockDuration);
+        LocalDateTime lockedBefore = ServiceTime.now().minus(lockDuration);
         Long rows = jdbc.queryForObject("""
                   SELECT count(*) FROM tb_user_info u WHERE u.esntl_id=?
                     AND (coalesce(u.lck_yn,'N')<>'Y' OR u.lck_last_pnttm IS NULL OR u.lck_last_pnttm<=?)

@@ -75,6 +75,14 @@ class SecurityUtilTest {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(blank, null, blank.getAuthorities()));
         assertThat(SecurityUtil.getCurrentUserNm()).isEmpty();
 
+        var unicodeBlank = CustomUserDetails.builder().userId("loginC").esntlId("ESNTL_loginC").userNm("\u3000").enabled(true).build();
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(unicodeBlank, null, unicodeBlank.getAuthorities()));
+        assertThat(SecurityUtil.getCurrentUserNm()).isEmpty();
+
+        var controlChar = CustomUserDetails.builder().userId("loginD").esntlId("ESNTL_loginD").userNm("\u0001").enabled(true).build();
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(controlChar, null, controlChar.getAuthorities()));
+        assertThat(SecurityUtil.getCurrentUserNm()).contains("");
+
         SecurityContextHolder.clearContext();
         assertThat(SecurityUtil.getCurrentUserNm()).isEmpty();
     }
