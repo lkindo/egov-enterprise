@@ -7,6 +7,7 @@ import nuri.business.domain.code.InstitutionCode;
 import nuri.business.domain.code.InstitutionCodeRecptnLog;
 import nuri.business.domain.code.InstitutionCodeRecptnLogRepository;
 import nuri.business.repository.code.InstitutionCodeRepository;
+import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.code.dto.InstitutionCodeDto;
 import nuri.business.service.code.dto.InstitutionCodeRecptnDto;
 import org.springframework.stereotype.Service;
@@ -68,7 +69,7 @@ public class InstitutionCodeService extends BaseAbstractService {
      */
     @Transactional
     public void updateInstitutionCodeRecptn(InstitutionCodeRecptnDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("INST_CODE_IMPORT");
+        SecurityUtil.assertPermission("INST_CODE_IMPORT");
         InstitutionCodeRecptnLog.InstitutionCodeRecptnLogId id = new InstitutionCodeRecptnLog.InstitutionCodeRecptnLogId(
                 dto.getOcrnYmd(), dto.getInstCd(), dto.getJobSn());
         InstitutionCodeRecptnLog entity = institutionCodeRecptnLogRepository.findByIdForUpdate(id)
@@ -79,7 +80,7 @@ public class InstitutionCodeService extends BaseAbstractService {
             return;
         }
         // 처리한 사람을 직접 남긴다 — 이 엔티티는 감사 리스너가 없다. 감사 컬럼 규약(로그인 ID, LoginUserAuditorAware)과 같은 축이다.
-        entity.updateProcessSe(PROC_SE_DONE, nuri.business.security.util.SecurityUtil.getCurrentLoginId().orElse("SYSTEM"));
+        entity.updateProcessSe(PROC_SE_DONE, SecurityUtil.getCurrentLoginId().orElse("SYSTEM"));
     }
 
     /** 수신 이력을 검색 조건과 함께 한 페이지 조회한다. */

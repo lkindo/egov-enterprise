@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.Set;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.util.EntityVersions;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -47,10 +48,7 @@ public class AdministCodeService {
     }
 
     public AdministCodeDto getAdministCodeDetail(String code) {
-        return administCodeRepository.findById(code)
-                .map(this::convertToDto)
-                .orElseThrow(() -> new BusinessException(
-                        CodeErrorCode.CODE_NOT_FOUND, "행정구역 코드를 찾을 수 없습니다: " + code));
+        return convertToDto(findAdministCode(code));
     }
 
     // All hierarchy writers share one boundary, including create/delete, for depth and reference checks.
@@ -89,11 +87,9 @@ public class AdministCodeService {
         SecurityUtil.assertPermission("ADMCODE_UPDATE");
         administCodeRepository.lockHierarchy();
 
-        AdministCode entity = administCodeRepository.findById(code)
-                .orElseThrow(() -> new BusinessException(
-                        CodeErrorCode.CODE_NOT_FOUND, "행정구역 코드를 찾을 수 없습니다: " + code));
+        AdministCode entity = findAdministCode(code);
         // 화면이 읽은 버전과 대조한다 — 다르면 다른 관리자가 먼저 고친 것이다(409, V2_155).
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         assertHierarchy(code, dto.getUpAdmdstCd(), entity.getUpAdmdstCd());
         // 구역명 검사는 대상(404)·버전(409)·상위(400/404) 판정 뒤에 둔다 — 그 판정으로 거부되던 요청은 같은 응답을 받는다.
         assertZoneName(dto.getAdmdstZoneNm());
@@ -114,9 +110,7 @@ public class AdministCodeService {
         SecurityUtil.assertPermission("ADMCODE_DELETE");
         administCodeRepository.lockHierarchy();
 
-        AdministCode entity = administCodeRepository.findById(code)
-                .orElseThrow(() -> new BusinessException(
-                        CodeErrorCode.CODE_NOT_FOUND, "행정구역 코드를 찾을 수 없습니다: " + code));
+        AdministCode entity = findAdministCode(code);
 
         long children = administCodeRepository.countByUpAdmdstCd(code);
         if (children > 0) {
@@ -126,6 +120,12 @@ public class AdministCodeService {
         }
 
         administCodeRepository.delete(entity);
+    }
+
+    private AdministCode findAdministCode(String code) {
+        return administCodeRepository.findById(code)
+                .orElseThrow(() -> new BusinessException(
+                        CodeErrorCode.CODE_NOT_FOUND, "행정구역 코드를 찾을 수 없습니다: " + code));
     }
 
     private AdministCodeDto convertToDto(AdministCode entity) {

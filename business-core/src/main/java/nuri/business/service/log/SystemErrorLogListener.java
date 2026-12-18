@@ -1,16 +1,18 @@
 package nuri.business.service.log;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import java.time.format.DateTimeFormatter;
+import java.util.concurrent.atomic.AtomicLong;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.log.SysLog;
 import nuri.business.domain.log.SysLogRepository;
 import nuri.foundation.core.event.AuditEvent;
 import nuri.foundation.core.util.IdGenerationUtil;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
-
-import java.time.format.DateTimeFormatter;
 
 /**
  * 실패한 API 요청을 {@code tb_sys_log}로 영속화하는 비동기 리스너.
@@ -48,11 +50,9 @@ public class SystemErrorLogListener {
 
     private final SysLogRepository sysLogRepository;
 
-    private final org.springframework.beans.factory.ObjectProvider<
-            io.micrometer.core.instrument.MeterRegistry> meterRegistryProvider;
+    private final ObjectProvider<MeterRegistry> meterRegistryProvider;
 
-    private final java.util.concurrent.atomic.AtomicLong persistFailureCount =
-            new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong persistFailureCount = new AtomicLong();
 
     @Async("auditExecutor")
     @EventListener
@@ -93,7 +93,7 @@ public class SystemErrorLogListener {
     }
 
     private void recordDropMetric() {
-        io.micrometer.core.instrument.MeterRegistry registry = meterRegistryProvider.getIfAvailable();
+        MeterRegistry registry = meterRegistryProvider.getIfAvailable();
         if (registry != null) {
             registry.counter(DROP_METRIC).increment();
         }

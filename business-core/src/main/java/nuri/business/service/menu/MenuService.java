@@ -32,7 +32,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -44,7 +48,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class MenuService {
-    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(MenuService.class);
+    private static final Logger log = LoggerFactory.getLogger(MenuService.class);
 
     private final MenuRepository menuRepository;
     private final NavigationGrantRepository navigationGrantRepository;
@@ -80,7 +84,7 @@ public class MenuService {
     }
 
     private static List<String> currentGroups(Authentication auth) {
-        if (auth == null || auth instanceof org.springframework.security.authentication.AnonymousAuthenticationToken) {
+        if (auth == null || auth instanceof AnonymousAuthenticationToken) {
             return List.of("ROLE_ANONYMOUS");
         }
         if (auth.isAuthenticated() && auth.getPrincipal() instanceof CustomUserDetails user
@@ -158,7 +162,7 @@ public class MenuService {
         log.debug(">>> [MenuService] selectMenuCreatList requested");
         List<MenuAuthorityProjection> projections = navigationGrantRepository.selectMenuCreatList(vo.getAuthrtCd());
         log.info(">>> [MenuService] selectMenuCreatList found {} projections", projections.size());
-        
+
         return projections.stream()
                 .map(proj -> {
                     if (proj.getMenuSn() == null) {
@@ -237,7 +241,7 @@ public class MenuService {
         }
         Map<Long, MenuPlacement> placements = plan.existingPlacements();
         Map<Long, MenuProperties> properties = plan.properties();
-        var touched = new java.util.TreeSet<Long>(placements.keySet());
+        var touched = new TreeSet<Long>(placements.keySet());
         touched.addAll(properties.keySet());
         Map<Long, Menu> menus = new HashMap<>();
         if (!touched.isEmpty()) {

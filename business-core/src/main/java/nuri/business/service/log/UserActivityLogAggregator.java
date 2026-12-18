@@ -1,5 +1,6 @@
 package nuri.business.service.log;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.log.UserLogRepository;
@@ -53,14 +54,14 @@ public class UserActivityLogAggregator {
     private static final String MISSING_USER_METRIC = "audit.useractivity.user.missing";
 
     private final UserLogRepository userLogRepository;
-    private final ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meterRegistryProvider;
+    private final ObjectProvider<MeterRegistry> meterRegistryProvider;
 
     private final ConcurrentHashMap<ActivityKey, ActivityCounters> buffer = new ConcurrentHashMap<>();
     private final AtomicLong persistFailureCount = new AtomicLong();
     private final AtomicLong droppedEventCount = new AtomicLong();
 
     public UserActivityLogAggregator(UserLogRepository userLogRepository,
-            ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meterRegistryProvider) {
+            ObjectProvider<MeterRegistry> meterRegistryProvider) {
         this.userLogRepository = userLogRepository;
         this.meterRegistryProvider = meterRegistryProvider;
     }
@@ -179,7 +180,7 @@ public class UserActivityLogAggregator {
     }
 
     private void recordMetric(String metric) {
-        io.micrometer.core.instrument.MeterRegistry registry = meterRegistryProvider.getIfAvailable();
+        MeterRegistry registry = meterRegistryProvider.getIfAvailable();
         if (registry != null) {
             registry.counter(metric).increment();
         }

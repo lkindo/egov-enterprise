@@ -1,15 +1,20 @@
 package nuri.business.service.log;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.concurrent.atomic.AtomicLong;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.log.PrivacyLog;
 import nuri.business.domain.log.PrivacyLogRepository;
 import nuri.foundation.core.event.PrivacyAccessEvent;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.IdGenerationUtil;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.stereotype.Component;
 
 /**
  * PREPARED 원장과 같은 트랜잭션으로 기존 개인정보 감사 화면의 투영을 기록한다.
@@ -31,11 +36,9 @@ public class PrivacyAccessLogListener {
 
     private final PrivacyLogRepository privacyLogRepository;
 
-    private final org.springframework.beans.factory.ObjectProvider<
-            io.micrometer.core.instrument.MeterRegistry> meterRegistryProvider;
+    private final ObjectProvider<MeterRegistry> meterRegistryProvider;
 
-    private final java.util.concurrent.atomic.AtomicLong persistFailureCount =
-            new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong persistFailureCount = new AtomicLong();
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
@@ -57,8 +60,8 @@ public class PrivacyAccessLogListener {
             recordDropMetric();
             log.error("개인정보 접근 준비 기록 실패(민감 응답 차단) — 누적 실패 {}건, 예외유형={}",
                     total, e.getClass().getSimpleName());
-            throw new nuri.foundation.core.exception.BusinessException(
-                    nuri.foundation.core.exception.CommonErrorCode.SERVER_OVERLOAD,
+            throw new BusinessException(
+                    CommonErrorCode.SERVER_OVERLOAD,
                     "감사 기록을 저장할 수 없어 민감 응답을 중단했습니다.");
         }
     }
@@ -71,7 +74,7 @@ public class PrivacyAccessLogListener {
     }
 
     private void recordDropMetric() {
-        io.micrometer.core.instrument.MeterRegistry registry = meterRegistryProvider.getIfAvailable();
+        MeterRegistry registry = meterRegistryProvider.getIfAvailable();
         if (registry != null) {
             registry.counter(DROP_METRIC).increment();
         }

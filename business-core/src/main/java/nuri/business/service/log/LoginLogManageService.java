@@ -9,6 +9,7 @@ import nuri.foundation.core.exception.CommonErrorCode;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
@@ -27,11 +28,11 @@ public class LoginLogManageService extends BaseAbstractService {
     }
 
     public List<LoginLogDto> selectLoginLogList(@NonNull BaseSearchDto searchVO) {
-        return selectLoginLogList(searchVO, org.springframework.data.domain.Sort.unsorted());
+        return selectLoginLogList(searchVO, Sort.unsorted());
     }
 
     /** [Wave 4] 허용 목록이 고른 정렬(접속일시 오름·내림)로 조회한다. 정렬이 없으면 최신순이다. */
-    public Page<LoginLogDto> selectLoginLogPage(@NonNull BaseSearchDto searchVO, org.springframework.data.domain.Sort sort) {
+    public Page<LoginLogDto> selectLoginLogPage(@NonNull BaseSearchDto searchVO, Sort sort) {
         Pageable pageable = searchVO.toPageable(required(sort, "sort 는 null 일 수 없습니다"));
         return loginLogRepository.searchLoginLogs(
                 searchVO.getSearchKeyword(), searchVO.getSearchKeywordFrom(), searchVO.getSearchKeywordTo(),
@@ -40,7 +41,7 @@ public class LoginLogManageService extends BaseAbstractService {
     }
 
     /** [Wave 4] 허용 목록이 고른 정렬(접속일시 오름·내림)로 조회한다. 정렬이 없으면 최신순이다. */
-    public List<LoginLogDto> selectLoginLogList(@NonNull BaseSearchDto searchVO, org.springframework.data.domain.Sort sort) {
+    public List<LoginLogDto> selectLoginLogList(@NonNull BaseSearchDto searchVO, Sort sort) {
         return selectLoginLogPage(searchVO, sort).getContent();
     }
 

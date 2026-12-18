@@ -1,36 +1,47 @@
 package nuri.business.service.code;
-import nuri.business.domain.code.exception.CodeErrorCode;
-
-import nuri.foundation.core.exception.BusinessException;
-import nuri.foundation.core.exception.CommonErrorCode;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
 import nuri.business.core.service.BaseAbstractService;
 import nuri.business.domain.code.CommonCode;
-import nuri.business.domain.code.CommonCodeRepository;
-import nuri.business.service.code.dto.CommonCodeDto;
-import nuri.business.service.code.dto.CommonCodeMapper;
-import nuri.business.security.util.SecurityUtil;
-
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import java.util.List;
-import java.util.stream.Collectors;
 import nuri.business.domain.code.CommonCodeCategory;
+import nuri.business.domain.code.CommonCodeCategoryRepository;
 import nuri.business.domain.code.CommonCodeChange;
 import nuri.business.domain.code.CommonCodeChangeRepository;
-import nuri.business.domain.code.CommonCodeCategoryRepository;
+import nuri.business.domain.code.CommonCodeDetailProjection;
 import nuri.business.domain.code.CommonCodeGroup;
+import nuri.business.domain.code.CommonCodeGroupProjection;
 import nuri.business.domain.code.CommonCodeGroupRepository;
+import nuri.business.domain.code.CommonCodeId;
+import nuri.business.domain.code.CommonCodeRepository;
+import nuri.business.domain.code.exception.CodeErrorCode;
+import nuri.business.domain.common.BaseSearchDto;
+import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.code.dto.CmmnClCodeDto;
 import nuri.business.service.code.dto.CmmnCodeDto;
 import nuri.business.service.code.dto.CmmnCodeHierarchyDto;
 import nuri.business.service.code.dto.CmmnDetailCodeDto;
-import nuri.business.domain.common.BaseSearchDto;
+import nuri.business.service.code.dto.CommonCodeDto;
+import nuri.business.service.code.dto.CommonCodeMapper;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
+import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.jspecify.annotations.NonNull;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Slf4j
@@ -77,10 +88,10 @@ public class CommonCodeService extends BaseAbstractService {
 
         private static String changedItems(String beforeName, String beforeExpln, String beforeUse,
                         String afterName, String afterExpln, String afterUse) {
-                List<String> items = new java.util.ArrayList<>();
-                if (!java.util.Objects.equals(beforeName, afterName)) items.add("명칭");
-                if (!java.util.Objects.equals(beforeExpln, afterExpln)) items.add("설명");
-                if (!java.util.Objects.equals(beforeUse, afterUse)) items.add("사용 여부");
+                List<String> items = new ArrayList<>();
+                if (!Objects.equals(beforeName, afterName)) items.add("명칭");
+                if (!Objects.equals(beforeExpln, afterExpln)) items.add("설명");
+                if (!Objects.equals(beforeUse, afterUse)) items.add("사용 여부");
                 return String.join("·", items);
         }
 
@@ -101,7 +112,7 @@ public class CommonCodeService extends BaseAbstractService {
                                 .chgAftrCn(clip(after))
                                 .chgUserIdntfr(SecurityUtil.getCurrentEsntlId().orElse(null))
                                 .frstRgtrId(SecurityUtil.getCurrentLoginId().orElse("SYSTEM"))
-                                .crtDt(java.time.LocalDateTime.now())
+                                .crtDt(LocalDateTime.now())
                                 .build());
         }
 
@@ -121,7 +132,7 @@ public class CommonCodeService extends BaseAbstractService {
                 String groupId = required(codeGroupId, "codeGroupId 는 null 일 수 없습니다");
                 boolean inUse = commonCodeGroupRepository.findById(groupId)
                                 .filter(group -> "Y".equals(group.getUseYn()))
-                                .flatMap(group -> group.getClsfCd() == null ? java.util.Optional.<CommonCodeCategory>empty()
+                                .flatMap(group -> group.getClsfCd() == null ? Optional.<CommonCodeCategory>empty()
                                                 : commonCodeCategoryRepository.findById(group.getClsfCd()))
                                 .filter(category -> "Y".equals(category.getUseYn()))
                                 .isPresent();
@@ -131,7 +142,7 @@ public class CommonCodeService extends BaseAbstractService {
                 return commonCodeRepository
                                 .findByCdIdAndUseYn(groupId, "Y")
                                 .stream()
-                                .sorted(java.util.Comparator.comparing(CommonCode::getDtlCd))
+                                .sorted(Comparator.comparing(CommonCode::getDtlCd))
                                 .map(commonCodeMapper::toDto)
                                 .collect(Collectors.toList());
         }
@@ -154,12 +165,7 @@ public class CommonCodeService extends BaseAbstractService {
         }
 
         public CmmnClCodeDto selectCmmnClCodeDetail(@NonNull CmmnClCodeDto dto) {
-                return commonCodeCategoryRepository
-                                .findById(required(dto.getClsfCd(), "dto.getClsfCd() 는 null 일 수 없습니다"))
-                                .map(this::toDto)
-                                .orElseThrow(() -> new BusinessException(
-                                                CodeErrorCode.CODE_NOT_FOUND,
-                                                "공통분류코드를 찾을 수 없습니다: " + dto.getClsfCd()));
+                return toDto(findCategory(dto.getClsfCd()));
         }
 
         @Transactional
@@ -187,9 +193,7 @@ public class CommonCodeService extends BaseAbstractService {
                 SecurityUtil.assertPermission("CODE_UPDATE");
 
                 // 없는 분류를 고치면 조용히 성공하지 않고 404 다.
-                CommonCodeCategory entity = commonCodeCategoryRepository
-                                .findById(required(dto.getClsfCd(), "dto.getClsfCd() 는 null 일 수 없습니다"))
-                                .orElseThrow(() -> categoryNotFound(dto.getClsfCd()));
+                CommonCodeCategory entity = findCategory(dto.getClsfCd());
                 // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
                 EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
                 String bfrNm = entity.getClsfCdNm(), bfrExpln = entity.getClsfCdExpln(), bfrUse = entity.getUseYn();
@@ -211,13 +215,19 @@ public class CommonCodeService extends BaseAbstractService {
                 SecurityUtil.assertPermission("CODE_DELETE");
 
                 // 없는 분류를 지우면 조용히 성공하지 않고 404 다.
-                CommonCodeCategory category = commonCodeCategoryRepository
-                                .findById(required(dto.getClsfCd(), "dto.getClsfCd() 는 null 일 수 없습니다"))
-                                .orElseThrow(() -> categoryNotFound(dto.getClsfCd()));
+                CommonCodeCategory category = findCategory(dto.getClsfCd());
                 String bfrUse = category.getUseYn();
                 category.delete();
-                if (!java.util.Objects.equals(bfrUse, category.getUseYn())) recordChange("CLSF", "REMOVE", category.getClsfCd(), null, null, "분류 삭제(사용 안 함)",
-                                "사용: " + bfrUse, "사용: " + category.getUseYn());
+                if (!Objects.equals(bfrUse, category.getUseYn())) {
+                        recordChange("CLSF", "REMOVE", category.getClsfCd(), null, null, "분류 삭제(사용 안 함)",
+                                        "사용: " + bfrUse, "사용: " + category.getUseYn());
+                }
+        }
+
+        private CommonCodeCategory findCategory(String clsfCd) {
+                return commonCodeCategoryRepository
+                                .findById(required(clsfCd, "dto.getClsfCd() 는 null 일 수 없습니다"))
+                                .orElseThrow(() -> categoryNotFound(clsfCd));
         }
 
         private static BusinessException categoryNotFound(String clsfCd) {
@@ -240,7 +250,7 @@ public class CommonCodeService extends BaseAbstractService {
 
         public List<CmmnCodeDto> selectCmmnCodeList(@NonNull BaseSearchDto searchVO) {
                 Pageable pageable = searchVO.toPageable();
-                Page<nuri.business.domain.code.CommonCodeGroupProjection> page = commonCodeGroupRepository
+                Page<CommonCodeGroupProjection> page = commonCodeGroupRepository
                                 .searchCommonCodeGroups(
                                                 searchVO.getSearchCondition(), searchVO.getSearchKeyword(),
                                                 required(pageable, "pageable 는 null 일 수 없습니다"));
@@ -255,11 +265,7 @@ public class CommonCodeService extends BaseAbstractService {
         }
 
         public CmmnCodeDto selectCmmnCodeDetail(@NonNull CmmnCodeDto dto) {
-                return commonCodeGroupRepository.findById(required(dto.getCdId(), "dto.getCdId() 는 null 일 수 없습니다"))
-                                .map(this::toDto)
-                                .orElseThrow(() -> new BusinessException(
-                                                CodeErrorCode.CODE_NOT_FOUND,
-                                                "공통코드를 찾을 수 없습니다: " + dto.getCdId()));
+                return toDto(findGroup(dto.getCdId()));
         }
 
         @Transactional
@@ -294,9 +300,7 @@ public class CommonCodeService extends BaseAbstractService {
                 SecurityUtil.assertPermission("CODE_UPDATE");
 
                 // 없는 그룹을 고치면 404, 읽은 버전이 다르면 409 다(분류 코드와 같은 규칙).
-                CommonCodeGroup entity = commonCodeGroupRepository
-                                .findById(required(dto.getCdId(), "dto.getCdId() 는 null 일 수 없습니다"))
-                                .orElseThrow(() -> groupNotFound(dto.getCdId()));
+                CommonCodeGroup entity = findGroup(dto.getCdId());
                 EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
                 String bfrNm = entity.getCdIdNm(), bfrExpln = entity.getCdIdExpln(), bfrUse = entity.getUseYn();
                 entity.update(notBlank(dto.getCdIdNm(), "dto.getCdIdNm() 는 비어 있을 수 없습니다"),
@@ -310,6 +314,12 @@ public class CommonCodeService extends BaseAbstractService {
                                         codeSummary(bfrNm, bfrExpln, bfrUse),
                                         codeSummary(entity.getCdIdNm(), entity.getCdIdExpln(), entity.getUseYn()));
                 }
+        }
+
+        private CommonCodeGroup findGroup(String cdId) {
+                return commonCodeGroupRepository
+                                .findById(required(cdId, "dto.getCdId() 는 null 일 수 없습니다"))
+                                .orElseThrow(() -> groupNotFound(cdId));
         }
 
         private static BusinessException groupNotFound(String cdId) {
@@ -332,7 +342,7 @@ public class CommonCodeService extends BaseAbstractService {
                 if (items == null || items.isEmpty()) {
                         return;
                 }
-                if (items.size() > MAX_HIERARCHY_BATCH_SIZE || items.stream().anyMatch(java.util.Objects::isNull)) {
+                if (items.size() > MAX_HIERARCHY_BATCH_SIZE || items.stream().anyMatch(Objects::isNull)) {
                         throw new BusinessException(
                                         CommonErrorCode.INVALID_INPUT_VALUE,
                                         "코드 계층 일괄 저장 항목이 유효하지 않거나 허용 건수(" + MAX_HIERARCHY_BATCH_SIZE + "건)를 초과합니다.");
@@ -340,14 +350,14 @@ public class CommonCodeService extends BaseAbstractService {
                 // 항목마다 분류 존재 확인·그룹 조회를 따로 보내면 문장 수가 항목 수의 두 배가 된다(500건이면 1,000번 왕복).
                 //   한 번씩 묶어 읽고, 아래 검사는 항목 순서대로 그대로 해 같은 입력에 같은 오류를 낸다. 묶어 읽은 결과에서 빗나간 값만
                 //   예전처럼 한 건씩 다시 묻는다 — 뒤 공백을 무시하는 DB 처럼 DB 의 같음과 Java 의 같음이 다를 때도 판정이 그대로다.
-                java.util.Set<String> existingCategories = commonCodeCategoryRepository
+                Set<String> existingCategories = commonCodeCategoryRepository
                                 .findAllById(nonBlankIds(items, CmmnCodeHierarchyDto::getClsfCd)).stream()
                                 .map(CommonCodeCategory::getClsfCd)
-                                .collect(java.util.stream.Collectors.toSet());
-                java.util.Map<String, CommonCodeGroup> groups = new java.util.HashMap<>();
+                                .collect(Collectors.toSet());
+                Map<String, CommonCodeGroup> groups = new HashMap<>();
                 commonCodeGroupRepository.findAllById(nonBlankIds(items, CmmnCodeHierarchyDto::getCdId))
                                 .forEach(group -> groups.put(group.getCdId(), group));
-                java.util.Map<String, CommonCodeGroup> targets = new java.util.LinkedHashMap<>();
+                Map<String, CommonCodeGroup> targets = new LinkedHashMap<>();
                 for (CmmnCodeHierarchyDto item : items) {
                         String cdId = item.getCdId();
                         String clsfCd = item.getClsfCd();
@@ -385,17 +395,17 @@ public class CommonCodeService extends BaseAbstractService {
                         String clsfCd = item.getClsfCd();
                         String bfrClsf = entity.getClsfCd();
                         entity.updateClassification(clsfCd);
-                        if (!java.util.Objects.equals(bfrClsf, clsfCd)) {
+                        if (!Objects.equals(bfrClsf, clsfCd)) {
                                 recordChange("CODE", "UPDATE", clsfCd, item.getCdId(), null, "소속 분류",
                                                 "분류: " + bfrClsf, "분류: " + clsfCd);
                         }
                 }
         }
 
-        private static java.util.Set<String> nonBlankIds(List<CmmnCodeHierarchyDto> items,
-                        java.util.function.Function<CmmnCodeHierarchyDto, String> id) {
+        private static Set<String> nonBlankIds(List<CmmnCodeHierarchyDto> items,
+                        Function<CmmnCodeHierarchyDto, String> id) {
                 return items.stream().map(id).filter(value -> value != null && !value.isBlank())
-                                .collect(java.util.stream.Collectors.toSet());
+                                .collect(Collectors.toSet());
         }
 
         @Transactional
@@ -403,16 +413,16 @@ public class CommonCodeService extends BaseAbstractService {
                 SecurityUtil.assertPermission("CODE_DELETE");
 
                 // 없는 그룹을 지우면 조용히 성공하지 않고 404 다.
-                CommonCodeGroup group = commonCodeGroupRepository
-                                .findById(required(dto.getCdId(), "dto.getCdId() 는 null 일 수 없습니다"))
-                                .orElseThrow(() -> groupNotFound(dto.getCdId()));
+                CommonCodeGroup group = findGroup(dto.getCdId());
                 String bfrUse = group.getUseYn();
                 group.delete();
-                if (!java.util.Objects.equals(bfrUse, group.getUseYn())) recordChange("CODE", "REMOVE", group.getClsfCd(), group.getCdId(), null, "그룹 삭제(사용 안 함)",
-                                "사용: " + bfrUse, "사용: " + group.getUseYn());
+                if (!Objects.equals(bfrUse, group.getUseYn())) {
+                        recordChange("CODE", "REMOVE", group.getClsfCd(), group.getCdId(), null, "그룹 삭제(사용 안 함)",
+                                        "사용: " + bfrUse, "사용: " + group.getUseYn());
+                }
         }
 
-        private CmmnCodeDto toDto(nuri.business.domain.code.CommonCodeGroupProjection projection) {
+        private CmmnCodeDto toDto(CommonCodeGroupProjection projection) {
                 return CmmnCodeDto.builder()
                                 .cdId(projection.getCdId())
                                 .cdIdNm(projection.getCdIdNm())
@@ -447,7 +457,7 @@ public class CommonCodeService extends BaseAbstractService {
 
         public List<CmmnDetailCodeDto> selectCmmnDetailCodeList(@NonNull BaseSearchDto searchVO) {
                 Pageable pageable = searchVO.toPageable();
-                Page<nuri.business.domain.code.CommonCodeDetailProjection> page = commonCodeRepository
+                Page<CommonCodeDetailProjection> page = commonCodeRepository
                                 .searchCommonCodeDetails(
                                                 searchVO.getSearchCondition(), searchVO.getSearchKeyword(),
                                                 required(pageable, "pageable 는 null 일 수 없습니다"));
@@ -462,15 +472,7 @@ public class CommonCodeService extends BaseAbstractService {
         }
 
         public CmmnDetailCodeDto selectCmmnDetailCodeDetail(@NonNull CmmnDetailCodeDto dto) {
-                return commonCodeRepository
-                                .findById(required(
-                                                new nuri.business.domain.code.CommonCodeId(
-                                                                dto.getCdId(), dto.getDtlCd()),
-                                                "CommonCodeId 는 null 일 수 없습니다"))
-                                .map(this::toDto)
-                                .orElseThrow(() -> new BusinessException(
-                                                CodeErrorCode.CODE_NOT_FOUND,
-                                                "공통상세코드를 찾을 수 없습니다: " + dto.getCdId() + "/" + dto.getDtlCd()));
+                return toDto(findDetail(dto.getCdId(), dto.getDtlCd()));
         }
 
         @Transactional
@@ -479,7 +481,7 @@ public class CommonCodeService extends BaseAbstractService {
 
                 String cdId = notBlank(dto.getCdId(), "dto.getCdId() 는 비어 있을 수 없습니다");
                 String dtlCd = notBlank(dto.getDtlCd(), "dto.getDtlCd() 는 비어 있을 수 없습니다");
-                if (commonCodeRepository.existsById(new nuri.business.domain.code.CommonCodeId(cdId, dtlCd))) {
+                if (commonCodeRepository.existsById(new CommonCodeId(cdId, dtlCd))) {
                         throw new BusinessException(CodeErrorCode.DUPLICATE_CODE);
                 }
                 // 소속 그룹이 실제로 있어야 한다 — 그룹 등록이 분류를 확인하는 것과 같은 검사다. 없는 그룹이면 외래키 위반으로
@@ -505,12 +507,7 @@ public class CommonCodeService extends BaseAbstractService {
                 SecurityUtil.assertPermission("CODE_UPDATE");
 
                 // 없는 상세 코드를 고치면 404, 읽은 버전이 다르면 409 다(분류·그룹과 같은 규칙).
-                CommonCode entity = commonCodeRepository
-                                .findById(required(
-                                                new nuri.business.domain.code.CommonCodeId(
-                                                                dto.getCdId(), dto.getDtlCd()),
-                                                "CommonCodeId 는 null 일 수 없습니다"))
-                                .orElseThrow(() -> detailNotFound(dto.getCdId(), dto.getDtlCd()));
+                CommonCode entity = findDetail(dto.getCdId(), dto.getDtlCd());
                 EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
                 String bfrNm = entity.getDtlCdNm(), bfrExpln = entity.getDtlCdExpln(), bfrUse = entity.getUseYn();
                 entity.update(notBlank(dto.getDtlCdNm(), "dto.getDtlCdNm() 는 비어 있을 수 없습니다"),
@@ -526,6 +523,12 @@ public class CommonCodeService extends BaseAbstractService {
                 }
         }
 
+        private CommonCode findDetail(String cdId, String dtlCd) {
+                return commonCodeRepository
+                                .findById(required(new CommonCodeId(cdId, dtlCd), "CommonCodeId 는 null 일 수 없습니다"))
+                                .orElseThrow(() -> detailNotFound(cdId, dtlCd));
+        }
+
         private static BusinessException detailNotFound(String cdId, String dtlCd) {
                 return new BusinessException(CodeErrorCode.CODE_NOT_FOUND, "공통상세코드를 찾을 수 없습니다: " + cdId + "/" + dtlCd);
         }
@@ -535,20 +538,16 @@ public class CommonCodeService extends BaseAbstractService {
                 SecurityUtil.assertPermission("CODE_DELETE");
 
                 // 없는 상세 코드를 지우면 조용히 성공하지 않고 404 다.
-                CommonCode code = commonCodeRepository
-                                .findById(required(
-                                                new nuri.business.domain.code.CommonCodeId(
-                                                                dto.getCdId(), dto.getDtlCd()),
-                                                "CommonCodeId 는 null 일 수 없습니다"))
-                                .orElseThrow(() -> detailNotFound(dto.getCdId(), dto.getDtlCd()));
+                CommonCode code = findDetail(dto.getCdId(), dto.getDtlCd());
                 String bfrUse = code.getUseYn();
                 code.delete();
-                if (!java.util.Objects.equals(bfrUse, code.getUseYn())) recordChange("DTL", "REMOVE", null, code.getCdId(), code.getDtlCd(), "상세 코드 삭제(사용 안 함)",
-                                "사용: " + bfrUse, "사용: " + code.getUseYn());
+                if (!Objects.equals(bfrUse, code.getUseYn())) {
+                        recordChange("DTL", "REMOVE", null, code.getCdId(), code.getDtlCd(), "상세 코드 삭제(사용 안 함)",
+                                        "사용: " + bfrUse, "사용: " + code.getUseYn());
+                }
         }
 
-        private CmmnDetailCodeDto toDto(
-                        nuri.business.domain.code.CommonCodeDetailProjection projection) {
+        private CmmnDetailCodeDto toDto(CommonCodeDetailProjection projection) {
                 return CmmnDetailCodeDto.builder()
                                 .cdId(projection.getCdId())
                                 .cdIdNm(projection.getCdIdNm())
@@ -563,7 +562,7 @@ public class CommonCodeService extends BaseAbstractService {
         private CmmnDetailCodeDto toDto(CommonCode entity) {
                 String codeGroupIdNm = commonCodeGroupRepository.findById(entity.getCdId())
                                 .map(group -> group.getCdIdNm()).orElse("");
- 
+
                 return CmmnDetailCodeDto.builder()
                                 .cdId(entity.getCdId())
                                 .cdIdNm(codeGroupIdNm)
