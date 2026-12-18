@@ -17,8 +17,10 @@ test.describe('Public Engagement & Experience', () => {
             // Verify in inventory
             await adminSurvey.gotoManage();
             await adminSurvey.searchAndWait(searchKeyword, surveyTitle);
-            const surveyRow = adminPage.getByText(surveyTitle).first();
-            await expect(surveyRow).toBeVisible({ timeout: 15000 });
+            // 빈 결과 문구('"<검색어>"에 대한 검색 결과가 없습니다.')도 제목을 품는다 — 행만 갖는 이름 칸의 번호로 이 여론조사의 행을 찾는다.
+            const surveyCell = adminPage.locator('td[data-label="여론조사 명칭"]').filter({ hasText: `번호: ${pollSn}` });
+            await expect(surveyCell, '등록한 여론조사가 관리 목록에 한 행으로 보여야 한다').toHaveCount(1);
+            await expect(surveyCell).toContainText(surveyTitle);
         });
         await test.step('User: Vote via API (API-first, no UI flakiness)', async () => {
             console.log(`>>> Voting on survey pollSn: ${pollSn}`);
@@ -78,25 +80,19 @@ test.describe('Public Engagement & Experience', () => {
             console.log(`>>> First vote completed via API`);
             // Try to vote again via UI
             await userPage.goto('/admin/survey/polls/participate');
-            // Find the survey card and click it
-            const surveyCard = userPage.getByText(new RegExp(surveyTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')).first();
-            await expect(surveyCard).toBeVisible({ timeout: 10000 });
-            await surveyCard.click();
-            // [E2E 감사 B] '!submitBtn.isVisible()' 분기 제거 — 깨진/빈 참여 화면(버튼 미렌더)도 통과시키던
-            // 항상-참 disjunct였음. 이미-참여 메시지 또는 명시적 disabled 상태만 유효한 차단 증거로 인정한다.
-            // [2026-09-26 DIP B5 F2] 본문으로 좁힌다 — 사이드바 말단 메뉴의 즐겨찾기 버튼('투표 참여 즐겨찾기')도
-            //   이름에 '투표' 가 있어, 페이지 전체에서 찾으면 본문보다 먼저 렌더되는 그 버튼을 잡았다.
-            //   보이는 본문만 본다 — 셸을 다시 그리는 동안 숨은 서버 사본의 본문이 잠시 함께 있다(PR #959).
+            // 사이드바 말단 메뉴의 즐겨찾기 버튼('투표 참여 즐겨찾기')도 이름에 '투표'가 있다 — 보이는 본문으로 좁힌다
+            //   (셸을 다시 그리는 동안 숨은 서버 사본의 본문이 잠시 함께 있다).
             const content = userPage.locator('main#main-content').filter({ visible: true });
-            const message = content.getByText(/이미 참여|already participated|참여.*완료/i).first();
-            const submitBtn = content.getByRole('button', { name: /투표|제출|Vote/i }).first();
-            await expect(message.or(submitBtn)).toBeVisible({ timeout: 10000 });
-            const messageVisible = await message.isVisible().catch(() => false);
-            // [2026-09-26 DIP V7] 이미 참여한 투표는 결과 화면으로 열려 제출 버튼이 없다. isDisabled() 는 없는 버튼을
-            // 테스트 제한 시간까지 기다리므로, 버튼이 있을 때만 비활성 여부를 본다.
-            const btnDisabled = (await submitBtn.count()) > 0 && await submitBtn.isDisabled().catch(() => false);
-            console.log(`>>> Duplicate vote check: message=${messageVisible}, disabled=${btnDisabled}`);
-            expect(messageVisible || btnDisabled, '2차 투표가 차단(이미 참여 메시지 또는 제출 버튼 비활성)되어야 함').toBeTruthy();
+            // 이미 참여했는지는 서버가 목록에 실어 준다. 투표 화면이 열려도 항목을 고르기 전에는 제출 단추가 늘 비활성이라,
+            //   단추 상태로는 차단을 증명하지 못한다 — 목록 카드의 참여 표지와 결과 보기로 열리는지를 본다.
+            const surveyCard = content.getByRole('button').filter({ hasText: surveyTitle });
+            await expect(surveyCard).toBeVisible({ timeout: 10000 });
+            await expect(surveyCard, '이미 참여한 투표는 목록에서 참여 완료로 보여야 한다').toContainText('참여 완료 · 결과 보기');
+            await surveyCard.click();
+            await expect(content.getByText('집계 결과', { exact: true }), '이미 참여한 투표는 결과 보기로 열려야 한다').toBeVisible({ timeout: 10000 });
+            await expect(content.getByText('참여 완료', { exact: true })).toBeVisible();
+            await expect(content.getByRole('group', { name: '항목을 선택하세요' })).toHaveCount(0);
+            await expect(content.getByRole('button', { name: '투표 제출하기', exact: true })).toHaveCount(0);
             console.log(`>>> Successfully verified duplicate vote protection`);
         });
     });

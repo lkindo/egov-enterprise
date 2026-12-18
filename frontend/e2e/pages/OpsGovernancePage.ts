@@ -56,10 +56,10 @@ export class OpsGovernancePage {
         // Wait for tree to load
         console.log(`>>> Verifying menu tree for role`);
         await expect(this.page.getByRole('heading', { name: /메뉴 계층$/ })).toBeVisible();
-        
-        // Check that either nodes are rendered or the "no menus" message is visible
+
+        // 메뉴가 배정된 그룹을 고른다 — 빈 상태도 통과로 받으면, 조회가 그룹을 잘못 넘겨 모든 그룹의 트리가 비는 결함을 놓친다.
         const nodeIcons = this.page.locator('.lucide-folder, .lucide-file');
-        const emptyState = this.page.getByText('할당된 메뉴 없음');
-        await expect(nodeIcons.first().or(emptyState)).toBeVisible({ timeout: 10000 });
+        await expect(nodeIcons.first()).toBeVisible({ timeout: 10000 });
+        await expect(this.page.getByText('할당된 메뉴 없음')).toHaveCount(0);
     }
 }

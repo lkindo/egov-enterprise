@@ -71,7 +71,7 @@ export class CollabPage {
         await expect(this.page).toHaveURL(/\/admin\/collaboration\/mail-history/);
     }
 
-    async createContact(name: string, email: string, tel: string = '01000000000') {
+    async createContact(name: string, memberName: string, email: string, tel: string = '01000000000') {
         console.log(`>>> [Collab] Creating Contact: ${name}`);
         // [2026-08-25 A1 이행] 협업 허브의 주소록 진입도 페이지 이동이라 role 이 link 다.
         await this.page.getByRole('link', { name: '주소록 관리', exact: true }).click();
@@ -105,7 +105,7 @@ export class CollabPage {
         await nameInput.fill(name);
 
         await memberNameInput.click();
-        await memberNameInput.fill(name);
+        await memberNameInput.fill(memberName);
         
         await emailInput.click();
         await emailInput.fill(email);

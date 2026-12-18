@@ -256,8 +256,12 @@ describe('address-book form validation contract', () => {
     expect(name).toHaveValue('보존할 주소록');
     expect(phone).toHaveValue('010-1234-5678');
     expect(email).toHaveValue('owner@example.com');
+    // 주소록 명칭과 구성원 성명은 서로 다른 칸이다 — 한쪽을 다른 쪽으로 복제하거나 빠뜨리면 구성원이 엉뚱한 이름으로 남는다.
     expect(mocks.createAddressBook).toHaveBeenCalledWith(expect.objectContaining({
+      adbkNm: '보존할 주소록',
       adbkMan: [expect.objectContaining({
+        nm: '홍길동',
+        emlAddr: 'owner@example.com',
         mblTelno: '01012345678',
       })],
     }));

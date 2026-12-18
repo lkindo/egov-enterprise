@@ -7,7 +7,7 @@ test.describe('조직과 메뉴 설정', () => {
      */
     test.describe('Ops Governance', () => {
         test.use({ viewport: { width: 1920, height: 1080 } });
-        test("권한 그룹을 선택하면 그룹별 메뉴 트리 또는 명시적 빈 상태를 표시한다", async ({ adminPage }) => {
+        test("관리자 그룹을 선택하면 그 그룹에 배정된 메뉴 트리를 표시한다", async ({ adminPage }) => {
             const opsPage = new OpsGovernancePage(adminPage);
             await test.step('Admin: Navigate to Menu By Authority', async () => {
                 await opsPage.gotoMenuByAuthority();

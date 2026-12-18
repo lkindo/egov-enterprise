@@ -202,7 +202,8 @@ export class SurveyPage {
             await this.page.getByRole('search').filter({ has: this.searchInput }).getByRole('button', { name: '조회', exact: true }).click();
             
             if (expectedText) {
-                const expectedLoc = this.page.getByText(expectedText).first();
+                // 빈 결과 문구('"<검색어>"에 대한 검색 결과가 없습니다.')도 검색어를 품는다 — 목록 행의 이름 칸에서 찾는다.
+                const expectedLoc = this.page.locator('td[data-label="여론조사 명칭"]').filter({ hasText: expectedText }).first();
                 if (await expectedLoc.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false)) {
                     console.log(`>>> [Survey] Found expected text: ${expectedText}`);
                     return;

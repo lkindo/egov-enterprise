@@ -134,6 +134,8 @@ test.describe('사용자와 권한 관리', () => {
                 //   서비스 계층은 UserServiceTest 가 ArgumentCaptor 로 검증한다 — 여기서는 **화면까지 오는지**를 본다
                 //   (목록 API 가 emlAddr 을 돌려주고 폼이 그것을 싣는 배선까지 포함).
                 await expect(page.locator('input[name="emlAddr"]'), '등록 때 입력한 이메일이 수정 폼에 실려 오지 않았다 — 등록이 입력값을 버렸을 수 있다').toHaveValue(`${testId}@egov.kr`, { timeout: 15000 });
+                // 등록 때 고른 소속 부서도 같은 경로로 본다 — 부서 select 의 배선이 끊기면 등록은 부서 없이 성공한다.
+                await expect(page.locator('select[name="ognzId"]'), '등록 때 고른 부서가 수정 폼에 실려 오지 않았다 — 등록이 부서를 버렸을 수 있다').toHaveValue(deptId, { timeout: 15000 });
                 await nameInput.fill(updatedName);
                 // 제출 버튼의 라벨도 '정보 수정'이므로 form 스코프로 한정한다(등록 단계와 동일 패턴).
                 //
