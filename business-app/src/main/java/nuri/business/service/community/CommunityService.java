@@ -22,6 +22,11 @@ import com.querydsl.jpa.impl.JPAQueryFactory;
 import lombok.RequiredArgsConstructor;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.util.EntityVersions;
+import org.jspecify.annotations.NonNull;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -32,9 +37,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -58,10 +66,10 @@ public class CommunityService {
      * 템플릿은 커뮤니티의 선택 연동이다. 템플릿 기능이 빠진 구성에는 구현이 없으므로 선택 주입으로 받고,
      * 구현이 없으면 새 템플릿 지정을 거부한다(fail-closed). 기존 값을 그대로 두는 수정과 템플릿 없음은 구현 없이 통과한다.
      */
-    private final org.springframework.beans.factory.ObjectProvider<nuri.foundation.core.template.TemplateAssignmentPolicy> templateAssignmentPolicy;
+    private final ObjectProvider<nuri.foundation.core.template.TemplateAssignmentPolicy> templateAssignmentPolicy;
 
     /** 가입 신청은 승인 권한자에게, 결과는 신청자에게 알린다(커밋 뒤). */
-    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final ApplicationEventPublisher eventPublisher;
 
     /** 가입 신청을 알릴 승인 권한자 수의 상한 — 권한 그룹이 넓어도 알림이 폭주하지 않게 한다. */
     private static final int MAX_APPROVER_NOTICES = 20;
@@ -72,12 +80,12 @@ public class CommunityService {
      * 중지된 커뮤니티를 되살리거나 정리하려면 관리자가 볼 수 있어야 한다.
      */
     public Page<CommunityDto> getCommunityList(String searchCnd, String searchWrd,
-            @org.jspecify.annotations.NonNull Pageable pageable) {
+            @NonNull Pageable pageable) {
         Page<CommunityDto> page = searchCommunities(searchCnd, searchWrd, pageable, false);
         // 관리 목록에 승인 대기 가입 신청 수를 싣는다. 한 페이지를 한 번의 집계로 채우고, 신청이 없으면 0 이다.
         List<Long> cmntySns = page.getContent().stream().map(CommunityDto::getCmntySn)
                 .filter(Objects::nonNull).toList();
-        Map<Long, Long> pending = new java.util.HashMap<>();
+        Map<Long, Long> pending = new HashMap<>();
         if (!cmntySns.isEmpty()) {
             communityUserRepository.countByStatusForCommunities(CommunityMemberStatus.REQUESTED.code(), cmntySns)
                     .forEach(row -> pending.put(row.getCmntySn(), row.getCnt()));
@@ -92,7 +100,7 @@ public class CommunityService {
      * 것은 관리자 목록의 의미(전체)를 보존하기 위해서다(H3).
      */
     public Page<CommunityDto> getActiveCommunityList(String searchCnd, String searchWrd,
-            @org.jspecify.annotations.NonNull Pageable pageable) {
+            @NonNull Pageable pageable) {
         return getActiveCommunityList(searchCnd, searchWrd, false, pageable);
     }
 
@@ -101,7 +109,7 @@ public class CommunityService {
      * 신청(A)·탈퇴(W)는 빠진다. 신원 축은 esntlId 다 — loginId 로 대조하면 조용히 0건이 된다. 인증 주체가 없으면 빈 목록이다.
      */
     public Page<CommunityDto> getActiveCommunityList(String searchCnd, String searchWrd, boolean joinedOnly,
-            @org.jspecify.annotations.NonNull Pageable pageable) {
+            @NonNull Pageable pageable) {
         if (!joinedOnly) {
             return searchCommunities(searchCnd, searchWrd, pageable, true, null);
         }
@@ -161,8 +169,7 @@ public class CommunityService {
     public CommunityDto getCommunity(Long cmntySn) {
         return communityRepository.findById(Objects.requireNonNull(cmntySn))
                 .map(this::toDto)
-                .orElseThrow(() -> new BusinessException(
-                        CommonErrorCode.RESOURCE_NOT_FOUND, "커뮤니티를 찾을 수 없습니다: " + cmntySn));
+                .orElseThrow(() -> communityNotFound(cmntySn));
     }
 
     /**
@@ -180,13 +187,12 @@ public class CommunityService {
         return communityRepository.findById(Objects.requireNonNull(cmntySn))
                 .filter(community -> "Y".equals(community.getUseYn()) && "REGC01".equals(community.getRegSeCd()))
                 .map(this::toDto)
-                .orElseThrow(() -> new BusinessException(
-                        CommonErrorCode.RESOURCE_NOT_FOUND, "커뮤니티를 찾을 수 없습니다: " + cmntySn));
+                .orElseThrow(() -> communityNotFound(cmntySn));
     }
 
     @Transactional
     public CommunityDto createCommunity(String userId, CommunityDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("COMMUNITY_CREATE_ALL");
+        SecurityUtil.assertPermission("COMMUNITY_CREATE_ALL");
         String templateId = normalizeTemplateId(dto.getTmpltId());
         if (templateId != null) assertAssignableTemplate(templateId);
         Community community = Community.builder()
@@ -211,10 +217,10 @@ public class CommunityService {
 
     @Transactional
     public void updateCommunity(String userId, CommunityDto dto) {
-        nuri.business.security.util.SecurityUtil.assertPermission("COMMUNITY_UPDATE_ALL");
+        SecurityUtil.assertPermission("COMMUNITY_UPDATE_ALL");
         Community community = communityRepository.findByIdForUpdate(Objects.requireNonNull(dto.getCmntySn()))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "커뮤니티를 찾을 수 없습니다: " + dto.getCmntySn()));
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), community.getVersion());
+                .orElseThrow(() -> communityNotFound(dto.getCmntySn()));
+        EntityVersions.assertCurrent(dto.getVersion(), community.getVersion());
 
         String templateId = normalizeTemplateId(dto.getTmpltId());
         // 기존 비활성·식별 불가 ID의 유지 정정은 허용한다. 새 선택만 활성 검증을 한다.
@@ -231,9 +237,9 @@ public class CommunityService {
 
     @Transactional
     public void deleteCommunity(Long cmntySn, String userId) {
-        nuri.business.security.util.SecurityUtil.assertPermission("COMMUNITY_DELETE_ALL");
+        SecurityUtil.assertPermission("COMMUNITY_DELETE_ALL");
         Community community = communityRepository.findByIdForUpdate(Objects.requireNonNull(cmntySn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "커뮤니티를 찾을 수 없습니다: " + cmntySn));
+                .orElseThrow(() -> communityNotFound(cmntySn));
         community.delete();
     }
 
@@ -294,7 +300,7 @@ public class CommunityService {
         // 정식 등록(REGC01)이 아닌 커뮤니티는 사용자 상세(getActiveCommunity)처럼 없는 것으로 답한다 — 번호만 알면 신청이 되는 길을 닫는다.
         Community community = communityRepository.findById(Objects.requireNonNull(cmntySn))
                 .filter(found -> "REGC01".equals(found.getRegSeCd()))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "커뮤니티를 찾을 수 없습니다: " + cmntySn));
+                .orElseThrow(() -> communityNotFound(cmntySn));
 
         // 아래 둘(비활성·이미 가입)은 '미존재'가 아니라 '상태 위반'이라 404·400 이 아닌 409 다 — 요청은 올바르고 현재 리소스
         //   상태와 충돌할 뿐이라 고칠 입력이 없다. 같은 메서드에 '미존재→404'와 '상태위반→409' 두 축이 함께 있어 축별로
@@ -304,7 +310,7 @@ public class CommunityService {
         }
 
         CommunityUserId id = new CommunityUserId(cmntySn, userId);
-        java.util.Optional<CommunityUser> existing = communityUserRepository.findByIdForUpdate(id);
+        Optional<CommunityUser> existing = communityUserRepository.findByIdForUpdate(id);
         if (existing.isPresent()) {
             // 탈퇴한 사용자는 다시 신청할 수 있다. 복합 PK 라 새 행을 만들 수 없으므로 같은 행을
             //   신청 상태로 되돌린다 — 승인 없이 회원으로 되살리지 않는다. 신청·회원·어휘 밖 상태는 409 다.
@@ -333,13 +339,13 @@ public class CommunityService {
     private void notifyApprovers(Community community, String applicantEsntlId) {
         // 상한 + 1 만 읽는다 — 신청자 자신이 보유자여도 빼고 나서 상한을 채운다(보유자 전체를 메모리로 올리지 않는다).
         List<String> approvers = userRepository.findActiveEsntlIdsHoldingPermission("COMMUNITY_APPROVE",
-                        org.springframework.data.domain.Limit.of(MAX_APPROVER_NOTICES + 1)).stream()
+                        Limit.of(MAX_APPROVER_NOTICES + 1)).stream()
                 .filter(id -> !id.equals(applicantEsntlId))
                 .limit(MAX_APPROVER_NOTICES)
                 .toList();
         String title = "커뮤니티 가입 신청이 들어왔습니다";
         String content = communityName(community) + " 에 새 가입 신청이 있습니다.";
-        java.util.UUID eventId = java.util.UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
         approvers.stream().sorted().forEach(receiver -> eventPublisher.publishEvent(
                 new nuri.foundation.core.event.NotificationRequestedEvent(eventId, receiver, title, content, COMMUNITY_MANAGE_ROUTE)));
         // [GAP-CMTY-001] 그 커뮤니티의 운영자에게도 알린다 — 운영자는 관리 화면이 아니라 커뮤니티 상세의 운영 패널에서 처리한다.
@@ -385,16 +391,14 @@ public class CommunityService {
      * <p>관리자는 폐쇄된 커뮤니티의 회원도 볼 수 있어야 하므로(정리·복구) 무필터 {@code findById} 로 존재만 확인한다.
      */
     public Page<CommunityMemberDto> getMembers(Long cmntySn, CommunityMemberStatus status,
-            @org.jspecify.annotations.NonNull Pageable pageable) {
+            @NonNull Pageable pageable) {
         SecurityUtil.assertPermission("COMMUNITY_READ_ALL");
         requireCommunity(cmntySn);
-        Pageable sorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
-                Sort.by(Sort.Order.desc("joinYmd"), Sort.Order.asc("id.userId")));
+        Pageable sorted = memberPageable(pageable);
         Page<CommunityUser> page = status == null
                 ? communityUserRepository.findByIdCmntySn(Objects.requireNonNull(cmntySn), sorted)
                 : communityUserRepository.findByIdCmntySnAndMbrSttsCd(Objects.requireNonNull(cmntySn), status.code(), sorted);
-        Map<String, String> names = resolveUserNames(page.getContent());
-        return page.map(member -> CommunityMemberDto.from(member, names.get(member.getId().getUserId())));
+        return toMemberPage(page);
     }
 
     /**
@@ -413,7 +417,7 @@ public class CommunityService {
         // 닫는 처리(커뮤니티 행 잠금)와 겹치면 먼저 커밋된 사용 여부로 판정한다 — 신청 행 → 커뮤니티 행 순서로 잠근다(교착 회피).
         //   운영자 판정에서 이미 읽은 커뮤니티가 그 사이 바뀌었으면 잠금 읽기가 버전 불일치(409)로 끝난다.
         Community community = communityRepository.findByIdForUpdate(Objects.requireNonNull(cmntySn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "커뮤니티를 찾을 수 없습니다: " + cmntySn));
+                .orElseThrow(() -> communityNotFound(cmntySn));
         if (!"Y".equals(community.getUseYn())) {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
                     "사용 안 함(폐쇄) 상태인 커뮤니티의 가입 신청은 승인할 수 없습니다. 사용 여부를 '사용'으로 바꾼 뒤 승인하거나 신청을 반려하세요.");
@@ -465,13 +469,21 @@ public class CommunityService {
      * 운영자 회원·가입 신청 목록 — 그 커뮤니티의 운영자 또는 {@code COMMUNITY_READ_ALL} 보유자. 이름만 싣고 연락처는 싣지 않는다.
      */
     public Page<CommunityMemberDto> getMembersAsOperator(Long cmntySn, CommunityMemberStatus status,
-            @org.jspecify.annotations.NonNull Pageable pageable) {
+            @NonNull Pageable pageable) {
         assertOperatorOrPermission(cmntySn, "COMMUNITY_READ_ALL");
-        Pageable sorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
-                Sort.by(Sort.Order.desc("joinYmd"), Sort.Order.asc("id.userId")));
+        Pageable sorted = memberPageable(pageable);
         Page<CommunityUser> page = status == null
                 ? communityUserRepository.findByIdCmntySn(Objects.requireNonNull(cmntySn), sorted)
                 : communityUserRepository.findByIdCmntySnAndMbrSttsCd(Objects.requireNonNull(cmntySn), status.code(), sorted);
+        return toMemberPage(page);
+    }
+
+    private static Pageable memberPageable(Pageable pageable) {
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                Sort.by(Sort.Order.desc("joinYmd"), Sort.Order.asc("id.userId")));
+    }
+
+    private Page<CommunityMemberDto> toMemberPage(Page<CommunityUser> page) {
         Map<String, String> names = resolveUserNames(page.getContent());
         return page.map(member -> CommunityMemberDto.from(member, names.get(member.getId().getUserId())));
     }
@@ -524,8 +536,8 @@ public class CommunityService {
     public void updateProfileAsOperator(Long cmntySn, CommunityOperatorRequests.ProfileRequest request) {
         assertOperatorOrPermission(cmntySn, "COMMUNITY_UPDATE_ALL");
         Community community = communityRepository.findByIdForUpdate(Objects.requireNonNull(cmntySn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "커뮤니티를 찾을 수 없습니다: " + cmntySn));
-        nuri.foundation.core.util.EntityVersions.assertCurrent(request.version(), community.getVersion());
+                .orElseThrow(() -> communityNotFound(cmntySn));
+        EntityVersions.assertCurrent(request.version(), community.getVersion());
         community.update(request.cmntyNm(), request.cmntyIntroCn(), community.getTmpltId(), community.getUseYn());
     }
 
@@ -553,7 +565,7 @@ public class CommunityService {
     /** 커뮤니티 행을 잠근 뒤 운영자 수를 센다 — 한 명뿐이면 409. 회원 행 → 커뮤니티 행 순서로 잠근다(교착 회피). */
     private void assertNotLastOperator(Long cmntySn, String message) {
         communityRepository.findByIdForUpdate(Objects.requireNonNull(cmntySn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "커뮤니티를 찾을 수 없습니다: " + cmntySn));
+                .orElseThrow(() -> communityNotFound(cmntySn));
         if (communityUserRepository.countOperators(cmntySn) <= 1) {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE, message);
         }
@@ -572,8 +584,11 @@ public class CommunityService {
 
     private Community requireCommunity(Long cmntySn) {
         return communityRepository.findById(Objects.requireNonNull(cmntySn))
-                .orElseThrow(() -> new BusinessException(
-                        CommonErrorCode.RESOURCE_NOT_FOUND, "커뮤니티를 찾을 수 없습니다: " + cmntySn));
+                .orElseThrow(() -> communityNotFound(cmntySn));
+    }
+
+    private static BusinessException communityNotFound(Long cmntySn) {
+        return new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "커뮤니티를 찾을 수 없습니다: " + cmntySn);
     }
 
     private CommunityUser requireMembership(Long cmntySn, String userId) {

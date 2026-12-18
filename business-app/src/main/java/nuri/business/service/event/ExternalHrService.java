@@ -10,6 +10,7 @@ import nuri.business.service.event.dto.ExternalHrListItemDto;
 import nuri.foundation.core.audit.SensitiveAuditPort;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.util.EntityVersions;
 import nuri.foundation.core.validation.Ymd;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -19,7 +20,9 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Arrays;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
@@ -40,20 +43,21 @@ public class ExternalHrService {
     public Page<ExternalHrListItemDto> getExternalHrList(Long evntSn, String name, Pageable pageable) {
         Pageable page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
                 pageable.getSort().and(UNIQUE_TIE_BREAKER));
+        return findExternalHrs(evntSn, name, page).map(ExternalHrListItemDto::from);
+    }
+
+    private Page<ExternalHr> findExternalHrs(Long evntSn, String name, Pageable page) {
         boolean hasName = name != null && !name.trim().isEmpty();
         if (evntSn != null && hasName) {
-            return externalHrRepository.findByEvntSnAndOtsdHrNmContaining(evntSn, name, page)
-                    .map(ExternalHrListItemDto::from);
+            return externalHrRepository.findByEvntSnAndOtsdHrNmContaining(evntSn, name, page);
         }
         if (evntSn != null) {
-            return externalHrRepository.findByEvntSn(evntSn, page)
-                    .map(ExternalHrListItemDto::from);
+            return externalHrRepository.findByEvntSn(evntSn, page);
         }
         if (hasName) {
-            return externalHrRepository.findByOtsdHrNmContaining(name, page)
-                    .map(ExternalHrListItemDto::from);
+            return externalHrRepository.findByOtsdHrNmContaining(name, page);
         }
-        return externalHrRepository.findAll(page).map(ExternalHrListItemDto::from);
+        return externalHrRepository.findAll(page);
     }
 
     /** 외부인사 단건 상세 조회(원문) — 복합키 도메인 좌표를 감사 원장에 남긴다. */
@@ -110,7 +114,7 @@ public class ExternalHrService {
         String actorLoginId = currentLoginId();
         ExternalHr hr = findRequired(evntSn, otsdHrId);
         assertUpdateOwnerOrAll(hr);
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), hr.getVersion());
+        EntityVersions.assertCurrent(dto.getVersion(), hr.getVersion());
         hr.update(dto.getGndrCd(), dto.getOtsdHrNm(), dto.getCrTypeCd(), dto.getOgdpInstNm(), dto.getBrdtYmd(),
                 dto.getAreaNo(), dto.getMdTelno(), dto.getEndTelno(), dto.getEmlAddr(), actorLoginId);
         externalHrRepository.flush();
@@ -137,8 +141,8 @@ public class ExternalHrService {
 
     // 도메인 조각이 점을 담지 않게 해 조각 경계가 하나로 정해진다 — `[^\s@]+\.[^\s@]+` 꼴은 점 위치를 여러 갈래로 시도해
     //   긴 입력에서 다항 시간 역추적이 된다(CodeQL java/polynomial-redos).
-    private static final java.util.regex.Pattern EMAIL = java.util.regex.Pattern.compile("^[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+$");
-    private static final java.util.regex.Pattern TELNO_PART = java.util.regex.Pattern.compile("^\\d{1,4}$");
+    private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+$");
+    private static final Pattern TELNO_PART = Pattern.compile("^\\d{1,4}$");
 
     /**
      * 값이 있을 때의 형식만 본다(2026-11-14). 화면(ExternalHrClient)은 이메일 형식과 전화번호 숫자를 검사하지만 서버는 길이만 봐서,
@@ -157,7 +161,7 @@ public class ExternalHrService {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이메일 형식이 올바르지 않습니다.");
             }
         }
-        for (String part : java.util.Arrays.asList(dto.getAreaNo(), dto.getMdTelno(), dto.getEndTelno())) {
+        for (String part : Arrays.asList(dto.getAreaNo(), dto.getMdTelno(), dto.getEndTelno())) {
             if (filled(part) && !TELNO_PART.matcher(part).matches()) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "전화번호는 숫자만 입력해 주세요.");
             }

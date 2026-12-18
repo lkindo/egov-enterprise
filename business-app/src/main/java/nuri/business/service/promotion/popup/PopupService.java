@@ -8,6 +8,9 @@ import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.file.AttachmentAssignmentPolicy;
 import nuri.business.service.promotion.popup.dto.PopupDto;
 import nuri.business.service.promotion.popup.dto.PopupSaveRequest;
+import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.SafeUrls;
+import nuri.foundation.core.util.ServiceTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -65,7 +68,7 @@ public class PopupService {
      * 순서가 없으면 DB 가 돌려주는 순서가 행을 고칠 때마다 바뀌어, 같은 팝업들의 차례가 접속할 때마다 달라질 수 있다.
      */
     public List<PopupDto> getActivePopups() {
-        return popupRepository.findActivePopups(LocalDate.now(nuri.foundation.core.util.ServiceTime.clock())).stream()
+        return popupRepository.findActivePopups(LocalDate.now(ServiceTime.clock())).stream()
                 .sorted(ACTIVE_POPUP_ORDER)
                 .map(PopupDto::from)
                 .collect(Collectors.toList());
@@ -73,8 +76,11 @@ public class PopupService {
 
     /** 관리 화면의 단건 조회 — 게시 여부·기간과 관계없이 돌려준다. 사용자 화면은 {@link #getPublishedPopup} 을 쓴다. */
     public PopupDto getPopup(Long popupSn) {
+        return PopupDto.from(findPopup(popupSn));
+    }
+
+    private Popup findPopup(Long popupSn) {
         return popupRepository.findById(Objects.requireNonNull(popupSn))
-                .map(PopupDto::from)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
     }
 
@@ -85,7 +91,7 @@ public class PopupService {
      * 팝업이나 아직 시작하지 않은·끝난 팝업도 읽힌다.
      */
     public PopupDto getPublishedPopup(Long popupSn) {
-        LocalDate today = LocalDate.now(nuri.foundation.core.util.ServiceTime.clock());
+        LocalDate today = LocalDate.now(ServiceTime.clock());
         return popupRepository.findById(Objects.requireNonNull(popupSn))
                 .filter(popup -> popup.isPublishedOn(today))
                 .map(PopupDto::from)
@@ -98,7 +104,7 @@ public class PopupService {
         validateDimensions(dto);
         assertLinkable(dto.getFileUrl());
         Long atchFileSn = parseRequestedAttachmentId(dto.getFileUrl());
-        LocalDate[] period = noticePeriod(dto);
+        NoticePeriod period = noticePeriod(dto);
         if (atchFileSn != null) {
             attachmentAssignmentPolicy.assertAssignable(atchFileSn);
         }
@@ -109,8 +115,8 @@ public class PopupService {
                 .popupVrtcPstn(dto.getPopupVrtcPstn())
                 .popupVrtcSz(dto.getPopupVrtcSz())
                 .popupWdthSz(dto.getPopupWdthSz())
-                .ntceBgnde(period[0])
-                .ntceEndde(period[1])
+                .ntceBgnde(period.begin())
+                .ntceEndde(period.end())
                 .stopvewSetupYn(dto.getStopvewSetupYn())
                 .ntceYn(dto.getNtceYn())
                 .build();
@@ -122,12 +128,11 @@ public class PopupService {
     @Transactional
     public void updatePopup(Long popupSn, String userId, PopupDto dto) {
         SecurityUtil.assertPermission("POPUP_UPDATE");
-        Popup popup = popupRepository.findById(Objects.requireNonNull(popupSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        Popup popup = findPopup(popupSn);
         // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), popup.getVersion());
+        EntityVersions.assertCurrent(dto.getVersion(), popup.getVersion());
         validateDimensions(dto);
-        LocalDate[] period = noticePeriod(dto);
+        NoticePeriod period = noticePeriod(dto);
         if (!Objects.equals(popup.getFileUrl(), dto.getFileUrl())) {
             assertLinkable(dto.getFileUrl());
         }
@@ -141,8 +146,8 @@ public class PopupService {
         popup.update(dto.getPopupTtlNm(), dto.getFileUrl(), dto.getPopupWdthPstn(),
                 dto.getPopupVrtcPstn(),
                 dto.getPopupVrtcSz(), dto.getPopupWdthSz(),
-                period[0],
-                period[1],
+                period.begin(),
+                period.end(),
                 dto.getStopvewSetupYn(), dto.getNtceYn());
         popup.setLastMdfrId(userId);
         if (currentAtchFileSn != null && !Objects.equals(currentAtchFileSn, requestedAtchFileSn)) {
@@ -154,8 +159,7 @@ public class PopupService {
     @Transactional
     public void deletePopup(Long popupSn) {
         SecurityUtil.assertPermission("POPUP_DELETE");
-        Popup popup = popupRepository.findById(Objects.requireNonNull(popupSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        Popup popup = findPopup(popupSn);
         Long atchFileSn = parsePersistedAttachmentId(popup.getFileUrl());
         popupRepository.delete(popup);
         if (atchFileSn != null) {
@@ -171,20 +175,21 @@ public class PopupService {
         }
     }
 
+    private record NoticePeriod(LocalDate begin, LocalDate end) {
+    }
+
     /**
      * 게시 기간 — 시작일·종료일을 읽고 순서를 확인한다. 화면 폼만 확인하면 API 를 직접 부를 때 종료일이 시작일보다 앞선
      * 팝업이 저장되고, 그 팝업은 어느 날에도 뜨지 않는다({@code findActivePopups} 는 오늘이 두 날짜 사이인 행만 고른다).
      * 둘 중 하나가 비면 순서를 볼 수 없어 그대로 둔다.
-     *
-     * @return {@code [시작일, 종료일]} — 비어 있으면 null
      */
-    private static LocalDate[] noticePeriod(PopupDto dto) {
+    private static NoticePeriod noticePeriod(PopupDto dto) {
         LocalDate begin = noticeDate(dto.getNtceBgnde());
         LocalDate end = noticeDate(dto.getNtceEndde());
         if (begin != null && end != null && end.isBefore(begin)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "게시 종료일은 시작일보다 빠를 수 없습니다.");
         }
-        return new LocalDate[] {begin, end};
+        return new NoticePeriod(begin, end);
     }
 
     /**
@@ -203,7 +208,7 @@ public class PopupService {
     }
 
     private static void assertLinkable(String fileUrl) {
-        if (!nuri.foundation.core.util.SafeUrls.isLinkable(fileUrl)) {
+        if (!SafeUrls.isLinkable(fileUrl)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "이미지 주소는 /로 시작하는 사이트 안 경로이거나 http(s) 주소여야 합니다.");
         }
