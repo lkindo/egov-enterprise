@@ -10,17 +10,20 @@ import nuri.business.service.report.dto.WorkReportDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.validation.Ymd;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -32,8 +35,7 @@ public class WorkReportService extends BaseAbstractService {
     private final UserRepository userRepository;
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
 
-    private static final java.util.regex.Pattern STORAGE_DATE =
-            java.util.regex.Pattern.compile(nuri.foundation.core.validation.Ymd.OPTIONAL_PATTERN);
+    private static final Pattern STORAGE_DATE = Pattern.compile(Ymd.OPTIONAL_PATTERN);
 
     private static String requireReportTitle(WorkReportDto dto) {
         if (dto.getRptTtl() == null || dto.getRptTtl().isBlank()) {
@@ -77,11 +79,10 @@ public class WorkReportService extends BaseAbstractService {
 
     @Transactional
     public void updateWorkReport(WorkReportDto dto) {
-        WorkReport entity = workReportRepository.findById(Objects.requireNonNull(dto.getRptpSn()))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        WorkReport entity = findWorkReport(Objects.requireNonNull(dto.getRptpSn()));
 
         // 소유권 검증(IDOR 방어): 작성자(frstRgtrId=loginId) 본인 또는 관리자만 수정 가능.
-        nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "WORK_RPT_UPDATE_ALL");
+        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "WORK_RPT_UPDATE_ALL");
         // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
         EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         String rptTtl = requireReportTitle(dto);
@@ -103,11 +104,10 @@ public class WorkReportService extends BaseAbstractService {
 
     @Transactional
     public void deleteWorkReport(@NonNull Long rptpSn) {
-        WorkReport entity = workReportRepository.findById(rptpSn)
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        WorkReport entity = findWorkReport(rptpSn);
 
         // 소유권 검증(IDOR 방어): 작성자 본인 또는 관리자만 삭제 가능.
-        nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "WORK_RPT_DELETE_ALL");
+        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "WORK_RPT_DELETE_ALL");
 
         Long atchFileSn = entity.getAtchFileSn();
         workReportRepository.delete(entity);
@@ -115,6 +115,11 @@ public class WorkReportService extends BaseAbstractService {
             workReportRepository.flush();
             attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
         }
+    }
+
+    private WorkReport findWorkReport(Long rptpSn) {
+        return workReportRepository.findById(rptpSn)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
     }
 
     /**
@@ -228,7 +233,7 @@ public class WorkReportService extends BaseAbstractService {
             return true;
         }
         String owner = entity.getFrstRgtrId();
-        return org.springframework.util.StringUtils.hasText(owner)
+        return StringUtils.hasText(owner)
                 && SecurityUtil.getCurrentLoginId().filter(owner::equals).isPresent();
     }
 

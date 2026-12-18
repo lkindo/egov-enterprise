@@ -3,7 +3,11 @@ import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.business.security.util.SecurityUtil;
 
 import nuri.foundation.core.exception.BusinessException;
-import nuri.business.domain.help.*;
+import nuri.foundation.core.util.EntityVersions;
+import nuri.business.domain.help.Hpcm;
+import nuri.business.domain.help.HpcmRepository;
+import nuri.business.domain.help.OnlineManual;
+import nuri.business.domain.help.OnlineManualRepository;
 import nuri.business.service.help.dto.HpcmDto;
 import nuri.business.service.help.dto.HpcmMapper;
 import nuri.business.service.help.dto.OnlineManualDto;
@@ -52,8 +56,11 @@ public class HelpService {
     }
 
     public HpcmDto getHpcm(Long hlpSn) {
+        return hpcmMapper.toDto(findHpcm(hlpSn));
+    }
+
+    private Hpcm findHpcm(Long hlpSn) {
         return hpcmRepository.findById(Objects.requireNonNull(hlpSn))
-                .map(hpcmMapper::toDto)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
     }
 
@@ -83,9 +90,8 @@ public class HelpService {
     @Transactional
     public void updateHpcm(Long hlpSn, HpcmDto dto) {
         SecurityUtil.assertPermission("HELP_UPDATE");
-        Hpcm entity = hpcmRepository.findById(Objects.requireNonNull(hlpSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+        Hpcm entity = findHpcm(hlpSn);
+        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         entity.update(dto.getHlpSeCd(), dto.getHlpDfn(), dto.getHlpExpln());
     }
 
@@ -96,8 +102,7 @@ public class HelpService {
     @Transactional
     public void deleteHpcm(Long hlpSn) {
         SecurityUtil.assertPermission("HELP_DELETE");
-        Hpcm entity = hpcmRepository.findById(Objects.requireNonNull(hlpSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        Hpcm entity = findHpcm(hlpSn);
         hpcmRepository.delete(entity);
     }
 
@@ -121,8 +126,11 @@ public class HelpService {
     }
 
     public OnlineManualDto getOnlineManual(Long onlnMnlSn) {
+        return onlineManualMapper.toDto(findOnlineManual(onlnMnlSn));
+    }
+
+    private OnlineManual findOnlineManual(Long onlnMnlSn) {
         return onlineManualRepository.findById(Objects.requireNonNull(onlnMnlSn))
-                .map(onlineManualMapper::toDto)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
     }
 
@@ -147,9 +155,8 @@ public class HelpService {
     @Transactional
     public void updateOnlineManual(Long onlnMnlSn, OnlineManualDto dto) {
         SecurityUtil.assertPermission("HELP_UPDATE");
-        OnlineManual entity = onlineManualRepository.findById(Objects.requireNonNull(onlnMnlSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+        OnlineManual entity = findOnlineManual(onlnMnlSn);
+        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         entity.update(dto.getOnlnMnlNm(), dto.getOnlnMnlSeCd(), dto.getOnlnMnlDfn(), dto.getOnlnMnlExpln());
     }
 
@@ -157,8 +164,7 @@ public class HelpService {
     @Transactional
     public void deleteOnlineManual(Long onlnMnlSn) {
         SecurityUtil.assertPermission("HELP_DELETE");
-        var entity = onlineManualRepository.findById(Objects.requireNonNull(onlnMnlSn))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        OnlineManual entity = findOnlineManual(onlnMnlSn);
         onlineManualRepository.delete(entity);
     }
 }

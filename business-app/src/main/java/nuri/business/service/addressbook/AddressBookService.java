@@ -5,6 +5,7 @@ import nuri.business.domain.addressbook.AddressBook;
 import nuri.business.domain.addressbook.AddressBookRepository;
 import nuri.business.domain.addressbook.AddressBookUser;
 import nuri.business.domain.addressbook.AddressBookUserRepository;
+import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.addressbook.dto.AddressBookDto;
 import nuri.business.service.addressbook.dto.AddressBookUserDto;
 import nuri.business.service.addressbook.dto.AddressBookUserSelectionDto;
@@ -17,14 +18,18 @@ import org.springframework.data.domain.Pageable;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.List;
-import java.util.Objects;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -52,7 +57,7 @@ public class AddressBookService {
         // [IDOR] 소유자/관리자만 열람(PII) — 목록(searchAddressBooks)이 wrterId 로만 스코핑되므로 상세도 동일 가드가 필요하다.
         // 공개범위(rlsScopeCd) 예외는 두지 않는다: 코드값이 표준화돼 있지 않고('P'/'G'/'PUBLIC'/'COMPANY' 혼재)
         // 목록 조회도 타인의 '공개' 주소록을 노출하지 않으므로, 상세만 여는 것은 열거 취약점이 된다.
-        nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "ADBK_READ_ALL");
+        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "ADBK_READ_ALL");
         assertInUse(entity);
 
         AddressBookDto dto = convertToDto(entity);
@@ -77,17 +82,7 @@ public class AddressBookService {
 
         if (dto.getAdbkMan() != null) {
             for (AddressBookUserDto userDto : dto.getAdbkMan()) {
-                // 연결된 사용자는 요청에서 받지 않는다 — 손으로 적는 연락처다.
-                AddressBookUser userEntity = AddressBookUser.builder()
-                        .addressBook(entity)
-                        .nm(userDto.getNm())
-                        .emlAddr(userDto.getEmlAddr())
-                        .homeTelno(userDto.getHomeTelno())
-                        .mblTelno(userDto.getMblTelno())
-                        .ofcTelno(userDto.getOfcTelno())
-                        .faxNo(userDto.getFaxNo())
-                        .build();
-                addressBookUserRepository.save(userEntity);
+                addressBookUserRepository.save(buildAddressBookUser(entity, userDto));
             }
         }
         // [ADR-0036] 생성 응답(201)의 본문은 새 주소록의 일련번호다.
@@ -98,7 +93,7 @@ public class AddressBookService {
     public void updateAddressBook(String userId, AddressBookDto dto) {
         AddressBook entity = addressBookRepository.findByIdForUpdate(Objects.requireNonNull(dto.getAdbkSn()))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "수정할 주소록이 존재하지 않습니다."));
-        nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "ADBK_UPDATE_ALL"); // [IDOR] 소유자/관리자만 수정(PII)
+        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "ADBK_UPDATE_ALL"); // [IDOR] 소유자/관리자만 수정(PII)
         assertInUse(entity);
 
         // 잠금만으로는 앞선 조회에서 만들어진 오래된 전체 구성원 목록을 판별할 수 없다.
@@ -122,23 +117,11 @@ public class AddressBookService {
          * 구성원은 adbkMbrSn 으로 가리킨다. 요청의 adbkMbrSn 이 이 주소록의 구성원이 아니거나 두 번 나오면 무엇을 고칠지
          * 정할 수 없어 400 이다 — 남의 주소록 구성원을 번호로 끌어와 고치는 경로도 이것으로 막힌다.
          */
-        java.util.Map<Long, AddressBookUser> existingById = new java.util.HashMap<>();
+        Map<Long, AddressBookUser> existingById = new HashMap<>();
         for (AddressBookUser existing : existingUsers) {
             existingById.put(existing.getAdbkMbrSn(), existing);
         }
-        java.util.Set<Long> kept = new java.util.HashSet<>();
-        for (AddressBookUserDto userDto : dto.getAdbkMan()) {
-            Long adbkMbrSn = userDto.getAdbkMbrSn();
-            if (adbkMbrSn == null) {
-                continue;
-            }
-            if (!existingById.containsKey(adbkMbrSn)) {
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이 주소록의 구성원이 아닙니다.");
-            }
-            if (!kept.add(adbkMbrSn)) {
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "같은 구성원이 두 번 들어 있습니다.");
-            }
-        }
+        Set<Long> kept = validateUpdatedMemberIds(dto.getAdbkMan(), existingById);
 
         entity.update(dto.getAdbkNm(), dto.getRlsScopeCd(), useYn);
 
@@ -154,24 +137,46 @@ public class AddressBookService {
                         userDto.getHomeTelno(), userDto.getMblTelno(), userDto.getOfcTelno(), userDto.getFaxNo());
                 continue;
             }
-            AddressBookUser newUser = AddressBookUser.builder()
-                    .addressBook(entity)
-                    .nm(userDto.getNm())
-                    .emlAddr(userDto.getEmlAddr())
-                    .homeTelno(userDto.getHomeTelno())
-                    .mblTelno(userDto.getMblTelno())
-                    .ofcTelno(userDto.getOfcTelno())
-                    .faxNo(userDto.getFaxNo())
-                    .build();
-            addressBookUserRepository.save(newUser);
+            addressBookUserRepository.save(buildAddressBookUser(entity, userDto));
         }
+    }
+
+    private static Set<Long> validateUpdatedMemberIds(
+            List<AddressBookUserDto> members, Map<Long, AddressBookUser> existingById) {
+        Set<Long> kept = new HashSet<>();
+        for (AddressBookUserDto userDto : members) {
+            Long adbkMbrSn = userDto.getAdbkMbrSn();
+            if (adbkMbrSn == null) {
+                continue;
+            }
+            if (!existingById.containsKey(adbkMbrSn)) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이 주소록의 구성원이 아닙니다.");
+            }
+            if (!kept.add(adbkMbrSn)) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "같은 구성원이 두 번 들어 있습니다.");
+            }
+        }
+        return kept;
+    }
+
+    private static AddressBookUser buildAddressBookUser(AddressBook entity, AddressBookUserDto userDto) {
+        // 연결된 사용자는 요청에서 받지 않는다 — 손으로 적는 연락처다.
+        return AddressBookUser.builder()
+                .addressBook(entity)
+                .nm(userDto.getNm())
+                .emlAddr(userDto.getEmlAddr())
+                .homeTelno(userDto.getHomeTelno())
+                .mblTelno(userDto.getMblTelno())
+                .ofcTelno(userDto.getOfcTelno())
+                .faxNo(userDto.getFaxNo())
+                .build();
     }
 
     @Transactional
     public void deleteAddressBook(Long adbkSn) {
         AddressBook entity = addressBookRepository.findByIdForUpdate(adbkSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "삭제할 주소록이 존재하지 않습니다."));
-        nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "ADBK_DELETE_ALL"); // [IDOR] 소유자/관리자만 삭제(PII)
+        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "ADBK_DELETE_ALL"); // [IDOR] 소유자/관리자만 삭제(PII)
 
         entity.update(entity.getAdbkNm(), entity.getRlsScopeCd(), "N");
     }
@@ -181,7 +186,7 @@ public class AddressBookService {
      * 로그인 ID·이메일·휴대전화를 실으면 전 직원 연락처 열람 창구가 된다.
      */
     public Page<AddressBookUserSelectionDto> searchUserSelections(String searchWrd, @NonNull Pageable pageable) {
-        nuri.business.security.util.SecurityUtil.assertPermission("ADBK_READ");
+        SecurityUtil.assertPermission("ADBK_READ");
         Pageable requestedPageable = Objects.requireNonNull(pageable);
         Pageable cappedPageable = PageRequest.of(
                 requestedPageable.getPageNumber(),
