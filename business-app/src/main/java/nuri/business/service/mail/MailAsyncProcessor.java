@@ -62,9 +62,9 @@ public class MailAsyncProcessor {
         if (!self.claimQueued(emlDsptchSn, queuedAt, claimedAt)) {
             return CompletableFuture.completedFuture(null);
         }
-        boolean delivered = self.deliverMail(emlDsptchSn, sj, emailCn, dsptchPerson, recptnPerson);
-        meterRegistry.counter("mail.dispatch.total", "result", delivered ? "success" : "failure").increment();
-        self.recordResult(emlDsptchSn, queuedAt, claimedAt, delivered ? "S" : "F", senderEsntlId);
+        Delivery outcome = self.deliverMail(emlDsptchSn, sj, emailCn, dsptchPerson, recptnPerson);
+        meterRegistry.counter("mail.dispatch.total", "result", outcome.metric).increment();
+        self.recordResult(emlDsptchSn, queuedAt, claimedAt, outcome.code, senderEsntlId);
         return CompletableFuture.completedFuture(null);
     }
 
@@ -73,14 +73,28 @@ public class MailAsyncProcessor {
         return sentMailRepository.claimQueued(emlDsptchSn, queuedAt, claimedAt) == 1;
     }
 
+    public enum Delivery {
+        SENT("S", "success"), FAILED("F", "failure"), UNCONFIRMED("U", "unconfirmed");
+
+        private final String code;
+        private final String metric;
+
+        Delivery(String code, String metric) {
+            this.code = code;
+            this.metric = metric;
+        }
+    }
+
     /** 결과 CAS를 이긴 시도의 알림을 같은 트랜잭션에 저장한다. */
-    private void notifyDeliveryFailure(Long emlDsptchSn, LocalDateTime queuedAt, String senderEsntlId) {
+    private void notifyDeliveryIssue(Long emlDsptchSn, LocalDateTime queuedAt, String senderEsntlId, boolean uncertain) {
         // intent에서 전달받은 시각을 사용한다. DB 재조회 시각의 정밀도로 시도 식별자를 바꾸지 않는다.
         UUID eventId = UUID.nameUUIDFromBytes(
                 ("MAIL_FAILURE:" + emlDsptchSn + ":" + queuedAt).getBytes(StandardCharsets.UTF_8));
         sentMailRepository.findById(emlDsptchSn).ifPresent(mail -> eventPublisher.publishEvent(
-                new nuri.foundation.core.event.NotificationRequestedEvent(eventId, senderEsntlId, "메일 발송 실패",
-                        failureNotice(mail.getEmlTtl(), mail.getRcvrNm()), MAIL_HISTORY_PATH)));
+                new nuri.foundation.core.event.NotificationRequestedEvent(eventId, senderEsntlId,
+                        uncertain ? "메일 발송 결과 미확정" : "메일 발송 실패",
+                        uncertain ? "메일이 이미 전달됐을 수 있습니다. 중복 발송을 피하려면 발신 이력과 수신 여부를 확인해 주세요."
+                                : failureNotice(mail.getEmlTtl(), mail.getRcvrNm()), MAIL_HISTORY_PATH)));
     }
 
     static String failureNotice(String title, String receiverName) {
@@ -98,7 +112,7 @@ public class MailAsyncProcessor {
      *
      * <p>서버에 닿지도 못한 것이 확실한 실패({@link #failedBeforeTransmission})만 다시 보낸다 — SMTP 서버가 본문(DATA)을 받은 뒤
      * 응답이나 연결 종료에서 난 오류까지 재시도하면 받는 사람이 같은 메일을 두세 통 받는다. 결과를 알 수 없는 실패는 문자 발송과 같은
-     * 원칙으로 한 번에 그친다(SmsAsyncProcessor — 수락 뒤 예외로는 두 번째 전송을 정당화할 수 없다). 실패로 기록되고 발신자에게 실패
+     * 원칙으로 한 번에 그친다(SmsAsyncProcessor — 수락 뒤 예외로는 두 번째 전송을 정당화할 수 없다). 미확정으로 기록되고 발신자에게 확인
      * 알림이 가며, 발신 이력에서 사람이 다시 보낼 수 있다.
      */
     @Retryable(
@@ -107,25 +121,26 @@ public class MailAsyncProcessor {
         maxAttempts = 3,
         backoff = @Backoff(delay = 2000)
     )
-    public boolean deliverMail(Long emlDsptchSn, String sj, String emailCn, String dsptchPerson, String recptnPerson) {
+    public Delivery deliverMail(Long emlDsptchSn, String sj, String emailCn, String dsptchPerson, String recptnPerson) {
         log.info("Async mail processing started for dispatch serial number: {}", emlDsptchSn);
 
         try {
             emailSender.send(sj, emailCn, dsptchPerson, recptnPerson);
-        } catch (MailDeliveryUnavailableException e) {
+        } catch (MailDeliveryUnavailableException | org.springframework.mail.MailAuthenticationException
+                 | org.springframework.mail.MailParseException | jakarta.mail.internet.AddressException e) {
             log.warn("Mail delivery unavailable for dispatch serial number: {}", emlDsptchSn);
-            return false;
+            return Delivery.FAILED;
         } catch (Exception e) {
             if (failedBeforeTransmission(e)) {
                 throw new MailNotTransmittedException(e);
             }
             log.warn("Mail delivery outcome unconfirmed; not retried to avoid a duplicate: dispatch serial number: {}, errorType: {}",
                     emlDsptchSn, e.getClass().getSimpleName());
-            return false;
+            return Delivery.UNCONFIRMED;
         }
 
         log.info("Mail sent successfully for dispatch serial number: {}", emlDsptchSn);
-        return true;
+        return Delivery.SENT;
     }
 
     /**
@@ -164,10 +179,10 @@ public class MailAsyncProcessor {
     }
 
     @Recover
-    public boolean recoverSending(Exception e, Long emlDsptchSn, String sj, String emailCn, String dsptchPerson, String recptnPerson) {
+    public Delivery recoverSending(Exception e, Long emlDsptchSn, String sj, String emailCn, String dsptchPerson, String recptnPerson) {
         log.error("All retry attempts failed for mail dispatch serial number: {}, errorType: {}",
                 emlDsptchSn, e.getClass().getSimpleName());
-        return false;
+        return Delivery.FAILED;
     }
 
     /** 트랜잭션 프록시 밖에서 커밋 실패까지 포함해 기록만 재시도한다. */
@@ -188,12 +203,12 @@ public class MailAsyncProcessor {
         log.error("Mail result recording exhausted for dispatch serial number: {}, intendedResult: {}, errorType: {}",
                 emlDsptchSn, resultCode, e.getClass().getSimpleName());
         meterRegistry.counter("mail.dispatch.recording.failures").increment();
-        if (!"F".equals(resultCode)) return false;
+        if (!"F".equals(resultCode) && !"U".equals(resultCode)) return false;
 
-        // 삭제된 발신자 등의 영구 알림 오류가 확정된 F 결과까지 잃게 하지 않는다.
+        // 삭제된 발신자 등의 영구 알림 오류가 발송 결과까지 잃게 하지 않는다.
         // 결과 전용 CAS는 한 번만 시도하며 SMTP를 다시 호출하지 않는다.
         try {
-            boolean recorded = self.markFailureWithoutNotice(emlDsptchSn, claimedAt);
+            boolean recorded = self.markResultWithoutNotice(emlDsptchSn, claimedAt, resultCode);
             if (recorded && hasText(senderEsntlId)) {
                 meterRegistry.counter("mail.dispatch.failure.notices.lost").increment();
                 log.error("Mail failure notice was not recorded for dispatch serial number: {}, errorType: {}",
@@ -215,15 +230,15 @@ public class MailAsyncProcessor {
     public boolean markResult(Long emlDsptchSn, LocalDateTime queuedAt,
             LocalDateTime claimedAt, String resultCode, String senderEsntlId) {
         if (sentMailRepository.recordResult(emlDsptchSn, claimedAt, resultCode) != 1) return false;
-        if ("F".equals(resultCode) && hasText(senderEsntlId)) {
-            notifyDeliveryFailure(emlDsptchSn, queuedAt, senderEsntlId);
+        if (("F".equals(resultCode) || "U".equals(resultCode)) && hasText(senderEsntlId)) {
+            notifyDeliveryIssue(emlDsptchSn, queuedAt, senderEsntlId, "U".equals(resultCode));
         }
         return true;
     }
 
-    /** 알림 저장이 소진돼도 확정 실패는 보존한다. 이 저장마저 실패하면 기존 P/UNKNOWN이 남는다. */
+    /** 알림 저장이 소진돼도 실패·미확정 구분을 보존한다. 이 저장마저 실패하면 기존 P/UNKNOWN이 남는다. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean markFailureWithoutNotice(Long emlDsptchSn, LocalDateTime claimedAt) {
-        return sentMailRepository.recordResult(emlDsptchSn, claimedAt, "F") == 1;
+    public boolean markResultWithoutNotice(Long emlDsptchSn, LocalDateTime claimedAt, String resultCode) {
+        return sentMailRepository.recordResult(emlDsptchSn, claimedAt, resultCode) == 1;
     }
 }

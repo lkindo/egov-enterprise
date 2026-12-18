@@ -12,7 +12,9 @@ import nuri.foundation.core.response.ApiResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
+import nuri.foundation.core.response.PageResponse;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 
 /**
  * 게시글 만족도 API.
@@ -50,13 +52,14 @@ public class SatisfactionApiController {
       않는다). 활성 글을 요구하므로 삭제된 글의 만족도 조회는 404 다.
     */
 
-    @Operation(summary = "만족도 목록", description = "해당 게시글의 사용 중(use_yn='Y') 만족도만 반환한다.")
+    @Operation(summary = "만족도 목록", description = "해당 게시글의 사용 중(use_yn='Y') 만족도를 등록 번호 역순으로 한 쪽씩 반환한다.")
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.SatisfactionApiController#getList')")
-    public ResponseEntity<ApiResponse<List<SatisfactionDto>>> getList(
-            @PathVariable String bbsId, @PathVariable Long pstSn) {
+    public ResponseEntity<ApiResponse<PageResponse<SatisfactionDto>>> getList(
+            @PathVariable String bbsId, @PathVariable Long pstSn,
+            @PageableDefault(size = 10) Pageable pageable) {
         boardAccess.assertCommentReadAccess(bbsId, pstSn);
-        return ResponseEntity.ok(ApiResponse.success(satisfactionService.getSatisfactionList(bbsId, pstSn)));
+        return ResponseEntity.ok(ApiResponse.success(PageResponse.of(satisfactionService.getSatisfactionList(bbsId, pstSn, pageable))));
     }
 
     @Operation(summary = "만족도 평균",

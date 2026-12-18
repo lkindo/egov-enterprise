@@ -156,6 +156,49 @@ class SurveySubmissionConcurrencyIntegrationTest {
     }
 
     @Test
+    void largeSubmissionWritesFiftyAnswersWithOneInsertAndPreservesAuditing() {
+        authenticate("survey-lock-user");
+        var batch = new ArrayList<>(answers(false).answers());
+        for (int order = 3; order <= 50; order++) {
+            long id = question(order);
+            batch.add(new SurveyResponseSubmitDto.Answer(id, article(id, 1), null, null));
+        }
+        var payload = new SurveyResponseSubmitDto(surveyVersion(), null, batch);
+        QueryCountInspector.start();
+        try {
+            assertThat(service.submitResponse(survey, payload)).isEqualTo(50);
+            measuredSql = QueryCountInspector.getQueries();
+        } finally {
+            QueryCountInspector.clear();
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM tb_srvy_rslt WHERE srvy_sn=? AND frst_rgtr_id=? AND last_mdfr_id=?
+                  AND crt_dt IS NOT NULL AND mdfcn_dt IS NOT NULL
+                """, Integer.class, survey, "survey-lock-user", "survey-lock-user")).isEqualTo(50);
+        assertThat(measuredSql.stream().map(sql -> sql.toLowerCase(Locale.ROOT))
+                .filter(sql -> sql.contains("insert") && sql.contains("tb_srvy_rslt")).count()).isEqualTo(1);
+    }
+
+    @Test
+    void rollbackCoversBothBatchesAndTheSameRespondentCanRetry() {
+        authenticate("survey-lock-user");
+        var batch = new ArrayList<>(answers(false).answers());
+        for (int order = 3; order <= 51; order++) {
+            long id = question(order);
+            batch.add(new SurveyResponseSubmitDto.Answer(id, article(id, 1), null, null));
+        }
+        var payload = new SurveyResponseSubmitDto(surveyVersion(), null, batch);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            assertThat(service.submitResponse(survey, payload)).isEqualTo(51);
+            status.setRollbackOnly();
+        });
+        String count = "SELECT count(*) FROM tb_srvy_rslt WHERE srvy_sn=?";
+        assertThat(jdbc.queryForObject(count, Integer.class, survey)).isZero();
+        assertThat(service.submitResponse(survey, payload)).isEqualTo(51);
+        assertThat(jdbc.queryForObject(count, Integer.class, survey)).isEqualTo(51);
+    }
+
+    @Test
     void rolledBackSubmissionCanRetryAndOtherUserCanSubmitMultipleAnswers() {
         authenticate("survey-lock-user");
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {

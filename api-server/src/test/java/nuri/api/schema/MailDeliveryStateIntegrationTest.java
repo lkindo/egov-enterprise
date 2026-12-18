@@ -151,6 +151,24 @@ class MailDeliveryStateIntegrationTest {
         verifyNoInteractions(sender);
     }
 
+    @Test void uncertainDeliveryIsPersistedAndOnlyTheSenderCanClaimItOnce() throws Exception {
+        SentMail mail = row(LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
+        long id = mail.getEmlDsptchSn();
+        jdbc.update("UPDATE tb_email_dsptch_manage SET frst_rgtr_id='mail-fixture' WHERE eml_dsptch_sn=?", id);
+        doThrow(new org.springframework.mail.MailSendException("response lost"))
+                .when(sender).send(anyString(), anyString(), anyString(), anyString());
+        dispatch(mail).get(10, TimeUnit.SECONDS);
+        assertThat(code(id)).isEqualTo("U");
+        dispatch(mail).get(10, TimeUnit.SECONDS);
+        verify(sender, times(1)).send(anyString(), anyString(), anyString(), anyString());
+        var now = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
+        var cutoff = now.minusMinutes(10);
+        assertThat(tx().<Integer>execute(status -> mails.claimForResend(id, "other", now, cutoff))).isZero();
+        assertThat(tx().<Integer>execute(status -> mails.claimForResend(id, "mail-fixture", now, cutoff))).isEqualTo(1);
+        assertThat(tx().<Integer>execute(status -> mails.claimForResend(id, "mail-fixture", now, cutoff))).isZero();
+        assertThat(code(id)).isEqualTo("Q");
+    }
+
     @Test void previousResultCannotOverwriteNewManualAcceptance() throws Exception {
         SentMail mail = row(LocalDateTime.now().minusMinutes(15).truncatedTo(ChronoUnit.MICROS));
         long id = mail.getEmlDsptchSn();

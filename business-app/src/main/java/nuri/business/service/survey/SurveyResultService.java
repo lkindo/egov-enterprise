@@ -1,5 +1,6 @@
 package nuri.business.service.survey;
 
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import nuri.business.domain.survey.*;
 import nuri.business.domain.user.repository.UserRepository;
@@ -10,6 +11,7 @@ import nuri.business.service.survey.dto.SurveyStatsDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.ServiceTime;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -39,6 +41,7 @@ public class SurveyResultService {
     private final SurveyArticleRepository articleRepository;
     private final SurveyInfoRepository infoRepository;
     private final UserRepository userRepository;
+    private final EntityManager entityManager;
 
     /**
      * 응답 목록(관리). 설문(선택)과 응답자명 부분일치(선택)로 좁힌다. 설문으로 좁히는 데 설문 열람 권한을 더 묻지 않는다 —
@@ -243,9 +246,47 @@ public class SurveyResultService {
         List<SurveyResult> rows = buildResultRows(srvySn, dto.answers(), catalog, respondentName);
         assertAllQuestionsAnswered(dto.answers(), catalog);
 
-        // frstRgtrId 는 표준 Auditing(@CreatedBy)이 채운다 — 위 중복 검사와 같은 값이어야 한다.
-        resultRepository.saveAll(rows);
+        saveSubmission(rows, submitter);
         return rows.size();
+    }
+
+    /** IDENTITY 키를 돌려받을 필요가 없는 다문항 제출은 설문 잠금 안에서 한 묶음씩 저장한다. */
+    private void saveSubmission(List<SurveyResult> rows, String submitter) {
+        if (rows.size() <= 2) {
+            resultRepository.saveAll(rows);
+            return;
+        }
+
+        // HQL 일괄 쓰기는 JPA 감사 리스너를 거치지 않는다. 중복 검사와 같은 로그인 ID와 한국 시각을 쓴다.
+        var now = ServiceTime.now();
+        final int batchSize = 50;
+        for (int offset = 0; offset < rows.size(); offset += batchSize) {
+            var batch = rows.subList(offset, Math.min(offset + batchSize, rows.size()));
+            var values = new java.util.StringJoiner(", ");
+            for (int i = 0; i < batch.size(); i++) {
+                values.add("(:survey, :template%d, :question%d, :article%d, :answer%d, :name, :etc%d, :actor, :actor, :now, :now)"
+                        .formatted(i, i, i, i, i));
+            }
+            var insert = entityManager.unwrap(org.hibernate.Session.class).createMutationQuery("""
+                    insert into SurveyResult (srvySn, srvyTmpltSn, srvyQstnSn, srvyArtclSn, rspdntAnsCn,
+                        rspnsNm, etcAnsCn, frstRgtrId, lastMdfrId, crtDt, mdfcnDt) values
+                    """ + values);
+            insert.setParameter("survey", batch.getFirst().getSrvySn());
+            insert.setParameter("name", batch.getFirst().getRspnsNm());
+            insert.setParameter("actor", submitter);
+            insert.setParameter("now", now);
+            for (int i = 0; i < batch.size(); i++) {
+                SurveyResult row = batch.get(i);
+                insert.setParameter("template" + i, row.getSrvyTmpltSn());
+                insert.setParameter("question" + i, row.getSrvyQstnSn());
+                insert.setParameter("article" + i, row.getSrvyArtclSn());
+                insert.setParameter("answer" + i, row.getRspdntAnsCn());
+                insert.setParameter("etc" + i, row.getEtcAnsCn());
+            }
+            if (insert.executeUpdate() != batch.size()) {
+                throw new IllegalStateException("Incomplete survey submission");
+            }
+        }
     }
 
     private SubmissionCatalog loadSubmissionCatalog(Long srvySn) {

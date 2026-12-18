@@ -90,25 +90,38 @@ class MailAsyncProcessorTest {
 
         // 발송 복구는 실패 결과만 반환한다. F 기록은 실제 프록시 통합 테스트에서 검증한다.
         org.assertj.core.api.Assertions.assertThat(mailAsyncProcessor.recoverSending(
-                new RuntimeException("Send error"), 1L, "Sub", "Cn", "from", "to")).isFalse();
+                new RuntimeException("Send error"), 1L, "Sub", "Cn", "from", "to")).isEqualTo(MailAsyncProcessor.Delivery.FAILED);
         verify(sentMailRepository, never()).recordResult(anyLong(), any(), anyString());
     }
 
     /**
      * [2026-11-19] 결과를 알 수 없는 실패는 다시 보내지 않는다 — 서버가 본문을 받은 뒤 끊겼을 수 있어, 다시 보내면 받는 사람이 같은
-     * 메일을 두 번 받는다. 예외를 올리지 않고 실패(F)로 기록한다.
+     * 메일을 두 번 받는다. 예외를 올리지 않고 미확정(U)으로 기록한다.
      */
     @Test
-    @DisplayName("비동기 메일 발송 - 결과를 알 수 없는 실패는 재시도하지 않고 실패로 기록한다")
+    @DisplayName("비동기 메일 발송 - 결과가 불명확하면 재전송하지 않고 미확정으로 알린다")
     void processSending_UnconfirmedFailureIsRecordedWithoutRetry() throws Exception {
         doThrow(new org.springframework.mail.MailSendException("Failed to close server connection after message sending",
                 new jakarta.mail.MessagingException("connection reset")))
                 .when(emailSender).send(anyString(), anyString(), anyString(), anyString());
         lenient().when(sentMailRepository.findById(1L)).thenReturn(Optional.of(SentMail.builder().emlDsptchSn(1L).build()));
 
-        mailAsyncProcessor.dispatchCommitted(1L, QUEUED, "Sub", "Cn", "from", "to", null);
+        mailAsyncProcessor.dispatchCommitted(1L, QUEUED, "Sub", "Cn", "from", "to", "SENDER-1");
 
         verify(emailSender, times(1)).send(anyString(), anyString(), anyString(), anyString());
+        verify(sentMailRepository).recordResult(eq(1L), any(), eq("U"));
+        var notice = org.mockito.ArgumentCaptor.forClass(nuri.foundation.core.event.NotificationRequestedEvent.class);
+        verify(eventPublisher).publishEvent(notice.capture());
+        assertThat(notice.getValue().title()).isEqualTo("메일 발송 결과 미확정");
+        assertThat(notice.getValue().content()).contains("중복").doesNotContain("보내지 못했습니다");
+    }
+
+    @Test
+    void permanentAuthenticationFailureIsNotAnUncertainDelivery() throws Exception {
+        doThrow(new org.springframework.mail.MailAuthenticationException("rejected"))
+                .when(emailSender).send(anyString(), anyString(), anyString(), anyString());
+        mailAsyncProcessor.dispatchCommitted(1L, QUEUED, "Sub", "Cn", "from", "to", null);
+        verify(emailSender).send(anyString(), anyString(), anyString(), anyString());
         verify(sentMailRepository).recordResult(eq(1L), any(), eq("F"));
     }
 

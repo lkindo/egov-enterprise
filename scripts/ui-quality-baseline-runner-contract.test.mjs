@@ -1397,7 +1397,7 @@ test('FAQ navigation completion remains bound to the actual detail redirect, hea
   const operations = generatedContractText(repoRoot, 'operations');
   assert.match(actions, /redirect: `\/admin\/community\/boards\/detail\?bbsId=\$\{bbsId\}&pstSn=\$\{targetId\}`/);
   assert.match(detail, /<h1[^>]*>\s*\{article\.pstTtl\}\s*<\/h1>/);
-  assert.match(satisfaction, /queryFn: \(\) => satisfactionService\.list\(bbsId, pstSn\)/);
+  assert.match(satisfaction, /queryFn: \(\) => satisfactionService\.list\(bbsId, pstSn, page\)/);
   assert.match(satisfaction, /queryFn: \(\) => satisfactionService\.average\(bbsId, pstSn\)/);
   for (const [operation, suffix] of [['getList', ''], ['getAverage', '/average']]) {
     const descriptor = operations.match(new RegExp(`export const ${operation}Operation = [\\s\\S]*?\\n\\}\\)\\(\\);`))?.[0];

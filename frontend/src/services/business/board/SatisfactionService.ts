@@ -1,6 +1,7 @@
 import { ApiService } from '@/services/core/ApiService';
 import type { components } from '@/types/generated-api';
-import { SatisfactionDtoResponseSchema } from '@/types/generated-zod';
+import type { PageResponse } from '@/types/foundation/system';
+import { PageResponseSatisfactionDtoResponseSchema } from '@/types/generated-zod';
 import {
   createOperation,
   deleteOperation,
@@ -18,11 +19,12 @@ export type SatisfactionAverage = components['schemas']['SatisfactionAverageResp
 
 class SatisfactionService extends ApiService {
   /** 사용 중(use_yn='Y') 만족도 목록. */
-  list = async (bbsId: string, pstSn: number): Promise<Satisfaction[]> => {
+  list = async (bbsId: string, pstSn: number, page = 1): Promise<PageResponse<Satisfaction>> => {
     const response = await this.executeGenerated(getListOperation, {
       path: { bbsId, pstSn },
+      query: page === 1 ? undefined : { page },
     });
-    return SatisfactionDtoResponseSchema.array().parse(response) as Satisfaction[];
+    return PageResponseSatisfactionDtoResponseSchema.parse(response) as PageResponse<Satisfaction>;
   };
 
   /** 평균 점수. 평가가 없으면 `average` 가 없다. */

@@ -37,7 +37,11 @@ vi.mock('@/services/business/user/poll/PollUserService', () => ({
   },
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: mocks.auth, loading: false }) }));
-vi.mock('@/lib/hooks/use-today-ymd', () => ({ useTodayStorageYmd: () => '20260926' }));
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-09-26T12:00:00+09:00'));
+});
+afterEach(() => { vi.useRealTimers(); });
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => mocks.toastApi }));
 vi.mock('@/app/components/layout/page-header', () => ({
@@ -528,6 +532,28 @@ describe('투표 제출 확인', () => {
     fireEvent.click(await screen.findByRole('button', { name: /점심 메뉴/ }));
     fireEvent.click(await screen.findByRole('radio', { name: '반대' }));
   }
+
+  it('열어 둔 투표가 한국 자정에 끝나면 결과만 보여 준다', async () => {
+    vi.setSystemTime(new Date('2026-10-31T23:59:59+09:00'));
+    await chooseOpposition();
+    expect(screen.getByRole('button', { name: /투표 제출하기/ })).toBeEnabled();
+    vi.setSystemTime(new Date('2026-11-01T00:00:01+09:00'));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(await screen.findByText('종료')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /투표 제출하기/ })).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
+  });
+
+  it('최종 확인 중 기한이 지나면 화면 타이머가 늦어도 제출하지 않는다', async () => {
+    const answer = deferred<boolean>();
+    mocks.confirm.mockImplementation(() => answer.promise);
+    await chooseOpposition();
+    fireEvent.click(screen.getByRole('button', { name: /투표 제출하기/ }));
+    vi.setSystemTime(new Date('2026-11-01T00:00:01+09:00'));
+    await act(async () => { answer.resolve(true); });
+    expect(mocks.participatePoll).not.toHaveBeenCalled();
+    expect(mocks.toastApi.error).toHaveBeenCalledWith('투표 참여 기간이 아닙니다.');
+  });
 
   it('409이면 투표를 자동 재제출하지 않고 최신 목록에서 다시 선택하게 한다', async () => {
     mocks.participatePoll.mockRejectedValueOnce({ response: { status: 409 } });

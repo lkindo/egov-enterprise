@@ -5,12 +5,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
 import { createPendingAdoptionReview, generatedLockSha256, upstreamInheritanceErrors, upstreamRelinquished, validateAdoptionReview } from './adoption-review.mjs';
-import { adopterStatus, detachFromUpstream, extendIndependentJava, initializeAdopterProject, verifyCurrentProject } from './adopter-project.mjs';
+import { addIndependentDomain, adopterStatus, detachFromUpstream, extendIndependentJava, initializeAdopterProject, verifyCurrentProject } from './adopter-project.mjs';
 import { HARNESS_SCAN_ROOTS, MANIFEST_PATH, computeHarnessBaselineEntries, renderHarnessBaselineManifest } from './harness-baseline-manifest.mjs';
 import { HARNESS_PROFILE_PATH } from './reusable-adopter-project.mjs';
 import { createHash } from 'node:crypto';
@@ -292,6 +293,46 @@ test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례�
   assert.throws(() => remove(java('Registered')), /independent source/);
   assert.throws(() => move(java('Registered')), /independent source/);
   add('Registered');
+  const importArgs = [cli, 'add-domain', '--root', root, '--from', file('incoming'), '--reason', '기관 신청 업무의 모델과 규칙을 함께 반영한다'];
+  put('incoming/Application.java', 'package local.forms; public record Application(String title) {}');
+  put('incoming/Period.java', 'package local.forms; public record Period(int days) {}');
+  const importDomain = () => JSON.parse(execFileSync(process.execPath, importArgs, { encoding: 'utf8', stdio: 'pipe' }));
+  const target = name => java('forms/' + name);
+  add('Unrelated');
+  const originalMetadata = [get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
+  assert.throws(importDomain, /unrelated/i);
+  assert.deepEqual([get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)], originalMetadata);
+  assert.equal(existsSync(file(target('Application'))), false);
+  rmSync(file(java('Unrelated')));
+  // 프로필이 바뀐 다음 두 번째 쓰기만 실패시켜, 등록 원장과 복사한 파일이 함께 복구되는지 본다.
+  const write = fs.writeFileSync;
+  let injected = false;
+  const fault = t.mock.method(fs, 'writeFileSync', (path, ...args) => {
+    if (!injected && path === file(MANIFEST_PATH)) {
+      assert.notEqual(get(HARNESS_PROFILE_PATH), originalMetadata[0]);
+      injected = true;
+      throw new Error('synthetic manifest write failure');
+    }
+    return write(path, ...args);
+  });
+  try {
+    syncBuiltinESMExports();
+    assert.throws(() => addIndependentDomain(root, file('incoming'), importArgs.at(-1)), /synthetic manifest write failure/);
+  } finally {
+    fault.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(injected, true);
+  assert.deepEqual([get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)], originalMetadata);
+  assert.equal(existsSync(file(target('Application'))), false);
+  assert.equal(existsSync(file(target('Period'))), false);
+  const added = importDomain();
+  assert.deepEqual(added.addedSources.map(item => item.type).sort(), ['local.forms.Application', 'local.forms.Period']);
+  assert.equal(get(target('Period')), get('incoming/Period.java'));
+  assert.equal(get(lock), original);
+  assert.equal(get(MANIFEST_PATH), manifest());
+  assert.throws(importDomain, /exists/i);
+  assert.equal(get(target('Application')), get('incoming/Application.java'));
   const before = [get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
   add('Removed');
   assert.throws(extend, /resurrected/);

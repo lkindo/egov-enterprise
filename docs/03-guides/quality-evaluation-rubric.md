@@ -112,10 +112,8 @@
 |---|---|
 | 배포가 실패해도 마이그레이션이 바뀐 전환은 직전 이미지로 자동으로 되돌리지 않는다 — DB 를 먼저 되돌려야 해서다(재기동 중의 짧은 중단 자체는 §5.3 의 무중단 배포 결정) | [deploy-receiver.sh](../../scripts/deploy-receiver.sh), [지속 배포 4절](../04-operations/continuous-deploy.md#4-되돌리기) |
 | 장기 미접속 계정을 잠그는 선택 항목이 없다(비밀번호 사용 기간·최근 비밀번호 재사용 금지만 있다) | 사용자 행에 마지막 로그인 시각이 없고, 접속 로그는 비동기 기록이라 빠질 수 있어 잠금 근거로 쓰지 않았다 — 2026-12-07 승인 스키마 범위 밖. [application.yml](../../api-server/src/main/resources/application.yml) 의 `nuri.security.login` |
-| 게시글 만족도 목록은 쪽 나누기 없이 전부 준다(1인 1건이라 상한은 평가한 사람 수) | 쪽 나누기는 응답 계약(목록→쪽)과 화면을 함께 바꾸는 일이라 2026-12-08 하 등급 정리에서 하지 않았다 — [SatisfactionApiController](../../api-server/src/main/java/nuri/api/controller/business/board/SatisfactionApiController.java) |
 | 숫자를 로케일 없이 `toLocaleString()` 으로 그리는 곳이 많아 ko·en 밖의 브라우저 로케일에서는 서버 렌더와 글자가 달라 하이드레이션을 다시 한다 | 곳곳의 일괄 치환은 값마다 의미(숫자·날짜)를 따로 봐야 해 2026-12-08 정리에서 하지 않았다(H4) |
 | 게시판 관리·만들기 화면은 `ssr: false` 로만 그린다(대기 중 진행 표시는 있다) | 두 컴포넌트의 서버 렌더 안전성을 따로 확인해야 해 2026-12-08 정리에서 진행 표시만 보완했다 — [master/page.tsx](../../frontend/src/app/admin/community/boards/master/page.tsx) |
-| 생성물에 그대로 실리는 AGENTS.md·훅 안내가 원본 전용 명령(`verify:ops`)과 원본 pre-push 단계를 말한다 | 생성기의 문서 투영을 바꾸면 생성물 검증 전체를 다시 돌려야 해 2026-12-08 정리에서 하지 않았다 — 실제 안내는 생성물의 REUSABLE_VERIFICATION.md |
 | 이관 작업공간이 COMMIT 자격을 원천 이름으로 따로 판정한다(어댑터 판정과 두 곳) | 어긋나도 막는 쪽(fail-closed)이라 위험은 없고 유지보수 부담만 있다 — [engine.mjs](../../tools/migration-workspace/engine.mjs) |
 
 ### 5.3 하지 않기로 한 것 (사용자 결정)

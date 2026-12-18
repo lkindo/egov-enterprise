@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   BACKUP_SET_FILES, CHECKSUM_FILE, CORE_TABLES, DEFAULT_MIGRATIONS, DRILL_CHECKS, LEDGER_FUNCTION, RESTORE_FLAGS, RUNBOOK,
   SCHEMA_VERSION_SQL, TABLE_COUNT_SQL, compareAttachments, compareTableCounts, flywayOrder, judgeAuditLedger,
-  migrateSyntheticSchema, parseChecksums, parseFileListing, parseLedgerTriggers, parseManifest, parseTableCounts, postgresImage,
+  migrateSyntheticSchema, upgradeSyntheticRestore, parseChecksums, parseFileListing, parseLedgerTriggers, parseManifest, parseTableCounts, postgresImage,
   readMigrations, resultPath, runbookDrillChecks,
 } from './restore-drill.mjs';
 
@@ -506,4 +506,17 @@ test('백업은 서버 overlay 를 compose 에 겹쳐 그 해시를 manifest 에
   assert.notEqual(malformed.status, 0);
   assert.match(malformed.stderr, /2번째 줄이 KEY=값 형식이 아닙니다/u);
   assert.doesNotMatch(malformed.stderr, /secret-looking-value/u, '형식 오류는 값이 아니라 줄 번호만 알린다');
+});
+
+test('배포 복구 리허설은 합성 복원본에만 새 릴리스를 적용하고 실제 버전 상승을 확인한다', () => {
+  const calls = [];
+  const runtime = { flyway: (dir, args) => calls.push([dir, ...args]), psql: () => '2.170\n' };
+  const backup = { schemaVersion: '2.169', synthetic: true };
+  assert.throws(() => upgradeSyntheticRestore(runtime, { ...backup, synthetic: false }, 'next'), /합성/u);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(upgradeSyntheticRestore(runtime, backup, 'next'), { from: '2.169', to: '2.170' });
+  assert.deepEqual(calls, [['next', 'migrate'], ['next', 'validate']]);
+  for (const version of ['2.169', '2.9', '']) {
+    assert.throws(() => upgradeSyntheticRestore({ ...runtime, psql: () => version }, backup, 'next'), /버전/u);
+  }
 });

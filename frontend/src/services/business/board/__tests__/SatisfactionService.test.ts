@@ -23,9 +23,7 @@
  *
  * [의도적으로 고정하지 않는 것]
  * 이 서비스는 AxiosRequestConfig 를 받는 매개변수를 노출하지 않는다(ApiService 상속이
- * 아니라 생성 operation 실행 경계다). 별도 config 전달 계약이나 페이징 파라미터 변환
- * (page -> pageIndex)은 이 서비스에 적용되지 않는다.
- * 없는 메서드를 지어내지 않기 위해 그 둘은 테스트하지 않는다.
+ * 아니라 생성 operation 실행 경계다). 첫 쪽은 서버 기본값을 사용하고 이후 쪽은 1 기반 page 를 전달한다.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -69,6 +67,7 @@ const BBS_ID = 'BBSMSTR_000000000001';
 const PST_SN = 42;
 /** 만족도 일련번호는 게시글 일련번호와 반드시 달라야 한다 — 뒤바뀌면 다른 자원을 지운다. */
 const DGSTFN_SN = 7;
+const firstPage = (list: Satisfaction[]) => ({ list, total: list.length, page: 1, size: 10, totalPage: list.length ? 1 : 0 });
 const BASE = `/boards/${BBS_ID}/posts/${PST_SN}/satisfactions`;
 
 describe('satisfactionService 경로 조립 계약', () => {
@@ -79,14 +78,14 @@ describe('satisfactionService 경로 조립 계약', () => {
       success: true,
       code: 'S000',
       message: '성공',
-      data: [],
+      data: firstPage([]),
     });
 
     await satisfactionService.list(BBS_ID, PST_SN);
 
     expect(client.getRaw).toHaveBeenCalledWith(
       'boards/BBSMSTR_000000000001/posts/42/satisfactions',
-      undefined,
+      { params: {} },
     );
   });
 
@@ -122,13 +121,21 @@ describe('satisfactionService 경로 조립 계약', () => {
     ]);
   });
 
+  it('다음 쪽 요청은 1 기반 page를 전송하고 전체 수를 보존한다', async () => {
+    const result = { ...firstPage([{ dgstfnSn: 1, dgstfnScr: 4, useYn: 'Y' }]), page: 2, total: 11, totalPage: 2 };
+    client.get.mockResolvedValueOnce(result);
+    await expect(satisfactionService.list(BBS_ID, PST_SN, 2)).resolves.toEqual(result);
+    expect(client.get).toHaveBeenCalledWith(BASE, expect.objectContaining({ params: { page: 2 } }));
+  });
+
   it('목록 조회는 게시글에 종속된 satisfactions 경로로 GET 한다', async () => {
-    client.get.mockResolvedValueOnce([]);
+    client.get.mockResolvedValueOnce(firstPage([]));
 
     await satisfactionService.list(BBS_ID, PST_SN);
 
     expect(client.get).toHaveBeenCalledWith(
       '/boards/BBSMSTR_000000000001/posts/42/satisfactions',
+      { params: {} },
     );
     expect(client.post).not.toHaveBeenCalled();
     expect(client.delete).not.toHaveBeenCalled();
@@ -176,7 +183,7 @@ describe('satisfactionService 경로 조립 계약', () => {
 
   it('네 메서드 모두 동일한 게시글 종속 base 경로 위에서 동작한다', async () => {
     client.get
-      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(firstPage([]))
       .mockResolvedValueOnce({ average: 0 });
     client.post.mockResolvedValue(1);
     client.delete.mockResolvedValue(undefined);
@@ -203,12 +210,13 @@ describe('satisfactionService 경로 변수 인코딩', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('게시판 ID 의 경로 구분자와 쿼리 문자를 인코딩해 경로 구조를 바꾸지 못하게 한다', async () => {
-    client.get.mockResolvedValueOnce([]);
+    client.get.mockResolvedValueOnce(firstPage([]));
 
     await satisfactionService.list('../admin?x=1', PST_SN);
 
     expect(client.get).toHaveBeenCalledWith(
       '/boards/..%2Fadmin%3Fx%3D1/posts/42/satisfactions',
+      { params: {} },
     );
   });
 
@@ -284,14 +292,14 @@ describe('satisfactionService 요청 본문과 응답 전달', () => {
       { dgstfnSn: 1, useYn: 'Y', dgstfnScr: 5 },
       { dgstfnSn: 2, useYn: 'Y', dgstfnScr: 3 },
     ];
-    client.get.mockResolvedValueOnce(rows);
+    client.get.mockResolvedValueOnce(firstPage(rows));
 
-    await expect(satisfactionService.list(BBS_ID, PST_SN)).resolves.toEqual(rows);
+    await expect(satisfactionService.list(BBS_ID, PST_SN)).resolves.toEqual(firstPage(rows));
   });
 
   it.each(['userId', 'userNm'])('평가자 신원 %s가 재유입해도 화면 소비자에게 전달하지 않는다', async (field) => {
-    client.get.mockResolvedValueOnce([{ dgstfnSn: 1, dgstfnScr: 5, useYn: 'Y', [field]: 'private-evaluator' }]);
-    await expect(satisfactionService.list(BBS_ID, PST_SN)).resolves.toEqual([{ dgstfnSn: 1, dgstfnScr: 5, useYn: 'Y' }]);
+    client.get.mockResolvedValueOnce({ ...firstPage([]), total: 1, totalPage: 1, list: [{ dgstfnSn: 1, dgstfnScr: 5, useYn: 'Y', [field]: 'private-evaluator' }] });
+    await expect(satisfactionService.list(BBS_ID, PST_SN)).resolves.toEqual(firstPage([{ dgstfnSn: 1, dgstfnScr: 5, useYn: 'Y' }]));
   });
 
   it('평균 응답의 0 을 falsy 로 뭉개지 않고 그대로 반환한다', async () => {

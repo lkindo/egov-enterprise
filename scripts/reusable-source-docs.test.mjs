@@ -246,6 +246,20 @@ test('generation stops when a kept document still has a broken link it cannot re
   }
 });
 
+test('생성물의 에이전트와 훅 안내는 실제 검증 진입점을 가리킨다', t => {
+  const paths = ['AGENTS.md', '.githooks/README.md'];
+  const root = artifact({ ...Object.fromEntries(paths.map(file => [file, read(ROOT, file)])),
+    'REUSABLE_VERIFICATION.md': '# Generated product verification\n' });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  projectGeneratedDocs(root);
+  for (const file of paths) {
+    assert.doesNotMatch(read(root, file), /verify:ops|SKIP_HARNESS|pre-push fast-pass/);
+    assert.match(read(root, file), /node scripts\/adopter-project\.mjs verify/);
+    assert.match(read(root, file), /REUSABLE_VERIFICATION\.md/);
+  }
+  assert.equal(projectGeneratedDocs(root).changedFiles, 0);
+});
+
 test('the rewrite leaves nothing for the origin link checker to report in the documents', () => {
   const root = artifact({
     'AGENTS.md': '# Agents\n\n[적용 로그](docs/04-operations/apply-log.md)에 남긴다. [색인](docs/README.md#없는-절).\n',
