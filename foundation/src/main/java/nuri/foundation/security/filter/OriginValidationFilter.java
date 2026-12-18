@@ -5,6 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import nuri.foundation.security.util.SafeLog;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -46,14 +47,14 @@ public class OriginValidationFilter extends OncePerRequestFilter {
                     if (scheme == null || authority == null || authority.isBlank()
                             || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) {
                         log.warn(">>> [OriginValidationFilter] Blocked invalid Referer scheme/authority for URI: {}",
-                                nuri.foundation.security.util.SafeLog.text(request.getRequestURI()));
+                                SafeLog.text(request.getRequestURI()));
                         rejectInvalidOrigin(response);
                         return;
                     }
                     source = scheme + "://" + authority;
                 } catch (Exception e) {
                     log.warn(">>> [OriginValidationFilter] Blocked malformed Referer header for URI: {}",
-                            nuri.foundation.security.util.SafeLog.text(request.getRequestURI()));
+                            SafeLog.text(request.getRequestURI()));
                     rejectInvalidOrigin(response);
                     return;
                 }
@@ -61,7 +62,7 @@ public class OriginValidationFilter extends OncePerRequestFilter {
 
             if (source != null && !source.isBlank() && !isAllowedOrigin(source, request)) {
                 log.warn(">>> [OriginValidationFilter] Blocked state-changing request with invalid origin/referer for URI: {}",
-                        nuri.foundation.security.util.SafeLog.text(request.getRequestURI()));
+                        SafeLog.text(request.getRequestURI()));
                 rejectInvalidOrigin(response);
                 return;
             }

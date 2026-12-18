@@ -1,23 +1,38 @@
 package nuri.foundation.security.jwt;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Header;
 import io.jsonwebtoken.JwsHeader;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.InvalidKeyException;
+import io.jsonwebtoken.security.SignatureException;
 import jakarta.annotation.PostConstruct;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import nuri.foundation.security.constants.SecurityConstants;
+import nuri.foundation.security.mfa.MfaSessionEvidence;
+import nuri.foundation.security.service.CustomUserDetails;
+import nuri.foundation.security.util.CookieUtil;
 import nuri.foundation.security.util.SafeLog;
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.server.context.WebServerInitializedEvent;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
+import org.springframework.security.authentication.AccountStatusUserDetailsChecker;
+import org.springframework.security.authentication.CredentialsExpiredException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -25,6 +40,8 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 import java.math.BigInteger;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.security.AlgorithmParameters;
 import java.security.Key;
 import java.security.KeyFactory;
@@ -40,6 +57,8 @@ import java.security.spec.ECParameterSpec;
 import java.security.spec.ECPoint;
 import java.security.spec.ECPublicKeySpec;
 import java.security.spec.PKCS8EncodedKeySpec;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Date;
@@ -120,8 +139,8 @@ public class JwtTokenProvider {
     private static final int MAX_SIGNING_KEYS = 16;
     private static final String KID_PATTERN = "^[A-Za-z0-9._-]{1,64}$";
 
-    @org.springframework.beans.factory.annotation.Autowired
-    @org.springframework.context.annotation.Lazy
+    @Autowired
+    @Lazy
     private UserDetailsService userDetailsService;
 
     @PostConstruct
@@ -165,8 +184,8 @@ public class JwtTokenProvider {
      * 웹 서버를 띄우지 않는 맥락(단위 시험·MOCK 웹 환경)은 이 이벤트가 없어 판정하지 않는다 — 네트워크로 닿을 서버가 없다.
      * 여기서 던지면 컨텍스트 새로 고침이 실패해 기동이 멈춘다.
      */
-    @org.springframework.context.event.EventListener
-    public void onWebServerInitialized(org.springframework.boot.web.server.context.WebServerInitializedEvent event) {
+    @EventListener
+    public void onWebServerInitialized(WebServerInitializedEvent event) {
         if (event.getApplicationContext().getServerNamespace() != null) {
             return;
         }
@@ -214,8 +233,8 @@ public class JwtTokenProvider {
             if (!trimmed.matches("[0-9.]+|\\[?[0-9a-fA-F:]+]?")) {
                 return false;
             }
-            return java.net.InetAddress.getByName(trimmed.replace("[", "").replace("]", "")).isLoopbackAddress();
-        } catch (java.net.UnknownHostException ex) {
+            return InetAddress.getByName(trimmed.replace("[", "").replace("]", "")).isLoopbackAddress();
+        } catch (UnknownHostException ex) {
             return false;
         }
     }
@@ -432,12 +451,12 @@ public class JwtTokenProvider {
         return createAccessToken(userId, role, null, null);
     }
 
-    public String createAccessToken(String userId, String role, String mfaVersion, java.time.Instant verifiedAt) {
+    public String createAccessToken(String userId, String role, String mfaVersion, Instant verifiedAt) {
         return createAccessToken(userId, role, mfaVersion, verifiedAt, null);
     }
 
     /** 세션차수를 담아 발급한다(V2_153). {@code sessionCycle} 이 null 이면 클레임을 싣지 않는다(0 으로 읽힌다). */
-    public String createAccessToken(String userId, String role, String mfaVersion, java.time.Instant verifiedAt,
+    public String createAccessToken(String userId, String role, String mfaVersion, Instant verifiedAt,
             Integer sessionCycle) {
         Date now = new Date();
         Date validity = new Date(now.getTime() + accessTokenValidityInMilliseconds);
@@ -455,7 +474,7 @@ public class JwtTokenProvider {
                 .compact();
     }
 
-    public String createRefreshToken(@org.jspecify.annotations.NonNull String userId) {
+    public String createRefreshToken(@NonNull String userId) {
         return createRefreshToken(userId, new Date(System.currentTimeMillis() + refreshTokenValidityInMilliseconds));
     }
 
@@ -466,31 +485,31 @@ public class JwtTokenProvider {
      * 탈취된 토큰이 무기한 연장되어(슬라이딩 세션) 회전의 목적이 사라진다.
      * 최초 로그인 시점에 정해진 만료를 그대로 물려준다.
      */
-    public String createRefreshToken(@org.jspecify.annotations.NonNull String userId, Date expiresAt) {
+    public String createRefreshToken(@NonNull String userId, Date expiresAt) {
         return createRefreshToken(userId, expiresAt, null, null);
     }
 
-    public String createRefreshToken(@org.jspecify.annotations.NonNull String userId,
-            String mfaVersion, java.time.Instant verifiedAt) {
+    public String createRefreshToken(@NonNull String userId,
+            String mfaVersion, Instant verifiedAt) {
         return createRefreshToken(userId, new Date(System.currentTimeMillis() + refreshTokenValidityInMilliseconds),
                 mfaVersion, verifiedAt);
     }
 
-    public String createRefreshToken(@org.jspecify.annotations.NonNull String userId, Date expiresAt,
-            String mfaVersion, java.time.Instant verifiedAt) {
+    public String createRefreshToken(@NonNull String userId, Date expiresAt,
+            String mfaVersion, Instant verifiedAt) {
         return createRefreshToken(userId, expiresAt, mfaVersion, verifiedAt, null);
     }
 
     /** 세션차수를 담아 새 수명으로 발급한다(V2_153, 로그인). */
-    public String createRefreshToken(@org.jspecify.annotations.NonNull String userId,
-            String mfaVersion, java.time.Instant verifiedAt, Integer sessionCycle) {
+    public String createRefreshToken(@NonNull String userId,
+            String mfaVersion, Instant verifiedAt, Integer sessionCycle) {
         return createRefreshToken(userId, new Date(System.currentTimeMillis() + refreshTokenValidityInMilliseconds),
                 mfaVersion, verifiedAt, sessionCycle);
     }
 
     /** 세션차수를 담아 발급한다(V2_153). 재발급은 저장된 refresh token 의 절대 만료를 물려준다. */
-    public String createRefreshToken(@org.jspecify.annotations.NonNull String userId, Date expiresAt,
-            String mfaVersion, java.time.Instant verifiedAt, Integer sessionCycle) {
+    public String createRefreshToken(@NonNull String userId, Date expiresAt,
+            String mfaVersion, Instant verifiedAt, Integer sessionCycle) {
         return Jwts.builder()
                 .header().keyId(activeSigningKid).and()
                 .subject(userId)
@@ -567,7 +586,7 @@ public class JwtTokenProvider {
     private Authentication buildAuthentication(Claims claims) {
         UserDetails userDetails = userDetailsService.loadUserByUsername(
                 Objects.requireNonNull(claims.getSubject(), "Subject in JWT token cannot be null"));
-        new org.springframework.security.authentication.AccountStatusUserDetailsChecker().check(userDetails);
+        new AccountStatusUserDetailsChecker().check(userDetails);
         rejectIfIssuedBeforeCredentialChange(claims.getIssuedAt(), userDetails);
         rejectIfIssuedBeforeLogout(claims.getIssuedAt(), userDetails);
         assertSessionCycle(userDetails, sessionCycle(claims));
@@ -583,7 +602,7 @@ public class JwtTokenProvider {
         return sessionCycle(parseClaims(token));
     }
 
-    private static int sessionCycle(io.jsonwebtoken.Claims claims) {
+    private static int sessionCycle(Claims claims) {
         Number cycle = claims.get(CLAIM_SESSION_CYCLE, Number.class);
         return cycle == null ? 0 : cycle.intValue();
     }
@@ -594,33 +613,33 @@ public class JwtTokenProvider {
      * 창도, 노드 시계 차이도 없다. 현재 차수를 모르는 주체(차수를 읽지 않는 어댑터)는 이 기준으로 거부하지 않는다.
      */
     public static void assertSessionCycle(UserDetails principal, int tokenCycle) {
-        if (principal instanceof nuri.foundation.security.service.CustomUserDetails current
+        if (principal instanceof CustomUserDetails current
                 && current.getSessionCycle() != null && current.getSessionCycle() != tokenCycle) {
-            throw new org.springframework.security.authentication.CredentialsExpiredException(
+            throw new CredentialsExpiredException(
                     "Token was issued before the session was revoked");
         }
     }
 
-    public nuri.foundation.security.mfa.MfaSessionEvidence getMfaEvidence(String token) {
+    public MfaSessionEvidence getMfaEvidence(String token) {
         return mfaEvidence(parseClaims(token));
     }
 
-    private static nuri.foundation.security.mfa.MfaSessionEvidence mfaEvidence(io.jsonwebtoken.Claims claims) {
+    private static MfaSessionEvidence mfaEvidence(Claims claims) {
         Number seconds = claims.get("mfa_at", Number.class);
-        return new nuri.foundation.security.mfa.MfaSessionEvidence(claims.get("mfa_v", String.class),
-                seconds == null ? null : java.time.Instant.ofEpochSecond(seconds.longValue()));
+        return new MfaSessionEvidence(claims.get("mfa_v", String.class),
+                seconds == null ? null : Instant.ofEpochSecond(seconds.longValue()));
     }
 
     /** Refresh도 이 검사를 사용하고 원래 MFA 시각을 보존한다. 비밀번호 전용 세션의 상향 인증은 금지한다. */
     public static void assertMfaSession(UserDetails principal,
-            nuri.foundation.security.mfa.MfaSessionEvidence evidence) {
-        if (!(principal instanceof nuri.foundation.security.service.CustomUserDetails current)) return;
+            MfaSessionEvidence evidence) {
+        if (!(principal instanceof CustomUserDetails current)) return;
         String version = evidence == null ? null : evidence.credentialVersion();
-        java.time.Instant verifiedAt = evidence == null ? null : evidence.verifiedAt();
+        Instant verifiedAt = evidence == null ? null : evidence.verifiedAt();
         if (!Objects.equals(current.getMfaCredentialVersion(), version)
                 || (current.isMfaRequired() && (version == null || verifiedAt == null))
-                || (verifiedAt != null && verifiedAt.isAfter(java.time.Instant.now().plusSeconds(30)))) {
-            throw new org.springframework.security.authentication.CredentialsExpiredException("MFA session is no longer valid");
+                || (verifiedAt != null && verifiedAt.isAfter(Instant.now().plusSeconds(30)))) {
+            throw new CredentialsExpiredException("MFA session is no longer valid");
         }
     }
 
@@ -636,7 +655,7 @@ public class JwtTokenProvider {
      * 시각이 없는 토큰은 판정할 수 없으므로 거부한다.
      */
     private static void rejectIfIssuedBeforeCredentialChange(Date issuedAt, UserDetails userDetails) {
-        if (userDetails instanceof nuri.foundation.security.service.CustomUserDetails details) {
+        if (userDetails instanceof CustomUserDetails details) {
             rejectIfIssuedBefore(issuedAt, details.getCredentialsChangedAt(),
                     "Access token was issued before the last credential change");
         }
@@ -658,18 +677,18 @@ public class JwtTokenProvider {
      * 거부될 수 있으며(안전한 쪽 실패), 차이가 지나면 재발급으로 회복된다.
      */
     private static void rejectIfIssuedBeforeLogout(Date issuedAt, UserDetails userDetails) {
-        if (userDetails instanceof nuri.foundation.security.service.CustomUserDetails details) {
+        if (userDetails instanceof CustomUserDetails details) {
             rejectIfIssuedBefore(issuedAt, details.getLastLogoutAt(), "Access token was issued before the last logout");
         }
     }
 
-    private static void rejectIfIssuedBefore(Date issuedAt, java.time.Instant cutoff, String reason) {
+    private static void rejectIfIssuedBefore(Date issuedAt, Instant cutoff, String reason) {
         if (cutoff == null) {
             return;
         }
-        java.time.Instant flooredCutoff = cutoff.truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        Instant flooredCutoff = cutoff.truncatedTo(ChronoUnit.SECONDS);
         if (issuedAt == null || issuedAt.toInstant().isBefore(flooredCutoff)) {
-            throw new org.springframework.security.authentication.CredentialsExpiredException(reason);
+            throw new CredentialsExpiredException(reason);
         }
     }
 
@@ -710,13 +729,13 @@ public class JwtTokenProvider {
         //   아래 JWT 예외는 전부 **공격자가 제어할 수 있는 입력**으로 발생시킬 수 있다. ERROR 로 두면
         //   ① 정상 동작이 오류로 계상돼 알람이 무뎌지고 ② 임의 요청으로 ERROR 로그를 무한 생성하는
         //   로그 볼륨 공격면이 된다. 등급을 사실에 맞춘다.
-        } catch (io.jsonwebtoken.security.SignatureException e) {
+        } catch (SignatureException e) {
             // 서명 불일치 = 변조 또는 키 로테이션 직후. 조사 가치가 있으나 서버 결함은 아니다.
             log.warn(">>> [JWT] Invalid signature: {}", SafeLog.text(e.getMessage()));
-        } catch (io.jsonwebtoken.ExpiredJwtException e) {
+        } catch (ExpiredJwtException e) {
             // 만료는 **정상적인 수명 종료**다. 모든 사용자가 매 세션마다 최소 한 번 겪는다.
             log.debug(">>> [JWT] Expired token: {}", SafeLog.text(e.getMessage()));
-        } catch (io.jsonwebtoken.MalformedJwtException e) {
+        } catch (MalformedJwtException e) {
             log.warn(">>> [JWT] Malformed token: {}", SafeLog.text(e.getMessage()));
         } catch (JwtException e) {
             log.warn(">>> [JWT] Rejected token: {}", SafeLog.text(e.getMessage()));
@@ -741,7 +760,7 @@ public class JwtTokenProvider {
                 return false;
             }
             return true;
-        } catch (io.jsonwebtoken.ExpiredJwtException e) {
+        } catch (ExpiredJwtException e) {
             log.debug(">>> [JWT] Expired refresh token: {}", SafeLog.text(e.getMessage()));
         } catch (Exception e) {
             log.warn(">>> [JWT] Refresh token validation failed: {} - {}",
@@ -758,26 +777,26 @@ public class JwtTokenProvider {
     public void addRefreshTokenCookie(HttpServletResponse response, String refreshToken) {
         // 회전은 최초 절대 만료를 물려받는다. 쿠키도 남은 시간만 보관해야 수명이 다시 늘어나지 않는다.
         long remainingSeconds = Math.max(0, (getExpiration(refreshToken).getTime() - System.currentTimeMillis()) / 1000);
-        org.springframework.http.ResponseCookie responseCookie = nuri.foundation.security.util.CookieUtil.createRefreshTokenCookie(
+        ResponseCookie responseCookie = CookieUtil.createRefreshTokenCookie(
                 refreshToken,
                 cookieSecure,
                 remainingSeconds
         );
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, responseCookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, responseCookie.toString());
     }
 
     public String resolveRefreshToken(HttpServletRequest request) {
         if (request.getCookies() == null) return null;
         return Arrays.stream(request.getCookies())
                 .filter(cookie -> "refreshToken".equals(cookie.getName()))
-                .map(cookie -> cookie.getValue())
+                .map(Cookie::getValue)
                 .findFirst()
                 .orElse(null);
     }
 
     public void removeRefreshTokenCookie(HttpServletResponse response) {
-        org.springframework.http.ResponseCookie responseCookie = nuri.foundation.security.util.CookieUtil.deleteRefreshTokenCookie(cookieSecure);
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, responseCookie.toString());
+        ResponseCookie responseCookie = CookieUtil.deleteRefreshTokenCookie(cookieSecure);
+        response.addHeader(HttpHeaders.SET_COOKIE, responseCookie.toString());
     }
 
     public ECPublicKey getActiveVerifyKeyForTest() {

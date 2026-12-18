@@ -1,10 +1,12 @@
 package nuri.foundation.security.net;
 
+import com.google.common.net.InetAddresses;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -192,7 +194,7 @@ public class ClientIpResolver {
             if (addr.isEmpty()) {
                 return null;
             }
-            java.net.InetAddress parsed = parseLiteral(addr);
+            InetAddress parsed = parseLiteral(addr);
             if (parsed == null) {
                 return null;
             }
@@ -213,7 +215,7 @@ public class ClientIpResolver {
         }
 
         boolean contains(String ip) {
-            java.net.InetAddress parsed = parseLiteral(stripOptionalBrackets(ip));
+            InetAddress parsed = parseLiteral(stripOptionalBrackets(ip));
             if (parsed == null) {
                 return false;
             }
@@ -235,12 +237,12 @@ public class ClientIpResolver {
             return ((candidate[fullBytes] ^ network[fullBytes]) & mask) == 0;
         }
 
-        private static java.net.InetAddress parseLiteral(String literal) {
+        private static InetAddress parseLiteral(String literal) {
             if (literal == null || literal.isBlank()) {
                 return null;
             }
             try {
-                return com.google.common.net.InetAddresses.forString(literal.trim());
+                return InetAddresses.forString(literal.trim());
             } catch (IllegalArgumentException invalidLiteral) {
                 return null;
             }

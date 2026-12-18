@@ -6,9 +6,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import nuri.foundation.security.util.SafeLog;
+import org.jspecify.annotations.NonNull;
+import org.springframework.dao.DataAccessException;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.jspecify.annotations.NonNull;
+import org.springframework.transaction.TransactionException;
 import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
@@ -26,8 +30,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain)
             throws ServletException, IOException {
 
-        String path = nuri.foundation.security.util.SafeLog.text(request.getServletPath());
-        String method = nuri.foundation.security.util.SafeLog.text(request.getMethod());
+        String path = SafeLog.text(request.getServletPath());
+        String method = SafeLog.text(request.getMethod());
 
         // 디버깅을 위한 무조건적인 로그 추가
         log.debug(">>> [JwtFilter] Processing request: {} {}", method, path);
@@ -44,9 +48,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 // 토큰이 없는 경우 (로그인 등 허용된 경로는 정상, 그 외엔 나중에 401 발생)
                 log.debug(">>> [JwtFilter] No token found in request header for path: {}", path);
             }
-        } catch (org.springframework.dao.DataAccessException
-                | org.springframework.transaction.TransactionException
-                | org.springframework.security.authentication.AuthenticationServiceException unavailable) {
+        } catch (DataAccessException
+                | TransactionException
+                | AuthenticationServiceException unavailable) {
             // The token is valid but its identity store is unavailable. An anonymous continuation
             // becomes 401 and makes clients discard a valid session during a transient DB outage.
             SecurityContextHolder.clearContext();
