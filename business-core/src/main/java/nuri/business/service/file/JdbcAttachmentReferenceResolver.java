@@ -1,11 +1,13 @@
 package nuri.business.service.file;
 
 import lombok.extern.slf4j.Slf4j;
+import nuri.business.security.util.SecurityUtil;
 import nuri.foundation.core.community.CommunityBoardAccessPort;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -91,6 +93,9 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
         boolean readDenied = false;
         boolean adminDeleteDenied = false;
         boolean referenced = false;
+        boolean personalRead = false;
+        boolean nonPersonalRead = false;
+        boolean fileAdmin = SecurityUtil.hasPermission("FILE_READ_ALL");
 
         for (AttachmentSource source : sources) {
             if (source.sensitivity() == AttachmentSource.Sensitivity.DERIVED) {
@@ -112,6 +117,14 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
                 personal |= hit.referenced() && personalSource;
                 personalOwner |= hit.owner() && personalSource;
                 personalReader |= hit.reader() && personalSource;
+                // 서로 다른 참조원의 당사자 근거와 기능 권한을 조합하지 않는다. 원래 소유 근거는 삭제 판정에 남긴다.
+                if (hit.referenced() && hasBodyReadPermission(source, hit)) {
+                    if (personalSource) {
+                        personalRead |= hit.owner() || hit.reader();
+                    } else {
+                        nonPersonalRead |= hit.owner() || hit.shared() || fileAdmin;
+                    }
+                }
             } catch (DataAccessException ex) {
                 log.error("[FileAccess] 참조원 조회 실패 — fail-closed 로 처리한다. source={} table={} atchFileSn={}",
                         source, source.table(), atchFileSn, ex);
@@ -120,7 +133,30 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
             }
         }
         return new Grants(shared, owner, personal, personalOwner, resolutionFailed, personalReader, readDenied,
-                adminDeleteDenied, referenced);
+                adminDeleteDenied, referenced, referenced && !(personal ? personalRead : nonPersonalRead));
+    }
+
+    /** 본문 상세 진입 권한. 조회 대행은 행 범위만 넓히며 기본 조회 권한을 대신하지 않는다. */
+    private static boolean hasBodyReadPermission(AttachmentSource source, SourceHit hit) {
+        return switch (source) {
+            case BOARD -> SecurityUtil.hasPermission("BOARD_READ");
+            case SCHEDULE -> SecurityUtil.hasPermission("SCHEDULE_READ");
+            case DEPT_TASK -> SecurityUtil.hasPermission("DEPT_JOB_READ");
+            case WORK_REPORT -> SecurityUtil.hasPermission("WORK_RPT_READ");
+            case MEMO_REPORT -> SecurityUtil.hasPermission("MEMO_RPT_READ");
+            case REWARD -> SecurityUtil.hasPermission("REWARD_READ");
+            case APPROVAL, APPROVAL_REVISION -> SecurityUtil.hasPermission("APPROVAL_READ");
+            case APPROVAL_DRAFT -> SecurityUtil.hasPermission("APPROVAL_CREATE");
+            case SENT_MAIL -> SecurityUtil.hasPermission("MAIL_READ");
+            case NOTE -> SecurityUtil.hasPermission("NOTE_READ");
+            case POPUP -> SecurityUtil.hasPermission("POPUP_ADMIN_READ")
+                    || (hit.shared() && SecurityUtil.hasPermission("POPUP_READ"));
+            case BANNER -> SecurityUtil.hasPermission("BANNER_ADMIN_READ")
+                    || (hit.shared() && SecurityUtil.hasPermission("BANNER_READ"));
+            // 발행한 CMS 본문은 인증 사용자에게 공개한다. 일지에는 본문 조회 경로가 없다.
+            case CMS_PAGE -> hit.shared();
+            case DIARY, DATA_USE_STATS -> false;
+        };
     }
 
     @Override
@@ -160,11 +196,15 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
     @Override
     public boolean frozen(Long atchFileSn) {
         for (AttachmentSource source : sources) {
-            if (source != AttachmentSource.APPROVAL && source != AttachmentSource.APPROVAL_REVISION) {
-                continue;
-            }
             try {
-                if (query(source, atchFileSn, null, null).referenced()) {
+                if (source == AttachmentSource.MEMO_REPORT) {
+                    // 지시 시점의 본문과 첨부를 함께 보존한다. 공백 판정은 MemoReportService.hasInstruction과 같다.
+                    if (jdbcTemplate.query("SELECT drctn_mttr FROM tb_memo_rpt_info WHERE atch_file_sn = ?",
+                            (rs, row) -> StringUtils.hasText(rs.getString(1)), atchFileSn).contains(true)) {
+                        return true;
+                    }
+                } else if ((source == AttachmentSource.APPROVAL || source == AttachmentSource.APPROVAL_REVISION)
+                        && query(source, atchFileSn, null, null).referenced()) {
                     return true;
                 }
             } catch (DataAccessException ex) {
@@ -259,7 +299,7 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
      */
     private SourceHit queryBoard(Long fileId, String loginId, String esntlId) {
         String today = LocalDate.ofInstant(clock.instant(), SERVICE_ZONE).format(DateTimeFormatter.BASIC_ISO_DATE);
-        boolean readAll = nuri.business.security.util.SecurityUtil.hasPermission("BOARD_READ_ALL");
+        boolean readAll = SecurityUtil.hasPermission("BOARD_READ_ALL");
         var references = jdbcTemplate.query("""
                 SELECT b.frst_rgtr_id,b.user_id,b.scrt_yn,b.use_yn AS post_use_yn,b.pst_bgng_ymd,b.pst_end_ymd,
                        m.bbs_id AS master_id,m.cmnty_sn,m.use_yn AS master_use_yn
@@ -314,7 +354,7 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
                 """, (rs, rowNum) -> new ScheduleReference(rs.getString("frst_rgtr_id"),
                     rs.getString("schdl_se_cd"), rs.getString("schdl_dept_id"), rs.getString("ognz_id")),
                 loginId, fileId);
-        boolean readAll = nuri.business.security.util.SecurityUtil.hasPermission("SCHEDULE_READ_ALL");
+        boolean readAll = SecurityUtil.hasPermission("SCHEDULE_READ_ALL");
         boolean shared = false, owner = false;
         for (var reference : references) {
             // 기존 본문 정책은 사용자 없음·소속 미배정(null/blank)을 기본조직으로 취급한다.
@@ -351,7 +391,7 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
             return new SourceHit(false, false, false, false);
         }
         boolean shared = Boolean.TRUE.equals(published.get(0))
-                || nuri.business.security.util.SecurityUtil.hasPermission("CMS_ADMIN_READ");
+                || SecurityUtil.hasPermission("CMS_ADMIN_READ");
         return new SourceHit(true, shared, false, false);
     }
 
@@ -377,7 +417,7 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
                  WHERE t.atch_file_sn = ?
                 """, (rs, rowNum) -> new DeptTaskReference(rs.getString("frst_rgtr_id"), rs.getString("pic_id"),
                     rs.getString("dept_id"), rs.getString("ognz_id")), esntlId, fileId);
-        boolean admin = nuri.business.security.util.SecurityUtil.hasPermission("DEPT_JOB_UPDATE_ALL");
+        boolean admin = SecurityUtil.hasPermission("DEPT_JOB_UPDATE_ALL");
         boolean shared = false, owner = false;
         for (var reference : references) {
             boolean registrar = loginId != null && loginId.equals(reference.registrar());
@@ -403,7 +443,7 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
                         rs.getObject("ntce_bgnde", LocalDate.class), rs.getObject("ntce_endde", LocalDate.class)),
                 AttachmentSource.POPUP.linkageParameters(fileId).toArray());
         LocalDate today = LocalDate.ofInstant(clock.instant(), SERVICE_ZONE);
-        boolean manager = nuri.business.security.util.SecurityUtil.hasPermission("POPUP_ADMIN_READ");
+        boolean manager = SecurityUtil.hasPermission("POPUP_ADMIN_READ");
         boolean shared = false, owner = false;
         for (var reference : references) {
             shared |= manager || ("Y".equals(reference.notice()) && reference.start() != null && reference.end() != null
@@ -417,7 +457,7 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
     private SourceHit queryBanner(Long fileId, String loginId) {
         var references = jdbcTemplate.query("SELECT frst_rgtr_id, rflt_yn FROM tb_bnr_info WHERE atch_file_sn = ?",
                 (rs, rowNum) -> new BannerReference(rs.getString("frst_rgtr_id"), rs.getString("rflt_yn")), fileId);
-        boolean manager = nuri.business.security.util.SecurityUtil.hasPermission("BANNER_ADMIN_READ");
+        boolean manager = SecurityUtil.hasPermission("BANNER_ADMIN_READ");
         boolean shared = false, owner = false;
         for (var reference : references) {
             shared |= manager || "Y".equals(reference.reflected());

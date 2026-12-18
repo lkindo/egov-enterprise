@@ -6,7 +6,7 @@ import { loginReturnPath } from '@/lib/auth/login-return-path';
 import { shouldUseSecureSessionCookie } from '@/lib/auth/session-cookie-policy';
 import { isTrustedEdgeProxyEnabled } from '@/lib/api/forwarded-client-ip';
 import { REQUEST_PATHNAME_HEADER } from '@/i18n/surfaces';
-import { isSameRequestAuthority, SUBRESOURCE_DESTINATIONS } from '@/lib/bff/request-origin';
+import { canForwardSession, isSameRequestAuthority } from '@/lib/bff/request-origin';
 
 // ────────────────────────────────────────────────────────────────────────────
 // [보안] JWT 서명 검증(ADR-0060). ES256 공개키(JWT_VERIFY_KEYS_JSON)만 받으므로 Next 가 침해돼도 토큰을 만들 수 없다.
@@ -419,8 +419,9 @@ export async function proxy(request: NextRequest) {
     const accessToken = request.cookies.get('accessToken')?.value;
     // 쿠키를 Bearer 로 바꿔 주는 대상은 화면 코드의 요청과 문서 이동이다. 부속 자원에 주입하면 게시글 본문에 심은
     // <img src="/api/v1/…"> 가 열람자 권한으로 API 를 부른다. 화면의 첨부 그림은 fetch 로 받으므로 영향이 없다.
-    const subresource = SUBRESOURCE_DESTINATIONS.has(request.headers.get('sec-fetch-dest') ?? '');
-    if (accessToken && !subresource) requestHeaders.set('Authorization', `Bearer ${accessToken}`);
+    if (accessToken && canForwardSession(request.headers.get('sec-fetch-dest'))) {
+      requestHeaders.set('Authorization', `Bearer ${accessToken}`);
+    }
     // 앞단 프록시가 덮어쓴 값이 아니면 클라이언트가 보낸 값이다. 지우면 백엔드는 Next 를 접속지로 본다 — 인증 BFF 와 같은
     // 경계다(forwarded-client-ip.ts, ADR-0019). Next 는 이 헤더가 없을 때만 채우므로 여기서 값을 가려낼 수 없다.
     if (!isTrustedEdgeProxyEnabled()) {

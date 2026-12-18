@@ -1,8 +1,12 @@
 package nuri.business.service.cms;
 
+import nuri.business.domain.file.FileMaster;
 import nuri.business.security.authorization.PermissionCodes;
 import nuri.business.service.file.AttachmentSource;
+import nuri.business.service.file.FileAccessPolicy;
 import nuri.business.service.file.JdbcAttachmentReferenceResolver;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.security.service.CustomUserDetails;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +21,8 @@ import java.sql.ResultSet;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
@@ -51,8 +57,14 @@ class CmsAttachmentAdminReadTest {
 
         authenticate();
         assertThat(resolver.resolve(ATCH_FILE_SN, LOGIN_ID, ESNTL_ID).sharedGrant()).isFalse();
+        var policy = new FileAccessPolicy(resolver);
+        var master = new FileMaster(ATCH_FILE_SN);
+        authenticate(PermissionCodes.FILE_READ_ALL);
+        assertThatExceptionOfType(BusinessException.class).isThrownBy(() -> policy.assertReadable(master))
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
         authenticate(PermissionCodes.CMS_ADMIN_READ);
         assertThat(resolver.resolve(ATCH_FILE_SN, LOGIN_ID, ESNTL_ID).sharedGrant()).isTrue();
+        assertThatCode(() -> policy.assertReadable(master)).doesNotThrowAnyException();
     }
 
     /** CMS 참조원 조회에 참조 행 하나(현재 게시본이 쓰지 않음, published=false)를 돌려주는 최소 목 JdbcTemplate. */

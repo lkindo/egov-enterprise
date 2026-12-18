@@ -125,7 +125,7 @@ class ScheduleAttachmentAccessTest {
             String permission, boolean readable) {
         if (userExists) addUser(loginId, membership);
         addSchedule(1L, "owner", kind, department);
-        authenticate(loginId, esntlId, "NONE".equals(permission) ? List.of() : List.of(permission));
+        authenticate(loginId, esntlId, "NONE".equals(permission) ? List.of("SCHEDULE_READ") : List.of("SCHEDULE_READ", permission));
 
         assertBodyAccess(1L, readable);
         assertFileAccess(readable);
@@ -148,7 +148,7 @@ class ScheduleAttachmentAccessTest {
     void readPermissionDoesNotBecomeFileDeletionOrAttachmentPermission(boolean scheduleAdmin) {
         addUser("viewer", "DEPT1");
         addSchedule(1L, "owner", scheduleAdmin ? "2" : "1", "DEPT1");
-        authenticate("viewer", "internal-view", scheduleAdmin ? List.of("SCHEDULE_READ_ALL") : List.of());
+        authenticate("viewer", "internal-view", scheduleAdmin ? List.of("SCHEDULE_READ", "SCHEDULE_READ_ALL") : List.of("SCHEDULE_READ"));
 
         assertBodyAccess(1L, true);
         assertFileAccess(true);
@@ -164,7 +164,7 @@ class ScheduleAttachmentAccessTest {
         addUser("viewer", "DEPT1");
         addSchedule(1L, "owner", "2", "DEPT1");
         addSchedule(2L, "other-owner", "1", readableReference ? "DEPT1" : "DEPT2");
-        authenticate("viewer", "internal-view", List.of());
+        authenticate("viewer", "internal-view", List.of("SCHEDULE_READ"));
 
         assertBodyAccess(1L, false);
         assertBodyAccess(2L, readableReference);
@@ -173,7 +173,7 @@ class ScheduleAttachmentAccessTest {
 
     @Test
     void scheduleQueryFailureCannotBeBypassedByFileAdmin() {
-        authenticate("viewer", "internal-view", List.of("FILE_READ_ALL"));
+        authenticate("viewer", "internal-view", List.of("SCHEDULE_READ", "FILE_READ_ALL"));
         jdbc.execute("DROP TABLE tb_schdl_info");
 
         assertFileAccess(false);

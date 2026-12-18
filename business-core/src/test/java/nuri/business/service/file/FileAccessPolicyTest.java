@@ -266,7 +266,7 @@ class FileAccessPolicyTest {
     @DisplayName("🚨 참조원 하나라도 판정하지 못하면 업로더도 미첨부 창으로 보지 않는다 — 실패는 참조로 센다(fail-closed)")
     void uploaderWithUnresolvedReferenceIsNotTreatedAsUnattached() {
         authenticate(UPLOADER_LOGIN_ID, "USR_0000000000000001", "ROLE_USER");
-        var failedButUnreferenced = new AttachmentReferenceResolver.Grants(false, false, false, false, true, false, false, false, false);
+        var failedButUnreferenced = notReferenced(new AttachmentReferenceResolver.Grants(false, false, false, false, true));
 
         assertThatThrownBy(() -> policy(failedButUnreferenced).assertReadable(masterOwnedBy(UPLOADER_LOGIN_ID)))
                 .isInstanceOf(BusinessException.class);
@@ -275,7 +275,28 @@ class FileAccessPolicyTest {
     }
 
     @Test
-    @DisplayName("관리자는 개인 귀속 참조원이 없을 때 열람한다 — 고아 첨부·관리 콘솔")
+    void fileAdminCannotReadSomeoneElsesUnattachedUpload() {
+        authenticate("admin", "USR_ADMIN", "ROLE_ADMIN");
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> unattached(grantsNone()).assertReadable(masterOwnedBy(UPLOADER_LOGIN_ID)))
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+    }
+
+    @Test
+    void disabledUploadCannotBeReadReattachedOrExtendedEvenByItsUploader() {
+        authenticate(UPLOADER_LOGIN_ID, "uploader-internal", "ROLE_ADMIN");
+        FileMaster master = masterOwnedBy(UPLOADER_LOGIN_ID);
+        master.delete();
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> unattached(grantsNone()).assertReadable(master));
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> appendPolicy(false).assertAppendable(master));
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> policy(grantsNone()).assertAttachable(master));
+    }
+
+    @Test
+    @DisplayName("관리자는 비개인 업무에 연결된 첨부를 열람한다")
     void adminCanReadWhenNoPersonalReference() {
         authenticate("admin", "USR_ADMIN", "ROLE_ADMIN");
 
@@ -713,7 +734,8 @@ class FileAccessPolicyTest {
 
     private static AttachmentReferenceResolver.Grants notReferenced(AttachmentReferenceResolver.Grants g) {
         return new AttachmentReferenceResolver.Grants(g.sharedGrant(), g.ownerGrant(), g.personalReference(),
-                g.personalOwnerGrant(), g.resolutionFailed(), g.personalReaderGrant(), g.readDenied(), g.adminDeleteDenied(), false);
+                g.personalOwnerGrant(), g.resolutionFailed(), g.personalReaderGrant(), g.readDenied(), g.adminDeleteDenied(),
+                false, g.bodyReadDenied());
     }
 
     private AttachmentReferenceResolver.Grants grantsNone() {

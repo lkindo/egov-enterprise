@@ -280,8 +280,8 @@ test('production smoke has a separate owned plan and requires actual dirty sourc
   assert.notEqual(fixture.context.database, restored.database);
   for (const phase of ['fresh', 'restored']) assert.doesNotMatch(`authz_e2e_${fixture.context.runId}_${phase}`, disposableDatabase);
   for (const service of Object.values(fixture.plan.services)) assert.deepEqual(service.ports, []);
-  assert.equal(fixture.plan.services.api.environment.CORS_ORIGIN_1, 'http://edge:8080');
-  assert.equal(fixture.plan.services.bootstrap.environment.CORS_ORIGIN_1, 'http://edge:8080');
+  assert.equal(fixture.plan.services.api.environment.CORS_ORIGIN_1, 'https://edge:8080');
+  assert.equal(fixture.plan.services.bootstrap.environment.CORS_ORIGIN_1, 'https://edge:8080');
   validateSmokeImages(fixture.images, fixture.source);
   validateReleaseSmokePlan(fixture.plan, fixture.context, fixture.credentials);
   const normalized = structuredClone(fixture.plan);

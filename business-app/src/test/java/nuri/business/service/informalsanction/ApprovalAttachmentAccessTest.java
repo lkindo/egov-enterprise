@@ -106,7 +106,7 @@ class ApprovalAttachmentAccessTest {
     @DisplayName("문서·차수 첨부는 본문 상세와 같은 사람만 연다 — 관리자 우회 없음")
     void documentAndRevisionAttachmentsFollowBodyScope(String scenario, String esntlId, String permission,
                                                        boolean currentReadable, boolean firstCycleReadable) {
-        authenticate(esntlId, "NONE".equals(permission) ? List.of() : List.of(permission));
+        authenticate(esntlId, "NONE".equals(permission) ? List.of("APPROVAL_READ") : List.of("APPROVAL_READ", permission));
 
         assertReadable(CURRENT_FILE, currentReadable);
         assertReadable(FIRST_CYCLE_FILE, firstCycleReadable);
@@ -117,7 +117,7 @@ class ApprovalAttachmentAccessTest {
     void effectiveSubstituteReadsOnlyWhileDelegationIsActive() {
         String today = LocalDate.now(ZoneId.of("Asia/Seoul")).format(YMD);
         String yesterday = LocalDate.now(ZoneId.of("Asia/Seoul")).minusDays(1).format(YMD);
-        authenticate("sub", List.of());
+        authenticate("sub", List.of("APPROVAL_READ"));
 
         absence("first", "Y", "sub", yesterday, today);
         assertReadable(CURRENT_FILE, true);
@@ -142,7 +142,7 @@ class ApprovalAttachmentAccessTest {
     @DisplayName("대신 결정한 대리결재자는 그 차수의 첨부를 계속 연다")
     void substituteWhoDecidedKeepsReadingThatCycle() {
         jdbc.update("UPDATE tb_ifml_atrz_dtl SET aprv_yn = 'C', sbt_aprvr_id = 'sub' WHERE atrz_cycl = 2 AND user_id = 'first'");
-        authenticate("sub", List.of());
+        authenticate("sub", List.of("APPROVAL_READ"));
 
         assertReadable(CURRENT_FILE, true);
         assertReadable(FIRST_CYCLE_FILE, false);
@@ -167,14 +167,16 @@ class ApprovalAttachmentAccessTest {
     @Test
     @DisplayName("임시저장 첨부는 기안자만 열고 지운다 — 파일 관리자 열람도 막는다")
     void draftAttachmentBelongsToTheDrafterOnly() {
-        authenticate("drafter", List.of());
+        authenticate("drafter", List.of("APPROVAL_READ"));
+        assertReadable(DRAFT_FILE, false);
+        authenticate("drafter", List.of("APPROVAL_CREATE"));
         assertReadable(DRAFT_FILE, true);
         assertThatCode(() -> files.assertDeletable(file(DRAFT_FILE))).doesNotThrowAnyException();
 
-        authenticate("stranger", List.of("FILE_READ_ALL"));
+        authenticate("stranger", List.of("APPROVAL_CREATE", "FILE_READ_ALL"));
         assertReadable(DRAFT_FILE, false);
 
-        authenticate("first", List.of());
+        authenticate("first", List.of("APPROVAL_CREATE"));
         assertReadable(DRAFT_FILE, false);
         assertThatThrownBy(() -> files.assertDeletable(file(DRAFT_FILE))).isInstanceOf(BusinessException.class);
 
@@ -205,8 +207,9 @@ class ApprovalAttachmentAccessTest {
     @DisplayName("상신으로 묶음이 문서로 옮겨 가면 기안자도 하나씩 지울 수 없다")
     void submittedDraftAttachmentBecomesPersonal() {
         jdbc.update("UPDATE tb_ifml_atrz_info SET atch_file_sn = ?", DRAFT_FILE);
-        authenticate("drafter", List.of());
-
+        authenticate("drafter", List.of("APPROVAL_CREATE"));
+        assertReadable(DRAFT_FILE, false);
+        authenticate("drafter", List.of("APPROVAL_READ"));
         assertReadable(DRAFT_FILE, true);
         assertThatThrownBy(() -> files.assertDeletable(file(DRAFT_FILE))).isInstanceOf(BusinessException.class);
         assertThat(files.referenced(DRAFT_FILE)).isTrue();

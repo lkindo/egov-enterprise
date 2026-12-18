@@ -33,8 +33,8 @@ public interface AttachmentReferenceResolver {
     }
 
     /**
-     * 이 묶음을 바꿀 수 없는 업무 참조원(상신한 결재 문서·결재 차수 이력)이 가리키는가. 그런 묶음은 원 업로더라도 일반 파일 경로(게시글
-     * 첨부 추가 등)로 파일을 더하지 못한다 — 묶음을 바꾸는 일은 그 업무의 재상신이 새 묶음으로 한다. 조회에 실패하면 묶인 것으로 본다
+     * 이 묶음을 바꿀 수 없는 업무 참조원(상신한 결재 문서·결재 차수 이력·지시가 달린 메모보고)이 가리키는가. 그런 묶음은 원 업로더라도 일반 파일 경로(게시글
+     * 첨부 추가 등)로 파일을 더하지 못한다 — 묶음을 바꾸는 일은 각 업무의 규칙을 따른다. 조회에 실패하면 묶인 것으로 본다
      * (fail-closed). 기본 구현은 늘 묶였다고 답한다.
      */
     default boolean frozen(Long atchFileSn) {
@@ -59,6 +59,8 @@ public interface AttachmentReferenceResolver {
      *                   조회에서 얻는다(업로더 판정이 참조원을 두 번 훑지 않게). 조회에 실패한 참조원이 있으면
      *                   참조가 있는 것으로 본다(fail-closed). 이 값을 받지 않는 생성자는 인터페이스 기본 {@code referenced} 처럼
      *                   참조가 있다고 둔다
+     * @param bodyReadDenied 같은 참조원에서 본문 조회 권한과 열람 근거가 함께 성립하지 않는가. 개인 참조가 있으면
+     *                   개인 당사자 근거만 고려하며 삭제·회수에는 적용하지 않는다
      */
     record Grants(
             boolean sharedGrant,
@@ -69,14 +71,15 @@ public interface AttachmentReferenceResolver {
             boolean personalReaderGrant,
             boolean readDenied,
             boolean adminDeleteDenied,
-            boolean referenced) {
+            boolean referenced,
+            boolean bodyReadDenied) {
 
         /** 참조 여부를 따로 받지 않는 판정 — 참조가 있다고 둔다(미첨부 창으로 보지 않는다). */
         public Grants(boolean sharedGrant, boolean ownerGrant, boolean personalReference,
                 boolean personalOwnerGrant, boolean resolutionFailed, boolean personalReaderGrant, boolean readDenied,
                 boolean adminDeleteDenied) {
             this(sharedGrant, ownerGrant, personalReference, personalOwnerGrant, resolutionFailed,
-                    personalReaderGrant, readDenied, adminDeleteDenied, true);
+                    personalReaderGrant, readDenied, adminDeleteDenied, true, false);
         }
 
         /** 관리자 삭제 거부 근거가 없는 판정(결재 임시저장 밖의 참조원만 걸린 첨부). */

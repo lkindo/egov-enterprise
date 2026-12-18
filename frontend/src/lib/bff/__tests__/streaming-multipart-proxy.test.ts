@@ -125,11 +125,11 @@ describe('streaming-multipart-proxy', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('Sec-Fetch-Dest 부속 자원 요청은 쿠키가 있어도 401 로 차단한다', async () => {
+  it.each(['image', 'iframe', 'worker', 'unknown'])('Sec-Fetch-Dest %s 요청은 쿠키가 있어도 401 로 차단한다', async dest => {
     const tracker = unreadStreamTracker();
     const request = makeRequest('/api/v1/files', {
       headers: {
-        'sec-fetch-dest': 'image',
+        'sec-fetch-dest': dest,
         cookie: 'accessToken=jwt-cookie; XSRF-TOKEN=t',
         'x-xsrf-token': 't',
         'content-type': 'multipart/form-data; boundary=----b',
