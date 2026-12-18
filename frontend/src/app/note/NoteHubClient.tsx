@@ -39,6 +39,7 @@ export default function NoteHubClient() {
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const user = useOptionalAuth()?.user;
+  const canSend = canPermission(user, 'NOTE_SEND');
   const canUploadAttachments = canPermission(user, 'FILE_UPLOAD');
 
   const [tab, setTab] = useState<NoteTab>('received');
@@ -343,7 +344,7 @@ export default function NoteHubClient() {
   return (
     <WorkListPage
       title="쪽지함"
-      description="받은 쪽지와 보낸 쪽지를 조회하고 새 쪽지를 보냅니다."
+      description={canSend ? '받은 쪽지와 보낸 쪽지를 조회하고 새 쪽지를 보냅니다.' : '받은 쪽지와 보낸 쪽지를 조회합니다.'}
       breadcrumbItems={[{ label: '협업지원' }, { label: '쪽지관리' }]}
       totalCount={knownTotal}
       filter={
@@ -380,9 +381,11 @@ export default function NoteHubClient() {
               읽지 않음 {unreadCount}건
             </span>
           )}
-          <Button size="sm" onClick={() => composeRef.current?.openNewCompose()} className="gap-2">
-            <SendHorizonal size={16} aria-hidden="true" /> 새 쪽지 쓰기
-          </Button>
+          {canSend && (
+            <Button size="sm" onClick={() => composeRef.current?.openNewCompose()} className="gap-2">
+              <SendHorizonal size={16} aria-hidden="true" /> 새 쪽지 쓰기
+            </Button>
+          )}
         </>
       }
     >
@@ -417,9 +420,10 @@ export default function NoteHubClient() {
         />
       </TabPanel>
 
-      <NoteComposeModal ref={composeRef} canUploadAttachments={canUploadAttachments} />
+      {canSend && <NoteComposeModal ref={composeRef} canUploadAttachments={canUploadAttachments} />}
 
       <NoteDetailModal
+        canSend={canSend}
         isOpen={isDetailModalOpen}
         tab={tab}
         detailLoading={detailLoading}

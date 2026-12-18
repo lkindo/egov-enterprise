@@ -105,6 +105,7 @@ export function DeptJobListSection({
   const isJobSavePending = jobAction?.type === 'save' || jobFormPending;
   const confirm = useConfirm();
   const { user } = useAuth();
+  const canCreateJob = canPermission(user, 'DEPT_JOB_CREATE');
   // '업무함 관리' 버튼은 업무함 조회 권한(DEPT_BOX_READ) 보유자에게 보인다 — 기본 배정상
   //   ROLE_USER 도 이 권한을 가지므로 일반 사용자에게도 보인다. 다이얼로그 안의 등록·수정·삭제 버튼은 각 쓰기
   //   권한(DEPT_BOX_CREATE·UPDATE·DELETE)으로 가리고, 서버도 같은 권한을 집행한다. 표시 판정일 뿐 인가가 아니다(H3).
@@ -119,6 +120,8 @@ export function DeptJobListSection({
     setJobDirty(false);
     setJobFormPending(false);
   }, []);
+  // 권한이 다시 생겨도 닫힌 폼과 저장 대기 상태를 되살리지 않는다.
+  if (!canCreateJob && isJobModalOpen) closeJobModal();
   // 미저장 입력을 들고 닫으려 하면 확인을 받는다 — 전용 페이지(DeptJobCreateClient)가 라우터
   // 가드로 받는 것과 같은 보호를, 같은 문구로 모달에도 준다.
   const confirmCloseJob = useDirtyCloseGuard(jobDirty, closeJobModal);
@@ -342,13 +345,15 @@ export function DeptJobListSection({
                 <FolderCog size={16} aria-hidden="true" /> 업무함 관리
               </Button>
             )}
-            <Button
-              size="sm"
-              disabled={jobAction !== null}
-              onClick={() => setJobModalOpen(true)}
-            >
-              <Plus size={16} aria-hidden="true" /> 업무 등록
-            </Button>
+            {canCreateJob && (
+              <Button
+                size="sm"
+                disabled={jobAction !== null}
+                onClick={() => setJobModalOpen(true)}
+              >
+                <Plus size={16} aria-hidden="true" /> 업무 등록
+              </Button>
+            )}
           </div>
         }
         filter={
@@ -396,7 +401,7 @@ export function DeptJobListSection({
       </WorkListPage>
 
       {/* 업무 등록 다이얼로그 — 열릴 때만 마운트해 담당자 피커의 조회 훅이 목록 렌더에 끼지 않게 한다. */}
-      {isJobModalOpen && (
+      {canCreateJob && isJobModalOpen && (
         <StandardModal
           isOpen
           onClose={requestCloseJob}

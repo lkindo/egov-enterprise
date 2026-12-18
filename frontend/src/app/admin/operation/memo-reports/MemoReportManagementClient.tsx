@@ -67,6 +67,7 @@ export default function MemoReportManagementClient() {
 
   // '전체' 탭은 조직 전체의 비정형 보고를 조회하므로 관리자 전용이다.
   const isAdmin = canPermission(user, 'MEMO_RPT_READ_ALL');
+  const canCreate = canPermission(user, 'MEMO_RPT_CREATE');
   const canDownloadAttachments = canPermission(user, 'FILE_DOWNLOAD');
   const canUploadAttachments = canPermission(user, 'FILE_UPLOAD');
   // 지시는 보고 수신자(rptrId)와 지시 기능 권한(MEMO_RPT_INSTRUCT)을 함께 가진 경우에만 노출한다.
@@ -375,15 +376,18 @@ export default function MemoReportManagementClient() {
   return (
     <WorkListPage
       title="메모 보고 관리"
-      description="보고를 작성하고, 수신·발신한 보고와 지시사항을 확인합니다."
+      description={canCreate
+        ? '보고를 작성하고, 수신·발신한 보고와 지시사항을 확인합니다.'
+        : '수신·발신한 보고와 지시사항을 확인합니다.'}
       breadcrumbItems={[{ label: '운영지원' }, { label: '메모보고' }]}
       filterStateKey="operation-memo-reports"
       // 조회 실패나 받은 값이 없을 때의 총 건수는 0 이 아니라 '알 수 없음'이다.
       totalCount={listCountsUnknown ? undefined : totalItems}
       actions={
         <>
-        {/* [2026-08-28] 보고 작성 경로. 종전에는 목록만 있어 '내 보고' 가 영원히 비어 있었다. */}
-        <Button size="sm" onClick={() => composeModalRef.current?.openCompose()} className="gap-2">보고 작성</Button>
+        {canCreate && (
+          <Button size="sm" onClick={() => composeModalRef.current?.openCompose()} className="gap-2">보고 작성</Button>
+        )}
         {/* 탭은 조회 조건이 아니라 조회 범위 전환이라 헤더에 둔다(수신함·발신함·전체). */}
         <TabList className={SEGMENT_LIST_CLASS} aria-label="메모 보고 구분">
           {TABS.filter((tab) => tab !== 'ALL' || isAdmin).map((tab) => (
@@ -703,14 +707,16 @@ export default function MemoReportManagementClient() {
         </StandardModal>
       )}
 
-      <MemoReportComposeModal
-        ref={composeModalRef}
-        canUploadAttachments={canUploadAttachments}
-        onCreated={async () => {
-          handleTabChange('MY');
-          await refetch();
-        }}
-      />
+      {canCreate && (
+        <MemoReportComposeModal
+          ref={composeModalRef}
+          canUploadAttachments={canUploadAttachments}
+          onCreated={async () => {
+            handleTabChange('MY');
+            await refetch();
+          }}
+        />
+      )}
     </WorkListPage>
   );
 }

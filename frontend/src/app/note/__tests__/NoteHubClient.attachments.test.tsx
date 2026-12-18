@@ -112,7 +112,7 @@ function renderWithQuery(ui: React.ReactElement) {
 describe('NoteHubClient attachments', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.permissions = ['FILE_UPLOAD', 'FILE_READ', 'FILE_DOWNLOAD'];
+    mocks.permissions = ['NOTE_SEND', 'FILE_UPLOAD', 'FILE_READ', 'FILE_DOWNLOAD'];
     mocks.uploadFiles.mockResolvedValue(105);
     mocks.getFileList.mockResolvedValue([
       { atchFileSn: 105, fileSn: 1, fileExtsn: 'txt', fileMg: 512, orignlFileNm: '인수인계.txt' },
