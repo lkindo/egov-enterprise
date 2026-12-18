@@ -15,6 +15,7 @@ const render = (ui: React.ReactElement, client: QueryClient = new QueryClient())
 const UNREAD_CARD_FILTER = { queryKey: ['notes', 'unread-count'] };
 
 const mocks = vi.hoisted(() => ({
+  permissions: [] as string[],
   toast: vi.fn(),
   confirm: vi.fn(),
   getReceivedNotes: vi.fn(),
@@ -24,6 +25,11 @@ const mocks = vi.hoisted(() => ({
   sendNote: vi.fn(),
   deleteNote: vi.fn(),
 }));
+
+vi.mock('@/contexts/AuthContext', () => {
+  const auth = () => ({ user: { permissions: mocks.permissions, authorizationVersion: 'v1' } });
+  return { useAuth: auth, useOptionalAuth: auth };
+});
 
 // 닫기 단추는 StandardModal 의 X·Esc·배경 닫기 요청(onClose)과 저장 중 잠금(closeDisabled)을 대신한다.
 vi.mock('next/dynamic', () => ({
@@ -126,6 +132,7 @@ vi.mock('@/app/components/ui/confirm-modal', () => ({
 describe('NotePage validation contract', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.permissions = ['NOTE_READ', 'NOTE_SEND', 'NOTE_DELETE'];
     mocks.getReceivedNotes.mockResolvedValue({ list: [] });
     mocks.getSentNotes.mockResolvedValue({ list: [] });
     mocks.getNote.mockResolvedValue({
@@ -142,6 +149,30 @@ describe('NotePage validation contract', () => {
     mocks.deleteNote.mockResolvedValue(undefined);
     mocks.confirm.mockResolvedValue(true);
     mocks.getUnreadReceivedCount.mockResolvedValue(0);
+  });
+
+  it('발송 권한이 없으면 받은 쪽지를 읽을 수 있지만 새 쪽지·답장·전달은 열 수 없다', async () => {
+    mocks.permissions = ['NOTE_READ', 'FILE_UPLOAD'];
+    const received = { noteSn: 5, noteRcptnSn: 51, noteSj: '조회용', noteCn: '받은 본문', dsptchUserId: 'sender', openYn: 'Y' };
+    mocks.getReceivedNotes.mockResolvedValueOnce({ list: [received] });
+    mocks.getNote.mockResolvedValueOnce(received);
+    render(<NotePage />);
+    fireEvent.click(await screen.findByRole('button', { name: '조회용 쪽지 열기' }));
+    const detail = within(screen.getByRole('region', { name: '쪽지 데이터 상세 정보' }));
+    expect(await detail.findByText('받은 본문')).toBeVisible();
+    expect(detail.queryByRole('button', { name: '답장' })).not.toBeInTheDocument();
+    expect(detail.queryByRole('button', { name: '전달' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '새 쪽지 쓰기' })).not.toBeInTheDocument();
+  });
+
+  it('발송 권한을 회수하면 작성 중인 쪽지를 보낼 수 없다', () => {
+    const view = render(<NoteHubClient />);
+    fireEvent.click(screen.getByRole('button', { name: '새 쪽지 쓰기' }));
+    expect(screen.getByRole('button', { name: '보내기' })).toBeVisible();
+    mocks.permissions = ['NOTE_READ'];
+    view.rerender(<NoteHubClient />);
+    expect(screen.queryByRole('button', { name: '보내기' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '새 쪽지 쓰기' })).not.toBeInTheDocument();
   });
 
   function openComposer() {

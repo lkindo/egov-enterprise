@@ -936,7 +936,7 @@ describe('메모보고 수정 첨부파일', () => {
 describe('메모보고 작성', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.user = { role: 'ROLE_USER' };
+    mocks.user = { role: 'ROLE_USER', permissions: ['MEMO_RPT_READ', 'MEMO_RPT_CREATE'], authorizationVersion: 'v1' };
     const page = { list: [ROW], total: 1 };
     mocks.getReceivedReports.mockResolvedValue(page);
     mocks.getMyReports.mockResolvedValue(page);
@@ -949,7 +949,23 @@ describe('메모보고 작성', () => {
     return within(await screen.findByRole('dialog', { name: '보고 작성' }));
   };
 
-  it('작성 경로가 화면에 있다 — 종전에는 목록만 있었다', async () => {
+  it('전체 조회와 첨부 권한으로는 보고를 작성할 수 없다', async () => {
+    mocks.user = { role: 'ROLE_ADMIN', permissions: ['MEMO_RPT_READ', 'MEMO_RPT_READ_ALL', 'FILE_UPLOAD'], authorizationVersion: 'v1' };
+    renderClient();
+    await waitFor(() => expect(mocks.getReceivedReports).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: '보고 작성' })).not.toBeInTheDocument();
+  });
+
+  it('작성 권한을 회수하면 열어 둔 보고 작성 창에서도 등록할 수 없다', async () => {
+    const { rerenderClient } = renderClient();
+    await openCompose();
+    mocks.user = { role: 'ROLE_USER', permissions: ['MEMO_RPT_READ'], authorizationVersion: 'v2' };
+    rerenderClient();
+    expect(screen.queryByRole('dialog', { name: '보고 작성' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '보고 작성' })).not.toBeInTheDocument();
+  });
+
+  it('작성 권한이 있으면 보고 작성 버튼을 제공한다', async () => {
     renderClient();
 
     expect(await screen.findByRole('button', { name: '보고 작성' })).toBeEnabled();
@@ -1060,7 +1076,7 @@ describe('메모보고 작성', () => {
   });
 
   it('FILE_UPLOAD 권한이 있으면 첨부파일을 올려 받은 atchFileSn 을 싣고 재시도 시 중복 업로드를 피한다', async () => {
-    mocks.user = { role: 'ROLE_USER', permissions: ['FILE_UPLOAD'], authorizationVersion: 'v1' };
+    mocks.user!.permissions!.push('FILE_UPLOAD');
     mocks.uploadFiles.mockResolvedValue(88);
     mocks.createMemoReport
       .mockRejectedValueOnce(new Error('일시 저장 오류'))
@@ -1097,7 +1113,7 @@ describe('메모보고 작성', () => {
   });
 
   it('첨부파일 업로드에 실패하면 보고 등록을 호출하지 않고 사유와 입력을 유지한다', async () => {
-    mocks.user = { role: 'ROLE_USER', permissions: ['FILE_UPLOAD'], authorizationVersion: 'v1' };
+    mocks.user!.permissions!.push('FILE_UPLOAD');
     mocks.uploadFiles.mockRejectedValueOnce({
       isAxiosError: true,
       response: { data: { message: '허용하지 않는 파일 형식입니다.' } },
@@ -1121,7 +1137,7 @@ describe('메모보고 작성', () => {
   });
 
   it('첨부 업로드 대기 중에는 파일 선택·드롭·삭제를 잠그고 완료 후 등록한다', async () => {
-    mocks.user = { role: 'ROLE_USER', permissions: ['FILE_UPLOAD'], authorizationVersion: 'v1' };
+    mocks.user!.permissions!.push('FILE_UPLOAD');
     let resolveUpload!: (sn: number) => void;
     mocks.uploadFiles.mockImplementationOnce(
       () => new Promise<number>((resolve) => {
@@ -1167,7 +1183,7 @@ describe('메모보고 작성', () => {
   });
 
   it('업로드 중 첨부가 동기적으로 바뀌면 이전 atchFileSn 으로 등록하지 않고 다음 재시도에 반영한다', async () => {
-    mocks.user = { role: 'ROLE_USER', permissions: ['FILE_UPLOAD'], authorizationVersion: 'v1' };
+    mocks.user!.permissions!.push('FILE_UPLOAD');
     let resolveUpload!: (sn: number) => void;
     renderClient();
     const form = await openCompose();
@@ -1209,7 +1225,6 @@ describe('메모보고 작성', () => {
   });
 
   it('FILE_UPLOAD 권한이 없으면 작성 모달에 파일 업로더를 보이지 않고 첨부 없이 등록한다', async () => {
-    mocks.user = { role: 'ROLE_USER', permissions: ['MEMO_RPT_READ'], authorizationVersion: 'v1' };
     renderClient();
     const form = await openCompose();
 

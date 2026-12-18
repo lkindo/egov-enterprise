@@ -201,10 +201,32 @@ describe('DeptJobListSection composed write contract', () => {
     mocks.createDeptJob.mockResolvedValue(undefined);
     mocks.deleteDeptJob.mockResolvedValue(undefined);
     mocks.role = 'ROLE_USER';
-    mocks.permissions = [];
+    mocks.permissions = ['DEPT_JOB_READ', 'DEPT_JOB_CREATE'];
     mocks.jobRows = [];
     mocks.jobPageInfo = null;
     mocks.shellLinks = [];
+  });
+
+  it('업무 조회와 업무함 관리 권한만으로는 업무 등록을 열 수 없다', () => {
+    mocks.role = 'ROLE_ADMIN';
+    mocks.permissions = ['DEPT_JOB_READ', 'DEPT_BOX_READ'];
+    render(<DeptJobListSection />);
+    expect(screen.getByTestId('data-table')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '업무함 관리' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: '업무 등록' })).not.toBeInTheDocument();
+  });
+
+  it('등록 권한을 회수하면 열어 둔 등록 창에서도 제출할 수 없다', async () => {
+    const view = render(<DeptJobListSection />);
+    await userEvent.click(screen.getByRole('button', { name: '업무 등록' }));
+    expect(screen.getByRole('dialog', { name: '부서 업무 등록' })).toBeVisible();
+    mocks.permissions = ['DEPT_JOB_READ'];
+    view.rerender(<DeptJobListSection />);
+    expect(screen.queryAllByRole('button', { name: '업무 등록' })).toHaveLength(0);
+    mocks.permissions = ['DEPT_JOB_READ', 'DEPT_JOB_CREATE'];
+    view.rerender(<DeptJobListSection />);
+    expect(screen.queryByRole('dialog', { name: '부서 업무 등록' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '업무 등록' })).toBeEnabled();
   });
 
   /*
