@@ -4,6 +4,8 @@
 
 ## 1. 기본 배포 전제 vs 다중 API 노드 전환 표
 
+브라우저의 공개 접속 주소는 HTTPS로 제공한다. 사내 시험 서버도 루프백 밖에서는 TLS를 적용한다. 앞단에서 TLS를 종료해도 외부 호스트와 포트를 `Host`에 보존한다. Next 프록시와 스트리밍 업로드는 쓰기 요청의 `Origin` 또는 `Referer`가 이 HTTPS 주소와 다르면 403으로 거부한다. 개발용 루프백끼리는 HTTP와 포트 차이를 허용한다.
+
 | 컴포넌트 | 현재 기본 구현 | 상태 성격 | 다중 API 노드(N대) 영향 | 전환·운영 방안 |
 |---|---|---|---|---|
 | **엣지 로그인 요청 제한** | Nginx `limit_req` ([ADR-0059](../02-architecture/decisions/ADR-0059-edge-login-rate-limit.md)) | 운영 오버레이 단일 edge 합산 | edge 1대 전제 하에 N대 API 앞단에서 합산 | 다중 edge 구성 시 앞단 LB/공유 rate limiter 필요 |

@@ -149,6 +149,12 @@ describe('proxy 인증 게이트', () => {
     });
 
     it.each([
+      ['portal.example', 'http://portal.example'],
+      ['portal.example', 'https://portal.example:80'],
+      ['portal.example:80', 'https://portal.example'],
+      ['portal.example', 'ftp://portal.example'],
+      ['portal.example', 'https://user@portal.example'],
+      ['localhost:3001', 'ftp://localhost:3001'],
       ['portal.example', 'http://localhost'],
       ['portal.example', 'http://127.0.0.1:3000'],
       ['portal.example', 'https://portal.example:8443'],
@@ -173,7 +179,7 @@ describe('proxy 인증 게이트', () => {
     const api = (headers: Record<string, string>) => proxy(new NextRequestCtor(
       new URL('http://localhost:3001/api/v1/users/me'), { headers: { cookie: 'accessToken=fixture-token', ...headers } }));
 
-    it.each(['image', 'video', 'audio', 'style', 'font', 'object', 'embed'])(
+    it.each(['image', 'video', 'audio', 'style', 'font', 'object', 'embed', 'iframe', 'worker', 'unknown'])(
       '부속 자원 요청(%s)에는 쿠키를 Bearer 로 바꾸지 않는다', async dest => {
         const response = await api({ 'sec-fetch-dest': dest });
         expect(response.headers.get('x-middleware-request-authorization')).toBeNull();

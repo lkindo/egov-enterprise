@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
-import { isSameRequestAuthority, SUBRESOURCE_DESTINATIONS } from './request-origin';
+import { canForwardSession, isSameRequestAuthority } from './request-origin';
 
 /** 일반 프록시·서버 액션의 본문 상한(MiB). 멀티파트 업로드는 전용 스트리밍 Route Handler 를 거친다(GAP-FE-002). */
 export const GENERAL_PROXY_MAX_BODY_MIB = 2;
@@ -116,7 +116,7 @@ export async function proxyStreamingMultipartUpload(
     return jsonError(403, 'INVALID_ORIGIN', 'Access denied: untrusted Origin header');
   }
 
-  if (SUBRESOURCE_DESTINATIONS.has(request.headers.get('sec-fetch-dest') ?? '')) {
+  if (!canForwardSession(request.headers.get('sec-fetch-dest'))) {
     return jsonError(401, 'C401', '인증이 필요합니다.');
   }
 

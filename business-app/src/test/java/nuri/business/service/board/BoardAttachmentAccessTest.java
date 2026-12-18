@@ -24,6 +24,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
@@ -54,8 +55,8 @@ import static org.mockito.Mockito.when;
  * 같은 방식으로, 본문 서비스와 첨부 판정이 같은 표를 읽게 하고 결과를 표로 고정한다.
  *
  * <p>의도된 비대칭(설계서 D3)도 표에 둔다. 작성자는 자기 첨부를 계속 받는다(소유 근거). 조회 대행 권한({@code BOARD_READ_ALL})은
- * 게시 기간과 게시판 사용 여부(ADR-0040 결정 1)만 면제받고, 비밀글·논리 삭제 글의 첨부는 {@code FILE_READ_ALL} 하나로만 열린다. 파일 관리자({@code FILE_READ_ALL})는
- * 본문을 못 읽어도 첨부를 받는다(기존 관리자 경로).
+ * 게시 기간과 게시판 사용 여부(ADR-0040 결정 1)만 면제받고, 게시판 기본 조회 권한({@code BOARD_READ})이 있는 파일 관리자({@code FILE_READ_ALL})는
+ * 비밀글·논리 삭제 글의 첨부도 받는다.
  *
  * <p>[2026-10-23 ADR-0040 결정 3] 게시 시작일 전인 예약 글도 같은 표에 둔다. 본문과 첨부는 같은 고정 시계(서울 2026-10-23)로
  * 판정한다 — 기준일을 따로 계산하면 자정 경계에서 두 판정이 갈라진다.
@@ -247,12 +248,23 @@ class BoardAttachmentAccessTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"downloadOnly", "fileAdminOnly"})
+    void filePrivilegesAloneCannotReadEvenAnOpenPostAttachment(String viewer) {
+        addMaster("Y");
+        addPost("open");
+        authenticate(viewer);
+        assertFileAccess(false);
+    }
+
     private static void authenticate(String viewer) {
         CustomUserDetails principal = switch (viewer) {
-            case "author" -> principal("author", "author-id", List.of());
-            case "boardAdmin" -> principal("viewer", "viewer-id", List.of("BOARD_READ_ALL"));
-            case "fileAdmin" -> principal("viewer", "viewer-id", List.of("FILE_READ_ALL"));
-            default -> principal("viewer", "viewer-id", List.of());
+            case "author" -> principal("author", "author-id", List.of("BOARD_READ"));
+            case "boardAdmin" -> principal("viewer", "viewer-id", List.of("BOARD_READ", "BOARD_READ_ALL"));
+            case "fileAdmin" -> principal("viewer", "viewer-id", List.of("BOARD_READ", "FILE_READ_ALL"));
+            case "downloadOnly" -> principal("viewer", "viewer-id", List.of("FILE_DOWNLOAD"));
+            case "fileAdminOnly" -> principal("viewer", "viewer-id", List.of("FILE_READ_ALL"));
+            default -> principal("viewer", "viewer-id", List.of("BOARD_READ"));
         };
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));

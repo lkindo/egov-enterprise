@@ -4836,6 +4836,7 @@
       "policy": "STRICT_OWNER",
       "denyReferences": 1,
       "requiredTokens": [
+        "\"Y\".equals(master.getUseYn()) && loginId != null",
         "SecurityUtil.getCurrentLoginId()",
         "loginId.equals(master.getFrstRgtrId())",
         "throw new BusinessException(CommonErrorCode.ACCESS_DENIED);"
@@ -4852,8 +4853,10 @@
       "target": "FileAccessPolicy#assertReadable",
       "source": "business-core/src/main/java/nuri/business/service/file/FileAccessPolicy.java",
       "policy": "REACHABILITY_WITH_PRIVACY",
-      "denyReferences": 4,
+      "denyReferences": 5,
       "requiredTokens": [
+        "!\"Y\".equals(master.getUseYn())",
+        "if (!grants.referenced() || grants.bodyReadDenied())",
         "SecurityUtil.getCurrentLoginId()",
         "SecurityUtil.getCurrentEsntlId()",
         "if (grants.resolutionFailed())",

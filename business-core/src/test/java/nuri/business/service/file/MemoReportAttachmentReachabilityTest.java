@@ -10,6 +10,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
@@ -37,8 +39,8 @@ class MemoReportAttachmentReachabilityTest {
         source = new SingleConnectionDataSource("jdbc:h2:mem:memo-file-" + java.util.UUID.randomUUID(), "sa", "", true);
         JdbcTemplate jdbc = new JdbcTemplate(source);
         jdbc.execute("CREATE TABLE tb_memo_rpt_info(memo_rpt_sn BIGINT, atch_file_sn BIGINT, frst_rgtr_id VARCHAR(20),"
-                + " user_id VARCHAR(20), rptr_id VARCHAR(20))");
-        jdbc.update("INSERT INTO tb_memo_rpt_info VALUES (1, ?, 'author-login', 'author-esntl', 'recipient-esntl')",
+                + " user_id VARCHAR(20), rptr_id VARCHAR(20), drctn_mttr VARCHAR(2000))");
+        jdbc.update("INSERT INTO tb_memo_rpt_info VALUES (1, ?, 'author-login', 'author-esntl', 'recipient-esntl', NULL)",
                 ATCH_FILE_SN);
         JdbcAttachmentReferenceResolver resolver =
                 new JdbcAttachmentReferenceResolver(jdbc, List.of(() -> List.of(AttachmentSource.MEMO_REPORT)));
@@ -61,6 +63,52 @@ class MemoReportAttachmentReachabilityTest {
         FileMaster master = new FileMaster(ATCH_FILE_SN);
         master.setFrstRgtrId("uploader-login");
         return master;
+    }
+
+    @Test
+    void recipientWithoutMemoReadPermissionIsDenied() {
+        authenticateAs("recipient-login", "recipient-esntl", "CUSTOM");
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> policy.assertReadable(attachment()))
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+    }
+
+    @Test
+    void personalPartyAndReadPermissionMustBelongToTheSameSource() {
+        JdbcTemplate jdbc = new JdbcTemplate(source);
+        jdbc.execute("CREATE TABLE tb_rpt_info(atch_file_sn BIGINT, frst_rgtr_id VARCHAR(20))");
+        jdbc.update("INSERT INTO tb_rpt_info VALUES (?, 'other-author')", ATCH_FILE_SN);
+        var both = new FileAccessPolicy(new JdbcAttachmentReferenceResolver(jdbc,
+                List.of(() -> List.of(AttachmentSource.MEMO_REPORT, AttachmentSource.WORK_REPORT))));
+        var recipient = AuthorizationTestPrincipal.principal("recipient-login", "recipient-esntl", "CUSTOM");
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                recipient, null, List.of(new SimpleGrantedAuthority("WORK_RPT_READ"))));
+        assertThatExceptionOfType(BusinessException.class).isThrownBy(() -> both.assertReadable(attachment()));
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                recipient, null, List.of(new SimpleGrantedAuthority("MEMO_RPT_READ"))));
+        assertThatCode(() -> both.assertReadable(attachment())).doesNotThrowAnyException();
+    }
+
+    @Test
+    void instructionFreezesTheEntireGroupForTheUploader() {
+        authenticateAs("uploader-login", "uploader-esntl", "USER");
+        JdbcTemplate jdbc = new JdbcTemplate(source);
+        assertThatCode(() -> policy.assertAppendable(attachment())).doesNotThrowAnyException();
+        jdbc.update("UPDATE tb_memo_rpt_info SET drctn_mttr = ?", "  ");
+        assertThatCode(() -> policy.assertAppendable(attachment())).doesNotThrowAnyException();
+        jdbc.update("INSERT INTO tb_memo_rpt_info VALUES (2, ?, 'writer', 'writer-id', 'reader-id', '확인')",
+                ATCH_FILE_SN);
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> policy.assertAppendable(attachment()))
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+    }
+
+    @Test
+    void memoLookupFailureAlsoBlocksAppending() {
+        authenticateAs("uploader-login", "uploader-esntl", "USER");
+        new JdbcTemplate(source).execute("DROP TABLE tb_memo_rpt_info");
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> policy.assertAppendable(attachment()));
     }
 
     @Test
