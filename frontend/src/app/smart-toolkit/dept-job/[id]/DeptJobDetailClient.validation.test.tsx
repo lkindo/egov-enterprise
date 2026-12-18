@@ -231,7 +231,7 @@ describe('DeptJobDetailClient server validation ownership', () => {
     fireEvent.click(screen.getByRole('button', { name: '수정 저장' }));
     await waitFor(() => expect(mocks.updateDeptJob).toHaveBeenCalledTimes(1));
     const submitted = mocks.updateDeptJob.mock.calls[0]?.[1];
-    expect(submitted).toMatchObject({ deptTaskNm: '다른 필드만 수정', deptTaskBoxSn: 3, picId: 'USER01', atchFileSn: 42, prrtyRnk: '1', version: 8 });
+    expect(submitted).toMatchObject({ deptTaskNm: '다른 필드만 수정', deptTaskCn: '보존할 내용', deptTaskBoxSn: 3, picId: 'USER01', atchFileSn: 42, prrtyRnk: '1', version: 8 });
     expect(DeptJobSaveRequestRequestSchema.strict().safeParse(submitted).success).toBe(true);
     expect(submitted).not.toHaveProperty('deptTaskSn');
   });

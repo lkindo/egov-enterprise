@@ -186,6 +186,36 @@ describe('WorkReportClient composed write contract', () => {
     })));
   });
 
+  it('업무 보고 수정은 제목·일자를 고쳐도 손대지 않은 내용·구분을 그대로 보낸다', async () => {
+    // 서버는 내용·구분을 요청 값 그대로 덮어쓰므로, 폼이 이 칸을 빠뜨리면 저장만으로 기존 값이 지워진다.
+    mocks.reportRows = [{
+      rptpSn: 24,
+      rptTtl: '보존 확인 보고',
+      rptCn: '보존할 보고 내용',
+      rptSeCd: '2',
+      atchFileSn: null,
+      rptYmd: '20260901',
+      userId: 'writer',
+    }];
+    const user = userEvent.setup();
+
+    render(<WorkReportClient initialYmd="20260906" />);
+    await user.click(screen.getByRole('button', { name: '보존 확인 보고 보고 수정' }));
+    const dialog = screen.getByRole('dialog', { name: '업무 보고 수정' });
+    const reportTitle = within(dialog).getByRole('textbox', { name: /보고 제목/ });
+    await user.clear(reportTitle);
+    await user.type(reportTitle, '제목·일자를 고친 보고');
+    fireEvent.change(within(dialog).getByLabelText(/보고 일자/), { target: { value: '2026-09-03' } });
+    await user.click(within(dialog).getByRole('button', { name: '수정 저장' }));
+
+    await waitFor(() => expect(mocks.updateReport).toHaveBeenCalledWith(24, expect.objectContaining({
+      rptTtl: '제목·일자를 고친 보고',
+      rptCn: '보존할 보고 내용',
+      rptSeCd: '2',
+      rptYmd: '20260903',
+    })));
+  });
+
   it('[2026-10-18] 수정은 창을 열 때 읽은 버전을 보내고, 409 면 서버 사유를 보이며 창·입력을 남기고 목록을 다시 읽는다', async () => {
     const conflict = '다른 사용자가 먼저 수정했습니다. 저장하지 않았으니 최신 내용을 다시 불러온 뒤 고쳐 주세요.';
     mocks.reportRows = [{ rptpSn: 31, rptTtl: '함께 고치는 보고', rptYmd: '20260901', userId: 'writer', version: 4 }];

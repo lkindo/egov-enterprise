@@ -32,6 +32,20 @@ class SensitiveAuditServiceTest {
     }
 
     @Test
+    void preparationProjectsTheDataSubjectAndActorIntoThePrivacyEvent() {
+        // 개인정보 조회 기록의 정보주체 칸(trprId)은 이 이벤트의 subjectId 에서만 온다. 감사 원장의 대상과 같은 값이어야 한다.
+        var subjectContext = new SensitiveAuditPort.Context(
+                "request-subject", "UserApiController#getUser", "auditor", "stable", "10.0.0.9", "사용자 상세", "USRCNFRM_00000000002");
+        service.prepared(subjectContext);
+        var event = ArgumentCaptor.forClass(PrivacyAccessEvent.class);
+        verify(events).publishEvent(event.capture());
+        assertThat(event.getValue().subjectId()).isEqualTo("USRCNFRM_00000000002");
+        assertThat(event.getValue().userId()).isEqualTo("auditor");
+        assertThat(event.getValue().clientIp()).isEqualTo("10.0.0.9");
+        assertThat(event.getValue().serviceName()).isEqualTo("UserApiController#getUser");
+    }
+
+    @Test
     void attemptFailureStopsWithoutPublishingPrivacyProjection() {
         when(repository.saveAndFlush(any())).thenThrow(new IllegalStateException("db unavailable"));
         assertThatThrownBy(() -> service.attempted(context)).isInstanceOf(BusinessException.class);
