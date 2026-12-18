@@ -4910,7 +4910,7 @@
         "SecurityUtil.getCurrentEsntlId()",
         "if (isUnattachedUpload(master, loginId, grants))",
         "if (grants.resolutionFailed())",
-        "if (grants.personalReference()) { log.warn(\"[FileAccess] 첨부 삭제 거부 — 개인 귀속 참조 atchFileSn={} loginId={}\", atchFileSn, loginId); throw new BusinessException(CommonErrorCode.ACCESS_DENIED); }",
+        "if (grants.personalReference()) { log.warn(\"[FileAccess] 첨부 삭제 거부 — 개인 귀속 참조\"); throw new BusinessException(CommonErrorCode.ACCESS_DENIED); }",
         "if (grants.ownerGrant()) { return; }",
         "if (admin && !grants.adminDeleteDenied()) { return; }",
         "throw new BusinessException(CommonErrorCode.ACCESS_DENIED);",
