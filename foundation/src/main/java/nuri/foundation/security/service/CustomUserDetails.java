@@ -1,14 +1,15 @@
 package nuri.foundation.security.service;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Builder;
 import lombok.Getter;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 
 /**
  * 인증 주체(principal). <b>두 개의 식별자</b>를 보유하므로 호출부에서 혼동하지 않도록 유의한다.
@@ -47,7 +48,7 @@ public class CustomUserDetails implements UserDetails {
      * 마지막으로 비밀번호가 바뀐 시각. 이보다 먼저 발급된 access token 은 거부된다(JwtTokenProvider).
      * 알 수 없으면 null 이며, 그때는 이 기준으로 거부하지 않는다.
      */
-    private final java.time.Instant credentialsChangedAt;
+    private final Instant credentialsChangedAt;
     /**
      * 세션 토큰이 묶이는 MFA 자격 버전. 자격 행이 없거나 등록을 시작한 적 없는 행이면 null 이다(DB 값과 다를 수 있다).
      * 등록·복구·비활성화 후 이전 JWT를 거부하는 기준이다.
@@ -63,7 +64,7 @@ public class CustomUserDetails implements UserDetails {
      * 마지막으로 로그아웃한 시각. 이보다 먼저 발급된 access token 은 거부된다(JwtTokenProvider) — 로그아웃 뒤
      * 남은 access token 이 만료까지 쓰이지 않게 한다. 알 수 없으면(로그아웃한 적 없음) null 이며, 그때는 이 기준으로 거부하지 않는다.
      */
-    private final java.time.Instant lastLogoutAt;
+    private final Instant lastLogoutAt;
     /**
      * 세션차수(V2_153). 토큰이 담은 차수와 다르면 그 토큰은 거부된다(JwtTokenProvider) — 비밀번호 변경·상태 변경·잠금·권한 그룹
      * 회수·관리자 강제 로그아웃이 이 값을 올린다. 알 수 없으면(차수를 읽지 않는 어댑터) null 이며, 그때는 이 기준으로 거부하지 않는다.
@@ -73,9 +74,9 @@ public class CustomUserDetails implements UserDetails {
     private CustomUserDetails(String userId, String esntlId, String userNm, String password,
                               String roleName, String lockAt, String authorCode,
                               List<String> authorityCodes, List<String> groups, List<String> permissions,
-                              String authorizationVersion, boolean enabled, java.time.Instant credentialsChangedAt,
+                              String authorizationVersion, boolean enabled, Instant credentialsChangedAt,
                               String mfaCredentialVersion, boolean mfaRequired, boolean passwordChangeRequired,
-                              java.time.Instant lastLogoutAt, Integer sessionCycle) {
+                              Instant lastLogoutAt, Integer sessionCycle) {
         this.userId = userId;
         this.esntlId = esntlId;
         this.userNm = userNm;
