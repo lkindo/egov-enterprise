@@ -16,6 +16,9 @@ test.describe('System Observability & Intelligence', () => {
         await obsPage.verifyMetrics();
         // Verify specific metrics are visible
         const page = obsPage['page'];
+        // 모니터링 허브 가동 상태 탭의 지표 제목
+        await expect(page.getByText('CPU 사용률', { exact: false }).first()).toBeVisible();
+        await expect(page.getByText('메모리 사용률', { exact: false }).first()).toBeVisible();
         // 제목 글자만 보면 액추에이터 응답과 파서가 어긋나 '측정값 없음'이 떠도 통과한다(그 조회는 HTTP 200 이라 오류 감시도 조용하다).
         //   게이지의 접근 이름이 실제 측정값(정수 %)을 말하는지 본다.
         await expect(page.getByRole('img', { name: /^CPU 사용률: \d+%$/ }), 'CPU 사용률이 측정값으로 보여야 한다').toBeVisible({ timeout: 15000 });
@@ -87,8 +90,14 @@ test.describe('로그 조회 — 거부된 요청을 기록에서 찾는다', ()
         await expect(loginRows.filter({ hasNotText: 'webmaster' })).toHaveCount(0);
 
         // 웹 로그도 이 화면의 분류다 — 탭을 바꾸면 검색어를 유지한 채 웹 로그 API 로 다시 읽는다.
-        await Promise.all([logsLoaded(page, 'web', 'webmaster'), categories.getByRole('tab', { name: '웹 로그', exact: true }).click()]);
+        const [webLoaded] = await Promise.all([logsLoaded(page, 'web', 'webmaster'), categories.getByRole('tab', { name: '웹 로그', exact: true }).click()]);
         await expect(categories.getByRole('tab', { name: '웹 로그', exact: true })).toHaveAttribute('aria-selected', 'true');
+        // 탭을 바꾼 직후 화면이 서버가 준 건수대로 표 또는 빈 결과를 그리는지 본다 — webmaster 의 웹 로그는 이 실행에 있다고 장담할 수 없다.
+        const webTotal = Number((await webLoaded.json()).data?.total ?? 0);
+        const webOutcome = webTotal > 0
+            ? dataRows(page, '웹 로그 목록').first()
+            : page.getByText('"webmaster"에 대한 검색 결과가 없습니다.', { exact: true }).first();
+        await expect(webOutcome, '웹 로그 분류가 서버가 준 결과를 보여야 한다').toBeVisible({ timeout: 20000 });
         // 보안 필터가 거부한 요청도 감사 이벤트로 웹 로그에 적재된다(요청 주소 칸). 그 적재 배선을 실제 서버에서 보는 층은
         //   이 여정뿐이므로, 앞서 남긴 표지 요청이 웹 로그에 도착하는지 기다린 뒤 표지로 찾는다.
         await waitForWebLog(adminRequest, marker);
@@ -96,7 +105,9 @@ test.describe('로그 조회 — 거부된 요청을 기록에서 찾는다', ()
         await webKeyword.fill(marker);
         await Promise.all([logsLoaded(page, 'web', marker), webKeyword.press('Enter')]);
         const webRows = dataRows(page, '웹 로그 목록');
-        await expect(webRows.filter({ hasText: deniedPath(marker) }).first(), '거부된 표지 요청이 웹 로그에 남아야 한다').toBeVisible({ timeout: 20000 });
+        // 검색어는 경로 일부로도 맞는다(앞 시험 단계가 남긴 표지+LATER 요청) — 수행 내역 칸에 그린 요청 주소를 정확히 비교한다.
+        const deniedWebRow = webRows.filter({ has: page.locator('td[data-label="수행 내역"]').getByText(deniedPath(marker), { exact: true }) });
+        await expect(deniedWebRow.first(), '거부된 표지 요청이 웹 로그에 남아야 한다').toBeVisible({ timeout: 20000 });
         await expect(webRows.filter({ hasNotText: marker })).toHaveCount(0);
     });
 

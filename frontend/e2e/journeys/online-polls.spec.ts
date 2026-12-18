@@ -21,6 +21,11 @@ test.describe('Public Engagement & Experience', () => {
             const surveyCell = adminPage.locator('td[data-label="여론조사 명칭"]').filter({ hasText: `번호: ${pollSn}` });
             await expect(surveyCell, '등록한 여론조사가 관리 목록에 한 행으로 보여야 한다').toHaveCount(1);
             await expect(surveyCell).toContainText(surveyTitle);
+            // 서버가 검색어를 버리면 최근 등록 순 첫 쪽에 이 행이 그대로 남는다 — 없는 이름의 빈 결과로 거름을 확인한다.
+            const missingKeyword = `${surveyTitle}-없음`;
+            await adminSurvey.searchAndWait(missingKeyword);
+            await expect(adminPage.getByText(`"${missingKeyword}"에 대한 검색 결과가 없습니다.`, { exact: true })).toBeVisible();
+            await expect(surveyCell).toHaveCount(0);
         });
         await test.step('User: Vote via API (API-first, no UI flakiness)', async () => {
             console.log(`>>> Voting on survey pollSn: ${pollSn}`);

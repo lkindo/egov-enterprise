@@ -13,8 +13,14 @@ test.describe('조직과 메뉴 설정', () => {
                 await opsPage.gotoMenuByAuthority();
             });
             await test.step('Admin: Verify Role-based Menu Tree Generation', async () => {
-                // Selecting an existing role like SYSTEM_ADMIN or general Admin
-                await opsPage.verifyMenuRoleMapping('관리자');
+                await opsPage.selectRole('ROLE_ADMIN');
+                // 다른 그룹의 트리를 돌려줘도 노드는 그려진다 — 관리자 그룹에만 배정된 영역 이름까지 본다.
+                await expect(opsPage.menuNode('관리 센터').first()).toBeVisible();
+            });
+            await test.step('Admin: Another group shows its own tree', async () => {
+                // 그룹 코드를 버리고 모든 그룹에 같은 트리를 주는 결함은 관리자 그룹만으로는 드러나지 않는다.
+                await opsPage.selectRole('ROLE_USER');
+                await expect(opsPage.menuNode('관리 센터')).toHaveCount(0);
             });
         });
     });

@@ -7,9 +7,13 @@ import org.junit.jupiter.api.Test;
 import nuri.business.service.auth.AuthorManageService;
 import nuri.business.service.auth.dto.AuthorManageDto;
 import nuri.business.service.menu.MenuService;
+import nuri.business.service.menu.dto.MenuCreateDto;
+import org.mockito.ArgumentCaptor;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -49,9 +53,14 @@ class AuthorApiControllerTest extends BaseControllerTest {
     }
 
     @Test
-    @DisplayName("권한별 메뉴 목록 조회")
+    @DisplayName("권한별 메뉴 목록 조회는 경로의 권한 코드로 메뉴를 고른다")
     void testGetAuthorMenus() throws Exception {
-        mockMvc.perform(get("/api/v1/admin/system/authorities/ROLE_USER/menus"))
+        mockMvc.perform(get("/api/v1/admin/system/authorities/ROLE_ADMIN/menus"))
                 .andExpect(status().isOk());
+
+        // 다른 그룹 코드를 넘기면 화면은 엉뚱한 그룹의 메뉴 트리를 보여 준다.
+        ArgumentCaptor<MenuCreateDto> query = ArgumentCaptor.forClass(MenuCreateDto.class);
+        verify(menuService).selectMenuCreatList(query.capture());
+        assertThat(query.getValue().getAuthrtCd()).isEqualTo("ROLE_ADMIN");
     }
 }
