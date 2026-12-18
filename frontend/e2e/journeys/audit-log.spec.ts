@@ -286,8 +286,8 @@ test.describe('관측 여정 — 행동이 남긴 기록을 찾는다', () => {
             await expect(row.first()).toBeVisible({ timeout: 20_000 });
             await expect(row.first()).toContainText('사용자 상세');
             // 조회자 칸과 뒤바뀌어도 통과하지 않도록 '정보주체 ID' 열의 칸에서 찾는다.
-            const viewed = row.filter({ has: page.locator('td[data-label="정보주체 ID"]').getByText(subject.esntlId, { exact: true }) });
-            await expect(viewed, '정보주체 ID 칸에 조회당한 사용자가 남아야 한다').toHaveCount(1);
+            const subjectCell = row.locator('td[data-label="정보주체 ID"]').getByText(subject.esntlId, { exact: true });
+            await expect(subjectCell, '정보주체 ID 칸에 조회당한 사용자가 보여야 한다').toBeVisible();
         });
 
         await test.step('감사 원장을 행위자·작업 종류로 찾으면 응답 준비 단계가 정보주체를 대상으로 남아 있다', async () => {
