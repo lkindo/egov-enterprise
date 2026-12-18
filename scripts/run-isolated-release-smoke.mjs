@@ -23,6 +23,8 @@ const API_ENTRYPOINT = ['sh', '-c', 'exec java $JAVA_OPTS -jar app.jar'];
 const SAFE_JAVA_OPTION = /^(?:-Xm[sx][1-9]\d*[kKmMgG]|-Xss[1-9]\d*[kKmMgG]|-XX:\+UseParallelGC|-XX:(?:Initial|Max)RAMPercentage=(?:[1-9]\d?|100))$/u;
 const BOOTSTRAP_ACK = 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE';
 const BACKEND_URL = 'http://api:8080/api/v1';
+// 브라우저 출처는 TLS 종료 전의 주소다. 격리망의 실제 요청은 계속 내부 HTTP로 보낸다.
+const SMOKE_ORIGIN = 'https://edge:8080';
 const ENCODED_AUTH_PATHS = ['/api/v1/auth/%2572eissue', '/api/v1/%2561uth/login', '/api/v1/auth/%ZZreissue'];
 const failure = category => new Error(`Isolated release smoke: ${category}.`);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -168,7 +170,7 @@ export function createReleaseSmokePlan(rendered, context, credentials) {
         OLD_ALGORITHM_KEY: '', MAIL_HOST: '127.0.0.1', TRUSTED_PROXIES: `${context.frontendIp}/32`,
         // 스모크는 업로드 검사기 없이 이미지·경계만 본다 — 운영 오버레이는 검사기나 이 명시 허용을 요구한다(UploadContentScanGuard).
         FILE_UPLOAD_ALLOW_UNSCANNED: 'true',
-        CORS_ORIGIN_1: 'http://edge:8080' };
+        CORS_ORIGIN_1: SMOKE_ORIGIN };
       service.volumes = [{ type: 'volume', source: 'attachment_storage', target: '/app/storage' }];
     } else if (name === 'frontend') {
       service.environment = { ...service.environment, ...legacyJwtSecret(context, credentials),
@@ -230,7 +232,7 @@ export function validateReleaseSmokePlan(plan, context, credentials) {
         || env.JWT_SIGNING_KEYS_JSON !== credentials.jwtSigningKeysJson || env.JWT_VERIFY_KEYS_JSON
         || env.RRNO_ACTIVE_KEY_ID !== credentials.rrnoActiveKeyId || env.RRNO_KEYS_JSON !== credentials.rrnoKeysJson
         || env.ALGORITHM_KEY !== credentials.encryption || env.ADMIN_INITIAL_PASSWORD !== credentials.admin
-        || env.TRUSTED_PROXIES !== `${context.frontendIp}/32` || env.MAIL_HOST !== '127.0.0.1' || env.CORS_ORIGIN_1 !== 'http://edge:8080'
+        || env.TRUSTED_PROXIES !== `${context.frontendIp}/32` || env.MAIL_HOST !== '127.0.0.1' || env.CORS_ORIGIN_1 !== SMOKE_ORIGIN
         || (env.JAVA_OPTS && env.JAVA_OPTS.split(/\s+/u).some(option => !SAFE_JAVA_OPTION.test(option)))
         || JSON.stringify(JSON.parse(env.SPRING_APPLICATION_JSON)) !== '{"management":{"health":{"mail":{"enabled":false}}}}'
         || JSON.stringify(service.volumes) !== JSON.stringify([{ type: 'volume', source: 'attachment_storage', target: '/app/storage' }])) throw failure('API datasource or production boundary changed');
@@ -735,7 +737,7 @@ export async function main(args = process.argv.slice(2)) {
       JWT_VERIFY_KEYS_JSON: credentials.jwtVerifyKeysJson,
       RRNO_ACTIVE_KEY_ID: credentials.rrnoActiveKeyId, RRNO_KEYS_JSON: credentials.rrnoKeysJson,
       ALGORITHM_KEY: credentials.encryption,
-      ADMIN_INITIAL_PASSWORD: credentials.admin, MAIL_HOST: '127.0.0.1', CORS_ORIGIN_1: 'http://edge:8080', OLD_ALGORITHM_KEY: '' }).map(([key, value]) => `${key}=${value}`).join('\n'));
+      ADMIN_INITIAL_PASSWORD: credentials.admin, MAIL_HOST: '127.0.0.1', CORS_ORIGIN_1: SMOKE_ORIGIN, OLD_ALGORITHM_KEY: '' }).map(([key, value]) => `${key}=${value}`).join('\n'));
   };
   const networkSubnets = docker(['network', 'ls', '-q']).split(/\s+/u).filter(Boolean)
     .flatMap(id => JSON.parse(docker(['network', 'inspect', id])))
@@ -802,7 +804,7 @@ export async function main(args = process.argv.slice(2)) {
   const pathProbes = [];
   const check = (condition, category) => { if (!condition) throw failure(category); };
   const httpSmoke = async (runtime, existingFile) => {
-    const origin = 'http://edge:8080';
+    const origin = SMOKE_ORIGIN;
     const direct = await probeDirectApiEncodedPaths(
       (route, options) => containerSmokeRequest(runtime, docker, 'api', route, options),
       JSON.stringify({ userId: 'webmaster', password: credentials.admin }));

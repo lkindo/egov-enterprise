@@ -383,7 +383,7 @@ class BoardOperationsPostgresIntegrationTest {
         boolean editWaitsForAttachmentLock = outcome.equals("optimistic-conflict") && VendorTestSql.childUpdateWaitsForParentLock();
         boolean rollback = !outcome.equals("commit") && !editWaitsForAttachmentLock;
         var principal = CustomUserDetails.builder().userId(author).esntlId(author).enabled(true)
-                .groups(List.of()).permissions(List.of("BOARD_UPDATE")).build();
+                .groups(List.of()).permissions(List.of("BOARD_READ", "BOARD_UPDATE")).build();
         var authentication = new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
         SecurityContextHolder.getContext().setAuthentication(authentication);
         attachment = files.uploadBoardFiles(List.of(new MockMultipartFile("files", "initial.txt", "text/plain", "initial".getBytes(java.nio.charset.StandardCharsets.UTF_8))));

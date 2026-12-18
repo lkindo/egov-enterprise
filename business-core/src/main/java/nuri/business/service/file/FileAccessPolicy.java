@@ -15,18 +15,20 @@ import org.springframework.stereotype.Component;
  *
  * <p>[판정 표] 위에서부터 먼저 성립하는 것이 결론이다.
  * <ol>
+ *   <li>사용 중({@code use_yn=Y})인 파일만 열람한다.</li>
  *   <li><b>업로더 본인</b>({@code tb_file_master.frst_rgtr_id} = loginId) → <b>어느 업무 행에도 붙지 않았을 때만</b> 허용.
  *       업로드 직후의 <b>미첨부 창(window)</b>을 여는 유일한 근거다. 이게 없으면 "파일 올리고 → 미리보기 → 글 저장" 흐름이 자기
  *       파일에 대해 403 이 된다. 업무 행에 붙은 뒤에는 그 참조의 판정을 따른다 — 업로더라는 이유로 사용 안 함 게시판의 잠금
  *       (ADR-0040 결정 1)을 지나면 안 된다.</li>
  *   <li><b>참조원 조회 실패</b> — 하나라도 판정할 수 없으면 다른 소유·공유 근거와 무관하게 불허.</li>
+ *   <li>연결된 첨부는 같은 업무에서 본문 조회 권한과 첨부 열람 근거를 모두 갖춰야 한다.</li>
  *   <li><b>개인 소유 근거</b> — 개인 귀속(PERSONAL) 참조가 있으면 그 참조의 소유자·당사자만 허용.
  *       같은 파일을 가리키는 공유 참조의 소유자는 개인 첨부를 열 수 없다. 열람 전용 당사자(메모보고 수신자)도 열람은
  *       하지만 삭제 근거는 아니다({@link #assertDeletable}).</li>
  *   <li><b>비개인 참조원의 본문 제한</b> — 일정의 작성자·전체 열람 권한자·같은 부서 공유 독자가 아니거나 결재 임시저장의
  *       기안자 본인이 아니면 다른 공유 참조와 FILE_READ_ALL로 첨부만 열 수 없다. 개인 참조 당사자 판정·삭제 권한은 그대로다.</li>
  *   <li><b>비개인 소유·공유 근거</b> — 개인 참조가 없을 때 참조 행 소유자 또는 공유 콘텐츠 독자 허용.</li>
- *   <li><b>관리자</b>({@code FILE_READ_ALL}) → 허용. <b>단 개인 귀속(PERSONAL) 참조원이 하나라도 있으면 불허</b> —
+ *   <li><b>관리자</b>({@code FILE_READ_ALL}) → 조회 권한이 있는 업무에 연결된 첨부에 한해 허용. <b>단 개인 귀속(PERSONAL) 참조원이 하나라도 있으면 불허</b> —
  *       쪽지·상벌·업무보고 첨부를 관리자가 열람하는 것은 표준화가 아니라 프라이버시 회귀다(AGENTS.md Evidence guardrails H3).</li>
  *   <li>그 외 → <b>403</b>. 참조원을 모르는 첨부는 열지 않는다(fail-closed).</li>
  * </ol>
@@ -59,8 +61,7 @@ public class FileAccessPolicy {
         String loginId = SecurityUtil.getCurrentLoginId().orElse(null);
         String esntlId = SecurityUtil.getCurrentEsntlId().orElse(null);
 
-        if (loginId == null && esntlId == null) {
-            // 미인증. 필터 체인이 먼저 막지만, 서비스 레이어 이중 검증(백엔드 헌법 제8조)에서도 닫는다.
+        if (!"Y".equals(master.getUseYn()) || (loginId == null && esntlId == null)) {
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
         }
 
@@ -75,6 +76,11 @@ public class FileAccessPolicy {
         // 2. 참조원 하나라도 판정하지 못했다면 앞뒤에서 확인한 모든 근거보다 실패가 우선한다.
         if (grants.resolutionFailed()) {
             log.warn("[FileAccess] 첨부 열람 거부 — 참조원 조회 실패 atchFileSn={}", atchFileSn);
+            throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+        }
+
+        if (!grants.referenced() || grants.bodyReadDenied()) {
+            log.warn("[FileAccess] 첨부 열람 거부 — 업무 열람 근거 없음 personalRef={}", grants.personalReference());
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
         }
 
@@ -97,8 +103,7 @@ public class FileAccessPolicy {
             return;
         }
 
-        log.warn("[FileAccess] 첨부 열람 거부 — atchFileSn={} loginId={} admin={} personalRef={}",
-                atchFileSn, loginId, admin, grants.personalReference());
+        log.warn("[FileAccess] 첨부 열람 거부 — admin={} personalRef={}", admin, grants.personalReference());
         throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
     }
 
@@ -127,8 +132,8 @@ public class FileAccessPolicy {
     /**
      * 현재 인증 주체가 이 첨부를 <b>삭제</b>할 수 있는지 검증한다.
      *
-     * <p>[열람과 다른 점] <b>공유 근거는 삭제 근거가 아니다.</b> 비밀글이 아닌 게시글의 첨부는 인증
-     * 사용자 누구나 읽지만, 그 사실이 남의 첨부를 지울 권리를 주지는 않는다. 판정 표:
+     * <p>[열람과 다른 점] <b>공유 근거는 삭제 근거가 아니다.</b> 공개 게시글의 첨부를
+     * 읽을 수 있어도 남의 첨부를 지울 권리는 생기지 않는다. 판정 표:
      * <ol>
      *   <li><b>업로더 본인</b>({@code frst_rgtr_id} = loginId) → 어느 업무 행에도 붙지 않았을 때만 허용. 잘못 올린 파일을 글 저장
      *       전에 되돌리는 경로다.</li>
@@ -168,7 +173,7 @@ public class FileAccessPolicy {
 
         // 3. 개인 귀속 첨부는 이 경로로 지우지 않는다. 묶음을 바꾸는 일은 각 업무의 수정 경로가 맡는다(ADR-0048).
         if (grants.personalReference()) {
-            log.warn("[FileAccess] 첨부 삭제 거부 — 개인 귀속 참조 atchFileSn={} loginId={}", atchFileSn, loginId);
+            log.warn("[FileAccess] 첨부 삭제 거부 — 개인 귀속 참조");
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
         }
 
@@ -183,8 +188,7 @@ public class FileAccessPolicy {
             return;
         }
 
-        log.warn("[FileAccess] 첨부 삭제 거부 — atchFileSn={} loginId={} admin={} ownerGrant={}",
-                atchFileSn, loginId, admin, grants.ownerGrant());
+        log.warn("[FileAccess] 첨부 삭제 거부 — admin={} ownerGrant={}", admin, grants.ownerGrant());
         throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
     }
 
@@ -200,8 +204,7 @@ public class FileAccessPolicy {
 
     /**
      * 현재 인증 주체가 이 첨부 묶음에 파일을 더할 수 있는지 검증한다. 원 업로더여야 하고({@link #assertAttachable}), 묶음을 바꿀 수 없는
-     * 업무 참조원(상신한 결재 문서·결재 차수 이력)이 가리키지 않아야 한다 — 결재에 묶인 묶음을 게시글 첨부 추가 같은 다른 경로로 바꾸면
-     * 상신한 첨부와 앞 차수 이력이 함께 바뀐다(V2_151, H3).
+     * 업무 참조원(상신한 결재 문서·결재 차수 이력·지시가 달린 메모보고)이 가리키지 않아야 한다.
      *
      * @param master 대상 첨부 마스터(존재 검증은 호출부에서 이미 수행)
      * @throws BusinessException ACCESS_DENIED(403) — 원 업로더가 아니거나 바꿀 수 없는 묶음일 때
@@ -209,7 +212,7 @@ public class FileAccessPolicy {
     public void assertAppendable(FileMaster master) {
         assertAttachable(master);
         if (referenceResolver.frozen(master.getAtchFileSn())) {
-            log.warn("[FileAccess] 첨부 추가 거부 — 결재에 묶인 묶음 atchFileSn={}", master.getAtchFileSn());
+            log.warn("[FileAccess] 첨부 추가 거부 — 업무에서 변경을 제한하는 묶음 atchFileSn={}", master.getAtchFileSn());
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
         }
     }
@@ -229,7 +232,7 @@ public class FileAccessPolicy {
         Long atchFileSn = master.getAtchFileSn();
         String loginId = SecurityUtil.getCurrentLoginId().orElse(null);
 
-        if (loginId != null && loginId.equals(master.getFrstRgtrId())) {
+        if ("Y".equals(master.getUseYn()) && loginId != null && loginId.equals(master.getFrstRgtrId())) {
             return;
         }
 

@@ -477,7 +477,8 @@ class MemoReportRecipientIntegrityIntegrationTest {
         Map<String, Object> before = reportRow(id);
         List<Long> effects = effectCounts();
         if (actor.equals("administrator")) {
-            authenticate(waiting, "MEMO_RPT_READ_ALL", "MEMO_RPT_UPDATE_ALL", "MEMO_RPT_INSTRUCT", "FILE_READ_ALL", "FILE_DELETE_ALL");
+            authenticate(waiting, "MEMO_RPT_READ", "MEMO_RPT_READ_ALL", "MEMO_RPT_UPDATE_ALL",
+                    "MEMO_RPT_INSTRUCT", "FILE_READ_ALL", "FILE_DELETE_ALL");
             MemoReportDto adminRead = memoReportService.getMemoReport(id);
             assertThat(adminRead.getRptCn()).isEqualTo("original");
             assertThat(adminRead.getInstructable()).isFalse();
@@ -594,11 +595,22 @@ class MemoReportRecipientIntegrityIntegrationTest {
                 assertThat(fileCount(group)).isEqualTo(1);
             } finally { release.countDown(); }
             instruction.get(20, TimeUnit.SECONDS);
-            writer.get(20, TimeUnit.SECONDS);
-            assertThat(reportRow(id)).containsEntry("drctn_mttr", "committed at read snapshot");
-            assertThat(fileCount(group)).isEqualTo(mutation.equals("append") ? 2 : 0);
             authenticate(active);
-            assertStaleWithoutSideEffects(id, token);
+            if (mutation.equals("append")) {
+                // 부모 잠금을 기다리던 업로더도 지시 커밋 이후에는 첨부를 추가할 수 없다.
+                assertThatThrownBy(() -> writer.get(20, TimeUnit.SECONDS))
+                        .isInstanceOf(java.util.concurrent.ExecutionException.class)
+                        .cause().isInstanceOf(BusinessException.class)
+                        .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+                assertThat(fileCount(group)).isEqualTo(1);
+                assertThat(memoReportService.getMemoReport(id).getInstructionReadToken()).isEqualTo(token);
+            } else {
+                // 저장소를 직접 바꾼 경우에는 변경 전 토큰이 여전히 거부되어야 한다.
+                writer.get(20, TimeUnit.SECONDS);
+                assertThat(fileCount(group)).isZero();
+                assertStaleWithoutSideEffects(id, token);
+            }
+            assertThat(reportRow(id)).containsEntry("drctn_mttr", "committed at read snapshot");
         }
     }
 
@@ -683,7 +695,7 @@ class MemoReportRecipientIntegrityIntegrationTest {
     void missingFileReadPermissionHidesInlineSnapshotAndRevocationRejectsPreviouslyIssuedToken() throws Exception {
         long group = upload();
         long id = attachedMemo(group);
-        authenticate(active, "MEMO_RPT_INSTRUCT");
+        authenticate(active, "MEMO_RPT_READ", "MEMO_RPT_INSTRUCT");
         MemoReportDto bodyOnly = memoReportService.getMemoReport(id);
         assertThat(bodyOnly.getRptCn()).isEqualTo("original");
         assertThat(bodyOnly.getAttachments()).isNull();
@@ -696,7 +708,7 @@ class MemoReportRecipientIntegrityIntegrationTest {
         assertThat(allowed.getAttachments()).hasSize(1);
         assertThat(allowed.getInstructionReadToken()).isNotBlank();
         assertThat(allowed.getInstructable()).isTrue();
-        authenticate(active, "MEMO_RPT_INSTRUCT");
+        authenticate(active, "MEMO_RPT_READ", "MEMO_RPT_INSTRUCT");
         MemoReportDto revoked = memoReportService.getMemoReport(id);
         assertThat(revoked.getRptCn()).isEqualTo("original");
         assertThat(revoked.getAttachments()).isNull();
@@ -1096,7 +1108,7 @@ class MemoReportRecipientIntegrityIntegrationTest {
     private static String login(String id) { return id + "L"; }
 
     private void authenticate(String id, String... permissions) {
-        List<String> granted = permissions.length == 0 ? List.of("MEMO_RPT_INSTRUCT", "FILE_READ") : List.of(permissions);
+        List<String> granted = permissions.length == 0 ? List.of("MEMO_RPT_READ", "MEMO_RPT_INSTRUCT", "FILE_READ") : List.of(permissions);
         var principal = CustomUserDetails.builder().userId(login(id)).esntlId(id).enabled(true)
                 .lockAt("N").groups(List.of()).permissions(granted).build();
         SecurityContextHolder.getContext().setAuthentication(
