@@ -226,7 +226,7 @@ const SystemLogsLoginClient = () => {
                         className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary disabled:opacity-40"
                     />
                     {/* 전체 결과 xlsx — 로그 5종 공통 서버 스트리밍 export. */}
-                    {canExport ? <FullLogExportButton onClick={handleFullExport} /> : null}
+                    {canExport ? <FullLogExportButton onClick={handleFullExport}>전체 결과 엑셀 다운로드</FullLogExportButton> : null}
                 </>
             }
         >

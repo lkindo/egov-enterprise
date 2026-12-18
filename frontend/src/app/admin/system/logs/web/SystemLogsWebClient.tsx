@@ -146,7 +146,7 @@ const SystemLogsWebClient = () => {
             totalCount={error || data === undefined ? undefined : totalCount}
             toolbarActions={
                 /* 전체 결과 xlsx — 서버 스트리밍 export. 조건 일치 전량이라 현재 페이지 반출과 다르다. */
-                canExport ? <FullLogExportButton onClick={handleFullExport} /> : undefined
+                canExport ? <FullLogExportButton onClick={handleFullExport}>전체 결과 엑셀 다운로드</FullLogExportButton> : undefined
             }
             filter={
                 <KeywordFilter

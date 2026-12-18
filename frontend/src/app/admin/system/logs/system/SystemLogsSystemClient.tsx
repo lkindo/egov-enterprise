@@ -217,7 +217,7 @@ const SystemLogsSystemClient = () => {
                     />
 
                     {/* 전체 결과 xlsx — 서버 스트리밍 export. 조건 일치 전량이라 위 버튼과 범위가 다르다. */}
-                    {canExport ? <FullLogExportButton onClick={handleFullExport} /> : null}
+                    {canExport ? <FullLogExportButton onClick={handleFullExport}>전체 결과 엑셀 다운로드</FullLogExportButton> : null}
                 </div>
             }
         >

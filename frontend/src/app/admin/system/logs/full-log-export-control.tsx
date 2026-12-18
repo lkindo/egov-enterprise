@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FileDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { exportCapExceededMessage, isOverExportCap } from '@/app/components/patterns/full-result-export';
@@ -27,7 +27,7 @@ export function useFullLogExportDialog(totalCount: number, onError: (message: st
 /**
  * 로그 목록 툴바의 '전체 결과 엑셀 다운로드' 버튼.
  */
-export function FullLogExportButton({ onClick }: { onClick: () => void }) {
+export function FullLogExportButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
     <Button
       type="button"
@@ -37,7 +37,7 @@ export function FullLogExportButton({ onClick }: { onClick: () => void }) {
       className="gap-2 border-primary/40 text-xs font-bold text-primary hover:bg-primary/5 hover:text-primary"
     >
       <FileDown size={16} aria-hidden="true" />
-      전체 결과 엑셀 다운로드
+      {children}
     </Button>
   );
 }
