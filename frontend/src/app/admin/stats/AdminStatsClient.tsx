@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { isStatsOverviewCard } from '@/extensions/slots';
 import { useSlotEntries } from '@/extensions/use-slot-entries';
 import { statsPanels } from '@/extensions/generated-stats-panels';
-import { useStatsHubNavigation } from './StatsHubParts';
+import { SummaryStat, useStatsHubNavigation } from './StatsHubParts';
 
 /** 일자별 접속 통계 표의 페이지당 건수 */
 const CONNECT_PAGE_SIZE = 10;
@@ -184,14 +184,4 @@ export default function AdminStatsClient({
 function summaryText(value: number | null | undefined, loadError: string | null | undefined): string {
   if (loadError) return '조회 실패';
   return typeof value === 'number' ? value.toLocaleString() : '-';
-}
-
-/** 요약 지표 한 칸. 값의 출처는 ReportPage 의 basis 가 설명한다. */
-function SummaryStat({ title, value }: { title: string; value: string }) {
-  return (
-    <div className="rounded-md border border-border bg-card px-4 py-3">
-      <p className="text-[length:var(--font-size-body)] text-muted-foreground">{title}</p>
-      <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{value}</p>
-    </div>
-  );
 }

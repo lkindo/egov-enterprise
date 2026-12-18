@@ -8,6 +8,11 @@ import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { PeriodFilter, EMPTY_PERIOD, hasAppliedPeriod, type PeriodValue } from '@/app/components/patterns/period-filter';
 import { MAX_EXPORT_ROWS } from '@/app/components/patterns/full-result-export';
+import {
+  EXPORT_REASON_MAX,
+  EXPORT_REASON_MIN,
+  normalizeExportReason,
+} from '@/app/components/patterns/log-export-reason-dialog';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { useToast } from '@/app/components/ui/toast';
@@ -24,9 +29,7 @@ import { operationsRecordAdminService, type AuditJournalEntry } from '@/services
 // 첫 선택지가 기본 쪽 크기다 — 비어 있지 않은 목록임을 타입으로 둔다.
 const PAGE_SIZE_OPTIONS: [number, ...number[]] = [20, 50, 100];
 
-/** 내보내기 사유 길이 — 서버 감사 경계(SensitiveAuditInterceptor)와 같다. 서버가 최종 판정자다. */
-export const EXPORT_REASON_MIN = 2;
-export const EXPORT_REASON_MAX = 200;
+export { EXPORT_REASON_MAX, EXPORT_REASON_MIN, normalizeExportReason };
 
 /** 원장의 단계 이름을 사람이 읽는 말로 옮긴다. 모르는 값은 원문으로 보인다. */
 const STAGE_LABELS: Record<string, string> = {
@@ -42,15 +45,6 @@ const STAGE_LABELS: Record<string, string> = {
 
 const formatDateTime = (value?: string | null) => (value ? value.replace('T', ' ').slice(0, 19) : '-');
 
-/** 서버와 같은 정규화 — 제어 문자는 공백으로 바꾸고 앞뒤 공백은 지운다. */
-export function normalizeExportReason(value: string): string {
-  let normalized = '';
-  for (const character of value) {
-    const code = character.charCodeAt(0);
-    normalized += code < 0x20 || code === 0x7f ? ' ' : character;
-  }
-  return normalized.trim();
-}
 
 const EXPORT_REASON_MESSAGE = `사유를 ${EXPORT_REASON_MIN}~${EXPORT_REASON_MAX}자로 입력하세요.`;
 /**

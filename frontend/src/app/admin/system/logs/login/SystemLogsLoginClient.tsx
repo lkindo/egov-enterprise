@@ -12,12 +12,11 @@ import { useRememberedListConditions } from '@/lib/hooks/use-remembered-list-con
 import { clearTargetHandoff, useTargetHandoff } from '@/lib/navigation/target-handoff';
 import { StandardDataTable, Column, type ServerSortState } from '@/app/components/ui/standard-data-table';
 import { DataExportExcel } from '@/app/components/ui/data-export-excel';
-import { Button } from '@/components/ui/button';
 import { useToast } from '@/app/components/ui/toast';
-import { exportCapExceededMessage, isOverExportCap, requestFullExport } from '@/app/components/patterns/full-result-export';
+import { requestFullExport } from '@/app/components/patterns/full-result-export';
 import { LogExportReasonDialog } from '@/app/components/patterns/log-export-reason-dialog';
 import { exportLoginLogsOperation } from '@/types/generated-operations';
-import { FileDown } from 'lucide-react';
+import { FullLogExportButton, useFullLogExportDialog } from '../full-log-export-control';
 import { usePageParam } from '../use-log-url-state';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -78,7 +77,6 @@ const SystemLogsLoginClient = () => {
     const searchKeyword = chosenKeyword ?? handedUser?.loginId ?? '';
     const setSearchKeyword = (next: string) => { clearTargetHandoff('login-log-user'); setChosenKeyword(next); };
     const { error: toastError } = useToast();
-    const [exportOpen, setExportOpen] = useState(false);
     // 반출은 주소 이동이라, 반출 권한이 없으면 사유까지 적은 뒤 서버의 거부 응답 화면으로 떠난다 — 그 단추를 내지 않는다.
     const canExport = canPermission(useAuth().user, 'LOGIN_LOG_EXPORT');
     // [Wave 4 GAP-UI-001] 발생시점 열은 서버가 접속일시로 목록 전체를 정렬한다(인덱스가 받치는 열). 비우면 최신순이다.
@@ -98,20 +96,13 @@ const SystemLogsLoginClient = () => {
     const logs = data?.list ?? [];
     const totalPageCount = data?.totalPage || 1;
     const totalCount = Number(data?.total || 0);
+    const { exportOpen, openExport: handleFullExport, closeExport } = useFullLogExportDialog(totalCount, toastError);
 
     /**
      * 전체 결과 xlsx 다운로드 — 사유를 입력받은 뒤 현재 검색 조건을 그대로 실어 보낸다.
      * 서버는 페이지 파라미터를 무시하고 조건 일치 전량을 스트리밍하므로
      * page/size 는 부치지 않는다(검색어만 서버 계약 키 searchKeyword 로 전달).
      */
-    const handleFullExport = () => {
-        if (isOverExportCap(totalCount)) {
-            toastError(exportCapExceededMessage(totalCount));
-            return;
-        }
-        setExportOpen(true);
-    };
-
     const confirmFullExport = (reason: string) => {
         requestFullExport({
             operation: exportLoginLogsOperation,
@@ -235,18 +226,7 @@ const SystemLogsLoginClient = () => {
                         className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary disabled:opacity-40"
                     />
                     {/* 전체 결과 xlsx — 로그 5종 공통 서버 스트리밍 export. */}
-                    {canExport ? (
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={handleFullExport}
-                        className="gap-2 border-primary/40 text-xs font-bold text-primary hover:bg-primary/5 hover:text-primary"
-                    >
-                        <FileDown size={16} aria-hidden="true" />
-                        전체 결과 엑셀 다운로드
-                    </Button>
-                    ) : null}
+                    {canExport ? <FullLogExportButton onClick={handleFullExport}>전체 결과 엑셀 다운로드</FullLogExportButton> : null}
                 </>
             }
         >
@@ -278,7 +258,7 @@ const SystemLogsLoginClient = () => {
 
             <LogExportReasonDialog
                 isOpen={exportOpen}
-                onClose={() => setExportOpen(false)}
+                onClose={closeExport}
                 title="로그인 로그 내보내기"
                 totalCount={totalCount}
                 onConfirm={confirmFullExport}

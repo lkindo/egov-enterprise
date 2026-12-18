@@ -9,15 +9,14 @@ import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { PeriodFilter, EMPTY_PERIOD, periodToParams, hasAppliedPeriod } from '@/app/components/patterns/period-filter';
 import { useRememberedListConditions } from '@/lib/hooks/use-remembered-list-conditions';
-import { exportCapExceededMessage, isOverExportCap, requestFullExport } from '@/app/components/patterns/full-result-export';
+import { requestFullExport } from '@/app/components/patterns/full-result-export';
 import { LogExportReasonDialog } from '@/app/components/patterns/log-export-reason-dialog';
 import { exportSystemLogsOperation } from '@/types/generated-operations';
-import { FileDown } from 'lucide-react';
 import { useToast } from '@/app/components/ui/toast';
 import { StandardDataTable, Column, type ServerSortState } from '@/app/components/ui/standard-data-table';
 import { DataExportExcel } from '@/app/components/ui/data-export-excel';
-import { Button } from '@/components/ui/button';
 import { Clock, Terminal, FileText } from 'lucide-react';
+import { FullLogExportButton, useFullLogExportDialog } from '../full-log-export-control';
 import { usePageParam } from '../use-log-url-state';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -47,7 +46,6 @@ const SystemLogsSystemClient = () => {
       pageSizeOptions: PAGE_SIZE_OPTIONS,
     });
     const [searchKeyword, setSearchKeyword] = useState('');
-    const [exportOpen, setExportOpen] = useState(false);
     // 반출은 주소 이동이라, 반출 권한이 없으면 사유까지 적은 뒤 서버의 거부 응답 화면으로 떠난다 — 그 단추를 내지 않는다.
     const canExport = canPermission(useAuth().user, 'SYS_LOG_EXPORT');
     const [sort, setSort] = useState<ServerSortState>({});
@@ -69,16 +67,12 @@ const SystemLogsSystemClient = () => {
     const logs = data?.list ?? [];
     const totalPageCount = data?.totalPage || 1;
     const totalCount = Number(data?.total || 0);
+    const { exportOpen, openExport: handleFullExport, closeExport } = useFullLogExportDialog(
+        totalCount,
+        (message) => toast(message, 'error'),
+    );
 
     /** 전체 결과 xlsx 요청. 상한 초과는 다운로드를 시작하지 않고 즉시 알린다(서버도 같은 상한으로 400). */
-    const handleFullExport = () => {
-        if (isOverExportCap(totalCount)) {
-            toast(exportCapExceededMessage(totalCount), 'error');
-            return;
-        }
-        setExportOpen(true);
-    };
-
     const confirmFullExport = (reason: string) => {
         requestFullExport({
             operation: exportSystemLogsOperation,
@@ -223,18 +217,7 @@ const SystemLogsSystemClient = () => {
                     />
 
                     {/* 전체 결과 xlsx — 서버 스트리밍 export. 조건 일치 전량이라 위 버튼과 범위가 다르다. */}
-                    {canExport ? (
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={handleFullExport}
-                        className="gap-2 border-primary/40 text-xs font-bold text-primary hover:bg-primary/5 hover:text-primary"
-                    >
-                        <FileDown size={16} aria-hidden="true" />
-                        전체 결과 엑셀 다운로드
-                    </Button>
-                    ) : null}
+                    {canExport ? <FullLogExportButton onClick={handleFullExport}>전체 결과 엑셀 다운로드</FullLogExportButton> : null}
                 </div>
             }
         >
@@ -269,7 +252,7 @@ const SystemLogsSystemClient = () => {
 
             <LogExportReasonDialog
                 isOpen={exportOpen}
-                onClose={() => setExportOpen(false)}
+                onClose={closeExport}
                 title="시스템 로그 내보내기"
                 totalCount={totalCount}
                 onConfirm={confirmFullExport}

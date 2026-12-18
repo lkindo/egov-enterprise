@@ -19,7 +19,7 @@ import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { EMPTY_PERIOD, PeriodFilter, periodProblem, type PeriodValue } from '@/app/components/patterns/period-filter';
 import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/standard-tabs';
 import { StatsHubFallback } from './StatsHubFallback';
-import { StatsHubNavigationProvider } from './StatsHubParts';
+import { StatsHubNavigationProvider, SummaryStat } from './StatsHubParts';
 
 /**
  * 통계 셸 — 통계 개요(/admin/stats)와 하위 화면(/admin/stats/user·screen 과 기능이 넘기는 탭)을 같은 내비게이션 아래 A7 현황 화면
@@ -467,19 +467,6 @@ function UserSeriesPicker({ value, onChange }: { value: UserSeriesKey; onChange:
           </button>
         ))}
       </div>
-    </div>
-  );
-}
-
-/**
- * 요약 지표 한 칸(통계 개요와 같은 모양). 값의 출처는 ReportPage 의 basis 가 설명한다.
- * ⚠ 증감(trend) 배지는 두지 않는다 — 비교 기준 기간을 백엔드가 제공하지 않아 과거 하드코딩 "+12%" 류가 거짓 지표가 됐다(감사 P1-5).
- */
-function SummaryStat({ title, value }: { title: string; value: string }) {
-  return (
-    <div className="rounded-md border border-border bg-card px-4 py-3">
-      <p className="text-[length:var(--font-size-body)] text-muted-foreground">{title}</p>
-      <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{value}</p>
     </div>
   );
 }

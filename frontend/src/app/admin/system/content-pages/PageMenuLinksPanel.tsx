@@ -7,21 +7,12 @@ import { useToast } from '@/app/components/ui/toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { handOffMenuFocus } from '@/lib/navigation/target-handoff';
-import type { GroupSource, MenuExposure, MenuSource } from '@/lib/navigation/route-menu-links';
+import { formatMenuExposure, type GroupSource, type MenuSource } from '@/lib/navigation/route-menu-links';
 import { cmsPageRoute, type CmsPageMenuLink, type CmsPageMenuLinks } from '@/lib/cms/page-menu-links';
 
 const MENUS_ROUTE = '/admin/system/menus';
 
-export function exposureText(exposure: MenuExposure): string {
-  switch (exposure.kind) {
-    case 'inactive': return '— (메뉴 비활성)';
-    case 'hidden': return '어느 그룹에도 보이지 않음';
-    case 'admin-only': return `관리자 그룹만: ${exposure.groups.join(', ')}`;
-    case 'general': return `일반 그룹 표시: ${exposure.groups.join(', ')}`;
-    case 'no-permission': return '확인 권한 없음';
-    case 'unknown': return '확인 불가';
-  }
-}
+export { formatMenuExposure as exposureText };
 
 /** 화면 주소를 클립보드에 넣는다. 실패하면 직접 복사하라고 알린다. */
 export async function copyText(text: string, toast: (message: string, type: 'success' | 'error') => void, done: string) {
@@ -97,7 +88,7 @@ export function PageMenuLinksPanel({ contsPathNm, title, links, menuSource, grou
                     <p className="mt-1 break-all font-mono text-xs font-normal text-muted-foreground">{link.route}</p>
                   </th>
                   <td className="p-3">{link.exposure.kind === 'inactive' ? '비활성' : '활성'}</td>
-                  <td className="p-3">{exposureText(link.exposure)}</td>
+                  <td className="p-3">{formatMenuExposure(link.exposure)}</td>
                   <td className="p-3">
                     {canOpenMenus
                       ? (
