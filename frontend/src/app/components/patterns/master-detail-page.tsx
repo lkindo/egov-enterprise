@@ -1,8 +1,8 @@
 'use client';
 
-import React, { Suspense, useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { DynamicBreadcrumb } from '@/app/components/layout/DynamicBreadcrumb';
+import { PageBreadcrumbSlot } from './page-breadcrumb-slot';
 import {
   WORK_FILL_CONTENT_CLASS,
   WORK_FILL_PANE_CHAIN_CLASS,
@@ -422,16 +422,7 @@ export function MasterDetailPage({
       onKeyDownCapture={handlePageKeyDown}
       className={cn('space-y-4', fill && WORK_FILL_ROOT_CLASS, fill && WORK_FILL_STACK_CLASS, className)}
     >
-      {showBreadcrumb && (
-        <div className="[&>nav]:mb-0">
-          <Suspense fallback={<div className="h-5" aria-hidden="true" />}>
-            <DynamicBreadcrumb
-              customItems={breadcrumbItems?.map(({ label, href }) => ({ name: label, href }))}
-              currentLabel={title}
-            />
-          </Suspense>
-        </div>
-      )}
+      {showBreadcrumb && <PageBreadcrumbSlot items={breadcrumbItems} currentLabel={title} />}
 
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className={cn('min-w-0', fill && WORK_FILL_TITLE_ROW_CLASS)}>

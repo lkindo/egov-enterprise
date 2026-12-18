@@ -1,9 +1,9 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useId, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useRef } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { DynamicBreadcrumb } from '@/app/components/layout/DynamicBreadcrumb';
+import { PageBreadcrumbSlot } from './page-breadcrumb-slot';
 import { WORK_FILL_CONTENT_CLASS, WORK_FILL_ROOT_CLASS } from './work-fill';
 
 /**
@@ -207,18 +207,7 @@ export function WorkListPage({
       data-work-fill={fill ? '' : undefined}
       className={cn('space-y-4', fill && WORK_FILL_ROOT_CLASS, className)}
     >
-      {showBreadcrumb && (
-        // DynamicBreadcrumb 는 useSearchParams 를 쓰므로 Suspense 경계가 필수다(PageHeader 와 동일 이유).
-        // 자체 mb-4 는 이 셸의 space-y-4 와 겹쳐 이중 여백이 되므로 상쇄한다.
-        <div className="[&>nav]:mb-0">
-          <Suspense fallback={<div className="h-5" aria-hidden="true" />}>
-            <DynamicBreadcrumb
-              customItems={breadcrumbItems?.map(({ label, href }) => ({ name: label, href }))}
-              currentLabel={title}
-            />
-          </Suspense>
-        </div>
-      )}
+      {showBreadcrumb && <PageBreadcrumbSlot items={breadcrumbItems} currentLabel={title} />}
 
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1 sm:min-w-[16rem]">
