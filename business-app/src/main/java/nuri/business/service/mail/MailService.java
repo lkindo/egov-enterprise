@@ -94,7 +94,7 @@ public class MailService {
     }
 
     /** 발송 결과 조건의 어휘. 이력 행의 {@code dsptch_rslt_cd} 값과 같다. */
-    private static final Set<String> RESULT_CODES = Set.of("P", "S", "F");
+    private static final Set<String> RESULT_CODES = Set.of("P", "S", "F", "U");
 
     /**
      * 발신 이력을 조회한다. {@code resultCode} 로 발송 결과를 좁힐 수 있다 — 실패한 메일을 찾으려고
@@ -104,7 +104,7 @@ public class MailService {
             Pageable pageable) {
         String result = hasText(resultCode) ? resultCode.trim() : null;
         if (result != null && !RESULT_CODES.contains(result)) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "발송 결과 조건은 P, S, F 중 하나여야 합니다.");
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "발송 결과 조건은 P, S, F, U 중 하나여야 합니다.");
         }
         log.debug("Searching sent mails");
         // 본문 검색은 발신자 본인만 허용한다. 응답에서 본문을 지워도 검색 결과·전체 건수가
@@ -153,10 +153,10 @@ public class MailService {
         return dto;
     }
 
-    /** 실패했거나 대기에 {@link #RESEND_STUCK_AFTER} 넘게 멈춘 메일인가. 저장소 차지 조건과 같다. */
+    /** 실패·미확정이거나 대기에 {@link #RESEND_STUCK_AFTER} 넘게 멈춘 메일인가. 저장소 차지 조건과 같다. */
     private static boolean isResendState(SentMail sentMail, LocalDateTime now) {
         String code = sentMail.getDsptchRsltCd();
-        if ("F".equals(code)) {
+        if ("F".equals(code) || "U".equals(code)) {
             return true;
         }
         if (!"P".equals(code)) {
@@ -173,7 +173,7 @@ public class MailService {
     }
 
     /**
-     * 실패했거나 대기에 멈춘 본인 메일을 다시 보낸다.
+     * 실패·미확정이거나 대기에 멈춘 본인 메일을 다시 보낸다.
      *
      * <p>같은 이력 행을 대기로 되돌려 다시 보낸다 — 새 행을 만들면 멈춘 'P' 행이 영원히 남고 같은 메일이 두 줄이 된다.
      * 사용자 수신자는 저장된 식별자로 <b>지금</b> 등록된 주소를 다시 해석한다(주소는 이력에 저장하지 않는다).

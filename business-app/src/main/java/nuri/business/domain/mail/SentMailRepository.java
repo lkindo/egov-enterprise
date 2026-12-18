@@ -11,7 +11,7 @@ import org.springframework.data.repository.query.Param;
 public interface SentMailRepository extends JpaRepository<SentMail, Long>, SentMailRepositoryCustom {
 
     /**
-     * 재발송 차지. 발신자 본인의 메일이 실패('F')했거나 대기('P')에 {@code stuckBefore} 전부터
+     * 재발송 차지. 발신자 본인의 메일이 실패('F')·미확정('U')이거나 대기('P')에 {@code stuckBefore} 전부터
      * 멈춰 있을 때만 대기로 되돌리고 발송 시각을 지금으로 바꾼다. 한 번의 UPDATE 라 두 번 누른 재발송은 하나만 이긴다 —
      * 진행 중인 대기 건을 다시 보내면 같은 메일이 두 번 나간다.
      *
@@ -20,7 +20,7 @@ public interface SentMailRepository extends JpaRepository<SentMail, Long>, SentM
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update SentMail m set m.dsptchRsltCd = 'Q', m.dsptchDt = :now, m.mdfcnDt = :now, m.lastMdfrId = :loginId "
             + "where m.emlDsptchSn = :emlDsptchSn and m.frstRgtrId = :loginId "
-            + "and (m.dsptchRsltCd = 'F' or (m.dsptchRsltCd = 'P' and (m.dsptchDt is null or m.dsptchDt < :stuckBefore)))")
+            + "and (m.dsptchRsltCd in ('F', 'U') or (m.dsptchRsltCd = 'P' and (m.dsptchDt is null or m.dsptchDt < :stuckBefore)))")
     int claimForResend(@Param("emlDsptchSn") Long emlDsptchSn, @Param("loginId") String loginId,
             @Param("now") java.time.LocalDateTime now, @Param("stuckBefore") java.time.LocalDateTime stuckBefore);
 
@@ -43,7 +43,7 @@ public interface SentMailRepository extends JpaRepository<SentMail, Long>, SentM
 
     /**
      * 보존 정리 전용. 결과가 확정된(S·F) 발송 중 마지막 시도 시각({@code dsptch_dt}, 없으면 {@code crt_dt})이 cutoff 이전인
-     * 것을 오래된 순으로 한 묶음 읽는다. 대기(Q)·결과 미확정(P)은 내구 작업이나 재발송이 아직 쓸 수 있어 읽지 않는다.
+     * 것을 오래된 순으로 한 묶음 읽는다. 대기(Q)·결과 미확정(P·U)은 내구 작업이나 재발송이 아직 쓸 수 있어 읽지 않는다.
      * 첨부가 있는 발송도 읽지 않는다 — 이 행이 첨부의 개인 참조(SENT_MAIL)라서, 지우면 전체 파일 열람 관리자가 그 첨부를
      * 열 수 있게 된다. 첨부 처분이 정해질 때까지 행을 남긴다.
      */

@@ -40,7 +40,7 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions
 beforeEach(() => { auth.permissions = ['MAIL_READ', 'MAIL_SEND', 'MAIL_DELETE']; });
 
 vi.mock('@/services/business/mail/MailService', () => ({
-  MAIL_SEND_RESULT: { SUCCESS: 'S', FAILURE: 'F', PENDING: 'P' },
+  MAIL_SEND_RESULT: { SUCCESS: 'S', FAILURE: 'F', PENDING: 'P', UNCONFIRMED: 'U' },
   mailService: {
     getSentMails: mocks.getSentMails,
     deleteMail: mocks.deleteMail,
@@ -132,6 +132,24 @@ describe('MailHistoryHubClient 수신자 표시·다시 보내기 (DIP B5 F7)', 
     expect(screen.getByText('받는 사람 이수신')).toBeInTheDocument();
   });
 
+  it('미확정 메일은 중복 위험을 알리고 재발송을 취소할 수 있다', async () => {
+    mocks.getSentMails.mockResolvedValue({ list: [{ ...failedOwn, sndngResultCode: 'U' }], total: 1, totalPage: 1 });
+    mocks.confirm.mockResolvedValueOnce(false);
+    renderClient();
+    fireEvent.click(await screen.findByText('받는 사람 김수신'));
+    expect(screen.getAllByText('미확정').length).toBeGreaterThan(0);
+    const resend = screen.getByRole('button', { name: /다시 보내기/ });
+    fireEvent.click(resend);
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({
+      message: expect.stringContaining('중복'),
+    })));
+    expect(mocks.resendMail).not.toHaveBeenCalled();
+    fireEvent.click(resend);
+    await waitFor(() => expect(mocks.resendMail).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText('발송 결과'), { target: { value: 'U' } });
+    await waitFor(() => expect(mocks.getSentMails).toHaveBeenCalledWith(expect.objectContaining({ resultCode: 'U' })));
+  });
+
   it('다시 보내기는 같은 tick 중복 실행을 막고 busy 상태와 실패 피드백을 제공한다', async () => {
     const pending = deferred<void>();
     mocks.resendMail.mockReturnValueOnce(pending.promise);
@@ -166,14 +184,14 @@ describe('MailHistoryHubClient 수신자 표시·다시 보내기 (DIP B5 F7)', 
     fireEvent.click(await screen.findByRole('button', { name: '선택한 메일 회의 안내 다시 보내기' }));
 
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(
-      '메일을 다시 보냈습니다. 결과는 잠시 뒤 이 목록에 반영됩니다.', 'success'));
+      '메일 재발송을 접수했습니다. 결과는 잠시 뒤 이 목록에 반영됩니다.', 'success'));
   });
 
   it('다시 보낼 수 없는 실패 메일은 버튼 대신 조건을 말한다', async () => {
     renderClient();
 
     fireEvent.click(await screen.findByText('받는 사람 이수신'));
-    expect(await screen.findByText('다시 보내기는 보낸 사람 본인이, 실패했거나 10분 넘게 대기 중인 메일에만 할 수 있습니다.')).toBeInTheDocument();
+    expect(await screen.findByText('다시 보내기는 보낸 사람 본인이, 실패·미확정이거나 10분 넘게 대기 중인 메일에만 할 수 있습니다.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /다시 보내기/ })).not.toBeInTheDocument();
   });
 

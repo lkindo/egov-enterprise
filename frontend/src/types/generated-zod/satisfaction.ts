@@ -17,16 +17,25 @@ export const SatisfactionDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type SatisfactionDto = z.infer<typeof SatisfactionDtoSchema>;
 
-export const ApiResponseListSatisfactionDtoSchema = /*#__PURE__*/ (() => z.object({
+export const ApiResponsePageResponseSatisfactionDtoSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
   code: z.string().optional(),
   message: z.string().optional(),
-  data: z.array(z.lazy(() => SatisfactionDtoSchema)).optional(),
+  data: z.lazy(() => PageResponseSatisfactionDtoSchema).optional(),
   timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
   errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
 }))();
-export type ApiResponseListSatisfactionDto = z.infer<typeof ApiResponseListSatisfactionDtoSchema>;
+export type ApiResponsePageResponseSatisfactionDto = z.infer<typeof ApiResponsePageResponseSatisfactionDtoSchema>;
+
+export const PageResponseSatisfactionDtoSchema = /*#__PURE__*/ (() => z.object({
+  list: z.array(z.lazy(() => SatisfactionDtoSchema)),
+  total: z.number().int(),
+  page: z.number().int(),
+  size: z.number().int(),
+  totalPage: z.number().int(),
+}))();
+export type PageResponseSatisfactionDto = z.infer<typeof PageResponseSatisfactionDtoSchema>;
 
 export const ApiResponseSatisfactionAverageResponseSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
@@ -64,24 +73,40 @@ export const SatisfactionDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
 }))();
 
-export const ApiResponseListSatisfactionDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+export const ApiResponsePageResponseSatisfactionDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
   code: z.string().optional(),
   message: z.string().optional(),
-  data: z.array(z.lazy(() => SatisfactionDtoRequestSchema.strict())).optional(),
+  data: z.lazy(() => PageResponseSatisfactionDtoRequestSchema.strict()).optional(),
   timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
   errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
 }))();
 
-export const ApiResponseListSatisfactionDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+export const ApiResponsePageResponseSatisfactionDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional().nullable(),
   status: z.number().int().optional().nullable(),
   code: z.string().optional().nullable(),
   message: z.string().optional().nullable(),
-  data: z.array(z.lazy(() => SatisfactionDtoResponseSchema)).optional().nullable(),
+  data: z.lazy(() => PageResponseSatisfactionDtoResponseSchema).optional().nullable(),
   timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const PageResponseSatisfactionDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  list: z.array(z.lazy(() => SatisfactionDtoRequestSchema.strict())),
+  total: z.number().int(),
+  page: z.number().int(),
+  size: z.number().int(),
+  totalPage: z.number().int(),
+}))();
+
+export const PageResponseSatisfactionDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  list: z.array(z.lazy(() => SatisfactionDtoResponseSchema)),
+  total: z.number().int(),
+  page: z.number().int(),
+  size: z.number().int(),
+  totalPage: z.number().int(),
 }))();
 
 export const ApiResponseSatisfactionAverageResponseRequestSchema = /*#__PURE__*/ (() => z.object({

@@ -13,6 +13,7 @@
  * (참조형·<a href>)와 생성기가 다시 쓰는 공용 메모리의 링크다 — 앞의 것은 원본 문서 계약(nonInlineLinks)이 막고, 둘 다
  * 마지막 검사가 잡는다.
  */
+import { CURRENT_ARTIFACT_COMMAND } from './reusable-artifact-entrypoints-contract.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -475,6 +476,14 @@ export function projectGeneratedDocs(output) {
     const before = fs.readFileSync(absolute, 'utf8');
     const judge = raw => judgeDocLink(output, file, raw, anchorsOf);
     let text = before;
+    if (file === 'AGENTS.md') {
+      text = text.replace(/ 더 넓은 검증이 필요하면 .*verify:ops.*$/mu,
+          ' 생성 프로젝트의 pre-push는 `' + CURRENT_ARTIFACT_COMMAND + '`를 실행한다. [검증 범위](REUSABLE_VERIFICATION.md)를 따른다.');
+    } else if (file === '.githooks/README.md') {
+      text = text.replace(/^## 동작\r?\n[\s\S]*$/mu, '## 동작\n\n'
+        + '`pre-push`는 `' + CURRENT_ARTIFACT_COMMAND + '`를 실행한다. '
+        + '원본 결속과 추가분 등록 상태에 따른 검사 및 CI 시험은 [생성 프로젝트 검증](../REUSABLE_VERIFICATION.md)에서 확인한다.\n');
+    }
     // 문서 인덱스·루트 README·ADR 색인의 표는 없어진 문서를 소개하는 행째 지운다(루트 README 와 ADR 색인은 첫 칸이 그 문서인 행만 —
     // 남는 ADR 의 대체 표기처럼 다른 칸의 언급은 아래에서 글자로 바뀐다).
     if (file === DOCS_INDEX || file === ROOT_README || file === ADR_INDEX) {

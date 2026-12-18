@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /** Explicit local registration; never modifies the original lock, projection or approval records. */
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { closeSync, existsSync, lstatSync, mkdirSync, readdirSync, openSync, readFileSync, renameSync, rmdirSync, writeFileSync, unlinkSync } from 'node:fs';
+import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ADOPTION_REVIEW_PATH, UPSTREAM_INHERITED, assertRelinquishmentTarget, containedFile, generatedLockSha256,
   upstreamInheritanceErrors, upstreamRelinquished } from './adoption-review.mjs';
@@ -11,7 +11,7 @@ import { createAdopterBaseline, deriveAdopterRevision, adopterHarnessProfile, re
 import { buildAdopterContractArtifacts, isAdopterContractArtifact } from './adopter-api-contract.mjs';
 import { verifyReusableGovernance } from './verify-reusable-governance.mjs';
 import { buildPermissionArtifacts } from './generate-permissions.mjs';
-import { computeHarnessBaselineEntries, diffHarnessBaseline, MANIFEST_PATH, parseManifest,
+import { computeHarnessBaselineEntries, diffHarnessBaseline, MANIFEST_PATH, parseManifest, stripJavaComments,
   manifestHeader, renderHarnessBaselineManifest } from './harness-baseline-manifest.mjs';
 import { verifyReusableArtifact } from './verify-reusable-artifact.mjs';
 
@@ -146,8 +146,53 @@ export function adopterStatus(root) {
   return { generated, upstreamInheritance: generated && upstreamRelinquished(root) ? 'relinquished' : 'inherited' };
 }
 
+/** 한 패키지의 소스만 새 디렉터리에 복사하고, 기존 추가분 등록 절차로 검증한다. */
+export function addIndependentDomain(root, source, reason) {
+  check(upstreamRelinquished(root), 'Independent domains require upstream relinquishment');
+  check(source && lstatSync(source).isDirectory(), 'Specify --from with a Java package directory');
+  const inputs = readdirSync(source, { withFileTypes: true });
+  check(inputs.length && inputs.every(file => file.isFile() && /^[A-Za-z_]\w*\.java$/u.test(file.name)),
+    'Expected a single package of Java source files');
+  const sources = inputs.map(({ name }) => {
+    const content = readFileSync(containedFile(source, name), 'utf8');
+    const pkg = stripJavaComments(content).match(/^\s*package\s+([a-z]\w*(?:\.[a-z]\w*)*)\s*;/mu)?.[1];
+    check(pkg, 'Each domain source must declare its package');
+    return { name, content, pkg };
+  });
+  const pkg = sources[0].pkg;
+  check(sources.every(file => file.pkg === pkg), 'Domain sources must share one package');
+  const base = 'business-app/src/main/java';
+  let directory = root;
+  const created = [];
+  const copied = [];
+  try {
+    for (const segment of [...base.split('/'), ...pkg.split('.')]) {
+      directory = resolve(directory, segment);
+      if (!existsSync(directory)) {
+        check(directory.startsWith(resolve(root, base) + sep), 'Missing business-app Java source directory');
+        mkdirSync(directory);
+        created.push(directory);
+      }
+      check(lstatSync(directory).isDirectory(), 'Domain destination must not traverse symbolic links');
+    }
+    check(!readdirSync(directory).length, 'Domain package already exists');
+    for (const { name, content } of sources) {
+      const target = resolve(directory, name);
+      writeFileSync(target, content, { flag: 'wx' });
+      copied.push(target);
+    }
+    return extendIndependentJava(root, reason, undefined, undefined, new Set(copied));
+  } catch (error) {
+    for (const file of copied) unlinkSync(file);
+    for (const dir of created.reverse()) {
+      if (!readdirSync(dir).length) rmdirSync(dir);
+    }
+    throw error;
+  }
+}
+
 /** 해제 뒤 기관이 추가한 Java의 등록·이동·삭제를 반영한다. 원본과 마지막 등록의 다른 하네스 수치·규칙은 재동결하지 않는다. */
-export function extendIndependentJava(root, reason, moveFrom, remove) {
+export function extendIndependentJava(root, reason, moveFrom, remove, imported) {
   check(upstreamRelinquished(root), 'Independent Java additions require upstream relinquishment');
   check(reason?.trim().length >= 10 && reason.length <= 1000, 'Specify --reason (10–1000 characters)');
   const registration = existsSync(resolve(root, ADOPTER_PROJECT_PATH)) && read(root, ADOPTER_PROJECT_PATH);
@@ -165,6 +210,8 @@ export function extendIndependentJava(root, reason, moveFrom, remove) {
   entries.set(key, anchor.harnessProfileSha256.slice(0, 12));
   check(sha256(renderHarnessBaselineManifest(entries, header)) === anchor.harnessManifestSha256, 'Original harness baseline changed');
   const addedSources = independentJavaAdditions(root, original, profile.retained, moveFrom, remove);
+  if (imported) check(addedSources.length === imported.size && addedSources.every(row => imported.has(resolve(root, row.path))),
+    'Cannot import a domain with unrelated or missing Java additions');
   check(remove || addedSources.length, 'No new Java sources');
   if (moveFrom || remove) profile.retained = profile.retained.filter(row => row.path !== (moveFrom || remove));
   profile.retained.push(...addedSources.map(({ path, type }) => ({ path, type, independentReason: reason.trim() })));
@@ -197,15 +244,18 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const [command, ...args] = process.argv.slice(2);
     const options = { root: ROOT };
-    const usage = 'Usage: init|register|verify|detach|extend-java|status [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: --move-from OLD_PATH | --remove OLD_PATH]';
+    const usage = 'Usage: init|register|verify|detach|extend-java|add-domain|status [add-domain: --from DIR] [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: --move-from OLD_PATH | --remove OLD_PATH]';
     for (let i = 0; i < args.length; i += 2) {
       const change = command === 'extend-java' && ['--move-from', '--remove'].includes(args[i]) && !options['move-from'] && !options.remove;
-      check((change || ['--root', '--reason', '--owner'].includes(args[i])) && args[i + 1], usage);
+      const source = command === 'add-domain' && args[i] === '--from' && !options.from;
+      check((change || source || ['--root', '--reason', '--owner'].includes(args[i])) && args[i + 1], usage);
       options[args[i].slice(2)] = args[i + 1];
     }
-    check(['init', 'register', 'verify', 'detach', 'extend-java', 'status'].includes(command), usage);
+    check(['init', 'register', 'verify', 'detach', 'extend-java', 'add-domain', 'status'].includes(command), usage);
     if (command === 'status') {
       console.log(JSON.stringify(adopterStatus(resolve(options.root))));
+    } else if (command === 'add-domain') {
+      console.log(JSON.stringify(addIndependentDomain(resolve(options.root), options.from, options.reason)));
     } else if (command === 'extend-java') {
       console.log(JSON.stringify(extendIndependentJava(resolve(options.root), options.reason, options['move-from'], options.remove)));
     } else if (command === 'verify') {

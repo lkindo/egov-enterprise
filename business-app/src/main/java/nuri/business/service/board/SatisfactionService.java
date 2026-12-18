@@ -12,7 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import java.util.Objects;
 
 /**
@@ -95,10 +97,11 @@ public class SatisfactionService {
         entity.setLastMdfrId(moderatorId);
     }
 
-    public List<SatisfactionDto> getSatisfactionList(String bbsId, Long pstSn) {
-        return satisfactionRepository.findByPstSnAndBbsIdAndUseYn(pstSn, bbsId, "Y").stream()
-                .map(satisfactionMapper::toDto)
-                .toList();
+    public Page<SatisfactionDto> getSatisfactionList(String bbsId, Long pstSn, Pageable pageable) {
+        // 공개하지 않는 작성자 등으로 정렬할 수 없게 번호와 크기만 받고, 저장소의 등록 번호 역순을 적용한다.
+        var window = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        return satisfactionRepository.findByPstSnAndBbsIdAndUseYn(pstSn, bbsId, "Y", window)
+                .map(satisfactionMapper::toDto);
     }
 
     public Double getAverageSatisfaction(String bbsId, Long pstSn) {

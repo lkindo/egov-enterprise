@@ -3,6 +3,8 @@
 import { useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { satisfactionService, Satisfaction } from '@/services/business/board/SatisfactionService';
+import { PagePagination } from '@/components/common/PagePagination';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { Button } from '@/components/ui/button';
 import { Trash2, Loader2, Pencil } from 'lucide-react';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
@@ -74,19 +76,29 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
   const [editingId, setEditingId] = useState<number | null>(null);
   const editPendingRef = useRef(false);
 
+  const [page, setPage] = useState(1);
   const listKey = ['satisfactions', bbsId, pstSn];
+  const keyForPage = (value: number) => [...listKey, value];
+  const changePage = (value: number) => {
+    setEditingId(null);
+    setPage(value);
+  };
 
   // 게시글 상세의 보조 구획이다 — 첫 5xx 도 오류 경계로 올리지 않고 아래 인라인 실패 안내가 말한다.
-  const { data, isError, refetch } = useQuery({
-    queryKey: listKey,
-    queryFn: () => satisfactionService.list(bbsId, pstSn),
+  const listQuery = useQuery({
+    queryKey: keyForPage(page),
+    queryFn: () => satisfactionService.list(bbsId, pstSn, page),
     throwOnError: false,
   });
-  const list = data ?? [];
+  const { data, isError, refetch } = listQuery;
+  const correctingPage = useQueryPageClamp({
+    query: listQuery, page, size: data?.size ?? 10, keyForPage, onPageChange: changePage,
+  });
+  const list = data?.list ?? [];
   // 한 번도 읽지 못한 목록은 '없음'이 아니다 — 빈 목록 문구와 0명으로 그리면 실패가 평가 없음으로 읽힌다.
   const listUnavailable = isError && data === undefined;
   // 대기는 isLoading 이 아니라 '값 없음'으로 가른다 — 오프라인으로 멈춘 조회는 isLoading 이 거짓이라 빈 목록으로 보인다.
-  const listPending = data === undefined && !isError;
+  const listPending = correctingPage || (data === undefined && !isError);
 
   // 평균을 읽지 못하면 머리글이 비고(전역 안내가 실패를 알린다) 목록은 그대로 쓴다.
   const { data: avg } = useQuery({
@@ -104,6 +116,7 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
     mutationFn: (payload: { dgstfnScr: number; dgstfnCn: string; useYn: string }) =>
       satisfactionService.create(bbsId, pstSn, payload as Satisfaction),
     onSuccess: () => {
+      changePage(1);
       setScore(0);
       setContent('');
       setError(null);
@@ -212,7 +225,7 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
               <span className="text-sm font-bold text-foreground tabular-nums">
                 {average!.toFixed(1)}
               </span>
-              {data !== undefined ? <span className="text-xs text-muted-foreground">({list.length}명)</span> : null}
+              {data !== undefined ? <span className="text-xs text-muted-foreground">({data.total.toLocaleString('ko-KR')}명)</span> : null}
             </>
           )}
         </div>
@@ -375,6 +388,9 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
             </li>
           ))}
         </ul>
+      )}
+      {data && !correctingPage && editingId === null && (
+        <PagePagination total={data.total} page={data.page} size={data.size} onPageChange={changePage} />
       )}
     </section>
   );

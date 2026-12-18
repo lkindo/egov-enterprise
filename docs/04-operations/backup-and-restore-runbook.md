@@ -706,6 +706,17 @@ digest 로 일회용 컨테이너를 내부 전용 네트워크·전용 볼륨�
 [계약](../../scripts/restore-drill.test.mjs)이 이 표의 확인 목록, §2·§3 의 행 수·스키마 버전 질의, 백업 세트
 파일 목록과 복원 선택지를 도구와 대조한다. 한쪽만 바꾸면 운영 계약이 붉어진다.
 
+#### 배포 전 스키마 변경 리허설
+
+직전 릴리스와 배포 후보의 신뢰할 수 있는 마이그레이션 폴더를 각각 준비한다. 아래 예는 직전 폴더를 `previous`, 배포 후보를 현재 체크아웃에서 읽는다. 출력 디렉터리의 상위 경로는 미리 준비한다.
+
+```sh
+node scripts/restore-drill.mjs --synthetic-backup build/pre-deploy --migrations previous
+node scripts/restore-drill.mjs --backup-dir build/pre-deploy --migrations previous --rehearse-upgrade api-server/src/main/resources/db/migration --output build/pre-deploy-result.json
+```
+
+`--rehearse-upgrade`는 합성 백업만 받는다. 첫 일회용 DB에서 직전 버전을 검증하고 배포 후보를 적용·검증한다. 버전 상승을 확인한 뒤 그 DB를 정리하고 새 일회용 DB에 같은 덤프를 복원해 아래의 일반 검사를 수행한다. 결과의 `upgrade.from`, `upgrade.to`, 복원된 `schema-version`, 덤프 해시와 전체 `PASS`를 확인한다. 적용 실패나 버전 유지 시 명령이 실패하므로 배포를 보류한다. 이 연습은 앱 기동·실제 첨부 저장소·운영 데이터 손실 폭을 검증하지 않는다.
+
 도구 자체는 합성 백업 세트로 점검한다. `node scripts/restore-drill.mjs --synthetic-backup <새 디렉터리>` 가 현재
 마이그레이션(V2 체인은 target 2.99 뒤 인가 Contract 를 거치고, `V1_0` 기준선 번들은 바로 끝까지 올린다)으로 만든 DB 에 합성 첨부 2건·감사 원장 행 2건·고아 후보 1건을 넣어 §2 와 같은 다섯 파일과
 `sha256.txt` 를 만든다. manifest 의 `fixture=synthetic` 이 결과의 `backup.synthetic: true` 로 남아 운영 백업으로

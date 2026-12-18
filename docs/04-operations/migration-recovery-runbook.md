@@ -32,7 +32,17 @@ node scripts/heavy-run-queue.mjs run --kind gradle -- node scripts/run-gradle.mj
 - 일반 적재 시험에서는 실패한 묶음의 롤백, 재개, 긴 본문과 이진 값의 보존, 대상 변조 탐지를 확인한다.
 - 프로세스 종료 시험에서는 체크포인트가 저장된 뒤 별도 JVM을 종료하고 같은 실행을 재개한다. 중복이나 누락이 생기면 전환을 보류한다.
 - Oracle Free 표준화 시험은 타임스탬프 경계, 조회 및 분할 매핑, 대사를 포함한다.
-- 위 명령에는 CUBRID와 Tibero가 포함되지 않는다. [CUBRID 격리 실행](readiness-followups.md#이관-cubrid-실행-환경과-검증-경계)은 내부 엔진을 직접 호출했다. Tibero는 시험용 라이선스가 필요하다. 엔진 시험을 통과해도 공개 COMMIT 차단은 유지한다.
+- Tibero 기동은 시험용 라이선스가 필요하다. 격리 시험을 통과해도 공개 COMMIT 차단은 유지한다.
+
+### CUBRID 합성 복구 재현
+
+[CUBRID 격리 실행](readiness-followups.md#이관-cubrid-실행-환경과-검증-경계)에 기록된 JDBC 버전과 SHA-256을 확인한 로컬 파일을 사용한다. 드라이버를 저장소나 배포 JAR에 넣지 않는다. 다음 명령은 외부 DB 주소를 받지 않으며 Testcontainers의 CUBRID 11.4와 PostgreSQL 17에서만 실행한다.
+
+```sh
+node scripts/heavy-run-queue.mjs run --kind gradle -- node scripts/run-gradle.mjs :migration-tool:cubridRecoveryDrill -PcubridDrillDriver=/absolute/path/to/JDBC-11.3.1.0050-cubrid.jar
+```
+
+`CUBRID recovery PASS`는 1,001행 모의 읽기에서 쓰기 0건, 501행 제약 오류 후 첫 500행·체크포인트만 유지, 수정 후 같은 실행의 재개·재실행에서 본문 일치와 체크포인트 1,001건, 대상 변조 거부를 뜻한다. 실제 기관 데이터나 전환 승인은 검증하지 않는다.
 
 ## PostgreSQL 원천 사전 리허설
 

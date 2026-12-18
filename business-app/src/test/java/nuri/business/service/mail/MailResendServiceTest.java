@@ -216,7 +216,9 @@ class MailResendServiceTest {
                 new Case(mail(4L, "owner", "P", now.minusMinutes(1), "갑", "USR_A"), false),
                 new Case(mail(5L, "owner", "S", now, "갑", "USR_A"), false),
                 new Case(mail(6L, "owner", "F", now, "홍길동", null), false),
-                new Case(mail(7L, "someone", "F", now, "갑", "USR_A"), false));
+                new Case(mail(7L, "someone", "F", now, "갑", "USR_A"), false),
+                new Case(mail(8L, "owner", "U", now, "갑", "USR_A"), true),
+                new Case(mail(9L, "someone", "U", now, "갑", "USR_A"), false));
         for (Case c : cases) {
             given(sentMailRepository.findById(c.mail().getEmlDsptchSn())).willReturn(Optional.of(c.mail()));
             assertThat(mailService.getSentMail(c.mail().getEmlDsptchSn()).getResendable())

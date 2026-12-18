@@ -562,11 +562,11 @@ class MailServiceTest {
     }
 
     @Test
-    @DisplayName("발송 결과 조건은 P·S·F 만 받는다 — 어휘 밖 값은 빈 목록이 아니라 400 이다")
+    @DisplayName("발송 결과 조건은 P·S·F·U 만 받는다 — 어휘 밖 값은 빈 목록이 아니라 400 이다")
     void getSentMailList_rejectsUnknownResultCode() {
         assertThatThrownBy(() -> mailService.getSentMailList("1", null, "X", org.springframework.data.domain.PageRequest.of(0, 10)))
                 .isInstanceOf(nuri.foundation.core.exception.BusinessException.class)
-                .hasMessage("발송 결과 조건은 P, S, F 중 하나여야 합니다.");
+                .hasMessage("발송 결과 조건은 P, S, F, U 중 하나여야 합니다.");
         verifyNoInteractions(sentMailRepository);
     }
 

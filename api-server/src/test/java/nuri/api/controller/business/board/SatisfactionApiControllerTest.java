@@ -18,6 +18,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,6 +57,7 @@ class SatisfactionApiControllerTest {
         MockitoAnnotations.openMocks(this);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
+                .setCustomArgumentResolvers(nuri.business.support.PageableTestResolvers.standard())
                 .build();
     }
 
@@ -111,17 +114,22 @@ class SatisfactionApiControllerTest {
     @Test
     @DisplayName("목록 - 경로의 bbsId/pstSn 가 서비스까지 전달된다")
     void listPassesPathVariables() throws Exception {
-        when(satisfactionService.getSatisfactionList(anyString(), any(Long.class)))
-                .thenReturn(List.of(SatisfactionDto.builder().dgstfnSn(1L).dgstfnScr(5)
-                        .userId("private-evaluator").userNm("비공개 성명").build()));
+        var page = PageRequest.of(1, 10);
+        when(satisfactionService.getSatisfactionList("BBS_01", 1L, page))
+                .thenReturn(new PageImpl<>(List.of(SatisfactionDto.builder().dgstfnSn(1L).dgstfnScr(5)
+                        .userId("private-evaluator").userNm("비공개 성명").build()), page, 11));
 
-        mockMvc.perform(get("/api/v1/boards/BBS_01/posts/1/satisfactions"))
+        mockMvc.perform(get("/api/v1/boards/BBS_01/posts/1/satisfactions").param("page", "2").param("size", "10"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].dgstfnScr").value(5))
-                .andExpect(jsonPath("$.data[0].userId").doesNotExist())
-                .andExpect(jsonPath("$.data[0].userNm").doesNotExist());
+                .andExpect(jsonPath("$.data.page").value(2))
+                .andExpect(jsonPath("$.data.total").value(11))
+                .andExpect(jsonPath("$.data.totalPage").value(2))
+                .andExpect(jsonPath("$.data.size").value(10))
+                .andExpect(jsonPath("$.data.list[0].dgstfnScr").value(5))
+                .andExpect(jsonPath("$.data.list[0].userId").doesNotExist())
+                .andExpect(jsonPath("$.data.list[0].userNm").doesNotExist());
 
-        verify(satisfactionService).getSatisfactionList("BBS_01", 1L);
+        verify(satisfactionService).getSatisfactionList("BBS_01", 1L, page);
     }
 
     /**
@@ -210,7 +218,7 @@ class SatisfactionApiControllerTest {
         mockMvc.perform(get("/api/v1/boards/BBS_01/posts/99/satisfactions"))
                 .andExpect(status().isForbidden());
 
-        verify(satisfactionService, never()).getSatisfactionList(anyString(), anyLong());
+        verify(satisfactionService, never()).getSatisfactionList(anyString(), anyLong(), any());
     }
 
     @Test
@@ -257,7 +265,7 @@ class SatisfactionApiControllerTest {
     @Test
     @DisplayName("볼 수 있는 글은 조회·평균·등록 모두 가드를 지나 정상 처리된다 — 가드가 과잉이면 여기가 red")
     void accessiblePostPassesGuardOnAllThreePaths() throws Exception {
-        when(satisfactionService.getSatisfactionList("BBS_01", 1L)).thenReturn(List.of());
+        when(satisfactionService.getSatisfactionList("BBS_01", 1L, PageRequest.of(0, 10))).thenReturn(org.springframework.data.domain.Page.empty(PageRequest.of(0, 10)));
         when(satisfactionService.getAverageSatisfaction("BBS_01", 1L)).thenReturn(4.0);
         when(satisfactionService.createSatisfaction(any())).thenReturn(7L);
 

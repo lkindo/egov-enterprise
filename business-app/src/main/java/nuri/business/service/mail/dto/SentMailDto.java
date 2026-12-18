@@ -50,7 +50,7 @@ public class SentMailDto {
     @Builder.Default
     private java.util.List<@NotNull @jakarta.validation.Valid MailRecipientDto> recipients = new java.util.ArrayList<>();
 
-    @Schema(description = "Description")
+    @Schema(description = "발송 결과(P 대기·S 성공·F 실패·U 미확정)")
     private String sndngResultCode;
 
     @Schema(description = "Description")

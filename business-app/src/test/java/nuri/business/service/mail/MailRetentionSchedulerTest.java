@@ -62,6 +62,7 @@ class MailRetentionSchedulerTest {
         LocalDateTime old = ServiceTime.now().minusMonths(7);
         SentMail sent = mail("S", old);
         SentMail failed = mail("F", old);
+        SentMail uncertain = mail("U", old);
         SentMail queued = mail("Q", old);
         SentMail inFlight = mail("P", old);
         SentMail recent = mail("S", ServiceTime.now().minusMonths(5));
@@ -71,6 +72,7 @@ class MailRetentionSchedulerTest {
 
         assertThat(mailRepository.findById(sent.getEmlDsptchSn())).isEmpty();
         assertThat(mailRepository.findById(failed.getEmlDsptchSn())).isEmpty();
+        assertThat(mailRepository.findById(uncertain.getEmlDsptchSn())).isPresent();
         assertThat(mailRepository.findById(queued.getEmlDsptchSn())).isPresent();
         assertThat(mailRepository.findById(inFlight.getEmlDsptchSn())).isPresent();
         assertThat(mailRepository.findById(recent.getEmlDsptchSn())).isPresent();
