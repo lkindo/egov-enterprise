@@ -10,6 +10,7 @@ import {
   APPROVAL_UNDO_MS,
   cancelApprovalCommit,
   commitApprovalNow,
+  committingApprovalIds,
   flushApprovalCommits,
   pendingApprovalCommits,
   queuedApprovalLabel,
@@ -70,7 +71,7 @@ export function useApprovalUndoQueue({
   moveAfter: (item: InformalSanctionDto) => void;
   reportDecisionFailure: (error: unknown, actionNm: string) => void;
 }) {
-  const [committingIds, setCommittingIds] = useState<number[]>([]);
+  const committingIds = useSyncExternalStore(subscribeApprovalCommits, committingApprovalIds, () => NO_QUEUED);
   const [queuedDocs, setQueuedDocs] = useState<Record<number, QueuedApproval>>({});
   // 되돌리거나 실패한 승인의 의견 — 다른 문서에 의견을 쓰는 중이라 덮지 않고 맡아 두었다가, 그 문서를 다시 열 때 채운다.
   const [parkedOpinions, setParkedOpinions] = useState<Record<string, string>>({});
@@ -169,7 +170,6 @@ export function useApprovalUndoQueue({
       return;
     }
     const accepted = scheduleApprovalCommit(id, async () => {
-      setCommittingIds(current => [...current, id]);
       try {
         await confirmMutation.mutateAsync({ ifmlAtrzSn: id, status: SANCTION_STATUS.APPROVED, reason, version, onBehalfOf: item.onBehalfOfId ?? undefined });
         toast(`‘${title}’ ${actionNm}했습니다.`, 'success');
@@ -186,7 +186,6 @@ export function useApprovalUndoQueue({
         }
       } finally {
         forgetQueued(id);
-        setCommittingIds(current => current.filter(entry => entry !== id));
       }
     }, { label: { title, actionNm } });
     if (!accepted) return;

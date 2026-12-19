@@ -73,7 +73,7 @@ export function useMenuBookmarkCleanup(ready: boolean) {
     onSettled: () => invalidateBookmarks(client),
   });
 
-  const cleanup = useCallback(async () => {
+  const cleanup = useCallback(async (trigger: HTMLButtonElement) => {
     if (pendingRef.current || !ready || !user?.authorizationVersion) return;
     pendingRef.current = true;
     setPending(true);
@@ -107,7 +107,7 @@ export function useMenuBookmarkCleanup(ready: boolean) {
         message: t('bookmarkCleanupConfirmMessage', { count }),
         confirmText: t('bookmarkCleanupConfirmButton'),
         variant: 'destructive',
-      })) return;
+      }, trigger)) return;
       const headState = client.getQueryState(headKey);
       const statusState = client.getQueryState(statusKey);
       if (!sameScope() || !headState || !statusState
@@ -143,7 +143,7 @@ export function useMenuBookmarkCleanup(ready: boolean) {
     }
   }, [authorization.scope, checkAuth, client, confirm, mutation, ready, scopeKey, t, toast, user]);
 
-  return { cleanup, pending, deleting: mutation.isPending };
+  return { cleanup, pending };
 }
 
 /** 메뉴 하나의 즐겨찾기 추가·빼기. 같은 메뉴를 연달아 눌러도 요청은 하나씩 나간다. */

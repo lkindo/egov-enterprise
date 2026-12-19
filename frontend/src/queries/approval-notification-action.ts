@@ -1,6 +1,6 @@
 import type { NotificationActionContext, NotificationActionOutcome, NotificationActionSettlement } from '@/extensions/slots';
 import { approvalUserService, SANCTION_STATUS, type InformalSanctionDto } from '@/services/business/user/approval/ApprovalUserService';
-import { APPROVAL_UNDO_MS, cancelApprovalCommit, scheduleApprovalCommit } from '@/app/approvals/approval-undo-queue';
+import { APPROVAL_UNDO_MS, cancelApprovalCommit, isApprovalSending, scheduleApprovalCommit } from '@/app/approvals/approval-undo-queue';
 import { documentLabel, isAgreementStage, withObjectParticle } from '@/app/approvals/approval-decision';
 import { isConflictError } from '@/lib/query/list-query-defaults';
 import { approvalKeys, approvalQueryOptions } from './approval-query-options';
@@ -74,7 +74,7 @@ export async function approveFromNotification({ target, queryClient }: Notificat
   let settle: { resolve: (settlement: NotificationActionSettlement) => void; reject: (error: unknown) => void } = {
     resolve: () => undefined, reject: () => undefined };
   const settled = new Promise<NotificationActionSettlement>((resolve, reject) => { settle = { resolve, reject }; });
-  const accepted = scheduleApprovalCommit(ifmlAtrzSn, async () => {
+  const send = async () => {
     try {
       if (detail.onBehalfOfId) await approvalUserService.confirm(ifmlAtrzSn, SANCTION_STATUS.APPROVED, undefined, version, detail.onBehalfOfId);
       else await approvalUserService.confirm(ifmlAtrzSn, SANCTION_STATUS.APPROVED, undefined, version);
@@ -86,15 +86,17 @@ export async function approveFromNotification({ target, queryClient }: Notificat
       if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: approvalKeys.all });
       settle.reject(error);
     }
-  }, {
+  };
+  const accepted = scheduleApprovalCommit(ifmlAtrzSn, send, {
     // 결재함의 '처리 예정' 에서 되돌려도 이 카드가 되돌림을 안다 — 같은 대기열이다.
     onCancel: () => settle.resolve({ kind: 'undone' }),
     label: { title, actionNm },
   });
+  if (!accepted && isApprovalSending(ifmlAtrzSn)) throw refusal(`‘${title}’ 은 이미 처리 중입니다. 결과를 기다려 주세요.`);
   if (!accepted) throw refusal(`‘${title}’ 은 이미 처리 예정입니다. 결재함의 ‘처리 예정’ 에서 되돌리거나 지금 처리할 수 있습니다.`);
   return {
     message: `‘${title}’ ${withObjectParticle(actionNm)} ${APPROVAL_UNDO_MS / 1000}초 뒤 처리합니다. 되돌리려면 되돌리기를 누르세요.`,
-    undo: () => cancelApprovalCommit(ifmlAtrzSn),
+    undo: () => cancelApprovalCommit(ifmlAtrzSn, send),
     undoMs: APPROVAL_UNDO_MS,
     undoneMessage: `‘${title}’ ${actionNm} 처리를 되돌렸습니다. 문서는 그대로 대기 중입니다.`,
     settled,

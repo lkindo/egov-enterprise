@@ -311,6 +311,54 @@ test('generated operation writes are distinct from reads even when a form and bu
   assert.deepEqual(incomplete.map(e => e.key), [actions.find(c => c.handler === 'open').key]);
 });
 
+test('generated operation alternatives register every write and require evidence for each branch', (t) => {
+  const evidence = sink => `
+    test('Hub choose ${sink}', () => {
+      const button = screen.getByRole('button', {name:'선택 처리'});
+      ${sink}.mockRejectedValue(new Error()); button.click(); button.click();
+      expect(${sink}).toHaveBeenCalledTimes(1); expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-busy','true'); expect(screen.getByText('error')).toBeVisible();
+    });`;
+  const subject = fixture({
+    'frontend/src/ops.ts': `export const read = {method:'get', meta:{method:'post'}}, change = {method:'put'}, remove = {method:'delete'};`,
+    'frontend/src/Hub.tsx': `
+      import { executeGeneratedOperation as run } from '@/lib/api/generated-api-client';
+      import { read, change as update, remove } from './ops';
+      export function Hub(){
+        const operations = { read, update };
+        const choice = flag ? operations.update : remove;
+        const choose = () => { run(choice, {}); auditService.saveLog(); };
+        const mixed = () => run(flag ? read : (update as Operation), {});
+        const local = flag ? {method:'post'} : {method:'get'};
+        const send = () => run(local, {});
+        return <>
+          <button onClick={choose}>선택 처리</button>
+          <button onClick={mixed}>혼합 처리</button>
+          <button onClick={send}>전송</button>
+          <button onClick={() => run(flag ? read : operations.read, {})}>조회</button>
+        </>;
+      }`,
+    'frontend/src/Hub.test.tsx': evidence('update'),
+    'frontend/src/Hub.remove.test.tsx': evidence('remove'),
+    'frontend/src/Hub.audit.test.tsx': evidence('saveLog'),
+  });
+  t.after(subject.cleanup);
+  const actions = subject.discovery.candidates.filter(c => c.kind === 'secondary-action');
+  assert.deepEqual(actions.map(c => [c.handler, c.writeSinks]), [
+    ['choose', ['auditService.saveLog', 'remove', 'update']], ['mixed', ['update']], ['send', ['local']],
+  ]);
+  const manifest = createDraftManifest(subject.discovery);
+  for (const entry of manifest.entries) Object.assign(entry, {status: 'compliant', testEvidence: ['frontend/src/Hub.test.tsx']});
+  const choose = manifest.entries.find(e => e.key === actions[0].key);
+  const incomplete = () => validateFormValidationCensus({ ...subject, manifest }).some(e =>
+    e.key === choose.key && e.code === 'INCOMPLETE_ACTION_TEST_EVIDENCE');
+  assert.equal(incomplete(), true);
+  choose.testEvidence.push('frontend/src/Hub.remove.test.tsx');
+  assert.equal(incomplete(), true);
+  choose.testEvidence.push('frontend/src/Hub.audit.test.tsx');
+  assert.equal(incomplete(), false);
+});
+
 test('each CMS transition needs its own write, busy control and synchronous lock', (t) => {
   const subject = fixture({ 'frontend/src/Editor.tsx': `
     export function Editor(){
@@ -362,6 +410,32 @@ test('a negated pending flag cannot disable a write control, directly or via an 
     }` });
   t.after(subject.cleanup);
   assert.deepEqual(subject.discovery.candidates.map(c => c.signals.implementation.actionControlHasDisabled), [false, false, true, true]);
+});
+
+test('boolean comparisons, ternaries and aliases must disable the action while pending', (t) => {
+  const cases = [
+    ['busy === false', false], ['true !== busy', false], ['busy != false', true], ['(busy) === true', true],
+    ['busy ? false : true', false], ['busy ? true : false', true], ['busy ? false : false', false],
+    ['!(busy ? valid : true)', false], ['!(busy ? false : valid)', true],
+    ['busy && valid', false], ['valid ? busy : false', false], ['busy || !valid', true],
+    ['!canSave', true], ['!canIgnore', false], ['busy && false', false], ['!idle', true],
+  ];
+  const subject = fixture({ 'frontend/src/Owner.tsx': `
+    export function Owner(){
+      const submit = () => saveMutation.mutate();
+      const busy = saveMutation.isPending;
+      const idle = busy === false;
+      const canSave = valid && idle;
+      const canIgnore = valid || idle;
+      return <>${cases.map(([expr]) => `<button onClick={submit} disabled={${expr}} aria-busy={busy}/>`).join('')}
+        <button onClick={submit} disabled={busy} aria-busy={idle}/>
+        <button onClick={submit} disabled={busy} aria-busy={busy && row.id === selected}/>
+        <button onClick={submit} disabled={busy} aria-busy={busy && false}/>
+      </>;
+    }` });
+  t.after(subject.cleanup);
+  const actions = subject.discovery.candidates.sort((a, b) => a.ordinal - b.ordinal);
+  assert.deepEqual(actions.map(c => c.signals.implementation.actionControlHasDisabled), [...cases.map(([, expected]) => expected), false, true, false]);
 });
 
 test('a forwarded child-control handler with a concrete write sink is discovered once', () => {
@@ -1235,88 +1309,56 @@ test('secondary action feedback must be emitted from its catch or onError branch
 });
 
 test('secondary action lock must be claimed before the sink and released', () => {
-  const subject = fixture({
-    'frontend/src/LateLockOwner.tsx': `
-      export function LateLockOwner(){
+  const owner = (name, body, imports = '') => ({
+    [`frontend/src/${name}.tsx`]: `${imports}
+      export function ${name}(){
         const deletePendingRef = useRef(false);
-        const handleDelete = async () => {
+        const handleDelete = async () => {${body}
+        };
+        return <><form role="search"><input /></form><button disabled={isDeleting} aria-busy={isDeleting} onClick={handleDelete}>delete</button></>;
+      }
+    `,
+  });
+  const subject = fixture({
+    ...owner('LateLockOwner', `
           try {
             await deleteService.deleteLateItem();
             if (deletePendingRef.current) return;
             deletePendingRef.current = true;
           } catch { setError('late failed'); }
-          finally { deletePendingRef.current = false; }
-        };
-        return <><form role="search"><input /></form><button disabled={isDeleting} aria-busy={isDeleting} onClick={handleDelete}>delete</button></>;
-      }
-    `,
-    'frontend/src/StickyLockOwner.tsx': `
-      export function StickyLockOwner(){
-        const deletePendingRef = useRef(false);
-        const handleDelete = async () => {
+          finally { deletePendingRef.current = false; }`),
+    ...owner('StickyLockOwner', `
           if (deletePendingRef.current) return;
           deletePendingRef.current = true;
           try { await deleteService.deleteStickyItem(); }
-          catch { setError('sticky failed'); }
-        };
-        return <><form role="search"><input /></form><button disabled={isDeleting} aria-busy={isDeleting} onClick={handleDelete}>delete</button></>;
-      }
-    `,
-    'frontend/src/EarlyReleaseOwner.tsx': `
-      export function EarlyReleaseOwner(){
-        const deletePendingRef = useRef(false);
-        const handleDelete = async () => {
+          catch { setError('sticky failed'); }`),
+    ...owner('EarlyReleaseOwner', `
           if (deletePendingRef.current) return;
           deletePendingRef.current = true;
           try { setError(null); }
           catch { setError('early failed'); }
           finally { deletePendingRef.current = false; }
-          await deleteService.deleteEarlyItem();
-        };
-        return <><form role="search"><input /></form><button disabled={isDeleting} aria-busy={isDeleting} onClick={handleDelete}>delete</button></>;
-      }
-    `,
-    'frontend/src/PostAwaitReleaseOwner.tsx': `
-      export function PostAwaitReleaseOwner(){
-        const deletePendingRef = useRef(false);
-        const handleDelete = async () => {
+          await deleteService.deleteEarlyItem();`),
+    ...owner('PostAwaitReleaseOwner', `
           if (deletePendingRef.current) return;
           deletePendingRef.current = true;
           await deleteService.deletePostAwaitItem();
-          deletePendingRef.current = false;
-        };
-        return <><form role="search"><input /></form><button disabled={isDeleting} aria-busy={isDeleting} onClick={handleDelete}>delete</button></>;
-      }
-    `,
-    'frontend/src/MixedSinkLockOwner.tsx': `
-      import { deleteItem, saveTelemetry } from './actions';
-      export function MixedSinkLockOwner(){
-        const deletePendingRef = useRef(false);
-        const handleDelete = async () => {
+          deletePendingRef.current = false;`),
+    ...owner('MixedSinkLockOwner', `
           await deleteItem();
           if (deletePendingRef.current) return;
           deletePendingRef.current = true;
           try { await saveTelemetry(); }
           catch { setError('mixed failed'); }
-          finally { deletePendingRef.current = false; }
-        };
-        return <><form role="search"><input /></form><button disabled={isDeleting} aria-busy={isDeleting} onClick={handleDelete}>delete</button></>;
-      }
-    `,
-    'frontend/src/NegativeGuardOwner.tsx': `
-      import { deleteNegativeItem } from './actions';
-      export function NegativeGuardOwner(){
-        const deletePendingRef = useRef(false);
-        const handleDelete = async () => {
+          finally { deletePendingRef.current = false; }`, `
+      import { deleteItem, saveTelemetry } from './actions';`),
+    ...owner('NegativeGuardOwner', `
           if (!deletePendingRef.current) return;
           deletePendingRef.current = true;
           try { await deleteNegativeItem(); }
           catch { setError('negative failed'); }
-          finally { deletePendingRef.current = false; }
-        };
-        return <><form role="search"><input /></form><button disabled={isDeleting} aria-busy={isDeleting} onClick={handleDelete}>delete</button></>;
-      }
-    `,
+          finally { deletePendingRef.current = false; }`, `
+      import { deleteNegativeItem } from './actions';`),
     'frontend/src/ActionLocks.test.tsx': [
       ['LateLockOwner deleteLateItem', 'deleteLateItem', 'late failed'],
       ['StickyLockOwner deleteStickyItem', 'deleteStickyItem', 'sticky failed'],
@@ -2325,7 +2367,36 @@ test('an expired exception is red and cannot hide a noncompliant mutation', () =
   }
 });
 
-test('a compile-time disabled 501 write exception becomes red when the feature is enabled', () => {
+function checkDisabledWrite(t, makeSubject, disabledValue, kind, source, id) {
+  const validate = value => {
+    const subject = makeSubject(value);
+    t.after(subject.cleanup);
+    const manifest = createDraftManifest(subject.discovery);
+    const entry = manifest.entries.find(candidate => candidate.kind === kind);
+    Object.assign(entry, {
+      status: 'exception',
+      validationMode: 'not-applicable-disabled-write',
+      schemaSource: 'not-applicable:backend-write-501',
+      errorNavigation: 'not-applicable-disabled-write',
+      serverErrors: 'not-applicable-disabled-write',
+      pendingGuard: 'compile-time-disabled-write',
+      testEvidence: [source],
+    });
+    manifest.exceptions = [{
+      id,
+      candidateKey: entry.key,
+      reason: 'Backend write is explicitly 501 Not Implemented.',
+      owner: 'backend-foundation',
+      expiresAt: '2026-12-31',
+      disabledBy: 'WRITE_NOT_IMPLEMENTED',
+    }];
+    return validateFormValidationCensus({ ...subject, manifest, now: new Date('2026-08-26T00:00:00.000Z') });
+  };
+  assert.deepEqual(validate(disabledValue), []);
+  assert.ok(codes(validate('false')).has('INACTIVE_DISABLED_WRITE_EXCEPTION'));
+}
+
+test('a compile-time disabled 501 write exception becomes red when the feature is enabled', (t) => {
   const makeSubject = (disabled) => fixture({
     'frontend/src/DisabledWrite.tsx': `
       import { deleteItem } from './actions';
@@ -2337,52 +2408,10 @@ test('a compile-time disabled 501 write exception becomes red when the feature i
       }
     `,
   });
-  const except = (subject) => {
-    const manifest = createDraftManifest(subject.discovery);
-    const entry = manifest.entries.find(({ kind }) => kind === 'secondary-action');
-    Object.assign(entry, {
-      status: 'exception',
-      validationMode: 'not-applicable-disabled-write',
-      schemaSource: 'not-applicable:backend-write-501',
-      errorNavigation: 'not-applicable-disabled-write',
-      serverErrors: 'not-applicable-disabled-write',
-      pendingGuard: 'compile-time-disabled-write',
-      testEvidence: ['frontend/src/DisabledWrite.tsx'],
-    });
-    manifest.exceptions = [{
-      id: 'FORM-DISABLED-WRITE-1',
-      candidateKey: entry.key,
-      reason: 'Backend write is explicitly 501 Not Implemented.',
-      owner: 'backend-foundation',
-      expiresAt: '2026-12-31',
-      disabledBy: 'WRITE_NOT_IMPLEMENTED',
-    }];
-    return manifest;
-  };
-  const disabled = makeSubject('true');
-  try {
-    assert.deepEqual(validateFormValidationCensus({
-      ...disabled,
-      manifest: except(disabled),
-      now: new Date('2026-08-26T00:00:00.000Z'),
-    }), []);
-  } finally {
-    disabled.cleanup();
-  }
-  const enabled = makeSubject('false');
-  try {
-    const errors = validateFormValidationCensus({
-      ...enabled,
-      manifest: except(enabled),
-      now: new Date('2026-08-26T00:00:00.000Z'),
-    });
-    assert.equal(codes(errors).has('INACTIVE_DISABLED_WRITE_EXCEPTION'), true);
-  } finally {
-    enabled.cleanup();
-  }
+  checkDisabledWrite(t, makeSubject, 'true', 'secondary-action', 'frontend/src/DisabledWrite.tsx', 'FORM-DISABLED-WRITE-1');
 });
 
-test('a form-less disabled-write exception requires every write entry control to use the flag', () => {
+test('a form-less disabled-write exception requires every write entry control to use the flag', (t) => {
   const makeSubject = (editDisabled) => fixture({
     'frontend/src/DisabledComposition.tsx': `
       import { saveNode } from './actions';
@@ -2404,107 +2433,47 @@ test('a form-less disabled-write exception requires every write entry control to
       }
     `,
   });
-  const except = (subject) => {
-    const manifest = createDraftManifest(subject.discovery);
-    const entry = manifest.entries.find(({ kind }) => kind === 'formless-write');
-    Object.assign(entry, {
-      status: 'exception',
-      validationMode: 'not-applicable-disabled-write',
-      schemaSource: 'not-applicable:backend-write-501',
-      errorNavigation: 'not-applicable-disabled-write',
-      serverErrors: 'not-applicable-disabled-write',
-      pendingGuard: 'compile-time-disabled-write',
-      testEvidence: ['frontend/src/DisabledComposition.tsx'],
-    });
-    manifest.exceptions = [{
-      id: 'FORM-DISABLED-COMPOSITION-1',
-      candidateKey: entry.key,
-      reason: 'Backend write is explicitly 501 Not Implemented.',
-      owner: 'backend-foundation',
-      expiresAt: '2026-12-31',
-      disabledBy: 'WRITE_NOT_IMPLEMENTED',
-    }];
-    return manifest;
-  };
-
-  const fullyDisabled = makeSubject('WRITE_NOT_IMPLEMENTED');
-  try {
-    assert.deepEqual(validateFormValidationCensus({
-      ...fullyDisabled,
-      manifest: except(fullyDisabled),
-      now: new Date('2026-08-26T00:00:00.000Z'),
-    }), []);
-  } finally {
-    fullyDisabled.cleanup();
-  }
-
-  const partiallyDisabled = makeSubject('false');
-  try {
-    const errors = validateFormValidationCensus({
-      ...partiallyDisabled,
-      manifest: except(partiallyDisabled),
-      now: new Date('2026-08-26T00:00:00.000Z'),
-    });
-    assert.equal(codes(errors).has('INACTIVE_DISABLED_WRITE_EXCEPTION'), true);
-  } finally {
-    partiallyDisabled.cleanup();
-  }
+  checkDisabledWrite(t, makeSubject, 'WRITE_NOT_IMPLEMENTED', 'formless-write',
+    'frontend/src/DisabledComposition.tsx', 'FORM-DISABLED-COMPOSITION-1');
 });
 
-test('unrelated executable evidence cannot certify a mutation boundary', () => {
+function checkProfileForm(t, { noValidate = false, unrelated = false, ...metadata }, expected) {
+  const evidence = unrelated ? 'frontend/src/Unrelated.test.tsx' : 'frontend/src/ProfileForm.test.tsx';
   const subject = fixture({
     'frontend/src/ProfileForm.tsx': `
       export function ProfileForm(){
         const saveMutation = { mutate() {} };
-        return <form onSubmit={() => saveMutation.mutate()}><input /></form>;
+        return <form${noValidate ? ' noValidate' : ''} onSubmit={() => saveMutation.mutate()}><input /></form>;
       }
     `,
-    'frontend/src/Unrelated.test.tsx': 'test("unrelated", () => {});',
+    [evidence]: unrelated ? 'test("unrelated", () => {});' : 'test("ProfileForm", () => {});',
   });
-  try {
-    const manifest = createDraftManifest(subject.discovery);
-    Object.assign(manifest.entries[0], {
-      status: 'compliant',
-      validationMode: 'useAppForm-zod',
-      schemaSource: 'generated:ProfileDto',
-      errorNavigation: 'focus-first-invalid',
-      serverErrors: 'field-errors-mapped',
-      pendingGuard: 'submission-pending-disabled',
-      testEvidence: ['frontend/src/Unrelated.test.tsx'],
-    });
-    const errors = validateFormValidationCensus({ ...subject, manifest });
-    assert.equal(codes(errors).has('UNRELATED_TEST_EVIDENCE'), true);
-  } finally {
-    subject.cleanup();
-  }
+  t.after(subject.cleanup);
+  const manifest = createDraftManifest(subject.discovery);
+  Object.assign(manifest.entries[0], { status: 'compliant', ...metadata, testEvidence: [evidence] });
+  assert.ok(codes(validateFormValidationCensus({ ...subject, manifest })).has(expected));
+}
+
+test('unrelated executable evidence cannot certify a mutation boundary', (t) => {
+  checkProfileForm(t, {
+    unrelated: true,
+    validationMode: 'useAppForm-zod',
+    schemaSource: 'generated:ProfileDto',
+    errorNavigation: 'focus-first-invalid',
+    serverErrors: 'field-errors-mapped',
+    pendingGuard: 'submission-pending-disabled',
+  }, 'UNRELATED_TEST_EVIDENCE');
 });
 
-test('generic reviewed claims cannot certify concrete form behavior', () => {
-  const subject = fixture({
-    'frontend/src/ProfileForm.tsx': `
-      export function ProfileForm(){
-        const saveMutation = { mutate() {} };
-        return <form noValidate onSubmit={() => saveMutation.mutate()}><input /></form>;
-      }
-    `,
-    'frontend/src/ProfileForm.test.tsx': 'test("ProfileForm", () => {});',
-  });
-  try {
-    const manifest = createDraftManifest(subject.discovery);
-    Object.assign(manifest.entries[0], {
-      status: 'compliant',
-      validationMode: 'reviewed-form-boundary',
-      schemaSource: 'manual-reviewed-rules',
-      errorNavigation: 'focus-first-invalid',
-      serverErrors: 'field-errors-mapped-or-inline',
-      pendingGuard: 'sync-lock-or-disabled',
-      testEvidence: ['frontend/src/ProfileForm.test.tsx'],
-    });
-    const errors = validateFormValidationCensus({ ...subject, manifest });
-    assert.equal(codes(errors).has('INVALID_COMPLIANCE_METADATA'), true);
-  } finally {
-    subject.cleanup();
-  }
+test('generic reviewed claims cannot certify concrete form behavior', (t) => {
+  checkProfileForm(t, {
+    noValidate: true,
+    validationMode: 'reviewed-form-boundary',
+    schemaSource: 'manual-reviewed-rules',
+    errorNavigation: 'focus-first-invalid',
+    serverErrors: 'field-errors-mapped-or-inline',
+    pendingGuard: 'sync-lock-or-disabled',
+  }, 'INVALID_COMPLIANCE_METADATA');
 });
 
 test('generic useAppForm calls are detected as concrete adapter consumers', () => {
@@ -2912,32 +2881,14 @@ test('an action-only boundary must prove feedback and a synchronous pending lock
   }
 });
 
-test('a compliant custom-validated form must disable native browser validation', () => {
-  const subject = fixture({
-    'frontend/src/ProfileForm.tsx': `
-      export function ProfileForm(){
-        const saveMutation = { mutate() {} };
-        return <form onSubmit={() => saveMutation.mutate()}><input /></form>;
-      }
-    `,
-    'frontend/src/ProfileForm.test.tsx': 'test("ProfileForm", () => {});',
-  });
-  try {
-    const manifest = createDraftManifest(subject.discovery);
-    Object.assign(manifest.entries[0], {
-      status: 'compliant',
-      validationMode: 'useAppForm-zod',
-      schemaSource: 'local:profileSchema',
-      errorNavigation: 'summary-inline-focus-first-invalid',
-      serverErrors: 'field-errors-mapped-with-value-retention',
-      pendingGuard: 'synchronous-submit-lock-and-disabled',
-      testEvidence: ['frontend/src/ProfileForm.test.tsx'],
-    });
-    const errors = validateFormValidationCensus({ ...subject, manifest });
-    assert.equal(codes(errors).has('INVALID_COMPLIANCE_METADATA'), true);
-  } finally {
-    subject.cleanup();
-  }
+test('a compliant custom-validated form must disable native browser validation', (t) => {
+  checkProfileForm(t, {
+    validationMode: 'useAppForm-zod',
+    schemaSource: 'local:profileSchema',
+    errorNavigation: 'summary-inline-focus-first-invalid',
+    serverErrors: 'field-errors-mapped-with-value-retention',
+    pendingGuard: 'synchronous-submit-lock-and-disabled',
+  }, 'INVALID_COMPLIANCE_METADATA');
 });
 
 test('empty discovery and stale manifest entries fail closed', () => {
