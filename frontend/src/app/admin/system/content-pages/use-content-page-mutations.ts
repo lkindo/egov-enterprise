@@ -5,7 +5,7 @@ import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { handOffScreen } from '@/lib/navigation/target-handoff';
 import { cmsPageRoute } from '@/lib/cms/page-menu-links';
 import { focusDocumentLocation } from './content-page-issues';
-import { cmsService, type CmsPageDetail } from '@/services/business/cms/CmsService';
+import type { CmsPageDetail } from '@/services/business/cms/CmsService';
 import { cmsKeys, cmsQueryOptions } from '@/queries/cms-query-options';
 import type { CmsDocumentLocation } from '@/lib/cms/document';
 import type { useManualFormValidation } from '@/hooks/useManualFormValidation';
