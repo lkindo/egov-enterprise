@@ -5652,7 +5652,7 @@
       "requiredTokens": [
         "lockUser(currentSubject())",
         "verifyPassword(user, credential, password, preverified)",
-        "verifyTotp(credential, null, code)"
+        "verifyTotp(user, credential, null, code)"
       ],
       "forbiddenTokens": []
     },

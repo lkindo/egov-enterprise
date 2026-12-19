@@ -76,7 +76,7 @@ class UserServiceBusinessLogicExceptionTest {
         void setUp() {
                 signupRequest = UserSignupRequest.builder()
                                 .userId("newUser")
-                                .pswd("password123!")
+                                .pswd("Kx7#mPq2vL!")
                                 .userNm("테스트사용자")
                                 .pswdHint("hint")
                                 .pswdCrans("answer")
@@ -139,13 +139,13 @@ class UserServiceBusinessLogicExceptionTest {
                         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
                     nuri.business.support.AuthorizationTestPrincipal.authentication("fixture", "FIXTURE_ESNTL", "ROLE_ADMIN"));
                         // Given
-                        when(passwordEncoder.encode("password123!")).thenReturn("encodedPassword");
+                        when(passwordEncoder.encode("Kx7#mPq2vL!")).thenReturn("encodedPassword");
                         doThrow(new RuntimeException("Database save failed"))
                                         .when(userRepository).saveAndFlush(any(User.class));
 
                         // When & Then
                         assertThatThrownBy(
-                                        () -> userService.registerUser(UserDto.builder().userId("newUser").pswd("password123!").userNm("테스트사용자").pswdHint("hint").pswdCrans("answer").role("USER").build()))
+                                        () -> userService.registerUser(UserDto.builder().userId("newUser").pswd("Kx7#mPq2vL!").userNm("테스트사용자").pswdHint("hint").pswdCrans("answer").role("USER").build()))
                                         .isInstanceOf(RuntimeException.class)
                                         .hasMessage("Database save failed");
                 }
@@ -194,7 +194,7 @@ class UserServiceBusinessLogicExceptionTest {
                         // 빌더 우회 이유는 위 UserId 케이스 주석 참조.
                         UserDto invalid = org.mockito.Mockito.mock(UserDto.class);
                         org.mockito.Mockito.when(invalid.userId()).thenReturn("newUser");
-                        org.mockito.Mockito.when(invalid.pswd()).thenReturn("password123!");
+                        org.mockito.Mockito.when(invalid.pswd()).thenReturn("Kx7#mPq2vL!");
                         org.mockito.Mockito.when(invalid.userNm()).thenReturn(null);
 
                         assertThatThrownBy(() -> userService.registerUser(invalid))
@@ -209,12 +209,12 @@ class UserServiceBusinessLogicExceptionTest {
                         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
                     nuri.business.support.AuthorizationTestPrincipal.authentication("fixture", "FIXTURE_ESNTL", "ROLE_ADMIN"));
                         // Given
-                        when(passwordEncoder.encode("password123!"))
+                        when(passwordEncoder.encode("Kx7#mPq2vL!"))
                                         .thenThrow(new RuntimeException("Password encoding failed"));
 
                         // When & Then
                         assertThatThrownBy(
-                                        () -> userService.registerUser(UserDto.builder().userId("newUser").pswd("password123!").userNm("테스트사용자").pswdHint("hint").pswdCrans("answer").role("USER").build()))
+                                        () -> userService.registerUser(UserDto.builder().userId("newUser").pswd("Kx7#mPq2vL!").userNm("테스트사용자").pswdHint("hint").pswdCrans("answer").role("USER").build()))
                                         .isInstanceOf(RuntimeException.class)
                                         .hasMessage("Password encoding failed");
                 }

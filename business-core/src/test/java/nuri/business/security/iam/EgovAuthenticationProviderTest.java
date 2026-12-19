@@ -259,6 +259,46 @@ class EgovAuthenticationProviderTest {
     }
 
     @Test
+    @DisplayName("해시 작업 허가가 모두 쓰이면 429 로 끝내고 실패 횟수·쓰기 트랜잭션을 건드리지 않으며, 거절은 요청 제한 경보 카운터로 센다")
+    void hashCapacityExhausted_rejectsWithoutCountingFailure() {
+        var registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        authenticationProvider.setMeterRegistry(registry);
+        ReflectionTestUtils.setField(authenticationProvider, "hashPermits", new java.util.concurrent.Semaphore(0));
+        ReflectionTestUtils.setField(authenticationProvider, "hashWaitMillis", 10L);
+        lenient().when(userRepository.findByUserId("testuser")).thenReturn(Optional.of(testUser));
+
+        assertThatThrownBy(() -> authenticationProvider.authenticate(
+                new UsernamePasswordAuthenticationToken("testuser", "wrongpassword")))
+                .isInstanceOf(LoginCapacityExceededException.class);
+        // 없는 계정의 작업량 맞춤도 같은 허가를 쥔다 — 이 경로가 상한을 피해 가면 상한이 의미가 없다.
+        assertThatThrownBy(() -> authenticationProvider.padRejectedLoginAttempt("anything"))
+                .isInstanceOf(LoginCapacityExceededException.class);
+
+        verify(egovPasswordEncoder, never()).matches(anyString(), anyString(), anyString());
+        verify(passwordEncoder, never()).matches(anyString(), anyString());
+        verify(userRepository, never()).save(any(User.class));
+        assertThat(testUser.getLckCnt()).isNull();
+        // 기존 429 경보(EgovRateLimitRejectionsSustained)는 이 카운터를 bucket 별로 본다.
+        assertThat(registry.counter(nuri.business.security.filter.RateLimitFilter.REJECTION_METRIC,
+                nuri.business.security.filter.RateLimitFilter.REJECTION_BUCKET_TAG, "login-hash").count()).isEqualTo(2.0);
+    }
+
+    @Test
+    @DisplayName("해시 작업이 끝나면 허가를 돌려준다 — 실패한 시도가 허가를 쥔 채 남지 않는다")
+    void hashPermitIsReleasedAfterEachAttempt() {
+        java.util.concurrent.Semaphore permits = new java.util.concurrent.Semaphore(1);
+        ReflectionTestUtils.setField(authenticationProvider, "hashPermits", permits);
+        lenient().when(userRepository.findByUserId("testuser")).thenReturn(Optional.of(testUser));
+        lenient().when(egovPasswordEncoder.matches(anyString(), anyString(), anyString())).thenReturn(false);
+
+        attemptWithWrongPassword("testuser");
+        attemptWithWrongPassword("testuser");
+
+        assertThat(permits.availablePermits()).isEqualTo(1);
+        assertThat(testUser.getLckCnt()).isEqualTo(2);
+    }
+
+    @Test
     @DisplayName("레거시 비밀번호 불일치는 표준 인코더 오류로 위장하지 않고 인증 실패로 처리")
     void authenticate_legacyMismatch_doesNotFallThroughToStandardEncoder() {
         Authentication auth = new UsernamePasswordAuthenticationToken("testuser", "wrongpassword");

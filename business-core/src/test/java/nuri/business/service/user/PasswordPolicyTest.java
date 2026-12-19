@@ -50,7 +50,7 @@ class PasswordPolicyTest {
             "password123!",
             "Pa1~`^_{}|[]\\:;<>,.?/\"'",   // 공백을 뺀 ASCII 기호 전부 허용
             "Aa1!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"})  // 64자
-    @DisplayName("규칙을 지킨 비밀번호는 네 경로 모두 통과한다")
+    @DisplayName("형식 규칙을 지킨 비밀번호는 네 요청 DTO 모두 통과한다(추측하기 쉬운 값의 거부는 서비스가 한다 — PasswordGuessabilityTest)")
     void acceptedEverywhere(String password) {
         assertThat(rejectingPaths(password)).as("어느 경로도 거부하면 안 된다").isZero();
     }

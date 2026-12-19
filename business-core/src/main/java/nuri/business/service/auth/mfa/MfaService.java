@@ -169,7 +169,7 @@ public class MfaService {
             if (credential == null || (!enabled && !credential.isActive())) throw new MfaRejectedException();
             assertNotLocked(credential);
             verifyPassword(user, credential, password, preverified);
-            if (!enabled) verifyTotp(credential, null, code);
+            if (!enabled) verifyTotp(user, credential, null, code);
             sitePolicy.change(enabled);
             sensitiveAudit.recordMutation(enabled ? "MFA_SITE_ENABLE" : "MFA_SITE_DISABLE", AuthSiteSetting.MFA);
             return sitePolicy();
@@ -239,7 +239,7 @@ public class MfaService {
         assertSiteEnabled();
         MfaCredential credential = locked.credential();
         assertPendingEnrollment(credential);
-        verifyTotp(credential, locked.challenge(), code);
+        verifyTotp(locked.user(), credential, locked.challenge(), code);
         locked.challenge().consume(storedNow());
         credential.activate();
         // 확인 전에 발급한 일반 세션/다른 도전은 새 버전과 맞지 않게 한다.
@@ -260,7 +260,7 @@ public class MfaService {
         if (recoveryCode != null) {
             return verifyRecoveryCode(locked, recoveryCode);
         }
-        verifyTotp(credential, locked.challenge(), code);
+        verifyTotp(locked.user(), credential, locked.challenge(), code);
         locked.challenge().consume(storedNow());
         return completed(credential, List.of());
     }
@@ -276,13 +276,13 @@ public class MfaService {
             digest = MfaOpaqueTokens.recoveryDigest(credential.getSubject(), credential.getCredentialVersion(), recoveryCode);
         } catch (IllegalArgumentException invalid) {
             fail(credential, locked.challenge());
-            throw new MfaRejectedException();
+            throw new MfaRejectedException(locked.user().getUserId());
         }
         MfaRecoveryCode stored = recoveryCodes.findByCredentialIdAndCodeDigest(credential.getId(), digest).orElse(null);
         if (stored == null || stored.getUsedAt() != null
                 || !credential.getCredentialVersion().equals(stored.getCredentialVersion())) {
             fail(credential, locked.challenge());
-            throw new MfaRejectedException();
+            throw new MfaRejectedException(locked.user().getUserId());
         }
         stored.consume(storedNow());
         revoke(credential, true);
@@ -300,7 +300,7 @@ public class MfaService {
             if (credential == null || !credential.isActive()) throw new MfaRejectedException();
             assertNotLocked(credential);
             verifyPassword(user, credential, password, preverified);
-            verifyTotp(credential, null, code);
+            verifyTotp(user, credential, null, code);
             Challenge proof = issueChallenge(user, credential, Purpose.REAUTH, "REAUTH");
             return new Reauthentication(proof.token(), proof.expiresAt());
         });
@@ -517,12 +517,12 @@ public class MfaService {
         }
     }
 
-    private void verifyTotp(MfaCredential credential, MfaChallenge challenge, String code) {
+    private void verifyTotp(User user, MfaCredential credential, MfaChallenge challenge, String code) {
         var accepted = totp.verify(decrypt(credential), code, clock.instant(),
                 credential.getLastAcceptedStep() == null ? -1 : credential.getLastAcceptedStep());
         if (accepted.isEmpty()) {
             fail(credential, challenge);
-            throw new MfaRejectedException();
+            throw new MfaRejectedException(user.getUserId());
         }
         credential.accept(accepted.getAsLong(), storedNow());
     }
@@ -531,7 +531,7 @@ public class MfaService {
         if (MfaChallengePolicy.isAccountLocked(instant(credential.getLockedAt()), clock.instant())) {
             throw new MfaRejectedException();
         }
-        if (credential.getLockedAt() != null) credential.clearFailures();
+        if (credential.getLockedAt() != null) credential.releaseExpiredLock();
     }
 
     private void fail(MfaCredential credential, MfaChallenge challenge) {
