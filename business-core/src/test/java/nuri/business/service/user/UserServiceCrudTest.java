@@ -85,7 +85,7 @@ class UserServiceCrudTest {
 
     signupRequest = UserSignupRequest.builder()
         .userId("newUser")
-        .pswd("password123!")
+        .pswd("Kx7#mPq2vL!")
         .userNm("신규사용자")
         .pswdHint("hint")
         .pswdCrans("answer")
@@ -101,7 +101,7 @@ class UserServiceCrudTest {
       when(passwordEncoder.encode(any())).thenReturn("encoded");
       when(userRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
 
-      String result = userService.registerUser(UserDto.builder().userId("user").pswd("pw").userNm("name").pswdHint("h").pswdCrans("c").role("USER").build());
+      String result = userService.registerUser(UserDto.builder().userId("user").pswd("Kx7#mPq2vL!").userNm("name").pswdHint("h").pswdCrans("c").role("USER").build());
 
       assertThat(result).isEqualTo("user");
     }

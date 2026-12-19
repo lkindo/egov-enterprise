@@ -9,6 +9,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +21,7 @@ import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.service.EgovPasswordEncoder;
 import nuri.business.security.service.PasswordEncoders;
 import nuri.foundation.security.service.CustomUserDetails;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AccountStatusException;
 import org.springframework.security.authentication.AccountStatusUserDetailsChecker;
@@ -50,6 +54,7 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
     /** 현재 표준 인코더의 비용으로 한 번 준비하며 원문·해시는 출력하지 않는다. */
     @PostConstruct
     void initializeUnknownIdentityPassword() {
+        configureHashPermits();
         unknownIdentityPasswordHash = passwordEncoder.encode(randomSecret());
         if (unknownIdentityPasswordHash == null || unknownIdentityPasswordHash.isBlank()) {
             throw new IllegalStateException("Password verification configuration is unavailable");
@@ -68,6 +73,81 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
     /** 잠금 지속(분, 기본 15). 잠금 시각으로부터 이 시간이 지나면 다음 로그인 시도에서 자동 해제된다. */
     @Value("${nuri.security.login.lock-minutes:15}")
     private long lockMinutes;
+
+    /**
+     * 동시에 진행할 수 있는 로그인 해시 작업 수. 0 이하이면 처리기 수(최소 2)다.
+     *
+     * <p>로그인 한도는 IP 별이라 여러 IP 로 나눠 보낸 시도는 그 한도에 걸리지 않는다. 그리고 없는 계정·잠긴 계정에도 같은 비용의
+     * 해시를 계산하므로(응답 시간으로 계정 상태를 가리지 못하게) 그런 시도가 몰리면 CPU 가 로그인 해시에 다 쓰여 다른 요청까지
+     * 멈춘다. bcrypt 는 CPU 만 쓰므로 처리기 수보다 많이 동시에 돌려도 처리량은 늘지 않는다.
+     */
+    @Value("${nuri.security.login.max-concurrent-hashes:0}")
+    private int maxConcurrentHashes;
+
+    /**
+     * 해시 작업 허가를 기다리는 상한(ms). 넘으면 {@link LoginCapacityExceededException}(429)이다. 정상 사용의 순간 몰림은 기다려
+     * 통과시키고(로그인 비중 10% 의 100명 부하에서 대기가 이 값을 넘을 확률이 사실상 0) 지속되는 과부하만 거절한다. BFF 의 인증
+     * 상류 제한 시간(15초)보다 충분히 짧아야 거절이 시간 초과가 아니라 429 로 보인다.
+     */
+    @Value("${nuri.security.login.hash-wait-millis:3000}")
+    private long hashWaitMillis = 3000;
+
+    /** 해시 용량 초과 거절의 버킷 태그 값. */
+    static final String LOGIN_HASH_BUCKET = "login-hash";
+
+    private Semaphore hashPermits = new Semaphore(defaultHashPermits());
+
+    /**
+     * 해시 용량 초과 거절도 요청 제한 거절 카운터({@link nuri.business.security.filter.RateLimitFilter#REJECTION_METRIC},
+     * {@code bucket=login-hash})로 센다 — 같은 429 경보가 본다. 레지스트리가 없는 컨텍스트에서도 생성이 실패하지 않게 선택 주입한다.
+     */
+    private io.micrometer.core.instrument.MeterRegistry meterRegistry;
+
+    @Autowired(required = false)
+    void setMeterRegistry(io.micrometer.core.instrument.MeterRegistry meterRegistry) {
+        this.meterRegistry = meterRegistry;
+    }
+
+    /** 설정값으로 허가 수를 정한다. 빈 초기화({@link #initializeUnknownIdentityPassword()})에서 부른다. */
+    void configureHashPermits() {
+        hashPermits = new Semaphore(maxConcurrentHashes > 0 ? maxConcurrentHashes : defaultHashPermits());
+    }
+
+    private static int defaultHashPermits() {
+        return Math.max(2, Runtime.getRuntime().availableProcessors());
+    }
+
+    /**
+     * 해시 작업 허가를 쥐고 {@code work} 를 실행한다. 허가는 한 번에 하나만 쥔다 — 이 안에서 다시 부르면 같은 시도가 허가 둘을
+     * 기다리게 되므로 호출자는 행 잠금·트랜잭션 밖의 해시 구간만 감싼다.
+     */
+    private <T> T withHashPermit(Supplier<T> work) {
+        boolean acquired;
+        try {
+            acquired = hashPermits.tryAcquire(hashWaitMillis, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw rejectForCapacity();
+        }
+        if (!acquired) {
+            throw rejectForCapacity();
+        }
+        try {
+            return work.get();
+        } finally {
+            hashPermits.release();
+        }
+    }
+
+    /** 거절을 세고 남긴 뒤 던질 예외를 돌려준다(호출부가 throw 해 흐름이 끝남을 드러낸다). */
+    private LoginCapacityExceededException rejectForCapacity() {
+        if (meterRegistry != null) {
+            meterRegistry.counter(nuri.business.security.filter.RateLimitFilter.REJECTION_METRIC,
+                    nuri.business.security.filter.RateLimitFilter.REJECTION_BUCKET_TAG, LOGIN_HASH_BUCKET).increment();
+        }
+        log.warn("[RATE-LIMIT] 429 거절 — bucket={} (로그인 해시 동시 실행 상한)", LOGIN_HASH_BUCKET);
+        return new LoginCapacityExceededException();
+    }
 
     /**
      * <b>[트랜잭션 경계] 해시 계산은 DB 연결을 쥐지 않고, 실패 카운터는 자기 트랜잭션에서 커밋한다.</b>
@@ -115,7 +195,7 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
             //   다만 돌려보내기 전에 없는 계정과 같은 더미 해시를 한 번 계산한다. 해시 없이 바로 거부하면 응답이
             //   해시 시간만큼 빨라, 응답 시간만으로 정지·잠김 계정을 가려낼 수 있다(응답 본문은 이미 같다).
             try {
-                validateAccountStatus(snapshot);
+                validateAccountStatus(snapshot, false);
             } catch (AuthenticationException rejected) {
                 padRejectedLoginAttempt(password);
                 throw rejected;
@@ -125,13 +205,17 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
             log.debug(">>> [EgovAuthenticationProvider] User found: {}", snapshot.getUserId());
 
             String encodedPassword = snapshot.getPswd();
-            boolean isMatched = verifyPassword(snapshot, password, encodedPassword);
-            if (!isMatched) {
-                // 잠금 밖에서 한다 — 잠금을 쥔 채 해시를 더 계산하지 않는다.
-                padFailedVerificationWork(password, encodedPassword);
-            }
-            // 재해시도 잠금·트랜잭션 밖에서 미리 만든다 — 새 해시 계산(비용 12)도 수백 ms 다.
-            Rehash rehash = isMatched ? prepareRehash(snapshot, password, encodedPassword) : null;
+            PasswordCheck check = withHashPermit(() -> {
+                boolean matched = verifyPassword(snapshot, password, encodedPassword);
+                if (!matched) {
+                    // 잠금 밖에서 한다 — 잠금을 쥔 채 해시를 더 계산하지 않는다.
+                    padFailedVerificationWork(password, encodedPassword);
+                }
+                // 재해시도 잠금·트랜잭션 밖에서 미리 만든다 — 새 해시 계산(비용 12)도 수백 ms 다.
+                return new PasswordCheck(matched, matched ? prepareRehash(snapshot, password, encodedPassword) : null);
+            });
+            boolean isMatched = check.matched();
+            Rehash rehash = check.rehash();
 
             CustomUserDetails userDetails = new TransactionTemplate(transactionManager).execute(
                     status -> settleUnderRowLock(userId, password, encodedPassword, isMatched, rehash));
@@ -143,6 +227,9 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
         } catch (AuthenticationException e) {
             // 실패한 로그인 ID와 예외 메시지를 운영 로그에 반복 복제하지 않는다.
             log.warn(">>> Authentication rejected: {}", e.getClass().getSimpleName());
+            throw e;
+        } catch (LoginCapacityExceededException e) {
+            // 용량 부족은 장애(500)도 인증 실패(401)도 아니다 — 그대로 429 로 보낸다.
             throw e;
         } catch (Exception e) {
             // DB/인코더 장애를 BadCredentials(401)로 바꾸면 모니터링은 공격으로 오진하고 클라이언트는
@@ -170,7 +257,7 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
             return null;
         }
         userRepository.refreshForUpdate(userEntity);
-        validateAccountStatus(userEntity);
+        validateAccountStatus(userEntity, true);
         boolean isMatched = verified;
         Rehash rehash = preparedRehash;
         if (!Objects.equals(encodedPassword, userEntity.getPswd())) {
@@ -231,6 +318,10 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
     private record Rehash(String hash, String reason) {
     }
 
+    /** 해시 구간의 결과 — 대조 결과와, 맞았을 때 미리 만든 재해시. */
+    private record PasswordCheck(boolean matched, Rehash rehash) {
+    }
+
     /**
      * 성공 로그인의 투명 재해시를 미리 계산한다 — 옛 eGov 해시이거나 현재 표준 인코더의 비용·형식 정책이 올라간 경우다.
      * 재해시는 방어 심화 작업이라 실패해도 로그인을 막지 않는다(다음 로그인에서 다시 시도한다).
@@ -272,12 +363,15 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
         return matched;
     }
 
-    /** 정책 선검증 거절 시에도 미지 계정과 같은 더미 해시 작업을 수행해 응답 시간 차이를 없앤다. */
+    /**
+     * 정책 선검증 거절 시에도 미지 계정과 같은 더미 해시 작업을 수행해 응답 시간 차이를 없앤다. 이 작업도 해시 작업 허가를
+     * 쥔다 — 없는 계정으로 보낸 시도가 상한을 피해 가면 상한이 의미가 없다.
+     */
     public void padRejectedLoginAttempt(String rawPassword) {
         if (unknownIdentityPasswordHash == null) {
             return;
         }
-        passwordEncoder.matches(rawPassword == null ? "" : rawPassword, unknownIdentityPasswordHash);
+        withHashPermit(() -> passwordEncoder.matches(rawPassword == null ? "" : rawPassword, unknownIdentityPasswordHash));
     }
 
     /** 실패 경로 작업량 맞춤용 검증기 — bcrypt 는 비용을 해시에서 읽으므로 이 인코더의 강도는 결과와 시간에 상관없다. */
@@ -357,7 +451,7 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
      * <p>잠금은 관리자 개입 없이 {@code lockMinutes} 경과 후 스스로 풀려야 한다. 그렇지 않으면
      * 공격자가 임의 계정에 실패를 퍼부어 정상 사용자를 영구 차단하는 DoS 가 성립한다.
      */
-    private void validateAccountStatus(User user) {
+    private void validateAccountStatus(User user, boolean rowLocked) {
         if (!"P".equals(user.getUserSttsCd())) {
             throw new DisabledException("User account is not active");
         }
@@ -371,8 +465,12 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
             // 또는 실패 경로(카운터 저장)의 커밋에 그대로 실려 영속되므로, 인증 전(前) 단계에서
             // 미인증 요청마다 쓰기를 유발하지 않는 편이 안전하다.
             user.unlockAccount();
-            // 인증 결과를 알기 전이라 틀린 비밀번호 시도에서도 찍힌다 — 로그인 ID 대신 내부 식별자로 남긴다.
-            log.info(">>> 잠금 기간 경과로 계정 자동 해제: esntlId={}", user.getEsntlId());
+            // 인증 결과를 알기 전이라 틀린 비밀번호 시도에서도 찍힌다 — 로그인 ID 대신 내부 식별자로 남긴다. 행을 잠근 뒤의
+            //   판정에서만 남긴다 — 그 해제만 이 시도의 결과와 함께 저장된다. 잠그기 전의 판정은 해시 용량 초과(429)로 끝나
+            //   저장되지 않을 수 있고, 같은 시도에서 두 번 찍히게 된다.
+            if (rowLocked) {
+                log.info(">>> 잠금 기간 경과로 계정 자동 해제: esntlId={}", user.getEsntlId());
+            }
             return;
         }
 

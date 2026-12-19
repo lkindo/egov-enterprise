@@ -265,7 +265,7 @@ class UserServiceAdditionalTest {
         // Given
         String userId = "testUser";
         String oldPassword = "oldPassword";
-        String newPassword = "newPassword";
+        String newPassword = "Fresh-k7Q#x92";
         String encodedOldPassword = "encodedOldPassword";
         String encodedNewPassword = "encodedNewPassword";
 
@@ -328,10 +328,10 @@ class UserServiceAdditionalTest {
             when(passwordEncoder.matches("wrong", "encodedOld")).thenReturn(false);
             when(reuse.recentHashes("ESNTL_testUser")).thenReturn(java.util.List.of("h1"));
 
-            assertThatThrownBy(() -> userService.changePassword("testUser", "wrong", "newPassword"))
+            assertThatThrownBy(() -> userService.changePassword("testUser", "wrong", "Fresh-k7Q#x92"))
                     .hasFieldOrPropertyWithValue("errorCode", UserErrorCode.INVALID_PASSWORD);
 
-            verify(reuse).reusesAny("newPassword", java.util.List.of("h1"), "testUser", "ESNTL_testUser");
+            verify(reuse).reusesAny("Fresh-k7Q#x92", java.util.List.of("h1"), "testUser", "ESNTL_testUser");
             verify(reuse, never()).recordReplaced(anyString(), anyString(), anyBoolean(), any());
         }
 
@@ -341,14 +341,14 @@ class UserServiceAdditionalTest {
             User user = createBaseUser("testUser").pswd("encodedOld").build();
             when(userRepository.findById("testUser")).thenReturn(Optional.of(user));
             when(passwordEncoder.matches("oldPassword", "encodedOld")).thenReturn(true);
-            when(passwordEncoder.encode("newPassword")).thenReturn("encodedNew");
+            when(passwordEncoder.encode("Fresh-k7Q#x92")).thenReturn("encodedNew");
             when(reuse.recentHashes("ESNTL_testUser")).thenReturn(java.util.List.of());
             doAnswer(invocation -> {
                 assertThat(user.getPswd()).as("바뀌기 전에 남긴다").isEqualTo("encodedOld");
                 return null;
             }).when(reuse).recordReplaced("ESNTL_testUser", "encodedOld", false, "testUser");
 
-            userService.changePassword("testUser", "oldPassword", "newPassword");
+            userService.changePassword("testUser", "oldPassword", "Fresh-k7Q#x92");
 
             verify(reuse).recordReplaced("ESNTL_testUser", "encodedOld", false, "testUser");
             assertThat(user.getPswd()).isEqualTo("encodedNew");
@@ -361,7 +361,7 @@ class UserServiceAdditionalTest {
         // Given
         String userId = "testUser";
         String oldPassword = "wrongPassword";
-        String newPassword = "newPassword";
+        String newPassword = "Fresh-k7Q#x92";
         String encodedOldPassword = "encodedOldPassword";
 
         User user = createBaseUser(userId)
@@ -391,7 +391,7 @@ class UserServiceAdditionalTest {
             when(userRepository.findById("testUser")).thenReturn(Optional.of(user));
             when(passwordEncoder.matches("wrong", "encodedOld")).thenReturn(false);
 
-            assertThatThrownBy(() -> userService.changePassword("testUser", "wrong", "newPassword"))
+            assertThatThrownBy(() -> userService.changePassword("testUser", "wrong", "Fresh-k7Q#x92"))
                     .isInstanceOf(nuri.business.domain.user.exception.CurrentPasswordMismatchException.class)
                     .hasFieldOrPropertyWithValue("errorCode", UserErrorCode.INVALID_PASSWORD);
 
@@ -420,7 +420,7 @@ class UserServiceAdditionalTest {
             when(userRepository.findById("testUser")).thenReturn(Optional.of(user));
             when(passwordEncoder.matches("wrong", "encodedOld")).thenReturn(false);
 
-            assertThatThrownBy(() -> userService.changePassword("testUser", "wrong", "newPassword"))
+            assertThatThrownBy(() -> userService.changePassword("testUser", "wrong", "Fresh-k7Q#x92"))
                     .isInstanceOf(nuri.business.domain.user.exception.CurrentPasswordMismatchException.class);
 
             assertThat(user.getLckCnt()).isEqualTo(1);
@@ -431,7 +431,7 @@ class UserServiceAdditionalTest {
             order.verify(userRepository).save(user);
             order.verify(userRepository).advanceSessionCycle(java.util.List.of("ESNTL_testUser"));
             // 틀린 요청도 새 해시를 한 번 계산한다 — 맞힌 요청만 더 오래 걸리면 잠긴 뒤에도 응답 시간이 정답을 알린다.
-            verify(passwordEncoder).encode("newPassword");
+            verify(passwordEncoder).encode("Fresh-k7Q#x92");
         }
 
         @Test
@@ -440,9 +440,9 @@ class UserServiceAdditionalTest {
             User user = createBaseUser("testUser").pswd("encodedOld").lckYn("Y").lckCnt(5)
                     .lckLastPnttm(java.time.LocalDateTime.now().minusMinutes(1)).build();
             when(userRepository.findById("testUser")).thenReturn(Optional.of(user));
-            when(passwordEncoder.matches("guess", "encodedOld")).thenReturn(true);
+            when(passwordEncoder.matches("Gu3ss-k7Q#x", "encodedOld")).thenReturn(true);
 
-            assertThatThrownBy(() -> userService.changePassword("testUser", "guess", "guess"))
+            assertThatThrownBy(() -> userService.changePassword("testUser", "Gu3ss-k7Q#x", "Gu3ss-k7Q#x"))
                     .hasFieldOrPropertyWithValue("errorCode", UserErrorCode.INVALID_PASSWORD);
 
             assertThat(user.getPswd()).isEqualTo("encodedOld");
@@ -457,7 +457,7 @@ class UserServiceAdditionalTest {
             when(userRepository.findById("testUser")).thenReturn(Optional.of(user));
             when(passwordEncoder.matches("wrong", "encodedOld")).thenReturn(false);
 
-            assertThatThrownBy(() -> userService.changePassword("testUser", "wrong", "newPassword"))
+            assertThatThrownBy(() -> userService.changePassword("testUser", "wrong", "Fresh-k7Q#x92"))
                     .isNotInstanceOf(nuri.business.domain.user.exception.CurrentPasswordMismatchException.class)
                     .hasFieldOrPropertyWithValue("errorCode", UserErrorCode.INVALID_PASSWORD);
 
@@ -474,9 +474,9 @@ class UserServiceAdditionalTest {
                     .lckLastPnttm(java.time.LocalDateTime.now().minusMinutes(1)).build();
             when(userRepository.findById("testUser")).thenReturn(Optional.of(user));
             when(passwordEncoder.matches("oldPassword", "encodedOld")).thenReturn(true);
-            when(passwordEncoder.encode("newPassword")).thenReturn("encodedNew");
+            when(passwordEncoder.encode("Fresh-k7Q#x92")).thenReturn("encodedNew");
 
-            assertThatThrownBy(() -> userService.changePassword("testUser", "oldPassword", "newPassword"))
+            assertThatThrownBy(() -> userService.changePassword("testUser", "oldPassword", "Fresh-k7Q#x92"))
                     .hasFieldOrPropertyWithValue("errorCode", UserErrorCode.INVALID_PASSWORD);
 
             assertThat(user.getPswd()).isEqualTo("encodedOld");
@@ -490,9 +490,9 @@ class UserServiceAdditionalTest {
                     .lckLastPnttm(java.time.LocalDateTime.now().minusMinutes(16)).build();
             when(userRepository.findById("testUser")).thenReturn(Optional.of(user));
             when(passwordEncoder.matches("oldPassword", "encodedOld")).thenReturn(true);
-            when(passwordEncoder.encode("newPassword")).thenReturn("encodedNew");
+            when(passwordEncoder.encode("Fresh-k7Q#x92")).thenReturn("encodedNew");
 
-            userService.changePassword("testUser", "oldPassword", "newPassword");
+            userService.changePassword("testUser", "oldPassword", "Fresh-k7Q#x92");
 
             assertThat(user.getPswd()).isEqualTo("encodedNew");
             assertThat(user.getLckCnt()).isZero();
@@ -510,7 +510,7 @@ class UserServiceAdditionalTest {
                 return null;
             }).when(userRepository).refreshForUpdate(user);
 
-            assertThatThrownBy(() -> userService.changePassword("testUser", "wrong", "newPassword"))
+            assertThatThrownBy(() -> userService.changePassword("testUser", "wrong", "Fresh-k7Q#x92"))
                     .isNotInstanceOf(nuri.business.domain.user.exception.CurrentPasswordMismatchException.class)
                     .hasFieldOrPropertyWithValue("errorCode", UserErrorCode.INVALID_PASSWORD);
 

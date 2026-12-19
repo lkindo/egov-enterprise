@@ -205,15 +205,15 @@ class UserServiceTransactionBoundaryTest {
     @Test
     void standaloneRegisterSignupAndAdminResetRunBcryptOutsideWriteTransactions() {
         List<Boolean> encodeTxStates = new ArrayList<>();
-        given(passwordEncoder.encode("secret-1")).willAnswer(inv -> {
+        given(passwordEncoder.encode("Kx7#mPq2-1")).willAnswer(inv -> {
             encodeTxStates.add(TransactionSynchronizationManager.isActualTransactionActive());
             return "hash-1";
         });
-        given(passwordEncoder.encode("secret-2")).willAnswer(inv -> {
+        given(passwordEncoder.encode("Kx7#mPq2-2")).willAnswer(inv -> {
             encodeTxStates.add(TransactionSynchronizationManager.isActualTransactionActive());
             return "hash-2";
         });
-        given(passwordEncoder.encode("secret-3")).willAnswer(inv -> {
+        given(passwordEncoder.encode("Kx7#mPq2-3")).willAnswer(inv -> {
             encodeTxStates.add(TransactionSynchronizationManager.isActualTransactionActive());
             return "hash-3";
         });
@@ -223,10 +223,10 @@ class UserServiceTransactionBoundaryTest {
                 nuri.business.support.AuthorizationTestPrincipal.authentication("admin", "USR_ADMIN", "ROLE_ADMIN"));
         try {
             userService.registerUser(nuri.business.service.user.dto.UserDto.builder()
-                    .userId("new1").pswd("secret-1").userNm("User One").role("USER").build());
+                    .userId("new1").pswd("Kx7#mPq2-1").userNm("User One").role("USER").build());
             userService.signup(nuri.business.service.user.dto.UserSignupRequest.builder()
-                    .userId("new2").pswd("secret-2").userNm("User Two").build());
-            userService.updatePasswordByAdmin("user1", "secret-3");
+                    .userId("new2").pswd("Kx7#mPq2-2").userNm("User Two").build());
+            userService.updatePasswordByAdmin("user1", "Kx7#mPq2-3");
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }

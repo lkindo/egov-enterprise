@@ -223,13 +223,33 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(noRollbackFor = MfaRejectedException.class)
     public TokenResponse confirmMfaEnrollment(String challenge, String code, String clientIp) {
-        return completeMfa(mfaService.confirmEnrollment(challenge, code, clientIp), clientIp);
+        try {
+            return completeMfa(mfaService.confirmEnrollment(challenge, code, clientIp), clientIp);
+        } catch (MfaRejectedException rejected) {
+            recordMfaCodeFailure(rejected, clientIp);
+            throw rejected;
+        }
     }
 
     @Override
     @Transactional(noRollbackFor = MfaRejectedException.class)
     public TokenResponse verifyMfaLogin(String challenge, String code, String recoveryCode, String clientIp) {
-        return completeMfa(mfaService.verifyLogin(challenge, code, recoveryCode, clientIp), clientIp);
+        try {
+            return completeMfa(mfaService.verifyLogin(challenge, code, recoveryCode, clientIp), clientIp);
+        } catch (MfaRejectedException rejected) {
+            recordMfaCodeFailure(rejected, clientIp);
+            throw rejected;
+        }
+    }
+
+    /**
+     * 인증앱·복구 코드가 틀린 거부만 로그인 실패로 남긴다. 비밀번호를 이미 맞힌 사람의 코드 대입이라, 남기지 않으면 실패 횟수
+     * 잠금 외에는 아무 기록·경보에도 보이지 않는다. 만료·위조 도전처럼 계정을 모르는 거부는 남기지 않는다.
+     */
+    private void recordMfaCodeFailure(MfaRejectedException rejected, String clientIp) {
+        if (rejected.getLoginId() != null) {
+            recordLoginFailure(rejected.getLoginId(), clientIp, LoginFailureReason.OTP_INVALID);
+        }
     }
 
     @Override
