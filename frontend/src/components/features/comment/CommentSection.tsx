@@ -47,7 +47,7 @@ async function fetchCommentsAfter(pstSn: number, bbsId: string, lastAnsSn: numbe
     const list = result.list ?? [];
     pages.unshift(list);
     total = result.total;
-    const anchored = page === 1 || lastAnsSn === undefined || (list.length > 0 && list[0].ansSn <= lastAnsSn);
+    const anchored = page === 1 || lastAnsSn === undefined || (list[0] !== undefined && list[0].ansSn <= lastAnsSn);
     if (anchored) break;
     page -= 1;
   }

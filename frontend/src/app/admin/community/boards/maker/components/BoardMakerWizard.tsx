@@ -625,7 +625,7 @@ export function BoardMakerWizard() {
                           ))}
                         </NativeSelect>
                         {communityStatus === 'failed' ? (
-                          <div id="cmntySn-status" role="alert" className="flex flex-wrap items-center gap-2 text-[length:var(--font-size-body)] text-destructive">
+                          <div id="cmntySn-status" role="alert" className="flex flex-wrap items-center gap-2 text-[length:var(--font-size-body)] text-destructive-emphasis">
                             <span>커뮤니티 목록을 불러오지 못해 귀속할 커뮤니티를 고를 수 없습니다.</span>
                             <Button
                               type="button"
