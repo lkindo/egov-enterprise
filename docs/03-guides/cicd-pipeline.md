@@ -388,7 +388,7 @@ E2E JSON 결과는 [playwright-result-contract.mjs](../../scripts/playwright-res
 
 `dependency-review-action`은 단독으로는 이 축을 막지 못한다 — retry timeout이 지나면 `Retry timeout exceeded. Proceeding...`을 찍고 **실패하지 않고 진행한다**. 그래서 fail-closed 판정은 앞 단계의 readiness 스크립트가 전담한다.
 
-readiness가 실패하면 로그에 축과 해소 절차가 함께 나온다. 두 축은 대응이 다르다.
+readiness가 실패하면 로그에 누락 경고와 해소 절차가 함께 나온다. [양쪽이 모두 비어도 head 누락만 보고된 사례](../04-operations/verification-blindspots.md#두-스냅샷이-모두-없을-때)가 있어, 이 경고가 지속되면 base와 head의 제출 상태를 함께 확인한다. 누락된 쪽에 따라 아래 표의 절차로 복구한다.
 
 | 축 | 경고 형태 | 기다리면 해소되나 | 해소 |
 |---|---|---|---|
