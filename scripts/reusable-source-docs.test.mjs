@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -7,10 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { documentationLinks, maskExamples, ownedMarkdown, validateDocumentationLinks } from './docs-link-integrity.mjs';
 import { VENDOR_SCHEMA_ALIAS, vendorReadme } from './project-composer-vendor-project.mjs';
 import { VENDOR_ADAPTERS, loadVendorLedger } from './project-composer-vendors.mjs';
+import { loadComposerModules } from './composer-modules.mjs';
 import {
   UPSTREAM_ONLY_END, UPSTREAM_ONLY_START, dropDanglingIndexRows, dropUpstreamOnlyBlocks, expectedGeneratedAliases, generatedReadmeIntro,
   SHARED_DB_APPLY_LOG, insertGeneratedReadmeIntro, nonInlineLinks, ownedDocFiles, projectGeneratedDocs, projectReadmeLayout, projectSharedDbApplyLog,
-  readmeMentionErrors, rewriteDanglingLinks, simulateGeneratedReadme, upstreamOnlySubjects,
+  pruneUnselectedModuleManuals, readmeMentionErrors, rewriteDanglingLinks, simulateGeneratedReadme, upstreamOnlySubjects,
 } from './reusable-source-docs.mjs';
 import { readProducerAssetLedger } from './reusable-product-assets.mjs';
 import { isCopyableSourceFile, trackedAndUntrackedFiles } from './reusable-source-tree.mjs';
@@ -571,4 +572,111 @@ test('every file the generator would copy from the archive folder is removed fro
   ['docs/archived/new-history.md', 'docs/archived/plan.html']);
   const producer = readProducerAssetLedger(ROOT).assets;
   assert.ok(!producer.includes(SHARED_DB_APPLY_LOG), '적용 로그를 걷으면 남는 스크립트·가드의 절차 안내가 끊긴다');
+});
+
+test('unselected module user manuals and their index rows are removed while core manuals survive', () => {
+  const root = artifact({
+    'docs/01-product/user-manual/README.md': [
+      '# 사용자·관리자 매뉴얼',
+      '',
+      '| 문서 | 설명 |',
+      '|---|---|',
+      '| [시작하기](core/getting-started.md) | 공통 안내 |',
+      '| [설문 참여](survey/user-survey-participation.md) | 설문 안내 |',
+      '',
+    ].join('\n'),
+    'docs/01-product/user-manual/core/getting-started.md': '# 시작하기\n\n공통 안내.\n',
+    'docs/01-product/user-manual/survey/user-survey-participation.md': '# 설문 참여\n\n설문 안내.\n',
+  });
+  try {
+    const pruned = pruneUnselectedModuleManuals(root, {
+      knownOptionalDomains: new Set(['survey']),
+      selectedDomains: new Set(['core']),
+    });
+    assert.deepEqual(pruned, {
+      removedDirectories: ['docs/01-product/user-manual/survey'],
+      removedFiles: ['docs/01-product/user-manual/survey/user-survey-participation.md'],
+    });
+    const summary = projectGeneratedDocs(root);
+    assert.equal(summary.droppedIndexRows, 1);
+    assert.equal(read(root, 'docs/01-product/user-manual/README.md'), [
+      '# 사용자·관리자 매뉴얼',
+      '',
+      '| 문서 | 설명 |',
+      '|---|---|',
+      '| [시작하기](core/getting-started.md) | 공통 안내 |',
+      '',
+    ].join('\n'));
+    assert.equal(read(root, 'docs/01-product/user-manual/core/getting-started.md'), '# 시작하기\n\n공통 안내.\n');
+    const generator = readFileSync(join(ROOT, 'scripts/generate-reusable-base-source.mjs'), 'utf8');
+    const main = generator.indexOf('async function main');
+    const prunedAt = generator.indexOf('pruneUnselectedModuleManuals(', main);
+    const ledgerAt = generator.indexOf('buildProjectionLedger(', main);
+    assert.ok(main > 0 && prunedAt > main && prunedAt < ledgerAt, '매뉴얼 제거는 투영 원장 계산 전에 끝나야 한다');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('non-inline reference links to a pruned module manual fail projectGeneratedDocs (H5 red proof)', () => {
+  const root = artifact({
+    'docs/01-product/user-manual/README.md': [
+      '# 사용자·관리자 매뉴얼',
+      '',
+      '자세한 내용은 [설문 참여][survey-doc]를 본다.',
+      '',
+      '[survey-doc]: survey/user-survey-participation.md',
+      '',
+    ].join('\n'),
+    'docs/01-product/user-manual/survey/user-survey-participation.md': '# 설문 참여\n',
+  });
+  try {
+    pruneUnselectedModuleManuals(root, {
+      knownOptionalDomains: new Set(['survey']),
+      selectedDomains: new Set([]),
+    });
+    assert.throws(() => projectGeneratedDocs(root), /끊긴 링크가 남았다/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('real loadComposerModules features prune survey manuals for core preset and reject unknown dirs', () => {
+  const modules = loadComposerModules(ROOT);
+  const knownOptionalDomains = new Set(Object.keys(modules.declarations.features).filter((id) => id !== 'core'));
+  assert.ok(knownOptionalDomains.has('survey'), 'features 키에 survey 가 있어야 한다');
+
+  const surveyDir = join(ROOT, 'docs/01-product/user-manual/survey');
+  const files = {
+    'docs/01-product/user-manual/README.md': read(ROOT, 'docs/01-product/user-manual/README.md'),
+  };
+  for (const name of readdirSync(surveyDir).filter((n) => n.endsWith('.md'))) {
+    files[`docs/01-product/user-manual/survey/${name}`] = read(ROOT, `docs/01-product/user-manual/survey/${name}`);
+  }
+  const root = artifact(files);
+  try {
+    const pruned = pruneUnselectedModuleManuals(root, {
+      knownOptionalDomains,
+      selectedDomains: new Set(['core']),
+    });
+    assert.deepEqual(pruned.removedDirectories, ['docs/01-product/user-manual/survey']);
+    assert.equal(pruned.removedFiles.length, 6);
+    projectGeneratedDocs(root);
+    assert.doesNotMatch(read(root, 'docs/01-product/user-manual/README.md'), /survey\//u);
+
+    // H5 red proof: 미등록 디렉터리는 조용히 건너뛰지 않고 실패해야 한다.
+    const badRoot = artifact({
+      'docs/01-product/user-manual/unregistered/guide.md': '# 미등록\n',
+    });
+    try {
+      assert.throws(
+        () => pruneUnselectedModuleManuals(badRoot, { knownOptionalDomains, selectedDomains: new Set(['core']) }),
+        /미등록 모듈 매뉴얼 디렉터리/u,
+      );
+    } finally {
+      rmSync(badRoot, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
