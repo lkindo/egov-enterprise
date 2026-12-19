@@ -52,3 +52,12 @@
 | [콘텐츠 페이지 작성·게시·이력·업무 홈 지정·영구 파기](cms/admin-content-pages.md) | 관리자 | 콘텐츠 페이지 | 섹션/셀 편집, 미리보기·게시·이력·메뉴 연결·홈 지정, `CMS_PURGE` 영구 파기 |
 | [도움말 센터(FAQ·1:1 Q&A 문의·도움말·온라인 매뉴얼) 이용](help/user-help-center.md) | 사용자 | 도움말·온라인 매뉴얼 | 공개 FAQ 아코디언, 비밀 1:1 Q&A 문의 등록, 도움말·온라인 매뉴얼 조회 및 정책 링크 |
 | [도움말 콘텐츠(HPCM) 및 온라인 매뉴얼 관리](help/admin-help-manual-manage.md) | 관리자 | 도움말·온라인 매뉴얼 | HPCM 도움말 및 온라인 매뉴얼 CRUD·버전 충돌·물리 삭제 관리 |
+| [개인 주소록 및 구성원 연락처 관리](addressbook/user-address-book-manage.md) | 사용자 | 주소록 | 개인 주소록 등록·목록·CSV·상세 구성원 CRUD·버전 충돌·수신자 피커 연동 |
+| [메일 작성·발송 및 발신 이력·재발송 관리](mail/user-mail-send-history.md) | 사용자 | 메일 | 평문 메일 발송, SMTP 상태 배너, 수신자 피커, 이력 필터·재발송·ADR-0033 한계 |
+| [쪽지함 조회·작성·첨부·답장·전달](note/user-note-mailbox.md) | 사용자 | 쪽지 | 받은·보낸 쪽지함, 첨부·답장·전달, 당사자별 논리 삭제·조건부 물리 삭제 |
+| [알림 벨·드로어 및 알림 센터 조회·읽음·삭제](notification/user-notification-bell-center.md) | 사용자 | 알림 | 헤더 벨·실시간 STOMP·60초 폴링, 드로어 바로 처리, 알림 센터 검색·삭제 |
+| [관리자 알림 지정 발송 및 전달 점검](notification/admin-notification-dispatch.md) | 관리자 | 알림 | 최대 100명 지정 발송 모달, 수신자 피커, 내부 링크 검증, 후속 작업 점검 |
+| [업무 홈 홍보 배너·공지 팝업 확인 및 숨김](promotion/user-home-banners-popups.md) | 사용자 | 배너·팝업 | 홍보 배너 캐러셀, 데스크톱·휴대폰 순차 공지 팝업, 오늘 하루 보지 않기 |
+| [배너 및 팝업 자산 관리·미리보기](promotion/admin-banner-popup-manage.md) | 관리자 | 배너·팝업 | 배너·팝업 CRUD, 이미지 업로드, 데스크톱·휴대폰 미리보기, 권한 주의사항 |
+| [내 스크랩 저장·목록·수정·삭제 관리](scrap/user-scrap-manage.md) | 사용자 | 스크랩 | 게시글 스크랩 버튼, 협업 허브 탭, 전체 목록 원본 삭제 경고·모달 CRUD |
+| [문자 메시지 발송 및 수신 결과·권한 관리](sms/admin-sms-dispatch-manage.md) | 관리자 | 문자 발송 | SMS/LMS 비동기 발송, 수신자 마스킹·감사 로그, 바이트 카운터·전달 결과 |
