@@ -902,7 +902,7 @@ function composedChildSubmitContracts(ownerNode, jsxElements, repoRoot, project)
       hasPendingControl: (pendingControl.disabled && pendingControl.ariaBusy)
         || childImplementation.hasPendingControl,
       handler: contract.handler,
-      writeSinks: uniqueSorted(writes.map(writeSink)),
+      writeSinks: uniqueSorted(writes.flatMap(writeSinksOf)),
     }];
   });
 }
@@ -1007,7 +1007,7 @@ function forwardedChildControlContract(element, contract, repoRoot, project) {
     for (const token of controlEvidenceTokens(control)) tokens.add(token);
     const childDisabled = control.getAttribute('disabled');
     const childBusy = control.getAttribute('aria-busy');
-    const sharedNames = [...pendingStateIdentifiers(childDisabled)]
+    const sharedNames = [...pendingStateIdentifiers(childDisabled, { disables: true })]
       .filter((name) => pendingStateIdentifiers(childBusy).has(name));
     const linked = sharedNames.some((name) => {
       const parentPending = element.getAttribute(name);
@@ -1065,7 +1065,7 @@ function importedSelfWritingChildFormContracts(ownerNode, jsxElements, repoRoot,
       hasOwnSynchronousRef: hasSynchronousRefLock(contract) || callsUseAppForm(definition.node),
       hasPendingControl: disabledControls.some((disabled) => busyControls.some((busy) => disabled === busy)),
       handler: contract.handler,
-      writeSinks: uniqueSorted(writes.map(writeSink)),
+      writeSinks: uniqueSorted(writes.flatMap(writeSinksOf)),
     }];
   });
 }
@@ -1101,25 +1101,41 @@ function importedWriteNamesOf(sourceFile) {
   return names;
 }
 
-// 쓰기 호출의 가져온 이름은 그 호출이 있는 파일의 import 로 본다 — 처리기가 다른 파일의 훅에 있어도 그 파일의 서비스 호출을 잡는다.
-function generatedWrite(call) {
+// 같은 호출이 조건에 따라 여러 디스크립터를 쓴다. 조회는 빼고 각 쓰기의 이름은 시험 대조까지 보존한다.
+function generatedWrites(call) {
   const callee = call.getExpression();
   if (!Node.isIdentifier(callee) || !callee.getSymbol()?.getDeclarations().some(declaration =>
     Node.isImportSpecifier(declaration) && declaration.getName() === 'executeGeneratedOperation'
     && declaration.getImportDeclaration().getModuleSpecifierValue().endsWith('/generated-api-client'))) return null;
-  // 실행기는 조회·쓰기 공용이다. 별칭과 배럴 재수출을 거쳐도 디스크립터의 실제 HTTP 메서드로 분류한다.
-  const descriptor = call.getArguments()[0];
-  if (!Node.isIdentifier(descriptor)) return null;
-  const symbol = descriptor.getSymbol();
-  const method = (symbol?.getAliasedSymbol() ?? symbol)?.getDeclarations()
-    .flatMap(node => node.getDescendantsOfKind(SyntaxKind.PropertyAssignment))
-    .find(property => property.getName() === 'method')?.getInitializer();
-  return Node.isStringLiteral(method) && /^(?:post|put|patch|delete)$/i.test(method.getLiteralValue())
-    ? descriptor.getText() : null;
+  const seen = new Set();
+  const resolve = expression => valueNodesOf(expression, new Set()).flatMap(descriptor => {
+    if (!Node.isIdentifier(descriptor)) return [];
+    const symbol = valueSymbolOf(descriptor);
+    const declaration = (symbol?.getAliasedSymbol() ?? symbol)?.getDeclarations().find(Node.isVariableDeclaration);
+    if (!declaration || seen.has(symbol)) return [];
+    seen.add(symbol);
+    const value = unwrapExpression(declaration.getInitializer());
+    if (!value) return [];
+    // 생성기의 즉시 실행 함수와 지역 변수에 직접 쓴 디스크립터도 확인한다.
+    const names = resolve(value);
+    if (hasWriteMethod(value)) names.push(descriptor.getText());
+    return names;
+  });
+  const names = uniqueSorted(resolve(call.getArguments()[0]));
+  return names.length ? names : null;
 }
 
-function writeSink(call) {
-  return generatedWrite(call) ?? call.getExpression().getText();
+function hasWriteMethod(value) {
+  if (Node.isConditionalExpression(value)) return hasWriteMethod(unwrapExpression(value.getWhenTrue()))
+    || hasWriteMethod(unwrapExpression(value.getWhenFalse()));
+  const property = Node.isObjectLiteralExpression(value) ? value.getProperty('method')
+    : Node.isCallExpression(value) && value.getDescendantsOfKind(SyntaxKind.PropertyAssignment).find(p => p.getName() === 'method');
+  const method = property && Node.isPropertyAssignment(property) && property.getInitializer();
+  return method && Node.isStringLiteral(method) && /^(?:post|put|patch|delete)$/i.test(method.getLiteralValue());
+}
+
+function writeSinksOf(call) {
+  return generatedWrites(call) ?? [call.getExpression().getText()];
 }
 
 function actionWriteCalls(contract, sourceFile) {
@@ -1133,7 +1149,7 @@ function actionWriteCalls(contract, sourceFile) {
   const calls = [...callsByPosition.values()];
   return calls.filter((call) => {
     const name = callName(call);
-    if (/^(?:mutate|mutateAsync)$/.test(name) || generatedWrite(call)) return true;
+    if (/^(?:mutate|mutateAsync)$/.test(name) || generatedWrites(call)) return true;
     if (isWriteName(name) && !/^submitHandler$/i.test(name)) {
       const expression = call.getExpression();
       if (Node.isIdentifier(expression) && importedWriteNames.has(expression.getText(), call) && isImportBinding(expression)) return true;
@@ -1365,7 +1381,7 @@ function hasDynamicPendingAttribute(attribute) {
   return hasDynamicPendingInitializer(initializer);
 }
 
-function pendingStateIdentifiers(initializerOrAttribute) {
+function pendingStateIdentifiers(initializerOrAttribute, { disables = false } = {}) {
   const initializer = initializerOrAttribute && Node.isJsxAttribute(initializerOrAttribute)
     ? initializerOrAttribute.getInitializer()
     : initializerOrAttribute;
@@ -1375,8 +1391,33 @@ function pendingStateIdentifiers(initializerOrAttribute) {
   const queued = [];
   const qualified = new Set();
   const collect = (node, inverted = false) => {
+    node = unwrapExpression(node);
     if (Node.isPrefixUnaryExpression(node) && node.getOperatorToken() === SyntaxKind.ExclamationToken) {
       collect(node.getOperand(), !inverted);
+    } else if (Node.isConditionalExpression(node)) {
+      const yes = unwrapExpression(node.getWhenTrue()).getText();
+      const no = unwrapExpression(node.getWhenFalse()).getText();
+      const required = inverted ? 'false' : 'true';
+      if (yes === required && no !== required) collect(node.getCondition());
+      if (no === required && yes !== required) collect(node.getCondition(), true);
+    } else if (Node.isBinaryExpression(node)) {
+      const op = node.getOperatorToken().getText();
+      const left = unwrapExpression(node.getLeft());
+      const right = unwrapExpression(node.getRight());
+      // disabled 는 busy 하나로 잠겨야 한다. aria-busy 는 처리하는 행에만 표시할 수 있다.
+      if (op === (inverted ? '||' : '&&')) {
+        const neutral = inverted ? Node.isFalseLiteral : Node.isTrueLiteral;
+        if (disables && ![left, right].some(neutral)) return;
+        if ([left, right].some(inverted ? Node.isTrueLiteral : Node.isFalseLiteral)) return;
+      }
+      const literal = [left, right].find(value => Node.isTrueLiteral(value) || Node.isFalseLiteral(value));
+      if (literal && /^(?:===?|!==?)$/.test(op)) {
+        const opposite = Node.isFalseLiteral(literal) !== op.startsWith('!');
+        collect(literal === left ? right : left, inverted !== opposite);
+      } else {
+        collect(left, inverted);
+        collect(right, inverted);
+      }
     } else if (Node.isPropertyAccessExpression(node)) {
       if (!inverted && PENDING_STATE_NAME.test(node.getName())) {
         qualified.add(node.getText());
@@ -1559,7 +1600,7 @@ function pendingStateSpansWrite(contract, identifier, origin = null) {
 }
 
 function linkedPendingControl(disabled, ariaBusy, contract = null) {
-  const disabledIdentifiers = pendingStateIdentifiers(disabled);
+  const disabledIdentifiers = pendingStateIdentifiers(disabled, { disables: true });
   const busyIdentifiers = pendingStateIdentifiers(ariaBusy);
   const originOf = (identifier) => disabledIdentifiers.origins?.get(identifier) ?? busyIdentifiers.origins?.get(identifier) ?? null;
   // 같은 훅을 두 번 부른 화면에서 다른 인스턴스의 대기 상태는 이 처리기의 대기가 아니다.
@@ -1624,7 +1665,9 @@ function actionEvidenceTokens(writes, handler) {
   }
   for (const call of writes) {
     const expression = call.getExpression();
-    const name = generatedWrite(call) ?? callName(call);
+    const generated = generatedWrites(call);
+    if (generated) { tokens.push(...generated); continue; }
+    const name = callName(call);
     if (/^(?:mutate|mutateAsync)$/.test(name) && Node.isPropertyAccessExpression(expression)) {
       const receiver = rootIdentifier(expression.getExpression());
       if (receiver) tokens.push(receiver);
@@ -1768,7 +1811,7 @@ function collectSignals(ownerNode, formNode, sourceText, file, kind) {
   const handleSubmitCalls = calls.filter((call) => callName(call) === 'handleSubmit');
   const namedWrites = calls.filter((call) => {
     const name = callName(call);
-    if (generatedWrite(call)) return true;
+    if (generatedWrites(call)) return true;
     if (!WRITE_NAME.test(name) || /^submitHandler$/i.test(name)) return false;
     const expression = call.getExpression();
     if (Node.isIdentifier(expression)) return importedWriteNames.has(expression.getText());
@@ -2017,7 +2060,7 @@ export function discoverFormValidationBoundaries({
         const ordinalKey = `${owner.name}:${bulkAction.contract.handler}`;
         const ordinal = (actionOrdinalByOwner.get(ordinalKey) ?? 0) + 1;
         actionOrdinalByOwner.set(ordinalKey, ordinal);
-        const writeSinks = uniqueSorted(writes.map(writeSink));
+        const writeSinks = uniqueSorted(writes.flatMap(writeSinksOf));
         const destructive = /(?:delete|remove|leave|revoke|destroy|말소)/i.test(
           `${bulkAction.triggerLabel} ${writeSinks.join(' ')}`,
         );
@@ -2042,6 +2085,7 @@ export function discoverFormValidationBoundaries({
             searchSignal: false,
             strongWrite: true,
             writeEvidence: uniqueSorted(writes.map((call) => writeEvidenceOf(call))),
+            generatedSinks: writes.flatMap(call => generatedWrites(call) ?? []),
             evidenceTokens: uniqueSorted([...actionEvidenceTokens(writes, bulkAction.contract.handler), bulkAction.triggerLabel]),
             controlEvidenceTokens: [bulkAction.triggerLabel],
             implementation: {
@@ -2072,14 +2116,12 @@ export function discoverFormValidationBoundaries({
       const writes = actionWriteCalls(contract, sourceFile);
       if (writes.length === 0) continue;
       const actionValidation = actionValidationMetadata(contract);
-      const destructive = /(?:delete|remove|leave|revoke|destroy)/i.test(
-        `${contract.handler} ${writes.map(writeSink).join(' ')}`,
-      );
+      const writeSinks = uniqueSorted(writes.flatMap(writeSinksOf));
+      const destructive = /(?:delete|remove|leave|revoke|destroy)/i.test(`${contract.handler} ${writeSinks.join(' ')}`);
       // A form-less editable owner's schema-backed primary submit is represented by
       // its aggregate validated boundary. Other concrete write controls are independent
       // and must not borrow that submit's lock, feedback, or behavioral evidence.
       if (belongsToFormlessEditableOwner && actionValidation.schemas.length > 0) continue;
-      const writeSinks = uniqueSorted(writes.map(writeSink));
       const forwardedControl = contract.forwarded
         ? forwardedChildControlContract(element, contract, absoluteRepoRoot, ast)
         : null;
@@ -2118,6 +2160,7 @@ export function discoverFormValidationBoundaries({
           searchSignal: false,
           strongWrite: true,
           writeEvidence: uniqueSorted(writes.map((call) => writeEvidenceOf(call))),
+          generatedSinks: writes.flatMap(call => generatedWrites(call) ?? []),
           evidenceTokens: uniqueSorted([
             ...actionEvidenceTokens(writes, contract.handler),
             ...actionControlTokens,
@@ -2399,11 +2442,11 @@ function evidenceControlMatches(text, candidate) {
   )));
 }
 
-function evidenceProvesActionBehavior(repoRoot, source, candidate) {
+function evidenceProvesActionBehavior(repoRoot, source, candidate, sinks) {
   if (!safeEvidencePath(repoRoot, source)) return false;
   const sourceText = readFileSync(resolve(repoRoot, source), 'utf8');
   const tokens = candidate.signals?.evidenceTokens ?? [];
-  const assertionTokens = evidenceSinkTokens(sourceText, candidate.writeSinks);
+  const assertionTokens = evidenceSinkTokens(sourceText, sinks);
   const relatedBlocks = evidenceTestBlocks(repoRoot, source)
     .filter((text) => tokens.some((token) => text.includes(token)));
   return relatedBlocks.some((text) => {
@@ -2820,12 +2863,16 @@ export function validateFormValidationCensus({ discovery, manifest, repoRoot = D
               message: `at least one executable test must name this action handler or write sink (${candidate.signals.evidenceTokens.join(', ')})`,
             });
           }
-          if (candidate.kind === 'secondary-action'
-            && !entry.testEvidence.some((evidence) => evidenceProvesActionBehavior(resolve(repoRoot), evidence, candidate))) {
+          const generated = new Set(candidate.signals.generatedSinks);
+          const groups = [...generated].map(name => [name]);
+          const ordinary = candidate.writeSinks?.filter(name => !generated.has(name));
+          if (ordinary?.length || !groups.length) groups.push(ordinary);
+          if (candidate.kind === 'secondary-action' && !groups.every(sinks =>
+            entry.testEvidence.some(evidence => evidenceProvesActionBehavior(resolve(repoRoot), evidence, candidate, sinks)))) {
             errors.push({
               code: 'INCOMPLETE_ACTION_TEST_EVIDENCE',
               key: entry.key,
-              message: 'one action-specific test must exercise duplicate blocking, disabled/aria-busy pending state, and visible failure feedback',
+              message: 'each generated write and the ordinary action require duplicate blocking, disabled/aria-busy and visible failure evidence',
             });
           }
           if (entry.validationMode === COMPOSED_VALIDATION_MODE

@@ -52,9 +52,10 @@ census 는 단추·폼의 처리기 이름을 그 이름이 쓰인 자리의 Typ
   - 훅이 반환 객체의 속성(`{ pendingId: flight.pendingKey }`)으로 돌려준 대기 상태.
 - 다른 파일에서 가져온 서비스·액션 함수는 쓰기 지점이다. census 는 그 함수 본문에 들어가지 않는다.
 - 다른 파일 컴포넌트로 넘긴 `handle…` 속성은 한 요소에 여럿 있어도 각각 자식의 같은 이름 단추까지 따라간다. 직접 연결한 `onClick`·`onSave` 도 검사한다. 폼 제출과 같은 심볼을 그대로 연결하거나 인자 없이 호출하는 단추만 중복에서 뺀다. 익명 처리기끼리 또는 이름만 같아서는 제외하지 않는다.
-- `executeGeneratedOperation` 은 첫 인자로 넘긴 디스크립터의 선언에서 HTTP 메서드를 읽는다. POST·PUT·PATCH·DELETE는 디스크립터별로 구분한다. 같은 쓰기를 서로 다른 처리기가 부르면 각 단추의 이름으로 클릭·대기·실패 시험을 구별한다.
+- `executeGeneratedOperation` 은 첫 인자로 넘긴 디스크립터의 선언에서 HTTP 메서드를 읽는다. 지역 별칭·조건식·객체의 고정 키로 선택한 이름을 따라가 GET은 빼고 POST·PUT·PATCH·DELETE는 디스크립터마다 클릭·대기·실패 시험을 요구한다. 같은 쓰기를 서로 다른 처리기가 부르면 단추 이름으로 시험을 구별한다. 실행 중에 정하는 키나 임의의 API 래퍼까지 해석하지는 않는다.
+- 결재의 ‘지금 처리’는 단추가 대기 행과 함께 사라지고 대기열이 저장한 콜백을 실행한다. [결재함 시험](../../frontend/src/app/approvals/__tests__/ApprovalHubClient.actions.test.tsx)과 [대기열 시험](../../frontend/src/app/approvals/__tests__/approval-undo-queue.test.ts)에서 같은 계정·권한 버전에서 같은 문서의 단건·여러 건 중복 차단과 실패 뒤 잠금 해제를 확인한다. 계정이나 권한 버전이 바뀌면 이전 요청의 잠금과 분리한다. [알림 시험](../../frontend/src/queries/__tests__/approval-notification-action.test.ts)은 이전 카드로 재시도를 취소할 수 없는지도 확인한다.
 - 콘텐츠 게시 중지·보관·보관 해제는 각 단추의 처리기에서 `unpublish`·`archive`·`unarchive` 호출을 구분한다. 공통 함수가 확인창을 열기 전에 잠그고 취소·성공·실패 모두 잠금을 해제하는지는 화면 시험으로 확인한다.
-- `disabled` 와 `aria-busy` 의 대기 상태는 논리 부정과 지역 별칭을 따라간다. `!pending` 은 잠금 근거가 되지 않으며 `canSave = valid && !pending` 의 `!canSave` 는 인정한다. 삼항식의 분기와 `pending === false` 같은 비교식의 참·거짓은 판정하지 않으므로 화면 시험으로 확인한다.
+- `disabled` 와 `aria-busy` 는 논리 부정·지역 별칭·불리언 리터럴 비교와 직접적인 참·거짓 삼항식을 따라간다. `pending === false` 와 `pending ? false : true` 는 잠금 근거가 될 수 없다. `disabled` 는 대기만으로 잠겨야 하므로 `pending && valid` 는 거부하고 `!(valid && !pending)` 은 인정한다. `aria-busy` 는 처리 중인 행으로 표시를 좁힐 수 있다. 불리언 리터럴이 없는 비교(예를 들어 `pendingId !== row.id`)의 방향이나 임의 함수의 의미는 화면 시험으로 확인한다.
 - 남은 경계: 폼 없는 편집 화면(formless-write) 경계는 그 컴포넌트 본문에 쓰기 호출이 있어야 잡힌다 — 쓰기를 다른 파일 훅으로 옮기면 그 경계는 빠지고, 단추(onClick·onSave·handle…)로 부르는 쓰기만 보조 동작 경계로 남는다. 그런 분해는 옮기기 전후 `--print-draft` 결과를 비교하고, 빠지면 처리기를 컨트롤 파일에 두거나 보조 동작 컨트롤로 잇는다. 규칙 밖 누락 목록은 활성 gap `GAP-FORM-001` 이 정본이다.
 
 ## RED 증명

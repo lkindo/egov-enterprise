@@ -22,7 +22,8 @@ interface ConfirmOptions {
 }
 
 interface ConfirmContextType {
- confirm: (options: ConfirmOptions) => Promise<boolean>;
+ /** 확인 전 재조회로 단추가 비활성화되어 초점이 사라졌을 때 돌아갈 요소. */
+ confirm: (options: ConfirmOptions, fallbackTrigger?: HTMLElement) => Promise<boolean>;
 }
 
 const ConfirmContext = createContext<ConfirmContextType | undefined>(undefined);
@@ -46,14 +47,15 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
  */
  const cancelRef = useRef<HTMLButtonElement | null>(null);
 
- const confirm = useCallback((opts: ConfirmOptions) => {
+ const confirm = useCallback((opts: ConfirmOptions, fallbackTrigger?: HTMLElement) => {
  const previous = resolverRef.current;
  resolverRef.current = null;
  if (previous) {
  previous(false);
  } else {
  // 중첩된 확인의 activeElement 는 앞 대화상자 안이다 — 처음 연 요소로 포커스를 되돌린다.
- triggerRef.current = (document.activeElement as HTMLElement) ?? null;
+ const active = document.activeElement;
+ triggerRef.current = active instanceof HTMLElement && active !== document.body ? active : fallbackTrigger ?? null;
  }
  setOptions(opts);
  setIsOpen(true);

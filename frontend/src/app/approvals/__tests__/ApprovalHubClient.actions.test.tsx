@@ -803,8 +803,11 @@ describe('ApprovalHubClient handleAction pending contract', () => {
     expect(mocks.confirm).toHaveBeenCalledTimes(1);
     expect(bulk).toBeDisabled();
     expect(bulk).toHaveAttribute('aria-busy', 'true');
+    let accepted = false;
+    act(() => { accepted = scheduleApprovalCommit(91, vi.fn().mockResolvedValue(undefined)); });
     await act(async () => { pending.reject(new Error('이미 반려된 결재입니다.')); });
 
+    expect(accepted).toBe(false);
     expect(await screen.findByRole('alert')).toHaveTextContent('1건은 승인했고 1건은 처리하지 못했습니다.');
     expect(screen.getByRole('alert')).toHaveTextContent('‘휴가 91’: 이미 반려된 결재입니다.');
     expect(mocks.toast).toHaveBeenCalledWith('1건을 승인하지 못했습니다.', 'error');
@@ -928,6 +931,27 @@ describe('ApprovalHubClient 결재 동선 검토 수정', () => {
     expect(mocks.confirmMutation).not.toHaveBeenCalledWith(81, expect.anything(), expect.anything(), expect.anything());
   });
 
+  it('여러 건 승인 확인 중 알림에서 지금 처리한 문서는 응답 전까지 다시 보내지 않는다', async () => {
+    const confirm = deferred<boolean>();
+    const pending = deferred<void>();
+    mocks.confirm.mockReturnValueOnce(confirm.promise);
+    mocks.getPending.mockResolvedValue({ list: [doc(81, '출장 81'), doc(82, '출장 82')], total: 2 });
+    renderClient();
+    fireEvent.click(await screen.findByRole('button', { name: '출장 2건 고르기' }));
+    fireEvent.click(screen.getByRole('button', { name: '선택한 2건 승인' }));
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    act(() => { scheduleApprovalCommit(81, () => pending.promise, { label: { title: '출장 81', actionNm: '승인' } }); });
+    fireEvent.click(await screen.findByRole('button', { name: '‘출장 81’ 승인 지금 처리' }));
+    try {
+      await act(async () => { confirm.resolve(true); });
+      await waitFor(() => expect(mocks.confirmMutation).toHaveBeenCalledWith(82, 'C', undefined, 82));
+      expect(mocks.confirmMutation).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('alert')).toHaveTextContent(/출장 81.*처리 중/);
+    } finally {
+      await act(async () => { pending.resolve(); });
+    }
+  });
+
   it('고른 뒤 다시 읽은 목록에서 승인할 수 없게 된 문서(보완 요청 중·승인 힌트 꺼짐)는 여러 건 승인에서 보내지 않는다 (F4)', async () => {
     const trips = [doc(81, '출장 81'), doc(82, '출장 82'), doc(86, '출장 86'), doc(83, '교육 83', { taskSeCd: 'EDU', taskSeNm: '교육' })];
     mocks.getPending.mockResolvedValue({ list: trips, total: 4 });
@@ -1039,6 +1063,30 @@ describe('ApprovalHubClient 결재 동선 검토 수정', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: '처리 예정' })).not.toBeInTheDocument());
     expect(screen.getByText(/‘합의 문서’ 처리를 되돌렸습니다/)).toBeInTheDocument();
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it('알림에서 올린 승인을 지금 처리하면 응답까지 결재함에서 같은 문서의 단건·여러 건 처리를 막는다', async () => {
+    const pending = deferred<void>();
+    const run = vi.fn(() => pending.promise);
+    mocks.getPending.mockResolvedValue({ list: [doc(81, '출장 81'), doc(82, '출장 82')], total: 2 });
+    scheduleApprovalCommit(81, run, { label: { title: '출장 81', actionNm: '승인' } });
+    renderClient();
+    const approve = await screen.findByRole('button', { name: '결재 승인' });
+    const now = screen.getByRole('button', { name: '‘출장 81’ 승인 지금 처리' });
+    act(() => { fireEvent.click(now); fireEvent.click(now); });
+    try {
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(now).not.toBeInTheDocument();
+      expect(approve).toBeDisabled();
+      expect(approve).toHaveAttribute('aria-busy', 'true');
+      expect(screen.getByRole('button', { name: '결재 반려' })).toBeDisabled();
+      expect(screen.queryByRole('checkbox', { name: '출장 81 여러 건 승인에 고르기' })).not.toBeInTheDocument();
+      expect(mocks.confirmMutation).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => { pending.resolve(); });
+    }
+    expect(approve).toBeEnabled();
+    expect(approve).not.toHaveAttribute('aria-busy');
   });
 
   it('여러 건 승인 영역은 이름 있는 영역으로 보조기술에 드러난다 (F25)', async () => {

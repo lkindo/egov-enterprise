@@ -20,7 +20,7 @@ import {
 import { hasDeliveryChannel } from '@/lib/delivery-channels';
 import { failureMessage } from '@/lib/safe-error-log';
 import { isConflictError } from '@/lib/query/list-query-defaults';
-import { pendingApprovalCommits } from './approval-undo-queue';
+import { claimBulkApproval } from './approval-undo-queue';
 import { documentLabel, isAgreementStage } from './approval-decision';
 import { sanctionKey, type ApprovalPendingAction } from './approval-hub-model';
 
@@ -162,20 +162,23 @@ export function useApprovalDocumentActions({
       if (!ok) return;
       const failures: string[] = [];
       for (const item of targets) {
-        // 확인을 기다리는 사이 단건 승인 대기열에 오른 문서는 보내지 않는다 — 두 번 보내지 않는다.
-        if (pendingApprovalCommits().includes(item.ifmlAtrzSn as number)) {
-          failures.push(`‘${documentLabel(item)}’: 이미 처리 예정에 올라 있어 보내지 않았습니다.`);
-          continue;
-        }
-        // 버전 없이 보내지 않는다 — 서버가 필수로 대조한다(2026-10-27).
+        // 버전 없이 보내지 않는다 — 서버가 필수로 대조한다.
         if (typeof item.version !== 'number') {
           failures.push(`‘${documentLabel(item)}’: 문서 버전을 확인할 수 없어 보내지 않았습니다. 목록을 새로 고쳐 주세요.`);
+          continue;
+        }
+        // 확인이나 앞 문서의 응답을 기다리는 사이 알림에서 단건 승인을 시작할 수 있다.
+        const release = claimBulkApproval(item.ifmlAtrzSn as number);
+        if (!release) {
+          failures.push(`‘${documentLabel(item)}’: 이미 처리 예정이거나 처리 중이어서 보내지 않았습니다.`);
           continue;
         }
         try {
           await confirmMutation.mutateAsync({ ifmlAtrzSn: item.ifmlAtrzSn as number, status: SANCTION_STATUS.APPROVED, version: item.version, onBehalfOf: item.onBehalfOfId ?? undefined });
         } catch (error) {
           failures.push(`‘${documentLabel(item)}’: ${failureMessage(error, '처리하지 못했습니다.')}`);
+        } finally {
+          release();
         }
       }
       setBulkSelected([]);
