@@ -20,6 +20,21 @@ GAP-STD-001(`.agent/memory/known-gaps.md`)의 다음 행동("컬럼마다 표준
 
 기술 명칭 예외 중 표준 제약 형태는 32개다. 게시글·약식결재의 두 제약 차이는 그대로이며 NULL 또는 음수인 버전은 두 표 모두 0건이었다. 제약 변경은 별도 승인이 필요하다.
 
+#### 대표 표에 없던 일곱 컬럼의 대조
+
+[표 1](#disposition-table-20261018)의 2026-10-18 후보를 2026-12-19에 **일회용 격리 PostgreSQL 17**(이미지 `2f2d57a2d`, Flyway 2.170)에 대조했다. 이 환경의 후보 132개 중 125개는 표·컬럼 조합이 표 1에 있고, 7개는 같은 컬럼명만 있다. 아래 7개는 132개에 포함된다. 공유 DB와 운영 데이터의 값 범위는 이 시험에서 확인하지 않았다.
+
+| 물리 대상 | 현재 의미와 경계 | 표 1의 제안과 검토할 사항 |
+|---|---|---|
+| `tb_dept_job_bx.sort_ordr` | [부서 업무함](../../business-core/src/main/java/nuri/business/service/deptjob/dto/DeptJobBoxDto.java)의 정렬순서, bigint·Long | `SORT_SEQ` 후보. 아래 기관코드 두 컬럼과 함께 10자리 초과 값 및 외부 정렬 키 참조를 확인한다. |
+| `tb_inst_cd.sort_ordr`, `tb_inst_cd_rcptn_log.sort_ordr` | [기관코드 원장·수신 이력](../../business-core/src/main/java/nuri/business/service/code/InstitutionCodeService.java)의 정렬순서, 모두 bigint·Long | `SORT_SEQ` 후보. 원장과 이력의 대응 및 공급처 필드 계약을 함께 확인한다. |
+| `tb_ognz_info.sort_ordr` | [조직도](../../business-core/src/main/java/nuri/business/service/department/DeptManageService.java)에서 동일 상위 내 표시 순서, integer·Integer | `SORT_SEQ` 후보. 신규 부서 순번 계산과 계층 재정렬의 정수 범위를 확인한다. |
+| `tb_inst_cd_rcptn_log.fax_no` | [기관코드 수신 이력](../../business-core/src/main/java/nuri/business/service/code/dto/InstitutionCodeRecptnDto.java)의 팩스번호, varchar(20)·최대 20자 | `FXNO` 후보. 공급처의 구분 문자와 원장 대응을 확인한다. |
+| `tb_user_info.fax_no` | 사용자 팩스번호, varchar(20). [사용자 DTO](../../business-core/src/main/java/nuri/business/service/user/dto/UserDto.java)와 [본인 수정](../../api-server/src/main/java/nuri/api/controller/UserSelfProfileUpdateRequest.java)은 최대 11자다. | `FXNO` 후보. 12~20자 기존 값의 유무와 수정 시 호환성을 확인한다. 기관코드 입력 규칙과 구분한다. |
+| `tb_user_info.end_telno` | 사용자 DTO와 본인 수정 요청에서 전화번호 끝자리, varchar(4)·최대 4자 | `INDIV_TELNO` 후보. 전화번호의 마지막 부분과 표준 용어 ‘개별전화번호’의 의미가 같은지는 업무 담당자 확인이 필요하다. |
+
+격리 DB의 현행 용어는 `SORT_SEQ`(정렬순서, NUMERIC 길이 10), `FXNO`(팩스번호, VARCHAR 20), `INDIV_TELNO`(개별전화번호, VARCHAR 4)다. 세 용어 모두 폐기되지 않았고 대상 다섯 표에 후보 이름과 충돌하는 컬럼은 없었다. 일곱 컬럼은 모두 NULL을 허용한다. 표 1의 분류는 잠정 B이며, 이름 변경·타입 변경·입력 한도 조정은 승인된 범위에 없다.
+
 ### 2026-11-14 승인 예외를 반영한 재실측
 
 공유 OCI 개발 DB의 `public.tb_` 기본 테이블을 2026-11-13 21:02 UTC(한국 시각 2026-11-14)에 읽기 전용으로 재조회했다. Flyway는 `2.153`이고 표준 단어·용어·도메인은 각각 3,388·13,347·132개다. 아래는 그 시점의 관측이며, 과거 후보표를 새로 승인하거나 다른 환경의 적용 완료를 뜻하지 않는다. 메타 3표 자체는 DB 헌법의 감사 제외 범위다.

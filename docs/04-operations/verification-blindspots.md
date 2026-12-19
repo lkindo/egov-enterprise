@@ -93,6 +93,16 @@ node scripts/run-isolated-e2e.mjs -- e2e/journeys/department-work.spec.ts --proj
 외부 입력이 없어 실행하지 못하면 [.agent/memory/known-gaps.md](../../.agent/memory/known-gaps.md)에
 `blocked-external`로 유지한다. 설정 파일이 존재한다는 이유로 상태를 닫지 않는다.
 
+### P1 항목의 검증 범위
+
+2026-12-19에 [활성 Gap](../../.agent/memory/known-gaps.md)의 세 항목을 대조했다. 아래 검사를 통과해도 오른쪽 증거가 확보되기 전까지는 해당 항목을 유지한다.
+
+| 항목 | 확인한 범위 | 남은 증거 |
+|---|---|---|
+| GAP-DEP-001 | [의존성 제출 계약](../../scripts/dependency-submission-contract.test.mjs)에서 잘못된 권한과 검사 누락을 검출했다. 같은 저장소의 [PR #1441 검사](https://github.com/lkindo/egov-enterprise/actions/runs/50440551673/job/155635766935)에서 스냅샷 준비 확인과 신규 고위험 런타임 의존성 검사 단계가 모두 성공했다. | [PR 증분 검사](../03-guides/cicd-pipeline.md#pr-증분-의존성-검사)의 같은 저장소 PR과 공개 포크 PR 양쪽에서 신규 High가 실제로 차단되는지, 양쪽 스냅샷이 모두 없을 때 비교 API가 경고를 생략하는지 확인한다. |
+| GAP-MIG-001 | [이관 실행기 시험](../../migration-tool/src/test/java/nuri/migration/MigrationWorkflowRunnerTest.java)과 [원천별 계약](../../migration-tool/src/test/java/nuri/migration/adapter/SourceAdapterCapabilityContractTest.java)에서 미검증 원천의 공개 COMMIT 차단과 수동 확인 조건을 확인했다. | [이관 복구 절차](migration-recovery-runbook.md)에 따라 도입 원천과 드라이버 조합별로 실제 대사·복구와 전환 가능성을 확인한다. 합성 데이터 시험만으로 지원 등급을 올리지 않는다. |
+| GAP-SEC-004 | [edge 설정 계약](../../scripts/edge-trust-boundary-contract.test.mjs), [클라이언트 주소 해석](../../foundation/src/test/java/nuri/foundation/security/net/ClientIpResolverTest.java), [요청 제한](../../business-core/src/test/java/nuri/business/security/filter/RateLimitFilterTest.java)의 정상·거부 동작을 확인했다. | [신뢰 경계](../02-architecture/decisions/ADR-0019-client-ip-trust-boundary.md)를 실제 LB·TLS·방화벽·IPv6 구성과 대조하고, 내부 경로를 포함해 클라이언트 주소와 로그인 제한이 일치하는지 운영 담당자가 확인한다. |
+
 ## 워크플로 점검 절차
 
 ### 1. 정의와 트리거 확인
