@@ -93,8 +93,9 @@ test.describe('공통 셸과 인증', () => {
                 // 오늘 실패 요청 — 이 시험이 낸 실패 요청 하나가 오늘 건수에 더해진다. 다른 시험도 실패 요청을 더할 뿐 지우지 않으므로
                 //   '최소 하나 늘었다' 로 보고, 화면 값은 새로고침이 받은 신호 응답의 건수와 정확히 같아야 한다. 기록은 비동기 리스너가
                 //   쓰므로 API 로 도착을 기다린 뒤 새로고침한다. 갱신 중의 단추는 누름을 무시하므로 누를 수 있게 된 뒤 한 번 누르고, 화면의
-                //   관측 시각이 그 응답의 것으로 바뀐 뒤 건수를 읽는다(60초 자동 조회나 직전 화면 값이 대신 맞지 않게).
-                //   오늘 건수는 KST 자정에 새로 시작하므로 그 사이 날이 바뀌었을 때만 한 번 다시 잰다.
+                //   관측 시각이 그 응답의 것으로 바뀐 뒤 건수를 읽는다(직전 화면 값이 대신 맞지 않게 — 60초 자동 조회가 누름과 겹치는 드문
+                //   경우는 가르지 못하며, 수동 재조회 배선은 AdminDashboardClient 단위 시험이 본다).
+                //   오늘 건수는 KST 자정에 새로 시작하므로, 기다리는 중에라도 날이 바뀌면 그 회차를 접고 한 번 다시 잰다.
                 const signalsPath = '/api/v1/admin/dashboard/operational-signals';
                 type Signals = { observedAt: string; signals: Array<{ kind: string; count: number | null }> };
                 const failedCount = (data: Signals) => data.signals.find(signal => signal.kind === 'FAILED_REQUESTS_TODAY')?.count;
@@ -109,7 +110,9 @@ test.describe('공통 셸과 인증', () => {
                     const failedBefore = await failedRequestsToday();
                     expect(Number.isSafeInteger(failedBefore), '오늘 실패 요청 건수').toBe(true);
                     expect((await adminRequest.get('/api/v1/admin/operation/events/0')).status(), '없는 행사 조회').toBe(404);
-                    await expect.poll(failedRequestsToday, { message: '이 시험의 실패 요청이 오늘 건수에 더해진다', timeout: 30_000 })
+                    const dayChanged = () => screenYmd() !== measuredOn;
+                    await expect.poll(async () => (dayChanged() ? Number.POSITIVE_INFINITY : await failedRequestsToday()),
+                        { message: '이 시험의 실패 요청이 오늘 건수에 더해진다', timeout: 30_000 })
                         .toBeGreaterThanOrEqual(failedBefore! + 1);
                     await expect(refresh, '갱신이 끝나 새로고침을 받는다').toHaveAttribute('aria-disabled', 'false');
                     const [refreshed] = await Promise.all([
@@ -117,7 +120,7 @@ test.describe('공통 셸과 인증', () => {
                             && response.request().method() === 'GET' && response.ok(), { timeout: 10_000 }),
                         refresh.click(),
                     ]);
-                    if (attempt === 1 && screenYmd() !== measuredOn)
+                    if (attempt === 1 && dayChanged())
                         continue;
                     const shown = (await refreshed.json()).data as Signals;
                     await expect(signals.locator('time'), '화면이 이 새로고침 응답을 그렸다').toHaveAttribute('datetime', shown.observedAt);
