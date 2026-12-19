@@ -5,8 +5,9 @@ import { BoardMakerWizard, boardMakerFormSchema, findJustCreatedBoard } from '..
 import { inProjection } from '@/test-utils/projection';
 import { useToast } from '@/app/components/ui/toast';
 
-const { createBoardMaster, getBoardMasterList, getBoardMaster, batchUpdateBoardMasterStatus, confirmMock, communities, push, back } = vi.hoisted(() => ({
+const { createBoardMaster, getBoardMasterList, getBoardMaster, batchUpdateBoardMasterStatus, confirmMock, communities, getCommunityList, push, back } = vi.hoisted(() => ({
   push: vi.fn(),
+  getCommunityList: vi.fn(),
   back: vi.fn(),
   createBoardMaster: vi.fn(),
   getBoardMasterList: vi.fn(),
@@ -46,7 +47,7 @@ vi.mock('@tanstack/react-query', () => ({
   },
 }));
 vi.mock('@/services/business/user/community/CommunityUserService', () => ({
-  communityUserService: { getCommunityList: vi.fn() },
+  communityUserService: { getCommunityList },
 }));
 vi.mock('@/services/foundation/system/BoardAdminService', () => ({
   boardAdminService: { createBoardMaster, getBoardMasterList, getBoardMaster, batchUpdateBoardMasterStatus },
@@ -868,8 +869,6 @@ describe('BoardMakerWizard validation', () => {
     });
 
     it('커뮤니티가 한 쪽(100건)을 넘으면 다음 쪽까지 읽어 뒤의 커뮤니티도 후보에 둔다', async () => {
-      const { communityUserService } = await import('@/services/business/user/community/CommunityUserService');
-      const getCommunityList = vi.mocked(communityUserService.getCommunityList);
       const firstPage = Array.from({ length: 100 }, (_, index) => ({ cmntySn: index + 1, cmntyNm: `모임 ${index + 1}`, useYn: 'Y' }));
       getCommunityList.mockReset()
         .mockResolvedValueOnce({ list: firstPage, total: 101, page: 1, size: 100, totalPage: 2 } as never)
