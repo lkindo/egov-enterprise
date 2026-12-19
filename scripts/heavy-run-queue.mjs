@@ -650,26 +650,32 @@ class Supervisor {
     this.phase = 'running';
     const spawnedAt = Date.now();
     const outcome = await spawnChild(this.command, this.args, this.childEnv(), (child) => { this.child = child; });
-    // 직접 자식이 끝났다는 것만으로는 실행이 끝났다고 보지 않는다 — 감독이 끝낸 트리가 아니고, 그 아래에 남은 프로세스가 없어야
-    // 검증된 종료다(Codex 43 지적 2: 바깥에서 cmd.exe 만 끝내면 Gradle 실행기 JVM 이 남는다).
+    // 직접 자식이 끝나도 하위 트리의 종료를 확인할 수 없으면 실행 표지를 남긴다.
+    this.phase = 'checking-end';
     const verified = !this.killedChild && await this.childTreeGone(spawnedAt);
     await this.release(verified);
     return exitCodeFor(outcome);
   }
 
-  /** 자식이 만든 프로세스가 모두 끝났는지(데몬 제외). 잠깐 늦게 끝나는 손자를 위해 몇 번 다시 보고, 볼 수 없으면 끝나지 않은 것이다. */
   async childTreeGone(spawnedAt) {
     if (!this.child?.pid) return true;
-    let last = { unknown: true };
-    for (let attempt = 0; attempt < TIMING.treeChecks; attempt++) {
+    let last;
+    for (let attempt = 1; ; attempt++) {
       try { last = runTreeAlive(await observeProcessTree(), this.child.pid, spawnedAt); } catch { last = { unknown: true }; }
       if (last.gone) return true;
-      if (attempt + 1 < TIMING.treeChecks) await sleep(TIMING.treeRecheckMs);
+      if (attempt < TIMING.treeChecks) await sleep(TIMING.treeRecheckMs);
+      else if (attempt === TIMING.treeChecks && last.alive?.every((entry) => entry.orphan)) {
+        say(`소속 미확인 PID ${last.alive.map((entry) => entry.pid).join(', ')} — ${TIMING.recheckMs / 1000}초 뒤 한 번 더 확인한다.`);
+        await sleep(TIMING.recheckMs);
+      } else break;
     }
-    say(last.alive
-      ? `자식은 끝났지만 그 아래 프로세스 ${last.alive.length}개가 남아 있다(${[...new Set(last.alive.map((entry) => entry.name))].join(', ')}) — 다음 실행은 확인을 요구한다.`
+    const alive = last.alive?.map((entry) => entry.name) ?? null;
+    const orphanPids = last.alive?.filter((entry) => entry.orphan).map((entry) => entry.pid) ?? [];
+    const label = orphanPids.length ? `소속 미확인 PID ${orphanPids.join(', ')} 포함` : '그 아래';
+    say(alive
+      ? `자식은 끝났지만 ${label} 프로세스 ${alive.length}개가 남아 있다(${[...new Set(alive)].join(', ')}) — 다음 실행은 확인을 요구한다.`
       : '자식 아래 프로세스를 확인하지 못했다 — 다음 실행은 확인을 요구한다.');
-    appendLog(this.dir, { event: 'tree-unverified', runId: this.runId, alive: last.alive?.map((entry) => entry.name) ?? null });
+    appendLog(this.dir, { event: 'tree-unverified', runId: this.runId, alive, orphanPids });
     return false;
   }
 
