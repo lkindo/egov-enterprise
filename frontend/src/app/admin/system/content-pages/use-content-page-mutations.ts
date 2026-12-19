@@ -18,7 +18,6 @@ import {
   sameDraft,
   type Draft,
   type PendingAction,
-  type SaveContext,
 } from './content-page-editor-helpers';
 
 interface ConfirmOptions {
@@ -44,7 +43,6 @@ interface UseContentPageMutationsOptions {
   setPublishCheck: Dispatch<SetStateAction<boolean>>;
   setDialog: Dispatch<SetStateAction<'preview' | 'publish' | 'revisions' | 'purge' | null>>;
   validation: Pick<ReturnType<typeof useManualFormValidation>, 'setFormErrors'>;
-  performSave: (base: CmsPageDetail, value: Draft, context: SaveContext) => Promise<CmsPageDetail | null>;
   announce: (message: string) => void;
   toast: (message: string, type?: 'success' | 'error' | 'info' | 'loading') => void;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
@@ -66,7 +64,6 @@ export function useContentPageMutations({
   setPublishCheck,
   setDialog,
   validation,
-  performSave,
   announce,
   toast,
   confirm,
@@ -170,15 +167,15 @@ export function useContentPageMutations({
   };
 
   // 최신 버전을 읽어 그 버전으로 이 화면의 초안을 다시 저장한다 — 다른 사람이 저장한 초안은 버려진다(게시본은 그대로다).
-  const overwriteAfterConflict = async () => {
-    if (!draft || pendingRef.current) return;
+  const prepareOverwrite = async () => {
+    if (!draft) return;
     const ok = await confirm({
       title: '내 변경으로 덮어쓰기',
       message: '다른 사람이 저장한 초안을 버리고 이 화면의 내용으로 초안을 다시 저장합니다. 게시본은 바뀌지 않습니다.',
       confirmText: '내 변경으로 덮어쓰기',
       variant: 'destructive',
     });
-    if (!ok || pendingRef.current) return;
+    if (!ok) return;
     const latest = await fetchLatest();
     if (!latest) return;
     // 그사이 처음 게시돼 주소가 고정됐으면 내가 바꾼 주소는 저장할 수 없다 — 고정된 주소로 되돌리고 나머지 변경으로 덮어쓴다.
@@ -187,8 +184,13 @@ export function useContentPageMutations({
       value = { ...draft, contsPathNm: latest.contsPathNm };
       toast('그사이 게시돼 주소가 고정됐습니다. 주소는 게시된 주소로 되돌리고 나머지 변경으로 덮어씁니다.', 'info');
     }
-    setSession({ contsSn, baseline: latest, draft: value });
-    await performSave(latest, value, 'overwrite');
+    // 확인한 초안만 전송하고, 최신 버전을 기다리는 사이 입력한 내용은 편집기에 남긴다.
+    setSession((prev) => {
+      const current = prev?.contsSn === contsSn ? prev.draft : value;
+      const retained = latest.pathLocked && latest.contsPathNm ? { ...current, contsPathNm: latest.contsPathNm } : current;
+      return { contsSn, baseline: latest, draft: retained };
+    });
+    return { latest, value };
   };
 
   const loadRevision = async (revision: LoadableRevision) => {
@@ -231,7 +233,7 @@ export function useContentPageMutations({
     changeState,
     discard,
     reloadAfterConflict,
-    overwriteAfterConflict,
+    prepareOverwrite,
     loadRevision,
     goToIssue,
     addToMenu,

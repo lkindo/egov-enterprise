@@ -53,6 +53,12 @@ function renderHub() {
   );
 }
 
+function deferred() {
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<void>((_, fail) => { reject = fail; });
+  return { promise, reject };
+}
+
 function calls(id: string) {
   return mocks.execute.mock.calls.filter(([descriptor]) => (descriptor as Descriptor).id === id);
 }
@@ -171,6 +177,78 @@ describe('SmartNotificationHub', () => {
     expect(screen.getByRole('button', { name: '모두 읽음' })).toBeDisabled();
   });
 
+  it('행 읽음 연타를 막고 읽기 목록을 유지하며 실패를 알린다', async () => {
+    const pending = deferred();
+    const markAsReadOperation = vi.fn();
+    markAsReadOperation.mockReturnValueOnce(pending.promise);
+    serve({ markAsRead: markAsReadOperation });
+    renderHub();
+    const button = await screen.findByRole('button', { name: '결재 요청 읽음 처리' });
+    await waitFor(() => expect(button).toBeEnabled());
+    act(() => { button.click(); button.click(); });
+    await waitFor(() => expect(markAsReadOperation).toHaveBeenCalledTimes(1));
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    await act(async () => { pending.reject(new Error('알림 처리 실패')); });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
+    expect(button).toBeEnabled();
+  });
+
+  it('모두 읽음 연타를 막고 읽기 목록을 유지하며 실패를 알린다', async () => {
+    const pending = deferred();
+    const markAllAsReadOperation = vi.fn();
+    markAllAsReadOperation.mockReturnValueOnce(pending.promise);
+    serve({ markAllAsRead: markAllAsReadOperation });
+    renderHub();
+    const button = await screen.findByRole('button', { name: '모두 읽음' });
+    await waitFor(() => expect(button).toBeEnabled());
+    act(() => { button.click(); button.click(); });
+    await waitFor(() => expect(markAllAsReadOperation).toHaveBeenCalledTimes(1));
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    await act(async () => { pending.reject(new Error('알림 처리 실패')); });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
+    expect(button).toBeEnabled();
+  });
+
+  it('알림 삭제 연타를 막고 읽기 목록을 유지하며 실패를 알린다', async () => {
+    const pending = deferred();
+    const deleteNotificationOperation = vi.fn();
+    deleteNotificationOperation.mockReturnValueOnce(pending.promise);
+    serve({ deleteNotification: deleteNotificationOperation });
+    renderHub();
+    const button = await screen.findByRole('button', { name: '공지 등록 삭제' });
+    await waitFor(() => expect(button).toBeEnabled());
+    act(() => { button.click(); button.click(); });
+    await waitFor(() => expect(deleteNotificationOperation).toHaveBeenCalledTimes(1));
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    await act(async () => { pending.reject(new Error('알림 처리 실패')); });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
+    expect(button).toBeEnabled();
+  });
+
+  it('알림 열기 연타를 막고 읽기 목록을 유지하며 실패를 알린다 — 목적지에는 한 번 이동한다', async () => {
+    const pending = deferred();
+    const markAsReadOperation = vi.fn();
+    markAsReadOperation.mockReturnValueOnce(pending.promise);
+    serve({ markAsRead: markAsReadOperation });
+    renderHub();
+    const button = await screen.findByRole('button', { name: '결재 요청 열기' });
+    await waitFor(() => expect(button).toBeEnabled());
+    act(() => { button.click(); button.click(); });
+    await waitFor(() => expect(markAsReadOperation).toHaveBeenCalledTimes(1));
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(mocks.push).not.toHaveBeenCalled();
+    await act(async () => { pending.reject(new Error('알림 처리 실패')); });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
+    expect(button).toBeEnabled();
+    expect(mocks.push).toHaveBeenCalledTimes(1);
+    expect(mocks.push).toHaveBeenCalledWith('/approvals');
+  });
+
   it('목적지가 있는 알림만 열 수 있고, 열면 읽음 처리 뒤 이동한다', async () => {
     renderHub();
     await screen.findByText('결재 요청');
@@ -181,6 +259,7 @@ describe('SmartNotificationHub', () => {
 
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/approvals'));
     expect(calls('markAsRead')[0]?.[1]).toEqual({ path: { notiSn: 11 } });
+    expect(calls('getNotifications')).toHaveLength(1);
   });
 
   it('헤더가 알린 변경(새 알림·읽음)은 목록을 다시 읽는다', async () => {

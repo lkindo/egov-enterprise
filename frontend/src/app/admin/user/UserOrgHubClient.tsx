@@ -406,7 +406,7 @@ export default function UserOrgHubClient({
       <UserUnlockAction
         locked={isSaving}
         unlockBusy={activeWriteOperation === 'unlock-user'}
-        onUnlock={() => void handleUnlockUser()}
+        handleUnlockUser={() => void handleUnlockUser()}
       />
     ) : null,
     security: (canResetPassword || canChangeUserStatus) ? (
@@ -416,7 +416,7 @@ export default function UserOrgHubClient({
         locked={isSaving}
         forceLogoutBusy={activeWriteOperation === 'force-logout'}
         onOpenPasswordReset={dialogs.handleOpenPasswordReset}
-        onForceLogout={() => void handleForceLogout()}
+        handleForceLogout={() => void handleForceLogout()}
       />
     ) : null,
     danger: canDeleteUser ? (

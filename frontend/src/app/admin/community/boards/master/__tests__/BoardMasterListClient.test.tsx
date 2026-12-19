@@ -196,6 +196,25 @@ describe('BoardMasterListClient', () => {
     expect(action).not.toBeDisabled();
   });
 
+  it('사용 안 함으로 바꾸기 연타는 한 번만 보내고 실패하면 선택을 지킨다', async () => {
+    let rejectWrite!: (reason: Error) => void;
+    mocks.batchUpdateBoardMasterStatus.mockReturnValueOnce(new Promise((_, reject) => { rejectWrite = reject; }));
+    render(<BoardMasterListClient />);
+    const firstRow = within(table()).getAllByRole('checkbox')[1]!;
+    fireEvent.click(firstRow);
+    const action = screen.getByRole('button', { name: /사용 안 함으로 바꾸기$/ });
+    act(() => { action.click(); action.click(); });
+    await waitFor(() => expect(mocks.batchUpdateBoardMasterStatus).toHaveBeenCalledTimes(1));
+    expect(mocks.batchUpdateBoardMasterStatus).toHaveBeenCalledWith(['BBSMSTR_AAAAAAAAAAAA'], 'N');
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    expect(action).toBeDisabled();
+    expect(action).toHaveAttribute('aria-busy', 'true');
+    rejectWrite(new Error('사용 중지 실패'));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('사용 중지 실패', 'error'));
+    expect(firstRow).toBeChecked();
+    expect(action).toBeEnabled();
+  });
+
   it('게시판 관리 수정 권한이 없으면 선택·일괄 동작을 두지 않는다', () => {
     mocks.permissions = ['BBS_MST_READ'];
     render(<BoardMasterListClient />);
