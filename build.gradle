@@ -244,8 +244,9 @@ subprojects { subproject ->
     // (위 2026-08-05 주석 참조).
     dependencies {
         constraints {
-            // egovframe-rte-fdl-property:5.0.0 경유. YAML/JSON 파싱 시 StackOverflowError.
-            implementation('org.apache.commons:commons-configuration2') { version { require '2.15.0' } }
+            // egovframe-rte-fdl-property 경유 YAML/JSON 파싱 시 StackOverflowError 방지. foundation이 eGov 라이브러리를 api로 노출하므로
+            // 테스트 픽스처의 컴파일 경로까지 하한이 전달되도록 같은 범위에 제약을 둔다.
+            api('org.apache.commons:commons-configuration2') { version { require '2.15.0' } }
             // googleauth:1.5.0(TOTP 2FA) 경유. httpclient 4.x 는 Boot 3.x BOM 관리 대상이 아니다.
             implementation('org.apache.httpcomponents:httpclient') { version { require '4.5.13' } }
         }
