@@ -1496,7 +1496,7 @@ test('independent coverage scopes retain the root ratchet and reject weaker or m
     assert.deepEqual(ratchet.selector.equivalentTasks,
       ['jacocoOnlineCoverageVerification', 'jacocoMigrationCoverageVerification']);
     ratchet.source = path.relative(repoRoot, sourcePath).replaceAll('\\', '/');
-    writeFileSync(sourcePath, source.slice(0, start) + source.slice(start).replace('minimum = 0.85', 'minimum = 0.50'));
+    writeFileSync(sourcePath, source.slice(0, start) + source.slice(start).replace(`minimum = ${ratchet.current}`, 'minimum = 0.50'));
     assert.match(validateFresh(registry).join('\n'), /coverage scopes must share the same threshold/);
     writeFileSync(sourcePath, source.replace(`tasks.register('${task}'`, `tasks.register('missing${task}'`));
     assert.match(validateFresh(registry).join('\n'), /ghost quality selector.*Gradle task/);

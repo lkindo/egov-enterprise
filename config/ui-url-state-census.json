@@ -7,7 +7,9 @@
     "unresolvedClasses": [
       "path-intent",
       "hand-assembled-segment",
-      "opaque"
+      "opaque",
+      "content-page-path",
+      "status-filter"
     ],
     "classRegistryStatus": "class-governed",
     "accountableOwner": "repository-owner",
@@ -27,11 +29,11 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "e9b7f22f9c6157fb99d839e8e4ca877fc3dcd2b2b515f537524df24eca89b098"
+    "inventoryHash": "2d4a6011687efe2b4aa421ae60ce7dda43d001f3b84138abb9d4ebda74906c0a"
   },
   "summary": {
     "records": 486,
-    "syntaxOccurrences": 581,
+    "syntaxOccurrences": 580,
     "ambiguousRecords": 440,
     "unverifiedRecords": 486,
     "exactPopulations": {
@@ -4966,7 +4968,7 @@
       "evidence": {
         "source": "frontend/src/app/admin/community/boards/select-board-list/BoardListClient.tsx",
         "detector": "router-navigation",
-        "occurrenceCount": 2
+        "occurrenceCount": 1
       }
     },
     {
@@ -18007,7 +18009,7 @@
         "status": "unverified"
       },
       "authorizationBoundary": {
-        "shellAccessEvidence": "authenticated",
+        "shellAccessEvidence": "admin-system",
         "capabilityRoles": "unverified",
         "objectAuthorization": "unverified"
       },
@@ -18046,7 +18048,7 @@
         "status": "unverified"
       },
       "authorizationBoundary": {
-        "shellAccessEvidence": "authenticated",
+        "shellAccessEvidence": "admin-system",
         "capabilityRoles": "unverified",
         "objectAuthorization": "unverified"
       },
@@ -18084,7 +18086,7 @@
         "status": "unverified"
       },
       "authorizationBoundary": {
-        "shellAccessEvidence": "authenticated",
+        "shellAccessEvidence": "admin-system",
         "capabilityRoles": "unverified",
         "objectAuthorization": "unverified"
       },

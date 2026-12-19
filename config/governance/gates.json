@@ -2012,8 +2012,8 @@
         ]
       },
       "executionProfile": "EXEC-BACKEND-COVERAGE",
-      "current": 0.85,
-      "baseline": 0.85,
+      "current": 0.88,
+      "baseline": 0.88,
       "direction": "minimum",
       "tier": [
         "local-full",
@@ -2048,8 +2048,8 @@
         ]
       },
       "executionProfile": "EXEC-BACKEND-COVERAGE",
-      "current": 0.7,
-      "baseline": 0.7,
+      "current": 0.75,
+      "baseline": 0.75,
       "direction": "minimum",
       "tier": [
         "local-full",

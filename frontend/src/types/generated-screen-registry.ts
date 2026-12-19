@@ -615,6 +615,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
       {"code":"POLL_READ","action":"READ","source":"display"},
       {"code":"POLL_READ_ALL","action":"READ_ALL","source":"display"},
       {"code":"POLL_UPDATE","action":"UPDATE","source":"write"},
+      {"code":"STATS_ADMIN_READ","action":"ADMIN_READ","source":"display"},
       {"code":"SURVEY_CREATE_ALL","action":"CREATE_ALL","source":"write"},
       {"code":"SURVEY_DELETE_ALL","action":"DELETE_ALL","source":"write"},
       {"code":"SURVEY_READ_ALL","action":"READ_ALL","source":"entry"},
@@ -1417,23 +1418,26 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "route": "/survey/response",
     "label": "설문조사 응답 관리",
     "labelSource": "route-ledger",
-    "shellAccess": "authenticated",
+    "shellAccess": "admin-system",
     "dynamic": false,
     "demo": false,
-    "entry": {"permissions":[],"mode":"ANY"},
+    "entry": {"permissions":["SURVEY_RSP_READ"],"mode":"ANY"},
     "permissions": [
-      {"code":"SURVEY_RSP_DELETE","action":"DELETE","source":"display"}
+      {"code":"SURVEY_RSP_DELETE","action":"DELETE","source":"display"},
+      {"code":"SURVEY_RSP_READ","action":"READ","source":"entry"}
     ]
   },
   {
     "route": "/survey/response/[id]",
     "label": "설문 응답 상세",
     "labelSource": "route-ledger",
-    "shellAccess": "authenticated",
+    "shellAccess": "admin-system",
     "dynamic": true,
     "demo": false,
-    "entry": {"permissions":[],"mode":"ANY"},
-    "permissions": []
+    "entry": {"permissions":["SURVEY_RSP_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"SURVEY_RSP_READ","action":"READ","source":"entry"}
+    ]
   },
   {
     "route": "/survey/stats",
@@ -1670,7 +1674,9 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "/admin/survey/hub",
       "/admin/survey/manage/[id]",
       "/admin/survey/polls",
-      "/admin/survey/polls/manage"
+      "/admin/survey/polls/manage",
+      "/survey/response",
+      "/survey/response/[id]"
     ],
     "relatedScreens": []
   },

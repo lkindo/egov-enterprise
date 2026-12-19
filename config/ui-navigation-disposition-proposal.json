@@ -5,7 +5,7 @@
   "schemaRef": "config/ui-navigation-disposition.schema.json",
   "manifestRef": {
     "path": "config/ui-route-capabilities.json",
-    "sha256": "17bdca666b1d100159d79a439144442de0023146fe371109c9290504ed1c24d3"
+    "sha256": "9d2b20082376c325c2f558cadb0d9ccd9035c0bdc2808d828cca09d2bae9d583"
   },
   "provisionalDirection": {
     "status": "accepted-provisional-direction",

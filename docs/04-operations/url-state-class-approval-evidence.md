@@ -5,7 +5,7 @@
 > 않는다. 네 부류가 각각 `approved` 검토 기록을 가지고, `search-input`만 class-level `decisionRef`로
 > [ADR-0009](../02-architecture/decisions/ADR-0009-controlled-url-search-state.md)에 결속한다.
 >
-> 확인 2026-09-05 · 대상 census 368 record / 부류 7개 · 승인 4개 / 미해결 3개
+> 2026-09-05 승인 당시 census 368 record / 부류 7개 · 승인 4개 / 미해결 3개. 현재 판정은 §3과 승인 원장을 따른다.
 >
 > 아래 **[직접 확인]**은 명령으로 재현한 근거이고 **[조사]**는 승인 당시 조사 기록이다.
 > 재승인 시 현재 코드·설정과 외부 운영 토폴로지를 다시 확인한다.
@@ -13,8 +13,8 @@
 
 ## 0. 승인이 무엇을 여는가
 
-`reviewState`가 `approved`이고 `approvals` 두 축이 완결되면, **그 부류의 stateItem만 가진
-record**를 전체 승인으로 집계한다. 미승인 부류가 섞인 record를 전체 승인으로 승격하지 않는다.
+`reviewState`가 `approved`이고 두 승인 근거가 완결돼도 부류의 selector에 고정된 기록만 승인 범위에 들어간다.
+한 기록 안의 모든 상태 항목이 승인 범위에 들어갈 때만 전체 승인으로 집계한다.
 `reviewBy` 경과는 별도 운영 보고의 재검토 신호이며 정상 승인 범위의 자동 만료가 아니다.
 승인 근거에 요구하는 것은 셋이다.
 
@@ -220,7 +220,7 @@ route-key binding도 다음 **2건**으로 제한한다(2026-09-25 현행화).
 - 댓글 관리는 글 번호 입력 검사(정규식)와 주소 읽기 검사(안전 정수)가 달라, `9007199254740992` 가 입력은 통과하고 읽을 때 버려져 글 번호 조건이 조용히 빠졌다. 이제 같은 함수를 쓰고, 거부하면 기존 조건을 유지한다.
 - 규칙은 `frontend/src/lib/navigation/url-state-values.ts` 에 하나로 두었다. `pickAllowedParams` 는 이름만 거르므로 호출부가 검증·해석한 값으로 다시 쓰거나 지운다(함수 머리 주석).
 
-**남은 경계:** 게시판 목록 화면(`BoardListClient`)에도 주소의 게시판 ID 를 인코딩 없이 다시 싣는 곳이 있다. 이 55건 밖이라 후속이다. 이 확인이 저장소 전체의 재발행 문제를 닫았다고 보지 않는다.
+게시판 목록의 필터 초기화는 두 진입점 모두 같은 처리기를 쓴다. [게시판 목록 시험](../../frontend/src/app/admin/community/boards/select-board-list/__tests__/BoardListClient.empty-state.test.tsx)이 구분 문자를 포함한 게시판 ID도 한 값으로 유지하는지 확인한다. 다른 화면의 URL 재구성은 별도 검토한다.
 
 ## 3. 승인 당시 영향과 현재 남은 경계
 
@@ -238,14 +238,16 @@ route-key binding도 다음 **2건**으로 제한한다(2026-09-25 현행화).
 단순 합계로 census 총수를 계산하는 지표가 아니다. ADR-0018 이후 일반 검토 일정은 기술 CI를
 만료시키지 않는다. 이 표는 과거 검토 근거이며 현행 실패 예측으로 사용하지 않는다.
 
-승인되지 않은 부류는 `path-intent`, `hand-assembled-segment`, `opaque` 세 개다.
+[현재 원장](../../config/ui-url-state-approval.json)의 미승인 부류는 다음과 같다. 승인된 부류에서도 기록 ID가 승인 범위 밖이면 별도 검토한다.
 
 - `path-intent`: 내부 경로 의도에 맞는 데이터 분류와 query 보존 경계를 정한다.
 - `hand-assembled-segment`: 허용 값·인코딩·traversal 방지 계약을 만든다.
 - `opaque`: 합성 마커를 실제 키·경로로 해소하도록 detector나 코드 형태를 개선한다. 의미를 모르는
   상태에서 승인하지 않는다.
+- `content-page-path`는 콘텐츠 주소의 형식과 게시본만 열람되는지 검토한다.
+- `status-filter`는 후속 작업 목록의 허용 상태와 잘못된 값에 대한 화면·서버 동작을 검토한다.
 
-기존 2026-12-31 일정은 실제 시계 기반 운영 검토로 추적한다. 남은 부류의 미검토 상태를 날짜
+부류별 `reviewBy` 일정은 실제 시계 기반 운영 검토로 추적한다. 남은 부류의 미검토 상태를 날짜
 갱신으로 지우지 않는다. 코드·정책의 변경 검토와 기관의 운영 토폴로지 검토는
 [검토 수명 가이드](../03-guides/governance-review-lifecycle.md)에 따라 각각 수행한다.
 
