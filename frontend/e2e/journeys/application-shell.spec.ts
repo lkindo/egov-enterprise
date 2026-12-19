@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { type APIRequestContext, type Locator } from '@playwright/test';
 import { expect,test } from '../fixtures/browser-test';
 import { trackApiRequests } from '../fixtures/hydration';
+import { screenYmd } from '../helpers/screen-date';
 import { SITE_IDENTITY } from '../../src/config/site-identity';
 
 /** 업무게시판(config/board-ids 의 TASK_BOARD_ID) — 업무 홈 '업무게시판 최근 글' 의 원천이다. */
@@ -89,6 +90,31 @@ test.describe('공통 셸과 인증', () => {
                 await expect(signals.getByText('잠긴 계정', { exact: true })).toBeVisible();
                 await expect(signals.getByText('오늘 실패 요청', { exact: true })).toBeVisible();
                 await expect(page.getByText(/보안 감사/)).toHaveCount(0);
+                // 오늘 실패 요청 — 이 시험이 낸 실패 요청 하나가 오늘 건수에 더해진다. 다른 시험도 실패 요청을 더할 뿐 지우지 않으므로
+                //   '최소 하나 늘었다' 로 본다. 기록은 비동기 리스너가 쓰므로 API 로 도착을 기다린 뒤 화면을 새로고침해 읽는다.
+                const signalsPath = '/api/v1/admin/dashboard/operational-signals';
+                const failedRequestsToday = async () => {
+                    const response = await adminRequest.get(signalsPath);
+                    expect(response.status()).toBe(200);
+                    const { signals: counted } = (await response.json()).data as { signals: Array<{ kind: string; count: number | null }> };
+                    return counted.find(signal => signal.kind === 'FAILED_REQUESTS_TODAY')?.count;
+                };
+                const failedBefore = await failedRequestsToday();
+                expect(Number.isSafeInteger(failedBefore), '오늘 실패 요청 건수').toBe(true);
+                expect((await adminRequest.get('/api/v1/admin/operation/events/0')).status(), '없는 행사 조회').toBe(404);
+                await expect.poll(failedRequestsToday, { message: '이 시험의 실패 요청이 오늘 건수에 더해진다', timeout: 30_000 })
+                    .toBeGreaterThanOrEqual(failedBefore! + 1);
+                const failedTodayValue = signals.getByText('오늘 실패 요청', { exact: true }).locator('xpath=following-sibling::p[1]');
+                // 새로고침 중에 누르면 단추가 무시한다 — 신호 응답이 오지 않으면 다시 누른다.
+                await expect(async () => {
+                    await Promise.all([
+                        page.waitForResponse(response => new URL(response.url()).pathname === signalsPath
+                            && response.request().method() === 'GET' && response.ok(), { timeout: 10_000 }),
+                        refresh.click(),
+                    ]);
+                    await expect(failedTodayValue).toHaveText(/^[\d,]+건$/, { timeout: 3000 });
+                    expect(Number((await failedTodayValue.innerText()).replace(/\D/g, ''))).toBeGreaterThanOrEqual(failedBefore! + 1);
+                }).toPass({ timeout: 45_000 });
             });
             test('Global Layout & Navigation Mapping', async ({ page }) => {
                 console.log('>>> Step 1: Sidebar Visibility');
@@ -163,6 +189,36 @@ test.describe('공통 셸과 인증', () => {
                     expect((await adminRequest.delete(`/api/v1/boards/${TASK_BOARD_ID}/posts/${pstSn}`)).status(), '합성 글 정리').toBe(200);
                 }
             });
+            test('업무 홈 읽지 않은 받은 보고 카드가 방금 받은 보고를 센다', async ({ page, adminRequest, userRequest }) => {
+                // 카드는 받은 사람이 아직 열지 않은 보고를 세고 최근 두 건의 제목을 보인다. 이 시험이 보낸 보고는 아무도 열지 않으므로
+                //   값은 1 이상이고 제목이 목록에 있다(다른 시험이 같은 사람에게 동시에 보내는 보고는 한 건을 넘지 않는다).
+                const memos = '/api/v1/memo-reports';
+                const me = await userRequest.get('/api/v1/auth/me');
+                expect(me.status()).toBe(200);
+                const recipient = (await me.json()).data.esntlId as string;
+                expect(recipient).toBeTruthy();
+                const title = `E2E 업무 홈 받은 보고 ${Date.now()}-${randomBytes(3).toString('hex')}`;
+                const created = await adminRequest.post(memos, { data: {
+                    rptTtl: title, rptCn: '업무 홈 여정이 만든 합성 보고', rptrId: recipient, memoRptYmd: screenYmd(),
+                } });
+                expect(created.status(), '합성 보고 등록').toBe(201);
+                const memoId = (await created.json()).data as number;
+                try {
+                    const api = trackApiRequests(page);
+                    await page.goto('/');
+                    const heading = page.getByRole('heading', { level: 1, name: '업무 홈' });
+                    await expect(heading).toBeVisible({ timeout: 30000 });
+                    const card = page.getByRole('link', { name: /^읽지 않은 받은 보고/ });
+                    await expect(card).toHaveText(/^읽지 않은 받은 보고[1-9][\d,]*건$/, { timeout: 15000 });
+                    const recent = page.getByRole('list', { name: '읽지 않은 받은 보고 최근 항목', exact: true });
+                    await expect(recent.getByText(title, { exact: true })).toBeVisible();
+                    await api.settled(heading);
+                }
+                finally {
+                    await page.goto('about:blank');
+                    expect((await adminRequest.delete(`${memos}/${memoId}`)).status(), '합성 보고 정리').toBe(200);
+                }
+            });
             test('업무 홈 실시간 상태가 서버가 방송한 통계를 보인다', async ({ page, adminRequest }) => {
                 // '오늘 등록된 글' 은 작성일이 오늘인 글 수다 — 이 시험이 오늘 글을 하나 써 두면 서버 값은 1 이상이다.
                 const pstSn = await createPost(adminRequest, GENERAL_BOARD_ID, `E2E 실시간 상태 ${Date.now()}-${randomBytes(3).toString('hex')}`);
@@ -193,13 +249,14 @@ test.describe('세션과 전역 탐색', () => {
         test.use({ storageState: 'playwright/.auth/admin.json' });
         test('Navigation Integrity: 관리 화면 연속 진입 후에도 셸과 헤딩이 렌더된다', async ({ page }) => {
             const menus = [
-                '/admin/system/programs',
-                '/admin/system/menus',
+                { url: '/admin/system/programs', heading: '화면 관리' },
+                { url: '/admin/system/menus', heading: '시스템 메뉴 관리' },
             ];
-            for (const url of menus) {
+            for (const { url, heading } of menus) {
                 await page.goto(url);
                 await expect(page.locator('aside, nav, header').first(), `${url}: 관리 셸이 렌더되지 않음`).toBeVisible();
-                await expect(page.locator('h1, h2').first(), `${url}: 페이지 헤딩이 렌더되지 않음`).toBeVisible();
+                // 불러오는 동안의 자리(Suspense)도 sr-only h1('…를 불러오는 중')을 그린다 — 화면 제목을 정확히 짚어 자리에 멈춘 화면을 통과시키지 않는다.
+                await expect(page.getByRole('heading', { level: 1, name: heading, exact: true }), `${url}: 페이지 헤딩이 렌더되지 않음`).toBeVisible();
             }
         });
     });

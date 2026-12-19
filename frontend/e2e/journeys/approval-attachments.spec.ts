@@ -122,9 +122,11 @@ test.describe('약식결재 첨부·부재 대리결재', () => {
       expect(decided.ok()).toBe(true);
       expect(decided.request().postDataJSON().onBehalfOf).toBe(approver.esntlId);
 
-      // 5. 결재선에는 원결재자와 대신 결정한 사람이 따로 남는다.
+      // 5. 대신 내린 승인도 문서를 진행시킨다 — 결재선이 한 단계라 승인 완료('C')다. 결재선에는 원결재자와 대신 결정한 사람이 따로 남는다.
       const detail = await request.get(`${API_BASE}/approvals/${approvalId}`, { headers });
-      const approverLine = (await detail.json()).data.stages[0].approvers[0];
+      const decidedDocument = (await detail.json()).data;
+      expect(decidedDocument.aprvYn, '대리결재자의 승인이 마지막 단계를 끝내면 문서는 승인 완료여야 한다').toBe('C');
+      const approverLine = decidedDocument.stages[0].approvers[0];
       expect(approverLine.userId).toBe(approver.esntlId);
       expect(approverLine.substituteId).toBe(substitute.esntlId);
       await page.goto(`/approvals?tab=SUBMITTED&doc=${approvalId}`);

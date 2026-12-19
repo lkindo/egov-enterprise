@@ -1,5 +1,6 @@
 import { BOARD_DRAFT_PREFIX } from '../../src/lib/drafts/board-draft-storage';
 import { expect,test } from '../fixtures/browser-test';
+import { waitForHydration } from '../fixtures/hydration';
 test.describe('Quality & Resilience', () => {
     test.describe('Advanced UX & Performance', () => {
         test.use({ storageState: 'playwright/.auth/admin.json' });
@@ -28,8 +29,15 @@ test.describe('Quality & Resilience', () => {
             await expect(page.locator('input[name="pstTtl"]')).toHaveValue(draftTitle);
             await expect(page.locator('.ProseMirror')).toContainText('auto-save verification');
             await page.reload();
-            await expect(page.locator('input[name="pstTtl"]')).toHaveValue('');
+            // 새로고침 직후의 빈 제목·대화상자 없음은 서버가 그린 첫 화면이라 초안을 되살려도 참이다. 초안 판정은 사용자를 안 뒤
+            //   클라이언트가 하므로(useBoardRegistDraft), 하이드레이션과 작성 권한 확인(같은 사용자로 초안 범위가 정해진다)이 끝난
+            //   뒤에 본다. 남은 초안이 있으면 그 렌더에서 '임시 보관' 상태 문구가 함께 그려진다.
+            const titleInput = page.locator('input[name="pstTtl"]');
+            await waitForHydration(titleInput);
+            await expect(titleInput).toBeEnabled();
+            await expect(page.getByRole('status').filter({ hasText: '현재 탭에 초안을 임시 보관했습니다.' })).toHaveCount(0);
             await expect(restoreDialog).toHaveCount(0);
+            await expect(titleInput).toHaveValue('');
             expect(await persistentDraftKeys()).toEqual([]);
         });
     });

@@ -1,4 +1,5 @@
 import { Page, expect, Locator } from '@playwright/test';
+import { waitForHydration } from '../fixtures/hydration';
 
 export class BoardMasterPage {
   readonly page: Page;
@@ -80,30 +81,29 @@ export class BoardMasterPage {
     console.log('>>> Step 3 completed - creation initiated');
   }
 
-  async search(keyword: string) {
-    const searchInput = this.page.locator('input[aria-label="데이터 검색"], input[placeholder*="검색"], input[placeholder*="Search"]').first();
+  /**
+   * 게시판명으로 조회하고, 그 검색어를 실은 목록 응답의 본문(쪽 결과)을 돌려준다. 하이드레이션 전에 Enter 를 누르면 폼이 문서를
+   * 다시 받아 검색어 없는 목록이 그려지므로 먼저 기다린다. 응답은 검색어 매개변수로 골라, 화면이 검색어를 싣지 않거나 응답이
+   * 실패하면 여기서 붉다.
+   */
+  async search(keyword: string): Promise<{ list: Array<{ bbsId: string; bbsTtl: string }>; total: number }> {
+    const searchInput = this.page.getByRole('search').getByRole('textbox', { name: '게시판명', exact: true });
     await expect(searchInput).toBeVisible({ timeout: 10000 });
-
-    // Clear and fill search input
-    await searchInput.click();
-    await this.page.keyboard.press('Control+A');
-    await this.page.keyboard.press('Backspace');
+    await waitForHydration(searchInput);
     await searchInput.fill(keyword);
 
-    // Wait for the specific response for searching
-    const responsePromise = this.page.waitForResponse(
-      response => response.url().includes('/board-masters') && response.status() === 200,
-      { timeout: 15000 }
-    ).catch(() => null);
-
-    await this.page.keyboard.press('Enter');
+    const responsePromise = this.page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname.endsWith('/api/v1/admin/system/board-masters')
+        && response.request().method() === 'GET'
+        && url.searchParams.get('searchKeyword') === keyword;
+    }, { timeout: 15000 });
+    await searchInput.press('Enter');
 
     const response = await responsePromise;
-    if (response) {
-      console.log(`>>> Search API response received for: ${keyword}`);
-    }
-
+    expect(response.status()).toBe(200);
     console.log(`>>> Search completed for: ${keyword}`);
+    return (await response.json()).data;
   }
 
   async verifySuccess(boardName: string) {

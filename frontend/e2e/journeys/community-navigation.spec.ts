@@ -10,12 +10,25 @@ test.describe('Board & Community (Business Flow)', () => {
     //   워커를 늘리려면 config 의 `workers` 를 바꾸고 **공유 DB 상태를 쓰는 스펙부터 격리**해야 한다 —
     //   그 판단 없이 이 한 줄만 두면 "병렬로 돌고 있다"는 착각만 남는다.
     test.use({ storageState: 'playwright/.auth/admin.json' });
-    test('Community of Practice (COP) Matrix Verification', async ({ page }) => {
-        const communityPage = new CommunityPage(page);
-        await communityPage.goto();
-        await communityPage.selectCategory('COMMUNITY');
-        await communityPage.verifyCOPList();
-        await communityPage.gotoMaster();
+    test('Community of Practice (COP) Matrix Verification', async ({ page, adminRequest }) => {
+        // 커뮤니티 탭이 보여 주는 게시판(업무게시판)에 이 시험만의 글을 넣어, 탭이 그 게시판의 글을 실제로 그리는지 본다.
+        const communityBoardId = 'BBSMSTR_CCCCCCCCCCCC';
+        const title = `E2E COP ${randomUUID().replaceAll('-', '').slice(0, 10)}`;
+        const created = await adminRequest.post('/api/v1/boards/posts', {
+            data: { bbsId: communityBoardId, pstTtl: title, pstCn: '<p>커뮤니티 탭 목록 확인용 합성 글</p>' },
+        });
+        expect(created.status(), '합성 글 등록').toBe(201);
+        const pstSn = (await created.json()).data as number;
+        expect(Number.isSafeInteger(pstSn) && pstSn > 0).toBe(true);
+        try {
+            const communityPage = new CommunityPage(page);
+            await communityPage.goto();
+            await communityPage.selectCategory('COMMUNITY');
+            await communityPage.verifyCOPList(title);
+            await communityPage.gotoMaster();
+        } finally {
+            expect((await adminRequest.delete(`/api/v1/boards/${communityBoardId}/posts/${pstSn}`)).status(), '합성 글 정리').toBe(200);
+        }
     });
     test('신규 사용자는 가입 신청·관리자 승인 뒤 게시판을 보고 탈퇴하면 접근이 끊긴다', async ({ actorPage, adminPage, adminRequest, baseURL }, testInfo) => {
         const suffix = randomUUID().replaceAll('-', '').slice(0, 10);

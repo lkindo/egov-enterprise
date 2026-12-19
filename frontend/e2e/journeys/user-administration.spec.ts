@@ -1,10 +1,12 @@
+import { randomBytes } from 'node:crypto';
 import { expect,test } from '../fixtures/browser-test';
+import { waitForHydration } from '../fixtures/hydration';
 import { getAdminBearerToken } from '../utils/admin-token';
 import { deleteDepartment } from '../helpers/department-delete';
 test.describe('사용자와 권한 관리', () => {
     test.describe('Admin System (Core Management)', () => {
         test.use({ storageState: 'playwright/.auth/admin.json' });
-        test('부재 관리 화면은 현재 페이지의 사용자만 조회한다', async ({ page }) => {
+        test('부재 관리 화면은 현재 페이지의 사용자만 조회한다', async ({ page, request }) => {
             const absenceResponse = page.waitForResponse(response => response.request().method() === 'GET'
                 && new URL(response.url()).pathname === '/api/v1/admin/system/user-absences');
             await page.goto('/admin/user/absences');
@@ -20,6 +22,55 @@ test.describe('사용자와 권한 관리', () => {
                 expect(requestedIds).toContain(record.userId);
             }
             await expect(page.getByRole('heading', { name: '부재 상태 관리' })).toBeVisible();
+
+            // 위 루프는 부재 행이 없으면 아무것도 보지 않는다. 부재 중인 사용자 둘을 만들고 한 사람만 검색해, 그 사람의 기록은
+            //   돌아오고 목록에 없는 다른 부재자의 기록은 빠지는지 본다. 사용자를 지우면 부재 행도 함께 지워진다(UserService 삭제).
+            const auth = { Authorization: `Bearer ${getAdminBearerToken()}` };
+            const suffix = randomBytes(3).toString('hex');
+            const fixtures = [
+                { userId: `e2e_abs_t_${suffix}`, userNm: `E2E Absence Target ${suffix.toUpperCase()}` },
+                { userId: `e2e_abs_o_${suffix}`, userNm: `E2E Absence Other ${suffix.toUpperCase()}` },
+            ];
+            const created: string[] = [];
+            try {
+                const absentIds: string[] = [];
+                for (const fixture of fixtures) {
+                    const registered = await request.post('/api/v1/admin/system/users', {
+                        headers: auth, data: { ...fixture, pswd: 'Admin1234!', role: 'USER' },
+                    });
+                    if (registered.ok())
+                        created.push(fixture.userId);
+                    expect(registered.status(), '부재 시험용 사용자 생성').toBe(201);
+                    const detail = await request.get(`/api/v1/admin/system/users/${fixture.userId}`, { headers: auth });
+                    expect(detail.status(), '부재 시험용 사용자 조회').toBe(200);
+                    const esntlId = (await detail.json()).data.esntlId as string;
+                    const absent = await request.put(`/api/v1/admin/system/user-absences/${esntlId}`, {
+                        headers: auth, data: { userId: esntlId, userAbsnYn: 'Y' },
+                    });
+                    expect(absent.status(), '부재 지정').toBe(200);
+                    absentIds.push(esntlId);
+                }
+                const [targetId, otherId] = absentIds;
+                const search = page.getByRole('textbox', { name: '사용자 검색', exact: true });
+                await waitForHydration(search);
+                const narrowedResponse = page.waitForResponse(candidate => candidate.request().method() === 'GET'
+                    && new URL(candidate.url()).pathname === '/api/v1/admin/system/user-absences'
+                    && new URL(candidate.url()).searchParams.getAll('userIds').join(',') === targetId, { timeout: 30000 });
+                await search.fill(fixtures[0]!.userNm);
+                await search.press('Enter');
+                const narrowed = await narrowedResponse;
+                expect(narrowed.ok()).toBeTruthy();
+                const records = ((await narrowed.json()) as { data: { userId: string; userAbsnYn: string }[] }).data
+                    .map(record => ({ userId: record.userId, userAbsnYn: record.userAbsnYn }));
+                expect(records, `검색한 사용자의 부재 기록만 돌아오고 목록 밖 부재자(${otherId})의 기록은 빠져야 한다`)
+                    .toEqual([{ userId: targetId, userAbsnYn: 'Y' }]);
+            }
+            finally {
+                for (const userId of created) {
+                    const removed = await request.delete(`/api/v1/admin/system/users/${userId}`, { headers: auth });
+                    expect(removed.status(), '부재 시험용 사용자 정리').toBe(200);
+                }
+            }
         });
 
         test.describe('User Management Lifecycle', () => {
@@ -163,6 +214,13 @@ test.describe('사용자와 권한 관리', () => {
                 // 수정 창은 닫힐 때 창을 연 '정보 수정' 단추로 포커스를 되돌릴 수 있다 — 그 단추가 Enter 를 받으면 창이 다시 열려
                 //   목록을 가린다. 닫힘을 기다리고, Enter 는 검색창에 포커스를 준 뒤 보낸다.
                 await expect(page.getByRole('dialog', { name: '사용자 정보 수정' })).toBeHidden({ timeout: 10000 });
+                // 목록은 이름만 보이므로 수정이 손대지 않은 칸을 비우거나 덮어써도 드러나지 않는다 — 서버에 저장된 값으로 이름만 바뀌고
+                //   이메일·소속 부서는 그대로인지 본다(UserService.updateUser 의 부분 수정 계약).
+                const stored = await request.get(`/api/v1/admin/system/users/${testId}`, { headers: auth() });
+                expect(stored.status(), '수정한 사용자 재조회').toBe(200);
+                const storedUser = (await stored.json()).data as { userNm?: string; emlAddr?: string | null; ognzId?: string | null };
+                expect({ userNm: storedUser.userNm, emlAddr: storedUser.emlAddr ?? null, ognzId: storedUser.ognzId ?? null },
+                    '수정은 이름만 바꾸고 이메일·소속 부서를 보존해야 한다').toEqual({ userNm: updatedName, emlAddr: `${testId}@egov.kr`, ognzId: deptId });
                 // 토스트만 보고 통과하지 않는다 — 이 저장소에는 **API 를 부르지 않고 성공 토스트만 띄우던**
                 // 결재 상신 사례가 있다(11 티어 주석). 목록에 실제로 반영됐는지까지 확인한다.
                 await searchInput.fill(updatedName);

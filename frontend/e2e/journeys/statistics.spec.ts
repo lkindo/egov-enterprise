@@ -25,10 +25,16 @@ test.describe('협업 도구', () => {
             // 엑셀 내보내기 검증
             console.log('>>> Verifying Excel Export capability');
             const download = await statsPage.exportExcel();
-            // [2026-07-27 정정] 기대 파일명이 'system_intelligence_stats' 로 굳어 있었으나 실제 산출물은
-            // `system_connect_stats_YYYY-MM-DD.csv` 다(AdminStatsClient 의 DataExportExcel filename).
-            // 접속 집계를 내보내는 버튼이므로 현행 이름이 내용과 더 맞는다 — 단언을 실물에 맞춘다.
-            expect(download.suggestedFilename()).toContain('system_connect_stats');
+            // 산출물은 `system_connect_stats_YYYY-MM-DD.csv` 다(AdminStatsClient 의 DataExportExcel filename).
+            expect(download.suggestedFilename()).toMatch(/^system_connect_stats_\d{4}-\d{2}-\d{2}\.csv$/);
+            // 내용은 서버가 채운 최근 1개월 성공 로그인 계열 그대로다 — 마지막 행은 오늘이고, 격리 E2E 는 매 실행 새 DB 라
+            //   실행 전의 날은 0 이다. 오늘 값은 다른 시험의 로그인으로 바뀌므로 숫자 형식만 본다.
+            const lines = (await downloadedText(download)).split('\n');
+            expect(lines[0]).toBe('"집계 일자","성공 로그인 건수"');
+            expect(lines[lines.length - 1]).toMatch(new RegExp(`^"${screenDate(0)}","\\d+"$`));
+            for (const date of [screenDate(-9), screenDate(-8), screenDate(-7)]) {
+                expect(lines, `${date} 은 실행 전의 날이라 0 이다`).toContain(`"${date}","0"`);
+            }
         });
     });
 });

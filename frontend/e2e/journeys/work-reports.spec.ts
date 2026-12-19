@@ -1,5 +1,6 @@
 import { expect,test } from '../fixtures/browser-test';
 import { trackApiRequests } from '../fixtures/hydration';
+import { screenYmd } from '../helpers/screen-date';
 import { workReportData } from '../helpers/work-report-data';
 import { DeptJobPage } from '../pages/DeptJobPage';
 import { getAdminBearerToken } from '../utils/admin-token';
@@ -113,6 +114,8 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
             const content = `UI 등록 모달 검증 본문 ${title}`;
             const deptJobPage = new DeptJobPage(page);
             const tracker = trackApiRequests(page);
+            // 등록 창의 기본 일자는 화면을 그린 날의 오늘이다 — 자정을 걸친 실행을 위해 화면을 열기 전 날짜도 받는다.
+            const dayBeforeOpen = screenYmd();
             try {
                 await deptJobPage.gotoReportList();
                 await page.getByRole('button', { name: '보고 등록', exact: true }).click();
@@ -126,6 +129,8 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
                     createDialog.getByRole('button', { name: '보고 등록', exact: true }).click(),
                 ]);
                 expect(savedRes.ok()).toBe(true);
+                const requested = savedRes.request().postDataJSON() as { rptYmd?: string; rptSeCd?: string };
+                expect([dayBeforeOpen, screenYmd()], '등록 창은 화면의 오늘을 보고 일자로 보내야 한다').toContain(requested.rptYmd);
                 await expect(createDialog).toBeHidden();
 
                 await deptJobPage.search(title);
@@ -133,10 +138,13 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
 
                 const listRes = await request.get(`${REPORT_API}?searchKeyword=${encodeURIComponent(title)}&page=1&size=10`, { headers: auth });
                 expect(listRes.ok()).toBe(true);
-                const row = ((await listRes.json()).data.list as Array<{ rptpSn?: number; rptTtl?: string; rptCn?: string }>)[0];
+                const row = ((await listRes.json()).data.list as Array<{ rptpSn?: number; rptTtl?: string; rptCn?: string; rptYmd?: string; rptSeCd?: string | null }>)[0];
                 expect(row?.rptTtl).toBe(title);
                 expect(row?.rptCn).toBe(content);
                 expect(row?.rptpSn).toBeTruthy();
+                // 일자·구분은 등록 창이 보낸 값 그대로 저장되어야 한다(구분은 이 창이 묻지 않아 보내지 않으면 비어 있다).
+                expect(row?.rptYmd, '보고 일자가 요청 값 그대로 저장되어야 한다').toBe(requested.rptYmd);
+                expect(row?.rptSeCd ?? null, '보고 구분이 요청 값 그대로 저장되어야 한다').toBe(requested.rptSeCd ?? null);
                 await tracker.settled(page.locator('body'));
             } finally {
                 try {

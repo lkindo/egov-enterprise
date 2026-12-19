@@ -118,9 +118,13 @@ export class OpsDetailPage {
         // 死코드였고 확인 버튼은 아무도 누르지 않아 삭제가 진행되지 않았다. 실제 다이얼로그를 누른다.
         const confirmDeleteBtn = this.page.getByRole('dialog').getByRole('button', { name: '삭제', exact: true });
         await expect(confirmDeleteBtn).toBeVisible({ timeout: 10000 });
+        // 등록 알림('…성공적으로 생성되었습니다.')이 남아 있을 수 있어 삭제 응답과 삭제 알림 문구로 좁힌다.
+        const deleted = this.page.waitForResponse(resp => /^\/api\/v1\/admin\/operation\/events\/\d+$/.test(new URL(resp.url()).pathname)
+            && resp.request().method() === 'DELETE', { timeout: 20000 });
         await confirmDeleteBtn.click();
-        
-        await expect(this.page.getByText(/성공|삭제되었습니다/i).first()).toBeVisible({ timeout: 20000 });
+        expect((await deleted).status(), '행사 삭제 응답').toBe(200);
+
+        await expect(this.page.getByText('행사가 성공적으로 삭제되었습니다.').first()).toBeVisible({ timeout: 20000 });
         console.log(`>>> [OpsDetail] Event "${name}" deleted successfully.`);
     }
 

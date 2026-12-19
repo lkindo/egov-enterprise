@@ -30,8 +30,13 @@ test.describe('System Observability & Intelligence', () => {
         await obsPage.exportData();
         // exportData()가 연 '리포트 스냅샷' 모달 검증 (허브 실제 UI — 구 footer 브랜딩은 라우트 통합으로 제거됨)
         const page = obsPage['page'];
-        // [2026-08-25] 모달 제목을 한국어로 정정했다(영문 마케팅 명칭 제거).
-        await expect(page.getByRole('dialog', { name: '현재 조회 결과 반출' })).toBeVisible();
+        const dialog = page.getByRole('dialog', { name: '현재 조회 결과 반출' });
+        await expect(dialog).toBeVisible();
+        // 가동 상태 탭에는 목록이 없다 — 창은 반출 단추 대신 반출할 수 없는 이유와 목록 탭에서 실행하라는 안내를 보인다.
+        //   목록 탭의 실제 반출은 이 시험의 범위가 아니다.
+        await expect(dialog).toContainText('현재 탭은 목록 데이터가 없어 반출할 수 없습니다.');
+        await expect(dialog.getByText('반출할 데이터가 없습니다.', { exact: true })).toBeVisible();
+        await expect(dialog.getByRole('button', { name: /엑셀 내보내기/ })).toHaveCount(0);
     });
 });
 

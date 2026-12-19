@@ -144,11 +144,15 @@ test.describe('캘린더 조작', () => {
                 expect(createResponse.status(), '화면에서 일정 등록이 성공해야 한다').toBe(201);
                 createdSn = (await createResponse.json()).data as number;
                 expect(createdSn).toBeGreaterThan(0);
+                // 등록 창이 보낸 기간 — 등록과 이름만 고친 수정을 거쳐도 서버에 같은 값으로 남아야 한다.
+                const { schdlBgngYmd, schdlEndYmd } = createResponse.request().postDataJSON() as { schdlBgngYmd: string; schdlEndYmd: string };
+                expect(schdlBgngYmd).toMatch(/^\d{8}$/);
+                expect(schdlEndYmd).toMatch(/^\d{8}$/);
                 await expect(createDialog).toBeHidden();
                 await expect(row(created), '등록한 일정이 다시 읽은 월 목록에 보여야 한다').toBeVisible();
                 const stored = await request.get(`${SCHEDULE_API}/${createdSn}`, { headers: auth });
                 expect(stored.status()).toBe(200);
-                expect((await stored.json()).data).toMatchObject({ schdlNm: created, schdlSeCd: '2' });
+                expect((await stored.json()).data).toMatchObject({ schdlNm: created, schdlSeCd: '2', schdlBgngYmd, schdlEndYmd });
 
                 // 수정 — 행의 수정 단추가 기존 값을 실은 폼을 연다.
                 await row(created).getByRole('button', { name: `${created} 일정 수정`, exact: true }).click();
@@ -166,7 +170,8 @@ test.describe('캘린더 조작', () => {
                 await expect(row(created)).toHaveCount(0);
                 const updated = await request.get(`${SCHEDULE_API}/${createdSn}`, { headers: auth });
                 expect(updated.status()).toBe(200);
-                expect((await updated.json()).data.schdlNm).toBe(edited);
+                expect((await updated.json()).data, '이름만 고친 수정은 구분·기간을 그대로 둬야 한다')
+                    .toMatchObject({ schdlNm: edited, schdlSeCd: '2', schdlBgngYmd, schdlEndYmd });
 
                 // 삭제 — 확인 대화상자를 거쳐 실제로 지운다.
                 await row(edited).getByRole('button', { name: `${edited} 일정 삭제`, exact: true }).click();
