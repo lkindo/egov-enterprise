@@ -176,12 +176,20 @@ export function BoardMakerWizard() {
     사용 중인 것만 후보로 둔다).
   */
   /* reusable-base:community:start */
-  const { data: communities } = useQuery({
+  const {
+    data: communities,
+    isPending: communitiesPending,
+    isError: communitiesFailed,
+    isFetching: communitiesFetching,
+    refetch: refetchCommunities,
+  } = useQuery({
     queryKey: ['board-maker-communities'],
     // 한 쪽(최대 100건)만 읽으면 그 뒤의 커뮤니티를 고를 수 없다 — 끝까지 읽는다.
     queryFn: () => fetchAllPages((page, size) => communityUserService.getCommunityList({ page, size })),
   });
   const communityOptions = (communities ?? []).filter((community) => community.useYn === 'Y');
+  // 읽지 못한 목록을 빈 목록처럼 보이면 귀속할 커뮤니티가 없다고 믿고 귀속 없이 만든다 — 귀속은 만든 뒤 바꿀 수 없다.
+  const communityStatus = communitiesFailed ? 'failed' : communitiesPending ? 'loading' : communityOptions.length === 0 ? 'empty' : null;
   /* reusable-base:community:end */
 
   const selectedTemplate = watch('tmpltId');
@@ -605,7 +613,7 @@ export function BoardMakerWizard() {
                         </Label>
                         <NativeSelect
                           id="cmntySn"
-                          aria-describedby="cmntySn-help"
+                          aria-describedby={communityStatus ? 'cmntySn-status cmntySn-help' : 'cmntySn-help'}
                           className="w-full bg-card"
                           {...register('cmntySn')}
                         >
@@ -616,6 +624,29 @@ export function BoardMakerWizard() {
                             </option>
                           ))}
                         </NativeSelect>
+                        {communityStatus === 'failed' ? (
+                          <div id="cmntySn-status" role="alert" className="flex flex-wrap items-center gap-2 text-[length:var(--font-size-body)] text-destructive">
+                            <span>커뮤니티 목록을 불러오지 못해 귀속할 커뮤니티를 고를 수 없습니다.</span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={communitiesFetching}
+                              aria-busy={communitiesFetching}
+                              onClick={() => { void refetchCommunities(); }}
+                            >
+                              커뮤니티 목록 다시 불러오기
+                            </Button>
+                          </div>
+                        ) : communityStatus === 'loading' ? (
+                          <p id="cmntySn-status" role="status" className="text-[length:var(--font-size-body)] text-muted-foreground">
+                            커뮤니티 목록을 불러오는 중입니다.
+                          </p>
+                        ) : communityStatus === 'empty' ? (
+                          <p id="cmntySn-status" className="text-[length:var(--font-size-body)] text-muted-foreground">
+                            귀속할 수 있는 사용 중인 커뮤니티가 없습니다.
+                          </p>
+                        ) : null}
                         <p id="cmntySn-help" className="text-[length:var(--font-size-body)] text-muted-foreground">
                           커뮤니티에 귀속하면 <strong>승인된 회원과 관리자만</strong> 이 게시판의 글을 보고 쓸 수 있고,
                           통합 검색 결과에서도 제외됩니다. 귀속은 생성 후에는 바꿀 수 없습니다.

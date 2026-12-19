@@ -61,8 +61,8 @@ public class MenuApiController {
     }
 
     @Operation(operationId = "saveMenuStructure", summary = "메뉴 구조 저장",
-            description = "메뉴 위치·속성·추가·삭제와 그 메뉴의 그룹별 메뉴 표시를 한 번에 저장합니다. 구조 버전이 다르면 409 입니다.")
-    @nuri.api.support.ConflictResponse("구조 버전이 다름")
+            description = "메뉴 위치·속성·추가·삭제와 그 메뉴의 그룹별 메뉴 표시를 한 번에 저장합니다. 구조 버전이 다르거나 메뉴 표시를 바꾼 권한 그룹이 그사이 바뀌었거나 삭제됐으면 409 입니다.")
+    @nuri.api.support.ConflictResponse("구조 버전이 다르거나 메뉴 표시를 바꾼 권한 그룹이 바뀌었거나 삭제됨 (code: C013)")
     @PutMapping("/structure")
     @nuri.foundation.core.annotation.SensitiveOperation("메뉴 구조 저장")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.MenuApiController#saveMenuStructure')")

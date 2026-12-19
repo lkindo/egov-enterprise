@@ -40,6 +40,7 @@ import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.UnsatisfiedServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -48,7 +49,6 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
-import org.springframework.web.util.DisconnectedClientHelper;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import java.sql.SQLException;
 import java.util.Collections;
@@ -680,7 +680,7 @@ public class GlobalExceptionHandler {
                     resolve(CommonErrorCode.INVALID_INPUT_VALUE)));
         }
         // 클라이언트가 연결을 끊었다(창 닫기·내려받기 취소) — 받을 상대가 없어 응답을 쓰지 않고, 서버 오류로 남기지도 않는다.
-        if (DisconnectedClientHelper.isClientDisconnectedException(e)) {
+        if (isResponseWriteAbort(e)) {
             log.debug(">>> Client disconnected: {}", e.getClass().getSimpleName());
             return null;
         }
@@ -689,6 +689,21 @@ public class GlobalExceptionHandler {
                 ApiResponse.error(CommonErrorCode.INTERNAL_SERVER_ERROR,
                         resolve("handler.internal_error", null, "서버 내부 오류가 발생했습니다. 지속될 경우 관리자에게 문의해 주세요.")),
                 HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    /**
+     * 응답을 쓰다가 클라이언트 연결이 끊긴 실패인가. 서블릿 컨테이너가 응답 쓰기 실패에만 붙이는 예외로 판정한다 —
+     * 저장소 스트림의 EOF·연결 재설정 같은 서버 쪽 입출력 실패를 이름·문구로 함께 잡으면 빈 성공 응답으로 가려진다.
+     * Tomcat 예외는 컨테이너를 바꿔도 로드되지 않도록 이름으로만 판별한다.
+     */
+    private static boolean isResponseWriteAbort(Throwable error) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (current instanceof AsyncRequestNotUsableException
+                    || "org.apache.catalina.connector.ClientAbortException".equals(current.getClass().getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** ErrorCode.code 키를 현재 로케일(Accept-Language)로 해석한다. 키가 없으면 ErrorCode.getMessage()(영문 기본값)다. */

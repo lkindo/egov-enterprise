@@ -51,8 +51,8 @@ public class EventParticipationApiController {
     }
 
     @Operation(summary = "행사 참가 신청 취소",
-            description = "내 신청(신청·승인)을 취소합니다. 행사가 이미 시작했으면 409, 신청 내역이 없으면 404 입니다.")
-    @nuri.api.support.ConflictResponse("행사가 이미 시작함")
+            description = "내 신청(신청·승인)을 취소합니다. 행사 시작일 당일까지 취소할 수 있습니다. 시작일이 지났거나 이미 취소·반려된 신청이면 409, 신청 내역이 없으면 404 입니다.")
+    @nuri.api.support.ConflictResponse("행사 시작일이 지남 (code: C014), 이미 취소·반려된 신청임 (code: C013)")
     @DeleteMapping("/{evntSn}/applications/me")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.EventParticipationApiController#cancelEventApplication')")
     public ResponseEntity<ApiResponse<Void>> cancelEventApplication(@PathVariable Long evntSn) {

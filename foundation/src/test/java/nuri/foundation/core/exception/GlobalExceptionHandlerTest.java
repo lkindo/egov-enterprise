@@ -938,9 +938,16 @@ class GlobalExceptionHandlerTest {
                 new org.springframework.web.context.request.async.AsyncRequestNotUsableException("Response not usable")));
         assertNull(handler.handleException(new org.apache.catalina.connector.ClientAbortException(
                 new java.io.IOException("Connection reset by peer"))));
-        // 다른 입출력 실패는 서버 오류로 남는다.
+        assertNull(handler.handleException(new IllegalStateException("write failed",
+                new org.apache.catalina.connector.ClientAbortException(new java.io.IOException("Broken pipe")))));
+        // 응답 쓰기가 아닌 입출력 실패는 서버 오류로 남는다 — 저장소 스트림의 EOF·연결 재설정도 클라이언트 탓이 아니다.
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR,
                 handler.handleException(new java.io.IOException("disk full")).getStatusCode());
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR,
+                handler.handleException(new java.io.EOFException("storage stream ended early")).getStatusCode());
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR,
+                handler.handleException(new java.io.UncheckedIOException(
+                        new java.io.IOException("Connection reset by peer"))).getStatusCode());
     }
 
     @Test

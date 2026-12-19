@@ -1,6 +1,6 @@
 'use client';
 
-import { useOptimistic, useRef, useState, useTransition, type FormEvent } from 'react';
+import { useEffect, useOptimistic, useRef, useState, useTransition, type FormEvent } from 'react';
 import { MessageSquare, User, Clock, Trash2, Edit2, Send, X, Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -25,6 +25,34 @@ import {
 
 /** 더 보기 한 번에 읽는 댓글 수 — 상세 서버 조회의 첫 쪽 크기와 같다. */
 const COMMENT_PAGE_SIZE = 100;
+
+/**
+ * 첫 쪽 뒤로 더 읽은 댓글. 글이 바뀌면 앞 글의 댓글이 섞이지 않게 어느 글의 것인지 함께 둔다.
+ * totalOffset 은 마지막으로 더 읽을 때 서버가 센 수와 이 화면이 아는 수의 차이(다른 사람이 지우거나 더한 댓글)다.
+ */
+type MoreComments = { postKey: string; comments: CommentVO[]; totalOffset: number };
+const emptyMoreComments = (postKey: string): MoreComments => ({ postKey, comments: [], totalOffset: 0 });
+
+/**
+ * 마지막으로 읽은 번호 뒤의 댓글을 읽는다. 서버 목록은 번호 오름차순이고, 다른 사람이 앞쪽 댓글을 지우면 행이 앞으로
+ * 당겨진다. 그래서 읽은 쪽의 첫 행이 마지막으로 읽은 번호 이하가 될 때까지(또는 첫 쪽까지) 한 쪽씩 앞으로 가서 건너뛰는
+ * 댓글이 없게 한다. 돌려주는 rows 는 서버 목록의 firstIndex 번째 행부터 이어진 행이다.
+ */
+async function fetchCommentsAfter(pstSn: number, bbsId: string, lastAnsSn: number | undefined, loadedCount: number) {
+  let page = Math.floor(loadedCount / COMMENT_PAGE_SIZE) + 1;
+  const pages: CommentVO[][] = [];
+  let total = 0;
+  for (;;) {
+    const result = await commentService.getComments({ pstSn, bbsId, page, size: COMMENT_PAGE_SIZE });
+    const list = result.list ?? [];
+    pages.unshift(list);
+    total = result.total;
+    const anchored = page === 1 || lastAnsSn === undefined || (list.length > 0 && list[0].ansSn <= lastAnsSn);
+    if (anchored) break;
+    page -= 1;
+  }
+  return { rows: pages.flat(), firstIndex: (page - 1) * COMMENT_PAGE_SIZE, total };
+}
 
 interface CommentSectionProps {
   pstSn: number;
@@ -72,13 +100,22 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
       ? canPermission(user, 'COMMENT_UPDATE') && comment.editable === true
       : canPermission(user, 'COMMENT_DELETE') && comment.deletable === true;
   
-  // 첫 쪽 뒤로 더 읽은 댓글. 서버 목록은 등록순이라 읽은 댓글은 늘 앞쪽 연속 구간이고, 첫 쪽이 다시 그려져(저장 뒤
-  //   revalidate) 겹치는 행은 번호로 거른다.
-  const [moreComments, setMoreComments] = useState<CommentVO[]>([]);
+  // 첫 쪽(initialComments)은 서버 목록의 앞쪽이라, 첫 쪽 마지막 번호 이하인 더 읽은 행은 첫 쪽에 이미 있거나(저장 뒤
+  //   revalidate 로 당겨 온 행) 서버에서 지워진 행이다. 둘 다 거른다.
+  const postKey = `${bbsId}:${pstSn}`;
+  const [moreState, setMoreState] = useState<MoreComments>(() => emptyMoreComments(postKey));
+  const more = moreState.postKey === postKey ? moreState : emptyMoreComments(postKey);
   const [loadingMore, setLoadingMore] = useState(false);
   const loadingMoreRef = useRef(false);
-  const initialIds = new Set(initialComments.map((comment) => comment.ansSn));
-  const loadedComments = [...initialComments, ...moreComments.filter((comment) => !initialIds.has(comment.ansSn))];
+  const postKeyRef = useRef(postKey);
+  useEffect(() => {
+    postKeyRef.current = postKey;
+  }, [postKey]);
+  const initialLastAnsSn = initialComments.at(-1)?.ansSn;
+  const loadedComments = [
+    ...initialComments,
+    ...more.comments.filter((comment) => initialLastAnsSn === undefined || comment.ansSn > initialLastAnsSn),
+  ];
 
   // Optimistic State Management (React 19)
   const [optimisticComments, addOptimisticComment] = useOptimistic<CommentView[], OptimisticCommentAction>(
@@ -120,23 +157,33 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
   const hasWritePending = createPending || editPendingId !== null || deletePendingId !== null;
   // 표시 수는 서버가 센 전체 수를 기준으로 하고, 이 화면에서 더하거나 지운 만큼만 반영한다.
   //   종전에는 불러온 행 수를 세어 100개를 넘는 글도 '댓글 100개' 라 말했다.
-  const hiddenCommentCount = Math.max(0, (totalComments ?? initialComments.length) - loadedComments.length);
+  const knownTotal = totalComments ?? initialComments.length;
+  const hiddenCommentCount = Math.max(0, knownTotal + more.totalOffset - loadedComments.length);
   const commentCount = optimisticComments.length + hiddenCommentCount;
 
   const handleLoadMore = async () => {
     if (loadingMoreRef.current) return;
     loadingMoreRef.current = true;
     setLoadingMore(true);
+    const requestKey = postKey;
+    const lastAnsSn = loadedComments.at(-1)?.ansSn;
+    const loadedCount = loadedComments.length;
     try {
-      // 다음 쪽은 읽은 수로 정한다 — 앞쪽 댓글이 지워져 행이 당겨져도 건너뛰는 댓글 없이 겹치는 행만 생긴다.
-      const page = Math.floor(loadedComments.length / COMMENT_PAGE_SIZE) + 1;
-      const result = await commentService.getComments({ pstSn, bbsId, page, size: COMMENT_PAGE_SIZE });
-      setMoreComments((previous) => {
-        const known = new Set(previous.map((comment) => comment.ansSn));
-        return [...previous, ...(result.list ?? []).filter((comment) => !known.has(comment.ansSn))];
+      const { rows, firstIndex, total } = await fetchCommentsAfter(pstSn, bbsId, lastAnsSn, loadedCount);
+      // 응답을 기다리는 사이 다른 글로 옮겼으면 버린다.
+      if (postKeyRef.current !== requestKey) return;
+      const next = rows.filter((comment) => lastAnsSn === undefined || comment.ansSn > lastAnsSn);
+      const newLastAnsSn = next.at(-1)?.ansSn ?? lastAnsSn;
+      const serverLoadedCount = firstIndex + rows.filter((comment) => newLastAnsSn !== undefined && comment.ansSn <= newLastAnsSn).length;
+      // 남은 수를 이번 응답의 서버 기준으로 맞춘다 — 다른 사람이 지우거나 더해 어긋나도 단추가 읽을 것 없이 남지 않는다.
+      const totalOffset = (total - knownTotal) - (serverLoadedCount - (loadedCount + next.length));
+      setMoreState((previous) => {
+        const base = previous.postKey === requestKey ? previous.comments : [];
+        const known = new Set(base.map((comment) => comment.ansSn));
+        return { postKey: requestKey, comments: [...base, ...next.filter((comment) => !known.has(comment.ansSn))], totalOffset };
       });
     } catch {
-      toast('댓글을 더 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', 'error');
+      if (postKeyRef.current === requestKey) toast('댓글을 더 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', 'error');
     } finally {
       loadingMoreRef.current = false;
       setLoadingMore(false);
@@ -232,7 +279,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
         } else {
           addOptimisticComment({ type: 'delete', payload: id });
           // 첫 쪽은 저장 뒤 다시 그려지지만 더 읽은 댓글은 이 화면의 상태라 직접 뺀다.
-          setMoreComments((previous) => previous.filter((comment) => comment.ansSn !== id));
+          setMoreState((previous) => ({ ...previous, comments: previous.comments.filter((comment) => comment.ansSn !== id) }));
         }
       } catch {
         toast('댓글 삭제 중 오류가 발생했습니다.', 'error');
@@ -274,7 +321,10 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
         } else {
           editValidation.setFormErrors({}, false);
           setEditingId(null);
-          setMoreComments((previous) => previous.map((comment) => comment.ansSn === id ? { ...comment, ansCn: originalContent } : comment));
+          setMoreState((previous) => ({
+            ...previous,
+            comments: previous.comments.map((comment) => comment.ansSn === id ? { ...comment, ansCn: originalContent } : comment),
+          }));
         }
       } catch {
         setEditingId(id);

@@ -57,8 +57,8 @@ public class EventApplicationAdminApiController {
     }
 
     @Operation(summary = "행사 참가 신청 반려",
-            description = "신청·승인된 신청을 반려합니다(자리를 돌려줍니다). 반려된 신청은 다시 신청할 수 없습니다. 버전이 다르면 409 입니다.")
-    @nuri.api.support.ConflictResponse("읽은 버전과 다름")
+            description = "신청·승인된 신청을 반려합니다(자리를 돌려줍니다). 반려된 신청은 다시 신청할 수 없습니다. 이미 취소·반려됐거나 버전이 다르면 409 입니다.")
+    @nuri.api.support.ConflictResponse("이미 취소·반려됐거나 읽은 버전과 다름 (code: C013)")
     @PutMapping("/{evntAplySn}/rejection")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.EventApplicationAdminApiController#rejectEventApplication')")
     public ResponseEntity<ApiResponse<Void>> rejectEventApplication(@PathVariable Long evntSn, @PathVariable Long evntAplySn,

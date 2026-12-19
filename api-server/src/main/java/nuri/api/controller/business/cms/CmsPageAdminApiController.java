@@ -79,8 +79,8 @@ public class CmsPageAdminApiController {
         return ResponseEntity.ok(ApiResponse.success(cmsPageAdminService.getPage(contsSn)));
     }
 
-    @Operation(summary = "초안 저장", description = "초안을 저장합니다. 게시본은 바뀌지 않습니다. 읽은 버전과 다르면 409 입니다.")
-    @nuri.api.support.ConflictResponse("읽은 버전과 다름")
+    @Operation(summary = "초안 저장", description = "초안을 저장합니다. 게시본은 바뀌지 않습니다. 읽은 버전과 다르거나 다른 페이지가 쓰는 주소로 바꾸면 409 입니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013), 이미 쓰는 주소임 (code: C008)")
     @PutMapping("/{contsSn}/draft")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.cms.CmsPageAdminApiController#saveDraft')")
     public ResponseEntity<ApiResponse<CmsPageDetailDto>> saveDraft(

@@ -20,6 +20,8 @@ const { createBoardMaster, getBoardMasterList, getBoardMaster, batchUpdateBoardM
       { cmntySn: 8, cmntyNm: '폐쇄된 모임', useYn: 'N' },
     ],
     queryFn: undefined as undefined | (() => Promise<unknown>),
+    state: {} as { isPending?: boolean; isError?: boolean },
+    refetch: undefined as unknown as ReturnType<typeof vi.fn>,
   },
 }));
 
@@ -36,7 +38,7 @@ vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn(), removeQueries: vi.fn() }),
   useQuery: (options: { queryFn?: () => Promise<unknown> }) => {
     communities.queryFn = options.queryFn;
-    return { data: communities.current };
+    return { data: communities.state.isPending || communities.state.isError ? undefined : communities.current, ...communities.state, refetch: communities.refetch };
   },
 }));
 vi.mock('@/services/business/user/community/CommunityUserService', () => ({
@@ -117,6 +119,8 @@ describe('BoardMakerWizard validation', () => {
     back.mockReset();
     vi.mocked(useToast().toast).mockClear();
     window.sessionStorage.clear();
+    communities.state = {};
+    communities.refetch = vi.fn();
   });
   afterEach(() => { vi.restoreAllMocks(); });
 
@@ -871,6 +875,35 @@ describe('BoardMakerWizard validation', () => {
       const loaded = await communities.queryFn!() as { cmntySn: number }[];
       expect(getCommunityList).toHaveBeenNthCalledWith(2, { page: 2, size: 100 });
       expect(loaded.map((community) => community.cmntySn)).toContain(101);
+    });
+
+    it('커뮤니티 목록을 읽지 못하면 빈 목록 대신 실패를 알리고 다시 불러올 수 있게 한다', () => {
+      communities.state = { isError: true };
+      render(<BoardMakerWizard />);
+
+      expect(screen.getByText('커뮤니티 목록을 불러오지 못해 귀속할 커뮤니티를 고를 수 없습니다.').closest('[role="alert"]')).not.toBeNull();
+      expect(screen.getByLabelText('커뮤니티 귀속')).toHaveAccessibleDescription(/커뮤니티 목록을 불러오지 못해/);
+      expect(screen.queryByText('귀속할 수 있는 사용 중인 커뮤니티가 없습니다.')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: '커뮤니티 목록 다시 불러오기' }));
+      expect(communities.refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('읽는 중과 사용 중인 커뮤니티가 없는 경우를 서로 다르게 말한다', () => {
+      communities.state = { isPending: true };
+      const { unmount } = render(<BoardMakerWizard />);
+      expect(screen.getByText('커뮤니티 목록을 불러오는 중입니다.')).toHaveAttribute('role', 'status');
+      unmount();
+
+      communities.state = {};
+      const original = communities.current;
+      communities.current = [{ cmntySn: 8, cmntyNm: '폐쇄된 모임', useYn: 'N' }];
+      try {
+        render(<BoardMakerWizard />);
+        expect(screen.getByText('귀속할 수 있는 사용 중인 커뮤니티가 없습니다.')).toBeInTheDocument();
+        expect(screen.queryByText('커뮤니티 목록을 불러오지 못해 귀속할 커뮤니티를 고를 수 없습니다.')).toBeNull();
+      } finally {
+        communities.current = original;
+      }
     });
 
     // [2026-10-26 ADR-0043 결정 1] 귀속 게시판의 입구는 커뮤니티 화면이다 — 메뉴 안내를 건너뛰고, 사용 전환 안내도 회원 범위로 말한다.

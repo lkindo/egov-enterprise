@@ -154,44 +154,105 @@ describe('CommentSection Component', () => {
     expect(screen.queryByRole('button', { name: '댓글 더 보기' })).not.toBeInTheDocument();
   });
 
-  it('첫 100개 뒤의 댓글은 더 보기로 다음 쪽을 이어 읽어 볼 수 있다', async () => {
-    const comment = (ansSn: number): CommentVO => ({
-      ansSn, pstSn: mockPstSn, bbsId: mockBbsId, wrterNm: '작성자', editable: false, deletable: false, ansCn: `댓글 ${ansSn}`, crtDt: '2024-03-10T12:00:00Z',
+  // 서버처럼 번호 오름차순 목록을 쪽으로 잘라 준다. 글마다 목록을 따로 둔다.
+  const comment = (ansSn: number, pstSn = mockPstSn): CommentVO => ({
+    ansSn, pstSn, bbsId: mockBbsId, wrterNm: '작성자', editable: false, deletable: false, ansCn: `댓글 ${ansSn}`, crtDt: '2024-03-10T12:00:00Z',
+  });
+  const range = (from: number, to: number, pstSn = mockPstSn) => Array.from({ length: to - from + 1 }, (_, index) => comment(from + index, pstSn));
+  const serveComments = (rowsByPost: Record<number, CommentVO[]>) => {
+    commentServiceMock.getComments.mockImplementation(async ({ pstSn, page = 1, size = 10 }: { pstSn: number; page?: number; size?: number }) => {
+      const rows = rowsByPost[pstSn] ?? [];
+      return { list: rows.slice((page - 1) * size, page * size), total: rows.length, page, size, totalPage: Math.ceil(rows.length / size) };
     });
-    const firstPage = Array.from({ length: 100 }, (_, index) => comment(index + 1));
-    const secondPage = Array.from({ length: 50 }, (_, index) => comment(index + 101));
-    commentServiceMock.getComments.mockResolvedValue({ list: secondPage, total: 150, page: 2, size: 100, totalPage: 2 });
-    render(<CommentSection pstSn={mockPstSn} bbsId={mockBbsId} initialComments={firstPage} totalComments={150} />);
+  };
+
+  it('첫 100개 뒤의 댓글은 더 보기로 다음 쪽을 이어 읽어 볼 수 있다', async () => {
+    serveComments({ [mockPstSn]: range(1, 150) });
+    render(<CommentSection pstSn={mockPstSn} bbsId={mockBbsId} initialComments={range(1, 100)} totalComments={150} />);
 
     expect(screen.queryByText('댓글 150')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
 
     expect(await screen.findByText('댓글 150')).toBeInTheDocument();
     expect(commentServiceMock.getComments).toHaveBeenCalledWith({ pstSn: mockPstSn, bbsId: mockBbsId, page: 2, size: 100 });
+    expect(screen.getAllByText('댓글 101')).toHaveLength(1);
     expect(screen.getByText('댓글 150개')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '댓글 더 보기' })).not.toBeInTheDocument();
   });
 
   it('앞쪽 댓글이 지워져 첫 쪽이 다시 그려지면 겹친 행은 한 번만 보이고 다음 쪽 번호는 읽은 수로 정한다', async () => {
-    const comment = (ansSn: number): CommentVO => ({
-      ansSn, pstSn: mockPstSn, bbsId: mockBbsId, wrterNm: '작성자', editable: false, deletable: false, ansCn: `댓글 ${ansSn}`, crtDt: '2024-03-10T12:00:00Z',
-    });
-    const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => comment(from + index));
-    commentServiceMock.getComments.mockResolvedValueOnce({ list: range(101, 200), total: 250, page: 2, size: 100, totalPage: 3 });
+    serveComments({ [mockPstSn]: range(1, 250) });
     const { rerender } = render(<CommentSection pstSn={mockPstSn} bbsId={mockBbsId} initialComments={range(1, 100)} totalComments={250} />);
     fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
     expect(await screen.findByText('댓글 200')).toBeInTheDocument();
 
     // 1번이 지워지고 첫 쪽이 다시 그려졌다 — 101번이 첫 쪽으로 당겨 와 더 읽은 목록과 겹친다.
+    serveComments({ [mockPstSn]: range(2, 250) });
     rerender(<CommentSection pstSn={mockPstSn} bbsId={mockBbsId} initialComments={range(2, 101)} totalComments={249} />);
     expect(screen.getAllByText('댓글 101')).toHaveLength(1);
     expect(screen.getByText('199개를 보고 있습니다. 아직 보지 않은 댓글이 50개 있습니다.')).toBeInTheDocument();
 
-    commentServiceMock.getComments.mockResolvedValueOnce({ list: range(102, 201), total: 249, page: 2, size: 100, totalPage: 3 });
     fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
     expect(await screen.findByText('댓글 201')).toBeInTheDocument();
     // 199개를 읽었으니 2쪽을 다시 읽는다 — 3쪽으로 넘어가면 당겨진 201번을 건너뛴다.
     expect(commentServiceMock.getComments).toHaveBeenLastCalledWith({ pstSn: mockPstSn, bbsId: mockBbsId, page: 2, size: 100 });
+  });
+
+  it('다른 사람이 앞쪽 댓글을 지워 행이 당겨져도 건너뛰는 댓글 없이 이어 읽는다', async () => {
+    // 첫 쪽을 받은 뒤 다른 사람이 3·4·5번을 지웠다 — 101~103번이 서버 첫 쪽으로 당겨져 2쪽에는 104번부터 온다.
+    serveComments({ [mockPstSn]: range(1, 250).filter((row) => ![3, 4, 5].includes(row.ansSn)) });
+    render(<CommentSection pstSn={mockPstSn} bbsId={mockBbsId} initialComments={range(1, 100)} totalComments={250} />);
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+
+    expect(await screen.findByText('댓글 203')).toBeInTheDocument();
+    for (const ansSn of [101, 102, 103, 104]) expect(screen.getAllByText(`댓글 ${ansSn}`)).toHaveLength(1);
+    // 남은 수는 이번 응답의 서버 기준(247개 중 200번째까지 읽음)으로 말한다.
+    expect(screen.getByText(/아직 보지 않은 댓글이 47개 있습니다/)).toBeInTheDocument();
+  });
+
+  it('다른 사람이 뒤쪽 댓글을 지워 더 읽을 것이 없으면 단추를 거두고 서버가 센 수로 말한다', async () => {
+    serveComments({ [mockPstSn]: range(1, 100) });
+    render(<CommentSection pstSn={mockPstSn} bbsId={mockBbsId} initialComments={range(1, 100)} totalComments={150} />);
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: '댓글 더 보기' })).not.toBeInTheDocument());
+    expect(screen.getByText('댓글 100개')).toBeInTheDocument();
+  });
+
+  it('다른 글로 옮기면 앞 글에서 더 읽은 댓글을 비운다', async () => {
+    const otherPstSn = 2;
+    serveComments({ [mockPstSn]: range(1, 150), [otherPstSn]: range(1001, 1010, otherPstSn) });
+    const { rerender } = render(<CommentSection pstSn={mockPstSn} bbsId={mockBbsId} initialComments={range(1, 100)} totalComments={150} />);
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    expect(await screen.findByText('댓글 150')).toBeInTheDocument();
+
+    rerender(<CommentSection pstSn={otherPstSn} bbsId={mockBbsId} initialComments={range(1001, 1010, otherPstSn)} totalComments={10} />);
+    expect(screen.queryByText('댓글 150')).not.toBeInTheDocument();
+    expect(screen.getByText('댓글 1010')).toBeInTheDocument();
+    expect(screen.getByText('댓글 10개')).toBeInTheDocument();
+  });
+
+  it('더 읽는 사이 다른 글로 옮기면 늦게 온 앞 글의 댓글을 버린다', async () => {
+    const otherPstSn = 2;
+    serveComments({ [mockPstSn]: range(1, 150), [otherPstSn]: range(1001, 1010, otherPstSn) });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const serve = commentServiceMock.getComments.getMockImplementation()!;
+    commentServiceMock.getComments.mockImplementation(async (params: { pstSn: number }) => {
+      if (params.pstSn === mockPstSn) await gate;
+      return serve(params);
+    });
+    const { rerender } = render(<CommentSection pstSn={mockPstSn} bbsId={mockBbsId} initialComments={range(1, 100)} totalComments={150} />);
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+
+    rerender(<CommentSection pstSn={otherPstSn} bbsId={mockBbsId} initialComments={range(1001, 1010, otherPstSn)} totalComments={10} />);
+    await act(async () => { release(); await gate; });
+    // 앞 글 요청이 끝나 응답이 돌아올 때까지 기다린다.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(commentServiceMock.getComments).toHaveBeenCalled();
+
+    expect(screen.queryByText('댓글 150')).not.toBeInTheDocument();
+    expect(screen.getByText('댓글 10개')).toBeInTheDocument();
   });
 
   it('더 읽지 못하면 알리고 단추를 다시 쓸 수 있게 둔다', async () => {
