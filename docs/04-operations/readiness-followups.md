@@ -284,6 +284,19 @@ Blob/Clob 스트리밍, GB/TB 규모, 운영 승인·cutover 전체 절차를 �
 - 기존 배포에 `ip_range`를 더하면 compose가 네트워크를 다시 만들어야 하므로 점검 창에서 `down` 뒤 `up`으로 반영한다.
 - 운영 호스트의 실제 LB·TLS 종단·Linux iptables 경로와 IPv6는 이 리허설 범위 밖이다.
 
+### TLS 종료와 IPv4·IPv6 로그인 제한
+
+2026-12-19에는 외부 통신과 호스트 포트가 없는 격리 환경에서 두 주소의 요청이 서로 다른 로그인 한도로 계산되는지 확인했다. 일회용 TLS 프록시가 앞단에서 실제 연결 주소를 읽어 전달하고, [edge](../../config/edge/default.conf.template)는 이 프록시의 고정 IPv4 주소 하나만 신뢰했다. Next는 `TRUSTED_EDGE_PROXY`를 켰고, API는 Next의 고정 IPv4 주소 하나(`/32`)만 신뢰했다. 클라이언트와 TLS 프록시 사이는 IPv4와 IPv6로, 프록시에서 edge·Next·API로 이어지는 내부 경로는 IPv4로 구성했다.
+
+API와 frontend는 `2f2d57a2d` 이미지, API는 합성 계정을 둔 `e2e` 설정을 사용했다. 이 시험의 edge와 API에만 로그인 한도를 각각 분당 1회로 설정했다. 클라이언트는 일회용 인증서를 검증하고 같은 계정으로 `POST /api/v1/auth/login`을 IPv4로 세 번, 이어서 IPv6로 세 번 호출했다. 여섯 요청은 모두 4초 이내에 끝났다.
+
+| 클라이언트 연결 | 순서별 HTTP 상태 | 성공 로그인 기록 |
+|---|---|---|
+| IPv4 | 200, 429, 429 | 접속 주소와 일치한 1건 |
+| IPv6 | 200, 429, 429 | 접속 주소와 일치한 1건 |
+
+거부 응답 4건은 모두 `LOGIN_RATE_LIMITED`였고 그중 edge의 요청 제한 기록은 2건이었다. [ADR-0059](../02-architecture/decisions/ADR-0059-edge-login-rate-limit.md)의 버스트와 API 한도 차이에 부합한다. 운영 LB의 헤더 처리·TLS 설정, 호스트 방화벽과 내부 컨테이너의 Next 직접 접근, 내부 구간의 IPv6 전송은 검증하지 않았다.
+
 ## ZAP 주간 스캔 경고 분류
 
 주간 실행 `35489408892`(2026-09-20, 리포트 아티팩트 `zap_baseline_frontend`·`zap_fullscan_api`)의
