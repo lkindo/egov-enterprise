@@ -91,30 +91,35 @@ test.describe('공통 셸과 인증', () => {
                 await expect(signals.getByText('오늘 실패 요청', { exact: true })).toBeVisible();
                 await expect(page.getByText(/보안 감사/)).toHaveCount(0);
                 // 오늘 실패 요청 — 이 시험이 낸 실패 요청 하나가 오늘 건수에 더해진다. 다른 시험도 실패 요청을 더할 뿐 지우지 않으므로
-                //   '최소 하나 늘었다' 로 본다. 기록은 비동기 리스너가 쓰므로 API 로 도착을 기다린 뒤 화면을 새로고침해 읽는다.
+                //   '최소 하나 늘었다' 로 보고, 화면 값은 새로고침이 받은 신호 응답의 건수와 정확히 같아야 한다. 기록은 비동기 리스너가
+                //   쓰므로 API 로 도착을 기다린 뒤 새로고침한다. 오늘 건수는 KST 자정에 새로 시작하므로 그 사이 날이 바뀌면 처음부터 다시 잰다.
+                //   새로고침 중에 누르면 단추가 무시해 신호 응답이 오지 않는데, 그때도 다시 잰다.
                 const signalsPath = '/api/v1/admin/dashboard/operational-signals';
+                const failedCount = (data: unknown) => (data as { signals: Array<{ kind: string; count: number | null }> }).signals
+                    .find(signal => signal.kind === 'FAILED_REQUESTS_TODAY')?.count;
                 const failedRequestsToday = async () => {
                     const response = await adminRequest.get(signalsPath);
                     expect(response.status()).toBe(200);
-                    const { signals: counted } = (await response.json()).data as { signals: Array<{ kind: string; count: number | null }> };
-                    return counted.find(signal => signal.kind === 'FAILED_REQUESTS_TODAY')?.count;
+                    return failedCount((await response.json()).data);
                 };
-                const failedBefore = await failedRequestsToday();
-                expect(Number.isSafeInteger(failedBefore), '오늘 실패 요청 건수').toBe(true);
-                expect((await adminRequest.get('/api/v1/admin/operation/events/0')).status(), '없는 행사 조회').toBe(404);
-                await expect.poll(failedRequestsToday, { message: '이 시험의 실패 요청이 오늘 건수에 더해진다', timeout: 30_000 })
-                    .toBeGreaterThanOrEqual(failedBefore! + 1);
                 const failedTodayValue = signals.getByText('오늘 실패 요청', { exact: true }).locator('xpath=following-sibling::p[1]');
-                // 새로고침 중에 누르면 단추가 무시한다 — 신호 응답이 오지 않으면 다시 누른다.
                 await expect(async () => {
-                    await Promise.all([
+                    const measuredOn = screenYmd();
+                    const failedBefore = await failedRequestsToday();
+                    expect(Number.isSafeInteger(failedBefore), '오늘 실패 요청 건수').toBe(true);
+                    expect((await adminRequest.get('/api/v1/admin/operation/events/0')).status(), '없는 행사 조회').toBe(404);
+                    await expect.poll(failedRequestsToday, { message: '이 시험의 실패 요청이 오늘 건수에 더해진다', timeout: 20_000 })
+                        .toBeGreaterThanOrEqual(failedBefore! + 1);
+                    const [refreshed] = await Promise.all([
                         page.waitForResponse(response => new URL(response.url()).pathname === signalsPath
                             && response.request().method() === 'GET' && response.ok(), { timeout: 10_000 }),
                         refresh.click(),
                     ]);
-                    await expect(failedTodayValue).toHaveText(/^[\d,]+건$/, { timeout: 3000 });
-                    expect(Number((await failedTodayValue.innerText()).replace(/\D/g, ''))).toBeGreaterThanOrEqual(failedBefore! + 1);
-                }).toPass({ timeout: 45_000 });
+                    const shownCount = failedCount((await refreshed.json()).data);
+                    expect(shownCount, '새로고침이 받은 오늘 실패 요청').toBeGreaterThanOrEqual(failedBefore! + 1);
+                    await expect(failedTodayValue, '화면은 받은 건수를 그대로 보인다').toHaveText(`${shownCount!.toLocaleString('ko-KR')}건`, { timeout: 3000 });
+                    expect(screenYmd(), '날이 바뀌면 오늘 건수가 새로 시작하므로 다시 잰다').toBe(measuredOn);
+                }).toPass({ timeout: 90_000 });
             });
             test('Global Layout & Navigation Mapping', async ({ page }) => {
                 console.log('>>> Step 1: Sidebar Visibility');

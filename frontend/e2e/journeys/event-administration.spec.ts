@@ -26,9 +26,10 @@ test.describe('Admin System (Core Management)', () => {
             const detailData = (await detail.json()).data;
             expect(detailData).not.toHaveProperty('evntAprvYn');
             expect(detailData).not.toHaveProperty('evntAprvYmd');
-            // 화면에 넣은 값이 그대로 저장된다 — 날짜 입력(YYYY-MM-DD)은 저장형(YYYYMMDD)으로 바뀐다.
+            // 화면에 넣은 값이 그대로 저장된다 — 날짜 입력(YYYY-MM-DD)은 저장형(YYYYMMDD)으로 바뀌고, 행사 연도는 시작일의 연도다.
             const registered = {
                 evntNm: eventName,
+                bizYr: '2026',
                 evntCn: description,
                 evntBgngYmd: '20260501',
                 evntEndYmd: '20260503',

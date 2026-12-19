@@ -105,14 +105,6 @@ test.describe('Deep Security Guard', () => {
             const pstSn = (await createRes.json()).data as string;
             expect(pstSn).toBeTruthy();
 
-            // 화면은 저장값을 한 번 더 정제해 그린다(BoardRichTextContent). 화면만 보면 서버 정제가 빠져도 통과하므로 저장값을 따로 본다.
-            const stored = await request.get(`${BOARD_API}/${bbsId}/posts/${pstSn}?countView=false`, { headers: auth });
-            expect(stored.status()).toBe(200);
-            const storedHtml = (await stored.json()).data.pstCn as string;
-            expect(storedHtml).toContain('<p>safe-body</p>');
-            expect(storedHtml, '서버 저장값에 script 요소가 남으면 안 된다').not.toMatch(/<script\b/i);
-            expect(storedHtml, '서버 저장값에 이벤트 처리기 속성이 남으면 안 된다').not.toMatch(/<[^>]*\son[a-z]+\s*=/i);
-
             let xssDialogFired = false;
             page.on('dialog', async (dialog) => {
                 xssDialogFired = true;
@@ -120,6 +112,14 @@ test.describe('Deep Security Guard', () => {
             });
 
             try {
+                // 화면은 저장값을 한 번 더 정제해 그린다(BoardRichTextContent). 화면만 보면 서버 정제가 빠져도 통과하므로 저장값을 따로 본다.
+                const stored = await request.get(`${BOARD_API}/${bbsId}/posts/${pstSn}?countView=false`, { headers: auth });
+                expect(stored.status()).toBe(200);
+                const storedHtml = (await stored.json()).data.pstCn as string;
+                expect(storedHtml).toContain('<p>safe-body</p>');
+                expect(storedHtml, '서버 저장값에 script 요소가 남으면 안 된다').not.toMatch(/<script\b/i);
+                expect(storedHtml, '서버 저장값에 이벤트 처리기 속성이 남으면 안 된다').not.toMatch(/<[^>]*\son[a-z]+\s*=/i);
+
                 await page.goto(`/admin/community/boards/detail?bbsId=${bbsId}&pstSn=${pstSn}`);
                 const body = page.getByRole('region', { name: '본문', exact: true });
                 await expect(body.getByText('safe-body', { exact: true })).toBeVisible({ timeout: 15000 });

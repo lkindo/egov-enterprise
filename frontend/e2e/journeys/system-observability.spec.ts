@@ -34,7 +34,7 @@ test.describe('System Observability & Intelligence', () => {
         await expect(dialog).toBeVisible();
         // 가동 상태 탭에는 목록이 없다 — 창은 반출 단추 대신 반출할 수 없는 이유와 목록 탭에서 실행하라는 안내를 보인다.
         //   목록 탭의 실제 반출은 이 시험의 범위가 아니다.
-        await expect(dialog).toContainText('현재 탭은 목록 데이터가 없어 반출할 수 없습니다.');
+        await expect(dialog).toContainText(/현재 탭은 목록 데이터가 없어 반출할 수 없습니다\. \S.* 탭에서 실행해 주세요\./);
         await expect(dialog.getByText('반출할 데이터가 없습니다.', { exact: true })).toBeVisible();
         await expect(dialog.getByRole('button', { name: /엑셀 내보내기/ })).toHaveCount(0);
     });

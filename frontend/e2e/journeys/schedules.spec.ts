@@ -132,10 +132,15 @@ test.describe('캘린더 조작', () => {
                 await page.getByRole('button', { name: '전체 보기', exact: true }).click();
                 await expect(row(onDay16), '전체 보기로 그 달의 일정이 다시 보여야 한다').toBeVisible();
 
-                // 등록 — 날짜 기본값은 화면의 오늘이라 지금 보고 있는 달에 들어간다.
+                // 등록 — 지금 보고 있는 달의 17~18일로 시작일과 종료일을 다르게 골라, 두 칸이 서로 뒤바뀌거나 한쪽을 복사하는 배선도 드러낸다.
+                const createdBegin = `${yearMonth}17`;
+                const createdEnd = `${yearMonth}18`;
+                const dateInput = (ymd: string) => `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`;
                 await page.getByRole('button', { name: '일정 등록', exact: true }).click();
                 const createDialog = page.getByRole('dialog', { name: '일정 등록', exact: true });
                 await createDialog.locator('input[name="schdlNm"]').fill(created);
+                await createDialog.getByLabel(/^시작일/).fill(dateInput(createdBegin));
+                await createDialog.getByLabel(/^종료일/).fill(dateInput(createdEnd));
                 const [createResponse] = await Promise.all([
                     page.waitForResponse((response) => new URL(response.url()).pathname === SCHEDULE_API
                         && response.request().method() === 'POST', RESPONSE_WAIT),
@@ -144,10 +149,11 @@ test.describe('캘린더 조작', () => {
                 expect(createResponse.status(), '화면에서 일정 등록이 성공해야 한다').toBe(201);
                 createdSn = (await createResponse.json()).data as number;
                 expect(createdSn).toBeGreaterThan(0);
-                // 등록 창이 보낸 기간 — 등록과 이름만 고친 수정을 거쳐도 서버에 같은 값으로 남아야 한다.
-                const { schdlBgngYmd, schdlEndYmd } = createResponse.request().postDataJSON() as { schdlBgngYmd: string; schdlEndYmd: string };
-                expect(schdlBgngYmd).toMatch(/^\d{8}$/);
-                expect(schdlEndYmd).toMatch(/^\d{8}$/);
+                // 고른 기간 — 등록 요청에 실리고, 등록과 이름만 고친 수정을 거쳐도 서버에 같은 값으로 남아야 한다.
+                const schdlBgngYmd = createdBegin;
+                const schdlEndYmd = createdEnd;
+                expect(createResponse.request().postDataJSON(), '등록 창은 고른 시작일·종료일을 그대로 보낸다')
+                    .toMatchObject({ schdlNm: created, schdlBgngYmd, schdlEndYmd });
                 await expect(createDialog).toBeHidden();
                 await expect(row(created), '등록한 일정이 다시 읽은 월 목록에 보여야 한다').toBeVisible();
                 const stored = await request.get(`${SCHEDULE_API}/${createdSn}`, { headers: auth });
@@ -158,6 +164,8 @@ test.describe('캘린더 조작', () => {
                 await row(created).getByRole('button', { name: `${created} 일정 수정`, exact: true }).click();
                 const editDialog = page.getByRole('dialog', { name: '일정 수정', exact: true });
                 await expect(editDialog.locator('input[name="schdlNm"]')).toHaveValue(created);
+                await expect(editDialog.getByLabel(/^시작일/), '수정 폼은 저장된 시작일을 싣는다').toHaveValue(dateInput(createdBegin));
+                await expect(editDialog.getByLabel(/^종료일/), '수정 폼은 저장된 종료일을 싣는다').toHaveValue(dateInput(createdEnd));
                 await editDialog.locator('input[name="schdlNm"]').fill(edited);
                 const [updateResponse] = await Promise.all([
                     page.waitForResponse((response) => new URL(response.url()).pathname === `${SCHEDULE_API}/${createdSn}`
