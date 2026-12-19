@@ -9,7 +9,7 @@ vi.mock('@/services/business/user/approval/ApprovalUserService', async (importOr
   return { ...actual, approvalUserService: mocks };
 });
 import { approveFromNotification, matchApprovalTurnNotification } from '../approval-notification-action';
-import { APPROVAL_UNDO_MS, cancelApprovalCommit, pendingApprovalCommits, queuedApprovalLabel } from '@/app/approvals/approval-undo-queue';
+import { APPROVAL_UNDO_MS, cancelApprovalCommit, commitApprovalNow, pendingApprovalCommits, queuedApprovalLabel } from '@/app/approvals/approval-undo-queue';
 import notificationActions from '@/extensions/informalsanction/notification-actions';
 import { REPO_ROOT } from '@/test-utils/projection';
 
@@ -33,7 +33,7 @@ describe('approval notification action', () => {
     mocks.confirm.mockResolvedValue(undefined);
   });
   afterEach(() => {
-    pendingApprovalCommits().forEach(cancelApprovalCommit);
+    pendingApprovalCommits().forEach(id => cancelApprovalCommit(id));
     vi.useRealTimers();
   });
 
@@ -131,6 +131,35 @@ describe('approval notification action', () => {
     mocks.getDetail.mockResolvedValue({ ...TURN, atrzCycl: 1, processHistory: [{ type: 'ANSWER', atrzCycl: 1, at: '2026-10-16T10:00:00' }] });
     await expect(approveFromNotification(context())).rejects.toMatchObject({ response: { data: { message: expect.stringContaining('보완 요청의 답이 왔습니다') } } });
     expect(pendingApprovalCommits()).toEqual([]);
+  });
+
+  it('지금 처리 응답 전에는 다시 올리거나 되돌릴 수 없고 실패 후에는 다시 승인할 수 있다', async () => {
+    let fail!: (reason: Error) => void;
+    mocks.confirm.mockReturnValueOnce(new Promise<void>((_, reject) => { fail = reject; }));
+    const first = await approveFromNotification(context());
+    const sending = commitApprovalNow(41);
+    const second = await approveFromNotification(context()).catch((error: unknown) => error);
+    const failed = expect(first.settled).rejects.toThrow('결재 실패');
+    fail(new Error('결재 실패'));
+    await sending;
+    await failed;
+    expect(second).toMatchObject({ response: { data: { message: expect.stringContaining('처리 중') } } });
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    expect(pendingApprovalCommits()).toEqual([]);
+    const retry = await approveFromNotification(context());
+    expect(first.undo?.()).toBe(false);
+    await commitApprovalNow(41);
+    await expect(retry.settled).resolves.toMatchObject({ kind: 'done' });
+    expect(mocks.confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it('이미 보낸 카드의 되돌리기로 같은 문서의 새 승인을 취소할 수 없다', async () => {
+    const old = await approveFromNotification(context());
+    await commitApprovalNow(41);
+    const newer = await approveFromNotification(context());
+    expect(old.undo?.()).toBe(false);
+    expect(newer.undo?.()).toBe(true);
+    await expect(newer.settled).resolves.toEqual({ kind: 'undone' });
   });
 
   it('같은 문서가 이미 처리 예정이면 두 번 올리지 않는다', async () => {

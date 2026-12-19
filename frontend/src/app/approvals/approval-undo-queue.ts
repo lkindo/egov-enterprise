@@ -41,6 +41,12 @@ export interface ScheduleApprovalOptions {
 const pending = new Map<number, PendingCommit>();
 /** 이미 보낸(서버 응답을 기다리는) 승인. 로그아웃은 이것까지 기다린다 — 대기 목록에서는 보내는 순간 빠진다. */
 const inFlight = new Set<Promise<void>>();
+// 결재함과 알림 카드가 같은 전송 상태를 읽는다. 새 세션에 이전 세션의 문서 번호를 노출하지 않는다.
+const EMPTY_IDS: number[] = [];
+let sendingIds = EMPTY_IDS;
+let sendingEpoch: number | undefined;
+// 여러 건 승인은 별도 진행 표시를 쓴다. 단건 목록에 섞으면 처리 중인 선택과 단추가 사라진다.
+const bulkSending = new Map<number, number | undefined>();
 /**
  * 로그아웃이 대기 승인을 보내는 동안 새 승인을 받지 않는다 — 시작한 정리의 대상에서 빠져 사라지지 않게. 그 로그아웃을 시작한 인증 epoch 에
  * 묶는다 — 정리가 상한을 넘겨 늦게 끝나도, 그 사이 다시 로그인한 세션(epoch 가 바뀐다)의 승인은 막지 않는다(Codex 2차 검토).
@@ -55,7 +61,7 @@ function notify() {
   listeners.forEach((listener) => listener());
 }
 
-/** 대기 중인 문서 번호 목록이 바뀔 때마다 부른다. 돌려준 함수로 구독을 푼다. */
+/** 단건 승인 대기 또는 전송 상태가 바뀔 때 부른다. 돌려준 함수로 구독을 푼다. */
 export function subscribeApprovalCommits(listener: () => void): () => void {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
@@ -65,15 +71,32 @@ export function pendingApprovalCommits(): number[] {
   return snapshot;
 }
 
+export function committingApprovalIds(): number[] {
+  return sendingEpoch === getAuthorizationRequestEpoch() ? sendingIds : EMPTY_IDS;
+}
+
+export function isApprovalSending(id: number): boolean {
+  return committingApprovalIds().includes(id)
+    || (bulkSending.has(id) && bulkSending.get(id) === getAuthorizationRequestEpoch());
+}
+
+/** 여러 건 승인도 문서마다 보내기 직전에 선점하고 응답을 받으면 놓는다. */
+export function claimBulkApproval(id: number): (() => void) | undefined {
+  if (pending.has(id) || isApprovalSending(id)) return;
+  const epoch = getAuthorizationRequestEpoch();
+  bulkSending.set(id, epoch);
+  return () => { if (bulkSending.get(id) === epoch) bulkSending.delete(id); };
+}
+
 /**
- * 같은 문서에 이미 대기 중인 승인이 있으면 새로 잡지 않고 false 를 돌려준다(연타 차단).
+ * 같은 문서에 대기 중이거나 전송 중인 승인이 있으면 새로 잡지 않는다.
  * run 의 성공·실패 처리는 호출자가 run 안에서 한다 — 이 모듈은 언제 보낼지만 정한다.
  */
 export function scheduleApprovalCommit(ifmlAtrzSn: number, run: () => Promise<void>,
   { delayMs = APPROVAL_UNDO_MS, onCancel, label }: ScheduleApprovalOptions = {}): boolean {
   // 로그아웃 중이거나 로그아웃한 뒤면 받지 않는다 — 보낼 수 없는 승인을 대기시키지 않는다.
   const closing = closingEpoch !== null && closingEpoch === getAuthorizationRequestEpoch();
-  if (pending.has(ifmlAtrzSn) || closing || isSignedOut()) return false;
+  if (pending.has(ifmlAtrzSn) || isApprovalSending(ifmlAtrzSn) || closing || isSignedOut()) return false;
   const timer = setTimeout(() => { void commit(ifmlAtrzSn); }, delayMs);
   pending.set(ifmlAtrzSn, { timer, run, onCancel, label });
   notify();
@@ -85,10 +108,10 @@ export function queuedApprovalLabel(ifmlAtrzSn: number): QueuedApprovalLabel | u
   return pending.get(ifmlAtrzSn)?.label;
 }
 
-/** 아직 보내지 않았으면 취소하고 true(올린 쪽의 onCancel 을 부른다). 이미 보냈거나 없으면 false. */
-export function cancelApprovalCommit(ifmlAtrzSn: number): boolean {
+/** 알림 카드의 되돌리기는 자신이 올린 작업만 취소한다. 결재함은 현재 대기 행을 취소한다. */
+export function cancelApprovalCommit(ifmlAtrzSn: number, expectedRun?: PendingCommit['run']): boolean {
   const entry = pending.get(ifmlAtrzSn);
-  if (!entry) return false;
+  if (!entry || (expectedRun && entry.run !== expectedRun)) return false;
   clearTimeout(entry.timer);
   pending.delete(ifmlAtrzSn);
   notify();
@@ -101,13 +124,22 @@ async function commit(ifmlAtrzSn: number): Promise<void> {
   if (!entry) return;
   clearTimeout(entry.timer);
   pending.delete(ifmlAtrzSn);
-  notify();
-  const sending = entry.run();
-  inFlight.add(sending);
+  // 구독자가 대기 행이 사라진 것을 보는 순간에도 같은 문서를 다시 올릴 수 없어야 한다.
+  const epoch = getAuthorizationRequestEpoch();
+  sendingIds = [...committingApprovalIds(), ifmlAtrzSn];
+  sendingEpoch = epoch;
+  let sending: Promise<void> | undefined;
   try {
+    notify();
+    sending = entry.run();
+    inFlight.add(sending);
     await sending;
   } finally {
-    inFlight.delete(sending);
+    if (sending) inFlight.delete(sending);
+    if (sendingEpoch === epoch) {
+      sendingIds = sendingIds.filter(id => id !== ifmlAtrzSn);
+      notify();
+    }
   }
 }
 

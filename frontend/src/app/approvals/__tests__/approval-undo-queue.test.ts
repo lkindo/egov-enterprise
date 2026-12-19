@@ -105,6 +105,48 @@ describe('approval-undo-queue', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it('지금 처리로 행이 사라지는 순간부터 실패 응답까지 같은 문서만 막고 재시도를 허용한다', async () => {
+    let fail!: (reason: Error) => void;
+    const run = vi.fn(() => new Promise<void>((_, reject) => { fail = reject; }));
+    const retry = vi.fn().mockResolvedValue(undefined);
+    scheduleApprovalCommit(31, run);
+    const accepted: boolean[] = [];
+    const unsubscribe = subscribeApprovalCommits(() => {
+      if (!pendingApprovalCommits().includes(31)) accepted.push(scheduleApprovalCommit(31, retry));
+    });
+    const first = commitApprovalNow(31);
+    unsubscribe();
+    const duplicate = scheduleApprovalCommit(31, retry);
+    await commitApprovalNow(31);
+    const other = scheduleApprovalCommit(32, retry);
+    await vi.advanceTimersByTimeAsync(APPROVAL_UNDO_MS);
+    fail(new Error('처리 실패'));
+    await expect(first).rejects.toThrow('처리 실패');
+    expect(accepted).toEqual([false]);
+    expect(duplicate).toBe(false);
+    expect(other).toBe(true);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(scheduleApprovalCommit(31, retry)).toBe(true);
+  });
+
+  it('이전 세션의 늦은 응답은 같은 번호의 새 세션 승인을 막거나 잠금을 풀지 않는다', async () => {
+    let finishOld!: () => void;
+    let finishNew!: () => void;
+    scheduleApprovalCommit(33, () => new Promise<void>(resolve => { finishOld = resolve; }));
+    const old = commitApprovalNow(33);
+    advanceAuthorizationRequestEpoch();
+    expect(scheduleApprovalCommit(33, () => new Promise<void>(resolve => { finishNew = resolve; }))).toBe(true);
+    const current = commitApprovalNow(33);
+    finishOld();
+    await old;
+    const accepted = scheduleApprovalCommit(33, vi.fn().mockResolvedValue(undefined));
+    finishNew();
+    await current;
+    expect(accepted).toBe(false);
+    expect(scheduleApprovalCommit(33, vi.fn().mockResolvedValue(undefined))).toBe(true);
+  });
+
   it('되돌리면 보내지 않고, 이미 보낸 뒤에는 되돌릴 수 없다', async () => {
     const run = vi.fn().mockResolvedValue(undefined);
     scheduleApprovalCommit(3, run);

@@ -217,6 +217,25 @@ describe('사이드바 메뉴 조회 상태', () => {
     await waitFor(() => expect(menu.cleanupUnavailableBookmarks).toHaveBeenCalledTimes(2));
   });
 
+  it('정리 대상을 다시 읽는 동안 단추를 잠그고 대상이 없어지면 삭제하지 않는다', async () => {
+    let finish!: (value: { bookmarks: never[]; unavailableCount: number }) => void;
+    menu.getMyBookmarkStatus.mockResolvedValueOnce({ bookmarks: [], unavailableCount: 1 })
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    renderSidebar();
+    await screen.findByText('사용할 수 없는 즐겨찾기 1개가 보관되어 있습니다.');
+    const cleanup = cleanupButton();
+    await userEvent.click(cleanup);
+    try {
+      expect(cleanup).toHaveAttribute('aria-busy', 'true');
+      expect(cleanup).toBeDisabled();
+    } finally {
+      await act(async () => { finish({ bookmarks: [], unavailableCount: 0 }); });
+    }
+    await waitFor(() => expect(cleanup).not.toBeInTheDocument());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(menu.cleanupUnavailableBookmarks).not.toHaveBeenCalled();
+  });
+
   it('같은 틱의 연타에도 확인과 정리 요청은 각각 하나다', async () => {
     menu.getMyBookmarkStatus.mockResolvedValue({ bookmarks: [], unavailableCount: 1 });
     let finish: (value: { removedCount: number }) => void = () => undefined;
@@ -268,6 +287,26 @@ describe('사이드바 메뉴 조회 상태', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith('즐겨찾기 상태를 확인하거나 삭제하지 못했습니다. 다시 시도해 주세요.', 'error'));
     expect(cleanup).not.toHaveAttribute('aria-busy', 'true');
     expect(mutation).toHaveBeenCalledTimes(1);
+  });
+
+  it('재조회 중 비활성화로 초점을 잃은 단추에도 확인을 취소하면 초점이 돌아온다', async () => {
+    let finish!: (value: []) => void;
+    menu.getMyBookmarkStatus.mockResolvedValue({ bookmarks: [], unavailableCount: 1 });
+    renderSidebar();
+    await screen.findByText('사용할 수 없는 즐겨찾기 1개가 보관되어 있습니다.');
+    menu.getHeadMenus.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const cleanup = cleanupButton();
+    await userEvent.click(cleanup);
+    // jsdom은 브라우저와 달리 비활성화만으로 초점을 잃지 않는다.
+    const temporary = document.body.appendChild(document.createElement('button'));
+    temporary.focus();
+    temporary.remove();
+    expect(document.body).toHaveFocus();
+    await act(async () => { finish([]); });
+    await confirmDialog();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(cleanup).toHaveFocus());
+    expect(menu.cleanupUnavailableBookmarks).not.toHaveBeenCalled();
   });
 
   it('열린 서랍 위 확인창의 Escape는 정리만 취소하고 서랍·초점을 보존한다', async () => {
