@@ -1048,7 +1048,8 @@ test.describe('권한 변경과 충돌 제어', () => {
                 const catalog = await data<{ navigation: Navigation[]; operations: { code: string }[] }>(await request.get(`${AUTHORIZATION}/catalog`, { headers: auth }), '권한 카탈로그 조회');
                 // 과다 부여를 막는다 — 저장된 기능권한은 묶음 원장의 권한 가운데 현재 기능 목록에 있는 것과 정확히 같아야 한다
                 //   (permission-bundle-model.previewBundle 이 목록에 없는 코드는 더하지 않는다).
-                const bundleLedger = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'config', 'governance', 'permission-bundles.json'), 'utf8')) as {
+                // 경로는 리터럴 하나로 둔다 — 조각으로 이으면 변경 범위 계약이 중간 접두(config/governance)를 폴더째 읽기로 센다.
+                const bundleLedger = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../config/governance/permission-bundles.json'), 'utf8')) as {
                     bundles: { name: string; permissions: string[] }[];
                 };
                 const bundle = bundleLedger.bundles.find(entry => entry.name === BUNDLE_NAME);
