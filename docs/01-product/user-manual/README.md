@@ -68,3 +68,5 @@
 | [행사 참가 신청 및 취소](event/user-event-participation.md) | 사용자 | 행사·외부인사 | 진행 행사 카드, 정원·마감·신청/취소·재신청 및 승인/반려 상태 |
 | [행사 정보·신청자 승인 및 외부인사 관리](event/admin-event-external-hr-manage.md) | 관리자 | 행사·외부인사 | 행사 CRUD, 신청자 심사, 외부인사 마스킹·감사 로그·삭제 순서 |
 | [포상 기록 관리](reward/admin-reward-record-manage.md) | 관리자 | 포상 기록 | 포상 기록 CRUD, 수상자 검색(`UserPicker`), 활성 계정 검증·버전 잠금 |
+| [업무 홈 실시간 상태 구역 안내](dashboard/user-home-realtime-status.md) | 사용자 | 실시간 대시보드 | `#home-realtime` 3개 STOMP 지표, 5s/30s/60s 주기, 연결 상태 및 권한 |
+| [업무 화면 패턴 갤러리 및 화면 구성 예제(시연 전용)](showcase/admin-patterns-layout-showcase.md) | 관리자 | 시연·참조 | `demo` 전용 A1/A2+A3/A7 정적 패턴 갤러리, 로컬 `localStorage` 토큰 시뮬레이터 |
