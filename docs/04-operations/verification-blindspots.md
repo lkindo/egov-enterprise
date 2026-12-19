@@ -99,9 +99,17 @@ node scripts/run-isolated-e2e.mjs -- e2e/journeys/department-work.spec.ts --proj
 
 | 항목 | 확인한 범위 | 남은 증거 |
 |---|---|---|
-| GAP-DEP-001 | [의존성 제출 계약](../../scripts/dependency-submission-contract.test.mjs)에서 잘못된 권한과 검사 누락을 검출했다. 같은 저장소의 [PR #1441 검사](https://github.com/lkindo/egov-enterprise/actions/runs/50440551673/job/155635766935)에서 스냅샷 준비 확인과 신규 고위험 런타임 의존성 검사 단계가 모두 성공했다. | [PR 증분 검사](../03-guides/cicd-pipeline.md#pr-증분-의존성-검사)의 같은 저장소 PR과 공개 포크 PR 양쪽에서 신규 High가 실제로 차단되는지, 양쪽 스냅샷이 모두 없을 때 비교 API가 경고를 생략하는지 확인한다. |
-| GAP-MIG-001 | [이관 실행기 시험](../../migration-tool/src/test/java/nuri/migration/MigrationWorkflowRunnerTest.java)과 [원천별 계약](../../migration-tool/src/test/java/nuri/migration/adapter/SourceAdapterCapabilityContractTest.java)에서 미검증 원천의 공개 COMMIT 차단과 수동 확인 조건을 확인했다. | [이관 복구 절차](migration-recovery-runbook.md)에 따라 도입 원천과 드라이버 조합별로 실제 대사·복구와 전환 가능성을 확인한다. 합성 데이터 시험만으로 지원 등급을 올리지 않는다. |
-| GAP-SEC-004 | [edge 설정 계약](../../scripts/edge-trust-boundary-contract.test.mjs), [클라이언트 주소 해석](../../foundation/src/test/java/nuri/foundation/security/net/ClientIpResolverTest.java), [요청 제한](../../business-core/src/test/java/nuri/business/security/filter/RateLimitFilterTest.java)의 정상·거부 동작을 확인했다. | [신뢰 경계](../02-architecture/decisions/ADR-0019-client-ip-trust-boundary.md)를 실제 LB·TLS·방화벽·IPv6 구성과 대조하고, 내부 경로를 포함해 클라이언트 주소와 로그인 제한이 일치하는지 운영 담당자가 확인한다. |
+| GAP-DEP-001 | [제출 계약](../../scripts/dependency-submission-contract.test.mjs)과 [같은 저장소 PR의 정상 경로](https://github.com/lkindo/egov-enterprise/actions/runs/50440551673/job/155635766935)를 확인했다. [비교 응답 재현과 격리 시험](#두-스냅샷이-모두-없을-때)에서 누락 경고와 신규 런타임 High 차단을 확인했다. | 같은 저장소와 승인된 공개 포크의 실제 PR에서 신규 High 차단, 포크에서 스냅샷 누락 시 게시와 검사 동작을 확인한다. 경고가 없는 응답도 양쪽 제출 기록과 대조한다. |
+| GAP-MIG-001 | [이관 실행기 시험](../../migration-tool/src/test/java/nuri/migration/MigrationWorkflowRunnerTest.java)과 [원천별 계약](../../migration-tool/src/test/java/nuri/migration/adapter/SourceAdapterCapabilityContractTest.java)에서 미검증 원천의 공개 COMMIT 차단과 수동 확인 조건을 확인했다. [격리 통합 시험](migration-recovery-runbook.md#배포용-jar과-원천-조회-범위)에서는 배포용 JAR과 원천 조회 범위, 복구·대사를 확인했다. | [이관 복구 절차](migration-recovery-runbook.md)에 따라 도입 원천과 드라이버 조합별로 실제 대사·복구와 전환 가능성을 확인한다. 합성 데이터 시험만으로 지원 등급을 올리지 않는다. |
+| GAP-SEC-004 | [edge 설정 계약](../../scripts/edge-trust-boundary-contract.test.mjs), [클라이언트 주소 해석](../../foundation/src/test/java/nuri/foundation/security/net/ClientIpResolverTest.java), [요청 제한](../../business-core/src/test/java/nuri/business/security/filter/RateLimitFilterTest.java)의 정상·거부 동작과 [격리 TLS 프록시를 거친 IPv4·IPv6별 로그인 제한](readiness-followups.md#tls-종료와-ipv4ipv6-로그인-제한)을 확인했다. | [신뢰 경계](../02-architecture/decisions/ADR-0019-client-ip-trust-boundary.md)를 실제 LB·TLS·방화벽·IPv6 구성과 대조하고, 내부 경로를 포함해 클라이언트 주소와 로그인 제한이 일치하는지 운영 담당자가 확인한다. |
+
+#### 두 스냅샷이 모두 없을 때
+
+`head`가 없다는 경고 하나로 `base`의 스냅샷 유무를 판단할 수 없다. 제출 대기 시간이 지나면 두 SHA의 [생성 잡](../../.github/workflows/dependency-submission.yml)과 PR의 [게시 잡](../../.github/workflows/dependency-submission-publish.yml)을 함께 확인한다. PR의 제출을 복구한 뒤 같은 커밋 쌍을 다시 비교한다. 기준 브랜치도 누락됐다면 [PR 증분 검사 절차](../03-guides/cicd-pipeline.md#스냅샷이-없을-때-무엇을-해야-하는가)를 따른다.
+
+2026-12-19 원본 저장소에서 [PR #1440](https://github.com/lkindo/egov-enterprise/pull/1440)의 세 커밋(`ec987c9ef`, `0a89fb688`, `0cedfa091`)을 각각 기준으로 삼아 `0637d2dd3`과 비교하니 매번 스냅샷 수가 0 대 1이었다. 이 세 커밋끼리 이력 순으로 비교한 세 조합에서는 모두 `head` 누락 경고만 받았다. [준비 검사](../../scripts/dependency-snapshot-readiness.mjs)에 이 응답 헤더를 넣어 대기 시간을 0초로 설정하니 세 조합 모두 거부됐다. 대조군 `ca4b0e60d`와 `0637d2dd3` 사이에는 경고가 없어 통과했다. 제출 상태는 바뀔 수 있고, 경고가 없으면 이 검사는 개수를 별도로 확인하지 않는다.
+
+[CI에 고정된 액션](../../.github/workflows/ci.yml)의 [v5.0.1 실행 파일](https://github.com/actions/dependency-review-action/tree/bbc44d14a204704ccc493733616cd1e93a0321ec/dist)을 Node 24 격리 환경에서 같은 검사 설정으로 실행했다. 로컬 비교 API의 합성 응답에서 런타임 High·Critical 추가는 각각 위험 의존성 오류로 종료됐다. 런타임 Moderate 추가, 개발용 High 추가, 런타임 High 제거, 알려진 위험이 없는 런타임 추가는 통과했다. 실제 PR의 패키지 인식과 공개 포크의 권한·제출 경로는 별도 확인 대상이다.
 
 ## 워크플로 점검 절차
 

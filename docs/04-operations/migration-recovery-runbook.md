@@ -34,6 +34,24 @@ node scripts/heavy-run-queue.mjs run --kind gradle -- node scripts/run-gradle.mj
 - Oracle Free 표준화 시험은 타임스탬프 경계, 조회 및 분할 매핑, 대사를 포함한다.
 - Tibero 기동은 시험용 라이선스가 필요하다. 격리 시험을 통과해도 공개 COMMIT 차단은 유지한다.
 
+### 배포용 JAR과 원천 조회 범위
+
+2026-12-19에 일회용 DB와 합성 데이터로 아래 12개 클래스의 86건을 실행했다. 실패·건너뜀은 없었다.
+
+위 86건과 별도로 매핑 로더의 식별자 보존 시험 2건이 통과했다. [ADR-0008](../02-architecture/decisions/ADR-0008-multi-source-approved-migration-workflow.md) 작성 당시의 YAML 식별값 유실 문제는 현재 [매핑 로더](../../migration-tool/src/main/java/nuri/migration/model/MappingLoader.java)가 원천과 대상의 `endpointId`를 보존하며 [회귀 시험](../../migration-tool/src/test/java/nuri/migration/model/MappingLoaderEndpointBindingTest.java)이 확인한다.
+
+| 시험 | 확인한 범위 |
+|---|---|
+| 배포용 JAR 5건 | PostgreSQL은 [작업 공간](../../migration-tool/src/test/java/nuri/migration/MigrationWorkspacePackagedCliIntegrationTest.java)에서 실제 CLI로 원천 탐색·검토·모의 적재를 실행하고 입력 변경을 거부했다. Oracle Free·MySQL·MariaDB·SQL Server는 각각 원천 탐색부터 검토한 계획의 검증과 모의 적재까지 성공했다. 미검토 계획, 바뀐 애플리케이션 JAR, 공개 COMMIT은 거부했다. |
+| 원천 조회 범위 57건 | Oracle Free 6건, MySQL 14건, MariaDB 18건, SQL Server 19건으로 계정이 확인할 수 있는 객체의 범위와 전체 목록으로 인정할 수 없는 경우를 구분했다. |
+| PostgreSQL 복구·대사 24건 | 프로세스 강제 종료와 재개 1건, 대상 환경 결속 4건, 적재 결과 대사 19건을 확인했다. |
+
+```sh
+node scripts/heavy-run-queue.mjs run --kind gradle -- node scripts/run-gradle.mjs :migration-tool:test --tests '*PackagedCliIntegrationTest' --tests '*DiscoveryVisibilityIntegrationTest' --tests '*EtlCrashRecoveryPostgresIntegrationTest' --tests '*TargetEnvironmentBindingPostgresIntegrationTest' --tests '*ReconciliationPostgresIntegrationTest' --rerun --warning-mode fail
+```
+
+CUBRID와 Tibero는 위 묶음에 없다. 이 결과는 도입 계정의 실제 조회 권한이나 기관 환경의 전환 자격을 부여하지 않는다. [지원 등급과 전환 조건](#대상-고정과-승인)은 그대로 적용한다.
+
 ### CUBRID 합성 복구 재현
 
 [CUBRID 격리 실행](readiness-followups.md#이관-cubrid-실행-환경과-검증-경계)에 기록된 JDBC 버전과 SHA-256을 확인한 로컬 파일을 사용한다. 드라이버를 저장소나 배포 JAR에 넣지 않는다. 다음 명령은 외부 DB 주소를 받지 않으며 Testcontainers의 CUBRID 11.4와 PostgreSQL 17에서만 실행한다.

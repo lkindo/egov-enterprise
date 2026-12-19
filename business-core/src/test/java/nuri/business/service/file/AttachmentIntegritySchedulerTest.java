@@ -189,9 +189,10 @@ class AttachmentIntegritySchedulerTest {
         assertThat(Files.readString(directory.resolve("last-complete.json"))).contains("DRIFT");
         assertThat(store.loadHealth().orElseThrow().lastHealthyEpochSeconds()).isEqualTo(pass);
         var afterDriftRestart = new SimpleMeterRegistry();
-        new AttachmentIntegrityMetrics(store, afterDriftRestart, true, clock);
+        var afterDriftHealth = new AttachmentIntegrityMetrics(store, afterDriftRestart, true, clock);
         assertThat(afterDriftRestart.get(AttachmentIntegrityMetrics.HEALTHY_AGE).gauge().value()).isEqualTo(14400);
         assertThat(afterDriftRestart.get(AttachmentIntegrityMetrics.LAST_RUN_UNHEALTHY).gauge().value()).isEqualTo(1);
+        java.lang.ref.Reference.reachabilityFence(afterDriftHealth);
         when(references.scan(5)).thenReturn(new AttachmentReferenceIntegrityService.Result(5, 0, 1, false));
         scheduler.scan();
         assertThat(store.loadHealth().orElseThrow().lastHealthyEpochSeconds()).isEqualTo(pass);
@@ -205,9 +206,10 @@ class AttachmentIntegritySchedulerTest {
                 "{\"schemaVersion\":1,\"observedSinceEpochSeconds\":9999999999,\"lastHealthyEpochSeconds\":0,\"lastRunUnhealthy\":false}")) {
             Files.writeString(directory.resolve("health.json"), bad);
             var registry = new SimpleMeterRegistry();
-            new AttachmentIntegrityMetrics(new AttachmentIntegrityReportStore(
+            var invalidHealth = new AttachmentIntegrityMetrics(new AttachmentIntegrityReportStore(
                     JsonMapper.builder().configureForJackson2().build(), directory.toString()), registry, true, clock);
             assertThat(registry.get(AttachmentIntegrityMetrics.OBSERVATION_HEALTHY).gauge().value()).isZero();
+            java.lang.ref.Reference.reachabilityFence(invalidHealth);
             assertThat(Files.readString(directory.resolve("health.json"))).isEqualTo(bad);
         }
         var store = mock(AttachmentIntegrityReportStore.class);
@@ -230,10 +232,11 @@ class AttachmentIntegritySchedulerTest {
         var unavailableStore = spy(persistedStore);
         doThrow(new IOException("private-path")).when(unavailableStore).probeWritable();
         var restoredRegistry = new SimpleMeterRegistry();
-        new AttachmentIntegrityMetrics(unavailableStore, restoredRegistry, true, clock);
+        var restoredHealth = new AttachmentIntegrityMetrics(unavailableStore, restoredRegistry, true, clock);
         assertThat(restoredRegistry.get(AttachmentIntegrityMetrics.OBSERVATION_HEALTHY).gauge().value()).isZero();
         assertThat(restoredRegistry.get(AttachmentIntegrityMetrics.HEALTHY_AGE).gauge().value()).isEqualTo(120);
         assertThat(restoredRegistry.get(AttachmentIntegrityMetrics.LAST_RUN_UNHEALTHY).gauge().value()).isZero();
+        java.lang.ref.Reference.reachabilityFence(restoredHealth);
         verify(unavailableStore).probeWritable();
         verify(unavailableStore, never()).saveHealth(any());
         assertThat(persistedStore.loadHealth().orElseThrow()).isEqualTo(anchors);
@@ -380,13 +383,14 @@ class AttachmentIntegritySchedulerTest {
         clock.advance(Duration.ofSeconds(300));
 
         var registry = new SimpleMeterRegistry();
-        new AttachmentIntegrityMetrics(spyStore, registry, true, clock);
+        var concurrentHealth = new AttachmentIntegrityMetrics(spyStore, registry, true, clock);
 
         assertThat(store.loadHealth().orElseThrow()).isEqualTo(existingHealth);
         assertThat(registry.get(AttachmentIntegrityMetrics.OBSERVATION_HEALTHY).gauge().value()).isEqualTo(1.0);
         assertThat(registry.get(AttachmentIntegrityMetrics.LAST_RUN_UNHEALTHY).gauge().value()).isEqualTo(1.0);
         assertThat(registry.get(AttachmentIntegrityMetrics.HEALTHY_AGE).gauge().value())
                 .isEqualTo(clock.instant().getEpochSecond() - 200L);
+        java.lang.ref.Reference.reachabilityFence(concurrentHealth);
     }
 
     @Test
