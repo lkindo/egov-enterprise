@@ -1,6 +1,7 @@
 package nuri.business.service.file;
 
 import nuri.business.domain.file.FileMaster;
+import nuri.business.security.authorization.PermissionCodes;
 import nuri.business.support.AuthorizationTestPrincipal;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
@@ -8,25 +9,31 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
 
-import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * 메모보고를 선택하지 않은 구성에서도 공통 첨부 정책은 권한 없는 열람과 지시 후 추가를 거부해야 한다.
  * 열람 허용은 메모보고 기능을 포함한 구성에서 실제 조회 권한과 참조원으로 검증한다.
  */
-@DisplayName("메모보고 첨부의 열람 거부와 지시 후 추가 제한")
+@DisplayName("메모보고 첨부의 당사자 판정과 지시 후 추가 제한")
 class MemoReportAttachmentReachabilityTest {
 
     private static final long ATCH_FILE_SN = 101L;
 
     private SingleConnectionDataSource source;
+    private JdbcAttachmentReferenceResolver resolver;
     private FileAccessPolicy policy;
 
     @BeforeEach
@@ -37,8 +44,7 @@ class MemoReportAttachmentReachabilityTest {
                 + " user_id VARCHAR(20), rptr_id VARCHAR(20), drctn_mttr VARCHAR(2000))");
         jdbc.update("INSERT INTO tb_memo_rpt_info VALUES (1, ?, 'author-login', 'author-esntl', 'recipient-esntl', NULL)",
                 ATCH_FILE_SN);
-        JdbcAttachmentReferenceResolver resolver =
-                new JdbcAttachmentReferenceResolver(jdbc, List.of(() -> List.of(AttachmentSource.MEMO_REPORT)));
+        resolver = new JdbcAttachmentReferenceResolver(jdbc, List.of(() -> List.of(AttachmentSource.MEMO_REPORT)));
         policy = new FileAccessPolicy(resolver);
     }
 
@@ -58,6 +64,30 @@ class MemoReportAttachmentReachabilityTest {
         FileMaster master = new FileMaster(ATCH_FILE_SN);
         master.setFrstRgtrId("uploader-login");
         return master;
+    }
+
+    // core 변이 시험은 app 시험을 실행하지 않는다. 원본은 등록 권한의 효력을, 기능을 뺀 생성물은 미등록 권한 거부를 확인한다.
+    @ParameterizedTest
+    @CsvSource({
+            "author-login, author-esntl, true, false",
+            "author-login, other-esntl, true, false",
+            "other-login, author-esntl, false, false",
+            "recipient-login, recipient-esntl, false, true"
+    })
+    @DisplayName("작성자와 수신자를 구별하고 원장에 등록된 조회 권한만 인정한다")
+    void memoPartyNeedsRegisteredReadPermission(String loginId, String esntlId, boolean owner, boolean reader) {
+        var principal = AuthorizationTestPrincipal.principal(loginId, esntlId, "CUSTOM");
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                principal, null, List.of(new SimpleGrantedAuthority("MEMO_RPT_READ"))));
+
+        var grants = resolver.resolve(ATCH_FILE_SN, loginId, esntlId);
+
+        assertThat(grants.resolutionFailed()).isFalse();
+        assertThat(grants.personalReference()).isTrue();
+        assertThat(grants.personalOwnerGrant()).isEqualTo(owner);
+        assertThat(grants.personalReaderGrant()).isEqualTo(reader);
+        boolean mayRead = (owner || reader) && PermissionCodes.ALL.contains("MEMO_RPT_READ");
+        assertThat(grants.bodyReadDenied()).isEqualTo(!mayRead);
     }
 
     @Test
