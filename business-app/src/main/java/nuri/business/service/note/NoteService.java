@@ -138,9 +138,10 @@ public class NoteService {
         if (isSentNoteType(type)) {
             NoteTrnsmit trnsmit = noteTrnsmitRepository.findById(relationSn)
                     .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-            // 발신자 본인만 조회 가능(IDOR 차단). 연결 검사보다 먼저 봐야 403/404 차이로 남의 연결을 알 수 없다.
+            // 발신자 본인만 조회 가능(IDOR 차단). 남의 사본은 없는 번호와 같은 404 라 번호가 있는지도 알 수 없고,
+            //   연결 검사보다 먼저 봐서 쪽지 번호와 맞는지도 알 수 없다.
             if (currentUserId == null || !currentUserId.equals(trnsmit.getSndrId())) {
-                throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+                throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
             }
             assertNoteRelation(noteSn, trnsmit.getNote());
             // [V2_21] 발신자가 삭제한 쪽지는 목록에서 숨긴 것과 일관되게 상세도 부재로 처리
@@ -157,9 +158,9 @@ public class NoteService {
         } else {
             NoteRecptn recptn = noteRecptnRepository.findById(relationSn)
                     .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-            // 수신자 본인만 조회 가능(IDOR 차단). 연결 검사보다 먼저 본다.
+            // 수신자 본인만 조회 가능(IDOR 차단). 보낸 쪽지와 같이 남의 사본은 404 이고 연결 검사보다 먼저 본다.
             if (currentUserId == null || !currentUserId.equals(recptn.getRcvrId())) {
-                throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+                throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
             }
             assertNoteRelation(noteSn, recptn.getNote());
             // [V2_21] 수신자가 삭제한 사본은 상세도 부재로 처리
@@ -296,18 +297,18 @@ public class NoteService {
         if (isSentNoteType(type)) {
             NoteTrnsmit trnsmit = noteTrnsmitRepository.findById(relationSn)
                     .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-            // 발신자 본인만 삭제 가능(IDOR 차단)
+            // 발신자 본인만 삭제 가능(IDOR 차단). 남의 사본은 없는 번호와 같은 404 다.
             if (currentUserId == null || !currentUserId.equals(trnsmit.getSndrId())) {
-                throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+                throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
             }
             trnsmit.markDeleted();
             purgeIfBothPartiesDeleted(trnsmit.getNoteSndngSn());
         } else {
             NoteRecptn recptn = noteRecptnRepository.findById(relationSn)
                     .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-            // 수신자 본인만 삭제 가능(IDOR 차단)
+            // 수신자 본인만 삭제 가능(IDOR 차단). 남의 사본은 없는 번호와 같은 404 다.
             if (currentUserId == null || !currentUserId.equals(recptn.getRcvrId())) {
-                throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+                throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
             }
             recptn.markDeleted();
             if (recptn.getNoteDsptch() != null) {

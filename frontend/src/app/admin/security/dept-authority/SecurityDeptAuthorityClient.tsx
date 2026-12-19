@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { notifyAuthorizationChanged } from '@/lib/auth/authorization-state';
 import { authorizationAdminService } from '@/services/foundation/system/AuthorizationAdminService';
 import { authorizationKeys } from '@/queries/authorization-keys';
+import { invalidateAuthorizationQueries } from '../authority/components/group-member-queries';
 import { authorizationDepartmentChangeSchema, type AuthorizationDepartmentSnapshot, type AuthorizationGroupSummary } from '@/lib/auth/authorization-management-contract';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { FormErrorSummary } from '@/components/ui/form';
@@ -36,7 +37,7 @@ export default function SecurityDeptAuthorityClient() {
   const error = departments.error || groups.error || roster.error;
   const keyword = filter.trim();
   const shownDepartments = (departments.data ?? []).filter((department) => `${department.name} ${department.id}`.includes(keyword));
-  const refresh = async () => { await queryClient.invalidateQueries({ queryKey: authorizationKeys.all }); };
+  const refresh = () => invalidateAuthorizationQueries(queryClient);
   const reloadRoster = (departmentId: string) => queryClient.invalidateQueries({ queryKey: [...scope, 'department-memberships', departmentId], exact: true });
   return (
     <WorkListPage title="부서별 그룹 배정" description="부서 구성원을 확인한 뒤 선택한 사용자에게 그룹을 추가하거나 회수합니다." breadcrumbItems={[{ label: '보안' }, { label: '부서별 권한 그룹' }]}

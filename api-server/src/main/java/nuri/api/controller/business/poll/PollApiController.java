@@ -77,6 +77,7 @@ public class PollApiController {
     }
 
     @Operation(summary = "설문 참여(투표)", description = "조회한 투표 버전이 다르면 409입니다.")
+    @nuri.api.support.ConflictResponse("조회한 투표 버전과 다름")
     @PostMapping("/{pollSn}/vote/{pollArtclSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.poll.PollApiController#vote')")
     public ResponseEntity<ApiResponse<Void>> vote(

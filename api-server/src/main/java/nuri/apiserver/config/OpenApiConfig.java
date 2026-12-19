@@ -81,6 +81,25 @@ public class OpenApiConfig {
         };
     }
 
+    /**
+     * {@link nuri.api.support.ConflictResponse} 가 붙은 연산에 409 응답을 싣는다. 컨트롤러가 {@code @ApiResponse} 로 409 를 직접
+     * 선언했으면 그쪽을 둔다. 본문은 다른 오류 응답과 같은 표준 봉투다.
+     */
+    @Bean
+    public OperationCustomizer conflictResponseCustomizer() {
+        return (operation, handlerMethod) -> {
+            nuri.api.support.ConflictResponse conflict = handlerMethod.getMethodAnnotation(nuri.api.support.ConflictResponse.class);
+            ApiResponses responses = operation.getResponses();
+            if (conflict == null || responses == null || responses.containsKey("409")) {
+                return operation;
+            }
+            responses.addApiResponse("409", new ApiResponse().description(conflict.value())
+                    .content(new Content().addMediaType(APPLICATION_JSON,
+                            new MediaType().schema(new Schema<>().$ref(ERROR_ENVELOPE_REF)))));
+            return operation;
+        };
+    }
+
     private static void normalizeEnvelopeMediaType(Content content) {
         if (content == null) {
             return;
@@ -197,7 +216,8 @@ public class OpenApiConfig {
      *   <li>{@code 404} — <b>경로 변수를 가진</b> 오퍼레이션만. 식별자로 조회하지 않는 목록 API 에
      *       404 를 광고할 이유가 없다.</li>
      *   <li>{@code 409} — <b>붙이지 않는다.</b> 중복·낙관적 락 충돌은 도메인마다 성립 조건이 달라
-     *       기계가 판정할 수 없다. 필요한 컨트롤러가 {@code @ApiResponse} 로 개별 선언할 몫이다.</li>
+     *       기계가 판정할 수 없다. 필요한 연산이 {@link nuri.api.support.ConflictResponse} 로 조건을 적고
+     *       {@code conflictResponseCustomizer} 가 싣는다.</li>
      * </ul>
      *
      * <p>이미 선언된 상태 코드는 <b>덮어쓰지 않는다</b> — 컨트롤러가 명시한 구체적 설명이 이 일반

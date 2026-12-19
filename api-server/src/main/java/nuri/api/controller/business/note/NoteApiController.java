@@ -82,8 +82,9 @@ public class NoteApiController {
         return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.created(noteSn));
     }
 
+    // 상세(GET /{noteSn})와 같은 자리에 다른 식별자를 두지 않는다 — 삭제는 쪽지가 아니라 내 사본(수신·발송 관계)을 지운다.
     @Operation(summary = "쪽지 삭제", description = "수신 또는 발신 목록에서 쪽지를 삭제합니다.")
-    @DeleteMapping("/{relationSn}")
+    @DeleteMapping("/relations/{relationSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.note.NoteApiController#deleteNote')")
     public ResponseEntity<ApiResponse<Void>> deleteNote(
             @AuthenticationPrincipal UserDetails userDetails,

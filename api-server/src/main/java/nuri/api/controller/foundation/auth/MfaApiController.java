@@ -23,6 +23,7 @@ public class MfaApiController {
     private final JwtTokenProvider jwt;
     private final ClientIpResolver clientIps;
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "2단계 인증 상태 조회")
     @GetMapping("/status")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.MfaApiController#mfaStatus')")
     public ApiResponse<MfaStatusResponse> mfaStatus(HttpServletResponse response) {
@@ -32,6 +33,7 @@ public class MfaApiController {
                 status.recoveryCodesRemaining(), status.siteEnabled()));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "사이트 전체 2단계 인증 설정 조회")
     @GetMapping("/site-policy")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.MfaApiController#mfaSitePolicy')")
     public ApiResponse<MfaSitePolicyResponse> mfaSitePolicy(HttpServletResponse response) {
@@ -39,6 +41,7 @@ public class MfaApiController {
         return ApiResponse.success(MfaSitePolicyResponse.of(mfa.sitePolicy()));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "사이트 전체 2단계 인증 설정 변경")
     @PostMapping("/site-policy")
     @nuri.foundation.core.annotation.SensitiveOperation("사이트 전체 2단계 인증 사용 여부 변경")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.MfaApiController#mfaChangeSitePolicy')")
@@ -48,6 +51,7 @@ public class MfaApiController {
         return ApiResponse.success(MfaSitePolicyResponse.of(mfa.changeSitePolicy(body.enabled(), body.password(), body.code())));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "2단계 인증 등록 시작")
     @PostMapping("/enrollment/start")
     @nuri.foundation.core.annotation.SensitiveOperation("MFA 등록 시작")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.MfaApiController#mfaStartEnrollment')")
@@ -57,6 +61,7 @@ public class MfaApiController {
         return enrollment(mfa.startEnrollment(body.password()));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "로그인 도전으로 2단계 인증 등록 준비")
     @PostMapping("/enrollment/prepare")
     @nuri.foundation.core.annotation.SensitiveOperation("제한 도전을 통한 MFA 등록 준비")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.MfaApiController#mfaPrepareEnrollment')")
@@ -66,6 +71,7 @@ public class MfaApiController {
         return enrollment(mfa.prepareEnrollment(body.challengeToken(), clientIps.resolve(request)));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "2단계 인증 등록 확인")
     @PostMapping("/enrollment/confirm")
     @nuri.foundation.core.annotation.SensitiveOperation("MFA 등록 확인")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.MfaApiController#mfaConfirmEnrollment')")
@@ -74,6 +80,7 @@ public class MfaApiController {
         return complete(auth.confirmMfaEnrollment(body.challengeToken(), body.code(), clientIps.resolve(request)), response);
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "2단계 인증 로그인 확인")
     @PostMapping("/verify")
     @nuri.foundation.core.annotation.SensitiveOperation("MFA 로그인 확인")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.MfaApiController#mfaVerifyLogin')")
@@ -82,6 +89,7 @@ public class MfaApiController {
         return complete(auth.verifyMfaLogin(body.challengeToken(), body.code(), body.recoveryCode(), clientIps.resolve(request)), response);
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "민감 작업 재인증")
     @PostMapping("/reauthenticate")
     @nuri.foundation.core.annotation.SensitiveOperation("MFA 민감 작업 재인증")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.MfaApiController#mfaReauthenticate')")
@@ -92,6 +100,7 @@ public class MfaApiController {
         return ApiResponse.success(new MfaReauthenticationResponse(result.reauthToken(), result.expiresAt()));
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "복구 코드 재발급")
     @PostMapping("/recovery-codes")
     @nuri.foundation.core.annotation.SensitiveOperation("MFA 복구코드 재발급")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.MfaApiController#mfaRegenerateRecoveryCodes')")
@@ -100,6 +109,7 @@ public class MfaApiController {
         return complete(auth.regenerateMfaRecoveryCodes(body.reauthToken(), clientIps.resolve(request)), response);
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "2단계 인증 해제")
     @PostMapping("/disable")
     @nuri.foundation.core.annotation.SensitiveOperation("MFA 해제")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.MfaApiController#mfaDisable')")
@@ -111,6 +121,7 @@ public class MfaApiController {
         return ApiResponse.success(null);
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "관리자 승인 2단계 인증 복구")
     @PostMapping("/recovery/admin")
     @nuri.foundation.core.annotation.SensitiveOperation("관리자 승인 MFA 복구")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.MfaApiController#mfaRecoverAccount')")

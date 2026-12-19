@@ -124,9 +124,17 @@ public class ApiSecurityConfigTest extends ControllerTestSupport {
     @DisplayName("미인증 사용자 접근 - 401 반환")
     void unauthorizedAccessTest() throws Exception {
         mockMvc.perform(get("/api/v1/admin/system/users"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.code").value("A001"))
+                .andExpect(jsonPath("$.message").value("인증이 필요합니다."));
 
         verify(operationalAuditInterceptor).publishSecurityFailure(any(), eq(401));
+
+        mockMvc.perform(get("/api/v1/admin/system/users").header("Accept-Language", "en"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Unauthorized Access"));
     }
 
     @Test

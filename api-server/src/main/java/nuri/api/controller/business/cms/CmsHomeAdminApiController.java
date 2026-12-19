@@ -36,6 +36,7 @@ public class CmsHomeAdminApiController {
     }
 
     @Operation(summary = "업무 홈 소개 지정", description = "게시 중인 페이지를 지정하거나 비워서 해제합니다. 읽은 설정 버전과 다르면 409 입니다.")
+    @nuri.api.support.ConflictResponse("읽은 설정 버전과 다름")
     @PutMapping
     @SensitiveOperation("업무 홈 소개 지정")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.cms.CmsHomeAdminApiController#updateHome')")

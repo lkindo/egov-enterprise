@@ -2030,7 +2030,7 @@
   },
   {
     "method": "DELETE",
-    "path": "/api/v1/notes/{relationSn}",
+    "path": "/api/v1/notes/relations/{relationSn}",
     "handler": "nuri.api.controller.business.note.NoteApiController#deleteNote",
     "access": "PERMISSION",
     "permission": "NOTE_DELETE"

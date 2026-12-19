@@ -132,7 +132,6 @@ public class ApiSecurityConfig {
                         org.springframework.web.servlet.LocaleResolver localeResolver,
                         tools.jackson.databind.ObjectMapper objectMapper)
                         throws Exception {
-                HttpStatusEntryPoint unauthorizedEntryPoint = new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED);
                 http
                                 .securityMatchers(matchers -> matchers.requestMatchers(
                                                 pathMatcher("/api/v1/**"),
@@ -181,8 +180,12 @@ public class ApiSecurityConfig {
                                                         }
                                                         operationalAuditInterceptor.publishSecurityFailure(
                                                                         request, HttpStatus.UNAUTHORIZED.value());
-                                                        unauthorizedEntryPoint.commence(
-                                                                        request, response, authenticationException);
+                                                        // 컨트롤러의 인증 예외와 같은 본문을 쓴다 — 빈 401 은 클라이언트가 응답 형식으로 사유를 읽지 못한다.
+                                                        response.setContentType("application/json;charset=UTF-8");
+                                                        response.setStatus(HttpStatus.UNAUTHORIZED.value());
+                                                        response.getWriter().write(objectMapper.writeValueAsString(
+                                                                        globalExceptionHandler.securityChainUnauthenticated(
+                                                                                        localeResolver.resolveLocale(request))));
                                                 })
                                                 .accessDeniedHandler((request, response, accessDeniedException) -> {
                                                         var rateLimit = rateLimitFilterProvider.getIfAvailable();

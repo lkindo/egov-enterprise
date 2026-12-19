@@ -42,6 +42,7 @@ public class AuthApiController {
     private final ClientIpResolver clientIpResolver;
     private final UserService userService;
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "로그인")
     @PostMapping("/login")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.AuthApiController#login')")
     public ApiResponse<TokenResponse> login(@Valid @RequestBody LoginRequest loginRequest,
@@ -59,6 +60,7 @@ public class AuthApiController {
         return ApiResponse.success(tokenResponse);
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "토큰 재발급")
     @PostMapping("/reissue")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.AuthApiController#reissue')")
     public ApiResponse<TokenResponse> reissue(
@@ -72,6 +74,7 @@ public class AuthApiController {
         return ApiResponse.success(tokenResponse);
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "로그아웃")
     @PostMapping("/logout")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.AuthApiController#logout')")
     public ApiResponse<String> logout(HttpServletRequest request, HttpServletResponse response) {
@@ -93,6 +96,7 @@ public class AuthApiController {
         return ApiResponse.success("Logged out successfully");
     }
 
+    @io.swagger.v3.oas.annotations.Operation(summary = "현재 사용자 조회")
     @GetMapping("/me")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.AuthApiController#getCurrentUser')")
     public ApiResponse<CurrentUserResponse> getCurrentUser() {

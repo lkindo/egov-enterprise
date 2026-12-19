@@ -127,6 +127,7 @@ public class CommonCodeApiController {
     @Operation(summary = "공통코드 계층 일괄 저장",
             description = "코드 탐색기 편집 결과(코드그룹의 소속 분류코드)를 일괄 반영합니다. 각 항목의 cdId·clsfCd·version 은 필수이며, "
                     + "불러온 뒤 다른 관리자가 고친 그룹이 하나라도 있으면 아무것도 바꾸지 않고 409 를 돌려줍니다.")
+    @nuri.api.support.ConflictResponse("불러온 뒤 다른 관리자가 고친 그룹이 있음 — 아무것도 바꾸지 않음")
     @PutMapping("/cmmn/batch-hierarchy")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#updateCmmnCodeHierarchy')")
     public ResponseEntity<ApiResponse<Void>> updateCmmnCodeHierarchy(

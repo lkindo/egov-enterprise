@@ -75,6 +75,7 @@ public class CommunityOperatorApiController {
 
     @Operation(summary = "운영자 지정·해제",
             description = "승인된 회원을 운영자로 지정하거나 해제합니다. 운영자는 마지막 남은 운영자를 해제할 수 없습니다(409, 관리자는 할 수 있습니다). 운영자·관리자만 합니다.")
+    @nuri.api.support.ConflictResponse("운영자가 마지막 남은 운영자를 해제하려 함(관리자는 해제할 수 있음)")
     @PutMapping("/members/{userId}/manager")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.community.CommunityOperatorApiController#designateOperator')")
     public ResponseEntity<ApiResponse<Void>> designateOperator(@PathVariable Long cmntySn, @PathVariable String userId,
@@ -85,6 +86,7 @@ public class CommunityOperatorApiController {
 
     @Operation(summary = "운영자 소개·기본 정보 수정",
             description = "커뮤니티 이름·소개를 고칩니다. 사용 여부·템플릿은 관리자만 바꿉니다. 버전이 다르면 409, 운영자가 아니면 403 입니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름")
     @PutMapping("/profile")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.community.CommunityOperatorApiController#updateOperatorProfile')")
     public ResponseEntity<ApiResponse<Void>> updateOperatorProfile(@PathVariable Long cmntySn,

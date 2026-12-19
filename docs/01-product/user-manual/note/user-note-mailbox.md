@@ -30,7 +30,7 @@ routes:
 | 쪽지 발송 | `NOTE_SEND` | `POST /api/v1/notes` (`201`) | 수신자 `1~100명`(활성 계정 `userSttsCd='P'`만 허용). `notification` 모듈이 있으면 제목만 담은 `새 쪽지` 알림을 발송합니다. |
 | 받은 쪽지 열람 | 수신자 본인(`NOTE_READ`) | `GET /api/v1/notes/{noteSn}?type=received&relationSn=...` | 조회 즉시 `openYn='Y'`(읽음)로 전환됩니다. |
 | 보낸 쪽지 열람 | 발신자 본인(`NOTE_READ`) | `GET /api/v1/notes/{noteSn}?type=sent&relationSn=...` | 수신자별 `읽음`/`읽지 않음` 상태를 함께 반환합니다(삭제된 사본 포함). |
-| 쪽지 삭제 | 당사자 본인(`NOTE_DELETE`) | `DELETE /api/v1/notes/{relationSn}?type=recv\|sent` | 본인 측만 논리 삭제(`delYn='Y'`)하며 상대방 사본은 유지됩니다. **발신자와 모든 수신자가 삭제하면 DB에서 물리 삭제**되고 미참조 첨부도 해제됩니다. |
+| 쪽지 삭제 | 당사자 본인(`NOTE_DELETE`) | `DELETE /api/v1/notes/relations/{relationSn}?type=recv\|sent` | 본인 측만 논리 삭제(`delYn='Y'`)하며 상대방 사본은 유지됩니다. **발신자와 모든 수신자가 삭제하면 DB에서 물리 삭제**되고 미참조 첨부도 해제됩니다. |
 
 ## 4. 화면 구성 및 기능
 

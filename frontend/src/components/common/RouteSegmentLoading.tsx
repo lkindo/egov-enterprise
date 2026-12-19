@@ -6,7 +6,7 @@ interface RouteSegmentLoadingProps {
 }
 
 /**
- * 일반 업무 라우트(`/approvals`, `/survey`, `/smart-toolkit`, `/note`) 공통 스켈레톤.
+ * 관리자 밖 라우트 구간(`loading.tsx`)의 공통 스켈레톤 — 구간 로더가 없으면 루트 로더가 머리글까지 덮는다.
  * 전역 오버레이 스피너 대신 본문 영역만 스켈레톤으로 채워 레이아웃 셸과 접근성 상태를 유지한다.
  */
 export function RouteSegmentLoading({ label }: RouteSegmentLoadingProps) {

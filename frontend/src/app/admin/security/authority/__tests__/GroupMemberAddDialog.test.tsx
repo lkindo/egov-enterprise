@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider, type InvalidateQueryFilters, type Query } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { userOrgKeys } from '@/queries/user-org-keys';
 import { GroupMemberAddDialog } from '../components/GroupMemberAddDialog';
 
 const mocks = vi.hoisted(() => ({
@@ -106,8 +107,10 @@ describe('GroupMemberAddDialog — 구성원 추가', () => {
     await userEvent.click(dialog.getByRole('button', { name: '1명 추가' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(mocks.toast).toHaveBeenCalledWith('구성원 1명을 추가했습니다. 지금 구성원은 3명입니다.', 'success');
-    expect(invalidate).toHaveBeenCalledTimes(1);
-    const filters: InvalidateQueryFilters | undefined = invalidate.mock.calls[0]![0];
+    // 구성원 조회와 사용자 상세(사용자 허브의 '권한 그룹' 칸) 두 갈래를 다시 읽는다.
+    expect(invalidate).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: userOrgKeys.userDetail.all });
+    const filters: InvalidateQueryFilters | undefined = invalidate.mock.calls.find(([candidate]) => candidate?.predicate)?.[0];
     const predicate = filters?.predicate;
     if (!predicate) throw new Error('구성원 변경 뒤 무효화에 predicate 가 없습니다.');
     // predicate 는 queryKey 만 읽는다 — 시험용 조회 객체는 그 필드만 갖는다.
