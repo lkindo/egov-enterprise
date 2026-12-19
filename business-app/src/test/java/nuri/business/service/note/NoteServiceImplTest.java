@@ -272,7 +272,7 @@ class NoteServiceImplTest {
         for (long noteSn : List.of(9L, 10L)) {
             assertThatThrownBy(() -> noteService.getNoteDetail(noteSn, "sent", 1L, "me"))
                     .as("쪽지 번호가 맞든 틀리든 같은 응답이어야 연결을 알아내지 못한다")
-                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.ACCESS_DENIED);
+                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND);
         }
     }
 
@@ -291,7 +291,7 @@ class NoteServiceImplTest {
     }
 
     @Test
-    @DisplayName("[보안 H1] 보낸 쪽지 상세 조회 - 소유자 아니면 ACCESS_DENIED (IDOR 차단)")
+    @DisplayName("[보안 H1] 보낸 쪽지 상세 조회 - 소유자 아니면 없는 번호와 같은 RESOURCE_NOT_FOUND (IDOR 차단)")
     void getNoteDetail_sent_notOwner_accessDenied() {
         Long relationSn = 2L;
         Note note = Note.builder().noteSn(1L).build();
@@ -305,7 +305,7 @@ class NoteServiceImplTest {
         assertThatThrownBy(() -> noteService.getNoteDetail(1L, "sent", relationSn, "attacker"))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
-                .isEqualTo(CommonErrorCode.ACCESS_DENIED);
+                .isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND);
     }
 
     @Test
@@ -373,7 +373,7 @@ class NoteServiceImplTest {
     }
 
     @Test
-    @DisplayName("[보안 H1] 받은 쪽지 상세 조회 - 소유자 아니면 ACCESS_DENIED (IDOR 차단)")
+    @DisplayName("[보안 H1] 받은 쪽지 상세 조회 - 소유자 아니면 없는 번호와 같은 RESOURCE_NOT_FOUND (IDOR 차단)")
     void getNoteDetail_received_notOwner_accessDenied() {
         // given: 수신자는 user2인데 요청자는 attacker
         Long relationSn = 3L;
@@ -385,7 +385,7 @@ class NoteServiceImplTest {
         assertThatThrownBy(() -> noteService.getNoteDetail(1L, "received", relationSn, "attacker"))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
-                .isEqualTo(CommonErrorCode.ACCESS_DENIED);
+                .isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND);
     }
 
     @Test
@@ -595,7 +595,7 @@ class NoteServiceImplTest {
     }
 
     @Test
-    @DisplayName("[보안 H1] 쪽지 삭제 - 소유자 아니면 ACCESS_DENIED (IDOR 차단)")
+    @DisplayName("[보안 H1] 쪽지 삭제 - 소유자 아니면 없는 번호와 같은 RESOURCE_NOT_FOUND (IDOR 차단)")
     void deleteNote_notOwner_accessDenied() {
         // given: 발신자는 user1인데 요청자는 attacker
         Long relationSn = 2L;
@@ -606,7 +606,7 @@ class NoteServiceImplTest {
         assertThatThrownBy(() -> noteService.deleteNote(relationSn, "sent", "attacker"))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
-                .isEqualTo(CommonErrorCode.ACCESS_DENIED);
+                .isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND);
         assertThat(trnsmit.getDelYn()).isNotEqualTo("Y"); // 소프트삭제조차 되지 않음
     }
 

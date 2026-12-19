@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "5817e54d9fee3c70454e956f4e2c8f3f4572cc516e12c588afb7632621f93798",
+  "inventoryHash": "b7f7f57fee78d7849a47cf36d616f100ac5bd84d8179d5eeb258f02a17cdee31",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -2922,12 +2922,12 @@
       "transport": "generated-executor",
       "callee": "this.executeGenerated",
       "method": "delete",
-      "target": "/api/v1/notes/{relationSn}",
+      "target": "/api/v1/notes/relations/{relationSn}",
       "operationId": "deleteNote",
       "descriptorName": "deleteNoteOperation",
       "mappingStatus": "generated-operation",
       "specialCase": null,
-      "id": "4444836f88b033512d4b"
+      "id": "d1b20014ba7467806698"
     },
     {
       "file": "frontend/src/services/business/user/poll/PollUserService.ts",

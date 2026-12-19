@@ -189,6 +189,7 @@ public class ApprovalApiController {
                     + "그 임시저장을 지우며, 이미 상신했거나 버전이 다르면 409, 둘 중 하나만 보내면 400 입니다. 상신이 실패하면 임시저장은 남습니다. "
                     + "참조자(references)를 함께 지정할 수 있습니다 — 사용 중이고 결재 조회 권한이 있는 사람만, 결재선과 겹치지 않게 20명까지이며 "
                     + "지정된 사람은 알림을 받고 그 문서를 계속 읽습니다(되돌릴 수 없습니다).")
+    @nuri.api.support.ConflictResponse("함께 보낸 임시저장을 이미 상신했거나 그 버전이 다름")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#createApproval')")
@@ -233,6 +234,7 @@ public class ApprovalApiController {
                     + "문서가 진행 중이 아니거나 버전이 다르면 409 입니다. 사용 중이고 결재 조회 권한이 있는 사람만, 결재선과 겹치지 않게 한 문서에 "
                     + "서로 다른 사람 20명까지이며 이 차수에 이미 참조자인 사람은 무시합니다. 지금 차수에 새로 지정한 사람 수를 돌려주고, 이 "
                     + "문서에 처음 참조되는 사람에게 알림이 갑니다. 되돌릴 수 없습니다.")
+    @nuri.api.support.ConflictResponse("이미 처리했거나, 기안자가 이 차수에 참조자를 지정했거나, 문서가 진행 중이 아니거나, 버전이 다름")
     @PostMapping("/{id}/references")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#addReferences')")
     public ResponseEntity<ApiResponse<Integer>> addReferences(@PathVariable Long id,
@@ -262,6 +264,7 @@ public class ApprovalApiController {
             description = "신청자 본인이 상신한 결재 중 대기(신청) 상태인 건을 취소(철회)합니다. "
                     + "내용과 처리 이력은 보존됩니다. 신청자 본인만 가능하며 관리자도 대리 회수할 수 없습니다. "
                     + "상세·목록에서 받은 버전(version)이 필수이며 없으면 400, 다르면 409 입니다.")
+    @nuri.api.support.ConflictResponse("상세·목록에서 받은 버전과 다름")
     @DeleteMapping("/{id}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#cancelApproval')")
     public ResponseEntity<ApiResponse<Void>> cancelApproval(@PathVariable Long id,
@@ -324,6 +327,7 @@ public class ApprovalApiController {
     @Operation(summary = "Create Approval Temporary Draft",
             description = "작성 중인 기안을 임시저장합니다. 업무 구분·제목·본문·결재선 중 하나는 있어야 하고, 결재자가 없는 단계는 받지 않습니다. "
                     + "결재자 자격은 저장할 때 보지 않습니다. 한 사람이 20건까지 둘 수 있으며 넘으면 409(C014) 입니다. 알림은 나가지 않습니다.")
+    @nuri.api.support.ConflictResponse("한 사람당 임시저장 20건을 넘음 (code: C014)")
     @PostMapping("/temporary-drafts")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#createApprovalTemporaryDraft')")
@@ -337,6 +341,7 @@ public class ApprovalApiController {
     @Operation(summary = "Update Approval Temporary Draft",
             description = "임시저장한 기안의 내용과 결재선을 통째로 바꿉니다. 읽은 버전(version)이 필수이며 다르면 409(C013) 입니다. "
                     + "저장할 때마다 버전이 오르고, 응답의 버전으로 다음 저장·상신을 합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/temporary-drafts/{temporaryDraftSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#updateApprovalTemporaryDraft')")
     public ResponseEntity<ApiResponse<ApprovalTemporaryDraftSummaryDto>> updateApprovalTemporaryDraft(
@@ -384,6 +389,7 @@ public class ApprovalApiController {
     @Operation(summary = "Create Approval Saved Line",
             description = "지금 결재선을 이름을 붙여 저장합니다. 결재자가 모두 지금 결재자로 지정할 수 있는 사람(본인 아님·사용 중·결재 권한)이어야 하며, "
                     + "아니면 400 입니다. 한 사람이 20개까지 둘 수 있으며 넘으면 409(C014), 같은 이름이 있으면 409(C008) 입니다.")
+    @nuri.api.support.ConflictResponse("한 사람당 결재선 20개를 넘음 (code: C014) 또는 같은 이름이 있음 (code: C008)")
     @PostMapping("/saved-lines")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#createApprovalSavedLine')")
@@ -396,6 +402,7 @@ public class ApprovalApiController {
     @Operation(summary = "Update Approval Saved Line",
             description = "저장한 결재선의 이름과 결재선을 통째로 바꿉니다(덮어쓰기). 저장과 같은 자격 검사를 지나야 하며, 다른 결재선과 이름이 "
                     + "겹치면 409(C008) 입니다. 내 결재선이 아니면 404 입니다.")
+    @nuri.api.support.ConflictResponse("다른 결재선과 이름이 겹침 (code: C008)")
     @PutMapping("/saved-lines/{savedLineSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#updateApprovalSavedLine')")
     public ResponseEntity<ApiResponse<ApprovalSavedLineSummaryDto>> updateApprovalSavedLine(
@@ -418,6 +425,7 @@ public class ApprovalApiController {
     @Operation(summary = "Remind Current Approvers",
             description = "기안자가 지금 차례인 결재자에게 재알림을 보냅니다. 같은 차수에서 하루에 한 번이며, 오늘 이미 보냈으면 409 입니다. "
                     + "알림을 받은 사람 수를 돌려줍니다.")
+    @nuri.api.support.ConflictResponse("오늘 이 차수에 이미 알림을 보냄")
     @PostMapping("/{id}/reminders")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#remindApprovers')")
     public ResponseEntity<ApiResponse<Integer>> remindApprovers(@PathVariable Long id) {
@@ -427,6 +435,7 @@ public class ApprovalApiController {
     @Operation(summary = "Replace Approver",
             description = "기안자가 아직 처리하지 않은 결재자를 다른 사람으로 바꿉니다. 앞 단계 승인은 그대로이고, 새 결재자는 상신 때와 같은 "
                     + "검사(본인·사용 중·결재 권한·중복)를 지나야 합니다. 이미 처리한 결재자이거나 버전이 다르면 409 입니다.")
+    @nuri.api.support.ConflictResponse("이미 처리한 결재자이거나 버전이 다름")
     @PutMapping("/{id}/approvers")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#replaceApprover')")
     public ResponseEntity<ApiResponse<Void>> replaceApprover(@PathVariable Long id,
@@ -437,7 +446,8 @@ public class ApprovalApiController {
 
     @Operation(summary = "Request Supplement",
             description = "결재자가 반려하지 않고 기안자에게 보완을 요청합니다. 문서는 진행 중으로 남고 요청한 결재자의 차례도 그대로입니다. "
-                    + "이미 열린 보완 요청이 있으면 409 입니다.")
+                    + "기안자가 결재자를 바꿔 결재선에서 빠졌거나, 이미 처리한 결재이거나, 읽은 버전과 다르거나, 이미 열린 보완 요청이 있으면 409 입니다.")
+    @nuri.api.support.ConflictResponse("결재자 교체로 결재선에서 빠졌거나 이미 처리한 결재이거나 읽은 버전과 다르거나 이미 열린 보완 요청이 있음 (code: C013)")
     @PostMapping("/{id}/supplement-requests")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#requestSupplement')")
     public ResponseEntity<ApiResponse<Void>> requestSupplement(@PathVariable Long id,

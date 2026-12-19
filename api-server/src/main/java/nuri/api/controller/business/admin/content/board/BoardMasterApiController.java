@@ -101,6 +101,7 @@ public class BoardMasterApiController {
     @Operation(summary = "게시판 마스터 수정",
             description = "상세 조회에서 받은 version 을 함께 보냅니다(없으면 400, 다르면 409). 템플릿·유형·속성·커뮤니티 귀속은 "
                     + "만든 뒤 바꾸지 않으므로 받지 않습니다(보내면 400).")
+    @nuri.api.support.ConflictResponse("상세 조회에서 받은 version 과 다름")
     @PutMapping("/{bbsId}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.admin.content.board.BoardMasterApiController#updateBoardMaster')")
     public ResponseEntity<ApiResponse<Void>> updateBoardMaster(@PathVariable String bbsId,
@@ -130,6 +131,7 @@ public class BoardMasterApiController {
     @Operation(summary = "게시판 마스터 영구 삭제",
             description = "행을 물리 삭제합니다. 설정이 지정한 용도(designations)가 있는 게시판은 409(B007)이고 사유에 용도를 싣습니다. "
                     + "활성 게시판이거나 게시글이 남아 있으면 400 입니다(서비스 레이어 재검증).")
+    @nuri.api.support.ConflictResponse("설정이 지정한 용도가 있는 게시판임 (code: B007)")
     @DeleteMapping("/{bbsId}/physical")
     // [2026-10-23 ADR-0040 결정 9] 되돌릴 수 없는 삭제라 민감 작업 원장에 남긴다 — 게시판 변경 이력은 지운 게시판을 남기지 않는다.
     @nuri.foundation.core.annotation.SensitiveOperation("게시판 영구 삭제")
@@ -154,6 +156,7 @@ public class BoardMasterApiController {
     @Operation(summary = "게시판 마스터 일괄 영구 삭제",
             description = "대상마다 지정 용도 없음·비활성·게시글 0건을 재검증하며, 하나라도 어긋나면 전체가 롤백됩니다. 없는 대상이 "
                     + "있으면 404 이고 다른 검사보다 먼저입니다. 지정 게시판이 섞이면 요청 순서와 상관없이 409(B007), 사용 중·글 있음은 400 입니다.")
+    @nuri.api.support.ConflictResponse("지정 게시판이 섞여 있음 (code: B007)")
     @PostMapping("/batch/delete")
     @nuri.foundation.core.annotation.SensitiveOperation("게시판 일괄 영구 삭제")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.admin.content.board.BoardMasterApiController#deleteBoardMastersInBatch')")
@@ -171,6 +174,7 @@ public class BoardMasterApiController {
                     + "예약 게시를 받지 않는 게시판의 미래 시작일, 오늘보다 이른 종료일, 시작일보다 이른 종료일은 400 입니다. "
                     + "경로의 게시판에 없는 글은 404, 사용 안 함 게시판은 조회 대행 권한(BOARD_READ_ALL)이 없으면 404 입니다. "
                     + "바뀐 항목은 게시판 변경 이력에 남습니다.")
+    @nuri.api.support.ConflictResponse("목록에서 읽은 version 과 다름")
     @PatchMapping("/{bbsId}/posts/{pstSn}/period")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.admin.content.board.BoardMasterApiController#updatePostPeriod')")
     public ResponseEntity<ApiResponse<Void>> updatePostPeriod(@PathVariable String bbsId, @PathVariable Long pstSn,
@@ -185,6 +189,7 @@ public class BoardMasterApiController {
                     + "모든 대상을 다시 판정해 하나라도 경로의 게시판에 없으면 404, 새 종료일이 시작일보다 앞이 되는 글이 있으면 "
                     + "그 글 번호와 함께 400 이며, 이때는 아무것도 바꾸지 않습니다. 그 사이 다른 사람이 같은 글을 고쳤으면 409 이고 전체가 "
                     + "되돌아갑니다. 대상은 한 번에 1~100건입니다.")
+    @nuri.api.support.ConflictResponse("그 사이 다른 사람이 같은 글을 고침 — 전체를 되돌림")
     @PostMapping("/{bbsId}/posts/batch/period")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.admin.content.board.BoardMasterApiController#updatePostPeriodsInBatch')")
     public ResponseEntity<ApiResponse<Void>> updatePostPeriodsInBatch(@PathVariable String bbsId,

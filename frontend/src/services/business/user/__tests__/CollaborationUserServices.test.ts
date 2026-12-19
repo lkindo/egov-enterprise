@@ -83,7 +83,7 @@ describe('Collaboration user services', () => {
         method: 'post',
         data: { rcverId: 'user01', noteSj: '제목', noteCn: '내용' },
       }],
-      [{ url: 'notes/41', method: 'delete', params: { type: 'received' } }],
+      [{ url: 'notes/relations/41', method: 'delete', params: { type: 'received' } }],
     ]);
   });
 
@@ -121,7 +121,7 @@ describe('Collaboration user services', () => {
     await noteService.getNote(31, { type: 'received', relationSn: 41 });
     expect(transport.get).toHaveBeenCalledWith('notes/31', { params: { type: 'received', relationSn: 41 } });
     await noteService.deleteNote(41, { type: 'received' });
-    expect(transport.remove).toHaveBeenCalledWith('notes/41', { params: { type: 'received' } });
+    expect(transport.remove).toHaveBeenCalledWith('notes/relations/41', { params: { type: 'received' } });
   });
 
   it('scrapService calls correct endpoints', async () => {

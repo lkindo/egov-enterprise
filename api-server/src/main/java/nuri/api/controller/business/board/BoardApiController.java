@@ -224,6 +224,7 @@ public class BoardApiController {
             + "게시가 시작된 글의 시작일은 게시글 전체 수정 권한(BOARD_UPDATE_ALL)이 있어야 바꿉니다(403). 예약 게시를 받지 않는 게시판의 "
             + "새 미래 시작일과, 저장값과 합쳐 종료일이 시작일보다 빠른 기간은 400 입니다. 비밀글 정책이 REQUIRED 인 게시판은 scrtYn 과 "
             + "관계없이 비밀글로 저장합니다(공개 상태로 남아 있던 글도 고치면 비밀글이 됩니다).")
+    @nuri.api.support.ConflictResponse("상세 조회에서 받은 version 과 다름")
     @PutMapping("/{bbsId}/posts/{pstSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#updatePost')")
     public ResponseEntity<ApiResponse<Void>> updatePost(
@@ -283,6 +284,7 @@ public class BoardApiController {
     @Operation(summary = "게시글 좋아요(추천)",
             description = "게시글을 추천하고 추천수를 돌려줍니다. 글을 읽을 수 있는 사용자만 한 번 추천할 수 있으며, "
                     + "이미 추천했으면 409 입니다. 추천을 받지 않는 게시판은 400 입니다(자기 추천 취소는 받습니다).")
+    @nuri.api.support.ConflictResponse("이미 추천함")
     @PatchMapping("/{bbsId}/posts/{pstSn}/like")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#likePost')")
     public ResponseEntity<ApiResponse<Integer>> likePost(

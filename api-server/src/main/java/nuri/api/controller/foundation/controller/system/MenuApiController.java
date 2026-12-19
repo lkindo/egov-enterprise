@@ -30,7 +30,7 @@ public class MenuApiController {
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.MenuApiController#getMenuList')")
     public ResponseEntity<ApiResponse<PageResponse<MenuDto>>> getMenuList(
-            @Valid @ModelAttribute BaseSearchDto searchDto) throws Exception {
+            @Valid @ModelAttribute BaseSearchDto searchDto) {
 
         List<MenuDto> list = menuService.selectMenuManageList(searchDto);
         int total = menuService.selectMenuManageListTotCnt(searchDto);
@@ -41,14 +41,14 @@ public class MenuApiController {
     @Operation(summary = "메뉴 전체 트리 조회", description = "시스템 메뉴를 트리 구조 구성을 위한 전체 목록으로 조회합니다.")
     @GetMapping("/all")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.MenuApiController#getAllMenus')")
-    public ResponseEntity<ApiResponse<List<MenuDto>>> getAllMenus() throws Exception {
+    public ResponseEntity<ApiResponse<List<MenuDto>>> getAllMenus() {
         return ResponseEntity.ok(ApiResponse.success(menuService.getAllMenus()));
     }
 
     @Operation(summary = "메뉴 상세 조회", description = "특정 메뉴의 상세 정보를 조회합니다.")
     @GetMapping("/{menuNo}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.MenuApiController#getMenu')")
-    public ResponseEntity<ApiResponse<MenuDto>> getMenu(@PathVariable Long menuNo) throws Exception {
+    public ResponseEntity<ApiResponse<MenuDto>> getMenu(@PathVariable Long menuNo) {
         return ResponseEntity.ok(ApiResponse.success(menuService.selectMenuManage(menuNo)));
     }
 
@@ -61,7 +61,8 @@ public class MenuApiController {
     }
 
     @Operation(operationId = "saveMenuStructure", summary = "메뉴 구조 저장",
-            description = "메뉴 위치·속성·추가·삭제와 그 메뉴의 그룹별 메뉴 표시를 한 번에 저장합니다. 구조 버전이 다르면 409 입니다.")
+            description = "메뉴 위치·속성·추가·삭제와 그 메뉴의 그룹별 메뉴 표시를 한 번에 저장합니다. 구조 버전이 다르거나 메뉴 표시를 바꾼 권한 그룹이 그사이 바뀌었거나 삭제됐으면 409 입니다.")
+    @nuri.api.support.ConflictResponse("구조 버전이 다르거나 메뉴 표시를 바꾼 권한 그룹이 바뀌었거나 삭제됨 (code: C013)")
     @PutMapping("/structure")
     @nuri.foundation.core.annotation.SensitiveOperation("메뉴 구조 저장")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.MenuApiController#saveMenuStructure')")

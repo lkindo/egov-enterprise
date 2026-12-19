@@ -76,6 +76,7 @@ public class MenuUserApiController {
     }
 
     @Operation(summary = "사용할 수 없는 내 즐겨찾기 정리", description = "본인이 확인한 권한·개수·후보에 맞을 때만 정리합니다. 상태가 달라지면 409로 거부합니다.")
+    @nuri.api.support.ConflictResponse("정리하는 사이 즐겨찾기 상태가 달라짐")
     @PostMapping("/bookmarks/cleanup")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.menu.MenuUserApiController#cleanupUnavailableBookmarks')")
     public ResponseEntity<ApiResponse<MenuBookmarkCleanupResult>> cleanupUnavailableBookmarks(
@@ -85,6 +86,7 @@ public class MenuUserApiController {
     }
 
     @Operation(summary = "메뉴 즐겨찾기 추가", description = "지금 볼 수 있는 메뉴를 내 즐겨찾기에 더합니다. 이미 있으면 그대로 둡니다. 30개를 넘으면 409 입니다.")
+    @nuri.api.support.ConflictResponse("즐겨찾기가 이미 30개임")
     @PutMapping("/bookmarks/{menuNo}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.menu.MenuUserApiController#addBookmark')")
     public ResponseEntity<ApiResponse<Void>> addBookmark(

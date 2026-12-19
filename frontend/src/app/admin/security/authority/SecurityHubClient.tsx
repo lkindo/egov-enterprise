@@ -23,6 +23,7 @@ import { AuthorizationHistory } from './components/AuthorizationHistory';
 import { AuthorizationGroupForm } from './components/AuthorizationGroupForm';
 import { AuthorizationGroupEditor, type MenuFocusRequest } from './components/AuthorizationGroupEditor';
 import { AuthorizationMembershipEditor } from './components/AuthorizationMembershipEditor';
+import { invalidateAuthorizationQueries } from './components/group-member-queries';
 import { GroupCopyDialog } from './components/GroupCopyDialog';
 import { EMPTY_COMPARISON_SELECTION, GroupComparison, type ComparisonEditTarget, type ComparisonSelection } from './components/GroupComparison';
 import type { AuthorizationGroupSnapshot } from '@/lib/auth/authorization-management-contract';
@@ -139,7 +140,7 @@ export default function SecurityHubClient() {
     if (!selectedGroup && !creating && firstGroup) setSelectedGroup(firstGroup.code);
   }
 
-  const refresh = async () => { await queryClient.invalidateQueries({ queryKey: authorizationKeys.all }); };
+  const refresh = () => invalidateAuthorizationQueries(queryClient);
   /** 쓰기 응답 스냅샷을 조회 캐시에 바로 쓴다 — 다시 읽기 전에도 편집기가 최신 기준선으로 본다. */
   const adoptSnapshot = (saved: AuthorizationGroupSnapshot) => { queryClient.setQueryData([...scope, 'group', saved.code], saved); };
   useEffect(() => {

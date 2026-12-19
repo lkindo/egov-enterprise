@@ -5,8 +5,9 @@ import { BoardMakerWizard, boardMakerFormSchema, findJustCreatedBoard } from '..
 import { inProjection } from '@/test-utils/projection';
 import { useToast } from '@/app/components/ui/toast';
 
-const { createBoardMaster, getBoardMasterList, getBoardMaster, batchUpdateBoardMasterStatus, confirmMock, communities, push, back } = vi.hoisted(() => ({
+const { createBoardMaster, getBoardMasterList, getBoardMaster, batchUpdateBoardMasterStatus, confirmMock, communities, getCommunityList, push, back } = vi.hoisted(() => ({
   push: vi.fn(),
+  getCommunityList: vi.fn(),
   back: vi.fn(),
   createBoardMaster: vi.fn(),
   getBoardMasterList: vi.fn(),
@@ -15,12 +16,14 @@ const { createBoardMaster, getBoardMasterList, getBoardMaster, batchUpdateBoardM
   confirmMock: vi.fn(),
   // [2026-09-08 PD-CMTY-001] 귀속 후보 목록. 사용 중지된 커뮤니티는 후보에서 빠진다.
   communities: {
-    current: {
-      list: [
-        { cmntySn: 7, cmntyNm: '연구모임', useYn: 'Y' },
-        { cmntySn: 8, cmntyNm: '폐쇄된 모임', useYn: 'N' },
-      ],
-    },
+    current: [
+      { cmntySn: 7, cmntyNm: '연구모임', useYn: 'Y' },
+      { cmntySn: 8, cmntyNm: '폐쇄된 모임', useYn: 'N' },
+    ],
+    queryFn: undefined as undefined | (() => Promise<unknown>),
+    options: undefined as undefined | Record<string, unknown>,
+    state: {} as { isPending?: boolean; isError?: boolean; keepData?: boolean },
+    refetch: undefined as unknown as ReturnType<typeof vi.fn>,
   },
 }));
 
@@ -35,10 +38,16 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn(), removeQueries: vi.fn() }),
-  useQuery: () => ({ data: communities.current }),
+  useQuery: (options: { queryFn?: () => Promise<unknown> }) => {
+    communities.queryFn = options.queryFn;
+    communities.options = options;
+    const { keepData, ...state } = communities.state;
+    const hasData = keepData || !(state.isPending || state.isError);
+    return { data: hasData ? communities.current : undefined, ...state, refetch: communities.refetch };
+  },
 }));
 vi.mock('@/services/business/user/community/CommunityUserService', () => ({
-  communityUserService: { getCommunityList: vi.fn() },
+  communityUserService: { getCommunityList },
 }));
 vi.mock('@/services/foundation/system/BoardAdminService', () => ({
   boardAdminService: { createBoardMaster, getBoardMasterList, getBoardMaster, batchUpdateBoardMasterStatus },
@@ -115,6 +124,8 @@ describe('BoardMakerWizard validation', () => {
     back.mockReset();
     vi.mocked(useToast().toast).mockClear();
     window.sessionStorage.clear();
+    communities.state = {};
+    communities.refetch = vi.fn();
   });
   afterEach(() => { vi.restoreAllMocks(); });
 
@@ -855,6 +866,58 @@ describe('BoardMakerWizard validation', () => {
 
       await waitFor(() => expect(createBoardMaster).toHaveBeenCalledTimes(1));
       expect(createBoardMaster.mock.calls[0]![0]).toMatchObject({ cmntySn: 7 });
+    });
+
+    it('커뮤니티가 한 쪽(100건)을 넘으면 다음 쪽까지 읽어 뒤의 커뮤니티도 후보에 둔다', async () => {
+      const firstPage = Array.from({ length: 100 }, (_, index) => ({ cmntySn: index + 1, cmntyNm: `모임 ${index + 1}`, useYn: 'Y' }));
+      getCommunityList.mockReset()
+        .mockResolvedValueOnce({ list: firstPage, total: 101, page: 1, size: 100, totalPage: 2 } as never)
+        .mockResolvedValueOnce({ list: [{ cmntySn: 101, cmntyNm: '모임 101', useYn: 'Y' }], total: 101, page: 2, size: 100, totalPage: 2 } as never);
+      render(<BoardMakerWizard />);
+
+      const loaded = await communities.queryFn!() as { cmntySn: number }[];
+      expect(getCommunityList).toHaveBeenNthCalledWith(2, { page: 2, size: 100 });
+      expect(loaded.map((community) => community.cmntySn)).toContain(101);
+    });
+
+    it('커뮤니티 목록을 읽지 못하면 빈 목록 대신 실패를 알리고 다시 불러올 수 있게 한다', () => {
+      communities.state = { isError: true };
+      render(<BoardMakerWizard />);
+
+      expect(screen.getByText('커뮤니티 목록을 불러오지 못해 귀속할 커뮤니티를 고를 수 없습니다.').closest('[role="alert"]')).not.toBeNull();
+      expect(screen.getByLabelText('커뮤니티 귀속')).toHaveAccessibleDescription(/커뮤니티 목록을 불러오지 못해/);
+      expect(screen.queryByText('귀속할 수 있는 사용 중인 커뮤니티가 없습니다.')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: '커뮤니티 목록 다시 불러오기' }));
+      expect(communities.refetch).toHaveBeenCalledTimes(1);
+      // 앱 기본값은 데이터 없는 서버 오류를 오류 경계로 올린다 — 이 칸은 마법사를 지우지 않고 안에서 알린다.
+      expect(communities.options?.throwOnError).toBe(false);
+    });
+
+    it('전에 읽은 목록이 있는데 새로 읽지 못하면 후보를 두고 새로 읽지 못했다고 알린다', () => {
+      communities.state = { isError: true, keepData: true };
+      render(<BoardMakerWizard />);
+
+      expect(screen.getByText('커뮤니티 목록을 새로 불러오지 못했습니다. 보이는 후보는 전에 불러온 목록입니다.')).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: '연구모임' })).toBeInTheDocument();
+      expect(screen.queryByText('커뮤니티 목록을 불러오지 못해 귀속할 커뮤니티를 고를 수 없습니다.')).toBeNull();
+    });
+
+    it('읽는 중과 사용 중인 커뮤니티가 없는 경우를 서로 다르게 말한다', () => {
+      communities.state = { isPending: true };
+      const { unmount } = render(<BoardMakerWizard />);
+      expect(screen.getByText('커뮤니티 목록을 불러오는 중입니다.')).toHaveAttribute('role', 'status');
+      unmount();
+
+      communities.state = {};
+      const original = communities.current;
+      communities.current = [{ cmntySn: 8, cmntyNm: '폐쇄된 모임', useYn: 'N' }];
+      try {
+        render(<BoardMakerWizard />);
+        expect(screen.getByText('귀속할 수 있는 사용 중인 커뮤니티가 없습니다.')).toBeInTheDocument();
+        expect(screen.queryByText('커뮤니티 목록을 불러오지 못해 귀속할 커뮤니티를 고를 수 없습니다.')).toBeNull();
+      } finally {
+        communities.current = original;
+      }
     });
 
     // [2026-10-26 ADR-0043 결정 1] 귀속 게시판의 입구는 커뮤니티 화면이다 — 메뉴 안내를 건너뛰고, 사용 전환 안내도 회원 범위로 말한다.

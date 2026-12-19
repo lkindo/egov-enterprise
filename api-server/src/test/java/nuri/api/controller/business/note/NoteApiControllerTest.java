@@ -107,7 +107,7 @@ class NoteApiControllerTest extends ControllerTestSupport {
     @WithMockCustomUser
     @DisplayName("쪽지 삭제 테스트")
     void deleteNoteTest() throws Exception {
-        mockMvc.perform(delete("/api/v1/notes/2")
+        mockMvc.perform(delete("/api/v1/notes/relations/2")
                         .with(csrf())
                         .param("type", "recv"))
                 .andExpect(status().isOk());

@@ -107,7 +107,8 @@ public class DeptApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "부서 삭제", description = "시스템에서 부서를 삭제합니다. 조직도에서 읽은 버전과 다르면 409 입니다.")
+    @Operation(summary = "부서 삭제", description = "시스템에서 부서를 삭제합니다. 조직도에서 읽은 버전과 다르거나 소속 사용자·하위 부서·담당 업무함이 남아 있으면 409 입니다.")
+    @nuri.api.support.ConflictResponse("조직도에서 읽은 버전과 다름 (code: C013), 소속 사용자·하위 부서·담당 업무함이 남음 (code: C014)")
     @DeleteMapping("/{deptId}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.system.DeptApiController#deleteDept')")
     public ResponseEntity<ApiResponse<Void>> deleteDept(

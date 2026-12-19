@@ -16,7 +16,7 @@ async function cleanupNotesByMarker(client: APIRequestContext, marker: string, s
             const rows = ((await receivedRes.json()).data?.list ?? []) as NoteListRow[];
             for (const row of rows) {
                 if (row.noteRcptnSn) {
-                    const deleted = await client.delete(`/api/v1/notes/${row.noteRcptnSn}?type=received`);
+                    const deleted = await client.delete(`/api/v1/notes/relations/${row.noteRcptnSn}?type=received`);
                     if (!suppressErrors) expect(deleted.status()).toBe(200);
                 }
             }
@@ -26,7 +26,7 @@ async function cleanupNotesByMarker(client: APIRequestContext, marker: string, s
             const rows = ((await sentRes.json()).data?.list ?? []) as NoteListRow[];
             for (const row of rows) {
                 if (row.noteSndngSn) {
-                    const deleted = await client.delete(`/api/v1/notes/${row.noteSndngSn}?type=sent`);
+                    const deleted = await client.delete(`/api/v1/notes/relations/${row.noteSndngSn}?type=sent`);
                     if (!suppressErrors) expect(deleted.status()).toBe(200);
                 }
             }

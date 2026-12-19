@@ -34,6 +34,7 @@ PostgreSQL 스키마 변경의 구버전 호환성 파손 위험을 줄이기 �
 
 1. **Phase 1: Expand (확장)**
    - 기존 데이터를 건드리지 않고 새로운 테이블/컬럼 추가 (예: NULL 허용 컬럼 추가).
+   - 행이 있는 표에 CHECK·FK 를 더하면 `ADD CONSTRAINT … NOT VALID` 로 새 행만 검사하게 걸고, 기존 행 검증(`VALIDATE CONSTRAINT`)은 다음 마이그레이션 파일로 나눈다. 같은 파일에서 검증하면 `ADD COLUMN` 의 ACCESS EXCLUSIVE 잠금을 쥔 채 전체 행을 읽어 그동안 그 표의 읽기·쓰기가 멈춘다. 별도 트랜잭션의 `VALIDATE` 는 SHARE UPDATE EXCLUSIVE 라 읽기·쓰기를 막지 않는다([V2_156](../../api-server/src/main/resources/db/migration/V2_156__add_user_edit_version.sql)→[V2_158](../../api-server/src/main/resources/db/migration/V2_158__validate_user_edit_version_check.sql)). 린터는 제약 추가를 판정하지 않으므로 검토에서 본다.
 2. **Phase 2: Sync (동기화)**
    - 앱 수준의 이중 쓰기(Dual Writing) 또는 배치 마이그레이션(Backfill)을 통해 신규 구조와 데이터를 완벽히 동기화. (헌법 제7조 2항 Sync 단계의 세부 절차)
      - **Dual Writing**: 앱이 신규/기존 컬럼 모두에 데이터를 기록.

@@ -64,7 +64,7 @@ public class InstitutionCodeApiController {
     @PostMapping("/receptions/process")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.InstitutionCodeApiController#processInstitutionCodeRecptn')")
     public ResponseEntity<ApiResponse<Void>> processInstitutionCodeRecptn(
-            @Valid @RequestBody InstitutionCodeRecptnDto dto) throws Exception {
+            @Valid @RequestBody InstitutionCodeRecptnDto dto) {
         
         institutionCodeService.updateInstitutionCodeRecptn(dto);
         return ResponseEntity.ok(ApiResponse.success(null));
