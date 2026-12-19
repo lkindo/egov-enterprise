@@ -83,6 +83,13 @@ public class MfaCredential extends BaseEntity {
 
     public void clearFailures() { failureCount = BigDecimal.ZERO; lockedAt = null; }
 
+    /**
+     * 시간이 지난 잠금만 푼다. 실패 횟수는 성공({@link #accept})이나 자격 교체({@link #revoke})로만 지운다 — 잠금이 풀릴 때마다
+     * 지우면 비밀번호를 아는 사람이 15분마다 다섯 번씩 끝없이 대입할 수 있다. 횟수가 상한에 남아 있으므로 다음 실패 한 번에
+     * 다시 잠긴다.
+     */
+    public void releaseExpiredLock() { lockedAt = null; }
+
     public void rotate(String version, String encrypted) {
         credentialVersion = version;
         encryptedSecret = encrypted;

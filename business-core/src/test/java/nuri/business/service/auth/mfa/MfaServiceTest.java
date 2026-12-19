@@ -368,8 +368,12 @@ class MfaServiceTest {
         verify(loginPolicies, atLeastOnce()).validateLoginPolicy(LOGIN_ID, IP);
     }
 
+    /**
+     * 잠금이 풀려도 실패 횟수는 성공해야 지워진다. 잠금이 풀릴 때마다 지우면 비밀번호를 아는 사람이 15분마다 다섯 번씩 끝없이
+     * 대입할 수 있다 — 첫 잠금 뒤에는 실패 한 번마다 다시 잠겨 대입 속도가 다섯 배 느려진다.
+     */
     @Test
-    void multipleChallengesShareFiveFailureBudgetAndRecoverOnlyAfterLockDuration() {
+    void multipleChallengesShareFiveFailureBudgetAndRelockOnEachFailureUntilSuccess() {
         MfaCredential credential = activeCredential(user);
         for (int i = 1; i <= 5; i++) {
             String token = challenge(credential, Purpose.LOGIN);
@@ -383,6 +387,17 @@ class MfaServiceTest {
         assertThatThrownBy(() -> service.beginLogin(principal(user), false)).isInstanceOf(MfaRejectedException.class);
         advance(1);
         assertThat(service.beginLogin(principal(user), false).stage()).isEqualTo("MFA_REQUIRED");
+        assertThat(credential.getLockedAt()).isNull();
+        assertThat(credential.failures()).isEqualTo(5);
+
+        String retry = challenge(credential, Purpose.LOGIN);
+        assertThatThrownBy(() -> service.verifyLogin(retry, "000000", null, IP)).isInstanceOf(MfaRejectedException.class);
+        assertThat(credential.getLockedAt()).isEqualTo(stored(now));
+        assertThatThrownBy(() -> service.beginLogin(principal(user), false)).isInstanceOf(MfaRejectedException.class);
+
+        advance(900);
+        String success = challenge(credential, Purpose.LOGIN);
+        assertThat(service.verifyLogin(success, code(RFC6238_SHA1_BASE32_VECTOR), null, IP).verifiedAt()).isEqualTo(now);
         assertThat(credential.failures()).isZero();
         assertThat(credential.getLockedAt()).isNull();
     }

@@ -36,7 +36,7 @@ test.describe('사용자와 권한 관리', () => {
                 const absentIds: string[] = [];
                 for (const fixture of fixtures) {
                     const registered = await request.post('/api/v1/admin/system/users', {
-                        headers: auth, data: { ...fixture, pswd: 'Admin1234!', role: 'USER' },
+                        headers: auth, data: { ...fixture, pswd: 'Tr8$ck-blue-91', role: 'USER' },
                     });
                     if (registered.ok())
                         created.push(fixture.userId);
@@ -115,7 +115,7 @@ test.describe('사용자와 권한 관리', () => {
                 console.log('>>> Step 3: Filling form fields');
                 await page.locator('input[name="userId"]').fill(testId);
                 await page.locator('input[name="userNm"]').fill(testName);
-                await page.locator('input[name="pswd"]').fill('Admin1234!');
+                await page.locator('input[name="pswd"]').fill('Tr8$ck-blue-91');
                 await page.locator('input[name="emlAddr"]').fill(`${testId}@egov.kr`);
                 // CRITICAL: Dept field is a native <select> tag, NOT a button/combobox
                 console.log('>>> Step 3: Selecting department via native select');

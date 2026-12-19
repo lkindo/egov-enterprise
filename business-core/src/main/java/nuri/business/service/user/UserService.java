@@ -283,6 +283,7 @@ public class UserService extends BaseAbstractService {
 
                 // 단독 호출이면 비밀번호 해시를 트랜잭션 밖에서 계산한다(DB 연결·전역 잠금 점유 최소화).
                 SecurityUtil.assertPermission("USER_CREATE");
+                PasswordPolicy.assertNotGuessable(pswd, userId);
                 String encodedPassword = passwordEncoder.encode(pswd);
 
                 return executeWrite(() -> {
@@ -408,6 +409,8 @@ public class UserService extends BaseAbstractService {
                                         passwordReuse.recentHashes(user.getEsntlId()));
                 });
                 String observedPassword = snapshot.observedPassword();
+                // 새 비밀번호와 아이디만 보는 판정이라 현재 비밀번호 대조 전에 거부해도 정답 여부를 알리지 않는다.
+                PasswordPolicy.assertNotGuessable(newPassword, snapshot.user().getUserId());
                 // 새 비밀번호 해시와 최근 비밀번호 대조는 현재 비밀번호가 맞든 틀리든 한 번씩 한다. 맞힌 요청만 더 계산하면 잠긴 뒤에도
                 //   응답 시간이 정답을 알린다. 해시 계산은 잠금 밖에서 한다.
                 String encodedPassword = passwordEncoder.encode(newPassword);
@@ -631,6 +634,7 @@ public class UserService extends BaseAbstractService {
                 required(request.getUserId(), "사용자 ID 는 null 일 수 없습니다");
                 String pswd = required(request.getPswd(), "비밀번호 는 null 일 수 없습니다");
                 required(request.getUserNm(), "사용자 이름 은 null 일 수 없습니다");
+                PasswordPolicy.assertNotGuessable(pswd, request.getUserId());
 
                 String encodedPassword = passwordEncoder.encode(pswd);
 
@@ -731,6 +735,8 @@ public class UserService extends BaseAbstractService {
 
                         User user = findByLoginIdOrEsntlIdOrThrow(userId);
                         authorizationAdministration.authorizeProtectedAccountChange(user.getEsntlId());
+                        // 임시 비밀번호도 본인이 바꾸기 전까지는 대입 대상이다 — 쓰기 전에 거부한다.
+                        PasswordPolicy.assertNotGuessable(newPassword, user.getUserId());
                         refreshForUpdateOrThrow(user);
                         // 바뀌기 전 비밀번호도 최근 비밀번호에 남긴다(재사용 금지가 켜져 있을 때) — 초기화를 거쳐 옛 비밀번호로 돌아가지 못한다.
                         passwordReuse.recordReplaced(user.getEsntlId(), user.getPswd(), user.isTemporaryPassword(),

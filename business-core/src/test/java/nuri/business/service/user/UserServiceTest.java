@@ -119,7 +119,7 @@ class UserServiceTest {
                 .userId("USR1")
                 .userNm("User 1")
                 .esntlId("USR1")
-                .pswd("password")
+                .pswd("Kx7#mPq2vL!")
                 .build();
         
         given(userRepository.findById("USR1")).willReturn(Optional.of(user));
@@ -139,7 +139,7 @@ class UserServiceTest {
             given(userRepository.findByUserId("testuser")).willReturn(Optional.empty());
             given(passwordEncoder.encode(anyString())).willReturn("encodedPassword");
             
-            String userId = userService.registerUser(UserDto.builder().userId("testuser").pswd("password").userNm("홍길동").pswdHint(null).pswdCrans(null).role("USER").build());
+            String userId = userService.registerUser(UserDto.builder().userId("testuser").pswd("Kx7#mPq2vL!").userNm("홍길동").pswdHint(null).pswdCrans(null).role("USER").build());
 
             assertEquals("testuser", userId);
             verify(userRepository).saveAndFlush(any());
@@ -253,7 +253,7 @@ class UserServiceTest {
             given(userRepository.findByUserId("testuser")).willReturn(Optional.of(mock(User.class)));
             
             assertThrows(BusinessException.class, () ->
-                userService.registerUser(UserDto.builder().userId("testuser").pswd("password").userNm("홍길동").pswdHint(null).pswdCrans(null).role("USER").build()));
+                userService.registerUser(UserDto.builder().userId("testuser").pswd("Kx7#mPq2vL!").userNm("홍길동").pswdHint(null).pswdCrans(null).role("USER").build()));
         }
     }
 
@@ -273,7 +273,7 @@ class UserServiceTest {
             given(userRepository.existsById(adminEsntlId)).willReturn(true);
 
             var error = assertThrows(BusinessException.class, () -> userService.registerUser(
-                    UserDto.builder().userId(adminEsntlId).pswd("password").userNm("홍길동").role("USER").build()));
+                    UserDto.builder().userId(adminEsntlId).pswd("Kx7#mPq2vL!").userNm("홍길동").role("USER").build()));
 
             assertEquals(nuri.business.domain.user.exception.UserErrorCode.DUPLICATE_USER_ID, error.getErrorCode());
             verify(userRepository, never()).saveAndFlush(any());
@@ -295,7 +295,7 @@ class UserServiceTest {
             given(loginIdReuseGuard.isStillReferenced("reused")).willReturn(true);
 
             var error = assertThrows(BusinessException.class, () -> userService.registerUser(
-                    UserDto.builder().userId("reused").pswd("password").userNm("홍길동").role("USER").build()));
+                    UserDto.builder().userId("reused").pswd("Kx7#mPq2vL!").userNm("홍길동").role("USER").build()));
 
             assertEquals(nuri.business.domain.user.exception.UserErrorCode.DUPLICATE_USER_ID, error.getErrorCode());
             assertEquals(nuri.business.domain.user.exception.UserErrorCode.DUPLICATE_USER_ID.getMessage(), error.getMessage(),
@@ -314,7 +314,7 @@ class UserServiceTest {
         given(loginIdReuseGuard.isStillReferenced("reused")).willReturn(true);
 
         var error = assertThrows(BusinessException.class, () -> userService.signup(
-                UserSignupRequest.builder().userId("reused").pswd("password").userNm("신규유저").build()));
+                UserSignupRequest.builder().userId("reused").pswd("Kx7#mPq2vL!").userNm("신규유저").build()));
 
         assertEquals(nuri.business.domain.user.exception.UserErrorCode.DUPLICATE_USER_ID, error.getErrorCode());
         verify(userRepository, never()).saveAndFlush(any());
@@ -329,11 +329,46 @@ class UserServiceTest {
         given(user.getPswd()).willReturn("oldEncoded");
 
         given(passwordEncoder.matches("old", "oldEncoded")).willReturn(true);
-        given(passwordEncoder.encode("new")).willReturn("newEncoded");
+        given(passwordEncoder.encode("Fresh-k7Q#x92")).willReturn("newEncoded");
 
-        assertDoesNotThrow(() -> userService.changePassword("user1", "old", "new"));
+        assertDoesNotThrow(() -> userService.changePassword("user1", "old", "Fresh-k7Q#x92"));
         verify(user).updatePassword("newEncoded");
         verify(refreshTokenRepository).deleteAllByEsntlIdIn(List.of("USR_ESNTL_1"));
+    }
+
+    @Test
+    @DisplayName("추측하기 쉬운 비밀번호는 등록·가입·본인 변경은 해시 전에, 관리자 초기화는 대상을 읽은 뒤 저장 전에 입력 오류로 거부한다")
+    void guessablePasswordsAreRejectedBeforeStoringOnEveryPath() {
+        try (var mockedSecurity = mockStatic(nuri.business.security.util.SecurityUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            authorizeSignup();
+            User user = mock(User.class);
+            lenient().when(user.getEsntlId()).thenReturn("USR_ESNTL_1");
+            lenient().when(user.getUserId()).thenReturn("user1");
+            lenient().when(user.getPswd()).thenReturn("oldEncoded");
+            given(userRepository.findById("user1")).willReturn(Optional.of(user));
+
+            assertGuessable(() -> userService.registerUser(
+                    UserDto.builder().userId("guessy").pswd("Password1!").userNm("홍길동").role("USER").build()));
+            assertGuessable(() -> userService.signup(
+                    UserSignupRequest.builder().userId("guessy").pswd("Qwer1234!").userNm("신규유저").build()));
+            // 아이디(user1)가 든 새 비밀번호 — 현재 비밀번호를 대조하기 전에 거부한다.
+            assertGuessable(() -> userService.changePassword("user1", "old", "x7User1#q"));
+            verify(passwordEncoder, never()).encode(anyString());
+            verify(passwordEncoder, never()).matches(anyString(), anyString());
+
+            // 관리자 초기화는 해시를 트랜잭션 밖에서 먼저 계산하고, 대상 아이디와의 대조는 대상을 읽은 뒤에 한다.
+            assertGuessable(() -> userService.updatePasswordByAdmin("user1", "Welcome1!"));
+            verify(authorizationAdministration).authorizeProtectedAccountChange("USR_ESNTL_1");
+            verify(userRepository, never()).saveAndFlush(any());
+            verify(user, never()).updatePassword(anyString());
+            verify(user, never()).issueTemporaryPassword(anyString());
+        }
+    }
+
+    private static void assertGuessable(org.junit.jupiter.api.function.Executable call) {
+        var error = assertThrows(BusinessException.class, call);
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE, error.getErrorCode());
+        assertEquals(PasswordPolicy.GUESSABLE_MESSAGE, error.getMessage());
     }
 
     @Test
@@ -361,7 +396,7 @@ class UserServiceTest {
         
         given(passwordEncoder.matches("wrong", "oldEncoded")).willReturn(false);
 
-        assertThrows(BusinessException.class, () -> userService.changePassword("user1", "wrong", "new"));
+        assertThrows(BusinessException.class, () -> userService.changePassword("user1", "wrong", "Fresh-k7Q#x92"));
     }
 
     @Test
@@ -374,7 +409,7 @@ class UserServiceTest {
         given(passwordEncoder.matches("wrong", "oldEncoded")).willReturn(false);
 
         assertThrows(nuri.business.domain.user.exception.CurrentPasswordMismatchException.class,
-                () -> userService.changePassword("user1", "wrong", "new"));
+                () -> userService.changePassword("user1", "wrong", "Fresh-k7Q#x92"));
         assertThat(user.getLckCnt()).isEqualTo(1);
         assertThat(user.isLocked()).isFalse();
         verify(userRepository, never()).advanceSessionCycle(anyList());
@@ -382,7 +417,7 @@ class UserServiceTest {
         user.unlockAccount(); // Successful login or expiry of a login-only lock.
 
         assertThrows(nuri.business.domain.user.exception.CurrentPasswordMismatchException.class,
-                () -> userService.changePassword("user1", "wrong", "new"));
+                () -> userService.changePassword("user1", "wrong", "Fresh-k7Q#x92"));
         assertThat(user.getLckCnt()).isZero();
         assertThat(user.isLocked()).isTrue();
         verify(userRepository).advanceSessionCycle(List.of("USR_ESNTL_1"));
@@ -436,7 +471,7 @@ class UserServiceTest {
             // 고정 시계는 CI 실행 시각과 무관하게 같은 값을 준다(e2e 날짜 폭탄과 같은 함정 방지).
             userService.useSignupClock(java.time.Clock.fixed(java.time.Instant.parse("2026-09-23T00:30:00Z"), java.time.ZoneId.of("Asia/Seoul")));
 
-            userService.registerUser(UserDto.builder().userId("dated").pswd("password").userNm("홍길동").role("USER").build());
+            userService.registerUser(UserDto.builder().userId("dated").pswd("Kx7#mPq2vL!").userNm("홍길동").role("USER").build());
 
             var saved = org.mockito.ArgumentCaptor.forClass(User.class);
             verify(userRepository).saveAndFlush(saved.capture());
@@ -448,7 +483,7 @@ class UserServiceTest {
     @DisplayName("가입: 가입일자는 시계의 시간대(Asia/Seoul) 기준 날짜다 — UTC 로 세면 하루 어긋나는 경계")
     void signupStampsSignupDateInSeoul() {
         authorizeSignup();
-        UserSignupRequest request = UserSignupRequest.builder().userId("dated2").pswd("password").userNm("신규유저").build();
+        UserSignupRequest request = UserSignupRequest.builder().userId("dated2").pswd("Kx7#mPq2vL!").userNm("신규유저").build();
         given(userRepository.findByUserId("dated2")).willReturn(Optional.empty());
         given(passwordEncoder.encode(anyString())).willReturn("encoded");
         // UTC 2026-09-22 20:00 = KST 2026-09-23 05:00 — 시간대를 무시하면 22일로 기록된다.
@@ -467,7 +502,7 @@ class UserServiceTest {
         authorizeSignup();
         UserSignupRequest request = UserSignupRequest.builder()
                 .userId("newuser")
-                .pswd("password")
+                .pswd("Kx7#mPq2vL!")
                 .userNm("신규유저")
                 .build();
 
@@ -870,7 +905,7 @@ class UserServiceTest {
             given(userRepository.findByUserId("testuser")).willReturn(Optional.empty());
             given(passwordEncoder.encode(anyString())).willReturn("encodedPassword");
             
-            var error=assertThrows(BusinessException.class,() -> userService.registerUser(UserDto.builder().userId("testuser").pswd("password").userNm("홍길동").role("INVALID_ROLE").build()));
+            var error=assertThrows(BusinessException.class,() -> userService.registerUser(UserDto.builder().userId("testuser").pswd("Kx7#mPq2vL!").userNm("홍길동").role("INVALID_ROLE").build()));
             assertEquals(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,error.getErrorCode());
             verify(userRepository,never()).saveAndFlush(any());
             verify(authorizationAdministration,never()).assignNewUser(anyString());
@@ -885,7 +920,7 @@ class UserServiceTest {
                     nuri.business.support.AuthorizationTestPrincipal.authentication("fixture", "FIXTURE_ESNTL", "ROLE_USER"));
             
             assertThrows(BusinessException.class, () -> 
-                userService.registerUser(UserDto.builder().userId("testuser").pswd("password").userNm("홍길동").pswdHint(null).pswdCrans(null).role("USER").build()));
+                userService.registerUser(UserDto.builder().userId("testuser").pswd("Kx7#mPq2vL!").userNm("홍길동").pswdHint(null).pswdCrans(null).role("USER").build()));
         }
     }
 
@@ -953,7 +988,7 @@ class UserServiceTest {
             given(passwordEncoder.encode(anyString())).willReturn("encodedPassword");
             
             // roleName = ""
-            String userId = userService.registerUser(UserDto.builder().userId("testuser2").pswd("password").userNm("홍길동").pswdHint(null).pswdCrans(null).role("").build());
+            String userId = userService.registerUser(UserDto.builder().userId("testuser2").pswd("Kx7#mPq2vL!").userNm("홍길동").pswdHint(null).pswdCrans(null).role("").build());
 
             assertEquals("testuser2", userId);
             verify(userRepository).saveAndFlush(any());
