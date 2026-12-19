@@ -117,7 +117,16 @@ public final class PasswordPolicy {
      * 앞쪽은 {@code @}·{@code $} 를 남긴다({@code @dmin}). 대입 문자가 아닌 나머지 기호·숫자는 버린다.
      */
     private static String unLeet(String lower) {
-        String middle = lower.replaceAll("^[^a-z@$]+", "").replaceAll("[^a-z]+$", "");
+        // 정규식 없이 앞뒤를 한 번씩 훑는다 — 끝에 앵커한 반복(`[^a-z]+$`)은 글자 없는 긴 입력에서 시작 위치마다 되짚어 제곱 시간이 된다.
+        int start = 0;
+        while (start < lower.length() && !isAsciiLetter(lower.charAt(start)) && lower.charAt(start) != '@' && lower.charAt(start) != '$') {
+            start++;
+        }
+        int end = lower.length();
+        while (end > start && !isAsciiLetter(lower.charAt(end - 1))) {
+            end--;
+        }
+        String middle = lower.substring(start, end);
         StringBuilder core = new StringBuilder(middle.length());
         for (char c : middle.toCharArray()) {
             char mapped = switch (c) {
@@ -134,6 +143,10 @@ public final class PasswordPolicy {
             }
         }
         return core.toString();
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return c >= 'a' && c <= 'z';
     }
 
     /** 네 자리 이상이 한 숫자의 반복이거나 1씩 오르내리는 연속(1234·9876·0000)인가. */
