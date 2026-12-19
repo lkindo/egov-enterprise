@@ -1359,11 +1359,15 @@ async function main(argv = process.argv.slice(2)) {
       const actual = Buffer.from(req.headers.authorization ?? '');
       const expected = Buffer.from(`Bearer ${manifest.token}`);
       try {
-        if (req.method !== 'POST' || req.url !== '/verify' || !ready || !isAlive(web) || !isAlive(api)
-          || actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+        const authorized = actual.length === expected.length && timingSafeEqual(actual, expected);
+        if (!authorized || !ready || !isAlive(web) || !isAlive(api)) {
           throw fail('owner unavailable');
         }
         verifyRuntime();
+        if (req.method !== 'POST' || req.url !== '/verify') {
+          res.writeHead(404).end('{"ready":false}');
+          return;
+        }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ready: true, runId, databaseId: manifest.databaseId }));
       } catch {
