@@ -8,8 +8,8 @@
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 27,
-    "secondaryActionBoundaries": 93,
-    "candidateCount": 200
+    "secondaryActionBoundaries": 101,
+    "candidateCount": 208
   },
   "entries": [
     {
@@ -296,7 +296,9 @@
             "handleBulkStatusUpdate",
             "handleDeleteDept",
             "handleDeleteUser",
-            "handleSaveDeptHierarchy"
+            "handleForceLogout",
+            "handleSaveDeptHierarchy",
+            "handleUnlockUser"
           ],
           "component": "UserManageForm",
           "handler": "onUserSubmit",
@@ -312,7 +314,9 @@
             "handleBulkStatusUpdate",
             "handleDeleteDept",
             "handleDeleteUser",
-            "handleSaveDeptHierarchy"
+            "handleForceLogout",
+            "handleSaveDeptHierarchy",
+            "handleUnlockUser"
           ],
           "component": "AdminPasswordResetForm",
           "handler": "onPasswordResetSubmit",
@@ -327,7 +331,9 @@
             "handleBulkStatusUpdate",
             "handleDeleteDept",
             "handleDeleteUser",
-            "handleSaveDeptHierarchy"
+            "handleForceLogout",
+            "handleSaveDeptHierarchy",
+            "handleUnlockUser"
           ],
           "component": "DepartmentForm",
           "handler": "onDeptSubmit",
@@ -2652,6 +2658,26 @@
       ]
     },
     {
+      "key": "secondary-action:frontend/src/app/admin/survey/components/SurveyQuestionCard.tsx#SurveyQuestionCard.submitItem[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/survey/components/SurveyQuestionCard.tsx",
+      "owner": "SurveyQuestionCard",
+      "handler": "submitItem",
+      "writeSinks": [
+        "addItem.mutateAsync"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/survey/components/__tests__/SurveyQuestionsPanel.test.tsx"
+      ]
+    },
+    {
       "key": "secondary-action:frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx#SurveyQuestionsPanel.beginDelete[1]",
       "kind": "secondary-action",
       "file": "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
@@ -2941,6 +2967,28 @@
       ]
     },
     {
+      "key": "secondary-action:frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx#<anonymous>.handleOverwriteAfterConflict[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
+      "owner": "<anonymous>",
+      "handler": "handleOverwriteAfterConflict",
+      "writeSinks": [
+        "cmsService.saveDraft"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "validated-secondary-ui-action",
+      "schemaSource": "local:contentPageDraftFormSchema",
+      "validatedFields": [],
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
       "key": "secondary-action:frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx#<anonymous>.saveDraft[1]",
       "kind": "secondary-action",
       "file": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
@@ -3120,6 +3168,26 @@
       ]
     },
     {
+      "key": "secondary-action:frontend/src/app/admin/user/UserOrgHubClient.tsx#UserOrgHubClient.handleForceLogout[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/user/UserOrgHubClient.tsx",
+      "owner": "UserOrgHubClient",
+      "handler": "handleForceLogout",
+      "writeSinks": [
+        "userAdminService.forceLogout"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/user/__tests__/UserOrgHubClient.crud.test.tsx"
+      ]
+    },
+    {
       "key": "secondary-action:frontend/src/app/admin/user/UserOrgHubClient.tsx#UserOrgHubClient.handleSaveDeptHierarchy[1]",
       "kind": "secondary-action",
       "file": "frontend/src/app/admin/user/UserOrgHubClient.tsx",
@@ -3162,6 +3230,26 @@
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
         "frontend/src/app/admin/user/__tests__/UserOrgHubClient.absence.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/admin/user/UserOrgHubClient.tsx#UserOrgHubClient.handleUnlockUser[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/user/UserOrgHubClient.tsx",
+      "owner": "UserOrgHubClient",
+      "handler": "handleUnlockUser",
+      "writeSinks": [
+        "userAdminService.unlockUser"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/user/__tests__/UserOrgHubClient.crud.test.tsx"
       ]
     },
     {
@@ -3435,6 +3523,86 @@
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
         "frontend/src/app/components/ui/__tests__/app-notification-drawer.actions.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/components/ui/smart-notification-hub.tsx#SmartNotificationHub.handleDelete[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/components/ui/smart-notification-hub.tsx",
+      "owner": "SmartNotificationHub",
+      "handler": "handleDelete",
+      "writeSinks": [
+        "deleteNotificationOperation"
+      ],
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/components/ui/__tests__/smart-notification-hub.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/components/ui/smart-notification-hub.tsx#SmartNotificationHub.handleMarkAllRead[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/components/ui/smart-notification-hub.tsx",
+      "owner": "SmartNotificationHub",
+      "handler": "handleMarkAllRead",
+      "writeSinks": [
+        "markAllAsReadOperation"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/components/ui/__tests__/smart-notification-hub.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/components/ui/smart-notification-hub.tsx#SmartNotificationHub.handleMarkRead[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/components/ui/smart-notification-hub.tsx",
+      "owner": "SmartNotificationHub",
+      "handler": "handleMarkRead",
+      "writeSinks": [
+        "markAsReadOperation"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/components/ui/__tests__/smart-notification-hub.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/components/ui/smart-notification-hub.tsx#SmartNotificationHub.openNotification[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/components/ui/smart-notification-hub.tsx",
+      "owner": "SmartNotificationHub",
+      "handler": "openNotification",
+      "writeSinks": [
+        "markAsReadOperation"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/components/ui/__tests__/smart-notification-hub.test.tsx"
       ]
     },
     {

@@ -398,7 +398,10 @@ describe('ApprovalHubClient handleAction pending contract', () => {
     expect(confirmMutation).not.toHaveBeenCalled();
     expect(approve).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: / 지금 처리$/ }));
+    const commitNow = screen.getByRole('button', { name: / 지금 처리$/ });
+    act(() => { commitNow.click(); commitNow.click(); });
+    expect(screen.queryByRole('button', { name: / 지금 처리$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: / 되돌리기$/ })).not.toBeInTheDocument();
     await waitFor(() => expect(confirmMutation).toHaveBeenCalledTimes(1));
     expect(screen.getByRole('button', { name: '결재 승인' })).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByRole('button', { name: '결재 반려' })).toBeDisabled();

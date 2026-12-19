@@ -257,9 +257,10 @@ describe('사이드바 메뉴 조회 상태', () => {
     await userEvent.click(cleanup);
     const submit = within(await confirmDialog()).getByRole('button', { name: '삭제' });
     act(() => { submit.click(); submit.click(); });
-    // 대기 중에는 초점을 지키려고 disabled 대신 aria-disabled 로 막는다 — 다시 눌러도 확인창·요청이 새로 생기지 않는다.
+    // 확인창을 닫을 때까진 초점을 돌려받고 삭제 요청이 시작되면 네이티브 단추도 잠근다.
     await waitFor(() => expect(cleanup).toHaveAttribute('aria-busy', 'true'));
     expect(cleanup).toHaveAttribute('aria-disabled', 'true');
+    await waitFor(() => expect(cleanup).toBeDisabled());
     await userEvent.click(cleanup);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mutation).toHaveBeenCalledTimes(1);

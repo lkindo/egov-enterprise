@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ContentPageEditor } from '../ContentPageEditor';
@@ -283,6 +283,33 @@ describe('ContentPageEditor — 동시 수정 배너(409 C013)', () => {
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: '최신 내용 불러오기', variant: 'destructive' })));
     expect(title).toHaveValue('내 제목');
     expect(mocks.getPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('내 변경으로 덮어쓰기 연타는 확인부터 저장까지 한 번만 진행하고 실패해도 내 초안을 보존한다', async () => {
+    renderEditor();
+    const title = await screen.findByRole('textbox', { name: /페이지 제목/ });
+    fireEvent.change(title, { target: { value: '작성 중인 초안' } });
+    mocks.saveDraft.mockRejectedValueOnce(conflictError('C013'));
+    fireEvent.click(screen.getByRole('button', { name: '초안 저장' }));
+    const overwrite = await screen.findByRole('button', { name: '내 변경으로 덮어쓰기(다른 사람의 저장 내용을 버림)' });
+    mocks.saveDraft.mockClear();
+    const latest = deferred<ReturnType<typeof detail>>();
+    mocks.getPage.mockReturnValueOnce(latest.promise);
+    const pending = deferred<unknown>();
+    mocks.saveDraft.mockReturnValueOnce(pending.promise);
+    act(() => { overwrite.click(); overwrite.click(); });
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    expect(overwrite).toBeDisabled();
+    expect(overwrite).toHaveAttribute('aria-busy', 'true');
+    await waitFor(() => expect(mocks.getPage).toHaveBeenCalledTimes(2));
+    fireEvent.change(title, { target: { value: '조회 중에 추가한 입력' } });
+    await act(async () => { latest.resolve(detail({ version: 8 })); });
+    await waitFor(() => expect(mocks.saveDraft).toHaveBeenCalledTimes(1));
+    expect(overwrite).toBeDisabled();
+    await act(async () => { pending.reject(new Error('덮어쓰기 실패')); });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('덮어쓰기 실패'), 'error'));
+    expect(title).toHaveValue('조회 중에 추가한 입력');
+    expect(overwrite).toBeEnabled();
   });
 
   it('내 변경으로 덮어쓰기는 확인한 뒤 최신 버전을 읽어 그 버전으로 내 초안을 다시 저장한다', async () => {

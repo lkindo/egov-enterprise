@@ -6,10 +6,8 @@ import { Button } from '@/components/ui/button';
 /*
  * 사용자·조직 허브 상세 패널의 동작 단추.
  *
- * 삭제(쓰기)는 허브가 소유하고 handleDeleteDept·handleDeleteUser 로 넘긴다. locked 는 허브의 쓰기 잠금(진행 중인 쓰기가 하나라도
- * 있다)이고, deleteBusy·unlockBusy·forceLogoutBusy 는 그 쓰기가 이 동작인가다 — 진행 중인 쓰기가 있으면 막고, 이 동작이면 aria-busy 다.
- * 폼 검증 census 가 넘겨받은 처리기와 단추의 disabled·aria-busy 를 이 이름으로 잇는다(요소 하나가 넘기는 쓰기 처리기는 하나이고,
- * 처리 중 표시는 그 동작만의 것이어야 한다).
+ * 허브가 삭제·잠금 해제·강제 로그아웃을 소유하고 handle… 속성으로 넘긴다.
+ * locked 는 다른 쓰기와의 충돌을 막고, aria-busy 는 실제로 실행 중인 동작에만 표시한다.
  */
 
 export function DeptDetailActions({ canUpdateDept, canDeleteDept, locked, deleteBusy, onOpenEdit, handleDeleteDept }: {
@@ -84,18 +82,18 @@ export function UserEditAction({
 export function UserUnlockAction({
   locked,
   unlockBusy,
-  onUnlock,
+  handleUnlockUser,
 }: {
   locked: boolean;
   unlockBusy: boolean;
-  onUnlock: () => void;
+  handleUnlockUser: () => void;
 }) {
   return (
     <Button
       type="button"
       variant="outline"
       size="sm"
-      onClick={onUnlock}
+      onClick={handleUnlockUser}
       disabled={locked || unlockBusy}
       aria-busy={unlockBusy || undefined}
       className="shrink-0 gap-1.5"
@@ -111,7 +109,7 @@ export function UserSecurityActions({
   locked,
   forceLogoutBusy,
   onOpenPasswordReset,
-  onForceLogout,
+  handleForceLogout,
 }: {
   canResetPassword: boolean;
   /** 계정 상태를 바꿀 권한이 있다 — 강제 로그아웃(V2_153)도 같은 권한이다. */
@@ -119,7 +117,7 @@ export function UserSecurityActions({
   locked: boolean;
   forceLogoutBusy: boolean;
   onOpenPasswordReset: () => void;
-  onForceLogout: () => void;
+  handleForceLogout: () => void;
 }) {
   if (!canResetPassword && !canForceLogout) return null;
   return (
@@ -141,7 +139,7 @@ export function UserSecurityActions({
           type="button"
           variant="outline"
           size="sm"
-          onClick={onForceLogout}
+          onClick={handleForceLogout}
           disabled={locked || forceLogoutBusy}
           aria-busy={forceLogoutBusy || undefined}
           className="flex-1 gap-1.5"

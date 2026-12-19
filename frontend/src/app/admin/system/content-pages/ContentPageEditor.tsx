@@ -133,7 +133,6 @@ export const ContentPageEditor = React.forwardRef<ContentPageEditorHandle, Conte
       onDeleted?.();
     };
 
-    const acceptRef = React.useRef<(next: CmsPageDetail, message: string | null, sent: Draft) => Promise<void>>(null!);
     const showDraftProblems = (value: Draft) => {
       const fields = validation.validate(fieldValues(value));
       const normalized = normalizeCmsDocument(value.document, 'draft');
@@ -146,25 +145,37 @@ export const ContentPageEditor = React.forwardRef<ContentPageEditorHandle, Conte
       if (fields) later(() => { focusDocumentLocation(rootRef.current, normalized.location); });
     };
 
+    const mutations = useContentPageMutations({
+      contsSn, baseline, draft, dirty, pagePath, rootRef, pendingRef,
+      setSession, updateDraft, setPending, setConflict, setDraftCheck, setPublishCheck,
+      setDialog, validation, announce, toast, confirm,
+    });
+
     const performSave = async (base: CmsPageDetail, value: Draft, context: SaveContext): Promise<CmsPageDetail | null> => {
       if (pendingRef.current) return null;
-      const fields = contentPageDraftFormSchema.safeParse(fieldValues(value));
-      const normalized = normalizeCmsDocument(value.document, 'draft');
-      if (!fields.success || !normalized.ok) {
-        if (context === 'publish') {
-          setDialog(null);
-          later(() => showDraftProblems(value), true);
-          toast('초안을 저장하지 못해 게시하지 않았습니다. 표시한 곳을 고친 뒤 다시 게시해 주세요.', 'error');
-        } else showDraftProblems(value);
-        return null;
-      }
       pendingRef.current = true;
-      setPending('save');
+      setPending(context === 'overwrite' ? 'overwrite' : 'save');
       try {
+        if (context === 'overwrite') {
+          const prepared = await mutations.prepareOverwrite();
+          if (!prepared) return null;
+          base = prepared.latest;
+          value = prepared.value;
+        }
+        const fields = contentPageDraftFormSchema.safeParse(fieldValues(value));
+        const normalized = normalizeCmsDocument(value.document, 'draft');
+        if (!fields.success || !normalized.ok) {
+          if (context === 'publish') {
+            setDialog(null);
+            later(() => showDraftProblems(value), true);
+            toast('초안을 저장하지 못해 게시하지 않았습니다. 표시한 곳을 고친 뒤 다시 게시해 주세요.', 'error');
+          } else showDraftProblems(value);
+          return null;
+        }
         const next = await cmsService.saveDraft(contsSn, { ...fields.data, document: normalized.document, version: base.version ?? 0 });
         setDraftCheck(false);
         validation.setFormErrors({}, false);
-        await acceptRef.current(next, context === 'publish' ? null
+        await mutations.accept(next, context === 'publish' ? null
           : context === 'overwrite' ? '내 변경으로 덮어써 초안을 저장했습니다. 게시본은 바뀌지 않았습니다.'
             : '초안을 저장했습니다. 게시본은 바뀌지 않았습니다.', value);
         return next;
@@ -198,12 +209,10 @@ export const ContentPageEditor = React.forwardRef<ContentPageEditorHandle, Conte
     };
     React.useImperativeHandle(ref, () => ({ save: saveDraft }));
 
-    const mutations = useContentPageMutations({
-      contsSn, baseline, draft, dirty, pagePath, rootRef, pendingRef,
-      setSession, updateDraft, setPending, setConflict, setDraftCheck, setPublishCheck,
-      setDialog, validation, performSave, announce, toast, confirm,
-    });
-    acceptRef.current = mutations.accept;
+    const handleOverwriteAfterConflict = async () => {
+      if (!draft || !baseline || readOnly) return;
+      await performSave(baseline, draft, 'overwrite');
+    };
 
     if (detail.isError && !deleted) {
       return <p role="alert" className="text-[length:var(--font-size-body)] text-destructive-emphasis">페이지를 불러오지 못했습니다.</p>;
@@ -309,7 +318,7 @@ export const ContentPageEditor = React.forwardRef<ContentPageEditorHandle, Conte
           canHome={canHome} canAddMenu={canAddMenu} onAddToMenu={mutations.addToMenu}
           handleToggleHome={() => void toggleHome()} onOpenRevisions={() => setDialog('revisions')}
           handleReloadAfterConflict={() => void mutations.reloadAfterConflict()}
-          handleOverwriteAfterConflict={() => void mutations.overwriteAfterConflict()}
+          handleOverwriteAfterConflict={handleOverwriteAfterConflict}
         />
 
         {stateActions && (

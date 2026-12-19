@@ -207,9 +207,6 @@ export function useSurveyQuestionsMutations({
       if (fieldErrors) itemValidation?.setFormErrors(fieldErrors);
       else onError(mutationError);
     },
-    onSettled: () => {
-      itemPendingRef.current = false;
-    },
   });
 
   const removeItem = useMutation({

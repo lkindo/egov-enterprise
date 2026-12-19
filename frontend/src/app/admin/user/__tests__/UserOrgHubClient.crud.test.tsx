@@ -1392,6 +1392,36 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     await waitFor(() => expect(vi.mocked(userAdminService.getUser).mock.calls.length).toBeGreaterThan(detailReads));
   });
 
+  it('잠금 해제 연타는 한 번만 보내고 실패를 알린 뒤 같은 계정에서 다시 시도할 수 있다', async () => {
+    vi.mocked(userAdminService.getUser).mockResolvedValue({ ...detailRecord, lckYn: 'Y' } as any);
+    const pending = deferred<void>();
+    vi.mocked(userAdminService.unlockUser).mockReturnValueOnce(pending.promise);
+    await selectFirstRow();
+    const control = await screen.findByRole('button', { name: '잠금 해제' });
+    act(() => { control.click(); control.click(); });
+    await waitFor(() => expect(userAdminService.unlockUser).toHaveBeenCalledTimes(1));
+    expect(control).toBeDisabled();
+    expect(control).toHaveAttribute('aria-busy', 'true');
+    await act(async () => { pending.reject(new Error('조치 실패')); });
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith('조치 실패', 'error'));
+    expect(control).toBeEnabled();
+  });
+
+  it('강제 로그아웃 연타는 한 번만 보내고 실패를 알린 뒤 같은 계정에서 다시 시도할 수 있다', async () => {
+    mockConfirm.mockResolvedValue(true);
+    const pending = deferred<void>();
+    vi.mocked(userAdminService.forceLogout).mockReturnValueOnce(pending.promise);
+    await selectFirstRow();
+    const control = await screen.findByRole('button', { name: '강제 로그아웃' });
+    act(() => { control.click(); control.click(); });
+    await waitFor(() => expect(userAdminService.forceLogout).toHaveBeenCalledTimes(1));
+    expect(control).toBeDisabled();
+    expect(control).toHaveAttribute('aria-busy', 'true');
+    await act(async () => { pending.reject(new Error('조치 실패')); });
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith('조치 실패', 'error'));
+    expect(control).toBeEnabled();
+  });
+
   it('[DIP B4 P7] 잠긴 계정에만 잠김 표시와 잠금 해제를 보이고, 해제는 한 번만 보낸 뒤 상세와 목록을 다시 읽는다', async () => {
     vi.mocked(userAdminService.getUser).mockResolvedValue({ ...detailRecord, lckYn: 'Y' } as any);
     let resolveUnlock!: () => void;

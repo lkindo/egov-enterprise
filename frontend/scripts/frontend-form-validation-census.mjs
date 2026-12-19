@@ -33,7 +33,7 @@ const EDITABLE_TAG = /(?:^|\.)(?:input|textarea|select)$/i;
 const EDITABLE_COMPONENT = /(?:Input|Textarea|Select|Editor|Picker|Combobox|Switch|Checkbox|RadioGroup)$/;
 // [2026-09-26 DIP B5 F7] 'resend' 는 다시 보내는 쓰기다 — 어휘에 없으면 메일 재발송 같은 동작이 census 밖에 남는다.
 // cancelSubmission mutates server state; QueryClient.cancelQueries only cancels local reads.
-const WRITE_NAME = /^(?:create|update|delete|remove|cancel(?!Queries$)|save|submit|send|resend|register|insert|modify|move|join|leave|withdraw|approve|reject|assign|upload|like|recommend|vote)/i;
+const WRITE_NAME = /^(?:create|update|delete|remove|cancel(?!Queries$)|save|submit|send|resend|register|insert|modify|move|join|leave|withdraw|approve|reject|assign|upload|like|recommend|vote|unlockUser$|forceLogout$)/i;
 const BATCH_WRITE_NAME = /^(?:batch|bulk)(?:Create|Update|Delete|Remove|Save|Submit|Send|Register|Insert|Modify|Move|Assign|Upload)/;
 const DESTRUCTIVE_NAME = /^(?:delete|remove|leave|withdraw|revoke|destroy)/i;
 const PENDING_STATE_NAME = /(?:pending|saving|deleting|submitting|loading|request|busy|processing|uploading|sending|joining|leaving|liking|voting|recommending|active.*(?:operation|action|write)|[A-Za-z_$][\w$]*(?:operation|action))/i;
@@ -647,67 +647,13 @@ function referencedLocalNames(node) {
   return uniqueSorted(names);
 }
 
-function resolvedControlContract(controlNode) {
-  const attribute = [
-    ...['onClick', 'onSave']
-    .map((name) => controlNode.getAttribute(name))
-    .filter((candidate) => candidate && Node.isJsxAttribute(candidate)),
-    ...controlNode.getAttributes().filter((candidate) => Node.isJsxAttribute(candidate)
-      && /^handle[A-Z]/.test(candidate.getNameNode().getText())),
-  ][0];
-  if (!attribute || !Node.isJsxAttribute(attribute)) return null;
-  const initializer = attribute.getInitializer();
-  if (!initializer) return null;
-  const sourceFile = controlNode.getSourceFile();
-  const nodes = [initializer];
-  const seenDeclarations = new Set();
-  const queuedNames = [];
-  const expression = Node.isJsxExpression(initializer) ? initializer.getExpression() : null;
-  // 큐는 [이름, 그 이름을 읽어 낸 노드] — 이름 → 선언은 그 노드 안의 식별자로 푼다.
-  if (expression && Node.isIdentifier(expression)) queuedNames.push([expression.getText(), initializer]);
-  // `onClick={actions.cleanup}` — 훅 객체의 멤버를 그대로 넘긴 처리기는 그 멤버 이름을 속성 접근으로 푼다.
-  if (expression && Node.isPropertyAccessExpression(expression) && Node.isIdentifier(expression.getExpression())) {
-    queuedNames.push([expression.getName(), initializer]);
-  }
-  queuedNames.push(...referencedLocalNames(initializer).map((name) => [name, initializer]));
-
-  for (let index = 0; index < queuedNames.length; index += 1) {
-    const [name, context] = queuedNames[index];
-    // 값이 여럿(조건식·여러 호출부의 props)이면 모두 넣는다 — 처음 것만 보면 나머지 처리기의 쓰기가 빠진다.
-    for (const declaration of localDeclarations(sourceFile, name, context)) {
-      if (seenDeclarations.has(declaration)) continue;
-      seenDeclarations.add(declaration);
-      nodes.push(declaration);
-      queuedNames.push(...referencedLocalNames(declaration).map((referenced) => [referenced, declaration]));
-    }
-  }
-
-  const directNames = [];
-  if (expression && Node.isIdentifier(expression)) directNames.push(expression.getText());
-  for (const call of initializer.getDescendantsOfKind(SyntaxKind.CallExpression)) {
-    const callExpression = call.getExpression();
-    if (Node.isIdentifier(callExpression) && localDeclaration(sourceFile, callExpression.getText(), callExpression)) {
-      directNames.push(callExpression.getText());
-    } else {
-      const receiver = rootIdentifier(callExpression);
-      if (receiver && localDeclaration(sourceFile, receiver, callExpression)) directNames.push(receiver);
-    }
-  }
-  const delegatedWriteHandler = directNames.find((name) => {
-    return localDeclarations(sourceFile, name, initializer)
-      .some((declaration) => actionWriteCalls({ nodes: [declaration] }, sourceFile).length > 0);
+function controlContracts(element) {
+  const forwarded = element.getAttributes()
+    .filter(Node.isJsxAttribute).map(a => a.getNameNode().getText()).filter(name => /^handle[A-Z]/.test(name));
+  return ['onClick', 'onSave', ...forwarded].flatMap(name => {
+    const contract = callbackAttributeContract(element, name);
+    return contract ? [{ ...contract, forwarded: forwarded.includes(name) }] : [];
   });
-  const handler = directNames.find((name) => /^(?:begin|handle|on|delete|remove|save|submit|send|create|update)/i.test(name))
-    ?? delegatedWriteHandler
-    ?? (expression && Node.isIdentifier(expression) ? expression.getText() : null)
-    ?? 'inline-action';
-  return {
-    forwarded: /^handle[A-Z]/.test(attribute.getNameNode().getText()),
-    handler,
-    nodes,
-    text: nodes.map((node) => node.getText()).join(' '),
-    triggerAttribute: attribute.getNameNode().getText(),
-  };
 }
 
 function resolvedInitializerContract(initializer, sourceFile, handlerOverride = null) {
@@ -956,7 +902,7 @@ function composedChildSubmitContracts(ownerNode, jsxElements, repoRoot, project)
       hasPendingControl: (pendingControl.disabled && pendingControl.ariaBusy)
         || childImplementation.hasPendingControl,
       handler: contract.handler,
-      writeSinks: uniqueSorted(writes.map((call) => call.getExpression().getText())),
+      writeSinks: uniqueSorted(writes.map(writeSink)),
     }];
   });
 }
@@ -1037,14 +983,7 @@ function forwardedChildControlContract(element, contract, repoRoot, project) {
   if (!definition) return null;
   let controls = directTriggerControls(definition.node, contract.triggerAttribute);
   if (controls.length === 0) {
-    /*
-      [2026-09-20] 한 겹 더 내려간다.
-      게시판 표시 템플릿 7종이 같은 좋아요 버튼을 각자 복제하고 있어 공통 LikeButton 으로
-      묶었는데, 한 단계만 보던 종전 판정은 그 순간 살아 있는 경계를 못 보고 census 에서
-      떨어뜨렸다(secondary-action 67 -> 66). 중복을 없앤 리팩터가 게이트의 신호를 지우게
-      두지 않는다 — 같은 파일 안에서 핸들러를 다시 넘겨받는 컨트롤 컴포넌트까지 따라간다.
-      import 경계를 넘지는 않는다: 그 축은 위의 importedComponentDefinition 이 이미 본다.
-    */
+    // 가져온 컴포넌트가 같은 파일의 작은 컨트롤로 다시 넘기면 그 단추까지 확인한다.
     const pattern = new RegExp(`\\b${contract.triggerAttribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
     const forwarders = [
       ...definition.node.getDescendantsOfKind(SyntaxKind.JsxOpeningElement),
@@ -1075,6 +1014,12 @@ function forwardedChildControlContract(element, contract, repoRoot, project) {
       if (!parentPending || !Node.isJsxAttribute(parentPending)) return false;
       const result = linkedPendingControl(parentPending, parentPending, contract);
       for (const identity of result.busyIdentities) identities.add(identity);
+      // 부모가 같은 상태를 그대로 넘기고 자식이 동작별로 비교하면 그 비교까지 구분한다.
+      if (result.busyIdentities.includes(name)) {
+        for (const token of pendingStateIdentityTokens(childBusy)) {
+          if (token.startsWith(name + '===')) identities.add(token);
+        }
+      }
       return result.disabled && result.ariaBusy;
     });
     disabled = disabled && linked && hasDynamicPendingAttribute(childDisabled);
@@ -1120,7 +1065,7 @@ function importedSelfWritingChildFormContracts(ownerNode, jsxElements, repoRoot,
       hasOwnSynchronousRef: hasSynchronousRefLock(contract) || callsUseAppForm(definition.node),
       hasPendingControl: disabledControls.some((disabled) => busyControls.some((busy) => disabled === busy)),
       handler: contract.handler,
-      writeSinks: uniqueSorted(writes.map((call) => call.getExpression().getText())),
+      writeSinks: uniqueSorted(writes.map(writeSink)),
     }];
   });
 }
@@ -1157,6 +1102,26 @@ function importedWriteNamesOf(sourceFile) {
 }
 
 // 쓰기 호출의 가져온 이름은 그 호출이 있는 파일의 import 로 본다 — 처리기가 다른 파일의 훅에 있어도 그 파일의 서비스 호출을 잡는다.
+function generatedWrite(call) {
+  const callee = call.getExpression();
+  if (!Node.isIdentifier(callee) || !callee.getSymbol()?.getDeclarations().some(declaration =>
+    Node.isImportSpecifier(declaration) && declaration.getName() === 'executeGeneratedOperation'
+    && declaration.getImportDeclaration().getModuleSpecifierValue().endsWith('/generated-api-client'))) return null;
+  // 실행기는 조회·쓰기 공용이다. 별칭과 배럴 재수출을 거쳐도 디스크립터의 실제 HTTP 메서드로 분류한다.
+  const descriptor = call.getArguments()[0];
+  if (!Node.isIdentifier(descriptor)) return null;
+  const symbol = descriptor.getSymbol();
+  const method = (symbol?.getAliasedSymbol() ?? symbol)?.getDeclarations()
+    .flatMap(node => node.getDescendantsOfKind(SyntaxKind.PropertyAssignment))
+    .find(property => property.getName() === 'method')?.getInitializer();
+  return Node.isStringLiteral(method) && /^(?:post|put|patch|delete)$/i.test(method.getLiteralValue())
+    ? descriptor.getText() : null;
+}
+
+function writeSink(call) {
+  return generatedWrite(call) ?? call.getExpression().getText();
+}
+
 function actionWriteCalls(contract, sourceFile) {
   const importedWriteNames = { has: (name, call) => importedWriteNamesOf(call?.getSourceFile() ?? sourceFile).has(name) };
   const callsByPosition = new Map();
@@ -1168,7 +1133,7 @@ function actionWriteCalls(contract, sourceFile) {
   const calls = [...callsByPosition.values()];
   return calls.filter((call) => {
     const name = callName(call);
-    if (/^(?:mutate|mutateAsync)$/.test(name)) return true;
+    if (/^(?:mutate|mutateAsync)$/.test(name) || generatedWrite(call)) return true;
     if (isWriteName(name) && !/^submitHandler$/i.test(name)) {
       const expression = call.getExpression();
       if (Node.isIdentifier(expression) && importedWriteNames.has(expression.getText(), call) && isImportBinding(expression)) return true;
@@ -1406,44 +1371,40 @@ function pendingStateIdentifiers(initializerOrAttribute) {
     : initializerOrAttribute;
   if (!hasDynamicPendingInitializer(initializer)) return new Set();
   const expression = Node.isJsxExpression(initializer) ? initializer.getExpression() : initializer;
-  const queued = expression?.getText().match(/[A-Za-z_$][\w$]*/g) ?? [];
-  // 이름마다 그 이름을 읽어 낸 노드 — 이름 → 선언은 그 노드 안에서 푼다.
-  const contexts = queued.map(() => expression);
-  const expressionTexts = [expression?.getText() ?? ''];
+  // 부정된 대기 상태는 비활성화 근거가 아니다. 다른 조건의 부정은 그대로 허용한다.
+  const queued = [];
   const qualified = new Set();
-  const collectQualified = (candidate) => {
-    const accesses = [
-      ...(Node.isPropertyAccessExpression(candidate) ? [candidate] : []),
-      ...candidate.getDescendantsOfKind(SyntaxKind.PropertyAccessExpression),
-    ];
-    for (const access of accesses) {
-      if (!PENDING_STATE_NAME.test(access.getName())) continue;
-      qualified.add(access.getText());
-    }
+  const collect = (node, inverted = false) => {
+    if (Node.isPrefixUnaryExpression(node) && node.getOperatorToken() === SyntaxKind.ExclamationToken) {
+      collect(node.getOperand(), !inverted);
+    } else if (Node.isPropertyAccessExpression(node)) {
+      if (!inverted && PENDING_STATE_NAME.test(node.getName())) {
+        qualified.add(node.getText());
+        // 훅이 반환한 pending은 setter를 추적한다. React Query의 isPending은 수신자를 포함해 구분한다.
+        if (!/^(?:isPending|isLoading)$/.test(node.getName())) queued.push([node.getNameNode(), false]);
+      }
+      collect(node.getExpression(), inverted);
+    } else if (Node.isIdentifier(node)) {
+      queued.push([node, inverted]);
+    } else node.forEachChild(child => { collect(child, inverted); });
   };
-  collectQualified(expression);
+  collect(expression);
   const seen = new Set();
   const origins = new Map();
   for (let index = 0; index < queued.length && index < 40; index += 1) {
-    const name = queued[index];
-    if (seen.has(name)) continue;
-    seen.add(name);
-    origins.set(name, contexts[index]);
-    const declaration = localDeclaration(expression.getSourceFile(), name, contexts[index]);
+    const [node, inverted] = queued[index];
+    const name = node.getText();
+    const key = inverted ? '!' + name : name;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!inverted) origins.set(name, node);
+    const declaration = localDeclaration(expression.getSourceFile(), name, node);
     if (!declaration || !Node.isVariableDeclaration(declaration)) continue;
     const declarationInitializer = declaration.getInitializer();
     if (!declarationInitializer) continue;
-    expressionTexts.push(declarationInitializer.getText());
-    collectQualified(declarationInitializer);
-    const more = declarationInitializer.getText().match(/[A-Za-z_$][\w$]*/g) ?? [];
-    queued.push(...more);
-    contexts.push(...more.map(() => declarationInitializer));
+    collect(declarationInitializer, inverted);
   }
-  const names = [...seen].filter((name) => {
-    if (!PENDING_STATE_NAME.test(name)) return false;
-    if (!/^(?:isPending|isLoading)$/.test(name)) return true;
-    return expressionTexts.some((text) => new RegExp(`(?:^|[^.\\w$])${name}\\b`).test(text));
-  });
+  const names = [...origins.keys()].filter(name => PENDING_STATE_NAME.test(name));
   const result = new Set([...names, ...qualified]);
   // 이름마다 그 이름을 읽어 낸 노드 — 상태 setter 를 그 자리의 심볼로 찾는 데 쓴다.
   result.origins = origins;
@@ -1663,7 +1624,7 @@ function actionEvidenceTokens(writes, handler) {
   }
   for (const call of writes) {
     const expression = call.getExpression();
-    const name = callName(call);
+    const name = generatedWrite(call) ?? callName(call);
     if (/^(?:mutate|mutateAsync)$/.test(name) && Node.isPropertyAccessExpression(expression)) {
       const receiver = rootIdentifier(expression.getExpression());
       if (receiver) tokens.push(receiver);
@@ -1788,7 +1749,7 @@ function compileTimeDisabledWrite(ownerNode, controlNode = null, requireAllWrite
     const entryControls = controls.filter((control) => {
       const tag = jsxTag(control).split('.').at(-1) ?? '';
       if (tag !== 'button' && !tag.endsWith('Button')) return false;
-      const contract = resolvedControlContract(control);
+      const contract = callbackAttributeContract(control, 'onClick');
       return contract?.triggerAttribute === 'onClick'
         && writeEntryIntent.test(`${contract.handler} ${control.getText()}`);
     });
@@ -1802,17 +1763,12 @@ function compileTimeDisabledWrite(ownerNode, controlNode = null, requireAllWrite
 function collectSignals(ownerNode, formNode, sourceText, file, kind) {
   const ownerText = ownerNode.getText();
   const calls = ownerNode.getDescendantsOfKind(SyntaxKind.CallExpression);
-  const importedWriteNames = new Set();
-  for (const declaration of ownerNode.getSourceFile().getImportDeclarations()) {
-    if (!/(?:service|actions?|api)/i.test(declaration.getModuleSpecifierValue())) continue;
-    const defaultImport = declaration.getDefaultImport()?.getText();
-    if (defaultImport) importedWriteNames.add(defaultImport);
-    for (const namedImport of declaration.getNamedImports()) importedWriteNames.add(namedImport.getAliasNode()?.getText() ?? namedImport.getName());
-  }
+  const importedWriteNames = importedWriteNamesOf(ownerNode.getSourceFile());
   const mutationCalls = calls.filter((call) => /^(?:mutate|mutateAsync)$/.test(callName(call)));
   const handleSubmitCalls = calls.filter((call) => callName(call) === 'handleSubmit');
   const namedWrites = calls.filter((call) => {
     const name = callName(call);
+    if (generatedWrite(call)) return true;
     if (!WRITE_NAME.test(name) || /^submitHandler$/i.test(name)) return false;
     const expression = call.getExpression();
     if (Node.isIdentifier(expression)) return importedWriteNames.has(expression.getText());
@@ -2018,10 +1974,11 @@ export function discoverFormValidationBoundaries({
       const rootOwner = outermostCallableOwner(element);
       formOwners.add(owner.node);
       formRootOwners.add(rootOwner.node);
-      const primaryContract = callbackAttributeContract(element, 'onSubmit');
-      if (primaryContract) {
+      const submit = element.getAttribute('onSubmit')?.getInitializer?.();
+      const target = submit && Node.isJsxExpression(submit) ? submit.getExpression() : null;
+      if (target && Node.isIdentifier(target) && target.getSymbol()) {
         const handlers = primaryFormHandlersByRoot.get(rootOwner.node) ?? new Set();
-        handlers.add(primaryContract.handler);
+        handlers.add(target.getSymbol());
         primaryFormHandlersByRoot.set(rootOwner.node, handlers);
       }
       const ordinalKey = `${kind}:${owner.name}`;
@@ -2060,7 +2017,7 @@ export function discoverFormValidationBoundaries({
         const ordinalKey = `${owner.name}:${bulkAction.contract.handler}`;
         const ordinal = (actionOrdinalByOwner.get(ordinalKey) ?? 0) + 1;
         actionOrdinalByOwner.set(ordinalKey, ordinal);
-        const writeSinks = uniqueSorted(writes.map((call) => call.getExpression().getText()));
+        const writeSinks = uniqueSorted(writes.map(writeSink));
         const destructive = /(?:delete|remove|leave|revoke|destroy|말소)/i.test(
           `${bulkAction.triggerLabel} ${writeSinks.join(' ')}`,
         );
@@ -2101,24 +2058,28 @@ export function discoverFormValidationBoundaries({
       }
     }
 
-    for (const element of jsxElements) {
+    for (const element of jsxElements) for (const contract of controlContracts(element)) {
       const owner = outermostCallableOwner(element);
       const belongsToFormOwner = formRootOwners.has(owner.node);
       const belongsToFormlessEditableOwner = !belongsToFormOwner && editableRootOwners.has(owner.node);
-      const contract = resolvedControlContract(element);
-      if (!contract) continue;
-      if (belongsToFormOwner && primaryFormHandlersByRoot.get(owner.node)?.has(contract.handler)) continue;
+      // 같은 제출 함수를 그대로 연결하거나 인자 없이 호출하는 단추만 폼과 같은 경계다.
+      let target = contract.nodes[0].getExpression?.();
+      if (target && Node.isArrowFunction(target)) {
+        const body = target.getBody();
+        target = Node.isCallExpression(body) && body.getArguments().length === 0 ? body.getExpression() : null;
+      }
+      if (target && Node.isIdentifier(target) && primaryFormHandlersByRoot.get(owner.node)?.has(target.getSymbol())) continue;
       const writes = actionWriteCalls(contract, sourceFile);
       if (writes.length === 0) continue;
       const actionValidation = actionValidationMetadata(contract);
       const destructive = /(?:delete|remove|leave|revoke|destroy)/i.test(
-        `${contract.handler} ${writes.map((call) => call.getExpression().getText()).join(' ')}`,
+        `${contract.handler} ${writes.map(writeSink).join(' ')}`,
       );
       // A form-less editable owner's schema-backed primary submit is represented by
       // its aggregate validated boundary. Other concrete write controls are independent
       // and must not borrow that submit's lock, feedback, or behavioral evidence.
       if (belongsToFormlessEditableOwner && actionValidation.schemas.length > 0) continue;
-      const writeSinks = uniqueSorted(writes.map((call) => call.getExpression().getText()));
+      const writeSinks = uniqueSorted(writes.map(writeSink));
       const forwardedControl = contract.forwarded
         ? forwardedChildControlContract(element, contract, absoluteRepoRoot, ast)
         : null;
@@ -2263,6 +2224,8 @@ export function discoverFormValidationBoundaries({
       && other.owner === candidate.owner
       && other.handler !== candidate.handler);
     if (competingActions.length === 0) continue;
+    candidate.signals.sharedWriteSink = competingActions.some(other =>
+      other.writeSinks.some(sink => candidate.writeSinks.includes(sink)));
     const identities = candidate.signals.implementation.actionControlPendingIdentities ?? [];
     const hasActionSpecificIdentity = identities.some((identity) => competingActions.every((other) => (
       !(other.signals.implementation.actionControlPendingIdentities ?? []).includes(identity)
@@ -2430,7 +2393,8 @@ function evidenceControlMatches(text, candidate) {
     )));
   };
   return [...clicked].some((control) => [...disabled].some((pendingControl) => (
-    sameControl(control, pendingControl)
+    (!candidate.signals.sharedWriteSink || canonicalTokens(control).some(token => candidateLabels.includes(token)))
+    && sameControl(control, pendingControl)
     && [...busy].some((busyControl) => sameControl(control, busyControl))
   )));
 }
@@ -2439,59 +2403,11 @@ function evidenceProvesActionBehavior(repoRoot, source, candidate) {
   if (!safeEvidencePath(repoRoot, source)) return false;
   const sourceText = readFileSync(resolve(repoRoot, source), 'utf8');
   const tokens = candidate.signals?.evidenceTokens ?? [];
-  const assertionTokens = new Set((candidate.writeSinks ?? []).flatMap((sink) => {
-    const parts = sink.split('.');
-    return [sink, parts[0], parts.at(-1)];
-  }).filter((token) => token && !/^(?:mutate|mutateAsync)$/.test(token)));
-  for (const token of [...assertionTokens]) {
-    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    for (const match of sourceText.matchAll(new RegExp(`\\b${escaped}\\s*:\\s*([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)`, 'g'))) {
-      assertionTokens.add(match[1]);
-    }
-    for (const match of sourceText.matchAll(new RegExp(
-      `\\b${escaped}\\s*:\\s*[^,\\r\\n]{0,180}?\\b([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)+)\\s*\\(`,
-      'g',
-    ))) {
-      assertionTokens.add(match[1]);
-    }
-  }
-  for (const match of sourceText.matchAll(
-    /\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*vi\.mocked\s*\(\s*([A-Za-z_$][\w$]*)\s*\)/g,
-  )) {
-    const [, alias, target] = match;
-    for (const sink of candidate.writeSinks ?? []) {
-      if (sink === target) assertionTokens.add(alias);
-      if (sink.startsWith(`${target}.`)) assertionTokens.add(`${alias}.${sink.slice(target.length + 1)}`);
-    }
-  }
-  for (const match of sourceText.matchAll(
-    /\bimport\s+\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s+['"][^'"]+['"]/g,
-  )) {
-    const alias = match[1];
-    for (const sink of candidate.writeSinks ?? []) assertionTokens.add(`${alias}.${sink.split('.').at(-1)}`);
-  }
-  for (let pass = 0; pass < 4; pass += 1) {
-    const before = assertionTokens.size;
-    for (const token of [...assertionTokens]) {
-      const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      for (const match of sourceText.matchAll(new RegExp(
-        `\\b([A-Za-z_$][\\w$]*)\\s*:\\s*${escaped}\\b`,
-        'g',
-      ))) {
-        assertionTokens.add(match[1]);
-      }
-    }
-    if (assertionTokens.size === before) break;
-  }
+  const assertionTokens = evidenceSinkTokens(sourceText, candidate.writeSinks);
   const relatedBlocks = evidenceTestBlocks(repoRoot, source)
     .filter((text) => tokens.some((token) => text.includes(token)));
   return relatedBlocks.some((text) => {
-    const actionCallCount = [...assertionTokens].some((token) => {
-      const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return new RegExp(
-        `expect\\s*\\(\\s*${escaped}\\s*\\)\\s*\\.\\s*(?:toHaveBeenCalledTimes\\s*\\(\\s*1\\s*\\)|toHaveBeenCalledOnce\\s*\\()`,
-      ).test(text);
-    });
+    const actionCallCount = hasExactSinkCallCount(text, assertionTokens);
     const exactControlState = evidenceControlMatches(text, candidate);
     const failureInjection = hasExactSinkFailure(text, assertionTokens);
     const visibleFeedback = /findByText|getByText|getByRole\s*\(\s*['"]alert|toHaveBeenCalledWith/.test(text);
@@ -2615,6 +2531,19 @@ function validateComplianceMetadata(entry, candidate) {
   const errors = [];
   const add = (field, message) => errors.push({ field, message });
   const mode = entry.validationMode;
+  const checkActionControl = () => {
+    const { actionHandlerHasSynchronousRef, actionControlHasDisabled, actionControlHasAriaBusy, actionHandlerHasFailureFeedback } = candidate.signals.implementation;
+    if (!actionHandlerHasSynchronousRef) {
+      add('pendingGuard', 'the actual trigger handler requires a synchronous ref lock before its write sink');
+    }
+    if (!actionControlHasDisabled
+      || !actionControlHasAriaBusy) {
+      add('pendingGuard', 'the actual trigger control requires both disabled and aria-busy pending state');
+    }
+    if (!actionHandlerHasFailureFeedback) {
+      add('serverErrors', 'the actual trigger handler requires visible failure feedback that preserves screen state');
+    }
+  };
 
   if (FORM_VALIDATION_MODES.has(mode)) {
     if (candidate.kind !== 'formless-write' && !candidate.signals.implementation.noValidate) {
@@ -2754,16 +2683,7 @@ function validateComplianceMetadata(entry, candidate) {
       || JSON.stringify(entry.structuredPayloads) !== JSON.stringify(candidate.writePayloads)) {
       add('structuredPayloads', `structured payloads must exact-match ${JSON.stringify(candidate.writePayloads)}`);
     }
-    if (!candidate.signals.implementation.actionHandlerHasSynchronousRef) {
-      add('pendingGuard', 'the actual trigger handler requires a synchronous ref lock before its write sink');
-    }
-    if (!candidate.signals.implementation.actionControlHasDisabled
-      || !candidate.signals.implementation.actionControlHasAriaBusy) {
-      add('pendingGuard', 'the actual trigger control requires both disabled and aria-busy pending state');
-    }
-    if (!candidate.signals.implementation.actionHandlerHasFailureFeedback) {
-      add('serverErrors', 'the actual trigger handler requires visible failure feedback that preserves screen state');
-    }
+    checkActionControl();
   } else if (mode === ACTION_ONLY_VALIDATION_MODE) {
     if ((candidate.validationSchemas?.length ?? 0) > 0) {
       add('validationMode', 'an action with a validated editable payload cannot claim action-only metadata');
@@ -2781,16 +2701,7 @@ function validateComplianceMetadata(entry, candidate) {
       add('pendingGuard', 'action-only boundaries require a synchronous action lock and disabled pending state');
     }
     if (candidate.kind === 'secondary-action') {
-      if (!candidate.signals.implementation.actionHandlerHasSynchronousRef) {
-        add('pendingGuard', 'the actual trigger handler requires a synchronous ref lock before its write sink');
-      }
-      if (!candidate.signals.implementation.actionControlHasDisabled
-        || !candidate.signals.implementation.actionControlHasAriaBusy) {
-        add('pendingGuard', 'the actual trigger control requires both disabled and aria-busy pending state');
-      }
-      if (!candidate.signals.implementation.actionHandlerHasFailureFeedback) {
-        add('serverErrors', 'the actual trigger handler requires visible failure feedback that preserves screen state');
-      }
+      checkActionControl();
     } else if (!candidate.signals.implementation.sourceHasDisabledControl
       || !candidate.signals.implementation.sourceHasSynchronousRef) {
       add('pendingGuard', 'action-only boundaries require source-level disabled controls and synchronous refs');

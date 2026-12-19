@@ -261,6 +261,72 @@ test('an inline child Form adapter is not named after a local payload variable',
   }
 });
 
+test('forwarded account writes on one component have distinct controls and cannot borrow inverted pending flags', (t) => {
+  const subject = fixture({
+    'frontend/src/Hub.tsx': `
+      import { Actions } from './Actions';
+      export function Hub(){
+        const handleUnlockUser = async () => { setPending(true); try { await userAdminService.unlockUser(); } finally { setPending(false); } };
+        const handleForceLogout = async () => { setPending(true); try { await userAdminService.forceLogout(); } finally { setPending(false); } };
+        return <Actions handleUnlockUser={handleUnlockUser} handleForceLogout={handleForceLogout} pending={pending}/>;
+      }`,
+    'frontend/src/Actions.tsx': `
+      export function Actions({ handleUnlockUser, handleForceLogout, pending }){ return <>
+        <button onClick={handleUnlockUser} disabled={pending} aria-busy={pending}>unlock</button>
+        <button onClick={handleForceLogout} disabled={!pending} aria-busy={pending}>logout</button>
+      </>; }`,
+  });
+  t.after(subject.cleanup);
+  assert.deepEqual(subject.discovery.candidates.map(c => [c.handler, c.signals.implementation.actionControlHasDisabled]).sort(),
+    [['handleForceLogout', false], ['handleUnlockUser', true]]);
+});
+
+test('generated operation writes are distinct from reads even when a form and button have anonymous adapters', (t) => {
+  const subject = fixture({
+    'frontend/src/operations.ts': `export const read = {method: 'get'}, change = {method: 'patch'};`,
+    'frontend/src/Hub.tsx': `
+      import { executeGeneratedOperation } from '@/lib/api/generated-api-client';
+      import { read, change as update } from './operations';
+      export function Hub(){
+        const open = () => executeGeneratedOperation(update, {});
+        return <form onSubmit={(e) => e.preventDefault()}>
+        <button onClick={() => executeGeneratedOperation(read, {})}>read</button>
+        <button type="button" onClick={() => executeGeneratedOperation(update, {})}>읽음 처리</button>
+        <button onClick={open}>열기</button>
+      </form>}`,
+    'frontend/src/Hub.test.tsx': `
+      test('Hub write', () => {
+        const button = screen.getByRole('button', { name: '읽음 처리' });
+        update.mockRejectedValue(new Error()); button.click(); button.click();
+        expect(update).toHaveBeenCalledTimes(1); expect(button).toBeDisabled();
+        expect(button).toHaveAttribute('aria-busy', 'true'); expect(screen.getByText('error')).toBeVisible();
+      });`,
+  });
+  t.after(subject.cleanup);
+  const actions = subject.discovery.candidates.filter(c => c.kind === 'secondary-action');
+  assert.deepEqual(actions.map(c => c.writeSinks), [['update'], ['update']]);
+  const manifest = createDraftManifest(subject.discovery);
+  for (const entry of manifest.entries) Object.assign(entry, {status: 'compliant', testEvidence: ['frontend/src/Hub.test.tsx']});
+  const incomplete = validateFormValidationCensus({ ...subject, manifest }).filter(e => e.code === 'INCOMPLETE_ACTION_TEST_EVIDENCE');
+  assert.deepEqual(incomplete.map(e => e.key), [actions.find(c => c.handler === 'open').key]);
+});
+
+test('a negated pending flag cannot disable a write control, directly or via an alias', (t) => {
+  const subject = fixture({ 'frontend/src/Owner.tsx': `
+    export function Owner(){
+      const submit = () => saveMutation.mutate();
+      const enabled = !saveMutation.isPending;
+      return <>
+        <button onClick={submit} disabled={!saveMutation.isPending} aria-busy={saveMutation.isPending}/>
+        <button onClick={submit} disabled={enabled} aria-busy={saveMutation.isPending}/>
+        <button onClick={submit} disabled={!enabled} aria-busy={saveMutation.isPending}/>
+        <button onClick={submit} disabled={!canSave || saveMutation.isPending} aria-busy={saveMutation.isPending}/>
+      </>;
+    }` });
+  t.after(subject.cleanup);
+  assert.deepEqual(subject.discovery.candidates.map(c => c.signals.implementation.actionControlHasDisabled), [false, false, true, true]);
+});
+
 test('a forwarded child-control handler with a concrete write sink is discovered once', () => {
   const subject = fixture({
     'frontend/src/ForwardedActionOwner.tsx': `
@@ -645,6 +711,16 @@ test('a write trigger inside a form owner is a distinct secondary action candida
   } finally {
     subject.cleanup();
   }
+});
+
+test('a secondary control that passes different data is not the primary submit adapter', (t) => {
+  const subject = fixture({ 'frontend/src/Editor.tsx': `
+    export function Editor(){
+      const submitItem = data => apiClient.post('/items', data);
+      return <form onSubmit={submitItem}><button type="button" onClick={() => submitItem('other')}>create</button></form>;
+    }` });
+  t.after(subject.cleanup);
+  assert.equal(subject.discovery.summary.secondaryActionBoundaries, 1);
 });
 
 test('a control that invokes the same primary form adapter is not a duplicate secondary action', () => {
@@ -1833,269 +1909,111 @@ test('secondary action lock can delegate guard claim and finally release to exac
   }
 });
 
-test('secondary action evidence must name its handler or write sink', () => {
+function checkDeleteEvidence(t, owner, evidence, {
+  imported = false, state = false, pending = 'isDeleting', expected = 'INCOMPLETE_ACTION_TEST_EVIDENCE',
+} = {}) {
+  const testFile = `frontend/src/${owner}.test.tsx`;
   const subject = fixture({
-    'frontend/src/GuardedOwner.tsx': `
-      export function GuardedOwner(){
+    [`frontend/src/${owner}.tsx`]: `
+      ${imported ? "import { deleteItem } from './actions';" : ''}
+      export function ${owner}(){
+        ${state ? 'const [isDeleting, setIsDeleting] = useState(false);' : ''}
         const deletePendingRef = useRef(false);
         const handleDelete = async () => {
           if (deletePendingRef.current) return;
           deletePendingRef.current = true;
-          try { await deleteService.deleteItem(); }
+          ${state ? 'setIsDeleting(true);' : ''}
+          try { await ${imported ? '' : 'deleteService.'}deleteItem(); }
           catch { setError('delete failed'); }
-          finally { deletePendingRef.current = false; }
+          finally { ${state ? 'setIsDeleting(false); ' : ''}deletePendingRef.current = false; }
         };
-        return <>
-          <form role="search"><input /></form>
-          <button
-            disabled={deletePendingRef.current}
-            aria-busy={deletePendingRef.current}
-            onClick={handleDelete}
-          >delete</button>
-        </>;
+        return <><form role="search"><input /></form>
+          <button disabled={${pending}} aria-busy={${pending}} onClick={handleDelete}>delete</button></>;
       }
     `,
-    'frontend/src/GuardedOwner.test.tsx': `
-      test('GuardedOwner save behavior', () => {
-        expect('save').toBe('save');
-      });
-    `,
+    [testFile]: evidence,
   });
-  try {
-    const manifest = createDraftManifest(subject.discovery);
-    const action = manifest.entries.find(({ kind }) => kind === 'secondary-action');
-    assert.ok(action);
-    Object.assign(action, {
-      status: 'compliant',
-      testEvidence: ['frontend/src/GuardedOwner.test.tsx'],
+  t.after(subject.cleanup);
+  const manifest = createDraftManifest(subject.discovery);
+  const action = manifest.entries.find(({ kind }) => kind === 'secondary-action');
+  assert.ok(action);
+  Object.assign(action, { status: 'compliant', testEvidence: [testFile] });
+  const actionErrors = validateFormValidationCensus({ ...subject, manifest })
+    .filter(({ key }) => key === action.key);
+  assert.equal(codes(actionErrors).has(expected), true);
+}
+
+test('secondary action evidence must name its handler or write sink', (t) => {
+  checkDeleteEvidence(t, 'GuardedOwner', `
+    test('GuardedOwner save behavior', () => {
+      expect('save').toBe('save');
     });
-    const actionErrors = validateFormValidationCensus({ ...subject, manifest })
-      .filter(({ key }) => key === action.key);
-    assert.equal(codes(actionErrors).has('UNRELATED_ACTION_TEST_EVIDENCE'), true);
-  } finally {
-    subject.cleanup();
-  }
+  `, { pending: 'deletePendingRef.current', expected: 'UNRELATED_ACTION_TEST_EVIDENCE' });
 });
 
-test('secondary action evidence must exercise pending and failure behavior', () => {
-  const subject = fixture({
-    'frontend/src/EvidencedOwner.tsx': `
-      export function EvidencedOwner(){
-        const deletePendingRef = useRef(false);
-        const handleDelete = async () => {
-          if (deletePendingRef.current) return;
-          deletePendingRef.current = true;
-          try { await deleteService.deleteItem(); }
-          catch { setError('delete failed'); }
-          finally { deletePendingRef.current = false; }
-        };
-        return <>
-          <form role="search"><input /></form>
-          <button
-            disabled={deletePendingRef.current}
-            aria-busy={deletePendingRef.current}
-            onClick={handleDelete}
-          >delete</button>
-        </>;
-      }
-    `,
-    'frontend/src/EvidencedOwner.test.tsx': `
-      test('EvidencedOwner deleteItem', () => {
-        expect('deleteItem').toBe('deleteItem');
-      });
-    `,
-  });
-  try {
-    const manifest = createDraftManifest(subject.discovery);
-    const action = manifest.entries.find(({ kind }) => kind === 'secondary-action');
-    assert.ok(action);
-    Object.assign(action, {
-      status: 'compliant',
-      testEvidence: ['frontend/src/EvidencedOwner.test.tsx'],
+test('secondary action evidence must exercise pending and failure behavior', (t) => {
+  checkDeleteEvidence(t, 'EvidencedOwner', `
+    test('EvidencedOwner deleteItem', () => {
+      expect('deleteItem').toBe('deleteItem');
     });
-    const actionErrors = validateFormValidationCensus({ ...subject, manifest })
-      .filter(({ key }) => key === action.key);
-    assert.equal(codes(actionErrors).has('INCOMPLETE_ACTION_TEST_EVIDENCE'), true);
-  } finally {
-    subject.cleanup();
-  }
+  `, { pending: 'deletePendingRef.current' });
 });
 
-test('secondary action evidence cannot borrow assertions from another test block', () => {
-  const subject = fixture({
-    'frontend/src/BlockOwner.tsx': `
-      export function BlockOwner(){
-        const deletePendingRef = useRef(false);
-        const handleDelete = async () => {
-          if (deletePendingRef.current) return;
-          deletePendingRef.current = true;
-          try { await deleteService.deleteItem(); }
-          catch { setError('delete failed'); }
-          finally { deletePendingRef.current = false; }
-        };
-        return <><form role="search"><input /></form><button disabled={isDeleting} aria-busy={isDeleting} onClick={handleDelete}>delete</button></>;
-      }
-    `,
-    'frontend/src/BlockOwner.test.tsx': `
-      test('BlockOwner deleteItem is wired', () => {
-        expect(deleteItem).toBeDefined();
-      });
-      test('unrelated save pending and failure behavior', async () => {
-        fireEvent.click(save); fireEvent.click(save);
-        expect(saveItem).toHaveBeenCalledTimes(1);
-        expect(save).toBeDisabled();
-        expect(save).toHaveAttribute('aria-busy', 'true');
-        saveItem.mockRejectedValue(new Error('save failed'));
-        expect(await findByText('save failed')).toBeVisible();
-      });
-    `,
-  });
-  try {
-    const manifest = createDraftManifest(subject.discovery);
-    const action = manifest.entries.find(({ kind }) => kind === 'secondary-action');
-    assert.ok(action);
-    Object.assign(action, {
-      status: 'compliant',
-      testEvidence: ['frontend/src/BlockOwner.test.tsx'],
+test('secondary action evidence cannot borrow assertions from another test block', (t) => {
+  checkDeleteEvidence(t, 'BlockOwner', `
+    test('BlockOwner deleteItem is wired', () => {
+      expect(deleteItem).toBeDefined();
     });
-    const actionErrors = validateFormValidationCensus({ ...subject, manifest })
-      .filter(({ key }) => key === action.key);
-    assert.equal(codes(actionErrors).has('INCOMPLETE_ACTION_TEST_EVIDENCE'), true);
-  } finally {
-    subject.cleanup();
-  }
+    test('unrelated save pending and failure behavior', async () => {
+      fireEvent.click(save); fireEvent.click(save);
+      expect(saveItem).toHaveBeenCalledTimes(1);
+      expect(save).toBeDisabled();
+      expect(save).toHaveAttribute('aria-busy', 'true');
+      saveItem.mockRejectedValue(new Error('save failed'));
+      expect(await findByText('save failed')).toBeVisible();
+    });
+  `);
 });
 
-test('secondary action evidence cannot use another write control in the same test block', () => {
-  const subject = fixture({
-    'frontend/src/WrongControlOwner.tsx': `
-      import { deleteItem } from './actions';
-      export function WrongControlOwner(){
-        const deletePendingRef = useRef(false);
-        const handleDelete = async () => {
-          if (deletePendingRef.current) return;
-          deletePendingRef.current = true;
-          try { await deleteItem(); }
-          catch { setError('delete failed'); }
-          finally { deletePendingRef.current = false; }
-        };
-        return <><form role="search"><input /></form><button disabled={isDeleting} aria-busy={isDeleting} onClick={handleDelete}>delete</button></>;
-      }
-    `,
-    'frontend/src/WrongControlOwner.test.tsx': `
-      test('WrongControlOwner deleteItem behavior', async () => {
-        fireEvent.click(save); fireEvent.click(save);
-        expect(saveItem).toHaveBeenCalledTimes(1);
-        expect(save).toBeDisabled();
-        expect(save).toHaveAttribute('aria-busy', 'true');
-        saveItem.mockRejectedValue(new Error('save failed'));
-        expect(await findByText('save failed')).toBeVisible();
-      });
-    `,
-  });
-  try {
-    const manifest = createDraftManifest(subject.discovery);
-    const action = manifest.entries.find(({ kind }) => kind === 'secondary-action');
-    assert.ok(action);
-    Object.assign(action, {
-      status: 'compliant',
-      testEvidence: ['frontend/src/WrongControlOwner.test.tsx'],
+test('secondary action evidence cannot use another write control in the same test block', (t) => {
+  checkDeleteEvidence(t, 'WrongControlOwner', `
+    test('WrongControlOwner deleteItem behavior', async () => {
+      fireEvent.click(save); fireEvent.click(save);
+      expect(saveItem).toHaveBeenCalledTimes(1);
+      expect(save).toBeDisabled();
+      expect(save).toHaveAttribute('aria-busy', 'true');
+      saveItem.mockRejectedValue(new Error('save failed'));
+      expect(await findByText('save failed')).toBeVisible();
     });
-    const actionErrors = validateFormValidationCensus({ ...subject, manifest })
-      .filter(({ key }) => key === action.key);
-    assert.equal(codes(actionErrors).has('INCOMPLETE_ACTION_TEST_EVIDENCE'), true);
-  } finally {
-    subject.cleanup();
-  }
+  `, { imported: true });
 });
 
-test('secondary action evidence cannot attach exact sink failure to another pending control', () => {
-  const subject = fixture({
-    'frontend/src/WrongPendingSubjectOwner.tsx': `
-      import { deleteItem } from './actions';
-      export function WrongPendingSubjectOwner(){
-        const [isDeleting, setIsDeleting] = useState(false);
-        const deletePendingRef = useRef(false);
-        const handleDelete = async () => {
-          if (deletePendingRef.current) return;
-          deletePendingRef.current = true;
-          setIsDeleting(true);
-          try { await deleteItem(); }
-          catch { setError('delete failed'); }
-          finally { setIsDeleting(false); deletePendingRef.current = false; }
-        };
-        return <><form role="search"><input /></form><button disabled={isDeleting} aria-busy={isDeleting} onClick={handleDelete}>delete</button></>;
-      }
-    `,
-    'frontend/src/WrongPendingSubjectOwner.test.tsx': `
-      test('WrongPendingSubjectOwner handleDelete deleteItem behavior', async () => {
-        deleteItem.mockRejectedValueOnce(new Error('delete failed'));
-        fireEvent.click(remove); fireEvent.click(remove);
-        expect(deleteItem).toHaveBeenCalledTimes(1);
-        expect(save).toBeDisabled();
-        expect(save).toHaveAttribute('aria-busy', 'true');
-        expect(await findByText('delete failed')).toBeVisible();
-      });
-    `,
-  });
-  try {
-    const manifest = createDraftManifest(subject.discovery);
-    const action = manifest.entries.find(({ kind }) => kind === 'secondary-action');
-    assert.ok(action);
-    Object.assign(action, {
-      status: 'compliant',
-      testEvidence: ['frontend/src/WrongPendingSubjectOwner.test.tsx'],
+test('secondary action evidence cannot attach exact sink failure to another pending control', (t) => {
+  checkDeleteEvidence(t, 'WrongPendingSubjectOwner', `
+    test('WrongPendingSubjectOwner handleDelete deleteItem behavior', async () => {
+      deleteItem.mockRejectedValueOnce(new Error('delete failed'));
+      fireEvent.click(remove); fireEvent.click(remove);
+      expect(deleteItem).toHaveBeenCalledTimes(1);
+      expect(save).toBeDisabled();
+      expect(save).toHaveAttribute('aria-busy', 'true');
+      expect(await findByText('delete failed')).toBeVisible();
     });
-    const actionErrors = validateFormValidationCensus({ ...subject, manifest })
-      .filter(({ key }) => key === action.key);
-    assert.equal(codes(actionErrors).has('INCOMPLETE_ACTION_TEST_EVIDENCE'), true);
-  } finally {
-    subject.cleanup();
-  }
+  `, { imported: true, state: true });
 });
 
-test('secondary action evidence cannot split one behavioral contract across test blocks', () => {
-  const subject = fixture({
-    'frontend/src/SplitEvidenceOwner.tsx': `
-      export function SplitEvidenceOwner(){
-        const deletePendingRef = useRef(false);
-        const handleDelete = async () => {
-          if (deletePendingRef.current) return;
-          deletePendingRef.current = true;
-          try { await deleteService.deleteItem(); }
-          catch { setError('delete failed'); }
-          finally { deletePendingRef.current = false; }
-        };
-        return <><form role="search"><input /></form><button disabled={isDeleting} aria-busy={isDeleting} onClick={handleDelete}>delete</button></>;
-      }
-    `,
-    'frontend/src/SplitEvidenceOwner.test.tsx': `
-      test('SplitEvidenceOwner deleteItem pending', async () => {
-        fireEvent.click(remove); fireEvent.click(remove);
-        expect(deleteItem).toHaveBeenCalledTimes(1);
-        expect(remove).toBeDisabled();
-        expect(remove).toHaveAttribute('aria-busy', 'true');
-      });
-      test('SplitEvidenceOwner deleteItem failure', async () => {
-        deleteItem.mockRejectedValue(new Error('delete failed'));
-        expect(await findByText('delete failed')).toBeVisible();
-      });
-    `,
-  });
-  try {
-    const manifest = createDraftManifest(subject.discovery);
-    const action = manifest.entries.find(({ kind }) => kind === 'secondary-action');
-    assert.ok(action);
-    Object.assign(action, {
-      status: 'compliant',
-      testEvidence: ['frontend/src/SplitEvidenceOwner.test.tsx'],
+test('secondary action evidence cannot split one behavioral contract across test blocks', (t) => {
+  checkDeleteEvidence(t, 'SplitEvidenceOwner', `
+    test('SplitEvidenceOwner deleteItem pending', async () => {
+      fireEvent.click(remove); fireEvent.click(remove);
+      expect(deleteItem).toHaveBeenCalledTimes(1);
+      expect(remove).toBeDisabled();
+      expect(remove).toHaveAttribute('aria-busy', 'true');
     });
-    const actionErrors = validateFormValidationCensus({ ...subject, manifest })
-      .filter(({ key }) => key === action.key);
-    assert.equal(codes(actionErrors).has('INCOMPLETE_ACTION_TEST_EVIDENCE'), true);
-  } finally {
-    subject.cleanup();
-  }
+    test('SplitEvidenceOwner deleteItem failure', async () => {
+      deleteItem.mockRejectedValue(new Error('delete failed'));
+      expect(await findByText('delete failed')).toBeVisible();
+    });
+  `);
 });
 
 test('validated editable secondary actions cannot claim action-only metadata', () => {
