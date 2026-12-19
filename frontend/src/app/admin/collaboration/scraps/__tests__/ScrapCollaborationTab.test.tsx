@@ -24,6 +24,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  */
 
 const mocks = vi.hoisted(() => ({
+  permissions: [] as string[],
   push: vi.fn(),
   replace: vi.fn(),
   createScrap: vi.fn(),
@@ -63,7 +64,7 @@ vi.mock('@/app/components/ui/confirm-modal', () => ({
 
 // 스크랩 탭은 내 스크랩 목록 조회 권한(SCRAP_READ)이 있는 주체에게 보인다(허브 분해 H5) — 그 권한을 가진 주체를 대역한다.
 vi.mock('@/contexts/AuthContext', () => {
-  const user = { id: 'u', permissions: ['SCRAP_READ', 'SCRAP_CREATE', 'SCRAP_UPDATE'], authorizationVersion: 'v1' };
+  const user = { id: 'u', permissions: mocks.permissions, authorizationVersion: 'v1' };
   return { useAuth: () => ({ user }), useOptionalAuth: () => ({ user }) };
 });
 
@@ -80,6 +81,7 @@ function renderHub() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.permissions.splice(0, mocks.permissions.length, 'SCRAP_READ', 'SCRAP_CREATE', 'SCRAP_UPDATE');
   mocks.scrapRows = [
     {
       scrapSn: 17,
@@ -92,6 +94,15 @@ beforeEach(() => {
 });
 
 describe('협업 허브 스크랩 탭: 등록·수정은 라우트 이동이 아니라 모달이다', () => {
+  it('조회만 가능하면 제목은 표시하고 등록과 편집은 열지 않는다', async () => {
+    mocks.permissions.splice(1);
+    renderHub();
+    expect(await screen.findByText('참고 자료')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /스크랩 등록|참고 자료 스크랩 열기/ })).toBeNull();
+    await userEvent.click(screen.getByText('참고 자료'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('행을 열면 그 스크랩의 수정 모달이 값과 함께 뜨고 라우터는 움직이지 않는다', async () => {
     const user = userEvent.setup();
     renderHub();

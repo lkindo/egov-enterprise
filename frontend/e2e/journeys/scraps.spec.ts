@@ -149,6 +149,7 @@ test.describe('Collaboration & Knowledge Extension', () => {
             await expect(page.getByRole('tab', { name: '스크랩', exact: true })).toHaveAttribute('aria-selected', 'true');
             await waitForHydration(page.getByRole('button', { name: '스크랩 등록', exact: true }));
             let scrapSn = 0;
+            let previousEditToken = '';
             await test.step('Admin: 스크랩 탭에서 스크랩을 등록하면 목록에 보인다', async () => {
                 await page.getByRole('button', { name: '스크랩 등록', exact: true }).click();
                 const dialog = page.getByRole('dialog', { name: '스크랩 등록', exact: true });
@@ -169,7 +170,10 @@ test.describe('Collaboration & Knowledge Extension', () => {
                 await expect(openButton(name)).toBeVisible();
                 const persisted = await adminRequest.get(`/api/v1/scraps/${scrapSn}`);
                 expect(persisted.status()).toBe(200);
-                expect((await persisted.json()).data).toMatchObject({ scrapSn, scrapNm: name, scrapUrl, scrapExpln: description });
+                const savedScrap = (await persisted.json()).data;
+                expect(savedScrap).toMatchObject({ scrapSn, scrapNm: name, scrapUrl, scrapExpln: description });
+                expect(savedScrap.editToken).toMatch(/^[a-f0-9]{64}$/);
+                previousEditToken = savedScrap.editToken;
             });
             await test.step('Admin: 새로고침하면 그사이 서버에 생긴 스크랩이 보인다', async () => {
                 // 서버는 사용 중인 같은 주소의 스크랩을 409 로 거부한다(ScrapService) — 다른 주소로 만든다.
@@ -203,6 +207,11 @@ test.describe('Collaboration & Knowledge Extension', () => {
                 await expect(dialog).toBeHidden();
                 await expect(openButton(editedName)).toBeVisible();
                 await expect(openButton(name)).toHaveCount(0);
+                const stale = await adminRequest.put(`/api/v1/scraps/${scrapSn}`, {
+                    data: { scrapNm: name, scrapUrl, scrapExpln: '다른 창에서 수정한 설명', useYn: 'Y', editToken: previousEditToken },
+                });
+                expect(stale.status()).toBe(409);
+                expect((await stale.json()).code).toBe('C013');
                 const persisted = await adminRequest.get(`/api/v1/scraps/${scrapSn}`);
                 expect(persisted.status()).toBe(200);
                 expect((await persisted.json()).data).toMatchObject({

@@ -76,7 +76,10 @@ export interface paths {
         };
         /** 스크랩 상세 조회 */
         get: operations["getScrap"];
-        /** 스크랩 수정 */
+        /**
+         * 스크랩 수정
+         * @description 목록 또는 상세 조회 시 받은 editToken이 없거나 현재 상태와 다르면 409입니다.
+         */
         put: operations["updateScrap"];
         post?: never;
         /** 스크랩 삭제 */
@@ -6297,6 +6300,8 @@ export interface components {
         ScrapDto: {
             /** Format: int64 */
             scrapSn?: number;
+            /** @description 목록 또는 상세에서 받은 편집 시점의 상태값. 수정할 때 필수이며 등록할 때는 사용하지 않습니다. */
+            editToken?: string;
             bbsId?: string;
             /** Format: int64 */
             pstSn?: number;
@@ -14543,6 +14548,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 편집 상태 불일치 또는 동일 주소 중복 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

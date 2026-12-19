@@ -147,8 +147,8 @@ class ScrapServiceTest {
         // Given
         Scrap entity = Scrap.builder().scrapSn(1L).scrapNm("Old").scrapUrl("https://old.example.com")
                 .scrapExpln("옛 설명").useYn("Y").build();
-        given(scrapRepository.findById(1L)).willReturn(Optional.of(entity));
-        ScrapDto dto = ScrapDto.builder().scrapSn(999L).scrapNm("Updated")
+        given(scrapRepository.findByIdForUpdate(1L)).willReturn(Optional.of(entity));
+        ScrapDto dto = ScrapDto.builder().editToken(scrapMapper.toDto(entity).getEditToken()).scrapSn(999L).scrapNm("Updated")
                 .scrapUrl("https://new.example.com").scrapExpln("새 설명").useYn("Y").build();
 
         // when
@@ -166,8 +166,8 @@ class ScrapServiceTest {
     void updateScrap_KeepsUseYnWhenAbsent() {
         // Given
         Scrap entity = Scrap.builder().scrapSn(1L).scrapNm("Old").useYn("Y").build();
-        given(scrapRepository.findById(1L)).willReturn(Optional.of(entity));
-        ScrapDto dto = ScrapDto.builder().scrapSn(999L).scrapNm("Updated").build();
+        given(scrapRepository.findByIdForUpdate(1L)).willReturn(Optional.of(entity));
+        ScrapDto dto = ScrapDto.builder().editToken(scrapMapper.toDto(entity).getEditToken()).scrapSn(999L).scrapNm("Updated").build();
 
         // when
         scrapService.updateScrap(1L, "user1", dto);
@@ -195,6 +195,7 @@ class ScrapServiceTest {
     void softDeletedScrapRejectedAsNotFound() {
         Scrap inactive = Scrap.builder().scrapSn(5L).scrapNm("비활성").useYn("N").build();
         given(scrapRepository.findById(5L)).willReturn(Optional.of(inactive));
+        given(scrapRepository.findByIdForUpdate(5L)).willReturn(Optional.of(inactive));
 
         assertThatThrownBy(() -> scrapService.getScrap(5L))
                 .isInstanceOf(nuri.foundation.core.exception.BusinessException.class)

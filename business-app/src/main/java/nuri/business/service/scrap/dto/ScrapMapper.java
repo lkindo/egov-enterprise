@@ -5,6 +5,12 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+
 /**
  * 스크랩 엔티티↔DTO MapStruct 매퍼 (컴파일타임 생성, Spring 빈).
  *
@@ -18,7 +24,24 @@ import org.mapstruct.ReportingPolicy;
 public interface ScrapMapper {
 
     @Mapping(target = "userId", source = "frstRgtrId")
+    @Mapping(target = "editToken", expression = "java(ScrapMapper.editToken(entity))")
     ScrapDto toDto(Scrap entity);
+
+    /** 수정 가능한 값과 행 식별자를 함께 비교한다. 길이를 앞에 두어 null, 빈 문자열, 필드 경계를 구분한다. */
+    static String editToken(Scrap entity) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            for (Object value : new Object[] {entity.getScrapSn(), entity.getScrapNm(), entity.getScrapUrl(),
+                    entity.getScrapExpln(), entity.getUseYn()}) {
+                byte[] bytes = value == null ? null : value.toString().getBytes(StandardCharsets.UTF_8);
+                digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes == null ? -1 : bytes.length).array());
+                if (bytes != null) digest.update(bytes);
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is required", impossible);
+        }
+    }
 
     // DTO→엔티티(toEntity)는 두지 않는다: PK 는 DB identity 채번이고 bbsId/pstSn 는 FK 대상이라
     // 요청 본문을 그대로 엔티티에 흘리면 mass assignment 가 된다. 생성은 ScrapService 가 명시 조립한다.

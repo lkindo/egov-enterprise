@@ -2,6 +2,8 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, RefreshCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -16,23 +18,21 @@ import { ScrapFormDialog, type ScrapFormValues } from './ScrapFormDialog';
  * 스크랩 API 는 검색 파라미터가 없어 조회 조건 칸을 두지 않는다 — 동작하지 않는 입력을 만들지 않는다.
  */
 export function ScrapCollaborationTab() {
+  const { user } = useAuth();
+  const canCreate = canPermission(user, 'SCRAP_CREATE');
+  const canUpdate = canPermission(user, 'SCRAP_UPDATE');
   const scrapsQuery = useQuery(scrapQueryOptions.list({ page: 1, size: 50 }));
   const scraps: Scrap[] = scrapsQuery.data?.list ?? [];
 
-  /*
-    [2026-09-12 §A3-1] 등록·수정이 전용 라우트에서 목록 위 모달로 옮겨 갔다.
-    이 허브도 같은 자원을 다루므로 같은 그릇을 쓴다 — 종전에는 `insertScrap`(등록)과
-    `selectScrapDetail/[id]`(수정)으로 보냈는데 둘 다 page-redirect 가 되면서
-    **등록 버튼은 목록으로 떨어지고 행 클릭은 어느 스크랩을 눌렀는지 잃었다**.
-    저장 후 재조회는 `scrapMutationOptions` 가 scrapKeys.lists() 를 무효화해 처리한다.
-  */
   const [scrapFormMode, setScrapFormMode] = useState<'create' | 'edit' | null>(null);
   const [scrapEditTarget, setScrapEditTarget] = useState<{ scrapSn: number; values: ScrapFormValues } | null>(null);
 
   const openScrapEdit = useCallback((item: Scrap) => {
+    if (item.scrapSn == null) return;
     setScrapEditTarget({
-      scrapSn: item.scrapSn as number,
+      scrapSn: item.scrapSn,
       values: {
+        editToken: item.editToken,
         scrapNm: item.scrapNm ?? '',
         scrapUrl: item.scrapUrl ?? '',
         scrapExpln: item.scrapExpln ?? '',
@@ -65,14 +65,13 @@ export function ScrapCollaborationTab() {
 
   return (
     <CollaborationHubFrame
-      description="내가 저장한 스크랩을 조회합니다. 제목을 선택하면 상세로 이동합니다."
+      description="내가 저장한 스크랩을 조회합니다. 전체 목록에서 원본 링크와 설명을 확인할 수 있습니다."
       totalCount={tableError ? undefined : scrapsQuery.data?.total}
-      primaryAction={
-        /* [2026-09-12 §A3-1] 스크랩 등록은 페이지 이동이 아니라 모달이므로 button 역할이 옳다. */
+      primaryAction={canCreate && (
         <Button size="sm" onClick={() => { setScrapEditTarget(null); setScrapFormMode('create'); }}>
           <Plus size={16} aria-hidden="true" /> 스크랩 등록
         </Button>
-      }
+      )}
       toolbarActions={
         <div className="flex items-center gap-2">
           <Button asChild variant="outline" size="sm">
@@ -92,12 +91,14 @@ export function ScrapCollaborationTab() {
         loading={scrapsQuery.isLoading}
         error={tableError}
         onRetry={handleRetry}
-        onRowClick={(item) => openScrapEdit(item)}
-        rowActionLabel={(item) => `${item.scrapNm || `${item.scrapSn}번`} 스크랩 열기`}
-        rowActionText="스크랩 열기"
+        {...(canUpdate ? {
+          onRowClick: openScrapEdit,
+          rowActionLabel: (item: Scrap) => `${item.scrapNm || `${item.scrapSn}번`} 스크랩 열기`,
+          rowActionText: '스크랩 열기',
+        } : { onRowClick: undefined })}
         emptyMessage="저장된 스크랩이 없습니다."
       />
-      {scrapFormMode ? (
+      {scrapFormMode && (scrapFormMode === 'edit' ? canUpdate : canCreate) ? (
         <ScrapFormDialog
           isOpen
           mode={scrapFormMode}

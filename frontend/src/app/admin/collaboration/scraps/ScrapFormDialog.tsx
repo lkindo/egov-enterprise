@@ -12,7 +12,8 @@ import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUti
 import { FormErrorSummary } from '@/components/ui/form';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
-import { scrapMutationOptions } from '@/queries/scrap-query-options';
+import { scrapKeys, scrapMutationOptions } from '@/queries/scrap-query-options';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import {
   createScrapEditFormSchema,
   scrapCreateFormSchema,
@@ -23,6 +24,7 @@ export interface ScrapFormValues {
   scrapNm: string;
   scrapUrl: string;
   scrapExpln: string;
+  editToken?: string;
 }
 
 const EMPTY: ScrapFormValues = { scrapNm: '', scrapUrl: '', scrapExpln: '' };
@@ -97,7 +99,12 @@ export function ScrapFormDialog({
     try {
       if (isEdit) {
         if (scrapSn === undefined) throw new Error('수정 대상 스크랩 일련번호가 없습니다.');
-        await updateMutation.mutateAsync({ scrapSn, data: validated });
+        if (!initialValues?.editToken) {
+          void queryClient.invalidateQueries({ queryKey: scrapKeys.lists() });
+          toast('편집 정보를 확인할 수 없습니다. 목록에서 스크랩을 다시 열어 주세요.', 'error');
+          return;
+        }
+        await updateMutation.mutateAsync({ scrapSn, data: { ...validated, editToken: initialValues.editToken } });
         toast('스크랩이 수정되었습니다.', 'success');
       } else {
         await createMutation.mutateAsync(validated);
@@ -107,6 +114,11 @@ export function ScrapFormDialog({
       onClose();
       onSaved();
     } catch (error: unknown) {
+      // 입력과 편집 시작 시점은 유지한다. 새 상태는 목록에서 다시 열 때만 적용한다.
+      if (isEdit && scrapSn !== undefined && isConflictError(error)) {
+        void queryClient.invalidateQueries({ queryKey: scrapKeys.lists() });
+        void queryClient.invalidateQueries({ queryKey: scrapKeys.detail(scrapSn) });
+      }
       const fieldErrors = extractFieldErrors(error);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
       else toast(extractErrorMessage(error, isEdit ? '수정에 실패했습니다.' : '등록에 실패했습니다.'), 'error');
