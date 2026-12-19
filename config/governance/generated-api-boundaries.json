@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "5733ea552955b1931734b284b917c95f7e105e0870e91e4f9cbb038315a748d6",
+  "inventoryHash": "5817e54d9fee3c70454e956f4e2c8f3f4572cc516e12c588afb7632621f93798",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -467,8 +467,8 @@
     },
     {
       "file": "frontend/src/app/components/ui/smart-notification-hub.tsx",
-      "owner": "openNotification",
-      "ordinal": 1,
+      "owner": "<anonymous-function>",
+      "ordinal": 4,
       "enclosingMethod": "openNotification",
       "classification": "generated",
       "transport": "generated-executor",
@@ -479,7 +479,7 @@
       "descriptorName": "markAsReadOperation",
       "mappingStatus": "generated-operation",
       "specialCase": null,
-      "id": "3f96d1062a180f5db4cf"
+      "id": "4179cb4b7b4d4c0bf748"
     },
     {
       "file": "frontend/src/lib/api/client.ts",
