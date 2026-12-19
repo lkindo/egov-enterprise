@@ -35,7 +35,7 @@ import { PRODUCER_ASSET_RULE, REQUIREMENTS_ASSET_RULE, MIGRATION_ASSET_RULE, isU
 import { REVIEW_MANIFEST_PATHS, REVIEW_SCOPE_PATH, retainedUiQualityScenarioIds } from './reusable-review-scopes.mjs';
 import {
   SHARED_DB_APPLY_LOG, dropUpstreamOnlyBlocks, expectedGeneratedAliases, generatedReadmeIntro, insertGeneratedReadmeIntro, projectGeneratedDocs,
-  projectReadmeLayout, projectSharedDbApplyLog, readmeMentionErrors, upstreamOnlySubjects,
+  projectReadmeLayout, projectSharedDbApplyLog, pruneUnselectedModuleManuals, readmeMentionErrors, upstreamOnlySubjects,
 } from './reusable-source-docs.mjs';
 import { pruneJava } from './reusable-source-java.mjs';
 import { ROOT, copySourceTree, fail, git, initializeGeneratedRepository, installDatabaseBundle, isCopyableSourceFile, normalize, readTextIfPresent,
@@ -354,6 +354,10 @@ async function main() {
     schemaTables: dbLock.tables.length,
     allowedAbsentScanRoots: [...removedMigrationTools.assets, ...(removedVendorAssets ? removedVendorAssets.assets : [])],
   });
+  // 선택하지 않은 선택 기능의 사용자 매뉴얼은 투영 원장 계산 전에 걷어 제거 이력에 함께 남긴다.
+  const knownOptionalDomains = new Set(Object.keys(modules.declarations.features).filter((id) => id !== 'core'));
+  const selectedDomains = new Set(composition.resolvedDomains);
+  pruneUnselectedModuleManuals(output, { knownOptionalDomains, selectedDomains });
   // 투영 원장(Phase 2 D6): 복사한 원본 파일 가운데 지금 없는 파일. 파일을 지우는 마지막 단계(검증 설치의 워크플로 정리,
   //   거버넌스 투영의 리다이렉트 페이지 정리) 뒤에 센다 — 앞에서 세면 그 뒤에 지운 파일이 원장에 없다(검토로 드러났다).
   //   단일모듈 배치는 build.gradle·settings.gradle 만 바꾸고 소스를 옮기지 않으므로 원장 경로는 그대로 유효하다.
