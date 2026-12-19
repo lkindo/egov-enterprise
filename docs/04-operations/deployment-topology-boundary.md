@@ -97,7 +97,24 @@
 | 2 × 3 | 6/6 | 161.7MiB | 22.6MiB | 4·8KiB |
 | 3 × 1 | 3/3 | 149.0MiB | 25.2MiB | 4·8KiB |
 
-RSS는 `/proc/1/status`의 `VmHWM`, edge는 cgroup의 `memory.peak`다. 각 컨테이너에서 스왑 최고점과 OOM 종료 횟수는 0이었다. `/tmp`는 약 50ms 간격으로 표본을 수집해 더 짧은 사용은 놓칠 수 있다. 합성 세션과 수신기에서 프록시 전달을 확인했다. 실제 API 인가 및 파일 저장·DB 반영, 다른 업로드 경로, 혼합 트래픽에서의 수용량은 추가 검증이 필요하다([GAP-FE-002](../../.agent/memory/known-gaps.md)).
+RSS는 `/proc/1/status`의 `VmHWM`, edge는 cgroup의 `memory.peak`다. 각 컨테이너에서 스왑 최고점과 OOM 종료 횟수는 0이었다. `/tmp`는 약 50ms 간격으로 표본을 수집해 더 짧은 사용은 놓칠 수 있다. 이 측정의 성공 기준은 수신기까지의 본문 전달이다.
+
+### 실제 API와 첨부 저장소를 연결한 격리 실측
+
+2026-12-19에 같은 크기의 요청을 `2f2d57a2d` 배포 이미지로 검증했다. 외부 연결과 호스트 포트가 없는 네트워크에서 합성 관리자가 edge와 frontend를 거쳐 로그인한 뒤 세션 쿠키와 CSRF 헤더로 `POST /api/v1/files`를 호출했다. API는 [격리 인가 전환 리허설](authorization-cutover-runbook.md#격리-검증과-새-프로젝트-초기화)의 `e2e` 설정을 사용했다. 저장소는 일회용 로컬 볼륨이고 DB는 PostgreSQL 17이다.
+
+**사용자별 기본 한도 100MB에서는 한 사용자의 48MB 요청 세 건 중 한 건이 거절됐다.** 세 건을 동시에 보내 두 건은 HTTP 201, 한 건은 한도 초과로 HTTP 400을 받았다. DB에 두 그룹이 생성됐고 상세 10건의 합계와 저장 파일 10개의 크기가 일치했다(96,000,000바이트). 반복 저장은 별도 격리 환경에서만 사용자 한도를 600MB로 설정했다. 10건 모두 HTTP 201을 받았고 그룹 10개, 상세 50건, 합계 480,000,000바이트를 확인했다. 두 시험 모두 저장된 모든 파일의 SHA-256 값이 요청 원본과 일치했다.
+
+| 사용자 한도 | 동시 요청 × 반복 | 저장 성공 | edge | frontend | API | DB | API `/tmp` |
+|---|---|---|---:|---:|---:|---:|---:|
+| 100MB | 3 × 1 | 2/3 | 25.6 | 177.7 | 859.3 | 247.7 | 137.4 |
+| 600MB | 1 × 1 | 1/1 | 13.4 | 115.4 | 736.3 | 201.7 | 45.8 |
+| 600MB | 2 × 3 | 6/6 | 21.6 | 113.7 | 1,028.2 | 204.4 | 91.6 |
+| 600MB | 3 × 1 | 3/3 | 29.7 | 120.2 | 1,122.7 | 204.4 | 126.5 |
+
+메모리 수치는 MiB 단위다. 컨테이너별 CPU 한도는 2개, 메모리 한도는 열 순서대로 192·768·1,536·1,024MiB였다. 컨테이너는 cgroup `memory.peak`, API의 `/tmp`는 256MiB tmpfs를 약 50ms 간격으로 관측한 최대 사용량이다. 행마다 edge와 frontend를 새로 생성했고 API와 DB는 같은 사용자 한도 구간에서 앞 행의 최고점이 이어진다.
+
+컨테이너 계측에는 tmpfs와 페이지 캐시 사용량도 포함된다. frontend 수치는 앞 표의 Next 프로세스 RSS와 직접 비교할 수 없다. API 컨테이너 최고점은 상한보다 413.3MiB 낮았으며 이 차이로 JVM 힙의 여유를 판단할 수 없다. OOM 종료는 없었고 DB에서만 최대 6.3MiB의 스왑을 관측했다. DB가 메모리 상한에 도달한 기록은 없었다. 다른 업로드 5종과 내려받기가 겹치는 혼합 트래픽은 추가 검증이 필요하다([GAP-FE-002](../../.agent/memory/known-gaps.md)).
 
 ### 이전 버퍼링 방식의 비교 기준
 
@@ -133,5 +150,5 @@ edge 를 거치지 않고 Next 에 직접 보내면(운영 형상에서는 닿�
 - `EDGE_MEM_LIMIT` 는 `/tmp` 크기에 32MiB 이상을 더해 둔다(기본 192MiB) — [`deploy.sh`](../../scripts/deploy.sh) 는 최종 compose 구성의 상한이 그보다 작으면 컨테이너를 바꾸기 전에 멈춘다. `/tmp` 에 든 본문은 edge 의 메모리다 — 상한을 64MiB 로 둔 edge 는 48MB 2건이 겹칠 때 상한에 닿아 스왑 47MiB 를 썼고, 로그인 전 48MB 3건이 겹치자(스왑을 쓰지 못하면 2건에서) OOM 으로 종료돼 받던 연결이 모두 끊겼다. 160MiB 는 위 부하에서 상한에 닿지 않은 값이고, 64MiB 와 160MiB 사이 어디서부터 OOM 이 나는지는 재지 않았다.
 - frontend 상한을 기본값보다 낮춘 배포는 겹친 저장에서 스왑에 기댄다 — 384MiB 는 48MB 저장이 이어지거나 2건이 겹칠 때마다, 512MiB 는 겹친 저장이 이어질 때 상한에 닿는다. 파일당 상한이나 한 번 저장 합계를 올리는 배포는 위 건당 사용량으로 다시 계산한다.
 - **2026-12-06 구조 개선(추천안 B+, `GAP-FE-002` 완화)**: Next 전역 본문 버퍼링(`proxyClientMaxBodySize` 및 `serverActions.bodySizeLimit`)을 `'52mb'` 에서 `'2mb'` 로 축소하고, 멀티파트 업로드 6종(`/api/v1/files`, `/api/v1/admin/{system,content,operation}/files`, `/api/v1/boards/{bbsId}/posts[/pstSn]/with-files`)만 `src/proxy.ts` `matcher` 에서 분리해 App Router 스트리밍 Route Handler(`frontend/src/lib/bff/streaming-multipart-proxy.ts`)로 보낸다. Route Handler 는 본문 스트림 소비 전에 동일 출처(`Origin`/`Referer`)·`Sec-Fetch-Dest`·HttpOnly `accessToken`·이중 제출 CSRF(`XSRF-TOKEN`)·`multipart/form-data`·`Content-Length` 를 검사해 미인증 요청을 `0바이트` 소비 상태로 즉시 `401`/`403` 차단하고, 유효 요청만 `52 MiB` 청크 상한 스트림으로 백엔드에 파이프한다. 게시판 첨부 저장(`BoardRegistClient`)도 `saveBoardArticleWithFiles` 로 직행해 Server Action 메모리 복사를 없앴으며, `config/edge/default.conf.template` 은 일반 `location /` 상한을 `client_max_body_size 2m;` 로 낮추고 업로드 6종 `location` 에만 `${EDGE_CLIENT_MAX_BODY_SIZE}` 와 `proxy_request_buffering off;` 를 적용했다.
-- 이 개선의 단위·통합 동작(미인증 본문 `0바이트` 차단, CSRF 불일치 차단, 청크 초과 시 `413` 스트림 중단, 실제 HTTP 업스트림 스트리밍 전달, 계약 테스트)은 검증했다. 실제 API와 저장소까지 연결한 격리 스택의 동시 업로드 실측은 남아 있다.
+- 이 개선의 단위·통합 동작(미인증 본문 `0바이트` 차단, CSRF 불일치 차단, 청크 초과 시 `413` 스트림 중단, 실제 HTTP 업스트림 스트리밍 전달, 계약 테스트)은 검증했다. [`/api/v1/files`의 격리 저장 실측](#실제-api와-첨부-저장소를-연결한-격리-실측)은 위에서 확인할 수 있다.
 - 위 변경 전 구형상(`proxyClientMaxBodySize: '52mb'`, edge 기본 버퍼링)에서 쟀던 `/tmp` 128MB·frontend 메모리 기준 표는 위에 유지한다. 재지 않은 것: 스왑이 없는 호스트의 frontend(스왑 없이 잰 것은 edge 뿐이다), 호스트 전체 메모리가 모자라 다른 컨테이너와 다투는 서버, 한 파일이 10MB 를 넘는 배포, 다른 요청이 섞인 운영 트래픽 — 받는 쪽이 느린 큰 내려받기는 응답 임시 파일로 `/tmp` 를 함께 써 겹친 저장이 쓸 자리를 줄인다([`GAP-FE-002`](../../.agent/memory/known-gaps.md)).
