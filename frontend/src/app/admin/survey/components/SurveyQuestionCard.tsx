@@ -2,7 +2,7 @@
 
 import type { ReactNode, RefObject } from 'react';
 import { Check, Loader2, MessageSquareText, Pencil, Plus, X } from 'lucide-react';
-import { extractFieldErrors } from '@/app/actions/actionUtils';
+import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
 import { Button } from '@/components/ui/button';
 import { FormErrorSummary } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -13,6 +13,8 @@ import { surveyItemCreateSchema, surveyItemValidationLabels } from './survey-pan
 import { FREE_TEXT, FREE_TEXT_ANSWER_SLOT, type SurveyItemUpdate, type SurveyQuestionUpdate } from './survey-questions-model';
 import type { SurveyEditing } from './use-survey-editing';
 import type { SurveyVersion } from './use-survey-questions-mutations';
+
+type NewItem = { srvyQstnSn: number; srvySn: number; artclCn: string; srvyVersion: SurveyVersion };
 
 type Mutation<TVariables> = {
   mutate: (variables: TVariables, options?: { onSuccess?: () => void; onError?: (error: unknown) => void }) => void;
@@ -55,7 +57,7 @@ export function SurveyQuestionCard({
   editQuestion: Mutation<{ srvyQstnSn: number; srvyVersion: number | null; body: SurveyQuestionUpdate }>;
   editItem: Mutation<{ srvyArtclSn: number; srvyVersion: number | null; body: SurveyItemUpdate }>;
   addQuestion: { isPending: boolean };
-  addItem: Mutation<{ srvyQstnSn: number; srvySn: number; artclCn: string; srvyVersion: SurveyVersion }>;
+  addItem: { mutateAsync: (item: NewItem) => Promise<unknown>; isPending: boolean; variables?: NewItem };
   deletingTarget: string | null;
   deleteQuestionAction: ReactNode;
   renderDeleteItemAction: (item: SurveyAnswer) => ReactNode;
@@ -83,6 +85,23 @@ export function SurveyQuestionCard({
     cancelEdit,
     submitEdit,
   } = editing;
+
+  const submitItem = async (item: NewItem) => {
+    if (itemPendingRef.current || questionPendingRef.current || deletePendingRef.current) return;
+    itemPendingRef.current = true;
+    setError(null);
+    try {
+      await addItem.mutateAsync(item);
+      itemValidation.setFormErrors({}, false);
+    } catch (error) {
+      // 일반 오류와 버전 충돌은 훅이 처리한다. 주관식 답변 칸에는 필드 오류를 붙일 입력란이 없다.
+      const fieldErrors = extractFieldErrors(error);
+      if (fieldErrors && q.qstnTypeCd === FREE_TEXT) setError(extractErrorMessage(error, '답변 칸을 만들지 못했습니다.'));
+      else if (fieldErrors) itemValidation.setFormErrors(fieldErrors);
+    } finally {
+      itemPendingRef.current = false;
+    }
+  };
 
   return (
     <li className="border rounded-lg bg-card overflow-hidden">
@@ -162,12 +181,10 @@ export function SurveyQuestionCard({
                   size="sm"
                   className="text-xs"
                   disabled={addItem.isPending || addQuestion.isPending || deletingTarget !== null || headWritePending}
-                  onClick={() => {
-                    if (itemPendingRef.current || questionPendingRef.current || deletePendingRef.current) return;
-                    setError(null);
-                    itemPendingRef.current = true;
-                    addItem.mutate({ srvyQstnSn: q.srvyQstnSn, srvySn, artclCn: FREE_TEXT_ANSWER_SLOT, srvyVersion: q.srvyVersion });
-                  }}
+                  aria-busy={addItem.isPending && addItem.variables?.srvyQstnSn === q.srvyQstnSn}
+                  onClick={() => void submitItem({
+                    srvyQstnSn: q.srvyQstnSn, srvySn, artclCn: FREE_TEXT_ANSWER_SLOT, srvyVersion: q.srvyVersion,
+                  })}
                 >
                   답변 칸 만들기
                 </Button>
@@ -256,18 +273,7 @@ export function SurveyQuestionCard({
                 artclCn: newItemText,
               });
               if (!validated) return;
-              setError(null);
-              itemPendingRef.current = true;
-              addItem.mutate(
-                { ...validated, srvyVersion: q.srvyVersion },
-                {
-                  onSuccess: () => itemValidation.setFormErrors({}, false),
-                  onError: (mutationError) => {
-                    const fieldErrors = extractFieldErrors(mutationError);
-                    if (fieldErrors) itemValidation.setFormErrors(fieldErrors);
-                  },
-                },
-              );
+              void submitItem({ ...validated, srvyVersion: q.srvyVersion });
             }}
             noValidate
             className="space-y-2 pt-2"

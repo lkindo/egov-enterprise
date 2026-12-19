@@ -460,6 +460,23 @@ describe('SurveyQuestionsPanel', () => {
     expect(mocked.createItem.mock.calls[0]).toEqual([302, expect.objectContaining({ srvyQstnSn: 302, srvySn: 201, artclCn: '자유 응답' }), 3]);
   });
 
+  it('답변 칸 만들기 연타는 한 번만 보내고, 실패를 표시한 뒤 다시 활성화한다', async () => {
+    mocked.getQuestions.mockResolvedValue([{ ...QUESTION_WITHOUT_ITEMS, qstnTypeCd: '2' }] as never);
+    let rejectCreate!: (reason: Error) => void;
+    const addItem = mocked.createItem;
+    addItem.mockReturnValueOnce(new Promise((_, reject) => { rejectCreate = reject; }));
+    renderPanel();
+    await selectSurvey(userEvent.setup());
+    const button = await screen.findByRole('button', { name: '답변 칸 만들기' });
+    act(() => { button.click(); button.click(); });
+    await waitFor(() => expect(addItem).toHaveBeenCalledTimes(1));
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    await act(async () => { rejectCreate(new Error('답변 칸 생성 실패')); });
+    expect(await screen.findByText('답변 칸 생성 실패')).toBeVisible();
+    expect(button).toBeEnabled();
+  });
+
   it('문항 pending 시작 전 동기 잠금으로 같은 submit을 한 번만 보낸다', async () => {
     let resolveCreate!: () => void;
     mocked.createQuestion.mockReturnValueOnce(new Promise((resolve) => {

@@ -282,7 +282,7 @@ export function Sidebar({
                     aria-label={t('cleanupUnavailableBookmarks')}
                     aria-busy={bookmarkCleanup.pending}
                     aria-disabled={!canCleanupBookmarks || bookmarkCleanup.pending}
-                    disabled={!canCleanupBookmarks && !bookmarkCleanup.pending}
+                    disabled={bookmarkCleanup.pending ? bookmarkCleanup.deleting : !canCleanupBookmarks}
                     onClick={() => { void bookmarkCleanup.cleanup(); }}>
                     {t('cleanupAction')}
                   </Button>

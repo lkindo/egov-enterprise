@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { Page } from '@playwright/test';
 import { expect,test } from '../fixtures/browser-test';
+import { clickLogoutAndAwaitServer } from '../helpers/logout';
 import { expectNoAccessibilityViolations } from '../fixtures/accessibility';
 import { SITE_IDENTITY } from '../../src/config/site-identity';
 
@@ -132,7 +133,7 @@ test.describe('실제 추가 인증과 키보드 접근성', () => {
             await page.getByRole('button', { name: '계속', exact: true }).click();
             await expect(page.getByRole('button', { name: /사용자 계정 메뉴$/ })).toBeVisible();
             await page.getByRole('button', { name: /사용자 계정 메뉴$/ }).click();
-            await page.getByRole('button', { name: '로그아웃', exact: true }).click();
+            await clickLogoutAndAwaitServer(page, page.getByRole('button', { name: '로그아웃', exact: true }));
             await expect(page).toHaveURL(/\/login/);
             await login();
             await expect(page.getByRole('heading', { name: '추가 인증', exact: true })).toBeFocused();

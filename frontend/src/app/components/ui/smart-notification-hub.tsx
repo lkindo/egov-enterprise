@@ -102,14 +102,15 @@ export function SmartNotificationHub() {
   const unreadCount = typeof unreadQuery.data === 'number' ? unreadQuery.data : null;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
-  const runAction = async (key: string, action: () => Promise<void>, failure: string) => {
+  const runAction = async (key: string, action: () => Promise<void | false>, failure: string, refreshList = true) => {
     if (actionLockRef.current) return;
     actionLockRef.current = true;
     setPendingAction(key);
     try {
-      await action();
+      const result = await action();
+      if (result === false) return;
       announceNotificationsChanged('center');
-      await queryClient.invalidateQueries({ queryKey: QUERY_ROOT });
+      if (refreshList) await queryClient.invalidateQueries({ queryKey: QUERY_ROOT });
     } catch (error) {
       toast(extractErrorMessage(error, failure), 'error');
     } finally {
@@ -122,20 +123,18 @@ export function SmartNotificationHub() {
     await executeGeneratedOperation(markAsReadOperation, { path: { notiSn: item.notiSn } });
   }, '알림을 읽음 처리하지 못했습니다.');
 
-  const handleDelete = async (item: Notification) => {
-    if (actionLockRef.current) return;
-    const confirmed = await confirm({
-      title: '알림 삭제',
-      message: `'${item.notiTtlNm}' 알림을 삭제합니다. 되돌릴 수 없습니다.`,
-      confirmText: '삭제',
-      variant: 'destructive',
-    });
-    if (!confirmed) return;
-    await runAction(`delete:${item.notiSn}`, async () => {
+  const handleDelete = (item: Notification) =>
+    runAction(`delete:${item.notiSn}`, async () => {
+      const confirmed = await confirm({
+        title: '알림 삭제',
+        message: `'${item.notiTtlNm}' 알림을 삭제합니다. 되돌릴 수 없습니다.`,
+        confirmText: '삭제',
+        variant: 'destructive',
+      });
+      if (!confirmed) return false;
       await executeGeneratedOperation(deleteNotificationOperation, { path: { notiSn: item.notiSn } });
       toast('알림을 삭제했습니다.', 'success');
     }, '알림을 삭제하지 못했습니다.');
-  };
 
   const handleMarkAllRead = () => runAction('read-all', async () => {
     const updated = await executeGeneratedOperation(markAllAsReadOperation, {});
@@ -144,14 +143,11 @@ export function SmartNotificationHub() {
 
   /** 목적지가 있는 알림은 읽음 처리 뒤 이동한다. 읽음 처리가 실패해도 이동은 막지 않는다. */
   const openNotification = async (item: Notification) => {
-    if (!item.linkUrl) return;
+    if (!item.linkUrl || actionLockRef.current) return;
     if (item.readYn === 'N') {
-      try {
+      await runAction(`open:${item.notiSn}`, async () => {
         await executeGeneratedOperation(markAsReadOperation, { path: { notiSn: item.notiSn } });
-        announceNotificationsChanged('center');
-      } catch {
-        // 이동이 본래 의도다 — 읽음 표시는 다음 조회에서 되맞춘다.
-      }
+      }, '알림을 읽음 처리하지 못했습니다.', false);
     }
     router.push(item.linkUrl);
   };
@@ -211,6 +207,8 @@ export function SmartNotificationHub() {
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`${item.notiTtlNm} 열기`}
+                disabled={busy}
+                aria-busy={pendingAction === `open:${item.notiSn}`}
                 onClick={() => void openNotification(item)}
               >
                 <ExternalLink size={16} aria-hidden="true" />

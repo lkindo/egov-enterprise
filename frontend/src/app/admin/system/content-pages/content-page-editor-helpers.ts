@@ -9,7 +9,7 @@ export interface Draft {
   document: CmsDocument;
 }
 
-export type PendingAction = 'save' | 'unpublish' | 'archive' | 'unarchive' | 'home' | 'delete';
+export type PendingAction = 'save' | 'overwrite' | 'unpublish' | 'archive' | 'unarchive' | 'home' | 'delete';
 
 /** 저장을 부른 곳. 게시 대화상자의 '저장하고 게시' 면 실패했을 때 게시하지 않았다는 것까지 알린다. */
 export type SaveContext = 'editor' | 'publish' | 'overwrite';

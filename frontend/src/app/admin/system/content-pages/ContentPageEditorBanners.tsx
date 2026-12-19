@@ -103,7 +103,7 @@ export function ContentPageEditorBanners({
               {dirty ? '최신 내용 불러오기(이 화면의 변경을 버림)' : '최신 내용 불러오기'}
             </Button>
             {dirty && !readOnly && (
-              <Button type="button" variant="outline" size="sm" onClick={handleOverwriteAfterConflict} disabled={busy} aria-busy={pending === 'save'}>
+              <Button type="button" variant="outline" size="sm" onClick={handleOverwriteAfterConflict} disabled={pending !== null} aria-busy={pending === 'overwrite'}>
                 내 변경으로 덮어쓰기(다른 사람의 저장 내용을 버림)
               </Button>
             )}
