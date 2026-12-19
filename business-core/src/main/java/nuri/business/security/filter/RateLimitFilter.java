@@ -51,7 +51,10 @@ public class RateLimitFilter implements Filter {
      */
     public static final String REJECTION_METRIC = "security.ratelimit.rejected";
 
-    /** 거절 버킷 태그. 값은 {@code login}·{@code denied}·{@code all} 셋뿐이다 — IP·URI 를 태그로 두면 시계열이 무한히 늘어난다. */
+    /**
+     * 거절 버킷 태그. 값은 {@code login}·{@code denied}·{@code all} 과 로그인 해시 동시 실행 상한의 {@code login-hash}
+     * ({@code EgovAuthenticationProvider}) 넷뿐이다 — IP·URI 를 태그로 두면 시계열이 무한히 늘어난다.
+     */
     public static final String REJECTION_BUCKET_TAG = "bucket";
 
     /** 현재 비밀번호를 대입할 수 있는 경로라 로그인과 같은 예산을 쓴다. 토큰 재발급은 정상 세션이 늘 부르므로 넣지 않는다. */

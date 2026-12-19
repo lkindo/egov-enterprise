@@ -7914,7 +7914,7 @@ export interface components {
             userId: string;
             /**
              * @description 비밀번호
-             * @example password123!
+             * @example Kx7#mPq2vL!
              */
             pswd: string;
             /**

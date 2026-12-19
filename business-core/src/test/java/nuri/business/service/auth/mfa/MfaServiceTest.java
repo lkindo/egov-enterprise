@@ -279,7 +279,7 @@ class MfaServiceTest {
         MfaResults.Enrollment enrollment = service.startEnrollment("password-fixture");
         MfaCredential credential = credentialRows.get(SUBJECT);
         assertThatThrownBy(() -> service.confirmEnrollment(enrollment.challengeToken(), "invalid", IP))
-                .isInstanceOf(MfaRejectedException.class);
+                .isInstanceOfSatisfying(MfaRejectedException.class, e -> assertThat(e.getLoginId()).isEqualTo(LOGIN_ID));
         assertThat(credential.getState()).isEqualTo("PENDING");
         assertThat(credential.failures()).isEqualTo(1);
         assertThat(stored(enrollment.challengeToken()).getUsedAt()).isNull();
@@ -331,15 +331,19 @@ class MfaServiceTest {
             }
             default -> throw new AssertionError(scenario);
         }
-        assertThatThrownBy(() -> service.verifyLogin(token, code(RFC6238_SHA1_BASE32_VECTOR), null, IP)).isInstanceOf(MfaRejectedException.class);
+        assertThatThrownBy(() -> service.verifyLogin(token, code(RFC6238_SHA1_BASE32_VECTOR), null, IP))
+                .isInstanceOfSatisfying(MfaRejectedException.class, e -> assertThat(e.getLoginId()).isNull());
         assertThat(credential.getLastAcceptedStep()).isNull();
         verifyNoInteractions(refreshTokens, recoveryCodes, audit);
     }
 
     @Test
     void malformedAndUnknownProofsAndAmbiguousCodeInputFailBeforeAccountLookup() {
-        assertThatThrownBy(() -> service.verifyLogin("invalid", "081804", null, IP)).isInstanceOf(MfaRejectedException.class);
-        assertThatThrownBy(() -> service.verifyLogin(opaqueTokens.challenge(), "081804", null, IP)).isInstanceOf(MfaRejectedException.class);
+        // 계정을 모르는 거부라 로그인 실패 기록에 실을 아이디가 없다.
+        assertThatThrownBy(() -> service.verifyLogin("invalid", "081804", null, IP))
+                .isInstanceOfSatisfying(MfaRejectedException.class, e -> assertThat(e.getLoginId()).isNull());
+        assertThatThrownBy(() -> service.verifyLogin(opaqueTokens.challenge(), "081804", null, IP))
+                .isInstanceOfSatisfying(MfaRejectedException.class, e -> assertThat(e.getLoginId()).isNull());
         assertThatThrownBy(() -> service.verifyLogin(opaqueTokens.challenge(), null, null, IP)).isInstanceOf(MfaRejectedException.class);
         assertThatThrownBy(() -> service.verifyLogin(opaqueTokens.challenge(), "081804", opaqueTokens.recoveryCode(), IP)).isInstanceOf(MfaRejectedException.class);
         verifyNoInteractions(users, credentials, refreshTokens, audit);
@@ -377,7 +381,9 @@ class MfaServiceTest {
         MfaCredential credential = activeCredential(user);
         for (int i = 1; i <= 5; i++) {
             String token = challenge(credential, Purpose.LOGIN);
-            assertThatThrownBy(() -> service.verifyLogin(token, "000000", null, IP)).isInstanceOf(MfaRejectedException.class);
+            // 실패 횟수를 올린 코드 거부는 그 계정의 로그인 실패(OTP_INVALID)로 남도록 아이디를 싣는다.
+            assertThatThrownBy(() -> service.verifyLogin(token, "000000", null, IP))
+                    .isInstanceOfSatisfying(MfaRejectedException.class, e -> assertThat(e.getLoginId()).isEqualTo(LOGIN_ID));
             assertThat(credential.failures()).isEqualTo(i);
             assertThat(stored(token).failures()).isEqualTo(1);
         }
@@ -432,7 +438,8 @@ class MfaServiceTest {
         if (scenario.equals("old-version")) ReflectionTestUtils.setField(recovery, "credentialVersion", "old-version");
         String supplied = raw;
         String token = challenge(credential, Purpose.LOGIN);
-        assertThatThrownBy(() -> service.verifyLogin(token, null, supplied, IP)).isInstanceOf(MfaRejectedException.class);
+        assertThatThrownBy(() -> service.verifyLogin(token, null, supplied, IP))
+                .isInstanceOfSatisfying(MfaRejectedException.class, e -> assertThat(e.getLoginId()).isEqualTo(LOGIN_ID));
         assertThat(credential.isActive()).isTrue();
         assertThat(credential.failures()).isEqualTo(1);
         assertThat(stored(token).failures()).isEqualTo(1);

@@ -21,6 +21,7 @@ import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.service.EgovPasswordEncoder;
 import nuri.business.security.service.PasswordEncoders;
 import nuri.foundation.security.service.CustomUserDetails;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AccountStatusException;
 import org.springframework.security.authentication.AccountStatusUserDetailsChecker;
@@ -91,7 +92,21 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
     @Value("${nuri.security.login.hash-wait-millis:3000}")
     private long hashWaitMillis = 3000;
 
+    /** 해시 용량 초과 거절의 버킷 태그 값. */
+    static final String LOGIN_HASH_BUCKET = "login-hash";
+
     private Semaphore hashPermits = new Semaphore(defaultHashPermits());
+
+    /**
+     * 해시 용량 초과 거절도 요청 제한 거절 카운터({@link nuri.business.security.filter.RateLimitFilter#REJECTION_METRIC},
+     * {@code bucket=login-hash})로 센다 — 같은 429 경보가 본다. 레지스트리가 없는 컨텍스트에서도 생성이 실패하지 않게 선택 주입한다.
+     */
+    private io.micrometer.core.instrument.MeterRegistry meterRegistry;
+
+    @Autowired(required = false)
+    void setMeterRegistry(io.micrometer.core.instrument.MeterRegistry meterRegistry) {
+        this.meterRegistry = meterRegistry;
+    }
 
     /** 설정값으로 허가 수를 정한다. 빈 초기화({@link #initializeUnknownIdentityPassword()})에서 부른다. */
     void configureHashPermits() {
@@ -112,17 +127,26 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
             acquired = hashPermits.tryAcquire(hashWaitMillis, TimeUnit.MILLISECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new LoginCapacityExceededException();
+            throw rejectForCapacity();
         }
         if (!acquired) {
-            log.warn(">>> Login hash capacity exhausted");
-            throw new LoginCapacityExceededException();
+            throw rejectForCapacity();
         }
         try {
             return work.get();
         } finally {
             hashPermits.release();
         }
+    }
+
+    /** 거절을 세고 남긴 뒤 던질 예외를 돌려준다(호출부가 throw 해 흐름이 끝남을 드러낸다). */
+    private LoginCapacityExceededException rejectForCapacity() {
+        if (meterRegistry != null) {
+            meterRegistry.counter(nuri.business.security.filter.RateLimitFilter.REJECTION_METRIC,
+                    nuri.business.security.filter.RateLimitFilter.REJECTION_BUCKET_TAG, LOGIN_HASH_BUCKET).increment();
+        }
+        log.warn("[RATE-LIMIT] 429 거절 — bucket={} (로그인 해시 동시 실행 상한)", LOGIN_HASH_BUCKET);
+        return new LoginCapacityExceededException();
     }
 
     /**
@@ -171,7 +195,7 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
             //   다만 돌려보내기 전에 없는 계정과 같은 더미 해시를 한 번 계산한다. 해시 없이 바로 거부하면 응답이
             //   해시 시간만큼 빨라, 응답 시간만으로 정지·잠김 계정을 가려낼 수 있다(응답 본문은 이미 같다).
             try {
-                validateAccountStatus(snapshot);
+                validateAccountStatus(snapshot, false);
             } catch (AuthenticationException rejected) {
                 padRejectedLoginAttempt(password);
                 throw rejected;
@@ -233,7 +257,7 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
             return null;
         }
         userRepository.refreshForUpdate(userEntity);
-        validateAccountStatus(userEntity);
+        validateAccountStatus(userEntity, true);
         boolean isMatched = verified;
         Rehash rehash = preparedRehash;
         if (!Objects.equals(encodedPassword, userEntity.getPswd())) {
@@ -427,7 +451,7 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
      * <p>잠금은 관리자 개입 없이 {@code lockMinutes} 경과 후 스스로 풀려야 한다. 그렇지 않으면
      * 공격자가 임의 계정에 실패를 퍼부어 정상 사용자를 영구 차단하는 DoS 가 성립한다.
      */
-    private void validateAccountStatus(User user) {
+    private void validateAccountStatus(User user, boolean rowLocked) {
         if (!"P".equals(user.getUserSttsCd())) {
             throw new DisabledException("User account is not active");
         }
@@ -441,8 +465,12 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
             // 또는 실패 경로(카운터 저장)의 커밋에 그대로 실려 영속되므로, 인증 전(前) 단계에서
             // 미인증 요청마다 쓰기를 유발하지 않는 편이 안전하다.
             user.unlockAccount();
-            // 인증 결과를 알기 전이라 틀린 비밀번호 시도에서도 찍힌다 — 로그인 ID 대신 내부 식별자로 남긴다.
-            log.info(">>> 잠금 기간 경과로 계정 자동 해제: esntlId={}", user.getEsntlId());
+            // 인증 결과를 알기 전이라 틀린 비밀번호 시도에서도 찍힌다 — 로그인 ID 대신 내부 식별자로 남긴다. 행을 잠근 뒤의
+            //   판정에서만 남긴다 — 그 해제만 이 시도의 결과와 함께 저장된다. 잠그기 전의 판정은 해시 용량 초과(429)로 끝나
+            //   저장되지 않을 수 있고, 같은 시도에서 두 번 찍히게 된다.
+            if (rowLocked) {
+                log.info(">>> 잠금 기간 경과로 계정 자동 해제: esntlId={}", user.getEsntlId());
+            }
             return;
         }
 

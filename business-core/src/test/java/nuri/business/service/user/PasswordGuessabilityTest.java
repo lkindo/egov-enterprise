@@ -25,7 +25,9 @@ class PasswordGuessabilityTest {
             "Spring2026!", "Korea#2026", "Seoul123!", "Egov1234!",                  // 계절·지역·서비스 이름
             "dkssud123!",                                                          // '안녕'을 영문 자판으로
             "a1234567!", "x9876543!", "b0000000!",                                 // 글자 하나 + 연속·반복 숫자
-            "aaa111!!!", "Aa1!Aa1!Aa1!"})                                          // 서로 다른 문자가 너무 적다
+            "aaa111!!!", "Aa1!Aa1!Aa1!",                                           // 서로 다른 문자가 너무 적다
+            "Password#2026!", "Password#82719305!", "Password12345678", "Observer1!",  // 낱말을 품으면 덧붙인 숫자·기호와 상관없이
+            "Mypassword12345678", "Mypassword1234567890!", "Mypassword!@#$%^&*", "MyP@ssw0rd2026!", "Observer2026!2026"})
     @DisplayName("흔한 낱말·키보드 배열·연속 숫자·반복 문자는 거부한다")
     void rejectsGuessable(String password) {
         assertThat(PasswordPolicy.isGuessable(password, "kimgs")).isTrue();

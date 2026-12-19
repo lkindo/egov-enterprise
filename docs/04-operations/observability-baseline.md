@@ -8,7 +8,7 @@
 | 축 | 제공 형태 | 정본 |
 |---|---|---|
 | 메트릭 노출 | api 서비스 관리 포트(9090)의 `/actuator/prometheus`. 컨테이너 네트워크 안에서만 연다(호스트 공개 금지) | [application-prod.yml](../../api-server/src/main/resources/application-prod.yml), [docker-compose.prod.yml](../../docker-compose.prod.yml) |
-| 요청 제한(429) 카운터 | `security_ratelimit_rejected_total{bucket="login"\|"denied"\|"all"}` | [RateLimitFilter](../../business-core/src/main/java/nuri/business/security/filter/RateLimitFilter.java) |
+| 요청 제한(429) 카운터 | `security_ratelimit_rejected_total{bucket="login"\|"denied"\|"all"\|"login-hash"}` | [RateLimitFilter](../../business-core/src/main/java/nuri/business/security/filter/RateLimitFilter.java), `login-hash` 는 [EgovAuthenticationProvider](../../business-core/src/main/java/nuri/business/security/iam/EgovAuthenticationProvider.java)(로그인 해시 동시 실행 상한) |
 | 로그인 실패 | 표준 요청 메트릭 `http_server_requests_seconds_count{uri="/api/v1/auth/login",status="401"}` | [로그인 통합 테스트](../../api-server/src/test/java/nuri/auth/AuthenticationControllerIntegrationTest.java) |
 | HTTP 5xx·지연·HikariCP | 표준 `http_server_requests_seconds_{count,sum,bucket}` (유한 SLO 버킷 9개) 와 `hikaricp_connections_{timeout_total,pending,active,max}{pool="egov-hikaricp"}` | [application.yml](../../api-server/src/main/resources/application.yml), [GoldenSignalMetricsTest](../../api-server/src/test/java/nuri/api/config/GoldenSignalMetricsTest.java) |
 | 콘솔·파일 로그 PII 마스킹 | 기본은 텍스트(`!json-logs`), `json-logs` 로 ECS·Logstash·GELF JSON 전환. 두 경로 모두 출력 직전 하이픈 주민번호·월·일·성별 자리 패턴에 맞는 독립된 무하이픈 주민번호 13자리·`01x` 휴대전화·하이픈 유선/`070` 전화번호·이메일·Bearer/JWT 마스킹 적용(공백/국제 전화·비문자열 `KeyValuePair` 제외) | [logback-spring.xml](../../api-server/src/main/resources/logback-spring.xml), [PiiMaskUtil](../../foundation/src/main/java/nuri/foundation/core/util/PiiMaskUtil.java) |
@@ -78,7 +78,7 @@ SMTP 인증(`smtp_auth_username`·`smtp_auth_password_file`)·TLS 없는 내부 
 
 | 경보 | 조건(시작점) | 먼저 볼 것 |
 |---|---|---|
-| `EgovRateLimitRejectionsSustained` | bucket별 분당 429가 30건을 넘는 상태가 10분 지속 (`warning`) | api 로그의 `[RATE-LIMIT]` 줄(ip·uri). 한도를 방금 낮췄다면 한도 부족을 먼저 의심한다 |
+| `EgovRateLimitRejectionsSustained` | bucket별 분당 429가 30건을 넘는 상태가 10분 지속 (`warning`) | api 로그의 `[RATE-LIMIT]` 줄(ip·uri). 한도를 방금 낮췄다면 한도 부족을 먼저 의심한다. `bucket=login-hash` 는 ip·uri 가 없다 — 같은 시각의 로그인 요청량·CPU 와 `nuri.security.login.max-concurrent-hashes` 를 본다 |
 | `EgovLoginFailureSpike` | 분당 로그인 401이 20건을 넘는 상태가 5분 지속 (`warning`) | 같은 시각의 `bucket=login` 429 여부, 특정 계정 집중 여부 |
 | `EgovAttachmentIntegrityNoHealthyRun` | 마지막 PASS 또는 최초 활성화 후 26시간 초과 상태가 5분 지속 (`warning`) | `health.json`의 최초 활성화·PASS 시각과 `latest.json`의 결과. 활성화 후 한 번도 실행되지 않은 상태도 포함한다 |
 | `EgovAttachmentIntegrityDisabled` | `nuri_attachment_integrity_enabled=0`인 상태가 5분 지속 (`warning`) | `ATTACHMENT_INTEGRITY_ENABLED` 설정과 기관의 점검 정책 |

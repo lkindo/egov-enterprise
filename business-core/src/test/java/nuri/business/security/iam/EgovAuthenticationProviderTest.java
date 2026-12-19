@@ -259,8 +259,10 @@ class EgovAuthenticationProviderTest {
     }
 
     @Test
-    @DisplayName("해시 작업 허가가 모두 쓰이면 429 로 끝내고 실패 횟수·쓰기 트랜잭션을 건드리지 않는다")
+    @DisplayName("해시 작업 허가가 모두 쓰이면 429 로 끝내고 실패 횟수·쓰기 트랜잭션을 건드리지 않으며, 거절은 요청 제한 경보 카운터로 센다")
     void hashCapacityExhausted_rejectsWithoutCountingFailure() {
+        var registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        authenticationProvider.setMeterRegistry(registry);
         ReflectionTestUtils.setField(authenticationProvider, "hashPermits", new java.util.concurrent.Semaphore(0));
         ReflectionTestUtils.setField(authenticationProvider, "hashWaitMillis", 10L);
         lenient().when(userRepository.findByUserId("testuser")).thenReturn(Optional.of(testUser));
@@ -276,6 +278,9 @@ class EgovAuthenticationProviderTest {
         verify(passwordEncoder, never()).matches(anyString(), anyString());
         verify(userRepository, never()).save(any(User.class));
         assertThat(testUser.getLckCnt()).isNull();
+        // 기존 429 경보(EgovRateLimitRejectionsSustained)는 이 카운터를 bucket 별로 본다.
+        assertThat(registry.counter(nuri.business.security.filter.RateLimitFilter.REJECTION_METRIC,
+                nuri.business.security.filter.RateLimitFilter.REJECTION_BUCKET_TAG, "login-hash").count()).isEqualTo(2.0);
     }
 
     @Test
