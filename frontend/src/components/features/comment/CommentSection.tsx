@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useOptimistic, useRef, useState, useTransition, type FormEvent } from 'react';
+import { useOptimistic, useRef, useState, useTransition, type FormEvent } from 'react';
 import { MessageSquare, User, Clock, Trash2, Edit2, Send, X, Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -10,8 +10,6 @@ import { cn } from '@/lib/utils';
 import { CommentVO } from '@/types/business/comment';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { createComment, deleteComment, updateComment } from '@/app/actions/commentActions';
-import { commentService } from '@/services/business/comment/commentService';
-import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { FormErrorSummary } from '@/components/ui/form';
@@ -23,23 +21,6 @@ import {
   commentEditValidationLabels,
   mapCommentEditFieldErrors,
 } from './comment-form-validation';
-
-/**
- * '댓글 모두 보기'로 한 번에 읽은 전체 목록. 쪽을 이어 붙이면 그사이 다른 사람이 지우거나 더한 댓글 때문에 건너뛰거나
- * 겹치므로, 한 시점의 전체를 읽어 첫 쪽 대신 통째로 보인다. 글이 바뀌면 앞 글의 목록이 섞이지 않게 글 식별자와 함께 둔다.
- */
-type ExpandedComments = { postKey: string; comments: CommentVO[] };
-
-/** 글의 댓글 전체를 읽는다. fetchAllPages 는 쪽 사이에 전체 수가 바뀌면 실패하므로 받은 목록은 한 시점의 전체다. */
-async function fetchAllComments(pstSn: number, bbsId: string): Promise<CommentVO[]> {
-  const rows = await fetchAllPages((page, size) => commentService.getComments({ pstSn, bbsId, page, size }));
-  const seen = new Set<number>();
-  return rows.filter((comment) => {
-    if (seen.has(comment.ansSn)) return false;
-    seen.add(comment.ansSn);
-    return true;
-  });
-}
 
 interface CommentSectionProps {
   pstSn: number;
@@ -87,22 +68,9 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
       ? canPermission(user, 'COMMENT_UPDATE') && comment.editable === true
       : canPermission(user, 'COMMENT_DELETE') && comment.deletable === true;
   
-  const postKey = `${bbsId}:${pstSn}`;
-  const [expanded, setExpanded] = useState<ExpandedComments | null>(null);
-  const expandedComments = expanded?.postKey === postKey ? expanded.comments : null;
-  // 읽는 중 표시도 글마다 둔다 — 앞 글을 읽는 사이 옮긴 글의 단추가 잠기지 않는다.
-  const [loadingAllKey, setLoadingAllKey] = useState<string | null>(null);
-  const loadingAllKeyRef = useRef<string | null>(null);
-  const loadingAll = loadingAllKey === postKey;
-  const postKeyRef = useRef(postKey);
-  useEffect(() => {
-    postKeyRef.current = postKey;
-  }, [postKey]);
-  const loadedComments = expandedComments ?? initialComments;
-
   // Optimistic State Management (React 19)
   const [optimisticComments, addOptimisticComment] = useOptimistic<CommentView[], OptimisticCommentAction>(
-    loadedComments,
+    initialComments,
     (state, action) => {
       switch (action.type) {
         // [2026-09-26 DIP C7] 서버는 댓글을 등록순으로 준다. 새 댓글을 맨 앞에 두면 새로고침 뒤 맨 뒤로 튄다.
@@ -138,42 +106,10 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
     focusTargets: { editCn: () => editInputRef.current },
   });
   const hasWritePending = createPending || editPendingId !== null || deletePendingId !== null;
-  // 표시 수는 서버가 센 전체 수를 기준으로 한다 — 상세는 첫 100개만 받는다. 펼친 목록은 읽은 시점의 전체라 남은 댓글이 없다.
-  const hiddenCommentCount = expandedComments ? 0 : Math.max(0, (totalComments ?? initialComments.length) - initialComments.length);
+  // 표시 수는 서버가 센 전체 수를 기준으로 하고, 이 화면에서 더하거나 지운 만큼만 반영한다.
+  //   종전에는 불러온 행 수를 세어 100개를 넘는 글도 '댓글 100개' 라 말했다.
+  const hiddenCommentCount = Math.max(0, (totalComments ?? initialComments.length) - initialComments.length);
   const commentCount = optimisticComments.length + hiddenCommentCount;
-
-  const handleShowAll = async () => {
-    const requestKey = postKey;
-    if (loadingAllKeyRef.current === requestKey) return;
-    loadingAllKeyRef.current = requestKey;
-    setLoadingAllKey(requestKey);
-    try {
-      const comments = await fetchAllComments(pstSn, bbsId);
-      // 기다리는 사이 다른 글로 옮겼으면 버린다.
-      if (postKeyRef.current === requestKey) setExpanded({ postKey: requestKey, comments });
-    } catch {
-      if (postKeyRef.current === requestKey) toast('댓글을 모두 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', 'error');
-    } finally {
-      if (loadingAllKeyRef.current === requestKey) {
-        loadingAllKeyRef.current = null;
-        setLoadingAllKey(null);
-      }
-    }
-  };
-
-  // 펼친 목록은 이 화면이 읽어 둔 것이라 저장 뒤 첫 쪽처럼 다시 그려지지 않는다. 저장이 끝나면 전체를 다시 읽어 서버와
-  //   맞추고, 다시 읽지 못하면 첫 쪽 보기로 돌아간다(남은 수와 단추는 서버가 센 전체 수로 다시 보인다).
-  //   저장 transition 안에서 기다려, 다시 읽은 목록이 올 때까지 낙관적 행이 남는다.
-  const refreshExpanded = async () => {
-    const requestKey = postKey;
-    if (expanded?.postKey !== requestKey) return;
-    try {
-      const comments = await fetchAllComments(pstSn, bbsId);
-      if (postKeyRef.current === requestKey) setExpanded({ postKey: requestKey, comments });
-    } catch {
-      if (postKeyRef.current === requestKey) setExpanded(null);
-    }
-  };
 
   const handleCreate = (formData: FormData) => {
     if (!canCreateComment || createPendingRef.current) return;
@@ -219,7 +155,6 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
           else toast(result.message || '댓글 등록에 실패했습니다.', 'error');
         } else {
           createValidation.setFormErrors({}, false);
-          await refreshExpanded();
         }
       } catch {
         setAnsCn(current => current.trim() ? current : content);
@@ -264,7 +199,6 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
           toast(result.message || '삭제에 실패했습니다.', 'error');
         } else {
           addOptimisticComment({ type: 'delete', payload: id });
-          await refreshExpanded();
         }
       } catch {
         toast('댓글 삭제 중 오류가 발생했습니다.', 'error');
@@ -306,7 +240,6 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
         } else {
           editValidation.setFormErrors({}, false);
           setEditingId(null);
-          await refreshExpanded();
         }
       } catch {
         setEditingId(id);
@@ -331,6 +264,11 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
         </div>
       </div>
 
+      {hiddenCommentCount > 0 && (
+        <p role="note" className="text-xs text-muted-foreground">
+          댓글이 많아 처음 {initialComments.length}개만 보입니다. 나머지 {hiddenCommentCount}개는 이 화면에서 볼 수 없습니다.
+        </p>
+      )}
 
       {/* Comment List */}
       <div className="divide-y divide-border rounded-[var(--radius)] border border-border">
@@ -479,24 +417,6 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
             ))
           )}
       </div>
-
-      {!unavailable && hiddenCommentCount > 0 && (
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground">
-            {loadedComments.length}개를 보고 있습니다. 아직 보지 않은 댓글이 {hiddenCommentCount}개 있습니다.
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={loadingAll}
-            aria-busy={loadingAll}
-            onClick={() => { void handleShowAll(); }}
-          >
-            {loadingAll ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> 불러오는 중…</> : '댓글 모두 보기'}
-          </Button>
-        </div>
-      )}
 
       {/* Comment Form */}
       {unavailable ? null : !boardInUse ? (
