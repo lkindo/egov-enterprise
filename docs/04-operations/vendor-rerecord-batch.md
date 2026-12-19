@@ -38,16 +38,14 @@
 
 ### 인증·권한·보안
 
-- **설문 응답 진입 권한** — `permission-catalog.json` 의 `pagePermissions` 에서 `/survey/response`·`/survey/response/[id]` 를 `SURVEY_RSP_READ` 로 바꾸고, regen 뒤 라우트 원장 두 행(shell `admin-system`, surface `admin-console`, roles `ADMIN·SYSTEM`)과 처분 해시를 맞춘다. 권한 생성물은 regen 으로 다시 만들고, 두 경로의 허용·거부·권한 조회 실패를 시험으로 고정하며, `admin-link-visibility-census` 의 범위를 점검한다.
 - **메일 수신주소의 키링 이전** — 메일 수신주소는 ARIA 와 두 갈래 복호로 옮긴다. (주민번호 키링 운영 필수화는 2026-11-25 변환기 밖 — `ProdRequiredPropertiesGuard`·`application-prod.yml`·운영 오버레이 — 에서 끝냈고, JWT 2차 배포도 같은 날 반영했다. 인증 중단 중이라 벤더 증거 보류가 걸리지 않았다.)
 
 ### 업무 도메인
 
 - **설문 객관식 글 답** — 지금은 거부 대신 저장하지 않는다. `SurveySubmissionConcurrencyIntegrationTest.answers()` 고정물을 고칠 때 거부(400)로 바꿀지 판단한다.
-- **공통코드 상세 표시 순서 컬럼** — 스키마 변경.
 - **부서 업무함 FK** — `tb_dept_job_bx.dept_id` → `tb_ognz_info`(NOT VALID → 고아 0건이면 VALIDATE). 스키마 승인 필요.
 - **도움말·온라인 매뉴얼 공개 상태(초안/공개)** — 새 컬럼과 공개 목록 필터. 스키마 승인과 제품 판단이 먼저다.
-- **인덱스 마이그레이션 둘** — `tb_ifml_atrz_info(aplcnt_id, ifml_atrz_sn DESC)`, `tb_note_rcptn(rcvr_id)`. 넣기 전에 EXPLAIN 으로 사용을 확인하고, 공유 OCI 적용은 병합 뒤 따로 승인받는다.
+- **약식결재 신청자 조회 인덱스** — `tb_ifml_atrz_info(aplcnt_id, ifml_atrz_sn DESC)`의 사용 여부를 EXPLAIN으로 확인한다. 공유 OCI 적용은 별도 승인을 받는다. 쪽지 수신자 조회는 [V2_164](../../api-server/src/main/resources/db/migration/V2_164__add_owner_lookup_indexes.sql)의 복합 인덱스를 먼저 확인한다.
 
 ### 메뉴·IA
 
@@ -56,8 +54,7 @@
 
 ### 검증·CI·도구
 
-- **백엔드 JaCoCo 하한 상향(2026-11-10 승인)** — LINE 0.85→0.88, BRANCH 0.70→0.75(세 검증 태스크 모두). 새 ADR 로 하한의 정본을 게이트 원장으로 옮긴다. 묶음 시점에 실측을 다시 재고 여유가 줄었으면 다시 묻는다.
-- **표준 메타 1차 등록(GAP-STD-001)** — 처분안의 준비 항목을 메타 전용 마이그레이션으로 등록하고, C 항목은 이관 원장에서 `nonStandardTarget` 으로 확정한다. 묶음 시점에 같은 쿼리로 다시 대조하고 공유 OCI 적용은 따로 승인받는다.
+- **표준 메타 잔여 후보(GAP-STD-001)** — [처분안](standard-metadata-disposition.md)의 B·C 등 잔여 후보와 제약 차이를 다시 실측하고 개별 승인을 받는다. 1차 등록은 V2_150에 반영됐다.
 - **무거운 검증 대기열의 남은 연결** — `run-isolated-e2e.mjs`·`generate-reusable-base-db.mjs` 의 CLI 분기에 `ensureQueued` 를 넣고, 가드의 해당 항목과 SOP §6.3·GAP-AGENT-001 의 '재기록 묶음에서 연결' 문구를 걷는다.
 - **벤더 잡의 Gradle 데몬 재사용(ADR-0061 「하지 않은 것」 R2)** — `project-composer-vendor-integration.mjs` 의 `--no-daemon` 을 CI 에서만 걷고 끝에 `--stop` 한다.
 - **`VendorTestSql.java` 의 CUBRID 관측 임시 파일** — 시험 스레드가 중단되면 프로세스를 끝내지 않고 지우며 실패를 무시해 임시 파일이 남는다.

@@ -190,23 +190,16 @@ test('게시판 목록 allowlist 는 이 라우트가 읽는 키 전수를 담�
 test('게시판 목록의 조건 변경은 히스토리를 쌓지 않는다', () => {
   const code = executableLines(read(BOARD_LIST_CLIENT));
 
-  // 이 client의 모든 URL 변경은 같은 게시판 목록의 조회·두 초기화·페이지·월 이동이다.
-  // `?bbsId=${bbsId}` 리터럴도 empty-result 필터 초기화이므로 새 화면 이동이 아니다.
-  assert.equal(
-    /router\.push\(/u.test(code),
-    false,
-    '조건 변경이 router.push 로 되돌아갔습니다. 조작마다 히스토리 항목이 쌓이고 Q1 결정으로 그 항목마다 사람 이름이 남습니다.',
-  );
-  assert.match(
-    code,
-    /aria-label="필터 초기화"[\s\S]{0,500}?router\.replace\(`\$\{pathname\}\?bbsId=\$\{bbsId\}`\)|router\.replace\(`\$\{pathname\}\?bbsId=\$\{bbsId\}`\)[\s\S]{0,500}?aria-label="필터 초기화"/u,
-    'empty-result 필터 초기화가 same-view replace를 사용해야 합니다.',
-  );
+  // 검색과 페이지·월 이동은 같은 목록을 갱신하고, 두 초기화 동작은 하나의 핸들러를 공유한다.
+  assert.doesNotMatch(code, /router\.push\(/u, '조건 변경마다 사람 이름이 포함된 히스토리가 쌓입니다.');
+  assert.match(code, /<BoardListFilters\b[^>]*\bonReset=\{handleReset\}/u);
+  assert.match(code, /<button\b[^>]*\bonClick=\{handleReset\}[^>]*aria-label="필터 초기화"/u);
 
-  const replaces = code.match(/router\.replace\(/gu) ?? [];
-  assert.equal(
-    replaces.length,
-    6,
-    `조건 변경 경로가 replace 를 쓰지 않습니다(현재 ${replaces.length}곳). 조회·두 초기화·페이지·이전달·다음달이 대상입니다.`,
-  );
+  const handlers = ['Search', 'Reset', 'PageChange', 'PrevMonth', 'NextMonth'];
+  for (const name of handlers) {
+    const body = code.split(`const handle${name} = `)[1]?.split(/\n\s*\};/u)[0] ?? '';
+    const url = name === 'Reset' ? 'bbsId=${encodeURIComponent(bbsId)}' : '${params.toString()}';
+    assert.ok(body.includes('router.replace(`${pathname}?' + url + '`)'), `handle${name}의 목록 URL 갱신을 확인하세요.`);
+  }
+  assert.equal((code.match(/router\.replace\(/gu) ?? []).length, handlers.length);
 });

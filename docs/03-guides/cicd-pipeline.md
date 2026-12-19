@@ -34,7 +34,7 @@ push/PR / workflow_dispatch
         ├─ backend-scope (backend=true: 온라인 4모듈 빌드·테스트·커버리지·OpenAPI 신선도)
         ├─ backend-schema-scope (schema=true: backend와 병렬 PostgreSQL schema-validation)
         ├─ migration-test-scope (migration=true: 이관 테스트 클래스 전부를 3개 matrix로 정확히 분배)
-        │   └─ migration-scope (세 결과 집계·JaCoCo 병합·bootJar·85/70 커버리지)
+        │   └─ migration-scope (세 결과 집계·JaCoCo 병합·bootJar·커버리지 검증)
         ├─ reusable-base (frontend-scope 완료 뒤 영향받는 시작 구성 profile 동시 생성·기술 검증 — PR 은 profile마다 한 layout(survey·approval 은 PR 에서 뺀다), 그 밖에는 두 layout)
         ├─ reusable-custom (분류 직후 core 영향 시 custom composition 두 layout 검증)
         ├─ reusable-vendor (분류 직후, 인증 입력이나 ciOnly 경로가 바뀐 변경만 PostgreSQL 외 DB 로 대표 구성 검증 — PR 은 한 layout, 입력 삭제·입력이 바뀐 main·수동은 두 layout. 인증 중단 동안은 ci 벤더가 없어 돌지 않는다)
@@ -117,8 +117,8 @@ LPT 방식으로 세 shard 에 나눈다 — 세 shard 합의 차는 1ms 이하�
 Linux run 이다. 그 뒤 더한 클래스의 값은 그 run 의 측정이 아니라 로컬 실측이나 균형을 맞춘 추정이며, 다음 CI 실측 때
 그 run 의 JUnit XML 로 다시 잰다. 각 leaf는
 실제 XML 클래스 census와 manifest를 확인한 뒤 `.exec`를 보존한다. aggregate는 세 manifest의 좌표·클래스·측정
-commit, 각 leaf의 XML census, 정확히 세 개의 비어 있지 않은 `.exec`를 다시 확인한다. 그 후에만 기존 LINE 85%·
-BRANCH 70% 게이트를 병합 데이터로 실행한다. 프로필에 없는 새 테스트나 stale 테스트, leaf 누락, 빈 실행 데이터는
+commit, 각 leaf의 XML census, 정확히 세 개의 비어 있지 않은 `.exec`를 다시 확인한다. 그 후에만 병합 데이터에
+[게이트 원장](../../config/governance/gates.json)의 LINE·BRANCH 하한을 적용한다. 프로필에 없는 새 테스트나 stale 테스트, leaf 누락, 빈 실행 데이터는
 모두 실패한다. 로컬 `verify:migration`과 주간 workflow는 환경변수가 없으므로 기존 전체 테스트 경로를 유지한다.
 
 PIT 분류는 production/test Java뿐 아니라 `src/testFixtures/**`, `src/main/resources/**`, `src/test/resources/**`를 포함한다. 온라인 4모듈의 의존 관계는 한 범위로 유지하며 개별 Java 파일별 시험 선택은 하지 않는다. 이관 전용 소스·리소스·build 변경은 이관 build/PIT를 선택하고 온라인 build/PIT·frontend·schema·E2E를 선택하지 않는다. 공용 Gradle 입력과 양쪽 ID 생성 의미 계약(`IdGenerationUtil`, `Constants`, `StandardIdGenerator`)은 두 모듈을 선택한다. 미지 입력·빈 비교는 전수이며(미지 경로가 켜지 않는 `reusable-vendor` 는 예외다) 루트 `db_columns.json`도 기존 전수 fallback을 유지한다. 정확한 경계는 [분류기](../../scripts/ci-change-scope.mjs)와 [회귀 계약](../../scripts/ci-change-scope.test.mjs)이 소유한다.
@@ -269,11 +269,11 @@ repo_root="$(git rev-parse --show-toplevel)"
 # 4. 계약 드리프트 검증 (백엔드 스펙 신선도 확인)
 git diff --exit-code -- "$repo_root/api-docs.json"
 
-# 5. migration=true인 별도 job: 이관 테스트·bootJar·85/70 커버리지
+# 5. migration=true인 별도 job: 이관 테스트·bootJar·커버리지 검증
 node scripts/verify.mjs migration
 ```
 
-온라인·이관 커버리지는 각각 LINE 85%·BRANCH 70%이며 같은 제외 목록을 쓴다. 선택된 모듈의 클래스·현재 Test task의 실행 데이터가 없으면 실패한다. 전체 제품 로컬 검증은 기존 `jacocoRootCoverageVerification`을 계속 사용하므로, 모듈 분리가 전수 진입점을 축소하지 않는다.
+온라인·이관과 로컬 전체 검증은 [게이트 원장](../../config/governance/gates.json)의 LINE·BRANCH 하한과 같은 제외 목록을 쓴다. 선택된 모듈의 클래스·현재 Test task의 실행 데이터가 없으면 실패한다. 전체 제품 로컬 검증은 기존 `jacocoRootCoverageVerification`을 계속 사용하므로, 모듈 분리가 전수 진입점을 축소하지 않는다.
 
 ### 생성 아티팩트
 

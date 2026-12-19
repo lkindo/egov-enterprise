@@ -38,7 +38,7 @@ selector가 현재 census 항목을 정확히 덮을 때만 인정한다. 일정
 
 ## 3. 부류 단위 승인
 
-record를 일일이 복제하지 않고 같은 의미와 경계를 가진 state item을 부류로 묶는다. 현행 7개 부류의
+record를 일일이 복제하지 않고 같은 의미와 경계를 가진 state item을 부류로 묶는다. 현재 부류별
 상태는 다음과 같다.
 
 | 부류 | 상태 | 데이터 분류·잔여 조건 |
@@ -50,6 +50,8 @@ record를 일일이 복제하지 않고 같은 의미와 경계를 가진 state 
 | `path-intent` | `proposed` | 내부 경로 의도에 맞는 데이터 분류와 검증 계약 필요 |
 | `hand-assembled-segment` | `proposed` | 사람이 조립한 세그먼트의 값 검증 계약 필요 |
 | `opaque` | `blocked-input` | detector가 의미를 식별하기 전 승인 금지 |
+| `content-page-path` | `proposed` | 콘텐츠 주소와 게시 상태별 열람 검토 |
+| `status-filter` | `proposed` | 후속 작업 상태 필터 값과 오류 처리 검토 |
 
 record의 모든 state item이 승인된 부류로 덮일 때만 전체 승인으로 집계한다. 승인된 항목과
 미승인 항목이 섞인 record는 미검토 항목을 계속 보유한다. 날짜가 지났다는 이유만으로 기술 오류가
@@ -103,10 +105,10 @@ URL은 인가 증거가 아니다. 검색 결과와 상세 객체의 인증·역
 
 2026-09-05 결정 시점 기준 승인 부류가 덮는 state-bearing record는 **119건**이며,
 `search-input` 승인이 그중 **5건을 추가**했다. 이는 당시 관측치이며 현재 수는 생성물에서 확인한다.
-모든 부류의 기존 `reviewBy` 2026-12-31은 정기 검토 일정으로 보존한다. 경과 시 실제 시계 기반
+부류마다 원장에 기록된 `reviewBy`를 정기 검토 일정으로 보존한다. 경과 시 실제 시계 기반
 운영 보고에 `overdue`로 나타나며 같은 소스·정책·승인이 기술 CI에서 갑자기 무효가 되지는 않는다.
 
-남은 `path-intent`, `hand-assembled-segment`, `opaque`는 각각 분류·검증·detector 개선이 필요하다.
+미승인 부류는 위 표에 따라 개별 검토한다.
 기관의 실제 데이터·권한·로그·접근성 승인은 별도 `pending` 원장에서 검토하며, 원본 네 부류의
 승인을 복사해 기관 운영 준비 완료로 표시하지 않는다. 실행 방법은 [검토 수명 가이드](../03-guides/governance-review-lifecycle.md)를 따른다.
 

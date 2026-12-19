@@ -236,7 +236,7 @@ Docker를 사용할 수 없으면 H2 green으로 대체 완료 선언을 하지 
 
 ### 설정 (`build.gradle`)
 
-루트 `jacocoRootCoverageVerification`이 집계 대상과 LINE/BRANCH 래칫을 소유한다. 현재 임계값은 `build.gradle` 원본에서 확인한다. 분모 제외나 하한 완화로 green을 만들지 않고, 소스가 늘면 영향 테스트를 함께 보강한다. `jacocoRootReport`는 Docker가 필요한 `schemaValidationTest`를 빼고 집계하며, XML 리포트는 `build/reports/jacoco/jacocoRootReport/jacocoRootReport.xml`에 생긴다.
+전체·온라인·이관의 LINE·BRANCH 하한은 [게이트 원장](../../config/governance/gates.json)의 `qualityRatchets`가 정본이다. [Gradle](../../build.gradle)이 세 범위에 같은 하한을 적용하고 [계약 시험](../../scripts/governance-gates-contract.test.mjs)이 불일치를 거부한다. 분모 제외나 하한 완화로 green을 만들지 않고, 소스가 늘면 영향 테스트를 함께 보강한다. `jacocoRootReport`는 Docker가 필요한 `schemaValidationTest`를 빼고 집계하며, XML 리포트는 `build/reports/jacoco/jacocoRootReport/jacocoRootReport.xml`에 생긴다.
 
 ### 실행 및 확인
 

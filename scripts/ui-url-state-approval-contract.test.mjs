@@ -144,6 +144,8 @@ test('class registry는 census 를 가리키고 search 결정은 class가 소유
   assert.equal(overlay.authority, 'non-normative-url-state-class-registry');
   assert.equal(Object.hasOwn(overlay, 'decisionRef'), false, 'ADR-0009가 검색어 외 기존 승인까지 소유하면 안 된다');
   assert.equal(overlay.schemaRef, 'config/ui-url-state-approval.schema.json');
+  assert.deepEqual(census.decision.unresolvedClasses.toSorted(),
+    overlay.classes.filter(cls => cls.reviewState !== 'approved').map(cls => cls.classId).sort());
   assert.deepEqual(overlay.manifestRef, { path: 'config/ui-url-state-census.json' },
     'census 전체 해시 결속은 걷었다(DEC-OPS-420) — 승인 경계는 class 의 selector.recordIds 다');
   for (const cls of overlay.classes.filter((row) => row.reviewState === 'approved')) {
@@ -354,11 +356,8 @@ test('승인된 부류는 명시 목록과 정확히 일치한다 — 조용히 
     .map((cls) => cls.classId)
     .sort();
 
-  assert.deepEqual(
-    approved,
-    [...APPROVED_AS_OF_2026_09_05].sort(),
-    '승인 부류가 바뀌었다면 근거와 함께 이 목록을 같은 변경에서 고쳐라',
-  );
+  assert.deepEqual(approved, [...APPROVED_AS_OF_2026_09_05].sort(),
+    '승인 부류가 바뀌었다면 근거와 함께 이 목록을 같은 변경에서 고쳐라');
 
   // 승인하지 않기로 판정한 부류는 그 사유가 살아 있어야 한다.
   const byId = Object.fromEntries(overlay.classes.map((cls) => [cls.classId, cls]));

@@ -28,11 +28,11 @@
 | [ADR-0019](ADR-0019-client-ip-trust-boundary.md) | 운영 앞단 프록시로 클라이언트 IP 신뢰 경계 수립, 요청 제한 한도 설정화 | Accepted — 일부 대체(운영 신뢰 대상은 Next 고정 주소, 로그인 한도는 ADR-0035) |
 | [ADR-0020](ADR-0020-selectable-reusable-backend-layouts.md) | 원본 모듈 구조 유지와 재사용 백엔드 출력 형태 선택 | Accepted — 일부 ADR-0028·ADR-0047·ADR-0062로 대체 |
 | [ADR-0021](ADR-0021-isolated-layered-testing-process.md) | 책임별 테스트 재편·격리 실행·전체 회귀와 영향 shadow | Accepted — 일부 ADR-0022·ADR-0023으로 대체 |
-| [ADR-0022](ADR-0022-ci-independent-module-impact-and-cache.md) | 온라인·이관 독립 영향 분류, 커버리지·required 보존과 Gradle 캐시 | Accepted — 일부 ADR-0023·ADR-0026·ADR-0061로 대체 |
+| [ADR-0022](ADR-0022-ci-independent-module-impact-and-cache.md) | 온라인·이관 독립 영향 분류, 커버리지·required 보존과 Gradle 캐시 | Accepted — 일부 ADR-0023·ADR-0026·ADR-0061·ADR-0068로 대체 |
 | [ADR-0023](ADR-0023-e2e-impact-selection-and-cache-writer.md) | PR E2E 영향 선별·main 전수와 단일 캐시 writer | Accepted |
 | [ADR-0024](ADR-0024-spring-boot-4-two-phase-migration.md) | Spring Boot 4.1 두 단계 전환(Jackson 2 호환 → Jackson 3) | Accepted — 일부 대체(`migration-tool` 범위, 머리의 후속 결정) |
 | [ADR-0025](ADR-0025-enterprise-completeness-and-durable-operations.md) | D01~D15 A: 보호계정·최소 응답·업무 규칙·MFA·내구 알림/감사/삭제와 검증 범위 | Accepted — 일부 ADR-0054·ADR-0064·ADR-0065로 대체 |
-| [ADR-0026](ADR-0026-ci-critical-path-and-reusable-impact.md) | backend/schema 병렬화, 재사용 profile 영향 선별과 실행시간 증거 수집 | Accepted — 일부 ADR-0027·ADR-0032·ADR-0037·ADR-0044·매니페스트 v2 전환(기능 소유·시작 구성)으로 대체 |
+| [ADR-0026](ADR-0026-ci-critical-path-and-reusable-impact.md) | backend/schema 병렬화, 재사용 profile 영향 선별과 실행시간 증거 수집 | Accepted — 일부 ADR-0027·ADR-0032·ADR-0037·ADR-0044·ADR-0068·매니페스트 v2 전환(기능 소유·시작 구성)으로 대체 |
 | [ADR-0027](ADR-0027-ci-reusable-admission-layout-and-nightly.md) | 재사용 검증의 분류 직후 custom 입장, PR 의 시작 구성당 한 레이아웃·main 전수와 생성물 야간 시험(T2) | Accepted — 일부 ADR-0030·매니페스트 v2 전환(`ci.pr` 선언)으로 대체 |
 | [ADR-0028](ADR-0028-presets-are-named-domain-lists.md) | 시작 구성은 이름 붙은 기능 목록이고 같은 목록은 같은 결과(해석·소스 투영)를 낸다 | Accepted |
 | [ADR-0029](ADR-0029-legacy-standardization-migration.md) | 레거시 표준화 이관 — 도구가 후보·근거를 만들고 사람이 용어 매핑 원장으로 확정, L1~L4 단계 | Accepted — 일부 ADR-0031·ADR-0041, 용어 후보(L2b-2)로 대체 |
@@ -74,3 +74,4 @@
 | [ADR-0065](ADR-0065-site-wide-mfa-switch.md) | 사이트 전체 2단계 인증 스위치(끄면 모든 계정이 비밀번호만으로 로그인, 자격 보존, 다시 켜면 대상 계정 재로그인) | Accepted |
 | [ADR-0066](ADR-0066-adopter-detach-and-upstream-upgrade.md) | 생성 프로젝트의 원본 결속 해제(승인 원장에 승계 포기 기록, CI 는 일반 검증, 해시 덮어쓰기 없음)와 원본 업그레이드 방향(재생성 또는 이행 노트, 비교 도구·자동 키트 보류) | Accepted |
 | [ADR-0067](ADR-0067-attachment-read-permissions.md) | 첨부 열람에 필요한 업무 조회 권한과 파일 관리자 범위 | Accepted |
+| [ADR-0068](ADR-0068-backend-coverage-thresholds.md) | 백엔드 전체·온라인·이관 JaCoCo 하한과 게이트 원장 | Accepted |

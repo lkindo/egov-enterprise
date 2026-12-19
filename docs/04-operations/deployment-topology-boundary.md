@@ -87,7 +87,21 @@
 
 요청 본문이 머무는 곳은 경로에 따라 다르다. 일반 경로는 edge(nginx)가 2MB 까지만 받고(`client_max_body_size 2m`), 다 받은 뒤에 Next 로 넘기며 받는 동안 `/tmp`(tmpfs 128MB — edge 메모리 상한에 든다)에 둔다. Next 는 프록시([`proxy.ts`](../../frontend/src/proxy.ts))를 지나는 요청의 본문을 로그인 전 요청까지 최대 2MB 메모리에 둔다([`next.config.ts`](../../frontend/next.config.ts)). 업로드 6종 경로는 edge 가 `EDGE_CLIENT_MAX_BODY_SIZE`(기본 50MB)까지 받되 `/tmp` 에 두지 않고(`proxy_request_buffering off`, [edge 템플릿](../../config/edge/default.conf.template)) Next 의 스트리밍 Route Handler([`streaming-multipart-proxy.ts`](../../frontend/src/lib/bff/streaming-multipart-proxy.ts))로 바로 넘기고, Route Handler 는 인증·CSRF·`Content-Length` 를 확인한 뒤에만 본문을 읽어 백엔드로 흘려 보낸다. 인증 BFF(로그인·2단계 인증)는 16KB 이하의 본문만 받는다 — 선언한 길이가 그보다 크면 읽지 않고, 길이 선언이 없거나 실제보다 작으면 읽은 양이 16KB 를 넘는 순간 끊고 413 으로 끝낸다([`bounded-json-body.ts`](../../frontend/src/lib/api/bounded-json-body.ts)). 운영 오버레이는 frontend 포트를 열지 않으므로 Next 에 닿는 본문은 모두 edge 를 지난다. `/tmp` 에 든 임시 파일(받는 중인 일반 요청 본문과 프록시 응답 임시 파일)의 합계가 128MB 에 닿으면 자리를 얻지 못한 요청이 500 으로 끝난다.
 
-아래 실측 표와 거기서 나온 건당 사용량·상한 지침은 이 구조로 바꾸기 전 형상(Next 가 프록시를 지나는 모든 요청 본문을 최대 52MB 까지 메모리에 두고, edge 가 업로드 본문도 `/tmp` 에 다 받은 뒤 넘기던 때)에서 잰 비교 기준선이다. 지금 형상의 동시 업로드 최고점은 아직 재지 않았다(이 절 끝의 구조 개선 항목, [`GAP-FE-002`](../../.agent/memory/known-gaps.md)).
+### 스트리밍 경로 격리 실측
+
+2026-12-19 외부 연결과 호스트 포트를 닫은 Docker 네트워크에서 합성 클라이언트 → 운영 템플릿의 edge → frontend(`ca4b0e60d`) → HTTP 수신기로 `POST /api/v1/files`를 보냈다. edge와 frontend의 CPU 한도는 각각 2개, 메모리 한도는 192·768MiB, 각 `/tmp`는 128MiB였다. 각 행마다 두 컨테이너를 새로 띄웠다. 요청 한 건은 9,600,000바이트 파일 5개로, 멀티파트 헤더 등을 합하면 48,000,579바이트다.
+
+| 동시 요청 × 반복 | HTTP 200과 수신 길이 일치 | Next 프로세스 최고 RSS | edge 컨테이너 메모리 최고점 | frontend·edge `/tmp` 관측 최대 |
+|---|---|---|---|---|
+| 1 × 1 | 1/1 | 145.0MiB | 17.0MiB | 4·8KiB |
+| 2 × 3 | 6/6 | 161.7MiB | 22.6MiB | 4·8KiB |
+| 3 × 1 | 3/3 | 149.0MiB | 25.2MiB | 4·8KiB |
+
+RSS는 `/proc/1/status`의 `VmHWM`, edge는 cgroup의 `memory.peak`다. 각 컨테이너에서 스왑 최고점과 OOM 종료 횟수는 0이었다. `/tmp`는 약 50ms 간격으로 표본을 수집해 더 짧은 사용은 놓칠 수 있다. 합성 세션과 수신기에서 프록시 전달을 확인했다. 실제 API 인가 및 파일 저장·DB 반영, 다른 업로드 경로, 혼합 트래픽에서의 수용량은 추가 검증이 필요하다([GAP-FE-002](../../.agent/memory/known-gaps.md)).
+
+### 이전 버퍼링 방식의 비교 기준
+
+아래 표와 건당 사용량·상한 지침은 Next가 프록시를 지나는 요청 본문을 최대 52MB까지 메모리에 두고 edge가 업로드 본문을 `/tmp`에 다 받은 뒤 넘기던 때의 기록이다. 측정 경로와 지표가 달라 위 표와 직접 비교해 상한을 낮추지 않는다.
 
 2026-12-05 실측(배포 이미지를 운영 오버레이의 격리 설정 그대로 띄움, CPU 2개, 스왑 있는 호스트, 파일당 상한이 기본 10MB 라 48MB 저장은 9.6MB 파일 5개, 단계마다 frontend 를 새로 시작, 값은 frontend 컨테이너 메모리 최고점). 첫 표는 `/tmp` 가 64MB(edge 상한은 열 순서대로 128MiB·64MiB)일 때 잰 값이고 `/tmp` 128MB 에서 다시 재지는 않았다:
 
@@ -119,5 +133,5 @@ edge 를 거치지 않고 Next 에 직접 보내면(운영 형상에서는 닿�
 - `EDGE_MEM_LIMIT` 는 `/tmp` 크기에 32MiB 이상을 더해 둔다(기본 192MiB) — [`deploy.sh`](../../scripts/deploy.sh) 는 최종 compose 구성의 상한이 그보다 작으면 컨테이너를 바꾸기 전에 멈춘다. `/tmp` 에 든 본문은 edge 의 메모리다 — 상한을 64MiB 로 둔 edge 는 48MB 2건이 겹칠 때 상한에 닿아 스왑 47MiB 를 썼고, 로그인 전 48MB 3건이 겹치자(스왑을 쓰지 못하면 2건에서) OOM 으로 종료돼 받던 연결이 모두 끊겼다. 160MiB 는 위 부하에서 상한에 닿지 않은 값이고, 64MiB 와 160MiB 사이 어디서부터 OOM 이 나는지는 재지 않았다.
 - frontend 상한을 기본값보다 낮춘 배포는 겹친 저장에서 스왑에 기댄다 — 384MiB 는 48MB 저장이 이어지거나 2건이 겹칠 때마다, 512MiB 는 겹친 저장이 이어질 때 상한에 닿는다. 파일당 상한이나 한 번 저장 합계를 올리는 배포는 위 건당 사용량으로 다시 계산한다.
 - **2026-12-06 구조 개선(추천안 B+, `GAP-FE-002` 완화)**: Next 전역 본문 버퍼링(`proxyClientMaxBodySize` 및 `serverActions.bodySizeLimit`)을 `'52mb'` 에서 `'2mb'` 로 축소하고, 멀티파트 업로드 6종(`/api/v1/files`, `/api/v1/admin/{system,content,operation}/files`, `/api/v1/boards/{bbsId}/posts[/pstSn]/with-files`)만 `src/proxy.ts` `matcher` 에서 분리해 App Router 스트리밍 Route Handler(`frontend/src/lib/bff/streaming-multipart-proxy.ts`)로 보낸다. Route Handler 는 본문 스트림 소비 전에 동일 출처(`Origin`/`Referer`)·`Sec-Fetch-Dest`·HttpOnly `accessToken`·이중 제출 CSRF(`XSRF-TOKEN`)·`multipart/form-data`·`Content-Length` 를 검사해 미인증 요청을 `0바이트` 소비 상태로 즉시 `401`/`403` 차단하고, 유효 요청만 `52 MiB` 청크 상한 스트림으로 백엔드에 파이프한다. 게시판 첨부 저장(`BoardRegistClient`)도 `saveBoardArticleWithFiles` 로 직행해 Server Action 메모리 복사를 없앴으며, `config/edge/default.conf.template` 은 일반 `location /` 상한을 `client_max_body_size 2m;` 로 낮추고 업로드 6종 `location` 에만 `${EDGE_CLIENT_MAX_BODY_SIZE}` 와 `proxy_request_buffering off;` 를 적용했다.
-- 이 개선의 단위·통합 동작(미인증 본문 `0바이트` 차단, CSRF 불일치 차단, 청크 초과 시 `413` 스트림 중단, 실제 HTTP 업스트림 스트리밍 전달, 계약 테스트)은 검증했으나, 멀티컨테이너 운영 compose 스택에서의 동시 48MB 업로드 시나리오 실측 피크 RSS 재측정은 별도 런타임 측정 과제로 남아 있다.
-- 위 변경 전 구형상(`proxyClientMaxBodySize: '52mb'`, edge 기본 버퍼링)에서 쟀던 `/tmp` 128MB·frontend 메모리 기준 표는 비교 기준선으로 아래에 유지한다. 재지 않은 것: 스왑이 없는 호스트의 frontend(스왑 없이 잰 것은 edge 뿐이다), 호스트 전체 메모리가 모자라 다른 컨테이너와 다투는 서버, 한 파일이 10MB 를 넘는 배포, 다른 요청이 섞인 운영 트래픽 — 받는 쪽이 느린 큰 내려받기는 응답 임시 파일로 `/tmp` 를 함께 써 겹친 저장이 쓸 자리를 줄인다([`GAP-FE-002`](../../.agent/memory/known-gaps.md)).
+- 이 개선의 단위·통합 동작(미인증 본문 `0바이트` 차단, CSRF 불일치 차단, 청크 초과 시 `413` 스트림 중단, 실제 HTTP 업스트림 스트리밍 전달, 계약 테스트)은 검증했다. 실제 API와 저장소까지 연결한 격리 스택의 동시 업로드 실측은 남아 있다.
+- 위 변경 전 구형상(`proxyClientMaxBodySize: '52mb'`, edge 기본 버퍼링)에서 쟀던 `/tmp` 128MB·frontend 메모리 기준 표는 위에 유지한다. 재지 않은 것: 스왑이 없는 호스트의 frontend(스왑 없이 잰 것은 edge 뿐이다), 호스트 전체 메모리가 모자라 다른 컨테이너와 다투는 서버, 한 파일이 10MB 를 넘는 배포, 다른 요청이 섞인 운영 트래픽 — 받는 쪽이 느린 큰 내려받기는 응답 임시 파일로 `/tmp` 를 함께 써 겹친 저장이 쓸 자리를 줄인다([`GAP-FE-002`](../../.agent/memory/known-gaps.md)).

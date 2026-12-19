@@ -2691,8 +2691,12 @@
     "/smart-toolkit/work-report": [],
     "/survey": [],
     "/survey/[id]": [],
-    "/survey/response": [],
-    "/survey/response/[id]": [],
+    "/survey/response": [
+      "SURVEY_RSP_READ"
+    ],
+    "/survey/response/[id]": [
+      "SURVEY_RSP_READ"
+    ],
     "/survey/stats": []
   }
 }
