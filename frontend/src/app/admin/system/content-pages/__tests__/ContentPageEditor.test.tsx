@@ -465,6 +465,105 @@ describe('ContentPageEditor — 업무 홈 지정', () => {
   });
 });
 
+describe('ContentPageEditor — 게시 상태 변경', () => {
+  it('게시 중지 연타는 한 번만 확인·요청하고 실패하면 입력을 유지하고 잠금을 푼다', async () => {
+    mocks.getPage.mockResolvedValue(published());
+    const confirmation = deferred<boolean>();
+    const pending = deferred<unknown>();
+    mocks.confirm.mockReturnValueOnce(confirmation.promise);
+    mocks.unpublish.mockReturnValueOnce(pending.promise);
+    renderEditor();
+    const title = await screen.findByRole('textbox', { name: /페이지 제목/ });
+    fireEvent.change(title, { target: { value: '수정 중인 내용' } });
+    const stop = screen.getByRole('button', { name: '게시 중지' });
+    act(() => { stop.click(); stop.click(); });
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    expect(stop).toBeDisabled();
+    expect(stop).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: '초안 저장' })).toBeDisabled();
+    expect(mocks.unpublish).not.toHaveBeenCalled();
+    await act(async () => { confirmation.resolve(true); });
+    expect(mocks.unpublish).toHaveBeenCalledTimes(1);
+    expect(mocks.unpublish).toHaveBeenCalledWith(7, 3);
+    expect(stop).toBeDisabled();
+    await act(async () => { pending.reject(new Error('게시 중지 실패')); });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('게시 중지 실패', 'error'));
+    expect(title).toHaveValue('수정 중인 내용');
+    expect(stop).toBeEnabled();
+    expect(stop).not.toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('보관 연타는 한 번만 확인·요청하고 실패 뒤 다시 보관할 수 있다', async () => {
+    const confirmation = deferred<boolean>();
+    const pending = deferred<unknown>();
+    mocks.confirm.mockReturnValueOnce(confirmation.promise);
+    mocks.archive.mockReturnValueOnce(pending.promise);
+    renderEditor();
+    const archive = await screen.findByRole('button', { name: '보관' });
+    act(() => { archive.click(); archive.click(); });
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    expect(archive).toBeDisabled();
+    expect(archive).toHaveAttribute('aria-busy', 'true');
+    expect(mocks.archive).not.toHaveBeenCalled();
+    await act(async () => { confirmation.resolve(true); });
+    expect(mocks.archive).toHaveBeenCalledTimes(1);
+    expect(mocks.archive).toHaveBeenCalledWith(7, 3);
+    expect(archive).toBeDisabled();
+    await act(async () => { pending.reject(new Error('보관 실패')); });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('보관 실패', 'error'));
+    expect(archive).toBeEnabled();
+    expect(archive).not.toHaveAttribute('aria-busy', 'true');
+    mocks.archive.mockResolvedValueOnce(detail({ status: 'ARCHIVED', version: 4 }));
+    fireEvent.click(archive);
+    expect(await screen.findByRole('button', { name: '보관 해제' })).toBeEnabled();
+  });
+
+  it('보관 해제 연타는 확인 없이 한 번만 요청하고 실패하면 보관 상태에서 재시도할 수 있다', async () => {
+    mocks.getPage.mockResolvedValue(detail({ status: 'ARCHIVED', version: 8 }));
+    const pending = deferred<unknown>();
+    mocks.unarchive.mockReturnValueOnce(pending.promise);
+    renderEditor();
+    const restore = await screen.findByRole('button', { name: '보관 해제' });
+    act(() => { restore.click(); restore.click(); });
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(mocks.unarchive).toHaveBeenCalledTimes(1);
+    expect(mocks.unarchive).toHaveBeenCalledWith(7, 8);
+    expect(restore).toBeDisabled();
+    expect(restore).toHaveAttribute('aria-busy', 'true');
+    await act(async () => { pending.reject(new Error('보관 해제 실패')); });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('보관 해제 실패', 'error'));
+    expect(restore).toBeEnabled();
+    expect(restore).not.toHaveAttribute('aria-busy', 'true');
+    mocks.unarchive.mockResolvedValueOnce(detail({ version: 9 }));
+    fireEvent.click(restore);
+    expect(await screen.findByRole('button', { name: '보관' })).toBeEnabled();
+  });
+
+  it('보관을 취소하면 요청하지 않고 다른 쓰기와 다음 확인도 막지 않는다', async () => {
+    mocks.confirm.mockResolvedValue(false);
+    renderEditor();
+    const archive = await screen.findByRole('button', { name: '보관' });
+    await act(async () => { archive.click(); });
+    expect(archive).toBeEnabled();
+    expect(archive).not.toHaveAttribute('aria-busy', 'true');
+    await act(async () => { archive.click(); });
+    expect(mocks.confirm).toHaveBeenCalledTimes(2);
+    expect(mocks.archive).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole('textbox', { name: /페이지 제목/ }), { target: { value: '새 제목' } });
+    expect(archive).toBeDisabled();
+    expect(screen.getByRole('button', { name: '초안 저장' })).toBeEnabled();
+  });
+
+  it.each(['PUBLISHED', 'DRAFT', 'ARCHIVED'])('게시 권한이 없으면 %s 페이지의 상태 변경 단추를 보이지 않는다', async (status) => {
+    auth.permissions = ['CMS_ADMIN_READ', 'CMS_UPDATE'];
+    mocks.getPage.mockResolvedValue(status === 'PUBLISHED' ? published() : detail({ status }));
+    renderEditor();
+    await screen.findByRole('textbox', { name: /페이지 제목/ });
+    expect(screen.queryByRole('button', { name: /^(게시 중지|보관|보관 해제)$/ })).not.toBeInTheDocument();
+  });
+});
+
 describe('ContentPageEditor — 게시 중지·보관의 메뉴 안내', () => {
   const menus = [
     { menuNo: 1, menuNm: '관리 센터', upMenuSn: null, menuOrdr: 1, modernRoute: null, useYn: 'Y' },

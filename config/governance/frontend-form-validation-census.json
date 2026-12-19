@@ -8,8 +8,8 @@
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 27,
-    "secondaryActionBoundaries": 101,
-    "candidateCount": 208
+    "secondaryActionBoundaries": 104,
+    "candidateCount": 211
   },
   "entries": [
     {
@@ -2967,6 +2967,26 @@
       ]
     },
     {
+      "key": "secondary-action:frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx#<anonymous>.handleArchive[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
+      "owner": "<anonymous>",
+      "handler": "handleArchive",
+      "writeSinks": [
+        "cmsService.archive"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.test.tsx"
+      ]
+    },
+    {
       "key": "secondary-action:frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx#<anonymous>.handleOverwriteAfterConflict[1]",
       "kind": "secondary-action",
       "file": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
@@ -2986,6 +3006,46 @@
       "testEvidence": [
         "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.test.tsx",
         "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx#<anonymous>.handleUnarchive[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
+      "owner": "<anonymous>",
+      "handler": "handleUnarchive",
+      "writeSinks": [
+        "cmsService.unarchive"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx#<anonymous>.handleUnpublish[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
+      "owner": "<anonymous>",
+      "handler": "handleUnpublish",
+      "writeSinks": [
+        "cmsService.unpublish"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.test.tsx"
       ]
     },
     {

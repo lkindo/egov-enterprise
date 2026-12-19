@@ -5,7 +5,7 @@ import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { handOffScreen } from '@/lib/navigation/target-handoff';
 import { cmsPageRoute } from '@/lib/cms/page-menu-links';
 import { focusDocumentLocation } from './content-page-issues';
-import { cmsService, type CmsPageDetail } from '@/services/business/cms/CmsService';
+import type { CmsPageDetail } from '@/services/business/cms/CmsService';
 import { cmsKeys, cmsQueryOptions } from '@/queries/cms-query-options';
 import type { CmsDocumentLocation } from '@/lib/cms/document';
 import type { useManualFormValidation } from '@/hooks/useManualFormValidation';
@@ -98,18 +98,16 @@ export function useContentPageMutations({
 
   const changeState = async (
     action: 'unpublish' | 'archive' | 'unarchive',
+    write: (version: number) => Promise<CmsPageDetail>,
     question?: { title: string; message: string; confirmText: string },
   ) => {
     if (!baseline || pendingRef.current) return;
-    if (question && !(await confirm({ ...question, variant: action === 'unpublish' ? 'destructive' : undefined }))) return;
-    if (pendingRef.current) return;
+    // 확인창도 같은 쓰기에 속한다. 답을 기다리는 동안 다른 요청이 확인을 대체하지 못하게 한다.
     pendingRef.current = true;
     setPending(action);
-    const version = baseline.version ?? 0;
     try {
-      const next = action === 'unpublish' ? await cmsService.unpublish(contsSn, version)
-        : action === 'archive' ? await cmsService.archive(contsSn, version)
-          : await cmsService.unarchive(contsSn, version);
+      if (question && !(await confirm({ ...question, variant: action === 'unpublish' ? 'destructive' : undefined }))) return;
+      const next = await write(baseline.version ?? 0);
       await accept(next, STATE_MESSAGES[action], draftOf(next));
     } catch (error) {
       if (error && typeof error === 'object' && 'response' in error) {
