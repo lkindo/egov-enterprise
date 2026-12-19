@@ -11,6 +11,7 @@ import {
   fail,
   kstYmd,
   loginViaUi,
+  pause,
 } from './_shared.mjs';
 
 export const moduleId = 'core';
@@ -155,7 +156,7 @@ async function seedCoreData(apiUrl, credentials) {
     },
   });
 
-  // 7) 사용자 정의 권한 그룹 1건
+  // 7) 사용자 정의 권한 그룹 1건 + 명시 부여 전용 권한(ADT_LOG_READ, DWORK_READ, DWORK_RETRY) 배정
   const customAuthCode = 'ROLE_PORTAL_AUDIT';
   const customAuthName = '포털 감사 열람';
   await api.call('POST', '/admin/authorization/groups', {
@@ -165,6 +166,26 @@ async function seedCoreData(apiUrl, credentials) {
       name: customAuthName,
       description: '로그 및 운영 현황 열람 전용 사용자 정의 그룹',
     },
+  });
+  const auditGroupSnap = (await api.call('GET', `/admin/authorization/groups/${customAuthCode}`, { token: adminToken }))?.data;
+  if (!auditGroupSnap?.version) throw fail('사용자 정의 권한 그룹 스냅샷을 받지 못했습니다.');
+  await api.call('PUT', `/admin/authorization/groups/${customAuthCode}/grants`, {
+    token: adminToken,
+    body: {
+      grants: [
+        { type: 'OPERATION', code: 'ADT_LOG_READ' },
+        { type: 'OPERATION', code: 'DWORK_READ' },
+        { type: 'OPERATION', code: 'DWORK_RETRY' },
+      ],
+      version: auditGroupSnap.version,
+      complete: true,
+    },
+  });
+  const adminEsntlId = (await api.call('GET', `/admin/system/users/${encodeURIComponent(credentials.admin.id)}`, { token: adminToken }))?.data?.esntlId;
+  if (!adminEsntlId) throw fail('관리자 esntlId 를 받지 못했습니다.');
+  await api.call('PATCH', `/admin/authorization/groups/${customAuthCode}/members`, {
+    token: adminToken,
+    body: { add: [adminEsntlId], remove: [], complete: true },
   });
 
   // 8) 로그인 보안 정책 1건 — 반드시 합성 계정(manual_lee)에만 지정해 TEST1·webmaster 로그인을 방해하지 않는다.
@@ -205,7 +226,62 @@ async function seedCoreData(apiUrl, credentials) {
     contentType: 'text/plain; charset=utf-8',
   });
 
+  // 11) Wave 2: 표준 상세 코드 3건 (COM009 게시판 속성 — '제품이 읽음' 그룹)
+  for (const [dtlCd, dtlCdNm, dtlCdExpln] of [
+    ['BBSA01', '유효게시판', '일반 목록형 게시판 속성'],
+    ['BBSA02', '갤러리', '이미지 중심 갤러리 속성'],
+    ['BBSA03', '일반게시판', '표준 업무 게시판 속성'],
+  ]) {
+    await api.call('POST', '/admin/system/codes/detail', {
+      token: adminToken,
+      body: { cdId: 'COM009', dtlCd, dtlCdNm, dtlCdExpln, useYn: 'Y' },
+    });
+  }
+
+  // 12) Wave 2: 행정 구역 코드 3건 (서울특별시 → 종로구 → 청운효자동)
+  await api.call('POST', '/admin/system/codes/administ', {
+    token: adminToken,
+    body: { admdstCd: '1100000000', admdstSeCd: '1', admdstZoneNm: '서울특별시', useYn: 'Y' },
+  });
+  await api.call('POST', '/admin/system/codes/administ', {
+    token: adminToken,
+    body: { admdstCd: '1111000000', admdstSeCd: '1', admdstZoneNm: '서울특별시 종로구', upAdmdstCd: '1100000000', useYn: 'Y' },
+  });
+  await api.call('POST', '/admin/system/codes/administ', {
+    token: adminToken,
+    body: { admdstCd: '1111051500', admdstSeCd: '2', admdstZoneNm: '서울특별시 종로구 청운효자동', upAdmdstCd: '1111000000', useYn: 'Y' },
+  });
+
+  // 13) Wave 2: 실제 FILE_DELETE 후속 작업 1건 생성(2번째 미연결 파일 업로드 후 즉시 삭제)
+  await api.uploadFile('/files', {
+    token: userToken,
+    fieldName: 'files',
+    filename: 'manual-delete-job-sample.txt',
+    content: '후속 작업(FILE_DELETE) 캡처용 임시 파일입니다.',
+    contentType: 'text/plain; charset=utf-8',
+  });
+  const myFiles = (await api.call('GET', '/me/attachments?page=1&size=10', { token: userToken }))?.data?.list ?? [];
+  const delTarget = myFiles.find((f) => f.originalName === 'manual-delete-job-sample.txt');
+  if (!delTarget?.detailId) throw fail('삭제용 임시 첨부파일 detailId 를 찾지 못했습니다.');
+  await api.call('DELETE', `/me/attachments/${encodeURIComponent(delTarget.detailId)}`, { token: userToken });
+
+  // 14) Wave 2: 실제 403 시스템 로그 1건 + 합성 계정 1회 실패 로그인 로그 1건(잠금 임계치 5회 미만)
+  await fetch(`${apiUrl}/admin/system/codes/cl`, {
+    method: 'GET',
+    redirect: 'error',
+    signal: AbortSignal.timeout(10_000),
+    headers: { Authorization: `Bearer ${userToken}` },
+  }).catch(() => {});
+  await fetch(`${apiUrl}/auth/login`, {
+    method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(10_000),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId: kimId, password: `wrong-${randomBytes(4).toString('hex')}` }),
+  }).catch(() => {});
+
   return {
+    adminToken,
     rootDeptId,
     serviceDeptId,
     secDeptId,
@@ -223,7 +299,7 @@ async function seedCoreData(apiUrl, credentials) {
   };
 }
 
-async function captureCoreShots({ chromium, webUrl, credentials, seeded, shotsDir }) {
+async function captureCoreShots({ apiUrl, chromium, webUrl, credentials, seeded, shotsDir }) {
   const manifestShots = [];
   const browser = await chromium.launch({ headless: true });
   const browserVersion = browser.version();
@@ -835,6 +911,373 @@ async function captureCoreShots({ chromium, webUrl, credentials, seeded, shotsDi
       ],
     });
 
+    // ───────── Wave 2: 메뉴·화면·코드·로그·모니터링·후속작업·대시보드·통계(17장) ─────────
+    // 29. core-admin-menus-board
+    await adminPage.goto(`${webUrl}/admin/system/menus`, { waitUntil: 'load' });
+    await adminPage.getByRole('heading', { level: 1, name: '시스템 메뉴 관리', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    const firstMenuItem = adminPage.locator('[data-a2-master-item]').first();
+    await firstMenuItem.waitFor({ state: 'visible', timeout: 20_000 });
+    await firstMenuItem.click();
+    await adminPage.getByRole('button', { name: '다른 곳으로 옮기기…' }).waitFor({ state: 'visible', timeout: 15_000 });
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-menus-board',
+      file: 'core-admin-menus-board.png',
+      caption: '시스템 메뉴 관리 보드 및 상세 패널',
+      audience: 'admin',
+      route: '/admin/system/menus',
+      expectRoute: { pathname: '/admin/system/menus', heading: '시스템 메뉴 관리' },
+      fullPage: true,
+      badges: [
+        { num: '①', locator: adminPage.getByRole('tablist', { name: '메뉴 영역' }) },
+        { num: '②', locator: adminPage.getByLabel('메뉴 검색') },
+        { num: '③', locator: adminPage.locator('[data-menu-board]').first() },
+        { num: '④', locator: adminPage.getByRole('button', { name: '변경 저장', exact: true }), anchor: 'top-right' },
+      ],
+    });
+
+    // 30. core-admin-menus-move-dialog
+    await adminPage.getByRole('button', { name: '다른 곳으로 옮기기…' }).click();
+    const moveDialog = adminPage.getByRole('dialog', { name: '다른 곳으로 옮기기' });
+    await moveDialog.waitFor({ state: 'visible', timeout: 10_000 });
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-menus-move-dialog',
+      file: 'core-admin-menus-move-dialog.png',
+      caption: '다른 곳으로 옮기기 모달',
+      audience: 'admin',
+      route: '/admin/system/menus',
+      expectRoute: { pathname: '/admin/system/menus', dialog: true },
+      badges: [
+        { num: '①', locator: moveDialog.getByRole('group', { name: '놓을 순서' }), anchor: 'top-left' },
+        { num: '②', locator: moveDialog.getByRole('button', { name: '맨 뒤에 두기', exact: true }), anchor: 'top-right' },
+        { num: '③', locator: moveDialog.getByRole('button', { name: '선택한 위치로 메뉴 옮기기', exact: true }), anchor: 'top-right' },
+      ],
+    });
+    await moveDialog.getByRole('button', { name: '옮기기 취소', exact: true }).click();
+    await moveDialog.waitFor({ state: 'hidden', timeout: 10_000 });
+
+    // 31. core-admin-programs-list
+    await adminPage.goto(`${webUrl}/admin/system/programs`, { waitUntil: 'load' });
+    await adminPage.getByRole('heading', { level: 1, name: '화면 관리', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    const progTable = adminPage.getByRole('table', { name: '화면 목록' });
+    await progTable.getByRole('button', { name: '메뉴에 추가' }).first().waitFor({ state: 'visible', timeout: 20_000 });
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-programs-list',
+      file: 'core-admin-programs-list.png',
+      caption: '화면 관리 목록 화면',
+      audience: 'admin',
+      route: '/admin/system/programs',
+      expectRoute: { pathname: '/admin/system/programs', heading: '화면 관리' },
+      fullPage: true,
+      badges: [
+        { num: '①', locator: adminPage.getByRole('group', { name: '화면 목록 보기' }), anchor: 'top-left' },
+        { num: '②', locator: adminPage.getByLabel('화면 이름 · 경로') },
+        { num: '③', locator: adminPage.getByRole('button', { name: '집계 기준', exact: true }), anchor: 'top-right' },
+        { num: '④', locator: progTable },
+      ],
+    });
+
+    // 32. core-admin-common-code-hub
+    await adminPage.goto(`${webUrl}/admin/system/common-code`, { waitUntil: 'load' });
+    await adminPage.getByRole('heading', { level: 1, name: '코드 관리', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    const com009Node = adminPage.locator('[data-a2-master-item][data-a2-master-item-type="group"]').filter({ hasText: 'COM009' }).first();
+    await com009Node.waitFor({ state: 'visible', timeout: 20_000 });
+    await com009Node.click();
+    const detailCodeTable = adminPage.getByRole('table', { name: '상세 코드 목록' });
+    await detailCodeTable.getByText('BBSA01').first().waitFor({ state: 'visible', timeout: 20_000 });
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-common-code-hub',
+      file: 'core-admin-common-code-hub.png',
+      caption: '통합 코드 관리 허브(표준 코드 탭)',
+      audience: 'admin',
+      route: '/admin/system/common-code',
+      expectRoute: { pathname: '/admin/system/common-code', heading: '코드 관리' },
+      fullPage: true,
+      badges: [
+        { num: '①', locator: adminPage.getByRole('tablist', { name: '코드 유형 전환' }) },
+        { num: '②', locator: adminPage.getByRole('button', { name: '분류 등록', exact: true }), anchor: 'top-left' },
+        { num: '③', locator: com009Node },
+        { num: '④', locator: detailCodeTable },
+      ],
+    });
+
+    // 33. core-admin-common-code-detail-modal
+    await adminPage.getByRole('button', { name: '신규 상세 코드 등록', exact: true }).click();
+    const codeDetailDialog = adminPage.getByRole('dialog', { name: '상세 코드 등록' });
+    await codeDetailDialog.waitFor({ state: 'visible', timeout: 10_000 });
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-common-code-detail-modal',
+      file: 'core-admin-common-code-detail-modal.png',
+      caption: '상세 코드 등록 모달',
+      audience: 'admin',
+      route: '/admin/system/common-code',
+      expectRoute: { pathname: '/admin/system/common-code', dialog: true },
+      badges: [
+        { num: '①', locator: codeDetailDialog.getByLabel('코드 식별자') },
+        { num: '②', locator: codeDetailDialog.getByLabel('표기 레이블') },
+        { num: '③', locator: codeDetailDialog.getByLabel('사용 여부') },
+        { num: '④', locator: codeDetailDialog.getByRole('button', { name: '저장', exact: true }), anchor: 'top-right' },
+      ],
+    });
+    await codeDetailDialog.getByRole('button', { name: '취소', exact: true }).click();
+    await codeDetailDialog.waitFor({ state: 'hidden', timeout: 10_000 });
+
+    // 34. core-admin-administ-codes
+    await adminPage.goto(`${webUrl}/admin/system/codes/administ`, { waitUntil: 'load' });
+    await adminPage.getByRole('heading', { level: 1, name: '행정 구역 코드 관리', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    const administTable = adminPage.getByRole('table', { name: '행정 구역 코드 목록' });
+    await administTable.getByText('서울특별시').first().waitFor({ state: 'visible', timeout: 20_000 });
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-administ-codes',
+      file: 'core-admin-administ-codes.png',
+      caption: '행정 구역 코드 관리 화면',
+      audience: 'admin',
+      route: '/admin/system/codes/administ',
+      expectRoute: { pathname: '/admin/system/codes/administ', heading: '행정 구역 코드 관리' },
+      fullPage: true,
+      badges: [
+        { num: '①', locator: adminPage.getByRole('button', { name: '신규 등록', exact: true }), anchor: 'top-right' },
+        { num: '②', locator: adminPage.getByRole('textbox', { name: '행정구역명', exact: true }) },
+        { num: '③', locator: administTable },
+      ],
+    });
+
+    // 35. core-admin-institution-codes
+    await adminPage.goto(`${webUrl}/admin/system/codes/institution`, { waitUntil: 'load' });
+    await adminPage.getByRole('heading', { level: 1, name: '공공기관 코드 관리', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    const instTable = adminPage.getByRole('table', { name: '공공기관 코드 목록' });
+    await instTable.getByText(/등록된 기관 코드가 없습니다/).waitFor({ state: 'visible', timeout: 20_000 });
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-institution-codes',
+      file: 'core-admin-institution-codes.png',
+      caption: '공공기관 코드 관리 화면',
+      audience: 'admin',
+      route: '/admin/system/codes/institution',
+      expectRoute: { pathname: '/admin/system/codes/institution', heading: '공공기관 코드 관리' },
+      fullPage: true,
+      badges: [
+        { num: '①', locator: adminPage.getByRole('tablist', { name: '기관코드 화면 전환' }) },
+        { num: '②', locator: adminPage.getByRole('textbox', { name: '기관명 · 코드', exact: true }) },
+        { num: '③', locator: adminPage.getByRole('button', { name: '현재 페이지 엑셀 내보내기', exact: true }), anchor: 'top-right' },
+        { num: '④', locator: instTable },
+      ],
+    });
+
+    // 36. core-admin-logs-integrated
+    await adminPage.goto(`${webUrl}/admin/system/logs`, { waitUntil: 'load' });
+    await adminPage.getByRole('heading', { level: 1, name: '로그 통합 조회', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    const intLogTable = adminPage.getByRole('table', { name: '시스템로그 목록' });
+    await intLogTable.getByRole('button', { name: /상세 열기$/ }).first().waitFor({ state: 'visible', timeout: 20_000 });
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-logs-integrated',
+      file: 'core-admin-logs-integrated.png',
+      caption: '로그 통합 조회 화면',
+      audience: 'admin',
+      route: '/admin/system/logs',
+      expectRoute: { pathname: '/admin/system/logs', heading: '로그 통합 조회' },
+      fullPage: true,
+      badges: [
+        { num: '①', locator: adminPage.getByRole('tablist', { name: '로그 카테고리' }) },
+        { num: '②', locator: adminPage.getByRole('button', { name: '전체 결과 엑셀 다운로드', exact: true }), anchor: 'top-right' },
+        { num: '③', locator: adminPage.getByRole('textbox', { name: '시스템로그 검색어', exact: true }) },
+        { num: '④', locator: intLogTable },
+      ],
+    });
+
+    // 37. core-admin-logs-audit
+    await adminPage.goto(`${webUrl}/admin/system/logs/audit`, { waitUntil: 'load' });
+    await adminPage.getByRole('heading', { level: 1, name: '민감 작업 감사 원장', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    const auditTable = adminPage.getByRole('table', { name: '민감 작업 감사 원장' });
+    await auditTable.locator('tbody code').first().waitFor({ state: 'visible', timeout: 20_000 });
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-logs-audit',
+      file: 'core-admin-logs-audit.png',
+      caption: '민감 작업 감사 원장 화면',
+      audience: 'admin',
+      route: '/admin/system/logs/audit',
+      expectRoute: { pathname: '/admin/system/logs/audit', heading: '민감 작업 감사 원장' },
+      fullPage: true,
+      badges: [
+        { num: '①', locator: adminPage.getByRole('textbox', { name: '행위자 로그인 ID', exact: true }) },
+        { num: '②', locator: adminPage.getByRole('button', { name: '전체 결과 내보내기', exact: true }), anchor: 'top-right' },
+        { num: '③', locator: auditTable },
+      ],
+    });
+
+    // 38. core-admin-logs-login-privacy
+    await adminPage.goto(`${webUrl}/admin/system/logs/privacy`, { waitUntil: 'load' });
+    await adminPage.getByRole('heading', { level: 1, name: '개인정보 접근 로그', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    const privacyTable = adminPage.getByRole('table', { name: '개인정보 접근 로그 목록' });
+    await privacyTable.locator('tbody code').first().waitFor({ state: 'visible', timeout: 20_000 });
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-logs-login-privacy',
+      file: 'core-admin-logs-login-privacy.png',
+      caption: '개인정보 접근 로그 화면',
+      audience: 'admin',
+      route: '/admin/system/logs/privacy',
+      expectRoute: { pathname: '/admin/system/logs/privacy', heading: '개인정보 접근 로그' },
+      fullPage: true,
+      badges: [
+        { num: '①', locator: adminPage.getByRole('textbox', { name: '조회 대상 정보', exact: true }) },
+        { num: '②', locator: adminPage.getByRole('button', { name: '전체 결과 엑셀 다운로드', exact: true }), anchor: 'top-right' },
+        { num: '③', locator: privacyTable },
+      ],
+    });
+
+    // 39. core-admin-monitoring-observability
+    await adminPage.goto(`${webUrl}/admin/system/monitoring/hub?tab=observability`, { waitUntil: 'load' });
+    await adminPage.getByRole('heading', { level: 1, name: '가동 상태', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    const statusHeading = adminPage.getByRole('heading', { level: 2, name: /^시스템 상태/ });
+    await statusHeading.waitFor({ state: 'visible', timeout: 20_000 });
+    await adminPage.getByRole('img', { name: /^CPU 사용률: \d+%$/ }).waitFor({ state: 'visible', timeout: 15_000 }).catch(() => null);
+    const cpuGauge = adminPage.getByRole('img', { name: /^CPU 사용률:/ }).first();
+    await cpuGauge.waitFor({ state: 'visible', timeout: 20_000 });
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-monitoring-observability',
+      file: 'core-admin-monitoring-observability.png',
+      caption: '모니터링 허브(가동 상태 탭)',
+      audience: 'admin',
+      route: '/admin/system/monitoring/hub',
+      expectRoute: { pathname: '/admin/system/monitoring/hub', tab: 'observability', heading: '가동 상태' },
+      fullPage: true,
+      badges: [
+        { num: '①', locator: adminPage.getByRole('tablist', { name: '모니터링 허브 영역 선택' }) },
+        { num: '②', locator: adminPage.getByRole('button', { name: '점검 실행', exact: true }), anchor: 'top-right' },
+        { num: '③', locator: cpuGauge },
+        { num: '④', locator: statusHeading },
+      ],
+    });
+
+    // 40. core-admin-durable-jobs
+    await adminPage.goto(`${webUrl}/admin/system/durable-jobs`, { waitUntil: 'load' });
+    await adminPage.getByRole('heading', { level: 1, name: '후속 작업 상태', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    const durableTable = adminPage.getByRole('table', { name: '후속 작업 목록' });
+    await durableTable.getByText('첨부 파일 삭제').first().waitFor({ state: 'visible', timeout: 20_000 });
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-durable-jobs',
+      file: 'core-admin-durable-jobs.png',
+      caption: '후속 작업 상태 화면',
+      audience: 'admin',
+      route: '/admin/system/durable-jobs',
+      expectRoute: { pathname: '/admin/system/durable-jobs', heading: '후속 작업 상태' },
+      fullPage: true,
+      badges: [
+        { num: '①', locator: adminPage.locator('#durable-job-status-filter') },
+        { num: '②', locator: durableTable },
+      ],
+    });
+
+    // 41. core-admin-dashboard
+    await adminPage.goto(`${webUrl}/admin`, { waitUntil: 'load' });
+    await adminPage.getByRole('heading', { level: 1, name: '관리자 업무 현황', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    await adminPage.locator('#admin-operational-signals').waitFor({ state: 'visible', timeout: 20_000 });
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-dashboard',
+      file: 'core-admin-dashboard.png',
+      caption: '관리자 업무 현황 화면',
+      audience: 'admin',
+      route: '/admin',
+      expectRoute: { pathname: '/admin', heading: '관리자 업무 현황' },
+      fullPage: true,
+      badges: [
+        { num: '①', locator: adminPage.getByRole('button', { name: '관리 현황 새로고침', exact: true }), anchor: 'top-right' },
+        { num: '②', locator: adminPage.getByRole('link', { name: /등록 사용자/ }).first() },
+        { num: '③', locator: adminPage.locator('section[aria-labelledby="admin-operational-signals"]'), anchor: 'top-left' },
+        { num: '④', locator: adminPage.getByRole('heading', { level: 2, name: '최근 실패 요청' }), anchor: 'top-left' },
+      ],
+    });
+
+    // 42. core-admin-stats-overview
+    await adminPage.goto(`${webUrl}/admin/stats`, { waitUntil: 'load' });
+    await adminPage.getByRole('heading', { level: 1, name: '관리자 통계', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    await adminPage.getByRole('table', { name: '일자별 성공 로그인 통계' }).waitFor({ state: 'visible', timeout: 20_000 });
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-stats-overview',
+      file: 'core-admin-stats-overview.png',
+      caption: '관리자 통계 개요 화면',
+      audience: 'admin',
+      route: '/admin/stats',
+      expectRoute: { pathname: '/admin/stats', heading: '관리자 통계' },
+      fullPage: true,
+      badges: [
+        { num: '①', locator: adminPage.getByRole('navigation', { name: '통계 분석 뷰' }) },
+        { num: '②', locator: adminPage.getByRole('button', { name: '엑셀 내보내기', exact: true }), anchor: 'top-right' },
+        { num: '③', locator: adminPage.getByTestId('report-summary') },
+        { num: '④', locator: adminPage.getByRole('table', { name: '일자별 성공 로그인 통계' }) },
+      ],
+    });
+
+    // 43. core-admin-stats-screen
+    await adminPage.goto(`${webUrl}/admin/stats/screen`, { waitUntil: 'load' });
+    await adminPage.getByRole('heading', { level: 1, name: '시스템 활성 지표', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    await adminPage.getByRole('table', { name: '일자별 성공 로그인 건수' }).waitFor({ state: 'visible', timeout: 20_000 });
+    await adminPage.getByRole('group', { name: '일자별 추이 영역 차트' }).waitFor({ state: 'visible', timeout: 15_000 });
+    await pause(200);
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-stats-screen',
+      file: 'core-admin-stats-screen.png',
+      caption: '시스템 활성 지표 화면',
+      audience: 'admin',
+      route: '/admin/stats/screen',
+      expectRoute: { pathname: '/admin/stats/screen', heading: '시스템 활성 지표' },
+      fullPage: true,
+      badges: [
+        { num: '①', locator: adminPage.getByRole('button', { name: '엑셀 내보내기', exact: true }), anchor: 'top-right' },
+        { num: '②', locator: adminPage.getByRole('group', { name: '집계 기간 프리셋' }) },
+        { num: '③', locator: adminPage.getByRole('table', { name: '일자별 성공 로그인 건수' }) },
+      ],
+    });
+
+    // UserActivityLogAggregator 60초 플러시 대기 후 사용자 로그·사용자 통계 촬영
+    const userLogApi = await createApiClient(apiUrl);
+    for (let i = 0; i < 15; i += 1) {
+      const res = await userLogApi.call('GET', '/admin/system/logs/user?page=1&size=5', { token: seeded.adminToken }).catch(() => null);
+      if ((res?.data?.total ?? 0) > 0) break;
+      await pause(5_000);
+    }
+
+    // 44. core-admin-logs-system-web-user
+    await adminPage.goto(`${webUrl}/admin/system/logs/user`, { waitUntil: 'load' });
+    await adminPage.getByRole('heading', { level: 1, name: '사용자 로그', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    const userLogTable = adminPage.getByRole('table', { name: '사용자 로그 목록' });
+    await userLogTable.locator('tbody code').first().waitFor({ state: 'visible', timeout: 20_000 });
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-logs-system-web-user',
+      file: 'core-admin-logs-system-web-user.png',
+      caption: '사용자 로그 화면',
+      audience: 'admin',
+      route: '/admin/system/logs/user',
+      expectRoute: { pathname: '/admin/system/logs/user', heading: '사용자 로그' },
+      fullPage: true,
+      badges: [
+        { num: '①', locator: adminPage.getByRole('textbox', { name: '요청자명', exact: true }) },
+        { num: '②', locator: adminPage.getByRole('button', { name: '전체 결과 엑셀 다운로드', exact: true }), anchor: 'top-right' },
+        { num: '③', locator: userLogTable },
+      ],
+    });
+
+    // 45. core-admin-stats-user
+    await adminPage.goto(`${webUrl}/admin/stats/user`, { waitUntil: 'load' });
+    await adminPage.getByRole('heading', { level: 1, name: '사용자 통계 분석', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    const userStatsTable = adminPage.getByRole('table', { name: '일자별 조회 요청 건수' });
+    await userStatsTable.waitFor({ state: 'visible', timeout: 20_000 });
+    await adminPage.getByRole('group', { name: '일자별 추이 영역 차트' }).waitFor({ state: 'visible', timeout: 15_000 });
+    await pause(200);
+    await captureShot(adminPage, shotsDir, manifestShots, {
+      id: 'core-admin-stats-user',
+      file: 'core-admin-stats-user.png',
+      caption: '사용자 통계 분석 화면',
+      audience: 'admin',
+      route: '/admin/stats/user',
+      expectRoute: { pathname: '/admin/stats/user', heading: '사용자 통계 분석' },
+      fullPage: true,
+      badges: [
+        { num: '①', locator: adminPage.getByRole('group', { name: '요청 구분' }) },
+        { num: '②', locator: adminPage.getByRole('group', { name: '집계 기간 프리셋' }) },
+        { num: '③', locator: adminPage.getByTestId('report-summary') },
+        { num: '④', locator: userStatsTable },
+      ],
+    });
+
     await adminCtx.close();
   } finally {
     await browser.close();
@@ -844,5 +1287,5 @@ async function captureCoreShots({ chromium, webUrl, credentials, seeded, shotsDi
 
 export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
   const seeded = await seedCoreData(apiUrl, credentials);
-  return captureCoreShots({ chromium, webUrl, credentials, seeded, shotsDir });
+  return captureCoreShots({ apiUrl, chromium, webUrl, credentials, seeded, shotsDir });
 }
