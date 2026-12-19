@@ -297,6 +297,15 @@ export const ContentPageEditor = React.forwardRef<ContentPageEditorHandle, Conte
     const revisionCount = baseline.revisionCount ?? 0;
     const menuNote = menuNoteOf(menuLinks);
     const menuState = menuLinks === null ? null : generalMenuState(menuLinks);
+    const handleUnpublish = () => void mutations.changeState('unpublish', version => cmsService.unpublish(contsSn, version), {
+      title: '게시 중지',
+      message: `사용자는 주소로 들어와도 이 페이지를 볼 수 없게 됩니다.${isHome ? ' 업무 홈 소개에서도 내려갑니다.' : ''} ${menuNote} 초안과 게시 이력은 남습니다.`,
+      confirmText: '게시 중지',
+    });
+    const handleArchive = () => void mutations.changeState('archive', version => cmsService.archive(contsSn, version), {
+      title: '보관', message: `기본 목록에서 정리합니다. 보관 목록에서 다시 해제할 수 있습니다. ${menuNote}`, confirmText: '보관',
+    });
+    const handleUnarchive = () => void mutations.changeState('unarchive', version => cmsService.unarchive(contsSn, version));
     const stateActions = [
       canPublish && published, canPublish && !published && !archived,
       canPublish && archived, canUpdate && revisionCount === 0, canPurge && !published && revisionCount > 0,
@@ -325,21 +334,15 @@ export const ContentPageEditor = React.forwardRef<ContentPageEditorHandle, Conte
           <div className="flex flex-wrap gap-2" role="group" aria-label="페이지 상태">
             {canPublish && published && (
               <Button type="button" variant="ghost" disabled={busy} aria-busy={pending === 'unpublish'}
-                onClick={() => void mutations.changeState('unpublish', {
-                  title: '게시 중지',
-                  message: `사용자는 주소로 들어와도 이 페이지를 볼 수 없게 됩니다.${isHome ? ' 업무 홈 소개에서도 내려갑니다.' : ''} ${menuNote} 초안과 게시 이력은 남습니다.`,
-                  confirmText: '게시 중지',
-                })}>게시 중지</Button>
+                onClick={handleUnpublish}>게시 중지</Button>
             )}
             {canPublish && !published && !archived && (
               <Button type="button" variant="ghost" disabled={busy || dirty} aria-busy={pending === 'archive'}
-                onClick={() => void mutations.changeState('archive', {
-                  title: '보관', message: `기본 목록에서 정리합니다. 보관 목록에서 다시 해제할 수 있습니다. ${menuNote}`, confirmText: '보관',
-                })}>보관</Button>
+                onClick={handleArchive}>보관</Button>
             )}
             {canPublish && archived && (
               <Button type="button" variant="outline" disabled={busy} aria-busy={pending === 'unarchive'}
-                onClick={() => void mutations.changeState('unarchive')}>보관 해제</Button>
+                onClick={handleUnarchive}>보관 해제</Button>
             )}
             {canUpdate && revisionCount === 0 && (
               <Button type="button" variant="ghost" className="text-destructive-emphasis" disabled={busy} aria-busy={pending === 'delete'}

@@ -311,6 +311,43 @@ test('generated operation writes are distinct from reads even when a form and bu
   assert.deepEqual(incomplete.map(e => e.key), [actions.find(c => c.handler === 'open').key]);
 });
 
+test('each CMS transition needs its own write, busy control and synchronous lock', (t) => {
+  const subject = fixture({ 'frontend/src/Editor.tsx': `
+    export function Editor(){
+      const [pending, setPending] = useState(null);
+      const pendingRef = useRef(false);
+      const changeState = async (action, write) => {
+        if (pendingRef.current) return;
+        pendingRef.current = true;
+        setPending(action);
+        try { await write(1); } finally { pendingRef.current = false; setPending(null); }
+      };
+      const stop = () => changeState('unpublish', v => cmsService.unpublish(1, v));
+      const archive = () => changeState('archive', v => cmsService.archive(1, v));
+      const restore = () => cmsService.unarchive(1, 1);
+      const late = async write => {
+        if (pendingRef.current) return;
+        try { await write(); pendingRef.current = true; } finally { pendingRef.current = false; }
+      };
+      return <>
+        <button onClick={stop} disabled={pending !== null} aria-busy={pending === 'unpublish'}>게시 중지</button>
+        <button onClick={archive} disabled={false} aria-busy={pending === 'archive'}>보관</button>
+        <button onClick={restore} disabled={pending !== null} aria-busy={pending === 'unarchive'}>보관 해제</button>
+        <button onClick={() => late(() => cmsService.archive(2, 1))}>다른 페이지 보관</button>
+        <button onClick={() => cmsService.archivePreview(1)}>미리보기</button>
+      </>;
+    }` });
+  t.after(subject.cleanup);
+  const actual = subject.discovery.candidates.filter(c => c.kind === 'secondary-action').map(({ handler, writeSinks, signals }) =>
+    [handler, writeSinks, signals.implementation.actionHandlerHasSynchronousRef, signals.implementation.actionControlHasDisabled]);
+  assert.deepEqual(actual, [
+    ['archive', ['cmsService.archive'], true, false],
+    ['inline-action', ['cmsService.archive'], false, false],
+    ['restore', ['cmsService.unarchive'], false, false],
+    ['stop', ['cmsService.unpublish'], true, true],
+  ]);
+});
+
 test('a negated pending flag cannot disable a write control, directly or via an alias', (t) => {
   const subject = fixture({ 'frontend/src/Owner.tsx': `
     export function Owner(){
@@ -1280,56 +1317,22 @@ test('secondary action lock must be claimed before the sink and released', () =>
         return <><form role="search"><input /></form><button disabled={isDeleting} aria-busy={isDeleting} onClick={handleDelete}>delete</button></>;
       }
     `,
-    'frontend/src/ActionLocks.test.tsx': `
-      test('LateLockOwner deleteLateItem', async () => {
+    'frontend/src/ActionLocks.test.tsx': [
+      ['LateLockOwner deleteLateItem', 'deleteLateItem', 'late failed'],
+      ['StickyLockOwner deleteStickyItem', 'deleteStickyItem', 'sticky failed'],
+      ['EarlyReleaseOwner deleteEarlyItem', 'deleteEarlyItem', 'early failed'],
+      ['PostAwaitReleaseOwner deletePostAwaitItem', 'deletePostAwaitItem', 'post-await failed'],
+      ['MixedSinkLockOwner deleteItem and saveTelemetry', 'deleteItem', 'mixed failed'],
+      ['NegativeGuardOwner deleteNegativeItem', 'deleteNegativeItem', 'negative failed'],
+    ].map(([title, sink, message]) => `
+      test('${title}', async () => {
         fireEvent.click(remove); fireEvent.click(remove);
-        expect(deleteLateItem).toHaveBeenCalledTimes(1);
+        expect(${sink}).toHaveBeenCalledTimes(1);
         expect(remove).toBeDisabled();
         expect(remove).toHaveAttribute('aria-busy', 'true');
-        deleteLateItem.mockRejectedValue(new Error('late failed'));
-        expect(await findByText('late failed')).toBeVisible();
-      });
-      test('StickyLockOwner deleteStickyItem', async () => {
-        fireEvent.click(remove); fireEvent.click(remove);
-        expect(deleteStickyItem).toHaveBeenCalledTimes(1);
-        expect(remove).toBeDisabled();
-        expect(remove).toHaveAttribute('aria-busy', 'true');
-        deleteStickyItem.mockRejectedValue(new Error('sticky failed'));
-        expect(await findByText('sticky failed')).toBeVisible();
-      });
-      test('EarlyReleaseOwner deleteEarlyItem', async () => {
-        fireEvent.click(remove); fireEvent.click(remove);
-        expect(deleteEarlyItem).toHaveBeenCalledTimes(1);
-        expect(remove).toBeDisabled();
-        expect(remove).toHaveAttribute('aria-busy', 'true');
-        deleteEarlyItem.mockRejectedValue(new Error('early failed'));
-        expect(await findByText('early failed')).toBeVisible();
-      });
-      test('PostAwaitReleaseOwner deletePostAwaitItem', async () => {
-        fireEvent.click(remove); fireEvent.click(remove);
-        expect(deletePostAwaitItem).toHaveBeenCalledTimes(1);
-        expect(remove).toBeDisabled();
-        expect(remove).toHaveAttribute('aria-busy', 'true');
-        deletePostAwaitItem.mockRejectedValue(new Error('post-await failed'));
-        expect(await findByText('post-await failed')).toBeVisible();
-      });
-      test('MixedSinkLockOwner deleteItem and saveTelemetry', async () => {
-        fireEvent.click(remove); fireEvent.click(remove);
-        expect(deleteItem).toHaveBeenCalledTimes(1);
-        expect(remove).toBeDisabled();
-        expect(remove).toHaveAttribute('aria-busy', 'true');
-        deleteItem.mockRejectedValue(new Error('mixed failed'));
-        expect(await findByText('mixed failed')).toBeVisible();
-      });
-      test('NegativeGuardOwner deleteNegativeItem', async () => {
-        fireEvent.click(remove); fireEvent.click(remove);
-        expect(deleteNegativeItem).toHaveBeenCalledTimes(1);
-        expect(remove).toBeDisabled();
-        expect(remove).toHaveAttribute('aria-busy', 'true');
-        deleteNegativeItem.mockRejectedValue(new Error('negative failed'));
-        expect(await findByText('negative failed')).toBeVisible();
-      });
-    `,
+        ${sink}.mockRejectedValue(new Error('${message}'));
+        expect(await findByText('${message}')).toBeVisible();
+      });`).join(''),
   });
   try {
     const manifest = createDraftManifest(subject.discovery);
@@ -2088,86 +2091,21 @@ test('validated editable secondary actions cannot claim action-only metadata', (
   }
 });
 
-test('structured UI state writes require an exact payload ledger and invariant', () => {
-  const subject = fixture({
-    'frontend/src/HierarchyOwner.tsx': `
-      import { saveHierarchy } from './actions';
-      export function HierarchyOwner(){
-        const [isSaving, setIsSaving] = useState(false);
-        const savePendingRef = useRef(false);
-        const handleSaveHierarchy = async () => {
-          if (savePendingRef.current) return;
-          savePendingRef.current = true;
-          setIsSaving(true);
-          try { await saveHierarchy(flattenedNodes); }
-          catch { setError('hierarchy failed'); }
-          finally { setIsSaving(false); savePendingRef.current = false; }
-        };
-        return <><form role="search"><input /></form><button disabled={isSaving} aria-busy={isSaving} onClick={handleSaveHierarchy}>구조 저장</button></>;
-      }
-    `,
-    'frontend/src/HierarchyOwner.test.tsx': `
-      test('HierarchyOwner saveHierarchy pending and failure', async () => {
-        fireEvent.click(save); fireEvent.click(save);
-        expect(saveHierarchy).toHaveBeenCalledTimes(1);
-        expect(save).toBeDisabled();
-        expect(save).toHaveAttribute('aria-busy', 'true');
-        saveHierarchy.mockRejectedValue(new Error('failed'));
-        expect(await findByText('failed')).toBeVisible();
-      });
-    `,
-  });
-  try {
-    const manifest = createDraftManifest(subject.discovery);
-    const action = manifest.entries.find(({ kind }) => kind === 'secondary-action');
-    assert.ok(action);
-    Object.assign(action, {
-      status: 'compliant',
-      validationMode: 'structured-ui-state-validation',
-      schemaSource: 'structured-ui-state:hierarchy-membership',
-      errorNavigation: 'structured-state-action-feedback',
-      serverErrors: 'action-error-feedback-preserves-state',
-      pendingGuard: 'action-pending-lock-and-disabled',
-      testEvidence: ['frontend/src/HierarchyOwner.test.tsx'],
-    });
-    const missingErrors = validateFormValidationCensus({ ...subject, manifest })
-      .filter(({ key, code }) => key === action.key && code === 'INVALID_COMPLIANCE_METADATA');
-    assert.equal(missingErrors.some(({ message }) => message.startsWith('stateInvariant:')), true);
-    assert.equal(missingErrors.some(({ message }) => message.startsWith('structuredPayloads:')), true);
-
-    Object.assign(action, {
-      stateInvariant: 'each hierarchy node keeps one reviewed parent membership',
-      structuredPayloads: ['flattenedNodes'],
-    });
-    const compliantErrors = validateFormValidationCensus({ ...subject, manifest })
-      .filter(({ key, code }) => key === action.key && code === 'INVALID_COMPLIANCE_METADATA');
-    assert.deepEqual(compliantErrors, []);
-  } finally {
-    subject.cleanup();
-  }
-});
-
-test('structured payloads canonicalize CRLF sources to LF and reject noncanonical ledgers', () => {
-  const source = [
-    "import { saveHierarchy } from './actions';",
-    'export function HierarchyOwner(){',
-    '  const [isSaving, setIsSaving] = useState(false);',
-    '  const savePendingRef = useRef(false);',
-    '  const handleSaveHierarchy = async () => {',
-    '    if (savePendingRef.current) return;',
-    '    savePendingRef.current = true;',
-    '    setIsSaving(true);',
-    '    try {',
-    '      await saveHierarchy({',
-    '        nodeId,',
-    '        parentId,',
-    '      });',
-    "    } catch { setError('hierarchy failed'); }",
-    '    finally { setIsSaving(false); savePendingRef.current = false; }',
-    '  };',
-    '  return <><form role="search"><input /></form><button disabled={isSaving} aria-busy={isSaving} onClick={handleSaveHierarchy}>구조 저장</button></>;',
-    '}',
-  ].join('\r\n');
+function hierarchyAction(t, payload, newline = '\n') {
+  const source = `import { saveHierarchy } from './actions';
+    export function HierarchyOwner(){
+      const [isSaving, setIsSaving] = useState(false);
+      const savePendingRef = useRef(false);
+      const handleSaveHierarchy = async () => {
+        if (savePendingRef.current) return;
+        savePendingRef.current = true;
+        setIsSaving(true);
+        try { await saveHierarchy(${payload}); }
+        catch { setError('hierarchy failed'); }
+        finally { setIsSaving(false); savePendingRef.current = false; }
+      };
+      return <><form role="search"><input /></form><button disabled={isSaving} aria-busy={isSaving} onClick={handleSaveHierarchy}>구조 저장</button></>;
+    }`.replaceAll('\n', newline);
   const subject = fixture({
     'frontend/src/HierarchyOwner.tsx': source,
     'frontend/src/HierarchyOwner.test.tsx': `
@@ -2181,46 +2119,48 @@ test('structured payloads canonicalize CRLF sources to LF and reject noncanonica
       });
     `,
   });
-  try {
-    const candidate = subject.discovery.candidates.find(({ kind }) => kind === 'secondary-action');
-    assert.ok(candidate);
-    assert.deepEqual(candidate.writePayloads, ['{\n        nodeId,\n        parentId,\n      }']);
-    const manifest = createDraftManifest(subject.discovery);
-    const action = manifest.entries.find(({ kind }) => kind === 'secondary-action');
-    assert.ok(action);
-    Object.assign(action, {
-      status: 'compliant',
-      validationMode: 'structured-ui-state-validation',
-      schemaSource: 'structured-ui-state:hierarchy-membership',
-      errorNavigation: 'structured-state-action-feedback',
-      serverErrors: 'action-error-feedback-preserves-state',
-      pendingGuard: 'action-pending-lock-and-disabled',
-      stateInvariant: 'each hierarchy node keeps one reviewed parent membership',
-      structuredPayloads: candidate.writePayloads,
-      testEvidence: ['frontend/src/HierarchyOwner.test.tsx'],
-    });
-    const payloadErrors = validateFormValidationCensus({ ...subject, manifest })
-      .filter(({ key, code, message }) => key === action.key
-        && code === 'INVALID_COMPLIANCE_METADATA'
-        && message.startsWith('structuredPayloads:'));
-    assert.deepEqual(payloadErrors, []);
+  t.after(subject.cleanup);
+  const candidate = subject.discovery.candidates.find(({ kind }) => kind === 'secondary-action');
+  assert.ok(candidate);
+  const manifest = createDraftManifest(subject.discovery);
+  const action = manifest.entries.find(({ kind }) => kind === 'secondary-action');
+  assert.ok(action);
+  Object.assign(action, {
+    status: 'compliant',
+    validationMode: 'structured-ui-state-validation',
+    schemaSource: 'structured-ui-state:hierarchy-membership',
+    errorNavigation: 'structured-state-action-feedback',
+    serverErrors: 'action-error-feedback-preserves-state',
+    pendingGuard: 'action-pending-lock-and-disabled',
+    testEvidence: ['frontend/src/HierarchyOwner.test.tsx'],
+  });
+  const errors = () => validateFormValidationCensus({ ...subject, manifest })
+    .filter(({ key, code }) => key === action.key && code === 'INVALID_COMPLIANCE_METADATA');
+  return { action, candidate, errors };
+}
 
-    action.structuredPayloads = candidate.writePayloads.map((payload) => payload.replaceAll('\n', '\r\n'));
-    const noncanonicalPayloadErrors = validateFormValidationCensus({ ...subject, manifest })
-      .filter(({ key, code, message }) => key === action.key
-        && code === 'INVALID_COMPLIANCE_METADATA'
-        && message.startsWith('structuredPayloads:'));
-    assert.equal(noncanonicalPayloadErrors.length, 1);
+test('structured UI state writes require an exact payload ledger and invariant', (t) => {
+  const { action, errors } = hierarchyAction(t, 'flattenedNodes');
+  const missing = errors();
+  assert.ok(missing.some(({ message }) => message.startsWith('stateInvariant:')));
+  assert.ok(missing.some(({ message }) => message.startsWith('structuredPayloads:')));
+  action.stateInvariant = 'each hierarchy node keeps one reviewed parent membership';
+  action.structuredPayloads = ['flattenedNodes'];
+  assert.deepEqual(errors(), []);
+});
 
-    action.structuredPayloads = candidate.writePayloads.map((payload) => payload.replace('parentId', 'differentParentId'));
-    const changedPayloadErrors = validateFormValidationCensus({ ...subject, manifest })
-      .filter(({ key, code, message }) => key === action.key
-        && code === 'INVALID_COMPLIANCE_METADATA'
-        && message.startsWith('structuredPayloads:'));
-    assert.equal(changedPayloadErrors.length, 1);
-  } finally {
-    subject.cleanup();
-  }
+test('structured payloads canonicalize CRLF sources to LF and reject noncanonical ledgers', (t) => {
+  const payload = '{\n        nodeId,\n        parentId,\n      }';
+  const { action, candidate, errors } = hierarchyAction(t, payload, '\r\n');
+  assert.deepEqual(candidate.writePayloads, [payload]);
+  action.stateInvariant = 'each hierarchy node keeps one reviewed parent membership';
+  const payloadErrors = () => errors().filter(({ message }) => message.startsWith('structuredPayloads:'));
+  action.structuredPayloads = candidate.writePayloads;
+  assert.deepEqual(payloadErrors(), []);
+  action.structuredPayloads = [payload.replaceAll('\n', '\r\n')];
+  assert.equal(payloadErrors().length, 1);
+  action.structuredPayloads = [payload.replace('parentId', 'differentParentId')];
+  assert.equal(payloadErrors().length, 1);
 });
 
 test('delete-only write boundaries and the manual validation adapter are classified honestly', () => {
