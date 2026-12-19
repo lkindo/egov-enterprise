@@ -279,7 +279,7 @@ class MfaServiceTest {
         MfaResults.Enrollment enrollment = service.startEnrollment("password-fixture");
         MfaCredential credential = credentialRows.get(SUBJECT);
         assertThatThrownBy(() -> service.confirmEnrollment(enrollment.challengeToken(), "invalid", IP))
-                .isInstanceOf(MfaRejectedException.class);
+                .isInstanceOfSatisfying(MfaRejectedException.class, e -> assertThat(e.getLoginId()).isEqualTo(LOGIN_ID));
         assertThat(credential.getState()).isEqualTo("PENDING");
         assertThat(credential.failures()).isEqualTo(1);
         assertThat(stored(enrollment.challengeToken()).getUsedAt()).isNull();
@@ -331,15 +331,19 @@ class MfaServiceTest {
             }
             default -> throw new AssertionError(scenario);
         }
-        assertThatThrownBy(() -> service.verifyLogin(token, code(RFC6238_SHA1_BASE32_VECTOR), null, IP)).isInstanceOf(MfaRejectedException.class);
+        assertThatThrownBy(() -> service.verifyLogin(token, code(RFC6238_SHA1_BASE32_VECTOR), null, IP))
+                .isInstanceOfSatisfying(MfaRejectedException.class, e -> assertThat(e.getLoginId()).isNull());
         assertThat(credential.getLastAcceptedStep()).isNull();
         verifyNoInteractions(refreshTokens, recoveryCodes, audit);
     }
 
     @Test
     void malformedAndUnknownProofsAndAmbiguousCodeInputFailBeforeAccountLookup() {
-        assertThatThrownBy(() -> service.verifyLogin("invalid", "081804", null, IP)).isInstanceOf(MfaRejectedException.class);
-        assertThatThrownBy(() -> service.verifyLogin(opaqueTokens.challenge(), "081804", null, IP)).isInstanceOf(MfaRejectedException.class);
+        // 계정을 모르는 거부라 로그인 실패 기록에 실을 아이디가 없다.
+        assertThatThrownBy(() -> service.verifyLogin("invalid", "081804", null, IP))
+                .isInstanceOfSatisfying(MfaRejectedException.class, e -> assertThat(e.getLoginId()).isNull());
+        assertThatThrownBy(() -> service.verifyLogin(opaqueTokens.challenge(), "081804", null, IP))
+                .isInstanceOfSatisfying(MfaRejectedException.class, e -> assertThat(e.getLoginId()).isNull());
         assertThatThrownBy(() -> service.verifyLogin(opaqueTokens.challenge(), null, null, IP)).isInstanceOf(MfaRejectedException.class);
         assertThatThrownBy(() -> service.verifyLogin(opaqueTokens.challenge(), "081804", opaqueTokens.recoveryCode(), IP)).isInstanceOf(MfaRejectedException.class);
         verifyNoInteractions(users, credentials, refreshTokens, audit);
@@ -368,12 +372,18 @@ class MfaServiceTest {
         verify(loginPolicies, atLeastOnce()).validateLoginPolicy(LOGIN_ID, IP);
     }
 
+    /**
+     * 잠금이 풀려도 실패 횟수는 성공해야 지워진다. 잠금이 풀릴 때마다 지우면 비밀번호를 아는 사람이 15분마다 다섯 번씩 끝없이
+     * 대입할 수 있다 — 첫 잠금 뒤에는 실패 한 번마다 다시 잠겨 대입 속도가 다섯 배 느려진다.
+     */
     @Test
-    void multipleChallengesShareFiveFailureBudgetAndRecoverOnlyAfterLockDuration() {
+    void multipleChallengesShareFiveFailureBudgetAndRelockOnEachFailureUntilSuccess() {
         MfaCredential credential = activeCredential(user);
         for (int i = 1; i <= 5; i++) {
             String token = challenge(credential, Purpose.LOGIN);
-            assertThatThrownBy(() -> service.verifyLogin(token, "000000", null, IP)).isInstanceOf(MfaRejectedException.class);
+            // 실패 횟수를 올린 코드 거부는 그 계정의 로그인 실패(OTP_INVALID)로 남도록 아이디를 싣는다.
+            assertThatThrownBy(() -> service.verifyLogin(token, "000000", null, IP))
+                    .isInstanceOfSatisfying(MfaRejectedException.class, e -> assertThat(e.getLoginId()).isEqualTo(LOGIN_ID));
             assertThat(credential.failures()).isEqualTo(i);
             assertThat(stored(token).failures()).isEqualTo(1);
         }
@@ -383,6 +393,17 @@ class MfaServiceTest {
         assertThatThrownBy(() -> service.beginLogin(principal(user), false)).isInstanceOf(MfaRejectedException.class);
         advance(1);
         assertThat(service.beginLogin(principal(user), false).stage()).isEqualTo("MFA_REQUIRED");
+        assertThat(credential.getLockedAt()).isNull();
+        assertThat(credential.failures()).isEqualTo(5);
+
+        String retry = challenge(credential, Purpose.LOGIN);
+        assertThatThrownBy(() -> service.verifyLogin(retry, "000000", null, IP)).isInstanceOf(MfaRejectedException.class);
+        assertThat(credential.getLockedAt()).isEqualTo(stored(now));
+        assertThatThrownBy(() -> service.beginLogin(principal(user), false)).isInstanceOf(MfaRejectedException.class);
+
+        advance(900);
+        String success = challenge(credential, Purpose.LOGIN);
+        assertThat(service.verifyLogin(success, code(RFC6238_SHA1_BASE32_VECTOR), null, IP).verifiedAt()).isEqualTo(now);
         assertThat(credential.failures()).isZero();
         assertThat(credential.getLockedAt()).isNull();
     }
@@ -417,7 +438,8 @@ class MfaServiceTest {
         if (scenario.equals("old-version")) ReflectionTestUtils.setField(recovery, "credentialVersion", "old-version");
         String supplied = raw;
         String token = challenge(credential, Purpose.LOGIN);
-        assertThatThrownBy(() -> service.verifyLogin(token, null, supplied, IP)).isInstanceOf(MfaRejectedException.class);
+        assertThatThrownBy(() -> service.verifyLogin(token, null, supplied, IP))
+                .isInstanceOfSatisfying(MfaRejectedException.class, e -> assertThat(e.getLoginId()).isEqualTo(LOGIN_ID));
         assertThat(credential.isActive()).isTrue();
         assertThat(credential.failures()).isEqualTo(1);
         assertThat(stored(token).failures()).isEqualTo(1);

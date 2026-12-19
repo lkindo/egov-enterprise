@@ -25,7 +25,7 @@ public class UserSignupRequest {
     // [2026-09-25 DIP S5] 공용 규칙(PasswordPolicy) — 네 경로가 같은 길이·조합·특수문자 집합을 쓴다.
     @Size(min = nuri.business.service.user.PasswordPolicy.MIN_LENGTH, max = nuri.business.service.user.PasswordPolicy.MAX_LENGTH, message = nuri.business.service.user.PasswordPolicy.LENGTH_MESSAGE)
     @Pattern(regexp = nuri.business.service.user.PasswordPolicy.PATTERN, message = nuri.business.service.user.PasswordPolicy.PATTERN_MESSAGE)
-    @Schema(description = "비밀번호", example = "password123!")
+    @Schema(description = "비밀번호", example = "Kx7#mPq2vL!")
     private String pswd;
  
     @NotBlank(message = "사용자명은 필수입니다")

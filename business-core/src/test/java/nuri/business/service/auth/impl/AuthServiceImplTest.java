@@ -271,6 +271,29 @@ class AuthServiceImplTest {
         }
 
         @Test
+        @DisplayName("인증앱·복구 코드가 틀린 거부는 그 계정의 OTP_INVALID 로그인 실패로 남기고 같은 예외를 다시 던진다")
+        void mfaCodeFailuresAreRecordedAsLoginFailures() {
+            var loginRejected = new nuri.business.service.auth.mfa.MfaRejectedException(LOGIN_ID);
+            given(mfaService.verifyLogin("challenge", "000000", null, CLIENT_IP)).willThrow(loginRejected);
+            var enrollRejected = new nuri.business.service.auth.mfa.MfaRejectedException(LOGIN_ID);
+            given(mfaService.confirmEnrollment("enroll", "000000", CLIENT_IP)).willThrow(enrollRejected);
+
+            assertThatThrownBy(() -> authService.verifyMfaLogin("challenge", "000000", null, CLIENT_IP)).isSameAs(loginRejected);
+            assertThatThrownBy(() -> authService.confirmMfaEnrollment("enroll", "000000", CLIENT_IP)).isSameAs(enrollRejected);
+            verify(logService, times(2)).logLogin(LOGIN_ID, CLIENT_IP, "WEB", "Y", "OTP_INVALID");
+        }
+
+        @Test
+        @DisplayName("계정을 모르는 MFA 거부(만료·위조 도전)는 로그인 실패로 남기지 않는다")
+        void unattributedMfaRejectionsAreNotRecorded() {
+            var rejected = new nuri.business.service.auth.mfa.MfaRejectedException();
+            given(mfaService.verifyLogin("forged", "000000", null, CLIENT_IP)).willThrow(rejected);
+
+            assertThatThrownBy(() -> authService.verifyMfaLogin("forged", "000000", null, CLIENT_IP)).isSameAs(rejected);
+            verify(logService, never()).logLogin(anyString(), anyString(), anyString(), anyString(), any());
+        }
+
+        @Test
         @DisplayName("감사 기록의 로그인 ID 는 컬럼 폭(20자)으로 자른다")
         void recordsTruncatedLoginIdOnFailure() {
             given(authenticationManager.authenticate(any()))

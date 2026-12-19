@@ -76,9 +76,9 @@ class UserServiceAdministrativeSideEffectsTest {
     void adminPasswordResetLeavesEverySecuritySideEffect() {
         User target = lockedUser("target", "USR_TARGET");
         given(userRepository.findByUserId("target")).willReturn(Optional.of(target));
-        given(passwordEncoder.encode("Temp1234!")).willReturn("new-hash");
+        given(passwordEncoder.encode("Tmp-k7Q#x92")).willReturn("new-hash");
 
-        userService.updatePasswordByAdmin("target", "Temp1234!");
+        userService.updatePasswordByAdmin("target", "Tmp-k7Q#x92");
 
         verify(authorizationAdministration).lockAndAuthorize("USER_PASSWORD");
         verify(authorizationAdministration).authorizeProtectedAccountChange("USR_TARGET");
@@ -103,7 +103,7 @@ class UserServiceAdministrativeSideEffectsTest {
         PasswordReuseGuard reuse = org.mockito.Mockito.mock(PasswordReuseGuard.class);
         userService.usePasswordLifecycle(PasswordExpiryPolicy.DISABLED, reuse);
 
-        assertThatThrownBy(() -> userService.updatePasswordByAdmin("target", "Temp1234!"))
+        assertThatThrownBy(() -> userService.updatePasswordByAdmin("target", "Tmp-k7Q#x92"))
                 .isInstanceOf(BusinessException.class);
 
         assertThat(target.getPswd()).isEqualTo("old-hash");
@@ -116,7 +116,7 @@ class UserServiceAdministrativeSideEffectsTest {
     void adminPasswordResetRecordsTheReplacedPassword() {
         User target = lockedUser("target", "USR_TARGET");
         given(userRepository.findByUserId("target")).willReturn(Optional.of(target));
-        given(passwordEncoder.encode("Temp1234!")).willReturn("new-hash");
+        given(passwordEncoder.encode("Tmp-k7Q#x92")).willReturn("new-hash");
         PasswordReuseGuard reuse = org.mockito.Mockito.mock(PasswordReuseGuard.class);
         org.mockito.Mockito.doAnswer(invocation -> {
             assertThat(target.getPswd()).as("바뀌기 전에 남긴다").isEqualTo("old-hash");
@@ -124,7 +124,7 @@ class UserServiceAdministrativeSideEffectsTest {
         }).when(reuse).recordReplaced("USR_TARGET", "old-hash", false, "admin");
         userService.usePasswordLifecycle(PasswordExpiryPolicy.DISABLED, reuse);
 
-        userService.updatePasswordByAdmin("target", "Temp1234!");
+        userService.updatePasswordByAdmin("target", "Tmp-k7Q#x92");
 
         verify(reuse).recordReplaced("USR_TARGET", "old-hash", false, "admin");
         assertThat(target.getPswd()).isEqualTo("new-hash");

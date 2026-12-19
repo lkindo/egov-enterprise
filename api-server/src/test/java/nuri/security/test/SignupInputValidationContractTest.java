@@ -58,7 +58,7 @@ class SignupInputValidationContractTest extends BaseSecurityTest {
     /* 유효 기준선(control). 모든 제약을 통과하는 값이며, 각 테스트는 여기서 딱 한 필드만 변형한다.
      * 이 기준선이 200 이라는 것이 아래 400 들의 귀속 근거다 — 기준선이 red 면 나머지 단언은 전부 무의미하다. */
     private static final String VALID_USER_ID = "testuser01";   // ^[a-zA-Z0-9]+$, 4~20자
-    private static final String VALID_PSWD = "password123!";    // 영문+숫자+특수, 8~20자
+    private static final String VALID_PSWD = "Kx7#mPq2vL!";     // 영문+숫자+특수, 8~20자, 서비스의 추측 판정도 통과
     private static final String VALID_USER_NM = "테스트사용자";   // ^[a-zA-Z0-9가-힣\s]{2,50}$
     private static final String VALID_HINT = "hint";            // @Pattern 없음
 
