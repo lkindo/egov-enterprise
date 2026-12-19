@@ -4,7 +4,7 @@
  * 개별 모듈 캡처 플러그인(`scripts/manual-captures/<moduleId>.mjs`)이 공유한다.
  * import 시 부수 효과가 없으며 producer 전용 스크립트에 의존하지 않는다.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -330,4 +330,87 @@ export async function dismissNoticePopups(page) {
     await closeBtn.click();
     await pause(200);
   }
+}
+
+/**
+ * 사용자 정의 권한 그룹을 확보하고 기존 grant 를 보존한 채 지정 OPERATION 권한을 추가 부여한다.
+ * 단독 실행과 --module all 연속 실행 모두 멱등하게 동작한다.
+ */
+export async function ensureOperationGrants(api, adminToken, {
+  groupCode,
+  groupName,
+  description,
+  operationCodes,
+  assignUserIds = [],
+}) {
+  let snap = await api.call('GET', `/admin/authorization/groups/${encodeURIComponent(groupCode)}`, { token: adminToken })
+    .then((r) => r?.data)
+    .catch(() => null);
+  if (!snap) {
+    await api.call('POST', '/admin/authorization/groups', {
+      token: adminToken,
+      body: { code: groupCode, name: groupName, description },
+    }).catch(() => null);
+    snap = (await api.call('GET', `/admin/authorization/groups/${encodeURIComponent(groupCode)}`, { token: adminToken }))?.data;
+  }
+  if (!snap?.version) throw fail(`권한 그룹(${groupCode}) 스냅샷을 받지 못했습니다.`);
+  const existing = Array.isArray(snap.grants) ? snap.grants : [];
+  const mergedMap = new Map(existing.map((g) => [`${g.type}:${g.code}`, { type: g.type, code: g.code }]));
+  let changed = false;
+  for (const code of operationCodes) {
+    const key = `OPERATION:${code}`;
+    if (!mergedMap.has(key)) {
+      mergedMap.set(key, { type: 'OPERATION', code });
+      changed = true;
+    }
+  }
+  if (changed) {
+    await api.call('PUT', `/admin/authorization/groups/${encodeURIComponent(groupCode)}/grants`, {
+      token: adminToken,
+      body: { grants: [...mergedMap.values()], version: snap.version, complete: true },
+    });
+  }
+  const esntlIds = [];
+  for (const userId of assignUserIds) {
+    const u = (await api.call('GET', `/admin/system/users/${encodeURIComponent(userId)}`, { token: adminToken }))?.data;
+    if (u?.esntlId) esntlIds.push(u.esntlId);
+  }
+  if (esntlIds.length > 0) {
+    await api.call('PATCH', `/admin/authorization/groups/${encodeURIComponent(groupCode)}/members`, {
+      token: adminToken,
+      body: { add: esntlIds, remove: [], complete: true },
+    });
+  }
+}
+
+/**
+ * 플러그인 전용 합성 일반 사용자를 생성(이미 존재하면 스킵 후 비밀번호는 caller 가 재사용하지 않음)하고
+ * 토큰과 esntlId 를 돌려준다. 매 실행마다 고유 prefix 나 전용 userId 를 사용해 충돌을 피한다.
+ */
+export async function createSyntheticUserWithToken(api, adminToken, {
+  userId,
+  userNm,
+  email,
+  phone = '01012345678',
+  ofcpsNm = '주무관',
+  ognzId = undefined,
+}) {
+  const password = `Aa1!${randomBytes(9).toString('hex')}`;
+  await api.call('POST', '/admin/system/users', {
+    token: adminToken,
+    body: {
+      userId,
+      userNm,
+      pswd: password,
+      role: 'USER',
+      ...(ognzId ? { ognzId } : {}),
+      emlAddr: email,
+      mblTelno: phone,
+      ofcpsNm,
+    },
+  });
+  const detail = (await api.call('GET', `/admin/system/users/${encodeURIComponent(userId)}`, { token: adminToken }))?.data;
+  if (!detail?.esntlId) throw fail(`합성 사용자(${userId}) esntlId 를 받지 못했습니다.`);
+  const token = await api.login(userId, password);
+  return { userId, userNm, esntlId: detail.esntlId, token, password };
 }
