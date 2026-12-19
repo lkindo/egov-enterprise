@@ -312,6 +312,35 @@ describe('ContentPageEditor — 동시 수정 배너(409 C013)', () => {
     expect(overwrite).toBeEnabled();
   });
 
+  it('덮어쓰기는 확인한 초안만 보내고 조회·저장 중에 고친 내용은 다음 저장까지 지킨다', async () => {
+    renderEditor();
+    const title = await screen.findByRole('textbox', { name: /페이지 제목/ });
+    fireEvent.change(title, { target: { value: '확인할 제목' } });
+    mocks.saveDraft.mockRejectedValueOnce(conflictError('C013'));
+    fireEvent.click(screen.getByRole('button', { name: '초안 저장' }));
+    const overwrite = await screen.findByRole('button', { name: '내 변경으로 덮어쓰기(다른 사람의 저장 내용을 버림)' });
+    const latest = deferred<ReturnType<typeof detail>>();
+    const saving = deferred<ReturnType<typeof detail>>();
+    mocks.getPage.mockReturnValueOnce(latest.promise);
+    mocks.saveDraft.mockReturnValueOnce(saving.promise);
+    fireEvent.click(overwrite);
+    await waitFor(() => expect(mocks.getPage).toHaveBeenCalledTimes(2));
+    fireEvent.change(title, { target: { value: '조회 중 수정한 제목' } });
+    await act(async () => { latest.resolve(detail({ version: 8 })); });
+    await waitFor(() => expect(mocks.saveDraft).toHaveBeenCalledTimes(2));
+    expect(mocks.saveDraft.mock.calls[1]![1]).toMatchObject({ contsTtl: '확인할 제목', version: 8 });
+    expect(title).toHaveValue('조회 중 수정한 제목');
+    fireEvent.change(title, { target: { value: '저장 중 수정한 제목' } });
+    await act(async () => { saving.resolve(detail({ contsTtl: '확인할 제목', version: 9 })); });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('덮어써 초안을 저장했습니다'), 'success'));
+    expect(title).toHaveValue('저장 중 수정한 제목');
+    expect(screen.getByText('저장하지 않은 변경')).toBeInTheDocument();
+    mocks.saveDraft.mockResolvedValueOnce(detail({ contsTtl: '저장 중 수정한 제목', version: 10 }));
+    fireEvent.click(screen.getByRole('button', { name: '초안 저장' }));
+    await waitFor(() => expect(mocks.saveDraft).toHaveBeenCalledTimes(3));
+    expect(mocks.saveDraft.mock.calls[2]![1]).toMatchObject({ contsTtl: '저장 중 수정한 제목', version: 9 });
+  });
+
   it('내 변경으로 덮어쓰기는 확인한 뒤 최신 버전을 읽어 그 버전으로 내 초안을 다시 저장한다', async () => {
     renderEditor();
     const title = await screen.findByRole('textbox', { name: /페이지 제목/ });

@@ -94,12 +94,10 @@ export function SurveyQuestionCard({
       await addItem.mutateAsync(item);
       itemValidation.setFormErrors({}, false);
     } catch (error) {
-      // 주관식 답변 칸에는 서버 필드 오류를 붙일 입력란이 없다.
-      if (q.qstnTypeCd === FREE_TEXT) setError(extractErrorMessage(error, '답변 칸을 만들지 못했습니다.'));
-      else {
-        const fieldErrors = extractFieldErrors(error);
-        if (fieldErrors) itemValidation.setFormErrors(fieldErrors);
-      }
+      // 일반 오류와 버전 충돌은 훅이 처리한다. 주관식 답변 칸에는 필드 오류를 붙일 입력란이 없다.
+      const fieldErrors = extractFieldErrors(error);
+      if (fieldErrors && q.qstnTypeCd === FREE_TEXT) setError(extractErrorMessage(error, '답변 칸을 만들지 못했습니다.'));
+      else if (fieldErrors) itemValidation.setFormErrors(fieldErrors);
     } finally {
       itemPendingRef.current = false;
     }

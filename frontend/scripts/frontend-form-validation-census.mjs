@@ -983,7 +983,7 @@ function forwardedChildControlContract(element, contract, repoRoot, project) {
   if (!definition) return null;
   let controls = directTriggerControls(definition.node, contract.triggerAttribute);
   if (controls.length === 0) {
-    // 가져온 컴포넌트가 같은 파일의 작은 컨트롤로 다시 넘기면 그 단추까지 확인한다.
+    // importedComponentDefinition이 가져온 컴포넌트와 같은 파일의 하위 단추까지만 따라간다. 추가 import 경계는 넘지 않는다.
     const pattern = new RegExp(`\\b${contract.triggerAttribute.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
     const forwarders = [
       ...definition.node.getDescendantsOfKind(SyntaxKind.JsxOpeningElement),
