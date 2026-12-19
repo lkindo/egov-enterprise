@@ -114,7 +114,20 @@ RSS는 `/proc/1/status`의 `VmHWM`, edge는 cgroup의 `memory.peak`다. 각 컨�
 
 메모리 수치는 MiB 단위다. 컨테이너별 CPU 한도는 2개, 메모리 한도는 열 순서대로 192·768·1,536·1,024MiB였다. 컨테이너는 cgroup `memory.peak`, API의 `/tmp`는 256MiB tmpfs를 약 50ms 간격으로 관측한 최대 사용량이다. 행마다 edge와 frontend를 새로 생성했고 API와 DB는 같은 사용자 한도 구간에서 앞 행의 최고점이 이어진다.
 
-컨테이너 계측에는 tmpfs와 페이지 캐시 사용량도 포함된다. frontend 수치는 앞 표의 Next 프로세스 RSS와 직접 비교할 수 없다. API 컨테이너 최고점은 상한보다 413.3MiB 낮았으며 이 차이로 JVM 힙의 여유를 판단할 수 없다. OOM 종료는 없었고 DB에서만 최대 6.3MiB의 스왑을 관측했다. DB가 메모리 상한에 도달한 기록은 없었다. 다른 업로드 5종과 내려받기가 겹치는 혼합 트래픽은 추가 검증이 필요하다([GAP-FE-002](../../.agent/memory/known-gaps.md)).
+컨테이너 계측에는 tmpfs와 페이지 캐시 사용량도 포함된다. frontend 수치는 앞 표의 Next 프로세스 RSS와 직접 비교할 수 없다. API 컨테이너 최고점은 상한보다 413.3MiB 낮았으며 이 차이로 JVM 힙의 여유를 판단할 수 없다. OOM 종료는 없었고 DB에서만 최대 6.3MiB의 스왑을 관측했다. DB가 메모리 상한에 도달한 기록은 없었다.
+
+### 업로드 5종과 느린 내려받기의 동시 처리
+
+2026-12-19에 위와 같은 이미지와 컨테이너별 상한으로 별도 격리 환경을 구성했다. 사용자 한도는 시험용 600MB였다. 먼저 `POST /api/v1/files`로 9,600,000바이트 파일 하나를 저장했다. 각 묶음에서 이 파일을 두 연결로 내려받고 각 클라이언트의 읽기 속도를 초당 600,000바이트로 제한했다. 두 연결 모두 첫 데이터를 받은 뒤 업로드를 시작했고, 두 연결 모두 묶음의 마지막 업로드 응답 뒤에 최종 데이터를 받았다.
+
+| 순서 | 동시에 보낸 요청(각각 9.6MB 파일 5개) | HTTP 상태와 소요 시간 | 모든 업로드 요청이 겹친 시간 |
+|---|---|---|---:|
+| 1 | `POST /api/v1/admin/{system,content,operation}/files` 3건 | 순서대로 201(2,193ms), 201(2,426ms), 201(2,466ms) | 2,020ms |
+| 2 | 게시글 등록 `POST /api/v1/boards/{bbsId}/posts/with-files`와 기존 글 수정 `PUT /api/v1/boards/{bbsId}/posts/{pstSn}/with-files` | 201(1,886ms), 200(1,894ms) | 1,803ms |
+
+내려받기 4건은 각각 15,892~15,987ms 걸렸다. 내려받은 파일과 저장소 파일의 SHA-256을 각각 원본과 대조했고 모두 일치했다. 준비 파일을 포함해 DB에 6그룹·상세 26건·249,600,000바이트, 저장소에 26개 파일을 확인했다. 게시글은 등록·수정 뒤 상세와 첨부 목록도 확인했다.
+
+두 묶음을 통틀어 컨테이너 메모리 최고점은 edge 52.8MiB, frontend 124.5MiB, API 970.9MiB, DB 197.0MiB였다. 약 50ms 간격으로 본 `/tmp` 최대 사용량은 edge 18.0MiB, frontend 4KiB, API 128.3MiB였다. 네 컨테이너 모두 스왑 최고점과 OOM 종료 횟수가 0이었다. 시험은 동시 업로드 최대 3건과 내려받기 2건까지다. 이 결과로 호스트에 메모리 경합이 있거나 동시 요청 수가 더 많을 때의 여유를 보장할 수 없다([GAP-FE-002](../../.agent/memory/known-gaps.md)).
 
 ### 이전 버퍼링 방식의 비교 기준
 
@@ -151,4 +164,4 @@ edge 를 거치지 않고 Next 에 직접 보내면(운영 형상에서는 닿�
 - frontend 상한을 기본값보다 낮춘 배포는 겹친 저장에서 스왑에 기댄다 — 384MiB 는 48MB 저장이 이어지거나 2건이 겹칠 때마다, 512MiB 는 겹친 저장이 이어질 때 상한에 닿는다. 파일당 상한이나 한 번 저장 합계를 올리는 배포는 위 건당 사용량으로 다시 계산한다.
 - **2026-12-06 구조 개선(추천안 B+, `GAP-FE-002` 완화)**: Next 전역 본문 버퍼링(`proxyClientMaxBodySize` 및 `serverActions.bodySizeLimit`)을 `'52mb'` 에서 `'2mb'` 로 축소하고, 멀티파트 업로드 6종(`/api/v1/files`, `/api/v1/admin/{system,content,operation}/files`, `/api/v1/boards/{bbsId}/posts[/pstSn]/with-files`)만 `src/proxy.ts` `matcher` 에서 분리해 App Router 스트리밍 Route Handler(`frontend/src/lib/bff/streaming-multipart-proxy.ts`)로 보낸다. Route Handler 는 본문 스트림 소비 전에 동일 출처(`Origin`/`Referer`)·`Sec-Fetch-Dest`·HttpOnly `accessToken`·이중 제출 CSRF(`XSRF-TOKEN`)·`multipart/form-data`·`Content-Length` 를 검사해 미인증 요청을 `0바이트` 소비 상태로 즉시 `401`/`403` 차단하고, 유효 요청만 `52 MiB` 청크 상한 스트림으로 백엔드에 파이프한다. 게시판 첨부 저장(`BoardRegistClient`)도 `saveBoardArticleWithFiles` 로 직행해 Server Action 메모리 복사를 없앴으며, `config/edge/default.conf.template` 은 일반 `location /` 상한을 `client_max_body_size 2m;` 로 낮추고 업로드 6종 `location` 에만 `${EDGE_CLIENT_MAX_BODY_SIZE}` 와 `proxy_request_buffering off;` 를 적용했다.
 - 이 개선의 단위·통합 동작(미인증 본문 `0바이트` 차단, CSRF 불일치 차단, 청크 초과 시 `413` 스트림 중단, 실제 HTTP 업스트림 스트리밍 전달, 계약 테스트)은 검증했다. [`/api/v1/files`의 격리 저장 실측](#실제-api와-첨부-저장소를-연결한-격리-실측)은 위에서 확인할 수 있다.
-- 위 변경 전 구형상(`proxyClientMaxBodySize: '52mb'`, edge 기본 버퍼링)에서 쟀던 `/tmp` 128MB·frontend 메모리 기준 표는 위에 유지한다. 재지 않은 것: 스왑이 없는 호스트의 frontend(스왑 없이 잰 것은 edge 뿐이다), 호스트 전체 메모리가 모자라 다른 컨테이너와 다투는 서버, 한 파일이 10MB 를 넘는 배포, 다른 요청이 섞인 운영 트래픽 — 받는 쪽이 느린 큰 내려받기는 응답 임시 파일로 `/tmp` 를 함께 써 겹친 저장이 쓸 자리를 줄인다([`GAP-FE-002`](../../.agent/memory/known-gaps.md)).
+- 위 변경 전 구형상(`proxyClientMaxBodySize: '52mb'`, edge 기본 버퍼링)에서 쟀던 `/tmp` 128MB·frontend 메모리 기준 표는 위에 유지한다. 재지 않은 것: 스왑이 없는 호스트의 frontend(스왑 없이 잰 것은 edge 뿐이다), 호스트 전체 메모리가 모자라 다른 컨테이너와 다투는 서버, 한 파일이 10MB 를 넘는 배포, [혼합 시험](#업로드-5종과-느린-내려받기의-동시-처리)보다 동시 요청이 많거나 다른 종류의 요청이 섞인 운영 트래픽 — 받는 쪽이 느린 큰 내려받기는 응답 임시 파일로 `/tmp` 를 함께 써 겹친 저장이 쓸 자리를 줄인다([`GAP-FE-002`](../../.agent/memory/known-gaps.md)).
