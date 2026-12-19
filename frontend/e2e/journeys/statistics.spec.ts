@@ -25,31 +25,35 @@ test.describe('협업 도구', () => {
             await statsPage.refresh();
             // 엑셀 내보내기 검증
             console.log('>>> Verifying Excel Export capability');
-            // 내용은 화면 표와 같은 서버 계열(최근 1개월, 빈 날 0)이다. 오늘 값은 다른 시험의 로그인으로 바뀌므로 API 를 따로 읽지 않고
-            //   화면 표의 마지막 행과 대조한다. 새로고침이 끝나기 전에는 직전 결과를 내보낼 수 있어, 내보내기 앞뒤로 그 행을 읽어 같은
-            //   순간의 값끼리 비교하고 어긋나면 다시 잰다. 격리 E2E 는 매 실행 새 DB 라 실행 전의 날은 0 이다.
-            await expect(async () => {
-                const days = Number(/집계 일수 (\d+)일/.exec(await page.getByTestId('report-basis').textContent() ?? '')?.[1]);
-                expect(days, '최근 1개월의 날을 빼지 않는다').toBeGreaterThanOrEqual(28);
-                const lastPage = Math.ceil(days / 10);
-                if (lastPage > 1)
-                    await page.getByRole('navigation', { name: '페이지 탐색' }).getByRole('button', { name: `${lastPage} 페이지`, exact: true }).click();
-                const lastRow = sourceRows(page).last();
-                const before = (await lastRow.getByRole('cell').allTextContents()).slice(0, 2).map(text => text.trim());
-                const download = await statsPage.exportExcel();
-                expect((await lastRow.getByRole('cell').allTextContents()).slice(0, 2).map(text => text.trim()), '내보내는 동안 화면 자료가 바뀌지 않았다').toEqual(before);
-                // 산출물은 `system_connect_stats_YYYY-MM-DD.csv` 다(AdminStatsClient 의 DataExportExcel filename).
-                expect(download.suggestedFilename()).toMatch(/^system_connect_stats_\d{4}-\d{2}-\d{2}\.csv$/);
-                const lines = (await downloadedText(download)).split('\n');
-                expect(lines[0]).toBe('"집계 일자","성공 로그인 건수"');
-                expect(lines.length - 1, '파일의 행 수는 화면의 집계 일수다').toBe(days);
-                const [date, value] = before;
-                expect([openedOn, screenDate(0)], '마지막 행은 화면의 오늘이다').toContain(date);
-                expect(lines[lines.length - 1], '파일의 마지막 행은 화면 표의 오늘 행 그대로다').toBe(`"${date}","${(value ?? '').replace(/,/g, '')}"`);
-                for (const quiet of [screenDate(-9), screenDate(-8), screenDate(-7)]) {
-                    expect(lines, `${quiet} 은 실행 전의 날이라 0 이다`).toContain(`"${quiet}","0"`);
+            // 내용은 화면 표와 같은 서버 계열(최근 1개월, 빈 날 0)이다. 새로고침이 끝난 뒤의 표를 모든 쪽에서 읽어 파일 전체와 행 단위로
+            //   비교한다 — 오늘 값은 다른 시험의 로그인으로 바뀌므로 API 를 따로 읽지 않는다. 이 실행의 로그인이 집계된 날(보통 오늘,
+            //   자정을 넘겼으면 어제)이 있어야 값이 전부 0 인 파일을 가른다. 격리 E2E 는 매 실행 새 DB 라 실행 전의 날은 0 이다.
+            const days = Number(/집계 일수 (\d+)일/.exec(await page.getByTestId('report-basis').textContent() ?? '')?.[1]);
+            expect(days, '최근 1개월의 날을 빼지 않는다').toBeGreaterThanOrEqual(28);
+            const pager = page.getByRole('navigation', { name: '페이지 탐색' });
+            const shownRows: string[] = [];
+            for (let pageNo = 1; pageNo <= Math.ceil(days / 10); pageNo++) {
+                if (pageNo > 1) {
+                    await pager.getByRole('button', { name: '다음 페이지', exact: true }).click();
+                    await expect(pager.getByRole('button', { name: `${pageNo} 페이지`, exact: true })).toHaveAttribute('aria-current', 'page');
                 }
-            }).toPass({ timeout: 60_000 });
+                for (const row of await sourceRows(page).all()) {
+                    const [date, value] = (await row.getByRole('cell').allTextContents()).map(text => text.trim());
+                    shownRows.push(`"${date}","${(value ?? '').replace(/,/g, '')}"`);
+                }
+            }
+            expect(shownRows, '표의 모든 쪽이 집계 일수만큼의 날이다').toHaveLength(days);
+            expect(shownRows.some(line => !line.endsWith(',"0"')), '이 실행의 로그인이 집계된 날이 있다').toBe(true);
+            const download = await statsPage.exportExcel();
+            // 산출물은 `system_connect_stats_YYYY-MM-DD.csv` 다(AdminStatsClient 의 DataExportExcel filename).
+            expect(download.suggestedFilename()).toMatch(/^system_connect_stats_\d{4}-\d{2}-\d{2}\.csv$/);
+            const lines = (await downloadedText(download)).split('\n');
+            expect(lines, '파일은 머리글 뒤에 화면 표의 행을 그대로 싣는다').toEqual(['"집계 일자","성공 로그인 건수"', ...shownRows]);
+            expect([openedOn, screenDate(0)].map(date => `"${date}",`), '마지막 행은 화면의 오늘이다')
+                .toContain(lines[lines.length - 1]!.replace(/"\d+"$/, ''));
+            for (const quiet of [screenDate(-9), screenDate(-8), screenDate(-7)]) {
+                expect(lines, `${quiet} 은 실행 전의 날이라 0 이다`).toContain(`"${quiet}","0"`);
+            }
         });
     });
 });

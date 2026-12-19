@@ -11,9 +11,17 @@ export class StatsPage {
         await expect(this.page.getByRole('heading', { name: '관리자 통계', exact: true })).toBeVisible();
     }
 
+    /** 새로고침은 서버 컴포넌트 재조회(`_rsc`)를 받고, 그 결과를 그린 뒤 단추의 aria-busy 가 풀린다 — 끝난 뒤의 화면 자료를 읽게 기다린다. */
     async refresh() {
         console.log('>>> Refreshing stats data');
-        await this.page.locator('button[aria-label="새로고침"]').click();
+        const button = this.page.locator('button[aria-label="새로고침"]');
+        const refetched = this.page.waitForResponse((response) => {
+            const url = new URL(response.url());
+            return url.pathname === '/admin/stats' && url.searchParams.has('_rsc') && response.request().method() === 'GET';
+        });
+        await button.click();
+        expect((await refetched).ok(), '새로고침이 서버에 다시 묻는다').toBe(true);
+        await expect(button).not.toHaveAttribute('aria-busy', 'true');
     }
 
     // [2026-07-27 삭제] changePeriod(period) — '통계 조회 기간 선택' 셀렉트를 조작하던 메서드.
