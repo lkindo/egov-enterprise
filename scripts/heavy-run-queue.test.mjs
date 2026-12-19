@@ -216,20 +216,23 @@ test('repository hashes ignore case, separators and a trailing slash', () => {
 const FAST = JSON.stringify({ pollMs: 100, jitterMs: 50, recheckMs: 300, reportMs: 600_000, parentPollMs: 100, staleFirstMs: 5000, rpcClientMs: 3000,
   treeRecheckMs: 300 });
 
-/**
- * 비Windows 에는 대기열이 없다 — Windows 시험들이 거기서 단언 없이 끝나지 않도록, 같은 진입이 감독 없이 그대로 돌고(토큰 없음)
- * 종료 코드를 지키며 classify 가 direct 인지를 대신 본다(Codex 43 지적 9).
- */
-function assertDirectOffWindows() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'heavy-run-queue-off-'));
+// 비Windows에서도 감독 없이 실행되는 경로에서 토큰을 넘기지 않고 종료 코드를 보존하는지 확인한다.
+const windowsTest = (name, run) => test(name, WINDOWS ? run : () => assertDirectOffWindows());
+function assertDirectOffWindows(testActive = true) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'heavy-run-queue-direct-'));
   try {
-    const env = { ...process.env, [ENV_TEST_ACTIVE]: '1' };
+    const env = { ...process.env };
     delete env[ENV_LOCK];
-    execFileSync('git', ['init', '-q', dir], { env, stdio: 'ignore' });
+    if (testActive) {
+      env[ENV_TEST_ACTIVE] = '1';
+      execFileSync('git', ['init', '-q', dir], { env, stdio: 'ignore' });
+    } else delete env[ENV_TEST_ACTIVE];
     const classified = spawnSync(process.execPath, [QUEUE, 'classify'], { cwd: dir, env, encoding: 'utf8' });
+    assert.equal(classified.status, 0, classified.stderr);
     assert.equal(classified.stdout.trim(), 'direct');
-    const ran = spawnSync(process.execPath, [QUEUE, 'run', '--kind', 'probe', '--', process.execPath, '-e', `process.exit(process.env.${ENV_LOCK} ? 9 : 4)`], { cwd: dir, env });
-    assert.equal(ran.status, 4);
+    const code = testActive ? 4 : 5;
+    const ran = spawnSync(process.execPath, [QUEUE, 'run', '--kind', 'probe', '--', process.execPath, '-e', `process.exit(process.env.${ENV_LOCK} ? 9 : ${code})`], { cwd: dir, env });
+    assert.equal(ran.status, code, 'a direct run passes no token and keeps the exit code');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -242,6 +245,9 @@ function fixture() {
   const processesFile = path.join(dir, 'observed-processes.json');
   const dockerFile = path.join(dir, 'observed-docker.json');
   const daemonFile = path.join(dir, 'observed-daemon.txt');
+  const treeFile = path.join(dir, 'tree.txt');
+  env.EGOV_HEAVY_RUN_QUEUE_TEST_TREE = treeFile;
+  fs.writeFileSync(treeFile, '');
   fs.writeFileSync(processesFile, '[]');
   fs.writeFileSync(dockerFile, '{}');
   fs.writeFileSync(daemonFile, 'idle');
@@ -277,7 +283,7 @@ process.exit(Number(code));
     for (const child of children) { try { execFileSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], { stdio: 'ignore' }); } catch { /* 이미 끝났다 */ } }
     try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (error) { process.stderr.write(`cleanup: ${error.code} ${dir}\n`); }
   };
-  return { dir, env, state, work, log: path.join(dir, 'work.log'), processesFile, dockerFile, daemonFile, children, cleanup,
+  return { dir, env, state, work, log: path.join(dir, 'work.log'), processesFile, dockerFile, daemonFile, treeFile, children, cleanup,
     hash: repositoryHash(commonDir) };
 }
 
@@ -307,22 +313,9 @@ async function until(predicate, label, timeoutMs = 30_000) {
 
 const phaseOf = (fx) => /보유자: \S+ · (\S+) · (\S+)/.exec(queueCli(fx, ['status']).stdout);
 
-test('runs off Windows (and outside the test switch) go straight through without a queue', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'heavy-run-queue-direct-'));
-  try {
-    const env = { ...process.env };
-    delete env[ENV_TEST_ACTIVE];
-    delete env[ENV_LOCK];
-    const classified = spawnSync(process.execPath, [QUEUE, 'classify'], { cwd: dir, env, encoding: 'utf8' });
-    assert.equal(classified.status, 0, classified.stderr);
-    assert.equal(classified.stdout.trim(), 'direct', 'node --test (and non-Windows, and Git-less) runs are direct');
-    const ran = spawnSync(process.execPath, [QUEUE, 'run', '--kind', 'probe', '--', process.execPath, '-e', `process.exit(process.env.${ENV_LOCK} ? 9 : 5)`], { cwd: dir, env, encoding: 'utf8' });
-    assert.equal(ran.status, 5, 'a direct run passes no token and keeps the exit code');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-});
+test('runs off Windows (and outside the test switch) go straight through without a queue', () => assertDirectOffWindows(false));
 
-test('Windows: concurrent runs are serialized, keep their exit codes and leave no marker', async () => {
-  if (!WINDOWS) return assertDirectOffWindows();
+windowsTest('Windows: concurrent runs are serialized, keep their exit codes and leave no marker', async () => {
   const fx = fixture();
   try {
     const runs = [1, 2, 3].map((id) => startRun(fx, [fx.work, fx.log, String(id), '1500', String(id + 10)]));
@@ -340,8 +333,7 @@ test('Windows: concurrent runs are serialized, keep their exit codes and leave n
   } finally { fx.cleanup(); }
 });
 
-test('Windows: a nested entry is inside; a same-repository token the holder does not confirm fails without queueing', async () => {
-  if (!WINDOWS) return assertDirectOffWindows();
+windowsTest('Windows: a nested entry is inside; a same-repository token the holder does not confirm fails without queueing', async () => {
   const fx = fixture();
   try {
     const nested = await startRun(fx, [QUEUE, 'classify']).exited;
@@ -355,8 +347,7 @@ test('Windows: a nested entry is inside; a same-repository token the holder does
   } finally { fx.cleanup(); }
 });
 
-test('Windows: after a holder is killed the next run never starts on its own; confirm-idle by the holder releases it', async () => {
-  if (!WINDOWS) return assertDirectOffWindows();
+windowsTest('Windows: after a holder is killed the next run never starts on its own; confirm-idle by the holder releases it', async () => {
   const fx = fixture();
   try {
     const first = startRun(fx, [fx.work, fx.log, 'a', '60000', '0']);
@@ -382,8 +373,7 @@ test('Windows: after a holder is killed the next run never starts on its own; co
   } finally { fx.cleanup(); }
 });
 
-test('Windows: a visible heavy run or running container keeps the holder waiting, and confirm-idle cannot override it', async () => {
-  if (!WINDOWS) return assertDirectOffWindows();
+windowsTest('Windows: a visible heavy run or running container keeps the holder waiting, and confirm-idle cannot override it', async () => {
   const fx = fixture();
   try {
     fs.writeFileSync(fx.processesFile, JSON.stringify([{ pid: 999_001, ppid: 1, name: 'node.exe', command: 'node C:\\x\\node_modules\\vitest\\vitest.mjs run' }]));
@@ -418,8 +408,7 @@ test('Windows: a visible heavy run or running container keeps the holder waiting
   } finally { fx.cleanup(); }
 });
 
-test('Windows: confirm-idle re-checks — a run that became visible while the holder waited on an unknown state is not confirmable', async () => {
-  if (!WINDOWS) return assertDirectOffWindows();
+windowsTest('Windows: confirm-idle re-checks — a run that became visible while the holder waited on an unknown state is not confirmable', async () => {
   const fx = fixture();
   // 다시 보는 주기를 길게 둬 보유자가 'unknown-wait' 에 머무는 동안 확인 요청이 스스로 다시 판정하는지 본다.
   fx.env.EGOV_HEAVY_RUN_QUEUE_TIMING = JSON.stringify({ ...JSON.parse(FAST), recheckMs: 600_000 });
@@ -438,8 +427,7 @@ test('Windows: confirm-idle re-checks — a run that became visible while the ho
   } finally { fx.cleanup(); }
 });
 
-test('Windows: a waiting supervisor ends with its caller', async () => {
-  if (!WINDOWS) return assertDirectOffWindows();
+windowsTest('Windows: a waiting supervisor ends with its caller', async () => {
   const fx = fixture();
   try {
     const holder = startRun(fx, [fx.work, fx.log, 'h', '60000', '0']);
@@ -454,8 +442,7 @@ test('Windows: a waiting supervisor ends with its caller', async () => {
   } finally { fx.cleanup(); }
 });
 
-test('Windows: a direct child killed from outside while the supervisor lives is not a verified end when its tree survives', async () => {
-  if (!WINDOWS) return assertDirectOffWindows();
+windowsTest('Windows: a direct child killed from outside while the supervisor lives is not a verified end when its tree survives', async () => {
   const fx = fixture();
   let grandchild = null;
   try {
@@ -477,12 +464,8 @@ test('Windows: a direct child killed from outside while the supervisor lives is 
     const clean = startRun(fx, [fx.work, fx.log, 'b', '10', '0']);
     await clean.exited;
     assert.equal(fs.existsSync(path.join(fx.state, 'active.json')), false, 'a run whose tree is seen gone removes the marker');
-    const treeFile = path.join(fx.dir, 'tree.txt');
-    fs.writeFileSync(treeFile, 'fail');
-    const unseen = spawn(process.execPath, [QUEUE, 'run', '--kind', 'probe', '--', process.execPath, fx.work, fx.log, 'n', '10', '0'],
-      { cwd: fx.dir, env: { ...fx.env, EGOV_HEAVY_RUN_QUEUE_TEST_TREE: treeFile }, stdio: 'ignore' });
-    fx.children.add(unseen);
-    await new Promise((resolve) => unseen.once('exit', resolve));
+    fs.writeFileSync(fx.treeFile, 'fail');
+    await startRun(fx, [fx.work, fx.log, 'n', '10', '0']).exited;
     assert.ok(fs.existsSync(path.join(fx.state, 'active.json')), 'an unseen tree keeps the marker');
   } finally {
     if (grandchild) { try { execFileSync('taskkill', ['/F', '/PID', String(grandchild)], { stdio: 'ignore' }); } catch { /* 이미 끝났다 */ } }
@@ -490,8 +473,7 @@ test('Windows: a direct child killed from outside while the supervisor lives is 
   }
 });
 
-test('Windows: a working Gradle daemon is waited for, unmeasured daemons and a stopped engine with live-restore need an explicit confirmation', async () => {
-  if (!WINDOWS) return assertDirectOffWindows();
+windowsTest('Windows: a working Gradle daemon is waited for, unmeasured daemons and a stopped engine with live-restore need an explicit confirmation', async () => {
   const fx = fixture();
   try {
     fs.writeFileSync(fx.daemonFile, 'busy');
@@ -520,19 +502,33 @@ test('Windows: a working Gradle daemon is waited for, unmeasured daemons and a s
   } finally { fx.cleanup(); }
 });
 
-test('Windows: a grandchild whose middle parent ended first keeps the run unverified even when the child ends cleanly', async () => {
-  if (!WINDOWS) return assertDirectOffWindows();
+for (const outcome of ['alive', 'gone', 'unseen']) windowsTest(`Windows: orphan recheck when the middle parent ended first (${outcome})`, async () => {
   const fx = fixture();
+  const marker = path.join(fx.state, 'active.json');
+  fx.env.EGOV_HEAVY_RUN_QUEUE_TIMING = JSON.stringify({ ...JSON.parse(FAST), recheckMs: 3000 });
   let orphan = null;
   try {
     const run = startRun(fx, [fx.work, fx.log, 'k', '300', '0', 'cut']);
-    const result = await run.exited;
+    await until(() => run.output().includes('소속 미확인') || run.child.exitCode !== null, 'orphan recheck');
     orphan = Number(fs.readFileSync(`${fx.log}.k.pids`, 'utf8'));
+    assert.ok(fs.existsSync(marker), 'keep the marker during the recheck');
+    assert.ok(Number.isInteger(orphan) && orphan > 0);
+    if (outcome !== 'alive') {
+      process.kill(orphan);
+      orphan = null;
+    }
+    if (outcome === 'unseen') fs.writeFileSync(fx.treeFile, 'fail');
+    const result = await run.exited;
     assert.equal(result.status, 0, result.output);
-    assert.match(result.output, /그 아래 프로세스 \d+개가 남아 있다/);
-    assert.ok(fs.existsSync(path.join(fx.state, 'active.json')), 'an orphan of the run window keeps the marker');
+    assert.equal(fs.existsSync(marker), outcome !== 'gone', result.output);
+    assert.match(result.output, /소속 미확인/);
+    assert.doesNotMatch(result.output, /그 아래 프로세스/);
+    const log = path.join(fx.state, 'log.jsonl');
+    const events = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split(/\r?\n/).map(JSON.parse) : [];
+    const end = events.find((entry) => entry.event === 'tree-unverified');
+    assert.deepEqual(end?.orphanPids, outcome === 'gone' ? undefined : orphan ? [orphan] : []);
   } finally {
-    if (orphan) { try { execFileSync('taskkill', ['/F', '/PID', String(orphan)], { stdio: 'ignore' }); } catch { /* 이미 끝났다 */ } }
+    if (orphan > 0) { try { process.kill(orphan); } catch { /* 이미 끝났다 */ } }
     fx.cleanup();
   }
 });
@@ -572,8 +568,7 @@ function gitShell() {
 }
 const posix = (value) => value.replaceAll('\\', '/');
 
-test('Windows: a running supervisor whose shell caller vanished ends the child tree and keeps the marker (unverified end)', async () => {
-  if (!WINDOWS) return assertDirectOffWindows();
+windowsTest('Windows: a running supervisor whose shell caller vanished ends the child tree and keeps the marker (unverified end)', async () => {
   const fx = fixture();
   try {
     const node = posix(process.execPath);
@@ -589,8 +584,7 @@ test('Windows: a running supervisor whose shell caller vanished ends the child t
   } finally { fx.cleanup(); }
 });
 
-test('Windows: the pre-push header re-runs the hook under a supervisor with the same stdin, argv and exit code', async () => {
-  if (!WINDOWS) return assertDirectOffWindows();
+windowsTest('Windows: the pre-push header re-runs the hook under a supervisor with the same stdin, argv and exit code', async () => {
   const fx = fixture();
   try {
     const hook = fs.readFileSync(path.join(ROOT, '.githooks', 'pre-push'), 'utf8').replace(/\r\n/g, '\n');
