@@ -326,3 +326,115 @@ test('buildManualSite emits empty-state output when no module manuals exist', as
   assert.deepEqual(manifest.documents, []);
   assert.deepEqual(manifest.images, []);
 });
+
+test('buildManualSite supports per-module shot manifests, multi-module filter, and module-grouped sidebar', async (t) => {
+  const fakeRoot = makeTempDir(t, 'manual-multi-');
+  const write = (rel, content) => {
+    const abs = join(fakeRoot, rel);
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, content, 'utf8');
+  };
+  write('config/modules/survey.json', JSON.stringify({ id: 'survey', label: '설문·투표' }));
+  write('config/project-composer-menus.json', JSON.stringify({
+    menus: [{ menu_sn: 1, up_menu_sn: null, menu_ordr: 1, menu_nm: '참여', modern_route: '/survey', use_yn: 'Y', del_yn: 'N' }],
+    navigation: [{ authrt_cd: 'ROLE_USER', menu_sn: 1 }],
+  }));
+  write('config/ui-route-capabilities.json', JSON.stringify({
+    routes: [
+      { route: '/login', visibleLabel: '로그인' },
+      { route: '/survey', visibleLabel: '설문 목록' },
+    ],
+  }));
+  write('config/governance/permission-catalog.json', JSON.stringify({
+    permissions: [],
+    pagePermissions: { '/login': [], '/survey': [] },
+    pagePermissionModes: {},
+  }));
+  write('docs/01-product/user-manual/core/user-login.md', [
+    '---', 'audience: user', 'workflow: user-login', 'title: 로그인 안내', 'order: 1', 'routes:', '  - /login', '---', '',
+    '<!-- shot: core-login-shot -->', '',
+  ].join('\n'));
+  write('docs/01-product/user-manual/survey/user-survey.md', [
+    '---', 'audience: user', 'workflow: user-survey', 'title: 설문 안내', 'order: 1', 'routes:', '  - /survey', '---', '',
+    '<!-- shot: survey-list-shot -->', '',
+  ].join('\n'));
+  write('shots/core/manifest.json', JSON.stringify({
+    moduleId: 'core',
+    commit: '111111111111',
+    capturedAt: '2026-12-19T00:00:00Z',
+    shots: [{ id: 'core-login-shot', file: 'core-login.png', caption: '로그인', audience: 'user' }],
+  }));
+  write('shots/core/core-login.png', 'CORE_PNG');
+  write('shots/survey/manifest.json', JSON.stringify({
+    moduleId: 'survey',
+    commit: '222222222222',
+    capturedAt: '2026-12-19T01:00:00Z',
+    shots: [{ id: 'survey-list-shot', file: 'survey-list.png', caption: '설문 목록', audience: 'user' }],
+  }));
+  write('shots/survey/survey-list.png', 'SURVEY_PNG');
+
+  const outDir = join(fakeRoot, 'out');
+  const result = await buildManualSite({
+    root: fakeRoot,
+    moduleFilter: ['core', 'survey'],
+    format: 'html',
+    shotsDir: join(fakeRoot, 'shots'),
+    outDir,
+  });
+  assert.equal(result.html.user.documentCount, 2);
+  assert.equal(readFileSync(join(outDir, 'html/user/assets/images/core-login.png'), 'utf8'), 'CORE_PNG');
+  assert.equal(readFileSync(join(outDir, 'html/user/assets/images/survey-list.png'), 'utf8'), 'SURVEY_PNG');
+
+  const indexHtml = readFileSync(join(outDir, 'html/user/index.html'), 'utf8');
+  assert.ok(indexHtml.includes('<div class="nav-section">공통 기반</div>'));
+  assert.ok(indexHtml.includes('<div class="nav-section">설문·투표</div>'));
+  assert.ok(indexHtml.indexOf('공통 기반') < indexHtml.indexOf('설문·투표'));
+  assert.ok(readFileSync(join(outDir, 'html/user/core-user-login.html'), 'utf8').includes('111111111111'));
+  assert.ok(readFileSync(join(outDir, 'html/user/survey-user-survey.html'), 'utf8').includes('222222222222'));
+});
+
+test('loadShotsManifest rejects duplicate shotId across module manifests', async (t) => {
+  const fakeRoot = makeTempDir(t, 'manual-dup-shot-');
+  const write = (rel, content) => {
+    const abs = join(fakeRoot, rel);
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, content, 'utf8');
+  };
+  write('config/project-composer-menus.json', JSON.stringify({
+    menus: [{ menu_sn: 1, up_menu_sn: null, menu_ordr: 1, menu_nm: '로그인', modern_route: '/login', use_yn: 'Y', del_yn: 'N' }],
+    navigation: [{ authrt_cd: 'ROLE_USER', menu_sn: 1 }],
+  }));
+  write('config/ui-route-capabilities.json', JSON.stringify({ routes: [{ route: '/login', visibleLabel: '로그인' }] }));
+  write('config/governance/permission-catalog.json', JSON.stringify({ permissions: [], pagePermissions: { '/login': [] }, pagePermissionModes: {} }));
+  write('docs/01-product/user-manual/core/user-login.md', '---\naudience: user\nworkflow: user-login\ntitle: 로그인\nroutes:\n  - /login\n---\n본문\n');
+  write('shots/core/manifest.json', JSON.stringify({ moduleId: 'core', shots: [{ id: 'dup-shot', file: 'a.png', caption: 'A' }] }));
+  write('shots/survey/manifest.json', JSON.stringify({ moduleId: 'survey', shots: [{ id: 'dup-shot', file: 'b.png', caption: 'B' }] }));
+
+  await assert.rejects(
+    () => buildManualSite({ root: fakeRoot, format: 'html', shotsDir: join(fakeRoot, 'shots'), outDir: join(fakeRoot, 'out') }),
+    /중복된 shotId/u,
+  );
+});
+
+test('loadShotsManifest rejects colliding image file basenames across module manifests', async (t) => {
+  const fakeRoot = makeTempDir(t, 'manual-dup-file-');
+  const write = (rel, content) => {
+    const abs = join(fakeRoot, rel);
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, content, 'utf8');
+  };
+  write('config/project-composer-menus.json', JSON.stringify({
+    menus: [{ menu_sn: 1, up_menu_sn: null, menu_ordr: 1, menu_nm: '로그인', modern_route: '/login', use_yn: 'Y', del_yn: 'N' }],
+    navigation: [{ authrt_cd: 'ROLE_USER', menu_sn: 1 }],
+  }));
+  write('config/ui-route-capabilities.json', JSON.stringify({ routes: [{ route: '/login', visibleLabel: '로그인' }] }));
+  write('config/governance/permission-catalog.json', JSON.stringify({ permissions: [], pagePermissions: { '/login': [] }, pagePermissionModes: {} }));
+  write('docs/01-product/user-manual/core/user-login.md', '---\naudience: user\nworkflow: user-login\ntitle: 로그인\nroutes:\n  - /login\n---\n본문\n');
+  write('shots/core/manifest.json', JSON.stringify({ moduleId: 'core', shots: [{ id: 'shot-a', file: 'shared.png', caption: 'A' }] }));
+  write('shots/survey/manifest.json', JSON.stringify({ moduleId: 'survey', shots: [{ id: 'shot-b', file: 'shared.png', caption: 'B' }] }));
+
+  await assert.rejects(
+    () => buildManualSite({ root: fakeRoot, format: 'html', shotsDir: join(fakeRoot, 'shots'), outDir: join(fakeRoot, 'out') }),
+    /캡처 파일명 충돌/u,
+  );
+});
