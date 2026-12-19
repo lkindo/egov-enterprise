@@ -446,8 +446,8 @@ public class ApprovalApiController {
 
     @Operation(summary = "Request Supplement",
             description = "결재자가 반려하지 않고 기안자에게 보완을 요청합니다. 문서는 진행 중으로 남고 요청한 결재자의 차례도 그대로입니다. "
-                    + "이미 처리한 결재이거나 읽은 버전과 다르거나 이미 열린 보완 요청이 있으면 409 입니다.")
-    @nuri.api.support.ConflictResponse("이미 처리한 결재이거나 읽은 버전과 다르거나 이미 열린 보완 요청이 있음 (code: C013)")
+                    + "기안자가 결재자를 바꿔 결재선에서 빠졌거나, 이미 처리한 결재이거나, 읽은 버전과 다르거나, 이미 열린 보완 요청이 있으면 409 입니다.")
+    @nuri.api.support.ConflictResponse("결재자 교체로 결재선에서 빠졌거나 이미 처리한 결재이거나 읽은 버전과 다르거나 이미 열린 보완 요청이 있음 (code: C013)")
     @PostMapping("/{id}/supplement-requests")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#requestSupplement')")
     public ResponseEntity<ApiResponse<Void>> requestSupplement(@PathVariable Long id,

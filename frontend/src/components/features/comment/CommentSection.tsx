@@ -11,6 +11,7 @@ import { CommentVO } from '@/types/business/comment';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { createComment, deleteComment, updateComment } from '@/app/actions/commentActions';
 import { commentService } from '@/services/business/comment/commentService';
+import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { FormErrorSummary } from '@/components/ui/form';
@@ -23,35 +24,21 @@ import {
   mapCommentEditFieldErrors,
 } from './comment-form-validation';
 
-/** 더 보기 한 번에 읽는 댓글 수 — 상세 서버 조회의 첫 쪽 크기와 같다. */
-const COMMENT_PAGE_SIZE = 100;
-
 /**
- * 첫 쪽 뒤로 더 읽은 댓글. 글이 바뀌면 앞 글의 댓글이 섞이지 않게 어느 글의 것인지 함께 둔다.
- * totalOffset 은 마지막으로 더 읽을 때 서버가 센 수와 이 화면이 아는 수의 차이(다른 사람이 지우거나 더한 댓글)다.
+ * '댓글 모두 보기'로 한 번에 읽은 전체 목록. 쪽을 이어 붙이면 그사이 다른 사람이 지우거나 더한 댓글 때문에 건너뛰거나
+ * 겹치므로, 한 시점의 전체를 읽어 첫 쪽 대신 통째로 보인다. 글이 바뀌면 앞 글의 목록이 섞이지 않게 글 식별자와 함께 둔다.
  */
-type MoreComments = { postKey: string; comments: CommentVO[]; totalOffset: number };
-const emptyMoreComments = (postKey: string): MoreComments => ({ postKey, comments: [], totalOffset: 0 });
+type ExpandedComments = { postKey: string; comments: CommentVO[] };
 
-/**
- * 마지막으로 읽은 번호 뒤의 댓글을 읽는다. 서버 목록은 번호 오름차순이고, 다른 사람이 앞쪽 댓글을 지우면 행이 앞으로
- * 당겨진다. 그래서 읽은 쪽의 첫 행이 마지막으로 읽은 번호 이하가 될 때까지(또는 첫 쪽까지) 한 쪽씩 앞으로 가서 건너뛰는
- * 댓글이 없게 한다. 돌려주는 rows 는 서버 목록의 firstIndex 번째 행부터 이어진 행이다.
- */
-async function fetchCommentsAfter(pstSn: number, bbsId: string, lastAnsSn: number | undefined, loadedCount: number) {
-  let page = Math.floor(loadedCount / COMMENT_PAGE_SIZE) + 1;
-  const pages: CommentVO[][] = [];
-  let total = 0;
-  for (;;) {
-    const result = await commentService.getComments({ pstSn, bbsId, page, size: COMMENT_PAGE_SIZE });
-    const list = result.list ?? [];
-    pages.unshift(list);
-    total = result.total;
-    const anchored = page === 1 || lastAnsSn === undefined || (list[0] !== undefined && list[0].ansSn <= lastAnsSn);
-    if (anchored) break;
-    page -= 1;
-  }
-  return { rows: pages.flat(), firstIndex: (page - 1) * COMMENT_PAGE_SIZE, total };
+/** 글의 댓글 전체를 읽는다. fetchAllPages 는 쪽 사이에 전체 수가 바뀌면 실패하므로 받은 목록은 한 시점의 전체다. */
+async function fetchAllComments(pstSn: number, bbsId: string): Promise<CommentVO[]> {
+  const rows = await fetchAllPages((page, size) => commentService.getComments({ pstSn, bbsId, page, size }));
+  const seen = new Set<number>();
+  return rows.filter((comment) => {
+    if (seen.has(comment.ansSn)) return false;
+    seen.add(comment.ansSn);
+    return true;
+  });
 }
 
 interface CommentSectionProps {
@@ -100,22 +87,18 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
       ? canPermission(user, 'COMMENT_UPDATE') && comment.editable === true
       : canPermission(user, 'COMMENT_DELETE') && comment.deletable === true;
   
-  // 첫 쪽(initialComments)은 서버 목록의 앞쪽이라, 첫 쪽 마지막 번호 이하인 더 읽은 행은 첫 쪽에 이미 있거나(저장 뒤
-  //   revalidate 로 당겨 온 행) 서버에서 지워진 행이다. 둘 다 거른다.
   const postKey = `${bbsId}:${pstSn}`;
-  const [moreState, setMoreState] = useState<MoreComments>(() => emptyMoreComments(postKey));
-  const more = moreState.postKey === postKey ? moreState : emptyMoreComments(postKey);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const loadingMoreRef = useRef(false);
+  const [expanded, setExpanded] = useState<ExpandedComments | null>(null);
+  const expandedComments = expanded?.postKey === postKey ? expanded.comments : null;
+  // 읽는 중 표시도 글마다 둔다 — 앞 글을 읽는 사이 옮긴 글의 단추가 잠기지 않는다.
+  const [loadingAllKey, setLoadingAllKey] = useState<string | null>(null);
+  const loadingAllKeyRef = useRef<string | null>(null);
+  const loadingAll = loadingAllKey === postKey;
   const postKeyRef = useRef(postKey);
   useEffect(() => {
     postKeyRef.current = postKey;
   }, [postKey]);
-  const initialLastAnsSn = initialComments.at(-1)?.ansSn;
-  const loadedComments = [
-    ...initialComments,
-    ...more.comments.filter((comment) => initialLastAnsSn === undefined || comment.ansSn > initialLastAnsSn),
-  ];
+  const loadedComments = expandedComments ?? initialComments;
 
   // Optimistic State Management (React 19)
   const [optimisticComments, addOptimisticComment] = useOptimistic<CommentView[], OptimisticCommentAction>(
@@ -155,38 +138,40 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
     focusTargets: { editCn: () => editInputRef.current },
   });
   const hasWritePending = createPending || editPendingId !== null || deletePendingId !== null;
-  // 표시 수는 서버가 센 전체 수를 기준으로 하고, 이 화면에서 더하거나 지운 만큼만 반영한다.
-  //   종전에는 불러온 행 수를 세어 100개를 넘는 글도 '댓글 100개' 라 말했다.
-  const knownTotal = totalComments ?? initialComments.length;
-  const hiddenCommentCount = Math.max(0, knownTotal + more.totalOffset - loadedComments.length);
+  // 표시 수는 서버가 센 전체 수를 기준으로 한다 — 상세는 첫 100개만 받는다. 펼친 목록은 읽은 시점의 전체라 남은 댓글이 없다.
+  const hiddenCommentCount = expandedComments ? 0 : Math.max(0, (totalComments ?? initialComments.length) - initialComments.length);
   const commentCount = optimisticComments.length + hiddenCommentCount;
 
-  const handleLoadMore = async () => {
-    if (loadingMoreRef.current) return;
-    loadingMoreRef.current = true;
-    setLoadingMore(true);
+  const handleShowAll = async () => {
     const requestKey = postKey;
-    const lastAnsSn = loadedComments.at(-1)?.ansSn;
-    const loadedCount = loadedComments.length;
+    if (loadingAllKeyRef.current === requestKey) return;
+    loadingAllKeyRef.current = requestKey;
+    setLoadingAllKey(requestKey);
     try {
-      const { rows, firstIndex, total } = await fetchCommentsAfter(pstSn, bbsId, lastAnsSn, loadedCount);
-      // 응답을 기다리는 사이 다른 글로 옮겼으면 버린다.
-      if (postKeyRef.current !== requestKey) return;
-      const next = rows.filter((comment) => lastAnsSn === undefined || comment.ansSn > lastAnsSn);
-      const newLastAnsSn = next.at(-1)?.ansSn ?? lastAnsSn;
-      const serverLoadedCount = firstIndex + rows.filter((comment) => newLastAnsSn !== undefined && comment.ansSn <= newLastAnsSn).length;
-      // 남은 수를 이번 응답의 서버 기준으로 맞춘다 — 다른 사람이 지우거나 더해 어긋나도 단추가 읽을 것 없이 남지 않는다.
-      const totalOffset = (total - knownTotal) - (serverLoadedCount - (loadedCount + next.length));
-      setMoreState((previous) => {
-        const base = previous.postKey === requestKey ? previous.comments : [];
-        const known = new Set(base.map((comment) => comment.ansSn));
-        return { postKey: requestKey, comments: [...base, ...next.filter((comment) => !known.has(comment.ansSn))], totalOffset };
-      });
+      const comments = await fetchAllComments(pstSn, bbsId);
+      // 기다리는 사이 다른 글로 옮겼으면 버린다.
+      if (postKeyRef.current === requestKey) setExpanded({ postKey: requestKey, comments });
     } catch {
-      if (postKeyRef.current === requestKey) toast('댓글을 더 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', 'error');
+      if (postKeyRef.current === requestKey) toast('댓글을 모두 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', 'error');
     } finally {
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
+      if (loadingAllKeyRef.current === requestKey) {
+        loadingAllKeyRef.current = null;
+        setLoadingAllKey(null);
+      }
+    }
+  };
+
+  // 펼친 목록은 이 화면이 읽어 둔 것이라 저장 뒤 첫 쪽처럼 다시 그려지지 않는다. 저장이 끝나면 전체를 다시 읽어 서버와
+  //   맞추고, 다시 읽지 못하면 첫 쪽 보기로 돌아간다(남은 수와 단추는 서버가 센 전체 수로 다시 보인다).
+  //   저장 transition 안에서 기다려, 다시 읽은 목록이 올 때까지 낙관적 행이 남는다.
+  const refreshExpanded = async () => {
+    const requestKey = postKey;
+    if (expanded?.postKey !== requestKey) return;
+    try {
+      const comments = await fetchAllComments(pstSn, bbsId);
+      if (postKeyRef.current === requestKey) setExpanded({ postKey: requestKey, comments });
+    } catch {
+      if (postKeyRef.current === requestKey) setExpanded(null);
     }
   };
 
@@ -234,6 +219,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
           else toast(result.message || '댓글 등록에 실패했습니다.', 'error');
         } else {
           createValidation.setFormErrors({}, false);
+          await refreshExpanded();
         }
       } catch {
         setAnsCn(current => current.trim() ? current : content);
@@ -278,8 +264,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
           toast(result.message || '삭제에 실패했습니다.', 'error');
         } else {
           addOptimisticComment({ type: 'delete', payload: id });
-          // 첫 쪽은 저장 뒤 다시 그려지지만 더 읽은 댓글은 이 화면의 상태라 직접 뺀다.
-          setMoreState((previous) => ({ ...previous, comments: previous.comments.filter((comment) => comment.ansSn !== id) }));
+          await refreshExpanded();
         }
       } catch {
         toast('댓글 삭제 중 오류가 발생했습니다.', 'error');
@@ -321,10 +306,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
         } else {
           editValidation.setFormErrors({}, false);
           setEditingId(null);
-          setMoreState((previous) => ({
-            ...previous,
-            comments: previous.comments.map((comment) => comment.ansSn === id ? { ...comment, ansCn: originalContent } : comment),
-          }));
+          await refreshExpanded();
         }
       } catch {
         setEditingId(id);
@@ -507,11 +489,11 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
             type="button"
             variant="outline"
             size="sm"
-            disabled={loadingMore}
-            aria-busy={loadingMore}
-            onClick={() => { void handleLoadMore(); }}
+            disabled={loadingAll}
+            aria-busy={loadingAll}
+            onClick={() => { void handleShowAll(); }}
           >
-            {loadingMore ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> 불러오는 중…</> : '댓글 더 보기'}
+            {loadingAll ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> 불러오는 중…</> : '댓글 모두 보기'}
           </Button>
         </div>
       )}

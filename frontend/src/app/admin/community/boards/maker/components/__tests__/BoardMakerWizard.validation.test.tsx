@@ -20,7 +20,8 @@ const { createBoardMaster, getBoardMasterList, getBoardMaster, batchUpdateBoardM
       { cmntySn: 8, cmntyNm: '폐쇄된 모임', useYn: 'N' },
     ],
     queryFn: undefined as undefined | (() => Promise<unknown>),
-    state: {} as { isPending?: boolean; isError?: boolean },
+    options: undefined as undefined | Record<string, unknown>,
+    state: {} as { isPending?: boolean; isError?: boolean; keepData?: boolean },
     refetch: undefined as unknown as ReturnType<typeof vi.fn>,
   },
 }));
@@ -38,7 +39,10 @@ vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn(), removeQueries: vi.fn() }),
   useQuery: (options: { queryFn?: () => Promise<unknown> }) => {
     communities.queryFn = options.queryFn;
-    return { data: communities.state.isPending || communities.state.isError ? undefined : communities.current, ...communities.state, refetch: communities.refetch };
+    communities.options = options;
+    const { keepData, ...state } = communities.state;
+    const hasData = keepData || !(state.isPending || state.isError);
+    return { data: hasData ? communities.current : undefined, ...state, refetch: communities.refetch };
   },
 }));
 vi.mock('@/services/business/user/community/CommunityUserService', () => ({
@@ -886,6 +890,17 @@ describe('BoardMakerWizard validation', () => {
       expect(screen.queryByText('귀속할 수 있는 사용 중인 커뮤니티가 없습니다.')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: '커뮤니티 목록 다시 불러오기' }));
       expect(communities.refetch).toHaveBeenCalledTimes(1);
+      // 앱 기본값은 데이터 없는 서버 오류를 오류 경계로 올린다 — 이 칸은 마법사를 지우지 않고 안에서 알린다.
+      expect(communities.options?.throwOnError).toBe(false);
+    });
+
+    it('전에 읽은 목록이 있는데 새로 읽지 못하면 후보를 두고 새로 읽지 못했다고 알린다', () => {
+      communities.state = { isError: true, keepData: true };
+      render(<BoardMakerWizard />);
+
+      expect(screen.getByText('커뮤니티 목록을 새로 불러오지 못했습니다. 보이는 후보는 전에 불러온 목록입니다.')).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: '연구모임' })).toBeInTheDocument();
+      expect(screen.queryByText('커뮤니티 목록을 불러오지 못해 귀속할 커뮤니티를 고를 수 없습니다.')).toBeNull();
     });
 
     it('읽는 중과 사용 중인 커뮤니티가 없는 경우를 서로 다르게 말한다', () => {

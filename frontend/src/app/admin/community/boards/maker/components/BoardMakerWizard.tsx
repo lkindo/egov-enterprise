@@ -186,10 +186,15 @@ export function BoardMakerWizard() {
     queryKey: ['board-maker-communities'],
     // 한 쪽(최대 100건)만 읽으면 그 뒤의 커뮤니티를 고를 수 없다 — 끝까지 읽는다.
     queryFn: () => fetchAllPages((page, size) => communityUserService.getCommunityList({ page, size })),
+    // 귀속 후보는 마법사의 한 칸이다. 서버 오류를 화면 오류 경계로 올리면 입력하던 마법사 전체가 사라진다 — 칸 안에서 알린다.
+    throwOnError: false,
   });
   const communityOptions = (communities ?? []).filter((community) => community.useYn === 'Y');
   // 읽지 못한 목록을 빈 목록처럼 보이면 귀속할 커뮤니티가 없다고 믿고 귀속 없이 만든다 — 귀속은 만든 뒤 바꿀 수 없다.
-  const communityStatus = communitiesFailed ? 'failed' : communitiesPending ? 'loading' : communityOptions.length === 0 ? 'empty' : null;
+  //   전에 읽은 목록이 있으면 그 후보는 그대로 두고, 새로 읽지 못했다는 사실만 알린다.
+  const communityStatus = communitiesFailed
+    ? (communities ? 'stale' : 'failed')
+    : communitiesPending ? 'loading' : communityOptions.length === 0 ? 'empty' : null;
   /* reusable-base:community:end */
 
   const selectedTemplate = watch('tmpltId');
@@ -624,9 +629,13 @@ export function BoardMakerWizard() {
                             </option>
                           ))}
                         </NativeSelect>
-                        {communityStatus === 'failed' ? (
+                        {communityStatus === 'failed' || communityStatus === 'stale' ? (
                           <div id="cmntySn-status" role="alert" className="flex flex-wrap items-center gap-2 text-[length:var(--font-size-body)] text-destructive-emphasis">
-                            <span>커뮤니티 목록을 불러오지 못해 귀속할 커뮤니티를 고를 수 없습니다.</span>
+                            <span>
+                              {communityStatus === 'failed'
+                                ? '커뮤니티 목록을 불러오지 못해 귀속할 커뮤니티를 고를 수 없습니다.'
+                                : '커뮤니티 목록을 새로 불러오지 못했습니다. 보이는 후보는 전에 불러온 목록입니다.'}
+                            </span>
                             <Button
                               type="button"
                               variant="outline"
