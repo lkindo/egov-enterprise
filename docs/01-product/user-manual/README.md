@@ -61,3 +61,10 @@
 | [배너 및 팝업 자산 관리·미리보기](promotion/admin-banner-popup-manage.md) | 관리자 | 배너·팝업 | 배너·팝업 CRUD, 이미지 업로드, 데스크톱·휴대폰 미리보기, 권한 주의사항 |
 | [내 스크랩 저장·목록·수정·삭제 관리](scrap/user-scrap-manage.md) | 사용자 | 스크랩 | 게시글 스크랩 버튼, 협업 허브 탭, 전체 목록 원본 삭제 경고·모달 CRUD |
 | [문자 메시지 발송 및 수신 결과·권한 관리](sms/admin-sms-dispatch-manage.md) | 관리자 | 문자 발송 | SMS/LMS 비동기 발송, 수신자 마스킹·감사 로그, 바이트 카운터·전달 결과 |
+| [결재 허브 조회·기안·승인·보완·재상신 및 대리결재](informalsanction/user-approval-hub-draft.md) | 사용자 | 비공식 결재 | 4탭 허브, 10초 되돌리기 큐, 집중 모드, 3단계 기안·보완·재상신·대리결재 |
+| [월간 일정 캘린더 및 부서 일정 관리](schedule/user-schedule-calendar.md) | 사용자 | 일정 | 월간 캘린더, 개인·부서·전사 공유, 첨부파일, 직접 URL 부서 일정 |
+| [개인 업무 보고 등록·조회·수정·삭제](report/user-work-report-manage.md) | 사용자 | 업무 보고 | 수신자 없는 개인 업무 기록, 첨부 교체·제거, 버전 잠금·물리 삭제 |
+| [메모 보고 작성·수신 열람·지시사항 등록 및 잠금 관리](memoreport/user-memo-report-manage.md) | 사용자 | 메모 보고 | 수신자 지정 보고, 최초 열람 기록, 무결성 토큰 지시·수정/삭제 잠금 |
+| [행사 참가 신청 및 취소](event/user-event-participation.md) | 사용자 | 행사·외부인사 | 진행 행사 카드, 정원·마감·신청/취소·재신청 및 승인/반려 상태 |
+| [행사 정보·신청자 승인 및 외부인사 관리](event/admin-event-external-hr-manage.md) | 관리자 | 행사·외부인사 | 행사 CRUD, 신청자 심사, 외부인사 마스킹·감사 로그·삭제 순서 |
+| [포상 기록 관리](reward/admin-reward-record-manage.md) | 관리자 | 포상 기록 | 포상 기록 CRUD, 수상자 검색(`UserPicker`), 활성 계정 검증·버전 잠금 |
