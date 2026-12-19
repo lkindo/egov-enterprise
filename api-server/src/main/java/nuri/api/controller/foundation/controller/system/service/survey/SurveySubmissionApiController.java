@@ -88,6 +88,7 @@ public class SurveySubmissionApiController {
 
     @Operation(summary = "설문 응답 제출",
             description = "문항 조회 시 받은 srvyVersion이 다르면 409입니다. 같은 사용자의 재제출은 거부합니다.")
+    @nuri.api.support.ConflictResponse("문항 조회 때 받은 설문 버전과 다름")
     @PostMapping("/responses")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveySubmissionApiController#submit')")
     public ResponseEntity<ApiResponse<Integer>> submit(

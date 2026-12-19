@@ -1577,6 +1577,16 @@
               }
             }
           },
+          "409": {
+            "description": "즐겨찾기가 이미 30개임",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -3038,6 +3048,16 @@
               }
             }
           },
+          "409": {
+            "description": "읽은 버전과 다름",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -3131,6 +3151,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "운영자가 마지막 남은 운영자를 해제하려 함(관리자는 해제할 수 있음)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3248,6 +3278,8 @@
         "tags": [
           "comment-api-controller"
         ],
+        "summary": "댓글 수정",
+        "description": "댓글 본문을 수정합니다. 게시글에 댓글을 쓸 수 있어야 하며, 작성자이거나 모든 댓글 수정 권한(COMMENT_UPDATE_ALL)이 있어야 합니다.",
         "operationId": "updateComment",
         "parameters": [
           {
@@ -3337,6 +3369,8 @@
         "tags": [
           "comment-api-controller"
         ],
+        "summary": "댓글 삭제",
+        "description": "댓글을 삭제합니다. 게시글에 댓글을 쓸 수 있어야 하며, 작성자이거나 모든 댓글 삭제 권한(COMMENT_DELETE_ALL)이 있어야 합니다.",
         "operationId": "deleteComment",
         "parameters": [
           {
@@ -3601,6 +3635,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "상세 조회에서 받은 version 과 다름",
             "content": {
               "application/json": {
                 "schema": {
@@ -4215,6 +4259,16 @@
               }
             }
           },
+          "409": {
+            "description": "이미 처리한 결재자이거나 버전이 다름",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -4381,6 +4435,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4636,6 +4700,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "다른 결재선과 이름이 겹침 (code: C008)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7844,6 +7918,16 @@
               }
             }
           },
+          "409": {
+            "description": "구조 버전이 다름",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -8699,6 +8783,16 @@
               }
             }
           },
+          "409": {
+            "description": "조직도에서 읽은 버전과 다름",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -8868,6 +8962,16 @@
               }
             }
           },
+          "409": {
+            "description": "읽은 버전과 다름",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -8992,6 +9096,16 @@
           },
           "403": {
             "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 설정 버전과 다름",
             "content": {
               "application/json": {
                 "schema": {
@@ -9598,6 +9712,16 @@
               }
             }
           },
+          "409": {
+            "description": "불러온 뒤 다른 관리자가 고친 그룹이 있음 — 아무것도 바꾸지 않음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -10097,6 +10221,16 @@
               }
             }
           },
+          "409": {
+            "description": "하위 행정구역 코드가 있음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -10261,6 +10395,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "상세 조회에서 받은 version 과 다름",
             "content": {
               "application/json": {
                 "schema": {
@@ -11417,6 +11561,16 @@
               }
             }
           },
+          "409": {
+            "description": "읽은 버전과 다름",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -11511,6 +11665,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "이미 처리됐거나 버전이 다름",
             "content": {
               "application/json": {
                 "schema": {
@@ -11795,6 +11959,7 @@
         "tags": [
           "Authorization"
         ],
+        "summary": "사용자의 권한 그룹 조회",
         "operationId": "authzMemberships",
         "parameters": [
           {
@@ -11873,6 +12038,7 @@
         "tags": [
           "Authorization"
         ],
+        "summary": "사용자의 권한 그룹 일괄 교체",
         "operationId": "authzReplaceMemberships",
         "parameters": [
           {
@@ -11963,6 +12129,7 @@
         "tags": [
           "Authorization"
         ],
+        "summary": "권한 그룹 상세 조회",
         "operationId": "authzGroup",
         "parameters": [
           {
@@ -12041,6 +12208,7 @@
         "tags": [
           "Authorization"
         ],
+        "summary": "권한 그룹 수정",
         "operationId": "authzUpdateGroup",
         "parameters": [
           {
@@ -12129,6 +12297,7 @@
         "tags": [
           "Authorization"
         ],
+        "summary": "권한 그룹 삭제",
         "operationId": "authzDeleteGroup",
         "parameters": [
           {
@@ -12217,6 +12386,7 @@
         "tags": [
           "Authorization"
         ],
+        "summary": "권한 그룹의 권한 일괄 교체",
         "operationId": "authzReplaceGrants",
         "parameters": [
           {
@@ -12307,6 +12477,7 @@
         "tags": [
           "Authorization"
         ],
+        "summary": "부서의 권한 그룹 조회",
         "operationId": "authzDepartmentMemberships",
         "parameters": [
           {
@@ -12385,6 +12556,7 @@
         "tags": [
           "Authorization"
         ],
+        "summary": "부서의 권한 그룹 변경",
         "operationId": "authzUpdateDepartmentMemberships",
         "parameters": [
           {
@@ -13091,6 +13263,16 @@
               }
             }
           },
+          "409": {
+            "description": "문항 조회 때 받은 설문 버전과 다름",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -13686,6 +13868,16 @@
               }
             }
           },
+          "409": {
+            "description": "조회한 투표 버전과 다름",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -14150,6 +14342,16 @@
               }
             }
           },
+          "409": {
+            "description": "정리하는 사이 즐겨찾기 상태가 달라짐",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -14581,6 +14783,16 @@
               }
             }
           },
+          "409": {
+            "description": "처리 중인 메일임",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -14998,6 +15210,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "마감이 지났거나 정원이 참 (code: C014), 이미 신청·승인됐거나 반려된 신청임 (code: C008)",
             "content": {
               "application/json": {
                 "schema": {
@@ -15490,6 +15712,8 @@
         "tags": [
           "comment-api-controller"
         ],
+        "summary": "댓글 목록 조회",
+        "description": "게시글의 댓글을 등록순으로 조회합니다. 게시글을 열람할 수 있는 사용자만 볼 수 있습니다.",
         "operationId": "getComments",
         "parameters": [
           {
@@ -15590,6 +15814,8 @@
         "tags": [
           "comment-api-controller"
         ],
+        "summary": "댓글 등록",
+        "description": "게시글에 댓글을 등록합니다. 작성자는 요청 본문이 아니라 로그인한 사용자이며, 댓글을 받지 않거나 사용하지 않는 게시판이면 거부합니다.",
         "operationId": "createComment",
         "requestBody": {
           "content": {
@@ -16062,6 +16288,7 @@
         "tags": [
           "auth-api-controller"
         ],
+        "summary": "토큰 재발급",
         "operationId": "reissue",
         "parameters": [
           {
@@ -16113,6 +16340,7 @@
         "tags": [
           "mfa-api-controller"
         ],
+        "summary": "2단계 인증 로그인 확인",
         "operationId": "mfaVerifyLogin",
         "requestBody": {
           "content": {
@@ -16164,6 +16392,7 @@
         "tags": [
           "mfa-api-controller"
         ],
+        "summary": "사이트 전체 2단계 인증 설정 조회",
         "operationId": "mfaSitePolicy",
         "responses": {
           "200": {
@@ -16222,6 +16451,7 @@
         "tags": [
           "mfa-api-controller"
         ],
+        "summary": "사이트 전체 2단계 인증 설정 변경",
         "operationId": "mfaChangeSitePolicy",
         "requestBody": {
           "content": {
@@ -16292,6 +16522,7 @@
         "tags": [
           "mfa-api-controller"
         ],
+        "summary": "관리자 승인 2단계 인증 복구",
         "operationId": "mfaRecoverAccount",
         "requestBody": {
           "content": {
@@ -16362,6 +16593,7 @@
         "tags": [
           "mfa-api-controller"
         ],
+        "summary": "복구 코드 재발급",
         "operationId": "mfaRegenerateRecoveryCodes",
         "requestBody": {
           "content": {
@@ -16432,6 +16664,7 @@
         "tags": [
           "mfa-api-controller"
         ],
+        "summary": "민감 작업 재인증",
         "operationId": "mfaReauthenticate",
         "requestBody": {
           "content": {
@@ -16502,6 +16735,7 @@
         "tags": [
           "mfa-api-controller"
         ],
+        "summary": "2단계 인증 등록 시작",
         "operationId": "mfaStartEnrollment",
         "requestBody": {
           "content": {
@@ -16572,6 +16806,7 @@
         "tags": [
           "mfa-api-controller"
         ],
+        "summary": "로그인 도전으로 2단계 인증 등록 준비",
         "operationId": "mfaPrepareEnrollment",
         "requestBody": {
           "content": {
@@ -16623,6 +16858,7 @@
         "tags": [
           "mfa-api-controller"
         ],
+        "summary": "2단계 인증 등록 확인",
         "operationId": "mfaConfirmEnrollment",
         "requestBody": {
           "content": {
@@ -16674,6 +16910,7 @@
         "tags": [
           "mfa-api-controller"
         ],
+        "summary": "2단계 인증 해제",
         "operationId": "mfaDisable",
         "requestBody": {
           "content": {
@@ -16744,6 +16981,7 @@
         "tags": [
           "auth-api-controller"
         ],
+        "summary": "로그아웃",
         "operationId": "logout",
         "responses": {
           "200": {
@@ -16785,6 +17023,7 @@
         "tags": [
           "auth-api-controller"
         ],
+        "summary": "로그인",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -16910,6 +17149,16 @@
               }
             }
           },
+          "409": {
+            "description": "함께 보낸 임시저장을 이미 상신했거나 그 버전이 다름",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -16995,6 +17244,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "이미 열린 보완 요청이 있음",
             "content": {
               "application/json": {
                 "schema": {
@@ -17272,6 +17531,16 @@
               }
             }
           },
+          "409": {
+            "description": "오늘 이 차수에 이미 알림을 보냄",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -17357,6 +17626,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "이미 처리했거나, 기안자가 이 차수에 참조자를 지정했거나, 문서가 진행 중이 아니거나, 버전이 다름",
             "content": {
               "application/json": {
                 "schema": {
@@ -17497,6 +17776,16 @@
               }
             }
           },
+          "409": {
+            "description": "한 사람당 임시저장 20건을 넘음 (code: C014)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -17621,6 +17910,16 @@
           },
           "403": {
             "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "한 사람당 결재선 20개를 넘음 (code: C014) 또는 같은 이름이 있음 (code: C008)",
             "content": {
               "application/json": {
                 "schema": {
@@ -20895,6 +21194,16 @@
               }
             }
           },
+          "409": {
+            "description": "읽은 버전과 다름",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -22261,6 +22570,16 @@
               }
             }
           },
+          "409": {
+            "description": "그 사이 다른 사람이 같은 글을 고침 — 전체를 되돌림",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -22397,6 +22716,16 @@
           },
           "403": {
             "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "지정 게시판이 섞여 있음 (code: B007)",
             "content": {
               "application/json": {
                 "schema": {
@@ -23862,6 +24191,7 @@
         "tags": [
           "Authorization"
         ],
+        "summary": "권한 그룹 목록 조회",
         "operationId": "authzGroups",
         "responses": {
           "200": {
@@ -23920,6 +24250,7 @@
         "tags": [
           "Authorization"
         ],
+        "summary": "권한 그룹 등록",
         "operationId": "authzCreateGroup",
         "requestBody": {
           "content": {
@@ -24713,6 +25044,16 @@
               }
             }
           },
+          "409": {
+            "description": "이미 추천함",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -25225,6 +25566,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "목록에서 읽은 version 과 다름",
             "content": {
               "application/json": {
                 "schema": {
@@ -30045,6 +30396,7 @@
         "tags": [
           "mfa-api-controller"
         ],
+        "summary": "2단계 인증 상태 조회",
         "operationId": "mfaStatus",
         "responses": {
           "200": {
@@ -30105,6 +30457,7 @@
         "tags": [
           "auth-api-controller"
         ],
+        "summary": "현재 사용자 조회",
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
@@ -30313,6 +30666,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "상세·목록에서 받은 버전과 다름",
             "content": {
               "application/json": {
                 "schema": {
@@ -34435,6 +34798,16 @@
               }
             }
           },
+          "409": {
+            "description": "읽은 버전과 다름",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
             "content": {
@@ -37426,6 +37799,7 @@
         "tags": [
           "Authorization"
         ],
+        "summary": "권한 배정 대상 사용자 검색",
         "operationId": "authzUsers",
         "parameters": [
           {
@@ -37520,6 +37894,7 @@
         "tags": [
           "Authorization"
         ],
+        "summary": "권한 변경 이력 조회",
         "operationId": "authzHistory",
         "parameters": [
           {
@@ -37708,6 +38083,7 @@
         "tags": [
           "Authorization"
         ],
+        "summary": "권한 배정 대상 부서 목록 조회",
         "operationId": "authzDepartments",
         "responses": {
           "200": {
@@ -37768,6 +38144,7 @@
         "tags": [
           "Authorization"
         ],
+        "summary": "권한 카탈로그 조회",
         "operationId": "authzCatalog",
         "responses": {
           "200": {
@@ -37918,7 +38295,7 @@
         }
       }
     },
-    "/api/v1/notes/{relationSn}": {
+    "/api/v1/notes/relations/{relationSn}": {
       "delete": {
         "tags": [
           "Note"
@@ -38156,6 +38533,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "행사가 이미 시작함",
             "content": {
               "application/json": {
                 "schema": {
@@ -38603,6 +38990,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "설정이 지정한 용도가 있는 게시판임 (code: B007)",
             "content": {
               "application/json": {
                 "schema": {

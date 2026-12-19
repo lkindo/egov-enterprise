@@ -74,6 +74,7 @@ public class AdministCodeApiController {
     }
 
     @Operation(summary = "행정코드 삭제", description = "하위 행정구역 코드가 있으면 409 로 거부합니다.")
+    @nuri.api.support.ConflictResponse("하위 행정구역 코드가 있음")
     @DeleteMapping("/{code}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.AdministCodeApiController#deleteAdministCode')")
     public ResponseEntity<ApiResponse<Void>> deleteAdministCode(@PathVariable String code) {

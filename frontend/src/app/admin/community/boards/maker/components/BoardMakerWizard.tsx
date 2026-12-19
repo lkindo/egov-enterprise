@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 /* reusable-base:community:start */
 import { useQuery } from "@tanstack/react-query";
 import { communityUserService } from '@/services/business/user/community/CommunityUserService';
+import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 /* reusable-base:community:end */
@@ -177,9 +178,10 @@ export function BoardMakerWizard() {
   /* reusable-base:community:start */
   const { data: communities } = useQuery({
     queryKey: ['board-maker-communities'],
-    queryFn: () => communityUserService.getCommunityList({ page: 1, size: 100 }),
+    // 한 쪽(최대 100건)만 읽으면 그 뒤의 커뮤니티를 고를 수 없다 — 끝까지 읽는다.
+    queryFn: () => fetchAllPages((page, size) => communityUserService.getCommunityList({ page, size })),
   });
-  const communityOptions = (communities?.list ?? []).filter((community) => community.useYn === 'Y');
+  const communityOptions = (communities ?? []).filter((community) => community.useYn === 'Y');
   /* reusable-base:community:end */
 
   const selectedTemplate = watch('tmpltId');

@@ -96,7 +96,7 @@ describe('NoteHubClient MSW integration (real NoteService HTTP path)', () => {
           openYn: 'Y',
         });
       }),
-      http.delete('*/api/v1/notes/:relationSn', ({ params, request }) => {
+      http.delete('*/api/v1/notes/relations/:relationSn', ({ params, request }) => {
         const url = new URL(request.url);
         expect(url.searchParams.get('type')).toBe('received');
         deletedRelationSn = String(params.relationSn);
@@ -146,7 +146,7 @@ describe('NoteHubClient MSW integration (real NoteService HTTP path)', () => {
         return contractJson(getReceivedNotesOperation, { list, total: list.length, page: 1, size: 20, totalPage: 1 });
       }),
       http.get('*/api/v1/notes/received/unread-count', () => contractJson(getUnreadReceivedCountOperation, 0)),
-      http.delete('*/api/v1/notes/:relationSn', () => contractJson(deleteNoteOperation)),
+      http.delete('*/api/v1/notes/relations/:relationSn', () => contractJson(deleteNoteOperation)),
     );
 
     render(

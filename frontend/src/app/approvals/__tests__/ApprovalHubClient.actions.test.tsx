@@ -2,6 +2,7 @@ import React, { act } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
 import { pendingApprovalCommits, scheduleApprovalCommit } from '../approval-undo-queue';
 
 const mocks = vi.hoisted(() => ({
@@ -157,11 +158,12 @@ function deferred<T>() {
   return { promise, reject, resolve };
 }
 
-function renderClient() {
+/** appListDefaults: 앱 전역 조회 기본값처럼 이전 쪽 목록을 자리표시로 둔다(createAppQueryClient 의 placeholderData). */
+function renderClient({ appListDefaults = false }: { appListDefaults?: boolean } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: {
       mutations: { retry: false },
-      queries: { retry: false },
+      queries: { retry: false, ...(appListDefaults ? { placeholderData: keepPreviousPageData } : {}) },
     },
   });
   const tree = () => (
@@ -294,6 +296,22 @@ describe('ApprovalHubClient handleAction pending contract', () => {
     fireEvent.click(screen.getByRole('button', { name: '새 결재 기안' }));
     expect(screen.getByRole('dialog', { name: '새 결재 기안' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '새 결재 기안' })).not.toBeInTheDocument();
+  });
+
+  it('탭을 옮기면 새 결재함을 받기 전까지 앞 결재함의 문서와 건수를 이 결재함의 것처럼 보이지 않는다', async () => {
+    mocks.getPending.mockResolvedValue({ list: [pendingApproval], total: 7 });
+    const history = deferred<{ list: unknown[]; total: number }>();
+    mocks.getMyHistory.mockReturnValue(history.promise);
+    renderClient({ appListDefaults: true });
+    await screen.findByText('휴가 신청');
+
+    fireEvent.click(screen.getByRole('tab', { name: '내가 올린 결재' }));
+    await waitFor(() => expect(mocks.getMyHistory).toHaveBeenCalled());
+    expect(screen.queryByText('휴가 신청')).not.toBeInTheDocument();
+    expect(screen.queryByText('총 7건')).not.toBeInTheDocument();
+
+    history.resolve({ list: [{ ...pendingApproval, ifmlAtrzSn: 74, taskSeNm: '내가 올린 건' }], total: 1 });
+    await screen.findByText('내가 올린 건');
   });
 
   /**

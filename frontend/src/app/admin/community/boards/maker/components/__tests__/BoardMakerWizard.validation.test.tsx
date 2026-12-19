@@ -15,12 +15,11 @@ const { createBoardMaster, getBoardMasterList, getBoardMaster, batchUpdateBoardM
   confirmMock: vi.fn(),
   // [2026-09-08 PD-CMTY-001] 귀속 후보 목록. 사용 중지된 커뮤니티는 후보에서 빠진다.
   communities: {
-    current: {
-      list: [
-        { cmntySn: 7, cmntyNm: '연구모임', useYn: 'Y' },
-        { cmntySn: 8, cmntyNm: '폐쇄된 모임', useYn: 'N' },
-      ],
-    },
+    current: [
+      { cmntySn: 7, cmntyNm: '연구모임', useYn: 'Y' },
+      { cmntySn: 8, cmntyNm: '폐쇄된 모임', useYn: 'N' },
+    ],
+    queryFn: undefined as undefined | (() => Promise<unknown>),
   },
 }));
 
@@ -35,7 +34,10 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn(), removeQueries: vi.fn() }),
-  useQuery: () => ({ data: communities.current }),
+  useQuery: (options: { queryFn?: () => Promise<unknown> }) => {
+    communities.queryFn = options.queryFn;
+    return { data: communities.current };
+  },
 }));
 vi.mock('@/services/business/user/community/CommunityUserService', () => ({
   communityUserService: { getCommunityList: vi.fn() },
@@ -855,6 +857,20 @@ describe('BoardMakerWizard validation', () => {
 
       await waitFor(() => expect(createBoardMaster).toHaveBeenCalledTimes(1));
       expect(createBoardMaster.mock.calls[0]![0]).toMatchObject({ cmntySn: 7 });
+    });
+
+    it('커뮤니티가 한 쪽(100건)을 넘으면 다음 쪽까지 읽어 뒤의 커뮤니티도 후보에 둔다', async () => {
+      const { communityUserService } = await import('@/services/business/user/community/CommunityUserService');
+      const getCommunityList = vi.mocked(communityUserService.getCommunityList);
+      const firstPage = Array.from({ length: 100 }, (_, index) => ({ cmntySn: index + 1, cmntyNm: `모임 ${index + 1}`, useYn: 'Y' }));
+      getCommunityList.mockReset()
+        .mockResolvedValueOnce({ list: firstPage, total: 101, page: 1, size: 100, totalPage: 2 } as never)
+        .mockResolvedValueOnce({ list: [{ cmntySn: 101, cmntyNm: '모임 101', useYn: 'Y' }], total: 101, page: 2, size: 100, totalPage: 2 } as never);
+      render(<BoardMakerWizard />);
+
+      const loaded = await communities.queryFn!() as { cmntySn: number }[];
+      expect(getCommunityList).toHaveBeenNthCalledWith(2, { page: 2, size: 100 });
+      expect(loaded.map((community) => community.cmntySn)).toContain(101);
     });
 
     // [2026-10-26 ADR-0043 결정 1] 귀속 게시판의 입구는 커뮤니티 화면이다 — 메뉴 안내를 건너뛰고, 사용 전환 안내도 회원 범위로 말한다.

@@ -107,7 +107,7 @@ export const deleteNoteOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
   id: "deleteNote",
   method: "delete",
-  path: "/api/v1/notes/{relationSn}",
+  path: "/api/v1/notes/relations/{relationSn}",
   requestKind: "none",
   responseKind: "void",
   requestRequired: false,

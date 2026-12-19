@@ -2,6 +2,7 @@ package nuri.foundation.core.exception;
 
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import nuri.foundation.core.persistence.VendorErrorCodes;
 import nuri.foundation.core.persistence.VendorSqlDialect;
@@ -29,13 +30,17 @@ import org.springframework.security.authentication.AuthenticationServiceExceptio
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.UnsatisfiedServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -43,6 +48,7 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.util.DisconnectedClientHelper;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import java.sql.SQLException;
 import java.util.Collections;
@@ -229,6 +235,15 @@ public class GlobalExceptionHandler {
                         "요청 확인 토큰이 없거나 맞지 않습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.", locale)
                 : resolve(CommonErrorCode.ACCESS_DENIED.getCode(), null, CommonErrorCode.ACCESS_DENIED.getMessage(), locale);
         return ApiResponse.error(CommonErrorCode.ACCESS_DENIED, message);
+    }
+
+    /**
+     * 보안 체인이 인증 없음으로 거절할 때의 401 본문이다. 컨트롤러가 던진 인증 예외와 같은 코드·문구로 만들어, 클라이언트가
+     * 어느 단계에서 거절됐는지와 무관하게 같은 형식을 읽게 한다. 로케일은 {@link #securityChainDenied} 와 같이 호출부가 정한다.
+     */
+    public ApiResponse<Void> securityChainUnauthenticated(Locale locale) {
+        return ApiResponse.error(CommonErrorCode.UNAUTHORIZED, resolve(CommonErrorCode.UNAUTHORIZED.getCode(), null,
+                CommonErrorCode.UNAUTHORIZED.getMessage(), locale));
     }
 
     /**
@@ -457,6 +472,43 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 위에서 따로 잡지 않은 요청 바인딩 실패(필수 헤더·쿠키 누락 등)도 클라이언트가 고칠 요청이라 400 이다. 다만 경로 변수 누락은
+     * 매핑과 메서드 인자 이름이 어긋난 서버 결함이라 500 으로 남긴다 — 값이 있었는데 변환 뒤 비게 된 경우만 400 이다.
+     */
+    @ExceptionHandler(ServletRequestBindingException.class)
+    protected ResponseEntity<ApiResponse<Void>> handleRequestBinding(ServletRequestBindingException e) {
+        if (e instanceof MissingPathVariableException && e.getStatusCode().is5xxServerError()) {
+            return handleException(e);
+        }
+        log.warn(">>> Request binding failed: {}", e.getMessage());
+        return ResponseEntity.badRequest().body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE,
+                resolve(CommonErrorCode.INVALID_INPUT_VALUE)));
+    }
+
+    /**
+     * 클라이언트가 받겠다고 한 형식(Accept)으로 응답을 만들 수 없다. 그 형식으로는 오류 본문도 쓸 수 없으므로 본문 없이 406 만 준다.
+     */
+    @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+    protected ResponseEntity<ApiResponse<Void>> handleHttpMediaTypeNotAcceptable(HttpMediaTypeNotAcceptableException e) {
+        log.warn(">>> Not acceptable: {}", e.getMessage());
+        return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build();
+    }
+
+    /**
+     * 비동기 응답이 시간 안에 끝나지 않았다 — 서버 결함이 아니라 지금 처리하지 못한 것이라 503 이다. 응답을 이미 쓰기 시작했으면
+     * 상태를 바꿀 수 없으므로 아무것도 덧쓰지 않는다.
+     */
+    @ExceptionHandler(AsyncRequestTimeoutException.class)
+    protected ResponseEntity<ApiResponse<Void>> handleAsyncRequestTimeout(AsyncRequestTimeoutException e,
+            HttpServletResponse response) {
+        log.warn(">>> Async request timed out");
+        if (response != null && response.isCommitted()) {
+            return null;
+        }
+        return connectionUnavailableResponse();
+    }
+
+    /**
      * 업로드가 서블릿 크기 한도({@code spring.servlet.multipart.max-file-size}·{@code max-request-size})를 넘었다 — edge
      * nginx 가 본문 한도 초과에 주는 상태와 같은 413 이다. 한도는 환경 변수로 바뀌므로 문구에 숫자를 싣지 않는다.
      */
@@ -626,6 +678,11 @@ public class GlobalExceptionHandler {
             log.warn(">>> Invalid request parameter: {}", e.getMessage());
             return ResponseEntity.badRequest().body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE,
                     resolve(CommonErrorCode.INVALID_INPUT_VALUE)));
+        }
+        // 클라이언트가 연결을 끊었다(창 닫기·내려받기 취소) — 받을 상대가 없어 응답을 쓰지 않고, 서버 오류로 남기지도 않는다.
+        if (DisconnectedClientHelper.isClientDisconnectedException(e)) {
+            log.debug(">>> Client disconnected: {}", e.getClass().getSimpleName());
+            return null;
         }
         log.error(">>> Internal Server Error: {} - ExceptionType: {}", e.getMessage(), e.getClass().getName(), e);
         return new ResponseEntity<>(

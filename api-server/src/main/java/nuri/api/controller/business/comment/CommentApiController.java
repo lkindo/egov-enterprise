@@ -1,5 +1,6 @@
 package nuri.api.controller.business.comment;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import nuri.business.service.board.BoardAccessService;
 import nuri.business.service.comment.CommentService;
@@ -23,6 +24,7 @@ public class CommentApiController {
     private final CommentService commentService;
     private final BoardAccessService boardAccess;
 
+    @Operation(summary = "댓글 목록 조회", description = "게시글의 댓글을 등록순으로 조회합니다. 게시글을 열람할 수 있는 사용자만 볼 수 있습니다.")
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.comment.CommentApiController#getComments')")
     public ResponseEntity<ApiResponse<PageResponse<CommentDto>>> getComments(
@@ -41,6 +43,7 @@ public class CommentApiController {
      * <p>{@code getUsername()} 이 아니라 {@code getEsntlId()} 를 쓴다 — 두 값이 같더라도
      * {@code wrter_id} 는 esntlId 축이며, {@link CustomUserDetails} 가 그 혼동을 경고한다.
      */
+    @Operation(summary = "댓글 등록", description = "게시글에 댓글을 등록합니다. 작성자는 요청 본문이 아니라 로그인한 사용자이며, 댓글을 받지 않거나 사용하지 않는 게시판이면 거부합니다.")
     @PostMapping
     @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.comment.CommentApiController#createComment')")
@@ -53,6 +56,7 @@ public class CommentApiController {
                 commentService.createComment(userDetails.getEsntlId(), userDetails.getUserNm(), commentDto)));
     }
 
+    @Operation(summary = "댓글 수정", description = "댓글 본문을 수정합니다. 게시글에 댓글을 쓸 수 있어야 하며, 작성자이거나 모든 댓글 수정 권한(COMMENT_UPDATE_ALL)이 있어야 합니다.")
     @PutMapping("/{commentNo}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.comment.CommentApiController#updateComment')")
     public ResponseEntity<ApiResponse<Void>> updateComment(
@@ -63,6 +67,7 @@ public class CommentApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
+    @Operation(summary = "댓글 삭제", description = "댓글을 삭제합니다. 게시글에 댓글을 쓸 수 있어야 하며, 작성자이거나 모든 댓글 삭제 권한(COMMENT_DELETE_ALL)이 있어야 합니다.")
     @DeleteMapping("/{commentNo}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.comment.CommentApiController#deleteComment')")
     public ResponseEntity<ApiResponse<Void>> deleteComment(@PathVariable Long commentNo) {

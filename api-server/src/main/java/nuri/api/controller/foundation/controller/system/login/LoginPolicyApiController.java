@@ -43,7 +43,7 @@ public class LoginPolicyApiController {
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.login.LoginPolicyApiController#getLoginPolicyList')")
     public ResponseEntity<ApiResponse<PageResponse<LoginPolicyDto>>> getLoginPolicyList(
-            @Valid @ModelAttribute BaseSearchDto searchDto) throws Exception {
+            @Valid @ModelAttribute BaseSearchDto searchDto) {
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(loginPolicyManageService.selectLoginPolicyPage(searchDto))));
     }
 
@@ -51,7 +51,7 @@ public class LoginPolicyApiController {
     @GetMapping("/{userId}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.login.LoginPolicyApiController#getLoginPolicy')")
     public ResponseEntity<ApiResponse<LoginPolicyDto>> getLoginPolicy(
-            @PathVariable("userId") String userId) throws Exception {
+            @PathVariable("userId") String userId) {
         LoginPolicyDto result = loginPolicyManageService.selectLoginPolicy(userId);
         return ResponseEntity.ok(ApiResponse.success(result));
     }
@@ -63,7 +63,7 @@ public class LoginPolicyApiController {
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.login.LoginPolicyApiController#insertLoginPolicy')")
     public ResponseEntity<ApiResponse<String>> insertLoginPolicy(
             @PathVariable("userId") String userId,
-            @Valid @RequestBody LoginPolicyDto loginPolicy) throws Exception {
+            @Valid @RequestBody LoginPolicyDto loginPolicy) {
         loginPolicy.setUserId(userId);
         loginPolicyManageService.insertLoginPolicy(loginPolicy);
         // 로그인 정책은 사용자 ID 로 식별한다(PUT·DELETE /{userId}).
@@ -76,7 +76,7 @@ public class LoginPolicyApiController {
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.login.LoginPolicyApiController#updateLoginPolicy')")
     public ResponseEntity<ApiResponse<Void>> updateLoginPolicy(
             @PathVariable("userId") String userId,
-            @Valid @RequestBody LoginPolicyDto loginPolicy) throws Exception {
+            @Valid @RequestBody LoginPolicyDto loginPolicy) {
         loginPolicy.setUserId(userId);
         loginPolicyManageService.updateLoginPolicy(loginPolicy);
         return ResponseEntity.ok(ApiResponse.success(null));
@@ -87,7 +87,7 @@ public class LoginPolicyApiController {
     @DeleteMapping("/{userId}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.login.LoginPolicyApiController#deleteLoginPolicy')")
     public ResponseEntity<ApiResponse<Void>> deleteLoginPolicy(
-            @PathVariable("userId") String userId) throws Exception {
+            @PathVariable("userId") String userId) {
         LoginPolicyDto dto = LoginPolicyDto.builder().userId(userId).build();
         loginPolicyManageService.deleteLoginPolicy(dto);
         return ResponseEntity.ok(ApiResponse.success(null));

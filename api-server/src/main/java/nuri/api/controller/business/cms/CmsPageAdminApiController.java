@@ -80,6 +80,7 @@ public class CmsPageAdminApiController {
     }
 
     @Operation(summary = "초안 저장", description = "초안을 저장합니다. 게시본은 바뀌지 않습니다. 읽은 버전과 다르면 409 입니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름")
     @PutMapping("/{contsSn}/draft")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.cms.CmsPageAdminApiController#saveDraft')")
     public ResponseEntity<ApiResponse<CmsPageDetailDto>> saveDraft(
@@ -88,6 +89,7 @@ public class CmsPageAdminApiController {
     }
 
     @Operation(summary = "게시", description = "저장된 초안을 새 게시본으로 게시합니다. 읽은 버전과 다르면 409 입니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름")
     @PostMapping("/{contsSn}/publish")
     @SensitiveOperation("콘텐츠 페이지 게시")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.cms.CmsPageAdminApiController#publish')")
@@ -122,6 +124,7 @@ public class CmsPageAdminApiController {
     }
 
     @Operation(summary = "초안 페이지 삭제", description = "한 번도 게시하지 않은 페이지와 그 첨부를 지웁니다. 게시한 적이 있으면 400 입니다. 읽은 버전과 다르면 409 입니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름")
     @DeleteMapping("/{contsSn}")
     @SensitiveOperation("콘텐츠 초안 페이지 삭제")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.cms.CmsPageAdminApiController#deleteDraftPage')")

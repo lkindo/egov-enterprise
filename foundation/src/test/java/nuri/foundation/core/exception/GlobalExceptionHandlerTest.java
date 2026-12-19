@@ -887,6 +887,72 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("요청 바인딩 실패는 400, 경로 변수 이름 불일치는 서버 결함이라 500 이다")
+    void requestBindingFailuresAreBadRequestExceptPathVariableMismatch() throws Exception {
+        var parameter = new org.springframework.core.MethodParameter(
+                GlobalExceptionHandlerTest.class.getDeclaredMethod("bindingTarget", String.class), 0);
+        ResponseEntity<ApiResponse<Void>> header = handler.handleRequestBinding(
+                new org.springframework.web.bind.MissingRequestHeaderException("X-Request-Id", parameter));
+        assertEquals(HttpStatus.BAD_REQUEST, header.getStatusCode());
+        assertEquals("C001", header.getBody().code());
+        ResponseEntity<ApiResponse<Void>> cookie = handler.handleRequestBinding(
+                new org.springframework.web.bind.MissingRequestCookieException("refreshToken", parameter));
+        assertEquals(HttpStatus.BAD_REQUEST, cookie.getStatusCode());
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, handler.handleRequestBinding(
+                new org.springframework.web.bind.MissingPathVariableException("relationSn", parameter)).getStatusCode());
+        // 값이 왔는데 변환 뒤 비었으면 요청 탓이다.
+        assertEquals(HttpStatus.BAD_REQUEST, handler.handleRequestBinding(
+                new org.springframework.web.bind.MissingPathVariableException("relationSn", parameter, true)).getStatusCode());
+    }
+
+    @SuppressWarnings("unused")
+    private static void bindingTarget(String value) {
+    }
+
+    @Test
+    @DisplayName("받을 수 없는 응답 형식은 본문 없는 406, 비동기 시간 초과는 503 이다")
+    void notAcceptableAndAsyncTimeoutAreNotServerErrors() {
+        ResponseEntity<ApiResponse<Void>> notAcceptable = handler.handleHttpMediaTypeNotAcceptable(
+                new org.springframework.web.HttpMediaTypeNotAcceptableException(
+                        List.of(org.springframework.http.MediaType.APPLICATION_JSON)));
+        assertEquals(HttpStatus.NOT_ACCEPTABLE, notAcceptable.getStatusCode());
+        assertNull(notAcceptable.getBody());
+
+        var response = new org.springframework.mock.web.MockHttpServletResponse();
+        ResponseEntity<ApiResponse<Void>> timeout = handler.handleAsyncRequestTimeout(
+                new org.springframework.web.context.request.async.AsyncRequestTimeoutException(), response);
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, timeout.getStatusCode());
+        assertEquals("5", timeout.getHeaders().getFirst(org.springframework.http.HttpHeaders.RETRY_AFTER));
+
+        // 이미 내려보내기 시작한 응답은 상태를 바꿀 수 없다 — 덧쓰지 않는다.
+        response.setCommitted(true);
+        assertNull(handler.handleAsyncRequestTimeout(
+                new org.springframework.web.context.request.async.AsyncRequestTimeoutException(), response));
+    }
+
+    @Test
+    @DisplayName("클라이언트가 연결을 끊은 실패는 응답을 쓰지 않고 500 으로 남기지 않는다")
+    void clientDisconnectIsNotAServerError() {
+        assertNull(handler.handleException(
+                new org.springframework.web.context.request.async.AsyncRequestNotUsableException("Response not usable")));
+        assertNull(handler.handleException(new org.apache.catalina.connector.ClientAbortException(
+                new java.io.IOException("Connection reset by peer"))));
+        // 다른 입출력 실패는 서버 오류로 남는다.
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR,
+                handler.handleException(new java.io.IOException("disk full")).getStatusCode());
+    }
+
+    @Test
+    @DisplayName("보안 체인의 401 본문은 컨트롤러 인증 예외와 같은 코드다")
+    void securityChainUnauthenticatedUsesAuthenticationCode() {
+        ApiResponse<Void> body = handler.securityChainUnauthenticated(java.util.Locale.KOREAN);
+        assertEquals("A001", body.code());
+        assertEquals(401, body.status());
+        assertFalse(body.success());
+    }
+
+    @Test
     @DisplayName("[2026-09-24 ZAP] multipart 는 가장 안쪽 원인으로 가른다 — 형식 오류 400, 크기 초과 413, 서버 IO 실패 500")
     void testMultipartFailuresAreClassifiedByRootCause() {
         String parseFailure = "Failed to parse multipart servlet request";

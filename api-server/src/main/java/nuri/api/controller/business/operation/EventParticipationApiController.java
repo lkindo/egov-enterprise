@@ -43,6 +43,7 @@ public class EventParticipationApiController {
     @Operation(summary = "행사 참가 신청",
             description = "현재 사용자로 신청합니다. 마감이 지났거나 정원이 찼으면 409(C014), 이미 신청·승인됐거나 반려된 신청이면 409(C008) 입니다. "
                     + "취소한 신청은 같은 신청을 다시 연다 — 새 자원을 만드는 생성형이 아니라 행위형 POST 라 200 입니다(ADR-0036, 커뮤니티 가입과 같다).")
+    @nuri.api.support.ConflictResponse("마감이 지났거나 정원이 참 (code: C014), 이미 신청·승인됐거나 반려된 신청임 (code: C008)")
     @PostMapping("/{evntSn}/applications")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.EventParticipationApiController#applyForEvent')")
     public ResponseEntity<ApiResponse<EventApplicationDto>> applyForEvent(@PathVariable Long evntSn) {
@@ -51,6 +52,7 @@ public class EventParticipationApiController {
 
     @Operation(summary = "행사 참가 신청 취소",
             description = "내 신청(신청·승인)을 취소합니다. 행사가 이미 시작했으면 409, 신청 내역이 없으면 404 입니다.")
+    @nuri.api.support.ConflictResponse("행사가 이미 시작함")
     @DeleteMapping("/{evntSn}/applications/me")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.EventParticipationApiController#cancelEventApplication')")
     public ResponseEntity<ApiResponse<Void>> cancelEventApplication(@PathVariable Long evntSn) {

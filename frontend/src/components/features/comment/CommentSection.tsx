@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { CommentVO } from '@/types/business/comment';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { createComment, deleteComment, updateComment } from '@/app/actions/commentActions';
+import { commentService } from '@/services/business/comment/commentService';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { FormErrorSummary } from '@/components/ui/form';
@@ -21,6 +22,9 @@ import {
   commentEditValidationLabels,
   mapCommentEditFieldErrors,
 } from './comment-form-validation';
+
+/** 더 보기 한 번에 읽는 댓글 수 — 상세 서버 조회의 첫 쪽 크기와 같다. */
+const COMMENT_PAGE_SIZE = 100;
 
 interface CommentSectionProps {
   pstSn: number;
@@ -68,9 +72,17 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
       ? canPermission(user, 'COMMENT_UPDATE') && comment.editable === true
       : canPermission(user, 'COMMENT_DELETE') && comment.deletable === true;
   
+  // 첫 쪽 뒤로 더 읽은 댓글. 서버 목록은 등록순이라 읽은 댓글은 늘 앞쪽 연속 구간이고, 첫 쪽이 다시 그려져(저장 뒤
+  //   revalidate) 겹치는 행은 번호로 거른다.
+  const [moreComments, setMoreComments] = useState<CommentVO[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadingMoreRef = useRef(false);
+  const initialIds = new Set(initialComments.map((comment) => comment.ansSn));
+  const loadedComments = [...initialComments, ...moreComments.filter((comment) => !initialIds.has(comment.ansSn))];
+
   // Optimistic State Management (React 19)
   const [optimisticComments, addOptimisticComment] = useOptimistic<CommentView[], OptimisticCommentAction>(
-    initialComments,
+    loadedComments,
     (state, action) => {
       switch (action.type) {
         // [2026-09-26 DIP C7] 서버는 댓글을 등록순으로 준다. 새 댓글을 맨 앞에 두면 새로고침 뒤 맨 뒤로 튄다.
@@ -108,8 +120,28 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
   const hasWritePending = createPending || editPendingId !== null || deletePendingId !== null;
   // 표시 수는 서버가 센 전체 수를 기준으로 하고, 이 화면에서 더하거나 지운 만큼만 반영한다.
   //   종전에는 불러온 행 수를 세어 100개를 넘는 글도 '댓글 100개' 라 말했다.
-  const hiddenCommentCount = Math.max(0, (totalComments ?? initialComments.length) - initialComments.length);
+  const hiddenCommentCount = Math.max(0, (totalComments ?? initialComments.length) - loadedComments.length);
   const commentCount = optimisticComments.length + hiddenCommentCount;
+
+  const handleLoadMore = async () => {
+    if (loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    try {
+      // 다음 쪽은 읽은 수로 정한다 — 앞쪽 댓글이 지워져 행이 당겨져도 건너뛰는 댓글 없이 겹치는 행만 생긴다.
+      const page = Math.floor(loadedComments.length / COMMENT_PAGE_SIZE) + 1;
+      const result = await commentService.getComments({ pstSn, bbsId, page, size: COMMENT_PAGE_SIZE });
+      setMoreComments((previous) => {
+        const known = new Set(previous.map((comment) => comment.ansSn));
+        return [...previous, ...(result.list ?? []).filter((comment) => !known.has(comment.ansSn))];
+      });
+    } catch {
+      toast('댓글을 더 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', 'error');
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  };
 
   const handleCreate = (formData: FormData) => {
     if (!canCreateComment || createPendingRef.current) return;
@@ -199,6 +231,8 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
           toast(result.message || '삭제에 실패했습니다.', 'error');
         } else {
           addOptimisticComment({ type: 'delete', payload: id });
+          // 첫 쪽은 저장 뒤 다시 그려지지만 더 읽은 댓글은 이 화면의 상태라 직접 뺀다.
+          setMoreComments((previous) => previous.filter((comment) => comment.ansSn !== id));
         }
       } catch {
         toast('댓글 삭제 중 오류가 발생했습니다.', 'error');
@@ -240,6 +274,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
         } else {
           editValidation.setFormErrors({}, false);
           setEditingId(null);
+          setMoreComments((previous) => previous.map((comment) => comment.ansSn === id ? { ...comment, ansCn: originalContent } : comment));
         }
       } catch {
         setEditingId(id);
@@ -264,11 +299,6 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
         </div>
       </div>
 
-      {hiddenCommentCount > 0 && (
-        <p role="note" className="text-xs text-muted-foreground">
-          댓글이 많아 처음 {initialComments.length}개만 보입니다. 나머지 {hiddenCommentCount}개는 이 화면에서 볼 수 없습니다.
-        </p>
-      )}
 
       {/* Comment List */}
       <div className="divide-y divide-border rounded-[var(--radius)] border border-border">
@@ -417,6 +447,24 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
             ))
           )}
       </div>
+
+      {!unavailable && hiddenCommentCount > 0 && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-muted-foreground">
+            {loadedComments.length}개를 보고 있습니다. 아직 보지 않은 댓글이 {hiddenCommentCount}개 있습니다.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={loadingMore}
+            aria-busy={loadingMore}
+            onClick={() => { void handleLoadMore(); }}
+          >
+            {loadingMore ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> 불러오는 중…</> : '댓글 더 보기'}
+          </Button>
+        </div>
+      )}
 
       {/* Comment Form */}
       {unavailable ? null : !boardInUse ? (
