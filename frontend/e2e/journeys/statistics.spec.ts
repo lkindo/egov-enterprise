@@ -15,8 +15,9 @@ test.describe('협업 도구', () => {
             storageState: 'playwright/.auth/admin.json',
             viewport: { width: 1920, height: 1080 }
         });
-        test("접속 통계 차트를 새로고침하고 CSV를 내려받는다", async ({ statsPage }) => {
+        test("접속 통계 차트를 새로고침하고 CSV를 내려받는다", async ({ statsPage, page }) => {
             console.log('\n>>> Starting Intelligence: Dashboard Validation');
+            const openedOn = screenDate(0);
             await statsPage.goto();
             await statsPage.verifyChartsVisible();
             // [2026-07-27] 종전의 `changePeriod('MONTHLY_BATCH (30D)')` 를 걷어냈다 — 그 셀렉트는
@@ -24,11 +25,35 @@ test.describe('협업 도구', () => {
             await statsPage.refresh();
             // 엑셀 내보내기 검증
             console.log('>>> Verifying Excel Export capability');
+            // 내용은 화면 표와 같은 서버 계열(최근 1개월, 빈 날 0)이다. 새로고침이 끝난 뒤의 표를 모든 쪽에서 읽어 파일 전체와 행 단위로
+            //   비교한다 — 오늘 값은 다른 시험의 로그인으로 바뀌므로 API 를 따로 읽지 않는다. 이 실행의 로그인이 집계된 날(보통 오늘,
+            //   자정을 넘겼으면 어제)이 있어야 값이 전부 0 인 파일을 가른다. 격리 E2E 는 매 실행 새 DB 라 실행 전의 날은 0 이다.
+            const days = Number(/집계 일수 (\d+)일/.exec(await page.getByTestId('report-basis').textContent() ?? '')?.[1]);
+            expect(days, '최근 1개월의 날을 빼지 않는다').toBeGreaterThanOrEqual(28);
+            const pager = page.getByRole('navigation', { name: '페이지 탐색' });
+            const shownRows: string[] = [];
+            for (let pageNo = 1; pageNo <= Math.ceil(days / 10); pageNo++) {
+                if (pageNo > 1) {
+                    await pager.getByRole('button', { name: '다음 페이지', exact: true }).click();
+                    await expect(pager.getByRole('button', { name: `${pageNo} 페이지`, exact: true })).toHaveAttribute('aria-current', 'page');
+                }
+                for (const row of await sourceRows(page).all()) {
+                    const [date, value] = (await row.getByRole('cell').allTextContents()).map(text => text.trim());
+                    shownRows.push(`"${date}","${(value ?? '').replace(/,/g, '')}"`);
+                }
+            }
+            expect(shownRows, '표의 모든 쪽이 집계 일수만큼의 날이다').toHaveLength(days);
+            expect(shownRows.some(line => !line.endsWith(',"0"')), '이 실행의 로그인이 집계된 날이 있다').toBe(true);
             const download = await statsPage.exportExcel();
-            // [2026-07-27 정정] 기대 파일명이 'system_intelligence_stats' 로 굳어 있었으나 실제 산출물은
-            // `system_connect_stats_YYYY-MM-DD.csv` 다(AdminStatsClient 의 DataExportExcel filename).
-            // 접속 집계를 내보내는 버튼이므로 현행 이름이 내용과 더 맞는다 — 단언을 실물에 맞춘다.
-            expect(download.suggestedFilename()).toContain('system_connect_stats');
+            // 산출물은 `system_connect_stats_YYYY-MM-DD.csv` 다(AdminStatsClient 의 DataExportExcel filename).
+            expect(download.suggestedFilename()).toMatch(/^system_connect_stats_\d{4}-\d{2}-\d{2}\.csv$/);
+            const lines = (await downloadedText(download)).split('\n');
+            expect(lines, '파일은 머리글 뒤에 화면 표의 행을 그대로 싣는다').toEqual(['"집계 일자","성공 로그인 건수"', ...shownRows]);
+            expect([openedOn, screenDate(0)].map(date => `"${date}",`), '마지막 행은 화면의 오늘이다')
+                .toContain(lines[lines.length - 1]!.replace(/"\d+"$/, ''));
+            for (const quiet of [screenDate(-9), screenDate(-8), screenDate(-7)]) {
+                expect(lines, `${quiet} 은 실행 전의 날이라 0 이다`).toContain(`"${quiet}","0"`);
+            }
         });
     });
 });

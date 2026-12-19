@@ -5,12 +5,38 @@ import { screenYmd } from '../helpers/screen-date';
 import { buildSpecScope } from '../fixtures/error-detector';
 test.describe('Operational Extension & Uncovered Modules', () => {
     test.use({ storageState: 'playwright/.auth/admin.json' });
-    test("외부 인사 목록을 검색하고 등록 버튼을 표시한다", async ({ operationalPage }) => {
-        await operationalPage.gotoExternalHr();
-        // Search
-        await operationalPage.searchExternalHr('홍길동');
-        // Verify button
-        await expect(operationalPage.page.getByRole('button', { name: '인사 등록' })).toBeVisible();
+    test("외부 인사 목록을 검색하고 등록 버튼을 표시한다", async ({ operationalPage, adminRequest }) => {
+        // 찾을 인사를 시험이 직접 만든다 — 시드에 없는 이름으로 찾으면 검색이 결과를 비워도 통과한다. 이름이 다른 인사를 함께 두어
+        //   검색이 성명으로 거르는지도 본다. 외부인사는 행사에 딸려(복합키) 행사부터 만든다.
+        const events = '/api/v1/admin/operation/events';
+        const externalHr = '/api/v1/admin/operation/external-hr';
+        const stamp = randomUUID().slice(0, 8);
+        const createdEvent = await adminRequest.post(events, { data: {
+            evntNm: `E2E 외부인사 행사 ${stamp}`, evntCn: 'e2e 외부인사 검색', bizYr: '2026',
+            evntBgngYmd: '20260501', evntEndYmd: '20260501', evntUseCnt: 1,
+        } });
+        expect(createdEvent.status()).toBe(201);
+        const evntSn = (await createdEvent.json()).data as number;
+        const target = { otsdHrId: `E2EHR${stamp}`, otsdHrNm: `E2E인사${stamp}` };
+        const other = { otsdHrId: `E2EHX${stamp}`, otsdHrNm: `E2E제외${stamp}` };
+        const registered: string[] = [];
+        try {
+            for (const person of [target, other]) {
+                const createdPerson = await adminRequest.post(externalHr, { data: { evntSn, ...person } });
+                expect(createdPerson.status()).toBe(201);
+                registered.push(person.otsdHrId);
+            }
+            await operationalPage.gotoExternalHr();
+            await operationalPage.searchExternalHr(target.otsdHrNm);
+            // 검색어는 표의 '결과 없음' 문구에도 실린다 — 성명 칸으로 센다.
+            await expect(operationalPage.page.locator('td[data-label="성명"]')).toHaveText([target.otsdHrNm]);
+            await expect(operationalPage.page.getByRole('button', { name: '인사 등록' })).toBeVisible();
+        } finally {
+            for (const otsdHrId of registered) {
+                expect((await adminRequest.delete(`${externalHr}/${evntSn}/${otsdHrId}`)).status(), '자기 외부인사 정리').toBe(200);
+            }
+            expect((await adminRequest.delete(`${events}/${evntSn}`)).status(), '자기 행사 정리').toBe(200);
+        }
     });
     test("메모 보고 탭을 전환해도 허브 제목이 유지된다", async ({ operationalPage }) => {
         await operationalPage.gotoMemoReports();

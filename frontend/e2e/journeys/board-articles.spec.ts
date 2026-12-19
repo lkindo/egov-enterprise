@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect,test } from '../fixtures/browser-test';
-import { trackApiRequests } from '../fixtures/hydration';
+import { trackApiRequests, waitForHydration } from '../fixtures/hydration';
 import { getAdminBearerToken } from '../utils/admin-token';
 import { screenYmd } from '../helpers/screen-date';
 test.describe('게시판과 커뮤니티', () => {
@@ -217,7 +217,7 @@ test.describe('게시판과 커뮤니티', () => {
                 { id: 'BBSMSTR_DDDDDDDDDDDD', name: 'Q&A Template' },
             ];
             for (const template of templates) {
-                test(`CRUD Flow for ${template.name}`, async ({ page }) => {
+                test(`CRUD Flow for ${template.name}`, async ({ page, adminRequest }) => {
                     test.slow();
                     console.log(`\n>>> Starting CRUD Flow for: ${template.name}`);
                     page.on('dialog', async (dialog) => {
@@ -350,6 +350,20 @@ test.describe('게시판과 커뮤니티', () => {
                             const updatedArticle = page.locator('a[href*="pstSn="]', { hasText: `${articleTitle} [Updated]` }).first();
                             await expect(updatedArticle).toBeVisible({ timeout: 5000 });
                         }).toPass({ timeout: 30000, intervals: [1000, 2000, 5000] });
+                    });
+                    await test.step('Server: Verify Updated Content', async () => {
+                        // 목록은 제목만 보인다. 첨부 없는 수정은 JSON 저장 경로(saveBoardArticle → PUT)를 지나므로, 그 경로가 본문을
+                        //   실제로 바꿨는지는 서버가 정제해 저장한 본문으로 본다(편집기 문단은 <p> 로 감싸인 채 저장된다).
+                        const href = await page.locator('a[href*="pstSn="]', { hasText: `${articleTitle} [Updated]` }).first().getAttribute('href');
+                        const updatedPstSn = Number(new URL(href ?? '', page.url()).searchParams.get('pstSn'));
+                        expect(Number.isSafeInteger(updatedPstSn) && updatedPstSn > 0, '수정한 글의 번호를 목록 링크에서 읽어야 한다').toBe(true);
+                        if (createdPstSn) expect(updatedPstSn).toBe(createdPstSn);
+                        const stored = await adminRequest.get(`/api/v1/boards/${template.id}/posts/${updatedPstSn}?countView=false`);
+                        expect(stored.status()).toBe(200);
+                        const { pstTtl, pstCn } = (await stored.json()).data as { pstTtl: string; pstCn: string };
+                        expect(pstTtl).toBe(`${articleTitle} [Updated]`);
+                        expect(pstCn, '수정한 본문이 저장돼야 한다').toContain('Updated content.');
+                        expect(pstCn, '처음 본문이 남으면 수정이 본문을 버린 것이다').not.toContain('Initial E2E test content.');
                     });
                     console.log('>>> Step 4: Deleting Article');
                     // Navigate to detail for deletion
@@ -849,25 +863,42 @@ test.describe('화면 품질', () => {
                 const pstSn = String((await created.json())?.data ?? '').trim();
                 expect(pstSn, '생성된 게시글 ID 를 받아야 한다').not.toBe('');
                 const auth = { Authorization: `Bearer ${token}` };
+                /** 서버가 센 추천 수와 내 추천 여부. 화면은 응답 전에 낙관 값을 그리므로 화면 수만으로는 서버 반영을 가를 수 없다. */
+                const serverLikes = async () => {
+                    const response = await request.get(`/api/v1/boards/${bbsId}/posts/${pstSn}?countView=false`, { headers: auth });
+                    expect(response.status()).toBe(200);
+                    const { likeCnt, recommended } = (await response.json()).data as { likeCnt: number; recommended: boolean };
+                    return { likeCnt, recommended };
+                };
                 try {
+                    const initial = await serverLikes();
+                    expect(initial, '방금 만든 글은 추천이 없다').toEqual({ likeCnt: 0, recommended: false });
                     await page.goto(`/admin/community/boards/detail?bbsId=${bbsId}&pstSn=${pstSn}`);
                     // [E2E 감사 B] isVisible 가드 제거 — 추천 버튼이 없으면 실패시킨다(과거: 가드로 무단언 통과).
-                    const likeBtn = page.locator('button').filter({ hasText: /추천|좋아요|Like/i }).first();
+                    const likeBtn = page.getByRole('button', { name: '게시글 추천', exact: true });
                     await expect(likeBtn).toBeVisible({ timeout: 15000 });
-                    const initialCount = await likeBtn.innerText();
+                    // 단추 이름은 '게시글 추천'으로 고정이고 수는 이 설명 요소에만 있다.
+                    const likeCount = page.locator('#board-detail-like-count');
                     await expect(likeBtn).toHaveAttribute('aria-pressed', 'false');
+                    await expect(likeCount).toHaveText(`추천 ${initial.likeCnt}`);
+                    await waitForHydration(likeBtn);
                     await likeBtn.click();
-                    // 낙관적 UI: 즉시 카운트가 변해야 한다.
-                    await expect(likeBtn).not.toHaveText(initialCount, { timeout: 10000 });
-                    // [2026-10-23 ADR-0040 결정 6] 추천은 토글이다 — 눌린 상태가 되고, 다시 누르면 추천을 거둬 처음 수로 돌아온다.
+                    // 추천은 토글이다 — 누르면 서버 수가 정확히 하나 오르고, 다시 누르면 처음 수로 돌아온다. 화면 수는 서버 값을 확인한 뒤에 본다.
+                    await expect.poll(serverLikes, { message: '추천이 서버 수를 정확히 하나 올려야 한다' })
+                        .toEqual({ likeCnt: initial.likeCnt + 1, recommended: true });
                     await expect(likeBtn).toHaveAttribute('aria-pressed', 'true', { timeout: 10000 });
+                    await expect(likeCount).toHaveText(`추천 ${initial.likeCnt + 1}`);
                     await expect(likeBtn).toBeEnabled({ timeout: 10000 });
                     await likeBtn.click();
+                    await expect.poll(serverLikes, { message: '추천 취소가 서버 수를 처음 값으로 돌려야 한다' })
+                        .toEqual(initial);
                     await expect(likeBtn).toHaveAttribute('aria-pressed', 'false', { timeout: 10000 });
-                    await expect(likeBtn).toHaveText(initialCount, { timeout: 10000 });
+                    await expect(likeCount).toHaveText(`추천 ${initial.likeCnt}`);
                     // 취소 뒤에는 다시 추천할 수 있다.
                     await expect(likeBtn).toBeEnabled({ timeout: 10000 });
                     await likeBtn.click();
+                    await expect.poll(serverLikes, { message: '취소 뒤 다시 추천하면 서버 수가 다시 하나 올라야 한다' })
+                        .toEqual({ likeCnt: initial.likeCnt + 1, recommended: true });
                     await expect(likeBtn).toHaveAttribute('aria-pressed', 'true', { timeout: 10000 });
                     await expect(likeBtn).toBeEnabled({ timeout: 10000 });
                     // 서버 계약: 취소는 내 이력이 있을 때만 줄이고, 없으면 지금 수를 그대로 돌려준다(멱등).
@@ -875,10 +906,11 @@ test.describe('화면 품질', () => {
                     const cancelled = await request.delete(likeUrl, { headers: auth });
                     expect(cancelled.ok(), '추천 취소가 성공해야 한다').toBeTruthy();
                     const afterCancel = (await cancelled.json())?.data;
-                    expect(typeof afterCancel, '취소 응답은 지금 추천 수다').toBe('number');
+                    expect(afterCancel, '취소 응답은 처음 수로 돌아온 지금 추천 수다').toBe(initial.likeCnt);
                     const again = await request.delete(likeUrl, { headers: auth });
                     expect(again.ok(), '이력이 없는 취소도 오류가 아니다').toBeTruthy();
                     expect((await again.json())?.data, '이력이 없는 취소는 수를 줄이지 않는다').toBe(afterCancel);
+                    expect(await serverLikes()).toEqual(initial);
                 }
                 finally {
                     // 게시글 상세를 먼저 떠난 뒤 지운다 — 추천 토글 뒤의 재조회가 지운 글을 404 로 받지 않게(PR #930). 떠나기가 실패해도 지운다.

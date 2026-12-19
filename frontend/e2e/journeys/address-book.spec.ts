@@ -160,6 +160,12 @@ test.describe('Advanced Collaboration & Intelligence', () => {
                     addDialog.getByRole('button', { name: '구성원 추가', exact: true }).click(),
                 ]);
                 expect(memberAdded.status()).toBe(200);
+                // 응답 200 과 성명 칸만으로는 이메일·휴대전화가 빠진 저장도 통과한다 — 서버에 남은 구성원을 다시 읽는다.
+                const afterAdd = await adminRequest.get(`/api/v1/address-books/${detailSn}`);
+                expect(afterAdd.status()).toBe(200);
+                expect((await afterAdd.json()).data?.adbkMan, '추가한 구성원은 입력한 성명·이메일·휴대전화로 저장되어야 한다').toEqual([
+                    expect.objectContaining({ nm: memberName, emlAddr: `${marker}@example.com`, mblTelno: '01012345678' }),
+                ]);
                 await expect(addDialog).toBeHidden();
                 await expect(page.getByRole('cell', { name: memberName, exact: true })).toBeVisible();
                 await expect(nameInput).toHaveValue(renamedBookName);

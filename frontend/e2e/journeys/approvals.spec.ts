@@ -187,7 +187,14 @@ test.describe('Enterprise Workflow & Productivity', () => {
         // 다음 단계 사용자는 문서를 조회해도 현재 차례를 처리할 수 없다.
         const premature = await request.get(`${API_BASE}/approvals/${approvalId}`, { headers: finalApprover.authorization });
         expect(premature.ok()).toBe(true);
-        expect((await premature.json()).data.canApprove).toBe(false);
+        const prematureDocument = (await premature.json()).data;
+        expect(prematureDocument.canApprove).toBe(false);
+        // canApprove 는 화면 힌트다 — 화면을 거치지 않고 승인을 보내도 서버가 차례를 따져 거부해야 한다(앞 단계 진행 중 403).
+        const prematureConfirm = await request.put(`${API_BASE}/approvals/${approvalId}/confirm`, {
+            headers: { ...finalApprover.authorization, 'Content-Type': 'application/json' },
+            data: { status: 'C', version: prematureDocument.version },
+        });
+        expect(prematureConfirm.status(), '다음 단계 결재자의 이른 승인은 거부되어야 한다').toBe(403);
         await expect(finalPage.getByText('대기 중인 결재가 없습니다.', { exact: true })).toBeVisible();
         await expect(item(finalPage, documentTitle)).toHaveCount(0);
         await item(firstPage, documentTitle).getByRole('button').click();

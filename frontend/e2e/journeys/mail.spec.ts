@@ -39,7 +39,7 @@ test.describe('Enterprise Mail System E2E', () => {
         await searchInput.press('Enter');
         await mailPage.deleteMail(subject);
     });
-    test('Mail: Multi-recipient Dispatch', async () => {
+    test('Mail: Multi-recipient Dispatch', async ({ adminRequest }) => {
         const subject = `MULTI ${Date.now()}`;
         // Recipients separated by comma or semicolon
         const recipients = 'webmaster@example.com, test1@example.com';
@@ -47,6 +47,12 @@ test.describe('Enterprise Mail System E2E', () => {
         await mailPage.sendMail(recipients, subject, 'Testing multi-recipient delivery logic.');
         // Verification in history
         await mailPage.verifyMailInHistory(subject);
+        // 발신 이력은 수신 주소 하나에 한 건이다 — 화면은 같은 제목의 첫 행만 열므로, 두 수신자 모두 이력에 남았는지 서버에서 센다.
+        const listed = await adminRequest.get(`/api/v1/mails?searchCondition=1&searchKeyword=${encodeURIComponent(subject)}&page=1&size=20`);
+        expect(listed.status()).toBe(200);
+        const rows = ((await listed.json()).data?.list ?? []) as Array<{ sj?: string; recptnPerson?: string }>;
+        expect(rows.filter(row => row.sj === subject).map(row => row.recptnPerson).sort(), '수신자마다 발신 이력이 한 건씩 남아야 한다')
+            .toEqual(['test1@example.com', 'webmaster@example.com']);
         console.log('>>> Multi-recipient mail dispatch verified in history');
     });
     test('Mail: Empty Recipient Validation', async ({ page }) => {

@@ -28,15 +28,16 @@ export class CommunityPage {
         await expect(categoryTab).toHaveAttribute('aria-selected', 'true');
     }
 
-    async verifyCOPList() {
+    /**
+     * 커뮤니티 탭의 주 목록에 `title` 글이 보이는지 본다. 목록 제목 단추의 이름은 `{제목} 상세 보기` 다 — 인기 문서 단추는
+     * 순위·조회수까지 이름에 들어 정확 일치로 갈린다. 표는 탭 이름을 붙인 캡션으로 골라 다른 탭의 목록과 섞지 않는다.
+     */
+    async verifyCOPList(title: string) {
         console.log('>>> [Community] Verifying COP (Community) List');
         await this.selectCategory('COMMUNITY');
         await expect(this.page.getByRole('link', { name: '글쓰기', exact: true })).toBeVisible();
-        
-        // Check for "커뮤니티" specific items if any
-        const articles = this.page.locator('button.group');
-        const count = await articles.count();
-        console.log(`>>> Found ${count} community units.`);
+        const list = this.page.getByRole('table', { name: '커뮤니티 문서 목록', exact: true });
+        await expect(list.getByRole('button', { name: `${title} 상세 보기`, exact: true })).toBeVisible({ timeout: 15000 });
     }
 
     async gotoMaster() {

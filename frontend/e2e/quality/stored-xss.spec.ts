@@ -95,7 +95,10 @@ test.describe('Deep Security Guard', () => {
                         + '<a href="https://example.com" style="position:fixed;inset:0;z-index:9999">overlay</a>'
                         + '<form action="/x"><input name="pw"></form>'
                         + '<script>alert(1)</script>'
-                        + '<p>safe-body</p>',
+                        + '<p>safe-body</p>'
+                        // innerHTML 로 넣은 <script> 는 실행되지 않으므로 dialog 감시만으로는 정제 누락을 못 본다. 이벤트 처리기
+                        //   속성은 innerHTML 로도 실행된다 — 서버 정제가 src(상대 경로)와 처리기를 걷고 img 요소만 남긴다.
+                        + "<img src=x onerror=alert('XSS')>",
                 },
             });
             expect(createRes.ok(), '리치텍스트 XSS 검증용 게시글 시딩이 성공해야 한다').toBeTruthy();
@@ -109,13 +112,28 @@ test.describe('Deep Security Guard', () => {
             });
 
             try {
+                // 화면은 저장값을 한 번 더 정제해 그린다(BoardRichTextContent). 화면만 보면 서버 정제가 빠져도 통과하므로 저장값을 따로 본다.
+                const stored = await request.get(`${BOARD_API}/${bbsId}/posts/${pstSn}?countView=false`, { headers: auth });
+                expect(stored.status()).toBe(200);
+                const storedHtml = (await stored.json()).data.pstCn as string;
+                expect(storedHtml).toContain('<p>safe-body</p>');
+                expect(storedHtml, '서버 저장값에 script 요소가 남으면 안 된다').not.toMatch(/<script\b/i);
+                expect(storedHtml, '서버 저장값에 이벤트 처리기 속성이 남으면 안 된다').not.toMatch(/<[^>]*\son[a-z]+\s*=/i);
+
                 await page.goto(`/admin/community/boards/detail?bbsId=${bbsId}&pstSn=${pstSn}`);
-                await expect(page.getByText('safe-body')).toBeVisible({ timeout: 15000 });
+                const body = page.getByRole('region', { name: '본문', exact: true });
+                await expect(body.getByText('safe-body', { exact: true })).toBeVisible({ timeout: 15000 });
                 await expect(page.locator('form input[name="pw"]')).toHaveCount(0);
                 await expect(page.locator('style:has-text("background:red")')).toHaveCount(0);
                 const overlayLink = page.getByRole('link', { name: 'overlay' });
                 await expect(overlayLink).toBeVisible();
                 await expect(overlayLink).not.toHaveCSS('position', 'fixed');
+                // 처리기 페이로드의 img 는 남아야 아래 속성 검사가 빈 대상을 보지 않는다.
+                await expect(body.locator('img')).toHaveCount(1);
+                await expect(body.locator('script')).toHaveCount(0);
+                expect(await body.evaluate((root) => [...root.querySelectorAll('*')]
+                    .flatMap((element) => element.getAttributeNames().filter((name) => /^on/i.test(name))
+                        .map((name) => `${element.tagName.toLowerCase()}[${name}]`))), '렌더된 본문에 이벤트 처리기 속성이 남으면 안 된다').toEqual([]);
                 expect(xssDialogFired, '리치텍스트 본문에서 스크립트 dialog가 발생하면 안 된다').toBe(false);
             } finally {
                 try {

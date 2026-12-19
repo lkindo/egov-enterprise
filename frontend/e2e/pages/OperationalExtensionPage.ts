@@ -1,4 +1,5 @@
 import { Page, expect } from '@playwright/test';
+import { waitForHydration } from '../fixtures/hydration';
 
 export class OperationalExtensionPage {
     constructor(public page: Page) {}
@@ -61,6 +62,8 @@ export class OperationalExtensionPage {
         // [2026-08-24 A1 이행] 조회 조건이 WorkListPage 조회 조건 영역으로 올라가면서
         //   placeholder 의 말줄임표가 사라졌다(카탈로그 G2). Enter 제출 계약은 그대로다.
         const searchInput = this.page.getByPlaceholder('인사 성명으로 검색');
+        // 서버가 그린 입력칸은 하이드레이션 전 입력을 React 가 되돌린다 — 검색 결과를 단언하는 호출자를 위해 먼저 기다린다.
+        await waitForHydration(searchInput);
         await searchInput.fill(name);
         await this.page.keyboard.press('Enter');
         await this.page.waitForLoadState('networkidle');

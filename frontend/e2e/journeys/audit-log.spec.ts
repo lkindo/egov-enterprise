@@ -221,6 +221,11 @@ test.describe('관측 여정 — 행동이 남긴 기록을 찾는다', () => {
 
     test('권한 없는 요청은 실패 요청(시스템) 로그에 그 경로와 응답 코드로 남는다', async ({ page, userRequest, adminRequest }) => {
         const marker = `E2EDENY${randomBytes(4).toString('hex').toUpperCase()}`;
+        // 요청자 칸에 남아야 할 일반 사용자의 로그인 ID.
+        const requester = await userRequest.get('/api/v1/auth/me');
+        expect(requester.status(), '일반 사용자 확인').toBe(200);
+        const requesterId = (await requester.json()).data.id as string;
+        expect(requesterId).toBeTruthy();
         // 일반 사용자는 공통코드를 읽을 수 없다 — 보안 필터가 핸들러 전에 403 으로 거부하고, 그 요청 경로가 서비스 칸에 남는다.
         const denied = await userRequest.get(`/api/v1/admin/system/codes/cmmn/${marker}`);
         expect(denied.status(), '권한 없는 공통코드 조회').toBe(403);
@@ -260,6 +265,8 @@ test.describe('관측 여정 — 행동이 남긴 기록을 찾는다', () => {
             expect(records.length).toBeGreaterThan(0);
             expect(records.every(record => record[2] === `/api/v1/admin/system/codes/cmmn/${marker}`)).toBe(true);
             expect(records.some(record => record[9] === '403')).toBe(true);
+            // 보안 필터가 거부한 요청도 인증된 요청자를 잃지 않는다 — ANONYMOUS 로 남으면 누가 권한 밖을 두드렸는지 알 수 없다.
+            expect([...new Set(records.map(record => record[6]))], '요청자 ID').toEqual([requesterId]);
         });
     });
 

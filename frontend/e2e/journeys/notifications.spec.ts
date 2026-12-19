@@ -36,8 +36,8 @@ test.describe('Notification & Communication Intelligence', () => {
      * globalTeardown 도 도와주지 못한다 — `e2e/scripts/cleanup-db.ts` 의 카테고리 목록에
      * 알림 축이 아예 없어서(실측 0건) 잔존분이 영구히 남는다.
      *
-     * <p>남은 알림은 조용히 다른 단언을 오염시킨다. 이 파일의 `count > 0` 단언은 **다른 테스트가
-     * 남긴 알림으로도 만족**되므로, 방금 만든 것이 실제로 전달됐는지를 더 이상 증명하지 못한다.
+     * <p>남은 알림은 조용히 다른 단언을 오염시킨다. 읽지 않은 알림 건수는 **다른 테스트가 남긴 알림으로도
+     * 0보다 크므로**, 실시간 전달 시험은 건수를 발행 전후의 증가로 본다.
      * 같은 계열의 사고가 이미 실측됐다 — 05-public-experience 는 배너가 7건 누적되자
      * 격리 실행에서도 100% 실패했다(그 파일 :81-85 기록).
      *
@@ -68,10 +68,15 @@ test.describe('Notification & Communication Intelligence', () => {
         const testTitle = `E2E_Notif_${Date.now()}`;
         const testMessage = 'System integrity check required for the communication node.';
         console.log('>>> Waiting for WebSocket connection...');
+        const headerApi = trackApiRequests(page);
         // [2026-09-25] 연결 상태 문구는 연결만 말한다('실시간 연결됨' | '연결 끊김'). 종전 문구는 집계
         //   가용 여부까지 섞어('통계 수신 중'·'통계 수신 대기 중'·'일부 통계 확인 불가') 게시글·알림 집계가
         //   실패하면 연결이 멀쩡해도 이 대기가 실패했다. 집계 상태는 이 여정이 보는 대상이 아니다.
         await expect(page.getByRole('status').filter({ hasText: /^실시간 연결됨$/ })).toBeVisible({ timeout: 15000 });
+        // 남은 알림으로도 건수는 0보다 크다 — 발행 전 건수를 읽어 두고 새 알림이 건수를 늘리는지 본다. 연결되면 머리글이 건수를
+        //   다시 읽으므로 그 조회가 끝난 뒤에 읽는다(진행 중인 조회가 발행 뒤 끝나면 실시간 반영 없이도 건수가 는다).
+        await headerApi.settled(page.locator('#e2e-bell-button'));
+        const unreadBefore = await notificationPage.getUnreadCount();
         console.log('>>> Step 1: Creating notification via API');
         // Create notification for the current user (webmaster)
         const response = await request.post(`${API_BASE}/notifications`, {
@@ -99,7 +104,8 @@ test.describe('Notification & Communication Intelligence', () => {
             await expect(async () => {
                 const count = await notificationPage.getUnreadCount();
                 console.log(`>>> Current Unread Count: ${count}`);
-                expect(count).toBeGreaterThan(0);
+                // 다른 작업자가 같은 계정에 알림을 더할 수 있어 정확히 +1 이 아니라 증가를 본다.
+                expect(count, '새 알림이 읽지 않은 건수에 더해져야 한다').toBeGreaterThan(unreadBefore);
             }).toPass({ timeout: 15000 });
             console.log('>>> Step 3: Inspecting notification drawer');
             await notificationPage.openNotificationDrawer();
@@ -138,8 +144,8 @@ test.describe('Notification & Communication Intelligence', () => {
             // Verify content is visible
             const contentLocator = notificationItem.locator('p');
             await expect(contentLocator).toBeVisible();
-            const contentText = await contentLocator.textContent();
-            expect(contentText?.length).toBeGreaterThan(50);
+            // 화면은 두 줄로 말줄임할 뿐 본문을 자르지 않는다 — 끝 표지까지 전체 본문이 실려야 한다.
+            await expect(contentLocator).toHaveText(testMessage);
             // 종전 LayoutBreathingGuard는 임의 보정계수로 밀도를 계산한 뒤 경고만 남겨 항상 green이었다.
             // 긴 단어가 실제 카드 폭을 넘지 않는다는 사용자 관찰 가능 계약을 직접 검증한다.
             const { scrollWidth, clientWidth } = await notificationItem.evaluate((element) => ({

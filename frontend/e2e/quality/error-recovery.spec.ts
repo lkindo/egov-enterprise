@@ -1,4 +1,5 @@
 import { expect,test } from '../fixtures/browser-test';
+import { waitForHydration } from '../fixtures/hydration';
 test.describe('오류 피드백', () => {
     test.describe('Advanced Resilience', () => {
         test.use({ storageState: 'playwright/.auth/admin.json' });
@@ -33,6 +34,8 @@ test.describe('오류 피드백', () => {
             // Use a more specific locator to avoid announcer or other inputs
             const searchInput = page.locator('input[placeholder*="identity"], input[placeholder*="검색"]').first();
             await expect(searchInput).toBeVisible({ timeout: 20000 });
+            // 하이드레이션 전 입력은 React 가 되돌린다 — 아래에서 검색이 만든 목록 상태를 단언하므로 먼저 기다린다.
+            await waitForHydration(searchInput);
             await searchInput.clear();
             await searchInput.fill('ForceFail');
             await page.keyboard.press('Enter');
@@ -47,6 +50,12 @@ test.describe('오류 피드백', () => {
             const alertText = await errorToast.innerText();
             console.log(`>>> Detected Error Surface Text: ${alertText}`);
             console.log('>>> Error surface successfully detected and verified.');
+            // 목록 자리도 실패를 말해야 한다 — 전역 알림만 보고 표가 '검색 결과 없음'이나 직전 행을 그리면 실패가 정상 결과로 보인다.
+            //   전역 알림의 빈 announcer 와 섞이지 않게 표 안의 alert 로 좁힌다.
+            const usersTable = page.getByRole('table', { name: '사용자 목록' });
+            await expect(usersTable.getByRole('alert')).toContainText('데이터를 불러오지 못했습니다', { timeout: 15000 });
+            await expect(usersTable.getByTestId('empty-table-msg')).toHaveCount(0);
+            await expect(usersTable.getByRole('button', { name: /상세 열기$/ })).toHaveCount(0);
             // UI should still be interactable
             await expect(page.getByRole('heading', { name: '사용자 관리' }).first()).toBeVisible();
         });

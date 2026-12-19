@@ -36,12 +36,16 @@ test.describe('RBAC negative at API (authenticated non-admin forbidden)', () => 
     for (const ep of adminEndpoints) {
         test(`regular-user token is forbidden on ${ep.method} ${ep.pathSuffix}`, async ({ request }) => {
             expect(userToken, 'user.json accessToken 로드 실패').toBeTruthy();
+            // 토큰이 서버에서 무효면 아래 요청은 인증 실패(401)로 끝나 권한 거부를 재지 못한다 — 같은 토큰이 유효한지 먼저 본다.
+            const me = await request.get(`${API}/auth/me`, { headers: { Authorization: `Bearer ${userToken}` } });
+            expect(me.status(), '비관리자 토큰이 서버에서 유효해야 이 시험이 권한 거부를 잰다').toBe(200);
             const res = await request.fetch(`${API}${ep.pathSuffix}`, {
                 method: ep.method,
                 headers: { Authorization: `Bearer ${userToken}` },
             });
-            // 유효한 비관리자 토큰이므로 403(Forbidden)이 기대값. 401도 접근차단으로 인정하되 200(노출)은 실패.
-            expect([401, 403], `admin 엔드포인트가 비관리자에게 노출됨 (status ${res.status()})`).toContain(res.status());
+            // 인증된 비관리자는 보안 필터의 기능권한 판정에서 403(C010)으로 거부된다. 401 은 인증 실패라 이 계약의 결과가 아니다.
+            expect(res.status(), `admin 엔드포인트가 비관리자에게 권한 거부(403)로 막히지 않았다 (status ${res.status()})`).toBe(403);
+            expect((await res.json())?.code).toBe('C010');
         });
     }
     // [2026-08-10 흡수] 22-deep-security-guard 의 'API Boundary: Unauthorized Direct API Access'.
@@ -50,7 +54,8 @@ test.describe('RBAC negative at API (authenticated non-admin forbidden)', () => 
     //   남은 축인 '인증 자체가 없음'만 여기로 옮겨 보안 계약을 한 파일에서 읽히게 한다.
     test('anonymous request is rejected on admin API (authentication required)', async ({ request }) => {
         const res = await request.get(`${API}/admin/system/users/webmaster`);
-        expect([401, 403], `admin 엔드포인트가 미인증에 노출됨 (status ${res.status()})`).toContain(res.status());
+        // 익명 요청은 인증 진입점이 401 로 끊는다(ApiSecurityConfig authenticationEntryPoint). 403 은 인증된 주체의 권한 거부다.
+        expect(res.status(), `admin 엔드포인트가 미인증 요청을 인증 실패(401)로 막지 않았다 (status ${res.status()})`).toBe(401);
     });
 });
 // ───────────────── E4: 미들웨어 /admin 경로 정책 (deny-by-default 매트릭스) ─────────────────

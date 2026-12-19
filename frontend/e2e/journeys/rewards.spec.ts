@@ -34,6 +34,8 @@ test.describe('Operational Extension & Uncovered Modules', () => {
             data: { rwardNm: originalName, rwardwnrId: me.esntlId, rwardCode: 'E2E', rwardDe: '20260905', pblenCn: 'e2e 정정 경로 검증' },
         });
         expect(created.ok(), `포상 등록 실패: ${created.status()}`).toBeTruthy();
+        const rwrdSn = ((await created.json()).data as { rwrdSn?: number }).rwrdSn;
+        expect(rwrdSn, '등록한 포상 번호').toEqual(expect.any(Number));
         await operationalPage.gotoRewards();
         await operationalPage.searchRewards(originalName);
         await expect(operationalPage.page.getByTestId('work-list-toolbar')).toContainText('총');
@@ -43,6 +45,15 @@ test.describe('Operational Extension & Uncovered Modules', () => {
         await expect(row).toContainText(me.userNm!);
         await expect(row).toContainText(`ID ${me.esntlId}`);
         await operationalPage.renameReward(originalName, renamed);
+        // 수정은 화면이 보내는 다섯 값으로 기록을 통째로 바꾼다 — 이름만 고쳐도 수상자·코드·일자·공적 내용은 등록한 값 그대로다.
+        //   같은 번호여야 한다: 수정이 새 등록으로 새면 새 이름 검색은 그 새 행 하나로도 맞는다.
+        const afterRename = await request.get(`${API_BASE}/admin/operation/rewards`, { headers, params: { name: renamed, page: 1, size: 10 } });
+        expect(afterRename.ok(), `정정한 포상 조회 실패: ${afterRename.status()}`).toBeTruthy();
+        const renamedRows = (await afterRename.json()).data.list as Array<Record<string, unknown>>;
+        expect(renamedRows).toHaveLength(1);
+        expect(renamedRows[0]).toMatchObject({
+            rwrdSn, rwardNm: renamed, rwardwnrId: me.esntlId, rwardCode: 'E2E', rwardDe: '20260905', pblenCn: 'e2e 정정 경로 검증',
+        });
         await operationalPage.searchRewards(renamed);
         await expect(operationalPage.page.getByText(renamed)).toBeVisible();
         await operationalPage.deleteReward(renamed);
@@ -89,7 +100,9 @@ test.describe('Operational Extension & Uncovered Modules', () => {
             await expect(picker).toBeVisible();
             await picker.getByLabel('사용자 검색어 입력').fill(me.userNm);
             await picker.getByRole('button', { name: '검색' }).click();
-            await picker.getByRole('button', { name: `사용자 선택: ${me.userNm}`, exact: true }).first().click();
+            // 이름이 같은 사용자가 여럿일 수 있다 — 고유 ID 로 관리자 본인을 고른다.
+            await picker.getByRole('button', { name: `사용자 선택: ${me.userNm}`, exact: true })
+                .filter({ has: page.getByText(`고유 ID: ${me.esntlId}`, { exact: true }) }).click();
             await expect(picker).toBeHidden();
 
             await createModal.getByRole('textbox', { name: /^포상 코드/ }).fill('R02');
@@ -103,6 +116,14 @@ test.describe('Operational Extension & Uncovered Modules', () => {
             ]);
             expect(createdRes.ok()).toBe(true);
             await expect(createModal).toBeHidden();
+            // 화면에서 넣은 값이 그대로 저장된다 — 이 시험만의 이름으로 목록 API 를 다시 읽는다.
+            const stored = await adminRequest.get('/api/v1/admin/operation/rewards', { params: { name: uiCreatedName, page: 1, size: 10 } });
+            expect(stored.status()).toBe(200);
+            const storedRows = (await stored.json()).data.list as Array<Record<string, unknown>>;
+            expect(storedRows).toHaveLength(1);
+            expect(storedRows[0]).toMatchObject({
+                rwardNm: uiCreatedName, rwardwnrId: me.esntlId, rwardCode: 'R02', rwardDe: '20261111', pblenCn: 'UI 포상 기록 등록 왕복 검증',
+            });
 
             await operationalPage.searchRewards(tag);
             await expect(page.getByTestId('work-list-toolbar')).toContainText('총 11건');

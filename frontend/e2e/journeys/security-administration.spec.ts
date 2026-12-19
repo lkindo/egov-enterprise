@@ -1,5 +1,7 @@
 import { APIRequestContext,APIResponse,type Locator } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect,test } from '../fixtures/browser-test';
 import { getAdminBearerToken } from '../utils/admin-token';
 import { anonymousCsrfRequestState, CSRF_COOKIE, CSRF_HEADER } from '../fixtures/csrf';
@@ -657,8 +659,26 @@ test.describe('권한 변경과 충돌 제어', () => {
                     await expectUncovered(editor.getByRole('button', { name: '권한 변경 저장', exact: true }), '화면별 권한 탭의 저장 단추를 표 상자가 덮지 않는다');
                     await editor.getByRole('button', { name: '권한 변경 저장', exact: true }).click();
                     expect((await saveSelected).status()).toBe(200);
-                    const withNavigation = (await group(request, administrator, groupA)).grants.filter(grant => grant.type === 'NAVIGATION').map(grant => grant.code);
+                    const selectedSnapshot = await group(request, administrator, groupA);
+                    const withNavigation = selectedSnapshot.grants.filter(grant => grant.type === 'NAVIGATION').map(grant => grant.code);
                     expect(withNavigation, '하위만 켜도 모든 상위가 명시적으로 저장된다').toEqual(expect.arrayContaining([String(visibleRoot.id), String(visibleChild!.id), String(leaf!.id)]));
+                    // 과다 부여를 막는다. 하위 하나를 켜면 그 메뉴와 상위 전부만 켜진다(toggleNavigationPermission). 고른 줄에 하위 메뉴가
+                    //   있으면 그 줄은 아래 메뉴 전체를 켜므로 그 아래도 함께다. 집합은 화면과 같은 카탈로그 계층으로 계산한다.
+                    const parentOf = new Map(catalog.navigation.map(entry => [entry.code, entry.parentCode] as const));
+                    const lineage = (code: string) => {
+                        const chain: string[] = [];
+                        let current: string | null | undefined = code;
+                        while (current && !chain.includes(current)) {
+                            chain.push(current);
+                            current = parentOf.get(current);
+                        }
+                        return chain;
+                    };
+                    const leafCode = String(leaf!.id);
+                    const expectedNavigation = catalog.navigation.map(entry => entry.code)
+                        .filter(code => lineage(code).includes(leafCode) || lineage(leafCode).includes(code));
+                    expect([...withNavigation].sort(), '고른 메뉴와 그 상위(고른 줄의 하위) 밖의 메뉴 표시가 함께 저장되지 않는다').toEqual([...expectedNavigation].sort());
+                    expect(selectedSnapshot.grants.filter(grant => grant.type === 'OPERATION'), '메뉴 표시만 바꿨으니 기능권한은 그대로다').toEqual([{ type: 'OPERATION', code: 'MENU_READ' }]);
                     // [A2] 저장 뒤에도 잠기지 않는다 — 응답 스냅샷이 새 기준선이라 '최신 정보 적용' 없이 이어서 편집한다.
                     await expect(screensTab).toHaveAttribute('aria-selected', 'true');
                     await expect(rootCheckbox).not.toHaveAttribute('aria-checked', 'false');
@@ -982,6 +1002,7 @@ test.describe('권한 변경과 충돌 제어', () => {
      */
     test.describe('권한 묶음 적용과 그룹 비교', () => {
         test.use({ storageState: 'playwright/.auth/admin.json' });
+        const BUNDLE_NAME = '배너·팝업·도움말 관리';
         test('묶음을 더해 저장하면 기능권한과 상위 메뉴까지의 메뉴 표시가 저장되고, 비교가 그 그룹의 편집기로 옮긴다', async ({ page, playwright, baseURL }) => {
             if (!baseURL || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(baseURL).hostname)) {
                 throw new Error('Authorization fixtures require the isolated loopback E2E stack.');
@@ -1005,9 +1026,13 @@ test.describe('권한 변경과 충돌 제어', () => {
                 await expect(editor).toBeVisible();
                 await editor.getByRole('button', { name: '권한 묶음 적용', exact: true }).click();
                 const dialog = page.getByRole('dialog', { name: '권한 묶음 적용', exact: true });
-                await dialog.getByRole('radio', { name: '배너·팝업·도움말 관리', exact: true }).check();
+                await dialog.getByRole('radio', { name: BUNDLE_NAME, exact: true }).check();
                 // 메뉴 표시도 1개 이상 더한다 — 0개를 받아들이면 메뉴 판정이 깨져도 이 검증이 통과한다.
-                await expect(dialog.getByRole('region', { name: '묶음 미리보기', exact: true })).toContainText(/기능권한 추가 [1-9]\d*개\(이미 있음 0개\) · 메뉴 표시 추가 [1-9]\d*개/);
+                const bundlePreview = dialog.getByRole('region', { name: '묶음 미리보기', exact: true });
+                await expect(bundlePreview).toContainText(/기능권한 추가 [1-9]\d*개\(이미 있음 0개\) · 메뉴 표시 추가 [1-9]\d*개/);
+                // 새 그룹은 권한 없이 시작하므로 미리보기가 알린 메뉴 표시 수가 곧 저장될 메뉴 표시 수다.
+                const previewedNavigation = /메뉴 표시 추가 (\d+)개/.exec(await bundlePreview.textContent() ?? '')?.[1];
+                expect(previewedNavigation, '묶음 미리보기의 메뉴 표시 수').toMatch(/^[1-9]\d*$/);
                 await dialog.getByRole('button', { name: '선택한 묶음을 초안에 추가', exact: true }).click();
                 await expect(dialog).toHaveCount(0);
                 // 초안에 더했을 뿐이다 — 저장 전 요약이 늘어난 수를 보인다.
@@ -1020,8 +1045,20 @@ test.describe('권한 변경과 충돌 제어', () => {
                 const snapshot = await group(request, auth, groupCode);
                 const operations = snapshot.grants.filter(grant => grant.type === 'OPERATION').map(grant => grant.code);
                 expect(operations).toEqual(expect.arrayContaining(['BANNER_READ', 'BANNER_CREATE', 'POPUP_READ', 'HELP_READ']));
-                const catalog = await data<{ navigation: Navigation[] }>(await request.get(`${AUTHORIZATION}/catalog`, { headers: auth }), '권한 카탈로그 조회');
+                const catalog = await data<{ navigation: Navigation[]; operations: { code: string }[] }>(await request.get(`${AUTHORIZATION}/catalog`, { headers: auth }), '권한 카탈로그 조회');
+                // 과다 부여를 막는다 — 저장된 기능권한은 묶음 원장의 권한 가운데 현재 기능 목록에 있는 것과 정확히 같아야 한다
+                //   (permission-bundle-model.previewBundle 이 목록에 없는 코드는 더하지 않는다).
+                // 경로는 리터럴 하나로 둔다 — 조각으로 이으면 변경 범위 계약이 중간 접두(config/governance)를 폴더째 읽기로 센다.
+                const bundleLedger = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../config/governance/permission-bundles.json'), 'utf8')) as {
+                    bundles: { name: string; permissions: string[] }[];
+                };
+                const bundle = bundleLedger.bundles.find(entry => entry.name === BUNDLE_NAME);
+                if (!bundle)
+                    throw new Error(`Permission bundle ledger has no '${BUNDLE_NAME}'.`);
+                const catalogOperations = new Set(catalog.operations.map(operation => operation.code));
+                expect([...operations].sort(), '묶음 밖의 기능권한이 함께 저장되지 않는다').toEqual(bundle.permissions.filter(code => catalogOperations.has(code)).sort());
                 const navigation = new Set(snapshot.grants.filter(grant => grant.type === 'NAVIGATION').map(grant => grant.code));
+                expect(navigation.size, '미리보기가 알린 메뉴 표시 수만큼만 저장된다').toBe(Number(previewedNavigation));
                 // 상위 메뉴 검사는 빈 집합에서도 통과하므로, 묶음 화면(배너 및 팝업 관리)의 메뉴가 실제로 저장됐는지 먼저 확인한다.
                 const bannerMenus = catalog.navigation.filter(entry => entry.route === '/admin/system/banner' && entry.useYn === 'Y');
                 expect(bannerMenus.length, '배너 화면을 여는 사용 중 메뉴가 카탈로그에 있다').toBeGreaterThan(0);
@@ -1032,6 +1069,8 @@ test.describe('권한 변경과 충돌 제어', () => {
                         expect(navigation.has(parent), `메뉴 ${code}의 상위 메뉴 ${parent}도 명시적으로 저장된다`).toBe(true);
                 }
 
+                // 편집기의 저장은 응답 뒤 다시 읽기까지 끝나야 끝난다 — 그 전에 영역을 옮기면 '저장 중' 안내만 뜨고 옮겨지지 않는다.
+                await expect(editor.getByRole('button', { name: '권한 변경 저장', exact: true }), '저장과 다시 읽기가 끝났다').toHaveAttribute('aria-busy', 'false');
                 await page.getByRole('button', { name: '그룹 비교', exact: true }).click();
                 const comparison = page.getByRole('region', { name: '그룹 비교', exact: true });
                 await comparison.getByRole('combobox', { name: /^A 그룹/ }).selectOption(groupCode);

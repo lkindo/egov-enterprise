@@ -119,7 +119,13 @@ test.describe('실제 추가 인증과 키보드 접근성', () => {
             await fillSecret('인증앱 코드', fixtureTotp(secret, enrollmentStep));
             await page.getByRole('button', { name: '코드 확인하고 등록 완료' }).click();
             await expect.poll(() => page.getByRole('list', { name: '일회용 복구 코드' }).isVisible(), { message: '일회용 복구 코드 표시' }).toBe(true);
-            expect(await page.getByRole('list', { name: '일회용 복구 코드' }).getByRole('listitem').count()).toBeGreaterThan(0);
+            // 서버는 등록마다 복구 코드 10개를 16바이트 base64url(22자)로 만든다(MfaService.replaceRecoveryCodes·MfaOpaqueTokens).
+            // 값은 단언 기록에 남기지 않도록 개수·참거짓만 비교한다.
+            const recoveryItems = page.getByRole('list', { name: '일회용 복구 코드' }).getByRole('listitem');
+            await expect(recoveryItems, '복구 코드 발급 개수').toHaveCount(10);
+            const recoveryCodes = (await recoveryItems.allTextContents()).map(code => code.trim());
+            expect(recoveryCodes.every(code => /^[A-Za-z0-9_-]{22}$/.test(code)), '복구 코드의 형식').toBe(true);
+            expect(new Set(recoveryCodes).size, '복구 코드는 서로 달라야 한다').toBe(10);
             expect(await key.count(), '등록 완료 후 등록 키 제거').toBe(0);
             await expect(page.getByRole('button', { name: '보관을 확인하면 계속할 수 있습니다' })).toBeDisabled();
             await page.getByRole('checkbox', { name: /안전한 곳에 보관했습니다/ }).check();

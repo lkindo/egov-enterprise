@@ -5,13 +5,14 @@ test.describe('Admin System (Core Management)', () => {
         test('Event Operations: Full Event Lifecycle', async ({ opsDetailPage, page, adminRequest }) => {
             const events = '/api/v1/admin/operation/events';
             const eventName = `E2E Event ${Math.random().toString(36).substring(7)}`;
+            const description = 'Automated E2E Test Event Description';
             await opsDetailPage.goto();
             // 1. Create Event
             const created = page.waitForResponse(response => new URL(response.url()).pathname === events
                 && response.request().method() === 'POST');
             await opsDetailPage.createEvent({
                 name: eventName,
-                desc: 'Automated E2E Test Event Description',
+                desc: description,
                 capacity: 100,
                 startDate: '2026-05-01',
                 endDate: '2026-05-03'
@@ -25,6 +26,16 @@ test.describe('Admin System (Core Management)', () => {
             const detailData = (await detail.json()).data;
             expect(detailData).not.toHaveProperty('evntAprvYn');
             expect(detailData).not.toHaveProperty('evntAprvYmd');
+            // 화면에 넣은 값이 그대로 저장된다 — 날짜 입력(YYYY-MM-DD)은 저장형(YYYYMMDD)으로 바뀌고, 행사 연도는 시작일의 연도다.
+            const registered = {
+                evntNm: eventName,
+                bizYr: '2026',
+                evntCn: description,
+                evntBgngYmd: '20260501',
+                evntEndYmd: '20260503',
+                evntUseCnt: 100,
+            };
+            expect(detailData).toMatchObject(registered);
             await opsDetailPage.searchEvents(eventName);
             await page.getByRole('button', { name: `${eventName} 수정`, exact: true }).click();
             const dialog = page.getByRole('dialog');
@@ -38,9 +49,13 @@ test.describe('Admin System (Core Management)', () => {
             expect((await updated).status()).toBe(200);
             const saved = await adminRequest.get(`${events}/${eventId}`);
             const savedData = (await saved.json()).data;
-            expect(savedData).toMatchObject({ evntNm: corrected });
+            // 수정은 행 전체를 바꾼다 — 이름만 고쳐도 나머지 값은 등록한 값 그대로다.
+            expect(savedData).toMatchObject({ ...registered, evntNm: corrected });
             expect(savedData).not.toHaveProperty('evntAprvYn');
             await opsDetailPage.deleteEvent(corrected);
+            // 알림만으로는 서버가 행을 남긴 삭제도 통과한다 — 상세를 다시 읽고, 목록에서도 빠졌는지 본다.
+            expect((await adminRequest.get(`${events}/${eventId}`)).status(), '삭제한 행사 상세').toBe(404);
+            await expect(page.getByRole('button', { name: `${corrected} 수정`, exact: true })).toHaveCount(0);
         });
     });
 });

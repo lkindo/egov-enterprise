@@ -19,7 +19,7 @@ test.describe('Board Master Management (Admin Flow)', () => {
             await dialog.accept();
         });
     });
-    test("게시판 만들기(사용 안 함·메뉴 없음) → 운영 화면 설정 저장 → 목록에서 사용 안 함으로 바꾸기", async ({ page }) => {
+    test("게시판 만들기(사용 안 함·메뉴 없음) → 운영 화면 설정 저장 → 목록에서 사용 안 함으로 바꾸기", async ({ page, adminRequest }) => {
         // [2026-10-23 ADR-0040 §5.2·5.3·5.5] 설정 편집은 운영 화면 설정 탭으로, 단건 비활성화는 목록의 일괄 사용 상태 바꾸기로 옮겼다.
         // [2026-10-26 ADR-0043 결정 1] 마법사는 메뉴를 만들지 않는다 — 단계는 용도·기본정보 → 화면·기능 → 최종 확인 셋이다.
         const uniqueId = Date.now();
@@ -33,11 +33,19 @@ test.describe('Board Master Management (Admin Flow)', () => {
         await expect(page.locator('html')).toHaveAttribute('data-upload-max-file-bytes', String(10 * 1024 * 1024));
         await boardMasterPage.startWizard();
         await boardMasterPage.fillStep1(boardName, boardDesc);
-        await boardMasterPage.fillStep2('지식 허브');
+        // 마법사의 기본 화면 유형이 '지식 허브'라 그것을 고르면 선택이 저장되는지 가릴 수 없다 — 기본값이 아닌 유형을 고른다.
+        await boardMasterPage.fillStep2('Enterprise List');
         await boardMasterPage.fillStep3();
         await boardMasterPage.verifySuccess(boardName);
         console.log('\n>>> Step 1: Continuing to the operations screen (publication readiness)');
         await boardMasterPage.continuePublicationReadiness();
+        const createdBbsId = /\/master\/(BBSMSTR_[A-Z0-9]{12})/.exec(page.url())?.[1];
+        expect(createdBbsId, '공개 준비 화면 주소에 만든 게시판 ID 가 있어야 한다').toBeTruthy();
+        const created = await adminRequest.get(`/api/v1/admin/system/board-masters/${createdBbsId}`);
+        await expect(created).toBeOK();
+        // 유형 코드와 템플릿은 함께 저장돼야 목록·운영 화면이 같은 유형을 보인다(서버는 둘의 짝을 따로 검사하지 않는다).
+        expect((await created.json()).data, '고른 화면 유형이 저장돼야 한다')
+            .toMatchObject({ bbsTtl: boardName, tmpltId: 'TMPLT_LIST', bbsTypeCd: 'BBST02' });
         console.log('\n>>> Step 2: Saving settings on the operations screen');
         await boardMasterPage.updateSettingsOnOperations({
             name: updatedName,
@@ -46,7 +54,10 @@ test.describe('Board Master Management (Admin Flow)', () => {
         });
         console.log('\n>>> Step 3: Verifying the update in the list');
         await boardMasterPage.gotoMaster();
-        await boardMasterPage.search(updatedName);
+        // 새로 만든 게시판은 최신순 첫 쪽에 있어 검색이 무시돼도 행은 보인다 — 서버가 검색어로 거른 결과를 본다.
+        const searched = await boardMasterPage.search(updatedName);
+        expect(searched.total, '게시판명 검색은 바꾼 이름의 게시판 하나만 돌려줘야 한다').toBe(1);
+        expect(searched.list.map(board => ({ bbsId: board.bbsId, bbsTtl: board.bbsTtl }))).toEqual([{ bbsId: createdBbsId, bbsTtl: updatedName }]);
         const row = page.locator('tr').filter({ hasText: updatedName }).first();
         await expect(row).toBeVisible({ timeout: 15000 });
         await expect(row.getByText('사용', { exact: true })).toBeVisible({ timeout: 15000 });
