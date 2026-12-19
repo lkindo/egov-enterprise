@@ -168,7 +168,7 @@ describe('협업 허브 동등성', () => {
 
   if (bothTabsInProjection) it('스크랩 탭: 설명·검색 없음·머리 동작·도구 막대 링크·행은 수정 모달', async () => {
     renderHub('tab=SCRAPS');
-    expect(screen.getByText('내가 저장한 스크랩을 조회합니다. 제목을 선택하면 상세로 이동합니다.')).toBeInTheDocument();
+    expect(screen.getByText('내가 저장한 스크랩을 조회합니다. 전체 목록에서 원본 링크와 설명을 확인할 수 있습니다.')).toBeInTheDocument();
     // 스크랩 API 는 검색 파라미터가 없어 검색 칸을 두지 않는다.
     expect(screen.queryByRole('search')).toBeNull();
     expect(screen.getByRole('button', { name: /스크랩 등록/ })).toBeInTheDocument();

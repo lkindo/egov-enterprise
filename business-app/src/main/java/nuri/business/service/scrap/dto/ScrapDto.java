@@ -20,6 +20,12 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class ScrapDto {
     private Long scrapSn;
+
+    @Size(min = 64, max = 64)
+    @Pattern(regexp = "^[a-f0-9]{64}$", message = "수정 상태 토큰이 올바르지 않습니다.")
+    @Schema(description = "목록 또는 상세에서 받은 편집 시점의 상태값. 수정할 때 필수이며 등록할 때는 사용하지 않습니다.")
+    private String editToken;
+
     @Size(max = 20)
     private String bbsId;
     private Long pstSn;

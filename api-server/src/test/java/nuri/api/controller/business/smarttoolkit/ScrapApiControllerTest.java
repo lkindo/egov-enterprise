@@ -90,12 +90,13 @@ class ScrapApiControllerTest extends ControllerTestSupport {
         mockMvc.perform(put("/api/v1/scraps/1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"scrapNm":"Scrap","scrapUrl":"https://example.com","useYn":"%s"}
-                                """.formatted(useYn)))
+                                {"scrapNm":"Scrap","scrapUrl":"https://example.com","useYn":"%s","editToken":"%s"}
+                                """.formatted(useYn, "a".repeat(64))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        verify(egovScrapService).updateScrap(eq(1L), anyString(), argThat(dto -> useYn.equals(dto.getUseYn())));
+        verify(egovScrapService).updateScrap(eq(1L), anyString(), argThat(dto -> useYn.equals(dto.getUseYn())
+                && "a".repeat(64).equals(dto.getEditToken())));
     }
 
     static Stream<Arguments> invalidUseYnBodies() {

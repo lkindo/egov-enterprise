@@ -23,6 +23,7 @@ const client = vi.hoisted(() => ({
   getRaw: vi.fn<(url: string, config?: AxiosRequestConfig) => Promise<unknown>>(),
   requestRaw: vi.fn<(config: AxiosRequestConfig) => Promise<unknown>>(),
 }));
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
 vi.mock('@/lib/api/client', () => ({ default: client }));
 
 vi.mock('next/navigation', () => ({
@@ -60,7 +61,7 @@ function routeGet(url: string, config?: AxiosRequestConfig): Promise<unknown> {
   if (isCountQuery(url, config)) return surveys();
   if (url === SUMMARY_URL) return summary();
   // 허브가 embed 하는 목록·패널의 조회 — 요약과 무관하므로 빈 페이지로 둔다.
-  if (url === SURVEYS_URL || url === 'polls') return emptyPage();
+  if (url === SURVEYS_URL || url === 'admin/system/surveys/templates' || url === 'polls') return emptyPage();
   return Promise.reject(new Error(`예상하지 못한 조회: ${url}`));
 }
 
@@ -102,6 +103,23 @@ describe('설문 관리 허브 요약 — 동등성', () => {
     surveys = surveyCount(7);
     summary = summaryOf({ totalUsers: 1234, totalPosts: 5, todayConnects: null });
     client.getRaw.mockImplementation((url, config) => routeGet(url, config));
+  });
+
+  it('응답 조회 전용이면 설문·여론조사 관리 API를 호출하지 않고 응답 관리로 안내한다', async () => {
+    auth.permissions = ['SURVEY_RSP_READ'];
+    renderHub();
+    expect(await screen.findByRole('link', { name: '설문 응답 관리' })).toHaveAttribute('href', '/survey/response');
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(client.getRaw).not.toHaveBeenCalled();
+  });
+
+  it('설문지만 조회할 수 있으면 여론조사 대신 문항 탭에서 시작한다', async () => {
+    auth.permissions = ['SURVEY_READ_ALL'];
+    renderHub();
+    await settled();
+    expect(callsTo('polls')).toEqual([]);
+    expect(screen.getByRole('tab', { name: '설문지·문항' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: '여론조사 관리' })).toBeNull();
   });
 
   it('통계 권한이 없으면 통계 요청과 카드 없이 설문 건수를 보여 준다', async () => {

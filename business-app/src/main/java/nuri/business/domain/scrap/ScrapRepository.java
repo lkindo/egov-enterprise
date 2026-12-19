@@ -5,10 +5,20 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ScrapRepository extends JpaRepository<Scrap, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Scrap s where s.scrapSn = :scrapSn")
+    Optional<Scrap> findByIdForUpdate(@Param("scrapSn") Long scrapSn);
+
     /**
      * 한 사용자의 보관함 목록 — 최근 스크랩이 먼저다(2026-11-16). 종전에는 정렬 없이 쪽을 나눠(컨트롤러는 요청 정렬을 받지 않는다)
      * DB 가 돌려주는 순서가 쪽마다 달라질 수 있었고, 쪽을 넘기면 같은 항목이 다시 나오거나 빠졌다. 일련번호는 유일해 순서가 하나로
