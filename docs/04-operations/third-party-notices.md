@@ -29,6 +29,7 @@
 | 웹 프레임워크·UI | Next.js, React, Tailwind CSS, Radix UI, Shadcn UI 파생 컴포넌트, Lucide Icons, Framer Motion | MIT / ISC |
 | 상태·폼·계약 | TanStack Query, TanStack Table, React Hook Form, Zod, Axios, Recharts | MIT / Apache-2.0 |
 | 테스트·접근성 | Vitest, Testing Library, Playwright, axe-core | MIT / Apache-2.0 / MPL-2.0(개발 의존성 일부) |
+| 문서·매뉴얼 빌드 | marked | MIT |
 
 ## 4. 에이전트 스킬 배포 경계 (`scripts/reusable-source-tree.mjs`)
 

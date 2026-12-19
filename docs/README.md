@@ -34,6 +34,8 @@
 
 [information-architecture.md](01-product/information-architecture.md) — ADR-0007의 참조-기본 IA와 route disposition 경계. 개인정보성 업무 검색어의 현행 URL 정책은 ADR-0009가 규율한다. 별도의 비규범 `class-governed` 컨테이너에는 부류별 승인과 미해결 범위를 기록한다.
 
+[01-product/user-manual/README.md](01-product/user-manual/README.md) — 사용자·관리자 상세 매뉴얼 허브 및 하위 색인(개별 업무 문서는 이 하위 색인에 등록하고 `npm run manual:build` / `npm run manual:capture`로 HTML·PDF를 생성한다).
+
 
 ## 02-architecture — 설계
 

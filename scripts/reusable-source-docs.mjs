@@ -30,6 +30,45 @@ const SKIPPED_DIRECTORIES = new Set(['node_modules', '.git', 'build']);
 export const DOCS_INDEX = 'docs/README.md';
 export const ROOT_README = 'README.md';
 export const ADR_INDEX = 'docs/02-architecture/decisions/README.md';
+export const USER_MANUAL_ROOT = 'docs/01-product/user-manual';
+export const USER_MANUAL_INDEX = 'docs/01-product/user-manual/README.md';
+
+/** 선택하지 않은 선택 기능의 사용자 매뉴얼 디렉터리를 생성물에서 걷는다. core 매뉴얼은 유지한다. */
+export function pruneUnselectedModuleManuals(output, { knownOptionalDomains, selectedDomains }) {
+  const manualRoot = path.join(output, USER_MANUAL_ROOT);
+  let entries;
+  try {
+    entries = fs.readdirSync(manualRoot, { withFileTypes: true });
+  } catch (error) {
+    if (error?.code === 'ENOENT') return { removedDirectories: [], removedFiles: [] };
+    throw error;
+  }
+  const optional = new Set(knownOptionalDomains);
+  const selected = new Set(selectedDomains);
+  const removedDirectories = [];
+  const removedFiles = [];
+  const collectFiles = (dirAbs, dirRel) => {
+    for (const entry of fs.readdirSync(dirAbs, { withFileTypes: true })) {
+      const nextAbs = path.join(dirAbs, entry.name);
+      const nextRel = `${dirRel}/${entry.name}`;
+      if (entry.isDirectory()) collectFiles(nextAbs, nextRel);
+      else removedFiles.push(nextRel);
+    }
+  };
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name === 'core') continue;
+    if (!optional.has(entry.name)) {
+      throw new Error(`미등록 모듈 매뉴얼 디렉터리: ${USER_MANUAL_ROOT}/${entry.name}`);
+    }
+    if (selected.has(entry.name)) continue;
+    const dirRel = `${USER_MANUAL_ROOT}/${entry.name}`;
+    const dirAbs = path.join(manualRoot, entry.name);
+    collectFiles(dirAbs, dirRel);
+    fs.rmSync(dirAbs, { recursive: true, force: true });
+    removedDirectories.push(dirRel);
+  }
+  return { removedDirectories: removedDirectories.sort(), removedFiles: removedFiles.sort() };
+}
 
 /** 생성물 안의 소유 문서(원본 링크 검사기와 같은 범위). 생성물은 아직 Git 저장소가 아니라 디렉터리를 직접 훑는다. */
 export function ownedDocFiles(root) {
@@ -486,8 +525,8 @@ export function projectGeneratedDocs(output) {
     }
     // 문서 인덱스·루트 README·ADR 색인의 표는 없어진 문서를 소개하는 행째 지운다(루트 README 와 ADR 색인은 첫 칸이 그 문서인 행만 —
     // 남는 ADR 의 대체 표기처럼 다른 칸의 언급은 아래에서 글자로 바뀐다).
-    if (file === DOCS_INDEX || file === ROOT_README || file === ADR_INDEX) {
-      const index = dropDanglingIndexRows(text, judge, { leadingOnly: file !== DOCS_INDEX });
+    if (file === DOCS_INDEX || file === ROOT_README || file === ADR_INDEX || file === USER_MANUAL_INDEX) {
+      const index = dropDanglingIndexRows(text, judge, { leadingOnly: file !== DOCS_INDEX && file !== USER_MANUAL_INDEX });
       text = index.text;
       summary.droppedIndexRows += index.dropped;
     }
