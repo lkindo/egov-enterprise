@@ -14,7 +14,7 @@
 | **실시간 대시보드** (`RealTimeDashboardService`) | `todayPosts`: DB `COUNT` (30초 캐시)<br>접속 수: 세션 id 집합(같은 세션의 중복 연결·종료 이벤트는 한 번만 센다) / `visitsPerMinute`: `AtomicInteger` + Simple Broker | 혼재 (게시글 DB vs 접속/브로커 메모리) | 노드별 접속 세션만 카운트, STOMP 브로드캐스트 미공유 | STOMP External Broker(RabbitMQ/Redis) 또는 공유 집계 소스로 확장 |
 | **앱 내 알림 실시간 전달** ([`NotificationPushPort`](../../foundation/src/main/java/nuri/foundation/core/notification/NotificationPushPort.java)) | [`StompNotificationPushAdapter`](../../business-app/src/main/java/nuri/business/service/notification/StompNotificationPushAdapter.java) — 이 노드의 STOMP 단순 브로커로 보낸다 | 혼재 (알림 원장은 DB, 실시간 전달은 노드 메모리) | 다른 노드에 연결한 사용자는 실시간으로 받지 못하고 화면의 60초 재조회로 받는다(원장이 DB 라 유실은 없다) | `nuri.notification.push.type=external` 이면 [`ExternalPubSubNotificationPushAdapter`](../../business-app/src/main/java/nuri/business/service/notification/ExternalPubSubNotificationPushAdapter.java)가 같은 알림을 외부 발행 엔드포인트에 서명해 함께 낸다 — 구독해 다른 노드로 나르는 쪽은 이 저장소에 없다. 본문에 받는 사람·알림 내용이 담기므로 개인정보 처리 위탁 범위에서 운영한다 |
 | **로컬 캐시** (미사용) | Spring `@Cacheable` 0건 (`CacheConfig` 제거됨) | 로컬 캐시 상태 없음 (`RateLimitFilter` 제외) | 캐시 노드 불일치 없음 | 공유 캐시 필요 시 `RedisCacheManager` 및 무효화 전파 설계 선행 |
-| **배치·지속 작업 잠금** (`SchedulerLock`, `DurableJob`) | PostgreSQL DB 행 잠금/락 테이블 | **DB 공유 상태** | 다중 노드 안전(단일 실행 보장) | 추가 변경 불필요 |
+| **배치·지속 작업 잠금** (`SchedulerLock`, `DurableJob`) | PostgreSQL DB 행 잠금/락 테이블 | **DB 공유 상태** | 배치는 잠금으로 중복 기동을 막는다. 영속 작업은 임대 만료 후 다른 작업자가 인수하며 이전 시도의 완료 통지를 거부한다. | 실행이 겹치거나 재전달될 수 있으므로 처리기는 멱등성을 보장한다. [영속 작업 복구 절차](durable-work-recovery.md#상태와-재개) |
 | **이관 작업공간·CLI** (`migration-tool`) | 로컬 AES H2 scratch + 단일 실행 락 | 오프라인 단일 실행 도구 | API 수평 확장 대상 아님 | 정비창 오프라인 실행 유지 |
 
 ## 2. 발송 한도 SPI (`UserRateLimitStore`) 확장 지점

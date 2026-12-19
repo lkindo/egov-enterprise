@@ -55,7 +55,10 @@ public class ScrapApiController {
         return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.created(scrapSn));
     }
 
-    @Operation(summary = "스크랩 수정")
+    @Operation(summary = "스크랩 수정", description = "목록 또는 상세 조회 시 받은 editToken이 없거나 현재 상태와 다르면 409입니다.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "편집 상태 불일치 또는 동일 주소 중복",
+            useReturnTypeSchema = true)
     @PutMapping("/{scrapSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScrapApiController#updateScrap')")
     public ResponseEntity<ApiResponse<Void>> updateScrap(@PathVariable Long scrapSn, @Valid @RequestBody ScrapDto dto) {

@@ -13,6 +13,9 @@ import { createAppQueryClient } from '@/lib/query/list-query-defaults';
  */
 const mocks = vi.hoisted(() => ({ getMyScraps: vi.fn() }));
 
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { permissions: ['SCRAP_READ'], authorizationVersion: 'v1' } }),
+}));
 vi.mock('@/services/business/user/ScrapService', () => ({
   scrapService: { getMyScraps: mocks.getMyScraps },
 }));

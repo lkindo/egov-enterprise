@@ -73,10 +73,34 @@ class ScrapServiceOwnershipTest {
     }
 
     @Test
+    void editingDescriptionFromEarlierViewCannotUndoCommittedTitle() {
+        Scrap own = ownedBy("owner", 13L, "https://own.example.com");
+        given(scrapRepository.findById(13L)).willReturn(Optional.of(own));
+        given(scrapRepository.findByIdForUpdate(13L)).willReturn(Optional.of(own));
+        authenticateAs("owner", "USER");
+        ScrapDto first = scrapService.getScrap(13L);
+        ScrapDto second = scrapService.getScrap(13L);
+        assertThat(first.getEditToken()).hasSize(64);
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> scrapService.updateScrap(13L, "owner", new ScrapDto()))
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        first.setScrapNm("새 제목");
+        scrapService.updateScrap(13L, "owner", first);
+
+        second.setScrapExpln("두 번째 창의 설명");
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> scrapService.updateScrap(13L, "owner", second))
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        assertThat(own.getScrapNm()).isEqualTo("새 제목");
+        assertThat(own.getScrapExpln()).isNull();
+    }
+
+    @Test
     @DisplayName("🔒 남의 스크랩은 조회·수정·삭제 모두 403 이고 저장소를 바꾸지 않는다")
     void otherUsersScrapIsDenied() {
         Scrap victims = ownedBy("victim", 10L, "https://victim.example.com");
         given(scrapRepository.findById(10L)).willReturn(Optional.of(victims));
+        given(scrapRepository.findByIdForUpdate(10L)).willReturn(Optional.of(victims));
         authenticateAs("intruder", "USER");
 
         assertThatExceptionOfType(BusinessException.class)
@@ -171,14 +195,14 @@ class ScrapServiceOwnershipTest {
     @DisplayName("🔒 주소를 바꿔 본인의 다른 스크랩과 겹치게 하면 409 이고 값을 바꾸지 않는다")
     void updateIntoAnotherOwnTargetIsRejected() {
         Scrap editing = ownedBy("owner", 40L, "https://first.example.com");
-        given(scrapRepository.findById(40L)).willReturn(Optional.of(editing));
+        given(scrapRepository.findByIdForUpdate(40L)).willReturn(Optional.of(editing));
         given(scrapRepository.findByFrstRgtrIdAndScrapUrlOrderByScrapSnAsc("owner", "https://second.example.com"))
                 .willReturn(List.of(ownedBy("owner", 41L, "https://second.example.com")));
         authenticateAs("owner", "USER");
 
         assertThatExceptionOfType(BusinessException.class)
                 .as("본인의 다른 스크랩과 같은 주소로 바뀌었다")
-                .isThrownBy(() -> scrapService.updateScrap(40L, "owner", ScrapDto.builder().scrapNm("바꿈")
+                .isThrownBy(() -> scrapService.updateScrap(40L, "owner", ScrapDto.builder().editToken(scrapMapper.toDto(editing).getEditToken()).scrapNm("바꿈")
                 .scrapUrl("https://second.example.com").useYn("Y").build()))
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.DUPLICATE_RESOURCE);
         assertThat(editing.getScrapUrl()).isEqualTo("https://first.example.com");
@@ -214,12 +238,12 @@ class ScrapServiceOwnershipTest {
     void unchangedUrlMetadataEditAndActiveDuplicateDoNotReverifyBoardPost() {
         String closedPostUrl = "/admin/community/boards/detail?bbsId=BBS-CLOSED&pstSn=55";
         Scrap existing = ownedBy("owner", 51L, " " + closedPostUrl + " ");
-        given(scrapRepository.findById(51L)).willReturn(Optional.of(existing));
+        given(scrapRepository.findByIdForUpdate(51L)).willReturn(Optional.of(existing));
         given(scrapRepository.findByFrstRgtrIdAndScrapUrlOrderByScrapSnAsc("owner", closedPostUrl))
                 .willReturn(List.of());
         authenticateAs("owner", "USER");
 
-        scrapService.updateScrap(51L, "owner", ScrapDto.builder()
+        scrapService.updateScrap(51L, "owner", ScrapDto.builder().editToken(scrapMapper.toDto(existing).getEditToken())
                 .scrapNm("새 제목")
                 .scrapUrl(closedPostUrl)
                 .scrapExpln("새 메모")
@@ -234,9 +258,9 @@ class ScrapServiceOwnershipTest {
         given(scrapRepository.findByFrstRgtrIdAndScrapUrlOrderByScrapSnAsc("owner", closedPostUrl))
                 .willReturn(List.of(existing));
         Scrap another = ownedBy("owner", 52L, "https://other.example.com");
-        given(scrapRepository.findById(52L)).willReturn(Optional.of(another));
+        given(scrapRepository.findByIdForUpdate(52L)).willReturn(Optional.of(another));
         assertThatExceptionOfType(BusinessException.class)
-                .isThrownBy(() -> scrapService.updateScrap(52L, "owner", ScrapDto.builder()
+                .isThrownBy(() -> scrapService.updateScrap(52L, "owner", ScrapDto.builder().editToken(scrapMapper.toDto(another).getEditToken())
                         .scrapNm("중복 수정").scrapUrl(closedPostUrl).useYn("Y").build()))
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.DUPLICATE_RESOURCE);
         assertThatExceptionOfType(BusinessException.class)
@@ -266,11 +290,11 @@ class ScrapServiceOwnershipTest {
         verify(scrapRepository, never()).save(any(Scrap.class));
 
         Scrap editing = ownedBy("owner", 42L, "https://safe.example.com");
-        given(scrapRepository.findById(42L)).willReturn(Optional.of(editing));
+        given(scrapRepository.findByIdForUpdate(42L)).willReturn(Optional.of(editing));
         authenticateAs("owner", "USER");
         String legacySecretUrl = "/cop/bbs/selectBoardArticle.do?bbsId=BBS-SECRET&nttId=77";
         assertThatExceptionOfType(BusinessException.class)
-                .isThrownBy(() -> scrapService.updateScrap(42L, "owner", ScrapDto.builder()
+                .isThrownBy(() -> scrapService.updateScrap(42L, "owner", ScrapDto.builder().editToken(scrapMapper.toDto(editing).getEditToken())
                         .scrapNm("레거시 우회 시도").scrapUrl(legacySecretUrl).useYn("Y").build()))
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
         assertThat(editing.getScrapUrl()).isEqualTo("https://safe.example.com");
@@ -355,6 +379,7 @@ class ScrapServiceOwnershipTest {
 
         List<ScrapDto> listed = scrapService.getMyScrapList("owner", page).getContent();
 
+        assertThat(listed.getFirst().getEditToken()).isEqualTo(ScrapMapper.editToken(rows.getFirst()));
         assertThat(listed).extracting(ScrapDto::getTargetAvailable)
                 .containsExactly(Boolean.TRUE, Boolean.FALSE, null, null, Boolean.FALSE);
         verify(boardPostAccess).assertScrapablePost("BBS-1", 31L);
