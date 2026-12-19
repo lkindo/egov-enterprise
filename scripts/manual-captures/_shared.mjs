@@ -370,15 +370,20 @@ export async function ensureOperationGrants(api, adminToken, {
       body: { grants: [...mergedMap.values()], version: snap.version, complete: true },
     });
   }
-  const esntlIds = [];
+  const toAdd = [];
   for (const userId of assignUserIds) {
     const u = (await api.call('GET', `/admin/system/users/${encodeURIComponent(userId)}`, { token: adminToken }))?.data;
-    if (u?.esntlId) esntlIds.push(u.esntlId);
+    if (!u?.esntlId) continue;
+    const mem = (await api.call('GET', `/admin/authorization/users/${encodeURIComponent(u.esntlId)}/groups`, { token: adminToken }))?.data;
+    const currentGroups = Array.isArray(mem?.groups) ? mem.groups : [];
+    if (!currentGroups.includes(groupCode)) {
+      toAdd.push(u.esntlId);
+    }
   }
-  if (esntlIds.length > 0) {
+  if (toAdd.length > 0) {
     await api.call('PATCH', `/admin/authorization/groups/${encodeURIComponent(groupCode)}/members`, {
       token: adminToken,
-      body: { add: esntlIds, remove: [], complete: true },
+      body: { add: toAdd, remove: [], complete: true },
     });
   }
 }
