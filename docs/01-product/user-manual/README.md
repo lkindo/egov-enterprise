@@ -28,6 +28,10 @@
 | [사용자·부서·부재·분류 그룹 관리](core/admin-user-department-manage.md) | 관리자 | 공통 기반 | 계정 관리·마스킹·일괄 작업·잠금/초기화, 조직도 계층 저장, 부재·대리결재, 분류 그룹 |
 | [권한 그룹·부서별 배정·메뉴 현황 관리](core/admin-authority-access-manage.md) | 관리자 | 공통 기반 | 화면별·기능별 권한, 묶음 적용, 복수 그룹·`OPERATION`/`NAVIGATION`, 부서별 배정, 그룹별 메뉴 현황 |
 | [로그인 보안 정책·시스템 정책·조직 정책](core/admin-login-security-policy.md) | 관리자 | 공통 기반 | 사이트 전체 2단계 인증 스위치, 사용자별 IP·시간 제한, 시스템 정책 upsert·개정 이력, 조직 정책 허브 |
+| [시스템 메뉴 관리 및 화면 관리](core/admin-system-menu-program.md) | 관리자 | 공통 기반 | 단일 초안 원자 메뉴 구조 저장·3단계 깊이·표시 충돌 검사, 읽기 전용 화면 목록·메뉴 핸드오프 |
+| [통합 코드·행정 구역·공공기관 코드 관리](core/admin-code-master-manage.md) | 관리자 | 공통 기반 | 표준 코드 논리 삭제·`제품이 읽음`·변경 이력, 행정 구역 물리 삭제·계층, 기관 코드 조회·수신 확인 |
+| [감사·시스템·접속·활동 로그·모니터링·후속 작업](core/admin-audit-monitoring-logs.md) | 관리자 | 공통 기반 | 로그 통합/6개 개별 로그·사유 기반 XLSX, 모니터링 허브·첨부 정합성, 후속 작업 재처리 |
+| [관리자 업무 현황 및 통계 분석](core/admin-dashboard-stats.md) | 관리자 | 공통 기반 | KPI·운영 신호·최근 실패 요청, 통계 개요·사용자 API 활동·성공 로그인 추이 분석 및 CSV 반출 |
 | [문항형 설문 참여 및 결과 확인](survey/user-survey-participation.md) | 사용자 | 설문·투표 | 설문 목록 조회, 단일·복수·주관식·기타 응답 제출, 결과 숨김·통계·엑셀 내려받기 |
 | [온라인 투표 참여 및 결과 확인](survey/user-poll-participation.md) | 사용자 | 설문·투표 | 투표 목록, 1인 1표 선택·확인, 참여 완료 및 집계 결과 확인 |
 | [여론조사 관리 및 통계](survey/admin-opinion-manage.md) | 관리자 | 설문·투표 | 만족도 여론조사 조회·등록·수정·폐기·삭제, 항목별 득표 및 통계 |

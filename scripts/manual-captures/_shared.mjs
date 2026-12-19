@@ -153,6 +153,8 @@ export async function captureShot(page, shotsDir, manifestShots, {
 }) {
   if (!SAFE_SHOT_FILE_RE.test(file)) throw fail(`허용되지 않은 캡처 파일명: ${file}`);
   if (expectRoute) await assertRouteState(page, expectRoute);
+  // StandardDataTable 등이 초기 로딩 중 그리는 스켈레톤 행이 사라진 뒤 측정·캡처한다.
+  await page.locator('table tbody .animate-pulse').first().waitFor({ state: 'detached', timeout: 10_000 }).catch(() => null);
   await waitForStableRender(page);
 
   const vp = page.viewportSize() ?? VIEWPORT;
