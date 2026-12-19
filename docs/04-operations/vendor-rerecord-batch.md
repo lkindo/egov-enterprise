@@ -54,7 +54,6 @@
 
 ### 검증·CI·도구
 
-- **백엔드 JaCoCo 하한 상향(2026-11-10 승인)** — LINE 0.85→0.88, BRANCH 0.70→0.75(세 검증 태스크 모두). 새 ADR 로 하한의 정본을 게이트 원장으로 옮긴다. 묶음 시점에 실측을 다시 재고 여유가 줄었으면 다시 묻는다.
 - **표준 메타 잔여 후보(GAP-STD-001)** — [처분안](standard-metadata-disposition.md)의 B·C 등 잔여 후보와 제약 차이를 다시 실측하고 개별 승인을 받는다. 1차 등록은 V2_150에 반영됐다.
 - **무거운 검증 대기열의 남은 연결** — `run-isolated-e2e.mjs`·`generate-reusable-base-db.mjs` 의 CLI 분기에 `ensureQueued` 를 넣고, 가드의 해당 항목과 SOP §6.3·GAP-AGENT-001 의 '재기록 묶음에서 연결' 문구를 걷는다.
 - **벤더 잡의 Gradle 데몬 재사용(ADR-0061 「하지 않은 것」 R2)** — `project-composer-vendor-integration.mjs` 의 `--no-daemon` 을 CI 에서만 걷고 끝에 `--stop` 한다.

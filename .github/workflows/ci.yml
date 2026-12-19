@@ -720,7 +720,7 @@ jobs:
 
   # The migration module's source test classes are an exact, duration-balanced
   # population. Each shard produces its own JaCoCo data; migration-scope below merges
-  # all three files before applying the unchanged LINE 85% / BRANCH 70% gate.
+  # all three files before applying the shared JaCoCo coverage limits.
   migration-test-scope:
     needs: change-scope
     if: needs.change-scope.outputs.migration == 'true'
