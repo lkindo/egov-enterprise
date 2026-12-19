@@ -5,9 +5,10 @@
 
 ## 빌드 및 캡처
 
-- 작성 중 빠른 미리보기(기존 캡처 재사용, 미촬영 항목 자리표시자 표시): `npm run manual:build -- --module survey --preview --format html --allow-missing-shots`
-- 격리 환경 캡처(Docker PostgreSQL 17 임시 컨테이너 + 합성 한국어 시드, 공유 DB 미접속): `npm run manual:capture -- --module survey`
-- 오프라인 HTML + A4 PDF 전체 생성: `npm run manual:build -- --module survey --format both`
+- 작성 중 빠른 미리보기(기존 캡처 재사용, 미촬영 항목 자리표시자 표시): `node scripts/manual-build.mjs --module core,survey --preview --format html --allow-missing-shots`
+- 격리 환경 캡처(Docker PostgreSQL 17 임시 컨테이너 + 합성 한국어 시드, 공유 DB 미접속): `node scripts/manual-capture.mjs --module all` (또는 `--module core`, `--module survey`, `--module core,survey`)
+- 오프라인 HTML + A4 PDF 전체 생성: `node scripts/manual-build.mjs --format both` (특정 모듈만: `--module core`)
+- Windows PowerShell에서는 `npm run ... -- --flag` 대신 `node scripts/*.mjs --flag` 형식을 직접 실행해 주세요.
 
 ## 작성 규약
 
@@ -20,6 +21,13 @@
 
 | 문서 | 대상 | 도메인 | 설명 |
 |---|---|---|---|
+| [로그인·내 정보·비밀번호·추가 인증·첨부 사용량](core/user-login-account-security.md) | 사용자 | 공통 기반 | 로그인, 세션 교체·잠금, 내 정보 수정, 비밀번호 변경, 인증앱(TOTP)·복구 코드, 내 첨부 사용량 회수 |
+| [업무 홈·나의 업무 허브·협업 허브](core/user-work-home-hub.md) | 사용자 | 공통 기반 | 업무 홈 요약 카드·실시간 상태·배너·팝업, 나의 업무 허브, 협업 허브(쪽지·스크랩) |
+| [통합 검색 및 빠른 이동](core/user-unified-search.md) | 사용자 | 공통 기반 | 게시글 제목·임직원·메뉴 바로가기 병렬 검색, 2자 최소 길이, 축별 부분 실패 처리, `Ctrl+K` 빠른 이동 |
+| [부서 업무 및 업무함 관리](core/user-dept-job-manage.md) | 사용자 | 공통 기반 | 부서 업무 조회·등록·상세·수정·담당자 바꾸기·삭제, 업무함 관리 및 버전·참조 제약 |
+| [사용자·부서·부재·분류 그룹 관리](core/admin-user-department-manage.md) | 관리자 | 공통 기반 | 계정 관리·마스킹·일괄 작업·잠금/초기화, 조직도 계층 저장, 부재·대리결재, 분류 그룹 |
+| [권한 그룹·부서별 배정·메뉴 현황 관리](core/admin-authority-access-manage.md) | 관리자 | 공통 기반 | 화면별·기능별 권한, 묶음 적용, 복수 그룹·`OPERATION`/`NAVIGATION`, 부서별 배정, 그룹별 메뉴 현황 |
+| [로그인 보안 정책·시스템 정책·조직 정책](core/admin-login-security-policy.md) | 관리자 | 공통 기반 | 사이트 전체 2단계 인증 스위치, 사용자별 IP·시간 제한, 시스템 정책 upsert·개정 이력, 조직 정책 허브 |
 | [문항형 설문 참여 및 결과 확인](survey/user-survey-participation.md) | 사용자 | 설문·투표 | 설문 목록 조회, 단일·복수·주관식·기타 응답 제출, 결과 숨김·통계·엑셀 내려받기 |
 | [온라인 투표 참여 및 결과 확인](survey/user-poll-participation.md) | 사용자 | 설문·투표 | 투표 목록, 1인 1표 선택·확인, 참여 완료 및 집계 결과 확인 |
 | [여론조사 관리 및 통계](survey/admin-opinion-manage.md) | 관리자 | 설문·투표 | 만족도 여론조사 조회·등록·수정·폐기·삭제, 항목별 득표 및 통계 |
