@@ -830,6 +830,7 @@
           "Scrap"
         ],
         "summary": "스크랩 수정",
+        "description": "목록 또는 상세 조회 시 받은 editToken이 없거나 현재 상태와 다르면 409입니다.",
         "operationId": "updateScrap",
         "parameters": [
           {
@@ -895,6 +896,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "편집 상태 불일치 또는 동일 주소 중복",
             "content": {
               "application/json": {
                 "schema": {
@@ -39428,6 +39439,13 @@
           "scrapSn": {
             "type": "integer",
             "format": "int64"
+          },
+          "editToken": {
+            "type": "string",
+            "description": "목록 또는 상세에서 받은 편집 시점의 상태값. 수정할 때 필수이며 등록할 때는 사용하지 않습니다.",
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
           },
           "bbsId": {
             "type": "string",

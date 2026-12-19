@@ -22,7 +22,7 @@ import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { canOpenPage } from '@/lib/auth/page-access';
-import { DEFAULT_SURVEY_TAB, parseSurveyTab, type SurveyTab } from './survey-hub-tabs';
+import { parseSurveyTab, type SurveyTab } from './survey-hub-tabs';
 import { surveyKeys } from '@/queries/survey-keys';
 
 /**
@@ -59,15 +59,6 @@ const TAB_DESCRIPTION: Record<SurveyTab, string> = {
 };
 
 /**
- * 알 수 없는 tab 값(오타·구메뉴·감춘 탭)이 와도 빈 화면 대신 기본 탭을 렌더한다.
- * 감춘 탭 URL(?tab=questions 등)과 허브에 존재한 적 없는 ?tab=items(구 메뉴 2010600)로
- * 들어오는 북마크·딥링크가 여기서 모두 흡수된다.
- */
-function resolveTab(raw: string | null): SurveyTab {
-  return parseSurveyTab(raw) ?? DEFAULT_SURVEY_TAB;
-}
-
-/**
  * `/statistics/summary` 응답은 서비스 계층에서 `Record<string, unknown>` 으로 온다.
  * 캐스팅(`as any`)으로 덮지 않고 런타임에서 숫자만 통과시킨다.
  * 값이 없으면 0 이 아니라 `null` 을 돌려, "조회 실패/미제공"과 "실제 0건"을 화면에서 구분한다.
@@ -81,27 +72,35 @@ const SURVEY_HUB_TAB_ITEMS = [
   { id: 'questions', label: '설문지·문항', icon: <ListChecks size={16} /> },
   { id: 'templates', label: '템플릿', icon: <LayoutTemplate size={16} /> },
   { id: 'stats', label: '결과 통계', icon: <BarChart3 size={16} /> },
-];
+] as const;
 const SURVEY_HUB_ID_PREFIX = 'survey-hub';
 const SURVEY_HUB_PANEL_ID = 'survey-hub-panel';
 
 export function SurveyHubClient() {
   // 투표 관리는 설문과 권한이 다르다(POLL_READ_ALL) — 라우트 게이트와 같은 판정으로만 길을 보인다(DIP B4 P1).
   const { user } = useAuth();
+  const canReadSurveys = canPermission(user, 'SURVEY_READ_ALL');
+  const canReadPolls = canPermission(user, 'POLL_READ');
+  const canReadResponses = canPermission(user, 'SURVEY_RSP_READ');
   const canReadStats = canPermission(user, 'STATS_ADMIN_READ');
   const canOpenPolls = canOpenPage(user, '/admin/survey/polls');
   const router = useRouter();
   const searchParams = useSearchParams();
-  const currentTab = resolveTab(searchParams.get('tab'));
+  // 여론조사와 통계는 투표 목록을, 설문지와 템플릿은 관리용 설문 API를 읽는다.
+  const tabs = SURVEY_HUB_TAB_ITEMS.filter(({ id }) =>
+    id === 'manage' || id === 'stats' ? canReadPolls : canReadSurveys);
+  const requested = parseSurveyTab(searchParams.get('tab'));
+  const currentTab = tabs.find(({ id }) => id === requested)?.id ?? tabs[0]?.id;
 
   // 1. Data Fetching — 실패를 '0건'으로 위장하지 않도록 isError/refetch 까지 구조분해한다(P1-1).
   const {
     data: surveyData,
     isLoading: isSurveyLoading,
-    isError: isSurveyError,
+    isError: surveyFailed,
     refetch: refetchSurveys,
   } = useQuery({
     queryKey: surveyKeys.adminSurveysSummary(),
+    enabled: canReadSurveys,
     queryFn: () => surveyAdminService.getSurveyList({ page: 1, size: 1 }),
   });
 
@@ -112,7 +111,7 @@ export function SurveyHubClient() {
     refetch: refetchStats,
   } = useQuery({
     queryKey: ['admin-stats-summary'],
-    enabled: canReadStats,
+    enabled: canReadStats && tabs.length > 0,
     queryFn: () => statsAdminService.getSummary(),
   });
 
@@ -120,9 +119,10 @@ export function SurveyHubClient() {
   const totalUsers = toCount(statsData?.totalUsers);
   const todayConnects = toCount(statsData?.todayConnects);
 
+  const isSurveyError = canReadSurveys && surveyFailed;
   const isStatsError = canReadStats && statsFailed;
   const hasError = isSurveyError || isStatsError;
-  const isLoading = isSurveyLoading || (canReadStats && isStatsLoading);
+  const isLoading = (canReadSurveys && isSurveyLoading) || (canReadStats && isStatsLoading);
 
   const retryFailed = () => {
     if (isSurveyError) void refetchSurveys();
@@ -137,30 +137,35 @@ export function SurveyHubClient() {
     router.replace(`/admin/survey/hub?${params.toString()}`, { scroll: false });
   };
 
+  if (!currentTab) {
+    return (
+      <div className="space-y-4">
+        <h1 className="text-xl font-bold tracking-tight">설문 관리</h1>
+        {canReadResponses
+          ? <Link className="text-primary underline" href="/survey/response">설문 응답 관리</Link>
+          : <p>조회할 수 있는 설문 관리 항목이 없습니다.</p>}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 pb-8">
+      {/* 여론조사 등록은 관리 탭의 목록 모달에서만 연다. 관리 경로는 이 허브로 되돌아온다. */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div><h1 className="text-xl font-bold tracking-tight">{TAB_TITLE[currentTab]}</h1><p className="mt-2 text-sm text-muted-foreground">{TAB_DESCRIPTION[currentTab]}</p></div>
-        {/*
-     [2026-09-12 §A3-1] 종전 이 자리의 '만족도 조사 등록' 버튼을 걷는다.
-     `/admin/survey/manage/create` 는 목록으로 보내는 page-redirect 가 됐고
-     `/admin/survey/manage` 는 next.config 가 다시 이 허브로 되돌린다 — 즉 누르면
-     아무 일도 없었던 것처럼 제자리로 돌아오는 죽은 어포던스였다(G10).
-     등록은 manage 탭이 embed 하는 목록의 `SurveyFormDialog` 모달이 단독으로 소유한다.
-   */}
       </div>
-      <nav aria-label="문항형 설문 진행 순서" className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
+      {canReadSurveys && <nav aria-label="문항형 설문 진행 순서" className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
         <span className="font-medium">문항형 설문:</span>
         <Link href="/admin/survey/hub?tab=templates" className="text-primary underline">1. 템플릿 준비</Link><span aria-hidden="true">→</span>
         <Link href="/admin/survey/hub?tab=questions" className="text-primary underline">2. 설문지·문항 구성</Link><span aria-hidden="true">→</span>
         <Link href="/survey" className="text-primary underline">3. 설문 참여</Link><span aria-hidden="true">→</span>
         <Link href="/survey/stats" className="text-primary underline">4. 결과 확인</Link>
-      </nav>
+      </nav>}
       {/* 3. Navigation Matrix */}
       <div className="px-2 space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <StandardTabs
-            items={SURVEY_HUB_TAB_ITEMS}
+            items={tabs}
             activeTab={currentTab}
             onChange={onTabChange}
             label="설문조사 관리 탭"
@@ -169,6 +174,9 @@ export function SurveyHubClient() {
           />
           {/* 온라인 투표(항목 하나 고르기)는 문항형 설문조사와 다른 제품이라 허브 탭이 아니라
      별도 화면으로 안내한다(감사 D12-02 — 종전에는 허브 어디에도 투표로 가는 길이 없었다). */}
+          {canReadResponses && (
+            <Link className="text-sm text-primary underline" href="/survey/response">설문 응답 관리</Link>
+          )}
           {canOpenPolls && (
             <Link
               href="/admin/survey/polls"
@@ -192,7 +200,7 @@ export function SurveyHubClient() {
           </div>
         </TabPanel>
       </div>
-      <details className="rounded-lg border p-4 space-y-4"><summary className="cursor-pointer font-medium">{canReadStats ? '설문지 및 서비스 이용 현황' : '설문지 현황'}{hasError ? ' — 일부 조회 실패' : ''}</summary>
+      {(canReadSurveys || canReadStats) && <details className="rounded-lg border p-4 space-y-4"><summary className="cursor-pointer font-medium">{!canReadSurveys ? '서비스 이용 현황' : canReadStats ? '설문지 및 서비스 이용 현황' : '설문지 현황'}{hasError ? ' — 일부 조회 실패' : ''}</summary>
         {/* 2. 지표 — 조회 실패 시 0 을 보여주지 않고 실패 사실을 드러낸다(P1-1) */}
         {hasError && (
           <div
@@ -223,12 +231,12 @@ export function SurveyHubClient() {
         <div className={cn('grid grid-cols-1 gap-6 px-2', canReadStats && 'md:grid-cols-3')}>
           {isLoading ? (
             <>
-              <MetricCardSkeleton />
+              {canReadSurveys && <MetricCardSkeleton />}
               {canReadStats && <><MetricCardSkeleton /><MetricCardSkeleton /></>}
             </>
           ) : (
             <>
-              <MetricCard label="등록된 설문지" value={totalSurveys} unit="건" icon={Layers} color="rose" />
+              {canReadSurveys && <MetricCard label="등록된 설문지" value={totalSurveys} unit="건" icon={Layers} color="rose" />}
               {canReadStats && (
                 <>
                   <MetricCard label="총 사용자" value={totalUsers} unit="명" icon={Users} color="primary" />
@@ -240,7 +248,7 @@ export function SurveyHubClient() {
         </div>
 
 
-      </details>
+      </details>}
     </div>
   );
 }

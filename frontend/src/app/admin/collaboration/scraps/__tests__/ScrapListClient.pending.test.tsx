@@ -3,10 +3,15 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  permissions: [] as string[],
   confirm: vi.fn(),
   delete: vi.fn(),
   invalidateQueries: vi.fn(),
   toast: vi.fn(),
+}));
+
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { permissions: mocks.permissions, authorizationVersion: 'v1' } }),
 }));
 
 vi.mock('next/link', () => ({
@@ -81,7 +86,16 @@ vi.mock('@tanstack/react-query', () => ({
 import ScrapListClient from '../selectScrapList/ScrapListClient';
 
 describe('ScrapListClient delete pending contract', () => {
+  it('조회 전용이면 제목·원본 주소는 남고 등록·수정·삭제 진입점은 없다', () => {
+    mocks.permissions = ['SCRAP_READ'];
+    render(<ScrapListClient />);
+    expect(screen.getByText('삭제할 스크랩')).toBeVisible();
+    expect(screen.getByRole('link')).toHaveAttribute('href', 'https://example.com/');
+    expect(screen.queryByRole('button', { name: /신규 등록|삭제할 스크랩/ })).toBeNull();
+  });
+
   beforeEach(() => {
+    mocks.permissions = ['SCRAP_READ', 'SCRAP_DELETE'];
     vi.clearAllMocks();
     mocks.confirm.mockResolvedValue(true);
     mocks.delete.mockResolvedValue(undefined);

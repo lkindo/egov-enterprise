@@ -24,6 +24,9 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
 }));
 
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { permissions: ['SCRAP_READ', 'SCRAP_UPDATE'], authorizationVersion: 'v1' } }),
+}));
 vi.mock('next/navigation', () => ({
   useParams: () => ({ id: '17' }),
   useRouter: () => ({ back: mocks.back, push: mocks.push }),
@@ -94,18 +97,19 @@ function renderDetail(initialValues: ScrapFormValues = {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <ScrapFormDialog
         isOpen
         mode="edit"
         scrapSn={17}
-        initialValues={initialValues}
+        initialValues={{ editToken: 'a'.repeat(64), ...initialValues }}
         onClose={() => {}}
         onSaved={onSaved}
       />
     </QueryClientProvider>,
   );
+  return { ...view, queryClient };
 }
 
 function renderInsert() {
@@ -257,6 +261,7 @@ describe('scrap form validation contract', () => {
 
     await waitFor(() => expect(mocks.put).toHaveBeenCalledTimes(1));
     expect(mocks.put).toHaveBeenCalledWith('scraps/17', {
+      editToken: 'a'.repeat(64),
       scrapNm: '다시 찾을 게시글', scrapUrl: canonicalPath, scrapExpln: '업무에 참고할 내용', useYn: 'Y',
     }, undefined);
     expect(mocks.post).toHaveBeenCalledTimes(1);
@@ -275,6 +280,7 @@ describe('scrap form validation contract', () => {
 
     await waitFor(() => expect(mocks.put).toHaveBeenCalledTimes(1));
     expect(mocks.put).toHaveBeenCalledWith('scraps/17', {
+      editToken: 'a'.repeat(64),
       scrapNm: '레거시 제목 수정',
       scrapUrl: legacyListUrl,
       scrapExpln: '기존 설명',
@@ -379,6 +385,25 @@ describe('scrap form validation contract', () => {
     expect(url).toHaveAttribute('aria-invalid', 'true');
     expect(await screen.findByRole('alert', { name: /입력 오류/ })).toHaveTextContent('http');
     await waitFor(() => expect(url).toHaveFocus());
+  });
+
+  it('편집 상태가 없으면 전송하지 않고 다시 열도록 안내한다', async () => {
+    renderDetail({ scrapNm: '예전 목록', scrapUrl: 'https://example.com', scrapExpln: '', editToken: '' });
+    await userEvent.click(screen.getByRole('button', { name: /수정 완료$/ }));
+    expect(mocks.put).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('다시 열어'), 'error');
+  });
+
+  it('수정 충돌 뒤 입력을 유지하면서 다시 열 목록과 상세를 갱신한다', async () => {
+    mocks.put.mockRejectedValueOnce({ response: { status: 409, data: { code: 'C013' } } });
+    const { queryClient } = renderDetail();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    fireEvent.change(screen.getByTestId('scrap-name-input'), { target: { value: '보존할 제목' } });
+    await userEvent.click(screen.getByRole('button', { name: /수정 완료$/ }));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['scraps', 'list'] }));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['scraps', 'detail', 17] });
+    expect(screen.getByDisplayValue('보존할 제목')).toBeVisible();
+    expect(onSaved).not.toHaveBeenCalled();
   });
 
   it('수정 서버 필드 오류를 인라인으로 연결하고 편집값을 유지한다', async () => {

@@ -126,13 +126,13 @@ public class ScrapService {
     }
 
     public ScrapDto getScrap(@NonNull Long scrapSn) {
-        Scrap entity = findActiveScrap(scrapSn);
+        Scrap entity = requireActive(scrapRepository.findById(scrapSn));
         SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCRAP_READ_ALL"); // [IDOR] 소유자/관리자만 조회
         return scrapMapper.toDto(entity);
     }
 
-    private Scrap findActiveScrap(Long scrapSn) {
-        return scrapRepository.findById(scrapSn)
+    private static Scrap requireActive(Optional<Scrap> row) {
+        return row
                 .filter(s -> "Y".equals(s.getUseYn()))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
     }
@@ -178,8 +178,13 @@ public class ScrapService {
 
     @Transactional
     public void updateScrap(Long scrapSn, String userId, ScrapDto dto) {
-        Scrap entity = findActiveScrap(Objects.requireNonNull(scrapSn));
-        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCRAP_UPDATE_ALL"); // [IDOR] 소유자/관리자만 수정
+        // 편집 시점과 비교한 뒤 커밋할 때까지 다른 수정이 끼어들 수 없도록 같은 행을 잠근다.
+        Scrap entity = requireActive(scrapRepository.findByIdForUpdate(Objects.requireNonNull(scrapSn)));
+        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCRAP_UPDATE_ALL");
+        if (!ScrapMapper.editToken(entity).equals(dto.getEditToken())) {
+            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
+                    "스크랩이 변경되었습니다. 목록을 새로 고친 뒤 최신 내용을 확인하고 다시 수정해 주세요.");
+        }
         String normalizedUrl = normalizeAndValidateUrl(dto.getScrapUrl());
         String existingNormalizedUrl = entity.getScrapUrl() != null && !entity.getScrapUrl().strip().isEmpty()
                 ? entity.getScrapUrl().strip()

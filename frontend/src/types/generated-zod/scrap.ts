@@ -8,6 +8,7 @@ import { FieldErrorItemRequestSchema, FieldErrorItemResponseSchema, FieldErrorIt
 
 export const ScrapDtoSchema = /*#__PURE__*/ (() => z.object({
   scrapSn: z.number().int().optional(),
+  editToken: z.string().min(64).max(64).regex(new RegExp("^[a-f0-9]{64}$")).optional(),
   bbsId: z.string().min(0).max(20).optional(),
   pstSn: z.number().int().optional(),
   scrapNm: z.string().min(0).max(100).optional(),
@@ -54,6 +55,7 @@ export type ApiResponseScrapDto = z.infer<typeof ApiResponseScrapDtoSchema>;
 
 export const ScrapDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   scrapSn: z.number().int().optional(),
+  editToken: z.string().min(64).max(64).regex(new RegExp("^[a-f0-9]{64}$")).optional(),
   bbsId: z.string().min(0).max(20).optional(),
   pstSn: z.number().int().optional(),
   scrapNm: z.string().min(0).max(100).optional(),
@@ -67,6 +69,7 @@ export const ScrapDtoRequestSchema = /*#__PURE__*/ (() => z.object({
 
 export const ScrapDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   scrapSn: z.number().int().optional().nullable(),
+  editToken: z.string().min(64).max(64).regex(new RegExp("^[a-f0-9]{64}$")).optional().nullable(),
   bbsId: z.string().min(0).max(20).optional().nullable(),
   pstSn: z.number().int().optional().nullable(),
   scrapNm: z.string().min(0).max(100).optional().nullable(),
