@@ -12,7 +12,7 @@
  * 생성 프로젝트에서도 그대로 실행되므로 producer 전용 스크립트(`reusable-source-docs.mjs` 등)에 의존하지 않는다.
  *
  * 사용:
- *   node scripts/manual-build.mjs [--module <id>] [--format html|pdf|both]
+ *   node scripts/manual-build.mjs [--module all|core|survey|core,survey] [--format html|pdf|both]
  *     [--preview] [--allow-missing-shots] [--shots <dir>] [--out <dir>]
  */
 import { createHash } from 'node:crypto';
@@ -522,7 +522,32 @@ function matchesMenuTab(doc, menu, allDocsForRoute = []) {
   return !allDocsForRoute.some((other) => other.tabs.includes(menu.tab));
 }
 
-function buildLedgerMetaHtml(doc, ledgers, captureInfo, allDocs = []) {
+function loadModuleLabels(root) {
+  const labels = new Map([['core', '공통 기반']]);
+  const modDir = join(root, 'config/modules');
+  for (const entry of readDirIfPresent(modDir)) {
+    if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+    if (entry.name === '_schema.json' || entry.name === 'presets.json' || entry.name === 'core.json') continue;
+    try {
+      const data = readJsonIfPresent(join(modDir, entry.name));
+      if (data?.id && typeof data?.label === 'string' && data.label.trim()) {
+        labels.set(data.id, data.label.trim());
+      }
+    } catch {
+      // ignore unreadable optional module descriptor
+    }
+  }
+  return labels;
+}
+
+function compareModuleId(a, b) {
+  if (a === b) return 0;
+  if (a === 'core') return -1;
+  if (b === 'core') return 1;
+  return a.localeCompare(b);
+}
+
+function buildLedgerMetaHtml(doc, ledgers, captureInfo, allDocs = [], manifestByModule = null) {
   const menuItems = [];
   const seenMenuSn = new Set();
   const routeItems = [];
@@ -544,8 +569,9 @@ function buildLedgerMetaHtml(doc, ledgers, captureInfo, allDocs = []) {
       menuItems.push(`<li>${escapeHtml(m.breadcrumb)} (<code>${escapeHtml(m.route)}</code>, 기본 표시: ${escapeHtml(grp)})</li>`);
     }
   }
-  const captureLine = captureInfo
-    ? `캡처 기준: ${escapeHtml(String(captureInfo.commit ?? '').slice(0, 12) || '로컬')} · ${escapeHtml(captureInfo.capturedAt ?? '')}`
+  const effectiveCapture = manifestByModule?.get(doc.moduleId) ?? captureInfo;
+  const captureLine = effectiveCapture
+    ? `캡처 기준: ${escapeHtml(String(effectiveCapture.commit ?? '').slice(0, 12) || '로컬')} · ${escapeHtml(effectiveCapture.capturedAt ?? '')}`
     : '캡처 기준: 미리보기';
   return `<section class="ledger-card" aria-label="원장 자동 요약">`
     + `<div class="ledger-row"><strong>대상</strong><span>${doc.audience === 'admin' ? '관리자·운영자' : '일반 사용자'}</span></div>`
@@ -760,10 +786,21 @@ function copyFontLicense(root, targetDir) {
   return true;
 }
 
-function htmlShell({ title, audienceLabel, docs, currentSlug, bodyHtml }) {
-  const navLinks = docs.map((d) =>
-    `<li><a href="${escapeHtml(d.slug)}.html"${d.slug === currentSlug ? ' class="active"' : ''}>${escapeHtml(d.title)}</a></li>`,
-  ).join('\n');
+function htmlShell({ title, audienceLabel, docs, currentSlug, bodyHtml, moduleLabels = new Map() }) {
+  const groups = new Map();
+  for (const doc of docs) {
+    const list = groups.get(doc.moduleId) ?? [];
+    list.push(doc);
+    groups.set(doc.moduleId, list);
+  }
+  const orderedModules = [...groups.keys()].sort(compareModuleId);
+  const navSections = orderedModules.map((modId) => {
+    const label = moduleLabels.get(modId) ?? (modId === 'core' ? '공통 기반' : modId);
+    const links = groups.get(modId).map((d) =>
+      `<li><a href="${escapeHtml(d.slug)}.html"${d.slug === currentSlug ? ' class="active"' : ''}>${escapeHtml(d.title)}</a></li>`,
+    ).join('\n');
+    return `<div class="nav-section">${escapeHtml(label)}</div>\n      <ul class="nav-list">${links}</ul>`;
+  }).join('\n      ');
   return `<!doctype html>
 <html lang="ko">
 <head>
@@ -778,10 +815,9 @@ function htmlShell({ title, audienceLabel, docs, currentSlug, bodyHtml }) {
       <p class="brand">${escapeHtml(audienceLabel)}</p>
       <p class="brand-sub"><a href="../index.html">전체 매뉴얼</a> · <a href="index.html">목차·찾아보기</a></p>
       <label for="manual-search-input" class="muted">검색(제목·메뉴·오류 문구)</label>
-      <input id="manual-search-input" class="search-box" type="search" placeholder="예: 주관식, 409, 투표" autocomplete="off" />
+      <input id="manual-search-input" class="search-box" type="search" placeholder="예: 로그인, 권한, 409, 설문" autocomplete="off" />
       <ul id="manual-search-results" class="search-results" aria-live="polite"></ul>
-      <div class="nav-section">업무 흐름</div>
-      <ul class="nav-list">${navLinks}</ul>
+      ${navSections}
     </aside>
     <main class="content">
       <article class="article">${bodyHtml}</article>
@@ -794,31 +830,94 @@ function htmlShell({ title, audienceLabel, docs, currentSlug, bodyHtml }) {
 }
 
 function loadShotsManifest(shotsDir, allowMissingShots) {
-  const manifest = readJsonIfPresent(join(shotsDir, 'manifest.json'));
-  if (!manifest) {
-    if (allowMissingShots) return { info: null, shotMap: new Map() };
-    throw new Error(`캡처 manifest가 없습니다: ${join(shotsDir, 'manifest.json')}`);
+  const sources = [];
+  const flatManifest = readJsonIfPresent(join(shotsDir, 'manifest.json'));
+  if (flatManifest) {
+    sources.push({ dir: shotsDir, manifest: flatManifest });
   }
-  const shotMap = new Map();
-  for (const shot of manifest.shots ?? []) {
-    if (!SAFE_SHOT_ID_RE.test(shot?.id ?? '') || !SAFE_IMAGE_FILE_RE.test(shot?.file ?? '')) {
-      throw new Error(`유효하지 않은 캡처 항목: ${JSON.stringify(shot)}`);
+  const subdirs = readDirIfPresent(shotsDir)
+    .filter((entry) => entry.isDirectory() && SAFE_MODULE_ID_RE.test(entry.name))
+    .sort((a, b) => compareModuleId(a.name, b.name));
+  for (const subdir of subdirs) {
+    const subDirAbs = join(shotsDir, subdir.name);
+    const subManifest = readJsonIfPresent(join(subDirAbs, 'manifest.json'));
+    if (subManifest) {
+      sources.push({ dir: subDirAbs, manifest: subManifest, dirModuleId: subdir.name });
     }
-    shotMap.set(shot.id, shot);
   }
-  return { info: manifest, shotMap };
+  if (sources.length === 0) {
+    if (allowMissingShots) return { info: null, shotMap: new Map(), manifestByModule: new Map() };
+    throw new Error(`캡처 manifest가 없습니다: ${join(shotsDir, 'manifest.json')} (또는 <moduleId>/manifest.json)`);
+  }
+
+  const shotMap = new Map();
+  const seenFiles = new Map();
+  const manifestByModule = new Map();
+  for (const { dir, manifest, dirModuleId } of sources) {
+    const modKey = typeof manifest?.moduleId === 'string' && SAFE_MODULE_ID_RE.test(manifest.moduleId)
+      ? manifest.moduleId
+      : (dirModuleId ?? null);
+    if (modKey) {
+      manifestByModule.set(modKey, manifest);
+    }
+    for (const shot of manifest.shots ?? []) {
+      if (!SAFE_SHOT_ID_RE.test(shot?.id ?? '') || !SAFE_IMAGE_FILE_RE.test(shot?.file ?? '')) {
+        throw new Error(`유효하지 않은 캡처 항목: ${JSON.stringify(shot)}`);
+      }
+      if (shotMap.has(shot.id)) {
+        throw new Error(`중복된 shotId 가 여러 캡처 manifest에 존재합니다: ${shot.id}`);
+      }
+      const foldedFile = shot.file.toLowerCase();
+      const prevOwner = seenFiles.get(foldedFile);
+      if (prevOwner && prevOwner !== shot.id) {
+        throw new Error(`캡처 파일명 충돌(${shot.file}): ${prevOwner} 와 ${shot.id}`);
+      }
+      seenFiles.set(foldedFile, shot.id);
+      shotMap.set(shot.id, { ...shot, sourceDir: dir });
+    }
+  }
+  return {
+    info: sources[0].manifest,
+    shotMap,
+    manifestByModule,
+  };
+}
+
+function normalizeModuleFilter(moduleFilter) {
+  if (!moduleFilter) return null;
+  if (Array.isArray(moduleFilter)) {
+    const list = moduleFilter.map((v) => String(v).trim()).filter(Boolean);
+    return list.length > 0 ? list : null;
+  }
+  const raw = String(moduleFilter).trim();
+  if (!raw || raw === 'all') return null;
+  return raw.split(',').map((v) => v.trim()).filter(Boolean);
 }
 
 function collectManualDocuments(root, moduleFilter) {
   const manualBase = join(root, MANUAL_SOURCE_REL);
   const dirs = readDirIfPresent(manualBase).filter((d) => d.isDirectory() && SAFE_MODULE_ID_RE.test(d.name));
-  const targetDirs = moduleFilter ? dirs.filter((d) => d.name === moduleFilter) : dirs;
-  if (moduleFilter && targetDirs.length === 0) {
-    throw new Error(`지정한 모듈 매뉴얼 디렉터리가 없습니다: ${MANUAL_SOURCE_REL}/${moduleFilter}`);
+  const requested = normalizeModuleFilter(moduleFilter);
+  let targetDirs;
+  if (requested) {
+    const dirMap = new Map(dirs.map((d) => [d.name, d]));
+    targetDirs = [];
+    for (const id of requested) {
+      if (!SAFE_MODULE_ID_RE.test(id)) {
+        throw new Error(`유효하지 않은 moduleId 입니다: ${id}`);
+      }
+      const found = dirMap.get(id);
+      if (!found) {
+        throw new Error(`지정한 모듈 매뉴얼 디렉터리가 없습니다: ${MANUAL_SOURCE_REL}/${id}`);
+      }
+      if (!targetDirs.includes(found)) targetDirs.push(found);
+    }
+  } else {
+    targetDirs = dirs;
   }
   const docs = [];
   const seenSlugs = new Set();
-  for (const dir of targetDirs.sort((a, b) => a.name.localeCompare(b.name))) {
+  for (const dir of targetDirs.sort((a, b) => compareModuleId(a.name, b.name))) {
     const dirAbs = join(manualBase, dir.name);
     for (const entry of readDirIfPresent(dirAbs).sort((a, b) => a.name.localeCompare(b.name))) {
       if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
@@ -834,11 +933,11 @@ function collectManualDocuments(root, moduleFilter) {
       docs.push(parsed);
     }
   }
-  docs.sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug));
+  docs.sort((a, b) => compareModuleId(a.moduleId, b.moduleId) || a.order - b.order || a.slug.localeCompare(b.slug));
   return docs;
 }
 
-function buildAudienceHtmlBundle({ root, audience, docs, ledgers, marked, shotsDir, shotInfo, shotMap, outDir, allowMissingShots }) {
+function buildAudienceHtmlBundle({ root, audience, docs, ledgers, marked, shotsDir, shotInfo, shotMap, manifestByModule, moduleLabels, outDir, allowMissingShots }) {
   const audienceLabel = audience === 'admin' ? '관리자·운영자 매뉴얼' : '사용자 매뉴얼';
   const targetDir = assertContainedPath(outDir, join(outDir, 'html', audience), '출력 경로');
   const assetsDir = join(targetDir, 'assets');
@@ -866,11 +965,11 @@ function buildAudienceHtmlBundle({ root, audience, docs, ledgers, marked, shotsD
       allowMissingShots,
     });
     const fullHtml = `<h1>${escapeHtml(doc.title)}</h1>`
-      + buildLedgerMetaHtml(doc, ledgers, shotInfo, docs)
+      + buildLedgerMetaHtml(doc, ledgers, shotInfo, docs, manifestByModule)
       + bodyCore;
     writeFileSync(
       join(targetDir, `${doc.slug}.html`),
-      htmlShell({ title: doc.title, audienceLabel, docs, currentSlug: doc.slug, bodyHtml: fullHtml }),
+      htmlShell({ title: doc.title, audienceLabel, docs, currentSlug: doc.slug, bodyHtml: fullHtml, moduleLabels }),
       'utf8',
     );
 
@@ -899,7 +998,8 @@ function buildAudienceHtmlBundle({ root, audience, docs, ledgers, marked, shotsD
   const copiedImages = [];
   for (const shotId of [...usedShots].sort()) {
     const shot = shotMap.get(shotId);
-    const src = assertContainedPath(shotsDir, join(shotsDir, shot.file), '캡처 이미지');
+    const shotBaseDir = shot.sourceDir ?? shotsDir;
+    const src = assertContainedPath(shotBaseDir, join(shotBaseDir, shot.file), '캡처 이미지');
     const data = readFileSync(src);
     writeFileSync(join(imagesDir, shot.file), data);
     copiedImages.push({ id: shotId, file: shot.file, sha256: sha256(data) });
@@ -922,7 +1022,7 @@ function buildAudienceHtmlBundle({ root, audience, docs, ledgers, marked, shotsD
 
   writeFileSync(
     join(targetDir, 'index.html'),
-    htmlShell({ title: '목차 및 찾아보기', audienceLabel, docs, currentSlug: '', bodyHtml: indexBody }),
+    htmlShell({ title: '목차 및 찾아보기', audienceLabel, docs, currentSlug: '', bodyHtml: indexBody, moduleLabels }),
     'utf8',
   );
 
@@ -995,7 +1095,7 @@ async function startTempStaticServer(allowlist) {
   };
 }
 
-async function buildAudiencePdf({ root, audience, docs, ledgers, marked, shotsDir, shotInfo, shotMap, outDir, allowMissingShots, chromium }) {
+async function buildAudiencePdf({ root, audience, docs, ledgers, marked, shotsDir, shotInfo, shotMap, manifestByModule, outDir, allowMissingShots, chromium }) {
   const audienceLabel = audience === 'admin' ? '관리자·운영자 매뉴얼' : '사용자 매뉴얼';
   const pdfDir = assertContainedPath(outDir, join(outDir, 'pdf'), 'PDF 출력 경로');
   const tmpDir = join(pdfDir, `.print-${audience}`);
@@ -1017,7 +1117,8 @@ async function buildAudiencePdf({ root, audience, docs, ledgers, marked, shotsDi
   }
   for (const shotId of usedShots) {
     const shot = shotMap.get(shotId);
-    const src = assertContainedPath(shotsDir, join(shotsDir, shot.file), '캡처 이미지');
+    const shotBaseDir = shot.sourceDir ?? shotsDir;
+    const src = assertContainedPath(shotBaseDir, join(shotBaseDir, shot.file), '캡처 이미지');
     const dst = join(absTmpImages, shot.file);
     copyFileSync(src, dst);
     const contentType = PRINT_MIME_TYPES[extname(shot.file).toLowerCase()] ?? 'application/octet-stream';
@@ -1035,7 +1136,7 @@ async function buildAudiencePdf({ root, audience, docs, ledgers, marked, shotsDi
       allowMissingShots,
     }));
     return `<section id="chapter-${escapeHtml(doc.slug)}" class="chapter article"><h1>${idx + 1}. ${escapeHtml(doc.title)}</h1>`
-      + buildLedgerMetaHtml(doc, ledgers, shotInfo, docs)
+      + buildLedgerMetaHtml(doc, ledgers, shotInfo, docs, manifestByModule)
       + bodyCore
       + `</section>`;
   }).join('\n');
@@ -1168,7 +1269,8 @@ export async function buildManualSite({
       }
     }
   }
-  const { info: shotInfo, shotMap } = loadShotsManifest(shotsDir, allowMissingShots);
+  const { info: shotInfo, shotMap, manifestByModule } = loadShotsManifest(shotsDir, allowMissingShots);
+  const moduleLabels = loadModuleLabels(root);
   for (const doc of docs) {
     for (const shotId of doc.shotIds) {
       const shot = shotMap.get(shotId);
@@ -1208,6 +1310,8 @@ export async function buildManualSite({
         shotsDir,
         shotInfo,
         shotMap,
+        manifestByModule,
+        moduleLabels,
         outDir: safeOutDir,
         allowMissingShots,
       });
@@ -1259,6 +1363,7 @@ export async function buildManualSite({
         shotsDir,
         shotInfo,
         shotMap,
+        manifestByModule,
         outDir: safeOutDir,
         allowMissingShots,
         chromium,
@@ -1295,12 +1400,31 @@ function parseCliArgs(argv) {
   if (!['html', 'pdf', 'both'].includes(options.format)) {
     throw new Error(`--format 은 html, pdf, both 중 하나여야 합니다: ${options.format}`);
   }
+  let parsedModuleFilter = null;
+  if (options.moduleFilter !== null) {
+    const trimmed = String(options.moduleFilter).trim();
+    if (!trimmed) throw new Error('--module 값이 비어 있습니다.');
+    if (trimmed !== 'all') {
+      const rawIds = trimmed.split(',').map((s) => s.trim());
+      if (rawIds.some((id) => !id)) {
+        throw new Error(`--module 인자에 빈 모듈 ID가 있습니다: ${options.moduleFilter}`);
+      }
+      const seen = new Set();
+      parsedModuleFilter = [];
+      for (const id of rawIds) {
+        if (!SAFE_MODULE_ID_RE.test(id)) throw new Error(`유효하지 않은 모듈 ID 입니다: ${id}`);
+        if (seen.has(id)) throw new Error(`중복된 모듈 ID 입니다: ${id}`);
+        seen.add(id);
+        parsedModuleFilter.push(id);
+      }
+    }
+  }
   const root = resolve(options.root);
   const outDir = options.outDir ? resolve(options.outDir) : join(root, DEFAULT_OUT_REL);
   assertContainedPath(join(root, 'build'), outDir, '--out 출력 경로');
   return {
     root,
-    moduleFilter: options.moduleFilter || null,
+    moduleFilter: parsedModuleFilter,
     format: options.format,
     shotsDir: options.shotsDir ? resolve(options.shotsDir) : join(root, DEFAULT_SHOTS_REL),
     outDir,
