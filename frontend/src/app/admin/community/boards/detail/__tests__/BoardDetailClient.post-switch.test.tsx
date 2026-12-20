@@ -1,6 +1,7 @@
 import { act, Suspense, useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetRouteHistory } from '@/lib/navigation/previous-route';
 
 /**
  * 게시글 상세 — 같은 화면에서 다른 글로 옮길 때 글에 묶인 상태.
@@ -11,6 +12,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  *   가짜 구획은 처음 받은 글 번호를 상태로 쥔다 — 새로 마운트되지 않으면 이전 글 번호가 남는다.
  * - 부가 동작(스크랩 등)의 완료 표시는 글마다 기억한다 — 앞 글에서 완료했다고 새 글의 단추를 잠그지 않는다.
  *   가짜 기여의 쓰기 함수 이름은 호스트가 부르는 이름(submit)과 같게 둔다.
+ * - 삭제 응답이 다른 글로 옮긴 뒤나 상세를 떠난 뒤에 오면 그 뒤의 화면을 움직이지 않는다. 알림에는 제목을 넣지 않는다(그사이
+ *   계정이 바뀌었을 수 있다).
  */
 const mocks = vi.hoisted(() => {
   const submit = vi.fn();
@@ -32,22 +35,29 @@ const mocks = vi.hoisted(() => {
   return {
     submit,
     registry: [[probe]] as unknown[][],
+    back: vi.fn(),
+    push: vi.fn(),
+    replace: vi.fn(),
+    confirm: vi.fn(),
+    deleteArticle: vi.fn(),
+    toast: vi.fn(),
     searchParams: new Map<string, string>(),
-    user: { id: 'reader', esntlId: 'reader-id', role: 'USER', permissions: [], authorizationVersion: 'v1' } as Record<string, unknown>,
+    // 글쓴이 본인이고 삭제 권한이 있다 — 삭제 단추가 보인다.
+    user: { id: 'writer', esntlId: 'writer-id', role: 'USER', permissions: ['BOARD_DELETE'], authorizationVersion: 'v1' } as Record<string, unknown>,
   };
 });
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ back: vi.fn(), push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ back: mocks.back, push: mocks.push, replace: mocks.replace, refresh: vi.fn() }),
   useSearchParams: () => ({ get: (key: string) => mocks.searchParams.get(key) ?? null }),
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: mocks.user }) }));
-vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
-vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
+vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/services/business/user/board/BoardUserService', () => ({
   boardUserService: { likePost: vi.fn(), cancelLikePost: vi.fn(), markQuestionSolved: vi.fn() },
 }));
-vi.mock('@/app/actions/boardActions', () => ({ deleteBoardArticle: vi.fn() }));
+vi.mock('@/app/actions/boardActions', () => ({ deleteBoardArticle: mocks.deleteArticle }));
 vi.mock('@/extensions/generated-post-actions', () => ({
   get postActions() { return mocks.registry; },
 }));
@@ -77,7 +87,7 @@ const dataFor = (pstSn: number, pstTtl: string) => Promise.resolve({
   fetchError: null,
 } as never);
 
-/** 첫 글을 그리고, 같은 화면에서 질의와 서버 자료만 바꿔 다른 글을 여는 함수를 돌려준다. */
+/** 첫 글을 그리고, 같은 화면에서 질의와 서버 자료만 바꿔 다른 글을 여는 함수를 돌려준다(`unmount` 는 상세 화면을 떠난다). */
 async function renderPost(pstSn: number, pstTtl: string) {
   const tree = (dataPromise: Promise<never>) => (
     <Suspense fallback={<div>loading</div>}>
@@ -91,7 +101,7 @@ async function renderPost(pstSn: number, pstTtl: string) {
     view = render(tree(first));
     await first;
   });
-  return async (next: number, nextTitle: string) => {
+  const openPost = async (next: number, nextTitle: string) => {
     const data = dataFor(next, nextTitle);
     mocks.searchParams.set('pstSn', String(next));
     await act(async () => {
@@ -100,12 +110,16 @@ async function renderPost(pstSn: number, pstTtl: string) {
     });
     expect(await screen.findByText(nextTitle)).toBeInTheDocument();
   };
+  return Object.assign(openPost, { unmount: () => view.unmount() });
 }
 
 describe('게시글 상세 — 다른 글로 옮길 때 글에 묶인 상태', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetRouteHistory();
     mocks.submit.mockResolvedValue(undefined);
+    mocks.confirm.mockResolvedValue(true);
+    mocks.deleteArticle.mockResolvedValue({ success: true });
     mocks.searchParams.clear();
     mocks.searchParams.set('bbsId', 'BBS-1');
   });
@@ -147,5 +161,49 @@ describe('게시글 상세 — 다른 글로 옮길 때 글에 묶인 상태', (
 
     await openPost(31, '첫 글');
     expect(screen.getByRole('button', { name: '게시글 보관됨' })).toBeDisabled();
+  });
+
+  it('삭제를 마치면 그 글의 화면을 떠난다', async () => {
+    await renderPost(31, '첫 글');
+    fireEvent.click(await screen.findByRole('button', { name: '게시글 삭제' }));
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin/community/boards/select-board-list?bbsId=BBS-1'));
+    expect(mocks.toast).toHaveBeenCalledWith('게시글이 삭제되었습니다.', 'success');
+  });
+
+  it('삭제 응답을 기다리는 동안 다른 글로 옮겼으면 그 글의 화면은 두고 삭제만 알린다', async () => {
+    let finishDelete!: (value: { success: true }) => void;
+    mocks.deleteArticle.mockReturnValueOnce(new Promise((resolve) => { finishDelete = resolve; }));
+    const openPost = await renderPost(31, '첫 글');
+    fireEvent.click(await screen.findByRole('button', { name: '게시글 삭제' }));
+    await waitFor(() => expect(mocks.deleteArticle).toHaveBeenCalledOnce());
+    const sent = mocks.deleteArticle.mock.calls[0]![1] as FormData;
+    expect(sent.get('pstSn')).toBe('31');
+
+    await openPost(32, '둘째 글');
+    await act(async () => { finishDelete({ success: true }); });
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledOnce());
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(mocks.back).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: '둘째 글' })).toBeInTheDocument();
+    expect(mocks.toast).toHaveBeenCalledWith('게시글이 삭제되었습니다.', 'success');
+  });
+
+  it('삭제 응답 전에 상세 화면을 떠났으면 늦게 온 성공이 그 뒤의 화면을 움직이지 않는다', async () => {
+    let finishDelete!: (value: { success: true }) => void;
+    mocks.deleteArticle.mockReturnValueOnce(new Promise((resolve) => { finishDelete = resolve; }));
+    const post = await renderPost(31, '첫 글');
+    fireEvent.click(await screen.findByRole('button', { name: '게시글 삭제' }));
+    await waitFor(() => expect(mocks.deleteArticle).toHaveBeenCalledOnce());
+
+    // 다른 메뉴로 나가 상세 화면이 사라진다.
+    post.unmount();
+    await act(async () => { finishDelete({ success: true }); });
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledOnce());
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(mocks.back).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith('게시글이 삭제되었습니다.', 'success');
   });
 });
