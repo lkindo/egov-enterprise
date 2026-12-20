@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   BACKUP_SET_FILES, CHECKSUM_FILE, CORE_TABLES, DEFAULT_MIGRATIONS, DRILL_CHECKS, LEDGER_FUNCTION, RESTORE_FLAGS, RUNBOOK,
   SCHEMA_VERSION_SQL, TABLE_COUNT_SQL, compareAttachments, compareTableCounts, flywayOrder, judgeAuditLedger,
-  migrateSyntheticSchema, upgradeSyntheticRestore, parseChecksums, parseFileListing, parseLedgerTriggers, parseManifest, parseTableCounts, postgresImage,
+  migrateSyntheticSchema, upgradeSyntheticRestore, recordUpgrade, parseChecksums, parseFileListing, parseLedgerTriggers, parseManifest, parseTableCounts, postgresImage,
   readMigrations, resultPath, runbookDrillChecks,
 } from './restore-drill.mjs';
 
@@ -524,5 +524,19 @@ test('배포 복구 리허설은 합성 복원본에만 새 릴리스를 적용�
   assert.deepEqual(calls, [[next, 'migrate'], [next, 'validate']]);
   for (const version of ['2.169', '2.9', '', '2.171', '2.169.1']) {
     assert.throws(() => upgradeSyntheticRestore({ ...runtime, psql: () => version }, backup, next), /버전/u);
+  }
+});
+
+test('배포 실패와 복원 성공을 분리해 기록하고 두 단계 모두 통과해야 성공한다', () => {
+  const backup = { synthetic: true, schemaVersion: '2.169', sha256: { 'db.dump': 'same' } };
+  for (const restore of ['PASS', 'FAIL']) {
+    for (const status of ['PASS', 'FAIL']) {
+      const summary = { backup, status: restore };
+      const upgrade = { from: '2.169', dumpSha256: 'same', millis: 20, status };
+      recordUpgrade(summary, upgrade);
+      assert.equal(summary.upgrade.restoreStatus, restore);
+      assert.equal(summary.status, restore === 'PASS' && status === 'PASS' ? 'PASS' : 'FAIL');
+      assert.throws(() => recordUpgrade(summary, { ...upgrade, dumpSha256: 'other' }), /백업/);
+    }
   }
 });

@@ -94,13 +94,20 @@ node scripts/adopter-project.mjs add-domain --from ../forms --from ../rules --re
 node scripts/adopter-project.mjs verify
 ```
 
-`business-app/src/main/java` 아래 패키지 경로가 비어 있어야 한다. 하위 폴더·다른 형식의 파일·심볼릭 링크가 섞인 입력, 다른 미등록 Java 변경은 거부한다. 복사 뒤 `extend-java`와 같은 등록 검사를 거치며 한 패키지라도 실패하면 이번 명령으로 복사한 모든 패키지의 파일을 걷는다. 생성된 소스와 하네스 두 파일을 함께 검토한다. API·DB·메뉴·권한 등록은 포함하지 않는다.
+여러 모듈에 나눠 넣을 때는 `--from-module 모듈=폴더`를 반복한다. 대상은 `business-core`, `business-app`, `api-server`이며 `--from`의 기본 대상은 `business-app`이다. 예를 들어 공통 자료형과 서비스, 응답 자료형을 함께 등록할 수 있다.
+
+```sh
+node scripts/adopter-project.mjs add-domain --from-module business-core=../types --from ../services --from-module api-server=../views --reason "기관 신청 업무의 자료형과 서비스를 함께 추가한다"
+node scripts/adopter-project.mjs verify
+```
+
+각 모듈의 `src/main/java` 아래 패키지 경로가 비어 있어야 한다. 하위 폴더·다른 형식의 파일·심볼릭 링크가 섞인 입력, 다른 미등록 Java 변경은 거부한다. 복사 뒤 `extend-java`와 같은 등록 검사를 거치며 한 패키지라도 실패하면 이번 명령으로 복사한 모든 패키지의 파일을 걷는다. 생성된 소스와 하네스 두 파일을 함께 검토한다. API 경로·DB·메뉴·권한은 따로 등록해야 하며 이 명령으로 권한을 부여하거나 환경을 승인할 수 없다.
 
 ### 별도 검토가 필요한 변경
 
 다음 변경은 생성물 안의 하네스·스키마 시험·프런트 시험·권한 생성기가 생성 당시 스냅숏을 대조하는 범위에 남는다([known-gaps](../../.agent/memory/known-gaps.md) `GAP-COMPOSE-002`).
 
-- 위에서 허용한 범위 밖의 Java 파일 삭제·이동과 여러 계층에 걸친 도메인 일괄 추가 — `scripts/generate-domain.ps1` 은 생성 프로젝트에서 멈춘다.
+- 위에서 허용한 범위 밖의 Java 파일 삭제·이동과 엔티티·API 경로·화면까지 만드는 도메인 일괄 생성 — `scripts/generate-domain.ps1` 은 생성 프로젝트에서 멈춘다.
 - 리브랜딩 — 구성 표지·원본 검증 이력 스냅숏까지 바뀌어 하네스가 시작하지 못한다. `scripts/rename-project.ps1` 은 생성 프로젝트에서 `-DryRun` 밖에서는 멈춘다.
 - 생성 CI 워크플로·Makefile·pre-push 변경 — 하네스의 진입점 계약이 생성 템플릿 전문과 대조한다.
 - 권한·메뉴 추가 — 권한 생성기·초기 관리자 시드 시험·화면의 권한 영역 시험이 생성 당시 구성을 기대값으로 쓴다.
