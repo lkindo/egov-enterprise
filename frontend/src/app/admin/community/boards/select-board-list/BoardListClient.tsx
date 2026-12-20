@@ -11,6 +11,7 @@ import { useSearchParams, usePathname, useRouter } from 'next/navigation';
 import { useBoardList, type BoardListParams } from '@/hooks/api/use-board-list';
 import { boardPostKeys } from '@/queries/board-post-keys';
 import { syncBoardPostLike } from '@/queries/board-post-like-sync';
+import { getAuthorizationRequestEpoch } from '@/lib/auth/authorization-state';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -299,15 +300,18 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
   //   onError 가 돌지 않았다 — 숫자가 올랐다가 다시 읽을 때 조용히 되돌아갔고 사유(이미 추천함 등)는 보이지 않았다.
   mutationFn: (pstSn: number) => boardUserService.likePost(bbsId, pstSn),
   onMutate: async (pstSn: number) => {
+  // 누른 순간의 인증 세대·게시판·목록 키를 잡아 둔다. 진행 중인 뮤테이션의 콜백은 다시 그린 화면의 옵션으로 바뀌어(응답 전에
+  //   `?bbsId=` 로 옮긴 게시판, 계정이 바뀐 뒤의 화면) 그 화면의 값을 보므로, 되돌리기와 동기화는 이 값으로 한다.
+  const origin = { epoch: getAuthorizationRequestEpoch(), bbsId, queryKey };
   
   // 진행 중인 쿼리 취소
-  await queryClient.cancelQueries({ queryKey });
+  await queryClient.cancelQueries({ queryKey: origin.queryKey });
   
   // 이전 상태 저장 (롤백용)
-  const previousData = queryClient.getQueryData(queryKey);
+  const previousData = queryClient.getQueryData(origin.queryKey);
   
   // 캐시 데이터 즉시 업데이트
-    queryClient.setQueryData(queryKey, (old: InitialBoardData | undefined) => {
+    queryClient.setQueryData(origin.queryKey, (old: InitialBoardData | undefined) => {
       if (!old || !old.list) return old;
       return {
         ...old,
@@ -317,16 +321,20 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
       };
     });
   
-  return { previousData };
+  return { ...origin, previousData };
   },
   onError: (err, pstSn, context) => {
-  // 실패 시 롤백
-  queryClient.setQueryData(queryKey, context?.previousData);
+  // 누른 뒤 인증 세대가 바뀌었으면(로그아웃·계정 전환·권한 변경·재발급 거절) 되돌리지도 알리지도 않는다 — 사본은 이전 인증
+  //   상태의 목록이라, 써 넣으면 다시 읽기가 끝날 때까지 다음 계정에게 보인다(계정·권한이 바뀌면 AuthContext 가 캐시도 비운다).
+  //   이 실패는 대개 API 클라이언트가 이전 세대의 응답을 거부한 취소다.
+  if (context && getAuthorizationRequestEpoch() !== context.epoch) return;
+  // 실패 시 롤백 — 낙관 갱신을 쓴 목록(누른 게시판)에 되돌린다.
+  if (context) queryClient.setQueryData(context.queryKey, context.previousData);
   toast(extractErrorMessage(err, '추천 처리 중 오류가 발생했습니다.'), 'error');
   },
-  onSettled: () => {
-  // 최종적으로 서버 데이터와 동기화
-  queryClient.invalidateQueries({ queryKey: boardPostKeys.lists(bbsId) });
+  onSettled: (_data, _error, _pstSn, context) => {
+  // 최종적으로 서버 데이터와 동기화 — 누른 게시판의 목록을 다시 읽는다.
+  queryClient.invalidateQueries({ queryKey: boardPostKeys.lists(context?.bbsId ?? bbsId) });
   }
  });
 
