@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -44,6 +45,8 @@ public class TmplatInfoService extends BaseAbstractService implements TemplateAs
         this.templateMapper = required(templateMapper, "TemplateMapper 는 null 일 수 없습니다");
         this.referenceContributors = referenceContributors == null ? List.of() : List.copyOf(referenceContributors);
     }
+
+    private static final Set<String> ALLOWED_SECTION_CODES = Set.of("TMPT01", "TMPT02", "TMPT03");
 
     private static final Comparator<Template> TEMPLATE_ORDER = Comparator
             .comparing((Template template) -> Objects.requireNonNullElse(template.getTmpltNm(), ""))
@@ -91,6 +94,7 @@ public class TmplatInfoService extends BaseAbstractService implements TemplateAs
         if (templateRepository.existsById(tmpltId)) {
             throw new BusinessException(CommonErrorCode.DUPLICATE_RESOURCE, "이미 등록된 템플릿 ID입니다.");
         }
+        assertSectionCode(templateDto.getTmpltSeCd());
         // The pre-check gives an immediate conflict; INSERT also protects against concurrent creation.
         templateRepository.insert(templateDto.toEntity());
     }
@@ -103,6 +107,7 @@ public class TmplatInfoService extends BaseAbstractService implements TemplateAs
         Template template = templateRepository.findByIdForUpdate(required(tmplatId, "템플릿 ID 는 null 일 수 없습니다"))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         nuri.foundation.core.util.EntityVersions.assertCurrent(templateDto.getVersion(), template.getVersion());
+        assertSectionCode(templateDto.getTmpltSeCd());
         template.update(templateDto.getTmpltNm(), templateDto.getTmpltSeCd(), templateDto.getTmpltPath(), templateDto.getUseYn());
         templateRepository.flush();
         return templateMapper.toDto(template);
@@ -121,6 +126,17 @@ public class TmplatInfoService extends BaseAbstractService implements TemplateAs
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         assertNotReferenced(template.getTmpltId());
         templateRepository.delete(template);
+    }
+
+    /**
+     * 템플릿 구분 코드는 게시판(TMPT01)·커뮤니티(TMPT02)·일반(TMPT03)만 허용한다.
+     * 조회 응답 DTO 와 공용이며 레거시 코드가 남아 있을 수 있어 DTO 패턴 대신 쓰기 경계에서 검사한다.
+     */
+    private static void assertSectionCode(String sectionCode) {
+        if (sectionCode == null || !ALLOWED_SECTION_CODES.contains(sectionCode)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "템플릿 구분 코드는 TMPT01, TMPT02, TMPT03 중 하나여야 합니다.");
+        }
     }
 
     private void assertNotReferenced(String tmpltId) {

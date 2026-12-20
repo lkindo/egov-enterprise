@@ -66,7 +66,7 @@ export function RevisionsDialog({
             <Button type="button" variant="outline" size="sm" aria-pressed={viewing === item.contsRvsnSn}
               aria-label={`v${item.revisionNumber} 보기`}
               onClick={() => setViewing(item.contsRvsnSn ?? null)}>보기</Button>
-            {canPurge && !item.current && item.contsRvsnSn !== undefined && (
+            {canPurge && items.length > 1 && !item.current && item.contsRvsnSn !== undefined && (
               <Button type="button" variant="ghost" size="sm"
                 ref={(element) => {
                   if (item.contsRvsnSn === undefined) return;
@@ -82,6 +82,11 @@ export function RevisionsDialog({
           </li>
         ))}
       </ul>
+      {canPurge && items.length === 1 && !items[0]?.current && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          마지막 게시본은 개별 파기할 수 없습니다. 페이지를 없애려면 편집 화면의 &lsquo;영구 파기&rsquo;를 이용하세요.
+        </p>
+      )}
       {purging && (
         <PurgeRevisionForm
           key={purging.contsRvsnSn}

@@ -173,6 +173,28 @@ class TmplatInfoServiceTest {
     }
 
     @Test
+    @DisplayName("등록·수정은 허용되지 않은 템플릿 구분 코드를 400 으로 거부한다")
+    void rejectsInvalidSectionCode() {
+        authenticate("TEMPLATE_CREATE", "TEMPLATE_UPDATE");
+        TemplateDto invalidCreate = TemplateDto.builder().tmpltId("TMPLT_BAD")
+                .tmpltNm("잘못된 구분").tmpltSeCd("GNR").tmpltPath("/bad").useYn("Y").build();
+        assertThatThrownBy(() -> tmplatInfoService.insertTmplatInfo(invalidCreate))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        verify(templateRepository, never()).insert(any(Template.class));
+
+        Template existing = Template.builder().tmpltId("TMPLT_001").tmpltNm("Old").tmpltSeCd("TMPT01").tmpltPath("/old").useYn("Y").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 0);
+        when(templateRepository.findByIdForUpdate("TMPLT_001")).thenReturn(Optional.of(existing));
+        TemplateDto invalidUpdate = TemplateDto.builder().tmpltId("TMPLT_001")
+                .tmpltNm("New").tmpltSeCd("LEGACY9").tmpltPath("/new").useYn("Y").version(0).build();
+        assertThatThrownBy(() -> tmplatInfoService.updateTmplatInfo("TMPLT_001", invalidUpdate))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThat(existing.getTmpltSeCd()).isEqualTo("TMPT01");
+    }
+
+    @Test
     @DisplayName("템플릿 상세 조회 실패 - 존재하지 않음")
     void selectTmplatInfoDetailFail() {
         // given

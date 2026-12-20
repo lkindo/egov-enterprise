@@ -51,11 +51,10 @@ const DEFAULT_PAGE_SIZE = 50;
 const LIST_LABEL = '댓글';
 
 
-/** CSV 반출 컬럼 매핑 — 백엔드 CommentDetail 의 실제 필드명을 따른다. */
+/** CSV 반출 컬럼 매핑 — 백엔드 CommentDetail 의 실제 필드명을 따른다. wrterId 는 서버 @JsonIgnore 로 비노출이라 제외한다. */
 const COMMENT_EXPORT_HEADERS = [
   { label: '댓글번호', key: 'ansSn' },
   { label: '내용', key: 'ansCn' },
-  { label: '작성자ID', key: 'wrterId' },
   { label: '작성자명', key: 'wrterNm' },
   { label: '작성일시', key: 'crtDt' },
   { label: '게시판ID', key: 'bbsId' },

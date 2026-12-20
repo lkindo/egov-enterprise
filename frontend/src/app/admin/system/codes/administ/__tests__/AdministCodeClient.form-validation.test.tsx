@@ -152,9 +152,21 @@ describe('AdministCodeClient useAppForm 소비', () => {
     await waitFor(() => expect(firstField).toHaveFocus());
     expect(firstField).toHaveAttribute('aria-required', 'true');
     expect(firstField).toHaveAttribute('aria-invalid', 'true');
-    expect(firstField).toHaveAttribute('maxlength', '10');
+    expect(firstField).toHaveAttribute('maxlength', '12');
     expect(document.querySelector('[data-form-error-summary="true"]')).toHaveTextContent(/입력 오류/);
     expect(mocks.createAdministCode).not.toHaveBeenCalled();
+  });
+
+  it('AdministCode: 12자 행정 구역 식별 코드를 허용한다', async () => {
+    renderWithClient(<AdministCodeClient initialData={EMPTY_PAGE} />);
+    fireEvent.click(screen.getByRole('button', { name: /신규 등록/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: /행정 구역 식별 코드/ }), { target: { value: '111105150012' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /행정 구역 명칭/ }), { target: { value: '테스트행정동' } });
+    fireEvent.click(screen.getByRole('button', { name: /최종 등록/ }));
+
+    await waitFor(() => expect(mocks.createAdministCode).toHaveBeenCalledWith(expect.objectContaining({
+      admdstCd: '111105150012',
+    })));
   });
 
   it('AdministCode: server field error를 summary와 필드에 연결한다', async () => {

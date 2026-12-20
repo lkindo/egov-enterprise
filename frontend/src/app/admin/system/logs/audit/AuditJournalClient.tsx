@@ -204,7 +204,8 @@ export default function AuditJournalClient() {
       filter={
         <KeywordFilter
           label="행위자 로그인 ID"
-          placeholder="로그인 ID를 정확히 입력"
+          placeholder="로그인 ID를 정확히 입력 (최대 20자)"
+          maxLength={20}
           value={actorId}
           onSearch={(keyword) => { setActorId(keyword.trim()); setPage(1); }}
           onReset={() => { setActorId(''); setOperation(''); setPeriod(EMPTY_PERIOD); setPage(1); }}

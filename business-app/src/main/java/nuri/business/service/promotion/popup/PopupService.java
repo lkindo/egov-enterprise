@@ -102,7 +102,7 @@ public class PopupService {
     public Long createPopup(String userId, PopupDto dto) {
         SecurityUtil.assertPermission("POPUP_CREATE");
         validateDimensions(dto);
-        assertLinkable(dto.getFileUrl());
+        assertSameOriginImagePath(dto.getFileUrl());
         Long atchFileSn = parseRequestedAttachmentId(dto.getFileUrl());
         NoticePeriod period = noticePeriod(dto);
         if (atchFileSn != null) {
@@ -134,7 +134,7 @@ public class PopupService {
         validateDimensions(dto);
         NoticePeriod period = noticePeriod(dto);
         if (!Objects.equals(popup.getFileUrl(), dto.getFileUrl())) {
-            assertLinkable(dto.getFileUrl());
+            assertSameOriginImagePath(dto.getFileUrl());
         }
 
         Long requestedAtchFileSn = parseRequestedAttachmentId(dto.getFileUrl());
@@ -207,10 +207,14 @@ public class PopupService {
         }
     }
 
-    private static void assertLinkable(String fileUrl) {
-        if (!SafeUrls.isLinkable(fileUrl)) {
+    /**
+     * 프런트 팝업 표시(CSP {@code img-src 'self'}·{@code safePopupImageSrc})와 같은 출처 경로 경계를 맞춘다.
+     * 외부 URL 은 등록돼도 화면에서 차단되므로 저장 단계에서 거부한다.
+     */
+    private static void assertSameOriginImagePath(String fileUrl) {
+        if (!SafeUrls.isSameOriginPath(fileUrl)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "이미지 주소는 /로 시작하는 사이트 안 경로이거나 http(s) 주소여야 합니다.");
+                    "이미지 주소는 /로 시작하는 사이트 안 경로여야 합니다.");
         }
     }
 

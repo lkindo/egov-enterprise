@@ -700,7 +700,7 @@ describe('BoardMakerWizard validation', () => {
     fireEvent.click(screen.getByRole('button', { name: /다음 단계로/ }));
 
     expect(createBoardMaster).not.toHaveBeenCalled();
-    expect(await screen.findByText('게시판 명칭을 2자 이상 입력해 주세요.')).toBeInTheDocument();
+    expect(await screen.findByText('게시판 명칭을 입력해 주세요.')).toBeInTheDocument();
     expect(screen.getByText(/입력 오류 1개/)).toBeInTheDocument();
     expect(title).toHaveAttribute('aria-invalid', 'true');
     await waitFor(() => expect(title).toHaveFocus());
@@ -712,16 +712,12 @@ describe('BoardMakerWizard validation', () => {
     const title = screen.getByRole('textbox', { name: '게시판 명칭' });
 
     fireEvent.click(screen.getByRole('button', { name: /다음 단계로/ }));
-    expect(await screen.findByText('게시판 명칭을 2자 이상 입력해 주세요.')).toBeInTheDocument();
+    expect(await screen.findByText('게시판 명칭을 입력해 주세요.')).toBeInTheDocument();
     expect(title).toHaveAttribute('aria-invalid', 'true');
 
-    // 아직 짧으면 오류가 남는다 — 바뀐 칸을 다시 검증하되 오류를 지우기만 하는 것은 아니다.
+    // 한 글자 명칭도 서버·설정 탭과 동일하게 허용하므로 바꾼 즉시 오류가 사라진다.
     fireEvent.change(title, { target: { value: '가' } });
-    await waitFor(() => expect(title).toHaveAttribute('aria-invalid', 'true'));
-    expect(screen.getByText('게시판 명칭을 2자 이상 입력해 주세요.')).toBeInTheDocument();
-
-    fireEvent.change(title, { target: { value: '사내 소식' } });
-    await waitFor(() => expect(screen.queryByText('게시판 명칭을 2자 이상 입력해 주세요.')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('게시판 명칭을 입력해 주세요.')).toBeNull());
     expect(title).not.toHaveAttribute('aria-invalid', 'true');
     expect(screen.queryByText(/입력 오류 1개/)).toBeNull();
     expect(currentStepTitle()).toBe('용도·기본정보');
@@ -771,7 +767,7 @@ describe('BoardMakerWizard validation', () => {
     const form = title.closest('form')!;
 
     fireEvent.submit(form);
-    expect(await screen.findByText('게시판 명칭을 2자 이상 입력해 주세요.')).toBeInTheDocument();
+    expect(await screen.findByText('게시판 명칭을 입력해 주세요.')).toBeInTheDocument();
     expect(currentStepTitle()).toBe('용도·기본정보');
 
     fireEvent.change(title, { target: { value: '사내 소식' } });

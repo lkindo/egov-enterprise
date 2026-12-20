@@ -69,7 +69,7 @@ public class EventInfoDto {
     @Positive
     private Integer pscpNope;
 
-    @Schema(description = "참가 신청 마감일(yyyyMMdd, 한국 날짜). 정하면 사용자 '행사 참가' 화면에서 이날까지 신청을 받고, 비우면 신청을 받지 않는다. 행사 종료일보다 늦을 수 없다.", example = "20260520")
+    @Schema(description = "참가 신청 마감일(yyyyMMdd, 한국 날짜). 정하면 사용자 '행사 참가' 화면에서 이날까지 신청을 받고, 비우면 신청을 받지 않는다. 등록하거나 시작일·마감일을 바꿀 때는 오늘 이후이며 행사 시작일(없으면 종료일) 이하이어야 한다(종료일 초과는 항상 거부).", example = "20260520")
     @Size(max = 8)
     @Pattern(regexp = Ymd.OPTIONAL_PATTERN, message = "날짜는 유효한 yyyyMMdd 형식이어야 합니다.")
     private String aplyDdlnYmd;

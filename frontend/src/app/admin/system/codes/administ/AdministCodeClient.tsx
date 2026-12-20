@@ -50,7 +50,7 @@ import { AdministCodeDtoSchema } from '@/types/generated-zod';
   빈칸이 되며, 구분은 select 라 언제나 값이 있다.
 */
 export const administCodeSchema = AdministCodeDtoSchema.extend({
-  admdstCd: AdministCodeDtoSchema.shape.admdstCd.unwrap().min(1).max(10),
+  admdstCd: AdministCodeDtoSchema.shape.admdstCd.unwrap().min(1).max(12),
   admdstZoneNm: AdministCodeDtoSchema.shape.admdstZoneNm.unwrap().min(1),
   admdstSeCd: AdministCodeDtoSchema.shape.admdstSeCd.unwrap().min(1),
   upAdmdstCd: AdministCodeDtoSchema.shape.upAdmdstCd.unwrap().max(12),
@@ -250,7 +250,7 @@ export default function AdministCodeClient({
  "inline-flex w-fit items-center rounded border px-1.5 py-0.5 text-xs",
  item.admdstSeCd === '1' ? 'border-border bg-muted text-foreground' : 'border-border bg-card text-muted-foreground'
  )}>
- {item.admdstSeCd === '1' ? '법정동' : '행정동'}
+ {item.admdstSeCd === '1' ? '법정동' : item.admdstSeCd === '2' ? '행정동' : (item.admdstSeCd || '미지정')}
  </span>
  ),
  className: 'w-24'
@@ -438,7 +438,7 @@ export default function AdministCodeClient({
              <FormControl>
                <Input
                  {...field}
-                 maxLength={10}
+                 maxLength={12}
                  inputMode="numeric"
                  placeholder="예: 1111051500"
                  readOnly={Boolean(editingCode)}

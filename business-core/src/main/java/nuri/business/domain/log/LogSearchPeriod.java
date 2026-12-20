@@ -76,8 +76,13 @@ public final class LogSearchPeriod {
      * 말하게 되고, 조사자는 입력 실수를 사실로 읽는다. 해석 불가 값과 같은 이유로 400 으로 알린다.
      */
     public static void requireOrdered(String searchBgnDe, String searchEndDe) {
-        LocalDate from = toLocalDate(searchBgnDe, "searchKeywordFrom");
-        LocalDate to = toLocalDate(searchEndDe, "searchKeywordTo");
+        requireOrdered(searchBgnDe, searchEndDe, "searchKeywordFrom", "searchKeywordTo");
+    }
+
+    /** 파라미터 이름이 다른 조회 API(예: 감사 원장의 fromDate/toDate)에서도 실제 파라미터명으로 오류를 알린다. */
+    public static void requireOrdered(String fromValue, String toValue, String fromParam, String toParam) {
+        LocalDate from = toLocalDate(fromValue, fromParam);
+        LocalDate to = toLocalDate(toValue, toParam);
         if (from.isAfter(to)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "조회 시작일(" + from + ")이 종료일(" + to + ")보다 늦습니다.");

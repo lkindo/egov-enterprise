@@ -1057,7 +1057,7 @@ test('wizard probes follow the actual step heading level and validation message'
   assert.equal(consumers.length, titles.length, 'all three step heading consumers must remain covered');
   assert.deepEqual(new Set(consumers.map((match) => match[2])), new Set(titles));
   for (const match of consumers) assert.equal(match[1], heading[1], 'the probe must use the rendered heading level');
-  const message = schemaSource.match(/bbsTtl: BoardMasterDtoSchema\.shape\.bbsTtl[\s\S]*?\.min\(2, '([^']+)'\)/)?.[1];
+  const message = schemaSource.match(/bbsTtl: BoardMasterDtoSchema\.shape\.bbsTtl[\s\S]*?\.min\(1, '([^']+)'\)/)?.[1];
   assert.ok(message, 'the actual minimum-length rule must declare its error message');
   const selected = runnerSource.match(/const validationVisible = await visibleWithin\(page\.getByText\('([^']+)', \{ exact: true \}\),/)?.[1];
   assert.equal(selected, message, 'the empty-next probe must observe the actual validation message');

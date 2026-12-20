@@ -151,19 +151,41 @@ class EventInfoServiceTest {
     }
 
     @Test
-    @DisplayName("[V2_152] 신청 정원·마감일을 저장하고, 마감일이 행사 종료일보다 늦으면 400 이며 저장하지 않는다")
+    @DisplayName("[V2_152] 신청 정원·마감일을 저장하고, 마감일이 오늘 이전이거나 행사 시작일(없으면 종료일)보다 늦으면 400 이며 저장하지 않는다")
     void capacityAndDeadlineAreSavedAndValidated() {
         authenticate(List.of("EVENT_CREATE", "EVENT_UPDATE"), List.of());
         given(eventInfoRepository.save(any(EventInfo.class))).willAnswer(invocation -> invocation.getArgument(0));
-        eventInfoService.createEvent("writer", EventInfoDto.builder().evntNm("워크숍").evntBgngYmd("20261201")
-                .evntEndYmd("20261202").pscpNope(40).aplyDdlnYmd("2026-11-30").build());
+        java.time.LocalDate today = java.time.LocalDate.now(nuri.foundation.core.util.ServiceTime.clock());
+        java.time.format.DateTimeFormatter ymd = java.time.format.DateTimeFormatter.BASIC_ISO_DATE;
+        String deadline = today.plusDays(1).format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE);
+        String deadlineCompact = today.plusDays(1).format(ymd);
+        String begin = today.plusDays(2).format(ymd);
+        String end = today.plusDays(5).format(ymd);
+
+        eventInfoService.createEvent("writer", EventInfoDto.builder().evntNm("워크숍").evntBgngYmd(begin)
+                .evntEndYmd(end).pscpNope(40).aplyDdlnYmd(deadline).build());
         var saved = org.mockito.ArgumentCaptor.forClass(EventInfo.class);
         verify(eventInfoRepository).save(saved.capture());
         assertThat(saved.getValue().getPscpNope()).isEqualTo(40);
-        assertThat(saved.getValue().getAplyDdlnYmd()).isEqualTo("20261130");
+        assertThat(saved.getValue().getAplyDdlnYmd()).isEqualTo(deadlineCompact);
+
+        // 당일 마감은 허용한다.
+        eventInfoService.createEvent("writer", EventInfoDto.builder().evntNm("당일 마감")
+                .evntBgngYmd(begin).evntEndYmd(end).aplyDdlnYmd(today.format(ymd)).build());
+
+        BusinessException past = assertThrows(BusinessException.class, () -> eventInfoService.createEvent("writer",
+                EventInfoDto.builder().evntNm("과거 마감").evntBgngYmd(begin).evntEndYmd(end)
+                        .aplyDdlnYmd(today.minusDays(1).format(ymd)).build()));
+        assertThat(past.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+
+        BusinessException afterBegin = assertThrows(BusinessException.class, () -> eventInfoService.createEvent("writer",
+                EventInfoDto.builder().evntNm("시작 뒤 마감").evntBgngYmd(begin).evntEndYmd(end)
+                        .aplyDdlnYmd(today.plusDays(3).format(ymd)).build()));
+        assertThat(afterBegin.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
 
         BusinessException late = assertThrows(BusinessException.class, () -> eventInfoService.createEvent("writer",
-                EventInfoDto.builder().evntNm("늦은 마감").evntEndYmd("20261202").aplyDdlnYmd("20261203").build()));
+                EventInfoDto.builder().evntNm("늦은 마감").evntEndYmd(end)
+                        .aplyDdlnYmd(today.plusDays(6).format(ymd)).build()));
         assertThat(late.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
 
         BusinessException invalidCalendar = assertThrows(BusinessException.class, () -> eventInfoService.createEvent("writer",
@@ -171,9 +193,62 @@ class EventInfoServiceTest {
         assertThat(invalidCalendar.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
 
         BusinessException reversed = assertThrows(BusinessException.class, () -> eventInfoService.createEvent("writer",
-                EventInfoDto.builder().evntNm("역전 기간").evntBgngYmd("2026-12-05").evntEndYmd("20261202").build()));
+                EventInfoDto.builder().evntNm("역전 기간").evntBgngYmd(end).evntEndYmd(begin).build()));
         assertThat(reversed.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
-        verify(eventInfoRepository, times(1)).save(any(EventInfo.class));
+        verify(eventInfoRepository, times(2)).save(any(EventInfo.class));
+
+        // 수정 시 기존 과거 마감일을 유지하는 것은 허용하고, 새로운 과거 마감일로 바꾸는 것은 거부한다.
+        String oldDeadline = today.minusDays(5).format(ymd);
+        EventInfo existing = EventInfo.builder().evntSn(10L).evntNm("기존 행사")
+                .evntBgngYmd(today.minusDays(3).format(ymd)).evntEndYmd(today.minusDays(1).format(ymd))
+                .aplyDdlnYmd(oldDeadline).build();
+        existing.setFrstRgtrId("operator");
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 0);
+        given(eventInfoRepository.findByIdForUpdate(10L)).willReturn(Optional.of(existing));
+
+        eventInfoService.updateEvent(10L, "writer", EventInfoDto.builder().evntNm("제목 수정")
+                .evntBgngYmd(existing.getEvntBgngYmd()).evntEndYmd(existing.getEvntEndYmd())
+                .aplyDdlnYmd(oldDeadline).version(0).build());
+        assertThat(existing.getEvntNm()).isEqualTo("제목 수정");
+
+        BusinessException changedPast = assertThrows(BusinessException.class, () -> eventInfoService.updateEvent(10L, "writer",
+                EventInfoDto.builder().evntNm("마감일 과거 변경")
+                        .evntBgngYmd(existing.getEvntBgngYmd()).evntEndYmd(existing.getEvntEndYmd())
+                        .aplyDdlnYmd(today.minusDays(4).format(ymd)).version(0).build()));
+        assertThat(changedPast.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+
+        // Astra I-1: 시작일만 변경하면서 과거 마감일을 그대로 유지하는 수정도 거부한다.
+        BusinessException shiftBeginWithPastDeadline = assertThrows(BusinessException.class, () -> eventInfoService.updateEvent(10L, "writer",
+                EventInfoDto.builder().evntNm("시작일만 이동")
+                        .evntBgngYmd(today.plusDays(2).format(ymd)).evntEndYmd(today.plusDays(5).format(ymd))
+                        .aplyDdlnYmd(oldDeadline).version(0).build()));
+        assertThat(shiftBeginWithPastDeadline.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+
+        // 예전 규칙으로 저장된 행(시작일 < 마감일 ≤ 종료일, 진행 중 행사)은 날짜를 유지하면 제목 수정이 가능하고,
+        // 시작일이나 마감일을 바꾸어 여전히 시작일 < 마감일이면 400 으로 거부한다.
+        EventInfo legacyInProgress = EventInfo.builder().evntSn(11L).evntNm("진행 중 행사")
+                .evntBgngYmd(today.minusDays(5).format(ymd)).evntEndYmd(today.plusDays(11).format(ymd))
+                .aplyDdlnYmd(today.plusDays(5).format(ymd)).build();
+        legacyInProgress.setFrstRgtrId("operator");
+        org.springframework.test.util.ReflectionTestUtils.setField(legacyInProgress, "version", 0);
+        given(eventInfoRepository.findByIdForUpdate(11L)).willReturn(Optional.of(legacyInProgress));
+
+        eventInfoService.updateEvent(11L, "writer", EventInfoDto.builder().evntNm("진행 중 행사(정정)")
+                .evntBgngYmd(legacyInProgress.getEvntBgngYmd()).evntEndYmd(legacyInProgress.getEvntEndYmd())
+                .aplyDdlnYmd(legacyInProgress.getAplyDdlnYmd()).version(0).build());
+        assertThat(legacyInProgress.getEvntNm()).isEqualTo("진행 중 행사(정정)");
+
+        BusinessException shiftBegin = assertThrows(BusinessException.class, () -> eventInfoService.updateEvent(11L, "writer",
+                EventInfoDto.builder().evntNm("시작일 변경")
+                        .evntBgngYmd(today.minusDays(4).format(ymd)).evntEndYmd(legacyInProgress.getEvntEndYmd())
+                        .aplyDdlnYmd(legacyInProgress.getAplyDdlnYmd()).version(0).build()));
+        assertThat(shiftBegin.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+
+        BusinessException shiftDeadline = assertThrows(BusinessException.class, () -> eventInfoService.updateEvent(11L, "writer",
+                EventInfoDto.builder().evntNm("마감일 변경")
+                        .evntBgngYmd(legacyInProgress.getEvntBgngYmd()).evntEndYmd(legacyInProgress.getEvntEndYmd())
+                        .aplyDdlnYmd(today.plusDays(6).format(ymd)).version(0).build()));
+        assertThat(shiftDeadline.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
     }
 
     @Test

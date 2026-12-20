@@ -440,4 +440,9 @@ describe('MailSendHubClient validation', () => {
     // 이력 화면이 캐시된 목록(방금 보낸 메일이 없는)을 보이지 않게 먼저 비운다.
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['mail-history'] });
   });
+
+  it('수신자 직접 입력 칸은 DTO 이메일 상한(320자)과 같은 maxLength 를 가진다', () => {
+    renderCompose();
+    expect(screen.getByTestId('mail-recipient-input')).toHaveAttribute('maxlength', '320');
+  });
 });
