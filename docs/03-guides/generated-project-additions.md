@@ -69,14 +69,14 @@ node scripts/adopter-project.mjs verify
 
 첫 명령은 생성 당시 또는 해제 전 마지막 등록 때의 하네스 기준을 확인한다. `config/governance/reusable-harness-profile.json`의 `retained`에 파일 경로·타입·사유를 더하고 `productionSources`와 하네스 매니페스트의 해당 파일 해시만 갱신한다. 두 파일과 Java 변경을 함께 검토한다. 잠금·원본 투영·등록 파일과 인증 자격은 그대로다. 두 번째 명령으로 일반 검증을 실행한다.
 
-해제 뒤 이 명령으로 추가한 파일 하나는 같은 모듈에서 패키지를 옮길 수 있다. 파일명은 유지하고 패키지 선언과 경로를 맞춘 뒤, 다른 파일을 추가하지 않은 상태에서 **이전** 경로를 지정한다. 경로와 타입, 사유를 교체하고 전체 파일 수는 유지한다.
+해제 뒤 추가한 파일은 같은 모듈에서 패키지를 옮길 수 있다. 파일명은 유지하고 패키지 선언과 경로를 맞춘 뒤 **이전** 경로마다 `--move-from`을 한 번씩 준다. 같은 파일명으로 목적지를 짝지으므로 인자 순서는 자유롭다. 경로와 타입, 사유를 교체하고 전체 파일 수는 유지한다.
 
 ```sh
 node scripts/adopter-project.mjs extend-java --move-from business-app/src/main/java/local/Period.java --reason "기간 검증 자료형을 신청서 패키지로 이동한다"
 node scripts/adopter-project.mjs verify
 ```
 
-해제 뒤 `extend-java`로 등록한 파일 하나를 삭제할 때는 해당 파일을 먼저 지우고 아래처럼 이전 경로를 지정한다. 명령은 파일을 직접 지우지 않는다. 등록 목록에서 해당 항목만 빼고 파일 수와 매니페스트 해시를 갱신한다. 다른 파일의 추가·이동·삭제와 섞지 않는다.
+해제 뒤 추가한 파일을 삭제할 때는 먼저 파일을 지우고 이전 경로마다 `--remove`를 한 번씩 준다. 명령은 등록 목록에서 해당 항목만 빼고 파일 수와 매니페스트 해시를 갱신한다. 단건 결과에는 `removedSource`, 여러 건의 결과에는 `removedSources`가 담긴다. 이동과 삭제는 각각 따로 실행한다. 한 번에 등록할 경로를 빠뜨리거나 중복 지정하거나 다른 추가 파일을 섞으면 묶음 전체를 거부한다.
 
 ```sh
 node scripts/adopter-project.mjs extend-java --remove business-app/src/main/java/local/forms/Period.java --reason "기간 자료형의 마지막 사용처가 없어져 등록을 해제한다"

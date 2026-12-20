@@ -25,7 +25,7 @@ public record SurveyResponseSubmitDto(
         @NotNull @jakarta.validation.constraints.Min(0)
         Integer srvyVersion,
 
-        @Schema(description = "응답자명", example = "홍길동")
+        @Schema(description = "호환용 응답자명. 생략할 수 있으며 입력값은 저장하지 않습니다. 인증된 사용자 이름 또는 로그인 ID를 저장합니다.")
         @Size(max = 100)
         String rspnsNm,
 

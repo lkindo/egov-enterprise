@@ -9,6 +9,7 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import CommentSection from '../CommentSection';
 import * as commentActions from '@/app/actions/commentActions';
+import { commentService } from '@/services/business/comment/commentService';
 import { CommentVO } from '@/types/business/comment';
 import {
   commentCreateFormSchema,
@@ -17,6 +18,7 @@ import {
 
 // Mock dependencies
 vi.mock('@/app/actions/commentActions');
+vi.mock('@/services/business/comment/commentService', () => ({ commentService: { getComments: vi.fn() } }));
 // 네이티브 confirm 이 useConfirm 모달로 바뀌었다 — 모듈 mock 으로 응답을 준다.
 const confirmHarness = vi.hoisted(() => ({ confirm: vi.fn() }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => confirmHarness.confirm }));
@@ -41,7 +43,7 @@ vi.mock('@/app/components/ui/toast', () => ({
 describe('CommentSection Component', () => {
   const mockPstSn = 1;
   const mockBbsId = 'BBS_001';
-  const mockComments: CommentVO[] = [
+  const mockComments: [CommentVO] = [
     {
       ansSn: 101,
       pstSn: mockPstSn,
@@ -141,7 +143,115 @@ describe('CommentSection Component', () => {
     // 상세는 첫 100개만 받는다 — 종전에는 불러온 행 수를 세어 150개짜리 글도 '댓글 1개' 라 말했다.
     render(<CommentSection pstSn={mockPstSn} bbsId={mockBbsId} initialComments={mockComments} totalComments={150} />);
     expect(screen.getByText('댓글 150개')).toBeInTheDocument();
-    expect(screen.getByRole('note')).toHaveTextContent('처음 1개만 보입니다. 나머지 149개는 이 화면에서 볼 수 없습니다.');
+    expect(screen.getByRole('note')).toHaveTextContent('149개');
+    expect(screen.getByRole('button', { name: '댓글 더 보기' })).toBeEnabled();
+  });
+
+  const next = { ...mockComments[0], ansSn: 105, ansCn: '다음 댓글' };
+  const page = (list: CommentVO[]) => ({ list, size: 100, page: 1, total: list.length, totalPage: 1 });
+
+  it('댓글 100개가 99개로 줄어도 작성 중인 초안은 보존한다', () => {
+    const rows = Array.from({ length: 100 }, (_, i) => ({ ...next, ansSn: i + 1, editable: false, deletable: false }));
+    const view = (list: CommentVO[]) => <CommentSection pstSn={1} bbsId={mockBbsId} initialComments={list} totalComments={list.length} />;
+    const { rerender } = render(view(rows));
+    fireEvent.change(screen.getByLabelText('새 댓글 작성'), { target: { value: '보관할 초안' } });
+    rerender(view(rows.slice(1)));
+    expect(screen.getByLabelText('새 댓글 작성')).toHaveValue('보관할 초안');
+    expect(screen.queryByRole('button', { name: '댓글 더 보기' })).toBeNull();
+  });
+
+  it('중간 번호가 비어도 두 번 이어 읽어 201번째 댓글까지 한 번씩 표시한다', async () => {
+    const rows = Array.from({ length: 201 }, (_, i) => ({
+      ...next, editable: false, deletable: false, ansSn: i * 2 + 1, ansCn: `본문 ${i + 1}`,
+    }));
+    const read = vi.mocked(commentService.getComments)
+      .mockResolvedValueOnce(page(rows.slice(100, 200)))
+      .mockResolvedValueOnce(page(rows.slice(200)));
+    render(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={rows.slice(0, 100)} totalComments={201} />);
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await screen.findByText('본문 200');
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await screen.findByText('본문 201');
+    expect(read.mock.calls.map(([query]) => query.afterAnsSn)).toEqual([199, 399]);
+    expect(screen.getAllByText(/^본문 \d+$/).map(node => node.textContent)).toEqual(rows.map(row => row.ansCn));
+    expect(screen.queryByRole('button', { name: '댓글 더 보기' })).toBeNull();
+  });
+
+  it('마지막 쪽을 읽은 뒤 서버가 더 많은 댓글이나 빈 목록을 주면 새 상태를 따른다', async () => {
+    vi.mocked(commentService.getComments).mockResolvedValueOnce(page([next]));
+    const props = { pstSn: 1, bbsId: mockBbsId, initialComments: mockComments };
+    const { rerender } = render(<CommentSection {...props} totalComments={2} />);
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await screen.findByText('다음 댓글');
+    rerender(<CommentSection {...props} totalComments={3} />);
+    expect(screen.getByRole('button', { name: '댓글 더 보기' })).toBeEnabled();
+    rerender(<CommentSection {...props} initialComments={[]} totalComments={0} />);
+    expect(screen.queryByText('다음 댓글')).toBeNull();
+    expect(screen.getByText('댓글 0개')).toBeInTheDocument();
+  });
+
+  it('마지막 번호 뒤를 한 번만 읽고, 첫 쪽이 바뀌면 중복 없이 서버의 최신 본문을 보인다', async () => {
+    const read = vi.mocked(commentService.getComments).mockResolvedValueOnce(page([next]));
+    const { rerender } = render(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={mockComments} totalComments={2} />);
+    const more = screen.getByRole('button', { name: '댓글 더 보기' });
+    fireEvent.click(more);
+    fireEvent.click(more);
+    expect(await screen.findByText('다음 댓글')).toBeInTheDocument();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledWith({ bbsId: mockBbsId, pstSn: 1, afterAnsSn: 101, size: 100 });
+    expect(screen.queryByRole('button', { name: '댓글 더 보기' })).toBeNull();
+    rerender(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={[{ ...next, ansCn: '최신 본문' }]} totalComments={1} />);
+    expect(screen.queryByText('다음 댓글')).toBeNull();
+    expect(screen.getByText('최신 본문')).toBeInTheDocument();
+    expect(screen.getByText('댓글 1개')).toBeInTheDocument();
+  });
+
+  it('건수와 달리 한 쪽을 채웠으면 더 읽을 수 있고, 실패·재시도·빈 응답에도 앞쪽을 보존한다', async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({ ...next, ansSn: 200 + i, ansCn: `행 ${i}` }));
+    const read = vi.mocked(commentService.getComments).mockRejectedValueOnce(new Error()).mockResolvedValueOnce(page([]));
+    render(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={full} totalComments={100} />);
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('댓글');
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: '댓글 더 보기' })).toBeNull());
+    expect(read).toHaveBeenLastCalledWith({ bbsId: mockBbsId, pstSn: 1, afterAnsSn: 299, size: 100 });
+    expect(screen.getByText('행 99')).toBeInTheDocument();
+  });
+
+  it('뒤에서 읽은 댓글을 고치고 지울 때 첫 쪽이 다시 와도 수정 전 행을 되살리지 않는다', async () => {
+    vi.mocked(commentService.getComments).mockResolvedValueOnce(page([next]));
+    vi.mocked(commentActions.updateComment).mockResolvedValueOnce({ success: true, message: '성공' });
+    vi.mocked(commentActions.deleteComment).mockResolvedValueOnce({ success: true, message: '성공' });
+    confirmHarness.confirm.mockResolvedValueOnce(true);
+    const other = { ...mockComments[0], editable: false, deletable: false };
+    const first = () => <CommentSection pstSn={1} bbsId={mockBbsId} initialComments={[other]} totalComments={2} />;
+    const { rerender } = render(first());
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await screen.findByText('다음 댓글');
+    fireEvent.click(screen.getByTestId('comment-edit-button'));
+    fireEvent.change(screen.getByLabelText('댓글 수정 내용'), { target: { value: '수정한 본문' } });
+    fireEvent.click(screen.getByTestId('edit-save-button'));
+    await screen.findByText('수정한 본문');
+    rerender(first());
+    expect(screen.getByText('수정한 본문')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('comment-delete-button'));
+    await waitFor(() => expect(screen.queryByText('수정한 본문')).toBeNull());
+    rerender(first());
+    expect(screen.getByText('댓글 1개')).toBeInTheDocument();
+    expect(screen.getByText(other.ansCn)).toBeInTheDocument();
+    expect(screen.queryByTestId('comment-delete-button')).toBeNull();
+  });
+
+  it('다른 게시글로 이동한 뒤 늦게 도착한 댓글은 섞이지 않는다', async () => {
+    let resolve!: (result: ReturnType<typeof page>) => void;
+    vi.mocked(commentService.getComments).mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    const { rerender } = render(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={mockComments} totalComments={2} />);
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    expect(screen.getByRole('button', { name: '댓글 등록' })).toBeDisabled();
+    rerender(<CommentSection pstSn={2} bbsId={mockBbsId} initialComments={[]} />);
+    await act(async () => resolve(page([next])));
+    expect(screen.queryByText('다음 댓글')).toBeNull();
+    expect(screen.getByText('댓글 0개')).toBeInTheDocument();
   });
 
   it('모든 댓글을 불러왔으면 알림을 두지 않는다', () => {

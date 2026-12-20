@@ -3,6 +3,7 @@ import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@t
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import NoteHubClient from '../NoteHubClient';
+import { noteListKey } from '../note-query-keys';
 import { NoteComposeModal, type NoteComposeModalHandle } from '../NoteComposeModal';
 import NotePage from '../page';
 import type { Note } from '@/services/business/user/NoteService';
@@ -458,6 +459,9 @@ describe('NotePage validation contract', () => {
 
     expect(invalidate).toHaveBeenCalledWith(UNREAD_CARD_FILTER);
     expect(mocks.getUnreadReceivedCount).toHaveBeenCalledTimes(1);
+    expect(queryClient.getQueryData(noteListKey('received', 1, 20, ''))).toMatchObject({
+      list: [{ openYn: 'Y' }, { openYn: 'N' }],
+    });
   });
 
   it('🚨 받은 쪽지 목록은 발신자 이름을 보이고, 이름을 모르면 내부 식별자 대신 그 사실을 말한다 (DIP V3)', async () => {

@@ -183,20 +183,22 @@ function javaAdditions(root, profile, entries) {
   });
 }
 
-/** 해제 뒤 추가한 파일 하나의 이동·삭제만 명시적으로 허용한다. 원본과 나머지 파일은 경로를 유지한다. */
+/** 해제 뒤 추가한 파일 중 명시한 경로만 이동하거나 삭제한다. 두 작업을 섞지 않는다. */
 export function independentJavaAdditions(root, original, retained, moveFrom, remove) {
   const entries = projectedCodeEntries(root).filter(([path]) => JAVA.test(path));
   const paths = new Set(entries.map(([path]) => path));
   const originals = new Set(original.retained.map(row => row.path));
-  requireThat(!(moveFrom && remove), 'Specify only one source to move or remove');
-  const missing = moveFrom || remove;
-  if (missing) {
-    requireThat(!originals.has(missing) && retained.some(row => row.path === missing && row.independentReason),
-      `Only an independent source can move or be removed: ${missing}`);
-    requireThat(!paths.has(missing), `Source still exists: ${missing}`);
+  requireThat(!(moveFrom && remove), 'Cannot combine --move-from and --remove');
+  const requested = [moveFrom || remove || []].flat();
+  const missing = new Set(requested);
+  requireThat(missing.size === requested.length, 'Duplicate source path');
+  for (const path of missing) {
+    requireThat(!originals.has(path) && retained.some(row => row.path === path && row.independentReason),
+      `Only an independent source can move or be removed: ${path}`);
+    requireThat(!paths.has(path), `Source still exists: ${path}`);
   }
   for (const row of retained) {
-    requireThat(paths.has(row.path) || row.path === missing, `Retained Java source cannot be removed: ${row.path}`);
+    requireThat(paths.has(row.path) || missing.has(row.path), `Retained Java source cannot be removed: ${row.path}`);
   }
   const additions = javaAdditions(root, original, entries.filter(([path]) => !originals.has(path)));
   const prior = new Map(retained.map(row => [row.path, row.type]));
@@ -206,11 +208,17 @@ export function independentJavaAdditions(root, original, retained, moveFrom, rem
   const added = additions.filter(row => !prior.has(row.path));
   requireThat(!remove || !added.length, 'Cannot remove and add another source together');
   if (moveFrom) {
-    const [target] = added;
-    requireThat(added.length === 1 && basename(target.path) === basename(moveFrom)
-      && target.path.split('/')[0] === moveFrom.split('/')[0], 'Expected one same-module destination with the same file name');
-    requireThat(target.type !== prior.get(moveFrom) && target.path.endsWith(`/src/main/java/${target.type.replaceAll('.', '/')}.java`),
-      'Move destination must match the new package');
+    // javaAdditions에서 단순 클래스명 중복을 거부하므로 인자 순서와 무관하게 1:1로 연결된다.
+    const destinations = new Map(added.map(row => [basename(row.path), row]));
+    const message = 'Expected one same-module destination with the same file name for each source';
+    requireThat(destinations.size === missing.size, message);
+    for (const from of missing) {
+      const target = destinations.get(basename(from));
+      requireThat(target && target.path.split('/')[0] === from.split('/')[0], message);
+      requireThat(target.type !== prior.get(from) && target.path.endsWith(`/src/main/java/${target.type.replaceAll('.', '/')}.java`),
+        'Move destination must match the new package');
+      destinations.delete(basename(from));
+    }
   }
   return added;
 }

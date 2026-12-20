@@ -185,9 +185,25 @@ export default function NoteHubClient() {
         type: target.type,
         relationSn: target.relationSn,
       });
-      // 받은 쪽지를 열면 서버가 읽음으로 바꾼다 — 홈 카드 무효화는 아래의 늦은 응답 판정(상세를 닫았거나 다른 쪽지를 열었음)과
-      // 무관하게 한다. 종전에는 그 판정 뒤의 미읽음 재계산에만 묶여, 응답 전에 상세를 닫으면 홈이 읽기 전 수를 보였다.
-      if (target.type === 'received') void invalidateNoteUnreadCount(queryClient);
+      // 상세를 먼저 닫아도 서버는 읽음 처리한다. 협업 허브와 검색 결과에는 읽음만 반영하고 상세 본문은 복사하지 않는다.
+      if (target.type === 'received') {
+        const currentRequest = requestId === detailRequestRef.current;
+        if (currentRequest) void refreshUnreadCount();
+        else void invalidateNoteUnreadCount(queryClient);
+        const matches = (item: Note) => item.noteRcptnSn === target.relationSn && item.openYn !== 'Y';
+        const received = { queryKey: noteListTabKey('received') };
+        const cached = queryClient.getQueriesData<{ list?: Note[] }>(received);
+        for (const [key, page] of cached) {
+          if (!page?.list?.some(matches)) continue;
+          // 목록 갱신 시각을 보존하고, 진행 중이던 조회는 읽음 처리 이후의 상태로 다시 받는다.
+          const state = queryClient.getQueryState(key);
+          queryClient.setQueryData(key, {
+            ...page,
+            list: page.list.map(item => matches(item) ? { ...item, openYn: 'Y' as const } : item),
+          }, { updatedAt: state?.dataUpdatedAt });
+          if (state?.fetchStatus === 'fetching') void queryClient.refetchQueries({ queryKey: key, exact: true });
+        }
+      }
       if (requestId !== detailRequestRef.current) return;
 
       const resolvedDetail: Note = {
@@ -196,28 +212,13 @@ export default function NoteHubClient() {
         ...(target.type === 'received' ? { openYn: 'Y' } : {}),
       };
       setSelectedNote(resolvedDetail);
-
-      if (target.type === 'received') {
-        void refreshUnreadCount();
-        queryClient.setQueryData<{ list?: Note[]; total?: number }>(
-          noteListKey('received', page, pageSize, searchKeyword),
-          (current) => (current?.list ? {
-            ...current,
-            list: current.list.map((item) => (
-              item.noteRcptnSn === target.relationSn
-                ? { ...item, ...detail, noteRcptnSn: target.relationSn, openYn: 'Y' }
-                : item
-            )),
-          } : current),
-        );
-      }
     } catch {
       if (requestId !== detailRequestRef.current) return;
       setDetailError(new Error('쪽지 상세 정보를 불러오지 못했습니다.'));
     } finally {
       if (requestId === detailRequestRef.current) setDetailLoading(false);
     }
-  }, [refreshUnreadCount, queryClient, page, pageSize, searchKeyword]);
+  }, [refreshUnreadCount, queryClient]);
 
   const handleDetail = (note: Note) => {
     const relationSn = tab === 'received' ? note.noteRcptnSn : note.noteSndngSn;
