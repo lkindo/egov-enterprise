@@ -620,4 +620,23 @@ describe('AuthContext', () => {
     await act(async () => finishB({ id: 'user-b', esntlId: 'B', name: 'B', groups: [], permissions: [], authorizationVersion: 'v2' }));
     expect(result.current.user?.id).toBe('user-b');
   });
+
+  it('MFA 진행 중 다른 탭의 signed-in 을 받아도 epoch 는 전진하되 loading 이 true 로 고착되지 않는다', async () => {
+    vi.mocked(authService.getCurrentUser).mockReset().mockResolvedValueOnce(null as never);
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    act(() => { result.current.enterMfaChallenge(); });
+    expect(result.current.mfaPending).toBe(true);
+    expect(result.current.loading).toBe(false);
+    vi.mocked(authService.getCurrentUser).mockClear();
+    const epochBefore = getAuthorizationRequestEpoch() ?? 0;
+
+    act(() => { sessionBroadcast.handler?.({ type: 'signed-in' }); });
+
+    expect((getAuthorizationRequestEpoch() ?? 0) > epochBefore).toBe(true);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.mfaPending).toBe(true);
+    expect(authService.getCurrentUser).not.toHaveBeenCalled();
+  });
 });

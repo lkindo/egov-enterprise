@@ -286,6 +286,11 @@ export function AuthProvider({
     //   사용자가 직접 한 일이다. 다시 로그인했으면 서버에 현재 사용자를 다시 묻는다.
     const stopListening = listenSession((message) => {
       if (message.type === 'signed-in') {
+        if (mfaPending.current) {
+          invalidateAuthCheck();
+          advanceAuthorizationRequestEpoch();
+          return;
+        }
         // 다른 탭에서 새 세션으로 로그인했으므로 /auth/me 재확인 전에도 이전 계정의 예약 쓰기·확인창·캐시가 새 쿠키로 전송되지 않게 즉시 차단한다.
         setLoading(true);
         if (currentUser.current) commitUser(null);

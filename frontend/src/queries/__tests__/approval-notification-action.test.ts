@@ -9,6 +9,7 @@ vi.mock('@/services/business/user/approval/ApprovalUserService', async (importOr
   return { ...actual, approvalUserService: mocks };
 });
 import { approveFromNotification, matchApprovalTurnNotification } from '../approval-notification-action';
+import { advanceAuthorizationRequestEpoch } from '@/lib/auth/authorization-state';
 import { APPROVAL_UNDO_MS, cancelApprovalCommit, commitApprovalNow, pendingApprovalCommits, queuedApprovalLabel } from '@/app/approvals/approval-undo-queue';
 import notificationActions from '@/extensions/informalsanction/notification-actions';
 import { REPO_ROOT } from '@/test-utils/projection';
@@ -56,7 +57,11 @@ describe('approval notification action', () => {
     expect(mocks.confirm).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(APPROVAL_UNDO_MS);
     expect(mocks.confirm).toHaveBeenCalledWith(41, 'C', undefined, 3);
-    await expect(outcome.settled).resolves.toEqual({ kind: 'done', message: '‘출장 승인 요청’ 승인했습니다.' });
+    await expect(outcome.settled).resolves.toEqual({
+      kind: 'done',
+      message: '‘출장 승인 요청’ 승인했습니다.',
+      toastMessage: '결재를 승인했습니다.',
+    });
   });
 
   it('되돌리면 보내지 않고 settled 는 되돌림으로 끝난다', async () => {
@@ -207,5 +212,24 @@ describe('approval notification action', () => {
   it('문서 번호가 아닌 대상은 서버에 묻지 않는다', async () => {
     await expect(approveFromNotification(context('abc'))).rejects.toBeInstanceOf(Error);
     expect(mocks.getDetail).not.toHaveBeenCalled();
+  });
+
+  it('전송 중 인증 epoch 가 바뀌면 settled 를 미종결로 두지 않고 거절하며 캐시를 무효화하지 않는다', async () => {
+    let finishConfirm!: () => void;
+    mocks.confirm.mockReturnValueOnce(new Promise<void>((resolve) => { finishConfirm = resolve; }));
+    const ctx = context();
+    const invalidate = vi.spyOn(ctx.queryClient, 'invalidateQueries');
+    const outcome = await approveFromNotification(ctx);
+    const settled = outcome.settled!.catch((error: unknown) => error);
+    const sending = commitApprovalNow(41);
+
+    advanceAuthorizationRequestEpoch();
+    finishConfirm();
+    await sending;
+
+    await expect(settled).resolves.toMatchObject({
+      response: { data: { message: '인증 상태가 변경되어 처리를 중단했습니다.' } },
+    });
+    expect(invalidate).not.toHaveBeenCalled();
   });
 });

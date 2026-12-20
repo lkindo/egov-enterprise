@@ -222,4 +222,65 @@ describe('AppNotificationDrawer notification-actions host', () => {
     expect(screen.queryByText(/A 비밀 문서/)).not.toBeInTheDocument();
   });
 
+  it('완료 시 전역 토스트에는 문서 제목을 빼고 toastMessage 만 넘기며, epoch 전진 시 서랍의 제목도 제거한다', async () => {
+    const settled = deferred<NotificationActionSettlement>();
+    mocks.registry = [[action(async () => ({
+      message: '‘A 비밀 문서’ 승인을 10초 뒤 처리합니다.',
+      undo: () => true,
+      undoMs: 10_000,
+      settled: settled.promise,
+      undoneMessage: '승인을 되돌렸습니다.',
+    }))]];
+    renderDrawer();
+    fireEvent.click(screen.getByRole('button', { name: '결재 바로 승인: 결재 요청' }));
+    await screen.findByRole('button', { name: '되돌리기: 결재 요청' });
+
+    await act(async () => {
+      settled.resolve({
+        kind: 'done',
+        message: '‘A 비밀 문서’ 승인했습니다.',
+        toastMessage: '결재를 승인했습니다.',
+      });
+      await settled.promise;
+    });
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('결재를 승인했습니다.', 'success'));
+    expect(mocks.toast).not.toHaveBeenCalledWith(expect.stringContaining('A 비밀 문서'), expect.anything());
+    expect(screen.getByText('‘A 비밀 문서’ 승인했습니다.', { selector: 'p:not([aria-live])' })).toBeInTheDocument();
+
+    act(() => { advanceAuthorizationRequestEpoch(); });
+    expect(screen.queryByText(/A 비밀 문서/)).not.toBeInTheDocument();
+  });
+
+  it('이전 epoch 요청의 뒤늦은 finally 가 새 epoch 요청의 동일 알림 동기 잠금을 풀지 않는다', async () => {
+    const first = deferred<NotificationActionOutcome>();
+    const second = deferred<NotificationActionOutcome>();
+    const submit = vi.fn()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    mocks.registry = [[action(submit)]];
+    renderDrawer();
+    const button = screen.getByRole('button', { name: '결재 바로 승인: 결재 요청' });
+
+    fireEvent.click(button);
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+
+    act(() => { advanceAuthorizationRequestEpoch(); });
+    fireEvent.click(button);
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      first.resolve({ message: '이전 요청 완료' });
+      await first.promise;
+    });
+    // 새 epoch 의 요청이 진행 중일 때 이전 finally 가 잠금을 지워 두 번째 클릭이 들어가면 안 된다.
+    fireEvent.click(button);
+    expect(submit).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      second.resolve({ message: '새 요청 완료' });
+      await second.promise;
+    });
+  });
+
 });

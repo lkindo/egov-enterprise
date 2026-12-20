@@ -80,16 +80,33 @@ export async function approveFromNotification({ target, queryClient }: Notificat
     resolve: () => undefined, reject: () => undefined };
   const settled = new Promise<NotificationActionSettlement>((resolve, reject) => { settle = { resolve, reject }; });
   const send = async () => {
-    if (getAuthorizationRequestEpoch() !== originEpoch) return;
+    if (getAuthorizationRequestEpoch() !== originEpoch) {
+      settle.reject(refusal('인증 상태가 변경되어 처리를 중단했습니다.'));
+      return;
+    }
     try {
       if (detail.onBehalfOfId) await approvalUserService.confirm(ifmlAtrzSn, SANCTION_STATUS.APPROVED, undefined, version, detail.onBehalfOfId);
       else await approvalUserService.confirm(ifmlAtrzSn, SANCTION_STATUS.APPROVED, undefined, version);
-      if (getAuthorizationRequestEpoch() !== originEpoch) return;
+      if (getAuthorizationRequestEpoch() !== originEpoch) {
+        settle.reject(refusal('인증 상태가 변경되어 처리를 중단했습니다.'));
+        return;
+      }
       await queryClient.invalidateQueries({ queryKey: approvalKeys.lists() });
       await queryClient.invalidateQueries({ queryKey: approvalKeys.detail(ifmlAtrzSn) });
-      settle.resolve({ kind: 'done', message: `‘${title}’ ${actionNm}했습니다.` });
+      if (getAuthorizationRequestEpoch() !== originEpoch) {
+        settle.reject(refusal('인증 상태가 변경되어 처리를 중단했습니다.'));
+        return;
+      }
+      settle.resolve({
+        kind: 'done',
+        message: `‘${title}’ ${actionNm}했습니다.`,
+        toastMessage: `결재를 ${actionNm}했습니다.`,
+      });
     } catch (error) {
-      if (getAuthorizationRequestEpoch() !== originEpoch) return;
+      if (getAuthorizationRequestEpoch() !== originEpoch) {
+        settle.reject(refusal('인증 상태가 변경되어 처리를 중단했습니다.'));
+        return;
+      }
       // 충돌은 먼저 일어난 다른 처리다 — 결재함과 같이 목록·상세를 다시 읽어 사라진 문서를 걷는다.
       if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: approvalKeys.all });
       settle.reject(error);

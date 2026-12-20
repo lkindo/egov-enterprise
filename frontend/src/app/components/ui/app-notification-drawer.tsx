@@ -155,7 +155,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
       }
       setActionState(notif.id, { phase: 'done', message: settlement.message });
       setAnnouncement(settlement.message);
-      toast(settlement.message, 'success');
+      toast(settlement.toastMessage ?? settlement.message, 'success');
     }, (settleError: unknown) => {
       if (getAuthorizationRequestEpoch() !== originEpoch || queuedTokenRef.current.get(notif.id) !== token) return;
       queuedTokenRef.current.delete(notif.id);
@@ -183,15 +183,17 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
         followQueued(notif, action, token, outcome.settled, undoneMessage, originEpoch);
       } else {
         setActionState(notif.id, { phase: 'done', message: outcome.message });
-        toast(outcome.message, 'success');
+        toast(outcome.toastMessage ?? outcome.message, 'success');
       }
     } catch (submitError: unknown) {
       if (getAuthorizationRequestEpoch() !== originEpoch) return;
       setActionState(notif.id, { phase: 'failed', message: failureMessage(submitError, action.failureMessage) });
       toast(action.failureMessage, 'error');
     } finally {
-      pendingNotificationRef.current.delete(notif.id);
-      if (getAuthorizationRequestEpoch() === originEpoch) setPendingNotificationId(null);
+      if (getAuthorizationRequestEpoch() === originEpoch) {
+        pendingNotificationRef.current.delete(notif.id);
+        setPendingNotificationId(null);
+      }
     }
   };
 
