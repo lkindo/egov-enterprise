@@ -2,15 +2,20 @@ import { resolveBrandTheme, type BrandTheme } from './brand-theme';
 
 const STORAGE_KEY = 'hub-theme-config';
 
-export const PROFILE_DEFAULT_PRIMARY: Record<BrandTheme, string> = {
-  premium: '#0050ff',
-  'krds-aligned': '#256ef4',
-};
-
-export function getActiveProfilePrimaryColor(): string {
-  if (typeof document === 'undefined') return PROFILE_DEFAULT_PRIMARY.premium;
-  const attr = document.documentElement.getAttribute('data-brand-theme') ?? undefined;
-  return PROFILE_DEFAULT_PRIMARY[resolveBrandTheme(attr)];
+/** HSL 채널(globals/themes CSS 정본 값) → `#rrggbb` 변환. HEX 리터럴 중복을 피한다. */
+function hslToHex(h: number, s: number, l: number): string {
+  const sn = s / 100;
+  const ln = l / 100;
+  const c = (1 - Math.abs(2 * ln - 1)) * sn;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = ln - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0]
+    : h < 120 ? [x, c, 0]
+    : h < 180 ? [0, c, x]
+    : h < 240 ? [0, x, c]
+    : h < 300 ? [x, 0, c]
+    : [c, 0, x];
+  return `#${[r + m, g + m, b + m].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
 }
 
 export type ThemeConfig = {
@@ -35,6 +40,18 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
   primaryColor: '#0050ff',
   borderRadius: String(DEFAULT_BASE_RADIUS), // rem 단위 베이스
 };
+
+// krds-aligned.css `--primary: 218.8 90.4% 55.1%` 정본 채널에서 환산(#256ef4).
+export const PROFILE_DEFAULT_PRIMARY: Record<BrandTheme, string> = {
+  premium: DEFAULT_THEME_CONFIG.primaryColor,
+  'krds-aligned': hslToHex(218.8, 90.4, 55.1),
+};
+
+export function getActiveProfilePrimaryColor(): string {
+  if (typeof document === 'undefined') return PROFILE_DEFAULT_PRIMARY.premium;
+  const attr = document.documentElement.getAttribute('data-brand-theme') ?? undefined;
+  return PROFILE_DEFAULT_PRIMARY[resolveBrandTheme(attr)];
+}
 
 const HEX_PATTERN = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
 

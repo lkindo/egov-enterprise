@@ -4,6 +4,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { HubStatusBadge } from '@/components/ui/hub/HubStatusBadge';
 import dynamic from 'next/dynamic';
 const StandardModal = dynamic(() => import('@/app/components/ui/standard-modal').then(mod => mod.StandardModal), { ssr: false });
@@ -377,7 +378,7 @@ export function useBannerAssetsPanel({
       error={bannerError}
       onRetry={() => { if (canReadBanners) void refetchBanners(); }}
       keyField="bnrSn"
-      emptyMessage="등록된 배너가 없습니다."
+      emptyMessage={emptyResultMessage(keyword, '등록된 배너가 없습니다.')}
       pagination={{
         currentPage: page,
         totalPages: bannerPageData?.totalPage || 1,

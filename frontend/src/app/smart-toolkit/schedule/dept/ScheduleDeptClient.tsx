@@ -27,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 ;
 import { Loader2, Pencil,  Trash2,  Plus } from "lucide-react";
 import { useQueryClient } from '@tanstack/react-query';
+import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { invalidateSchedules } from '../schedule-query-keys';
 import { getDeptScheduleList, createDeptSchedule, updateDeptSchedule, deleteDeptSchedule } from '@/services/business/schedule/deptScheduleService';
 import { DeptSchedule, ScheduleSearchParams } from '@/types/business/schedule';
@@ -441,7 +442,7 @@ export default function ScheduleDeptClient() {
                                 // 브라우저가 DOM 을 교정하면서 SSR 결과와 어긋나 hydration 오류가 난다.
                                 <TableRow>
                                     <TableCell colSpan={5} className="h-32 text-center text-muted-foreground font-bold tracking-tight">
-                                        등록된 부서 일정이 존재하지 않습니다.
+                                        {emptyResultMessage(params.schdlNm ?? '', '등록된 부서 일정이 존재하지 않습니다.')}
                                     </TableCell>
                                 </TableRow>
                         ) : (
