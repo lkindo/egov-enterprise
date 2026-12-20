@@ -7713,7 +7713,7 @@ export interface components {
              */
             pscpNope?: number;
             /**
-             * @description 참가 신청 마감일(yyyyMMdd, 한국 날짜). 정하면 사용자 '행사 참가' 화면에서 이날까지 신청을 받고, 비우면 신청을 받지 않는다. 행사 종료일보다 늦을 수 없다.
+             * @description 참가 신청 마감일(yyyyMMdd, 한국 날짜). 정하면 사용자 '행사 참가' 화면에서 이날까지 신청을 받고, 비우면 신청을 받지 않는다. 등록하거나 시작일·마감일을 바꿀 때는 오늘 이후이며 행사 시작일(없으면 종료일) 이하이어야 한다(종료일 초과는 항상 거부).
              * @example 20260520
              */
             aplyDdlnYmd?: string;
@@ -7928,22 +7928,22 @@ export interface components {
              */
             emlAddr?: string;
             /**
-             * @description 집 전화번호 (하이픈 없이 숫자만)
+             * @description 집 전화번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)
              * @example 0212345678
              */
             homeTelno?: string;
             /**
-             * @description 휴대전화 번호 (하이픈 없이 숫자만)
+             * @description 휴대전화 번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)
              * @example 01012345678
              */
             mblTelno?: string;
             /**
-             * @description 사무실 전화번호 (하이픈 없이 숫자만)
+             * @description 사무실 전화번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)
              * @example 029876543
              */
             ofcTelno?: string;
             /**
-             * @description 팩스 번호 (하이픈 없이 숫자만)
+             * @description 팩스 번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)
              * @example 021112222
              */
             faxNo?: string;
@@ -13614,7 +13614,7 @@ export interface components {
              */
             pscpNope?: number;
             /**
-             * @description 참가 신청 마감일(yyyyMMdd, 한국 날짜). 정하면 사용자 '행사 참가' 화면에서 이날까지 신청을 받고, 비우면 신청을 받지 않는다. 행사 종료일보다 늦을 수 없다.
+             * @description 참가 신청 마감일(yyyyMMdd, 한국 날짜). 정하면 사용자 '행사 참가' 화면에서 이날까지 신청을 받고, 비우면 신청을 받지 않는다. 등록하거나 시작일·마감일을 바꿀 때는 오늘 이후이며 행사 시작일(없으면 종료일) 이하이어야 한다(종료일 초과는 항상 거부).
              * @example 20260520
              */
             aplyDdlnYmd?: string;

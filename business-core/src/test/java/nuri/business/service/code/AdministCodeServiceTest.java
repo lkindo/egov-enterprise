@@ -445,6 +445,8 @@ class AdministCodeServiceTest {
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', nullValues = "NULL", value = {
             "3|Y|행정구역 구분 코드는 법정동(1) 또는 행정동(2)이어야 합니다.",
+            "''|Y|행정구역 구분 코드는 법정동(1) 또는 행정동(2)이어야 합니다.",
+            "NULL|Y|행정구역 구분 코드는 법정동(1) 또는 행정동(2)이어야 합니다.",
             "1|X|사용 여부는 Y 또는 N이어야 합니다.",
             "1|''|사용 여부는 Y 또는 N이어야 합니다.",
             "1|NULL|사용 여부는 Y 또는 N이어야 합니다.",

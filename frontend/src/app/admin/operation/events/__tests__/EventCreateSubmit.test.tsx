@@ -111,8 +111,14 @@ describe('행사 등록 제출 — e2e 가 채우는 입력만으로 저장된�
     });
   });
 
-  it('[V2_152] 신청 정원·마감일을 비우면 싣지 않고, 채우면 정수와 yyyyMMdd 로 싣는다 — 과거·시작일 이후 마감일은 보내지 않는다', async () => {
+  it('[V2_152] 신청 정원·마감일을 비우면 싣지 않고, 채우면 정수와 yyyyMMdd 로 싣는다 — 과거·시작일·종료일 이후 마감일은 보내지 않는다', async () => {
     const dialog = await fillLikeE2e();
+    // 종료일(오늘+15)을 넘기는 마감일은 거부한다.
+    fireEvent.change(dialog.getByLabelText('신청 마감일'), { target: { value: kstOffsetDate(16) } });
+    fireEvent.click(dialog.getByRole('button', { name: '행사 등록' }));
+    expect(await dialog.findByText('신청 마감일은 행사 종료일보다 늦을 수 없습니다.')).toBeInTheDocument();
+    expect(mocks.createEvent).not.toHaveBeenCalled();
+
     // 시작일(오늘+10) 뒤이지만 종료일(오늘+15) 이하인 마감일도 거부한다.
     fireEvent.change(dialog.getByLabelText('신청 마감일'), { target: { value: kstOffsetDate(12) } });
     fireEvent.click(dialog.getByRole('button', { name: '행사 등록' }));
@@ -154,7 +160,16 @@ describe('행사 등록 제출 — e2e 가 채우는 입력만으로 저장된�
     expect(await dialog.findByText('신청 마감일은 오늘 이후로 지정해 주세요.')).toBeInTheDocument();
     expect(mocks.updateEvent).not.toHaveBeenCalled();
 
+    // 시작일만 변경하면서 기존 과거 마감일을 유지하는 경우도 거부한다.
     fireEvent.change(dialog.getByLabelText('신청 마감일'), { target: { value: kstOffsetDate(-5) } });
+    fireEvent.change(dialog.getByLabelText('행사 시작일', { exact: true }), { target: { value: kstOffsetDate(2) } });
+    fireEvent.change(dialog.getByLabelText('행사 종료일', { exact: true }), { target: { value: kstOffsetDate(5) } });
+    fireEvent.click(dialog.getByRole('button', { name: '변경 사항 저장' }));
+    expect(await dialog.findByText('신청 마감일은 오늘 이후로 지정해 주세요.')).toBeInTheDocument();
+    expect(mocks.updateEvent).not.toHaveBeenCalled();
+
+    fireEvent.change(dialog.getByLabelText('행사 시작일', { exact: true }), { target: { value: kstOffsetDate(-3) } });
+    fireEvent.change(dialog.getByLabelText('행사 종료일', { exact: true }), { target: { value: kstOffsetDate(-1) } });
     fireEvent.change(title, { target: { value: '지난 행사(정정)' } });
     fireEvent.click(dialog.getByRole('button', { name: '변경 사항 저장' }));
     await waitFor(() => expect(mocks.updateEvent).toHaveBeenCalledWith(9, expect.objectContaining({

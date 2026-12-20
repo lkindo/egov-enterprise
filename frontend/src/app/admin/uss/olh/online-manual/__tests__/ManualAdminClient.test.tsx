@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   /** 마지막 렌더에서 목록 조회에 넘긴 옵션 — 조회 키와 선채움(initialData) 판정을 본다. */
   listQueryOptions: undefined as { queryKey: unknown[]; initialData?: unknown } | undefined,
   pagination: undefined as { onPageSizeChange: (size: number) => void } | undefined,
+  searchParams: new URLSearchParams(),
   refetch: vi.fn(),
   replace: vi.fn(),
   toast: vi.fn(),
@@ -27,7 +28,7 @@ beforeEach(() => { auth.permissions = FULL_PERMISSIONS; });
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/uss/olh/online-manual',
   useRouter: () => ({ replace: mocks.replace }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => mocks.searchParams,
 }));
 
 vi.mock('@tanstack/react-query', () => ({
@@ -405,9 +406,10 @@ describe('ManualAdminClient 서버 렌더 선채움 재사용 범위', () => {
     mocks.manuals = [];
     mocks.listQueryOptions = undefined;
     mocks.pagination = undefined;
+    mocks.searchParams = new URLSearchParams();
   });
 
-  it('쪽당 건수를 바꾸면 미리 채운 10건을 그 크기의 초기값으로 쓰지 않고 URL page 도 1로 초기화한다', () => {
+  it('쪽당 건수를 바꾸면 미리 채운 10건을 그 크기의 초기값으로 쓰지 않고 ?page=3 도 제거한다', () => {
     render(<ManualAdminClient initialManuals={PREFILLED} />);
     expect(mocks.listQueryOptions?.queryKey).toContain(10);
     expect(mocks.listQueryOptions?.initialData).toBe(PREFILLED);
@@ -417,6 +419,14 @@ describe('ManualAdminClient 서버 렌더 선채움 재사용 범위', () => {
     expect(mocks.listQueryOptions?.queryKey).toContain(20);
     expect(mocks.listQueryOptions?.initialData).toBeUndefined();
     expect(mocks.replace).toHaveBeenCalledWith('/admin/uss/olh/online-manual', { scroll: false });
+
+    mocks.replace.mockClear();
+    mocks.searchParams = new URLSearchParams('page=3');
+    const view = render(<ManualAdminClient initialManuals={null} />);
+    expect(mocks.listQueryOptions?.queryKey).toContain(3);
+    act(() => mocks.pagination?.onPageSizeChange(20));
+    expect(mocks.replace).toHaveBeenCalledWith('/admin/uss/olh/online-manual', { scroll: false });
+    view.unmount();
   });
 
   it('매뉴얼 구분 코드 입력란이 노출되고 수정한 값이 제출에 실린다', async () => {

@@ -250,7 +250,7 @@ export default function AdministCodeClient({
  "inline-flex w-fit items-center rounded border px-1.5 py-0.5 text-xs",
  item.admdstSeCd === '1' ? 'border-border bg-muted text-foreground' : 'border-border bg-card text-muted-foreground'
  )}>
- {item.admdstSeCd === '1' ? '법정동' : '행정동'}
+ {item.admdstSeCd === '1' ? '법정동' : item.admdstSeCd === '2' ? '행정동' : (item.admdstSeCd || '미지정')}
  </span>
  ),
  className: 'w-24'

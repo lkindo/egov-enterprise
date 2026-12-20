@@ -156,11 +156,12 @@ public class EventInfoService {
         }
         boolean deadlineChanged = !isUpdate || !deadline.equals(safeCompact(previousDeadline));
         boolean beginChanged = !isUpdate || !Objects.equals(begin, safeCompact(previousBegin));
+        boolean dateChanged = deadlineChanged || beginChanged;
         String today = LocalDate.now(ServiceTime.clock()).format(DateTimeFormatter.BASIC_ISO_DATE);
-        if (deadlineChanged && deadline.compareTo(today) < 0) {
+        if (dateChanged && deadline.compareTo(today) < 0) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "신청 마감일은 오늘 이후로 지정해 주세요.");
         }
-        if ((deadlineChanged || beginChanged) && hasText(begin) && deadline.compareTo(begin) > 0) {
+        if (dateChanged && hasText(begin) && deadline.compareTo(begin) > 0) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "신청 마감일은 행사 시작일보다 늦을 수 없습니다.");
         }
         return deadline;

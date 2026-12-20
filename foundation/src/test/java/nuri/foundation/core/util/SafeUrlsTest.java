@@ -51,6 +51,7 @@ class SafeUrlsTest {
         "/images/a%2f..%2fb.png", "/images/a%5cb.png", "/images/%ZZ.png", "/images/\u0000.png", "/images/%00.png",
         "/images/a\u00a0b.png", " /api/v1/files/101 ", "/images/notice.png ",
         "/api/v1/./files/202", "/api/v1/%2e/files/202", "/images/%E0.png", "/images/%C0%AE.png", "/images/%2.png",
+        "/images/%\uFF14\uFF11.png",
     })
     @DisplayName("외부 URL·스크립트·상대·우회 경로는 거부한다")
     void rejectsNonSameOriginPaths(String url) {

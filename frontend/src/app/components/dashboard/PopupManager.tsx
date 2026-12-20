@@ -70,7 +70,8 @@ export function safePopupImageSrc(raw?: string | null): string | null {
         if (segment === '.' || segment === '..') return null;
         try {
             const decoded = decodeURIComponent(segment);
-            if (decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\')) return null;
+            if (decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\')
+                || [...decoded].some((ch) => { const code = ch.charCodeAt(0); return code <= 0x1f || (code >= 0x7f && code <= 0x9f); })) return null;
         } catch {
             return null;
         }

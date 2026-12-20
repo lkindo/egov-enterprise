@@ -91,8 +91,8 @@ public final class SafeUrls {
                 if (i + 2 >= segment.length()) {
                     return null;
                 }
-                int hi = Character.digit(segment.charAt(i + 1), 16);
-                int lo = Character.digit(segment.charAt(i + 2), 16);
+                int hi = asciiHexDigit(segment.charAt(i + 1));
+                int lo = asciiHexDigit(segment.charAt(i + 2));
                 if (hi < 0 || lo < 0) {
                     return null;
                 }
@@ -109,6 +109,14 @@ public final class SafeUrls {
             }
         }
         return out.toString();
+    }
+
+    /** 전각 숫자 등을 허용하는 {@link Character#digit} 대신 JS {@code decodeURIComponent} 와 같은 ASCII 16진수만 받는다. */
+    private static int asciiHexDigit(char ch) {
+        if (ch >= '0' && ch <= '9') return ch - '0';
+        if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+        if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+        return -1;
     }
 
     private static int indexOfQueryOrFragment(String value) {

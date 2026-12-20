@@ -190,12 +190,11 @@ public class AdministCodeService {
     }
 
     /**
-     * 구분 코드는 법정동(1)·행정동(2)만 쓴다. DTO 는 조회 응답과 공용이고 이관 행은 비어 있을 수 있어
-     * 쓰기에서 값이 들어온 경우에만 집합을 강제한다.
+     * 구분 코드는 법정동(1)·행정동(2)만 쓴다. DTO 는 이관 행의 빈 값을 내보내는 조회 응답과 공용이라
+     * DTO 패턴 대신 쓰기 경계에서 강제한다.
      */
     private static void assertSectionCode(String sectionCode) {
-        if (sectionCode != null && !sectionCode.isBlank()
-                && !"1".equals(sectionCode) && !"2".equals(sectionCode)) {
+        if (!"1".equals(sectionCode) && !"2".equals(sectionCode)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "행정구역 구분 코드는 법정동(1) 또는 행정동(2)이어야 합니다.");
         }
