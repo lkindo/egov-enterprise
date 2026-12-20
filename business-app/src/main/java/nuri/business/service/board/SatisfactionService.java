@@ -120,10 +120,6 @@ public class SatisfactionService {
         }
     }
 
-    public SatisfactionDto getSatisfaction(Long satisfactionId) {
-        return satisfactionMapper.toDto(findOrThrow(satisfactionId));
-    }
-
     private Satisfaction findOrThrow(Long satisfactionId) {
         return satisfactionRepository.findById(Objects.requireNonNull(satisfactionId))
                 .filter(entity -> "Y".equals(entity.getUseYn()))

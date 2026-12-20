@@ -291,6 +291,7 @@ class SatisfactionServiceTest {
         assertThat(page.getContent()).hasSize(1);
         assertThat(page.getTotalElements()).isEqualTo(11);
         assertThat(page.getNumber()).isEqualTo(1);
+        assertThat(page.getContent().get(0).getDgstfnSn()).isEqualTo(1L);
     }
 
     @Test
@@ -299,24 +300,6 @@ class SatisfactionServiceTest {
         given(satisfactionRepository.getAverageSatisfaction(any(Long.class), anyString())).willReturn(4.5);
 
         assertThat(satisfactionService.getAverageSatisfaction("BBS_01", 1L)).isEqualTo(4.5);
-    }
-
-    @Test
-    @DisplayName("만족도 상세 조회 성공")
-    void getSatisfactionSuccess() {
-        given(satisfactionRepository.findById(10L))
-                .willReturn(Optional.of(Satisfaction.builder().dgstfnSn(10L).build()));
-
-        assertThat(satisfactionService.getSatisfaction(10L).getDgstfnSn()).isEqualTo(10L);
-    }
-
-    @Test
-    @DisplayName("만족도 상세 조회 실패 - 리소스 없음")
-    void getSatisfactionNotFound() {
-        given(satisfactionRepository.findById(10L)).willReturn(Optional.empty());
-
-        assertThatThrownBy(() -> satisfactionService.getSatisfaction(10L))
-                .isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -340,16 +323,13 @@ class SatisfactionServiceTest {
     }
 
     @Test
-    @DisplayName("🔒 이미 논리 삭제된 만족도(useYn='N')는 상세 조회·수정·삭제에서 404 로 거부된다")
+    @DisplayName("🔒 이미 논리 삭제된 만족도(useYn='N')는 수정·삭제에서 404 로 거부된다")
     void softDeletedSatisfactionRejectedAsNotFound() {
         authenticateAs("owner", "USER");
         Satisfaction deleted = satisfactionOwnedBy("owner");
         deleted.delete();
         given(satisfactionRepository.findById(10L)).willReturn(Optional.of(deleted));
 
-        assertThatThrownBy(() -> satisfactionService.getSatisfaction(10L))
-                .isInstanceOf(BusinessException.class)
-                .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND);
         assertThatThrownBy(() -> satisfactionService.updateSatisfaction(updateDto()))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND);

@@ -704,18 +704,6 @@ class BoardMasterServiceTest {
     }
 
     @Test
-    @DisplayName("게시판 목록 조회(비페이징 오버로드) - 페이지 내용을 그대로 돌려준다")
-    void getBoardMasterList_unpagedOverloadReturnsContent() {
-        given(boardMasterRepository.searchBoardMasters(any(BoardMasterSearchCondition.class), any(Pageable.class)))
-                .willReturn(new PageImpl<>(List.of(mockSearchResult("BBS_01", "공지사항"))));
-
-        List<BoardMasterDto> result = boardMasterService.getBoardMasterList("공지");
-
-        assertThat(result).hasSize(1);
-        assertThat(result.get(0).getBbsTtl()).isEqualTo("공지사항");
-    }
-
-    @Test
     @DisplayName("물리삭제 가능 여부 확인 - 성공 (Soft-deleted & No Articles)")
     void isDeletable_Success() {
         BoardMaster master = BoardMaster.builder().bbsId("BBS_01").useYn("N").build();
