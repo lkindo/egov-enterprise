@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { BoardListFilters } from '../BoardListFilters';
 
@@ -59,5 +60,11 @@ describe('BoardListFilters SSR first DOM', () => {
     const reset = screen.getByRole('button', { name: '필터 초기화' });
     expect(reset).toHaveTextContent('초기화');
     expect(reset).not.toHaveClass('font-bold');
+  });
+
+  it('SSR 정적 마크업(첫 페인트)에 선택된 검색 조건과 정렬 방식 라벨이 비어 있지 않다', () => {
+    const html = renderToStaticMarkup(<BoardListFilters {...props} searchCnd="1" orderBy="views" />);
+    expect(html).toContain('내용');
+    expect(html).toContain('조회수순');
   });
 });

@@ -493,7 +493,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
               {acceptsLikes ? '추천한 글입니다. 다시 누르면 추천을 거둡니다.' : '이 게시판은 새 추천을 받지 않습니다. 내 추천은 거둘 수 있습니다.'}
             </span>
           )}
-          {!deleted && contributedActions.map((action) => {
+          {!deleted && boardInUse && contributedActions.map((action) => {
             const busy = activeAction === `post:${action.id}`;
             const done = completedActions.has(completionKey(action.id));
             const ActionIcon = action.icon;
@@ -653,7 +653,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
         {/* D-8 만족도 — 백엔드는 #302 에서 배선됐고 이 위젯이 그 짝을 맞춘다. 사용 안 함 게시판은 새 평가를 받지 않는다. */}
         {/* 다른 글은 같은 화면에서 질의만 바꿔 열린다 — 글마다 새로 마운트해, 새 글의 응답 전까지 이전 글의 평가·수정 단추가
              새 글의 것처럼 보이거나(목록은 앱 전역 자리표시를 따른다) 쓰던 평가 초안이 새 글로 넘어가지 않게 한다. */}
-        <SatisfactionSection key={`${bbsId}:${pstSn}`} bbsId={bbsId!} pstSn={pstSn} acceptsNewRatings={boardInUse && masterInfo?.stsfdgYn !== 'N'} />
+        <SatisfactionSection key={`${bbsId}:${pstSn}`} bbsId={bbsId!} pstSn={pstSn} acceptsNewRatings={boardInUse && masterInfo?.stsfdgYn !== 'N'} boardInUse={boardInUse} />
       </div>}
     </div>
   );

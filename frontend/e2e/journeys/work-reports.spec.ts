@@ -90,13 +90,11 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
                 await expect(deptJobPage.row(editedTitle)).toBeVisible({ timeout: 20000 });
                 await deptJobPage.rowDeleteButton(editedTitle).click();
                 await deptJobPage.confirmDialogButton('삭제').click();
-                // ⚠ WorkReportService.getWorkReport 는 없는 id 에 대해 예외가 아니라 null 을 돌려준다
-                //   (`.orElse(null)`). 즉 상세 조회는 404 가 아니라 **200 + data:null** 이다.
-                //   부서 업무(orElseThrow → 404)와 계약이 다르므로 그대로 반영해 단언한다.
-                //   (`?? null` 은 Jackson 이 null 필드를 생략하도록 설정된 경우 undefined 로 오는 것까지 흡수한다.)
+                // WorkReportService.getWorkReport 는 없는 id 에 대해 404 또는 null 응답을 반환할 수 있으므로 둘 다 처리한다.
                 await expect
                     .poll(async () => {
                     const r = await request.get(`${REPORT_API}/${rptpSn}`, { headers: auth });
+                    if (r.status() === 404) return null;
                     return (await r.json()).data ?? null;
                 }, { timeout: 20000, message: 'UI 삭제가 실제 삭제로 이어져야 한다' })
                     .toBeNull();

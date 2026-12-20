@@ -187,7 +187,7 @@ describe('NoteHubClient MSW integration (real NoteService HTTP path)', () => {
     expect(await screen.findByText('읽지 않음 1건')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /월간 점검 요청 쪽지 열기/ }));
-    const dialog = await screen.findByRole('dialog', { name: '쪽지 데이터 상세 정보' });
+    const dialog = await screen.findByRole('dialog', { name: '쪽지 상세 정보' });
     expect(await within(dialog).findByText('서버 로그 점검 바랍니다.')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
     await waitFor(() => expect(screen.queryByText('읽지 않음 1건')).toBeNull());

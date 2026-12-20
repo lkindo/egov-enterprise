@@ -8,8 +8,8 @@
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 27,
-    "secondaryActionBoundaries": 104,
-    "candidateCount": 211
+    "secondaryActionBoundaries": 106,
+    "candidateCount": 213
   },
   "entries": [
     {
@@ -2057,6 +2057,26 @@
       ]
     },
     {
+      "key": "secondary-action:frontend/src/app/admin/collaboration/scraps/ScrapCollaborationTab.tsx#ScrapCollaborationTab.handleDelete[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/collaboration/scraps/ScrapCollaborationTab.tsx",
+      "owner": "ScrapCollaborationTab",
+      "handler": "handleDelete",
+      "writeSinks": [
+        "deleteMutation.mutateAsync"
+      ],
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/collaboration/scraps/__tests__/ScrapCollaborationTab.test.tsx"
+      ]
+    },
+    {
       "key": "secondary-action:frontend/src/app/admin/collaboration/scraps/selectScrapList/ScrapListClient.tsx#ScrapListClient.handleDelete[1]",
       "kind": "secondary-action",
       "file": "frontend/src/app/admin/collaboration/scraps/selectScrapList/ScrapListClient.tsx",
@@ -3833,6 +3853,26 @@
     },
     {
       "key": "secondary-action:frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx#WorkReportClient.handleDeleteReport[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx",
+      "owner": "WorkReportClient",
+      "handler": "handleDeleteReport",
+      "writeSinks": [
+        "reportService.deleteReport"
+      ],
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/smart-toolkit/work-report/__tests__/WorkReportClient.errors.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx#WorkReportClient.handleDeleteReport[2]",
       "kind": "secondary-action",
       "file": "frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx",
       "owner": "WorkReportClient",

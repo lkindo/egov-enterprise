@@ -41,7 +41,7 @@ export const updateScheduleOperation = /*#__PURE__*/ (() => {
   requestSchema: ScheduleDtoRequestSchema.strict(),
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
-  requestForbiddenPaths: [["schdlSn"],["schdlIpAddr"],["schdlPicId"],["frstRgtrId"],["crtDt"],["lastMdfrId"],["mdfcnDt"],["schdlDeptId"],["editable"],["deletable"]],
+  requestForbiddenPaths: [["schdlSn"],["schdlIpAddr"],["schdlPicId"],["authorNm"],["frstRgtrId"],["crtDt"],["lastMdfrId"],["mdfcnDt"],["schdlDeptId"],["editable"],["deletable"]],
   responseForbiddenPaths: [],
   });
 })();
@@ -98,7 +98,7 @@ export const createScheduleOperation = /*#__PURE__*/ (() => {
   requestSchema: ScheduleDtoRequestSchema.strict(),
   responseSchema: z.number().int(),
   envelopeSchema: ApiResponseLongResponseSchema,
-  requestForbiddenPaths: [["schdlSn"],["schdlIpAddr"],["schdlPicId"],["frstRgtrId"],["crtDt"],["lastMdfrId"],["mdfcnDt"],["schdlDeptId"],["editable"],["deletable"]],
+  requestForbiddenPaths: [["schdlSn"],["schdlIpAddr"],["schdlPicId"],["authorNm"],["frstRgtrId"],["crtDt"],["lastMdfrId"],["mdfcnDt"],["schdlDeptId"],["editable"],["deletable"]],
   responseForbiddenPaths: [],
   });
 })();

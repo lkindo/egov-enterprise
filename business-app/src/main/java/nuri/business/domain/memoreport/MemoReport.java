@@ -43,7 +43,7 @@ public class MemoReport extends BaseEntity {
         foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private nuri.business.domain.file.FileMaster fileMaster;
 
-    @Column(length = 2000)
+    @Column(length = 4000)
     private String drctnMttr;
 
     private LocalDateTime drctnMttrRegDt;

@@ -355,7 +355,7 @@ class MemoReportServiceTest {
     @Test
     void overlongInstructionIsRejectedAtServiceBoundary() {
         MemoReport report = readableReport(15L);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> memoReportService.updateDrctMatter(1L, "가".repeat(2001), "a".repeat(64)))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> memoReportService.updateDrctMatter(1L, "가".repeat(4001), "a".repeat(64)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
         assertThat(report.getDrctnMttr()).isNull();
         org.mockito.Mockito.verifyNoInteractions(fileService, eventPublisher);
@@ -1493,5 +1493,21 @@ class MemoReportServiceTest {
         order.verify(memoReportRepository).delete(entity);
         order.verify(memoReportRepository).flush();
         order.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(303L);
+    }
+
+    @Test
+    @DisplayName("지시사항은 4,000자까지 허용하고 4,001자는 INVALID_INPUT_VALUE로 거부한다")
+    void updateDrctMatter_enforces4000CharacterLimit() {
+        MemoReport report = readableReport(null);
+        String token = memoReportService.getMemoReport(1L).getInstructionReadToken();
+        String ok = "가".repeat(4000);
+        memoReportService.updateDrctMatter(1L, ok, token);
+        assertThat(report.getDrctnMttr()).hasSize(4000);
+
+        String over = "가".repeat(4001);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> memoReportService.updateDrctMatter(1L, over, token))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThat(report.getDrctnMttr()).hasSize(4000);
     }
 }

@@ -15,6 +15,7 @@ interface Schedule {
   atchFileSn?: number;
   reptSeCd?: string;
   frstRgtrId?: string;
+  authorNm?: string;
   crtDt?: string;
   schdlIpAddr?: string;
   lastMdfrId?: string;

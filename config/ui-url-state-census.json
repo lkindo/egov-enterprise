@@ -29,13 +29,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "3df0980a3ca58e993aab7f376c2cffa69fc141e09304ed4e281ef775c3f14a41"
+    "inventoryHash": "da3a17758491bc4c5c5855ece7e8cb84e475d40dbe756ee0d117853514d40bad"
   },
   "summary": {
-    "records": 487,
-    "syntaxOccurrences": 582,
-    "ambiguousRecords": 441,
-    "unverifiedRecords": 487,
+    "records": 508,
+    "syntaxOccurrences": 604,
+    "ambiguousRecords": 459,
+    "unverifiedRecords": 508,
     "exactPopulations": {
       "filesystemRoutes": 114,
       "dynamicRoutePatterns": 12,
@@ -46,16 +46,16 @@
       "config-redirect": 11,
       "dynamic-segment": 12,
       "form-producer": 70,
-      "navigation-producer": 237,
+      "navigation-producer": 242,
       "page-redirect": 15,
-      "query-builder": 26,
-      "query-consumer": 59,
-      "query-producer": 50,
+      "query-builder": 30,
+      "query-consumer": 63,
+      "query-producer": 58,
       "request-query-producer": 4,
       "url-observer": 3
     },
     "bySurface": {
-      "navigation": 480,
+      "navigation": 501,
       "request-telemetry": 7
     }
   },
@@ -7752,6 +7752,231 @@
       }
     },
     {
+      "id": "URL-6C35CFD2D234EB",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "router.replace",
+      "source": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+      "producerFile": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/operation/rewards",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+        "detector": "router-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-202C584D991BDB",
+      "surface": "navigation",
+      "kind": "query-builder",
+      "operation": "allowlist-rebuild",
+      "source": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+      "producerFile": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+      "consumerFile": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+      "routePattern": "/admin/operation/rewards",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "page",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameters are rebuilt from a declared allowlist; unknown, repeated, and encoded names are dropped.",
+      "riskSignals": [],
+      "ambiguityReasons": [],
+      "resolutionStatus": "identified",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+        "detector": "url-search-params-allowlist-rebuild",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-C5C3C1383B5EC5",
+      "surface": "navigation",
+      "kind": "query-consumer",
+      "operation": "get",
+      "source": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+      "producerFile": null,
+      "consumerFile": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+      "routePattern": "/admin/operation/rewards",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "page",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameter is consumed with get().",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+        "detector": "url-search-param-method",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-8148293732895D",
+      "surface": "navigation",
+      "kind": "query-producer",
+      "operation": "delete",
+      "source": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+      "producerFile": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/operation/rewards",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "page",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameter is mutated with delete().",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+        "detector": "url-search-param-method",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-68D10CD0A3648C",
+      "surface": "navigation",
+      "kind": "query-producer",
+      "operation": "set",
+      "source": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+      "producerFile": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/operation/rewards",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "page",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameter is mutated with set().",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/operation/rewards/RewardManageClient.tsx",
+        "detector": "url-search-param-method",
+        "occurrenceCount": 1
+      }
+    },
+    {
       "id": "URL-4E417F534B5AA5",
       "surface": "navigation",
       "kind": "form-producer",
@@ -10460,6 +10685,235 @@
       }
     },
     {
+      "id": "URL-931FA277DEBDD6",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "router.replace",
+      "source": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+      "producerFile": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/system/codes/institution",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+        "detector": "router-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-AA2BD9FE9453C7",
+      "surface": "navigation",
+      "kind": "query-builder",
+      "operation": "allowlist-rebuild",
+      "source": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+      "producerFile": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+      "consumerFile": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+      "routePattern": "/admin/system/codes/institution",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "<computed>",
+          "dataClass": "unverified",
+          "recommendation": "deny-until-reviewed",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": [
+            "computed-or-aggregate-state"
+          ]
+        }
+      ],
+      "currentBehavior": "An allowlist rebuild was found but its key list could not be resolved from this file.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "unresolved-allowlist-constant"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+        "detector": "url-search-params-allowlist-rebuild",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-20DD9B31E3934D",
+      "surface": "navigation",
+      "kind": "query-consumer",
+      "operation": "get",
+      "source": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+      "producerFile": null,
+      "consumerFile": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+      "routePattern": "/admin/system/codes/institution",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "view",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameter is consumed with get().",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+        "detector": "url-search-param-method",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-8FB42411667430",
+      "surface": "navigation",
+      "kind": "query-producer",
+      "operation": "delete",
+      "source": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+      "producerFile": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/system/codes/institution",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "view",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameter is mutated with delete().",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+        "detector": "url-search-param-method",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-AD6916A72BF9A8",
+      "surface": "navigation",
+      "kind": "query-producer",
+      "operation": "set",
+      "source": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+      "producerFile": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/system/codes/institution",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "view",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameter is mutated with set().",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
+        "detector": "url-search-param-method",
+        "occurrenceCount": 1
+      }
+    },
+    {
       "id": "URL-0B2D764B8FD721",
       "surface": "navigation",
       "kind": "navigation-producer",
@@ -11975,6 +12429,59 @@
       "evidence": {
         "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
         "detector": "router-navigation",
+        "occurrenceCount": 2
+      }
+    },
+    {
+      "id": "URL-A9DFB6B1880C64",
+      "surface": "navigation",
+      "kind": "query-builder",
+      "operation": "allowlist-rebuild",
+      "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "producerFile": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "consumerFile": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "routePattern": "/admin/system/durable-jobs",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "page",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        },
+        {
+          "name": "status",
+          "dataClass": "unverified",
+          "recommendation": "deny-until-reviewed",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameters are rebuilt from a declared allowlist; unknown, repeated, and encoded names are dropped.",
+      "riskSignals": [],
+      "ambiguityReasons": [],
+      "resolutionStatus": "identified",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+        "detector": "url-search-params-allowlist-rebuild",
         "occurrenceCount": 1
       }
     },
@@ -12015,6 +12522,53 @@
       }
     },
     {
+      "id": "URL-0260EF831E7A4C",
+      "surface": "navigation",
+      "kind": "query-consumer",
+      "operation": "get",
+      "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "producerFile": null,
+      "consumerFile": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "routePattern": "/admin/system/durable-jobs",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "page",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameter is consumed with get().",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+        "detector": "url-search-param-method",
+        "occurrenceCount": 1
+      }
+    },
+    {
       "id": "URL-221500FA798686",
       "surface": "navigation",
       "kind": "query-consumer",
@@ -12035,6 +12589,100 @@
         }
       ],
       "currentBehavior": "URL search parameter is consumed with get().",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+        "detector": "url-search-param-method",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-081A1FBF00E53B",
+      "surface": "navigation",
+      "kind": "query-producer",
+      "operation": "delete",
+      "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "producerFile": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/system/durable-jobs",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "page",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameter is mutated with delete().",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+        "detector": "url-search-param-method",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-982B6DBF89235C",
+      "surface": "navigation",
+      "kind": "query-producer",
+      "operation": "set",
+      "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "producerFile": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/system/durable-jobs",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "page",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameter is mutated with set().",
       "riskSignals": [],
       "ambiguityReasons": [
         "producer-consumer-join-unresolved"
@@ -12483,6 +13131,231 @@
       "evidence": {
         "source": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
         "detector": "jsx-form",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-AF5BC7E5F8AD41",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "router.replace",
+      "source": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+      "producerFile": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/system/logs/audit",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+        "detector": "router-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-61CDE9D4F16359",
+      "surface": "navigation",
+      "kind": "query-builder",
+      "operation": "allowlist-rebuild",
+      "source": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+      "producerFile": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+      "consumerFile": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+      "routePattern": "/admin/system/logs/audit",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "page",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameters are rebuilt from a declared allowlist; unknown, repeated, and encoded names are dropped.",
+      "riskSignals": [],
+      "ambiguityReasons": [],
+      "resolutionStatus": "identified",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+        "detector": "url-search-params-allowlist-rebuild",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-0C0F1BC691C8A8",
+      "surface": "navigation",
+      "kind": "query-consumer",
+      "operation": "get",
+      "source": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+      "producerFile": null,
+      "consumerFile": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+      "routePattern": "/admin/system/logs/audit",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "page",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameter is consumed with get().",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+        "detector": "url-search-param-method",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-B3AE877ED02C62",
+      "surface": "navigation",
+      "kind": "query-producer",
+      "operation": "delete",
+      "source": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+      "producerFile": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/system/logs/audit",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "page",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameter is mutated with delete().",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+        "detector": "url-search-param-method",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-C5D2D67AD51373",
+      "surface": "navigation",
+      "kind": "query-producer",
+      "operation": "set",
+      "source": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+      "producerFile": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/system/logs/audit",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "page",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameter is mutated with set().",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/logs/audit/AuditJournalClient.tsx",
+        "detector": "url-search-param-method",
         "occurrenceCount": 1
       }
     },
@@ -17877,6 +18750,82 @@
       "evidence": {
         "source": "frontend/src/app/smart-toolkit/dept-job/create/DeptJobCreateClient.tsx",
         "detector": "router-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-D5F3E6829074FB",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/smart-toolkit/schedule/dept/ScheduleDeptClient.tsx",
+      "producerFile": "frontend/src/app/smart-toolkit/schedule/dept/ScheduleDeptClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/smart-toolkit/schedule/dept",
+      "targetCandidate": "/smart-toolkit/schedule",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/smart-toolkit/schedule",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/smart-toolkit/schedule/dept/ScheduleDeptClient.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-33371E0B697A26",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/smart-toolkit/schedule/ScheduleCalendarClient.tsx",
+      "producerFile": "frontend/src/app/smart-toolkit/schedule/ScheduleCalendarClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/smart-toolkit/schedule",
+      "targetCandidate": "/smart-toolkit/schedule/dept",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/smart-toolkit/schedule/dept",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/smart-toolkit/schedule/ScheduleCalendarClient.tsx",
+        "detector": "href-navigation",
         "occurrenceCount": 1
       }
     },

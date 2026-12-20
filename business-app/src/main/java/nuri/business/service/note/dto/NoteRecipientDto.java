@@ -27,7 +27,7 @@ public class NoteRecipientDto {
 
     @NotBlank
     @Size(max = 12)
-    @Schema(description = "수신 구분 (1: 수신, 2: 참조)")
+    @Schema(description = "수신 구분 코드(기본 저장값: 0)")
     private String recptnSe;
 
     // [2026-09-26 DIP V3] 발신자가 수신자별 읽음을 본다. 응답 전용이다.

@@ -1710,7 +1710,7 @@ export interface paths {
         put?: never;
         /**
          * 메일 재발송
-         * @description 실패했거나 대기에 10분 넘게 멈춘 본인 메일을 같은 이력으로 다시 보냅니다. 사용자 수신자는 지금 등록된 주소로 보냅니다.
+         * @description 실패(F)·미확정(U)이거나 대기(P)에 10분 넘게 멈춘 본인 메일을 같은 이력으로 다시 보냅니다. 사용자 수신자는 지금 등록된 주소로 보냅니다.
          *     이미 발송된 메일·수신자를 다시 찾을 수 없는 메일은 400, 처리 중인 메일은 409, 남의 메일은 403 입니다.
          */
         post: operations["resendMail"];
@@ -6374,6 +6374,8 @@ export interface components {
             readonly schdlPicId?: string;
             /** Format: int64 */
             atchFileSn?: number;
+            /** @description 작성자 표시명(서버 조회, 미존재 시 null) */
+            readonly authorNm?: string;
             readonly frstRgtrId?: string;
             /** Format: date-time */
             readonly crtDt?: string;
@@ -7587,7 +7589,7 @@ export interface components {
             readonly rwardwnrDeptNm?: string;
             rwardCode: string;
             rwardDe?: string;
-            rwardNm?: string;
+            rwardNm: string;
             pblenCn?: string;
             /** Format: int64 */
             atchFileSn?: number;
@@ -7712,6 +7714,11 @@ export interface components {
              * @example 40
              */
             pscpNope?: number;
+            /**
+             * Format: int64
+             * @description 현재 신청(대기·승인) 인원 수
+             */
+            readonly seatsTaken?: number;
             /**
              * @description 참가 신청 마감일(yyyyMMdd, 한국 날짜). 정하면 사용자 '행사 참가' 화면에서 이날까지 신청을 받고, 비우면 신청을 받지 않는다. 등록하거나 시작일·마감일을 바꿀 때는 오늘 이후이며 행사 시작일(없으면 종료일) 이하이어야 한다(종료일 초과는 항상 거부).
              * @example 20260520
@@ -8171,7 +8178,7 @@ export interface components {
             rcverId: string;
             /** @description 수신자 명 */
             rcverNm?: string;
-            /** @description 수신 구분 (1: 수신, 2: 참조) */
+            /** @description 수신 구분 코드(기본 저장값: 0) */
             recptnSe: string;
             /** @description 수신자 읽음 여부 (Y: 읽음, N: 읽지 않음) */
             readonly openYn?: string;
@@ -8216,18 +8223,18 @@ export interface components {
              */
             emlAddr?: string;
         };
-        /** @description Description */
+        /** @description 발송 메일 정보 */
         SentMailDto: {
             /**
              * Format: int64
-             * @description Description
+             * @description 이메일 발신 일련번호
              */
             emlDsptchSn?: number;
-            /** @description Description */
+            /** @description 메일 제목 */
             sj?: string;
             /** @description 메일 본문(평문). 조회 응답에는 발신자 본인에게만 실리고 그 외에는 비어 있다 */
             emailCn?: string;
-            /** @description Description */
+            /** @description 발신자 표시명 */
             dsptchPerson?: string;
             /** @description 요청: 수신자 주소 문자열(종전 계약, recipients 를 쓰면 비워도 된다). 응답: 발송 이력의 수신자 표시값 — 사용자 수신자는 이름, 직접 입력한 주소는 그 주소 */
             recptnPerson?: string;
@@ -8235,7 +8242,7 @@ export interface components {
             recipients?: components["schemas"]["MailRecipientDto"][];
             /** @description 발송 결과(P 대기·S 성공·F 실패·U 미확정) */
             sndngResultCode?: string;
-            /** @description Description */
+            /** @description 발송 일시(yyyy-MM-dd HH:mm:ss) */
             sndngDe?: string;
             /**
              * Format: int64
@@ -13444,6 +13451,8 @@ export interface components {
              * @description 현재 설정에서 1회 요청으로 실제 발송 가능한 최대 수신자 수(요청 상한과 시간당 한도 중 작은 값).
              */
             maxRecipientsPerRequest: number;
+            /** @description 게이트웨이가 등록된 발신 번호로 발신자를 고정하는지 여부. true 면 다른 발신 번호로 보낼 수 없다. */
+            senderTelnoLocked: boolean;
         };
         ApiResponsePageResponseRewardManageDto: {
             success?: boolean;
@@ -13623,6 +13632,11 @@ export interface components {
              * @example 40
              */
             pscpNope?: number;
+            /**
+             * Format: int64
+             * @description 현재 신청(대기·승인) 인원 수
+             */
+            readonly seatsTaken?: number;
             /**
              * @description 참가 신청 마감일(yyyyMMdd, 한국 날짜). 정하면 사용자 '행사 참가' 화면에서 이날까지 신청을 받고, 비우면 신청을 받지 않는다. 등록하거나 시작일·마감일을 바꿀 때는 오늘 이후이며 행사 시작일(없으면 종료일) 이하이어야 한다(종료일 초과는 항상 거부).
              * @example 20260520

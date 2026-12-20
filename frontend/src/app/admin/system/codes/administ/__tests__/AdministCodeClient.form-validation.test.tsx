@@ -147,7 +147,7 @@ describe('AdministCodeClient useAppForm 소비', () => {
     fireEvent.click(screen.getByRole('button', { name: /신규 등록/ }));
     const firstField = screen.getByRole('textbox', { name: /행정 구역 식별 코드/ });
 
-    fireEvent.click(screen.getByRole('button', { name: /최종 등록/ }));
+    fireEvent.click(screen.getByRole('button', { name: '등록' }));
 
     await waitFor(() => expect(firstField).toHaveFocus());
     expect(firstField).toHaveAttribute('aria-required', 'true');
@@ -162,7 +162,7 @@ describe('AdministCodeClient useAppForm 소비', () => {
     fireEvent.click(screen.getByRole('button', { name: /신규 등록/ }));
     fireEvent.change(screen.getByRole('textbox', { name: /행정 구역 식별 코드/ }), { target: { value: '111105150012' } });
     fireEvent.change(screen.getByRole('textbox', { name: /행정 구역 명칭/ }), { target: { value: '테스트행정동' } });
-    fireEvent.click(screen.getByRole('button', { name: /최종 등록/ }));
+    fireEvent.click(screen.getByRole('button', { name: '등록' }));
 
     await waitFor(() => expect(mocks.createAdministCode).toHaveBeenCalledWith(expect.objectContaining({
       admdstCd: '111105150012',
@@ -178,7 +178,7 @@ describe('AdministCodeClient useAppForm 소비', () => {
     fireEvent.click(screen.getByRole('button', { name: /신규 등록/ }));
     fillAdministCodeForm();
 
-    fireEvent.click(screen.getByRole('button', { name: /최종 등록/ }));
+    fireEvent.click(screen.getByRole('button', { name: '등록' }));
 
     expect(await screen.findByText(message)).toBeVisible();
     const target = screen.getByRole('textbox', { name: /행정 구역 명칭/ });
@@ -193,7 +193,7 @@ describe('AdministCodeClient useAppForm 소비', () => {
     renderWithClient(<AdministCodeClient initialData={EMPTY_PAGE} />);
     fireEvent.click(screen.getByRole('button', { name: /신규 등록/ }));
     fillAdministCodeForm();
-    const submit = screen.getByRole('button', { name: /최종 등록/ });
+    const submit = screen.getByRole('button', { name: '등록' });
 
     act(() => {
       submit.click();

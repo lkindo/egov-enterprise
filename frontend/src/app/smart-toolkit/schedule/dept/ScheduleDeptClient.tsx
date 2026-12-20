@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef } from 'react';
+import Link from 'next/link';
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,6 +34,7 @@ import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { FormErrorSummary } from '@/components/ui/form';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
+import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { todayStorageYmd } from '@/lib/format-date';
 import { getHttpStatus, isConflictError } from '@/lib/query/list-query-defaults';
@@ -41,6 +43,7 @@ import { deptScheduleFormSchema } from './schedule-form-validation';
 import { PagePagination } from '@/components/common/PagePagination';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 
 const SCHEDULE_FORM_LABELS = {
     schdlNm: '일정명',
@@ -94,6 +97,7 @@ export default function ScheduleDeptClient() {
         schdlNm: '',
     });
     const [isDialogOpen, setIsDialogOpen] = useState(false);
+    const [isDirty, setIsDirty] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const savingRef = useRef(false);
     const [deletingScheduleSn, setDeletingScheduleSn] = useState<number | null>(null);
@@ -184,12 +188,11 @@ export default function ScheduleDeptClient() {
         return () => { fetchSequence.current += 1; };
     }, [runFetchList, permissionPending, canReadSchedules, authKey]);
 
-    const handleSearch = (e: React.FormEvent) => {
-        e.preventDefault();
+    const handleSearch = (keyword: string) => {
         if (!canReadSchedules) return;
         setLoading(true);
         setFetchError(null);
-        setParams(prev => ({ ...prev, page: 1 }));
+        setParams(prev => ({ ...prev, schdlNm: keyword, page: 1 }));
     };
 
     const handleCreate = () => {
@@ -204,6 +207,7 @@ export default function ScheduleDeptClient() {
             schdlSeCd: '1', // 부서 일정 — GET /schedules/dept 의 필터 조건
         });
         validation.setFormErrors({}, false);
+        setIsDirty(false);
         setIsDialogOpen(true);
     };
 
@@ -222,7 +226,7 @@ export default function ScheduleDeptClient() {
           그래서 등록은 되는데 수정만 '저장 중 오류가 발생했습니다.' 로 죽어 있었다.
 
           폼이 소유하는 필드 + 서버 updateAll 이 덮어쓰므로 왕복이 필요한 필드만 남긴다.
-          (atchFileSn 은 updateAll 대상이 아니라 서버가 보존하므로 보내지 않는다.)
+          atchFileSn 은 수정 시 첨부가 분리되지 않도록 함께 왕복시킨다.
         */
         setFormData({
             schdlNm: schedule.schdlNm ?? '',
@@ -243,6 +247,7 @@ export default function ScheduleDeptClient() {
             atchFileSn: schedule.atchFileSn ?? undefined,
         });
         validation.setFormErrors({}, false);
+        setIsDirty(false);
         setIsDialogOpen(true);
     };
 
@@ -267,6 +272,7 @@ export default function ScheduleDeptClient() {
             });
             if (!ok) return;
             await deleteDeptSchedule(schdlSn, version);
+            toast.success('일정이 삭제되었습니다.');
             await Promise.all([fetchList(), invalidateSchedules(queryClient)]);
         } catch (error) {
             if (isConflictError(error)) {
@@ -298,9 +304,12 @@ export default function ScheduleDeptClient() {
             if (editingSchedule && editingSchedule.schdlSn) {
                 // [2026-10-18] 창을 열 때 읽은 버전을 함께 보낸다 — 다른 사람이 먼저 고쳤으면 서버가 409 로 거부해 덮어쓰지 않는다.
                 await updateDeptSchedule(editingSchedule.schdlSn, { ...validated, version: editingSchedule.version });
+                toast.success('일정이 수정되었습니다.');
             } else {
                 await createDeptSchedule(validated);
+                toast.success('일정이 등록되었습니다.');
             }
+            setIsDirty(false);
             setIsDialogOpen(false);
             validation.setFormErrors({}, false);
             void Promise.all([fetchList(), invalidateSchedules(queryClient)]);
@@ -311,17 +320,27 @@ export default function ScheduleDeptClient() {
                 // 다른 사람이 먼저 고쳤다(409) — 서버 사유를 보이고 목록을 다시 읽는다. 입력한 내용은 창에 남긴다.
                 toast.error(failureMessage(error, '다른 사용자가 먼저 수정했습니다. 최신 내용을 다시 불러온 뒤 고쳐 주세요.'));
                 void Promise.all([fetchList(), invalidateSchedules(queryClient)]);
-            } else toast.error('저장 중 오류가 발생했습니다.');
+            } else toast.error(failureMessage(error, '저장 중 오류가 발생했습니다.'));
         } finally {
             savingRef.current = false;
             setIsSaving(false);
         }
     };
 
-    const handleDialogOpenChange = (nextOpen: boolean) => {
+    const closeDialog = useCallback(() => {
         if (savingRef.current || deletePendingRef.current) return;
-        setIsDialogOpen(nextOpen);
-        if (!nextOpen) validation.setFormErrors({}, false);
+        setIsDialogOpen(false);
+        setIsDirty(false);
+        validation.setFormErrors({}, false);
+    }, [validation]);
+    const requestCloseDialog = useDirtyCloseGuard(isDirty, closeDialog);
+
+    const handleDialogOpenChange = (nextOpen: boolean) => {
+        if (nextOpen) {
+            setIsDialogOpen(true);
+            return;
+        }
+        requestCloseDialog();
     };
 
     // 403 은 기다리거나 다시 시도해도 풀리지 않는다 — 일시 장애 안내와 재시도 단추 대신 권한 안내를 보인다.
@@ -329,6 +348,11 @@ export default function ScheduleDeptClient() {
 
     return (
         <div className="space-y-6 p-6">
+            <nav aria-label="현재 위치" className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Link href="/smart-toolkit/schedule" className="hover:underline">일정</Link>
+                <span aria-hidden="true">/</span>
+                <span className="text-foreground font-medium">부서 일정 관리</span>
+            </nav>
             <div className="flex justify-between items-center">
                 <h1 className="text-2xl font-bold tracking-tight">부서 일정 관리</h1>
                 {canCreateSchedule && (
@@ -343,19 +367,12 @@ export default function ScheduleDeptClient() {
                 )}
             </div>
 
-            <div className="flex items-center space-x-2 bg-muted p-4 rounded-lg border border-border">
-                <Input
-                    placeholder="일정명으로 검색하세요"
-                    className="max-w-sm rounded-lg"
-                    value={params.schdlNm}
-                    onChange={(e) => {
-                        setLoading(true);
-                        setFetchError(null);
-                        setParams(prev => ({ ...prev, schdlNm: e.target.value, page: 1 }));
-                    }}
-                />
-                <Button onClick={handleSearch} className="rounded-lg px-8 font-bold">조회</Button>
-            </div>
+            <KeywordFilter
+                label="일정명"
+                placeholder="일정명으로 검색하세요"
+                value={params.schdlNm ?? ''}
+                onSearch={handleSearch}
+            />
 
             <div className="rounded-lg border-2 border-border overflow-hidden shadow-sm bg-card">
                 <Table>
@@ -435,7 +452,10 @@ export default function ScheduleDeptClient() {
                                     <TableCell className="text-center font-mono text-muted-foreground">{((params.page ?? 1) - 1) * pageInfo.size + index + 1}</TableCell>
                                     <TableCell className="font-bold text-foreground">{schedule.schdlNm}</TableCell>
                                     <TableCell className="text-sm font-medium">
-                                        {formatYmd(schedule.schdlBgngYmd)} ~ {formatYmd(schedule.schdlEndYmd)}
+                                        {formatYmd(schedule.schdlBgngYmd)}
+                                        {schedule.schdlEndYmd && schedule.schdlEndYmd !== schedule.schdlBgngYmd
+                                            ? ` ~ ${formatYmd(schedule.schdlEndYmd)}`
+                                            : ''}
                                     </TableCell>
                                     <TableCell className="text-sm text-muted-foreground font-medium">{schedule.schdlPlcNm}</TableCell>
                                     <TableCell className="text-center">
@@ -513,6 +533,7 @@ export default function ScheduleDeptClient() {
                                 className="rounded-lg"
                                 value={formData.schdlNm ?? ''}
                                 onChange={(e) => {
+                                    setIsDirty(true);
                                     setFormData(prev => ({ ...prev, schdlNm: e.target.value }));
                                     validation.clearError('schdlNm');
                                 }}
@@ -528,6 +549,7 @@ export default function ScheduleDeptClient() {
                                 className="rounded-lg min-h-[100px]"
                                 value={formData.schdlCn ?? ''}
                                 onChange={(e) => {
+                                    setIsDirty(true);
                                     setFormData(prev => ({ ...prev, schdlCn: e.target.value }));
                                     validation.clearError('schdlCn');
                                 }}
@@ -549,6 +571,7 @@ export default function ScheduleDeptClient() {
                                     className="rounded-lg"
                                     value={ymdToInput(formData.schdlBgngYmd)}
                                     onChange={(e) => {
+                                        setIsDirty(true);
                                         setFormData(prev => ({ ...prev, schdlBgngYmd: inputToYmd(e.target.value) }));
                                         validation.clearError('schdlBgngYmd');
                                     }}
@@ -567,6 +590,7 @@ export default function ScheduleDeptClient() {
                                     className="rounded-lg"
                                     value={ymdToInput(formData.schdlEndYmd)}
                                     onChange={(e) => {
+                                        setIsDirty(true);
                                         setFormData(prev => ({ ...prev, schdlEndYmd: inputToYmd(e.target.value) }));
                                         validation.clearError('schdlEndYmd');
                                     }}
@@ -583,6 +607,7 @@ export default function ScheduleDeptClient() {
                                 className="rounded-lg"
                                 value={formData.schdlPlcNm || ''}
                                 onChange={(e) => {
+                                    setIsDirty(true);
                                     setFormData(prev => ({ ...prev, schdlPlcNm: e.target.value }));
                                     validation.clearError('schdlPlcNm');
                                 }}

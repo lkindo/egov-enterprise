@@ -773,7 +773,16 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
               renderFieldError={fieldError}
               onTitleChange={value => { touch(); contentValidation.clearError('docTtl'); setDocTtl(value); }}
               onContentChange={value => { touch(); contentValidation.clearError('docCn'); setDocCn(value); }}
-              onInsertTaskTemplate={() => { touch(); setDocCn(current => current.trim() ? `${current}\n\n${taskTemplate}` : taskTemplate); setNotice('업무 구분의 본문 양식을 넣었습니다.'); }}
+              onInsertTaskTemplate={() => {
+                const next = docCn.trim() ? `${docCn}\n\n${taskTemplate}` : taskTemplate;
+                if (next.length > 4000) {
+                  setNotice('양식을 추가하면 본문 최대 길이(4,000자)를 초과해 넣지 않았습니다.');
+                  return;
+                }
+                touch();
+                setDocCn(next);
+                setNotice('업무 구분의 본문 양식을 넣었습니다.');
+              }}
               onRemoveAttachment={() => { touch(); setAttachment(undefined); }}
               onPendingFilesChange={files => { touch(); setPendingFiles(files); }}
               onTaskTypeChange={value => { touch(); contentValidation.clearError('taskSeCd'); setTaskSeCd(value); setTaskChosen(true); }}

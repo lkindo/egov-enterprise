@@ -134,8 +134,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', o
 
   const { isSubmitting } = form.formState;
   const isSavePending = isSubmitting || isSubmitPending || isPending;
-  const isDeptShared = form.watch('schdlSeCd') === '1';
-  // [V2_152] 전사 일정('3')은 일정 수정 대행 권한 보유자만 만들고 고친다(서버가 같은 판정으로 403). 표시 판정일 뿐이다.
+  // 전사 일정('3')은 일정 수정 대행 권한 보유자만 만들고 고친다(서버가 같은 판정으로 403). 표시 판정일 뿐이다.
   const user = useOptionalAuth()?.user;
   const isCompanyWide = form.watch('schdlSeCd') === '3';
   const canShareCompanyWide = canPermission(user, 'SCHEDULE_UPDATE_ALL');
@@ -286,45 +285,39 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', o
           )}
         />
 
-        {/* 개인/부서 구분. 부서로 등록하면 같은 부서원의 캘린더에도 표시된다. */}
+        {/* 개인/부서/전사 공유 범위 — 상호배타 라디오 그룹으로 표현한다. */}
         <FormField
           control={form.control}
           name="schdlSeCd"
           render={({ field }) => (
             <FormItem>
-              <label className="flex items-center gap-3 cursor-pointer select-none rounded-lg border border-border bg-muted/40 px-4 py-3">
-                <FormControl>
-                  <input
-                    type="checkbox"
-                    aria-label="부서 일정으로 공유"
-                    className="h-4 w-4 accent-primary"
-                    checked={field.value === '1'}
-                    onChange={(e) => field.onChange(e.target.checked ? '1' : '2')}
-                  />
-                </FormControl>
-                <span className="text-xs font-bold tracking-tight text-foreground">
-                  부서 일정으로 공유
-                  <span className="ml-2 font-medium text-muted-foreground">
-                    {isDeptShared ? '같은 부서원에게도 표시됩니다' : isCompanyWide ? '전사 일정으로 공유 중입니다' : '나만 볼 수 있습니다'}
-                  </span>
-                </span>
-              </label>
-              {(canShareCompanyWide || isCompanyWide) && (
-                <label className="mt-2 flex items-center gap-3 cursor-pointer select-none rounded-lg border border-border bg-muted/40 px-4 py-3">
-                  <input
-                    type="checkbox"
-                    aria-label="전사 일정으로 공유"
-                    className="h-4 w-4 accent-primary"
-                    checked={isCompanyWide}
-                    disabled={!canShareCompanyWide}
-                    onChange={(e) => field.onChange(e.target.checked ? '3' : '2')}
-                  />
-                  <span className="text-xs font-bold tracking-tight text-foreground">
-                    전사 일정으로 공유
-                    <span className="ml-2 font-medium text-muted-foreground">모든 사용자의 달력에 표시됩니다</span>
-                  </span>
-                </label>
-              )}
+              <fieldset className="space-y-2 rounded-lg border border-border bg-muted/40 px-4 py-3">
+                <legend className="px-1 text-xs font-bold tracking-tight text-foreground">공유 범위</legend>
+                {([
+                  { value: '2', label: '개인 일정', hint: '나만 볼 수 있습니다', disabled: false },
+                  { value: '1', label: '부서 일정으로 공유', hint: '같은 부서원에게도 표시됩니다', disabled: false },
+                  ...(canShareCompanyWide || isCompanyWide
+                    ? [{ value: '3', label: '전사 일정으로 공유', hint: '모든 사용자의 달력에 표시됩니다', disabled: !canShareCompanyWide }]
+                    : []),
+                ] as const).map((option) => (
+                  <label key={option.value} className="flex items-center gap-3 cursor-pointer select-none">
+                    <input
+                      type="radio"
+                      name="schdlSeCd"
+                      value={option.value}
+                      aria-label={option.label}
+                      className="h-4 w-4 accent-primary"
+                      checked={field.value === option.value}
+                      disabled={option.disabled}
+                      onChange={() => field.onChange(option.value)}
+                    />
+                    <span className="text-xs font-bold tracking-tight text-foreground">
+                      {option.label}
+                      <span className="ml-2 font-medium text-muted-foreground">{option.hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
               <FormMessage className="text-xs font-bold text-destructive-emphasis mt-1 ml-1" />
             </FormItem>
           )}

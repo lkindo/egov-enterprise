@@ -1,4 +1,17 @@
+import { resolveBrandTheme, type BrandTheme } from './brand-theme';
+
 const STORAGE_KEY = 'hub-theme-config';
+
+export const PROFILE_DEFAULT_PRIMARY: Record<BrandTheme, string> = {
+  premium: '#0050ff',
+  'krds-aligned': '#256ef4',
+};
+
+export function getActiveProfilePrimaryColor(): string {
+  if (typeof document === 'undefined') return PROFILE_DEFAULT_PRIMARY.premium;
+  const attr = document.documentElement.getAttribute('data-brand-theme') ?? undefined;
+  return PROFILE_DEFAULT_PRIMARY[resolveBrandTheme(attr)];
+}
 
 export type ThemeConfig = {
   primaryColor: string;
@@ -283,8 +296,8 @@ const COLOR_TOKEN_KEYS = new Set([
  * (#0050ff 는 다크 배경에서 약 3:1). 기본색 그대로 저장한 값은 고른 색이 아니므로 브랜드 프로필 색을 따른다.
  * 반경 토큰은 모드와 무관하게 복원한다.
  */
-export function restoreThemeTokens(config: ThemeConfig, dark: boolean) {
-  const customColor = config.primaryColor.toLowerCase() !== DEFAULT_THEME_CONFIG.primaryColor;
+export function restoreThemeTokens(config: ThemeConfig, dark: boolean, profileDefaultPrimary: string = getActiveProfilePrimaryColor()) {
+  const customColor = config.primaryColor.toLowerCase() !== profileDefaultPrimary.toLowerCase();
   Object.entries(buildTokenVars(config)).forEach(([key, value]) => {
     if (COLOR_TOKEN_KEYS.has(key) && (dark || !customColor)) {
       document.documentElement.style.removeProperty(key);

@@ -178,7 +178,7 @@ export function AddressBookCreateDialog({
 
         <div className="grid gap-6 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="telNo">전화번호</Label>
+            <Label htmlFor="telNo">휴대전화</Label>
             <Input
               id="telNo"
               {...validation.fieldProps('telNo')}

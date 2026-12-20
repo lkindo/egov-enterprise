@@ -127,7 +127,7 @@ describe('BoardPreview 는 고른 기능을 반영한다', () => {
     expect(screen.getAllByText('예약').length).toBeGreaterThan(0);
     expect(screen.getAllByText('비밀글').length).toBeGreaterThan(0);
     expect(screen.queryAllByText(/^첨부 \d+$/)).toHaveLength(tmpltId === 'TMPLT_GALLERY' ? 2 : 0);
-    expect(screen.queryAllByText(/^댓글 \d+$/)).toHaveLength(['TMPLT_HUB', 'TMPLT_GALLERY'].includes(tmpltId) ? 3 : 0);
+    expect(screen.queryAllByText(/^댓글 \d+$/)).toHaveLength(['TMPLT_HUB', 'TMPLT_GALLERY', 'TMPLT_QNA'].includes(tmpltId) ? 3 : 0);
     expect(screen.queryAllByText(/^추천 \d+$/)).toHaveLength(['TMPLT_LIST', 'TMPLT_GALLERY', 'TMPLT_QNA'].includes(tmpltId) ? 3 : 0);
   });
 

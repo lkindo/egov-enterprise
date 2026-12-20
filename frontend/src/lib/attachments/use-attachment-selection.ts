@@ -33,6 +33,12 @@ export function useAttachmentSelection(existingAtchFileSn: number | undefined, i
     uploadedSnRef.current = null;
   };
 
+  const reset = (forSn: number | undefined = existingAtchFileSn) => {
+    setAttachmentSelection({ forSn, files: [] });
+    setClearedForSn(null);
+    uploadedSnRef.current = null;
+  };
+
   const resolveAtchFileSn = async (
     initialAtchFileSn: number | undefined,
     canUpload: boolean,
@@ -57,6 +63,7 @@ export function useAttachmentSelection(existingAtchFileSn: number | undefined, i
     hasAttachmentChanges: pendingFiles.length > 0 || clearedExisting,
     toggleClearExisting,
     handleFilesChange,
+    reset,
     resolveAtchFileSn,
   };
 }

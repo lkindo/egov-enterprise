@@ -6,6 +6,7 @@ import { memoReportService } from '@/services/business/memoreport/memoReportServ
 import { fileService } from '@/services/foundation/file/FileService';
 import { getTodayYmd } from '@/lib/date/today-ymd';
 import { useAppForm } from '@/hooks/useAppForm';
+import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { useToast } from '@/app/components/ui/toast';
 import { Button } from '@/components/ui/button';
@@ -45,6 +46,7 @@ export function MemoReportComposeModal({
   const recipientRequiredId = useId();
   const tForm = useTranslations('form');
   const composeFilesRef = useRef<File[]>([]);
+  const [hasComposeFiles, setHasComposeFiles] = useState(false);
   const composeFilesGenerationRef = useRef(0);
   const [composeUploaderKey, setComposeUploaderKey] = useState(0);
   const uploadedComposeBundleRef = useRef<{ files: File[]; atchFileSn: number } | null>(null);
@@ -61,6 +63,7 @@ export function MemoReportComposeModal({
       setRecipientName(null);
       composeFilesGenerationRef.current += 1;
       composeFilesRef.current = [];
+      setHasComposeFiles(false);
       uploadedComposeBundleRef.current = null;
       setComposeUploaderKey((prev) => prev + 1);
       setComposeOpen(true);
@@ -70,12 +73,17 @@ export function MemoReportComposeModal({
   const handleComposeFilesChange = (files: File[]) => {
     composeFilesGenerationRef.current += 1;
     composeFilesRef.current = files;
+    setHasComposeFiles(files.length > 0);
     uploadedComposeBundleRef.current = null;
   };
 
   const closeCompose = () => {
     if (!composingRef.current) setComposeOpen(false);
   };
+  const requestCloseCompose = useDirtyCloseGuard(
+    composeForm.formState.isDirty || hasComposeFiles,
+    closeCompose,
+  );
 
   const submitCompose = (event: React.FormEvent<HTMLFormElement>) => {
     void composeForm.handleSubmit(async (values) => {
@@ -119,6 +127,7 @@ export function MemoReportComposeModal({
         toast('보고를 등록했습니다.', 'success');
         composeFilesGenerationRef.current += 1;
         composeFilesRef.current = [];
+        setHasComposeFiles(false);
         uploadedComposeBundleRef.current = null;
         setComposeUploaderKey((prev) => prev + 1);
         setComposeOpen(false);
@@ -136,7 +145,7 @@ export function MemoReportComposeModal({
 
   return (
     <>
-      <StandardModal isOpen={isComposeOpen} onClose={closeCompose} title="보고 작성" maxWidth="xl">
+      <StandardModal isOpen={isComposeOpen} onClose={requestCloseCompose} closeDisabled={isComposing} title="보고 작성" maxWidth="xl">
         <Form {...composeForm}>
           {/* noValidate — 브라우저 기본 말풍선 대신 요약·인라인·첫 오류 포커스가 소유한다. */}
           <form onSubmit={submitCompose} noValidate className="space-y-6 text-left">
@@ -235,7 +244,7 @@ export function MemoReportComposeModal({
             ) : null}
 
             <div className="flex justify-end gap-3">
-              <Button type="button" variant="outline" onClick={closeCompose} disabled={isComposing}>취소</Button>
+              <Button type="button" variant="outline" onClick={requestCloseCompose} disabled={isComposing}>취소</Button>
               <Button type="submit" disabled={isComposing} aria-busy={isComposing || undefined}>
                 {isComposing ? '등록 중…' : '보고 등록'}
               </Button>

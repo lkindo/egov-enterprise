@@ -76,4 +76,19 @@ describe('업무 화면 패턴 갤러리', () => {
     const table = screen.getByRole('table', { name: '업무 요청 표본 목록' });
     expect(within(table).getByText('조회 조건에 맞는 요청이 없습니다.')).toBeInTheDocument();
   });
+
+  it('상태 선택은 조회 클릭 시에만 적용되고 초기화로 복원된다', async () => {
+    const user = userEvent.setup();
+    render(<PatternGalleryClient />);
+    const a1 = within(screen.getByTestId('work-list-page'));
+    await user.click(a1.getByRole('combobox', { name: '상태' }));
+    await user.click(await screen.findByRole('option', { name: '승인' }));
+    expect(screen.getByTestId('work-list-toolbar')).toHaveTextContent('총 12건');
+
+    await user.click(a1.getByRole('button', { name: '조회' }));
+    expect(screen.getByTestId('work-list-toolbar')).toHaveTextContent('총 4건');
+
+    await user.click(a1.getByRole('button', { name: '초기화' }));
+    expect(screen.getByTestId('work-list-toolbar')).toHaveTextContent('총 12건');
+  });
 });

@@ -216,7 +216,7 @@ const WEB_ROW = {
   url: '/api/v1/orders/42',
   dmndUserId: 'web-admin',
   dmndUserIpAddr: '10.0.0.3',
-  occrYmd: '20260813101112',
+  occrYmd: '20260813',
   prcsTm: 37,
 } satisfies WebLogDto;
 
@@ -248,7 +248,7 @@ describe('dedicated system log clients generated-DTO contracts', () => {
     render(<SystemLogsSystemClient />);
 
     const table = within(screen.getByTestId('data-table'));
-    for (const value of ['SYS-001', '20260813', 'AccountService', 'findAccounts', '12', 'SUCCESS']) {
+    for (const value of ['SYS-001', '2026-08-13', 'AccountService', 'findAccounts', '12', 'SUCCESS']) {
       expect(table.getByText(value)).toBeInTheDocument();
     }
     expect(currentTableProps().keyField).toBe('sysLogSn');
@@ -332,7 +332,7 @@ describe('dedicated system log clients generated-DTO contracts', () => {
     render(<SystemLogsWebClient />);
 
     const table = within(screen.getByTestId('data-table'));
-    for (const value of ['101', '/api/v1/orders/42', 'web-admin', '37', '10.0.0.3', '20260813101112']) {
+    for (const value of ['101', '/api/v1/orders/42', 'web-admin', '37', '10.0.0.3', '2026-08-13']) {
       expect(table.getByText(value)).toBeInTheDocument();
     }
     expect(currentTableProps().keyField).toBe('webLogSn');

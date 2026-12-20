@@ -206,7 +206,7 @@ const WEB_ROW = {
   url: '/api/v1/orders/42',
   dmndUserId: 'web-admin',
   dmndUserIpAddr: '10.0.0.3',
-  occrYmd: '20260813101112',
+  occrYmd: '20260813',
   prcsTm: 37,
 } satisfies WebLogDto;
 
@@ -351,8 +351,9 @@ describe('integrated log dashboard contracts', () => {
     dashboardHarness.queryData = { ...pageOf(category === 'SYS' ? SYSTEM_ROW : LOGIN_ROW), total: 37 };
     await renderDashboard();
 
-    fireEvent.change(screen.getByLabelText('조회 기간(발생일자) 시작일'), { target: { value: '2026-09-01' } });
-    fireEvent.change(screen.getByLabelText('조회 기간(발생일자) 종료일'), { target: { value: '2026-09-10' } });
+    const periodLabel = category === 'LGN' ? '조회 기간(로그인 일자)' : '조회 기간(발생일자)';
+    fireEvent.change(screen.getByLabelText(`${periodLabel} 시작일`), { target: { value: '2026-09-01' } });
+    fireEvent.change(screen.getByLabelText(`${periodLabel} 종료일`), { target: { value: '2026-09-10' } });
     fireEvent.click(screen.getByRole('button', { name: /전체 결과 엑셀 다운로드/ }));
     fireEvent.change(screen.getByLabelText('내보내기 사유'), { target: { value: '월간 점검' } });
     fireEvent.click(screen.getByRole('button', { name: '내보내기' }));
@@ -373,7 +374,7 @@ describe('integrated log dashboard contracts', () => {
     await renderDashboard();
 
     const row = within(screen.getByTestId('dashboard-row'));
-    for (const value of ['20260813101112', 'web-admin', '/api/v1/orders/42', '10.0.0.3', '37']) {
+    for (const value of ['2026-08-13', 'web-admin', '/api/v1/orders/42', '10.0.0.3', '37']) {
       expect(row.getByText(value)).toBeInTheDocument();
     }
   });

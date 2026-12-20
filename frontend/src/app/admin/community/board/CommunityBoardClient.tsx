@@ -22,6 +22,8 @@ import { useBoardOptions } from '@/hooks/api/use-board-options';
 import { normalizeRouteKey } from '@/lib/navigation/url-state-values';
 import { usePageClamp } from '@/lib/hooks/use-page-clamp';
 import { communityKeys } from '@/queries/community-keys';
+import { useAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
 import { failureMessage } from '@/lib/safe-error-log';
 import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
 
@@ -32,6 +34,8 @@ const PAGE_SIZE = 10;
 function CommunityBoardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { user } = useAuth();
+  const canCreatePost = canPermission(user, 'BOARD_CREATE');
 
   const [searchWrd, setSearchWrd] = useState('');
   // [2026-11-08] 주소의 게시판 ID 는 형식이 맞을 때만 쓰고, 다시 실을 때는 인코딩한다(URL 상태 소급 확인).
@@ -90,12 +94,14 @@ function CommunityBoardContent() {
           </p>
         </div>
         <div className="flex items-center gap-4">
-          <button
-            onClick={() => router.push(`/admin/community/boards/insert-board-article?bbsId=${encodeURIComponent(bbsId)}`)}
-            className="h-[var(--control-h)] px-10 rounded-lg bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground hover:bg-primary hover:text-primary-foreground transition-colors font-bold tracking-widest text-xs shadow-2xl flex items-center gap-3 group"
-          >
-            <Plus className="w-5 h-5" aria-hidden="true" /> 새 게시글
-          </button>
+          {canCreatePost && (
+            <button
+              onClick={() => router.push(`/admin/community/boards/insert-board-article?bbsId=${encodeURIComponent(bbsId)}`)}
+              className="h-[var(--control-h)] px-10 rounded-lg bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground hover:bg-primary hover:text-primary-foreground transition-colors font-bold tracking-widest text-xs shadow-2xl flex items-center gap-3 group"
+            >
+              <Plus className="w-5 h-5" aria-hidden="true" /> 새 게시글
+            </button>
+          )}
         </div>
       </div>
 

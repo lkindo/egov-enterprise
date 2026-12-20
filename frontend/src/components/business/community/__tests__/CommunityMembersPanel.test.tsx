@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   approveMember: vi.fn(),
   rejectMember: vi.fn(),
   withdrawMember: vi.fn(),
+  designate: vi.fn(),
   confirm: vi.fn(),
   toast: vi.fn(),
 }));
@@ -31,6 +32,11 @@ vi.mock('@/services/foundation/system/CommunityAdminService', () => ({
     approveMember: mocks.approveMember,
     rejectMember: mocks.rejectMember,
     withdrawMember: mocks.withdrawMember,
+  },
+}));
+vi.mock('@/services/business/community/communityOperatorService', () => ({
+  communityOperatorService: {
+    designate: mocks.designate,
   },
 }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
@@ -70,6 +76,7 @@ describe('CommunityMembersPanel', () => {
     mocks.approveMember.mockResolvedValue(undefined);
     mocks.rejectMember.mockResolvedValue(undefined);
     mocks.withdrawMember.mockResolvedValue(undefined);
+    mocks.designate.mockResolvedValue(undefined);
     mocks.confirm.mockResolvedValue(true);
   });
 
@@ -282,5 +289,38 @@ describe('CommunityMembersPanel', () => {
     renderPanel();
     await screen.findByRole('list', { name: '회원 목록' });
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  });
+
+  it('H3 이중 권한: COMMUNITY_UPDATE_ALL 또는 COMMUNITY_OPERATE 중 하나만 있으면 운영자 지정/해제 단추를 숨기고, 둘 다 있으면 호출한다', async () => {
+    const user = userEvent.setup();
+    const manager = { ...member, userId: 'esntl-mgr', userNm: '박운영', mngrYn: 'Y' };
+    mocks.getMembers.mockImplementation((_sn: number, params: { status?: string }) =>
+      Promise.resolve(params.status === 'APPROVED' ? page([member, manager]) : page([requested])));
+
+    for (const single of [['COMMUNITY_UPDATE_ALL'], ['COMMUNITY_OPERATE']]) {
+      mocks.permissions = single;
+      const view = render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <CommunityMembersPanel community={community} onBack={vi.fn()} />
+        </QueryClientProvider>,
+      );
+      await user.click(screen.getByRole('button', { name: '회원' }));
+      const list = await screen.findByRole('list', { name: '회원 목록' });
+      await within(list).findByText('박운영');
+      expect(within(list).getByText('운영자')).toBeInTheDocument();
+      expect(within(list).queryByRole('button', { name: /운영자 지정|운영자 해제/ })).not.toBeInTheDocument();
+      view.unmount();
+    }
+
+    mocks.permissions = ['COMMUNITY_UPDATE_ALL', 'COMMUNITY_OPERATE'];
+    renderPanel();
+    await user.click(screen.getByRole('button', { name: '회원' }));
+    const list = await screen.findByRole('list', { name: '회원 목록' });
+    await within(list).findByText('김회원');
+    await user.click(within(list).getByRole('button', { name: '김회원 운영자 지정' }));
+    await waitFor(() => expect(mocks.designate).toHaveBeenCalledWith(11, 'esntl-2', true));
+    await user.click(within(list).getByRole('button', { name: '박운영 운영자 해제' }));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.designate).toHaveBeenCalledWith(11, 'esntl-mgr', false));
   });
 });

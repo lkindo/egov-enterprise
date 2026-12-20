@@ -2,7 +2,7 @@ import { ApiService } from '@/services/core/ApiService';
 import { PageResponse } from '@/types/foundation/system';
 import {
   COMMUNITY_BOARD_ID,
-  KNOWLEDGE_FAQ_BOARD_ID,
+  HELP_FAQ_BOARD_ID,
   NOTICE_BOARD_ID,
   QNA_BOARD_ID,
   WIKI_BOARD_ID,
@@ -74,11 +74,10 @@ export interface KnowledgeDto {
  * 공지사항, FAQ, QNA, WIKI, 커뮤니티 등 게시판 기반 지식 데이터 연동
  */
 class KnowledgeService extends ApiService {
-  // 카테고리→게시판 대응은 board-ids SSOT를 쓰되, FAQ 축이 help(공지 통합)와
-  // 다른 기존 값(KNOWLEDGE_FAQ_BOARD_ID)을 그대로 보존한다(H4).
+  // 카테고리→게시판 대응은 board-ids SSOT를 따른다. FAQ 기본 폴백은 시드에 존재하는 공지/FAQ 게시판 ID를 쓴다.
   private readonly BBS_IDS = {
     NOTICE: NOTICE_BOARD_ID,
-    FAQ: KNOWLEDGE_FAQ_BOARD_ID,
+    FAQ: HELP_FAQ_BOARD_ID,
     COMMUNITY: COMMUNITY_BOARD_ID,
     QNA: QNA_BOARD_ID,
     WIKI: WIKI_BOARD_ID,

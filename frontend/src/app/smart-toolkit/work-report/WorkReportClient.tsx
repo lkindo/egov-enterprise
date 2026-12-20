@@ -63,6 +63,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
   // 업무 보고 등록 다이얼로그. 종전에는 이 탭의 '새 업무 생성' 버튼에 onClick 이 없었다.
   const [isReportModalOpen, setReportModalOpen] = useState(false);
   const [editingReport, setEditingReport] = useState<WorkReport | null>(null);
+  const [conflictReportId, setConflictReportId] = useState<number | null>(null);
   // 폼의 미저장 여부. 닫기 가드가 이 값만 본다 — 저장 중 차단은 StandardModal 의
   // closeDisabled 가 따로 소유하므로 여기서 pending 을 다시 판정하지 않는다.
   const [reportDirty, setReportDirty] = useState(false);
@@ -78,6 +79,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
   const closeReportModal = React.useCallback(() => {
     setReportModalOpen(false);
     setEditingReport(null);
+    setConflictReportId(null);
     setReportDirty(false);
   }, []);
   // 미저장 입력을 들고 닫으려 하면 확인을 받는다 — 전용 페이지(DeptJobCreateClient)가 라우터
@@ -127,8 +129,11 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
     } catch (error) {
       if (extractFieldErrors(error)) throw error;
       toast(failureMessage(error, '업무 보고 저장 중 오류가 발생했습니다.'), 'error');
-      // 다른 사람이 먼저 고쳤다(409) — 목록을 다시 읽어 다음 수정이 최신 버전으로 열리게 한다. 입력한 내용은 창에 남긴다.
-      if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: workReportKeys.all });
+      // 다른 사람이 먼저 고쳤다(409) — 목록을 다시 읽어 최신 버전을 반영할 수 있게 한다. 입력한 내용은 창에 남긴다.
+      if (isConflictError(error)) {
+        setConflictReportId(editingReport?.rptpSn ?? null);
+        void queryClient.invalidateQueries({ queryKey: workReportKeys.all });
+      }
     } finally {
       reportActionPendingRef.current = false;
       setReportAction(null);
@@ -327,7 +332,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
       <StandardModal
         isOpen={detailReport !== null}
         onClose={() => setDetailReport(null)}
-        title={detailReport?.rptTtl || '업무 보고 상세'}
+        title={(liveDetailReport ?? detailReport)?.rptTtl || '업무 보고 상세'}
         maxWidth="lg"
         footer={
           detailReport && (
@@ -335,6 +340,22 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
               <Button type="button" variant="ghost" onClick={() => setDetailReport(null)}>
                 닫기
               </Button>
+              {liveDetailReport?.deletable && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="text-destructive-emphasis"
+                  disabled={reportAction !== null}
+                  aria-busy={(reportAction?.type === 'delete' && reportAction.id === liveDetailReport.rptpSn) || undefined}
+                  onClick={() => {
+                    const target = liveDetailReport;
+                    setDetailReport(null);
+                    void handleDeleteReport(target);
+                  }}
+                >
+                  삭제
+                </Button>
+              )}
               {liveDetailReport?.editable && (
                 <Button
                   type="button"
@@ -351,27 +372,30 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
           )
         }
       >
-        {detailReport && (
+        {(() => {
+          const shown = liveDetailReport ?? detailReport;
+          return shown && (
           <div className="space-y-4 text-sm">
             <div className="grid gap-3 sm:grid-cols-2 border-b border-border pb-3">
               <div>
                 <span className="text-xs font-bold text-muted-foreground">보고 일자</span>
-                <p className="mt-0.5 font-mono text-xs text-foreground">{toDisplayYmd(detailReport.rptYmd)}</p>
+                <p className="mt-0.5 font-mono text-xs text-foreground">{toDisplayYmd(shown.rptYmd)}</p>
               </div>
               <div>
                 <span className="text-xs font-bold text-muted-foreground">작성자</span>
-                <p className="mt-0.5 text-foreground">{detailReport.userNm || detailReport.userId || '-'}</p>
+                <p className="mt-0.5 text-foreground">{shown.userNm || shown.userId || '-'}</p>
               </div>
             </div>
             <div>
               <span className="text-xs font-bold text-muted-foreground">보고 내용</span>
               <p className="mt-1 whitespace-pre-wrap leading-relaxed text-foreground">
-                {detailReport.rptCn?.trim() || '등록된 내용이 없습니다.'}
+                {shown.rptCn?.trim() || '등록된 내용이 없습니다.'}
               </p>
             </div>
-            <AttachmentFileList atchFileSn={detailReport.atchFileSn} />
+            <AttachmentFileList atchFileSn={shown.atchFileSn} />
           </div>
-        )}
+          );
+        })()}
       </StandardModal>
 
       {/* 업무 보고 등록 다이얼로그 */}
@@ -382,6 +406,23 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
         title={editingReport ? '업무 보고 수정' : '업무 보고 등록'}
         maxWidth="lg"
       >
+        {editingReport && conflictReportId === editingReport.rptpSn && (
+          <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
+            <span>다른 사용자가 먼저 수정했습니다. 입력 내용은 유지됩니다.</span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const latest = reports.find((r) => r.rptpSn === editingReport.rptpSn);
+                if (latest) setEditingReport(latest);
+                setConflictReportId(null);
+              }}
+            >
+              최신 버전 동기화
+            </Button>
+          </div>
+        )}
         <ReportCreateForm
           // key 로 모드 전환 시 폼을 새로 마운트해 기본값이 확실히 반영되게 한다.
           key={editingReport?.rptpSn ?? 'new'}

@@ -21,6 +21,7 @@ import { isConflictError, keepPreviousPageData } from '@/lib/query/list-query-de
 import { fileService } from '@/services/foundation/file/FileService';
 import { getTodayYmd } from '@/lib/date/today-ymd';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
+import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { useAppForm } from '@/hooks/useAppForm';
 import {
   Form,
@@ -224,7 +225,10 @@ export default function MemoReportManagementClient() {
       }
       await refetch();
     } catch (error: unknown) {
-      if (!editForm.applyServerErrors(error)) {
+      if (isConflictError(error)) {
+        toast(extractErrorMessage(error, '다른 사용자가 먼저 수정했거나 지시사항이 등록되었습니다. 최신 내용을 다시 확인해 주세요.'), 'error');
+        void refetch();
+      } else if (!editForm.applyServerErrors(error)) {
         toast('보고를 수정하지 못했습니다. 입력 내용은 유지됩니다.', 'error');
       }
     } finally {
@@ -374,6 +378,9 @@ export default function MemoReportManagementClient() {
   //   isLoading 이 아니라 data 로 본다 — 오프라인으로 멈춘 조회는 isLoading 이 false 다.
   const listCountsUnknown = isError || reportsData === undefined;
 
+  const detailDirty = (isEditing && editForm.formState.isDirty) || instructionForm.formState.isDirty;
+  const requestCloseDetail = useDirtyCloseGuard(detailDirty, closeDetail);
+
   const columns = buildMemoReportColumns(page, pageSize);
 
   return (
@@ -382,7 +389,7 @@ export default function MemoReportManagementClient() {
       description={canCreate
         ? '보고를 작성하고, 수신·발신한 보고와 지시사항을 확인합니다.'
         : '수신·발신한 보고와 지시사항을 확인합니다.'}
-      breadcrumbItems={[{ label: '운영지원' }, { label: '메모보고' }]}
+      breadcrumbItems={[{ label: '운영 지원' }, { label: '메모 보고 관리' }]}
       filterStateKey="operation-memo-reports"
       // 조회 실패나 받은 값이 없을 때의 총 건수는 0 이 아니라 '알 수 없음'이다.
       totalCount={listCountsUnknown ? undefined : totalItems}
@@ -460,7 +467,8 @@ export default function MemoReportManagementClient() {
       {detailTarget !== null && (
         <StandardModal
           isOpen
-          onClose={closeDetail}
+          onClose={requestCloseDetail}
+          closeDisabled={isEditPending || isSavingInstruction || isDeletePending}
           title={detail?.rptTtl || detailTarget.rptTtl || `${detailTarget.memoRptSn}번 보고`}
           maxWidth="2xl"
           footer={
@@ -492,7 +500,7 @@ export default function MemoReportManagementClient() {
                   {isDeletePending ? '삭제 중…' : '삭제'}
                 </Button>
               ) : null}
-              <Button type="button" variant="outline" onClick={closeDetail} className="flex-1">
+              <Button type="button" variant="outline" onClick={requestCloseDetail} className="flex-1">
                 닫기
               </Button>
             </div>
@@ -681,7 +689,7 @@ export default function MemoReportManagementClient() {
                           <FormControl>
                             <textarea
                               {...field}
-                              maxLength={2000}
+                              maxLength={4000}
                               readOnly={!!attachmentRestriction}
                               placeholder="이 보고에 대한 지시사항을 입력하세요."
                               className="w-full min-h-[100px] rounded-md border border-input bg-muted/40 p-3 text-sm outline-none focus:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden transition-all resize-y"

@@ -1964,6 +1964,11 @@
           "field": "rwardCode",
           "constraint": "NotBlank",
           "groups": []
+        },
+        {
+          "field": "rwardNm",
+          "constraint": "NotBlank",
+          "groups": []
         }
       ]
     },

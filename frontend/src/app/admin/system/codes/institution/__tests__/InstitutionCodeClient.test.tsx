@@ -32,6 +32,13 @@ const mocks = vi.hoisted(() => ({
   process: vi.fn(),
   toast: vi.fn(),
   confirm: vi.fn(),
+  search: '',
+  replace: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: mocks.replace, push: vi.fn() }),
+  usePathname: () => '/admin/system/codes/institution',
+  useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 
 vi.mock('@/services/foundation/system/CodeAdminService', () => ({
@@ -120,14 +127,23 @@ const BUTTON_NAME = '서울특별시 20260828 작업 번호 1 수신 건 처리 
 
 const renderClient = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const tree = () => (
     <QueryClientProvider client={client}>
       <ConfirmProvider>
         <InstitutionCodeClient />
       </ConfirmProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree());
+  mocks.replace.mockImplementation((url: string) => {
+    const next = new URL(url, 'http://localhost');
+    mocks.search = next.search.replace(/^\?/, '');
+    view.rerender(tree());
+  });
+  return view;
 };
+
+beforeEach(() => { mocks.search = ''; });
 
 /** 수신 이력 탭으로 이동한다 — 반영 액션은 그 탭에만 있다. */
 const openReceptionTab = async () => {

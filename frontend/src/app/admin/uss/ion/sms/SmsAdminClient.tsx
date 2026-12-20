@@ -432,7 +432,7 @@ export default function SmsAdminClient({
     <WorkListPage
         title="문자 메시지 발송 관리"
         description="시스템 알림·인증 문자 발송 이력을 조회하고 새 메시지를 발송합니다."
-        breadcrumbItems={[{ label: '부가서비스' }, { label: '문자 메시지' }]}
+        breadcrumbItems={[{ label: '메시지·연락처' }, { label: '문자메시지' }]}
         filterStateKey="uss-sms"
         totalCount={isError || data === undefined ? undefined : totalCount}
         actions={
@@ -484,6 +484,7 @@ export default function SmsAdminClient({
                 <option value="0">수신번호</option>
               </NativeSelect>
             </div>
+            <p className="self-end pb-2 text-xs text-muted-foreground">검색은 내가 발송한 문자만 조회합니다.</p>
           </KeywordFilter>
         }
       >
@@ -531,7 +532,7 @@ export default function SmsAdminClient({
           emptyMessage={emptyResultMessage(searchKeyword, '발송된 문자 메시지가 없습니다.')}
           pagination={{
             currentPage: page,
-            totalPages: data?.totalPage || 1,
+            totalPages: Math.max(1, data?.totalPage ?? 1),
             pageSize,
           onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
             onPageChange: goToPage,
@@ -579,14 +580,17 @@ export default function SmsAdminClient({
                           {...field}
                           inputMode="tel"
                           maxLength={13}
+                          readOnly={deliveryStatus?.senderTelnoLocked === true}
                           placeholder="02-000-0000"
-                          className="font-bold tabular-nums transition-all tracking-wider"
+                          className="font-bold tabular-nums transition-all tracking-wider read-only:bg-muted"
                         />
                       </FormControl>
                       <p className="text-xs text-muted-foreground ml-2">
-                        {defaultSenderTelno
-                          ? '기본값은 이 배포에 등록된 발신 번호입니다.'
-                          : '이 배포에 등록된 기본 발신 번호가 없습니다. 보낼 번호를 입력하세요.'}
+                        {deliveryStatus?.senderTelnoLocked
+                          ? '등록된 발신 번호로 고정되어 변경할 수 없습니다.'
+                          : defaultSenderTelno
+                            ? '기본값은 이 배포에 등록된 발신 번호입니다.'
+                            : '이 배포에 등록된 기본 발신 번호가 없습니다. 보낼 번호를 입력하세요.'}
                       </p>
                       <FormMessage className="text-xs font-bold" />
                     </FormItem>
@@ -758,10 +762,10 @@ export default function SmsAdminClient({
             <p className="py-6 text-sm text-muted-foreground">이 발송에 기록된 수신자가 없습니다.</p>
           ) : (
             <ul className="divide-y divide-border py-2">
-              {recipientList.map((recipient) => {
+              {recipientList.map((recipient, index) => {
                 const result = describeResult(recipient.rsltCd);
                 return (
-                  <li key={recipient.rcptnTelno} className="flex items-start justify-between gap-4 py-3">
+                  <li key={`${recipient.rcptnTelno}-${index}`} className="flex items-start justify-between gap-4 py-3">
                     <span className="font-mono text-sm font-bold text-foreground">{recipient.rcptnTelno}</span>
                     <span className="text-right">
                       <span className={cn('block text-sm font-bold', result.tone)}>{result.label}</span>

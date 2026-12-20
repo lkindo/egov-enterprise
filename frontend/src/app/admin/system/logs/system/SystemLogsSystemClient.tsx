@@ -20,6 +20,7 @@ import { FullLogExportButton, useFullLogExportDialog } from '../full-log-export-
 import { usePageParam } from '../use-log-url-state';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { toDisplayYmd } from '@/lib/format-date';
 
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
@@ -102,7 +103,7 @@ const SystemLogsSystemClient = () => {
             serverSortKey: 'ocrnYmd',
             accessor: (item: SysLog) => (
                 <div className="flex items-center gap-2 font-mono text-xs font-bold text-muted-foreground tabular-nums">
-                    {item.ocrnYmd || '-'}
+                    {toDisplayYmd(item.ocrnYmd)}
                 </div>
             ),
             className: 'w-52'

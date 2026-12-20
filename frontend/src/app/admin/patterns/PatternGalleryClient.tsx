@@ -88,12 +88,15 @@ const columns: Column<SampleRequest>[] = [
   },
 ];
 
+const DEFAULT_PAGE_SIZE = 10;
+
 export default function PatternGalleryClient() {
   const [keywordDraft, setKeywordDraft] = useState('');
   const [keyword, setKeyword] = useState('');
+  const [statusDraft, setStatusDraft] = useState('ALL');
   const [status, setStatus] = useState('ALL');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
   const filtered = useMemo(() => {
     const needle = keyword.trim();
@@ -113,13 +116,16 @@ export default function PatternGalleryClient() {
 
   const applySearch = () => {
     setKeyword(keywordDraft);
+    setStatus(statusDraft);
     setPage(1);
   };
 
   const resetSearch = () => {
     setKeywordDraft('');
     setKeyword('');
+    setStatusDraft('ALL');
     setStatus('ALL');
+    setPageSize(DEFAULT_PAGE_SIZE);
     setPage(1);
   };
 
@@ -178,11 +184,8 @@ export default function PatternGalleryClient() {
                 상태
               </label>
               <Select
-                value={status}
-                onValueChange={(value) => {
-                  setStatus(value);
-                  setPage(1);
-                }}
+                value={statusDraft}
+                onValueChange={setStatusDraft}
               >
                 <SelectTrigger id="pattern-gallery-status" className="w-full">
                   <SelectValue />

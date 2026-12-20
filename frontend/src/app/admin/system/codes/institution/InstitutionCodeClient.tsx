@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useCallback } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
+import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { codeAdminService, InstitutionCode, InstitutionCodeRecptn } from '@/services/foundation/system/CodeAdminService';
 import { PageResponse } from '@/types/foundation/system';
@@ -30,6 +32,8 @@ import { SEGMENT_LIST_CLASS, segmentItemClass, Tab, TabList, TabPanel } from '@/
 import { useSingleFlight } from '@/hooks/use-single-flight';
 
 type InstitutionTab = 'list' | 'reception';
+const INSTITUTION_PARAM_KEYS = ['tab', 'view'] as const;
+const STANDALONE_PARAM_KEYS = ['view'] as const;
 
 /** 서버 페이지 크기(백엔드 기본 size). PagePagination 계산과 동일해야 한다. */
 /** 페이지당 건수 기본값(A1 필수 — 사용자가 바꿀 수 있다). URL 에는 싣지 않는다. */
@@ -52,7 +56,10 @@ export default function InstitutionCodeClient({
   initialData?: Partial<PageResponse<InstitutionCode>> | null;
   embedded?: boolean;
 }) {
-  const [activeTab, setActiveTab] = useState<InstitutionTab>('list');
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const activeTab: InstitutionTab = searchParams.get('view') === 'reception' ? 'reception' : 'list';
   /** [2026-09-26 DIP C9] 검색어는 `조회`/Enter 로 적용된 값이다(카탈로그 G2). 종전에는 타이핑을 디바운스해 조회했다. */
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
@@ -114,9 +121,13 @@ export default function InstitutionCodeClient({
   }, []);
 
   const handleTabChange = useCallback((tab: InstitutionTab) => {
-    setActiveTab(tab);
+    const params = pickAllowedParams(searchParams, embedded ? INSTITUTION_PARAM_KEYS : STANDALONE_PARAM_KEYS);
+    if (tab === 'reception') params.set('view', 'reception');
+    else params.delete('view');
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     setPage(1);
-  }, []);
+  }, [embedded, pathname, router, searchParams]);
 
   /**
    * 수신 내역을 '처리 완료'로 표시한다.

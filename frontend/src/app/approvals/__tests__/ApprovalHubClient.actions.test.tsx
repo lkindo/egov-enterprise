@@ -1322,7 +1322,7 @@ describe('ApprovalHubClient 참조된 결재 (D4)', () => {
     const list = await screen.findByRole('list', { name: '참조된 결재 목록' });
     expect(mocks.getReferenced).toHaveBeenCalledWith({ page: 1, size: 20 });
     expect(within(list).getByText('참조')).toBeInTheDocument();
-    expect(within(list).getByText('반려됨')).toBeInTheDocument();
+    expect(within(list).getByText('반려')).toBeInTheDocument();
     // 상태 조건은 문서의 지금 상태다 — 대기함처럼 떼지 않는다.
     fireEvent.change(screen.getByLabelText('문서 상태'), { target: { value: 'C' } });
     await waitFor(() => expect(mocks.getReferenced).toHaveBeenCalledWith(expect.objectContaining({ page: 1, size: 20, status: 'C' })));

@@ -35,13 +35,18 @@ export function EventApplicationsPanel({ evntSn, eventName }: { evntSn: number; 
   const queryClient = useQueryClient();
   const key = operationKeys.eventApplications(evntSn);
   const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<EventApplicationStatus | 'ALL'>('ALL');
   const decisionFlight = useSingleFlight<{ sn: number; approved: boolean }>();
   // 같은 프레임의 두 번 누름도 한 번만 보낸다 — 상태 갱신은 다음 렌더에야 보이므로 ref 로 먼저 잠근다.
   const applications = useQuery({
-    queryKey: [...key, page],
+    queryKey: [...key, statusFilter, page],
     // 같은 행사에서만 쪽 이동 버튼과 초점을 유지한다. 다른 행사의 신청자와 처리 버튼은 이어받지 않는다.
     placeholderData: (previous, previousQuery) => previousQuery?.queryKey[2] === evntSn ? previous : undefined,
-    queryFn: () => eventParticipationService.getApplications(evntSn, { page, size: APPLICATIONS_PAGE_SIZE }),
+    queryFn: () => eventParticipationService.getApplications(evntSn, {
+      page,
+      size: APPLICATIONS_PAGE_SIZE,
+      ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
+    }),
     retry: false,
   });
   const decide = useMutation({
@@ -74,7 +79,23 @@ export function EventApplicationsPanel({ evntSn, eventName }: { evntSn: number; 
   const list = applications.data?.list ?? [];
   return (
     <section aria-label={`${eventName} 신청자`} className="space-y-2 rounded-md border border-border p-4">
-      <h3 className="text-[length:var(--font-size-body)] font-semibold text-foreground">신청자{applications.isSuccess && applications.data.total != null ? ` (${applications.data.total}명)` : ''}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-[length:var(--font-size-body)] font-semibold text-foreground">신청자{applications.isSuccess && applications.data.total != null ? ` (${applications.data.total}명)` : ''}</h3>
+        <div role="group" aria-label="신청 상태 필터" className="flex flex-wrap gap-1">
+          {([['ALL', '전체'], ...Object.entries(EVENT_APPLICATION_STATUS_LABELS)] as Array<[EventApplicationStatus | 'ALL', string]>).map(([val, label]) => (
+            <Button
+              key={val}
+              type="button"
+              size="sm"
+              variant={statusFilter === val ? 'default' : 'outline'}
+              aria-pressed={statusFilter === val}
+              onClick={() => { setStatusFilter(val); setPage(1); }}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      </div>
       {applications.isPending ? (
         <p role="status" className="text-sm text-muted-foreground">신청자를 불러오는 중입니다.</p>
       ) : applications.isError ? (
@@ -93,7 +114,9 @@ export function EventApplicationsPanel({ evntSn, eventName }: { evntSn: number; 
               <li key={application.evntAplySn} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                 <span>
                   {who} · {EVENT_APPLICATION_STATUS_LABELS[status] ?? status}
-                  {application.aplyDt && <span className="ml-2 text-xs text-muted-foreground"><time dateTime={application.aplyDt}>{toSeoulDisplayDateTime(application.aplyDt)}</time></span>}
+                  {application.aplyDt && <span className="ml-2 text-xs text-muted-foreground">신청 <time dateTime={application.aplyDt}>{toSeoulDisplayDateTime(application.aplyDt)}</time></span>}
+                  {application.aplyPrcsDt && <span className="ml-2 text-xs text-muted-foreground">처리 <time dateTime={application.aplyPrcsDt}>{toSeoulDisplayDateTime(application.aplyPrcsDt)}</time></span>}
+                  {application.aplyRtrcnDt && <span className="ml-2 text-xs text-muted-foreground">취소 <time dateTime={application.aplyRtrcnDt}>{toSeoulDisplayDateTime(application.aplyRtrcnDt)}</time></span>}
                 </span>
                 {canDecide && (status === 'APPLIED' || status === 'APPROVED') && (
                   <span className="flex gap-1">

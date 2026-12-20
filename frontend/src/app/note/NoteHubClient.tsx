@@ -24,6 +24,7 @@ import {
 import { SEGMENT_LIST_CLASS, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import {
   UNKNOWN_USER,
   recipientSummary,
@@ -338,7 +339,7 @@ export default function NoteHubClient() {
     },
     {
       header: '일시',
-      accessor: (item: Note) => <span className="text-[length:var(--font-size-body)] tabular-nums text-muted-foreground">{item.crtDt}</span>,
+      accessor: (item: Note) => <span className="text-[length:var(--font-size-body)] tabular-nums text-muted-foreground">{toSeoulDisplayDateTime(item.crtDt)}</span>,
     },
     ...(canDelete ? [{
       header: '관리',

@@ -364,7 +364,7 @@ export default function TemplateAdminClient({
         <DialogContent className="sm:max-w-[500px] rounded-lg p-10 border-none shadow-2xl bg-card">
           <DialogHeader className="space-y-4">
             <div className="w-16 h-11 bg-primary text-white rounded-lg flex items-center justify-center shadow-2xl shadow-primary/20 mx-auto">
-              <Plus size={28} />
+              {editingId ? <Pencil size={28} aria-hidden="true" /> : <Plus size={28} aria-hidden="true" />}
             </div>
             <DialogTitle className="text-3xl font-bold text-foreground tracking-tighter text-center">{editingId ? '템플릿 수정' : '신규 템플릿 원장 등록'}</DialogTitle>
             <DialogDescription className="text-center font-bold text-muted-foreground text-sm">
@@ -379,7 +379,7 @@ export default function TemplateAdminClient({
               onNavigate={validation.focusError}
             />
             <div className="space-y-3">
-              <label htmlFor="tmplt-id" className="text-xs font-bold text-muted-foreground tracking-tight ml-2">템플릿 ID</label>
+              <label htmlFor="tmplt-id" className="text-xs font-bold text-muted-foreground tracking-tight ml-2">템플릿 ID<span aria-hidden="true" className="ml-1 text-destructive-emphasis">*</span></label>
               <Input
                 id="tmplt-id"
                 {...validation.fieldProps('tmpltId')}
@@ -398,7 +398,7 @@ export default function TemplateAdminClient({
             </div>
 
             <div className="space-y-3">
-              <label htmlFor="tmplt-nm" className="text-xs font-bold text-muted-foreground tracking-tight ml-2">템플릿 명칭</label>
+              <label htmlFor="tmplt-nm" className="text-xs font-bold text-muted-foreground tracking-tight ml-2">템플릿 명칭<span aria-hidden="true" className="ml-1 text-destructive-emphasis">*</span></label>
               <Input
                 id="tmplt-nm"
                 {...validation.fieldProps('tmpltNm')}
@@ -417,7 +417,7 @@ export default function TemplateAdminClient({
 
             <div className="grid grid-cols-2 gap-6">
               <div className="space-y-3">
-                <label htmlFor="tmplt-se-cd" className="text-xs font-bold text-muted-foreground tracking-tight ml-2">카테고리</label>
+                <label htmlFor="tmplt-se-cd" className="text-xs font-bold text-muted-foreground tracking-tight ml-2">카테고리<span aria-hidden="true" className="ml-1 text-destructive-emphasis">*</span></label>
                 <Select
                   value={newTemplate.tmpltSeCd}
                   onValueChange={(v) => {
@@ -437,7 +437,7 @@ export default function TemplateAdminClient({
                 {validation.errors.tmpltSeCd ? <p {...validation.messageProps('tmpltSeCd')} className="text-xs font-bold text-destructive-emphasis ml-2" /> : null}
               </div>
               <div className="space-y-3">
-                <label htmlFor="tmplt-use-yn" className="text-xs font-bold text-muted-foreground tracking-tight ml-2">상태</label>
+                <label htmlFor="tmplt-use-yn" className="text-xs font-bold text-muted-foreground tracking-tight ml-2">상태<span aria-hidden="true" className="ml-1 text-destructive-emphasis">*</span></label>
                 <Select
                   value={newTemplate.useYn}
                   onValueChange={(v) => {
@@ -460,7 +460,7 @@ export default function TemplateAdminClient({
             </div>
 
             <div className="space-y-3">
-              <label htmlFor="tmplt-path" className="text-xs font-bold text-muted-foreground tracking-tight ml-2">소스 경로</label>
+              <label htmlFor="tmplt-path" className="text-xs font-bold text-muted-foreground tracking-tight ml-2">소스 경로<span aria-hidden="true" className="ml-1 text-destructive-emphasis">*</span></label>
               <div className="relative">
                 {/* palette-frozen: text-slate-300 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계) */}
                 <Code className="absolute left-6 top-1/2 -translate-y-1/2 text-slate-300" size={18} aria-hidden="true" />

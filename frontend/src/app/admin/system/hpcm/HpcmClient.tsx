@@ -347,7 +347,7 @@ export default function HpcmClient({
     <WorkListPage
       title="도움말 콘텐츠 관리(HPCM)"
       description="시스템 가이드와 도움말 콘텐츠를 등록·관리합니다. 등록한 도움말은 로그인한 사용자 누구나 도움말 화면의 도움말 탭에서 읽습니다."
-      breadcrumbItems={[{ label: '시스템관리' }, { label: 'HPCM' }]}
+      breadcrumbItems={[{ label: '관리 센터' }, { label: '콘텐츠 운영' }, { label: '도움말 콘텐츠 관리' }]}
       filterStateKey="system-hpcm"
       // 종전에는 현재 페이지의 행 수(항상 10)를 총건수로 내놨다. 서버가 주는 전체 건수를 쓴다.
       totalCount={listError ? undefined : data?.total}

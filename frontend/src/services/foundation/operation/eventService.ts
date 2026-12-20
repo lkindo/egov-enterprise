@@ -23,6 +23,7 @@ export interface EventInfo {
   pscpNope?: number;
   /** [V2_152] 참가 신청 마감일(yyyyMMdd). 정해야 신청을 받는다. */
   aplyDdlnYmd?: string;
+  seatsTaken?: number;
   frstRgtrId?: string;
   crtDt?: string;
   mdfcnDt?: string;

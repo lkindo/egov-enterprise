@@ -72,7 +72,7 @@ public class MailApiController {
     }
 
     @Operation(summary = "메일 재발송", description = """
-            실패했거나 대기에 10분 넘게 멈춘 본인 메일을 같은 이력으로 다시 보냅니다. 사용자 수신자는 지금 등록된 주소로 보냅니다.
+            실패(F)·미확정(U)이거나 대기(P)에 10분 넘게 멈춘 본인 메일을 같은 이력으로 다시 보냅니다. 사용자 수신자는 지금 등록된 주소로 보냅니다.
             이미 발송된 메일·수신자를 다시 찾을 수 없는 메일은 400, 처리 중인 메일은 409, 남의 메일은 403 입니다.""")
     @nuri.api.support.ConflictResponse("처리 중인 메일임")
     @PostMapping("/{emlDsptchSn}/resend")
