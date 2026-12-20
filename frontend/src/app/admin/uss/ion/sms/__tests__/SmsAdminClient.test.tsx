@@ -33,6 +33,8 @@ vi.mock('next/navigation', () => ({
 //   실행되지 않았고, 그래서 "요청에 무엇을 싣는가" 를 이 스펙이 볼 수 없었다(조회 조건 누락이
 //   여기서 안 잡힌 이유다). 반환값은 그대로라 기존 스펙 거동은 변하지 않는다.
 vi.mock('@tanstack/react-query', () => ({
+  // 목록 조회의 자리표시 함수가 캐시를 확인할 때만 쓴다 — 이 대역의 useQuery 는 자리표시를 계산하지 않는다.
+  useQueryClient: () => ({ getQueryCache: () => ({ get: () => undefined }) }),
   useQuery: (options: { queryKey: unknown[]; queryFn?: () => unknown }) => {
     // 이 화면에는 useQuery 가 셋이다(목록·수신자·발송가능상태). queryKey 로 갈라 담지 않으면
     // 마지막 것만 남아 목록 요청을 검사할 수 없다.

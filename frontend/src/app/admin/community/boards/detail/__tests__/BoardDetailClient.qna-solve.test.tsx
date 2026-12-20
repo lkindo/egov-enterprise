@@ -35,7 +35,7 @@ vi.mock('@tanstack/react-query', () => ({
   queryOptions: <T,>(options: T) => options,
   mutationOptions: <T,>(options: T) => options,
   useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries }),
-  useQuery: ({ initialData }: { initialData?: unknown }) => ({ data: initialData, isError: false, refetch: vi.fn() }),
+  useQuery: ({ initialData }: { initialData?: unknown }) => ({ data: typeof initialData === 'function' ? initialData() : initialData, isError: false, refetch: vi.fn() }),
   useMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
