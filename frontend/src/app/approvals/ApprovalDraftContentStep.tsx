@@ -26,6 +26,7 @@ interface ApprovalDraftContentStepProps {
   hasTaskTypes: boolean;
   taskTypesLoading: boolean;
   taskTypesError: boolean;
+  taskTypesForbidden?: boolean;
   onRetryTaskTypes: () => void;
   taskTemplate: string;
   attachment: number | undefined;
@@ -52,6 +53,7 @@ export function ApprovalDraftContentStep({
   hasTaskTypes,
   taskTypesLoading,
   taskTypesError,
+  taskTypesForbidden = false,
   onRetryTaskTypes,
   taskTemplate,
   attachment,
@@ -124,7 +126,11 @@ export function ApprovalDraftContentStep({
       </div>
       <div className="space-y-2">
         <label htmlFor="approval-draft-task-type" className="text-sm font-semibold">업무 구분 (필수)</label>
-        {taskTypesLoading ? (
+        {taskTypesForbidden ? (
+          <p role="status" className="rounded-md border border-border bg-muted/30 p-3 text-sm text-muted-foreground">
+            업무 구분을 조회할 권한(결재 조회)이 없어 새 결재를 기안할 수 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
+          </p>
+        ) : taskTypesLoading ? (
           <p role="status" className="text-sm text-muted-foreground">업무 구분을 불러오는 중입니다.</p>
         ) : taskTypesError ? (
           <div role="alert" className="space-y-2">

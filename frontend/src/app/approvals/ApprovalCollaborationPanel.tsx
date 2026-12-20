@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { BellRing, MessageSquareReply, UserRoundCog } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { failureMessage } from '@/lib/safe-error-log';
 import { isConflictError } from '@/lib/query/list-query-defaults';
+import { getAuthorizationRequestEpoch } from '@/lib/auth/authorization-state';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { hasDeliveryChannel } from '@/lib/delivery-channels';
 import { ApprovalSupplementAnswerRequestSchema } from '@/types/generated-zod';
@@ -40,6 +41,8 @@ interface ApprovalCollaborationPanelProps {
   canWrite: boolean;
   /** 상세가 낡았거나 다른 처리가 진행 중이면 쓰기를 막는다. */
   disabled: boolean;
+  /** 인증 주체·버전 식별자. 바뀌면 확인창·오류·선택 상태를 즉시 비운다. */
+  authScopeKey?: string;
 }
 
 /**
@@ -50,7 +53,7 @@ interface ApprovalCollaborationPanelProps {
  * 아직 처리하지 않은 결재자를 다른 사람으로 바꾸기, 그리고 그 모든 처리의 기록을 한곳에 둔다.
  * 각 버튼은 서버가 내려준 힌트(canAnswerSupplement·canRemind·canReplaceApprover)로만 보인다.
  */
-export function ApprovalCollaborationPanel({ document, canWrite, disabled }: ApprovalCollaborationPanelProps) {
+export function ApprovalCollaborationPanel({ document, canWrite, disabled, authScopeKey = '' }: ApprovalCollaborationPanelProps) {
   const { toast } = useToast();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
@@ -80,6 +83,35 @@ export function ApprovalCollaborationPanel({ document, canWrite, disabled }: App
 
   const id = document.ifmlAtrzSn;
   const version = document.version;
+  const panelAuthKey = `${authScopeKey}:${canWrite ? '1' : '0'}:${id ?? ''}`;
+  const [prevPanelAuthKey, setPrevPanelAuthKey] = useState(panelAuthKey);
+  const unmountedRef = useRef(false);
+  const confirmAbortRef = useRef<AbortController | null>(null);
+  const liveAuthRef = useRef({ panelAuthKey, canWrite, documentId: id });
+  if (prevPanelAuthKey !== panelAuthKey) {
+    setPrevPanelAuthKey(panelAuthKey);
+    setReplacing(null);
+    setAnswerError('');
+    setRemindError('');
+    setReplaceError('');
+  }
+  useLayoutEffect(() => {
+    liveAuthRef.current = { panelAuthKey, canWrite, documentId: id };
+  }, [panelAuthKey, canWrite, id]);
+  useEffect(() => {
+    return () => {
+      confirmAbortRef.current?.abort();
+      confirmAbortRef.current = null;
+    };
+  }, [panelAuthKey]);
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      confirmAbortRef.current?.abort();
+      confirmAbortRef.current = null;
+    };
+  }, []);
   const supplement = document.openSupplement;
   const history = document.processHistory ?? [];
   const waitingApprovers = (document.stages ?? []).flatMap(stage => (stage.approvers ?? [])
@@ -115,9 +147,18 @@ export function ApprovalCollaborationPanel({ document, canWrite, disabled }: App
 
   const handleAnswer = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pendingActionRef.current || id === undefined || version === undefined) return;
+    if (pendingActionRef.current || id === undefined || version === undefined || !canWrite) return;
     const validated = answerValidation.validate({ answer, ...(revising ? { docCn } : {}) });
     if (!validated) return;
+    const originPanelAuthKey = liveAuthRef.current.panelAuthKey;
+    const originEpoch = getAuthorizationRequestEpoch();
+    const isSameContext = () => (
+      !unmountedRef.current
+      && liveAuthRef.current.panelAuthKey === originPanelAuthKey
+      && getAuthorizationRequestEpoch() === originEpoch
+      && liveAuthRef.current.canWrite
+      && liveAuthRef.current.documentId === id
+    );
     pendingActionRef.current = true;
     setPendingAction('ANSWER');
     setAnswerError('');
@@ -128,6 +169,7 @@ export function ApprovalCollaborationPanel({ document, canWrite, disabled }: App
         ifmlAtrzSn: id,
         answer: { answer: validated.answer, ...(sendsBody ? { docCn: validated.docCn } : {}), version },
       });
+      if (!isSameContext()) return;
       setAnswer('');
       setRevising(false);
       setDocCn(document.docCn ?? '');
@@ -136,6 +178,7 @@ export function ApprovalCollaborationPanel({ document, canWrite, disabled }: App
         : revising ? '보완 답변을 보냈습니다. 본문은 고친 내용이 없어 그대로 두었습니다.' : '보완 답변을 보냈습니다.', 'success');
       focusStable(historyHeadingRef, manageHeadingRef, supplementHeadingRef);
     } catch (error) {
+      if (!isSameContext()) return;
       const fieldErrors = extractFieldErrors(error);
       if (fieldErrors) answerValidation.setFormErrors(fieldErrors);
       refreshOnConflict(error);
@@ -143,34 +186,57 @@ export function ApprovalCollaborationPanel({ document, canWrite, disabled }: App
       toast('보완 답변을 보내지 못했습니다.', 'error');
     } finally {
       pendingActionRef.current = false;
-      setPendingAction(null);
+      if (!unmountedRef.current) setPendingAction(null);
     }
   };
 
   const handleRemind = async () => {
-    if (pendingActionRef.current || id === undefined) return;
+    if (pendingActionRef.current || id === undefined || !canWrite) return;
+    const originPanelAuthKey = liveAuthRef.current.panelAuthKey;
+    const originEpoch = getAuthorizationRequestEpoch();
+    const isSameContext = () => (
+      !unmountedRef.current
+      && liveAuthRef.current.panelAuthKey === originPanelAuthKey
+      && getAuthorizationRequestEpoch() === originEpoch
+      && liveAuthRef.current.canWrite
+      && liveAuthRef.current.documentId === id
+    );
     pendingActionRef.current = true;
     setPendingAction('REMIND');
     setRemindError('');
     try {
       const notified = await remindMutation.mutateAsync({ ifmlAtrzSn: id });
+      if (!isSameContext()) return;
       toast(`지금 차례인 ${notified}명에게 다시 알렸습니다.`, 'success');
       // 버튼은 '오늘 재알림함' 으로 남는다(aria-disabled 라 포커스를 받을 수 있다).
       focusStable(remindRef, manageHeadingRef, historyHeadingRef);
     } catch (error) {
+      if (!isSameContext()) return;
       refreshOnConflict(error);
       setRemindError(failureMessage(error, '재알림을 보내지 못했습니다.'));
       toast('재알림을 보내지 못했습니다.', 'error');
     } finally {
       pendingActionRef.current = false;
-      setPendingAction(null);
+      if (!unmountedRef.current) setPendingAction(null);
     }
   };
 
   const handleReplace = async (to: { esntlId?: string; userNm?: string }) => {
     const from = replacing;
     setReplacing(null);
-    if (!from || !to.esntlId || id === undefined || version === undefined || pendingActionRef.current) return;
+    if (!from || !to.esntlId || id === undefined || version === undefined || pendingActionRef.current || !canWrite) return;
+    const originPanelAuthKey = liveAuthRef.current.panelAuthKey;
+    const originEpoch = getAuthorizationRequestEpoch();
+    const isSameContext = () => (
+      !unmountedRef.current
+      && liveAuthRef.current.panelAuthKey === originPanelAuthKey
+      && getAuthorizationRequestEpoch() === originEpoch
+      && liveAuthRef.current.canWrite
+      && liveAuthRef.current.documentId === id
+    );
+    const controller = new AbortController();
+    confirmAbortRef.current?.abort();
+    confirmAbortRef.current = controller;
     pendingActionRef.current = true;
     setPendingAction('REPLACE');
     setReplaceError('');
@@ -185,18 +251,24 @@ export function ApprovalCollaborationPanel({ document, canWrite, disabled }: App
             ? ` ${from.userNm}에게는 결재선에서 빠졌다고, ${toNm}에게는 지금 차례라고 알립니다.`
             : ` ${from.userNm}에게는 결재선에서 빠졌다고 알리고, ${toNm}에게는 그 단계 차례가 되면 알립니다.`),
         confirmText: '결재자 바꾸기',
+        signal: controller.signal,
       });
-      if (!ok) return;
+      if (!ok || !isSameContext()) return;
       await replaceMutation.mutateAsync({ ifmlAtrzSn: id, fromUserId: from.userId, toUserId: to.esntlId, version });
+      if (!isSameContext()) return;
       toast(`결재자를 ${toNm}(으)로 바꿨습니다.`, 'success');
       focusStable(manageHeadingRef, historyHeadingRef);
     } catch (error) {
+      if (!isSameContext()) return;
       refreshOnConflict(error);
       setReplaceError(failureMessage(error, '결재자를 바꾸지 못했습니다.'));
       toast('결재자를 바꾸지 못했습니다.', 'error');
     } finally {
+      if (confirmAbortRef.current === controller) {
+        confirmAbortRef.current = null;
+      }
       pendingActionRef.current = false;
-      setPendingAction(null);
+      if (!unmountedRef.current) setPendingAction(null);
     }
   };
 

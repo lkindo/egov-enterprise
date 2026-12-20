@@ -26,9 +26,9 @@ const FULL_PERMISSIONS = [
   'EVENT_DELETE',
   'EVENT_DELETE_ALL',
 ];
-const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'operator', permissions: auth.permissions, authorizationVersion: 'v1' } }) }));
-beforeEach(() => { auth.permissions = FULL_PERMISSIONS; });
+const auth = vi.hoisted(() => ({ permissions: [] as string[], version: 'v1' }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'operator', permissions: auth.permissions, authorizationVersion: auth.version } }) }));
+beforeEach(() => { auth.permissions = FULL_PERMISSIONS; auth.version = 'v1'; });
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/operation/events',
@@ -43,6 +43,10 @@ vi.mock('@/services/foundation/operation/eventService', () => ({
     getEvent: mocks.getEvent,
     getEvents: mocks.getEvents,
   },
+}));
+
+vi.mock('../EventApplicationsPanel', () => ({
+  EventApplicationsPanel: () => <div data-testid="event-applications-panel">신청자 목록</div>,
 }));
 
 vi.mock('@/app/components/ui/toast', () => ({
@@ -451,6 +455,39 @@ describe('EventManagementClient 쓰기 권한 표시', () => {
     expect(screen.queryByRole('button', { name: '변경 사항 저장' })).not.toBeInTheDocument();
   });
 
+  it('EVENT_READ 단독 보유자는 본인 행에서 신청자 버튼을 보고 타인 행에서는 숨긴다', async () => {
+    auth.permissions = READ_ONLY_PERMISSIONS;
+    mocks.getEvents.mockResolvedValue({
+      list: [
+        {
+          evntSn: 7,
+          evntNm: '내 워크숍',
+          evntCn: '본문',
+          evntBgngYmd: '20260901',
+          evntEndYmd: '20260902',
+          evntUseCnt: 20,
+          frstRgtrId: 'operator',
+        },
+        {
+          evntSn: 9,
+          evntNm: '타인 워크숍',
+          evntCn: '본문',
+          evntBgngYmd: '20260901',
+          evntEndYmd: '20260902',
+          evntUseCnt: 15,
+          frstRgtrId: 'other-writer',
+        },
+      ],
+      total: 2,
+    });
+    renderClient();
+
+    expect(await screen.findByRole('button', { name: '내 워크숍 신청자' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '타인 워크숍 신청자' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '내 워크숍 수정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '내 워크숍 삭제' })).not.toBeInTheDocument();
+  });
+
   it('*_ALL 대행 권한이 있으면 타인 행사에서도 수정·신청자·삭제 버튼이 보인다', async () => {
     auth.permissions = FULL_PERMISSIONS;
     mocks.getEvents.mockResolvedValue({
@@ -470,5 +507,40 @@ describe('EventManagementClient 쓰기 권한 표시', () => {
     expect(await screen.findByRole('button', { name: '전사 행사 수정' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '전사 행사 신청자' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '전사 행사 삭제' })).toBeInTheDocument();
+  });
+
+  it('신청자 창을 연 뒤 EVENT_READ 가 회수되면 창을 즉시 닫는다', async () => {
+    auth.permissions = FULL_PERMISSIONS;
+    mocks.getEvents.mockResolvedValue({
+      list: [{
+        evntSn: 10,
+        evntNm: '전사 행사',
+        evntCn: '본문',
+        evntBgngYmd: '20260901',
+        evntEndYmd: '20260902',
+        evntUseCnt: 30,
+        frstRgtrId: 'other-writer',
+      }],
+      total: 1,
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <EventManagementClient />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: '전사 행사 신청자' }));
+    expect(await screen.findByText('전사 행사 신청자')).toBeInTheDocument();
+
+    auth.permissions = [];
+    auth.version = 'v2';
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <EventManagementClient />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.queryByText('전사 행사 신청자')).not.toBeInTheDocument());
   });
 });

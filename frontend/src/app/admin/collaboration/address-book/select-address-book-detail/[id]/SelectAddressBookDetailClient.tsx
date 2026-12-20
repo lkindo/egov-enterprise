@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { addressbookUserService, type AddressBook } from '@/services/business/user/addressbook/AddressbookUserService';
@@ -55,13 +55,12 @@ const SelectAddressBookDetailClient = () => {
     const { user } = useAuth();
     const canUpdateAddressBook = canPermission(user, 'ADBK_UPDATE');
     const canDeleteAddressBook = canPermission(user, 'ADBK_DELETE');
-    const permissionRef = useRef({ update: canUpdateAddressBook, delete: canDeleteAddressBook });
-    useLayoutEffect(() => {
-        permissionRef.current = { update: canUpdateAddressBook, delete: canDeleteAddressBook };
-    }, [canUpdateAddressBook, canDeleteAddressBook]);
+    const canUpdateAllAddressBooks = canPermission(user, 'ADBK_UPDATE_ALL');
+    const canDeleteAllAddressBooks = canPermission(user, 'ADBK_DELETE_ALL');
     const queryClient = useQueryClient();
     const updatePendingRef = useRef(false);
     const deletePendingRef = useRef(false);
+    const confirmAbortRef = useRef<AbortController | null>(null);
     const leftAfterWriteRef = useRef(false);
     const [isDeletePending, setIsDeletePending] = useState(false);
     const [hasLeftAfterWrite, setHasLeftAfterWrite] = useState(false);
@@ -82,6 +81,30 @@ const SelectAddressBookDetailClient = () => {
         queryFn: () => addressbookUserService.getAddressBook(adbkSn),
         enabled: hasValidAdbkSn && !hasLeftAfterWrite,
     });
+    // 백엔드 수정·삭제 판정은 frstRgtrId(loginId) 축을 쓴다 — 값이 없거나 다르면 대행 권한(*_ALL)만 허용한다.
+    const isOwner = Boolean(data?.frstRgtrId && user?.id && data.frstRgtrId === user.id);
+    const canEditCurrentBook = canUpdateAddressBook && (canUpdateAllAddressBooks || isOwner);
+    const canDeleteCurrentBook = canDeleteAddressBook && (canDeleteAllAddressBooks || isOwner);
+    const permissionRef = useRef({
+        update: canEditCurrentBook,
+        delete: canDeleteCurrentBook,
+        userId: user?.id,
+        authVersion: user?.authorizationVersion,
+    });
+    useLayoutEffect(() => {
+        permissionRef.current = {
+            update: canEditCurrentBook,
+            delete: canDeleteCurrentBook,
+            userId: user?.id,
+            authVersion: user?.authorizationVersion,
+        };
+    }, [canEditCurrentBook, canDeleteCurrentBook, user?.id, user?.authorizationVersion]);
+    useEffect(() => {
+        return () => {
+            confirmAbortRef.current?.abort();
+            confirmAbortRef.current = null;
+        };
+    }, [canEditCurrentBook, canDeleteCurrentBook, user?.id, user?.authorizationVersion]);
 
     const [adbkNm, setAdbkNm] = useState('');
     const [editBase, setEditBase] = useState<AddressBook | null>(null);
@@ -144,7 +167,7 @@ const SelectAddressBookDetailClient = () => {
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!canUpdateAddressBook || updatePendingRef.current || deletePendingRef.current || memberRemovePendingRef.current || memberRefreshPendingRef.current || conflict) return;
+        if (!canEditCurrentBook || updatePendingRef.current || deletePendingRef.current || memberRemovePendingRef.current || memberRefreshPendingRef.current || conflict) return;
         const validated = validation.validate({
             adbkNm,
             rlsScopeCd: editBase?.rlsScopeCd ?? '',
@@ -159,21 +182,38 @@ const SelectAddressBookDetailClient = () => {
     };
 
     const handleDelete = async () => {
-        if (!canDeleteAddressBook || deletePendingRef.current || updatePendingRef.current || memberRemovePendingRef.current || memberRefreshPendingRef.current || conflict) return;
+        if (!canDeleteCurrentBook || deletePendingRef.current || updatePendingRef.current || memberRemovePendingRef.current || memberRefreshPendingRef.current || conflict) return;
+        const originUserId = user?.id;
+        const originAuthVersion = user?.authorizationVersion;
         deletePendingRef.current = true;
         setIsDeletePending(true);
+        const controller = new AbortController();
+        confirmAbortRef.current?.abort();
+        confirmAbortRef.current = controller;
         try {
+            const deleteMessage = !isOwner && data?.frstRgtrId
+                ? `소유자 '${data.frstRgtrId}'의 '${data?.adbkNm ?? adbkNm}' 주소록을 삭제합니다. 삭제 후에는 목록에서 조회할 수 없습니다.`
+                : `'${data?.adbkNm ?? adbkNm}' 주소록을 삭제합니다. 삭제 후에는 목록에서 조회할 수 없습니다.`;
             const ok = await confirm({
                 title: '주소록 삭제',
-                message: `'${data?.adbkNm ?? adbkNm}' 주소록을 삭제합니다. 삭제 후에는 목록에서 조회할 수 없습니다.`,
+                message: deleteMessage,
                 confirmText: '삭제',
                 variant: 'destructive',
+                signal: controller.signal,
             });
-            if (!ok || !permissionRef.current.delete) return;
+            if (
+                !ok
+                || !permissionRef.current.delete
+                || permissionRef.current.userId !== originUserId
+                || permissionRef.current.authVersion !== originAuthVersion
+            ) return;
             await deleteMutation.mutateAsync();
         } catch {
             toast('삭제에 실패했습니다.', 'error');
         } finally {
+            if (confirmAbortRef.current === controller) {
+                confirmAbortRef.current = null;
+            }
             if (!leftAfterWriteRef.current) {
                 deletePendingRef.current = false;
                 setIsDeletePending(false);
@@ -225,21 +265,32 @@ const SelectAddressBookDetailClient = () => {
     };
     const handleRemoveMember = async (member: NameCard, reapplyBase?: AddressBook) => {
         const snapshot = reapplyBase ?? data;
-        if (!canUpdateAddressBook || !snapshot || memberRemovePendingRef.current || memberRefreshPendingRef.current || updatePendingRef.current || deletePendingRef.current || (conflict && !reapplyBase)) return;
+        if (!canEditCurrentBook || !snapshot || memberRemovePendingRef.current || memberRefreshPendingRef.current || updatePendingRef.current || deletePendingRef.current || (conflict && !reapplyBase)) return;
         if (!snapshot.editToken) {
             toast('주소록의 최신 내용을 다시 불러온 뒤 저장해 주세요.', 'error');
             return;
         }
+        const originUserId = user?.id;
+        const originAuthVersion = user?.authorizationVersion;
         memberRemovePendingRef.current = true;
         setRemovePendingMemberSn(member.adbkMbrSn ?? null);
+        const controller = new AbortController();
+        confirmAbortRef.current?.abort();
+        confirmAbortRef.current = controller;
         try {
             const ok = await confirm({
                 title: '구성원 삭제',
                 message: `'${member.nm || '이름 없는 구성원'}' 구성원을 이 주소록에서 뺍니다.`,
                 confirmText: '삭제',
                 variant: 'destructive',
+                signal: controller.signal,
             });
-            if (!ok || !permissionRef.current.update) return;
+            if (
+                !ok
+                || !permissionRef.current.update
+                || permissionRef.current.userId !== originUserId
+                || permissionRef.current.authVersion !== originAuthVersion
+            ) return;
             await addressbookUserService.updateAddressBook(adbkSn, {
                 adbkNm: snapshot.adbkNm,
                 rlsScopeCd: snapshot.rlsScopeCd,
@@ -261,6 +312,9 @@ const SelectAddressBookDetailClient = () => {
                 toast(extractErrorMessage(removeError, '구성원을 빼지 못했습니다.'), 'error');
             }
         } finally {
+            if (confirmAbortRef.current === controller) {
+                confirmAbortRef.current = null;
+            }
             memberRemovePendingRef.current = false;
             setRemovePendingMemberSn(null);
         }
@@ -353,7 +407,7 @@ const SelectAddressBookDetailClient = () => {
                                 </CardTitle>
                                 <p className="text-muted-foreground font-medium mt-2">주소록 명칭과 구성원 정보를 확인합니다.</p>
                             </div>
-                            {canDeleteAddressBook && <Button
+                            {canDeleteCurrentBook && <Button
                                 type="button"
                                 variant="destructive"
                                 aria-label={isDeletePending
@@ -374,7 +428,7 @@ const SelectAddressBookDetailClient = () => {
 
                     <form onSubmit={handleSubmit} noValidate>
                         <CardContent className="pt-12 px-12 space-y-10">
-                            {!canUpdateAddressBook && <p role="status">주소록 수정 권한이 없습니다.</p>}
+                            {!canEditCurrentBook && <p role="status">주소록 수정 권한이 없습니다.</p>}
                             <FormErrorSummary
                                 errors={validation.errors}
                                 labels={addressBookEditValidationLabels}
@@ -417,7 +471,7 @@ const SelectAddressBookDetailClient = () => {
                                         placeholder="주소록 명칭을 입력하세요"
                                         className="text-base border-2 border-input focus:border-ring bg-muted/50 rounded-lg transition-all"
                                         value={adbkNm}
-                                        readOnly={!canUpdateAddressBook}
+                                        readOnly={!canEditCurrentBook}
                                         onChange={(e) => {
                                             validation.clearError('adbkNm');
                                             setAdbkNm(e.target.value);
@@ -435,7 +489,7 @@ const SelectAddressBookDetailClient = () => {
                             <div className="space-y-4">
                                 <div className="flex items-center justify-between gap-3">
                                     <h2 className="text-sm font-bold text-muted-foreground">구성원 ({members.length}명)</h2>
-                                    {canUpdateAddressBook && <Button
+                                    {canEditCurrentBook && <Button
                                         type="button"
                                         variant="outline"
                                         size="sm"
@@ -462,7 +516,7 @@ const SelectAddressBookDetailClient = () => {
                                                         query producer 는 URL-state census 의 승인 경계 밖이다. 메일 작성 화면의
                                                         '수신자 찾기 → 주소록' 탭이 같은 선택을 URL 없이 수행한다. */}
                                                     <th scope="col" className="text-center font-bold px-6 py-3 w-24">전화</th>
-                                                    {canUpdateAddressBook && <th scope="col" className="text-center font-bold px-6 py-3 w-40">관리</th>}
+                                                    {canEditCurrentBook && <th scope="col" className="text-center font-bold px-6 py-3 w-40">관리</th>}
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-border">
@@ -484,7 +538,7 @@ const SelectAddressBookDetailClient = () => {
                                                                 ) : null}
                                                             </div>
                                                         </td>
-                                                        {canUpdateAddressBook && <td className="px-6 py-3 text-center">
+                                                        {canEditCurrentBook && <td className="px-6 py-3 text-center">
                                                             <div className="flex items-center justify-center gap-2">
                                                                 <Button
                                                                     type="button"
@@ -524,7 +578,7 @@ const SelectAddressBookDetailClient = () => {
                                   다만 그 편집을 여는 화면은 아직 없으므로, 없는 것은 없다고만 말한다.
                                 */}
                                 <p className="text-xs text-muted-foreground">
-                                    {canUpdateAddressBook ? '구성원 추가·수정·삭제는 바로 저장됩니다. 주소록 명칭은 아래 저장 버튼으로 저장합니다.' : '주소록과 구성원 정보를 조회하고 있습니다.'}
+                                    {canEditCurrentBook ? '구성원 추가·수정·삭제는 바로 저장됩니다. 주소록 명칭은 아래 저장 버튼으로 저장합니다.' : '주소록과 구성원 정보를 조회하고 있습니다.'}
                                 </p>
                             </div>
                         </CardContent>
@@ -536,7 +590,7 @@ const SelectAddressBookDetailClient = () => {
                                 fallback={LIST_PATH}
                                 origins={LIST_ORIGINS}
                             />
-                            {canUpdateAddressBook && <Button
+                            {canEditCurrentBook && <Button
                                 type="submit"
                                 className="px-16 gap-3 font-bold bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground shadow-2xl hover:bg-primary hover:text-primary-foreground transition-colors rounded-lg"
                                 disabled={updateMutation.isPending || isDeletePending || removePendingMemberSn !== null || isMemberRefreshing || !!conflict}
@@ -554,7 +608,7 @@ const SelectAddressBookDetailClient = () => {
                     </form>
                 </Card>
             )}
-            {memberDialog && data ? (
+            {canEditCurrentBook && memberDialog && data ? (
                 <AddressBookMemberDialog
                     book={data}
                     member={memberDialog.member}

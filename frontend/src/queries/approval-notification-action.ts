@@ -3,6 +3,7 @@ import { approvalUserService, SANCTION_STATUS, type InformalSanctionDto } from '
 import { APPROVAL_UNDO_MS, cancelApprovalCommit, isApprovalSending, scheduleApprovalCommit } from '@/app/approvals/approval-undo-queue';
 import { documentLabel, isAgreementStage, withObjectParticle } from '@/app/approvals/approval-decision';
 import { isConflictError } from '@/lib/query/list-query-defaults';
+import { getAuthorizationRequestEpoch } from '@/lib/auth/authorization-state';
 import { approvalKeys, approvalQueryOptions } from './approval-query-options';
 
 /**
@@ -55,9 +56,13 @@ function refusal(message: string): Error {
  * 끝난다 — 서버가 충돌(다른 결재자의 반려·기안자의 회수 등)이나 권한 거부를 말하면 그 오류로 거절되고, 결재 목록·상세를 다시 읽는다.
  */
 export async function approveFromNotification({ target, queryClient }: NotificationActionContext): Promise<NotificationActionOutcome> {
+  const originEpoch = getAuthorizationRequestEpoch();
   const ifmlAtrzSn = Number(target);
   if (!Number.isSafeInteger(ifmlAtrzSn) || ifmlAtrzSn <= 0) throw refusal('결재 문서 번호를 확인할 수 없습니다. 결재함에서 열어 주세요.');
   const detail = await queryClient.fetchQuery({ ...approvalQueryOptions.detail(ifmlAtrzSn), staleTime: 0 });
+  if (getAuthorizationRequestEpoch() !== originEpoch) {
+    throw refusal('인증 상태가 변경되어 처리를 중단했습니다.');
+  }
   const title = documentLabel(detail);
   if (detail.aprvYn !== SANCTION_STATUS.REQUESTED || !detail.canApprove) {
     throw refusal(`‘${title}’ 은 이미 처리됐거나 지금 내 차례가 아닙니다. 결재함에서 문서 상태를 확인해 주세요.`);
@@ -75,13 +80,33 @@ export async function approveFromNotification({ target, queryClient }: Notificat
     resolve: () => undefined, reject: () => undefined };
   const settled = new Promise<NotificationActionSettlement>((resolve, reject) => { settle = { resolve, reject }; });
   const send = async () => {
+    if (getAuthorizationRequestEpoch() !== originEpoch) {
+      settle.reject(refusal('인증 상태가 변경되어 처리를 중단했습니다.'));
+      return;
+    }
     try {
       if (detail.onBehalfOfId) await approvalUserService.confirm(ifmlAtrzSn, SANCTION_STATUS.APPROVED, undefined, version, detail.onBehalfOfId);
       else await approvalUserService.confirm(ifmlAtrzSn, SANCTION_STATUS.APPROVED, undefined, version);
+      if (getAuthorizationRequestEpoch() !== originEpoch) {
+        settle.reject(refusal('인증 상태가 변경되어 처리를 중단했습니다.'));
+        return;
+      }
       await queryClient.invalidateQueries({ queryKey: approvalKeys.lists() });
       await queryClient.invalidateQueries({ queryKey: approvalKeys.detail(ifmlAtrzSn) });
-      settle.resolve({ kind: 'done', message: `‘${title}’ ${actionNm}했습니다.` });
+      if (getAuthorizationRequestEpoch() !== originEpoch) {
+        settle.reject(refusal('인증 상태가 변경되어 처리를 중단했습니다.'));
+        return;
+      }
+      settle.resolve({
+        kind: 'done',
+        message: `‘${title}’ ${actionNm}했습니다.`,
+        toastMessage: `결재를 ${actionNm}했습니다.`,
+      });
     } catch (error) {
+      if (getAuthorizationRequestEpoch() !== originEpoch) {
+        settle.reject(refusal('인증 상태가 변경되어 처리를 중단했습니다.'));
+        return;
+      }
       // 충돌은 먼저 일어난 다른 처리다 — 결재함과 같이 목록·상세를 다시 읽어 사라진 문서를 걷는다.
       if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: approvalKeys.all });
       settle.reject(error);

@@ -28,9 +28,9 @@ const mocks = vi.hoisted(() => ({
 // 표시 판정 테스트만 권한이나 등록자를 바꾼다.
 const READ_ONLY_PERMISSIONS = ['EXT_HR_READ'];
 const FULL_PERMISSIONS = [...READ_ONLY_PERMISSIONS, 'EXT_HR_CREATE', 'EXT_HR_UPDATE', 'EXT_HR_DELETE', 'EVENT_READ'];
-const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'operator', permissions: auth.permissions, authorizationVersion: 'v1' } }) }));
-beforeEach(() => { auth.permissions = FULL_PERMISSIONS; });
+const auth = vi.hoisted(() => ({ id: 'operator', permissions: [] as string[], version: 'v1' }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: auth.id, permissions: auth.permissions, authorizationVersion: auth.version } }) }));
+beforeEach(() => { auth.id = 'operator'; auth.permissions = FULL_PERMISSIONS; auth.version = 'v1'; });
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/operation/external-hr',
@@ -52,15 +52,23 @@ vi.mock('next/dynamic', () => ({
 }));
 
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ actions, children, filter, title }: { actions?: ReactNode; children: ReactNode; filter?: ReactNode; title: string }) => (
-    <main><h1>{title}</h1>{actions}{filter}{children}</main>
+  WorkListPage: ({ actions, children, filter, title, totalCount }: { actions?: ReactNode; children: ReactNode; filter?: ReactNode; title: string; totalCount?: number }) => (
+    <main>
+      <h1>{title}</h1>
+      <output data-testid="shell-total-count">{totalCount === undefined ? '없음' : String(totalCount)}</output>
+      {actions}{filter}{children}
+    </main>
   ),
 }));
 
 vi.mock('@/app/components/patterns/keyword-filter', () => ({
-  KeywordFilter: ({ label, children }: { label: string; children?: ReactNode }) => (
+  KeywordFilter: ({ label, value, onSearch, children }: { label: string; value?: string; onSearch?: (keyword: string) => void; children?: ReactNode }) => (
     <div>
-      <input aria-label={label} />
+      <input
+        aria-label={label}
+        value={value ?? ''}
+        onChange={(event) => onSearch?.(event.target.value)}
+      />
       {children}
     </div>
   ),
@@ -344,15 +352,19 @@ describe('외부인사 쓰기 권한 표시', () => {
     mocks.getExternalHr.mockResolvedValue(HR);
   });
 
-  it('조회 권한만 있으면 외부인사 등록·수정·삭제 버튼을 보이지 않는다', async () => {
+  it('조회 권한만 있으면 등록·수정·삭제 버튼은 숨기되 원문 상세 보기 버튼으로 조회 전용 창을 열 수 있다', async () => {
     auth.permissions = READ_ONLY_PERMISSIONS;
     renderWithClient(<ExternalHrClient initialPage={pageOf(HR)} />);
 
-    // 목록은 그대로 읽힌다 — 가리는 것은 쓰기 동작뿐이다.
     expect(await screen.findByText('홍길동')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '인사 등록' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '홍길동 수정' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '홍길동 삭제' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '홍길동 상세 보기' }));
+    await waitFor(() => expect(mocks.getExternalHr).toHaveBeenCalledWith(1, 'HR-001'));
+    const scope = within(await screen.findByRole('region', { name: '외부 인사 정보 상세' }));
+    expect(scope.queryByRole('button', { name: '수정 저장' })).not.toBeInTheDocument();
   });
 
   it('행사 조회 권한(EVENT_READ)이 없으면 행사 목록을 부르지 않고, 등록 창은 다시 불러오기 대신 권한이 없다고 알린다', async () => {
@@ -518,5 +530,85 @@ describe('외부인사 쓰기 권한 표시', () => {
     expect(idInput).toHaveValue('NEW-HR-9');
     expect(idInput).not.toBeDisabled();
     expect(nameInput).toHaveValue('새 담당자');
+  });
+
+  it('EXT_HR_UPDATE 만 있고 EXT_HR_READ 가 없으면 목록·총계·상세/수정 버튼을 숨기고 조회하지 않는다', async () => {
+    auth.permissions = ['EXT_HR_UPDATE'];
+    renderWithClient(<ExternalHrClient initialPage={pageOf(HR)} />);
+
+    expect(await screen.findByText('외부인사 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('홍길동')).not.toBeInTheDocument();
+    expect(screen.getByTestId('shell-total-count')).toHaveTextContent('없음');
+    expect(screen.queryByRole('button', { name: '홍길동 수정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '홍길동 상세 보기' })).not.toBeInTheDocument();
+    expect(mocks.getExternalHrList).not.toHaveBeenCalled();
+    expect(mocks.getExternalHr).not.toHaveBeenCalled();
+  });
+
+  it('상세 개인정보 창을 연 뒤 EXT_HR_READ 가 회수되면 캐시 초기화 후에도 목록·총계·창을 즉시 비우고 재조회하지 않는다', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <ExternalHrClient initialPage={pageOf(HR)} initialPrincipalId="operator" />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId('shell-total-count')).toHaveTextContent('1');
+    fireEvent.click(await screen.findByRole('button', { name: '홍길동 수정' }));
+    expect(await screen.findByRole('region', { name: '외부 인사 정보 수정' })).toBeInTheDocument();
+    const callsBeforeRevoke = mocks.getExternalHrList.mock.calls.length;
+
+    auth.permissions = [];
+    auth.version = 'v2';
+    act(() => {
+      view.rerender(
+        <QueryClientProvider client={queryClient}>
+          <ExternalHrClient initialPage={pageOf(HR)} initialPrincipalId="operator" />
+        </QueryClientProvider>,
+      );
+      void queryClient.cancelQueries();
+      queryClient.clear();
+    });
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: '외부 인사 정보 수정' })).not.toBeInTheDocument());
+    expect(screen.getByText('외부인사 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('홍길동')).not.toBeInTheDocument();
+    expect(screen.getByTestId('shell-total-count')).toHaveTextContent('없음');
+    expect(mocks.getExternalHrList).toHaveBeenCalledTimes(callsBeforeRevoke);
+  });
+
+  it('initialPrincipalId 가 현재 사용자와 다르면 SSR initialPage 를 폐기하고 현재 사용자 목록을 다시 조회한다', async () => {
+    mocks.getExternalHrList.mockResolvedValueOnce(pageOf({ ...HR, otsdHrId: 'HR-999', otsdHrNm: '현재 사용자 대상' }));
+    renderWithClient(<ExternalHrClient initialPage={pageOf(HR)} initialPrincipalId="other-user" />);
+
+    expect(screen.queryByText('홍길동')).not.toBeInTheDocument();
+    expect(await screen.findByText('현재 사용자 대상')).toBeInTheDocument();
+    expect(mocks.getExternalHrList).toHaveBeenCalledTimes(1);
+  });
+
+  it('계정 전환 시 이전 사용자의 성명 검색어를 비우고 새 계정 조회에 쓰지 않는다', async () => {
+    mocks.getExternalHrList.mockResolvedValue(pageOf(HR));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <ExternalHrClient initialPage={pageOf(HR)} initialPrincipalId="operator" />
+      </QueryClientProvider>,
+    );
+
+    const searchInput = await screen.findByRole('textbox', { name: '인사 성명' });
+    fireEvent.change(searchInput, { target: { value: '홍길동' } });
+    await waitFor(() => expect(mocks.getExternalHrList).toHaveBeenCalledWith(expect.objectContaining({ name: '홍길동' })));
+
+    auth.id = 'user-b';
+    auth.version = 'v2';
+    auth.permissions = ['EXT_HR_READ'];
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <ExternalHrClient initialPage={pageOf(HR)} initialPrincipalId="operator" />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '인사 성명' })).toHaveValue(''));
+    await waitFor(() => expect(mocks.getExternalHrList).toHaveBeenLastCalledWith(expect.objectContaining({ name: '', page: 1, size: 10 })));
   });
 });

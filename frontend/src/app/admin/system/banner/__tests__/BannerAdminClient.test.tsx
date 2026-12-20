@@ -55,7 +55,7 @@ const popupValues = {
 };
 
 // 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 기본은 모든 쓰기 권한을 가진 관리자이고, 표시 판정 테스트만 권한을 줄인다.
-const READ_ONLY_PERMISSIONS = ['BANNER_ADMIN_READ'];
+const READ_ONLY_PERMISSIONS = ['BANNER_ADMIN_READ', 'POPUP_ADMIN_READ'];
 const FULL_PERMISSIONS = [
   ...READ_ONLY_PERMISSIONS,
   'BANNER_CREATE', 'BANNER_UPDATE', 'BANNER_DELETE',
@@ -617,5 +617,76 @@ describe('BannerAdminClient', () => {
     await waitFor(() => expect(toolbar).toHaveTextContent('배너 21'));
     expect(toolbar).toHaveTextContent('팝업 12');
     expect(toolbar).toHaveTextContent(shellTotal);
+  });
+
+  it('부분 권한(BANNER_ADMIN_READ 단독)은 팝업 API 를 호출하지 않고 팝업 탭 전환 시 권한 안내를 보인다', async () => {
+    auth.permissions = ['BANNER_ADMIN_READ'];
+    mocks.getBanners.mockResolvedValue({ list: [banner], total: 1, totalPage: 1 });
+    mocks.query = 'tab=banner&page=1';
+    const view = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BannerAdminClient initialBanners={[banner]} initialPopups={[]} initialBannerTotal={1} initialPopupTotal={null} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('메인 배너')).toBeInTheDocument();
+    expect(mocks.getPopups).not.toHaveBeenCalled();
+    const toolbar = screen.getByTestId('work-list-toolbar');
+    expect(toolbar).toHaveTextContent('배너 1');
+    expect(toolbar).not.toHaveTextContent('팝업');
+    expect(toolbar).not.toHaveTextContent('조회 실패');
+
+    mocks.query = 'tab=popup&page=1';
+    view.rerender(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BannerAdminClient initialBanners={[banner]} initialPopups={[]} initialBannerTotal={1} initialPopupTotal={null} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('팝업 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
+    expect(mocks.getPopups).not.toHaveBeenCalled();
+  });
+
+  it('부분 권한(POPUP_ADMIN_READ 단독)은 배너 API 를 호출하지 않고 배너 탭 전환 시 권한 안내를 보인다', async () => {
+    auth.permissions = ['POPUP_ADMIN_READ'];
+    const typedPopup = { ...popup, ntceYn: popup.ntceYn as 'Y' | 'N', stopvewSetupYn: popup.stopvewSetupYn as 'Y' | 'N' };
+    mocks.getPopups.mockResolvedValue({ list: [typedPopup], total: 1, totalPage: 1 });
+    mocks.query = 'tab=popup&page=1';
+    const view = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BannerAdminClient initialBanners={[]} initialPopups={[typedPopup]} initialBannerTotal={null} initialPopupTotal={1} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('긴급 공지')).toBeInTheDocument();
+    expect(mocks.getBanners).not.toHaveBeenCalled();
+    const toolbar = screen.getByTestId('work-list-toolbar');
+    expect(toolbar).toHaveTextContent('팝업 1');
+    expect(toolbar).not.toHaveTextContent('배너');
+    expect(toolbar).not.toHaveTextContent('조회 실패');
+
+    mocks.query = 'tab=banner&page=1';
+    view.rerender(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BannerAdminClient initialBanners={[]} initialPopups={[typedPopup]} initialBannerTotal={null} initialPopupTotal={1} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('배너 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
+    expect(mocks.getBanners).not.toHaveBeenCalled();
+  });
+
+  it('tab 쿼리가 없고 POPUP_ADMIN_READ 만 있으면 팝업 탭을 기본으로 연다', async () => {
+    auth.permissions = ['POPUP_ADMIN_READ'];
+    const typedPopup = { ...popup, ntceYn: popup.ntceYn as 'Y' | 'N', stopvewSetupYn: popup.stopvewSetupYn as 'Y' | 'N' };
+    mocks.getPopups.mockResolvedValue({ list: [typedPopup], total: 1, totalPage: 1 });
+    mocks.query = '';
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BannerAdminClient initialBanners={[]} initialPopups={[typedPopup]} initialBannerTotal={null} initialPopupTotal={1} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('긴급 공지')).toBeInTheDocument();
+    expect(mocks.getBanners).not.toHaveBeenCalled();
+    expect(screen.queryByText('배너 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).not.toBeInTheDocument();
   });
 });

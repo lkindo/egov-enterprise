@@ -23,32 +23,32 @@ export default async function BannerAdminPage() {
   let initialBannerTotal: number | null = null;
   let initialPopupTotal: number | null = null;
 
-  try {
-    const [bannersRes, popupsRes] = await Promise.all([
-      bannerAdminService.getBannerList({ page: 1, size: 20 }, axiosConfig),
-      popupAdminService.getPopupList({ page: 1, size: 20 }, axiosConfig)
-    ]);
+  const [bannersResult, popupsResult] = await Promise.allSettled([
+    bannerAdminService.getBannerList({ page: 1, size: 20 }, axiosConfig),
+    popupAdminService.getPopupList({ page: 1, size: 20 }, axiosConfig),
+  ]);
 
-    /*
-     * 서비스 반환 타입은 PageResponse(list/total/...) 다.
-     * 종전의 `res.content` 는 존재하지 않는 필드라 SSR 초기값이 항상 빈 배열이었다(첫 페인트 공백).
-     */
-    initialBanners = bannersRes?.list ?? [];
-    initialPopups = popupsRes?.list ?? [];
-    initialBannerTotal = bannersRes?.total ?? null;
-    initialPopupTotal = popupsRes?.total ?? null;
-  } catch (error: unknown) {
-    // 만약 401 에러(인증 만료)라면 로그인 페이지로 리다이렉트
-    const status = (error as { response?: { status?: number } })?.response?.status;
-    if (status === 401) {
-      const { redirect } = await import('next/navigation');
-      redirect('/login?expired=true&redirect=/admin/system/banner');
-    }
-    /*
-     * [P1-1] 그 외 실패는 여기서 삼키지 않는다. 클라이언트가 마운트 직후 동일 엔드포인트를
-     * useQuery 로 다시 조회하고, 실패하면 StandardDataTable 의 error/onRetry 로 화면에 드러난다.
-     * (SSR 초기값을 빈 배열로 두어도 "0건"으로 굳지 않는 이유가 여기에 있다.)
-     */
+  const isUnauthorized = (result: PromiseSettledResult<unknown>) =>
+    result.status === 'rejected'
+    && (result.reason as { response?: { status?: number } })?.response?.status === 401;
+
+  // 만약 어느 쪽이든 401 에러(인증 만료)라면 로그인 페이지로 리다이렉트
+  if (isUnauthorized(bannersResult) || isUnauthorized(popupsResult)) {
+    const { redirect } = await import('next/navigation');
+    redirect('/login?expired=true&redirect=/admin/system/banner');
+  }
+
+  /*
+   * 부분 권한(BANNER_ADMIN_READ 또는 POPUP_ADMIN_READ 단독)에서 한쪽이 403 이어도 다른 쪽 초기값을 살린다.
+   * 그 외 실패는 클라이언트가 마운트 직후 권한에 따라 다시 조회하고 error/onRetry 로 드러낸다.
+   */
+  if (bannersResult.status === 'fulfilled') {
+    initialBanners = bannersResult.value?.list ?? [];
+    initialBannerTotal = bannersResult.value?.total ?? null;
+  }
+  if (popupsResult.status === 'fulfilled') {
+    initialPopups = popupsResult.value?.list ?? [];
+    initialPopupTotal = popupsResult.value?.total ?? null;
   }
 
   return (

@@ -141,6 +141,7 @@ describe('Schedule attachments', () => {
   });
 
   it('일정 행을 클릭하면 상세 모달에서 첨부파일 목록과 내려받기를 제공한다', async () => {
+    mocks.permissions = ['SCHEDULE_READ', 'FILE_UPLOAD', 'FILE_READ', 'FILE_DOWNLOAD'];
     renderWithQuery(<ScheduleCalendarClient initialYmd="20261116" />);
 
     const rowButton = await screen.findByRole('button', { name: '분기 보고 일정 상세 보기' });

@@ -64,7 +64,7 @@ class AddressBookApiControllerTest extends ControllerTestSupport {
     void getAddressBooks_Success() throws Exception {
         // Given
         Page<AddressBookDto> page = new PageImpl<>(List.of(new AddressBookDto()));
-        given(addressBookService.getAddressBookList(any(), any(), any(), any(), any(Pageable.class))).willReturn(page);
+        given(addressBookService.getAddressBookList(any(), any(), any(), any(), any(), any(Pageable.class))).willReturn(page);
 
         // When & Then
         mockMvc.perform(get("/api/v1/address-books")
@@ -72,6 +72,50 @@ class AddressBookApiControllerTest extends ControllerTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.list").isArray());
+    }
+
+    @Test
+    @WithMockCustomUser(username = "adminUser", esntlId = "adminUser")
+    @DisplayName("주소록 목록 조회는 scope 파라미터를 서비스로 전달한다")
+    void getAddressBooks_ForwardsScope() throws Exception {
+        Page<AddressBookDto> page = new PageImpl<>(List.of());
+        given(addressBookService.getAddressBookList(eq("adminUser"), isNull(), isNull(), isNull(), eq("all"), any(Pageable.class))).willReturn(page);
+
+        mockMvc.perform(get("/api/v1/address-books")
+                .param("scope", "all")
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        org.mockito.Mockito.verify(addressBookService).getAddressBookList(
+                eq("adminUser"), isNull(), isNull(), isNull(), eq("all"), any(Pageable.class));
+    }
+
+    @Test
+    @WithMockCustomUser(username = "alice", esntlId = "alice")
+    @DisplayName("scope=all 권한 거부는 HTTP 403 으로 매핑된다")
+    void getAddressBooks_AllScopeDenied_Returns403() throws Exception {
+        given(addressBookService.getAddressBookList(eq("alice"), isNull(), isNull(), isNull(), eq("all"), any(Pageable.class)))
+                .willThrow(new nuri.foundation.core.exception.BusinessException(
+                        nuri.foundation.core.exception.CommonErrorCode.ACCESS_DENIED));
+
+        mockMvc.perform(get("/api/v1/address-books")
+                .param("scope", "all")
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockCustomUser(username = "alice", esntlId = "alice")
+    @DisplayName("허용되지 않는 scope 값은 HTTP 400 으로 매핑된다")
+    void getAddressBooks_InvalidScope_Returns400() throws Exception {
+        given(addressBookService.getAddressBookList(eq("alice"), isNull(), isNull(), isNull(), eq("org"), any(Pageable.class)))
+                .willThrow(new nuri.foundation.core.exception.BusinessException(
+                        nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE));
+
+        mockMvc.perform(get("/api/v1/address-books")
+                .param("scope", "org")
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

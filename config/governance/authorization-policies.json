@@ -4172,6 +4172,19 @@
       ]
     },
     {
+      "target": "AddressBookService#getAddressBookList",
+      "policy": "ADMIN_OR_SYSTEM",
+      "parameterCount": 6,
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "ADBK_READ_ALL"
+        }
+      ]
+    },
+    {
       "target": "AddressBookService#searchUserSelections",
       "policy": "ADMIN_OR_SYSTEM",
       "mechanisms": [

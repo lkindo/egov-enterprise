@@ -3,7 +3,7 @@
 import { useId } from 'react';
 import { Input } from '@/components/ui/input';
 import { koreanToday } from '@/lib/date/today-ymd';
-import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/standard-tabs';
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
 
 /**
  * A6 조회 기간 — 프리셋 + 직접 입력.

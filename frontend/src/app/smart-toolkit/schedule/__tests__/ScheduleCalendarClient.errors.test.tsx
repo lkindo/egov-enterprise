@@ -86,7 +86,7 @@ vi.mock('@/services/business/schedule/deptScheduleService', () => ({
   deleteDeptSchedule: mocks.deleteSchedule,
 }));
 vi.mock('@/contexts/AuthContext', () => {
-  const auth = () => ({ user: { role: 'ROLE_USER', permissions: [] as string[], authorizationVersion: 'v1' } });
+  const auth = () => ({ user: { role: 'ROLE_USER', permissions: ['SCHEDULE_READ'] as string[], authorizationVersion: 'v1' } });
   return { useAuth: auth, useOptionalAuth: auth };
 });
 

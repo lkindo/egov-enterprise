@@ -117,12 +117,16 @@ function listByTab(tab: ApprovalTab, listParams: ApprovalListParams) {
 }
 
 export const approvalQueryOptions = {
-  detail: (id: number) => queryOptions({
-    queryKey: approvalKeys.detail(id),
+  detail: (id: number, authScope?: string) => queryOptions({
+    queryKey: authScope !== undefined
+      ? ([...approvalKeys.detail(id), authScope] as const)
+      : approvalKeys.detail(id),
     queryFn: () => approvalUserService.getDetail(id),
   }),
-  list: (tab: ApprovalTab, params: ApprovalListParams) => queryOptions({
-    queryKey: approvalKeys.list(tab, params),
+  list: (tab: ApprovalTab, params: ApprovalListParams, authScope?: string) => queryOptions({
+    queryKey: authScope !== undefined
+      ? ([...approvalKeys.list(tab, params), authScope] as const)
+      : approvalKeys.list(tab, params),
     queryFn: () => listByTab(tab, params),
   }),
   /** 업무 구분 코드는 관리자가 바꾸기 전까지 안정적이라 짧게 캐시한다. */

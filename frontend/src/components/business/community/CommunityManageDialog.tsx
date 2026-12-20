@@ -25,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
+import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { summarizeError } from '@/lib/safe-error-log';
 import { PagePagination } from '@/components/common/PagePagination';
 import { communityAdminService, type Community } from '@/services/foundation/system/CommunityAdminService';
@@ -104,11 +105,12 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
   // 템플릿은 커뮤니티의 선택 연동이다. 후보는 커뮤니티 API 로 받는다 — 템플릿 관리 API 를 직접 부르면 템플릿이
   // 빠진 구성에서 없는 API 를 부른다. 템플릿 기능이 없으면(available=false) 칸을 그리지 않고 편집 대상의 기존 값을 그대로 보낸다.
   // 템플릿 조회 권한이 없으면(403) 종전처럼 '템플릿 없음'과 기존 선택만 남는다.
-  const { data: templateOptions } = useQuery({
+  const { data: templateOptions, isError: isTemplateOptionsError, error: templateOptionsError } = useQuery({
     queryKey: ['community-template-options'],
     queryFn: () => communityAdminService.getTemplateOptions(),
     enabled: isOpen,
     staleTime: 5 * 60 * 1000,
+    retry: (failureCount, error) => getHttpStatus(error) !== 403 && failureCount < 1,
   });
 
   const communities = data?.list ?? [];
@@ -459,6 +461,13 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">새 선택은 사용 중인 원장 항목만 가능합니다. 기존 선택은 유지할 수 있으며 경로 등록만으로 새 화면이 만들어지지는 않습니다.</p>
+                  {isTemplateOptionsError && (
+                    <p role="status" className="text-xs text-muted-foreground">
+                      {getHttpStatus(templateOptionsError) === 403
+                        ? '템플릿 조회 권한이 없어 새 템플릿 목록을 불러올 수 없습니다. 기존 선택만 유지할 수 있습니다.'
+                        : '템플릿 목록을 불러오지 못했습니다. 기존 선택만 유지할 수 있습니다.'}
+                    </p>
+                  )}
                   <FormMessage />
                 </FormItem>;
               }}

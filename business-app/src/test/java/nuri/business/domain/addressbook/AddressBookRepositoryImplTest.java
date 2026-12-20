@@ -60,5 +60,35 @@ class AddressBookRepositoryImplTest {
                 org.mockito.ArgumentCaptor.forClass(com.querydsl.core.types.Predicate.class);
         org.mockito.Mockito.verify(contentQuery).where(predicateCaptor.capture());
         assertThat(predicateCaptor.getValue().toString()).contains("adbkNm").contains("길동");
+        assertThat(predicateCaptor.getValue().toString()).doesNotContain("wrterId");
+    }
+
+    @Test
+    @DisplayName("wrterId 를 넘기면 본인 주소록으로 제한하는 조건을 추가한다")
+    void searchAddressBooks_scopesByWrterIdWhenProvided() {
+        @SuppressWarnings("unchecked")
+        com.querydsl.jpa.impl.JPAQuery<AddressBook> contentQuery = org.mockito.Mockito.mock(com.querydsl.jpa.impl.JPAQuery.class);
+        @SuppressWarnings("unchecked")
+        com.querydsl.jpa.impl.JPAQuery<Long> countQuery = org.mockito.Mockito.mock(com.querydsl.jpa.impl.JPAQuery.class);
+        org.mockito.Mockito.when(queryFactory.selectFrom(QAddressBook.addressBook)).thenReturn(contentQuery);
+        org.mockito.Mockito.when(contentQuery.where(org.mockito.ArgumentMatchers.any(com.querydsl.core.types.Predicate.class)))
+                .thenReturn(contentQuery);
+        org.mockito.Mockito.when(contentQuery.offset(0L)).thenReturn(contentQuery);
+        org.mockito.Mockito.when(contentQuery.limit(10L)).thenReturn(contentQuery);
+        org.mockito.Mockito.when(contentQuery.orderBy(org.mockito.ArgumentMatchers.any(com.querydsl.core.types.OrderSpecifier.class)))
+                .thenReturn(contentQuery);
+        org.mockito.Mockito.when(contentQuery.fetch()).thenReturn(java.util.List.of());
+        org.mockito.Mockito.when(queryFactory.select(QAddressBook.addressBook.count())).thenReturn(countQuery);
+        org.mockito.Mockito.when(countQuery.from(QAddressBook.addressBook)).thenReturn(countQuery);
+        org.mockito.Mockito.when(countQuery.where(org.mockito.ArgumentMatchers.any(com.querydsl.core.types.Predicate.class)))
+                .thenReturn(countQuery);
+        org.mockito.Mockito.when(countQuery.fetchOne()).thenReturn(0L);
+
+        repository.searchAddressBooks("alice", null, null, null, PageRequest.of(0, 10));
+
+        org.mockito.ArgumentCaptor<com.querydsl.core.types.Predicate> predicateCaptor =
+                org.mockito.ArgumentCaptor.forClass(com.querydsl.core.types.Predicate.class);
+        org.mockito.Mockito.verify(contentQuery).where(predicateCaptor.capture());
+        assertThat(predicateCaptor.getValue().toString()).contains("wrterId").contains("alice");
     }
 }
