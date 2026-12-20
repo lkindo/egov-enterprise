@@ -1,6 +1,6 @@
 'use client';
 
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import type { useToast } from '@/app/components/ui/toast';
@@ -20,6 +20,7 @@ import {
 import { hasDeliveryChannel } from '@/lib/delivery-channels';
 import { failureMessage } from '@/lib/safe-error-log';
 import { isConflictError } from '@/lib/query/list-query-defaults';
+import { getAuthorizationRequestEpoch } from '@/lib/auth/authorization-state';
 import { claimBulkApproval } from './approval-undo-queue';
 import { documentLabel, isAgreementStage } from './approval-decision';
 import { sanctionKey, type ApprovalPendingAction } from './approval-hub-model';
@@ -89,6 +90,12 @@ export function useApprovalDocumentActions({
   }>;
   createConfirmSignal: () => AbortSignal;
 }) {
+  const unmountedRef = useRef(false);
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => { unmountedRef.current = true; };
+  }, []);
+
   /** 처리한 문서의 바로 다음 문서(마지막이었으면 바로 앞)로 옮긴다. 대기함에서만 옮긴다. */
   const moveAfter = (item: InformalSanctionDto) => {
     const processedIndex = list.findIndex(entry => sanctionKey(entry) === sanctionKey(item));
@@ -171,6 +178,14 @@ export function useApprovalDocumentActions({
       || !liveAuthRef.current.canApprovePermission
     ) return;
     const originAuthScopeKey = liveAuthRef.current.authScopeKey;
+    const originEpoch = getAuthorizationRequestEpoch();
+    const canContinueBulk = () => (
+      !unmountedRef.current
+      && liveAuthRef.current.authScopeKey === originAuthScopeKey
+      && getAuthorizationRequestEpoch() === originEpoch
+      && liveAuthRef.current.canReadApprovals
+      && liveAuthRef.current.canApprovePermission
+    );
     pendingActionRef.current = true;
     setPendingAction('BULK');
     try {
@@ -182,19 +197,11 @@ export function useApprovalDocumentActions({
         confirmText: `${targets.length}건 승인`,
         signal: createConfirmSignal(),
       });
-      if (
-        !ok
-        || liveAuthRef.current.authScopeKey !== originAuthScopeKey
-        || !liveAuthRef.current.canReadApprovals
-        || !liveAuthRef.current.canApprovePermission
-      ) return;
+      if (!ok || !canContinueBulk()) return;
       const failures: string[] = [];
+      let succeeded = 0;
       for (const item of targets) {
-        if (
-          liveAuthRef.current.authScopeKey !== originAuthScopeKey
-          || !liveAuthRef.current.canReadApprovals
-          || !liveAuthRef.current.canApprovePermission
-        ) break;
+        if (!canContinueBulk()) return;
         // 버전 없이 보내지 않는다 — 서버가 필수로 대조한다.
         if (typeof item.version !== 'number') {
           failures.push(`‘${documentLabel(item)}’: 문서 버전을 확인할 수 없어 보내지 않았습니다. 목록을 새로 고쳐 주세요.`);
@@ -208,14 +215,16 @@ export function useApprovalDocumentActions({
         }
         try {
           await confirmMutation.mutateAsync({ ifmlAtrzSn: item.ifmlAtrzSn as number, status: SANCTION_STATUS.APPROVED, version: item.version, onBehalfOf: item.onBehalfOfId ?? undefined });
+          succeeded += 1;
         } catch (error) {
+          if (!canContinueBulk()) return;
           failures.push(`‘${documentLabel(item)}’: ${failureMessage(error, '처리하지 못했습니다.')}`);
         } finally {
           release();
         }
       }
+      if (!canContinueBulk()) return;
       setBulkSelected([]);
-      const succeeded = targets.length - failures.length;
       // 합의 단계가 섞이면 '승인' 하나로 부르지 않는다.
       const doneNm = agreements > 0 ? '처리' : '승인';
       if (failures.length === 0) {
@@ -227,13 +236,14 @@ export function useApprovalDocumentActions({
         toast(`${failures.length}건을 승인하지 못했습니다.`, 'error');
       }
     } catch (error) {
+      if (!canContinueBulk()) return;
       // 문서별 실패는 위에서 모은다. 여기는 확인 대화상자나 목록 갱신처럼 승인 밖에서 난 실패다 — 고른 문서는 그대로 둔다.
       void queryClient.invalidateQueries({ queryKey: approvalKeys.all });
       setActionError(failureMessage(error, '선택한 결재를 승인하지 못했습니다. 최신 상태를 확인한 뒤 다시 시도해 주세요.'));
       toast('선택한 결재를 승인하지 못했습니다.', 'error');
     } finally {
       pendingActionRef.current = false;
-      setPendingAction(null);
+      if (!unmountedRef.current) setPendingAction(null);
     }
   };
 
@@ -246,6 +256,14 @@ export function useApprovalDocumentActions({
       || !liveAuthRef.current.canCancelPermission
     ) return;
     const originAuthScopeKey = liveAuthRef.current.authScopeKey;
+    const originEpoch = getAuthorizationRequestEpoch();
+    const isSameCancelContext = () => (
+      !unmountedRef.current
+      && liveAuthRef.current.authScopeKey === originAuthScopeKey
+      && getAuthorizationRequestEpoch() === originEpoch
+      && liveAuthRef.current.canReadApprovals
+      && liveAuthRef.current.canCancelPermission
+    );
     pendingActionRef.current = true;
     setPendingAction('CANCEL');
 
@@ -264,24 +282,21 @@ export function useApprovalDocumentActions({
         variant: 'destructive',
         signal: createConfirmSignal(),
       });
-      if (
-        !ok
-        || liveAuthRef.current.authScopeKey !== originAuthScopeKey
-        || !liveAuthRef.current.canReadApprovals
-        || !liveAuthRef.current.canCancelPermission
-      ) return;
+      if (!ok || !isSameCancelContext()) return;
 
       await cancelMutation.mutateAsync({ ifmlAtrzSn: item.ifmlAtrzSn, version });
+      if (!isSameCancelContext()) return;
       toast('문서를 회수했습니다. 처리 이력은 보존됩니다.', 'success');
       setActionError('');
     } catch (error) {
+      if (!isSameCancelContext()) return;
       // 회수하려는 사이에 결재가 끝났을 수 있다 — 서버가 말한 사유를 보이고 최신 상태를 다시 읽는다.
       if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: approvalKeys.all });
       setActionError(failureMessage(error, '문서를 회수하지 못했습니다. 최신 상태를 확인한 뒤 다시 시도해 주세요.'));
       toast('결재를 회수하지 못했습니다.', 'error');
     } finally {
       pendingActionRef.current = false;
-      setPendingAction(null);
+      if (!unmountedRef.current) setPendingAction(null);
     }
   };
 
@@ -295,6 +310,15 @@ export function useApprovalDocumentActions({
       || !liveAuthRef.current.canDraft
     ) return;
     const originAuthScopeKey = liveAuthRef.current.authScopeKey;
+    const originEpoch = getAuthorizationRequestEpoch();
+    const isSameReviseContext = (requireCancel = false) => (
+      !unmountedRef.current
+      && liveAuthRef.current.authScopeKey === originAuthScopeKey
+      && getAuthorizationRequestEpoch() === originEpoch
+      && liveAuthRef.current.canReadApprovals
+      && liveAuthRef.current.canDraft
+      && (!requireCancel || liveAuthRef.current.canCancelPermission)
+    );
     pendingActionRef.current = true;
     setPendingAction('REVISE');
     try {
@@ -311,23 +335,14 @@ export function useApprovalDocumentActions({
         confirmText: '회수하고 고치기',
         signal: createConfirmSignal(),
       });
-      if (
-        !ok
-        || liveAuthRef.current.authScopeKey !== originAuthScopeKey
-        || !liveAuthRef.current.canReadApprovals
-        || !liveAuthRef.current.canCancelPermission
-        || !liveAuthRef.current.canDraft
-      ) return;
+      if (!ok || !isSameReviseContext(true)) return;
       await cancelMutation.mutateAsync({ ifmlAtrzSn: item.ifmlAtrzSn, version });
-      if (
-        liveAuthRef.current.authScopeKey !== originAuthScopeKey
-        || !liveAuthRef.current.canReadApprovals
-        || !liveAuthRef.current.canDraft
-      ) return;
+      if (!isSameReviseContext()) return;
       let latest: InformalSanctionDto;
       try {
         latest = await queryClient.fetchQuery(approvalQueryOptions.detail(item.ifmlAtrzSn, originAuthScopeKey));
       } catch {
+        if (!isSameReviseContext()) return;
         // [2026-11-24] 회수는 이미 끝났다 — 이어서 최신 문서를 읽지 못한 것을 회수 실패로 말하지 않는다(종전에는 아래 catch 로 떨어져
         //   '회수하지 못했습니다' 라고 안내했다). 문서는 회수된 채로 남고 '수정 후 재상신' 으로 이어 올릴 수 있다.
         void queryClient.invalidateQueries({ queryKey: approvalKeys.all });
@@ -335,11 +350,7 @@ export function useApprovalDocumentActions({
         toast('문서를 회수했습니다. 편집은 열지 못했습니다.', 'info');
         return;
       }
-      if (
-        liveAuthRef.current.authScopeKey !== originAuthScopeKey
-        || !liveAuthRef.current.canReadApprovals
-        || !liveAuthRef.current.canDraft
-      ) return;
+      if (!isSameReviseContext()) return;
       if (!latest.canResubmit) {
         setActionError('문서를 회수했지만 지금은 다시 올릴 수 없습니다. 최신 상태를 확인해 주세요.');
         return;
@@ -349,17 +360,27 @@ export function useApprovalDocumentActions({
       setResubmission(latest);
       setDraftOpen(true);
     } catch (error) {
+      if (!isSameReviseContext()) return;
       if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: approvalKeys.all });
       setActionError(failureMessage(error, '문서를 회수하지 못했습니다. 최신 상태를 확인한 뒤 다시 시도해 주세요.'));
       toast('결재를 회수하지 못했습니다.', 'error');
     } finally {
       pendingActionRef.current = false;
-      setPendingAction(null);
+      if (!unmountedRef.current) setPendingAction(null);
     }
   };
 
   const openDraft = (options: { resubmission?: InformalSanctionDto; template?: InformalSanctionDto }) => {
+    const originAuthScopeKey = liveAuthRef.current.authScopeKey;
+    const originEpoch = getAuthorizationRequestEpoch();
     void navigate(() => {
+      if (
+        unmountedRef.current
+        || liveAuthRef.current.authScopeKey !== originAuthScopeKey
+        || getAuthorizationRequestEpoch() !== originEpoch
+        || !liveAuthRef.current.canDraft
+        || ((options.resubmission !== undefined || options.template !== undefined) && !liveAuthRef.current.canReadApprovals)
+      ) return;
       setRejectReason('');
       decisionValidation.setFormErrors({}, false);
       setResubmission(options.resubmission);

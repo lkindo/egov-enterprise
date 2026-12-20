@@ -6,6 +6,7 @@ import { SANCTION_STATUS, type InformalSanctionDto } from '@/services/business/u
 import { approvalKeys, type ApprovalDecision, type ApprovalTab } from '@/queries/approval-query-options';
 import { failureMessage } from '@/lib/safe-error-log';
 import { isConflictError } from '@/lib/query/list-query-defaults';
+import { getAuthorizationRequestEpoch } from '@/lib/auth/authorization-state';
 import {
   APPROVAL_UNDO_MS,
   cancelApprovalCommit,
@@ -203,24 +204,29 @@ export function useApprovalUndoQueue({
     const title = documentLabel(item);
     const version = item.version;
     const originUndoAuthKey = liveAuthRef.current.undoAuthKey;
+    const originEpoch = getAuthorizationRequestEpoch();
+    const isSameAuthContext = () => (
+      liveAuthRef.current.undoAuthKey === originUndoAuthKey
+      && getAuthorizationRequestEpoch() === originEpoch
+      && liveAuthRef.current.canReadApprovals
+      && liveAuthRef.current.canApprovePermission
+    );
     // 버전 없이 보내지 않는다 — 서버가 필수로 대조한다(2026-10-27).
     if (typeof version !== 'number') {
       toast(`‘${title}’ 의 문서 버전을 확인할 수 없어 처리하지 않았습니다. 목록을 새로 고쳐 주세요.`, 'error');
       return;
     }
     const accepted = scheduleApprovalCommit(id, async () => {
-      if (
-        liveAuthRef.current.undoAuthKey !== originUndoAuthKey
-        || !liveAuthRef.current.canReadApprovals
-        || !liveAuthRef.current.canApprovePermission
-      ) {
+      if (!isSameAuthContext()) {
         forgetQueued(id);
         return;
       }
       try {
         await confirmMutation.mutateAsync({ ifmlAtrzSn: id, status: SANCTION_STATUS.APPROVED, reason, version, onBehalfOf: item.onBehalfOfId ?? undefined });
+        if (!isSameAuthContext()) return;
         toast(`‘${title}’ ${actionNm}했습니다.`, 'success');
       } catch (error) {
+        if (!isSameAuthContext()) return;
         // 10초 사이 사용자가 다른 문서에 의견을 쓰고 있을 수 있다 — 그 글을 덮거나 실패 안내를 그 문서에 붙이지 않는다.
         const outcome = settleOpinion(item, reason);
         if (outcome === 'restored') {
@@ -232,7 +238,7 @@ export function useApprovalUndoQueue({
           toast(`결재를 ${actionNm}하지 못했습니다.`, 'error');
         }
       } finally {
-        forgetQueued(id);
+        if (isSameAuthContext()) forgetQueued(id);
       }
     }, { label: { title, actionNm } });
     if (!accepted) return;

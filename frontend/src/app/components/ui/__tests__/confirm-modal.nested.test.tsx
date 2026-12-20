@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.unmock('@/app/components/ui/confirm-modal');
 
 import { ConfirmProvider, useConfirm } from '../confirm-modal';
+import { advanceAuthorizationRequestEpoch } from '@/lib/auth/authorization-state';
 
 /**
  * [2026-09-26 DIP C8] 확인이 열린 채 다른 확인을 부르면 앞의 Promise 가 교체되어 영원히 끝나지 않았다 —
@@ -118,5 +119,56 @@ describe('ConfirmProvider 중첩 확인', () => {
     expect(settled).toBe(false);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByText(/user-a/)).not.toBeInTheDocument();
+  });
+
+  it('ConfirmProvider 언마운트 시 대기 중이던 confirm Promise 를 false 로 종료한다', async () => {
+    let settled: boolean | undefined;
+    function PendingHarness() {
+      const confirm = useConfirm();
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            void confirm({ title: '대기 확인', message: '계속할까요?' }).then((value) => { settled = value; });
+          }}
+        >
+          대기 묻기
+        </button>
+      );
+    }
+
+    const view = render(<ConfirmProvider><PendingHarness /></ConfirmProvider>);
+    fireEvent.click(screen.getByRole('button', { name: '대기 묻기' }));
+    expect(await screen.findByText('계속할까요?')).toBeInTheDocument();
+
+    view.unmount();
+    await act(async () => { await Promise.resolve(); });
+    expect(settled).toBe(false);
+  });
+
+  it('인증 epoch 가 전진하면 열린 확인창을 즉시 닫고 문구를 지우며 false 로 종료한다', async () => {
+    let settled: boolean | undefined;
+    function EpochHarness() {
+      const confirm = useConfirm();
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            void confirm({ title: '전환 확인', message: '이전 계정 비밀 문구' }).then((value) => { settled = value; });
+          }}
+        >
+          전환 묻기
+        </button>
+      );
+    }
+
+    render(<ConfirmProvider><EpochHarness /></ConfirmProvider>);
+    fireEvent.click(screen.getByRole('button', { name: '전환 묻기' }));
+    expect(await screen.findByText('이전 계정 비밀 문구')).toBeInTheDocument();
+
+    await act(async () => { advanceAuthorizationRequestEpoch(); });
+    expect(settled).toBe(false);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('이전 계정 비밀 문구')).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { getAuthorizationRequestEpoch, isSignedOut } from '@/lib/auth/authorization-state';
+import { getAuthorizationRequestEpoch, isSignedOut, subscribeAuthorizationEpochChange } from '@/lib/auth/authorization-state';
 import { registerBeforeSignOut, registerOnSessionLost, rememberSignOutNotice } from '@/lib/auth/before-sign-out';
 
 /**
@@ -56,9 +56,14 @@ let closingEpoch: number | undefined | null = null;
 const listeners = new Set<() => void>();
 /** useSyncExternalStore 가 같은 값이면 같은 참조를 받아야 하므로 바뀔 때만 새 배열을 만든다. */
 let snapshot: number[] = [];
+let snapshotEpoch: number | undefined;
 
 function notify() {
-  snapshot = [...pending.keys()];
+  const epoch = getAuthorizationRequestEpoch();
+  snapshot = [...pending.entries()]
+    .filter(([, entry]) => entry.epoch === epoch)
+    .map(([id]) => id);
+  snapshotEpoch = epoch;
   listeners.forEach((listener) => listener());
 }
 
@@ -69,7 +74,7 @@ export function subscribeApprovalCommits(listener: () => void): () => void {
 }
 
 export function pendingApprovalCommits(): number[] {
-  return snapshot;
+  return snapshotEpoch === getAuthorizationRequestEpoch() ? snapshot : EMPTY_IDS;
 }
 
 export function committingApprovalIds(): number[] {
@@ -105,9 +110,10 @@ export function scheduleApprovalCommit(ifmlAtrzSn: number, run: () => Promise<vo
   return true;
 }
 
-/** 대기 중인 승인을 올릴 때 받은 이름. 없거나 이름 없이 올렸으면 undefined. */
+/** 대기 중인 승인을 올릴 때 받은 이름. 현재 인증 epoch 의 항목이 아니거나 이름 없이 올렸으면 undefined. */
 export function queuedApprovalLabel(ifmlAtrzSn: number): QueuedApprovalLabel | undefined {
-  return pending.get(ifmlAtrzSn)?.label;
+  const entry = pending.get(ifmlAtrzSn);
+  return entry && entry.epoch === getAuthorizationRequestEpoch() ? entry.label : undefined;
 }
 
 /** 알림 카드의 되돌리기는 자신이 올린 작업만 취소한다. 결재함은 현재 대기 행을 취소한다. */
@@ -211,3 +217,4 @@ export function abandonApprovalCommitsOnSessionLost(): void {
 
 registerBeforeSignOut('approval-undo-queue', settleApprovalCommitsForSignOut);
 registerOnSessionLost('approval-undo-queue', abandonApprovalCommitsOnSessionLost);
+subscribeAuthorizationEpochChange(() => { discardApprovalCommits(); });

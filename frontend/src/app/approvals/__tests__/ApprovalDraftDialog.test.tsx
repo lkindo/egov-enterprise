@@ -1165,4 +1165,34 @@ describe('ApprovalDraftDialog 참조자 (D4)', () => {
     expect(screen.getByText(warning)).toBeInTheDocument();
     if (!notifies) expect(screen.getByRole('dialog')).not.toHaveTextContent(/알림/);
   });
+
+  it('임시저장 삭제 확인 중 권한이 회수되면 AbortSignal 을 중단하고 삭제 API 를 호출하지 않는다', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    let resolveConfirm!: (value: boolean) => void;
+    mocks.listTemporaryDrafts.mockResolvedValue([{ temporaryDraftSn: 501, docTtl: '삭제 대상 초안', version: 1, mdfcnDt: '2026-10-03T01:00:00Z' }]);
+    mocks.confirm.mockImplementationOnce((options: { signal?: AbortSignal }) => {
+      capturedSignal = options.signal;
+      return new Promise<boolean>((resolve) => { resolveConfirm = resolve; });
+    });
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalDraftDialog isOpen onClose={vi.fn()} onCreated={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /삭제 대상 초안.*삭제/ }));
+    await waitFor(() => expect(capturedSignal?.aborted).toBe(false));
+
+    auth.user.permissions = ['APPROVAL_READ'];
+    auth.user.authorizationVersion = 'test-v2';
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalDraftDialog isOpen onClose={vi.fn()} onCreated={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(capturedSignal?.aborted).toBe(true));
+    await act(async () => { resolveConfirm(true); });
+    expect(mocks.deleteTemporaryDraft).not.toHaveBeenCalled();
+  });
 });

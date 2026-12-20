@@ -251,6 +251,10 @@ export default function ExternalHrClient({
     const principalChanged = prevAuthPrincipalKey !== authPrincipalKey;
     setPrevAuthPrincipalKey(authPrincipalKey);
     setPrevAuthKey(authKey);
+    if (principalChanged) {
+      setSearchKeyword('');
+      setSelectedEvntSn(undefined);
+    }
     // 권한 회수·사용자/버전 변경 시 조회 기반 개인정보 수정/상세 창을 즉시 닫는다.
     // 신규 등록 창도 주체가 바뀌거나 등록 권한을 잃으면 즉시 닫는다.
     if (editing !== null || principalChanged || !canCreateExternalHr) {

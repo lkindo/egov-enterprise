@@ -4,6 +4,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
 import { pendingApprovalCommits, scheduleApprovalCommit } from '../approval-undo-queue';
+import { advanceAuthorizationRequestEpoch } from '@/lib/auth/authorization-state';
 
 const mocks = vi.hoisted(() => ({
   cancelDraft: vi.fn(),
@@ -1502,5 +1503,88 @@ describe('ApprovalHubClient 참조된 결재 (D4)', () => {
     await waitFor(() => expect(capturedSignal?.aborted).toBe(true));
     await act(async () => { resolveConfirm(true); });
     expect(mocks.confirmMutation).not.toHaveBeenCalled();
+  });
+
+  it('A 승인 전송 후 B로 전환하고 A 요청이 취소·실패돼도 B 화면에 A 제목·오류·의견이 나타나지 않는다', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const aConfirm = deferred<void>();
+      mocks.getPending.mockResolvedValue({ list: [{ ...pendingApproval, ifmlAtrzSn: 73, docTtl: 'A 전용 비밀 문서', version: 2 }], total: 1 });
+      mocks.getDetail.mockResolvedValue({ ...pendingApproval, ifmlAtrzSn: 73, docTtl: 'A 전용 비밀 문서', version: 2, canApprove: true });
+      mocks.confirmMutation.mockReturnValueOnce(aConfirm.promise);
+      const view = renderClient();
+      fireEvent.change(await screen.findByRole('textbox', { name: '결재 의견 (반려·보완 요청 시 필수)' }), { target: { value: 'A 비밀 의견' } });
+      fireEvent.click(screen.getByRole('button', { name: '결재 승인' }));
+      await act(async () => { vi.advanceTimersByTime(10_000); });
+      await waitFor(() => expect(mocks.confirmMutation).toHaveBeenCalledTimes(1));
+
+      mocks.getPending.mockResolvedValue({ list: [{ ...pendingApproval, ifmlAtrzSn: 73, docTtl: 'B 새 문서', version: 2 }], total: 1 });
+      mocks.getDetail.mockResolvedValue({ ...pendingApproval, ifmlAtrzSn: 73, docTtl: 'B 새 문서', version: 2, canApprove: true });
+      auth.esntlId = 'user-b';
+      auth.version = 'v2';
+      act(() => { advanceAuthorizationRequestEpoch(); });
+      view.rerenderClient();
+      expect(await screen.findByText('B 새 문서')).toBeInTheDocument();
+
+      await act(async () => { aConfirm.reject(new Error('canceled by epoch change')); });
+      expect(screen.queryByText(/A 전용 비밀 문서/)).not.toBeInTheDocument();
+      expect(screen.queryByDisplayValue('A 비밀 의견')).not.toBeInTheDocument();
+      expect(mocks.toast).not.toHaveBeenCalledWith('결재를 승인하지 못했습니다.', 'error');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('일괄 승인 첫 요청 중 언마운트·epoch 전환 시 두 번째 승인을 보내지 않는다', async () => {
+    const first = deferred<void>();
+    mocks.getPending.mockResolvedValue({
+      list: [
+        { ...pendingApproval, ifmlAtrzSn: 73, docTtl: '첫째 문서', version: 2, canApprove: true },
+        { ...pendingApproval, ifmlAtrzSn: 74, docTtl: '둘째 문서', version: 2, canApprove: true },
+      ],
+      total: 2,
+    });
+    mocks.getDetail.mockResolvedValue({ ...pendingApproval, ifmlAtrzSn: 73, docTtl: '첫째 문서', version: 2, canApprove: true });
+    mocks.confirmMutation.mockReturnValueOnce(first.promise);
+    const view = renderClient();
+    fireEvent.click(await screen.findByRole('button', { name: /휴가 신청 2건 고르기/ }));
+    fireEvent.click(screen.getByRole('button', { name: '선택한 2건 승인' }));
+    await waitFor(() => expect(mocks.confirmMutation).toHaveBeenCalledTimes(1));
+
+    view.unmount();
+    advanceAuthorizationRequestEpoch();
+    await act(async () => { first.resolve(undefined); });
+
+    expect(mocks.confirmMutation).toHaveBeenCalledTimes(1);
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it('A가 알림으로 예약한 승인은 epoch 전환 뒤 허브를 처음 열어도 제목·지금 처리 배너로 보이지 않는다', async () => {
+    scheduleApprovalCommit(901, vi.fn().mockResolvedValue(undefined), { label: { title: 'A 알림 승인 문서', actionNm: '승인' } });
+    advanceAuthorizationRequestEpoch();
+    auth.esntlId = 'user-b';
+    auth.version = 'v2';
+
+    renderClient();
+    await screen.findByText('휴가 신청');
+
+    expect(screen.queryByText(/A 알림 승인 문서/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /지금 처리/ })).not.toBeInTheDocument();
+  });
+
+  it('미저장 의견 확인 중 APPROVAL_CREATE 가 회수되면 확인 응답 후에도 기안 창을 열지 않는다', async () => {
+    let resolveConfirm!: (value: boolean) => void;
+    mocks.confirm.mockImplementationOnce(() => new Promise<boolean>((resolve) => { resolveConfirm = resolve; }));
+    const view = renderClient();
+    fireEvent.change(await screen.findByRole('textbox', { name: '결재 의견 (반려·보완 요청 시 필수)' }), { target: { value: '작성 중 의견' } });
+    fireEvent.click(screen.getByRole('button', { name: '새 결재 기안' }));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+
+    auth.permissions = ['APPROVAL_READ', 'APPROVAL_APPROVE'];
+    auth.version = 'v2';
+    view.rerenderClient();
+    await act(async () => { resolveConfirm(true); });
+
+    expect(screen.queryByRole('dialog', { name: '새 결재 기안' })).not.toBeInTheDocument();
   });
 });

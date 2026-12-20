@@ -45,16 +45,18 @@ export async function getInitialAddressBookData(params: {
       list: [],
       total: 0,
       totalPage: 0,
+      ownerUserId: '',
       fetchError: '인증 정보가 없어 주소록을 조회하지 못했습니다. 다시 로그인해 주세요.'
     };
   }
 
   const axiosConfig = { headers: { Authorization: `Bearer ${accessToken}` } };
+  const serverUserPromise = getServerUser();
 
   try {
     const [data, serverUser] = await Promise.all([
       addressbookUserService.getAddressBooks(params, axiosConfig),
-      getServerUser(),
+      serverUserPromise,
     ]);
     return {
       list: data.list || [],
@@ -67,11 +69,13 @@ export async function getInitialAddressBookData(params: {
     if (getHttpStatus(error) === 401) {
       redirect('/login');
     }
+    const serverUser = await serverUserPromise.catch(() => null);
     logErrorSafely('AddressBookListServer: Failed to fetch address books', error);
     return {
       list: [],
       total: 0,
       totalPage: 0,
+      ownerUserId: serverUser?.id ?? '',
       fetchError: '주소록 목록을 불러오지 못했습니다.'
     };
   }

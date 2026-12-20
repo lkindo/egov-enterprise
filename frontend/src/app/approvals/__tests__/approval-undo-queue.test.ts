@@ -232,4 +232,20 @@ describe('approval-undo-queue', () => {
     expect(pendingApprovalCommits()).toEqual([]);
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
+
+  it('인증 epoch 가 바뀌는 즉시 대기 스냅샷과 제목 조회가 비워지고 onCancel 이 한 번 호출된다', async () => {
+    const onCancel = vi.fn();
+    const run = vi.fn().mockResolvedValue(undefined);
+    scheduleApprovalCommit(43, run, { onCancel, label: { title: '이전 계정 문서', actionNm: '승인' } });
+    expect(pendingApprovalCommits()).toEqual([43]);
+    expect(queuedApprovalLabel(43)).toEqual({ title: '이전 계정 문서', actionNm: '승인' });
+
+    advanceAuthorizationRequestEpoch();
+    expect(pendingApprovalCommits()).toEqual([]);
+    expect(queuedApprovalLabel(43)).toBeUndefined();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(APPROVAL_UNDO_MS);
+    expect(run).not.toHaveBeenCalled();
+  });
 });

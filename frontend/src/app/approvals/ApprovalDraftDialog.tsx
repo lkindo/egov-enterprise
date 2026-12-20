@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { RefreshCcw, Save } from 'lucide-react';
@@ -46,6 +46,7 @@ import { fileService } from '@/services/foundation/file/FileService';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
 import { getTodayYmd } from '@/lib/date/today-ymd';
 import { canPermission } from '@/lib/auth/permissions';
+import { getAuthorizationRequestEpoch } from '@/lib/auth/authorization-state';
 import { hasDeliveryChannel } from '@/lib/delivery-channels';
 import { ApprovalDraftRequestSchema, ApprovalStageRequestSchema } from '@/types/generated-zod';
 import type { UserSearchResult } from '@/services/business/user/UserSearchService';
@@ -160,6 +161,33 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   const resubmitMutation = useMutation(approvalMutationOptions.resubmit(queryClient));
   // 기안 임시저장(D3). 저장·이어 쓰기·삭제는 기안 권한으로 연다(표시 판정일 뿐 서버 인가는 그대로다).
   const canSaveTemporary = !resubmission && canPermission(user, 'APPROVAL_CREATE');
+  const draftAuthKey = `${user?.id ?? ''}:${user?.esntlId ?? ''}:${user?.authorizationVersion ?? ''}:${canSaveTemporary ? '1' : '0'}`;
+  const unmountedRef = useRef(false);
+  const confirmAbortRef = useRef<AbortController | null>(null);
+  const liveAuthRef = useRef({ draftAuthKey, canSaveTemporary });
+  useLayoutEffect(() => {
+    liveAuthRef.current = { draftAuthKey, canSaveTemporary };
+  }, [draftAuthKey, canSaveTemporary]);
+  useEffect(() => {
+    return () => {
+      confirmAbortRef.current?.abort();
+      confirmAbortRef.current = null;
+    };
+  }, [draftAuthKey]);
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      confirmAbortRef.current?.abort();
+      confirmAbortRef.current = null;
+    };
+  }, []);
+  const createConfirmSignal = () => {
+    confirmAbortRef.current?.abort();
+    const controller = new AbortController();
+    confirmAbortRef.current = controller;
+    return controller.signal;
+  };
   // 나의 결재선(D2) — 저장·불러오기 API 가 기안 권한을 요구한다. 재상신에서도 결재선을 다시 지정하므로 쓴다.
   const canUseSavedLines = canPermission(user, 'APPROVAL_CREATE');
   // 첨부는 파일 올리기 권한(FILE_UPLOAD)이 있을 때만 고를 수 있다 — 없으면 이미 붙은 첨부만 보인다(표시 판정, 서버가 다시 본다).
@@ -471,24 +499,42 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   };
   const handleResumeTemporary = async (summary: ApprovalTemporaryDraftSummary) => {
     const temporaryDraftSn = summary.temporaryDraftSn;
-    if (typeof temporaryDraftSn !== 'number' || pendingRef.current || resumingDraftSn !== null) return;
+    if (typeof temporaryDraftSn !== 'number' || pendingRef.current || resumingDraftSn !== null || !canSaveTemporary) return;
+    const originDraftAuthKey = liveAuthRef.current.draftAuthKey;
+    const originEpoch = getAuthorizationRequestEpoch();
     // 복제해 연 내용은 손대지 않았어도 사용자가 고른 내용이다 — 임시저장으로 바꾸기 전에 묻는다.
     if ((edited || (template !== undefined && !temporaryDraft)) && !(await askConfirm({
       title: '임시저장 이어 쓰기',
       message: `지금 작성 중인 내용은 저장되지 않고 ‘${temporaryName(summary)}’ 임시저장으로 바뀝니다.`,
       confirmText: '임시저장으로 바꾸기',
       cancelText: '계속 작성',
+      signal: createConfirmSignal(),
     }))) return;
+    if (
+      unmountedRef.current
+      || liveAuthRef.current.draftAuthKey !== originDraftAuthKey
+      || getAuthorizationRequestEpoch() !== originEpoch
+      || !liveAuthRef.current.canSaveTemporary
+    ) return;
     await loadTemporaryDraft(temporaryDraftSn);
   };
   const reloadTemporaryDraft = async () => {
-    if (!temporaryDraft || pendingRef.current || resumingDraftSn !== null) return;
+    if (!temporaryDraft || pendingRef.current || resumingDraftSn !== null || !canSaveTemporary) return;
+    const originDraftAuthKey = liveAuthRef.current.draftAuthKey;
+    const originEpoch = getAuthorizationRequestEpoch();
     if (edited && !(await askConfirm({
       title: '최신 임시저장 불러오기',
       message: '지금 작성 중인 내용은 저장되지 않고 서버에 있는 최신 임시저장으로 바뀝니다.',
       confirmText: '최신 내용으로 바꾸기',
       cancelText: '계속 작성',
+      signal: createConfirmSignal(),
     }))) return;
+    if (
+      unmountedRef.current
+      || liveAuthRef.current.draftAuthKey !== originDraftAuthKey
+      || getAuthorizationRequestEpoch() !== originEpoch
+      || !liveAuthRef.current.canSaveTemporary
+    ) return;
     await loadTemporaryDraft(temporaryDraft.temporaryDraftSn);
   };
   const detachTemporaryDraft = () => {
@@ -509,7 +555,15 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   /** 임시저장 삭제. 확인을 받고 한 번만 지운다. 이어 쓰던 것을 지우면 입력은 남기고 연결만 끊는다. */
   const handleDeleteTemporary = async (summary: ApprovalTemporaryDraftSummary) => {
     const temporaryDraftSn = summary.temporaryDraftSn;
-    if (typeof temporaryDraftSn !== 'number' || pendingRef.current) return;
+    if (typeof temporaryDraftSn !== 'number' || pendingRef.current || !canSaveTemporary) return;
+    const originDraftAuthKey = liveAuthRef.current.draftAuthKey;
+    const originEpoch = getAuthorizationRequestEpoch();
+    const isSameDraftAuth = () => (
+      !unmountedRef.current
+      && liveAuthRef.current.draftAuthKey === originDraftAuthKey
+      && getAuthorizationRequestEpoch() === originEpoch
+      && liveAuthRef.current.canSaveTemporary
+    );
     pendingRef.current = true;
     try {
       const attached = temporaryDraft?.temporaryDraftSn === temporaryDraftSn;
@@ -520,22 +574,29 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
         message: `‘${temporaryName(summary)}’ 임시저장을 지웁니다. 지운 임시저장은 되살릴 수 없습니다.${attached ? ' 지금 작성 중인 내용은 그대로 남고 임시저장과의 연결만 끊깁니다.' : ''}${typeof attachedFiles === 'number' ? ' 이 임시저장에 붙여 둔 첨부 파일은 다른 곳에서 쓰지 않으면 함께 지워집니다.' : ''}`,
         confirmText: '임시저장 삭제',
         variant: 'destructive',
+        signal: createConfirmSignal(),
       });
-      if (!ok) return;
+      if (!ok || !isSameDraftAuth()) return;
       setDeletingDraftSn(temporaryDraftSn);
       await deleteTemporaryMutation.mutateAsync(temporaryDraftSn);
+      if (!isSameDraftAuth()) return;
       if (attached) { setTemporaryDraft(undefined); setTemporaryConflict(false); setEdited(true); }
       const files = typeof attachedFiles === 'number' ? await attachmentState(attachedFiles) : 'kept';
+      if (!isSameDraftAuth()) return;
       if (files === 'discarded') setAttachment(undefined);
       setTemporaryNotice(`‘${temporaryName(summary)}’ 임시저장을 지웠습니다.${files === 'discarded'
         ? ' 붙여 둔 첨부 파일도 함께 지워졌습니다. 필요하면 파일을 다시 골라 주세요.'
         : files === 'unknown' ? ' 붙여 둔 첨부 파일이 남았는지 확인하지 못했습니다. 저장하거나 상신할 때 첨부를 찾지 못하면 파일을 다시 골라 주세요.' : ''}`);
     } catch (error: unknown) {
+      if (!isSameDraftAuth()) return;
       setServerError(responseError(error).status === 404
         ? '임시저장을 찾을 수 없습니다. 다른 곳에서 상신했거나 이미 지웠을 수 있습니다. 목록을 다시 불러왔습니다.'
         : extractErrorMessage(error, '임시저장을 지우지 못했습니다. 다시 시도해 주세요.'));
       void queryClient.invalidateQueries({ queryKey: approvalKeys.temporaryDrafts() });
-    } finally { pendingRef.current = false; setDeletingDraftSn(null); }
+    } finally {
+      pendingRef.current = false;
+      if (!unmountedRef.current) setDeletingDraftSn(null);
+    }
   };
   const validateStages = () => {
     const ownId = user?.esntlId;

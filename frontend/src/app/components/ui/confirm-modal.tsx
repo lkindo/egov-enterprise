@@ -3,6 +3,7 @@ import React, { createContext, useContext, useState, useCallback, useRef, useMem
 import { useTranslations } from 'use-intl';
 import { AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { subscribeAuthorizationEpochChange } from '@/lib/auth/authorization-state';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 
@@ -60,9 +61,14 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
  resolve?.(value);
  }, []);
 
+ useEffect(() => subscribeAuthorizationEpochChange(() => settle(false)), [settle]);
+
  useEffect(() => () => {
  abortCleanupRef.current?.();
  abortCleanupRef.current = null;
+ const resolve = resolverRef.current;
+ resolverRef.current = null;
+ resolve?.(false);
  }, []);
 
  const confirm = useCallback((opts: ConfirmOptions, fallbackTrigger?: HTMLElement) => {

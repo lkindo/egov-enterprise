@@ -41,6 +41,7 @@ import {
 } from '@/queries/approval-query-options';
 import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
 import { canPermission } from '@/lib/auth/permissions';
+import { getAuthorizationRequestEpoch } from '@/lib/auth/authorization-state';
 import { linkedTab } from './approval-tabs';
 import { documentLabel, isAgreementStage } from './approval-decision';
 import {
@@ -331,6 +332,7 @@ export default function ApprovalHubClient() {
     }
   }
   const pendingActionRef = useRef(false);
+  const unmountedRef = useRef(false);
   const confirmAbortRef = useRef<AbortController | null>(null);
   const liveAuthRef = useRef({
     authScopeKey,
@@ -381,9 +383,13 @@ export default function ApprovalHubClient() {
     confirmAbortRef.current?.abort();
     confirmAbortRef.current = null;
   }, [authKey]);
-  useEffect(() => () => {
-    confirmAbortRef.current?.abort();
-    confirmAbortRef.current = null;
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      confirmAbortRef.current?.abort();
+      confirmAbortRef.current = null;
+    };
   }, []);
 
   const {
@@ -465,6 +471,14 @@ export default function ApprovalHubClient() {
     // 반려는 되돌릴 수 없어 확인을 거친다. confirm 모달이 열려 있는 동안에는 mutation.isPending 이 아직 false다.
     // 같은 tick의 연속 클릭도 즉시 차단하도록 await 전에 동기 선점하고, 취소·실패를 포함해 finally에서 푼다.
     const originAuthScopeKey = liveAuthRef.current.authScopeKey;
+    const originEpoch = getAuthorizationRequestEpoch();
+    const isSameRejectContext = () => (
+      !unmountedRef.current
+      && liveAuthRef.current.authScopeKey === originAuthScopeKey
+      && getAuthorizationRequestEpoch() === originEpoch
+      && liveAuthRef.current.canReadApprovals
+      && liveAuthRef.current.canApprovePermission
+    );
     pendingActionRef.current = true;
     setPendingAction(aprvYn);
     try {
@@ -475,12 +489,7 @@ export default function ApprovalHubClient() {
         variant: 'destructive',
         signal: createConfirmSignal(),
       });
-      if (
-        !isConfirmed
-        || liveAuthRef.current.authScopeKey !== originAuthScopeKey
-        || !liveAuthRef.current.canReadApprovals
-        || !liveAuthRef.current.canApprovePermission
-      ) return;
+      if (!isConfirmed || !isSameRejectContext()) return;
 
       await confirmMutation.mutateAsync({
         ifmlAtrzSn: item.ifmlAtrzSn,
@@ -489,15 +498,17 @@ export default function ApprovalHubClient() {
         version,
         onBehalfOf: item.onBehalfOfId ?? undefined,
       });
+      if (!isSameRejectContext()) return;
       toast(`성공적으로 ${actionNm}되었습니다.`, 'success');
       setRejectReason('');
       setActionError('');
       moveAfter(item);
     } catch (error) {
+      if (!isSameRejectContext()) return;
       reportDecisionFailure(error, actionNm);
     } finally {
       pendingActionRef.current = false;
-      setPendingAction(null);
+      if (!unmountedRef.current) setPendingAction(null);
     }
   };
 
@@ -532,7 +543,21 @@ export default function ApprovalHubClient() {
           */}
           {canDraft && (
           <Button type="button" disabled={isActionPending} onClick={() => {
-            void navigate(() => { setRejectReason(''); decisionValidation.setFormErrors({}, false); setResubmission(undefined); setDraftOpen(true); });
+            const originAuthScopeKey = liveAuthRef.current.authScopeKey;
+            const originEpoch = getAuthorizationRequestEpoch();
+            void navigate(() => {
+              if (
+                unmountedRef.current
+                || liveAuthRef.current.authScopeKey !== originAuthScopeKey
+                || getAuthorizationRequestEpoch() !== originEpoch
+                || !liveAuthRef.current.canDraft
+              ) return;
+              setRejectReason('');
+              decisionValidation.setFormErrors({}, false);
+              setResubmission(undefined);
+              setDraftTemplate(undefined);
+              setDraftOpen(true);
+            });
           }}>
             <Plus aria-hidden="true" />
             새 결재 기안
@@ -800,6 +825,7 @@ export default function ApprovalHubClient() {
             collaborationDisabled={isActionPending || !detailFresh}
             referenceDisabled={isActionPending || !detailFresh || selectedQueued || !hasListedDocument}
             currentUserId={user?.esntlId}
+            authScopeKey={authScopeKey}
           />
         </div>
       ) : undefined}
