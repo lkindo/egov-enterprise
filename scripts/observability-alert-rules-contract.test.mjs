@@ -26,6 +26,8 @@ test('the repository alert rules are bound to real metric sources', () => {
 
 test('every way an alert can go silently dark is red', () => {
   const cases = [
+    ['session count source renamed', mutate(PATHS.sessionMetrics, 'nuri.dashboard.sessions', 'nuri.dashboard.count'), /RealTimeDashboardService/],
+    ['local quota proof removed', mutate(PATHS.quotaMetricsTest, 'nuri_dispatch_quota_jdbc 0.0', 'nuri_dispatch_quota_jdbc 1.0'), /JdbcUserRateLimitStoreTest/],
     ['Java metric renamed', mutate(PATHS.rateLimitFilter, 'REJECTION_METRIC = "security.ratelimit.rejected"', 'REJECTION_METRIC = "security.ratelimit.denied"'), /REJECTION_METRIC/],
     ['bucket tag renamed', mutate(PATHS.rateLimitFilter, 'REJECTION_BUCKET_TAG = "bucket"', 'REJECTION_BUCKET_TAG = "limit"'), /REJECTION_BUCKET_TAG/],
     ['Prometheus name proof removed', mutate(PATHS.rateLimitTest, 'security_ratelimit_rejected_total{bucket=\\"login\\"} 1.0', 'security_ratelimit_rejected{bucket=\\"login\\"}'), /RateLimitFilterTest/],

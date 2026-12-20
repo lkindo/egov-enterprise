@@ -24,6 +24,13 @@
 ⚠ 요청 제한 필터는 HTTP 관측 필터보다 먼저 응답을 끝낸다. 그래서 **429 는 `http_server_requests` 에 나타나지 않는다.**
 429 추세는 반드시 전용 카운터로 본다.
 
+### 다중 노드 접속 수와 발송 한도 확인
+
+Golden Signals의 마지막 패널을 읽기 전에 각 API 인스턴스를 한 번씩 수집하는지 확인한다. 같은 배포의 `up{job="egov-api"}`가 모두 1이고, 두 지표 각각의 `instance` 목록이 배포 대상과 일치해야 한다. 수집이 끊기거나 구버전 노드가 섞이면 일부 노드만 집계된다. 여러 환경을 함께 수집할 때는 환경별로 쿼리를 제한한다.
+
+- `sum by (application) (nuri_dashboard_sessions{})`는 인증된 소켓 연결 수를 합산한다. 한 사람이 여러 탭을 열면 여러 연결로 센다. 화면의 실시간 값은 접속한 서버 범위로 유지한다.
+- `min by (application) (nuri_dispatch_quota_jdbc{})`가 0이면 내장 JDBC 저장소를 쓰지 않는 노드가 있다. 1이면 지표를 보내는 모든 노드가 내장 JDBC를 쓴다. 메일·문자 한도를 공유하려면 [배포 조건](deployment-topology-boundary.md)에 따라 모든 노드에 `USER_RATE_LIMIT_STORE=database`를 적용하고 같은 PostgreSQL 원장을 가리키는지 별도로 확인한다. 이 값으로 API 전역 요청 한도의 공유 여부를 판단할 수 없다.
+
 ## 2. JSON 로그 켜기
 
 수집기(Filebeat·Fluent Bit·Loki 등)를 붙일 때 API 의 프로파일에 `json-logs` 를 더한다. 서버 overlay 에 둔다.

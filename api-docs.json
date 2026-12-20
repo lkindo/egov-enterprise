@@ -13225,7 +13225,7 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "설문 응답 제출 성공",
             "content": {
               "application/json": {
                 "schema": {
@@ -13286,6 +13286,16 @@
           },
           "500": {
             "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "설문 제출 대기 시간 초과 또는 대기 중단 (S002)",
             "content": {
               "application/json": {
                 "schema": {
@@ -22696,7 +22706,7 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "게시판 일괄 삭제 성공",
             "content": {
               "application/json": {
                 "schema": {
@@ -22727,6 +22737,16 @@
           },
           "403": {
             "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상 게시판이 하나 이상 없음 (C007)",
             "content": {
               "application/json": {
                 "schema": {

@@ -500,6 +500,42 @@ describe('SurveyQuestionsPanel', () => {
     });
   });
 
+  it('새 선택 항목에 직접 입력을 허용하고 다른 문항으로 옮기면 초기화한다', async () => {
+    mocked.getQuestions.mockResolvedValue([QUESTION_WITH_ITEM, { ...QUESTION_WITH_ITEM, srvyQstnSn: 302, items: [] }] as never);
+    const user = userEvent.setup();
+    renderPanel();
+    await selectSurvey(user);
+    await user.click((await screen.findAllByRole('button', { name: /항목 추가/ }))[0]!);
+    const option = () => screen.getByRole('checkbox', { name: '기타 직접 입력 허용' });
+    await user.click(option());
+    confirmMock.mockResolvedValueOnce(false);
+    await user.click(screen.getByRole('button', { name: /항목 추가/ }));
+    expect(option()).toBeChecked();
+    expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ title: '저장하지 않은 변경' }));
+    await user.click(screen.getByRole('button', { name: /항목 추가/ }));
+    expect(option()).not.toBeChecked();
+    await user.click(option());
+    await user.type(screen.getByLabelText('새 항목 내용'), '기타');
+    await user.click(screen.getByRole('button', { name: '추가' }));
+    await waitFor(() => expect(mocked.createItem).toHaveBeenCalledWith(
+      302, expect.objectContaining({ artclCn: '기타', etcAnsYn: 'Y' }), 3));
+  });
+
+  it('기존 선택 항목의 직접 입력 허용을 끄면 버전과 함께 저장한다', async () => {
+    mocked.getQuestions.mockResolvedValue([{ ...QUESTION_WITH_ITEM,
+      items: [{ ...QUESTION_WITH_ITEM.items[0], etcAnsYn: 'Y' }] }] as never);
+    const user = userEvent.setup();
+    renderPanel();
+    await selectSurvey(user);
+    await user.click(await screen.findByRole('button', { name: '예 항목 수정' }));
+    const checkbox = screen.getByRole('checkbox', { name: '기타 직접 입력 허용' });
+    expect(checkbox).toBeChecked();
+    await user.click(checkbox);
+    await user.click(screen.getByRole('button', { name: /저장/ }));
+    await waitFor(() => expect(mocked.updateItem).toHaveBeenCalledWith(
+      401, { artclCn: '예', artclSn: 1, etcAnsYn: 'N' }, 3));
+  });
+
   it('내부 항목 form의 길이 오류도 write 없이 인라인 연결·첫 focus한다', async () => {
     mocked.getQuestions.mockResolvedValue([QUESTION_WITHOUT_ITEMS]);
     const user = userEvent.setup();

@@ -157,6 +157,14 @@ public class BoardMasterApiController {
             description = "대상마다 지정 용도 없음·비활성·게시글 0건을 재검증하며, 하나라도 어긋나면 전체가 롤백됩니다. 없는 대상이 "
                     + "있으면 404 이고 다른 검사보다 먼저입니다. 지정 게시판이 섞이면 요청 순서와 상관없이 409(B007), 사용 중·글 있음은 400 입니다.")
     @nuri.api.support.ConflictResponse("지정 게시판이 섞여 있음 (code: B007)")
+    @io.swagger.v3.oas.annotations.responses.ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+                    description = "게시판 일괄 삭제 성공", useReturnTypeSchema = true),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "대상 게시판이 하나 이상 없음 (C007)",
+                    content = @io.swagger.v3.oas.annotations.media.Content(mediaType = "application/json",
+                            schema = @io.swagger.v3.oas.annotations.media.Schema(ref = "#/components/schemas/ApiResponseVoid")))
+    })
     @PostMapping("/batch/delete")
     @nuri.foundation.core.annotation.SensitiveOperation("게시판 일괄 영구 삭제")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.admin.content.board.BoardMasterApiController#deleteBoardMastersInBatch')")

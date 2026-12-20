@@ -693,6 +693,9 @@ export function resultPath(options, runId) {
 /** 배포 전 합성 백업을 일회용 DB에 올려 다음 릴리스를 적용한다. 복원 검사는 별도 DB에서 다시 시작한다. */
 export function upgradeSyntheticRestore(runtime, backup, next) {
   if (!backup.synthetic) throw fail('배포 리허설에는 합성 백업만 허용한다');
+  const last = flywayOrder(readdirSync(next)).findLast(name => name.startsWith('V'));
+  if (!last) throw fail('리허설 대상에 버전 마이그레이션이 없다');
+  const expected = last.slice(1, last.indexOf('__')).replaceAll('_', '.');
   runtime.flyway(next, ['migrate']);
   runtime.flyway(next, ['validate']);
   const from = backup.schemaVersion;
@@ -700,6 +703,7 @@ export function upgradeSyntheticRestore(runtime, backup, next) {
   if (!/^\d+(?:\.\d+)*$/u.test(to) || to.localeCompare(from, 'en', { numeric: true }) <= 0) {
     throw fail('리허설 대상의 스키마 버전이 상승하지 않았다');
   }
+  if (to !== expected) throw fail('복원본의 스키마 버전이 대상 릴리스의 최종 버전과 일치하지 않는다');
   return { from, to };
 }
 

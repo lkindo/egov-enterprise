@@ -47,7 +47,12 @@ export function useSurveyQuestionsPanel(
   const [newQuestionMultiple, setNewQuestionMultiple] = useState(false);
   const [newQuestionFreeText, setNewQuestionFreeText] = useState(false);
   const [newQuestionMaxChoice, setNewQuestionMaxChoice] = useState('2');
-  const [newItemFor, setNewItemFor] = useState<number | null>(null);
+  const [newItemFor, selectItemQuestion] = useState<number | null>(null);
+  const [newItemOther, setNewItemOther] = useState(false);
+  const setNewItemFor = (question: number | null) => {
+    selectItemQuestion(question);
+    setNewItemOther(false);
+  };
   const [newItemText, setNewItemText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [deletingTarget, setDeletingTarget] = useState<string | null>(null);
@@ -106,7 +111,7 @@ export function useSurveyQuestionsPanel(
   } = editing;
   // 설문지 등록 폼의 입력·처리 중 상태는 SurveyCreateForm 이 따로 등록한다(같은 미저장 확인에 모인다).
   const navigate = useUnsavedChanges(() => ({
-    dirty: Boolean(newQuestion || newItemText || (editingTarget && editingText !== originalEditingText)
+    dirty: Boolean(newQuestion || newItemText || newItemOther || editing.otherChanged || (editingTarget && editingText !== originalEditingText)
       || (editingTarget === 'survey' && PERIOD_FIELDS.some((name) => editingPeriod[name] !== originalEditingPeriod[name]))),
     pending: surveyDeletePendingRef.current || questionPendingRef.current || itemPendingRef.current || deletePendingRef.current || editPendingRef.current,
   }));
@@ -148,6 +153,8 @@ export function useSurveyQuestionsPanel(
     setNewQuestionMaxChoice,
     newItemFor,
     setNewItemFor,
+    newItemOther,
+    setNewItemOther,
     newItemText,
     setNewItemText,
     error,

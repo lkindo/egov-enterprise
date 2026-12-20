@@ -38,7 +38,7 @@ export default function SurveyQuestionsPanel() {
     queryClient, confirm, srvySn, setSrvySn, copySource, setCopySource,
     newQuestion, setNewQuestion, newQuestionMultiple, setNewQuestionMultiple,
     newQuestionFreeText, setNewQuestionFreeText, newQuestionMaxChoice, setNewQuestionMaxChoice,
-    newItemFor, setNewItemFor, newItemText, setNewItemText, error, setError,
+    newItemFor, setNewItemFor, newItemText, setNewItemText, newItemOther, setNewItemOther, error, setError,
     deletingTarget, setDeletingTarget, questionPendingRef, itemPendingRef,
     deletePendingRef, surveyDeletePendingRef, releasePendingRef, surveysKey, invalidate,
     editing, navigate, questions, questionsVersion, isLoading, isQuestionsError,
@@ -321,6 +321,8 @@ export default function SurveyQuestionsPanel() {
                   )}
                   newItemFor={newItemFor}
                   setNewItemFor={setNewItemFor}
+                  newItemOther={newItemOther}
+                  setNewItemOther={setNewItemOther}
                   newItemText={newItemText}
                   setNewItemText={setNewItemText}
                   itemPendingRef={itemPendingRef}

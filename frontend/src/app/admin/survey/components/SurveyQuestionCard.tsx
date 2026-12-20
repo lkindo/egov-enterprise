@@ -4,6 +4,7 @@ import type { ReactNode, RefObject } from 'react';
 import { Check, Loader2, MessageSquareText, Pencil, Plus, X } from 'lucide-react';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { FormErrorSummary } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
@@ -14,7 +15,7 @@ import { FREE_TEXT, FREE_TEXT_ANSWER_SLOT, type SurveyItemUpdate, type SurveyQue
 import type { SurveyEditing } from './use-survey-editing';
 import type { SurveyVersion } from './use-survey-questions-mutations';
 
-type NewItem = { srvyQstnSn: number; srvySn: number; artclCn: string; srvyVersion: SurveyVersion };
+type NewItem = { srvyQstnSn: number; srvySn: number; artclCn: string; etcAnsYn?: string; srvyVersion: SurveyVersion };
 
 type Mutation<TVariables> = {
   mutate: (variables: TVariables, options?: { onSuccess?: () => void; onError?: (error: unknown) => void }) => void;
@@ -39,6 +40,8 @@ export function SurveyQuestionCard({
   renderDeleteItemAction,
   newItemFor,
   setNewItemFor,
+  newItemOther,
+  setNewItemOther,
   newItemText,
   setNewItemText,
   itemPendingRef,
@@ -63,6 +66,8 @@ export function SurveyQuestionCard({
   renderDeleteItemAction: (item: SurveyAnswer) => ReactNode;
   newItemFor: number | null;
   setNewItemFor: (value: number | null) => void;
+  newItemOther: boolean;
+  setNewItemOther: (value: boolean) => void;
   newItemText: string;
   setNewItemText: (value: string) => void;
   itemPendingRef: RefObject<boolean>;
@@ -76,6 +81,8 @@ export function SurveyQuestionCard({
   });
   const {
     editingTarget,
+    editingOther,
+    setEditingOther,
     editingText,
     setEditingText,
     editingVersion,
@@ -206,7 +213,7 @@ export function SurveyQuestionCard({
                 <span className="text-muted-foreground/50" aria-hidden="true">·</span>
                 {editingTarget === `item-${item.srvyArtclSn}` ? (
                   <form
-                    className="flex items-center gap-2 flex-1 min-w-0"
+                    className="flex flex-wrap items-center gap-2 flex-1 min-w-0"
                     noValidate
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -218,7 +225,7 @@ export function SurveyQuestionCard({
                             artclCn: validated.artclCn,
                             ...omitNulls({
                               artclSn: item.artclSn,
-                              etcAnsYn: item.etcAnsYn,
+                              etcAnsYn: editing.otherChanged ? (editingOther ? 'Y' : 'N') : item.etcAnsYn,
                             }),
                           },
                         }));
@@ -232,6 +239,11 @@ export function SurveyQuestionCard({
                       maxLength={4000}
                       autoFocus
                     />
+                    <label className="flex items-center gap-2">
+                      <Checkbox checked={editingOther} disabled={editItem.isPending}
+                        onCheckedChange={(value) => setEditingOther(value === true)} />
+                      기타 직접 입력 허용
+                    </label>
                     <Button type="submit" size="sm" disabled={editItem.isPending} aria-busy={editItem.isPending || undefined} className="shrink-0">
                       {editItem.isPending ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />} 저장
                     </Button>
@@ -241,7 +253,7 @@ export function SurveyQuestionCard({
                   </form>
                 ) : (
                   <>
-                    <span className="flex-1 min-w-0 break-words">{item.artclCn}</span>
+                    <span className="flex-1 min-w-0 break-words">{item.artclCn}{item.etcAnsYn === 'Y' && ' (직접 입력 허용)'}</span>
                     {canUpdateSurvey && (
                       <Button
                         variant="ghost"
@@ -249,7 +261,7 @@ export function SurveyQuestionCard({
                         aria-label={`${item.artclCn} 항목 수정`}
                         disabled={deletingTarget !== null || editingTarget !== null || addQuestion.isPending || addItem.isPending || headWritePending}
                         className="h-7 w-7"
-                        onClick={() => beginEdit(`item-${item.srvyArtclSn}`, item.artclCn ?? '', item.srvyVersion)}
+                        onClick={() => beginEdit(`item-${item.srvyArtclSn}`, item.artclCn ?? '', item.srvyVersion, item.etcAnsYn === 'Y')}
                       >
                         <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       </Button>
@@ -273,7 +285,7 @@ export function SurveyQuestionCard({
                 artclCn: newItemText,
               });
               if (!validated) return;
-              void submitItem({ ...validated, srvyVersion: q.srvyVersion });
+              void submitItem({ ...validated, srvyVersion: q.srvyVersion, ...(newItemOther && { etcAnsYn: 'Y' }) });
             }}
             noValidate
             className="space-y-2 pt-2"
@@ -314,11 +326,17 @@ export function SurveyQuestionCard({
                   if (itemPendingRef.current || questionPendingRef.current || deletePendingRef.current) return;
                   itemValidation.setFormErrors({}, false);
                   setNewItemFor(null);
+                  setNewItemText('');
                 }}
               >
                 취소
               </Button>
             </div>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={newItemOther} disabled={addItem.isPending}
+                onCheckedChange={(value) => setNewItemOther(value === true)} />
+              기타 직접 입력 허용
+            </label>
             {itemValidation.errors.artclCn ? (
               <p {...itemValidation.messageProps('artclCn')} className="text-xs font-bold text-destructive-emphasis" />
             ) : null}
@@ -335,7 +353,7 @@ export function SurveyQuestionCard({
                 setNewItemFor(q.srvyQstnSn);
                 setNewItemText('');
               };
-              if (newItemText) void navigate(open);
+              if (newItemText || newItemOther) void navigate(open);
               else open();
             }}
           >

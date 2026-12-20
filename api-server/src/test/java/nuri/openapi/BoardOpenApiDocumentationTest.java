@@ -24,6 +24,14 @@ class BoardOpenApiDocumentationTest {
   @Autowired private MockMvc mockMvc;
 
   @Test
+  void missingBatchDeleteTargetIsDocumented() throws Exception {
+    mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+        .andExpect(jsonPath("$['paths']['/api/v1/admin/system/board-masters/batch/delete']['post']"
+            + "['responses']['404']['content']['application/json']['schema']['$ref']")
+            .value("#/components/schemas/ApiResponseVoid"));
+  }
+
+  @Test
   @DisplayName("공개 FAQ 전용 경로와 closed response schema가 OpenAPI에 노출된다")
   void publicFaqQueryContract_isDocumented() throws Exception {
     String content = mockMvc.perform(get("/v3/api-docs")
