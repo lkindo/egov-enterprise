@@ -572,7 +572,7 @@ export const COMMON_USER_COLUMNS: Column<UserManage>[] = [
 
 export function buildStandardUserColumns(
   departments: ReadonlyArray<{ ognzId?: string | null; ognzNm?: string | null }> | null | undefined,
-  { compact = false }: { compact?: boolean } = {},
+  { compact = false, preserveSortKey }: { compact?: boolean; preserveSortKey?: string } = {},
 ): Column<UserManage>[] {
   const statusColumn: Column<UserManage> = {
     header: '상태',
@@ -587,7 +587,19 @@ export function buildStandardUserColumns(
     ),
   };
 
-  if (compact) return [statusColumn];
+  const createdAtColumn: Column<UserManage> = {
+    header: '등록일',
+    sortKey: 'crtDt',
+    serverSortKey: 'crtDt',
+    className: 'whitespace-nowrap',
+    // crtDt 는 Jackson 이 직렬화한 LocalDateTime(타임존 없음)이다. `new Date()` 로 해석하면
+    // 로컬 타임존만큼 날짜가 밀 수 있으므로 문자열 앞 10자리를 그대로 표기한다.
+    accessor: (user: UserManage) => (
+      <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{toDisplayYmd(user.crtDt?.slice(0, 10))}</span>
+    ),
+  };
+
+  if (compact) return preserveSortKey === 'crtDt' ? [statusColumn, createdAtColumn] : [statusColumn];
 
   return [
     statusColumn,
@@ -601,7 +613,7 @@ export function buildStandardUserColumns(
               ? departmentLabel(user.ognzId, departments)
               : <span className="whitespace-nowrap text-muted-foreground">미지정</span>}
           </span>
-          {user.ofcpsNm ? <span className="block whitespace-nowrap text-xs text-muted-foreground">{user.ofcpsNm}</span> : null}
+          {user.ofcpsNm ? <span className="block break-keep [overflow-wrap:anywhere] text-xs text-muted-foreground">{user.ofcpsNm}</span> : null}
         </div>
       ),
     },
@@ -611,23 +623,19 @@ export function buildStandardUserColumns(
       accessor: (user: UserManage) => (
         user.emlAddr || user.mblTelno ? (
           <div className="flex flex-col gap-0.5">
-            {user.emlAddr ? <span className="break-normal [overflow-wrap:anywhere] text-xs text-muted-foreground">{user.emlAddr}</span> : null}
+            {user.emlAddr ? (
+              <span className="break-words text-xs text-muted-foreground">
+                {user.emlAddr.includes('@')
+                  ? <>{user.emlAddr.slice(0, user.emlAddr.indexOf('@') + 1)}<wbr />{user.emlAddr.slice(user.emlAddr.indexOf('@') + 1)}</>
+                  : user.emlAddr}
+              </span>
+            ) : null}
             {user.mblTelno ? <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{user.mblTelno}</span> : null}
           </div>
         ) : <span className="text-muted-foreground">-</span>
       ),
     },
-    {
-      header: '등록일',
-      sortKey: 'crtDt',
-      serverSortKey: 'crtDt',
-      className: 'whitespace-nowrap',
-      // crtDt 는 Jackson 이 직렬화한 LocalDateTime(타임존 없음)이다. `new Date()` 로 해석하면
-      // 로컬 타임존만큼 날짜가 밀 수 있으므로 문자열 앞 10자리를 그대로 표기한다.
-      accessor: (user: UserManage) => (
-        <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{toDisplayYmd(user.crtDt?.slice(0, 10))}</span>
-      ),
-    },
+    createdAtColumn,
   ];
 }
 
@@ -950,7 +958,7 @@ export function AbsenceStateBadge({
         부재
       </span>
       {delegation ? (
-        <span className="whitespace-nowrap break-keep text-xs text-muted-foreground">
+        <span className="break-keep [overflow-wrap:anywhere] text-xs text-muted-foreground">
           대리결재 {delegateName ?? delegation.sbtAprvrId} · {shortYmd(delegation.absnBgngYmd)}~{shortYmd(delegation.absnEndYmd)}
         </span>
       ) : null}

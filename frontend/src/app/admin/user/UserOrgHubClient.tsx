@@ -304,6 +304,20 @@ export default function UserOrgHubClient({
     ...(canDeleteUser ? [{ label: '일괄 삭제', icon: <UserMinus size={16} />, variant: 'destructive' as const, disabled: isSaving, ariaBusy: activeWriteOperation === 'bulk-delete', pendingLabel: '일괄 삭제 처리 중…', onClick: handleBulkDelete }] : []),
   ];
 
+  const [isWideSplit, setIsWideSplit] = useState(true);
+  useEffect(() => {
+    const container = masterPaneRef.current?.parentElement?.parentElement;
+    if (!container || typeof ResizeObserver === 'undefined') return undefined;
+    const sync = () => {
+      const width = container.getBoundingClientRect().width;
+      if (width > 0) setIsWideSplit(width >= 960);
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [activeTab]);
+
   const userColumns: Column<UserManage>[] = [
     ...COMMON_USER_COLUMNS,
     ...(activeTab === 'ABSENCES'
@@ -314,7 +328,10 @@ export default function UserOrgHubClient({
             accessor: (user: UserManage) => <AbsenceActionCell user={user} absenceState={absenceOf(user)} absencePendingId={absencePendingId} onEditDelegation={approvalDelegationAvailable ? setDelegationTarget : undefined} handleToggleAbsence={handleToggleAbsence} />,
           }] : []),
         ] satisfies Column<UserManage>[]
-      : buildStandardUserColumns(departments, { compact: Boolean(selectedItem) })),
+      : buildStandardUserColumns(departments, {
+          compact: Boolean(selectedItem) && isWideSplit,
+          preserveSortKey: userSort.sortBy,
+        })),
   ];
 
   const meta = TAB_META[activeTab];

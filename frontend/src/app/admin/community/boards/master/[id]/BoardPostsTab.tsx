@@ -294,9 +294,9 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
       accessor: (post) => {
         const counts = postCounts(post);
         return (
-          <div className="min-w-[10rem] max-w-[14rem] space-y-0.5 text-left">
+          <div className="space-y-0.5 text-left md:min-w-[10rem] md:max-w-[14rem]">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span className="break-keep font-medium text-foreground">{post.pstTtl}</span>
+              <span className="break-keep [overflow-wrap:anywhere] font-medium text-foreground">{post.pstTtl}</span>
               {post.pinned === true && <Badge variant="outline" className="whitespace-nowrap text-xs">상단 고정</Badge>}
               {post.scrtYn === 'Y' && <Badge variant="outline" className="whitespace-nowrap text-xs">비밀글</Badge>}
             </div>

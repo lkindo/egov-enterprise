@@ -243,7 +243,7 @@ export default function TemplateAdminClient({
       className: 'w-24 whitespace-nowrap',
       accessor: (item: TmplatInfo) => (
         <span className="inline-block whitespace-nowrap text-xs font-bold text-muted-foreground tracking-tight bg-muted px-2 py-1 rounded-md">
-          {/* [2026-09-26 DIP V9] 모르는 코드를 '일반' 으로 부르지 않는다 — 원문을 보여야 관리자가 잘못 들어간 값을 찾는다. */}
+          {/* 모르는 코드를 '일반'으로 부르지 않는다 — 원문을 보여야 관리자가 잘못 들어간 값을 찾는다. */}
           {TEMPLATE_CATEGORY_LABEL[item.tmpltSeCd ?? ''] ?? (item.tmpltSeCd || '-')}
         </span>
       )

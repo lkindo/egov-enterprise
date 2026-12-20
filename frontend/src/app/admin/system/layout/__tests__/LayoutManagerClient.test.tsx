@@ -88,10 +88,10 @@ it('헤딩 계층(h1→h2), 2자리 소수 곡률 표기, 시뮬레이터 테두
   expect(container.querySelectorAll('h3')).toHaveLength(0);
   expect(screen.getByRole('heading', { level: 2, name: '모서리 둥글기' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 2, name: '브랜드 색상' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { level: 2, name: 'UX 토큰 미리보기' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 2, name: '실시간 시뮬레이터' })).toBeInTheDocument();
   expect(screen.getByText('기준 곡률').parentElement).toHaveTextContent('0.50rem');
   expect(screen.getByText('섹션 곡률').parentElement).toHaveTextContent('1.00rem');
   expect(screen.getByText('아이템 곡률').parentElement).toHaveTextContent('0.50rem');
-  const previewCard = screen.getByRole('heading', { level: 2, name: 'UX 토큰 미리보기' }).closest('div[style*="border-radius"]');
+  const previewCard = screen.getByText('UX 토큰 미리보기').closest('div[style*="border-radius"]');
   expect(previewCard).toHaveClass('border-2');
 });

@@ -102,7 +102,7 @@ const SystemLogsPrivacyClient = () => {
         {
             header: '정보주체 ID',
             accessor: (item: PrivacyLog) => (
-                <div className="truncate font-mono text-xs font-bold text-muted-foreground tabular-nums" title={item.trprId || undefined}>
+                <div className="break-all font-mono text-xs font-bold text-muted-foreground tabular-nums">
                     {item.trprId || '-'}
                 </div>
             ),

@@ -320,7 +320,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       }
     >
       {tabs.panel(
-        <div className="grid items-start gap-6 grid-cols-[minmax(0,1fr)] 2xl:grid-cols-[auto_1fr]">
+        <div className="grid items-start gap-6 grid-cols-[minmax(0,1fr)] 2xl:grid-cols-[auto_minmax(0,1fr)]">
           <div className="w-full sm:w-fit rounded-md border border-border bg-card p-2 sm:p-[var(--filter-pad)]">
             <Calendar
               className="p-0 sm:p-3"

@@ -230,10 +230,10 @@ export default function LayoutManagerClient() {
             className="h-full min-h-[700px] bg-muted/40 rounded-lg border-4 border-dashed border-border flex flex-col items-center justify-center p-12 relative overflow-hidden group"
           >
             <div className="absolute top-10 left-12 flex items-center gap-4">
-              <Badge variant="outline" className="bg-card/80 backdrop-blur-md border-none font-bold px-5 py-2.5 rounded-lg flex gap-3 shadow-lg">
-                <Monitor size={16} className="text-primary" />
+              <h2 className="bg-card/80 backdrop-blur-md text-foreground text-xs font-bold px-5 py-2.5 rounded-lg flex items-center gap-3 shadow-lg">
+                <Monitor size={16} aria-hidden="true" className="text-primary" />
                 실시간 시뮬레이터
-              </Badge>
+              </h2>
             </div>
 
             <div
@@ -252,9 +252,9 @@ export default function LayoutManagerClient() {
                 </div>
 
                 <div className="space-y-5">
-                  <h2 className="text-5xl font-bold tracking-tighter text-primary">
+                  <p className="text-5xl font-bold tracking-tighter text-primary">
                     UX 토큰 미리보기
-                  </h2>
+                  </p>
                   <p className="text-muted-foreground font-bold text-xl leading-relaxed">
                     선택하신 <span className="text-foreground">곡률과 테마 컬러</span>가 <br/>
                     실제 플랫폼 컴포넌트로 구현된 모습입니다.

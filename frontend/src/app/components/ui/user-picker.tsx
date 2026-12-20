@@ -101,13 +101,13 @@ export function UserPicker({
         </div>
         <div className="min-w-0 flex-1">
           <p className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-foreground">
-            <span className="truncate break-keep">{user.userNm}</span>
+            <span className="break-keep [overflow-wrap:anywhere]">{user.userNm}</span>
             {user.absent ? <span id={absenceId} className="flex shrink-0"><AbsenceBadge absent /></span> : null}
           </p>
-          <p id={deptId} className="truncate text-xs text-muted-foreground">{user.deptNm || '소속 부서 없음'}</p>
+          <p id={deptId} className="break-keep [overflow-wrap:anywhere] text-xs text-muted-foreground">{user.deptNm || '소속 부서 없음'}</p>
         </div>
       </div>
-      <div className="shrink-0 max-w-[9rem] truncate text-xs font-mono text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
+      <div className="shrink-0 max-w-[11rem] break-all text-right text-xs font-mono text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
         고유 ID: {user.esntlId}
       </div>
     </div>

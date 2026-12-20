@@ -142,7 +142,7 @@ export default function AuditJournalClient() {
       header: '대상',
       className: 'max-w-[7rem]',
       accessor: (row) => (
-        <span className="block truncate font-mono text-xs tabular-nums" title={row.targetId ?? undefined}>
+        <span className="block break-all font-mono text-xs tabular-nums">
           {row.targetId ?? '-'}
         </span>
       ),

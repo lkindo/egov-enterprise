@@ -22,23 +22,18 @@ export default async function ExternalHrPage() {
     // 프리페치 실패를 '빈 페이지'로 바꿔치기하면 화면이 "데이터 0건"으로 거짓말한다(감사 P1-1).
     // 실패 시 null 을 넘겨 클라이언트가 직접 재조회하고, 실패하면 error/onRetry 로 화면에 드러내게 한다.
     const serverUser = await getServerUser();
-    let initialPage: PageResponse<ExternalHrListItem> | null = null;
-    let initialEvents: EventInfo[] | null = null;
-    if (canPermission(serverUser, 'EXT_HR_READ')) {
-        try {
+    const [pageResult, eventsResult] = await Promise.allSettled([
+        canPermission(serverUser, 'EXT_HR_READ')
             // 서버는 1부터 세는 page 를 받는다(ADR-0036)
-            initialPage = await externalHrAdminService.getExternalHrList({ page: 1, size: PAGE_SIZE });
-        } catch {
-            // null 시드는 클라이언트 재조회와 기존 오류 상태를 유지한다.
-        }
-    }
-    if (canPermission(serverUser, 'EVENT_READ')) {
-        try {
-            initialEvents = await fetchAllPages((page, size) => eventService.getEvents({ page, size }));
-        } catch {
-            // 행사명 사전 프리페치 실패 시 클라이언트가 다시 조회한다.
-        }
-    }
+            ? externalHrAdminService.getExternalHrList({ page: 1, size: PAGE_SIZE })
+            : Promise.resolve(null),
+        canPermission(serverUser, 'EVENT_READ')
+            ? fetchAllPages((page, size) => eventService.getEvents({ page, size }))
+            : Promise.resolve(null),
+    ]);
+    // null 시드는 클라이언트 재조회와 기존 오류 상태를 유지한다.
+    const initialPage: PageResponse<ExternalHrListItem> | null = pageResult.status === 'fulfilled' ? pageResult.value : null;
+    const initialEvents: EventInfo[] | null = eventsResult.status === 'fulfilled' ? eventsResult.value : null;
 
     return (
         <Suspense fallback={<div className="flex items-center justify-center min-h-[400px]"><h1 className="sr-only">외부 인사 연계를 불러오는 중</h1>불러오는 중…</div>}>

@@ -566,8 +566,12 @@ export default function ExternalHrClient({
       header: '이메일',
       className: 'min-w-[9rem]',
       accessor: (item) => (
-        <span className="break-normal [overflow-wrap:anywhere] text-xs font-bold text-muted-foreground tracking-tight">
-          {item.emlAddr || '-'}
+        <span className="break-words text-xs font-bold text-muted-foreground tracking-tight">
+          {item.emlAddr
+            ? (item.emlAddr.includes('@')
+              ? <>{item.emlAddr.slice(0, item.emlAddr.indexOf('@') + 1)}<wbr />{item.emlAddr.slice(item.emlAddr.indexOf('@') + 1)}</>
+              : item.emlAddr)
+            : '-'}
         </span>
       )
     },
