@@ -27,6 +27,9 @@ vi.mock('@/lib/auth/session-broadcast', () => ({
   },
 }));
 
+// 다른 계정이 확정되면 문서를 다시 받는다 — 판정은 AuthContext.page-reload.test.tsx 가 본다. jsdom 은 다시 받기를 구현하지 않는다.
+vi.mock('@/lib/auth/page-reload', () => ({ reloadCurrentPage: vi.fn() }));
+
 // Mock the authService
 vi.mock('@/services/foundation/auth/authService', () => ({
   authService: {

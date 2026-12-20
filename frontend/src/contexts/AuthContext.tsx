@@ -9,6 +9,8 @@ import type { AuthLoginData } from '@/lib/auth/auth-bff-contract';
 import { loginErrorMessage } from '@/lib/auth/login-error';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { announceSession, listenSession } from '@/lib/auth/session-broadcast';
+import { canOpenPage } from '@/lib/auth/page-access';
+import { reloadCurrentPage } from '@/lib/auth/page-reload';
 import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
 import {
   purgeBoardDraftStorage,
@@ -61,6 +63,20 @@ export function isTransientAuthCheckFailure(error: unknown): boolean {
 /** 일시 장애 뒤 다시 묻는 간격(ms). 마지막 간격으로 회복될 때까지 계속 묻고, 포커스·온라인·권한 변경 신호가 먼저 오면 그 확인이 대신한다. */
 export const TRANSIENT_AUTH_RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000] as const;
 
+/**
+ * 화면이 떠 있는 채 사용자가 확정됐을 때 지금 화면을 서버에서 다시 받아야 하는가. {@code shown} 은 이 문서가 마지막으로 확정한
+ * 사용자다(이 탭이 직접 로그인·로그아웃하면 비운다). 공급자는 루트 레이아웃에 있어 화면 사이의 클라이언트 이동에도 남는다.
+ * - 다른 계정: 페이지 접근·서버 첫 자료·서버 props·로컬 상태·라우터 캐시가 모두 이전 계정으로 정해졌다.
+ * - 같은 사람의 권한 변경: 지금 경로에 더는 들어갈 수 없을 때만 — 들어갈 수 있으면 작성 중 입력을 두고 조회만 다시 한다.
+ *   판정은 라우트 게이트(proxy.ts)와 같은 함수다. 다시 받으면 게이트가 최종 판정한다.
+ */
+function mustReloadForConfirmedUser(shown: UserInfo | null, next: UserInfo): boolean {
+  if (!shown) return false;
+  if (shown.id !== next.id || shown.esntlId !== next.esntlId) return true;
+  if (shown.authorizationVersion === next.authorizationVersion) return false;
+  return !canOpenPage(next, window.location.pathname);
+}
+
 export function AuthProvider({ 
   children,
   initialUser = null
@@ -73,6 +89,13 @@ export function AuthProvider({
   const [isMfaPending, setMfaPending] = useState(false);
   const queryClient = useQueryClient();
   const currentUser = useRef(initialUser);
+  /** 이 문서가 마지막으로 확정한 사용자 — 다른 탭의 로그인 확인이나 세션 만료로 사용자가 잠시 비어도 남는다. */
+  const shownUser = useRef(initialUser);
+  /**
+   * 다른 탭이 로그인해 사용자를 확인하는 중인가와, 그때 이 탭에 있던 사용자. 확인 전에 사용자를 비우므로 그 사이 다른 탭이 로그아웃하면
+   * 이것으로 사용자가 있던 탭인지, 새 쿠키로 받은 자료가 있을 수 있는지 안다.
+   */
+  const signInCheck = useRef<{ from: UserInfo | null } | null>(null);
   const requestEpoch = useRef(0);
   const inFlightCheck = useRef<Promise<void> | null>(null);
   const mfaPending = useRef(false);
@@ -118,7 +141,14 @@ export function AuthProvider({
       // 목록 조건(검색어 포함)도 사용자 귀속이다 — 다음 사용자가 이어받지 않게 함께 지운다.
       purgeSessionListState();
     }
-    if (nextUser) markSignedIn();
+    if (nextUser) {
+      markSignedIn();
+      signInCheck.current = null;
+      const reload = mustReloadForConfirmedUser(shownUser.current, nextUser);
+      shownUser.current = nextUser;
+      // 문서를 다시 받는 일은 비동기다 — 받는 동안에도 위에서 비운 캐시와 아래의 새 사용자로 그려 이전 계정의 자료를 쓰지 않는다.
+      if (reload) reloadCurrentPage();
+    }
     // [2026-10-21] 첫 화면 직후 재조회가 같은 사용자를 새 객체로 넣으면 context 가 바뀐다. 그때 스트리밍 공개를 기다리는
     //   셸 경계가 있으면 React 가 그 경계를 브라우저에서 다시 그리고 서버 사본이 잠시 숨은 채 남는다 — 내용이 같으면 두지 않는다.
     if (previous === nextUser || (previous && nextUser && JSON.stringify(previous) === JSON.stringify(nextUser))) return;
@@ -187,6 +217,9 @@ export function AuthProvider({
   const login = useCallback(async (credentials: LoginCredentials) => {
     mfaPending.current = false;
     setMfaPending(false);
+    // 이 탭이 직접 고른 계정이다 — 로그인 화면이 끝나고 스스로 이동하므로 다른 계정 확정으로 보고 다시 받지 않는다.
+    shownUser.current = null;
+    signInCheck.current = null;
     advanceAuthorizationRequestEpoch();
     const epoch = ++requestEpoch.current;
     inFlightCheck.current = null;
@@ -236,6 +269,8 @@ export function AuthProvider({
     ++requestEpoch.current;
     inFlightCheck.current = null;
     clearTransientRetry();
+    shownUser.current = null;
+    signInCheck.current = null;
     commitUser(null);
     setLoading(false);
     try {
@@ -293,6 +328,7 @@ export function AuthProvider({
         }
         // 다른 탭에서 새 세션으로 로그인했으므로 /auth/me 재확인 전에도 이전 계정의 예약 쓰기·확인창·캐시가 새 쿠키로 전송되지 않게 즉시 차단한다.
         setLoading(true);
+        signInCheck.current = { from: signInCheck.current?.from ?? currentUser.current };
         if (currentUser.current) commitUser(null);
         else advanceAuthorizationRequestEpoch();
         authorizationChanged();
@@ -303,13 +339,25 @@ export function AuthProvider({
       // 세션은 이미 끝났다(다른 탭의 로그아웃) — 사용자 재확인이 먼저 실패해 사용자가 비었어도 보낼 수 없는 대기 일을 거두고 다시
       //   로그인할 때 볼 안내를 남긴다(Codex 2차 검토). 요청 차단 표지는 사용자가 있던 탭에만 세운다 — 익명 화면의 공개 조회를 막지 않는다.
       runOnSessionLost();
-      if (!currentUser.current) {
+      // 다른 탭의 로그인을 확인하던 중이면 사용자는 이미 비어 있고, 그 사이 화면의 조회는 그 탭이 받은 쿠키로 나갔다. 사용자를 비울 때
+      //   캐시를 비웠으므로 그 뒤에 받은 자료는 지금 캐시에만 있다.
+      const pendingSignIn = signInCheck.current;
+      signInCheck.current = null;
+      const fetchedWithOtherSession = () => {
+        advanceAuthorizationRequestEpoch();
+        void queryClient.cancelQueries();
+        queryClient.clear();
+      };
+      if (!currentUser.current && !pendingSignIn?.from) {
+        if (pendingSignIn) fetchedWithOtherSession();
         setLoading(false);
         return;
       }
       markSignedOut();
       advanceAuthorizationRequestEpoch();
+      shownUser.current = null;
       commitUser(null);
+      if (pendingSignIn) fetchedWithOtherSession();
       window.location.replace('/login');
     });
     window.addEventListener('focus', refreshAuthorization);
@@ -324,7 +372,7 @@ export function AuthProvider({
       window.removeEventListener(AUTHORIZATION_CHANGED_EVENT, authorizationChanged);
       document.removeEventListener('visibilitychange', refreshAuthorization);
     };
-  }, [checkAuth, commitUser, invalidateAuthCheck, runAuthCheck]);
+  }, [checkAuth, commitUser, invalidateAuthCheck, queryClient, runAuthCheck]);
 
   // 값이 바뀔 때만 새 객체다 — 이 공급자는 앱 전체를 감싸므로 바뀌지 않은 값으로 아래 경계를 깨우지 않는다.
   const value = useMemo(

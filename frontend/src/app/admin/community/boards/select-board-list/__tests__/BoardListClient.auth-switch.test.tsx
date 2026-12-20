@@ -19,6 +19,7 @@ import type { UserInfo } from '@/services/foundation/auth/authService';
 const mocks = vi.hoisted(() => ({
   getPosts: vi.fn(),
   getCurrentUser: vi.fn(),
+  reload: vi.fn(),
   sessionHandler: null as null | ((message: { type: 'signed-in' } | { type: 'signed-out' }) => void),
 }));
 
@@ -33,6 +34,9 @@ vi.mock('next/link', () => ({
 vi.mock('@/services/foundation/auth/authService', () => ({
   authService: { login: vi.fn(), logout: vi.fn(), getCurrentUser: mocks.getCurrentUser },
 }));
+// 다른 계정이 확정되면 AuthContext 가 문서를 다시 받으라고 한다. 이 시험은 다시 받기 전까지(또는 '나가기 확인'을 취소해 남은
+//   화면에서) 화면이 스스로 이전 계정의 자료를 쓰지 않는지 본다.
+vi.mock('@/lib/auth/page-reload', () => ({ reloadCurrentPage: mocks.reload }));
 vi.mock('@/lib/auth/session-broadcast', () => ({
   announceSession: vi.fn(),
   listenSession: (handler: (message: { type: 'signed-in' } | { type: 'signed-out' }) => void) => {
@@ -125,6 +129,7 @@ describe('게시판 목록 — 화면이 떠 있는 채 계정·권한이 바뀔
     expect(screen.getByText('alice 의 비밀글')).toBeInTheDocument();
     expect(mocks.getPosts).not.toHaveBeenCalled();
     expect(cachedTitles(client)).toEqual(['공지', 'alice 의 비밀글']);
+    expect(mocks.reload).not.toHaveBeenCalled();
   });
 
   it('다른 탭에서 다른 계정으로 로그인하면 이전 계정의 첫 목록을 캐시에 다시 넣지 않고 새 계정으로 다시 읽는다', async () => {
@@ -143,6 +148,7 @@ describe('게시판 목록 — 화면이 떠 있는 채 계정·권한이 바뀔
     await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
     await waitFor(() => expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2));
 
+    await waitFor(() => expect(mocks.reload).toHaveBeenCalledTimes(1));
     // bob 의 응답 전에도 alice 의 목록을 캐시에 두거나 자리표시로 보이지 않는다.
     await waitFor(() => expect(mocks.getPosts).toHaveBeenCalled());
     expect(screen.getByText('목록을 불러오는 중')).toBeInTheDocument();
@@ -172,6 +178,7 @@ describe('게시판 목록 — 화면이 떠 있는 채 계정·권한이 바뀔
     expect(mocks.getPosts).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByText('alice 의 비밀글')).not.toBeInTheDocument());
     expect(screen.getByText('공지 · 추천함')).toBeInTheDocument();
+    expect(mocks.reload).not.toHaveBeenCalled();
   });
 
   it('첫 목록을 계산한 계정이 지금 사용자와 다르면(계정 전환 뒤 도착·다시 마운트) 처음부터 쓰지 않는다', async () => {
