@@ -24,16 +24,22 @@ public class CommentApiController {
     private final CommentService commentService;
     private final BoardAccessService boardAccess;
 
-    @Operation(summary = "댓글 목록 조회", description = "게시글의 댓글을 등록순으로 조회합니다. 게시글을 열람할 수 있는 사용자만 볼 수 있습니다.")
+    @Operation(summary = "댓글 목록 조회", description = "게시글의 댓글을 등록순으로 조회합니다. 게시글을 열람할 수 있는 사용자만 볼 수 있습니다. "
+            + "afterAnsSn 을 주면 그 번호 뒤의 댓글을 첫 쪽부터 size 건 주고, total 은 그 번호 뒤에 남은 댓글 수입니다 — 이어 읽는 사이 다른 댓글이 "
+            + "지워지거나 등록돼도 이미 있던 댓글이 빠지거나 겹치지 않습니다. afterAnsSn 과 2 이상의 page 를 함께 주면 400 입니다.")
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.comment.CommentApiController#getComments')")
     public ResponseEntity<ApiResponse<PageResponse<CommentDto>>> getComments(
             @RequestParam Long pstSn,
             @RequestParam String bbsId,
+            @io.swagger.v3.oas.annotations.Parameter(description = "이 번호 뒤의 댓글부터 읽는다(마지막으로 읽은 댓글 번호). 없으면 쪽 번호로 읽는다.")
+            @RequestParam(required = false) Long afterAnsSn,
             @PageableDefault(size = 10) Pageable pageable) {
         // [2026-10-23 ADR-0040 결정 1] 목록은 열람 경계 — 조회 대행 권한자는 사용 안 함 게시판 글의 댓글도 읽는다.
         boardAccess.assertCommentReadAccess(bbsId, pstSn);
-        Page<CommentDto> result = commentService.getComments(pstSn, bbsId, pageable);
+        Page<CommentDto> result = afterAnsSn == null
+                ? commentService.getComments(pstSn, bbsId, pageable)
+                : commentService.getCommentsAfter(pstSn, bbsId, afterAnsSn, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(result)));
     }
 

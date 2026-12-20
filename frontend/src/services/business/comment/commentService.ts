@@ -10,6 +10,12 @@ import {
   updateCommentOperation,
 } from '@/types/generated-operations';
 
+/**
+ * 게시글 상세가 처음 받는 댓글 수이자 이어 읽기 한 번에 받는 수 — 서버의 한 쪽 상한(100)과 같다.
+ * 상세 서버 로더와 댓글 영역이 같은 값을 써야 댓글 영역이 첫 쪽이 다 찼는지 판단할 수 있다.
+ */
+export const COMMENT_PAGE_SIZE = 100;
+
 const CommentViewSchema = CommentDtoSchema.extend({
   ansSn: CommentDtoSchema.shape.ansSn.unwrap(),
   pstSn: CommentDtoSchema.shape.pstSn.unwrap(),

@@ -242,6 +242,32 @@ class CommentServiceTest {
     }
 
     @Test
+    @DisplayName("번호 뒤부터 읽는 조회는 첫 쪽을 번호 오름차순으로 읽는다 — 요청의 정렬은 쓰지 않는다")
+    void getCommentsAfterReadsFirstSliceInNumberOrder() {
+        Pageable expected = PageRequest.of(0, 50, org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.ASC, "ansSn"));
+        Comment next = Comment.builder().ansSn(101L).pstSn(1L).bbsId("BBS_01").ansCn("다음 댓글").useYn("Y").build();
+        given(commentRepository.findByBbsIdAndPstSnAfter("BBS_01", 1L, 100L, expected))
+                .willReturn(new PageImpl<>(java.util.List.of(next), PageRequest.of(0, 1), 7));
+
+        Page<CommentDto> result = commentService.getCommentsAfter(1L, "BBS_01", 100L,
+                PageRequest.of(0, 50, org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "ansSn")));
+
+        assertThat(result.getContent()).extracting(CommentDto::getAnsSn).containsExactly(101L);
+        assertThat(result.getTotalElements()).isEqualTo(7);
+        verify(commentRepository).findByBbsIdAndPstSnAfter("BBS_01", 1L, 100L, expected);
+    }
+
+    @Test
+    @DisplayName("번호 뒤부터 읽는 조회에 두 번째 이후 쪽 번호가 함께 오면 읽지 않고 거부한다")
+    void getCommentsAfterRejectsPageNumber() {
+        assertThatThrownBy(() -> commentService.getCommentsAfter(1L, "BBS_01", 100L, PageRequest.of(1, 50)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(e -> assertThat(((BusinessException) e).getErrorCode())
+                        .isEqualTo(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE));
+        org.mockito.Mockito.verifyNoInteractions(commentRepository);
+    }
+
+    @Test
     @DisplayName("Create comment")
     void createComment() {
         // given

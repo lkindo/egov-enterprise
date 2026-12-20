@@ -117,6 +117,33 @@ class CommentRepositoryTest {
     }
 
     @Test
+    @DisplayName("번호 뒤부터 읽기는 커서 앞의 삭제에 밀리지 않고, 지운 댓글·다른 글의 댓글을 빼며, 전체 수는 커서 뒤에 남은 수다")
+    void readsAfterCursorRegardlessOfEarlierDeletion() {
+        Comment first = save("1");
+        Comment cursor = save("2");
+        Comment third = save("3");
+        Comment removedAfter = save("4");
+        save("5");
+        save("6");
+        commentRepository.save(Comment.builder().bbsId(BBS_ID).pstSn(PST_SN + 1).wrterId("tester")
+                .wrterNm("Tester").ansCn("다른 글").useYn("Y").build());
+        // 커서 앞 댓글이 지워져도 커서 뒤의 다음 댓글은 그대로 '3' 이다 — 쪽 번호로 읽었다면 한 행씩 당겨진다.
+        first.delete();
+        removedAfter.delete();
+        commentRepository.saveAndFlush(first);
+        commentRepository.saveAndFlush(removedAfter);
+        org.springframework.data.domain.Sort byNumber =
+                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.ASC, "ansSn");
+
+        Page<Comment> slice = commentRepository.findByBbsIdAndPstSnAfter(
+                BBS_ID, PST_SN, cursor.getAnsSn(), PageRequest.of(0, 2, byNumber));
+
+        assertThat(slice.getContent()).extracting(Comment::getAnsCn).containsExactly("3", "5");
+        assertThat(slice.getTotalElements()).isEqualTo(3);
+        assertThat(slice.getContent().get(0).getAnsSn()).isEqualTo(third.getAnsSn());
+    }
+
+    @Test
     @DisplayName("[Top 1c] 관리자 가시성 질의는 비밀글·게시기간 밖·비활성 게시판·허용되지 않은 커뮤니티 댓글을 거른다")
     void visibleModerationQueries_filterSecretOutOfPeriodInactiveAndCommunityComments() {
         String today = "20261116";

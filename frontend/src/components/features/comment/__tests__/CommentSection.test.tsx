@@ -137,11 +137,12 @@ describe('CommentSection Component', () => {
     expect(screen.queryByRole('button', { name: '댓글 삭제' })).toBeNull();
   });
 
-  it('서버가 센 전체 수로 말하고, 불러오지 못한 댓글이 있으면 그 사실을 알린다 (DIP C7)', () => {
-    // 상세는 첫 100개만 받는다 — 종전에는 불러온 행 수를 세어 150개짜리 글도 '댓글 1개' 라 말했다.
+  it('서버가 센 전체 수로 말하고, 아직 불러오지 않은 댓글이 있으면 그 수와 이어 읽는 단추를 둔다 (DIP C7)', () => {
+    // 상세는 첫 쪽만 받는다 — 불러온 행 수만 세면 150개짜리 글도 '댓글 1개' 라 말한다.
     render(<CommentSection pstSn={mockPstSn} bbsId={mockBbsId} initialComments={mockComments} totalComments={150} />);
     expect(screen.getByText('댓글 150개')).toBeInTheDocument();
-    expect(screen.getByRole('note')).toHaveTextContent('처음 1개만 보입니다. 나머지 149개는 이 화면에서 볼 수 없습니다.');
+    expect(screen.getByRole('note')).toHaveTextContent('아직 불러오지 않은 댓글이 149개 있습니다.');
+    expect(screen.getByRole('button', { name: '댓글 더 불러오기' })).toBeEnabled();
   });
 
   it('모든 댓글을 불러왔으면 알림을 두지 않는다', () => {
