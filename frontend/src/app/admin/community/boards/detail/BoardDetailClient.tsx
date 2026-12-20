@@ -39,6 +39,7 @@ import { qnaCategoryLabel, qnaStatusLabel } from '@/lib/board/qna-status';
 import { boardMasterKeys } from '@/queries/board-master-query-options';
 import { boardPostKeys } from '@/queries/board-post-keys';
 import { invalidateBoardPostLists } from '@/queries/board-post-list-invalidation';
+import { syncBoardPostLike } from '@/queries/board-post-like-sync';
 import { knowledgeKeys } from '@/queries/knowledge-keys';
 import { PinnedBadge, PostingStatusBadge } from '../components/PostingStatusBadge';
 import { normalizeRouteKey } from '@/lib/navigation/url-state-values';
@@ -248,6 +249,10 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
         ? await boardUserService.cancelLikePost(bbsId, pstSn)
         : await boardUserService.likePost(bbsId, pstSn);
       if (typeof count === 'number') setLikeOverride({ base: article, liked: !cancelling, count });
+      // 누른 글(bbsId·pstSn 은 누를 때의 값)의 상세 캐시를 낡은 것으로 표시한다 — 다른 글을 다녀오거나 상세를 다시 열면 다시 읽는다.
+      syncBoardPostLike(queryClient, bbsId, pstSn);
+      // 게시판 목록도 추천 수와 추천함을 그린다.
+      void queryClient.invalidateQueries({ queryKey: boardPostKeys.lists(bbsId) });
     } catch (likeError) {
       setLikeOverride({ base: article, ...before });
       // 이미 추천했거나(409) 읽을 수 없는 글이면(403·404) 서버가 사유를 말한다(DIP I6 ④).
