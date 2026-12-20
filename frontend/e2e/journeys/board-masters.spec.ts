@@ -243,7 +243,7 @@ test.describe('Board Master Management (Admin Flow)', () => {
             // 색상 구현 클래스가 아니라 사용자가 실제로 받는 Zod 검증 문구를 단언한다.
             const boardNameInput = page.getByRole('textbox', { name: '게시판 명칭', exact: true });
             await expect(page.locator('#bbsTtl-error'))
-                .toHaveText('게시판 명칭을 2자 이상 입력해 주세요.', { timeout: 15000 });
+                .toHaveText('게시판 명칭을 입력해 주세요.', { timeout: 15000 });
             await expect(boardNameInput).toHaveAttribute('aria-invalid', 'true');
             await expect(boardNameInput).toBeFocused();
         }
