@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { boardUserService } from '@/services/business/user/board/BoardUserService';
 import { BoardPost } from '@/types/business/board';
 import { boardPostKeys } from '@/queries/board-post-keys';
@@ -19,8 +19,11 @@ export interface BoardListParams {
   dateBasis?: 'CREATED' | 'EVENT';
 }
 
-export const useBoardList = (params: BoardListParams, initialData?: { list: BoardPost[]; total: number; totalPage: number }) => {
+type BoardListPage = { list: BoardPost[]; total: number; totalPage: number };
+
+export const useBoardList = (params: BoardListParams, initialData?: BoardListPage | (() => BoardListPage | undefined)) => {
   const { bbsId } = params;
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: boardPostKeys.list(bbsId, params),
     initialData,
@@ -49,7 +52,12 @@ export const useBoardList = (params: BoardListParams, initialData?: { list: Boar
     staleTime: 60 * 1000,
     // 쪽·검색 조건을 바꾸는 동안은 이전 목록을 두되, 다른 게시판의 글을 이 게시판의 것처럼 보이지 않게 한다
     //   (게시판은 같은 화면에서 ?bbsId= 로 바뀐다. 달력 게시판은 초기 데이터 없이 조회한다).
+    //   캐시에서 지워진 목록도 두지 않는다 — 계정·권한이 바뀌면 AuthContext 가 캐시를 비우는데, 화면이 쥔 직전 목록은 이전 계정 기준이다
+    //   (서버가 사용자별 추천 여부와 볼 수 있는 글을 계산한다).
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[boardPostKeys.listRoot.length] === bbsId ? keepPreviousPageData(previous) : undefined,
+      previousQuery?.queryKey[boardPostKeys.listRoot.length] === bbsId
+      && queryClient.getQueryCache().get<BoardListPage, Error, BoardListPage, ReturnType<typeof boardPostKeys.list>>(previousQuery.queryHash) === previousQuery
+        ? keepPreviousPageData(previous)
+        : undefined,
   });
 };

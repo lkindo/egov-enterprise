@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { MessageSquare, Plus, Settings2, X, AlertTriangle } from "lucide-react";
 import { useAuth } from '@/contexts/AuthContext';
+import { useServerInitialData } from '@/hooks/api/use-server-initial-data';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
 import { canEditConfiguredBoard } from '@/lib/auth/board-edit-permissions';
@@ -283,12 +284,15 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
     endDate: queryEndDate || undefined,
   };
  const queryKey = boardPostKeys.list(bbsId, listParams);
+ // 서버 첫 목록은 이 화면을 처음 그린 계정·권한의 것이다(서버가 사용자별 추천 여부와 볼 수 있는 글을 계산한다). 계정이나 권한이 바뀌면
+ //   첫 목록과 그 실패 사유를 쓰지 않고 지금 인증으로 다시 읽는다(useServerInitialData).
+ const serverInitial = useServerInitialData();
 
  // useQuery는 URL 파라미터가 변경될 때만 실행됨 (조회 버튼 클릭 시 router.replace 로 트리거)
  // 감사 P1-1: isError/error/refetch 를 구조분해해 조회 실패를 "게시글 0건"으로 위장하지 않는다.
  const boardList = useBoardList(
   listParams,
-  hasFilter || isCalendar ? undefined : initialData,
+  hasFilter || isCalendar ? undefined : serverInitial.initialData(initialData),
  );
 
  const { data, isError, error, refetch } = boardList;
@@ -367,7 +371,7 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
 
  // SSR 경로(BoardListServer)가 실패했을 때 전달하는 사유. 필터가 걸리지 않은 첫 렌더는 SSR 결과를
  // initialData 로 그대로 쓰므로, 이 값이 없으면 실패가 "0건"으로 위장된다(감사 P1-1).
- const ssrFetchError: string | null = hasFilter ? null : (initialData?.fetchError ?? null);
+ const ssrFetchError: string | null = hasFilter || !serverInitial.current ? null : (initialData?.fetchError ?? null);
  const listError: string | null = isError
    ? failureMessage(error, '게시글 목록을 불러오지 못했습니다.')
    : ssrFetchError;

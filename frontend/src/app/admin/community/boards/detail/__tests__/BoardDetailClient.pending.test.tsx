@@ -75,7 +75,7 @@ vi.mock('@tanstack/react-query', () => ({
   // 추천 뒤 그 글의 상세 캐시를 낡은 것으로 표시한다(진행 중인 읽기를 본다) — 캐시 반영은 실제 조회 캐시로 그리는 like-cache 시험이 본다.
   useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries, getQueryState: vi.fn() }),
   useQuery: ({ initialData }: { initialData?: unknown }) => ({
-    data: initialData,
+    data: typeof initialData === 'function' ? initialData() : initialData,
     isError: false,
     refetch: vi.fn(),
   }),

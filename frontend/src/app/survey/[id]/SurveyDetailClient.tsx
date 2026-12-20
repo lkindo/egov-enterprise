@@ -23,6 +23,7 @@ import {
 import { SurveyStatsPanel } from '../components/SurveyStatsPanel';
 import { surveyKeys } from '@/queries/survey-keys';
 import { useAuth } from '@/contexts/AuthContext';
+import { useServerInitialData } from '@/hooks/api/use-server-initial-data';
 import { canPermission } from '@/lib/auth/permissions';
 
 function sameQuestion(a: SurveyQuestion, b: SurveyQuestion): boolean {
@@ -101,7 +102,11 @@ export default function SurveyDetailClient({
    * [2026-09-05] 설문 자체(제목·기간)를 함께 읽는다. 종전에는 제목 대신 일련번호를 보여 줬고,
    * 기간을 보지 않아 종료된 설문에도 제출 버튼이 열려 있었다 — 서버도 기간을 검사하지 않아
    * 응답이 실제로 저장됐다. 판정 규칙은 서버(SurveyResultService.assertWithinPeriod)와 같다.
+   *
+   * 서버가 그린 설문 정보의 '이미 응답함'은 그 계정의 것이다(서버가 로그인 ID 로 계산한다). 계정이나 권한이 바뀌면 첫 자료를 쓰지 않고
+   * 지금 인증으로 다시 읽는다(useServerInitialData). 문항은 볼 수 있는 사람에게 같은 자료라 첫 자료를 그대로 쓴다.
    */
+  const serverInitial = useServerInitialData();
   const {
     data: survey,
     isLoading: isSurveyLoading,
@@ -109,7 +114,7 @@ export default function SurveyDetailClient({
   } = useQuery<Survey>({
     queryKey: surveyKeys.detail(srvySn),
     queryFn: () => surveyParticipationService.getSurvey(srvySn),
-    initialData: initialSurvey,
+    initialData: serverInitial.initialData(initialSurvey),
   });
   const today = useSurveyToday(initialTodayYmd);
   const surveyStatus = survey ? getSurveyStatus(survey, today) : null;
