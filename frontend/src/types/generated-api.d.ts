@@ -3311,7 +3311,7 @@ export interface paths {
         };
         /**
          * 주소록 목록 조회
-         * @description 로그인한 사용자가 만든 주소록 목록을 조회합니다. ADBK_READ_ALL 권한 보유자는 전체 활성 주소록을 조회할 수 있습니다.
+         * @description 기본값(scope 미지정 또는 mine)은 로그인한 사용자가 만든 주소록 목록을 조회합니다. scope=all 은 ADBK_READ_ALL 권한 보유자만 전체 활성 주소록을 조회할 수 있습니다.
          */
         get: operations["getAddressBooks"];
         put?: never;
@@ -32761,6 +32761,7 @@ export interface operations {
                 trgetOgnzId?: string;
                 searchCnd?: string;
                 searchWrd?: string;
+                scope?: string;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */

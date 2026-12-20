@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AddressBookListClient from '../select-address-book-list/AddressBookListClient';
 
 const mocks = vi.hoisted(() => ({
+  userId: 'user-1',
   permissions: ['ADBK_CREATE', 'ADBK_DELETE'] as string[],
   confirm: vi.fn(),
   deleteAddressBook: vi.fn(),
@@ -15,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   exportHeaders: [] as { label: string; key: string }[],
 }));
 
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: mocks.permissions, authorizationVersion: 'v1' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: mocks.userId, permissions: mocks.permissions, authorizationVersion: 'v1' } }) }));
 
 vi.mock('next/link', () => ({
   default: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>,
@@ -93,6 +94,7 @@ function renderClient() {
 describe('AddressBookListClient delete guard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.userId = 'user-1';
     mocks.columnHeaders = [];
     mocks.exportHeaders = [];
     mocks.permissions = ['ADBK_CREATE', 'ADBK_DELETE'];
@@ -147,5 +149,63 @@ describe('AddressBookListClient delete guard', () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('삭제에 실패했습니다.', 'error'));
     expect(screen.getByText('보존할 주소록')).toBeInTheDocument();
     expect(remove).not.toBeDisabled();
+  });
+
+  it('전체 주소록 보기에서 소유자 열을 표시하고 ADBK_DELETE_ALL 없는 계정은 타인 행 삭제를 숨긴다', async () => {
+    mocks.userId = 'admin-1';
+    mocks.permissions = ['ADBK_READ', 'ADBK_READ_ALL', 'ADBK_DELETE'];
+    mocks.getAddressBooks.mockResolvedValue({
+      list: [
+        { ...addressBook, adbkSn: 7, adbkNm: '내 주소록', wrterId: 'admin-1', frstRgtrId: 'admin-1' },
+        { ...addressBook, adbkSn: 8, adbkNm: '타인 주소록', wrterId: 'other-1', frstRgtrId: 'other-1' },
+      ],
+      total: 2,
+      totalPage: 1,
+    });
+    renderClient();
+
+    fireEvent.click(screen.getByRole('button', { name: '전체 주소록' }));
+
+    await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledWith(expect.objectContaining({ scope: 'all', page: 1 })));
+    expect(await screen.findByText('타인 주소록')).toBeInTheDocument();
+    expect(mocks.columnHeaders).toEqual(['번호', '주소록 명칭', '소유자', '등록일자', '관리']);
+    expect(mocks.exportHeaders.map((header) => header.key)).toEqual(['adbkSn', 'adbkNm', 'wrterId', 'crtDt']);
+    expect(screen.getByRole('button', { name: '내 주소록 주소록 삭제' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '타인 주소록 주소록 삭제' })).not.toBeInTheDocument();
+  });
+
+  it('ADBK_DELETE 와 ADBK_DELETE_ALL 을 모두 보유하면 전체 보기에서 타인 행을 삭제할 수 있으며 확인 문구에 소유자를 표시한다', async () => {
+    mocks.userId = 'admin-1';
+    mocks.permissions = ['ADBK_READ', 'ADBK_READ_ALL', 'ADBK_DELETE', 'ADBK_DELETE_ALL'];
+    mocks.getAddressBooks.mockResolvedValue({
+      list: [{ ...addressBook, adbkSn: 8, adbkNm: '타인 주소록', wrterId: 'other-1', frstRgtrId: 'other-1' }],
+      total: 1,
+      totalPage: 1,
+    });
+    renderClient();
+
+    fireEvent.click(screen.getByRole('button', { name: '전체 주소록' }));
+    const deleteBtn = await screen.findByRole('button', { name: '타인 주소록 주소록 삭제' });
+    fireEvent.click(deleteBtn);
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('other-1') }),
+    ));
+    await waitFor(() => expect(mocks.deleteAddressBook).toHaveBeenCalledWith(8));
+  });
+
+  it('ADBK_DELETE 없이 ADBK_DELETE_ALL 만 있으면 삭제 버튼을 표시하지 않는다', async () => {
+    mocks.userId = 'admin-1';
+    mocks.permissions = ['ADBK_READ', 'ADBK_READ_ALL', 'ADBK_DELETE_ALL'];
+    mocks.getAddressBooks.mockResolvedValue({
+      list: [{ ...addressBook, adbkSn: 8, adbkNm: '타인 주소록', wrterId: 'other-1', frstRgtrId: 'other-1' }],
+      total: 1,
+      totalPage: 1,
+    });
+    renderClient();
+
+    fireEvent.click(screen.getByRole('button', { name: '전체 주소록' }));
+    expect(await screen.findByText('타인 주소록')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '타인 주소록 주소록 삭제' })).not.toBeInTheDocument();
   });
 });

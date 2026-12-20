@@ -46,8 +46,22 @@ public class AddressBookService {
 
     public Page<AddressBookDto> getAddressBookList(String wrterId, String trgetOgnzId, String searchCnd,
             String searchWrd, @NonNull Pageable pageable) {
-        // ADBK_READ_ALL 보유자는 전체 활성 주소록을 조회하고, 일반 사용자는 본인 주소록만 조회한다(상세와 동일 범위).
-        String scopedWrterId = SecurityUtil.hasPermission("ADBK_READ_ALL") ? null : wrterId;
+        return getAddressBookList(wrterId, trgetOgnzId, searchCnd, searchWrd, null, pageable);
+    }
+
+    public Page<AddressBookDto> getAddressBookList(String wrterId, String trgetOgnzId, String searchCnd,
+            String searchWrd, String scope, @NonNull Pageable pageable) {
+        // 메일·문자 수신자 피커 등 기본 호출부는 본인 주소록만 기대하므로 scope 미지정/mine 은 항상 작성자로 제한한다.
+        // 관리 화면의 전체 조회(scope=all)만 ADBK_READ_ALL 을 명시 검사해 전체 활성 주소록을 연다.
+        final String scopedWrterId;
+        if (scope == null || scope.isBlank() || "mine".equals(scope)) {
+            scopedWrterId = wrterId;
+        } else if ("all".equals(scope)) {
+            SecurityUtil.assertPermission("ADBK_READ_ALL");
+            scopedWrterId = null;
+        } else {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "허용되지 않는 조회 범위(scope)입니다.");
+        }
         return addressBookRepository
                 .searchAddressBooks(scopedWrterId, trgetOgnzId, searchCnd, searchWrd, Objects.requireNonNull(pageable))
                 .map(this::convertToDto);
@@ -56,9 +70,9 @@ public class AddressBookService {
     public AddressBookDto getAddressBook(@NonNull Long adbkSn) {
         AddressBook entity = addressBookRepository.findById(adbkSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "주소록을 찾을 수 없습니다: " + adbkSn));
-        // [IDOR] 소유자/관리자만 열람(PII) — 목록(searchAddressBooks)이 wrterId 로만 스코핑되므로 상세도 동일 가드가 필요하다.
+        // [IDOR] 소유자 또는 ADBK_READ_ALL 보유자만 열람(PII)한다(목록의 scope=all 과 같은 권한).
         // 공개범위(rlsScopeCd) 예외는 두지 않는다: 코드값이 표준화돼 있지 않고('P'/'G'/'PUBLIC'/'COMPANY' 혼재)
-        // 목록 조회도 타인의 '공개' 주소록을 노출하지 않으므로, 상세만 여는 것은 열거 취약점이 된다.
+        // 목록 기본 조회도 타인의 '공개' 주소록을 노출하지 않으므로, 상세만 여는 것은 열거 취약점이 된다.
         SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "ADBK_READ_ALL");
         assertInUse(entity);
 

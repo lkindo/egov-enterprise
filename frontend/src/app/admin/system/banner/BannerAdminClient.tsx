@@ -7,6 +7,8 @@ import { Banner, Popup } from '@/types/foundation/banner';
 import { Image as ImageIcon, Monitor } from 'lucide-react';
 import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/standard-tabs';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
+import { useAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
 import { useBannerAssetsPanel } from './BannerAssetsPanel';
 import { usePopupAssetsPanel } from './PopupAssetsPanel';
 import { usePromotionWriteCoordination, type PromotionAssetKind } from './promotion-asset-form';
@@ -51,8 +53,13 @@ export default function BannerAdminClient({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { user, loading: authLoading } = useAuth();
 
-  const activeTab: PromotionAssetKind = searchParams.get('tab') === 'popup' ? 'popup' : 'banner';
+  const tabParam = searchParams.get('tab');
+  const canReadBanners = canPermission(user, 'BANNER_ADMIN_READ');
+  const canReadPopups = canPermission(user, 'POPUP_ADMIN_READ');
+  const defaultTab: PromotionAssetKind = !authLoading && !canReadBanners && canReadPopups ? 'popup' : 'banner';
+  const activeTab: PromotionAssetKind = tabParam === 'popup' ? 'popup' : tabParam === 'banner' ? 'banner' : defaultTab;
   const page = Math.max(1, Number(searchParams.get('page')) || 1);
 
   const syncUrl = useCallback((tab: PromotionAssetKind, nextPage: number) => {

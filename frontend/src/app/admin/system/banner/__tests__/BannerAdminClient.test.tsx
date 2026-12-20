@@ -673,4 +673,20 @@ describe('BannerAdminClient', () => {
     expect(await screen.findByText('배너 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
     expect(mocks.getBanners).not.toHaveBeenCalled();
   });
+
+  it('tab 쿼리가 없고 POPUP_ADMIN_READ 만 있으면 팝업 탭을 기본으로 연다', async () => {
+    auth.permissions = ['POPUP_ADMIN_READ'];
+    const typedPopup = { ...popup, ntceYn: popup.ntceYn as 'Y' | 'N', stopvewSetupYn: popup.stopvewSetupYn as 'Y' | 'N' };
+    mocks.getPopups.mockResolvedValue({ list: [typedPopup], total: 1, totalPage: 1 });
+    mocks.query = '';
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BannerAdminClient initialBanners={[]} initialPopups={[typedPopup]} initialBannerTotal={null} initialPopupTotal={1} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('긴급 공지')).toBeInTheDocument();
+    expect(mocks.getBanners).not.toHaveBeenCalled();
+    expect(screen.queryByText('배너 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).not.toBeInTheDocument();
+  });
 });

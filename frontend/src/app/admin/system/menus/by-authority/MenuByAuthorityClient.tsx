@@ -353,14 +353,14 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
           <h2 id="menu-hierarchy-title" className="truncate text-[length:var(--font-size-body)] font-semibold text-foreground">
             {currentAuth ? `[${currentAuth.authrtNm}] 메뉴 계층` : '메뉴 계층'}
           </h2>
-          {(isMenuLoading || isAllMenusLoading) && <Loader2 size={14} aria-hidden="true" className="ml-auto shrink-0 animate-spin text-muted-foreground" />}
+          {(isMenuLoading || isAllMenusLoading || authLoading) && <Loader2 size={14} aria-hidden="true" className="ml-auto shrink-0 animate-spin text-muted-foreground" />}
         </header>
         <div className="p-[var(--filter-pad)]">
           {!selectedAuthority ? (
             <p role="status" className="py-6 text-center text-[length:var(--font-size-body)] text-muted-foreground">
               메뉴를 확인할 권한 그룹을 먼저 선택하세요.
             </p>
-          ) : isMenuLoading || isAllMenusLoading ? (
+          ) : isMenuLoading || isAllMenusLoading || authLoading ? (
             <p role="status" className="py-6 text-center text-[length:var(--font-size-body)] text-muted-foreground">
               선택한 권한 그룹의 메뉴를 불러오는 중입니다.
             </p>

@@ -599,7 +599,7 @@ describe('MonitoringHubClient', () => {
   const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   const STATUS_NOTICE = '가동 상태 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.';
 
-  // 점검은 상태 조회와 따로 주어지는 권한이고 화면은 그 권한을 읽지 않는다 — 점검 칸은 상태 조회 권한과 무관하게 남고 서버가 실행 때 판정한다.
+  // 점검은 상태 조회(OPS_READ)와 따로 주어지는 권한이다 — 탭은 열어 두고 FILE_AUDIT 이 있을 때 점검 버튼을 보인다.
   it('[M4] 가동 상태 조회 권한이 없어도 FILE_AUDIT 이 있으면 점검 칸을 실행할 수 있다', async () => {
     auth.permissions = ['SYS_LOG_READ', 'FILE_AUDIT'];
     renderHub('tab=observability');

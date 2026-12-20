@@ -49,12 +49,24 @@ describe('CommunityDetailHubClient 게시판 열람 권한', () => {
     mocks.getCommunityBoards.mockResolvedValue([{ bbsId: 'BBS_1', bbsTtl: '독서 자유게시판', bbsTyCode: 'BBST01', pstCnt: 3 }]);
   });
 
-  it('비회원이라도 BBS_MST_READ_ALL 권한이 있으면 게시판 목록을 조회한다', async () => {
+  it('비회원이라도 BBS_MST_READ_ALL 권한이 있으면 게시판 목록을 조회하되 링크 대신 회원 전용 안내를 표시한다', async () => {
     mocks.permissions = ['BBS_MST_READ_ALL'];
     renderDetail();
 
     expect(await screen.findByText('독서 자유게시판')).toBeInTheDocument();
     expect(mocks.getCommunityBoards).toHaveBeenCalledWith(10);
+    expect(screen.queryByRole('link', { name: /독서 자유게시판/ })).not.toBeInTheDocument();
+    expect(screen.getByText('회원만 열 수 있습니다')).toBeInTheDocument();
+  });
+
+  it('비회원이라도 BOARD_READ_ALL 권한이 있으면 게시판 링크를 표시한다', async () => {
+    mocks.permissions = ['BOARD_READ_ALL'];
+    renderDetail();
+
+    expect(await screen.findByRole('link', { name: /독서 자유게시판/ })).toHaveAttribute(
+      'href',
+      '/admin/community/boards/select-board-list?bbsId=BBS_1',
+    );
   });
 
   it('비회원이면서 BOARD_READ_ALL·BBS_MST_READ_ALL 이 없으면 게시판 API 를 호출하지 않는다', async () => {

@@ -87,8 +87,10 @@ export default function CommunityDetailHubClient({
     회원이 아닐 때는 **조회 자체를 하지 않는다** — 서버가 403 을 줄 것이 확실한 요청을 보내
     콘솔에 오류를 남길 이유가 없고, 화면은 어차피 안내를 보여 준다.
   */
-  // [2026-09-26 DIP B4 P5] 게시판 진입·목록 API(BoardMasterService#assertCommunityMember)와 같은 판정.
-  const canSeeBoards = membershipStatus === 'MEMBER' || canPermission(user, 'BOARD_READ_ALL') || canPermission(user, 'BBS_MST_READ_ALL');
+  // 목록 조회는 BoardMasterService(MEMBER || BOARD_READ_ALL || BBS_MST_READ_ALL),
+  // 게시판 열기 링크는 BoardAccessService#assertCommunityAccess(MEMBER || BOARD_READ_ALL)와 맞춘다.
+  const canOpenBoards = membershipStatus === 'MEMBER' || canPermission(user, 'BOARD_READ_ALL');
+  const canSeeBoards = canOpenBoards || canPermission(user, 'BBS_MST_READ_ALL');
   const {
     data: boards,
     isLoading: isBoardsLoading,
@@ -305,20 +307,37 @@ export default function CommunityDetailHubClient({
                 <ul className="space-y-3 py-4">
                   {(boards ?? []).map((board) => (
                     <li key={board.bbsId}>
-                      <Link
-                        href={`/admin/community/boards/select-board-list?bbsId=${encodeURIComponent(board.bbsId)}`}
-                        className="flex items-center gap-4 rounded-[var(--radius-hub-widget)] border border-border bg-card px-6 py-4 transition-all hover:bg-muted"
-                      >
-                        <BookOpen size={20} className="shrink-0 text-primary" aria-hidden="true" />
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-bold text-foreground">
-                            {board.bbsTtl || board.bbsId}
+                      {canOpenBoards ? (
+                        <Link
+                          href={`/admin/community/boards/select-board-list?bbsId=${encodeURIComponent(board.bbsId)}`}
+                          className="flex items-center gap-4 rounded-[var(--radius-hub-widget)] border border-border bg-card px-6 py-4 transition-all hover:bg-muted"
+                        >
+                          <BookOpen size={20} className="shrink-0 text-primary" aria-hidden="true" />
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-bold text-foreground">
+                              {board.bbsTtl || board.bbsId}
+                            </span>
+                            {board.bbsExpln ? (
+                              <span className="block truncate text-xs text-muted-foreground">{board.bbsExpln}</span>
+                            ) : null}
                           </span>
-                          {board.bbsExpln ? (
-                            <span className="block truncate text-xs text-muted-foreground">{board.bbsExpln}</span>
-                          ) : null}
-                        </span>
-                      </Link>
+                        </Link>
+                      ) : (
+                        <div className="flex items-center gap-4 rounded-[var(--radius-hub-widget)] border border-border bg-muted/30 px-6 py-4">
+                          <BookOpen size={20} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-bold text-foreground">
+                              {board.bbsTtl || board.bbsId}
+                            </span>
+                            {board.bbsExpln ? (
+                              <span className="block truncate text-xs text-muted-foreground">{board.bbsExpln}</span>
+                            ) : null}
+                          </span>
+                          <span className="shrink-0 text-xs font-medium text-muted-foreground">
+                            회원만 열 수 있습니다
+                          </span>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>

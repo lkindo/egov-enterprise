@@ -143,7 +143,9 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "entry": {"permissions":[],"mode":"ANY"},
     "permissions": [
       {"code":"ADBK_CREATE","action":"CREATE","source":"write"},
-      {"code":"ADBK_DELETE","action":"DELETE","source":"write"}
+      {"code":"ADBK_DELETE","action":"DELETE","source":"write"},
+      {"code":"ADBK_DELETE_ALL","action":"DELETE_ALL","source":"display"},
+      {"code":"ADBK_READ_ALL","action":"READ_ALL","source":"display"}
     ]
   },
   {

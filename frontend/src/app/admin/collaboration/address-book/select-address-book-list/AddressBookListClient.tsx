@@ -9,6 +9,7 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, Plus, Trash2, RefreshCcw } from "lucide-react";
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/standard-tabs';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
@@ -44,8 +45,15 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
   const { user } = useAuth();
   const canCreateAddressBook = canPermission(user, 'ADBK_CREATE');
   const canDeleteAddressBook = canPermission(user, 'ADBK_DELETE');
-  const deletePermissionRef = useRef(canDeleteAddressBook);
-  useLayoutEffect(() => { deletePermissionRef.current = canDeleteAddressBook; }, [canDeleteAddressBook]);
+  const canReadAllAddressBooks = canPermission(user, 'ADBK_READ_ALL');
+  const canDeleteAllAddressBooks = canPermission(user, 'ADBK_DELETE_ALL');
+  const [scope, setScope] = useState<'mine' | 'all'>('mine');
+  const activeScope: 'mine' | 'all' = canReadAllAddressBooks ? scope : 'mine';
+  const canDeleteRow = (item: AddressBook, currentScope: 'mine' | 'all' = activeScope) =>
+    canDeleteAddressBook
+    && (canDeleteAllAddressBooks || currentScope === 'mine' || (item.frstRgtrId ?? item.wrterId) === user?.id);
+  const deleteRowGuardRef = useRef(canDeleteRow);
+  useLayoutEffect(() => { deleteRowGuardRef.current = canDeleteRow; });
 
   const [list, setList] = useState<AddressBook[]>(initialData.list);
   const [totalCount, setTotalCount] = useState(initialData.total);
@@ -74,17 +82,24 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
     pageNo: initialParams.pageNo,
     searchWrd: initialParams.searchWrd,
     pageUnit: DEFAULT_PAGE_UNIT,
+    scope: 'mine' as 'mine' | 'all',
   });
 
-  const fetchList = async (targetPageNo: number, targetSearchWrd: string, targetPageUnit = pageUnit) => {
+  const fetchList = async (
+    targetPageNo: number,
+    targetSearchWrd: string,
+    targetPageUnit = pageUnit,
+    targetScope: 'mine' | 'all' = activeScope,
+  ) => {
     const requestSeq = ++fetchSeqRef.current;
     setLoading(true);
     try {
-      // 백엔드는 1부터 세는 page·size 를 받는다(ADR-0036). 화면 번호를 그대로 보낸다.
+      // 백엔드는 1부터 세는 page·size 를 받는다(ADR-0036). 기본값(내 주소록)에서는 scope 를 생략한다.
       const response = await addressbookUserService.getAddressBooks({
         page: targetPageNo,
         size: targetPageUnit,
-        searchWrd: targetSearchWrd
+        searchWrd: targetSearchWrd,
+        ...(targetScope === 'all' && canReadAllAddressBooks ? { scope: 'all' as const } : {}),
       });
       if (fetchSeqRef.current !== requestSeq) return;
 
@@ -104,44 +119,55 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
   /** 지금 화면의 조건 그대로 다시 읽는다. */
   const refetchShown = () => {
     const shown = shownRef.current;
-    return fetchList(shown.pageNo, shown.searchWrd, shown.pageUnit);
+    return fetchList(shown.pageNo, shown.searchWrd, shown.pageUnit, shown.scope);
+  };
+
+  const handleScopeChange = (nextScope: 'mine' | 'all') => {
+    if (nextScope === activeScope) return;
+    setScope(nextScope);
+    setPageNo(1);
+    shownRef.current = { ...shownRef.current, pageNo: 1, scope: nextScope };
+    void fetchList(1, appliedSearchWrd, pageUnit, nextScope);
   };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setPageNo(1); // [P1-8] 3페이지에서 검색 시 빈 화면이 되는 결함 방지
     setAppliedSearchWrd(searchWrd);
-    shownRef.current = { ...shownRef.current, pageNo: 1, searchWrd };
-    void fetchList(1, searchWrd);
+    shownRef.current = { ...shownRef.current, pageNo: 1, searchWrd, scope: activeScope };
+    void fetchList(1, searchWrd, pageUnit, activeScope);
   };
 
   /** 페이지 이동은 반드시 재조회를 동반해야 한다(과거에는 상태만 바뀌고 목록이 그대로였다). */
   const handlePageChange = (target: number) => {
     setPageNo(target);
-    shownRef.current = { ...shownRef.current, pageNo: target };
-    void fetchList(target, appliedSearchWrd);
+    shownRef.current = { ...shownRef.current, pageNo: target, scope: activeScope };
+    void fetchList(target, appliedSearchWrd, pageUnit, activeScope);
   };
 
   /** 페이지당 건수를 바꾸면 현재 페이지 번호는 의미가 달라지므로 1페이지부터 다시 조회한다. */
   const handlePageSizeChange = (size: number) => {
     setPageUnit(size);
     setPageNo(1);
-    shownRef.current = { ...shownRef.current, pageNo: 1, pageUnit: size };
-    void fetchList(1, appliedSearchWrd, size);
+    shownRef.current = { ...shownRef.current, pageNo: 1, pageUnit: size, scope: activeScope };
+    void fetchList(1, appliedSearchWrd, size, activeScope);
   };
 
-  /** [P1-9] native confirm → useConfirm. 본문에 대상 주소록 명칭을 노출한다. */
+  /** [P1-9] native confirm → useConfirm. 본문에 대상 주소록 명칭(전체 보기에서는 소유자 포함)을 노출한다. */
   const handleDelete = async (item: AddressBook) => {
-    if (!canDeleteAddressBook) return;
+    if (!canDeleteRow(item)) return;
     await deleteFlight.runFor(item.adbkSn, async () => {
       try {
+        const message = activeScope === 'all'
+          ? `소유자 '${item.wrterId || '알 수 없음'}'의 '${item.adbkNm}' 주소록을 삭제합니다. 삭제 후에는 목록에서 조회할 수 없습니다.`
+          : `'${item.adbkNm}' 주소록을 삭제합니다. 삭제 후에는 목록에서 조회할 수 없습니다.`;
         const ok = await confirm({
           title: '주소록 삭제',
-          message: `'${item.adbkNm}' 주소록을 삭제합니다. 삭제 후에는 목록에서 조회할 수 없습니다.`,
+          message,
           confirmText: '삭제',
           variant: 'destructive',
         });
-        if (!ok || !deletePermissionRef.current) return;
+        if (!ok || !deleteRowGuardRef.current(item, shownRef.current.scope)) return;
 
         await addressbookUserService.deleteAddressBook(item.adbkSn);
         toast('주소록이 삭제되었습니다.', 'success');
@@ -174,6 +200,15 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
       ),
       sortKey: 'adbkNm'
     },
+    ...(activeScope === 'all' ? [{
+      header: '소유자',
+      accessor: (item: AddressBook) => (
+        <span className="text-xs font-medium text-muted-foreground">
+          {item.wrterId || '-'}
+        </span>
+      ),
+      className: 'w-28 text-center whitespace-nowrap',
+    }] : []),
     {
       // 목록 응답(AddressBookDto)에는 연락처·이메일이 없다(구성원은 상세 조회에서만 내려온다). 공개 범위도 열로 두지 않는다 —
       //   서버가 저장만 하고 목록(소유자 스코프)·상세(assertOwnerOrPermission) 어느 판정에도 쓰지 않아, 보이면 조직에 공유된다고 읽힌다.
@@ -192,7 +227,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
         const isDeleting = deleteFlight.pendingKey === item.adbkSn;
         return (
           <div className="flex items-center justify-end pr-4">
-            {canDeleteAddressBook && (
+            {canDeleteRow(item) && (
             <Button
               variant="ghost"
               size="icon"
@@ -217,18 +252,40 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
   return (
     <WorkListPage
       title="통합 주소록 관리"
-      description="내가 등록한 연락처 목록입니다. 다른 사용자에게는 공유되지 않습니다."
+      description={activeScope === 'all'
+        ? '전체 활성 주소록을 조회합니다. 다른 사용자의 개인 주소록 포함 여부에 주의하세요.'
+        : '내가 등록한 연락처 목록입니다. 다른 사용자에게는 공유되지 않습니다.'}
       breadcrumbItems={[{ label: '협업관리' }, { label: '주소록' }]}
       filterStateKey="collaboration-address-book"
       // 조회 실패 시 총 건수는 0 이 아니라 '알 수 없음'이다 — 숫자를 찍으면 빈 결과와 구분되지 않는다.
       totalCount={fetchError ? undefined : totalCount}
       actions={
         <>
+          {canReadAllAddressBooks && (
+            <div className={SEGMENT_LIST_CLASS}>
+              <button
+                type="button"
+                aria-pressed={activeScope === 'mine'}
+                onClick={() => handleScopeChange('mine')}
+                className={segmentItemClass(activeScope === 'mine')}
+              >
+                내 주소록
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeScope === 'all'}
+                onClick={() => handleScopeChange('all')}
+                className={segmentItemClass(activeScope === 'all')}
+              >
+                전체 주소록
+              </button>
+            </div>
+          )}
           <Button
             variant="outline"
             size="sm"
             aria-label="주소록 목록 새로고침"
-            onClick={() => { void fetchList(pageNo, appliedSearchWrd); }}
+            onClick={() => { void fetchList(pageNo, appliedSearchWrd, pageUnit, activeScope); }}
             className="gap-2"
           >
             <RefreshCcw size={16} aria-hidden="true" />
@@ -267,6 +324,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
           headers={[
             { label: '주소록 일련번호', key: 'adbkSn' },
             { label: '주소록 명칭', key: 'adbkNm' },
+            ...(activeScope === 'all' ? [{ label: '소유자', key: 'wrterId' }] : []),
             { label: '등록일자', key: 'crtDt' },
           ]}
           filename="address_book"
@@ -281,7 +339,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
         keyField="adbkSn"
         loading={loading}
         error={fetchError}
-        onRetry={() => { void fetchList(pageNo, appliedSearchWrd); }}
+        onRetry={() => { void fetchList(pageNo, appliedSearchWrd, pageUnit, activeScope); }}
         emptyMessage={emptyResultMessage(appliedSearchWrd, '등록된 주소록이 없습니다.')}
         pagination={{
           currentPage: pageNo,

@@ -64,7 +64,7 @@ class AddressBookApiControllerTest extends ControllerTestSupport {
     void getAddressBooks_Success() throws Exception {
         // Given
         Page<AddressBookDto> page = new PageImpl<>(List.of(new AddressBookDto()));
-        given(addressBookService.getAddressBookList(any(), any(), any(), any(), any(Pageable.class))).willReturn(page);
+        given(addressBookService.getAddressBookList(any(), any(), any(), any(), any(), any(Pageable.class))).willReturn(page);
 
         // When & Then
         mockMvc.perform(get("/api/v1/address-books")
@@ -72,6 +72,22 @@ class AddressBookApiControllerTest extends ControllerTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.list").isArray());
+    }
+
+    @Test
+    @WithMockCustomUser(username = "adminUser", esntlId = "adminUser")
+    @DisplayName("주소록 목록 조회는 scope 파라미터를 서비스로 전달한다")
+    void getAddressBooks_ForwardsScope() throws Exception {
+        Page<AddressBookDto> page = new PageImpl<>(List.of());
+        given(addressBookService.getAddressBookList(eq("adminUser"), isNull(), isNull(), isNull(), eq("all"), any(Pageable.class))).willReturn(page);
+
+        mockMvc.perform(get("/api/v1/address-books")
+                .param("scope", "all")
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        org.mockito.Mockito.verify(addressBookService).getAddressBookList(
+                eq("adminUser"), isNull(), isNull(), isNull(), eq("all"), any(Pageable.class));
     }
 
     @Test
