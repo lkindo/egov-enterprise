@@ -180,7 +180,7 @@ export function CommunityMembersPanel({ community, onBack }: CommunityMembersPan
       if (isManager) {
         const ok = await confirm({
           title: '운영자 해제',
-          message: `${displayName(member)} 님의 운영자 권한을 해제합니다. 마지막 운영자는 해제할 수 없습니다.`,
+          message: `${displayName(member)} 님의 운영자 권한을 해제합니다. 해제하면 운영자가 남지 않을 수 있습니다.`,
           confirmText: '해제',
           variant: 'destructive',
         });

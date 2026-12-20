@@ -12,7 +12,8 @@ import { useToast } from '@/app/components/ui/toast';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { failureMessage } from '@/lib/safe-error-log';
 import type { Scrap } from '@/services/business/user/ScrapService';
-import { scrapMutationOptions, scrapQueryOptions } from '@/queries/scrap-query-options';
+import { scrapKeys, scrapMutationOptions, scrapQueryOptions } from '@/queries/scrap-query-options';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
 import { CollaborationHubFrame } from '@/app/admin/collaboration/collaboration-hub-frame';
 import { ScrapFormDialog, type ScrapFormValues } from './ScrapFormDialog';
@@ -36,6 +37,8 @@ export function ScrapCollaborationTab() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const scrapsQuery = useQuery(scrapQueryOptions.list({ page, size: pageSize }));
+  const keyForPage = useCallback((targetPage: number) => scrapKeys.list({ page: targetPage, size: pageSize }), [pageSize]);
+  const recovering = useQueryPageClamp({ query: scrapsQuery, page, size: pageSize, keyForPage, onPageChange: setPage });
   const scraps: Scrap[] = scrapsQuery.data?.list ?? [];
   const totalPages = Math.max(1, scrapsQuery.data?.totalPage ?? 1);
 
@@ -159,7 +162,7 @@ export function ScrapCollaborationTab() {
         columns={columns}
         data={scraps}
         keyField="scrapSn"
-        loading={scrapsQuery.isLoading}
+        loading={scrapsQuery.isLoading || recovering}
         error={tableError}
         onRetry={handleRetry}
         {...(canUpdate ? {

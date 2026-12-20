@@ -19,6 +19,8 @@ export interface CheckboxProps
  * Radix Checkbox 를 쓰지 않고 의존성 없는 WAI-ARIA `<button role="checkbox">` 로 구현한다.
  * `StandardDataTable` 등 ~45개 화면에서 참조될 때 Turbopack 이 `radix-ui` Checkbox 프리미티브를
  * 라우트 청크 46개에 중복 번들링해 gzip 약 96KB 를 낭비하는 문제를 제거한다(recipient-picker.tsx 선례).
+ * 숨은 네이티브 `<input>` 은 두지 않으므로 네이티브 form 제출·constraint validation·form reset 은 제공하지 않으며,
+ * `required` prop 은 `aria-required` 속성만 부여한다.
  */
 function Checkbox({
   className,

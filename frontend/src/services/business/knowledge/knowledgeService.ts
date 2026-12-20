@@ -74,7 +74,7 @@ export interface KnowledgeDto {
  * 공지사항, FAQ, QNA, WIKI, 커뮤니티 등 게시판 기반 지식 데이터 연동
  */
 class KnowledgeService extends ApiService {
-  // 카테고리→게시판 대응은 board-ids SSOT를 따른다. FAQ 기본 폴백은 시드에 존재하는 공지/FAQ 게시판 ID를 쓴다.
+  // 카테고리→게시판 대응은 board-ids SSOT를 따른다. FAQ는 시드에 없는 BBBB 대신 도움말·지식 허브 FAQ 축(HELP_FAQ_BOARD_ID)으로 통일한다(MF-024).
   private readonly BBS_IDS = {
     NOTICE: NOTICE_BOARD_ID,
     FAQ: HELP_FAQ_BOARD_ID,

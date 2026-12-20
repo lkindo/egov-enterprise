@@ -236,6 +236,8 @@ describe('WorkReportClient composed write contract', () => {
     })));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(conflict, 'error'));
     expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['work-reports'] });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('창을 닫고 다시 열어');
+    expect(within(dialog).queryByRole('button', { name: '최신 버전 동기화' })).not.toBeInTheDocument();
     expect(dialog).toBeVisible();
     expect(reportTitle).toHaveValue('내가 고친 제목');
   });

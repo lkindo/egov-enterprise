@@ -297,7 +297,10 @@ const COLOR_TOKEN_KEYS = new Set([
  * 반경 토큰은 모드와 무관하게 복원한다.
  */
 export function restoreThemeTokens(config: ThemeConfig, dark: boolean, profileDefaultPrimary: string = getActiveProfilePrimaryColor()) {
-  const customColor = config.primaryColor.toLowerCase() !== profileDefaultPrimary.toLowerCase();
+  const lower = config.primaryColor.toLowerCase();
+  // 예전 기본값(#0050ff)으로 저장된 레거시 값도 프로필 기본색(#256ef4 등)과 함께 기본값으로 취급한다.
+  const customColor = lower !== profileDefaultPrimary.toLowerCase()
+    && lower !== DEFAULT_THEME_CONFIG.primaryColor.toLowerCase();
   Object.entries(buildTokenVars(config)).forEach(([key, value]) => {
     if (COLOR_TOKEN_KEYS.has(key) && (dark || !customColor)) {
       document.documentElement.style.removeProperty(key);

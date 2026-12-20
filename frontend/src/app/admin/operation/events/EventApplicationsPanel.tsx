@@ -40,8 +40,9 @@ export function EventApplicationsPanel({ evntSn, eventName }: { evntSn: number; 
   // 같은 프레임의 두 번 누름도 한 번만 보낸다 — 상태 갱신은 다음 렌더에야 보이므로 ref 로 먼저 잠근다.
   const applications = useQuery({
     queryKey: [...key, statusFilter, page],
-    // 같은 행사에서만 쪽 이동 버튼과 초점을 유지한다. 다른 행사의 신청자와 처리 버튼은 이어받지 않는다.
-    placeholderData: (previous, previousQuery) => previousQuery?.queryKey[2] === evntSn ? previous : undefined,
+    // 같은 행사·같은 필터에서만 쪽 이동 버튼과 초점을 유지한다. 다른 행사나 이전 필터의 신청자와 처리 버튼은 이어받지 않는다.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === evntSn && previousQuery?.queryKey[4] === statusFilter ? previous : undefined,
     queryFn: () => eventParticipationService.getApplications(evntSn, {
       page,
       size: APPLICATIONS_PAGE_SIZE,

@@ -407,20 +407,8 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
         maxWidth="lg"
       >
         {editingReport && conflictReportId === editingReport.rptpSn && (
-          <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
-            <span>다른 사용자가 먼저 수정했습니다. 입력 내용은 유지됩니다.</span>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                const latest = reports.find((r) => r.rptpSn === editingReport.rptpSn);
-                if (latest) setEditingReport(latest);
-                setConflictReportId(null);
-              }}
-            >
-              최신 버전 동기화
-            </Button>
+          <div role="alert" className="mb-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
+            다른 사용자가 먼저 수정했습니다. 작성 중인 내용을 복사한 뒤 창을 닫고 다시 열어 최신 내용을 확인해 주세요.
           </div>
         )}
         <ReportCreateForm

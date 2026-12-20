@@ -226,8 +226,24 @@ export default function MemoReportManagementClient() {
       await refetch();
     } catch (error: unknown) {
       if (isConflictError(error)) {
-        toast(extractErrorMessage(error, '다른 사용자가 먼저 수정했거나 지시사항이 등록되었습니다. 최신 내용을 다시 확인해 주세요.'), 'error');
+        const refreshed = await refetchDetail();
+        if (!isCurrentDetail(session, scope)) return;
+        const synced = refreshed.data?.memoRptSn === detailTarget.memoRptSn && !refreshed.error;
+        if (synced && refreshed.data) {
+          setDetailSnapshot({ scope, report: refreshed.data });
+          setIsEditing(false);
+          resetEditAttachments();
+        }
         void refetch();
+        toast(
+          extractErrorMessage(
+            error,
+            synced
+              ? '다른 사용자가 먼저 수정했거나 지시사항이 등록되었습니다. 최신 내용을 다시 불러왔습니다.'
+              : '다른 사용자가 먼저 수정했거나 지시사항이 등록되었습니다. 최신 내용을 다시 불러오지 못해 수정 내용을 유지했습니다.',
+          ),
+          'error',
+        );
       } else if (!editForm.applyServerErrors(error)) {
         toast('보고를 수정하지 못했습니다. 입력 내용은 유지됩니다.', 'error');
       }
