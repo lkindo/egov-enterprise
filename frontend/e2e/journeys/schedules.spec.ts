@@ -226,7 +226,7 @@ test.describe('캘린더 조작', () => {
             let listedSn = 0;
             let createdSn = 0;
             let createdDeleted = false;
-            const row = (name: string) => page.getByRole('row').filter({ hasText: name });
+            const row = (name: string) => page.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) });
             const search = page.getByPlaceholder('일정명으로 검색하세요');
             // 조회 조건(KeywordFilter)은 조회/Enter 로 적용한다 — 검색어를 채운 뒤 조회 버튼 응답을 기다린다.
             const searchFor = async (keyword: string) => {
