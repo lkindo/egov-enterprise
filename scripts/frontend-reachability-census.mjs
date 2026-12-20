@@ -100,15 +100,14 @@ const DELETION_CLASSES = new Set([
 ]);
 
 export const CURRENT_REPOSITORY_ASSERTIONS = Object.freeze({
-  // [2026-09-07] 쪽지 작성이 UserPicker → RecipientPicker 로 옮겨가 이 체인의 진입점이 바뀌었다.
-  // UserPicker 는 죽지 않았다 — 메모보고 관리와 결재 기안 다이얼로그가 계속 렌더한다. 이 단언이
-  // 지키는 것은 "가상 리스트가 실제 라우트에서 도달 가능하다" 이므로 진입점만 갱신한다.
+  // UserPicker 는 최대 20건 검색 결과를 자연 높이로 렌더링하도록 가상 스크롤을 제거했다(MF-081).
+  // 가상 리스트는 CodePicker 를 통해 실제 라우트에서 계속 도달 가능하다 — 도달 불가 회귀만 red 로 남긴다.
   runtimeChains: [
     [
-      'frontend/src/app/admin/operation/memo-reports/page.tsx',
-      'frontend/src/app/admin/operation/memo-reports/MemoReportManagementClient.tsx',
-      'frontend/src/app/admin/operation/memo-reports/MemoReportComposeModal.tsx',
-      'frontend/src/app/components/ui/user-picker.tsx',
+      'frontend/src/app/admin/system/common-code/page.tsx',
+      'frontend/src/app/admin/system/common-code/CommonCodeHubClient.tsx',
+      'frontend/src/app/admin/system/common-code/CommonCodeClient.tsx',
+      'frontend/src/app/components/ui/code-picker.tsx',
       'frontend/src/app/components/ui/virtual-scroll-list.tsx',
     ],
   ],

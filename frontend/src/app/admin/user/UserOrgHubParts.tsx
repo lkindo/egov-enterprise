@@ -558,72 +558,84 @@ export const COMMON_USER_COLUMNS: Column<UserManage>[] = [
     // 사용자 탭은 서버가 목록 전체로 정렬한다(Wave 4). 부재 탭은 서버 정렬을 주지 않아 현재 페이지 정렬이다.
     sortKey: 'userNm',
     serverSortKey: 'userNm',
-    className: 'w-36',
-    accessor: (user) => <span className="font-semibold text-foreground">{user.userNm}</span>,
+    className: 'break-keep [overflow-wrap:anywhere]',
+    accessor: (user) => <span className="break-keep [overflow-wrap:anywhere] font-semibold text-foreground">{user.userNm}</span>,
   },
   {
     header: '사용자 ID',
     sortKey: 'userId',
     serverSortKey: 'userId',
-    className: 'w-36',
-    accessor: (user) => <span className="tabular-nums text-muted-foreground">{user.userId}</span>,
+    className: 'break-all',
+    accessor: (user) => <span className="break-all text-xs tabular-nums text-muted-foreground">{user.userId}</span>,
   },
 ];
 
 export function buildStandardUserColumns(
   departments: ReadonlyArray<{ ognzId?: string | null; ognzNm?: string | null }> | null | undefined,
+  { compact = false, preserveSortKey }: { compact?: boolean; preserveSortKey?: string } = {},
 ): Column<UserManage>[] {
+  const statusColumn: Column<UserManage> = {
+    header: '상태',
+    className: 'whitespace-nowrap',
+    accessor: (user: UserManage) => (
+      <div className="flex flex-col items-start gap-1">
+        <UserStatusBadge code={user.userSttsCd} />
+        {user.lckYn === 'Y' ? (
+          <span className="whitespace-nowrap rounded border border-destructive/40 bg-destructive/10 px-1.5 py-0.5 text-xs font-semibold text-foreground">로그인 잠김</span>
+        ) : null}
+      </div>
+    ),
+  };
+
+  const createdAtColumn: Column<UserManage> = {
+    header: '등록일',
+    sortKey: 'crtDt',
+    serverSortKey: 'crtDt',
+    className: 'whitespace-nowrap',
+    // crtDt 는 Jackson 이 직렬화한 LocalDateTime(타임존 없음)이다. `new Date()` 로 해석하면
+    // 로컬 타임존만큼 날짜가 밀 수 있으므로 문자열 앞 10자리를 그대로 표기한다.
+    accessor: (user: UserManage) => (
+      <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{toDisplayYmd(user.crtDt?.slice(0, 10))}</span>
+    ),
+  };
+
+  if (compact) return preserveSortKey === 'crtDt' ? [statusColumn, createdAtColumn] : [statusColumn];
+
   return [
+    statusColumn,
     {
-      header: '상태',
-      className: 'w-24',
-      accessor: (user: UserManage) => <UserStatusBadge code={user.userSttsCd} />,
-    },
-    {
-      header: '부서',
-      className: 'w-32',
-      accessor: (user: UserManage) => (user.ognzId
-        ? departmentLabel(user.ognzId, departments)
-        : <span className="whitespace-nowrap text-muted-foreground">미지정</span>),
-    },
-    {
-      header: '잠금',
-      className: 'w-24',
-      accessor: (user: UserManage) => (user.lckYn === 'Y'
-        ? <span className="whitespace-nowrap rounded border border-destructive/40 bg-destructive/10 px-1.5 py-0.5 text-xs font-semibold text-foreground">로그인 잠김</span>
-        : <span className="text-muted-foreground">-</span>),
-    },
-    {
-      header: '직함',
-      className: 'w-32',
-      accessor: (user: UserManage) => user.ofcpsNm || <span className="text-muted-foreground">-</span>,
-    },
-    {
-      header: '이메일',
+      header: '부서 · 직함',
+      className: 'max-w-[10.5rem]',
       accessor: (user: UserManage) => (
-        user.emlAddr
-          ? <span className="break-all text-muted-foreground">{user.emlAddr}</span>
-          : <span className="text-muted-foreground">-</span>
+        <div className="flex flex-col gap-0.5">
+          <span className="block break-keep [overflow-wrap:anywhere] text-xs leading-snug">
+            {user.ognzId
+              ? departmentLabel(user.ognzId, departments)
+              : <span className="whitespace-nowrap text-muted-foreground">미지정</span>}
+          </span>
+          {user.ofcpsNm ? <span className="block break-keep [overflow-wrap:anywhere] text-xs text-muted-foreground">{user.ofcpsNm}</span> : null}
+        </div>
       ),
     },
     {
-      header: '연락처',
-      className: 'w-32',
+      header: '연락처 · 이메일',
+      className: 'max-w-[11.5rem]',
       accessor: (user: UserManage) => (
-        <span className="tabular-nums text-muted-foreground">{user.mblTelno || '-'}</span>
+        user.emlAddr || user.mblTelno ? (
+          <div className="flex flex-col gap-0.5">
+            {user.emlAddr ? (
+              <span className="break-words text-xs text-muted-foreground">
+                {user.emlAddr.includes('@')
+                  ? <>{user.emlAddr.slice(0, user.emlAddr.indexOf('@') + 1)}<wbr />{user.emlAddr.slice(user.emlAddr.indexOf('@') + 1)}</>
+                  : user.emlAddr}
+              </span>
+            ) : null}
+            {user.mblTelno ? <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{user.mblTelno}</span> : null}
+          </div>
+        ) : <span className="text-muted-foreground">-</span>
       ),
     },
-    {
-      header: '등록일',
-      sortKey: 'crtDt',
-      serverSortKey: 'crtDt',
-      className: 'w-28',
-      // crtDt 는 Jackson 이 직렬화한 LocalDateTime(타임존 없음)이다. `new Date()` 로 해석하면
-      // 로컬 타임존만큼 날짜가 밀 수 있으므로 문자열 앞 10자리를 그대로 표기한다.
-      accessor: (user: UserManage) => (
-        <span className="tabular-nums text-muted-foreground">{toDisplayYmd(user.crtDt?.slice(0, 10))}</span>
-      ),
-    },
+    createdAtColumn,
   ];
 }
 
@@ -946,7 +958,7 @@ export function AbsenceStateBadge({
         부재
       </span>
       {delegation ? (
-        <span className="text-xs text-muted-foreground">
+        <span className="break-keep [overflow-wrap:anywhere] text-xs text-muted-foreground">
           대리결재 {delegateName ?? delegation.sbtAprvrId} · {shortYmd(delegation.absnBgngYmd)}~{shortYmd(delegation.absnEndYmd)}
         </span>
       ) : null}

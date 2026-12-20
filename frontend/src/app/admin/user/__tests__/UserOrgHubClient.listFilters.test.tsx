@@ -78,7 +78,7 @@ vi.mock('@/app/components/ui/standard-modal', () => ({ StandardModal: () => null
 
 // 부재 상태·조치는 표의 열 accessor 안에 산다 — 열을 실제로 렌더하는 표 mock 이어야 보인다.
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ columns, data, emptyMessage, accessibleLabel }: any) => (
+  StandardDataTable: ({ columns, data, emptyMessage, accessibleLabel, onRowClick, rowActionLabel, rowActionText }: any) => (
     <table aria-label={accessibleLabel}>
       <thead>
         <tr>{(columns ?? []).map((column: any, index: number) => <th key={index}>{column.header}</th>)}</tr>
@@ -94,6 +94,17 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
                   : String(item[column.accessor] ?? '')}
               </td>
             ))}
+            {onRowClick ? (
+              <td>
+                <button
+                  type="button"
+                  aria-label={typeof rowActionLabel === 'function' ? rowActionLabel(item, rowIndex) : rowActionLabel}
+                  onClick={() => onRowClick(item)}
+                >
+                  {typeof rowActionText === 'function' ? rowActionText(item, rowIndex) : (rowActionText ?? rowActionLabel)}
+                </button>
+              </td>
+            ) : null}
           </tr>
         ))}
       </tbody>
@@ -354,5 +365,41 @@ describe('UserOrgHubClient — 사용자 목록 조건·열·부서 소속 인�
       expect(query).toMatchObject({ page: 1, lckYn: 'Y' });
       expect(query).not.toHaveProperty('userSttsCd');
     });
+  });
+
+  it('상세 패널을 열면 목록 표를 핵심 열로 축약하고, 닫으면 전체 열을 복원한다', async () => {
+    const user = userEvent.setup();
+    renderHub('USERS');
+    await screen.findByText('김대기');
+
+    const table = screen.getByRole('table', { name: '사용자 목록' });
+    expect(within(table).getByRole('columnheader', { name: '부서 · 직함' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: '연락처 · 이메일' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: '등록일' })).toBeInTheDocument();
+
+    await user.click(within(table).getByRole('button', { name: '김대기 상세 열기' }));
+
+    expect(within(table).getByRole('columnheader', { name: '이름' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: '사용자 ID' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: '상태' })).toBeInTheDocument();
+    expect(within(table).queryByRole('columnheader', { name: '부서 · 직함' })).not.toBeInTheDocument();
+    expect(within(table).queryByRole('columnheader', { name: '연락처 · 이메일' })).not.toBeInTheDocument();
+    expect(within(table).queryByRole('columnheader', { name: '등록일' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '상세 닫기' }));
+
+    expect(within(table).getByRole('columnheader', { name: '부서 · 직함' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: '연락처 · 이메일' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: '등록일' })).toBeInTheDocument();
+  });
+
+  it('이름·사용자 ID·부재 열의 줄바꿈이 막히지 않는다(whitespace-nowrap 미적용)', async () => {
+    renderHub('USERS');
+    await screen.findByText('김대기');
+    const nameText = screen.getByText('김대기');
+    const idText = screen.getByText('kim01');
+    expect(nameText).not.toHaveClass('whitespace-nowrap');
+    expect(idText).toHaveClass('break-all');
+    expect(idText).not.toHaveClass('whitespace-nowrap');
   });
 });

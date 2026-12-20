@@ -129,7 +129,7 @@ describe('UserPicker 검색 상태', () => {
 
     const row = await screen.findByRole('button', { name: '사용자 선택: 홍길동' });
     const id = within(row).getByText('고유 ID: E1');
-    expect(id).toHaveClass('opacity-0', 'group-hover:opacity-100', 'group-focus-visible:opacity-100');
+    expect(id).toHaveClass('sm:opacity-0', 'sm:group-hover:opacity-100', 'sm:group-focus-visible:opacity-100');
     expect(row).toHaveClass('group');
   });
 
@@ -271,5 +271,22 @@ describe('UserPicker 검색 상태', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByText('검색 중..')).not.toBeInTheDocument();
     expect(search.searchAssignableUsers).toHaveBeenCalledTimes(2);
+  });
+
+  it('긴 부서명과 고유 ID 는 절대 배치(가상 스크롤) 없이 자연 높이 행으로 렌더되고 잘리지 않는다', async () => {
+    search.searchAssignableUsers.mockResolvedValue([
+      { esntlId: 'USRCNFRM_00000000001', userNm: '김아주긴이름', deptNm: '디지털정부플랫폼운영혁신과' },
+      { esntlId: 'USRCNFRM_00000000002', userNm: '이아주긴이름', deptNm: '정보보안정책기획운영담당관' },
+    ]);
+    render(<UserPicker isOpen onClose={vi.fn()} onSelect={vi.fn()} />);
+    submitSearch('긴이름');
+
+    const firstRow = await screen.findByRole('button', { name: '사용자 선택: 김아주긴이름' });
+    expect(firstRow.parentElement).toHaveClass('overflow-y-auto');
+    expect(firstRow).not.toHaveStyle({ position: 'absolute' });
+    const idText = screen.getByText('고유 ID: USRCNFRM_00000000001');
+    expect(idText).toHaveClass('break-all');
+    expect(idText).not.toHaveClass('truncate');
+    expect(screen.getByText('디지털정부플랫폼운영혁신과')).not.toHaveClass('truncate');
   });
 });

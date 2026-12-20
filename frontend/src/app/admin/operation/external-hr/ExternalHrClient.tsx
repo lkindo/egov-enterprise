@@ -11,7 +11,7 @@ import {
   type ExternalHr,
   type ExternalHrListItem,
 } from '@/services/foundation/operation/ExternalHrAdminService';
-import { eventService } from '@/services/foundation/operation/eventService';
+import { eventService, type EventInfo } from '@/services/foundation/operation/eventService';
 import { operationKeys } from '@/queries/operation-keys';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 import type { PageResponse } from '@/types/foundation/system';
@@ -137,9 +137,11 @@ type ExternalHrRow = ExternalHrListItem & { rowKey: string };
 
 export default function ExternalHrClient({
   initialPage,
+  initialEvents,
   initialPrincipalId,
 }: {
   initialPage: PageResponse<ExternalHrListItem> | null;
+  initialEvents?: EventInfo[] | null;
   initialPrincipalId?: string;
 }) {
   const queryClient = useQueryClient();
@@ -184,6 +186,7 @@ export default function ExternalHrClient({
     staleTime: 5 * 60 * 1000,
     queryFn: () => fetchAllPages((page, size) => eventService.getEvents({ page, size })),
     enabled: canReadEvents,
+    initialData: (canReadEvents && initialPrincipalMatches && initialEvents) ? initialEvents : undefined,
     // 선택지 조회의 실패는 등록 창이 직접 알린다 — 첫 조회 5xx 를 오류 경계로 올리면 목록은 멀쩡한데 화면 전체가 오류로 바뀐다.
     throwOnError: false,
   });
@@ -508,18 +511,20 @@ export default function ExternalHrClient({
           {(index !== undefined ? index + 1 + (page - 1) * pageSize : 0).toString().padStart(2, '0')}
         </span>
       ),
-      className: 'w-20 text-center'
+      className: 'text-center whitespace-nowrap'
     },
     {
       header: '성명',
+      className: 'whitespace-nowrap',
       accessor: (item) => (
-        <span className="font-bold text-foreground group-hover:text-primary transition-colors tracking-tight">
+        <span className="whitespace-nowrap font-bold text-foreground group-hover:text-primary transition-colors tracking-tight">
           {item.otsdHrNm || '미지정'}
         </span>
       )
     },
     {
       header: '소속 행사',
+      className: 'min-w-[8rem] break-keep',
       accessor: (item) => {
         /*
           폴백을 '미지정' 으로 두면 안 된다. 물리 FK(V2_80)가 행사의 실재를 보장하므로,
@@ -532,14 +537,15 @@ export default function ExternalHrClient({
         }
         const name = eventNameBySn.get(item.evntSn);
         return name
-          ? <span className="text-xs font-bold text-foreground tracking-tight">{name}</span>
-          : <span className="text-xs font-bold text-muted-foreground tabular-nums">행사 #{item.evntSn}</span>;
+          ? <span className="break-keep text-xs font-bold text-foreground tracking-tight">{name}</span>
+          : <span className="whitespace-nowrap text-xs font-bold text-muted-foreground tabular-nums">행사 #{item.evntSn}</span>;
       }
     },
     {
       header: '소속기관',
+      className: 'min-w-[6rem] break-keep',
       accessor: (item) => (
-        <span className="text-xs font-bold text-muted-foreground tracking-tight">
+        <span className="break-keep text-xs font-bold text-muted-foreground tracking-tight">
           {item.ogdpInstNm || '미지정'}
         </span>
       )
@@ -549,34 +555,39 @@ export default function ExternalHrClient({
       accessor: (item) => {
         const { areaNo, mdTelno, endTelno } = item;
         return (
-          <span className="text-xs font-bold text-muted-foreground tabular-nums tracking-tighter">
+          <span className="whitespace-nowrap text-xs font-bold text-muted-foreground tabular-nums tracking-tighter">
             {areaNo && mdTelno && endTelno ? `${areaNo}-${mdTelno}-${endTelno}` : '미등록'}
           </span>
         );
       },
-      className: 'w-40'
+      className: 'whitespace-nowrap'
     },
     {
       header: '이메일',
+      className: 'min-w-[9rem]',
       accessor: (item) => (
-        <span className="text-xs font-bold text-muted-foreground tracking-tight">
-          {item.emlAddr || '-'}
+        <span className="break-words text-xs font-bold text-muted-foreground tracking-tight">
+          {item.emlAddr
+            ? (item.emlAddr.includes('@')
+              ? <>{item.emlAddr.slice(0, item.emlAddr.indexOf('@') + 1)}<wbr />{item.emlAddr.slice(item.emlAddr.indexOf('@') + 1)}</>
+              : item.emlAddr)
+            : '-'}
         </span>
       )
     },
     {
       header: '생년월일',
       accessor: (item) => (
-        <span className="text-xs font-bold text-muted-foreground tabular-nums tracking-widest">
+        <span className="whitespace-nowrap text-xs font-bold text-muted-foreground tabular-nums tracking-widest">
           {item.brdtYmd || '-'}
         </span>
       ),
-      className: 'w-32 text-right pr-8'
+      className: 'text-right whitespace-nowrap'
     },
     // 조회·수정·삭제 권한이 하나도 없으면 관리 열을 두지 않는다.
     ...(canReadExternalHr || canUpdateExternalHr || canDeleteExternalHr ? [{
       header: '관리',
-      className: 'text-right w-28',
+      className: 'text-right whitespace-nowrap',
       accessor: (item: ExternalHrListItem) => {
         const key = rowKey(item);
         const isDeleting = deleteFlight.pendingKey === key;

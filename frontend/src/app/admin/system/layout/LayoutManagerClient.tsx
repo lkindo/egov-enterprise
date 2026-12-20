@@ -139,16 +139,16 @@ export default function LayoutManagerClient() {
         <div className="col-span-12 lg:col-span-4 space-y-10">
 
           <section className="space-y-6">
-            <h3 className="text-xl font-bold flex items-center gap-2 text-foreground">
+            <h2 className="text-xl font-bold flex items-center gap-2 text-foreground">
               <Palette size={20} aria-hidden="true" className="text-primary" />
               모서리 둥글기
-            </h3>
+            </h2>
             <Card className="rounded-lg border-none bg-card/60 backdrop-blur-3xl p-2 overflow-hidden">
               <CardContent className="space-y-8 pt-8">
                 <div className="space-y-6">
                   <div className="flex justify-between items-end px-2">
                     <Label htmlFor="theme-base-radius" className="text-sm font-bold text-muted-foreground tracking-widest">기준 곡률</Label>
-                    <span className="text-4xl font-bold text-primary tabular-nums">{themeConfig.borderRadius}<span className="text-lg">rem</span></span>
+                    <span className="text-4xl font-bold text-primary tabular-nums">{baseRadius.toFixed(2)}<span className="text-lg">rem</span></span>
                   </div>
                   <div className="px-2">
                     <input
@@ -157,7 +157,7 @@ export default function LayoutManagerClient() {
                       value={themeConfig.borderRadius}
                       onChange={(e) => setDraftThemeConfig({ ...themeConfig, borderRadius: e.target.value })}
                       className="w-full h-3 bg-muted rounded-lg appearance-none cursor-pointer accent-primary"
-                      aria-label="곡률 베이스 값(rem)"
+                      aria-label="기준 곡률 (rem)"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-4">
@@ -176,10 +176,10 @@ export default function LayoutManagerClient() {
           </section>
 
           <section className="space-y-6">
-            <h3 className="text-xl font-bold flex items-center gap-2 text-foreground">
+            <h2 className="text-xl font-bold flex items-center gap-2 text-foreground">
               <Brush size={20} aria-hidden="true" className="text-primary" />
               브랜드 색상
-            </h3>
+            </h2>
             <Card className="rounded-lg border-none bg-card/60 backdrop-blur-3xl p-2">
               <CardContent className="space-y-6 pt-8">
                 <div className="grid grid-cols-4 gap-4">
@@ -230,15 +230,15 @@ export default function LayoutManagerClient() {
             className="h-full min-h-[700px] bg-muted/40 rounded-lg border-4 border-dashed border-border flex flex-col items-center justify-center p-12 relative overflow-hidden group"
           >
             <div className="absolute top-10 left-12 flex items-center gap-4">
-              <Badge variant="outline" className="bg-card/80 backdrop-blur-md border-none font-bold px-5 py-2.5 rounded-lg flex gap-3 shadow-lg">
-                <Monitor size={16} className="text-primary" />
+              <h2 className="bg-card/80 backdrop-blur-md text-foreground text-xs font-bold px-5 py-2.5 rounded-lg flex items-center gap-3 shadow-lg">
+                <Monitor size={16} aria-hidden="true" className="text-primary" />
                 실시간 시뮬레이터
-              </Badge>
+              </h2>
             </div>
 
             <div
               key={`${themeConfig.borderRadius}-${themeConfig.primaryColor}`}
-              className="bg-card shadow-sm p-14 w-full max-w-[580px] flex flex-col items-center text-center gap-12 transition-all"
+              className="bg-card border-2 shadow-sm p-14 w-full max-w-[580px] flex flex-col items-center text-center gap-12 transition-all"
               style={{
                 borderRadius: 'var(--radius-hub-section)',
                 borderColor: 'hsl(var(--primary))',
@@ -252,9 +252,9 @@ export default function LayoutManagerClient() {
                 </div>
 
                 <div className="space-y-5">
-                  <h3 className="text-5xl font-bold tracking-tighter text-primary">
+                  <p className="text-5xl font-bold tracking-tighter text-primary">
                     UX 토큰 미리보기
-                  </h3>
+                  </p>
                   <p className="text-muted-foreground font-bold text-xl leading-relaxed">
                     선택하신 <span className="text-foreground">곡률과 테마 컬러</span>가 <br/>
                     실제 플랫폼 컴포넌트로 구현된 모습입니다.

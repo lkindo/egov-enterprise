@@ -27,7 +27,7 @@ it('미리보기만 바꾸다가 적용한 설정을 이 브라우저에 저장�
   rootStyle.setProperty('--test-unrelated-token', 'keep');
   render(<LayoutManagerClient />);
 
-  fireEvent.change(screen.getByRole('slider', { name: '곡률 베이스 값(rem)' }), { target: { value: '1.2' } });
+  fireEvent.change(screen.getByRole('slider', { name: '기준 곡률 (rem)' }), { target: { value: '1.2' } });
   const preview = screen.getByText('실시간 시뮬레이터').closest<HTMLElement>('[style*="--radius-hub-section"]');
   expect(preview?.style.getPropertyValue('--radius-hub-section')).toBe('2.4rem');
   expect(rootStyle.getPropertyValue('--radius-hub-section')).toBe('');
@@ -53,7 +53,7 @@ it('다크 모드에서 적용하면 색 토큰은 :root 에 덮지 않고 반�
   render(<LayoutManagerClient />);
 
   fireEvent.click(screen.getByRole('button', { name: '브랜드 색상 #f43f5e 선택' }));
-  fireEvent.change(screen.getByRole('slider', { name: '곡률 베이스 값(rem)' }), { target: { value: '1.2' } });
+  fireEvent.change(screen.getByRole('slider', { name: '기준 곡률 (rem)' }), { target: { value: '1.2' } });
   fireEvent.click(screen.getByRole('button', { name: '이 브라우저에 적용' }));
 
   expect(rootStyle.getPropertyValue('--primary')).toBe('');
@@ -80,4 +80,18 @@ it('라이트 모드에서 다른 색을 적용한 뒤 기본색과 같은 프�
   // 표시한 색(#0050FF)과 실제 적용한 주 색이 같다 — 앞서 적용한 색이 남거나 브랜드 프로필 색으로 바뀌지 않는다.
   expect(rootStyle.getPropertyValue('--primary')).toBe(appliedPrimaryOf('#0050ff'));
   expect(readSavedThemeConfig()?.primaryColor).toBe('#0050ff');
+});
+
+it('헤딩 계층(h1→h2), 2자리 소수 곡률 표기, 시뮬레이터 테두리 폭 클래스를 유지한다', () => {
+  const { container } = render(<LayoutManagerClient />);
+  expect(container.querySelectorAll('h1')).toHaveLength(1);
+  expect(container.querySelectorAll('h3')).toHaveLength(0);
+  expect(screen.getByRole('heading', { level: 2, name: '모서리 둥글기' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 2, name: '브랜드 색상' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 2, name: '실시간 시뮬레이터' })).toBeInTheDocument();
+  expect(screen.getByText('기준 곡률').parentElement).toHaveTextContent('0.50rem');
+  expect(screen.getByText('섹션 곡률').parentElement).toHaveTextContent('1.00rem');
+  expect(screen.getByText('아이템 곡률').parentElement).toHaveTextContent('0.50rem');
+  const previewCard = screen.getByText('UX 토큰 미리보기').closest('div[style*="border-radius"]');
+  expect(previewCard).toHaveClass('border-2');
 });

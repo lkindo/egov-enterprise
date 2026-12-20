@@ -82,38 +82,40 @@ const SystemLogsPrivacyClient = () => {
             header: '조회일시',
             serverSortKey: 'inqDt',
             accessor: (item: PrivacyLog) => (
-                <div className="flex items-center gap-2 font-mono text-xs font-bold text-muted-foreground tabular-nums">
-                    <Calendar size={14} className="opacity-30" />
+                <div className="flex items-center gap-1.5 whitespace-nowrap font-mono text-xs font-bold text-muted-foreground tabular-nums">
+                    <Calendar size={14} className="shrink-0 opacity-30" />
                     {item.inqDt ? item.inqDt.replace('T', ' ').substring(0, 19) : '-'}
                 </div>
             ),
-            className: 'w-48'
+            className: 'whitespace-nowrap'
         },
         {
             header: '조회 대상 정보',
+            className: 'min-w-[11rem] max-w-[15rem]',
             accessor: (item: PrivacyLog) => (
                 <div className="flex items-center gap-2">
-                    <User size={14} className="text-primary/40" />
-                    <span className="font-bold text-foreground">{item.inqInfo || '-'}</span>
+                    <User size={14} className="shrink-0 text-primary/40" />
+                    <span className="break-keep text-xs font-bold leading-snug text-foreground">{item.inqInfo || '-'}</span>
                 </div>
             )
         },
         {
             header: '정보주체 ID',
             accessor: (item: PrivacyLog) => (
-                <div className="font-mono text-xs font-bold text-muted-foreground tabular-nums">
+                <div className="break-all font-mono text-xs font-bold text-muted-foreground tabular-nums">
                     {item.trprId || '-'}
                 </div>
             ),
-            className: 'w-40'
+            className: 'max-w-[7rem]'
         },
         {
             header: '서비스명',
             sortKey: 'srvcNm',
+            className: 'max-w-[10.5rem]',
             accessor: (item: PrivacyLog) => (
-                <div className="flex items-center gap-2">
-                    <Tag size={12} className="text-primary/40" />
-                    <code className="px-2 py-0.5 bg-hub-purple/10 text-hub-purple text-xs font-bold rounded border border-hub-purple/20">
+                <div className="flex items-center gap-1.5">
+                    <Tag size={12} className="shrink-0 text-primary/40" />
+                    <code className="break-all px-1.5 py-0.5 bg-hub-purple/10 text-hub-purple text-xs font-bold rounded border border-hub-purple/20">
                         {item.srvcNm}
                     </code>
                 </div>
@@ -123,20 +125,20 @@ const SystemLogsPrivacyClient = () => {
             header: '조회자',
             sortKey: 'dmndUserId',
             accessor: (item: PrivacyLog) => (
-                <div className="px-3 py-1 bg-card border rounded-lg w-fit shadow-sm text-xs font-bold text-foreground">
+                <div className="whitespace-nowrap px-2 py-0.5 bg-card border rounded-lg w-fit shadow-sm text-xs font-bold text-foreground">
                     {item.dmndUserId}
                 </div>
             ),
-            className: 'w-36'
+            className: 'whitespace-nowrap'
         },
         {
             header: '조회자 IP',
             accessor: (item: PrivacyLog) => (
-                <div className="font-mono text-xs font-bold text-muted-foreground tabular-nums">
+                <div className="whitespace-nowrap font-mono text-xs font-bold text-muted-foreground tabular-nums">
                     {item.dmndUserIpAddr || '-'}
                 </div>
             ),
-            className: 'w-40'
+            className: 'whitespace-nowrap'
         }
     ];
 

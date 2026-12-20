@@ -59,7 +59,9 @@ describe('AuditJournalClient', () => {
     expect(await screen.findByText('ADMIN_PASSWORD_RESET', { selector: 'code' })).toBeInTheDocument();
     expect(screen.getByText('민감 작업')).toBeInTheDocument();
     expect(screen.getByText('반영')).toBeInTheDocument();
-    expect(screen.getByText('USR_1')).toBeInTheDocument();
+    const targetCell = screen.getByText('USR_1');
+    expect(targetCell).toHaveClass('break-all');
+    expect(targetCell).not.toHaveClass('truncate');
     expect(screen.getByText('10.0.0.1')).toBeInTheDocument();
     expect(mocks.getAuditJournal).toHaveBeenCalledWith({ actorId: '', page: 1, size: 20 });
   });

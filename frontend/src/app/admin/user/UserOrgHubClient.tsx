@@ -218,6 +218,7 @@ export default function UserOrgHubClient({
 
   const openedUserVersionRef = useRef<number | undefined>(undefined);
   const openedDeptVersionRef = useRef<number | undefined>(undefined);
+  const layoutContainerRef = useRef<HTMLDivElement>(null);
   const masterPaneRef = useRef<HTMLDivElement>(null);
   const detailPaneRef = useRef<HTMLDivElement>(null);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -304,6 +305,21 @@ export default function UserOrgHubClient({
     ...(canDeleteUser ? [{ label: '일괄 삭제', icon: <UserMinus size={16} />, variant: 'destructive' as const, disabled: isSaving, ariaBusy: activeWriteOperation === 'bulk-delete', pendingLabel: '일괄 삭제 처리 중…', onClick: handleBulkDelete }] : []),
   ];
 
+  const [isWideSplit, setIsWideSplit] = useState(true);
+  useEffect(() => {
+    const container = layoutContainerRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return undefined;
+    const sync = () => {
+      const width = container.getBoundingClientRect().width;
+      const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      if (width > 0) setIsWideSplit(width >= 60 * rootFontSize);
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [activeTab]);
+
   const userColumns: Column<UserManage>[] = [
     ...COMMON_USER_COLUMNS,
     ...(activeTab === 'ABSENCES'
@@ -314,7 +330,10 @@ export default function UserOrgHubClient({
             accessor: (user: UserManage) => <AbsenceActionCell user={user} absenceState={absenceOf(user)} absencePendingId={absencePendingId} onEditDelegation={approvalDelegationAvailable ? setDelegationTarget : undefined} handleToggleAbsence={handleToggleAbsence} />,
           }] : []),
         ] satisfies Column<UserManage>[]
-      : buildStandardUserColumns(departments)),
+      : buildStandardUserColumns(departments, {
+          compact: Boolean(selectedItem) && isWideSplit,
+          preserveSortKey: userSort.sortBy,
+        })),
   ];
 
   const meta = TAB_META[activeTab];
@@ -507,7 +526,7 @@ export default function UserOrgHubClient({
       {isPolicies ? (
         <OrgPolicyPanel onNavigate={(href) => router.push(href)} />
       ) : (
-        <div className={cn(!isDeptTab && '@container')} onKeyDown={isDeptTab ? undefined : handleDetailEscape}>
+        <div ref={layoutContainerRef} className={cn(!isDeptTab && '@container')} onKeyDown={isDeptTab ? undefined : handleDetailEscape}>
           <MasterDetailLayout
             active={activeTab === 'DEPTS'} onSaveShortcut={handleSaveDeptHierarchy} saveShortcutDisabled={!hasDeptChanges || isSaving || isDeptModalOpen}
             className={cn(!isDeptTab && 'grid min-w-0 items-start gap-4', !isDeptTab && selectedItem && '@min-[60rem]:grid-cols-[minmax(0,1fr)_20rem]', isPending && 'opacity-60 pointer-events-none')}

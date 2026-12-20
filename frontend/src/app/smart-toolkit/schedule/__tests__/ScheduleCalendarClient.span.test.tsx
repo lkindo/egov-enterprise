@@ -169,7 +169,7 @@ describe('ScheduleCalendarClient 장기 일정 표시', () => {
     const calendarRoot = card?.firstElementChild;
     expect(tokens(calendarRoot)).toEqual(expect.arrayContaining(['p-0', 'sm:p-3']));
     expect(tokens(calendarRoot)).not.toContain('p-3');
-    // 바깥 격자의 기본 열이 auto 면 카드와 아래 목록이 내용 폭만큼 넓어진다 — 좁은 폭에서는 화면 폭을 넘지 않는 열로 둔다.
-    expect(tokens(card?.parentElement)).toEqual(expect.arrayContaining(['grid-cols-[minmax(0,1fr)]', 'lg:grid-cols-[auto_1fr]']));
+    // 바깥 격자의 기본 열이 auto 면 카드와 아래 목록이 내용 폭만큼 넓어진다 — 1280px 에서도 목록 표가 전체 폭을 쓰도록 2xl 부터 나란히 둔다.
+    expect(tokens(card?.parentElement)).toEqual(expect.arrayContaining(['grid-cols-[minmax(0,1fr)]', '2xl:grid-cols-[auto_minmax(0,1fr)]']));
   });
 });
