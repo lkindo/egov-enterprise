@@ -112,7 +112,7 @@ class ScheduleCompanyWideTest {
     void ownerWithoutDelegationCannotModifyCompanyWideSchedule() {
         stored("3", "viewer");
         assertThat(code(() -> service.updateSchedule(1L, "viewer", request("3")))).isEqualTo(CommonErrorCode.ACCESS_DENIED);
-        assertThat(code(() -> service.deleteSchedule(1L, "viewer"))).isEqualTo(CommonErrorCode.ACCESS_DENIED);
+        assertThat(code(() -> service.deleteSchedule(1L, "viewer", null))).isEqualTo(CommonErrorCode.ACCESS_DENIED);
         verify(repository, never()).delete(any());
 
         stored("2", "viewer");

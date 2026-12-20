@@ -3,6 +3,7 @@ package nuri.api.support;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.annotation.WithMockCustomUser;
+import nuri.foundation.security.service.CustomUserDetails;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +17,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -131,6 +134,37 @@ class PaginationConventionIntegrationTest {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors[0].field").value("size"));
         }
+    }
+
+    @Test
+    @DisplayName("후속 작업 목록(MF-011): DWORK_READ 권한자는 1 기반 page=1 은 200, page=0 은 400 이다")
+    void durableJobsListUsesOneBasedPaging() throws Exception {
+        CustomUserDetails reader = CustomUserDetails.builder()
+                .esntlId("dwork01").userId("dwork01").enabled(true).lockAt("N")
+                .permissions(List.of("DWORK_READ")).build();
+
+        mockMvc.perform(get("/api/v1/admin/system/durable-jobs")
+                        .with(user(reader)).param("page", "1").param("size", "20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.page").value(1));
+
+        mockMvc.perform(get("/api/v1/admin/system/durable-jobs")
+                        .with(user(reader)).param("page", "0").param("size", "20"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    @DisplayName("후속 작업 재시도(MF-011): DWORK_READ 만 있고 DWORK_RETRY 권한이 없으면 403 이다")
+    void durableJobsRetryRequiresDworkRetryPermission() throws Exception {
+        CustomUserDetails readerOnly = CustomUserDetails.builder()
+                .esntlId("dwork01").userId("dwork01").enabled(true).lockAt("N")
+                .permissions(List.of("DWORK_READ")).build();
+
+        mockMvc.perform(post("/api/v1/admin/system/durable-jobs/999999/retry")
+                        .with(user(readerOnly)).with(csrf()))
+                .andExpect(status().isForbidden());
     }
 
     private JsonNode data(MvcResult result) throws Exception {

@@ -572,6 +572,20 @@ class SmsServiceTest {
 
         assertThat(status.deliveryConfigured()).isFalse();
         assertThat(status.senderImplementation()).isNotBlank();
+        assertThat(status.dispatchesPerHour()).isEqualTo(SmsUserRateLimiter.DEFAULT_DISPATCHES_PER_HOUR);
+        assertThat(status.maxRecipientsPerRequest()).isEqualTo(SmsUserRateLimiter.DEFAULT_DISPATCHES_PER_HOUR);
+    }
+
+    @Test
+    @DisplayName("발송 가능 상태 - 시간당 한도가 요청 상한(100)을 넘어도 1회 최대 수신자 수는 100 으로 제한한다")
+    void deliveryStatus_capsMaxRecipientsAtRequestLimit() {
+        when(smsSender.isDeliveryConfigured()).thenReturn(true);
+        smsService.setSmsUserRateLimiter(new SmsUserRateLimiter(200));
+
+        var status = smsService.getDeliveryStatus();
+
+        assertThat(status.dispatchesPerHour()).isEqualTo(200);
+        assertThat(status.maxRecipientsPerRequest()).isEqualTo(SmsDto.MAX_RECIPIENTS_PER_REQUEST);
     }
 
     @Test

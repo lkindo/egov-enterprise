@@ -219,6 +219,7 @@ export default function SmsAdminClient({
    * 예시 번호로 기록됐다. 배포에 등록된 발신 번호를 기본값으로 보이고 관리자가 확인·수정하게 한다.
    */
   const defaultSenderTelno = deliveryStatus?.defaultSenderTelno ?? '';
+  const effectiveMaxRecipients = deliveryStatus?.maxRecipientsPerRequest ?? MAX_SMS_RECIPIENTS;
   const composeDefaults = () => ({ sndngTelno: defaultSenderTelno, rcptnTelno: '', sndngCn: '' });
 
   // Send SMS Form
@@ -275,8 +276,12 @@ export default function SmsAdminClient({
       form.setFocus('rcptnTelno');
       return;
     }
-    if (effective.length > MAX_SMS_RECIPIENTS) {
-      form.setError('rcptnTelno', { message: `수신자는 한 번에 최대 ${MAX_SMS_RECIPIENTS}명까지 보낼 수 있습니다.` });
+    if (effective.length > effectiveMaxRecipients) {
+      form.setError('rcptnTelno', {
+        message: effectiveMaxRecipients < MAX_SMS_RECIPIENTS
+          ? `현재 시간당 발송 한도(${effectiveMaxRecipients}건)로 인해 한 번에 최대 ${effectiveMaxRecipients}명까지 보낼 수 있습니다.`
+          : `수신자는 한 번에 최대 ${effectiveMaxRecipients}명까지 보낼 수 있습니다.`,
+      });
       return;
     }
     sendPendingRef.current = true;
@@ -659,7 +664,7 @@ export default function SmsAdminClient({
                         </Button>
                       </div>
                       <p className="text-xs text-muted-foreground ml-2">
-                        사용자를 고르면 등록된 휴대전화 번호로 보냅니다. 번호는 이 작성 화면에 표시되지 않지만 발송 뒤 ‘수신자 결과’에는 수신 번호가 표시됩니다. 여러 명이면 수신자별 결과가 따로 남습니다.
+                        사용자를 고르면 등록된 휴대전화 번호로 보냅니다. 번호는 이 작성 화면에 표시되지 않지만 발송 뒤 ‘수신자 결과’에는 수신 번호가 표시됩니다. 여러 명이면 수신자별 결과가 따로 남습니다. (1회 최대 {effectiveMaxRecipients}명{deliveryStatus && deliveryStatus.dispatchesPerHour < MAX_SMS_RECIPIENTS ? ` · 시간당 ${deliveryStatus.dispatchesPerHour}건 한도` : ''})
                       </p>
                       <FormMessage className="text-xs font-bold" />
                     </FormItem>

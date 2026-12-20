@@ -326,13 +326,10 @@ class CommunityDecisionConcurrencyIntegrationTest {
             refusal = approval.get(20, TimeUnit.SECONDS);
         }
 
-        if (byOperator) {
-            // The operator check already read the community, so the locked read reports the version the close raised.
-            assertThat(refusal).isInstanceOf(OptimisticLockingFailureException.class);
-        } else {
-            assertThat(refusal).isInstanceOf(BusinessException.class)
-                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE);
-        }
+        // Both admin and operator check active status without loading an unlocked Community entity into L1 cache,
+        // so the locked read consistently refuses a concurrent close with RESOURCE_IN_USE(C014).
+        assertThat(refusal).isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE);
         assertThat(jdbc.queryForObject("SELECT mbr_stts_cd FROM tb_cmnty_user_map WHERE cmnty_sn=? AND user_id=?",
                 String.class, community, USER_ID))
                 .as("the request stays pending once the close committed first").isEqualTo("A");

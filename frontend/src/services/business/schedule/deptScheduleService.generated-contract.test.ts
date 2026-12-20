@@ -51,7 +51,7 @@ describe('deptScheduleService generated contract', () => {
     await expect(deptScheduleService.getDeptSchedule(7)).resolves.toEqual(schedule);
     await expect(deptScheduleService.createDeptSchedule(scheduleInput)).resolves.toBe(11);
     await expect(deptScheduleService.updateDeptSchedule(7, scheduleInput)).resolves.toBeUndefined();
-    await expect(deptScheduleService.deleteDeptSchedule(7)).resolves.toBeUndefined();
+    await expect(deptScheduleService.deleteDeptSchedule(7, 2)).resolves.toBeUndefined();
 
     expect(client.getRaw).toHaveBeenNthCalledWith(1, 'schedules/dept', {
       params: { page: 2, size: 25, schdlNm: '회의' },
@@ -76,6 +76,7 @@ describe('deptScheduleService generated contract', () => {
     expect(client.requestRaw).toHaveBeenNthCalledWith(3, {
       url: 'schedules/7',
       method: 'delete',
+      params: { version: 2 },
     });
   });
 
@@ -90,6 +91,16 @@ describe('deptScheduleService generated contract', () => {
   it('ScheduleDto와 다른 요청은 transport 전에 거부한다', async () => {
     await expect(deptScheduleService.createDeptSchedule({ schdlNm: 42 } as never)).rejects.toThrow(
       '생성 API 요청이 OpenAPI 계약과 일치하지 않습니다.',
+    );
+    expect(client.requestRaw).not.toHaveBeenCalled();
+  });
+
+  it('version이 없거나 음수면 delete 요청을 transport 전에 거부한다', async () => {
+    await expect(deptScheduleService.deleteDeptSchedule(7, undefined as never)).rejects.toThrow(
+      '생성 API 쿼리 파라미터가 OpenAPI 계약과 일치하지 않습니다.',
+    );
+    await expect(deptScheduleService.deleteDeptSchedule(7, -1)).rejects.toThrow(
+      '생성 API 쿼리 파라미터가 OpenAPI 계약과 일치하지 않습니다.',
     );
     expect(client.requestRaw).not.toHaveBeenCalled();
   });

@@ -8,6 +8,7 @@ import nuri.business.service.file.AttachmentAssignmentPolicy;
 import nuri.business.service.schedule.dto.ScheduleDto;
 import nuri.business.service.schedule.dto.ScheduleMapper;
 import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,12 +56,13 @@ class ScheduleAccessTest {
             service.updateSchedule(1L, loginId, update);
             assertThat(schedule.getSchdlNm()).isEqualTo("updated");
             assertThat(schedule.getSchdlPicId()).isEqualTo("owner");
-            service.deleteSchedule(1L, loginId);
+            service.deleteSchedule(1L, loginId, 0);
             verify(repository).delete(schedule);
         } else {
             assertThatThrownBy(() -> service.getSchedule(1L)).isInstanceOf(BusinessException.class);
             assertThatThrownBy(() -> service.updateSchedule(1L, loginId, update)).isInstanceOf(BusinessException.class);
-            assertThatThrownBy(() -> service.deleteSchedule(1L, loginId)).isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> service.deleteSchedule(1L, loginId, null)).isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
             assertThat(schedule.getSchdlNm()).isEqualTo("original");
             verify(repository, never()).delete(any());
             verifyNoInteractions(mapper);
@@ -104,7 +106,7 @@ class ScheduleAccessTest {
         }
         assertThatThrownBy(() -> service.updateSchedule(2L, "colleague", ScheduleDto.builder().schdlNm("forged").build()))
                 .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.deleteSchedule(2L, "colleague")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.deleteSchedule(2L, "colleague", null)).isInstanceOf(BusinessException.class);
         assertThat(schedule.getSchdlNm()).isEqualTo("shared");
         verify(repository, never()).delete(any());
     }
@@ -130,7 +132,7 @@ class ScheduleAccessTest {
         when(mapper.toDto(schedule)).thenReturn(ScheduleDto.builder().schdlSn(4L).build());
         var result = service.getSchedule(4L);
         assertThat(result.getEditable()).isFalse(); assertThat(result.getDeletable()).isFalse();
-        assertThatThrownBy(() -> service.deleteSchedule(4L, "missing")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.deleteSchedule(4L, "missing", null)).isInstanceOf(BusinessException.class);
     }
 
     @ParameterizedTest
@@ -191,7 +193,7 @@ class ScheduleAccessTest {
     void absentRecordsFailAndDateRangesPreserveOwnerScope() {
         assertThatThrownBy(() -> service.getSchedule(99L)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.updateSchedule(99L, "owner", ScheduleDto.builder().build())).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.deleteSchedule(99L, "owner")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.deleteSchedule(99L, "owner", 0)).isInstanceOf(BusinessException.class);
         assertThat(service.getScheduleListByDateRange("owner", "20260901", "20260930")).isEmpty();
         verify(repository).findVisibleSchedulesByDateRange("owner", "ORGNZT_0000000000000", "20260901", "20260930");
         verify(repository, never()).delete(any());

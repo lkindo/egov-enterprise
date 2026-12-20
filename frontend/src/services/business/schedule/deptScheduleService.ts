@@ -92,10 +92,12 @@ class DeptScheduleService extends ApiService {
   /**
    * 일정 삭제
    * @param schdlSn 일정 일련번호
+   * @param version 읽은 버전(낙관적 잠금)
    */
-  public async deleteDeptSchedule(schdlSn: number): Promise<void> {
+  public async deleteDeptSchedule(schdlSn: number, version: number): Promise<void> {
     return this.executeGenerated(deleteScheduleOperation, {
       path: { schdlSn },
+      query: { version },
     });
   }
 }

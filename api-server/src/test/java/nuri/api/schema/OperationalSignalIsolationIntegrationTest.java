@@ -104,16 +104,20 @@ class OperationalSignalIsolationIntegrationTest {
         for (int offset = -1; offset <= 1; offset++) {
             String requestId = prefix + "L" + (offset + 1);
             requestIds.add(requestId);
-            jdbc.update("INSERT INTO tb_sys_log(dmnd_id,ocrn_ymd) VALUES (?,?)",
-                    requestId, today.plusDays(offset).format(DateTimeFormatter.BASIC_ISO_DATE));
+            jdbc.update("INSERT INTO tb_sys_log(dmnd_id,ocrn_ymd,rspns_cd,err_se_cd) VALUES (?,?,?,?)",
+                    requestId, today.plusDays(offset).format(DateTimeFormatter.BASIC_ISO_DATE), "500", "SERVER");
         }
+        String okRequestId = prefix + "OK";
+        requestIds.add(okRequestId);
+        jdbc.update("INSERT INTO tb_sys_log(dmnd_id,ocrn_ymd,rspns_cd,err_se_cd) VALUES (?,?,?,?)",
+                okRequestId, today.format(DateTimeFormatter.BASIC_ISO_DATE), "200", "N");
 
         DurableJobRepository observedJobs = observing(DurableJobRepository.class, durableJobs,
                 "countByPrcsSttsNm", Kind.FAILED_DURABLE_JOBS);
         UserRepository observedUsers = observing(UserRepository.class, users,
                 "countByLckYn", Kind.LOCKED_ACCOUNTS);
         SysLogRepository observedLogs = observing(SysLogRepository.class, sysLogs,
-                "countByOcrnYmd", Kind.FAILED_REQUESTS_TODAY);
+                "countFailedByOcrnYmd", Kind.FAILED_REQUESTS_TODAY);
         // Use the application JPA manager for both production annotation advice and the COUNT transactions.
         var target = new OperationalSignalService(observedJobs, observedUsers, observedLogs, transactionManager);
         var transactionAdvice = new TransactionInterceptor();
@@ -263,7 +267,7 @@ class OperationalSignalIsolationIntegrationTest {
             case LOCKED_ACCOUNTS -> jdbc.queryForObject(
                     "SELECT count(*) FROM tb_user_info WHERE lck_yn='Y'", Long.class);
             case FAILED_REQUESTS_TODAY -> jdbc.queryForObject(
-                    "SELECT count(*) FROM tb_sys_log WHERE ocrn_ymd=?", Long.class,
+                    "SELECT count(*) FROM tb_sys_log WHERE ocrn_ymd=? AND (rspns_cd LIKE '4%' OR rspns_cd LIKE '5%' OR err_se_cd IN ('SERVER','CLIENT','Y'))", Long.class,
                     LocalDate.ofInstant(observedAt, ZoneId.systemDefault()).format(DateTimeFormatter.BASIC_ISO_DATE));
         };
     }

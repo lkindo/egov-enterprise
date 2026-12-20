@@ -308,10 +308,11 @@ class ScheduleServiceTest {
         String userId = "user1";
         Schedule entity = Schedule.builder().schdlSn(schdlSn).build();
         entity.setFrstRgtrId(userId); // 감사 필드는 빌더 대신 세터로 세팅(테스트 시나리오 구성용)
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 2);
         given(scheduleRepository.findById(schdlSn)).willReturn(Optional.of(entity));
 
         // when
-        scheduleService.deleteSchedule(schdlSn, userId);
+        scheduleService.deleteSchedule(schdlSn, userId, 2);
 
         // then
         verify(scheduleRepository).delete(entity);
@@ -322,14 +323,47 @@ class ScheduleServiceTest {
     void deleteSchedule_flushesAndReleasesAttachmentWhenPresent() {
         Schedule entity = Schedule.builder().schdlSn(2L).atchFileSn(401L).build();
         entity.setFrstRgtrId("user1");
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(scheduleRepository.findById(2L)).willReturn(Optional.of(entity));
 
-        scheduleService.deleteSchedule(2L, "user1");
+        scheduleService.deleteSchedule(2L, "user1", 0);
 
         org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(scheduleRepository, attachmentAssignmentPolicy);
         inOrder.verify(scheduleRepository).delete(entity);
         inOrder.verify(scheduleRepository).flush();
         inOrder.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(401L);
+    }
+
+    @Test
+    @DisplayName("일정 삭제 — 버전 불일치 409 및 누락 400 을 거부하고 삭제하지 않는다")
+    void deleteSchedule_rejectsStaleOrMissingVersion() {
+        Schedule entity = Schedule.builder().schdlSn(3L).build();
+        entity.setFrstRgtrId("user1");
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 5);
+        given(scheduleRepository.findById(3L)).willReturn(Optional.of(entity));
+
+        assertThatThrownBy(() -> scheduleService.deleteSchedule(3L, "user1", 4))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        assertThatThrownBy(() -> scheduleService.deleteSchedule(3L, "user1", null))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        verify(scheduleRepository, org.mockito.Mockito.never()).delete(entity);
+    }
+
+    @Test
+    @DisplayName("일정 검색 — LIKE 와일드카드(!, %, _)를 이스케이프해 리터럴로 조회한다")
+    void searchEscapesLikeWildcards() {
+        given(scheduleRepository.searchSchedules(org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq("user1"),
+                org.mockito.ArgumentMatchers.eq("100!%!_a!!b"),
+                org.mockito.ArgumentMatchers.any()))
+                .willReturn(org.springframework.data.domain.Page.empty());
+
+        scheduleService.getScheduleList("user1", "100%_a!b", org.springframework.data.domain.PageRequest.of(0, 10));
+
+        verify(scheduleRepository).searchSchedules(null, "user1", "100!%!_a!!b",
+                org.springframework.data.domain.PageRequest.of(0, 10));
     }
 
     @Test
@@ -340,10 +374,11 @@ class ScheduleServiceTest {
         Long schdlSn = 1L;
         Schedule entity = Schedule.builder().schdlSn(schdlSn).build();
         entity.setFrstRgtrId("creator");
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(scheduleRepository.findById(schdlSn)).willReturn(Optional.of(entity));
 
         // when
-        scheduleService.deleteSchedule(schdlSn, "otherUser");
+        scheduleService.deleteSchedule(schdlSn, "otherUser", 0);
 
         // then — 가드가 소유자 loginId 로 호출됨
         __secUtilMock.verify(() -> nuri.business.security.util.SecurityUtil.assertOwnerOrPermission("creator", "SCHEDULE_DELETE_ALL"));

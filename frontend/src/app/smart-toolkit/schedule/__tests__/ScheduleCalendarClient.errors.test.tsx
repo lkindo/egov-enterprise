@@ -157,7 +157,7 @@ describe('ScheduleCalendarClient composed write contract', () => {
 
   it('일정 삭제는 confirm 전에 선점하고 같은 tick 중복 삭제를 막는다', async () => {
     let rejectDelete!: (reason?: unknown) => void;
-    mocks.scheduleRows = [{ schdlSn: 29, schdlNm: '삭제 대상 일정', schdlBgngYmd: '20260901', schdlEndYmd: '20260901', editable: true, deletable: true }];
+    mocks.scheduleRows = [{ schdlSn: 29, version: 3, schdlNm: '삭제 대상 일정', schdlBgngYmd: '20260901', schdlEndYmd: '20260901', editable: true, deletable: true }];
     mocks.deleteSchedule.mockReturnValueOnce(new Promise<void>((_, reject) => {
       rejectDelete = reject;
     }));
@@ -171,6 +171,7 @@ describe('ScheduleCalendarClient composed write contract', () => {
 
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mocks.deleteSchedule).toHaveBeenCalledTimes(1));
+    expect(mocks.deleteSchedule).toHaveBeenCalledWith(29, 3);
     expect(mocks.updateSchedule).not.toHaveBeenCalled();
     expect(remove).toBeDisabled();
     expect(remove).toHaveAttribute('aria-busy', 'true');

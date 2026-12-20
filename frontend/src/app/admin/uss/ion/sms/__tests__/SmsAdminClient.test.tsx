@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   queries: {} as Record<string, { queryFn?: () => unknown }>,
   /** 발송 가능 상태 조회 결과. undefined = 아직 판정 못 함(배너를 띄워야 하는 쪽). */
-  deliveryStatusData: undefined as { deliveryConfigured?: boolean; defaultSenderTelno?: string | null } | undefined,
+  deliveryStatusData: undefined as { deliveryConfigured?: boolean; defaultSenderTelno?: string | null; dispatchesPerHour?: number; maxRecipientsPerRequest?: number } | undefined,
   /** 피커 stub 이 마지막으로 받은 주소록 출처. 조합 지점이 무엇을 주입했는지 동일성으로 본다. */
   pickerProps: { addressBook: undefined as unknown },
   /** 목록 조회 결과. 비우면 빈 목록이다. */
@@ -519,6 +519,32 @@ describe('SMS 발송 결과 고지', () => {
       render(<SmsAdminClient initialSmsList={null} />);
 
       expect(screen.getByText(/문자 게이트웨이가 연동되어 있지 않아/)).toBeInTheDocument();
+    });
+
+    it('시간당 한도(30)가 요청 상한(100)보다 작으면 작성 화면에 실제 상한을 안내하고 31명 발송을 막는다 (MF-045)', async () => {
+      mocks.deliveryStatusData = {
+        deliveryConfigured: false,
+        defaultSenderTelno: '1588-0000',
+        dispatchesPerHour: 30,
+        maxRecipientsPerRequest: 30,
+      };
+      render(<SmsAdminClient initialSmsList={null} />);
+      fireEvent.click(screen.getByRole('button', { name: '새 메시지 구성' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText(/1회 최대 30명 · 시간당 30건 한도/)).toBeInTheDocument();
+
+      const addBtn = within(dialog).getByRole('button', { name: '수신 번호 추가' });
+      const phoneInput = within(dialog).getByRole('textbox', { name: /수신 번호/ });
+      for (let i = 1; i <= 31; i += 1) {
+        fireEvent.change(phoneInput, { target: { value: `010-1234-${String(i).padStart(4, '0')}` } });
+        fireEvent.click(addBtn);
+      }
+      fireEvent.change(within(dialog).getByLabelText(/메시지 내용/), { target: { value: '한도 테스트' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: '발송' }));
+
+      const messages = await within(dialog).findAllByText(/현재 시간당 발송 한도\(30건\)로 인해 한 번에 최대 30명까지/);
+      expect(messages.length).toBeGreaterThanOrEqual(2);
+      expect(mocks.sendSms).not.toHaveBeenCalled();
     });
   });
 

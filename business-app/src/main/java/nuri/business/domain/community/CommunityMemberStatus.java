@@ -1,6 +1,7 @@
 package nuri.business.domain.community;
 
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -35,5 +36,16 @@ public enum CommunityMemberStatus {
 
     public static Optional<CommunityMemberStatus> fromCode(String mbrSttsCd) {
         return Arrays.stream(values()).filter(status -> status.matches(mbrSttsCd)).findFirst();
+    }
+
+    /** 코드(A·P·W)와 enum 이름(REQUESTED·APPROVED·WITHDRAWN)을 모두 해석한다. 그 외 값은 빈 Optional. */
+    public static Optional<CommunityMemberStatus> parse(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        String normalized = raw.trim().toUpperCase(Locale.ROOT);
+        return Arrays.stream(values())
+                .filter(status -> status.code.equals(normalized) || status.name().equals(normalized))
+                .findFirst();
     }
 }

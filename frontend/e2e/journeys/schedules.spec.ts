@@ -92,7 +92,11 @@ test.describe('캘린더 조작', () => {
                 await expect(page.locator('[data-testid="schedule-delete"]').first()).toBeVisible();
             }
             finally {
-                await request.delete(`${SCHEDULE_API}/${schdlSn}`, { headers: auth });
+                const detail = await request.get(`${SCHEDULE_API}/${schdlSn}`, { headers: auth });
+                if (detail.ok()) {
+                    const version = (await detail.json()).data.version as number;
+                    await request.delete(`${SCHEDULE_API}/${schdlSn}`, { headers: auth, params: { version } });
+                }
             }
         });
         test('캘린더: 날짜를 고르면 그날 일정만 남고 화면에서 등록·수정·삭제한다', async ({ page, request }) => {
@@ -204,7 +208,10 @@ test.describe('캘린더 조작', () => {
                 finally {
                     const owned = createdSn && !createdDeleted ? [...fixtures, createdSn] : fixtures;
                     for (const schdlSn of owned) {
-                        const cleanup = await request.delete(`${SCHEDULE_API}/${schdlSn}`, { headers: auth });
+                        const detail = await request.get(`${SCHEDULE_API}/${schdlSn}`, { headers: auth });
+                        expect(detail.status(), '삭제할 일정의 현재 버전을 읽는다').toBe(200);
+                        const version = (await detail.json()).data.version as number;
+                        const cleanup = await request.delete(`${SCHEDULE_API}/${schdlSn}`, { headers: auth, params: { version } });
                         expect(cleanup.status(), '이 시험이 만든 일정을 정리한다').toBe(200);
                     }
                 }
@@ -313,7 +320,10 @@ test.describe('캘린더 조작', () => {
                 finally {
                     const owned = [listedSn, createdDeleted ? 0 : createdSn].filter(schdlSn => schdlSn > 0);
                     for (const schdlSn of owned) {
-                        const cleanup = await request.delete(`${SCHEDULE_API}/${schdlSn}`, { headers: auth });
+                        const detail = await request.get(`${SCHEDULE_API}/${schdlSn}`, { headers: auth });
+                        expect(detail.status(), '삭제할 일정의 현재 버전을 읽는다').toBe(200);
+                        const version = (await detail.json()).data.version as number;
+                        const cleanup = await request.delete(`${SCHEDULE_API}/${schdlSn}`, { headers: auth, params: { version } });
                         expect(cleanup.status(), '이 시험이 만든 일정을 정리한다').toBe(200);
                     }
                 }

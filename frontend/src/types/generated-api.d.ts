@@ -109,7 +109,7 @@ export interface paths {
         post?: never;
         /**
          * 일정 삭제
-         * @description 일정을 삭제합니다.
+         * @description 일정을 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
          */
         delete: operations["deleteSchedule"];
         options?: never;
@@ -4342,7 +4342,7 @@ export interface paths {
         };
         /**
          * 운영자 회원·가입 신청 목록
-         * @description status(A 신청·P 회원·W 탈퇴)로 좁힐 수 있습니다. 운영자가 아니면 403 입니다.
+         * @description status(REQUESTED/APPROVED/WITHDRAWN 또는 하위 호환 코드 A/P/W)로 좁힐 수 있습니다. 운영자가 아니면 403 입니다.
          */
         get: operations["getOperatorMembers"];
         put?: never;
@@ -13434,6 +13434,16 @@ export interface components {
             senderImplementation: string;
             /** @description 배포에 등록된 기본 발신 번호(nuri.notification.sender.tel). 설정이 없으면 null. */
             defaultSenderTelno: string | null;
+            /**
+             * Format: int32
+             * @description 사용자당 시간당 SMS 발송(수신자 수) 한도(nuri.sms.rate-limit.dispatches-per-hour).
+             */
+            dispatchesPerHour: number;
+            /**
+             * Format: int32
+             * @description 현재 설정에서 1회 요청으로 실제 발송 가능한 최대 수신자 수(요청 상한과 시간당 한도 중 작은 값).
+             */
+            maxRecipientsPerRequest: number;
         };
         ApiResponsePageResponseRewardManageDto: {
             success?: boolean;
@@ -14829,7 +14839,10 @@ export interface operations {
     };
     deleteSchedule: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 schdlSn: number;
@@ -14876,6 +14889,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

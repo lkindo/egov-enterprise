@@ -31,6 +31,7 @@ public class SysLogRepositoryImpl implements SysLogRepositoryCustom {
                 .leftJoin(commonCode).on(QSysLog.sysLog.prcsSeCd.trim().eq(commonCode.dtlCd)
                         .and(commonCode.cdId.eq("COM033")))
                 .where(
+                        isFailedRequest(),
                         searchWordLike(searchWrd),
                         occrrncDeBetween(searchBgnDe, searchEndDe))
                 .offset(pageable.getOffset())
@@ -44,6 +45,7 @@ public class SysLogRepositoryImpl implements SysLogRepositoryCustom {
                 .leftJoin(commonCode).on(QSysLog.sysLog.prcsSeCd.trim().eq(commonCode.dtlCd)
                         .and(commonCode.cdId.eq("COM033")))
                 .where(
+                        isFailedRequest(),
                         searchWordLike(searchWrd),
                         occrrncDeBetween(searchBgnDe, searchEndDe));
 
@@ -99,6 +101,28 @@ public class SysLogRepositoryImpl implements SysLogRepositoryCustom {
      *
      * <p>공통코드 조인은 남긴다 — '처리구분' 열 표시에 여전히 쓰인다.
      */
+    @Override
+    public long countFailedByOcrnYmd(String ocrnYmd) {
+        Long count = queryFactory
+                .select(QSysLog.sysLog.count())
+                .from(QSysLog.sysLog)
+                .where(
+                        QSysLog.sysLog.ocrnYmd.eq(ocrnYmd),
+                        isFailedRequest())
+                .fetchOne();
+        return count == null ? 0L : count;
+    }
+
+    /**
+     * 실패 요청 판정 — 정상(2xx/N) 시드 행과 미기록(NULL) 행을 실패 건수·목록에서 제외한다.
+     * SystemErrorLogListener 는 SERVER/CLIENT 를, 기존 시드 실패 행은 Y 와 4xx·5xx 응답 코드를 쓴다.
+     */
+    private static BooleanExpression isFailedRequest() {
+        return QSysLog.sysLog.rspnsCd.startsWith("4")
+                .or(QSysLog.sysLog.rspnsCd.startsWith("5"))
+                .or(QSysLog.sysLog.errSeCd.in("SERVER", "CLIENT", "Y"));
+    }
+
     private BooleanExpression searchWordLike(String searchWrd) {
         if (!StringUtils.hasText(searchWrd)) return null;
         return QSysLog.sysLog.srvcNm.contains(searchWrd)

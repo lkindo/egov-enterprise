@@ -11,7 +11,7 @@ vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: mode.resolvedTheme }),
 }));
 
-const savedTheme = { primaryColor: '#f00', borderRadius: '1', layoutMode: 'MODERN' as const, sidebarWidth: 260 };
+const savedTheme = { primaryColor: '#f00', borderRadius: '1' };
 
 describe('브라우저 테마 저장과 전역 복원', () => {
   beforeEach(() => {
@@ -101,5 +101,15 @@ describe('브라우저 테마 저장과 전역 복원', () => {
     render(<ThemeProvider><main>업무 화면</main></ThemeProvider>);
     expect(document.documentElement.style.getPropertyValue('--primary')).toBe('');
     expect(document.documentElement.style.getPropertyValue('--unrelated-token')).toBe('keep');
+  });
+
+  it('이전 형식의 미사용 속성(layoutMode·sidebarWidth)이 저장돼 있어도 안전하게 정규화한다', () => {
+    localStorage.setItem('hub-theme-config', JSON.stringify({
+      primaryColor: '#0f0',
+      borderRadius: '0.8',
+      layoutMode: 'MODERN',
+      sidebarWidth: 260,
+    }));
+    expect(readSavedThemeConfig()).toEqual({ primaryColor: '#00ff00', borderRadius: '0.8' });
   });
 });

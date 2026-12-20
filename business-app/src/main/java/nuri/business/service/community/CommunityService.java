@@ -415,7 +415,6 @@ public class CommunityService {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "가입 신청 상태가 아니어서 승인할 수 없습니다.");
         }
         // 닫는 처리(커뮤니티 행 잠금)와 겹치면 먼저 커밋된 사용 여부로 판정한다 — 신청 행 → 커뮤니티 행 순서로 잠근다(교착 회피).
-        //   운영자 판정에서 이미 읽은 커뮤니티가 그 사이 바뀌었으면 잠금 읽기가 버전 불일치(409)로 끝난다.
         Community community = communityRepository.findByIdForUpdate(Objects.requireNonNull(cmntySn))
                 .orElseThrow(() -> communityNotFound(cmntySn));
         if (!"Y".equals(community.getUseYn())) {
@@ -551,7 +550,7 @@ public class CommunityService {
         }
         String actor = SecurityUtil.getCurrentEsntlId()
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.ACCESS_DENIED, "이 커뮤니티의 운영자만 할 수 있습니다."));
-        boolean active = communityRepository.findById(Objects.requireNonNull(cmntySn))
+        boolean active = communityRepository.findActiveStateById(Objects.requireNonNull(cmntySn))
                 .filter(community -> "Y".equals(community.getUseYn()) && "REGC01".equals(community.getRegSeCd()))
                 .isPresent();
         boolean operator = active && communityUserRepository.findById(new CommunityUserId(cmntySn, actor))

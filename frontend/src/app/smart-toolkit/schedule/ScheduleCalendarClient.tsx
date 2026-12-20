@@ -201,6 +201,11 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   /** 일정 삭제. 서버는 소유자/관리자만 허용하므로 권한 오류 메시지를 그대로 노출한다. */
   const handleDeleteSchedule = async (item: DeptSchedule) => {
     if (!item.schdlSn || scheduleActionPendingRef.current) return;
+    if (typeof item.version !== 'number') {
+      toast('일정 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.', 'error');
+      await invalidateSchedules(queryClient);
+      return;
+    }
     scheduleActionPendingRef.current = true;
     setScheduleAction({ type: 'delete', id: item.schdlSn });
     try {
@@ -211,10 +216,13 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
         confirmText: '삭제',
       });
       if (!ok) return;
-      await deleteDeptSchedule(item.schdlSn);
+      await deleteDeptSchedule(item.schdlSn, item.version);
       toast('일정이 삭제되었습니다.', 'success');
       await invalidateSchedules(queryClient);
     } catch (error) {
+      if (isConflictError(error)) {
+        await invalidateSchedules(queryClient);
+      }
       toast(failureMessage(error, '일정 삭제 중 오류가 발생했습니다.'), 'error');
     } finally {
       scheduleActionPendingRef.current = false;

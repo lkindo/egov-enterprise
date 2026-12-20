@@ -22,6 +22,7 @@ const actuatorInstance = axios.create({
 export interface HealthResponse {
   status: 'UP' | 'DOWN' | 'OUT_OF_SERVICE' | 'UNKNOWN';
   components?: Record<string, HealthComponent>;
+  groups?: string[];
 }
 
 export interface HealthComponent {
@@ -49,6 +50,7 @@ const HealthComponentSchema: z.ZodType<HealthComponent> = z.lazy(() => z.strictO
 const HealthResponseSchema: z.ZodType<HealthResponse> = z.strictObject({
   status: z.enum(['UP', 'DOWN', 'OUT_OF_SERVICE', 'UNKNOWN']),
   components: z.record(z.string(), HealthComponentSchema).optional(),
+  groups: z.array(z.string()).optional(),
 });
 
 const MetricResponseSchema: z.ZodType<MetricResponse> = z.strictObject({

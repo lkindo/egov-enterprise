@@ -185,6 +185,30 @@ describe('MonitoringAdminService — 액추에이터 모니터링 계약', () =>
       await expect(monitoringAdminService.getHealth()).resolves.toEqual(health);
     });
 
+    it('Actuator groups 배열이 포함된 200 UP 및 503 DOWN 응답을 정상 파싱한다 (MF-016)', async () => {
+      const up = { status: 'UP', components: { db: { status: 'UP' } }, groups: ['liveness', 'readiness'] };
+      const down = { status: 'DOWN', components: { db: { status: 'DOWN' } }, groups: ['liveness', 'readiness'] };
+      actuatorClient.get
+        .mockResolvedValueOnce({ data: up, status: 200 })
+        .mockResolvedValueOnce({ data: down, status: 503 });
+
+      await expect(monitoringAdminService.getHealth()).resolves.toEqual(up);
+      await expect(monitoringAdminService.getHealth()).resolves.toEqual(down);
+    });
+
+    it('groups 타입이 잘못되면 fail-closed로 거부한다', async () => {
+      actuatorClient.get
+        .mockResolvedValueOnce({ data: { status: 'UP', groups: [123] }, status: 200 })
+        .mockResolvedValueOnce({ data: { status: 'UP', groups: 'liveness' }, status: 200 });
+
+      await expect(monitoringAdminService.getHealth()).rejects.toThrow(
+        'Actuator health 응답이 계약과 일치하지 않습니다.',
+      );
+      await expect(monitoringAdminService.getHealth()).rejects.toThrow(
+        'Actuator health 응답이 계약과 일치하지 않습니다.',
+      );
+    });
+
     it('재귀 components와 임의 details 값은 검증 후 보존한다', async () => {
       const health = {
         status: 'UP',
