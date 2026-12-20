@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { SITE_IDENTITY } from '@/config/site-identity';
 import { getTodayYmd } from '@/lib/date/today-ymd';
+import { initialDataPrincipalOf } from '@/lib/auth/initial-data-principal';
+import { getServerUser } from '@/lib/auth/server-user';
 import { surveyParticipationService } from '@/services/foundation/survey/SurveyParticipationService';
 import SurveyDetailClient from './SurveyDetailClient';
 import { notFound } from 'next/navigation';
@@ -17,15 +19,18 @@ export default async function SurveyDetailPage({ params }: { params: Promise<{ i
   const { id } = await params;
   const srvySn = Number(id);
   if (!Number.isSafeInteger(srvySn) || srvySn <= 0) notFound();
-  const [survey, questions] = await Promise.allSettled([
+  // 응답 여부와, 배포 전 설문을 볼 수 있는지는 읽는 사람마다 다르다 — 누구의 첫 자료인지 함께 넘긴다.
+  const [survey, questions, serverUser] = await Promise.allSettled([
     surveyParticipationService.getSurvey(srvySn),
     surveyParticipationService.getQuestions(srvySn),
+    getServerUser(),
   ]);
   return (
     <SurveyDetailClient
       srvySn={srvySn}
       initialSurvey={survey.status === 'fulfilled' ? survey.value : undefined}
       initialQuestions={questions.status === 'fulfilled' ? questions.value : undefined}
+      initialPrincipal={initialDataPrincipalOf(serverUser.status === 'fulfilled' ? serverUser.value : null)}
       initialTodayYmd={getTodayYmd()}
     />
   );

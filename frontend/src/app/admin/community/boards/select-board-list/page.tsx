@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { SITE_IDENTITY } from '@/config/site-identity';
+import { initialDataPrincipalOf } from '@/lib/auth/initial-data-principal';
+import { getServerUser } from '@/lib/auth/server-user';
 import { BoardListClient } from './BoardListClient';
 import { getBoardTitle, getInitialBoardData } from './BoardListServer';
 import { resolveDefaultBoardId } from './BoardListServer';
@@ -49,19 +51,24 @@ export default async function BoardListPage({ searchParams }: { searchParams: Bo
 
   // 첫 목록은 서버에서 완성한다. 중첩 Suspense의 숨겨진 결과를 클라이언트가
   // 드러낼 때까지 제목·설명이 기다리지 않도록, 이미 읽는 데이터를 먼저 전달한다.
-  const initialData = await getInitialBoardData({
-    bbsId,
-    page,
-    searchWrd,
-    searchCnd,
-    orderBy,
-    startDate,
-    endDate
-  });
+  // 목록은 읽는 사람마다 다르다(볼 수 있는 글·추천 여부) — 누구의 목록인지 함께 넘긴다.
+  const [initialData, serverUser] = await Promise.all([
+    getInitialBoardData({
+      bbsId,
+      page,
+      searchWrd,
+      searchCnd,
+      orderBy,
+      startDate,
+      endDate
+    }),
+    getServerUser(),
+  ]);
 
   return (
     <BoardListClient
       initialData={initialData}
+      initialPrincipal={initialDataPrincipalOf(serverUser)}
       params={{ bbsId, page, searchWrd, searchCnd, orderBy, startDate, endDate }}
     />
   );

@@ -17,6 +17,7 @@ import SurveyDetailPage from '../[id]/page';
 const mocks = vi.hoisted(() => ({
   getQuestions: vi.fn(),
   getSurvey: vi.fn(),
+  getServerUser: vi.fn(),
   submitAnswers: vi.fn(),
   toast: vi.fn(),
   push: vi.fn(),
@@ -29,11 +30,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }), notFound: mocks.notFound }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
-    user: mocks.authLoading || mocks.signedOut ? null : { permissions: mocks.permissions, authorizationVersion: 'test' },
+    user: mocks.authLoading || mocks.signedOut ? null : { id: 'tester', permissions: mocks.permissions, authorizationVersion: 'test' },
     loading: mocks.authLoading,
   }),
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
+vi.mock('@/lib/auth/server-user', () => ({ getServerUser: mocks.getServerUser }));
 vi.mock('@/services/foundation/survey/SurveyParticipationService', () => ({
   surveyParticipationService: {
     getQuestions: mocks.getQuestions,
@@ -685,6 +687,17 @@ describe('설문 응답 제출', () => {
     expect(await screen.findByTestId('survey-stats-panel')).toBeInTheDocument();
   });
 
+  it('설문 정보를 읽지 못하면 결과 통계 자리에 그렇다고 알리고, 다시 읽어 끝난 설문이면 통계를 보인다', async () => {
+    mocks.getSurvey.mockRejectedValueOnce(new Error('network'));
+    renderClient();
+    expect(await screen.findByText('설문 정보를 불러오지 못해 결과 통계를 보일 수 없습니다.')).toBeInTheDocument();
+    expect(screen.queryByTestId('survey-stats-panel')).toBeNull();
+
+    mocks.getSurvey.mockResolvedValue({ ...OPEN_SURVEY, srvyBgngYmd: '20000101', srvyEndYmd: '20000131' });
+    fireEvent.click(screen.getByRole('button', { name: '설문 정보 다시 불러오기' }));
+    expect(await screen.findByTestId('survey-stats-panel')).toBeInTheDocument();
+  });
+
   it('진행 중인 설문에 아직 응답하지 않았으면 결과를 요청하지 않고 언제 볼 수 있는지 알린다 — 서버도 숨긴다', async () => {
     renderClient();
     expect(await screen.findByText('진행 중인 설문의 결과는 응답한 뒤나 설문이 끝난 뒤에 볼 수 있습니다.')).toBeInTheDocument();
@@ -697,6 +710,7 @@ describe('설문 상세 서버 초기 조회', () => {
     vi.clearAllMocks();
     mocks.getSurvey.mockResolvedValue(OPEN_SURVEY);
     mocks.getQuestions.mockResolvedValue(QUESTIONS);
+    mocks.getServerUser.mockResolvedValue({ id: 'tester', name: '시험', groups: [], permissions: ['SURVEY_READ'], authorizationVersion: 'test' });
   });
 
   it('같은 경로 ID의 설문·문항을 병렬로 읽고 KST 기준일과 성공 데이터만 넘긴다', async () => {
@@ -716,7 +730,14 @@ describe('설문 상세 서버 초기 조회', () => {
       const page = await pending;
 
       expect(page.type).toBe(SurveyDetailClient);
-      expect(page.props).toEqual({ srvySn: 1, initialSurvey: OPEN_SURVEY, initialQuestions: QUESTIONS, initialTodayYmd: '20261001' });
+      // 첫 자료와 같은 요청의 사용자를 함께 넘긴다 — 화면은 지금 사용자와 다르면 첫 자료를 쓰지 않는다.
+      expect(page.props).toEqual({
+        srvySn: 1,
+        initialSurvey: OPEN_SURVEY,
+        initialQuestions: QUESTIONS,
+        initialPrincipal: { id: 'tester', authorizationVersion: 'test' },
+        initialTodayYmd: '20261001',
+      });
     } finally {
       vi.useRealTimers();
     }

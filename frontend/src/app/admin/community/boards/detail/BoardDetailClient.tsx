@@ -43,6 +43,10 @@ import { syncBoardPostLike } from '@/queries/board-post-like-sync';
 import { knowledgeKeys } from '@/queries/knowledge-keys';
 import { PinnedBadge, PostingStatusBadge } from '../components/PostingStatusBadge';
 import { normalizeRouteKey } from '@/lib/navigation/url-state-values';
+import { getHttpStatus } from '@/lib/query/list-query-defaults';
+import { useServerInitialData } from '@/hooks/api/use-server-initial-data';
+import type { InitialDataPrincipal } from '@/lib/auth/initial-data-principal';
+import { BOARD_DETAIL_ERROR, BOARD_DETAIL_FORBIDDEN } from './board-detail-messages';
 
 /**
  * 게시글 상세로 들어오는 목록 화면들. 여기서 왔으면 뒤로 가서 목록의 조건·스크롤을 살린다.
@@ -76,6 +80,8 @@ interface BoardDetailClientProps {
     /** 서버가 권한으로 막았다(403). 재시도를 권하지 않는다(DIP V9). */
     forbidden?: boolean;
   }>;
+  /** 서버가 첫 자료를 계산한 계정·권한. 지금 사용자와 다르면 첫 자료를 쓰지 않는다(useServerInitialData). */
+  initialPrincipal?: InitialDataPrincipal | null;
 }
 
 /** 표시 판정: 자기 글은 기능권한과 esntlId 소유자가 모두 필요하고, 전체 관리 권한은 별도다.
@@ -91,7 +97,7 @@ export function canManageBoardArticle(
 }
 
 
-export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
+export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetailClientProps) {
   const initialData = use(dataPromise);
   const router = useRouter();
   const { user } = useAuth();
@@ -148,13 +154,18 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
     enabled: Boolean(initialData.masterInfo && bbsId),
   });
 
-  const { data: article } = useQuery({
+  // 서버 첫 글은 그것을 계산한 계정으로 읽은 것이다 — 사용자별 추천 여부가 붙고, 비밀글·지운 글은 작성자·조회 대행 권한자에게만
+  //   온다. 지금 사용자와 다르거나 화면이 떠 있는 동안 계정·권한이 바뀌면 첫 글과 서버 첫 결과(권한 없음·실패)를 쓰지 않고 지금
+  //   인증으로 다시 읽는다(useServerInitialData).
+  const serverInitial = useServerInitialData(initialPrincipal, user);
+  const readsArticle = hasValidPstSn && (serverInitial.current ? !!initialData.article : Boolean(bbsId));
+  const { data: article, error: articleError, refetch: refetchArticle } = useQuery({
     queryKey: boardPostKeys.detail(bbsId, pstSn),
     // [2026-11-14] 조회수는 서버가 첫 화면을 그릴 때(BoardDetailServer) 한 번 센다. 이 쿼리는 해결 표시·추천 실패 뒤 무효화나
     //   창 복귀 때 다시 읽는 것이라 세지 않는다 — 종전에는 다시 읽을 때마다 조회수가 1씩 올랐다.
     queryFn: () => knowledgeService.getArticle(bbsId!, pstSn, { countView: false }),
-    initialData: initialData.article,
-    enabled: !!initialData.article && hasValidPstSn,
+    initialData: serverInitial.initialData(initialData.article),
+    enabled: readsArticle,
   });
   const canEditBoard = canEditConfiguredBoard(user, masterInfo);
   // [2026-10-23 ADR-0040 결정 1] 사용 안 함 게시판의 글은 조회 대행 권한자만 연다. 서버가 추천·댓글·새 평가를 모두 거부하므로
@@ -345,14 +356,34 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
     }
   };
 
+  // 글을 보일 수 없을 때 무엇을 말할지 — 화면을 그린 인증 그대로면 서버 첫 결과로, 바뀌었으면 다시 읽은 결과로 정한다. null 은 '없는 글'이다.
+  let articleFailure: 'loading' | 'forbidden' | 'error' | null = null;
+  if (!article && serverInitial.current) {
+    articleFailure = initialData.forbidden ? 'forbidden' : initialData.fetchError ? 'error' : null;
+  } else if (!article && readsArticle) {
+    const status = articleError ? getHttpStatus(articleError) : null;
+    articleFailure = status === null ? 'loading' : status === 403 ? 'forbidden' : status === 404 ? null : 'error';
+  }
+  const failureReason = serverInitial.current
+    ? initialData.fetchError
+    : articleFailure === 'forbidden' ? BOARD_DETAIL_FORBIDDEN : BOARD_DETAIL_ERROR;
+
+  if (articleFailure === 'loading') {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[600px]">
+        <p role="status" className="text-[length:var(--font-size-body)] text-muted-foreground">게시글을 불러오는 중입니다.</p>
+      </div>
+    );
+  }
+
   // 권한으로 막힌 글은 장애가 아니다 — '다시 시도' 대신 이유와 돌아갈 길만 준다(DIP V9).
-  if (!article && initialData.forbidden) {
+  if (articleFailure === 'forbidden') {
     return (
       <div role="alert" className="flex flex-col items-center justify-center min-h-[600px] space-y-6 text-center px-6">
         <AlertTriangle size={48} className="text-muted-foreground" aria-hidden="true" />
         <div className="space-y-2">
           <h1 className="text-xl font-bold text-foreground">볼 수 없는 게시글입니다</h1>
-          <p className="text-sm font-medium text-muted-foreground max-w-md">{initialData.fetchError}</p>
+          <p className="text-sm font-medium text-muted-foreground max-w-md">{failureReason}</p>
         </div>
         <Button variant="outline" onClick={returnToList}>목록으로</Button>
       </div>
@@ -360,16 +391,16 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
   }
 
   // 감사 P1-1: 조회 장애(fetchError)와 '실제로 없는 글'(404)을 구분해 표시한다.
-  if (!article && initialData.fetchError) {
+  if (articleFailure === 'error') {
     return (
       <div role="alert" className="flex flex-col items-center justify-center min-h-[600px] space-y-6 text-center px-6">
         <AlertTriangle size={48} className="text-destructive-emphasis" aria-hidden="true" />
         <div className="space-y-2">
           <h1 className="text-xl font-bold text-foreground">게시글을 불러오지 못했습니다</h1>
-          <p className="text-sm font-medium text-muted-foreground max-w-md">{initialData.fetchError}</p>
+          <p className="text-sm font-medium text-muted-foreground max-w-md">{failureReason}</p>
         </div>
         <div className="flex gap-3">
-          <Button onClick={() => router.refresh()}>다시 시도</Button>
+          <Button onClick={() => (serverInitial.current ? router.refresh() : void refetchArticle())}>다시 시도</Button>
           <Button variant="outline" onClick={returnToList}>목록으로</Button>
         </div>
       </div>

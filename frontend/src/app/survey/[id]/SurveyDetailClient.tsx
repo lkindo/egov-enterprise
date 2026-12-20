@@ -23,6 +23,8 @@ import {
 import { SurveyStatsPanel } from '../components/SurveyStatsPanel';
 import { surveyKeys } from '@/queries/survey-keys';
 import { useAuth } from '@/contexts/AuthContext';
+import { useServerInitialData } from '@/hooks/api/use-server-initial-data';
+import type { InitialDataPrincipal } from '@/lib/auth/initial-data-principal';
 import { canPermission } from '@/lib/auth/permissions';
 
 function sameQuestion(a: SurveyQuestion, b: SurveyQuestion): boolean {
@@ -58,15 +60,25 @@ export default function SurveyDetailClient({
   srvySn,
   initialSurvey,
   initialQuestions,
+  initialPrincipal,
   initialTodayYmd,
 }: {
   srvySn: number;
   initialSurvey?: Survey;
   initialQuestions?: SurveyQuestion[];
+  /** 서버가 첫 자료를 계산한 계정·권한. 지금 사용자와 다르면 첫 자료를 쓰지 않는다(useServerInitialData). */
+  initialPrincipal?: InitialDataPrincipal | null;
   initialTodayYmd?: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
+  const { user, loading: authLoading } = useAuth();
+  /*
+   * 서버가 그린 첫 자료는 그것을 계산한 계정의 것이다. 설문 정보의 '이미 응답함'은 로그인 ID 로 계산하고, 배포 전 설문은 설문 수정
+   * 권한(SURVEY_UPDATE_ALL)이 있어야 정보와 문항을 읽는다. 지금 사용자와 다르거나 화면이 떠 있는 동안 계정·권한이 바뀌면 둘 다
+   * 지금 인증으로 다시 읽는다.
+   */
+  const serverInitial = useServerInitialData(initialPrincipal, user);
 
   /** 문항별 선택 항목 목록. key = srvyQstnSn, value = srvyArtclSn[]. 복수선택(maxChcCnt > 1) 지원 */
   const [selected, setSelected] = useState<Record<number, number[]>>({});
@@ -94,7 +106,7 @@ export default function SurveyDetailClient({
   } = useQuery<SurveyQuestion[]>({
     queryKey: surveyKeys.questions(srvySn),
     queryFn: () => surveyParticipationService.getQuestions(srvySn),
-    initialData: initialQuestions,
+    initialData: serverInitial.initialData(initialQuestions),
   });
 
   /*
@@ -106,10 +118,11 @@ export default function SurveyDetailClient({
     data: survey,
     isLoading: isSurveyLoading,
     isError: isSurveyError,
+    refetch: refetchSurvey,
   } = useQuery<Survey>({
     queryKey: surveyKeys.detail(srvySn),
     queryFn: () => surveyParticipationService.getSurvey(srvySn),
-    initialData: initialSurvey,
+    initialData: serverInitial.initialData(initialSurvey),
   });
   const today = useSurveyToday(initialTodayYmd);
   const surveyStatus = survey ? getSurveyStatus(survey, today) : null;
@@ -135,7 +148,6 @@ export default function SurveyDetailClient({
       : (selected[question.srvyQstnSn] ?? []).length === 0)).length;
   // 제출은 조회와 권한이 다르다(SURVEY_SUBMIT). 조회 권한만 있는 사람이 모든 문항에 답한 뒤에야 서버 거부를 만나지 않게 화면이 먼저
   //   닫는다 — 표시 판정이며 서버 인가는 그대로 집행된다.
-  const { user, loading: authLoading } = useAuth();
   const maySubmit = !authLoading && canPermission(user, 'SURVEY_SUBMIT');
   const canSubmit = srvyVersion != null && maySubmit && isOpen && answerableQuestions.length > 0 && unansweredCount === 0 && !isSubmitting && !answered;
 
@@ -458,14 +470,22 @@ export default function SurveyDetailClient({
 
       <section aria-labelledby="survey-stats-heading" className="space-y-4">
         <h2 id="survey-stats-heading" className="text-lg font-semibold text-foreground">결과 통계</h2>
-        {/* 진행 중인 설문의 결과는 응답한 뒤에 보인다(서버도 숨긴다) — 숨길 때는 요청하지 않고 언제 볼 수 있는지 알린다. */}
-        {answered || !isOpen ? (
+        {/* 진행 중인 설문의 결과는 응답한 뒤에 보인다(서버도 숨긴다) — 숨길 때는 요청하지 않고 언제 볼 수 있는지 알린다. 설문 정보가
+            없어 상태를 모르면 진행 중일 수 있으므로 요청하지 않는다(읽는 중이면 기다리고, 읽지 못했으면 다시 읽게 한다). */}
+        {answered || (surveyStatus !== null && !isOpen) ? (
           <SurveyStatsPanel srvySn={srvySn} />
-        ) : (
+        ) : surveyStatus !== null ? (
           <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm font-medium text-foreground">
             진행 중인 설문의 결과는 응답한 뒤나 설문이 끝난 뒤에 볼 수 있습니다.
           </p>
-        )}
+        ) : isSurveyError ? (
+          <div className="space-y-3 rounded-lg border border-border p-6">
+            <p className="text-sm font-medium text-destructive-emphasis">설문 정보를 불러오지 못해 결과 통계를 보일 수 없습니다.</p>
+            <Button type="button" variant="outline" size="sm" onClick={() => void refetchSurvey()}>
+              설문 정보 다시 불러오기
+            </Button>
+          </div>
+        ) : null}
       </section>
     </div>
   );
