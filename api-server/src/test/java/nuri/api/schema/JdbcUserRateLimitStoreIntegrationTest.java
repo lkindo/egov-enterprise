@@ -40,6 +40,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 class JdbcUserRateLimitStoreIntegrationTest {
 
     @Autowired private UserRateLimitStore primaryStore;
+    @Autowired private io.micrometer.core.instrument.MeterRegistry registry;
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private VendorSqlDialect vendorSql;
@@ -61,6 +62,7 @@ class JdbcUserRateLimitStoreIntegrationTest {
     @Test
     void wiresJdbcUserRateLimitStoreAsPrimaryWhenOptedIn() {
         assertThat(primaryStore).isInstanceOf(JdbcUserRateLimitStore.class);
+        assertThat(registry.get("nuri.dispatch.quota.jdbc").gauge().value()).isEqualTo(1.0);
     }
 
     @Test

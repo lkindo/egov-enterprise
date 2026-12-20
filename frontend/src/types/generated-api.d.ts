@@ -24366,7 +24366,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 설문 응답 제출 성공 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -24422,6 +24422,15 @@ export interface operations {
             };
             /** @description 서버 내부 오류 (code: C004/S001) */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 설문 제출 대기 시간 초과 또는 대기 중단 (S002) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31453,7 +31462,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 게시판 일괄 삭제 성공 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -31482,6 +31491,15 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상 게시판이 하나 이상 없음 (C007) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

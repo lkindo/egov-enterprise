@@ -1,5 +1,8 @@
 package nuri.business.service.dashboard;
 
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.binder.MeterBinder;
 import nuri.foundation.core.stats.PostStatisticsContributor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class RealTimeDashboardService {
+public class RealTimeDashboardService implements MeterBinder {
 
     /*
      * 전 사용자의 읽지 않은 알림 합계는 싣지 않는다 — 보는 사람이 처리할 수 있는 숫자가 아니고, 인스턴스마다 5초에 한 번 전수
@@ -81,6 +84,14 @@ public class RealTimeDashboardService {
         } catch (Exception e) {
             log.error("Error publishing real-time stats event", e);
         }
+    }
+
+    /** 노드마다 별도인 인증 연결만 센다. 세션 식별자는 지표에 싣지 않는다. */
+    @Override
+    public void bindTo(MeterRegistry registry) {
+        Gauge.builder("nuri.dashboard.sessions", activeSessions, Set::size)
+                .description("Active authenticated socket sessions on this API instance")
+                .register(registry);
     }
 
     /** 인증 소켓이 연결됐다. 같은 세션 id 가 다시 와도 한 번만 센다. */

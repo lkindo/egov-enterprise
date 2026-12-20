@@ -252,7 +252,7 @@ public class SurveyResultService {
 
     /** IDENTITY 키를 돌려받을 필요가 없는 다문항 제출은 설문 잠금 안에서 한 묶음씩 저장한다. */
     private void saveSubmission(List<SurveyResult> rows, String submitter) {
-        if (rows.size() <= 2) {
+        if (rows.size() <= 1) {
             resultRepository.saveAll(rows);
             return;
         }

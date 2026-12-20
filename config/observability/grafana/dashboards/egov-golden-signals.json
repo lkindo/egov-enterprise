@@ -376,6 +376,28 @@
       ],
       "title": "Durable Work Backlog Age, Failures & Observation",
       "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "id": 9,
+      "title": "Connected Sessions and Dispatch Quota Storage",
+      "description": "Sum live authenticated socket sessions over scraped API instances. JDBC quota coverage is 1 only when all reporting instances use the built-in database store. Check target health separately.",
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum by (application) (nuri_dashboard_sessions{})",
+          "legendFormat": "{{application}} sessions",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "min by (application) (nuri_dispatch_quota_jdbc{})",
+          "legendFormat": "{{application}} all nodes on JDBC (0/1)",
+          "refId": "B"
+        }
+      ],
+      "type": "timeseries"
     }
   ],
   "refresh": "30s",

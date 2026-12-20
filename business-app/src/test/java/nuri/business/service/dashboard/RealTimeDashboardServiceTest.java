@@ -60,6 +60,24 @@ class RealTimeDashboardServiceTest {
      * 오늘 게시글 수만 싣는다.
      */
     @Test
+    void sessionGaugeCountsEachLiveConnectionOnceAcrossScrapes() {
+        var registry = new io.micrometer.prometheusmetrics.PrometheusMeterRegistry(
+                io.micrometer.prometheusmetrics.PrometheusConfig.DEFAULT);
+        try {
+            realTimeDashboardService.bindTo(registry);
+            realTimeDashboardService.sessionConnected("session-1");
+            realTimeDashboardService.sessionConnected("session-1");
+            realTimeDashboardService.sessionConnected("session-2");
+            assertThat(registry.scrape()).contains("nuri_dashboard_sessions 2.0").doesNotContain("session-1");
+            realTimeDashboardService.sessionDisconnected("session-2");
+            realTimeDashboardService.sessionDisconnected("session-2");
+            assertThat(registry.scrape()).contains("nuri_dashboard_sessions 1.0");
+        } finally {
+            registry.close();
+        }
+    }
+
+    @Test
     @DisplayName("실시간 통계 이벤트는 연결 수와 오늘 게시글 수만 싣는다")
     void broadcastRealTimeStats_Success() {
         realTimeDashboardService.sessionConnected("session-1");

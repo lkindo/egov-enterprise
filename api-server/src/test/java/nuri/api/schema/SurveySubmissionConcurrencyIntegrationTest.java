@@ -153,6 +153,13 @@ class SurveySubmissionConcurrencyIntegrationTest {
         assertThat(measuredSql.stream().map(sql -> sql.toLowerCase(Locale.ROOT))
                 .filter(sql -> sql.contains("tb_srvy_qstn") || sql.contains("tb_srvy_artcl")))
                 .singleElement().asString().contains("tb_srvy_qstn", "tb_srvy_artcl");
+        assertThat(measuredSql.stream().map(sql -> sql.toLowerCase(Locale.ROOT))
+                .filter(sql -> sql.contains("insert") && sql.contains("tb_srvy_rslt")).count())
+                .as("두 답변도 한 번의 INSERT로 저장한다").isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM tb_srvy_rslt WHERE srvy_sn=? AND frst_rgtr_id=? AND last_mdfr_id=?
+                  AND crt_dt IS NOT NULL AND mdfcn_dt IS NOT NULL
+                """, Integer.class, survey, "survey-lock-user", "survey-lock-user")).isEqualTo(2);
     }
 
     @Test
