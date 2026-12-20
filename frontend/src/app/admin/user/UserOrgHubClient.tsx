@@ -218,6 +218,7 @@ export default function UserOrgHubClient({
 
   const openedUserVersionRef = useRef<number | undefined>(undefined);
   const openedDeptVersionRef = useRef<number | undefined>(undefined);
+  const layoutContainerRef = useRef<HTMLDivElement>(null);
   const masterPaneRef = useRef<HTMLDivElement>(null);
   const detailPaneRef = useRef<HTMLDivElement>(null);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -306,11 +307,12 @@ export default function UserOrgHubClient({
 
   const [isWideSplit, setIsWideSplit] = useState(true);
   useEffect(() => {
-    const container = masterPaneRef.current?.parentElement?.parentElement;
+    const container = layoutContainerRef.current;
     if (!container || typeof ResizeObserver === 'undefined') return undefined;
     const sync = () => {
       const width = container.getBoundingClientRect().width;
-      if (width > 0) setIsWideSplit(width >= 960);
+      const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      if (width > 0) setIsWideSplit(width >= 60 * rootFontSize);
     };
     sync();
     const observer = new ResizeObserver(sync);
@@ -524,7 +526,7 @@ export default function UserOrgHubClient({
       {isPolicies ? (
         <OrgPolicyPanel onNavigate={(href) => router.push(href)} />
       ) : (
-        <div className={cn(!isDeptTab && '@container')} onKeyDown={isDeptTab ? undefined : handleDetailEscape}>
+        <div ref={layoutContainerRef} className={cn(!isDeptTab && '@container')} onKeyDown={isDeptTab ? undefined : handleDetailEscape}>
           <MasterDetailLayout
             active={activeTab === 'DEPTS'} onSaveShortcut={handleSaveDeptHierarchy} saveShortcutDisabled={!hasDeptChanges || isSaving || isDeptModalOpen}
             className={cn(!isDeptTab && 'grid min-w-0 items-start gap-4', !isDeptTab && selectedItem && '@min-[60rem]:grid-cols-[minmax(0,1fr)_20rem]', isPending && 'opacity-60 pointer-events-none')}
