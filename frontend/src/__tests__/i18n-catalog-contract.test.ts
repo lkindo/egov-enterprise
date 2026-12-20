@@ -96,6 +96,8 @@ const LANGUAGE_NEUTRAL_IMPORTS: Record<string, Record<string, string>> = {
   },
   'src/lib/auth/authorization-state.ts': {
     beginSessionTransition: '세션 전환 상태 동기화 helper — 플래그·라우팅만 수행하고 화면 문구를 반환하지 않는다',
+    getAuthorizationRequestEpoch: '인증 요청 세대 번호(숫자·undefined)만 돌려준다 — 화면 문구를 반환하지 않는다',
+    subscribeAuthorizationEpochChange: '인증 요청 세대 변경 구독/해제 helper — 화면 문구를 반환하지 않는다',
   },
   'src/extensions/generated-home-sections.ts': {
     homeSections: '홈 섹션 레지스트리 데이터 — 권한/컴포넌트 식별만 제공하고 고정 문구는 각 카드가 카탈로그로 그린다',
