@@ -97,21 +97,34 @@ class AddressBookServiceTest {
     }
 
     @Test
-    @DisplayName("[H3] ADBK_READ_ALL 없이 scope=all 을 요청하면 거부한다")
+    @DisplayName("[H3] ADBK_READ_ALL 없이 scope=all 을 요청하면 실제 SecurityUtil.assertPermission 이 ACCESS_DENIED 를 던진다")
     void getAddressBookList_AllScopeWithoutReadAll_Denied() {
-        __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.assertPermission("ADBK_READ_ALL"))
-                .thenThrow(new org.springframework.security.access.AccessDeniedException("ADBK_READ_ALL required"));
-
-        assertThatThrownBy(() -> addressBookService.getAddressBookList("alice", null, null, null, "all", Pageable.unpaged()))
-                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
-        verify(addressBookRepository, never()).searchAddressBooks(any(), any(), any(), any(), any(Pageable.class));
+        // 정적 모킹을 잠시 해제해 실제 SecurityUtil.assertPermission 구현이 권한 부재를 ACCESS_DENIED 로 거부하는지 확인한다.
+        __secUtilMock.close();
+        __secUtilMock = null;
+        org.springframework.security.core.context.SecurityContext previous =
+                org.springframework.security.core.context.SecurityContextHolder.getContext();
+        try {
+            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                    new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                            "alice", "N/A", List.of()));
+            assertThatThrownBy(() -> addressBookService.getAddressBookList("alice", null, null, null, "all", Pageable.unpaged()))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(nuri.foundation.core.exception.CommonErrorCode.ACCESS_DENIED);
+            verify(addressBookRepository, never()).searchAddressBooks(any(), any(), any(), any(), any(Pageable.class));
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.setContext(previous);
+        }
     }
 
     @Test
     @DisplayName("허용되지 않는 scope 값은 INVALID_INPUT_VALUE 로 거부한다")
     void getAddressBookList_InvalidScope_Throws() {
         assertThatThrownBy(() -> addressBookService.getAddressBookList("alice", null, null, null, "org", Pageable.unpaged()))
-                .isInstanceOf(BusinessException.class);
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE);
         verify(addressBookRepository, never()).searchAddressBooks(any(), any(), any(), any(), any(Pageable.class));
     }
 

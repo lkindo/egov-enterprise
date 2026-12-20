@@ -239,7 +239,7 @@ export const PERMISSION_CODES = [
   "BOARD_PIN"
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
-export const PERMISSION_CATALOG_VERSION = "0b1a34268acae1d093cc442a79d203fbfbc9400cb0f4271262fdd4355e24b964";
+export const PERMISSION_CATALOG_VERSION = "5eb1445ede27001db0b4b19e70d19fe8acaf85f780163e21479d9b2959c94e80";
 export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]>> = {
   "/": [],
   "/admin": [
@@ -287,7 +287,6 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   "/admin/observability": [
     "OPS_READ",
     "SYS_LOG_READ",
-    "WEB_LOG_READ",
     "LOGIN_LOG_READ"
   ],
   "/admin/operation/events": [
@@ -308,7 +307,6 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   "/admin/security/audit": [
     "OPS_READ",
     "SYS_LOG_READ",
-    "WEB_LOG_READ",
     "LOGIN_LOG_READ"
   ],
   "/admin/security/authority": [
@@ -385,7 +383,6 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   "/admin/system/audit": [
     "OPS_READ",
     "SYS_LOG_READ",
-    "WEB_LOG_READ",
     "LOGIN_LOG_READ"
   ],
   "/admin/system/banner": [
@@ -453,7 +450,6 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   "/admin/system/monitoring": [
     "OPS_READ",
     "SYS_LOG_READ",
-    "WEB_LOG_READ",
     "LOGIN_LOG_READ"
   ],
   "/admin/system/monitoring/hub": [

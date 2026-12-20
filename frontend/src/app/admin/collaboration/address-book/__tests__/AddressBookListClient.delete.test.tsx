@@ -7,6 +7,7 @@ import AddressBookListClient from '../select-address-book-list/AddressBookListCl
 
 const mocks = vi.hoisted(() => ({
   userId: 'user-1',
+  authVersion: 'v1',
   permissions: ['ADBK_CREATE', 'ADBK_DELETE'] as string[],
   confirm: vi.fn(),
   deleteAddressBook: vi.fn(),
@@ -14,9 +15,10 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   columnHeaders: [] as unknown[],
   exportHeaders: [] as { label: string; key: string }[],
+  exportData: [] as unknown[],
 }));
 
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: mocks.userId, permissions: mocks.permissions, authorizationVersion: 'v1' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: mocks.userId, permissions: mocks.permissions, authorizationVersion: mocks.authVersion } }) }));
 
 vi.mock('next/link', () => ({
   default: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>,
@@ -44,7 +46,8 @@ vi.mock('@/app/components/patterns/work-list-page', () => ({
 }));
 
 vi.mock('@/app/components/ui/data-export-excel', () => ({
-  DataExportExcel: ({ headers }: { headers: { label: string; key: string }[] }) => {
+  DataExportExcel: ({ data, headers }: { data: unknown[]; headers: { label: string; key: string }[] }) => {
+    mocks.exportData = data;
     mocks.exportHeaders = headers;
     return null;
   },
@@ -73,6 +76,7 @@ const addressBook = {
   rlsScopeCd: 'G',
   crtDt: '2026-08-26T00:00:00',
   wrterId: 'user-1',
+  frstRgtrId: 'user-1',
 };
 
 function renderClient() {
@@ -95,9 +99,11 @@ describe('AddressBookListClient delete guard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.userId = 'user-1';
+    mocks.authVersion = 'v1';
     mocks.columnHeaders = [];
     mocks.exportHeaders = [];
-    mocks.permissions = ['ADBK_CREATE', 'ADBK_DELETE'];
+    mocks.exportData = [];
+    mocks.permissions = ['ADBK_READ', 'ADBK_CREATE', 'ADBK_DELETE'];
     mocks.confirm.mockResolvedValue(true);
     mocks.deleteAddressBook.mockResolvedValue(undefined);
     mocks.getAddressBooks.mockResolvedValue({ list: [addressBook], total: 1, totalPage: 1 });
@@ -105,8 +111,8 @@ describe('AddressBookListClient delete guard', () => {
 
   it.each([
     { permissions: ['ADBK_READ'], create: false, remove: false },
-    { permissions: ['ADBK_CREATE'], create: true, remove: false },
-    { permissions: ['ADBK_DELETE'], create: false, remove: true },
+    { permissions: ['ADBK_READ', 'ADBK_CREATE'], create: true, remove: false },
+    { permissions: ['ADBK_READ', 'ADBK_DELETE'], create: false, remove: true },
   ])('목록은 각 행위 권한으로 등록·삭제를 표시한다: $permissions', ({ permissions, create, remove }) => {
     mocks.permissions = permissions;
     renderClient();
@@ -169,7 +175,7 @@ describe('AddressBookListClient delete guard', () => {
     await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledWith(expect.objectContaining({ scope: 'all', page: 1 })));
     expect(await screen.findByText('타인 주소록')).toBeInTheDocument();
     expect(mocks.columnHeaders).toEqual(['번호', '주소록 명칭', '소유자', '등록일자', '관리']);
-    expect(mocks.exportHeaders.map((header) => header.key)).toEqual(['adbkSn', 'adbkNm', 'wrterId', 'crtDt']);
+    expect(mocks.exportHeaders.map((header) => header.key)).toEqual(['adbkSn', 'adbkNm', 'frstRgtrId', 'crtDt']);
     expect(screen.getByRole('button', { name: '내 주소록 주소록 삭제' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '타인 주소록 주소록 삭제' })).not.toBeInTheDocument();
   });
@@ -207,5 +213,92 @@ describe('AddressBookListClient delete guard', () => {
     fireEvent.click(screen.getByRole('button', { name: '전체 주소록' }));
     expect(await screen.findByText('타인 주소록')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '타인 주소록 주소록 삭제' })).not.toBeInTheDocument();
+  });
+
+  it('전체 주소록에서 내 주소록으로 전환하는 즉시 타인 행·삭제 버튼·CSV 반출 데이터를 비운다', async () => {
+    mocks.userId = 'admin-1';
+    mocks.permissions = ['ADBK_READ', 'ADBK_READ_ALL', 'ADBK_DELETE'];
+    let resolveMine!: (value: { list: typeof addressBook[]; total: number; totalPage: number }) => void;
+    mocks.getAddressBooks
+      .mockResolvedValueOnce({
+        list: [{ ...addressBook, adbkSn: 8, adbkNm: '타인 주소록', wrterId: 'other-esntl', frstRgtrId: 'other-1' }],
+        total: 1,
+        totalPage: 1,
+      })
+      .mockReturnValueOnce(new Promise((resolve) => { resolveMine = resolve; }));
+    renderClient();
+
+    fireEvent.click(screen.getByRole('button', { name: '전체 주소록' }));
+    expect(await screen.findByText('타인 주소록')).toBeInTheDocument();
+    expect(mocks.exportData).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: '내 주소록' }));
+    expect(screen.queryByText('타인 주소록')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '타인 주소록 주소록 삭제' })).not.toBeInTheDocument();
+    expect(mocks.exportData).toEqual([]);
+
+    await act(async () => { resolveMine({ list: [], total: 0, totalPage: 0 }); });
+  });
+
+  it('전체 조회 중 ADBK_READ_ALL 이 회수되면 타인 행·CSV를 즉시 비우고 확인 완료 삭제와 scope=all 재조회를 막는다', async () => {
+    mocks.userId = 'admin-1';
+    mocks.permissions = ['ADBK_READ', 'ADBK_READ_ALL', 'ADBK_DELETE', 'ADBK_DELETE_ALL'];
+    let resolveConfirm!: (value: boolean) => void;
+    mocks.confirm.mockReturnValueOnce(new Promise<boolean>((resolve) => { resolveConfirm = resolve; }));
+    mocks.getAddressBooks.mockResolvedValueOnce({
+      list: [{ ...addressBook, adbkSn: 8, adbkNm: '타인 주소록', wrterId: 'other-esntl', frstRgtrId: 'other-1' }],
+      total: 1,
+      totalPage: 1,
+    });
+    const initialData = { list: [addressBook], total: 1, totalPage: 1 };
+    const dataPromise = Object.assign(Promise.resolve(initialData), { status: 'fulfilled' as const, value: initialData });
+    const view = render(
+      <Suspense fallback={<span>주소록 로딩</span>}>
+        <AddressBookListClient dataPromise={dataPromise} initialParams={{ pageNo: 1, searchWrd: '' }} />
+      </Suspense>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '전체 주소록' }));
+    fireEvent.click(await screen.findByRole('button', { name: '타인 주소록 주소록 삭제' }));
+
+    mocks.permissions = ['ADBK_READ', 'ADBK_DELETE', 'ADBK_DELETE_ALL'];
+    mocks.authVersion = 'v2';
+    mocks.getAddressBooks.mockResolvedValueOnce({ list: [], total: 0, totalPage: 0 });
+    view.rerender(
+      <Suspense fallback={<span>주소록 로딩</span>}>
+        <AddressBookListClient dataPromise={dataPromise} initialParams={{ pageNo: 1, searchWrd: '' }} />
+      </Suspense>,
+    );
+
+    expect(screen.queryByText('타인 주소록')).not.toBeInTheDocument();
+    expect(mocks.exportData).toEqual([]);
+    await act(async () => { resolveConfirm(true); });
+    expect(mocks.deleteAddressBook).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledTimes(2));
+    expect(mocks.getAddressBooks).toHaveBeenLastCalledWith(expect.not.objectContaining({ scope: 'all' }));
+  });
+
+  it('ADBK_READ 없이 ADBK_READ_ALL 만 있으면 전체 주소록 토글을 숨긴다', () => {
+    mocks.permissions = ['ADBK_READ_ALL'];
+    renderClient();
+    expect(screen.queryByRole('button', { name: '전체 주소록' })).not.toBeInTheDocument();
+    expect(screen.queryByText('보존할 주소록')).not.toBeInTheDocument();
+  });
+
+  it('frstRgtrId 가 없고 wrterId 만 같으면 ADBK_DELETE_ALL 없이 삭제 버튼을 표시하지 않는다', () => {
+    mocks.permissions = ['ADBK_READ', 'ADBK_DELETE'];
+    const initialData = {
+      list: [{ adbkSn: 9, adbkNm: '식별자 누락 주소록', rlsScopeCd: 'G', crtDt: '2026-08-26T00:00:00', wrterId: 'user-1' }],
+      total: 1,
+      totalPage: 1,
+    };
+    const dataPromise = Object.assign(Promise.resolve(initialData), { status: 'fulfilled' as const, value: initialData });
+    render(
+      <Suspense fallback={<span>주소록 로딩</span>}>
+        <AddressBookListClient dataPromise={dataPromise} initialParams={{ pageNo: 1, searchWrd: '' }} />
+      </Suspense>,
+    );
+    expect(screen.getByText('식별자 누락 주소록')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '식별자 누락 주소록 주소록 삭제' })).not.toBeInTheDocument();
   });
 });

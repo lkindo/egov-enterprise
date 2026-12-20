@@ -195,7 +195,7 @@ export function useBannerAssetsPanel({
 
       if (res.success) {
         toast(res.message, 'success');
-        void refetchBanners();
+        if (canReadBanners) void refetchBanners();
       } else {
         toast(res.message, 'error');
       }
@@ -234,10 +234,10 @@ export function useBannerAssetsPanel({
       if (res.success) {
         toast(res.message, 'success');
         setIsOpen(false);
-        refetchBanners();
+        if (canReadBanners) void refetchBanners();
       } else {
         // 다른 사람이 먼저 고쳤다(409) — 서버 사유를 보이고 목록을 다시 읽는다. 입력한 내용은 창에 남긴다.
-        if (res.conflict) refetchBanners();
+        if (res.conflict && canReadBanners) void refetchBanners();
         if (!bannerForm.applyServerErrors(res)) toast(res.message, 'error');
       }
     } catch (error) {
@@ -369,7 +369,7 @@ export function useBannerAssetsPanel({
       loading={isBannersLoading}
       refreshing={isPlaceholderData && isFetching}
       error={bannerError}
-      onRetry={() => refetchBanners()}
+      onRetry={() => { if (canReadBanners) void refetchBanners(); }}
       keyField="bnrSn"
       emptyMessage="등록된 배너가 없습니다."
       pagination={{

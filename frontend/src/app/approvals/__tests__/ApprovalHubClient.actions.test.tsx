@@ -64,9 +64,9 @@ vi.mock('@/app/components/ui/confirm-modal', () => ({
 }));
 // 버튼은 서버 힌트와 기능 권한을 함께 본다 — 기본은 결재 권한을 모두 가진 사용자이고, 표시 판정 테스트만 권한을 줄인다.
 const FULL_PERMISSIONS = ['APPROVAL_READ', 'APPROVAL_CREATE', 'APPROVAL_APPROVE', 'APPROVAL_CANCEL'];
-const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
+const auth = vi.hoisted(() => ({ permissions: [] as string[], version: 'v1' }));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { esntlId: 'approver', permissions: auth.permissions, authorizationVersion: 'v1' } }),
+  useAuth: () => ({ user: { esntlId: 'approver', permissions: auth.permissions, authorizationVersion: auth.version } }),
 }));
 
 vi.mock('@/services/business/user/approval/ApprovalUserService', () => ({
@@ -181,6 +181,7 @@ describe('ApprovalHubClient handleAction pending contract', () => {
     vi.clearAllMocks();
     openLink('');
     auth.permissions = FULL_PERMISSIONS;
+    auth.version = 'v1';
     mocks.requestSupplement.mockResolvedValue(undefined);
     mocks.replaceApprover.mockResolvedValue(undefined);
     mocks.answerSupplement.mockResolvedValue(undefined);
@@ -921,6 +922,7 @@ describe('ApprovalHubClient 결재 동선 검토 수정', () => {
     vi.clearAllMocks();
     openLink('');
     auth.permissions = FULL_PERMISSIONS;
+    auth.version = 'v1';
     mocks.confirm.mockResolvedValue(true);
     mocks.confirmMutation.mockResolvedValue(undefined);
     mocks.replaceApprover.mockResolvedValue(undefined);
@@ -1297,6 +1299,7 @@ describe('ApprovalHubClient 참조된 결재 (D4)', () => {
     vi.clearAllMocks();
     openLink('');
     auth.permissions = FULL_PERMISSIONS;
+    auth.version = 'v1';
     mocks.confirm.mockResolvedValue(true);
     mocks.getTaskTypes.mockResolvedValue([]);
     mocks.getPending.mockResolvedValue({ list: [pendingApproval], total: 1 });
@@ -1383,5 +1386,21 @@ describe('ApprovalHubClient 참조된 결재 (D4)', () => {
     expect(await screen.findByRole('button', { name: '결재 승인' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '참조자 추가' })).toBeInTheDocument();
     expect(screen.queryByText(/참조로 받은 문서입니다/)).not.toBeInTheDocument();
+  });
+
+  it('조회 완료 후 APPROVAL_READ 가 회수되면 목록·대기 건수·상세·작성 중 의견을 즉시 제거한다', async () => {
+    const view = renderClient({ appListDefaults: true });
+    expect(await screen.findByRole('button', { name: '결재 승인' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: '결재 의견 (반려·보완 요청 시 필수)' }), { target: { value: '작성 중 의견' } });
+
+    auth.permissions = [];
+    auth.version = 'v2';
+    view.rerenderClient();
+
+    expect(await screen.findByText('결재 문서 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('휴가 신청')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '결재 승인' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: '결재 의견 (반려·보완 요청 시 필수)' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /대기 중인 결재/ })).not.toHaveTextContent('1');
   });
 });

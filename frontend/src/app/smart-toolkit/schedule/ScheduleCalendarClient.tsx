@@ -70,6 +70,8 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   const canReadSchedules = canPermission(user, 'SCHEDULE_READ');
   // [2026-11-24] 등록 단추는 등록 기능 권한으로 보인다. 수정·삭제는 서버 힌트(editable·deletable)가 기능 권한까지 본다.
   const canCreateSchedule = canPermission(user, 'SCHEDULE_CREATE');
+  const authKey = `${user?.id ?? ''}:${user?.authorizationVersion ?? ''}:${canReadSchedules ? '1' : '0'}`;
+  const [prevAuthKey, setPrevAuthKey] = useState(authKey);
 
   // 표시 기준 월. 월 이동 시 해당 월의 일정을 다시 조회한다.
   const initialDate = parseYmd(initialYmd);
@@ -87,6 +89,16 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   // closeDisabled 가 따로 소유하므로 여기서 pending 을 다시 판정하지 않는다.
   const [scheduleDirty, setScheduleDirty] = useState(false);
   const [detailSchedule, setDetailSchedule] = useState<DeptSchedule | null>(null);
+  if (prevAuthKey !== authKey) {
+    setPrevAuthKey(authKey);
+    // 조회 권한 회수·사용자/버전 변경 시 조회 기반 상세·수정 창을 즉시 닫고 독립적인 신규 등록 창은 유지한다.
+    setDetailSchedule(null);
+    if (editingSchedule !== null) {
+      setEditingSchedule(null);
+      setScheduleModalOpen(false);
+      setScheduleDirty(false);
+    }
+  }
   // 진행 중인 동작의 종류와 대상 행을 함께 들고 행별 aria-busy 를 정확히 찍는다.
   const scheduleActionPendingRef = React.useRef(false);
   const [scheduleAction, setScheduleAction] = useState<{ type: 'save' | 'delete'; id?: number } | null>(null);
@@ -121,8 +133,8 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
     enabled: !permissionPending && canReadSchedules,
     queryFn: () => getDeptScheduleMonthList({ yearMonth }),
   });
-  // /monthly 는 PageResponse 가 아니라 배열을 그대로 반환한다.
-  const schedules: DeptSchedule[] = useMemo(() => scheduleData || [], [scheduleData]);
+  // /monthly 는 PageResponse 가 아니라 배열을 그대로 반환한다. 권한 회수 시 placeholderData/캐시를 즉시 차단한다.
+  const schedules: DeptSchedule[] = useMemo(() => (canReadSchedules ? scheduleData || [] : []), [canReadSchedules, scheduleData]);
 
   /** 일정이 하나라도 있는 날짜들 — 캘린더 셀에 마커를 찍는 데 쓴다. */
   const scheduleDates = useMemo(() => {
@@ -377,7 +389,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
     </WorkListPage>
 
       <StandardModal
-        isOpen={detailSchedule !== null}
+        isOpen={canReadSchedules && detailSchedule !== null}
         onClose={() => setDetailSchedule(null)}
         title={detailSchedule?.schdlNm || '일정 상세 정보'}
         maxWidth="lg"

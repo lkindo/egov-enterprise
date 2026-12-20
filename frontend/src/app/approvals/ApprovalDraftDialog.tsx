@@ -153,7 +153,9 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const pickerButtons = useRef(new Map<number, HTMLButtonElement>());
   const stageHeadings = useRef(new Map<number, HTMLHeadingElement>());
-  const taskTypes = useQuery({ ...approvalQueryOptions.taskTypes(), enabled: isOpen });
+  const canReadApprovals = canPermission(user, 'APPROVAL_READ');
+  const taskTypes = useQuery({ ...approvalQueryOptions.taskTypes(), enabled: isOpen && canReadApprovals });
+  const taskTypesForbidden = !canReadApprovals || (taskTypes.isError && responseError(taskTypes.error).status === 403);
   const createMutation = useMutation(approvalMutationOptions.create(queryClient));
   const resubmitMutation = useMutation(approvalMutationOptions.resubmit(queryClient));
   // 기안 임시저장(D3). 저장·이어 쓰기·삭제는 기안 권한으로 연다(표시 판정일 뿐 서버 인가는 그대로다).
@@ -672,6 +674,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
               hasTaskTypes={hasTaskTypes}
               taskTypesLoading={taskTypes.isLoading}
               taskTypesError={taskTypes.isError}
+              taskTypesForbidden={taskTypesForbidden}
               onRetryTaskTypes={() => { void taskTypes.refetch(); }}
               taskTemplate={taskTemplate}
               attachment={attachment}

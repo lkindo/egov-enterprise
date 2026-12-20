@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({ createDraft: vi.fn(), resubmit: vi.fn(), getDe
   listTemporaryDrafts: vi.fn(), getTemporaryDraft: vi.fn(), createTemporaryDraft: vi.fn(), updateTemporaryDraft: vi.fn(), deleteTemporaryDraft: vi.fn(),
   listSavedLines: vi.fn(), getSavedLine: vi.fn(), createSavedLine: vi.fn(), updateSavedLine: vi.fn(), deleteSavedLine: vi.fn() }));
 // 기안자. 임시저장 동작은 기안 권한(APPROVAL_CREATE)이 있어야 보인다 — 권한을 빼는 시험은 permissions 를 바꾼다.
-const auth = vi.hoisted(() => ({ user: { esntlId: 'DRAFTER', authorizationVersion: 'test-v1', permissions: ['APPROVAL_CREATE'] as string[] } }));
+const auth = vi.hoisted(() => ({ user: { esntlId: 'DRAFTER', authorizationVersion: 'test-v1', permissions: ['APPROVAL_READ', 'APPROVAL_CREATE'] as string[] } }));
 // 피커가 찾는 사람들. 홍기안은 기안자 본인이다.
 const PEOPLE = [['BOSS', '김결재'], ['PEER', '이합의'], ['FINAL', '박최종'], ['DRAFTER', '홍기안']].map(([esntlId, userNm]) => ({ esntlId, userNm, deptNm: '기획팀', absent: false }));
 const searchPeople = async (keyword: string) => PEOPLE.filter(person => person.userNm!.includes(keyword));
@@ -71,7 +71,7 @@ async function reviewSingle() { await fillContent(); await pick(1, '김결재');
 describe('ApprovalDraftDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    auth.user.permissions = ['APPROVAL_CREATE'];
+    auth.user.permissions = ['APPROVAL_READ', 'APPROVAL_CREATE'];
     mocks.listTemporaryDrafts.mockResolvedValue([]); mocks.listSavedLines.mockResolvedValue([]);
     mocks.confirm.mockResolvedValue(false);
     mocks.getTaskTypes.mockResolvedValue([{ dtlCd: '01', dtlCdNm: '일반', useYn: 'Y' }, { dtlCd: '99', dtlCdNm: '폐기', useYn: 'N' }]);
@@ -285,7 +285,7 @@ describe('ApprovalDraftDialog 기안 보조', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
-    auth.user.permissions = ['APPROVAL_CREATE'];
+    auth.user.permissions = ['APPROVAL_READ', 'APPROVAL_CREATE'];
     mocks.listTemporaryDrafts.mockResolvedValue([]);
     mocks.confirm.mockResolvedValue(false);
     mocks.getTaskTypes.mockResolvedValue([{ dtlCd: '01', dtlCdNm: '일반', useYn: 'Y', dtlCdExpln: '목적:\n금액:' }, { dtlCd: '99', dtlCdNm: '폐기', useYn: 'N' }]);
@@ -418,7 +418,7 @@ describe('ApprovalDraftDialog 기안 임시저장 (D3)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
-    auth.user.permissions = ['APPROVAL_CREATE'];
+    auth.user.permissions = ['APPROVAL_READ', 'APPROVAL_CREATE'];
     mocks.confirm.mockResolvedValue(false);
     mocks.getTaskTypes.mockResolvedValue([{ dtlCd: '01', dtlCdNm: '일반', useYn: 'Y' }]);
     mocks.createDraft.mockResolvedValue(88);
@@ -777,7 +777,7 @@ describe('ApprovalDraftDialog 기안 임시저장 (D3)', () => {
 
     it('빈 목록이면 수거된 것으로 보고 떼되, 새로 고른 파일은 그대로 올려 상신한다', async () => {
       const recheck = holdRecheck();
-      auth.user.permissions = ['APPROVAL_CREATE', 'FILE_UPLOAD'];
+      auth.user.permissions = ['APPROVAL_READ', 'APPROVAL_CREATE', 'FILE_UPLOAD'];
       fileMocks.uploadFiles.mockResolvedValue(900);
       await openAndDelete();
       fireEvent.change(screen.getByLabelText('파일 첨부 선택'), { target: { files: [new File(['x'], '새자료.pdf', { type: 'application/pdf' })] } });
@@ -857,10 +857,17 @@ describe('ApprovalDraftDialog 기안 임시저장 (D3)', () => {
     expect(mocks.listTemporaryDrafts).not.toHaveBeenCalled();
     cleanup();
 
-    auth.user.permissions = [];
+    auth.user.permissions = ['APPROVAL_READ'];
     renderDialog(); await screen.findByRole('combobox', { name: '업무 구분' });
     expect(screen.queryByRole('button', { name: '기안 임시저장' })).not.toBeInTheDocument();
     expect(mocks.listTemporaryDrafts).not.toHaveBeenCalled();
+  });
+
+  it('APPROVAL_CREATE 만 있고 APPROVAL_READ 가 없으면 업무 구분 API 를 호출하지 않고 권한 안내를 보인다', async () => {
+    auth.user.permissions = ['APPROVAL_CREATE'];
+    renderDialog();
+    expect(await screen.findByText('업무 구분을 조회할 권한(결재 조회)이 없어 새 결재를 기안할 수 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
+    expect(mocks.getTaskTypes).not.toHaveBeenCalled();
   });
 });
 
@@ -878,7 +885,7 @@ describe('ApprovalDraftDialog 참조자 (D4)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
-    auth.user.permissions = ['APPROVAL_CREATE'];
+    auth.user.permissions = ['APPROVAL_READ', 'APPROVAL_CREATE'];
     mocks.listTemporaryDrafts.mockResolvedValue([]);
     mocks.confirm.mockResolvedValue(false);
     mocks.getTaskTypes.mockResolvedValue([{ dtlCd: '01', dtlCdNm: '일반', useYn: 'Y' }]);

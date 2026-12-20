@@ -79,6 +79,7 @@ function useApprovalQueue({
   setRejectReason,
   setOpinionDocument,
   canReadApprovals,
+  authKey,
 }: {
   queryClient: QueryClient;
   navigate: Navigate;
@@ -89,6 +90,7 @@ function useApprovalQueue({
   setRejectReason: (reason: string) => void;
   setOpinionDocument: (item: InformalSanctionDto | null) => void;
   canReadApprovals: boolean;
+  authKey: string;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -106,8 +108,17 @@ function useApprovalQueue({
   // 알림으로 연 문서. 목록의 현재 페이지에 없어도 상세를 연다.
   const [linkedId, setLinkedId] = useState<string | null>(docParam);
   const [appliedLink, setAppliedLink] = useState(`${tabParam}|${docParam}`);
+  const [prevAuthKey, setPrevAuthKey] = useState(authKey);
   const [bulkSelected, setBulkSelected] = useState<string[]>([]);
   const [now] = useState(() => Date.now());
+  if (prevAuthKey !== authKey) {
+    setPrevAuthKey(authKey);
+    setSelectedItemId(null);
+    setLinkedId(null);
+    setBulkSelected([]);
+    setRejectReason('');
+    setOpinionDocument(null);
+  }
   if (appliedLink !== `${tabParam}|${docParam}`) {
     // 같은 화면에서 다른 알림을 눌렀을 때. 렌더 중 상태 조정이라 effect 로 한 번 더 그리지 않는다.
     setAppliedLink(`${tabParam}|${docParam}`);
@@ -156,26 +167,29 @@ function useApprovalQueue({
     select: (response) => response.total ?? 0,
   });
 
-  const list = approvalData?.list || EMPTY_APPROVALS;
+  // 권한이 회수되면 QueryObserver 의 placeholderData 와 이전 건수·선택 문서·상세를 모두 즉시 가린다.
+  const list = canReadApprovals ? (approvalData?.list || EMPTY_APPROVALS) : EMPTY_APPROVALS;
+  const effectivePendingTotal = canReadApprovals ? pendingTotal : undefined;
   /*
     [2026-08-29] '총 N건' 이 전체가 아니라 **불러온 한 페이지의 길이**였다. 서버 응답에는 전체
     건수가 이미 들어 있다(PageResponse.total). [2026-09-05] 페이저를 붙여 나머지 페이지에도
     도달할 수 있게 했다.
   */
-  const total = approvalData?.total ?? list.length;
+  const total = canReadApprovals ? (approvalData?.total ?? list.length) : 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   // [2026-09-26 DIP C4] 마지막 페이지의 마지막 문서를 처리하면 그 페이지가 빈다. 한 페이지로 줄면 페이저도
   //   사라져 빈 대기함에 갇혔다 — 목록을 다시 읽은 뒤 마지막 페이지로 되돌린다.
   usePageClamp({
     page,
     totalPages,
-    ready: approvalData !== undefined && !isFetching && !approvalsError,
+    ready: canReadApprovals && approvalData !== undefined && !isFetching && !approvalsError,
     onPageChange: (nextPage) => {
       setPage(nextPage);
       setSelectedItemId(null);
     },
   });
   const selectedListItem = useMemo(() => {
+    if (!canReadApprovals) return null;
     // 목록의 순서나 처리 상태가 새로고침되어도 작성 중 의견을 다른 문서로 옮기지 않는다.
     if (rejectReason.trim() && opinionDocument) return list.find(item => sanctionKey(item) === sanctionKey(opinionDocument)) ?? opinionDocument;
     const found = list.find(item => sanctionKey(item) === selectedItemId);
@@ -183,12 +197,12 @@ function useApprovalQueue({
     // 알림으로 연 문서는 목록의 이 페이지에 없어도 상세를 불러온다.
     if (selectedItemId && selectedItemId === linkedId) return { ifmlAtrzSn: Number(selectedItemId) } as InformalSanctionDto;
     return list[0] ?? null;
-  }, [list, selectedItemId, rejectReason, opinionDocument, linkedId]);
+  }, [canReadApprovals, list, selectedItemId, rejectReason, opinionDocument, linkedId]);
   const detailQuery = useQuery({
     ...approvalQueryOptions.detail(selectedListItem?.ifmlAtrzSn ?? 0),
     enabled: canReadApprovals && selectedListItem?.ifmlAtrzSn !== undefined,
   });
-  const selectedItem = detailQuery.data ?? selectedListItem;
+  const selectedItem = canReadApprovals ? (detailQuery.data ?? selectedListItem) : null;
   const hasVisibleSelection = list.some(item => sanctionKey(item) === selectedItemId);
   // 단계가 시작된 날을 목록을 읽은 시각 기준으로 센다 — 화면을 오래 열어 두어도 다시 읽으면 날짜가 따라온다.
   const turnReference = dataUpdatedAt || now;
@@ -242,7 +256,7 @@ function useApprovalQueue({
   return {
     activeTab, page, keyword, setKeyword, period, setPeriod, statusFilter, setStatusFilter, sortDir, setSortDir, setSelectedItemId, linkedId,
     bulkSelected, setBulkSelected, hasListFilter, list, total, totalPages, isLoading, isFetching, approvalsError, refetchApprovals,
-    pendingTotal, selectedListItem, detailQuery, selectedItem, hasVisibleSelection, turnReference,
+    pendingTotal: effectivePendingTotal, selectedListItem, detailQuery, selectedItem, hasVisibleSelection, turnReference,
     applyListFilter, handleTabChange, handlePageChange, handleDraftCreated,
   };
 }
@@ -269,6 +283,8 @@ export default function ApprovalHubClient() {
   const queryClient = useQueryClient();
   const { user, loading: permissionPending } = useAuth();
   const canReadApprovals = canPermission(user, 'APPROVAL_READ');
+  const authKey = `${user?.id ?? ''}:${user?.esntlId ?? ''}:${user?.authorizationVersion ?? ''}:${canReadApprovals ? '1' : '0'}`;
+  const [prevAuthKey, setPrevAuthKey] = useState(authKey);
   const [isDraftOpen, setDraftOpen] = useState(false);
   const [resubmission, setResubmission] = useState<InformalSanctionDto | undefined>();
   const [draftTemplate, setDraftTemplate] = useState<InformalSanctionDto | undefined>();
@@ -278,6 +294,13 @@ export default function ApprovalHubClient() {
   const [actionError, setActionError] = useState('');
   const [needsActionReview, setNeedsActionReview] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  if (prevAuthKey !== authKey) {
+    setPrevAuthKey(authKey);
+    setRejectReason('');
+    setOpinionDocument(null);
+    setActionError('');
+    setNeedsActionReview(false);
+  }
   const pendingActionRef = useRef(false);
   const itemButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const rejectReasonRef = useRef<HTMLTextAreaElement>(null);
@@ -294,18 +317,22 @@ export default function ApprovalHubClient() {
 
   const resetDecision = () => {
     setRejectReason('');
+    setOpinionDocument(null);
     decisionValidation.setFormErrors({}, false);
     setActionError('');
     setNeedsActionReview(false);
     focusIntent.current = null;
   };
+  useEffect(() => {
+    focusIntent.current = null;
+  }, [authKey]);
 
   const {
     activeTab, page, keyword, setKeyword, period, setPeriod, statusFilter, setStatusFilter, sortDir, setSortDir, setSelectedItemId, linkedId,
     bulkSelected, setBulkSelected, hasListFilter, list, total, totalPages, isLoading, isFetching, approvalsError, refetchApprovals,
     pendingTotal, selectedListItem, detailQuery, selectedItem, hasVisibleSelection, turnReference,
     applyListFilter, handleTabChange, handlePageChange, handleDraftCreated,
-  } = useApprovalQueue({ queryClient, navigate, resetDecision, pendingActionRef, rejectReason, opinionDocument, setRejectReason, setOpinionDocument, canReadApprovals });
+  } = useApprovalQueue({ queryClient, navigate, resetDecision, pendingActionRef, rejectReason, opinionDocument, setRejectReason, setOpinionDocument, canReadApprovals, authKey });
   const isActionPending = pendingAction !== null;
   const {
     moveAfter, reportDecisionFailure, handleSupplementRequest, handleBulkApprove, handleCancelDraft, handleWithdrawAndRevise, openDraft,
@@ -586,9 +613,11 @@ export default function ApprovalHubClient() {
           ? `기안자 ${selectedItem.aplcntNm || selectedItem.aplcntId}`
           : undefined
       }
-      emptyDetailTitle="결재 문서를 선택하세요"
-      emptyDetailDescription="목록에서 문서를 고르면 결재선과 처리 의견이 표시됩니다."
-      detail={selectedItem ? (
+      emptyDetailTitle={!permissionPending && !canReadApprovals ? '결재 문서 조회 권한이 없습니다' : '결재 문서를 선택하세요'}
+      emptyDetailDescription={!permissionPending && !canReadApprovals
+        ? '결재 문서 조회 권한이 필요합니다. 시스템 관리자에게 문의해 주세요.'
+        : '목록에서 문서를 고르면 결재선과 처리 의견이 표시됩니다.'}
+      detail={canReadApprovals && selectedItem ? (
         <div className="space-y-6">
           <ApprovalDetailNotices
             isPending={detailQuery.isPending}

@@ -28,9 +28,9 @@ const mocks = vi.hoisted(() => ({
 // 표시 판정 테스트만 권한이나 등록자를 바꾼다.
 const READ_ONLY_PERMISSIONS = ['EXT_HR_READ'];
 const FULL_PERMISSIONS = [...READ_ONLY_PERMISSIONS, 'EXT_HR_CREATE', 'EXT_HR_UPDATE', 'EXT_HR_DELETE', 'EVENT_READ'];
-const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'operator', permissions: auth.permissions, authorizationVersion: 'v1' } }) }));
-beforeEach(() => { auth.permissions = FULL_PERMISSIONS; });
+const auth = vi.hoisted(() => ({ permissions: [] as string[], version: 'v1' }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'operator', permissions: auth.permissions, authorizationVersion: auth.version } }) }));
+beforeEach(() => { auth.permissions = FULL_PERMISSIONS; auth.version = 'v1'; });
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/operation/external-hr',
@@ -522,5 +522,37 @@ describe('외부인사 쓰기 권한 표시', () => {
     expect(idInput).toHaveValue('NEW-HR-9');
     expect(idInput).not.toBeDisabled();
     expect(nameInput).toHaveValue('새 담당자');
+  });
+
+  it('EXT_HR_UPDATE 만 있고 EXT_HR_READ 가 없으면 상세/수정 열기 버튼을 숨긴다', async () => {
+    auth.permissions = ['EXT_HR_UPDATE'];
+    renderWithClient(<ExternalHrClient initialPage={pageOf(HR)} />);
+
+    expect(await screen.findByText('홍길동')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '홍길동 수정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '홍길동 상세 보기' })).not.toBeInTheDocument();
+    expect(mocks.getExternalHr).not.toHaveBeenCalled();
+  });
+
+  it('상세 개인정보 창을 연 뒤 EXT_HR_READ 가 회수되면 창을 즉시 닫는다', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <ExternalHrClient initialPage={pageOf(HR)} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: '홍길동 수정' }));
+    expect(await screen.findByRole('region', { name: '외부 인사 정보 수정' })).toBeInTheDocument();
+
+    auth.permissions = [];
+    auth.version = 'v2';
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <ExternalHrClient initialPage={pageOf(HR)} />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: '외부 인사 정보 수정' })).not.toBeInTheDocument());
   });
 });

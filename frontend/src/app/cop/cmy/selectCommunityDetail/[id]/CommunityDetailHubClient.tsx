@@ -87,10 +87,13 @@ export default function CommunityDetailHubClient({
     회원이 아닐 때는 **조회 자체를 하지 않는다** — 서버가 403 을 줄 것이 확실한 요청을 보내
     콘솔에 오류를 남길 이유가 없고, 화면은 어차피 안내를 보여 준다.
   */
-  // 목록 조회는 BoardMasterService(MEMBER || BOARD_READ_ALL || BBS_MST_READ_ALL),
-  // 게시판 열기 링크는 BoardAccessService#assertCommunityAccess(MEMBER || BOARD_READ_ALL)와 맞춘다.
-  const canOpenBoards = membershipStatus === 'MEMBER' || canPermission(user, 'BOARD_READ_ALL');
-  const canSeeBoards = canOpenBoards || canPermission(user, 'BBS_MST_READ_ALL');
+  // 커뮤니티 게시판 목록 API 는 COMMUNITY_READ + (회원 || BOARD_READ_ALL || BBS_MST_READ_ALL),
+  // 게시판 열기 링크는 (회원 || BOARD_READ_ALL) + BOARD_READ 와 맞춘다.
+  const canReadCommunity = canPermission(user, 'COMMUNITY_READ');
+  const canReadBoards = canPermission(user, 'BOARD_READ');
+  const eligibleForCommunityBoards = membershipStatus === 'MEMBER' || canPermission(user, 'BOARD_READ_ALL');
+  const canSeeBoards = canReadCommunity && (eligibleForCommunityBoards || canPermission(user, 'BBS_MST_READ_ALL'));
+  const canOpenBoards = eligibleForCommunityBoards && canReadBoards;
   const {
     data: boards,
     isLoading: isBoardsLoading,
@@ -334,7 +337,7 @@ export default function CommunityDetailHubClient({
                             ) : null}
                           </span>
                           <span className="shrink-0 text-xs font-medium text-muted-foreground">
-                            회원만 열 수 있습니다
+                            {eligibleForCommunityBoards ? '게시판 조회 권한이 없습니다' : '회원만 열 수 있습니다'}
                           </span>
                         </div>
                       )}

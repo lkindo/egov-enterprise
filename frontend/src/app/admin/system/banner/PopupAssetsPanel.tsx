@@ -300,7 +300,7 @@ export function usePopupAssetsPanel({
 
       if (res.success) {
         toast(res.message, 'success');
-        void refetchPopups();
+        if (canReadPopups) void refetchPopups();
       } else {
         toast(res.message, 'error');
       }
@@ -351,10 +351,10 @@ export function usePopupAssetsPanel({
         toast(res.message, 'success');
         releasePreviewObjectUrl();
         setIsOpen(false);
-        refetchPopups();
+        if (canReadPopups) void refetchPopups();
       } else {
         // 다른 사람이 먼저 고쳤다(409) — 서버 사유를 보이고 목록을 다시 읽는다. 입력한 내용은 창에 남긴다.
-        if (res.conflict) refetchPopups();
+        if (res.conflict && canReadPopups) void refetchPopups();
         if (!popupForm.applyServerErrors(res)) toast(res.message, 'error');
       }
     } catch (error) {
@@ -474,7 +474,7 @@ export function usePopupAssetsPanel({
       loading={isPopupsLoading}
       refreshing={isPlaceholderData && isFetching}
       error={popupError}
-      onRetry={() => refetchPopups()}
+      onRetry={() => { if (canReadPopups) void refetchPopups(); }}
       keyField="popupSn"
       emptyMessage="등록된 팝업이 없습니다."
       pagination={{

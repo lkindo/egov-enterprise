@@ -78,6 +78,8 @@ export default function ScheduleDeptClient() {
     const canReadSchedules = canPermission(user, 'SCHEDULE_READ');
     // [2026-11-24] 등록 단추는 등록 기능 권한으로 보인다. 수정·삭제는 서버 힌트(editable·deletable)가 기능 권한까지 본다.
     const canCreateSchedule = canPermission(user, 'SCHEDULE_CREATE');
+    const authKey = `${user?.id ?? ''}:${user?.authorizationVersion ?? ''}:${canReadSchedules ? '1' : '0'}`;
+    const [prevAuthKey, setPrevAuthKey] = useState(authKey);
     const [schedules, setSchedules] = useState<DeptSchedule[]>([]);
     const [loading, setLoading] = useState(true);
     // 조회 실패를 "등록된 일정 없음"으로 위장하지 않기 위해 실패 사유를 목록 영역에 그대로 노출한다.
@@ -112,6 +114,24 @@ export default function ScheduleDeptClient() {
         //   종전에는 이 값을 보내지 않아 null 로 저장됐고, 등록에 성공해도 목록에 영영 나타나지 않았다.
         schdlSeCd: '1',
     });
+    if (prevAuthKey !== authKey) {
+        setPrevAuthKey(authKey);
+        setSchedules([]);
+        setFetchError(null);
+        setPageInfo({ total: 0, size: 10 });
+        if (editingSchedule !== null) {
+            setEditingSchedule(null);
+            setIsDialogOpen(false);
+            setFormData({
+                schdlNm: '',
+                schdlCn: '',
+                schdlBgngYmd: todayStorageYmd(),
+                schdlEndYmd: todayStorageYmd(),
+                schdlPlcNm: '',
+                schdlSeCd: '1',
+            });
+        }
+    }
     const validation = useManualFormValidation(deptScheduleFormSchema, {
         labels: SCHEDULE_FORM_LABELS,
     });

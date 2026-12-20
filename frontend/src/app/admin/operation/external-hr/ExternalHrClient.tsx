@@ -143,6 +143,8 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
   const canCreateExternalHr = canPermission(user, 'EXT_HR_CREATE');
   const canUpdateExternalHr = canPermission(user, 'EXT_HR_UPDATE');
   const canDeleteExternalHr = canPermission(user, 'EXT_HR_DELETE');
+  const authKey = `${user?.id ?? ''}:${user?.authorizationVersion ?? ''}:${canReadExternalHr ? '1' : '0'}`;
+  const [prevAuthKey, setPrevAuthKey] = useState(authKey);
   // 남이 등록한 행은 그 동작의 대행 권한(EXT_HR_*_ALL)이 있어야 고치고 지운다 — 서버 인가와 같은 판정이고, 집행은 서버가 한다.
   const canUpdateAllExternalHr = canPermission(user, 'EXT_HR_UPDATE_ALL');
   const canDeleteAllExternalHr = canPermission(user, 'EXT_HR_DELETE_ALL');
@@ -232,6 +234,25 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
   const form = useAppForm(editing ? externalHrEditSchema : externalHrSchema, {
     defaultValues: EMPTY_FORM,
   });
+  if (prevAuthKey !== authKey) {
+    setPrevAuthKey(authKey);
+    // 권한 회수·사용자/버전 변경 시 조회 기반 개인정보 수정/상세 창을 즉시 닫는다(신규 등록 창은 유지).
+    if (editing !== null) {
+      setEditing(null);
+      setIsModalOpen(false);
+    }
+  }
+  const lastAuthKeyRef = useRef(authKey);
+  useEffect(() => {
+    if (lastAuthKeyRef.current === authKey) return;
+    lastAuthKeyRef.current = authKey;
+    editRequestSeqRef.current += 1;
+    editFetchLock.current = false;
+    setLoadingEditKey(null);
+    if (!isModalOpen) {
+      form.reset(EMPTY_FORM);
+    }
+  }, [authKey, form, isModalOpen]);
 
   const closeRegisterModal = () => {
     if (registerSubmitLock.current) return;
@@ -254,7 +275,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
   };
 
   const openEdit = async (item: ExternalHrListItem) => {
-    if (editFetchLock.current) return;
+    if (!canReadExternalHr || editFetchLock.current) return;
     const requestSeq = ++editRequestSeqRef.current;
     editFetchLock.current = true;
     const key = rowKey(item);
@@ -499,8 +520,8 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
         const canEditRow = canEditExternalHrRow(item);
         return (
           <div className="flex items-center justify-end gap-1 pr-2">
-            {/* 원문 상세 API(EXT_HR_READ)는 열람 기록 대상이며, 고칠 수 없는 행은 같은 단추가 조회 전용 창을 연다. */}
-            {(canReadExternalHr || canUpdateExternalHr) && (
+            {/* 원문 상세 API는 EXT_HR_READ 를 요구하므로 조회 권한 없이는 상세/수정 열기 버튼을 노출하지 않는다. */}
+            {canReadExternalHr && (
             <Button
               variant="ghost"
               size="icon"
@@ -632,7 +653,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
       />
 
       <StandardModal
-        isOpen={isModalOpen}
+        isOpen={isModalOpen && (editing === null || canReadExternalHr)}
         onClose={requestCloseRegisterModal}
         title={isViewOnly ? '외부 인사 정보 상세' : editing ? '외부 인사 정보 수정' : '외부 인사 정보 등록'}
         maxWidth="xl"

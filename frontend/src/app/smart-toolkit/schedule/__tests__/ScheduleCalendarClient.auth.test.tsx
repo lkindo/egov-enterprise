@@ -5,6 +5,7 @@ import ScheduleCalendarClient from '../ScheduleCalendarClient';
 
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
+  version: 'v1',
   loading: false,
   getDeptScheduleMonthList: vi.fn(),
 }));
@@ -14,9 +15,10 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/smart-toolkit/schedule',
   useSearchParams: () => new URLSearchParams(),
 }));
-vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { role: 'ROLE_USER', permissions: mocks.permissions, authorizationVersion: 'v1' }, loading: mocks.loading }),
-}));
+vi.mock('@/contexts/AuthContext', () => {
+  const auth = () => ({ user: { id: 'user-1', role: 'ROLE_USER', permissions: mocks.permissions, authorizationVersion: mocks.version }, loading: mocks.loading });
+  return { useAuth: auth, useOptionalAuth: auth };
+});
 vi.mock('@/components/business/work-hub/work-hub-tabs', () => ({
   useWorkHubTabStrip: () => ({ strip: null, panel: (children: React.ReactNode) => children }),
 }));
@@ -42,6 +44,7 @@ function renderCalendar() {
 describe('ScheduleCalendarClient 조회 권한 가드', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.version = 'v1';
     mocks.loading = false;
     mocks.getDeptScheduleMonthList.mockResolvedValue([]);
   });
@@ -59,5 +62,34 @@ describe('ScheduleCalendarClient 조회 권한 가드', () => {
     renderCalendar();
 
     await waitFor(() => expect(mocks.getDeptScheduleMonthList).toHaveBeenCalledWith({ yearMonth: '202609' }));
+  });
+
+  it('상세 창을 연 뒤 SCHEDULE_READ 가 회수되면 목록과 상세 창을 즉시 닫는다', async () => {
+    mocks.permissions = ['SCHEDULE_READ'];
+    mocks.getDeptScheduleMonthList.mockResolvedValue([
+      { schdlSn: 1, schdlNm: '비밀 일정', schdlCn: '상세 내용', schdlBgngYmd: '20260909', schdlEndYmd: '20260909', editable: true },
+    ]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <ScheduleCalendarClient initialYmd="20260901" />
+      </QueryClientProvider>,
+    );
+
+    const detailBtn = await screen.findByRole('button', { name: '비밀 일정 일정 상세 보기' });
+    detailBtn.click();
+    expect(await screen.findByText('상세 내용')).toBeInTheDocument();
+
+    mocks.permissions = [];
+    mocks.version = 'v2';
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <ScheduleCalendarClient initialYmd="20260901" />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('일정 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('상세 내용')).not.toBeInTheDocument();
+    expect(screen.queryByText('비밀 일정')).not.toBeInTheDocument();
   });
 });

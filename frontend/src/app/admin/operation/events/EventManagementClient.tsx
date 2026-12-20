@@ -493,6 +493,16 @@ export default function EventManagementClient() {
     },
   ];
 
+  const canViewApplicants = applicantsEvent !== null && canManageApplicantsRow(applicantsEvent);
+  const applicantsAuthKey = `${user?.id ?? ''}:${user?.authorizationVersion ?? ''}:${canReadEvent ? '1' : '0'}:${canUpdateAllEvents ? '1' : '0'}`;
+  const [prevApplicantsAuthKey, setPrevApplicantsAuthKey] = useState(applicantsAuthKey);
+  if (prevApplicantsAuthKey !== applicantsAuthKey) {
+    setPrevApplicantsAuthKey(applicantsAuthKey);
+    if (applicantsEvent !== null && !canManageApplicantsRow(applicantsEvent)) {
+      setApplicantsEvent(null);
+    }
+  }
+
   return (
     <WorkListPage
       title="행사 운영 센터"
@@ -806,13 +816,13 @@ export default function EventManagementClient() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={applicantsEvent !== null} onOpenChange={(open) => { if (!open) setApplicantsEvent(null); }}>
+      <Dialog open={canViewApplicants} onOpenChange={(open) => { if (!open) setApplicantsEvent(null); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{applicantsEvent?.evntNm} 신청자</DialogTitle>
+            <DialogTitle>{canViewApplicants ? applicantsEvent?.evntNm : ''} 신청자</DialogTitle>
             <DialogDescription>참가 신청을 승인하거나 반려합니다. 반려한 신청은 다시 신청할 수 없습니다.</DialogDescription>
           </DialogHeader>
-          {applicantsEvent ? (
+          {canViewApplicants ? (
             <EventApplicationsPanel evntSn={applicantsEvent.evntSn} eventName={applicantsEvent.evntNm ?? '행사'} />
           ) : null}
         </DialogContent>

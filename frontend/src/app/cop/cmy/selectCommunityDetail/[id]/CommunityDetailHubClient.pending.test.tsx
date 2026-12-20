@@ -249,7 +249,7 @@ describe('커뮤니티 가입 — 화면은 실제 승인 절차만 말한다', 
 
     it('[DIP B4 P5] 전체 열람 권한자는 회원이 아니어도 게시판 목록을 본다', () => {
       mocks.membership = { cmntySn: 9, status: 'NONE', joinYmd: null };
-      mocks.permissions = ['BOARD_READ_ALL'];
+      mocks.permissions = ['COMMUNITY_READ', 'BOARD_READ_ALL', 'BOARD_READ'];
       mocks.boards = [{ bbsId: 'BBSMSTR_CMNTY01', bbsTtl: '회원 게시판', bbsExpln: null }];
       try {
         renderDetail();
@@ -270,21 +270,31 @@ describe('커뮤니티 가입 — 화면은 실제 승인 절차만 말한다', 
 
     it('회원이면 게시판 목록을 그 게시판으로 가는 링크로 보여 준다', () => {
       mocks.membership = { cmntySn: 9, status: 'MEMBER', joinYmd: '20260801' };
+      mocks.permissions = ['COMMUNITY_READ', 'BOARD_READ'];
       mocks.boards = [{ bbsId: 'BBSMSTR_CMNTY01', bbsTtl: '회원 게시판', bbsExpln: '회원만 씁니다' }];
-      renderDetail();
+      try {
+        renderDetail();
 
-      const link = screen.getByRole('link', { name: /회원 게시판/ });
-      expect(link).toHaveAttribute('href', '/admin/community/boards/select-board-list?bbsId=BBSMSTR_CMNTY01');
-      expect(mocks.boardsEnabled).toBe(true);
+        const link = screen.getByRole('link', { name: /회원 게시판/ });
+        expect(link).toHaveAttribute('href', '/admin/community/boards/select-board-list?bbsId=BBSMSTR_CMNTY01');
+        expect(mocks.boardsEnabled).toBe(true);
+      } finally {
+        mocks.permissions = [];
+      }
     });
 
     it('회원인데 게시판이 없으면 없다고 말한다 — 못 본다는 안내와 구분한다', () => {
       mocks.membership = { cmntySn: 9, status: 'MEMBER', joinYmd: '20260801' };
+      mocks.permissions = ['COMMUNITY_READ'];
       mocks.boards = [];
-      renderDetail();
+      try {
+        renderDetail();
 
-      expect(screen.getByText('이 커뮤니티에 등록된 게시판이 없습니다.')).toBeVisible();
-      expect(screen.queryByText('이 커뮤니티의 게시판은 승인된 회원만 볼 수 있습니다.')).toBeNull();
+        expect(screen.getByText('이 커뮤니티에 등록된 게시판이 없습니다.')).toBeVisible();
+        expect(screen.queryByText('이 커뮤니티의 게시판은 승인된 회원만 볼 수 있습니다.')).toBeNull();
+      } finally {
+        mocks.permissions = [];
+      }
     });
   });
 });

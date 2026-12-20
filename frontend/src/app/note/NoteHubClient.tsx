@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
@@ -41,6 +41,18 @@ export default function NoteHubClient() {
   const user = useOptionalAuth()?.user;
   const canSend = canPermission(user, 'NOTE_SEND');
   const canDelete = canPermission(user, 'NOTE_DELETE');
+  const deleteGuardRef = useRef({
+    canDelete,
+    userId: user?.id,
+    authVersion: user?.authorizationVersion,
+  });
+  useLayoutEffect(() => {
+    deleteGuardRef.current = {
+      canDelete,
+      userId: user?.id,
+      authVersion: user?.authorizationVersion,
+    };
+  }, [canDelete, user?.id, user?.authorizationVersion]);
   const canUploadAttachments = canPermission(user, 'FILE_UPLOAD');
 
   const [tab, setTab] = useState<NoteTab>('received');
@@ -235,6 +247,8 @@ export default function NoteHubClient() {
 
   const handleDelete = async (note: Note) => {
     if (!canDelete) return;
+    const originUserId = user?.id;
+    const originAuthVersion = user?.authorizationVersion;
     const deleteTab = tab;
     // 관계 일련번호 소스는 탭별로 다르다 — 수신함=noteRcptnSn, 발신함=noteSndngSn
     const relationSn = deleteTab === 'received' ? note.noteRcptnSn : note.noteSndngSn;
@@ -252,7 +266,12 @@ export default function NoteHubClient() {
           confirmText: '삭제',
           variant: 'destructive',
         });
-        if (!ok) return;
+        if (
+          !ok
+          || !deleteGuardRef.current.canDelete
+          || deleteGuardRef.current.userId !== originUserId
+          || deleteGuardRef.current.authVersion !== originAuthVersion
+        ) return;
         await noteService.deleteNote(relationSn, { type: deleteTab });
         // 안 읽은 받은 쪽지를 지우면 홈 카드의 수가 줄어든다 — 탭을 바꿔 아래 목록 재조회를 건너뛰어도 무효화한다.
         if (deleteTab === 'received') void invalidateNoteUnreadCount(queryClient);
