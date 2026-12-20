@@ -5,7 +5,6 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import nuri.api.support.XlsxExport;
 import nuri.business.service.survey.SurveyResultService;
 import nuri.business.service.survey.dto.SurveyResponseSubmitDto;
@@ -14,6 +13,7 @@ import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.util.ServiceTime;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -23,8 +23,8 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
 /**
@@ -45,11 +45,17 @@ import java.util.function.Supplier;
 @Tag(name = "SurveySubmission", description = "설문 응답 제출 및 결과 통계 API")
 @RestController("surveySubmissionApiController")
 @RequestMapping("/api/v1/surveys/{srvySn}")
-@RequiredArgsConstructor
 public class SurveySubmissionApiController {
 
     private final SurveyResultService surveyResultService;
-    private final KeyedSubmissionGate submissionGate = new KeyedSubmissionGate();
+    private final KeyedSubmissionGate submissionGate;
+
+    public SurveySubmissionApiController(SurveyResultService surveyResultService,
+            @Value("${nuri.survey.submission-concurrency:1}") int concurrency) {
+        if (concurrency < 1) throw new IllegalArgumentException("nuri.survey.submission-concurrency must be positive");
+        this.surveyResultService = surveyResultService;
+        this.submissionGate = new KeyedSubmissionGate(concurrency);
+    }
 
     @Operation(summary = "설문 결과 통계",
             description = "문항 × 항목 단위의 평면 분포를 반환한다. 응답이 0건인 항목도 0% 행으로 포함한다.")
@@ -102,22 +108,27 @@ public class SurveySubmissionApiController {
     public ResponseEntity<ApiResponse<Integer>> submit(
             @PathVariable Long srvySn,
             @Valid @RequestBody SurveyResponseSubmitDto dto) {
-        // 서비스 트랜잭션 전에 기다린다. 노드 간 직렬화와 버전 확인은 DB 행 잠금이 맡는다.
+        // DB 연결을 얻기 전에 기다린다. 노드 간 중복 방지와 편집 충돌 판정은 서비스 트랜잭션이 맡는다.
         return ResponseEntity.ok(ApiResponse.success(
-                submissionGate.runExclusive(srvySn, () -> surveyResultService.submitResponse(srvySn, dto))));
+                submissionGate.runBounded(srvySn, () -> surveyResultService.submitResponse(srvySn, dto))));
     }
 
     private static final class KeyedSubmissionGate {
         private static final long WAIT_SECONDS = 3;
+        private final int concurrency;
         private final ConcurrentHashMap<Long, SubmissionQueue> submissions = new ConcurrentHashMap<>();
 
-        // references는 compute 안에서만 바꾼다. 대기자도 세야 같은 설문에 두 잠금이 생기지 않는다.
-        private static final class SubmissionQueue {
-            final ReentrantLock lock = new ReentrantLock(true);
+        KeyedSubmissionGate(int concurrency) {
+            this.concurrency = concurrency;
+        }
+
+        // 대기자까지 세어 같은 설문에 두 대기열이 생기지 않게 한다.
+        private final class SubmissionQueue {
+            final Semaphore slots = new Semaphore(concurrency, true);
             int references;
         }
 
-        <T> T runExclusive(Long srvySn, Supplier<T> action) {
+        <T> T runBounded(Long srvySn, Supplier<T> action) {
             SubmissionQueue queue = submissions.compute(srvySn, (key, existing) -> {
                 SubmissionQueue current = existing == null ? new SubmissionQueue() : existing;
                 current.references++;
@@ -125,7 +136,7 @@ public class SurveySubmissionApiController {
             });
             boolean acquired = false;
             try {
-                acquired = queue.lock.tryLock(WAIT_SECONDS, TimeUnit.SECONDS);
+                acquired = queue.slots.tryAcquire(WAIT_SECONDS, TimeUnit.SECONDS);
                 if (!acquired) {
                     throw new BusinessException(CommonErrorCode.SERVER_OVERLOAD);
                 }
@@ -135,7 +146,7 @@ public class SurveySubmissionApiController {
                 throw new BusinessException(CommonErrorCode.SERVER_OVERLOAD);
             } finally {
                 if (acquired) {
-                    queue.lock.unlock();
+                    queue.slots.release();
                 }
                 submissions.compute(srvySn, (key, current) -> --current.references == 0 ? null : current);
             }

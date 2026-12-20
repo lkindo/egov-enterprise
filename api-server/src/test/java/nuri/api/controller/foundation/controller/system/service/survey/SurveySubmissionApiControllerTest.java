@@ -43,7 +43,7 @@ class SurveySubmissionApiControllerTest extends ControllerTestSupport {
 
     @Test
     void waitsOutsideServiceOnlyForSameSurveyAndReleasesAfterFailure() throws Exception {
-        var api = new SurveySubmissionApiController(surveyResultService);
+        var api = new SurveySubmissionApiController(surveyResultService, 1);
         var started = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
         var dto = new SurveyResponseSubmitDto(0, null, List.of());
@@ -67,6 +67,34 @@ class SurveySubmissionApiControllerTest extends ControllerTestSupport {
             }
             org.assertj.core.api.Assertions.assertThatThrownBy(first::get).hasCauseInstanceOf(BusinessException.class);
             assertThat(api.submit(1L, dto).getStatusCode().is2xxSuccessful()).isTrue();
+        }
+    }
+
+    @Test
+    void configuredSlotsBoundConcurrentSubmissionsBeforeEnteringTheService() throws Exception {
+        var api = new SurveySubmissionApiController(surveyResultService, 2);
+        var entered = new java.util.concurrent.CountDownLatch(2);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var dto = new SurveyResponseSubmitDto(0, null, List.of());
+        given(surveyResultService.submitResponse(1L, dto)).willAnswer(call -> {
+            entered.countDown();
+            if (!release.await(15, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("blocked");
+            return 1;
+        });
+        try (var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = workers.submit(() -> api.submit(1L, dto));
+            var second = workers.submit(() -> api.submit(1L, dto));
+            try {
+                assertThat(entered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> api.submit(1L, dto))
+                        .isInstanceOfSatisfying(BusinessException.class,
+                                error -> assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.SERVER_OVERLOAD));
+                verify(surveyResultService, org.mockito.Mockito.times(2)).submitResponse(1L, dto);
+            } finally {
+                release.countDown();
+            }
+            assertThat(first.get().getStatusCode().is2xxSuccessful()).isTrue();
+            assertThat(second.get().getStatusCode().is2xxSuccessful()).isTrue();
         }
     }
 
