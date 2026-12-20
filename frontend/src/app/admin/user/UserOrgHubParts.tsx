@@ -558,15 +558,15 @@ export const COMMON_USER_COLUMNS: Column<UserManage>[] = [
     // 사용자 탭은 서버가 목록 전체로 정렬한다(Wave 4). 부재 탭은 서버 정렬을 주지 않아 현재 페이지 정렬이다.
     sortKey: 'userNm',
     serverSortKey: 'userNm',
-    className: 'whitespace-nowrap',
-    accessor: (user) => <span className="whitespace-nowrap font-semibold text-foreground">{user.userNm}</span>,
+    className: 'break-keep [overflow-wrap:anywhere]',
+    accessor: (user) => <span className="break-keep [overflow-wrap:anywhere] font-semibold text-foreground">{user.userNm}</span>,
   },
   {
     header: '사용자 ID',
     sortKey: 'userId',
     serverSortKey: 'userId',
-    className: 'whitespace-nowrap',
-    accessor: (user) => <span className="text-xs whitespace-nowrap tabular-nums text-muted-foreground">{user.userId}</span>,
+    className: 'break-all',
+    accessor: (user) => <span className="break-all text-xs tabular-nums text-muted-foreground">{user.userId}</span>,
   },
 ];
 

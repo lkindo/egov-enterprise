@@ -3,7 +3,6 @@
 import React, { useState, useCallback, useId, useLayoutEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 const StandardModal = dynamic(() => import('./standard-modal').then(mod => mod.StandardModal), { ssr: false });
-import { VirtualScrollList } from './virtual-scroll-list';
 import { userSearchService, type UserSearchResult } from '@/services/business/user/UserSearchService';
 import { AbsenceBadge } from '@/app/components/ui/absence-badge';
 import { Search, User } from 'lucide-react';
@@ -78,11 +77,12 @@ export function UserPicker({
     const deptId = `${rowIdPrefix}-${index}-dept`;
     return (
     <div
+      key={user.esntlId}
       role="button"
       tabIndex={0}
       aria-label={`사용자 선택: ${user.userNm}`}
       aria-describedby={user.absent ? `${absenceId} ${deptId}` : deptId}
-      className="flex items-center justify-between px-6 py-3 border-b hover:bg-primary/5 transition-colors cursor-pointer group"
+      className="flex flex-col items-start gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-6 border-b last:border-b-0 hover:bg-primary/5 transition-colors cursor-pointer group"
       onClick={() => {
         onSelect(user);
         handleClose();
@@ -95,19 +95,19 @@ export function UserPicker({
         }
       }}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+      <div className="flex w-full min-w-0 flex-1 items-center gap-3">
         <div className="w-8 h-8 shrink-0 rounded-lg bg-muted flex items-center justify-center text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary transition-colors">
           <User size={16} />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-foreground">
+          <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-bold text-foreground">
             <span className="break-keep [overflow-wrap:anywhere]">{user.userNm}</span>
             {user.absent ? <span id={absenceId} className="flex shrink-0"><AbsenceBadge absent /></span> : null}
           </p>
           <p id={deptId} className="break-keep [overflow-wrap:anywhere] text-xs text-muted-foreground">{user.deptNm || '소속 부서 없음'}</p>
         </div>
       </div>
-      <div className="shrink-0 max-w-[11rem] break-all text-right text-xs font-mono text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
+      <div className="pl-11 sm:pl-0 sm:shrink-0 sm:max-w-[11rem] break-all sm:text-right text-xs font-mono text-muted-foreground sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100 transition-opacity">
         고유 ID: {user.esntlId}
       </div>
     </div>
@@ -167,13 +167,9 @@ export function UserPicker({
               <p className="text-xs">이름을 두 글자 이상 입력하고 엔터를 눌러 주세요</p>
             </div>
           ) : (
-            <VirtualScrollList
-              items={results}
-              itemHeight={60}
-              containerHeight={350}
-              renderItem={renderUserItem}
-              className="border-none rounded-none"
-            />
+            <div className="max-h-[350px] overflow-y-auto">
+              {results.map((item, idx) => renderUserItem(item, idx))}
+            </div>
           )}
         </div>
       </div>

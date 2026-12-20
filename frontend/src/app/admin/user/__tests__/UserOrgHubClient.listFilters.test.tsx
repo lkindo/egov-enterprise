@@ -392,4 +392,14 @@ describe('UserOrgHubClient — 사용자 목록 조건·열·부서 소속 인�
     expect(within(table).getByRole('columnheader', { name: '연락처 · 이메일' })).toBeInTheDocument();
     expect(within(table).getByRole('columnheader', { name: '등록일' })).toBeInTheDocument();
   });
+
+  it('이름·사용자 ID·부재 열의 줄바꿈이 막히지 않는다(whitespace-nowrap 미적용)', async () => {
+    renderHub('USERS');
+    await screen.findByText('김대기');
+    const nameText = screen.getByText('김대기');
+    const idText = screen.getByText('kim01');
+    expect(nameText).not.toHaveClass('whitespace-nowrap');
+    expect(idText).toHaveClass('break-all');
+    expect(idText).not.toHaveClass('whitespace-nowrap');
+  });
 });
