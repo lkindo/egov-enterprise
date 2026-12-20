@@ -305,7 +305,7 @@ function QnaLayout({ posts, features }: { posts: readonly PreviewPost[]; feature
             <PostMarks post={post} features={features} />
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
               <span>분류 일반</span><span>{post.author}</span><span>{post.date}</span>
-              <span className="inline-flex items-center gap-1"><MessageSquare size={12} aria-hidden="true" />답변 {post.comments}</span>
+              <span className="inline-flex items-center gap-1"><MessageSquare size={12} aria-hidden="true" />댓글 {post.comments}</span>
             </div>
           </div>
           <LikeCount post={post} enabled={features.recommendations} />

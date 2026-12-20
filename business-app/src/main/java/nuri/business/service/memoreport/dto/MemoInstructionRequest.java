@@ -17,9 +17,9 @@ public class MemoInstructionRequest {
 
     public static final String READ_TOKEN_PATTERN = "^[a-f0-9]{64}$";
 
-    @Schema(description = "지시사항", minLength = 1, maxLength = 2000)
+    @Schema(description = "지시사항", minLength = 1, maxLength = 4000)
     @NotBlank
-    @Size(min = 1, max = 2000)
+    @Size(min = 1, max = 4000)
     private String drctnMttr;
 
     @Schema(description = "상세에서 확인한 본문·첨부의 내용 비교 토큰", minLength = 64, maxLength = 64)

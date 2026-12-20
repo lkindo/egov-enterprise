@@ -15,7 +15,17 @@ import type { PageResponse } from '@/types/foundation/system';
  * 첫 쪽은 서버가 미리 채운 값(initialPage)이다.
  */
 const mocks = vi.hoisted(() => ({ getRewardList: vi.fn() }));
+const nav = vi.hoisted(() => ({
+  params: new URLSearchParams(),
+  replace: vi.fn(),
+  listener: undefined as (() => void) | undefined,
+}));
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace, prefetch: vi.fn() }),
+  usePathname: () => '/admin/operation/rewards',
+  useSearchParams: () => nav.params,
+}));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['REWARD_READ'], authorizationVersion: 'v1' } }) }));
 vi.mock('next/dynamic', () => ({ default: () => () => null }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
@@ -50,11 +60,17 @@ function renderList(initialPage: PageResponse<Reward>) {
   const client = createAppQueryClient();
   // 실패한 조회를 1초 뒤 다시 보내는 기본 재시도는 이 시험이 보는 순서와 무관하다.
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <RewardManageClient initialPage={initialPage} />
     </QueryClientProvider>,
   );
+  nav.listener = () => view.rerender(
+    <QueryClientProvider client={client}>
+      <RewardManageClient initialPage={initialPage} />
+    </QueryClientProvider>,
+  );
+  return view;
 }
 
 const listTable = () => screen.getByRole('table', { name: '포상 기록 목록' });
@@ -62,6 +78,13 @@ const listTable = () => screen.getByRole('table', { name: '포상 기록 목록'
 describe('포상 기록 목록 — 쪽을 옮기는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    nav.params = new URLSearchParams();
+    nav.listener = undefined;
+    nav.replace.mockImplementation((url: string) => {
+      const qs = url.includes('?') ? url.slice(url.indexOf('?') + 1) : '';
+      nav.params = new URLSearchParams(qs);
+      nav.listener?.();
+    });
   });
 
   it('다음 쪽 응답을 기다리는 동안 서버가 미리 채운 첫 쪽 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {

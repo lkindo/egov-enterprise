@@ -123,7 +123,8 @@ export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteCom
       openReplyCompose: (note) => {
         const recipientId = note.dsptchUserId?.trim() ?? '';
         const recipientName = note.trnsmiterNm?.trim() || UNKNOWN_USER;
-        const subject = `Re: ${note.noteSj ?? ''}`;
+        const rawSubject = note.noteSj ?? '';
+        const subject = rawSubject.startsWith('Re: ') ? rawSubject : `Re: ${rawSubject}`;
         // [2026-09-26 DIP V3] 원 발신자를 수신자 칩으로 넣는다.
         applyRecipients(recipientId ? [{ esntlId: recipientId, name: recipientName }] : []);
         setFormData((current) => ({ ...current, noteSj: subject, noteCn: '' }));

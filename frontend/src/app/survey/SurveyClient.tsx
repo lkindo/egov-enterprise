@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { StandardDataTable } from '@/app/components/ui/standard-data-table';
 import { surveyListOptions } from '@/queries/survey-query-options';
 import { Survey } from '@/types/business/survey';
@@ -16,7 +18,8 @@ export default function SurveyClient() {
   const router = useRouter();
   const [page, setPage] = useState(1); // 1부터 (표·서버 page 와 같은 번호, ADR-0036)
   const [pageSize, setPageSize] = useState(10);
-  const { data, isPending, isFetching, isError, error, refetch } = useQuery(surveyListOptions(page, pageSize));
+  const [keyword, setKeyword] = useState('');
+  const { data, isPending, isFetching, isError, error, refetch } = useQuery(surveyListOptions(page, pageSize, keyword));
   const today = useSurveyToday();
   // 행 동작의 보이는 글자와 접근 이름이 같은 판정을 쓰게 한 곳에서 정한다.
   const rowAction = (item: Survey) => {
@@ -93,6 +96,14 @@ export default function SurveyClient() {
       description="설문 상세에서 응답 가능 여부를 확인하고, 종료된 설문은 결과 통계를 볼 수 있습니다."
       breadcrumbItems={[{ label: '업무지원' }, { label: '설문조사' }]}
       totalCount={isError ? undefined : data?.total}
+      filter={
+        <KeywordFilter
+          label="설문 제목"
+          placeholder="설문 제목으로 검색"
+          value={keyword}
+          onSearch={(next) => { setKeyword(next); setPage(1); }}
+        />
+      }
     >
       <StandardDataTable<Survey>
         accessibleLabel="설문 조사 목록"
@@ -105,7 +116,7 @@ export default function SurveyClient() {
         onRowClick={(item) => router.push(`/survey/${item.srvySn}`)}
         rowActionLabel={(item) => `${item.srvyTtl || `${item.srvySn}번`} 설문 ${rowAction(item)}`}
         rowActionText={rowAction}
-        emptyMessage="등록된 설문 조사가 없습니다."
+        emptyMessage={emptyResultMessage(keyword, '등록된 설문 조사가 없습니다.')}
         pagination={{
           currentPage: page,
           totalPages: data?.totalPage ?? 0,

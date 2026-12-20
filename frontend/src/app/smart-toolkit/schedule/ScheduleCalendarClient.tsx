@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { Plus } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
@@ -49,6 +51,7 @@ interface ScheduleCalendarClientProps {
 }
 
 const ROUTE = '/smart-toolkit/schedule';
+const SCOPE_LABEL: Record<string, string> = { '1': '부서', '2': '개인', '3': '전사' };
 
 /** 일정 날짜 컬럼(schdlBgngYmd/schdlEndYmd)은 varchar(8) 'yyyyMMdd' 다. 시각 정보는 스키마에 없다. */
 function parseYmd(ymd?: string | null): Date | null {
@@ -244,7 +247,19 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
     },
     {
       header: '일정명',
-      accessor: (item) => <span className="break-keep font-bold tracking-tight">{item.schdlNm || '(제목 없음)'}</span>,
+      accessor: (item) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {item.schdlSeCd && SCOPE_LABEL[item.schdlSeCd] && (
+            <Badge variant="outline" className="text-xs">{SCOPE_LABEL[item.schdlSeCd]}</Badge>
+          )}
+          <span className="break-keep font-bold tracking-tight">{item.schdlNm || '(제목 없음)'}</span>
+        </div>
+      ),
+    },
+    {
+      header: '작성자',
+      accessor: (item) => <span className="whitespace-nowrap text-xs text-muted-foreground">{item.authorNm || '-'}</span>,
+      className: 'w-24',
     },
     {
       header: '장소',
@@ -308,6 +323,11 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {tabs.strip}
+          {canReadSchedules && (
+            <Button asChild size="sm" variant="outline">
+              <Link href="/smart-toolkit/schedule/dept">부서 일정 관리</Link>
+            </Button>
+          )}
           {canCreateSchedule && (
             <Button
               size="sm"
@@ -436,6 +456,14 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
               <div>
                 <span className="text-xs font-bold text-muted-foreground">장소</span>
                 <p className="mt-0.5 text-foreground">{detailSchedule.schdlPlcNm || '-'}</p>
+              </div>
+              <div>
+                <span className="text-xs font-bold text-muted-foreground">공유 범위</span>
+                <p className="mt-0.5 text-foreground">{(detailSchedule.schdlSeCd && SCOPE_LABEL[detailSchedule.schdlSeCd]) || '-'}</p>
+              </div>
+              <div>
+                <span className="text-xs font-bold text-muted-foreground">작성자</span>
+                <p className="mt-0.5 text-foreground">{detailSchedule.authorNm || '-'}</p>
               </div>
             </div>
             <div>

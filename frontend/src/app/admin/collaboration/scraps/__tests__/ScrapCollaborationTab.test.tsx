@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   createScrap: vi.fn(),
   updateScrap: vi.fn(),
+  deleteMutation: vi.fn(),
   toast: vi.fn(),
   confirm: vi.fn(),
   scrapRows: [] as Array<Record<string, unknown>>,
@@ -51,6 +52,7 @@ vi.mock('@/queries/scrap-query-options', () => ({
   scrapMutationOptions: {
     create: () => ({ mutationFn: mocks.createScrap }),
     update: () => ({ mutationFn: mocks.updateScrap }),
+    remove: () => ({ mutationFn: mocks.deleteMutation }),
   },
 }));
 
@@ -143,5 +145,31 @@ describe('협업 허브 스크랩 탭: 표 이름', () => {
     await screen.findByRole('button', { name: '참고 자료 스크랩 열기' });
     expect(screen.getByRole('table', { name: '스크랩 목록' })).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: '데이터 목록' })).toBeNull();
+  });
+
+  it('ScrapCollaborationTab: SCRAP_DELETE 권한이 없으면 삭제 버튼을 숨기고, 있으면 중복 방지(disabled/aria-busy)와 실패 안내를 지킨다', async () => {
+    const user = userEvent.setup();
+    const deleteMutation = mocks.deleteMutation;
+    mocks.confirm.mockResolvedValue(true);
+    let rejectDelete!: (error: Error) => void;
+    deleteMutation.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectDelete = reject; }));
+    const first = renderHub();
+    expect(await screen.findByText('https://example.com/reference')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /참고 자료 삭제/ })).not.toBeInTheDocument();
+    first.unmount();
+
+    mocks.permissions.push('SCRAP_DELETE');
+    renderHub();
+    const deleteBtn = await screen.findByRole('button', { name: '참고 자료 삭제' });
+    await user.click(deleteBtn);
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(deleteMutation).toHaveBeenCalledTimes(1));
+    expect(deleteBtn).toBeDisabled();
+    expect(deleteBtn).toHaveAttribute('aria-busy', 'true');
+    await user.click(deleteBtn);
+    expect(deleteMutation).toHaveBeenCalledTimes(1);
+
+    rejectDelete(new Error('삭제 실패'));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('삭제 실패', 'error'));
   });
 });

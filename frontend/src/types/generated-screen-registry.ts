@@ -116,6 +116,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": [
       {"code":"NOTE_READ","action":"READ","source":"display"},
       {"code":"SCRAP_CREATE","action":"CREATE","source":"write"},
+      {"code":"SCRAP_DELETE","action":"DELETE","source":"write"},
       {"code":"SCRAP_READ","action":"READ","source":"display"},
       {"code":"SCRAP_UPDATE","action":"UPDATE","source":"write"}
     ]
@@ -190,6 +191,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": [
       {"code":"NOTE_READ","action":"READ","source":"display"},
       {"code":"SCRAP_CREATE","action":"CREATE","source":"write"},
+      {"code":"SCRAP_DELETE","action":"DELETE","source":"write"},
       {"code":"SCRAP_READ","action":"READ","source":"display"},
       {"code":"SCRAP_UPDATE","action":"UPDATE","source":"write"}
     ]
@@ -216,7 +218,9 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "dynamic": false,
     "demo": false,
     "entry": {"permissions":[],"mode":"ANY"},
-    "permissions": []
+    "permissions": [
+      {"code":"BOARD_CREATE","action":"CREATE","source":"display"}
+    ]
   },
   {
     "route": "/admin/community/boards/detail",
@@ -351,6 +355,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
       {"code":"COMMUNITY_APPROVE","action":"APPROVE","source":"write"},
       {"code":"COMMUNITY_CREATE_ALL","action":"CREATE_ALL","source":"write"},
       {"code":"COMMUNITY_DELETE_ALL","action":"DELETE_ALL","source":"write"},
+      {"code":"COMMUNITY_OPERATE","action":"OPERATE","source":"write"},
       {"code":"COMMUNITY_READ_ALL","action":"READ_ALL","source":"display"},
       {"code":"COMMUNITY_REJECT","action":"REJECT","source":"write"},
       {"code":"COMMUNITY_UPDATE_ALL","action":"UPDATE_ALL","source":"write"}
@@ -369,6 +374,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
       {"code":"COMMUNITY_APPROVE","action":"APPROVE","source":"write"},
       {"code":"COMMUNITY_CREATE_ALL","action":"CREATE_ALL","source":"write"},
       {"code":"COMMUNITY_DELETE_ALL","action":"DELETE_ALL","source":"write"},
+      {"code":"COMMUNITY_OPERATE","action":"OPERATE","source":"write"},
       {"code":"COMMUNITY_READ_ALL","action":"READ_ALL","source":"display"},
       {"code":"COMMUNITY_REJECT","action":"REJECT","source":"write"},
       {"code":"COMMUNITY_UPDATE_ALL","action":"UPDATE_ALL","source":"write"}
@@ -387,6 +393,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
       {"code":"COMMUNITY_APPROVE","action":"APPROVE","source":"write"},
       {"code":"COMMUNITY_CREATE_ALL","action":"CREATE_ALL","source":"write"},
       {"code":"COMMUNITY_DELETE_ALL","action":"DELETE_ALL","source":"write"},
+      {"code":"COMMUNITY_OPERATE","action":"OPERATE","source":"write"},
       {"code":"COMMUNITY_READ_ALL","action":"READ_ALL","source":"display"},
       {"code":"COMMUNITY_REJECT","action":"REJECT","source":"write"},
       {"code":"COMMUNITY_UPDATE_ALL","action":"UPDATE_ALL","source":"write"}
@@ -472,6 +479,9 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["REWARD_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
+      {"code":"FILE_READ","action":"READ","source":"display"},
+      {"code":"FILE_UPLOAD","action":"UPLOAD","source":"write"},
       {"code":"REWARD_CREATE","action":"CREATE","source":"write"},
       {"code":"REWARD_DELETE","action":"DELETE","source":"write"},
       {"code":"REWARD_DELETE_ALL","action":"DELETE_ALL","source":"display"},
@@ -1588,6 +1598,9 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "/admin/community/boards/detail",
       "/admin/community/boards/insert-board-article",
       "/admin/community/boards/select-board-list",
+      "/admin/help",
+      "/admin/help/faq",
+      "/admin/help/qna",
       "/admin/survey/polls/participate",
       "/admin/work-hub",
       "/approvals",

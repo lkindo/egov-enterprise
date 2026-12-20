@@ -19,6 +19,7 @@ import { FullLogExportButton, useFullLogExportDialog } from '../full-log-export-
 import { usePageParam } from '../use-log-url-state';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { toDisplayYmd } from '@/lib/format-date';
 
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
@@ -129,7 +130,7 @@ const SystemLogsWebClient = () => {
             serverSortKey: 'occrYmd',
             accessor: (item: WebLog) => (
                 <div className="font-mono text-xs text-muted-foreground tabular-nums">
-                    {item.occrYmd || '-'}
+                    {toDisplayYmd(item.occrYmd)}
                 </div>
             ),
             className: 'w-44'

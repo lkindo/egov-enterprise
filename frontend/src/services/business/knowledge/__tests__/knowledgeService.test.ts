@@ -50,10 +50,10 @@ const validBoard = {
   userId: 'writer01',
 };
 
-/** 소스에 하드코딩된 게시판 ID 상수 (private 이라 테스트에서 리터럴로 재선언해 고정한다) */
+/** 소스에 하드코딩된 게시판 ID 상수 (private 이라 테스트에서 리터럴로 재선언해 고정한다 — FAQ 는 도움말·지식 허브 통합 HELP_FAQ_BOARD_ID 사용) */
 const BBS = {
   NOTICE: 'BBSMSTR_AAAAAAAAAAAA',
-  FAQ: 'BBSMSTR_BBBBBBBBBBBB',
+  FAQ: 'BBSMSTR_AAAAAAAAAAAA',
   COMMUNITY: 'BBSMSTR_CCCCCCCCCCCC',
   QNA: 'BBSMSTR_DDDDDDDDDDDD',
   WIKI: 'BBSMSTR_EEEEEEEEEEEE',

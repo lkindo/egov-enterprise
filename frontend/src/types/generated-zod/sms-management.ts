@@ -113,6 +113,7 @@ export const SmsDeliveryStatusDtoSchema = /*#__PURE__*/ (() => z.object({
   defaultSenderTelno: z.string().nullable(),
   dispatchesPerHour: z.number().int(),
   maxRecipientsPerRequest: z.number().int(),
+  senderTelnoLocked: z.boolean(),
 }))();
 export type SmsDeliveryStatusDto = z.infer<typeof SmsDeliveryStatusDtoSchema>;
 
@@ -296,6 +297,7 @@ export const SmsDeliveryStatusDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   defaultSenderTelno: z.string().nullable(),
   dispatchesPerHour: z.number().int(),
   maxRecipientsPerRequest: z.number().int(),
+  senderTelnoLocked: z.boolean(),
 }))();
 
 export const SmsDeliveryStatusDtoResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -304,4 +306,5 @@ export const SmsDeliveryStatusDtoResponseSchema = /*#__PURE__*/ (() => z.object(
   defaultSenderTelno: z.string().nullable(),
   dispatchesPerHour: z.number().int(),
   maxRecipientsPerRequest: z.number().int(),
+  senderTelnoLocked: z.boolean(),
 }))();

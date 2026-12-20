@@ -70,8 +70,9 @@ describe('EventApplicationsPanel', () => {
     mocks.permissions = ['EVENT_READ'];
     renderPanel();
     expect(await screen.findByText(/홍신청/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /승인$/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /반려$/ })).not.toBeInTheDocument();
+    const list = screen.getByRole('list');
+    expect(within(list).queryByRole('button', { name: /승인$/ })).not.toBeInTheDocument();
+    expect(within(list).queryByRole('button', { name: /반려$/ })).not.toBeInTheDocument();
   });
 
   it('승인은 신청에만 있고 읽은 버전으로 보낸다 — 반려는 확인 뒤 보낸다', async () => {

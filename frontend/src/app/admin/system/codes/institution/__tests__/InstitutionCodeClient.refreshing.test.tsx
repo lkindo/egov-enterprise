@@ -14,7 +14,17 @@ import type { PageResponse } from '@/types/foundation/system';
  * 직전 쪽 행 위에서 '불러오는 중'을 알린다. 두 표는 탭으로 갈리고 조회도 따로라, 표마다 본다.
  */
 const mocks = vi.hoisted(() => ({ getList: vi.fn(), getReceptions: vi.fn() }));
+const nav = vi.hoisted(() => ({
+  params: new URLSearchParams(),
+  replace: vi.fn(),
+  listener: undefined as (() => void) | undefined,
+}));
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace, prefetch: vi.fn() }),
+  usePathname: () => '/admin/system/codes/institution',
+  useSearchParams: () => nav.params,
+}));
 vi.mock('@/services/foundation/system/CodeAdminService', () => ({
   codeAdminService: {
     getInstitutionCodeList: mocks.getList,
@@ -63,16 +73,29 @@ function renderClient() {
   const client = createAppQueryClient();
   // 실패한 조회를 1초 뒤 다시 보내는 기본 재시도는 이 시험이 보는 순서와 무관하다.
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <InstitutionCodeClient />
     </QueryClientProvider>,
   );
+  nav.listener = () => view.rerender(
+    <QueryClientProvider client={client}>
+      <InstitutionCodeClient />
+    </QueryClientProvider>,
+  );
+  return view;
 }
 
 describe('기관코드 — 쪽을 옮기는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    nav.params = new URLSearchParams();
+    nav.listener = undefined;
+    nav.replace.mockImplementation((url: string) => {
+      const qs = url.includes('?') ? url.slice(url.indexOf('?') + 1) : '';
+      nav.params = new URLSearchParams(qs);
+      nav.listener?.();
+    });
   });
 
   it('기관 목록: 다음 쪽 응답을 기다리는 동안 직전 쪽 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {

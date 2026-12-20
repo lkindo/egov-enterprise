@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { RotateCcw } from 'lucide-react';
+import { RefreshCcw, RotateCcw } from 'lucide-react';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,8 @@ import { canPermission } from '@/lib/auth/permissions';
 import { hasDeliveryChannel } from '@/lib/delivery-channels';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
+import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
+import { parsePositivePage } from '@/lib/navigation/url-state-values';
 import { operationsRecordAdminService, type DurableJobStatus } from '@/services/foundation/system/OperationsRecordAdminService';
 
 // 첫 선택지가 기본 쪽 크기다 — 비어 있지 않은 목록임을 타입으로 둔다.
@@ -36,6 +38,7 @@ const STATUS_LABELS: Record<string, string> = {
   FAILED: '실패',
 };
 
+const DURABLE_JOBS_PARAM_KEYS = ['status', 'page'] as const;
 const formatDateTime = (value?: string | null) => toSeoulDisplayDateTime(value);
 
 /** 주소의 상태 값은 어휘 안의 것만 받는다 — 모르는 값으로 거르면 서버가 400 으로 거부한다. */
@@ -78,7 +81,7 @@ export default function DurableJobsClient() {
   const searchParams = useSearchParams();
   // 상태 필터는 주소 파생값이다 — 관리자 홈의 '실패한 후속 작업' 신호가 ?status=FAILED 로 이 목록을 연다.
   const statusFilter = parseStatusFilter(searchParams.get('status'));
-  const [page, setPage] = useState(1);
+  const page = parsePositivePage(searchParams.get('page'));
   const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
   const retryLockRef = useRef(false);
   const [pendingRetryId, setPendingRetryId] = useState<string | null>(null);
@@ -89,11 +92,18 @@ export default function DurableJobsClient() {
   });
   const total = data?.total ?? 0;
 
+  const setPage = (nextPage: number) => {
+    const params = pickAllowedParams(searchParams, DURABLE_JOBS_PARAM_KEYS);
+    if (nextPage <= 1) params.delete('page');
+    else params.set('page', String(nextPage));
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+
   const changeStatusFilter = (next: string) => {
     const params = new URLSearchParams();
     if (next) params.set('status', next);
     const qs = params.toString();
-    setPage(1);
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
 
@@ -161,6 +171,11 @@ export default function DurableJobsClient() {
       breadcrumbItems={[{ label: '관리 센터' }, { label: '후속 작업 상태' }]}
       // 받은 값이 없거나 조회가 실패하면 총 건수는 0 이 아니라 '알 수 없음'이다.
       totalCount={error || data === undefined ? undefined : total}
+      actions={
+        <Button type="button" variant="outline" size="sm" aria-label="목록 새로고침" onClick={() => { void refetch(); }} disabled={isFetching}>
+          <RefreshCcw size={16} aria-hidden="true" />
+        </Button>
+      }
       filter={
         <div className="min-w-48 space-y-1">
           <label htmlFor="durable-job-status-filter" className="text-[length:var(--font-size-body)] font-medium">

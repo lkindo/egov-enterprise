@@ -285,7 +285,7 @@ export default function CommonCodeClient({
         title="공통 코드 관리"
         headingLevel={embedded ? 2 : 1}
         description="코드 분류와 그룹을 선택해 상세 코드를 조회하고 관리합니다."
-        breadcrumbItems={[{ label: '시스템관리' }, { label: '코드관리' }, { label: '공통 코드' }]}
+        breadcrumbItems={[{ label: '시스템 관리' }, { label: '코드 관리' }, { label: '공통 코드' }]}
         notice={notice}
         showBreadcrumb={!embedded}
         actions={canUpdateCode ? (

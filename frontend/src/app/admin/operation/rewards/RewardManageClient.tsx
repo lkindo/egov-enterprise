@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, useCallback } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'use-intl';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Loader2, Pencil, Plus, RefreshCcw, Trash2 } from 'lucide-react';
@@ -42,16 +43,25 @@ import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { isConflictError } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
+import { toDisplayYmd } from '@/lib/format-date';
+import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
+import { parsePositivePage } from '@/lib/navigation/url-state-values';
+import { AttachmentFileList } from '@/app/components/ui/attachment-file-list';
+import { StandardFileUploader } from '@/app/components/ui/standard-file-uploader';
+import { fileService } from '@/services/foundation/file/FileService';
+import { useAttachmentSelection } from '@/lib/attachments/use-attachment-selection';
+
+const LIST_PARAM_KEYS = ['page'] as const;
 
 export const rewardSchema = RewardManageDtoSchema.extend({
-  rwardNm: RewardManageDtoSchema.shape.rwardNm.unwrap().min(1),
+  rwardNm: RewardManageDtoSchema.shape.rwardNm.trim().min(1),
   // [2026-10-18] 수상자·포상 코드는 서버 계약에서도 필수다(물리 컬럼 NOT NULL) — 생성 스키마가 optional 이 아니다.
   // [2026-10-20] 수상자는 사용자 검색으로 고르는 내부 식별자(esntlId)다 — 빈 값은 "고르지 않았다" 로 말한다.
-  rwardwnrId: RewardManageDtoSchema.shape.rwardwnrId.min(1, '수상자를 선택해 주세요.').max(20),
-  rwardCode: RewardManageDtoSchema.shape.rwardCode.min(1).max(12),
+  rwardwnrId: RewardManageDtoSchema.shape.rwardwnrId.trim().min(1, '수상자를 선택해 주세요.').max(20),
+  rwardCode: RewardManageDtoSchema.shape.rwardCode.trim().min(1).max(12),
   rwardDe: RewardManageDtoSchema.shape.rwardDe.unwrap()
     .length(8, '포상일자 8자리를 입력하세요(예: 20260515).'),
-  pblenCn: RewardManageDtoSchema.shape.pblenCn.unwrap().min(1).max(4000),
+  pblenCn: RewardManageDtoSchema.shape.pblenCn.unwrap().trim().min(1).max(4000),
 });
 
 type RewardFormValues = z.infer<typeof rewardSchema>;
@@ -101,13 +111,24 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
   // 남이 등록한 기록은 그 동작의 대행 권한(REWARD_*_ALL)이 있어야 고치고 지운다 — 서버 인가와 같은 판정이고, 집행은 서버가 한다.
   const canUpdateAllRewards = canPermission(user, 'REWARD_UPDATE_ALL');
   const canDeleteAllRewards = canPermission(user, 'REWARD_DELETE_ALL');
+  const canUploadAttachments = canPermission(user, 'FILE_UPLOAD');
   const isRewardRegistrant = (item: Pick<Reward, 'frstRgtrId'>) =>
     Boolean(user?.id) && Boolean(item.frstRgtrId) && item.frstRgtrId === user?.id;
   const canEditRewardRow = (item: Pick<Reward, 'frstRgtrId'>) =>
     canUpdateReward && (canUpdateAllRewards || isRewardRegistrant(item));
   const canDeleteRewardRow = (item: Pick<Reward, 'frstRgtrId'>) =>
     canDeleteReward && (canDeleteAllRewards || isRewardRegistrant(item));
-  const [page, setPage] = useState(1);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const page = parsePositivePage(searchParams.get('page'));
+  const setPage = useCallback((next: number) => {
+    const params = pickAllowedParams(searchParams, LIST_PARAM_KEYS);
+    if (next <= 1) params.delete('page');
+    else params.set('page', String(next));
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [router, pathname, searchParams]);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [registerLoading, setRegisterLoading] = useState(false);
@@ -121,6 +142,9 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
   const [editing, setEditing] = useState<Reward | null>(null);
   // 고칠 수 없는 행(수정 권한이 없거나, 남이 등록했고 대행 권한이 없다)은 조회 전용이다 — 같은 창으로 공적 내용을 읽기만 한다.
   const isViewOnly = editing !== null && !canEditRewardRow(editing);
+  const existingAtchFileSn = editing?.atchFileSn ?? undefined;
+  const attachments = useAttachmentSelection(existingAtchFileSn, editing !== null);
+  const [uploaderKey, setUploaderKey] = useState(0);
   const deleteFlight = useSingleFlight<number>();
   /*
     [2026-10-20] 수상자는 사용자 검색으로 고른다. 종전에는 내부 식별자(USR_…)를 자유 입력으로 받아, 없는 사람에게도 포상이
@@ -138,16 +162,20 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
 
   const closeRegisterModal = () => {
     if (registerSubmitLock.current) return;
+    attachments.reset(undefined);
+    setUploaderKey((prev) => prev + 1);
     setIsModalOpen(false);
     setEditing(null);
   };
   // 창을 열 때 form.reset 으로 기본값을 그 값에 맞추므로, 수정·조회로 연 직후는 dirty 가 아니다. 피커로 바꾼 수상자도
   // setValue(shouldDirty)로 dirty 에 든다. 취소도 같은 확인을 거친다.
-  const requestCloseRegisterModal = useDirtyCloseGuard(form.formState.isDirty, closeRegisterModal);
+  const requestCloseRegisterModal = useDirtyCloseGuard(form.formState.isDirty || attachments.hasAttachmentChanges, closeRegisterModal);
 
   const openCreate = () => {
     setEditing(null);
     setAwardee(null);
+    attachments.reset(undefined);
+    setUploaderKey((prev) => prev + 1);
     form.reset(EMPTY_FORM);
     setIsModalOpen(true);
   };
@@ -155,6 +183,8 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
   const openEdit = (item: Reward) => {
     setEditing(item);
     setAwardee(awardeeOf(item));
+    attachments.reset(item.atchFileSn ?? undefined);
+    setUploaderKey((prev) => prev + 1);
     form.reset({
       rwardNm: item.rwardNm ?? '',
       rwardwnrId: item.rwardwnrId ?? '',
@@ -226,19 +256,31 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
        * [2026-09-25 DIP I6 ③] confmAt:'N'(대기)도 걷었다. [2026-10-19] 승인 절차가 제품에 없어 승인 필드는
        * API 계약에서도 빠졌다 — 서버는 그 물리 컬럼에 쓰지 않고, 요청에 실으면 모르는 필드로 거부한다.
        */
+      const nextAtchFileSn = await attachments.resolveAtchFileSn(
+        existingAtchFileSn,
+        canUploadAttachments,
+        () => fileService.uploadFiles(attachments.pendingFiles),
+      );
+      const attachmentFields = attachments.clearedExisting && attachments.pendingFiles.length === 0
+        ? { clearAttachment: true as const }
+        : nextAtchFileSn !== undefined
+          ? { atchFileSn: nextAtchFileSn }
+          : {};
       if (editing && editing.rwrdSn !== undefined) {
-        // 수정은 화면이 편집하는 다섯 필드만 보낸다(승인 필드는 계약에 없다).
+        // 수정은 화면이 편집하는 필드와 첨부 제어만 보낸다(승인 필드는 계약에 없다).
         // [2026-10-18] 창을 열 때 읽은 버전을 함께 보낸다 — 그 사이 다른 사람이 고쳤으면 서버가 409 로 거부해 덮어쓰지 않는다.
-        await rewardAdminService.updateReward(editing.rwrdSn, { ...values, version: editing.version });
+        await rewardAdminService.updateReward(editing.rwrdSn, { ...values, ...attachmentFields, version: editing.version });
         toast('포상 기록을 수정했습니다.', 'success');
       } else {
-        await rewardAdminService.createReward({ ...values });
+        await rewardAdminService.createReward({ ...values, ...attachmentFields });
         toast('포상 기록이 성공적으로 등록되었습니다.', 'success');
         // 최신 등록건은 crtDt DESC 정렬로 1페이지 선두에 노출된다
         setPage(1);
       }
       // 성공하면 창이 닫힌다 — 닫히는 창 안으로 초점을 되돌리지 않는다.
       focusBeforeSubmitRef.current = null;
+      attachments.reset(undefined);
+      setUploaderKey((prev) => prev + 1);
       setIsModalOpen(false);
       setEditing(null);
       form.reset(EMPTY_FORM);
@@ -309,7 +351,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
       header: '포상일자',
       accessor: (item) => (
         <span className="text-[length:var(--font-size-body)] tabular-nums text-muted-foreground">
-          {item.rwardDe}
+          {toDisplayYmd(item.rwardDe)}
         </span>
       ),
       className: 'w-32'
@@ -400,6 +442,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
         accessibleLabel="포상 기록 목록"
         columns={columns}
         data={rewards}
+        keyField="rwrdSn"
         loading={isListPending}
         refreshing={isPlaceholderData && isFetching}
         error={isError ? listError : null}
@@ -579,6 +622,28 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
                 </FormItem>
               )}
             />
+            {typeof existingAtchFileSn === 'number' && existingAtchFileSn > 0 && (
+              <AttachmentFileList
+                atchFileSn={existingAtchFileSn}
+                clearable={!isViewOnly}
+                cleared={attachments.clearedExisting}
+                onToggleClear={attachments.toggleClearExisting}
+                replacing={attachments.pendingFiles.length > 0}
+                title="현재 첨부파일"
+              />
+            )}
+            {!isViewOnly && canUploadAttachments && (
+              <div className="space-y-1.5">
+                <span className="text-xs font-bold text-muted-foreground">
+                  {attachments.replacesExistingAttachment ? '새 첨부파일로 교체' : '첨부파일'}
+                </span>
+                <StandardFileUploader
+                  key={`${editing?.rwrdSn ?? 'new'}-${uploaderKey}`}
+                  onFilesChange={attachments.handleFilesChange}
+                  disabled={registerLoading}
+                />
+              </div>
+            )}
             </fieldset>
           </form>
         </Form>

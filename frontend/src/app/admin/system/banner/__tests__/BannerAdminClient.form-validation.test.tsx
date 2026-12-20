@@ -202,7 +202,7 @@ describe('BannerAdminClient useAppForm 소비', () => {
 
     // 대시보드 배너는 사이트 안 주소를 같은 창, http(s) 주소를 새 창으로 열고 그 밖의 값은 링크로 그리지 않는다.
     expect(screen.getByRole('textbox', { name: /랜딩 페이지/ })).toHaveAccessibleDescription(
-      '사이트 안 주소(/ 로 시작) 또는 https 주소를 넣습니다. 사이트 안 주소는 같은 창, https 주소는 새 창으로 열립니다.',
+      '사이트 안 주소(/ 로 시작) 또는 http://, https:// 주소를 넣습니다. 사이트 안 주소는 같은 창, 외부 주소는 새 창으로 열립니다.',
     );
   });
 

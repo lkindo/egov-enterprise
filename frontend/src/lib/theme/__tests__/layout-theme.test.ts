@@ -117,4 +117,21 @@ describe('layout-theme 단추 호버 면', () => {
     expect(style.getPropertyValue('--color-primary-hover')).toBe('');
     document.documentElement.removeAttribute('style');
   });
+
+  it('krds-aligned 프로필에서 #0050ff(레거시 기본값)와 #256ef4(프로필 기본값)는 기본색으로 취급해 제거하고, 커스텀 색은 복원한다', () => {
+    document.documentElement.setAttribute('data-brand-theme', 'krds-aligned');
+    try {
+      restoreThemeTokens({ ...DEFAULT_THEME_CONFIG, primaryColor: '#0050ff' }, false);
+      expect(document.documentElement.style.getPropertyValue('--primary')).toBe('');
+
+      restoreThemeTokens({ ...DEFAULT_THEME_CONFIG, primaryColor: '#256ef4' }, false);
+      expect(document.documentElement.style.getPropertyValue('--primary')).toBe('');
+
+      restoreThemeTokens({ ...DEFAULT_THEME_CONFIG, primaryColor: '#f43f5e' }, false);
+      expect(document.documentElement.style.getPropertyValue('--primary')).not.toBe('');
+    } finally {
+      document.documentElement.removeAttribute('data-brand-theme');
+      document.documentElement.removeAttribute('style');
+    }
+  });
 });

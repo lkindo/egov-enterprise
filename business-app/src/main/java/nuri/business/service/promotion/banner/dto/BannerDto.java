@@ -34,6 +34,7 @@ public class BannerDto {
     private String bnrExpln;
 
     @Schema(description = "정렬 순서")
+    @Min(0)
     private Long sortOrdr;
 
     @Schema(description = "반영 여부", allowableValues = {"Y", "N"})

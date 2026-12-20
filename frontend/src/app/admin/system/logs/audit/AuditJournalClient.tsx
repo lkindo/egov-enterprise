@@ -1,8 +1,9 @@
 'use client';
 
 import { useId, useRef, useState, type FormEvent } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Download } from 'lucide-react';
+import { Download, RefreshCcw } from 'lucide-react';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
@@ -22,6 +23,9 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
+import { toSeoulDisplayDateTime } from '@/lib/format-date';
+import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
+import { parsePositivePage } from '@/lib/navigation/url-state-values';
 import { failureMessage } from '@/lib/safe-error-log';
 import { z } from 'zod';
 import { operationsRecordAdminService, type AuditJournalEntry } from '@/services/foundation/system/OperationsRecordAdminService';
@@ -43,7 +47,8 @@ const STAGE_LABELS: Record<string, string> = {
   NOT_MODIFIED: '변경 없음',
 };
 
-const formatDateTime = (value?: string | null) => (value ? value.replace('T', ' ').slice(0, 19) : '-');
+const AUDIT_PARAM_KEYS = ['page'] as const;
+const formatDateTime = (value?: string | null) => toSeoulDisplayDateTime(value);
 
 
 const EXPORT_REASON_MESSAGE = `사유를 ${EXPORT_REASON_MIN}~${EXPORT_REASON_MAX}자로 입력하세요.`;
@@ -85,9 +90,19 @@ function saveBlobAs(blob: Blob, fileName: string) {
  */
 export default function AuditJournalClient() {
   const { toast } = useToast();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const operationId = useId();
   const reasonId = useId();
-  const [page, setPage] = useState(1);
+  const page = parsePositivePage(searchParams.get('page'));
+  const setPage = (nextPage: number) => {
+    const params = pickAllowedParams(searchParams, AUDIT_PARAM_KEYS);
+    if (nextPage <= 1) params.delete('page');
+    else params.set('page', String(nextPage));
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
   const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
   const [actorId, setActorId] = useState('');
   const [operation, setOperation] = useState('');
@@ -205,10 +220,15 @@ export default function AuditJournalClient() {
       // 받은 값이 없거나 조회가 실패하면 총 건수는 0 이 아니라 '알 수 없음'이다.
       totalCount={error || data === undefined ? undefined : total}
       actions={
-        /* 받은 총 건수가 없으면(오프라인으로 멈춘 조회 포함) 상한 검사와 대화상자의 'N건' 이 0 으로 돌지 않게 잠근다. */
-        <Button type="button" variant="outline" size="sm" className="gap-2" onClick={openExport} disabled={Boolean(error) || data === undefined}>
-          <Download size={16} aria-hidden="true" /> 전체 결과 내보내기
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" size="sm" aria-label="목록 새로고침" onClick={() => { void refetch(); }} disabled={isFetching}>
+            <RefreshCcw size={16} aria-hidden="true" />
+          </Button>
+          {/* 받은 총 건수가 없으면(오프라인으로 멈춘 조회 포함) 상한 검사와 대화상자의 'N건' 이 0 으로 돌지 않게 잠근다. */}
+          <Button type="button" variant="outline" size="sm" className="gap-2" onClick={openExport} disabled={Boolean(error) || data === undefined}>
+            <Download size={16} aria-hidden="true" /> 전체 결과 내보내기
+          </Button>
+        </div>
       }
       filter={
         <KeywordFilter

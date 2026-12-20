@@ -381,7 +381,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               onReset={() => { handleSearchKeywordChange(''); setPeriod(EMPTY_PERIOD); setPage(1); }}
             >
               <PeriodFilter
-                label="조회 기간(발생일자)"
+                label={activeTab === 'LOGIN' ? '조회 기간(로그인 일자)' : '조회 기간(발생일자)'}
                 value={period}
                 onChange={(next) => { setPeriod(next); setPage(1); }}
               />

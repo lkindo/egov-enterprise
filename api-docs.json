@@ -14760,7 +14760,7 @@
           "Mail"
         ],
         "summary": "메일 재발송",
-        "description": "실패했거나 대기에 10분 넘게 멈춘 본인 메일을 같은 이력으로 다시 보냅니다. 사용자 수신자는 지금 등록된 주소로 보냅니다.\n이미 발송된 메일·수신자를 다시 찾을 수 없는 메일은 400, 처리 중인 메일은 409, 남의 메일은 403 입니다.",
+        "description": "실패(F)·미확정(U)이거나 대기(P)에 10분 넘게 멈춘 본인 메일을 같은 이력으로 다시 보냅니다. 사용자 수신자는 지금 등록된 주소로 보냅니다.\n이미 발송된 메일·수신자를 다시 찾을 수 없는 메일은 400, 처리 중인 메일은 409, 남의 메일은 403 입니다.",
         "operationId": "resendMail",
         "parameters": [
           {
@@ -39618,6 +39618,11 @@
             "type": "integer",
             "format": "int64"
           },
+          "authorNm": {
+            "type": "string",
+            "description": "작성자 표시명(서버 조회, 미존재 시 null)",
+            "readOnly": true
+          },
           "frstRgtrId": {
             "type": "string",
             "readOnly": true
@@ -42587,7 +42592,8 @@
           "sortOrdr": {
             "type": "integer",
             "format": "int64",
-            "description": "정렬 순서"
+            "description": "정렬 순서",
+            "minimum": 0
           },
           "rfltYn": {
             "type": "string",
@@ -42704,6 +42710,7 @@
         },
         "required": [
           "rwardCode",
+          "rwardNm",
           "rwardwnrId"
         ]
       },
@@ -42780,17 +42787,20 @@
           "areaNo": {
             "type": "string",
             "maxLength": 4,
-            "minLength": 0
+            "minLength": 0,
+            "pattern": "^[0-9]*$"
           },
           "mdTelno": {
             "type": "string",
             "maxLength": 4,
-            "minLength": 0
+            "minLength": 0,
+            "pattern": "^[0-9]*$"
           },
           "endTelno": {
             "type": "string",
             "maxLength": 4,
-            "minLength": 0
+            "minLength": 0,
+            "pattern": "^[0-9]*$"
           },
           "emlAddr": {
             "type": "string",
@@ -42951,6 +42961,12 @@
             "description": "온라인 참가 신청 정원(V2_152). 승인 대기·승인 신청 수가 이 값에 이르면 새 신청을 받지 않는다. 비우면 정원 없음 — '참여 정원'(evntUseCnt)은 신청을 막지 않는 안내 값이다.",
             "example": 40,
             "exclusiveMinimum": 0
+          },
+          "seatsTaken": {
+            "type": "integer",
+            "format": "int64",
+            "description": "현재 신청(대기·승인) 인원 수",
+            "readOnly": true
           },
           "aplyDdlnYmd": {
             "type": "string",
@@ -44013,7 +44029,7 @@
           },
           "recptnSe": {
             "type": "string",
-            "description": "수신 구분 (1: 수신, 2: 참조)",
+            "description": "수신 구분 코드(기본 저장값: 0)",
             "maxLength": 12,
             "minLength": 0
           },
@@ -44130,16 +44146,16 @@
       },
       "SentMailDto": {
         "type": "object",
-        "description": "Description",
+        "description": "발송 메일 정보",
         "properties": {
           "emlDsptchSn": {
             "type": "integer",
             "format": "int64",
-            "description": "Description"
+            "description": "이메일 발신 일련번호"
           },
           "sj": {
             "type": "string",
-            "description": "Description",
+            "description": "메일 제목",
             "maxLength": 256,
             "minLength": 0
           },
@@ -44151,7 +44167,7 @@
           },
           "dsptchPerson": {
             "type": "string",
-            "description": "Description"
+            "description": "발신자 표시명"
           },
           "recptnPerson": {
             "type": "string",
@@ -44175,7 +44191,7 @@
           },
           "sndngDe": {
             "type": "string",
-            "description": "Description"
+            "description": "발송 일시(yyyy-MM-dd HH:mm:ss)"
           },
           "atchFileSn": {
             "type": "integer",
@@ -46192,7 +46208,7 @@
           "drctnMttr": {
             "type": "string",
             "description": "지시사항",
-            "maxLength": 2000,
+            "maxLength": 4000,
             "minLength": 1
           },
           "instructionReadToken": {
@@ -56632,6 +56648,10 @@
             "type": "integer",
             "format": "int32",
             "description": "현재 설정에서 1회 요청으로 실제 발송 가능한 최대 수신자 수(요청 상한과 시간당 한도 중 작은 값)."
+          },
+          "senderTelnoLocked": {
+            "type": "boolean",
+            "description": "게이트웨이가 등록된 발신 번호로 발신자를 고정하는지 여부. true 면 다른 발신 번호로 보낼 수 없다."
           }
         },
         "required": [
@@ -56639,7 +56659,8 @@
           "deliveryConfigured",
           "dispatchesPerHour",
           "maxRecipientsPerRequest",
-          "senderImplementation"
+          "senderImplementation",
+          "senderTelnoLocked"
         ]
       },
       "ApiResponsePageResponseRewardManageDto": {
@@ -56997,6 +57018,12 @@
             "description": "온라인 참가 신청 정원(V2_152). 승인 대기·승인 신청 수가 이 값에 이르면 새 신청을 받지 않는다. 비우면 정원 없음 — '참여 정원'(evntUseCnt)은 신청을 막지 않는 안내 값이다.",
             "example": 40,
             "exclusiveMinimum": 0
+          },
+          "seatsTaken": {
+            "type": "integer",
+            "format": "int64",
+            "description": "현재 신청(대기·승인) 인원 수",
+            "readOnly": true
           },
           "aplyDdlnYmd": {
             "type": "string",

@@ -28,9 +28,9 @@ function ApprovalStatusBadge({ aprvYn }: { aprvYn?: string }) {
     return <Badge variant="success" className="shrink-0 text-xs font-bold">승인 완료</Badge>;
   }
   if (aprvYn === SANCTION_STATUS.REJECTED) {
-    return <Badge variant="destructive" className="shrink-0 text-xs font-bold">반려됨</Badge>;
+    return <Badge variant="destructive" className="shrink-0 text-xs font-bold">반려</Badge>;
   }
-  if (aprvYn === SANCTION_STATUS.WITHDRAWN) return <Badge variant="secondary" className="shrink-0 text-xs font-bold">회수됨</Badge>;
+  if (aprvYn === SANCTION_STATUS.WITHDRAWN) return <Badge variant="secondary" className="shrink-0 text-xs font-bold">회수</Badge>;
   return <Badge variant="secondary" className="shrink-0 text-xs font-bold">대기 중</Badge>;
 }
 

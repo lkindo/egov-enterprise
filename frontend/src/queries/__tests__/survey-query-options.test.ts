@@ -15,13 +15,15 @@ import { expectPageSizeInQueryKey } from '@/test-utils/page-size-key';
 describe('survey query ownership', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('목록 queryKey 가 쪽·크기를 담아 크기를 바꾸면 다른 캐시 항목이 된다', () => {
-    expect(surveyListOptions(2, 20).queryKey).toEqual(['surveys', 'list', { page: 2, size: 20 }]);
+  it('목록 queryKey 가 쪽·크기·검색어를 담아 조건을 바꾸면 다른 캐시 항목이 된다', () => {
+    expect(surveyListOptions(2, 20).queryKey).toEqual(['surveys', 'list', { page: 2, size: 20, keyword: '' }]);
+    expect(surveyListOptions(2, 20, '만족도').queryKey).toEqual(['surveys', 'list', { page: 2, size: 20, keyword: '만족도' }]);
+    expect(surveyListOptions(2, 20, '만족도').queryKey).not.toEqual(surveyListOptions(2, 20).queryKey);
     expectPageSizeInQueryKey((size) => surveyListOptions(2, size));
     expect(surveyListOptions(3, 20).queryKey).not.toEqual(surveyListOptions(2, 20).queryKey);
   });
 
-  it('목록 query options 가 같은 쪽·크기로 서비스 호출까지 소유한다', async () => {
+  it('목록 query options 가 같은 쪽·크기·검색어로 서비스 호출까지 소유한다', async () => {
     service.getSurveys.mockResolvedValueOnce({ list: [], total: 0 });
     const options = surveyListOptions(1, 10);
     const signal = new AbortController().signal;
@@ -29,6 +31,12 @@ describe('survey query ownership', () => {
     await options.queryFn?.({ queryKey: options.queryKey, signal } as never);
 
     expect(service.getSurveys).toHaveBeenCalledWith({ page: 1, size: 10 }, { signal });
+
+    service.getSurveys.mockResolvedValueOnce({ list: [], total: 0 });
+    const searched = surveyListOptions(1, 10, '  만족도  ');
+    await searched.queryFn?.({ queryKey: searched.queryKey, signal } as never);
+
+    expect(service.getSurveys).toHaveBeenLastCalledWith({ page: 1, size: 10, keyword: '만족도' }, { signal });
   });
 
   it('[2026-11-14] 응답 뒤에는 통계·상세와 함께 목록(응답함)·홈 카드·내 응답 목록도 무효화한다', () => {

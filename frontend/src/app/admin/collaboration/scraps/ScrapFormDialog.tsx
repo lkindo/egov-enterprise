@@ -180,6 +180,7 @@ export function ScrapFormDialog({
             }}
             placeholder="https://example.com"
             data-testid="scrap-url-input"
+            maxLength={1000}
             required
           />
           {validation.errors.scrapUrl ? (
@@ -199,6 +200,7 @@ export function ScrapFormDialog({
             }}
             placeholder="이 스크랩을 왜 남기는지 적어 두면 나중에 찾기 쉽습니다."
             data-testid="scrap-expln-input"
+            maxLength={4000}
             rows={4}
           />
           {validation.errors.scrapExpln ? (

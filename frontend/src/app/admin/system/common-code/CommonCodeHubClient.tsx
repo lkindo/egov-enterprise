@@ -153,7 +153,7 @@ export default function CommonCodeHubClient({
     <div className="space-y-4">
       <PageHeader
         title="코드 관리"
-        breadcrumbs={[{ label: '시스템관리' }, { label: '코드관리' }, { label: '통합 코드 허브' }]}
+        breadcrumbs={[{ label: '시스템 관리' }, { label: '코드 관리' }, { label: '통합 코드 허브' }]}
       />
       {tabNavigation}
       <TabPanel

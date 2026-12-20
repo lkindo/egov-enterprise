@@ -92,7 +92,7 @@ export default function MailHistoryHubClient() {
   const deleteRequestRef = useRef(false);
   const resendRequestRef = useRef(false);
   const [searchKeyword, setSearchKeyword] = useState('');
-  const [searchField, setSearchField] = useState<'1' | '3'>('1');
+  const [searchField, setSearchField] = useState<'1' | '2' | '3'>('1');
   const [page, setPage] = useState(1);
   const [selectedMailId, setSelectedMailId] = useState<number | null>(null);
   // [2026-10-01] 결과로 좁힌다 — 실패한 메일을 찾으려고 페이지를 넘기지 않게 한다.
@@ -207,7 +207,7 @@ export default function MailHistoryHubClient() {
     setSelectedMailId(null);
   };
 
-  const handleSearchFieldChange = (value: '1' | '3') => {
+  const handleSearchFieldChange = (value: '1' | '2' | '3') => {
     setSearchField(value);
     setPage(1);
     setSelectedMailId(null);
@@ -292,7 +292,7 @@ export default function MailHistoryHubClient() {
               value={searchKeyword}
               onChange={(event) => handleSearchChange(event.target.value)}
               className="pl-9"
-              placeholder={searchField === '3' ? '발신자 이름 검색' : '메일 제목 검색'}
+              placeholder={searchField === '3' ? '발신자 이름 검색' : searchField === '2' ? '본문 검색(내 발송 건만)' : '메일 제목 검색'}
             />
           </div>
           {/* 발신자 칸에 이름이 저장되므로 발신자로도 찾는다. 이전 이력은 식별자가 남아 있어 이름으로 찾아지지 않는다. */}
@@ -300,10 +300,11 @@ export default function MailHistoryHubClient() {
             <NativeSelect
               aria-label="검색 대상"
               value={searchField}
-              onChange={(event) => handleSearchFieldChange(event.target.value === '3' ? '3' : '1')}
+              onChange={(event) => handleSearchFieldChange(event.target.value === '3' ? '3' : event.target.value === '2' ? '2' : '1')}
               className="h-[var(--control-h-sm)] px-2 text-xs"
             >
               <option value="1">제목</option>
+              <option value="2">본문(내 발송 건만)</option>
               <option value="3">발신자</option>
             </NativeSelect>
             <NativeSelect

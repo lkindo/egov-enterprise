@@ -492,7 +492,7 @@ describe('CommonCodeClient', () => {
     const editModal = screen.getByRole('region', { name: '상세 코드 수정' });
     expect(editModal).toHaveTextContent('GRP1');
     // 수정 창의 코드 식별자는 읽기 전용 면으로, 편집 칸은 공용 입력 경계로 보인다.
-    const editCode = within(editModal).getByPlaceholderText(/Unique code indicator/);
+    const editCode = within(editModal).getByPlaceholderText(/상세 코드 식별자 입력/);
     expect(editCode).toHaveAttribute('readonly');
     expect(editCode).toHaveClass('read-only:bg-muted', 'border-input');
     const editLabel = within(editModal).getByPlaceholderText(/레이블 명칭 입력/);
@@ -511,7 +511,7 @@ describe('CommonCodeClient', () => {
     expect(createExplanation).toHaveClass('focus-visible:outline-hidden', 'focus-visible:ring-[3px]', 'border-input');
     expect(createExplanation).not.toHaveClass('border-none');
     expect(createExplanation).not.toHaveClass('bg-muted');
-    expect(within(createModal).getByPlaceholderText(/Unique code indicator/)).not.toHaveAttribute('readonly');
+    expect(within(createModal).getByPlaceholderText(/상세 코드 식별자 입력/)).not.toHaveAttribute('readonly');
     fireEvent.click(within(createModal).getByRole('button', { name: /저장$/ }));
     await waitFor(() => expect(mocks.saveDetail).toHaveBeenLastCalledWith(null, expect.objectContaining({
       cdId: 'GRP1', isNew: true,

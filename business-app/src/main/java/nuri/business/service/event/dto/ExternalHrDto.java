@@ -38,10 +38,13 @@ public class ExternalHrDto {
     @Pattern(regexp = Ymd.OPTIONAL_PATTERN, message = "날짜는 유효한 yyyyMMdd 형식이어야 합니다.")
     private String brdtYmd;
     @Size(max = 4)
+    @Pattern(regexp = "^[0-9]*$", message = "숫자만 입력할 수 있습니다.")
     private String areaNo;
     @Size(max = 4)
+    @Pattern(regexp = "^[0-9]*$", message = "숫자만 입력할 수 있습니다.")
     private String mdTelno;
     @Size(max = 4)
+    @Pattern(regexp = "^[0-9]*$", message = "숫자만 입력할 수 있습니다.")
     private String endTelno;
     // [2026-09-05] 물리 컬럼 length=320 와 정합. 종전 50 은 컬럼보다 좁은 임의 제한이었다.
     @Size(max = 320)

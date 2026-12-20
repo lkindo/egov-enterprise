@@ -721,4 +721,20 @@ class SmsServiceTest {
         ReflectionTestUtils.setField(sms, "smsTrsmSn", smsTrsmSn);
         return sms;
     }
+
+    @Test
+    @DisplayName("발송 가능 상태는 발신번호가 고정된 게이트웨이 설정 여부에 따라 senderTelnoLocked를 채운다")
+    void getDeliveryStatus_reportsSenderTelnoLocked() {
+        when(smsSender.isDeliveryConfigured()).thenReturn(true);
+        when(smsSender.registeredSender()).thenReturn("0212345678");
+        var locked = smsService.getDeliveryStatus();
+        assertThat(locked.deliveryConfigured()).isTrue();
+        assertThat(locked.senderTelnoLocked()).isTrue();
+
+        when(smsSender.registeredSender()).thenReturn(" ");
+        assertThat(smsService.getDeliveryStatus().senderTelnoLocked()).isFalse();
+
+        when(smsSender.isDeliveryConfigured()).thenReturn(false);
+        assertThat(smsService.getDeliveryStatus().senderTelnoLocked()).isFalse();
+    }
 }

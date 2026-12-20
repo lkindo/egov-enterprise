@@ -9,7 +9,7 @@ import lombok.Getter;
 import java.time.LocalDateTime;
 
 /**
- * ??뵆??DTO
+ * 템플릿 DTO
  */
 @Getter
 @Builder

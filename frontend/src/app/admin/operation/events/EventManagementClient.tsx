@@ -14,8 +14,9 @@ import { operationKeys } from '@/queries/operation-keys';
 import { Button } from '@/components/ui/button';
 import { FormErrorSummary } from '@/components/ui/form';
 import { EventInfoRequestSchema } from '@/types/generated-zod';
-import { fromDateInputValue } from '@/lib/format-date';
+import { fromDateInputValue, toDisplayYmd } from '@/lib/format-date';
 import { getTodayYmd } from '@/lib/date/today-ymd';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { EventApplicationsPanel } from './EventApplicationsPanel';
 
 /**
@@ -301,10 +302,12 @@ export default function EventManagementClient() {
           throw 했다 — 즉 이 화면으로 만든 행사는 이름 한 글자도 고칠 수 없었고, 서버에
           요청이 닿지 않아 로그에도 단서가 없었다.
         */
+        const editableOriginal = { ...editingEvent };
+        delete editableOriginal.seatsTaken;
         await updateMutation.mutateAsync({
           evntSn: editingEvent.evntSn,
           data: {
-            ...omitNulls(editingEvent),
+            ...omitNulls(editableOriginal),
             ...validated,
             bizYr: validated.evntBgngYmd.slice(0, 4),
           },
@@ -328,6 +331,7 @@ export default function EventManagementClient() {
       setForm(EMPTY_EVENT_FORM);
       validation.setFormErrors({}, false);
     } catch (mutationError: unknown) {
+      if (isConflictError(mutationError)) void refreshEvents();
       const fieldErrors = extractFieldErrors(mutationError);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
       else toast(extractErrorMessage(mutationError, editingEvent ? '행사 정보를 수정하지 못했습니다.' : '행사를 등록하지 못했습니다.'), 'error');
@@ -407,7 +411,7 @@ export default function EventManagementClient() {
       try {
         const ok = await confirm({
           title: '행사 삭제',
-          message: `'${event.evntNm}' 행사를 삭제합니다. 삭제된 행사는 복구할 수 없습니다. 외부인사가 등록된 행사는 외부인사를 먼저 삭제해야 합니다.`,
+          message: `'${event.evntNm}' 행사를 삭제합니다. 삭제된 행사는 복구할 수 없습니다. 외부인사가 등록되어 있거나 활성 참가 신청이 있으면 먼저 정리(외부인사 삭제·신청 반려)해야 합니다.`,
           confirmText: '삭제',
           variant: 'destructive',
         });
@@ -447,12 +451,14 @@ export default function EventManagementClient() {
     {
       header: '참여 정원',
       accessor: (event) => (
-        <div className="flex items-baseline gap-1">
-          <span className="text-[length:var(--font-size-body)] tabular-nums text-foreground">{event.evntUseCnt}</span>
-          <span className="text-xs text-muted-foreground">명</span>
+        <div className="flex flex-col gap-0.5 text-xs">
+          <span className="text-[length:var(--font-size-body)] tabular-nums text-foreground">{event.evntUseCnt}명</span>
+          <span className="tabular-nums text-muted-foreground">
+            {event.aplyDdlnYmd ? `신청 ${event.seatsTaken ?? 0}${event.pscpNope ? `/${event.pscpNope}` : ''}명 · 마감 ${toDisplayYmd(event.aplyDdlnYmd)}` : '온라인 신청 미운영'}
+          </span>
         </div>
       ),
-      className: 'w-32'
+      className: 'w-44'
     },
     // 상세 내용·담당자·준비사항은 목록 열에 없고 이 창으로만 볼 수 있다. 수정 권한이 없으면 같은 창을 조회 전용으로 연다.
     {
@@ -633,7 +639,7 @@ export default function EventManagementClient() {
                 <Label htmlFor="evntCn" className="text-[length:var(--font-size-body)] font-medium text-foreground">
                   상세 내용 <span aria-hidden="true" className="text-destructive-emphasis">*</span>
                 </Label>
-                <Input
+                <Textarea
                   id="evntCn"
                   {...validation.fieldProps('evntCn')}
                   aria-label="상세 내용"
@@ -643,7 +649,7 @@ export default function EventManagementClient() {
                     setForm({ ...form, evntCn: e.target.value });
                   }}
                   placeholder="상세 내용을 입력해 주세요"
-                  className="h-[var(--control-h)]"
+                  rows={4}
                   required
                   maxLength={4000}
                 />
@@ -712,6 +718,7 @@ export default function EventManagementClient() {
                   min={0}
                   step={1}
                 />
+                <p className="text-xs text-muted-foreground">행사의 총 안내용 정원입니다(온라인 신청 제한은 아래 신청 정원 사용).</p>
                 {validation.errors.evntUseCnt ? (
                   <p {...validation.messageProps('evntUseCnt')} className="text-xs font-bold text-destructive-emphasis" />
                 ) : null}
@@ -734,7 +741,7 @@ export default function EventManagementClient() {
                   min={1}
                   step={1}
                 />
-                <p id="pscpNope-hint" className="text-xs text-muted-foreground">비우면 정원 없이 신청을 받습니다.</p>
+                <p id="pscpNope-hint" className="text-xs text-muted-foreground">온라인 신청을 실제로 제한하는 정원입니다. 비우면 정원 없이 받습니다.</p>
                 {validation.errors.pscpNope ? (
                   <p {...validation.messageProps('pscpNope')} className="text-xs font-bold text-destructive-emphasis" />
                 ) : null}

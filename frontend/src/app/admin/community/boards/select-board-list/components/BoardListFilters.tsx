@@ -12,6 +12,9 @@ import { cn } from "@/lib/utils";
 
 const Calendar = dynamic(() => import("@/components/ui/calendar").then((m) => m.Calendar), { ssr: false });
 
+const SEARCH_CND_LABELS: Record<string, string> = { '0': '제목', '1': '내용', '2': '작성자' };
+const ORDER_BY_LABELS: Record<string, string> = { date: '최신순', views: '조회수순', comments: '댓글순' };
+
 interface BoardListFiltersProps {
   searchWrd: string;
   setSearchWrd: (val: string) => void;
@@ -53,7 +56,7 @@ export const BoardListFilters = ({
         <div className="flex flex-col md:flex-row items-center gap-3 w-full">
           <Select value={searchCnd} onValueChange={setSearchCnd}>
               <SelectTrigger className="w-full md:w-[220px] !h-[var(--filter-control-h)] rounded-lg border border-input bg-card font-bold shadow-sm flex items-center leading-none" aria-label="검색 조건 선택">
-                <SelectValue placeholder="검색 조건" />
+                <SelectValue placeholder="검색 조건">{SEARCH_CND_LABELS[searchCnd]}</SelectValue>
               </SelectTrigger>
               {/*
                 [2026-09-05 규범 확정] '작성자' 모드(searchCnd=2)를 유지한다(ADR-0009).
@@ -165,7 +168,7 @@ export const BoardListFilters = ({
             <Select value={orderBy} onValueChange={setOrderBy}>
                 <SelectTrigger data-testid="board-sort-select" className="w-full md:w-[140px] !h-[var(--filter-control-h)] rounded-lg border border-input bg-card font-bold shadow-sm text-sm flex items-center leading-none" aria-label="정렬 방식 선택">
                   <ArrowUpDown className="mr-2 h-3.5 w-3.5 text-primary opacity-50 shrink-0" />
-                  <SelectValue placeholder="정렬 방식" />
+                  <SelectValue placeholder="정렬 방식">{ORDER_BY_LABELS[orderBy]}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="date">최신순</SelectItem>

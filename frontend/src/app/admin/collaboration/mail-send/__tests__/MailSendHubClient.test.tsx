@@ -148,15 +148,14 @@ describe('MailSendHubClient 발송 가능 상태 (DIP B5 F7)', () => {
     expect(screen.queryByText('메일 발송 설정을 확인하는 중입니다.')).not.toBeInTheDocument();
   });
 
-  it('조회 중에는 실패로 단정하지 않고 확인하는 중이라고 말하며 경고는 그대로 둔다', async () => {
+  it('조회 중에는 실패로 단정하지 않고 확인하는 중이라고 말하며 경고 배너를 띄우지 않는다', async () => {
     mocks.getDeliveryStatus.mockReturnValue(new Promise(() => {}));
     renderCompose();
 
     await waitFor(() => expect(mocks.getDeliveryStatus).toHaveBeenCalled());
     expect(screen.getByText('메일 발송 설정을 확인하는 중입니다.')).toBeInTheDocument();
     expect(screen.queryByText('메일 발송 설정을 확인하지 못했습니다.')).not.toBeInTheDocument();
-    // 판정할 수 없는 동안에도 결과가 실패로 남을 수 있다는 경고는 보인다(기존 의도).
-    expect(screen.getByText(/결과가 ‘실패’로 기록될 수 있습니다/)).toBeInTheDocument();
+    expect(screen.queryByText(/결과가 ‘실패’로 기록될 수 있습니다/)).not.toBeInTheDocument();
   });
 
   // 앱 QueryClient 는 데이터 없는 첫 조회의 5xx 를 오류 경계로 올린다. 이 조회는 보조 조회라 고지로만 알리고 작성 화면은 남는다.

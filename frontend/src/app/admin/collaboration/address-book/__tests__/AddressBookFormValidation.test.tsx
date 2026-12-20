@@ -245,7 +245,7 @@ describe('address-book form validation contract', () => {
     const user = userEvent.setup();
     render(<AddressBookCreateDialog isOpen onClose={() => {}} onCreated={() => {}} />);
     const name = screen.getByRole('textbox', { name: /주소록 명칭/ });
-    const phone = screen.getByRole('textbox', { name: '전화번호' });
+    const phone = screen.getByRole('textbox', { name: '휴대전화' });
     const email = screen.getByRole('textbox', { name: '이메일' });
     await user.type(name, '보존할 주소록');
     await user.type(screen.getByRole('textbox', { name: /구성원 성명/ }), '홍길동');

@@ -3,6 +3,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
+import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { HubStatusBadge } from '@/components/ui/hub/HubStatusBadge';
 import dynamic from 'next/dynamic';
 const StandardModal = dynamic(() => import('@/app/components/ui/standard-modal').then(mod => mod.StandardModal), { ssr: false });
@@ -99,6 +101,7 @@ export function useBannerAssetsPanel({
   const canDeleteBanner = canPermission(user, 'BANNER_DELETE');
 
   const [isModalOpen, setIsOpen] = useState(false);
+  const [keyword, setKeyword] = useState('');
   const [editingItem, setEditingItem] = useState<Banner | null>(null);
   const { canUploadFile, formFiles, setFormFiles, uploadSelection } = useAssetUpload();
 
@@ -146,9 +149,9 @@ export function useBannerAssetsPanel({
    * 내려와 11번째 자산부터는 수정·게시중단이 UI 상 불가능했다. 정상 페이징 + 페이저 연결로 정정한다.
    */
   const { data: bannerPageData, isPending: isBannersLoading, error: bannerError, refetch: refetchBanners, isPlaceholderData, isFetching } = useQuery({
-    queryKey: ['admin-banners', bannerPage, pageSize],
+    queryKey: ['admin-banners', bannerPage, pageSize, keyword],
     enabled: canReadBanners,
-    queryFn: () => bannerAdminService.getBannerList({ page: bannerPage, size: pageSize }),
+    queryFn: () => bannerAdminService.getBannerList({ page: bannerPage, size: pageSize, keyword }),
     /*
      * 활성 탭의 조회는 이 화면의 주 목록이라 최초 5xx 를 전역 규칙대로 오류 경계로 올린다. 비활성 탭의 조회는 툴바 요약의
      * 건수만 채우고 실패는 그 요약이 '조회 실패'로 알리므로 올리지 않는다. undefined 를 넘기면 전역 기본값을 덮어 조건부로만 지정한다.
@@ -160,9 +163,9 @@ export function useBannerAssetsPanel({
    * [P1-1] 조회 실패 시에는 SSR 초기값으로 되돌아가 "데이터가 있는 척" 하지 않는다.
    * 실패는 StandardDataTable 의 error/onRetry 로 화면에 드러낸다. SSR 초기값은 1쪽이라 다른 쪽을 조회하는 동안에는 쓰지 않는다.
    */
-  const banners: Banner[] = bannerPageData?.list ?? (bannerError || bannerPage !== 1 ? [] : initialBanners);
+  const banners: Banner[] = bannerPageData?.list ?? (bannerError || bannerPage !== 1 || keyword !== '' ? [] : initialBanners);
   /** 지표는 현재 페이지 길이가 아니라 서버가 내려준 전체 건수(total)를 쓴다. 첫 응답 전에는 서버 렌더의 총계이고, 그것도 없으면 모른다. */
-  const bannerTotal = bannerPageData?.total ?? (bannerError ? undefined : initialBannerTotal ?? undefined);
+  const bannerTotal = bannerPageData?.total ?? (bannerError || keyword !== '' ? undefined : initialBannerTotal ?? undefined);
 
   const handleCreate = () => {
     if (writeLocked() || isModalOpen) return;
@@ -375,7 +378,7 @@ export function useBannerAssetsPanel({
       error={bannerError}
       onRetry={() => { if (canReadBanners) void refetchBanners(); }}
       keyField="bnrSn"
-      emptyMessage="등록된 배너가 없습니다."
+      emptyMessage={emptyResultMessage(keyword, '등록된 배너가 없습니다.')}
       pagination={{
         currentPage: page,
         totalPages: bannerPageData?.totalPage || 1,
@@ -457,7 +460,7 @@ export function useBannerAssetsPanel({
                       {/* [2026-10-26 ADR-0042] 대시보드 배너(BannerSlider)가 실제로 그리는 값만 안내한다 — 그 밖의 값은 링크가 보이지 않는다.
                           입력의 aria-describedby 가 가리키는 설명으로 둔다(종전 문단은 id 가 없어 연결이 비어 있었다). */}
                       <FormDescription className="text-xs font-bold text-muted-foreground px-1 mt-1 leading-relaxed">
-                        사이트 안 주소(/ 로 시작) 또는 https 주소를 넣습니다. 사이트 안 주소는 같은 창, https 주소는 새 창으로 열립니다.
+                        사이트 안 주소(/ 로 시작) 또는 http://, https:// 주소를 넣습니다. 사이트 안 주소는 같은 창, 외부 주소는 새 창으로 열립니다.
                       </FormDescription>
                       <FormMessage className="mt-1 px-1 text-xs text-destructive-emphasis" />
                     </FormItem>
@@ -536,11 +539,21 @@ export function useBannerAssetsPanel({
     </StandardModal>
   );
 
+  const filter = canReadBanners ? (
+    <KeywordFilter
+      label="배너 명칭"
+      placeholder="배너 명칭을 입력하세요"
+      value={keyword}
+      onSearch={(next) => { setKeyword(next); onPageChange(1); }}
+    />
+  ) : undefined;
+
   return {
     canRead: canReadBanners,
     total: canReadBanners ? bannerTotal : undefined,
     error: canReadBanners ? bannerError : null,
     createButton,
+    filter,
     table,
     modal,
   };

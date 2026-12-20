@@ -33,5 +33,9 @@ public record SmsDeliveryStatusDto(
 
         @Schema(description = "현재 설정에서 1회 요청으로 실제 발송 가능한 최대 수신자 수(요청 상한과 시간당 한도 중 작은 값).",
                 requiredMode = Schema.RequiredMode.REQUIRED)
-        int maxRecipientsPerRequest) {
+        int maxRecipientsPerRequest,
+
+        @Schema(description = "게이트웨이가 등록된 발신 번호로 발신자를 고정하는지 여부. true 면 다른 발신 번호로 보낼 수 없다.",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        boolean senderTelnoLocked) {
 }

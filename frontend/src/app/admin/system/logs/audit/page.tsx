@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { SITE_IDENTITY } from '@/config/site-identity';
 import AuditJournalClient from './AuditJournalClient';
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <AuditJournalClient />;
+  return (
+    <Suspense fallback={<div aria-busy="true" />}>
+      <AuditJournalClient />
+    </Suspense>
+  );
 }

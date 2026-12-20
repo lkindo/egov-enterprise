@@ -54,8 +54,8 @@ export const LEGACY_DEFAULT_BOARD_ID = 'BBSMSTR_000000000001';
 export const HELP_FAQ_BOARD_ID = NOTICE_BOARD_ID;
 
 /**
- * knowledgeService 축 FAQ 게시판(BBBB). 이 게시판을 만드는 시드·스크립트는 없다(FREE_BOARD_ID 참조).
- * help 축(AAAA)과 인스턴스가 다르다는 기존 불일치를 값 그대로 보존한다(H4).
+ * @deprecated 구 knowledgeService 축 FAQ 게시판(BBBB). 이 게시판을 만드는 시드·스크립트는 없다(FREE_BOARD_ID 참조).
+ * `knowledgeService.BBS_IDS.FAQ` 는 MF-024 에서 `HELP_FAQ_BOARD_ID` 로 통일됐으며, 이 상수는 외부 참조 호환을 위해 남긴다.
  */
 export const KNOWLEDGE_FAQ_BOARD_ID = FREE_BOARD_ID;
 

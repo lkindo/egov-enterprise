@@ -154,7 +154,7 @@ test.describe('쪽지함 및 협업 허브 쪽지 과업 여정', () => {
                 ]);
                 expect(detailRes.status()).toBe(200);
 
-                const detailDialog = userPage.getByRole('dialog', { name: '쪽지 데이터 상세 정보', exact: true });
+                const detailDialog = userPage.getByRole('dialog', { name: '쪽지 상세 정보', exact: true });
                 await expect(detailDialog).toBeVisible();
                 await expect(detailDialog).toContainText(noteBody);
                 await expect(detailDialog).toContainText('읽음');

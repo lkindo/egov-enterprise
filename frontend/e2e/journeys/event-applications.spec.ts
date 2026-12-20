@@ -107,7 +107,7 @@ test.describe('행사 참가 신청', () => {
       const [approved] = await Promise.all([
         page.waitForResponse(response => response.request().method() === 'PUT'
           && /\/api\/v1\/admin\/operation\/events\/\d+\/applications\/\d+\/approval$/.test(new URL(response.url()).pathname)),
-        applicants.getByRole('button', { name: /승인$/ }).click(),
+        applicants.getByRole('list').getByRole('button', { name: /승인$/ }).click(),
       ]);
       expect(approved.ok()).toBe(true);
 

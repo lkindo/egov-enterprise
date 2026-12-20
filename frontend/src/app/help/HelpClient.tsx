@@ -357,7 +357,7 @@ export default function HelpClient() {
             id="help-search"
             type="text"
             aria-label="도움말 키워드 검색"
-            placeholder="키워드로 검색"
+            placeholder="제목 키워드로 검색 (대소문자 구분)"
             value={searchKeyword}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
               updateListState({ keyword: e.target.value, page: 1 });

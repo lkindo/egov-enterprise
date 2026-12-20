@@ -41,7 +41,7 @@ export const updateEventOperation = /*#__PURE__*/ (() => {
   requestSchema: EventInfoRequestRequestSchema.strict(),
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
-  requestForbiddenPaths: [],
+  requestForbiddenPaths: [["seatsTaken"]],
   responseForbiddenPaths: [],
   });
 })();
@@ -98,7 +98,7 @@ export const createEventOperation = /*#__PURE__*/ (() => {
   requestSchema: EventInfoRequestRequestSchema.strict(),
   responseSchema: z.number().int(),
   envelopeSchema: ApiResponseLongResponseSchema,
-  requestForbiddenPaths: [],
+  requestForbiddenPaths: [["seatsTaken"]],
   responseForbiddenPaths: [],
   });
 })();

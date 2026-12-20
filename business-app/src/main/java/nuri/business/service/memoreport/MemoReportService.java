@@ -476,7 +476,7 @@ public class MemoReportService {
     private static void validateInstructionInput(String instrCn, String instructionReadToken) {
         if (instructionReadToken == null || instructionReadToken.length() != 64
                 || !instructionReadToken.matches(MemoInstructionRequest.READ_TOKEN_PATTERN)
-                || instrCn == null || instrCn.isBlank() || instrCn.length() > 2000) {
+                || instrCn == null || instrCn.isBlank() || instrCn.length() > 4000) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
         }
     }

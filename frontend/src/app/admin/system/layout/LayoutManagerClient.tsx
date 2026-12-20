@@ -21,7 +21,7 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/app/components/ui/toast';
 
 import {
-  DEFAULT_THEME_CONFIG, RADIUS_MULTIPLIER, applyThemeTokens, buildTokenVars, parseBaseRadius,
+  DEFAULT_THEME_CONFIG, RADIUS_MULTIPLIER, applyThemeTokens, buildTokenVars, getActiveProfilePrimaryColor, parseBaseRadius,
   parseSavedThemeSnapshot, readSavedThemeSnapshot, resetThemeTokens, restoreThemeTokens, subscribeSavedThemeConfig,
   writeSavedThemeConfig, type ThemeConfig,
 } from '@/lib/theme/layout-theme';
@@ -92,7 +92,7 @@ export default function LayoutManagerClient() {
 
   const handleThemeReset = () => {
     resetThemeTokens();
-    setDraftThemeConfig(DEFAULT_THEME_CONFIG);
+    setDraftThemeConfig({ ...DEFAULT_THEME_CONFIG, primaryColor: getActiveProfilePrimaryColor() });
     toast('디자인 토큰을 기본값으로 되돌렸습니다.', 'success');
   };
 

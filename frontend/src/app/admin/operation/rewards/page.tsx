@@ -8,8 +8,8 @@ import type { PageResponse } from '@/types/foundation/system';
 import RewardManageClient from './RewardManageClient';
 
 export const metadata = {
-  title: `포상 및 상훈 관리 | ${SITE_IDENTITY.frameworkName}`,
-  description: '운영 관리 포상 및 상훈 정보를 관리합니다.',
+  title: `포상 기록 관리 | ${SITE_IDENTITY.frameworkName}`,
+  description: '운영 관리 포상 기록을 관리합니다.',
 };
 
 const PAGE_SIZE = 10;
@@ -26,7 +26,7 @@ export default async function RewardManagePage() {
   }
 
   return (
-    <Suspense fallback={<div className="flex items-center justify-center min-h-[400px]"><h1 className="sr-only">포상 관리를 불러오는 중</h1>불러오는 중…</div>}>
+    <Suspense fallback={<div className="flex items-center justify-center min-h-[400px]"><h1 className="sr-only">포상 기록 관리를 불러오는 중</h1>불러오는 중…</div>}>
       <RewardManageClient initialPage={initialPage} />
     </Suspense>
   );

@@ -66,6 +66,7 @@ export interface PromotionAssetPanel {
   total: number | undefined;
   error: unknown;
   createButton: React.ReactNode;
+  filter?: React.ReactNode;
   table: React.ReactNode;
   modal: React.ReactNode;
 }

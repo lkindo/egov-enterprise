@@ -519,4 +519,27 @@ class EventInfoServiceTest {
                 .hasMessageContaining("외부인사 3명");
         verify(eventInfoRepository, org.mockito.Mockito.never()).delete(any(EventInfo.class));
     }
+
+    @Test
+    @DisplayName("행사 목록은 신청 좌석 수를 단건 배치 집계로 채우고, 빈 목록이면 집계 쿼리를 호출하지 않는다")
+    void getEventList_batchesSeatsTakenAndSkipsWhenEmpty() {
+        EventInfo e1 = EventInfo.builder().evntSn(1L).evntNm("행사1").build();
+        EventInfo e2 = EventInfo.builder().evntSn(2L).evntNm("행사2").build();
+        Pageable pageable = PageRequest.of(0, 10);
+        given(eventInfoRepository.findAll(any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(e1, e2)));
+        given(eventApplicationRepository.countSeatsByEvent(List.of(1L, 2L)))
+                .willReturn(List.<Object[]>of(new Object[]{1L, 5L}));
+
+        Page<EventInfoDto> page = eventInfoService.getEventList(null, pageable);
+        assertThat(page.getContent().get(0).getSeatsTaken()).isEqualTo(5L);
+        assertThat(page.getContent().get(1).getSeatsTaken()).isEqualTo(0L);
+        verify(eventApplicationRepository, times(1)).countSeatsByEvent(List.of(1L, 2L));
+
+        org.mockito.Mockito.clearInvocations(eventApplicationRepository);
+        given(eventInfoRepository.findBySearchWrd(org.mockito.ArgumentMatchers.eq("none"),
+                any(Pageable.class))).willReturn(Page.empty(pageable));
+        assertThat(eventInfoService.getEventList("none", pageable)).isEmpty();
+        verify(eventApplicationRepository, org.mockito.Mockito.never()).countSeatsByEvent(any());
+    }
 }

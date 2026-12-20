@@ -159,7 +159,7 @@ describe('NoteHubClient attachments', () => {
     fireEvent.change(within(dialog).getByLabelText(/제목/), { target: { value: '자료 송부' } });
     fireEvent.change(within(dialog).getByLabelText(/내용/), { target: { value: '첨부 확인 요청' } });
     const attachment = new File(['notes'], 'handover.txt', { type: 'text/plain' });
-    fireEvent.change(within(dialog).getByLabelText('파일 첨부 선택'), { target: { files: [attachment] } });
+    fireEvent.change(await within(dialog).findByLabelText('파일 첨부 선택'), { target: { files: [attachment] } });
 
     fireEvent.click(within(dialog).getByRole('button', { name: '보내기' }));
 
@@ -180,7 +180,7 @@ describe('NoteHubClient attachments', () => {
 
     const dialog = screen.getByRole('dialog', { name: '쪽지 쓰기' });
     const attachment = new File(['notes'], 'handover.txt', { type: 'text/plain' });
-    fireEvent.change(within(dialog).getByLabelText('파일 첨부 선택'), { target: { files: [attachment] } });
+    fireEvent.change(await within(dialog).findByLabelText('파일 첨부 선택'), { target: { files: [attachment] } });
 
     fireEvent.click(within(dialog).getByRole('button', { name: '모달 닫기' }));
 
@@ -206,7 +206,7 @@ describe('NoteHubClient attachments', () => {
     const rowButton = await screen.findByRole('button', { name: /첨부 쪽지 쪽지 열기/ });
     fireEvent.click(rowButton);
 
-    const dialog = await screen.findByRole('dialog', { name: '쪽지 데이터 상세 정보' });
+    const dialog = await screen.findByRole('dialog', { name: '쪽지 상세 정보' });
     expect(await within(dialog).findByText('인수인계.txt')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: /내려받기/ }));
     await waitFor(() => expect(mocks.downloadFile).toHaveBeenCalledWith(105, 1, '인수인계.txt'));

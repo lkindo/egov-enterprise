@@ -36,6 +36,7 @@ import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
 import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
 import { loginMethodLabel } from '@/lib/login-method-label';
+import { toDisplayYmd, toSeoulDisplayDateTime } from '@/lib/format-date';
 import { SEGMENT_LIST_CLASS, segmentItemClass, Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
 
 const logCategories = [
@@ -79,9 +80,9 @@ export type InitialSystemLogs =
   | { ok: false; message: string };
 
 function getOccurredAt(row: IntegratedLogRow, category: LogCategoryId): string {
-  if (category === 'LGN') return row.creatDt || '-';
-  if (category === 'WEB') return row.occrYmd || '-';
-  return row.ocrnYmd || '-';
+  if (category === 'LGN') return toSeoulDisplayDateTime(row.creatDt);
+  if (category === 'WEB') return toDisplayYmd(row.occrYmd);
+  return toDisplayYmd(row.ocrnYmd);
 }
 
 function getLogIdentifier(row: IntegratedLogRow, category: LogCategoryId): string {
@@ -274,22 +275,24 @@ export default function LogDashboardClient({
             <p className="truncate text-[length:var(--font-size-body)] font-medium leading-tight text-foreground">
               {activeCategory === 'WEB' ? item.url || '-' : item.srvcNm || '-'}
             </p>
-            <p className="truncate font-mono text-xs leading-tight text-muted-foreground">
-              {activeCategory === 'SYS' ? item.methodNm || '-' : activeCategory === 'USR' ? item.mthdNm || '-' : '-'}
-            </p>
+            {activeCategory !== 'WEB' && (
+              <p className="truncate font-mono text-xs leading-tight text-muted-foreground">
+                {activeCategory === 'SYS' ? item.methodNm || '-' : item.mthdNm || '-'}
+              </p>
+            )}
           </div>
         ),
         className: ''
       },
-      {
+      ...(activeCategory !== 'USR' ? [{
         header: '접속 정보',
         accessor: (item: IntegratedLogRow) => (
           <span className="font-mono text-[length:var(--font-size-body)] tabular-nums text-muted-foreground">
-            {activeCategory === 'WEB' ? item.dmndUserIpAddr || '-' : activeCategory === 'SYS' ? item.rqesterIp || '-' : '-'}
+            {activeCategory === 'WEB' ? item.dmndUserIpAddr || '-' : item.rqesterIp || '-'}
           </span>
         ),
         className: ''
-      }
+      }] : [])
     ];
 
     if (activeCategory === 'WEB') {
@@ -380,7 +383,7 @@ export default function LogDashboardClient({
           onReset={() => { setSearchKeyword(''); setPeriod(EMPTY_PERIOD); setPage(1); }}
         >
           <PeriodFilter
-            label="조회 기간(발생일자)"
+            label={activeCategory === 'LGN' ? '조회 기간(로그인 일자)' : '조회 기간(발생일자)'}
             value={period}
             onChange={(next) => { setPeriod(next); setPage(1); }}
           />

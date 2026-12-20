@@ -81,12 +81,14 @@ public class SmsService {
         String registered = configured ? smsSender.registeredSender() : null;
         String sender = hasText(registered) ? registered : defaultSenderTel;
         int dispatchesPerHour = smsUserRateLimiter.dispatchesPerHour();
+        boolean senderTelnoLocked = configured && hasText(registered);
         return new SmsDeliveryStatusDto(
                 configured,
                 smsSender.getClass().getSimpleName(),
                 hasText(sender) ? sender.trim() : null,
                 dispatchesPerHour,
-                Math.min(SmsDto.MAX_RECIPIENTS_PER_REQUEST, dispatchesPerHour));
+                Math.min(SmsDto.MAX_RECIPIENTS_PER_REQUEST, dispatchesPerHour),
+                senderTelnoLocked);
     }
 
     public Page<SmsResponseDto> getSmsList(String keyword, Pageable pageable) {

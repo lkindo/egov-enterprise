@@ -30,7 +30,7 @@ export const MemoReportDtoSchema = /*#__PURE__*/ (() => z.object({
 export type MemoReportDto = z.infer<typeof MemoReportDtoSchema>;
 
 export const MemoInstructionRequestSchema = /*#__PURE__*/ (() => z.object({
-  drctnMttr: z.string().min(1).max(2000),
+  drctnMttr: z.string().min(1).max(4000),
   instructionReadToken: z.string().min(64).max(64).regex(new RegExp("^[a-f0-9]{64}$")),
 }))();
 export type MemoInstructionRequest = z.infer<typeof MemoInstructionRequestSchema>;
@@ -98,12 +98,12 @@ export const MemoReportDtoResponseSchema = /*#__PURE__*/ (() => z.object({
 }))();
 
 export const MemoInstructionRequestRequestSchema = /*#__PURE__*/ (() => z.object({
-  drctnMttr: z.string().min(1).max(2000),
+  drctnMttr: z.string().min(1).max(4000),
   instructionReadToken: z.string().min(64).max(64).regex(new RegExp("^[a-f0-9]{64}$")),
 }))();
 
 export const MemoInstructionRequestResponseSchema = /*#__PURE__*/ (() => z.object({
-  drctnMttr: z.string().min(1).max(2000),
+  drctnMttr: z.string().min(1).max(4000),
   instructionReadToken: z.string().min(64).max(64).regex(new RegExp("^[a-f0-9]{64}$")),
 }))();
 

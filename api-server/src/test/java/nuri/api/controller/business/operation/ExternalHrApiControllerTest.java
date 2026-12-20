@@ -324,4 +324,19 @@ class ExternalHrApiControllerTest extends ControllerTestSupport {
 
         verify(externalHrService).deleteExternalHr(1L, "HR001");
     }
+
+    @Test
+    @WithMockCustomUser(username = "admin", esntlId = "admin", role = "ADMIN")
+    @DisplayName("전화번호(지역번호·국번·종번)에 숫자가 아닌 문자가 포함되면 400으로 거부한다")
+    void createExternalHr_rejectsNonDigitPhoneNumbers() throws Exception {
+        for (String field : List.of("areaNo", "mdTelno", "endTelno")) {
+            mockMvc.perform(post("/api/v1/admin/operation/external-hr")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"evntSn\":1,\"otsdHrId\":\"HR001\",\"" + field + "\":\"02-1\"}")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value(field));
+        }
+        verify(externalHrService, org.mockito.Mockito.never()).createExternalHr(any(ExternalHrDto.class));
+    }
 }

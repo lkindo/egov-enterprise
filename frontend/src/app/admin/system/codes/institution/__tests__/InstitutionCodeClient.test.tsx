@@ -32,6 +32,13 @@ const mocks = vi.hoisted(() => ({
   process: vi.fn(),
   toast: vi.fn(),
   confirm: vi.fn(),
+  search: '',
+  replace: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: mocks.replace, push: vi.fn() }),
+  usePathname: () => '/admin/system/codes/institution',
+  useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 
 vi.mock('@/services/foundation/system/CodeAdminService', () => ({
@@ -120,14 +127,23 @@ const BUTTON_NAME = '서울특별시 20260828 작업 번호 1 수신 건 처리 
 
 const renderClient = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const tree = () => (
     <QueryClientProvider client={client}>
       <ConfirmProvider>
         <InstitutionCodeClient />
       </ConfirmProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree());
+  mocks.replace.mockImplementation((url: string) => {
+    const next = new URL(url, 'http://localhost');
+    mocks.search = next.search.replace(/^\?/, '');
+    view.rerender(tree());
+  });
+  return view;
 };
+
+beforeEach(() => { mocks.search = ''; });
 
 /** 수신 이력 탭으로 이동한다 — 반영 액션은 그 탭에만 있다. */
 const openReceptionTab = async () => {
@@ -445,5 +461,47 @@ describe('기관코드 변경 구분 — 모르는 값을 지어내지 않는다
     await openReceptionTab();
 
     expect(screen.getByText('수정')).toBeInTheDocument();
+  });
+});
+
+describe('기관코드 탭 URL 동기화', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    auth.permissions = FULL_PERMISSIONS;
+    mocks.search = '';
+    mocks.getList.mockResolvedValue({ list: [], total: 0, totalPage: 1 });
+    mocks.getReceptions.mockResolvedValue({ list: [RECEPTION], total: 1, totalPage: 1 });
+  });
+
+  it('단독 화면에서는 tab=reception 쿼리로 수신 이력 탭을 동기화하고 복원한다', async () => {
+    mocks.search = 'tab=reception';
+    renderClient();
+
+    expect(await screen.findByText('서울특별시')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /수신 이력/ })).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.click(screen.getByRole('tab', { name: /기관 목록/ }));
+    expect(mocks.replace).toHaveBeenLastCalledWith('/admin/system/codes/institution', { scroll: false });
+
+    fireEvent.click(screen.getByRole('tab', { name: /수신 이력/ }));
+    expect(mocks.replace).toHaveBeenLastCalledWith('/admin/system/codes/institution?tab=reception', { scroll: false });
+  });
+
+  it('허브에 embedded 된 경우에는 바깥 ?tab=INSTITUTION 을 건드리지 않고 로컬 상태로 탭을 바꾼다', async () => {
+    mocks.search = 'tab=INSTITUTION';
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ConfirmProvider>
+          <InstitutionCodeClient embedded />
+        </ConfirmProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole('tab', { name: /기관 목록/ })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: /수신 이력/ }));
+
+    expect(await screen.findByText('서울특별시')).toBeInTheDocument();
+    expect(mocks.replace).not.toHaveBeenCalled();
   });
 });

@@ -78,11 +78,11 @@ export function CodeClusterFields({
               </FormControl>
               <SelectContent className="rounded-lg shadow-xl z-[9999]">
                 <SelectItem value="Y" className="h-12 rounded-lg text-xs font-bold text-success-emphasis">사용 중</SelectItem>
-                <SelectItem value="N" className="h-12 rounded-lg text-xs font-bold text-destructive-emphasis">미사용</SelectItem>
+                <SelectItem value="N" className="h-12 rounded-lg text-xs font-bold text-destructive-emphasis">사용 안 함</SelectItem>
               </SelectContent>
             </Select>
             <p className="px-1 text-xs text-muted-foreground">
-              미사용으로 바꾸면 이 분류에 속한 코드 그룹이 목록에서 함께 사라집니다(그룹·상세 코드는 지워지지 않습니다).
+              사용 안 함으로 바꾸면 이 분류에 속한 코드 그룹이 목록에서 함께 사라집니다(그룹·상세 코드는 지워지지 않습니다).
             </p>
             <FormMessage className="text-xs font-bold text-destructive-emphasis" />
           </FormItem>
@@ -205,7 +205,7 @@ export function CodeGroupFields({
               </FormControl>
               <SelectContent className="rounded-lg shadow-xl z-[9999]">
                 <SelectItem value="Y" className="h-12 rounded-lg text-xs font-bold text-success-emphasis">사용 중</SelectItem>
-                <SelectItem value="N" className="h-12 rounded-lg text-xs font-bold text-destructive-emphasis">미사용</SelectItem>
+                <SelectItem value="N" className="h-12 rounded-lg text-xs font-bold text-destructive-emphasis">사용 안 함</SelectItem>
               </SelectContent>
             </Select>
             <FormMessage className="text-xs font-bold text-destructive-emphasis" />
@@ -269,7 +269,7 @@ export function CodeDetailFields({
                   readOnly={isEditing}
                   maxLength={12}
                   className="font-mono text-xs font-bold text-left read-only:bg-muted"
-                  placeholder="Unique code indicator (최대 12자)"
+                  placeholder="상세 코드 식별자 입력 (최대 12자)"
                 />
               </FormControl>
               <FormMessage className="mt-1 px-1 text-xs font-bold text-destructive-emphasis" />
@@ -324,7 +324,7 @@ export function CodeDetailFields({
                     사용 중
                   </SelectItem>
                   <SelectItem value="N" className="h-12 rounded-lg text-xs font-bold text-destructive-emphasis">
-                    미사용
+                    사용 안 함
                   </SelectItem>
                 </SelectContent>
               </Select>

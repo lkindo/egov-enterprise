@@ -472,4 +472,25 @@ class ScheduleServiceTest {
 
         assertThat(entity.getSchdlDeptId()).isEqualTo("ORIGINAL_DEPT");
     }
+
+    @Test
+    @DisplayName("일정 목록은 작성자 표시명(authorNm)을 findByUserIdIn 1회 배치 조회로 채운다")
+    void getMonthlySchedule_batchesAuthorDisplayNames() {
+        Schedule s1 = Schedule.builder().schdlSn(1L).schdlNm("일정1").schdlPicId("u1").build();
+        s1.setFrstRgtrId("u1");
+        Schedule s2 = Schedule.builder().schdlSn(2L).schdlNm("일정2").schdlPicId("u2").build();
+        given(scheduleRepository.findMonthlySchedules(any(), any(), any())).willReturn(List.of(s1, s2));
+        given(scheduleMapper.toDto(any())).willAnswer(invocation -> {
+            Schedule s = invocation.getArgument(0);
+            return ScheduleDto.builder().schdlSn(s.getSchdlSn()).schdlPicId(s.getSchdlPicId()).frstRgtrId(s.getFrstRgtrId()).build();
+        });
+        nuri.business.domain.user.entity.User u1 = nuri.business.domain.user.entity.User.builder().userId("u1").userNm("홍길동").build();
+        nuri.business.domain.user.entity.User u2 = nuri.business.domain.user.entity.User.builder().userId("u2").userNm("김영희").build();
+        given(userRepository.findByUserIdIn(anyCollection())).willReturn(List.of(u1, u2));
+
+        List<ScheduleDto> result = scheduleService.getMonthlySchedule("u1", "202610");
+
+        assertThat(result).extracting(ScheduleDto::getAuthorNm).containsExactly("홍길동", "김영희");
+        verify(userRepository, org.mockito.Mockito.times(1)).findByUserIdIn(anyCollection());
+    }
 }

@@ -35,6 +35,9 @@ vi.mock('@/services/business/user/board/BoardUserService', () => ({ boardUserSer
 vi.mock('@/hooks/api/use-board-options', () => ({
   useBoardOptions: () => mocks.boardOptions,
 }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'admin', permissions: ['BOARD_READ', 'BOARD_CREATE'], authorizationVersion: 'v1' } }),
+}));
 
 // 작성일시는 API 가 보내는 형식(날짜와 시각 사이 `T`, 소수 초)으로 둔다.
 const post = (pstSn: number, title: string) => ({ pstSn, bbsId: 'BBSMSTR_AAAAAAAAAAAA', pstTtl: title, userNm: '홍길동', crtDt: '2026-10-01T09:00:00.123456', inqCnt: 3, commentCnt: 1 });

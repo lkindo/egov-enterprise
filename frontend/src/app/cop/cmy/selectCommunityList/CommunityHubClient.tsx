@@ -123,7 +123,7 @@ export default function CommunityHubClient({
       description="전사 소모임과 지식 공유 커뮤니티를 조회합니다."
       breadcrumbItems={[{ label: '협업 서비스' }, { label: '커뮤니티 공간' }]}
       filterStateKey="cop-community-list"
-      totalCount={error ? undefined : data?.total}
+      totalCount={error || filter === 'managed' ? undefined : data?.total}
       actions={
         <Button
           variant="outline"
@@ -176,6 +176,9 @@ export default function CommunityHubClient({
             >
               내 가입 커뮤니티
             </Button>
+            {filter === 'managed' && (
+              <span className="text-xs text-muted-foreground">현재 페이지에서 내가 개설한 공간만 표시합니다.</span>
+            )}
           </div>
         </div>
       }
