@@ -9,6 +9,8 @@ export interface ActionResponse {
   success: boolean;
   message: string;
   fieldErrors?: Record<string, string>;
+  /** 등록한 댓글 번호. 이어 읽은 목록이 그 댓글을 이미 받았는지 가린다. */
+  ansSn?: number;
 }
 
 interface CreateCommentData {
@@ -58,10 +60,10 @@ export async function createComment(prevState: unknown, formData: FormData): Pro
     //   그런데 백엔드가 본문 없이 성공하면 response 가 null 이 되어 **성공을 실패로 보고**했다.
     //   사용자는 다시 누르고, 그러면 댓글이 두 개 달린다.
     //   (삭제만 `!== undefined` 로 판정해 이 문제가 없었다 — 셋의 판정이 비대칭이었다.)
-    await commentService.createComment(commentData, axiosConfig);
+    const ansSn: unknown = await commentService.createComment(commentData, axiosConfig);
 
     revalidatePath(`/admin/community/boards/detail`);
-    return { success: true, message: '댓글이 등록되었습니다.' };
+    return { success: true, message: '댓글이 등록되었습니다.', ...(typeof ansSn === 'number' ? { ansSn } : {}) };
   } catch (error) {
     const errorMessage = extractErrorMessage(error, '오류가 발생했습니다.');
     const fieldErrors = extractFieldErrors(error);

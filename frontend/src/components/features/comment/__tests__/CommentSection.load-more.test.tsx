@@ -265,12 +265,80 @@ describe('CommentSection 이어 읽기', () => {
     fireEvent.change(screen.getByPlaceholderText('댓글을 입력하세요.'), { target: { value: '내가 단 댓글' } });
     fireEvent.click(screen.getByRole('button', { name: /댓글 등록/ }));
 
-    await waitFor(() => expect(toastMock).toHaveBeenCalledWith('댓글을 등록했지만 목록을 다시 읽지 못했습니다. 댓글 더 불러오기로 확인해 주세요.', 'info'));
+    await waitFor(() => expect(toastMock).toHaveBeenCalledWith('댓글을 등록했지만 목록을 다시 읽지 못했습니다. 새로고침해 확인해 주세요.', 'info'));
     expect(screen.getByRole('note')).toHaveTextContent('아직 불러오지 않은 댓글이 더 있을 수 있습니다.');
 
     fireEvent.click(loadMore());
     await waitFor(() => expect(screen.getByText('내가 단 댓글')).toBeInTheDocument());
     expect(getComments).toHaveBeenLastCalledWith({ pstSn: PST_SN, bbsId: BBS_ID, afterAnsSn: 3, size: 100 });
+  });
+
+  it('저장 뒤 서버가 첫 쪽을 다시 그리기 전에 처음 이어 읽어도 방금 지우고 고친 결과를 넘겨받는다', async () => {
+    getComments.mockResolvedValueOnce(page([comment(4)], 1));
+    vi.mocked(commentActions.deleteComment).mockResolvedValue({ success: true, message: '삭제' });
+    vi.mocked(commentActions.updateComment).mockResolvedValue({ success: true, message: '수정' });
+    confirmHarness.confirm.mockResolvedValue(true);
+    const { rerender } = render(
+      <CommentSection pstSn={PST_SN} bbsId={BBS_ID} initialComments={[comment(1), comment(2), comment(3)]} totalComments={4} />,
+    );
+
+    const second = screen.getByText('댓글 2').closest('[data-comment-sn]') as HTMLElement;
+    fireEvent.click(within(second).getByTestId('comment-delete-button'));
+    await waitFor(() => expect(commentActions.deleteComment).toHaveBeenCalledTimes(1));
+    const first = screen.getByText('댓글 1').closest('[data-comment-sn]') as HTMLElement;
+    await waitFor(() => expect(within(first).getByTestId('comment-edit-button')).not.toBeDisabled());
+    fireEvent.click(within(first).getByTestId('comment-edit-button'));
+    fireEvent.change(screen.getByLabelText('댓글 수정 내용'), { target: { value: '고친 첫째' } });
+    fireEvent.click(screen.getByTestId('edit-save-button'));
+    await waitFor(() => expect(commentActions.updateComment).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByLabelText('댓글 수정 내용')).toBeNull());
+
+    // 서버가 다시 그린 첫 쪽이 아직 오지 않았다 — 넘겨받는 첫 쪽에는 지운 2 와 고치기 전 1 이 있다.
+    fireEvent.click(loadMore());
+    await waitFor(() => expect(screen.getByText('댓글 4')).toBeInTheDocument());
+    expect(screen.getAllByText(/^(댓글 \d+|고친 첫째)$/).map((node) => node.textContent)).toEqual(['고친 첫째', '댓글 3', '댓글 4']);
+
+    rerender(<CommentSection pstSn={PST_SN} bbsId={BBS_ID} initialComments={[comment(1, { ansCn: '고친 첫째' }), comment(3)]} totalComments={3} />);
+    expect(screen.getAllByText(/^(댓글 \d+|고친 첫째)$/).map((node) => node.textContent)).toEqual(['고친 첫째', '댓글 3', '댓글 4']);
+  });
+
+  it('등록 응답보다 먼저 끝난 이어 읽기가 내 댓글을 받아 왔으면 남은 수를 다시 늘리지 않는다', async () => {
+    let resolveCreate!: (value: { success: boolean; message: string; ansSn?: number }) => void;
+    vi.mocked(commentActions.createComment).mockReturnValue(new Promise((resolve) => { resolveCreate = resolve; }));
+    getComments.mockResolvedValueOnce(page([comment(3), comment(4, { ansCn: '내가 단 댓글', wrterNm: '홍길동' })], 3));
+    render(<CommentSection pstSn={PST_SN} bbsId={BBS_ID} initialComments={[comment(1), comment(2)]} totalComments={5} />);
+
+    fireEvent.change(screen.getByPlaceholderText('댓글을 입력하세요.'), { target: { value: '내가 단 댓글' } });
+    fireEvent.click(screen.getByRole('button', { name: /댓글 등록/ }));
+    await waitFor(() => expect(commentActions.createComment).toHaveBeenCalledTimes(1));
+    fireEvent.click(loadMore());
+    await waitFor(() => expect(getComments).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('note')).toHaveTextContent('아직 불러오지 않은 댓글이 1개 있습니다.'));
+
+    await act(async () => resolveCreate({ success: true, message: '등록', ansSn: 4 }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /댓글 등록/ })).not.toBeDisabled());
+    await waitFor(() => expect(screen.getByText('댓글 5개')).toBeInTheDocument());
+    expect(screen.getByRole('note')).toHaveTextContent('아직 불러오지 않은 댓글이 1개 있습니다.');
+    expect(toastMock).not.toHaveBeenCalled();
+    expect(getComments).toHaveBeenCalledTimes(1);
+  });
+
+  it('읽는 사이 입력란으로 옮겨 갔으면 다 읽어도 초점을 빼앗지 않는다', async () => {
+    let resolveRead!: (value: ReturnType<typeof page>) => void;
+    getComments.mockReturnValueOnce(new Promise((resolve) => { resolveRead = resolve; }));
+    render(<CommentSection pstSn={PST_SN} bbsId={BBS_ID} initialComments={[comment(1)]} totalComments={2} />);
+    const button = loadMore();
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(getComments).toHaveBeenCalledTimes(1));
+
+    const input = screen.getByPlaceholderText('댓글을 입력하세요.');
+    input.focus();
+    await act(async () => resolveRead(page([comment(2)], 1)));
+
+    await waitFor(() => expect(shownBodies()).toEqual(['댓글 1', '댓글 2']));
+    expect(input).toHaveFocus();
   });
 
   it('첫 쪽에 자리가 남은 글은 등록 뒤 따로 읽지 않는다 — 서버가 새로 그리는 첫 쪽에 들어온다', async () => {
