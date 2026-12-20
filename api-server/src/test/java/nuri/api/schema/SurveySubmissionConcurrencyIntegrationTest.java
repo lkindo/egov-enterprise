@@ -140,6 +140,42 @@ class SurveySubmissionConcurrencyIntegrationTest {
     }
 
     @Test
+    void differentRespondentsCanCommitIndependentlyWhileEditorsRemainExcluded() throws Exception {
+        var applied = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var pid = new AtomicInteger();
+        String other = "survey-other-" + survey;
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> heldAction("survey-held-" + survey, () -> {
+                assertThat(service.submitResponse(survey, answers(false))).isEqualTo(2);
+                return "saved";
+            }, applied, release, pid));
+            java.util.concurrent.Future<String> second;
+            try {
+                awaitApplied(applied, first, "첫 응답이 커밋 전까지 잠금을 유지한다");
+                second = executor.submit(() -> transactionAction(other, () -> {
+                    authenticate("survey-other-user");
+                    assertThat(service.submitResponse(survey, answers(true))).isEqualTo(2);
+                    return "saved";
+                }));
+                if (VendorTestSql.isPostgresql(jdbc)) {
+                    assertThat(second.get(5, TimeUnit.SECONDS)).isEqualTo("saved");
+                    assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_srvy_rslt WHERE srvy_sn=?",
+                            Integer.class, survey)).isEqualTo(2);
+                } else {
+                    assertWaitingOnSurvey(other, pid.get());
+                }
+            } finally {
+                release.countDown();
+            }
+            assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo("saved");
+            assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo("saved");
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_srvy_rslt WHERE srvy_sn=?",
+                Integer.class, survey)).isEqualTo(4);
+    }
+
+    @Test
     void submissionReadsQuestionsAndChoicesInOneStatementUnderLock() {
         authenticate("survey-lock-user");
         var payload = answers(false);

@@ -12,10 +12,15 @@ import java.util.Optional;
 
 @Repository
 public interface SurveyInfoRepository extends JpaRepository<SurveyInfo, Long> {
-    /** 제출·편집·취소가 같은 설문 행을 먼저 잠그고, 검사부터 전체 변경 커밋까지 직렬화한다. */
+    /** 편집·취소와 응답자별 잠금을 쓰지 않는 제출은 검사부터 커밋까지 설문을 독점한다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from SurveyInfo s where s.srvySn = :srvySn")
     Optional<SurveyInfo> findByIdForSubmission(@Param("srvySn") Long srvySn);
+
+    /** 제출끼리는 함께 읽되 편집·취소의 쓰기 잠금과는 충돌한다. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select s from SurveyInfo s where s.srvySn = :srvySn")
+    Optional<SurveyInfo> findByIdForShare(@Param("srvySn") Long srvySn);
 
     /** 잠금 전에 문항 Entity를 로드하지 않고, 변경되지 않는 부모 식별자만 찾는다. */
     @Query("select q.srvySn from SurveyQuestion q where q.srvyQstnSn = :srvyQstnSn")

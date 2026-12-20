@@ -370,6 +370,39 @@ test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례�
   assert.equal(get(lock), original);
   assert.equal(get(MANIFEST_PATH), manifest());
   assert.ok(!JSON.parse(get(HARNESS_PROFILE_PATH)).retained.some(row => destinations.includes(row.path)));
+  // 서비스·전송 자료형을 한 묶음으로 등록해도 권한과 초기 승인은 그대로 둔다.
+  const importLayers = (module = 'api-server') => JSON.parse(execFileSync(process.execPath,
+    [cli, 'add-domain', '--root', root, '--from-module', 'business-core=' + file('model'),
+      '--from', file('service'), '--from-module', module + '=' + file('api'),
+      '--reason', importArgs.at(-1)], { encoding: 'utf8', stdio: 'pipe' }));
+  const profileBefore = get(HARNESS_PROFILE_PATH);
+  const reviewBefore = get(REVIEW);
+  mkdirSync(file('api-server/src/main/java'), { recursive: true });
+  mkdirSync(file('business-core/src/main/java'), { recursive: true });
+  put('model/RequestId.java', 'package local.model; public record RequestId(int value) {}');
+  put('service/RequestFlow.java', 'package local.workflow; public class RequestFlow {}');
+  put('api/Core.java', 'package local.api; public record Core(int id) {}');
+  assert.throws(() => importLayers('../api-server'), /Expected --from-module/);
+  assert.throws(() => importLayers(), /Ambiguous added Java/);
+  assert.equal(existsSync(file('business-core/src/main/java/local/model/RequestId.java')), false);
+  assert.equal(existsSync(file(java('workflow/RequestFlow'))), false);
+  assert.equal(existsSync(file('api-server/src/main/java/local/api/Core.java')), false);
+  assert.equal(get(HARNESS_PROFILE_PATH), profileBefore);
+  rmSync(file('api/Core.java'));
+  put('api/RequestView.java', 'package local.api; public record RequestView(int id) {}');
+  const policy = 'config/governance/authorization-policies.json';
+  put(policy, JSON.stringify({ operationBindings: [{ method: 'GET', path: '/api/requests', access: 'PUBLIC' }] }));
+  assert.throws(() => importLayers(), /Existing harness baseline drift/);
+  assert.equal(get(HARNESS_PROFILE_PATH), profileBefore);
+  rmSync(file(policy));
+  const layers = importLayers();
+  assert.deepEqual(layers.addedSources.map(row => row.path).sort(),
+    ['api-server/src/main/java/local/api/RequestView.java', java('workflow/RequestFlow'),
+      'business-core/src/main/java/local/model/RequestId.java']);
+  assert.equal(layers.environmentApproved, false);
+  assert.equal(get(REVIEW), reviewBefore);
+  assert.equal(get(lock), original);
+  assert.equal(get(MANIFEST_PATH), manifest());
   const before = [get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
   add('Removed');
   assert.throws(extend, /resurrected/);
