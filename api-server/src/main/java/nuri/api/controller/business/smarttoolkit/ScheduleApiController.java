@@ -114,7 +114,7 @@ public class ScheduleApiController {
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#deleteSchedule')")
     public ResponseEntity<ApiResponse<Void>> deleteSchedule(
             @PathVariable Long schdlSn,
-            // 누락 버전은 서비스가 인가 판정 뒤 거부하므로 @NotNull 을 붙이지 않는다(무권한 호출자는 403).
+            // 누락 버전은 서비스가 인가 판정 뒤 거부하므로 @NotNull 을 붙이지 않는다(음수 값은 @Min(0) 이 바인딩에서 400 거부).
             @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
             @RequestParam(required = false)
             @Min(0)

@@ -255,7 +255,7 @@ class ScheduleCalendarQueryIntegrationTest {
     }
 
     @Test
-    @DisplayName("일정 삭제(MF-062): 무권한자는 version 생략 시에도 403, 소유자는 구버전 409·누락 400·일치 200")
+    @DisplayName("일정 삭제(MF-062): version 누락 시 무권한자는 403, 소유자는 구버전 409·누락 400·일치 200")
     void deleteEnforcesVersionAfterAuthorization() throws Exception {
         long id = createSharedSchedule(owner, "버전 확인 일정", "20261015");
         mvc.perform(put("/api/v1/schedules/{id}", id).with(user(principal(owner))).with(csrf())

@@ -91,16 +91,7 @@ public class SysLogRepositoryImpl implements SysLogRepositoryCustom {
         return deleted;
     }
 
-    /**
-     * 검색어 술어.
-     *
-     * <p>[2026-08-29] 종전에는 조인한 공통코드의 {@code dtlCdNm}(처리구분 코드명)을 검색했다.
-     * 화면은 '서비스 설명 · 요청ID' 로 검색된다고 안내하고 표에도 같은 이름의 열을 보여 주므로,
-     * 관리자는 그 열의 값을 붙여 넣는다 — 그러면 언제나 0건이다. 두 열이 읽는 필드
-     * ({@code srvcNm}·{@code dmndId})를 그대로 검색한다.
-     *
-     * <p>공통코드 조인은 남긴다 — '처리구분' 열 표시에 여전히 쓰인다.
-     */
+    /** 그 발생일자(yyyyMMdd)에 기록된 실패 요청 수 — 관리자 홈 운영 신호(OperationalSignalService)가 읽는다. */
     @Override
     public long countFailedByOcrnYmd(String ocrnYmd) {
         Long count = queryFactory
@@ -123,6 +114,12 @@ public class SysLogRepositoryImpl implements SysLogRepositoryCustom {
                 .or(QSysLog.sysLog.errSeCd.in("SERVER", "CLIENT", "Y"));
     }
 
+    /**
+     * 검색어 술어.
+     *
+     * <p>조인한 공통코드의 {@code dtlCdNm}(처리구분 코드명) 대신, 화면 안내·표 열('서비스 설명 · 요청ID')이
+     * 실제로 읽는 필드({@code srvcNm}·{@code dmndId})를 검색한다. 공통코드 조인은 '처리구분' 열 표시를 위해 남긴다.
+     */
     private BooleanExpression searchWordLike(String searchWrd) {
         if (!StringUtils.hasText(searchWrd)) return null;
         return QSysLog.sysLog.srvcNm.contains(searchWrd)
