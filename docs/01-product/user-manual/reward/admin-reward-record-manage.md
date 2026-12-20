@@ -98,6 +98,4 @@ routes:
 
 ### 8.3 알려진 한계
 
-- `RewardManageClient.tsx:399`의 `<StandardDataTable>`이 `keyField="rwrdSn"`을 누락해 행 키가 배열 인덱스로 폴백됩니다.
-- 백엔드는 첨부(`atchFileSn`, `clearAttachment`)를 지원하나 UI에 업로드·표시 기능이 없으며, `config/modules/reward.json`에는 제거된 결재 연동(`ifml_atrz_sn`, `requires: ["informalsanction"]`) 메타데이터가 남아 있습니다.
-- `rwardNm`·`rwardCode`·`pblenCn`이 `.trim()`을 생략하며, DTO `rwardNm`에 `@NotBlank`가 누락돼 있고, 페이지 번호가 `?page=` URL에 동기화되지 않으며 브라우저 `<title>`(`포상 및 상훈 관리`)과 화면명(`포상 기록 관리`)이 다릅니다.
+- `config/modules/reward.json`에는 제거된 결재 연동(`ifml_atrz_sn`, `requires: ["informalsanction"]`) 메타데이터가 남아 있습니다.

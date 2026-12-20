@@ -14,14 +14,14 @@ routes:
 
 - **대상 사용자**: 로그인한 일반 사용자 및 관리자
 - **적용 구성**: `일정(schedule)` 선택 모듈
-- **선행 조건**: `SCHEDULE_READ`, `SCHEDULE_CREATE`, `SCHEDULE_UPDATE`, `SCHEDULE_DELETE`(기본 `ROLE_USER`, `ROLE_ADMIN`, `ROLE_SYSTEM`). 전사 일정(`'3'`) 등록·수정·삭제는 **`SCHEDULE_UPDATE_ALL`/`SCHEDULE_DELETE_ALL`**이 필요합니다.
+- **선행 조건**: `SCHEDULE_READ`, `SCHEDULE_CREATE`, `SCHEDULE_UPDATE`, `SCHEDULE_DELETE`(기본 `ROLE_USER`, `ROLE_ADMIN`, `ROLE_SYSTEM`). 전사 일정(`'3'`) 등록·수정·삭제는 `SCHEDULE_UPDATE_ALL`/`SCHEDULE_DELETE_ALL` 권한이 필요합니다.
 
 ## 2. 메뉴 및 화면 진입
 
 | 메뉴 경로 | URL | 설명 |
 |---|---|---|
-| `나의 업무 > 일정` | `/smart-toolkit/schedule` | 월간 캘린더, 날짜 필터, 첨부파일, 개인·부서·전사 공유 등록 |
-| (직접 URL 전용·고립 라우트) | `/smart-toolkit/schedule/dept` | 부서 일정(`schdlSeCd='1'`) 전용 목록·검색 화면(인앱 링크 없음) |
+| `나의 업무 > 일정` | `/smart-toolkit/schedule` | 월간 캘린더, 날짜 필터, 첨부파일, 개인·부서·전사 공유 등록, 부서 일정 관리 진입 링크 |
+| `일정 > 부서 일정 관리` | `/smart-toolkit/schedule/dept` | 부서 일정(`schdlSeCd='1'`) 전용 목록·검색·등록·수정·삭제 화면(캘린더 복귀 링크 제공) |
 
 업무 홈(`/`)의 `오늘 일정` 카드와 `나의 업무` 탭 바의 `일정` 탭에서도 월간 캘린더로 이동할 수 있습니다.
 
@@ -115,7 +115,4 @@ routes:
 
 ### 8.3 알려진 한계
 
-- `/smart-toolkit/schedule/dept`는 메뉴·인앱 링크·브레드크럼·탭 복귀가 없는 고립 라우트이며, `useDirtyCloseGuard`·성공 토스트·검색 `<label>`/`aria-label` 누락, 키 입력마다 즉시 API 호출, 서버 오류 메시지 삼킴, 종료일 미지정 `~ -` 표시, 모순 주석(`atchFileSn`) 등의 격차가 있습니다.
-- 월간 캘린더 표와 `일정 상세 정보` 모달에 공유 범위(`개인`/`부서`/`전사`)와 작성자가 표시되지 않아 `일정 수정`을 열어야 확인할 수 있습니다.
-- `ScheduleRepository.java:15,23`의 `LIKE` 검색에 `ESCAPE` 절이 없어 `%`/`_`가 와일드카드로 동작하며, `DELETE` API는 `version` 검증 없이 물리 삭제합니다.
-- `/smart-toolkit/schedule`의 `pagePermissions`가 `[]`여서 `SCHEDULE_READ` 회수 시 API `403` 오류가 발생하며, 3상태 코드(`1`/`2`/`3`)에 체크박스 2개를 사용합니다.
+- `tb_schdl_info`의 공유 범위 코드에는 DB `CHECK` 제약이 없습니다.

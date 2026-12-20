@@ -140,12 +140,12 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       .catch(async () => {
         await userPage.getByRole('button', { name: /쪽지 열기/ }).nth(1).click();
       });
-    const detailDlg = userPage.getByRole('dialog', { name: '쪽지 데이터 상세 정보' });
+    const detailDlg = userPage.getByRole('dialog', { name: '쪽지 상세 정보' });
     await detailDlg.waitFor({ state: 'visible', timeout: 15_000 });
     await captureShot(userPage, shotsDir, manifestShots, {
       id: 'note-detail-received',
       file: 'note-detail-received.png',
-      caption: '받은 쪽지 상세 모달(쪽지 데이터 상세 정보)',
+      caption: '받은 쪽지 상세 모달(쪽지 상세 정보)',
       audience: 'user',
       route: '/note',
       expectRoute: { pathname: '/note', dialog: true },
@@ -164,7 +164,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
     await adminPage.getByRole('tab', { name: '보낸 쪽지함', exact: true }).click();
     await adminPage.getByText('주간 업무 보고 자료 검토 요청').first().waitFor({ state: 'visible', timeout: 20_000 });
     await adminPage.getByRole('button', { name: /쪽지 열기/ }).first().click();
-    const sentDlg = adminPage.getByRole('dialog', { name: '쪽지 데이터 상세 정보' });
+    const sentDlg = adminPage.getByRole('dialog', { name: '쪽지 상세 정보' });
     await sentDlg.waitFor({ state: 'visible', timeout: 15_000 });
     await pause(200);
     await captureShot(adminPage, shotsDir, manifestShots, {
