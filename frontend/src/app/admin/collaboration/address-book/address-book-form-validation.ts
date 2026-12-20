@@ -9,7 +9,7 @@ import type { NameCard } from '@/types/business/addressbook';
 const addressBookNameSchema = AddressBookDtoSchema.shape.adbkNm
   .trim()
   .min(1, '주소록 명칭을 입력해 주세요.')
-  .max(100, '주소록 명칭은 최대 100자까지 입력할 수 있습니다.');
+  .max(200, '주소록 명칭은 최대 200자까지 입력할 수 있습니다.');
 
 const releaseScopeSchema = AddressBookDtoSchema.shape.rlsScopeCd
   .trim()

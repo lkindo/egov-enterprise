@@ -627,7 +627,7 @@ export interface paths {
         post?: never;
         /**
          * 템플릿 삭제
-         * @description 템플릿을 삭제합니다. 게시판이 참조 중인 템플릿은 삭제하지 않습니다(409).
+         * @description 템플릿을 삭제합니다. 게시판·커뮤니티 등 다른 기능이 참조 중인 템플릿은 삭제하지 않습니다(409).
          */
         delete: operations["deleteTmplatInfo"];
         options?: never;
@@ -6855,7 +6855,11 @@ export interface components {
             tmpltNm: string;
             tmpltPath: string;
             tmpltSeCd: string;
-            useYn: string;
+            /**
+             * @description 사용 여부
+             * @enum {string}
+             */
+            useYn: "Y" | "N";
             frstRgtrId?: string;
             /** Format: date-time */
             crtDt?: string;
@@ -7060,6 +7064,7 @@ export interface components {
         /** @description 팝업 저장 요청 */
         PopupSaveRequest: {
             popupTtlNm: string;
+            /** @description 팝업 이미지 주소 (/로 시작하는 사이트 안 경로. 외부 http(s) URL은 허용하지 않습니다.) */
             fileUrl?: string;
             popupWdthPstn?: string;
             popupVrtcPstn?: string;
@@ -7708,7 +7713,7 @@ export interface components {
              */
             pscpNope?: number;
             /**
-             * @description 참가 신청 마감일(yyyyMMdd, 한국 날짜). 정하면 사용자 '행사 참가' 화면에서 이날까지 신청을 받고, 비우면 신청을 받지 않는다. 행사 종료일보다 늦을 수 없다.
+             * @description 참가 신청 마감일(yyyyMMdd, 한국 날짜). 정하면 사용자 '행사 참가' 화면에서 이날까지 신청을 받고, 비우면 신청을 받지 않는다. 등록하거나 시작일·마감일을 바꿀 때는 오늘 이후이며 행사 시작일(없으면 종료일) 이하이어야 한다(종료일 초과는 항상 거부).
              * @example 20260520
              */
             aplyDdlnYmd?: string;
@@ -7923,23 +7928,23 @@ export interface components {
              */
             emlAddr?: string;
             /**
-             * @description 집 전화번호
-             * @example 02-1234-5678
+             * @description 집 전화번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)
+             * @example 0212345678
              */
             homeTelno?: string;
             /**
-             * @description 휴대전화 번호
-             * @example 010-1234-5678
+             * @description 휴대전화 번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)
+             * @example 01012345678
              */
             mblTelno?: string;
             /**
-             * @description 사무실 전화번호
-             * @example 02-987-6543
+             * @description 사무실 전화번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)
+             * @example 029876543
              */
             ofcTelno?: string;
             /**
-             * @description 팩스 번호
-             * @example 02-111-2222
+             * @description 팩스 번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)
+             * @example 021112222
              */
             faxNo?: string;
         };
@@ -8667,14 +8672,14 @@ export interface components {
         /** @description 기관코드 수신 정보 DTO */
         InstitutionCodeRecptnDto: {
             /** @description 발생일자 */
-            ocrnYmd?: string;
+            ocrnYmd: string;
             /** @description 기관코드 */
-            instCd?: string;
+            instCd: string;
             /**
              * Format: int64
              * @description 작업일련번호
              */
-            jobSn?: number;
+            jobSn: number;
             /** @description 변경구분코드 */
             chgSeCd?: string;
             /** @description 처리구분 */
@@ -13609,7 +13614,7 @@ export interface components {
              */
             pscpNope?: number;
             /**
-             * @description 참가 신청 마감일(yyyyMMdd, 한국 날짜). 정하면 사용자 '행사 참가' 화면에서 이날까지 신청을 받고, 비우면 신청을 받지 않는다. 행사 종료일보다 늦을 수 없다.
+             * @description 참가 신청 마감일(yyyyMMdd, 한국 날짜). 정하면 사용자 '행사 참가' 화면에서 이날까지 신청을 받고, 비우면 신청을 받지 않는다. 등록하거나 시작일·마감일을 바꿀 때는 오늘 이후이며 행사 시작일(없으면 종료일) 이하이어야 한다(종료일 초과는 항상 거부).
              * @example 20260520
              */
             aplyDdlnYmd?: string;
@@ -18225,7 +18230,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
-            /** @description 게시판이 이 템플릿을 참조 중이라 삭제할 수 없음 (code: C014) */
+            /** @description 게시판·커뮤니티 등 다른 기능이 이 템플릿을 참조 중이라 삭제할 수 없음 (code: C014) */
             409: {
                 headers: {
                     [name: string]: unknown;

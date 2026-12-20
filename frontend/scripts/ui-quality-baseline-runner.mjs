@@ -2064,7 +2064,7 @@ async function exerciseState(page, stateCase, preparation, { browser, baseOrigin
     }
     case 'wizard-validation': {
       await page.getByRole('button', { name: /다음 단계로/ }).click();
-      const validationVisible = await visibleWithin(page.getByText('게시판 명칭을 2자 이상 입력해 주세요.', { exact: true }), 5_000);
+      const validationVisible = await visibleWithin(page.getByText('게시판 명칭을 입력해 주세요.', { exact: true }), 5_000);
       const firstStepStillActive = await visibleWithin(
         page.getByRole('heading', { level: 2, name: '용도·기본정보', exact: true }),
         5_000,

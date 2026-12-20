@@ -46,7 +46,7 @@ vi.mock('@/app/components/ui/toast', () => ({
   useToast: () => ({ toast: mocks.toast }),
 }));
 
-type TemplateRow = { tmpltId: string; tmpltNm: string; tmpltSeCd: string; tmpltPath: string; useYn: string; version?: number };
+type TemplateRow = { tmpltId: string; tmpltNm: string; tmpltSeCd: string; tmpltPath: string; useYn: 'Y' | 'N'; version?: number };
 
 function renderClient(templates: TemplateRow[] = []) {
   const templatesPromise = Object.assign(Promise.resolve(templates), {

@@ -95,7 +95,7 @@ public class SensitiveAuditQueryService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "조회 기간은 시작일과 종료일을 함께 입력하세요.");
         }
         if (hasFrom) {
-            LogSearchPeriod.requireOrdered(fromDate, toDate);
+            LogSearchPeriod.requireOrdered(fromDate, toDate, "fromDate", "toDate");
             LocalDateTime start = LogSearchPeriod.toLocalDate(fromDate, "fromDate").atStartOfDay();
             LocalDateTime end = LogSearchPeriod.toLocalDate(toDate, "toDate").atTime(LocalTime.MAX);
             where.and(log.adtDt.between(start, end));

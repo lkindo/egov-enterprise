@@ -31,7 +31,7 @@ export const AddressBookUserDtoSchema = /*#__PURE__*/ (() => z.object({
   homeTelno: z.string().min(0).max(11).optional(),
   mblTelno: z.string().min(0).max(11).optional(),
   ofcTelno: z.string().min(0).max(11).optional(),
-  faxNo: z.string().min(0).max(11).optional(),
+  faxNo: z.string().min(0).max(20).optional(),
 }))();
 export type AddressBookUserDto = z.infer<typeof AddressBookUserDtoSchema>;
 
@@ -131,7 +131,7 @@ export const AddressBookUserDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   homeTelno: z.string().min(0).max(11).optional(),
   mblTelno: z.string().min(0).max(11).optional(),
   ofcTelno: z.string().min(0).max(11).optional(),
-  faxNo: z.string().min(0).max(11).optional(),
+  faxNo: z.string().min(0).max(20).optional(),
 }))();
 
 export const AddressBookUserDtoResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -143,7 +143,7 @@ export const AddressBookUserDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   homeTelno: z.string().min(0).max(11).optional().nullable(),
   mblTelno: z.string().min(0).max(11).optional().nullable(),
   ofcTelno: z.string().min(0).max(11).optional().nullable(),
-  faxNo: z.string().min(0).max(11).optional().nullable(),
+  faxNo: z.string().min(0).max(20).optional().nullable(),
 }))();
 
 export const ApiResponsePageResponseAddressBookDtoRequestSchema = /*#__PURE__*/ (() => z.object({

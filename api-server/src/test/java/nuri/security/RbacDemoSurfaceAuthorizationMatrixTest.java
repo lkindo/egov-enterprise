@@ -236,13 +236,13 @@ class RbacDemoSurfaceAuthorizationMatrixTest {
                         """, "/data", ""),
                 new ManagedSurface("/api/v1/admin/system/popups", "POPUP", "POPUP_ADMIN_READ", "popupTtlNm",
                         """
-                        {"popupTtlNm":"%s","fileUrl":"https://example.invalid/rbac",
+                        {"popupTtlNm":"%s","fileUrl":"/rbac-fixture.png",
                          "ntceBgnde":"2026-10-01","ntceEndde":"2026-10-02","stopvewSetupYn":"N","ntceYn":"N"}
                         """, "/data", ""),
                 new ManagedSurface("/api/v1/admin/system/templates", "TEMPLATE", "TEMPLATE_READ", "tmpltNm",
                         """
                         {"tmpltId":"RBAC_HTTP_TMPL","tmpltNm":"%s","tmpltPath":"/rbac-fixture",
-                         "tmpltSeCd":"GNR","useYn":"Y"}
+                         "tmpltSeCd":"TMPT01","useYn":"Y"}
                         """, "", "RBAC_HTTP_TMPL"));
     }
 

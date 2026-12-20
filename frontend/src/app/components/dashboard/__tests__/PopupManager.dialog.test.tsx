@@ -194,6 +194,11 @@ describe('공지 팝업 이미지 경로 검증', () => {
     '/images/a%2f..%2fb.png',
     '/images/%ZZ.png',
     '/images/\u0000.png',
+    '/api/v1/./files/202',
+    '/api/v1/%2e/files/202',
+    '/images/%E0.png',
+    '/images/%\uFF14\uFF11.png',
+    '/images/%85.png',
   ])('외부·스크립트·상대·우회 경로 %j 는 거부하고 빈 상태 문구를 그린다', async (fileUrl) => {
     expect(safePopupImageSrc(fileUrl)).toBeNull();
     harness.popups.mockResolvedValue([popup(1, '안내', { fileUrl })]);

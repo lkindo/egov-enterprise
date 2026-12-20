@@ -69,6 +69,8 @@ public class AdministCodeService {
         // 입력 검사는 중복(409)·상위(400/404) 판정 뒤에 둔다 — 그 판정으로 거부되던 요청은 같은 응답을 받는다.
         assertCode(dto.getAdmdstCd());
         assertZoneName(dto.getAdmdstZoneNm());
+        assertSectionCode(dto.getAdmdstSeCd());
+        assertUseYn(dto.getUseYn());
 
         AdministCode entity = AdministCode.builder()
                 .admdstCd(dto.getAdmdstCd())
@@ -93,6 +95,8 @@ public class AdministCodeService {
         assertHierarchy(code, dto.getUpAdmdstCd(), entity.getUpAdmdstCd());
         // 구역명 검사는 대상(404)·버전(409)·상위(400/404) 판정 뒤에 둔다 — 그 판정으로 거부되던 요청은 같은 응답을 받는다.
         assertZoneName(dto.getAdmdstZoneNm());
+        assertSectionCode(dto.getAdmdstSeCd());
+        assertUseYn(dto.getUseYn());
         entity.update(dto.getAdmdstSeCd(), dto.getAdmdstZoneNm(), blankToNull(dto.getUpAdmdstCd()), dto.getUseYn(), userId);
     }
 
@@ -182,6 +186,28 @@ public class AdministCodeService {
     private static void assertZoneName(String zoneName) {
         if (zoneName == null || zoneName.isBlank()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "행정구역명을 입력해 주세요.");
+        }
+    }
+
+    /**
+     * 구분 코드는 법정동(1)·행정동(2)만 쓴다. DTO 는 이관 행의 빈 값을 내보내는 조회 응답과 공용이라
+     * DTO 패턴 대신 쓰기 경계에서 강제한다.
+     */
+    private static void assertSectionCode(String sectionCode) {
+        if (!"1".equals(sectionCode) && !"2".equals(sectionCode)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "행정구역 구분 코드는 법정동(1) 또는 행정동(2)이어야 합니다.");
+        }
+    }
+
+    /**
+     * 사용 여부는 Y 또는 N 만 쓴다. DTO 는 이관된 옛 행의 빈 값을 빈 문자열로 내보내는 조회 응답과 공용이라
+     * DTO 패턴 대신 쓰기 경계에서 강제한다.
+     */
+    private static void assertUseYn(String useYn) {
+        if (!"Y".equals(useYn) && !"N".equals(useYn)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "사용 여부는 Y 또는 N이어야 합니다.");
         }
     }
 

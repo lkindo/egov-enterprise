@@ -439,7 +439,9 @@ export default function TemplateAdminClient({
                   value={newTemplate.useYn}
                   onValueChange={(v) => {
                     validation.clearError('useYn');
-                    setNewTemplate(prev => ({ ...prev, useYn: v }));
+                    if (v === 'Y' || v === 'N') {
+                      setNewTemplate(prev => ({ ...prev, useYn: v }));
+                    }
                   }}
                 >
                   <SelectTrigger id="tmplt-use-yn" {...validation.fieldProps('useYn')} aria-required="true" className="rounded-lg border-2 border-input bg-muted/50 font-bold text-xs tracking-tight focus:bg-card">

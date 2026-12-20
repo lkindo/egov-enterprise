@@ -32,5 +32,29 @@ class SafeUrlsTest {
     void acceptsMissingValues() {
         assertThat(SafeUrls.isLinkable(null)).isTrue();
         assertThat(SafeUrls.isLinkable("  ")).isTrue();
+        assertThat(SafeUrls.isSameOriginPath(null)).isTrue();
+        assertThat(SafeUrls.isSameOriginPath("  ")).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/images/notice.png", "/images/notice.png?v=1", "/images/%EA%B3%B5%EC%A7%80.png", "/images/a+b.png", "/"})
+    @DisplayName("같은 출처 절대 경로는 받는다")
+    void acceptsSameOriginPaths(String url) {
+        assertThat(SafeUrls.isSameOriginPath(url)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "https://example.invalid/notice.png", "http://example.invalid/notice.png", "//evil.example/notice.png",
+        "/\\evil.example/notice.png", "data:image/svg+xml,<svg/>", "javascript:alert(1)", "blob:https://example.test/id",
+        "notice.png", "/\t/evil.example", "/images\\a.png", "/images/../secret.png", "/images/%2e%2e/secret.png",
+        "/images/a%2f..%2fb.png", "/images/a%5cb.png", "/images/%ZZ.png", "/images/\u0000.png", "/images/%00.png",
+        "/images/a\u00a0b.png", " /api/v1/files/101 ", "/images/notice.png ",
+        "/api/v1/./files/202", "/api/v1/%2e/files/202", "/images/%E0.png", "/images/%C0%AE.png", "/images/%2.png",
+        "/images/%\uFF14\uFF11.png",
+    })
+    @DisplayName("외부 URL·스크립트·상대·우회 경로는 거부한다")
+    void rejectsNonSameOriginPaths(String url) {
+        assertThat(SafeUrls.isSameOriginPath(url)).isFalse();
     }
 }

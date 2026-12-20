@@ -258,32 +258,33 @@ class PopupServiceImplTest {
     @DisplayName("팝업 등록 - 위험한 스킴과 프로토콜 상대 주소는 저장하지 않는다")
     void createPopup_rejectsUnsafeUrls() {
         authenticate("POPUP_CREATE");
-        for (String url : java.util.List.of("javascript:alert(1)", "data:image/svg+xml,x", "vbscript:x", "//attacker.test")) {
+        for (String url : java.util.List.of(
+                "javascript:alert(1)", "data:image/svg+xml,x", "vbscript:x", "//attacker.test",
+                "https://cdn.example.test/banner.png", "http://cdn.example.test/banner.png",
+                "/images/../secret.png", "/images/%2e%2e/secret.png", " /api/v1/files/101 ",
+                "/api/v1/./files/202", "/api/v1/%2e/files/202")) {
             PopupDto dto = PopupDto.builder().popupTtlNm("위험").fileUrl(url).build();
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> popupService.createPopup("admin", dto))
                     .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE);
         }
+        org.mockito.Mockito.verifyNoInteractions(attachmentAssignmentPolicy);
         org.mockito.Mockito.verify(popupRepository, org.mockito.Mockito.never()).save(any(Popup.class));
     }
 
     @Test
-    @DisplayName("팝업 등록 - 외부 URL과 일반 내부 자산 경로는 첨부 검증 대상이 아니다")
+    @DisplayName("팝업 등록 - 일반 내부 자산 경로는 첨부 검증 대상이 아니다")
     void createPopup_nonAttachmentUrlsRemainAllowed() {
         authenticate("POPUP_CREATE");
         given(popupRepository.save(any(Popup.class)))
                 .willReturn(Popup.builder().popupSn(1L).build());
 
         popupService.createPopup("admin", PopupDto.builder()
-                .popupTtlNm("External")
-                .fileUrl("https://cdn.example.test/api/v1/files/101")
-                .build());
-        popupService.createPopup("admin", PopupDto.builder()
                 .popupTtlNm("Asset")
                 .fileUrl("/assets/popup.html")
                 .build());
 
         verifyNoInteractions(attachmentAssignmentPolicy);
-        verify(popupRepository, times(2)).save(any(Popup.class));
+        verify(popupRepository, times(1)).save(any(Popup.class));
     }
 
     @Test
@@ -494,8 +495,8 @@ class PopupServiceImplTest {
                 .version(0)
                 .build());
         popupService.updatePopup(1L, "updater", PopupDto.builder()
-                .popupTtlNm("EXTERNAL")
-                .fileUrl("https://cdn.example.test/banner.png")
+                .popupTtlNm("INTERNAL_ASSET")
+                .fileUrl("/images/banner.png")
                 .version(0)
                 .build());
 

@@ -88,6 +88,14 @@ class SensitiveAuditQueryServiceTest {
         signIn("ADT_LOG_READ");
         assertThatThrownBy(() -> service.search(null, null, "2026-10-01", null, 0, 20)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.search(null, null, "2026-10-02", "2026-10-01", 0, 20)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.search(null, null, "bad-date", "2026-10-01", 0, 20))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("fromDate")
+                .hasMessageNotContaining("searchKeywordFrom");
+        assertThatThrownBy(() -> service.search(null, null, "2026-10-01", "bad-date", 0, 20))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("toDate")
+                .hasMessageNotContaining("searchKeywordTo");
         assertThatThrownBy(() -> service.search(null, null, null, null, 0, 101)).isInstanceOf(BusinessException.class);
         verifyNoInteractions(repository);
     }

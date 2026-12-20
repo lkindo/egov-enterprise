@@ -504,8 +504,8 @@ describe('app shell accessibility source contract', () => {
     const userOrgFallbackTitles = [
       ['absences', '부재 상태를 불러오는 중'],
       ['departments', '부서 관리를 불러오는 중'],
-      ['indvdl-info-policy', '개인정보 정책을 불러오는 중'],
-      ['login-policy', '사용자 로그인 정책을 불러오는 중'],
+      ['indvdl-info-policy', '조직 정책을 불러오는 중'],
+      ['login-policy', '조직 정책을 불러오는 중'],
       ['manage', '사용자 관리를 불러오는 중'],
     ];
     for (const [route, title] of userOrgFallbackTitles) {
