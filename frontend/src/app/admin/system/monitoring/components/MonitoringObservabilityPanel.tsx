@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { toDisplayDateTime } from '@/lib/format-date';
+import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { useChartColors } from '@/lib/hooks/useChartColors';
 import type { AttachmentIntegrityReport } from '@/services/foundation/system/AttachmentIntegrityService';
 import type { HealthResponse } from '@/services/foundation/system/MonitoringAdminService';
@@ -23,6 +24,8 @@ const GaugeChart = dynamic(
 interface MonitoringObservabilityPanelProps {
   /** 상태 지표(health·CPU·메모리)를 읽을 수 있는가(OPS_READ). 거짓이면 지표 대신 권한 안내를 보인다 — 허브는 그때 지표를 조회하지 않는다. */
   canViewStatus: boolean;
+  /** 첨부 정합성 점검을 실행할 수 있는가(FILE_AUDIT). 거짓이면 점검 실행 단추 대신 권한 안내를 보인다. */
+  canAuditFiles: boolean;
   isActuatorUnavailable: boolean;
   isHealthKnown: boolean;
   healthStatus: string | null;
@@ -39,6 +42,7 @@ interface MonitoringObservabilityPanelProps {
 
 export function MonitoringObservabilityPanel({
   canViewStatus,
+  canAuditFiles,
   isActuatorUnavailable,
   isHealthKnown,
   healthStatus,
@@ -97,22 +101,30 @@ export function MonitoringObservabilityPanel({
               첨부 레코드와 저장소 실물을 대조합니다. 전량을 훑으므로 누를 때만 실행됩니다.
             </p>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onRunIntegrityScan}
-            disabled={isIntegrityRunning}
-            aria-busy={isIntegrityRunning || undefined}
-            className="rounded-lg text-xs font-bold shrink-0 h-[var(--control-h)]"
-          >
-            {isIntegrityRunning ? '점검 중…' : '점검 실행'}
-          </Button>
+          {canAuditFiles ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onRunIntegrityScan}
+              disabled={isIntegrityRunning}
+              aria-busy={isIntegrityRunning || undefined}
+              className="rounded-lg text-xs font-bold shrink-0 h-[var(--control-h)]"
+            >
+              {isIntegrityRunning ? '점검 중…' : '점검 실행'}
+            </Button>
+          ) : (
+            <p role="status" className="text-xs text-muted-foreground">
+              첨부 정합성 점검 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
+            </p>
+          )}
         </div>
 
         {Boolean(integrityError) && (
           <div role="alert" className="text-xs font-medium text-destructive-emphasis">
-            점검을 실행하지 못했습니다. 잠시 후 다시 시도해 주세요.
+            {getHttpStatus(integrityError) === 403
+              ? '첨부 정합성 점검 권한이 없습니다. 시스템 관리자에게 문의해 주세요.'
+              : '점검을 실행하지 못했습니다. 잠시 후 다시 시도해 주세요.'}
           </div>
         )}
 

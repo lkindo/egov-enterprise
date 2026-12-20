@@ -27,7 +27,7 @@ const mocks = vi.hoisted(() => ({
   scheduleLoading: false,
   /** 조회가 멈춰(오프라인) 불러오는 중은 아니지만 받은 값도 없는 상태. */
   schedulePaused: false,
-  permissions: [] as string[],
+  permissions: ['SCHEDULE_READ'] as string[],
 }));
 
 vi.mock('next/navigation', () => ({
@@ -124,8 +124,8 @@ describe('ScheduleCalendarClient 모달 기본 일자와 미저장 이탈 보호
     mocks.scheduleRows = [];
     mocks.scheduleLoading = false;
     mocks.schedulePaused = false;
-    // 일정 등록 단추는 등록 기능 권한이 있어야 보인다.
-    mocks.permissions = ['SCHEDULE_CREATE'];
+    // 일정 목록 조회와 등록 단추에는 각각 조회·등록 기능 권한이 필요하다.
+    mocks.permissions = ['SCHEDULE_READ', 'SCHEDULE_CREATE'];
   });
 
   // [2026-11-07 화면 용어 원장 검토] 월별 응답은 배열이라 조회가 끝나기 전 schedules 가 [] 였고, 툴바가 "총 0건" 을

@@ -390,6 +390,33 @@ describe('API 클라이언트 인터셉터', () => {
       expect(authCheckResult).toBe(authCheckError);
     });
 
+    it('SESSION_REPLACED 로 세션이 끝나면 epoch 구독보다 먼저 대기 승인 건수를 세어 미전송 안내를 남긴다', async () => {
+      const store = new Map<string, string>();
+      const sessionStorage = {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => { store.set(key, value); },
+        removeItem: (key: string) => { store.delete(key); },
+      };
+      const win = { location: { pathname: '/admin', href: '' }, dispatchEvent: vi.fn(), sessionStorage };
+      Object.defineProperty(globalThis, 'window', { value: win, configurable: true, writable: true });
+      const { instance, captured } = await loadClient();
+      const { pendingApprovalCommits, scheduleApprovalCommit } = await import('@/app/approvals/approval-undo-queue');
+      const { takeSignOutNotices } = await import('@/lib/auth/before-sign-out');
+      const { markSignedIn } = await import('@/lib/auth/authorization-state');
+      markSignedIn();
+      expect(scheduleApprovalCommit(777, vi.fn().mockResolvedValue(undefined))).toBe(true);
+      const initial = await captured.requestOk!({ url: '/notifications', headers: {} });
+      const replaced = Object.assign(new Error('session replaced'), {
+        response: { status: 401, data: { success: false, code: 'SESSION_REPLACED', message: 'replaced' } },
+      });
+      instance.post.mockRejectedValue(replaced);
+
+      await expect(captured.responseErr!({ config: initial, response: { status: 401 } })).rejects.toBe(replaced);
+      expect(pendingApprovalCommits()).toEqual([]);
+      expect(takeSignOutNotices()).toEqual([{ key: 'signOut.unsentApprovals', values: { count: 1 } }]);
+      markSignedIn();
+    });
+
     it.each([
       { name: '네트워크 단절', response: undefined },
       { name: '일시적 서비스 장애', response: { status: 502, data: { success: false, code: 'REISSUE_PROXY_ERROR', message: 'proxy down' } } },

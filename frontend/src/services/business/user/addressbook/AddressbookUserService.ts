@@ -19,6 +19,7 @@ export interface AddressBook {
   adbkNm: string;
   rlsScopeCd: string;
   wrterId: string;
+  frstRgtrId?: string;
   crtDt: string;
   adbkMan?: NameCard[];
   /** 상세를 읽은 시점의 편집 기준. 목록 응답에는 없을 수 있다. */
@@ -43,7 +44,8 @@ class AddressbookUserService extends ApiService {
       page?: number; 
       size?: number; 
       searchWrd?: string; 
-      searchCnd?: string 
+      searchCnd?: string;
+      scope?: 'mine' | 'all';
     }, 
     config?: AxiosRequestConfig
   ): Promise<PageResponse<AddressBook>> {

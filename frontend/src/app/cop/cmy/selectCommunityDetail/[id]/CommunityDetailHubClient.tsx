@@ -87,8 +87,13 @@ export default function CommunityDetailHubClient({
     회원이 아닐 때는 **조회 자체를 하지 않는다** — 서버가 403 을 줄 것이 확실한 요청을 보내
     콘솔에 오류를 남길 이유가 없고, 화면은 어차피 안내를 보여 준다.
   */
-  // [2026-09-26 DIP B4 P5] 게시판 진입 게이트와 같은 판정 — 회원이거나 전체 열람 권한자(관리자)면 목록을 본다.
-  const canSeeBoards = membershipStatus === 'MEMBER' || canPermission(user, 'BOARD_READ_ALL');
+  // 커뮤니티 게시판 목록 API 는 COMMUNITY_READ + (회원 || BOARD_READ_ALL || BBS_MST_READ_ALL),
+  // 게시판 열기 링크는 (회원 || BOARD_READ_ALL) + BOARD_READ 와 맞춘다.
+  const canReadCommunity = canPermission(user, 'COMMUNITY_READ');
+  const canReadBoards = canPermission(user, 'BOARD_READ');
+  const eligibleForCommunityBoards = membershipStatus === 'MEMBER' || canPermission(user, 'BOARD_READ_ALL');
+  const canSeeBoards = canReadCommunity && (eligibleForCommunityBoards || canPermission(user, 'BBS_MST_READ_ALL'));
+  const canOpenBoards = eligibleForCommunityBoards && canReadBoards;
   const {
     data: boards,
     isLoading: isBoardsLoading,
@@ -305,20 +310,37 @@ export default function CommunityDetailHubClient({
                 <ul className="space-y-3 py-4">
                   {(boards ?? []).map((board) => (
                     <li key={board.bbsId}>
-                      <Link
-                        href={`/admin/community/boards/select-board-list?bbsId=${encodeURIComponent(board.bbsId)}`}
-                        className="flex items-center gap-4 rounded-[var(--radius-hub-widget)] border border-border bg-card px-6 py-4 transition-all hover:bg-muted"
-                      >
-                        <BookOpen size={20} className="shrink-0 text-primary" aria-hidden="true" />
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-bold text-foreground">
-                            {board.bbsTtl || board.bbsId}
+                      {canOpenBoards ? (
+                        <Link
+                          href={`/admin/community/boards/select-board-list?bbsId=${encodeURIComponent(board.bbsId)}`}
+                          className="flex items-center gap-4 rounded-[var(--radius-hub-widget)] border border-border bg-card px-6 py-4 transition-all hover:bg-muted"
+                        >
+                          <BookOpen size={20} className="shrink-0 text-primary" aria-hidden="true" />
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-bold text-foreground">
+                              {board.bbsTtl || board.bbsId}
+                            </span>
+                            {board.bbsExpln ? (
+                              <span className="block truncate text-xs text-muted-foreground">{board.bbsExpln}</span>
+                            ) : null}
                           </span>
-                          {board.bbsExpln ? (
-                            <span className="block truncate text-xs text-muted-foreground">{board.bbsExpln}</span>
-                          ) : null}
-                        </span>
-                      </Link>
+                        </Link>
+                      ) : (
+                        <div className="flex items-center gap-4 rounded-[var(--radius-hub-widget)] border border-border bg-muted/30 px-6 py-4">
+                          <BookOpen size={20} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-bold text-foreground">
+                              {board.bbsTtl || board.bbsId}
+                            </span>
+                            {board.bbsExpln ? (
+                              <span className="block truncate text-xs text-muted-foreground">{board.bbsExpln}</span>
+                            ) : null}
+                          </span>
+                          <span className="shrink-0 text-xs font-medium text-muted-foreground">
+                            {eligibleForCommunityBoards ? '게시판 조회 권한이 없습니다' : '회원만 열 수 있습니다'}
+                          </span>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>

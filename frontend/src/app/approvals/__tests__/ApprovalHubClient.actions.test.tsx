@@ -4,6 +4,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
 import { pendingApprovalCommits, scheduleApprovalCommit } from '../approval-undo-queue';
+import { advanceAuthorizationRequestEpoch } from '@/lib/auth/authorization-state';
 
 const mocks = vi.hoisted(() => ({
   cancelDraft: vi.fn(),
@@ -42,10 +43,10 @@ vi.mock('@/app/components/ui/user-picker', () => ({
   ),
 }));
 
-// 기안 다이얼로그는 자기 테스트(ApprovalDraftDialog.test.tsx)가 있다. 여기서는 열림 상태만 본다.
+// 기안 다이얼로그는 자기 테스트(ApprovalDraftDialog.test.tsx)가 있다. 여기서는 열림 상태와 전달된 복제 원본 제목만 본다.
 vi.mock('../ApprovalDraftDialog', () => ({
-  ApprovalDraftDialog: ({ isOpen }: { isOpen: boolean }) => (
-    isOpen ? <div role="dialog" aria-label="새 결재 기안">기안 다이얼로그</div> : null
+  ApprovalDraftDialog: ({ isOpen, template }: { isOpen: boolean; template?: { docTtl?: string } }) => (
+    isOpen ? <div role="dialog" aria-label="새 결재 기안">기안 다이얼로그{template?.docTtl ? ` · ${template.docTtl}` : ''}</div> : null
   ),
 }));
 
@@ -64,9 +65,9 @@ vi.mock('@/app/components/ui/confirm-modal', () => ({
 }));
 // 버튼은 서버 힌트와 기능 권한을 함께 본다 — 기본은 결재 권한을 모두 가진 사용자이고, 표시 판정 테스트만 권한을 줄인다.
 const FULL_PERMISSIONS = ['APPROVAL_READ', 'APPROVAL_CREATE', 'APPROVAL_APPROVE', 'APPROVAL_CANCEL'];
-const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
+const auth = vi.hoisted(() => ({ esntlId: 'approver', permissions: [] as string[], version: 'v1' }));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { esntlId: 'approver', permissions: auth.permissions, authorizationVersion: 'v1' } }),
+  useAuth: () => ({ user: { id: auth.esntlId, esntlId: auth.esntlId, permissions: auth.permissions, authorizationVersion: auth.version } }),
 }));
 
 vi.mock('@/services/business/user/approval/ApprovalUserService', () => ({
@@ -173,14 +174,16 @@ function renderClient({ appListDefaults = false }: { appListDefaults?: boolean }
   );
   const view = render(tree());
   // 알림 링크를 다시 누른 것처럼 주소가 바뀐 뒤 같은 화면을 다시 그린다.
-  return { ...view, rerenderClient: () => view.rerender(tree()) };
+  return { ...view, queryClient, rerenderClient: () => view.rerender(tree()) };
 }
 
 describe('ApprovalHubClient handleAction pending contract', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     openLink('');
+    auth.esntlId = 'approver';
     auth.permissions = FULL_PERMISSIONS;
+    auth.version = 'v1';
     mocks.requestSupplement.mockResolvedValue(undefined);
     mocks.replaceApprover.mockResolvedValue(undefined);
     mocks.answerSupplement.mockResolvedValue(undefined);
@@ -740,6 +743,15 @@ describe('ApprovalHubClient handleAction pending contract', () => {
     expect(screen.queryByRole('button', { name: '결재 반려' })).not.toBeInTheDocument();
   });
 
+  it('APPROVAL_READ 권한이 없으면 목록·대기 건수 API 를 호출하지 않고 권한 안내를 보인다', async () => {
+    auth.permissions = [];
+    renderClient();
+
+    expect(await screen.findByText('결재 문서 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
+    expect(mocks.getPending).not.toHaveBeenCalled();
+    expect(mocks.getDetail).not.toHaveBeenCalled();
+  });
+
   it('목록 항목에 문서 번호를 보인다 — 알림이 말하는 번호로 찾을 수 있다', async () => {
     renderClient();
     expect(await screen.findByText(/번호 73/)).toBeInTheDocument();
@@ -911,7 +923,9 @@ describe('ApprovalHubClient 결재 동선 검토 수정', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     openLink('');
+    auth.esntlId = 'approver';
     auth.permissions = FULL_PERMISSIONS;
+    auth.version = 'v1';
     mocks.confirm.mockResolvedValue(true);
     mocks.confirmMutation.mockResolvedValue(undefined);
     mocks.replaceApprover.mockResolvedValue(undefined);
@@ -1287,7 +1301,9 @@ describe('ApprovalHubClient 참조된 결재 (D4)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     openLink('');
+    auth.esntlId = 'approver';
     auth.permissions = FULL_PERMISSIONS;
+    auth.version = 'v1';
     mocks.confirm.mockResolvedValue(true);
     mocks.getTaskTypes.mockResolvedValue([]);
     mocks.getPending.mockResolvedValue({ list: [pendingApproval], total: 1 });
@@ -1374,5 +1390,201 @@ describe('ApprovalHubClient 참조된 결재 (D4)', () => {
     expect(await screen.findByRole('button', { name: '결재 승인' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '참조자 추가' })).toBeInTheDocument();
     expect(screen.queryByText(/참조로 받은 문서입니다/)).not.toBeInTheDocument();
+  });
+
+  it('조회 완료 후 APPROVAL_READ 가 회수되면 목록·대기 건수·상세·작성 중 의견을 즉시 제거한다', async () => {
+    const view = renderClient({ appListDefaults: true });
+    expect(await screen.findByRole('button', { name: '결재 승인' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: '결재 의견 (반려·보완 요청 시 필수)' }), { target: { value: '작성 중 의견' } });
+
+    auth.permissions = [];
+    auth.version = 'v2';
+    view.rerenderClient();
+
+    expect(await screen.findByText('결재 문서 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('휴가 신청')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '결재 승인' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: '결재 의견 (반려·보완 요청 시 필수)' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /대기 중인 결재/ })).not.toHaveTextContent('1');
+  });
+
+  it('A→B 계정 전환 시 clear 이후에도 이전 목록·건수·상세를 남기지 않고 B로 A 상세를 조회하지 않는다', async () => {
+    mocks.getPending.mockResolvedValueOnce({ list: [{ ...pendingApproval, ifmlAtrzSn: 73, docTtl: 'A 비밀 문서' }], total: 1 })
+      .mockResolvedValueOnce({ list: [{ ...pendingApproval, ifmlAtrzSn: 73, docTtl: 'A 비밀 문서' }], total: 1 });
+    mocks.getDetail.mockResolvedValueOnce({
+      ...pendingApproval, ifmlAtrzSn: 73, docTtl: 'A 비밀 문서', version: 2, canApprove: true, canWithdraw: false, canResubmit: false,
+    });
+    const view = renderClient({ appListDefaults: true });
+    expect(await screen.findByText('A 비밀 문서')).toBeInTheDocument();
+    expect(mocks.getDetail).toHaveBeenCalledTimes(1);
+
+    const bList = deferred<{ list: Array<typeof pendingApproval & { docTtl?: string }>; total: number }>();
+    const bCount = deferred<{ list: Array<typeof pendingApproval & { docTtl?: string }>; total: number }>();
+    mocks.getPending.mockImplementation(({ size }: { size?: number }) => (size === 1 ? bCount.promise : bList.promise));
+
+    auth.esntlId = 'user-b';
+    auth.permissions = ['APPROVAL_READ'];
+    auth.version = 'v2';
+    view.queryClient.clear();
+    view.rerenderClient();
+
+    expect(screen.queryByText('A 비밀 문서')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /대기 중인 결재/ })).not.toHaveTextContent('1');
+    expect(mocks.getDetail).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      bList.resolve({ list: [{ ...pendingApproval, ifmlAtrzSn: 88, docTtl: 'B 문서', taskSeNm: '출장 신청' }], total: 1 });
+      bCount.resolve({ list: [], total: 2 });
+    });
+    expect(await screen.findByText('B 문서')).toBeInTheDocument();
+    expect(screen.queryByText('A 비밀 문서')).not.toBeInTheDocument();
+  });
+
+  it('승인 대기열에 오른 뒤 조회·승인 권한이 회수되면 대기 배너를 지우고 타이머·언마운트에도 보내지 않는다', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mocks.getPending.mockResolvedValue({ list: [{ ...pendingApproval, ifmlAtrzSn: 73, docTtl: '대기 승인 문서', version: 2 }], total: 1 });
+      mocks.getDetail.mockResolvedValue({ ...pendingApproval, ifmlAtrzSn: 73, docTtl: '대기 승인 문서', version: 2, canApprove: true });
+      const view = renderClient();
+      fireEvent.click(await screen.findByRole('button', { name: '결재 승인' }));
+      expect(await screen.findByRole('button', { name: /대기 승인 문서.*지금 처리/ })).toBeInTheDocument();
+
+      auth.permissions = [];
+      auth.version = 'v2';
+      view.rerenderClient();
+
+      expect(screen.queryByRole('button', { name: /대기 승인 문서.*지금 처리/ })).not.toBeInTheDocument();
+      expect(screen.queryByText(/대기 승인 문서/)).not.toBeInTheDocument();
+
+      await act(async () => { vi.advanceTimersByTime(11_000); });
+      view.unmount();
+      expect(mocks.confirmMutation).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('복제해서 새로 기안을 연 뒤 권한 버전이 바뀌면 기안 창과 원본 제목을 즉시 닫고 지운다', async () => {
+    mocks.getPending.mockResolvedValue({ list: [{ ...pendingApproval, ifmlAtrzSn: 73, aplcntId: 'approver', docTtl: '복제 원본 비밀', version: 2 }], total: 1 });
+    mocks.getDetail.mockResolvedValue({
+      ...pendingApproval, ifmlAtrzSn: 73, aplcntId: 'approver', docTtl: '복제 원본 비밀', docCn: '원본 본문', version: 2,
+      canApprove: false, canWithdraw: false, canResubmit: false,
+      stages: [{ order: 1, kind: 'APPROVAL', status: 'WAITING', approvers: [{ userId: 'boss', userNm: '부장', status: 'WAITING' }] }],
+    });
+    const view = renderClient();
+    fireEvent.click(await screen.findByRole('button', { name: '복제해서 새로 기안' }));
+    expect(await screen.findByRole('dialog', { name: '새 결재 기안' })).toHaveTextContent('복제 원본 비밀');
+
+    auth.permissions = ['APPROVAL_CREATE'];
+    auth.version = 'v2';
+    view.rerenderClient();
+
+    expect(screen.queryByRole('dialog', { name: '새 결재 기안' })).not.toBeInTheDocument();
+  });
+
+  it('반려 확인창이 열린 상태에서 권한이 바뀌면 AbortSignal 을 중단하고 확인 응답 후에도 mutate 하지 않는다', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    let resolveConfirm!: (value: boolean) => void;
+    mocks.confirm.mockImplementationOnce((options: { signal?: AbortSignal }) => {
+      capturedSignal = options.signal;
+      return new Promise<boolean>((resolve) => { resolveConfirm = resolve; });
+    });
+    mocks.getPending.mockResolvedValue({ list: [{ ...pendingApproval, ifmlAtrzSn: 73, docTtl: '반려 대상', version: 2 }], total: 1 });
+    mocks.getDetail.mockResolvedValue({ ...pendingApproval, ifmlAtrzSn: 73, docTtl: '반려 대상', version: 2, canApprove: true });
+    const view = renderClient();
+    fireEvent.change(await screen.findByRole('textbox', { name: '결재 의견 (반려·보완 요청 시 필수)' }), { target: { value: '보완 필요' } });
+    fireEvent.click(screen.getByRole('button', { name: '결재 반려' }));
+    await waitFor(() => expect(capturedSignal?.aborted).toBe(false));
+
+    auth.permissions = ['APPROVAL_READ'];
+    auth.version = 'v2';
+    view.rerenderClient();
+
+    await waitFor(() => expect(capturedSignal?.aborted).toBe(true));
+    await act(async () => { resolveConfirm(true); });
+    expect(mocks.confirmMutation).not.toHaveBeenCalled();
+  });
+
+  it('A 승인 전송 후 B로 전환하고 A 요청이 취소·실패돼도 B 화면에 A 제목·오류·의견이 나타나지 않는다', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const aConfirm = deferred<void>();
+      mocks.getPending.mockResolvedValue({ list: [{ ...pendingApproval, ifmlAtrzSn: 73, docTtl: 'A 전용 비밀 문서', version: 2 }], total: 1 });
+      mocks.getDetail.mockResolvedValue({ ...pendingApproval, ifmlAtrzSn: 73, docTtl: 'A 전용 비밀 문서', version: 2, canApprove: true });
+      mocks.confirmMutation.mockReturnValueOnce(aConfirm.promise);
+      const view = renderClient();
+      fireEvent.change(await screen.findByRole('textbox', { name: '결재 의견 (반려·보완 요청 시 필수)' }), { target: { value: 'A 비밀 의견' } });
+      fireEvent.click(screen.getByRole('button', { name: '결재 승인' }));
+      await act(async () => { vi.advanceTimersByTime(10_000); });
+      await waitFor(() => expect(mocks.confirmMutation).toHaveBeenCalledTimes(1));
+
+      mocks.getPending.mockResolvedValue({ list: [{ ...pendingApproval, ifmlAtrzSn: 73, docTtl: 'B 새 문서', version: 2 }], total: 1 });
+      mocks.getDetail.mockResolvedValue({ ...pendingApproval, ifmlAtrzSn: 73, docTtl: 'B 새 문서', version: 2, canApprove: true });
+      auth.esntlId = 'user-b';
+      auth.version = 'v2';
+      act(() => { advanceAuthorizationRequestEpoch(); });
+      view.rerenderClient();
+      expect(await screen.findByText('B 새 문서')).toBeInTheDocument();
+
+      await act(async () => { aConfirm.reject(new Error('canceled by epoch change')); });
+      expect(screen.queryByText(/A 전용 비밀 문서/)).not.toBeInTheDocument();
+      expect(screen.queryByDisplayValue('A 비밀 의견')).not.toBeInTheDocument();
+      expect(mocks.toast).not.toHaveBeenCalledWith('결재를 승인하지 못했습니다.', 'error');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('일괄 승인 첫 요청 중 언마운트·epoch 전환 시 두 번째 승인을 보내지 않는다', async () => {
+    const first = deferred<void>();
+    mocks.getPending.mockResolvedValue({
+      list: [
+        { ...pendingApproval, ifmlAtrzSn: 73, docTtl: '첫째 문서', version: 2, canApprove: true },
+        { ...pendingApproval, ifmlAtrzSn: 74, docTtl: '둘째 문서', version: 2, canApprove: true },
+      ],
+      total: 2,
+    });
+    mocks.getDetail.mockResolvedValue({ ...pendingApproval, ifmlAtrzSn: 73, docTtl: '첫째 문서', version: 2, canApprove: true });
+    mocks.confirmMutation.mockReturnValueOnce(first.promise);
+    const view = renderClient();
+    fireEvent.click(await screen.findByRole('button', { name: /휴가 신청 2건 고르기/ }));
+    fireEvent.click(screen.getByRole('button', { name: '선택한 2건 승인' }));
+    await waitFor(() => expect(mocks.confirmMutation).toHaveBeenCalledTimes(1));
+
+    view.unmount();
+    advanceAuthorizationRequestEpoch();
+    await act(async () => { first.resolve(undefined); });
+
+    expect(mocks.confirmMutation).toHaveBeenCalledTimes(1);
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it('A가 알림으로 예약한 승인은 epoch 전환 뒤 허브를 처음 열어도 제목·지금 처리 배너로 보이지 않는다', async () => {
+    scheduleApprovalCommit(901, vi.fn().mockResolvedValue(undefined), { label: { title: 'A 알림 승인 문서', actionNm: '승인' } });
+    advanceAuthorizationRequestEpoch();
+    auth.esntlId = 'user-b';
+    auth.version = 'v2';
+
+    renderClient();
+    await screen.findByText('휴가 신청');
+
+    expect(screen.queryByText(/A 알림 승인 문서/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /지금 처리/ })).not.toBeInTheDocument();
+  });
+
+  it('미저장 의견 확인 중 APPROVAL_CREATE 가 회수되면 확인 응답 후에도 기안 창을 열지 않는다', async () => {
+    let resolveConfirm!: (value: boolean) => void;
+    mocks.confirm.mockImplementationOnce(() => new Promise<boolean>((resolve) => { resolveConfirm = resolve; }));
+    const view = renderClient();
+    fireEvent.change(await screen.findByRole('textbox', { name: '결재 의견 (반려·보완 요청 시 필수)' }), { target: { value: '작성 중 의견' } });
+    fireEvent.click(screen.getByRole('button', { name: '새 결재 기안' }));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+
+    auth.permissions = ['APPROVAL_READ', 'APPROVAL_APPROVE'];
+    auth.version = 'v2';
+    view.rerenderClient();
+    await act(async () => { resolveConfirm(true); });
+
+    expect(screen.queryByRole('dialog', { name: '새 결재 기안' })).not.toBeInTheDocument();
   });
 });

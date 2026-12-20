@@ -145,6 +145,7 @@ describe('CommunityManageDialog', () => {
     await waitFor(() => expect(mocks.getTemplateOptions).toHaveBeenCalled());
     expect(screen.getByRole('option', { name: '템플릿 없음' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: /TMPL01.*기존 선택 유지/ })).toBeInTheDocument();
+    expect(await screen.findByText('템플릿 조회 권한이 없어 새 템플릿 목록을 불러올 수 없습니다. 기존 선택만 유지할 수 있습니다.')).toHaveAttribute('role', 'status');
   });
 
   it('[결정 20] 승인을 기다리는 가입 신청 수를 행과 회원 관리 버튼 이름에 보인다', async () => {

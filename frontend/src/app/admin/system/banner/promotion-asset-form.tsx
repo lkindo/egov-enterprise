@@ -60,6 +60,8 @@ export interface PromotionAssetPanelProps<T> {
 
 /** 자산 패널이 셸에 돌려주는 것 — 셸이 한 업무 목록(WorkListPage)에 조립한다. */
 export interface PromotionAssetPanel {
+  /** 이 자산의 조회 권한을 보유하는가. */
+  canRead: boolean;
   /** 서버가 내려준 전체 건수. 모르면(조회 실패, 첫 응답 전이고 서버 렌더 총계도 없음) undefined 이고 0 으로 채우지 않는다. */
   total: number | undefined;
   error: unknown;

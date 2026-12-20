@@ -2467,7 +2467,6 @@
     "/admin/observability": [
       "OPS_READ",
       "SYS_LOG_READ",
-      "WEB_LOG_READ",
       "LOGIN_LOG_READ"
     ],
     "/admin/operation/events": [
@@ -2488,7 +2487,6 @@
     "/admin/security/audit": [
       "OPS_READ",
       "SYS_LOG_READ",
-      "WEB_LOG_READ",
       "LOGIN_LOG_READ"
     ],
     "/admin/security/authority": [
@@ -2565,11 +2563,11 @@
     "/admin/system/audit": [
       "OPS_READ",
       "SYS_LOG_READ",
-      "WEB_LOG_READ",
       "LOGIN_LOG_READ"
     ],
     "/admin/system/banner": [
-      "BANNER_ADMIN_READ"
+      "BANNER_ADMIN_READ",
+      "POPUP_ADMIN_READ"
     ],
     "/admin/system/codes/administ": [
       "ADMCODE_READ"
@@ -2632,13 +2630,11 @@
     "/admin/system/monitoring": [
       "OPS_READ",
       "SYS_LOG_READ",
-      "WEB_LOG_READ",
       "LOGIN_LOG_READ"
     ],
     "/admin/system/monitoring/hub": [
       "OPS_READ",
       "SYS_LOG_READ",
-      "WEB_LOG_READ",
       "LOGIN_LOG_READ"
     ],
     "/admin/system/policies": [

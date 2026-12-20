@@ -7,6 +7,8 @@ import { ChevronRight, File, Folder, Loader2, Network, RefreshCcw, ShieldAlert, 
 import { ErrorStateDisplay } from '@/app/components/ui/status-displays';
 import { authorAdminService, AuthorInfo } from '@/services/foundation/system/AuthorAdminService';
 import { menuAdminService } from '@/services/foundation/system/MenuAdminService';
+import { useAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 import { MenuByAuthority } from '@/types/foundation/security';
 import { menuKeys } from '@/queries/menu-keys';
@@ -74,6 +76,8 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
 
   const queryClient = useQueryClient();
   const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
+  const canReadMenus = canPermission(user, 'MENU_READ');
 
   const [selectedAuthority, setSelectedAuthority] = useState<string>('');
   const [expandedMenus, setExpandedMenus] = useState<Set<number>>(new Set());
@@ -137,8 +141,23 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
     error: allMenusError,
     refetch: refetchAllMenus,
   } = useQuery({
-    queryKey: menuKeys.adminMenusAll,
-    queryFn: () => menuAdminService.getAllMenus(),
+    queryKey: [...menuKeys.adminMenusAll, canReadMenus ? 'menu-all' : 'authz-catalog'],
+    enabled: !authLoading && Boolean(user),
+    queryFn: async () => {
+      if (canReadMenus) {
+        return menuAdminService.getAllMenus();
+      }
+      const { authorizationAdminService } = await import('@/services/foundation/system/AuthorizationAdminService');
+      const catalog = await authorizationAdminService.getCatalog();
+      return catalog.navigation
+        .map((item, index) => ({
+          menuNo: Number(item.code),
+          menuNm: item.name,
+          upMenuSn: item.parentCode !== null ? Number(item.parentCode) : 0,
+          menuOrdr: index + 1,
+        }))
+        .filter((item) => Number.isFinite(item.menuNo));
+    },
   });
 
   /** 선택 권한에 실제로 부여된 메뉴 번호. 응답은 '메뉴 전체 + 할당 플래그' 라 플래그로 거른다. */
@@ -334,14 +353,14 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
           <h2 id="menu-hierarchy-title" className="truncate text-[length:var(--font-size-body)] font-semibold text-foreground">
             {currentAuth ? `[${currentAuth.authrtNm}] 메뉴 계층` : '메뉴 계층'}
           </h2>
-          {(isMenuLoading || isAllMenusLoading) && <Loader2 size={14} aria-hidden="true" className="ml-auto shrink-0 animate-spin text-muted-foreground" />}
+          {(isMenuLoading || isAllMenusLoading || authLoading) && <Loader2 size={14} aria-hidden="true" className="ml-auto shrink-0 animate-spin text-muted-foreground" />}
         </header>
         <div className="p-[var(--filter-pad)]">
           {!selectedAuthority ? (
             <p role="status" className="py-6 text-center text-[length:var(--font-size-body)] text-muted-foreground">
               메뉴를 확인할 권한 그룹을 먼저 선택하세요.
             </p>
-          ) : isMenuLoading || isAllMenusLoading ? (
+          ) : isMenuLoading || isAllMenusLoading || authLoading ? (
             <p role="status" className="py-6 text-center text-[length:var(--font-size-body)] text-muted-foreground">
               선택한 권한 그룹의 메뉴를 불러오는 중입니다.
             </p>

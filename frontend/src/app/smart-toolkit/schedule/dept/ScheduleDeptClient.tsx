@@ -74,9 +74,12 @@ const toError = (value: unknown): Error => {
 export default function ScheduleDeptClient() {
     const queryClient = useQueryClient();
     const toast = useToast();
-    const { user } = useAuth();
+    const { user, loading: permissionPending } = useAuth();
+    const canReadSchedules = canPermission(user, 'SCHEDULE_READ');
     // [2026-11-24] 등록 단추는 등록 기능 권한으로 보인다. 수정·삭제는 서버 힌트(editable·deletable)가 기능 권한까지 본다.
     const canCreateSchedule = canPermission(user, 'SCHEDULE_CREATE');
+    const authKey = `${user?.id ?? ''}:${user?.authorizationVersion ?? ''}:${canReadSchedules ? '1' : '0'}`;
+    const [prevAuthKey, setPrevAuthKey] = useState(authKey);
     const [schedules, setSchedules] = useState<DeptSchedule[]>([]);
     const [loading, setLoading] = useState(true);
     // 조회 실패를 "등록된 일정 없음"으로 위장하지 않기 위해 실패 사유를 목록 영역에 그대로 노출한다.
@@ -111,6 +114,25 @@ export default function ScheduleDeptClient() {
         //   종전에는 이 값을 보내지 않아 null 로 저장됐고, 등록에 성공해도 목록에 영영 나타나지 않았다.
         schdlSeCd: '1',
     });
+    if (prevAuthKey !== authKey) {
+        setPrevAuthKey(authKey);
+        setSchedules([]);
+        setFetchError(null);
+        setPageInfo({ total: 0, size: 10 });
+        setLoading(canReadSchedules);
+        if (editingSchedule !== null) {
+            setEditingSchedule(null);
+            setIsDialogOpen(false);
+            setFormData({
+                schdlNm: '',
+                schdlCn: '',
+                schdlBgngYmd: todayStorageYmd(),
+                schdlEndYmd: todayStorageYmd(),
+                schdlPlcNm: '',
+                schdlSeCd: '1',
+            });
+        }
+    }
     const validation = useManualFormValidation(deptScheduleFormSchema, {
         labels: SCHEDULE_FORM_LABELS,
     });
@@ -144,20 +166,27 @@ export default function ScheduleDeptClient() {
     }, [params]);
 
     const fetchList = useCallback(async () => {
+        if (!canReadSchedules) return;
         const sequence = ++fetchSequence.current;
         setLoading(true);
         setFetchError(null);
         await runFetchList(sequence);
-    }, [runFetchList]);
+    }, [canReadSchedules, runFetchList]);
 
     useEffect(() => {
+        if (permissionPending) return;
+        if (!canReadSchedules) {
+            fetchSequence.current += 1;
+            return;
+        }
         const sequence = ++fetchSequence.current;
         void runFetchList(sequence);
         return () => { fetchSequence.current += 1; };
-    }, [runFetchList]);
+    }, [runFetchList, permissionPending, canReadSchedules, authKey]);
 
     const handleSearch = (e: React.FormEvent) => {
         e.preventDefault();
+        if (!canReadSchedules) return;
         setLoading(true);
         setFetchError(null);
         setParams(prev => ({ ...prev, page: 1 }));
@@ -330,7 +359,26 @@ export default function ScheduleDeptClient() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {loading ? (
+                        {permissionPending ? (
+                            <TableRow>
+                                <TableCell colSpan={5} className="h-32 text-center">
+                                    <span className="sr-only">부서 일정을 불러오는 중</span>
+                                    <div aria-hidden="true" className="animate-pulse space-y-3 py-4">
+                                        <div className="h-4 bg-muted rounded mx-8" />
+                                        <div className="h-4 bg-muted rounded mx-8" />
+                                        <div className="h-4 bg-muted rounded mx-8" />
+                                    </div>
+                                </TableCell>
+                            </TableRow>
+                        ) : !canReadSchedules ? (
+                            <TableRow>
+                                <TableCell colSpan={5} className="h-32 text-center">
+                                    <p role="status" className="text-sm text-muted-foreground">
+                                        부서 일정 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
+                                    </p>
+                                </TableCell>
+                            </TableRow>
+                        ) : loading ? (
                             <TableRow>
                                 <TableCell colSpan={5} className="h-32 text-center">
                                     <span className="sr-only">부서 일정을 불러오는 중</span>
@@ -419,7 +467,7 @@ export default function ScheduleDeptClient() {
                     </TableBody>
                 </Table>
             </div>
-            {!loading && !fetchError && (
+            {!permissionPending && canReadSchedules && !loading && !fetchError && (
                 <PagePagination
                     total={pageInfo.total}
                     page={params.page ?? 1}

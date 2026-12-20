@@ -6,7 +6,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 function render(ui: React.ReactElement) {
   const client = new QueryClient();
-  return { ...renderView(<QueryClientProvider client={client}>{ui}</QueryClientProvider>), client };
+  const result = renderView(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return {
+    ...result,
+    client,
+    rerender: (nextUi: React.ReactElement) => result.rerender(<QueryClientProvider client={client}>{nextUi}</QueryClientProvider>),
+  };
 }
 
 const harness = vi.hoisted(() => ({
@@ -16,12 +21,13 @@ const harness = vi.hoisted(() => ({
   deleteDeptSchedule: vi.fn(),
   confirm: vi.fn(),
   toastError: vi.fn(),
-  permissions: ['SCHEDULE_CREATE'] as string[],
+  permissions: ['SCHEDULE_READ', 'SCHEDULE_CREATE'] as string[],
+  version: 'v1',
 }));
 
 // [2026-11-24] 일정 등록 단추는 등록 기능 권한이 있어야 보인다 — 기본은 권한을 쥔 주체다.
 vi.mock('@/contexts/AuthContext', () => {
-  const auth = () => ({ user: { role: 'ROLE_USER', permissions: harness.permissions, authorizationVersion: 'v1' } });
+  const auth = () => ({ user: { id: 'user-1', role: 'ROLE_USER', permissions: harness.permissions, authorizationVersion: harness.version } });
   return { useAuth: auth, useOptionalAuth: auth };
 });
 
@@ -51,7 +57,15 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     harness.confirm.mockResolvedValue(true);
     harness.deleteDeptSchedule.mockResolvedValue(undefined);
     harness.updateDeptSchedule.mockResolvedValue(undefined);
-    harness.permissions = ['SCHEDULE_CREATE'];
+    harness.permissions = ['SCHEDULE_READ', 'SCHEDULE_CREATE'];
+    harness.version = 'v1';
+  });
+
+  it('SCHEDULE_READ 가 없으면 목록 API 를 호출하지 않고 권한 안내를 보인다', async () => {
+    harness.permissions = [];
+    render(<ScheduleDeptClient />);
+    expect(await screen.findByText('부서 일정 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
+    expect(harness.getDeptScheduleList).not.toHaveBeenCalled();
   });
 
   it('[2026-11-24] 등록 기능 권한이 없으면 일정 등록 단추가 없다', async () => {
@@ -513,6 +527,8 @@ const FORBIDDEN_REQUEST_KEYS = updateScheduleOperation.requestForbiddenPaths.map
 describe('ScheduleDeptClient 수정 본문 계약', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    harness.permissions = ['SCHEDULE_READ'];
+    harness.version = 'v1';
     harness.getDeptScheduleList.mockResolvedValue({ list: [SERVER_SHAPED_ROW] });
     harness.createDeptSchedule.mockResolvedValue(undefined);
     harness.updateDeptSchedule.mockResolvedValue(undefined);
@@ -605,5 +621,36 @@ describe('ScheduleDeptClient 수정 본문 계약', () => {
     expect(body.schdlImprtCd).toBeUndefined();
     expect(body).toMatchObject({ schdlNm: '부서 정기 회의(수정)', schdlSeCd: '1' });
     expect(() => parseGeneratedOperationRequest(updateScheduleOperation, body)).not.toThrow();
+  });
+
+  it('수정 창이 열린 상태에서 SCHEDULE_READ 가 회수되면 목록과 수정 창을 즉시 닫는다', async () => {
+    harness.getDeptScheduleList.mockResolvedValue({ list: [SERVER_SHAPED_ROW] });
+    const view = render(<ScheduleDeptClient />);
+    await screen.findByText('부서 정기 회의');
+    await userEvent.click(screen.getByRole('button', { name: '부서 정기 회의 수정' }));
+    expect(await screen.findByRole('textbox', { name: /일정명/ })).toHaveValue('부서 정기 회의');
+
+    harness.permissions = [];
+    harness.version = 'v2';
+    view.rerender(<ScheduleDeptClient />);
+
+    expect(await screen.findByText('부서 일정 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('textbox', { name: /일정명/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('부서 정기 회의')).not.toBeInTheDocument();
+  });
+
+  it('SCHEDULE_READ 를 유지한 채 권한 버전만 바뀌면 기존 목록을 비우고 다시 조회한다', async () => {
+    harness.getDeptScheduleList
+      .mockResolvedValueOnce({ list: [SERVER_SHAPED_ROW] })
+      .mockResolvedValueOnce({ list: [{ ...SERVER_SHAPED_ROW, schdlSn: 99, schdlNm: '갱신된 부서 일정' }] });
+    const view = render(<ScheduleDeptClient />);
+    expect(await screen.findByText('부서 정기 회의')).toBeInTheDocument();
+
+    harness.version = 'v2';
+    view.rerender(<ScheduleDeptClient />);
+
+    expect(await screen.findByText('갱신된 부서 일정')).toBeInTheDocument();
+    expect(screen.queryByText('부서 정기 회의')).not.toBeInTheDocument();
+    expect(harness.getDeptScheduleList).toHaveBeenCalledTimes(2);
   });
 });

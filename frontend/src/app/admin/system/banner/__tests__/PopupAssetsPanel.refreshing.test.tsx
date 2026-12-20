@@ -22,7 +22,7 @@ vi.mock('@/services/foundation/system/FileAdminService', () => ({ fileAdminServi
 vi.mock('@/app/actions/promotionActions', () => ({
   deleteBannerAction: vi.fn(), deletePopupAction: vi.fn(), saveBannerAction: vi.fn(), savePopupAction: vi.fn(),
 }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: [], authorizationVersion: 'v1' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['POPUP_ADMIN_READ'], authorizationVersion: 'v1' } }) }));
 vi.mock('next/dynamic', () => ({ default: () => function TestModal() { return null; } }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
