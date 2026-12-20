@@ -1865,7 +1865,7 @@ export interface paths {
         };
         /**
          * 댓글 목록 조회
-         * @description 게시글의 댓글을 등록순으로 조회합니다. 게시글을 열람할 수 있는 사용자만 볼 수 있습니다.
+         * @description 게시글의 댓글을 등록순으로 조회합니다. 게시글을 열람할 수 있는 사용자만 볼 수 있습니다. afterAnsSn 을 주면 그 번호 뒤의 댓글을 번호순으로 size 건 주고, total 은 그 번호 뒤에 남은 댓글 수입니다. total 은 목록과 따로 세므로 그사이 바뀌면 목록과 어긋날 수 있어, 더 있는지는 size 건을 채워 받았는지로 판단합니다. 이어 읽는 사이 다른 댓글이 지워지거나 등록돼도 이미 있던 댓글이 빠지거나 겹치지 않지만, 번호를 먼저 받고 늦게 저장된 댓글은 그 번호를 지나 읽었으면 다시 받지 않습니다. afterAnsSn 과 2 이상의 page 를 함께 주면 400 입니다.
          */
         get: operations["getComments"];
         put?: never;
@@ -26231,6 +26231,8 @@ export interface operations {
             query: {
                 pstSn: number;
                 bbsId: string;
+                /** @description 이 번호 뒤의 댓글부터 읽는다(마지막으로 읽은 댓글 번호). 없으면 쪽 번호로 읽는다. */
+                afterAnsSn?: number;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */

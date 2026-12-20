@@ -56,6 +56,23 @@ public class CommentService {
                 .map(this::toDto);
     }
 
+    /**
+     * 글의 댓글을 번호 {@code afterAnsSn} 뒤부터 등록순으로 한 쪽 읽는다. 결과의 전체 수는 커서 뒤에 남은 댓글 수다.
+     *
+     * <p>커서가 곧 위치라 두 번째 이후 쪽 번호는 받지 않는다 — 함께 오면 어느 쪽을 따라야 할지 정할 수 없어 400 으로 거부한다.
+     * 정렬도 번호 오름차순으로 고정한다. 순서가 다르면 '번호 뒤' 가 '다음' 이 아니게 된다.
+     */
+    @Transactional(readOnly = true)
+    public Page<CommentDto> getCommentsAfter(Long pstSn, String bbsId, long afterAnsSn, Pageable pageable) {
+        if (pageable.getPageNumber() != 0) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "번호 뒤부터 읽는 댓글 조회는 쪽 번호를 함께 받지 않습니다.");
+        }
+        Pageable first = PageRequest.of(0, pageable.getPageSize(), Sort.by(Sort.Direction.ASC, "ansSn"));
+        return commentRepository.findByBbsIdAndPstSnAfter(bbsId, pstSn, afterAnsSn, first)
+                .map(this::toDto);
+    }
+
     private String todayYmd() {
         return LocalDate.now(ServiceTime.clock()).format(DateTimeFormatter.BASIC_ISO_DATE);
     }

@@ -20,6 +20,18 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
     @Query("SELECT c FROM Comment c WHERE c.bbsId = :bbsId AND c.pstSn = :pstSn AND c.useYn = 'Y'")
     Page<Comment> findByBbsIdAndPstSn(@Param("bbsId") String bbsId, @Param("pstSn") Long pstSn, Pageable pageable);
 
+    /**
+     * 글의 살아 있는 댓글 가운데 번호가 {@code afterAnsSn} 보다 큰 것만 읽는다 — 이어 읽기의 커서 조회다.
+     *
+     * <p>쪽 번호로 이어 읽으면 읽는 사이 앞쪽 댓글이 지워질 때 행이 당겨져 하나를 건너뛰고, 등록되면 밀려 겹친다. 번호는 다른
+     * 댓글이 지워지거나 등록돼도 바뀌지 않으므로 마지막으로 읽은 번호 뒤부터 읽으면 이미 있던 댓글이 빠지거나 겹치지 않는다.
+     * 번호는 저장 순서가 아니라 받은 순서라, 번호를 먼저 받고 늦게 저장된 댓글은 그 번호를 지나 읽은 커서가 다시 받지 않는다.
+     * 쪽의 전체 수는 커서 뒤에 남은 댓글 수를 목록과 따로 센 값이다.
+     */
+    @Query("SELECT c FROM Comment c WHERE c.bbsId = :bbsId AND c.pstSn = :pstSn AND c.useYn = 'Y' AND c.ansSn > :afterAnsSn")
+    Page<Comment> findByBbsIdAndPstSnAfter(@Param("bbsId") String bbsId, @Param("pstSn") Long pstSn,
+            @Param("afterAnsSn") Long afterAnsSn, Pageable pageable);
+
     // 관리자 댓글 관리 목록. 게시판·글을 고르지 않은 전체 목록을 위해
     //   필터 조합마다 파생 쿼리를 둔다 — 위 findByBbsIdAndPstSn 에 null 을 넘기면 `bbs_id = NULL`
     //   이 되어 늘 0건이다. `:p IS NULL OR ...` JPQL 대신 조합별 쿼리를 쓰는 것은 PostgreSQL 이
