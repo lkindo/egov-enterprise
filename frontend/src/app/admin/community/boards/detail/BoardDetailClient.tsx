@@ -253,10 +253,14 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
   // 이번 방문에서 완료한 부가 동작. oncePerVisit 동작(스크랩)은 저장에 성공하면 같은 화면에서 다시 누르지 못하게 잠근다 —
   // 같은 주소의 두 번째 스크랩은 서버가 409 로 거부하므로(1인 1주소, V2_136) 그 요청을 보내지 않으려는 것이다. 새로고침하면
   // 잠금이 풀리고, 다시 누르면 서버 사유가 토스트로 보인다.
+  // 완료는 글마다 기억한다 — 다른 글은 같은 화면에서 질의만 바꿔 열리므로(알림·검색) 동작 ID 만 쥐면 앞 글의 완료가 새 글의 단추를 잠근다.
   const [completedActions, setCompletedActions] = useState<ReadonlySet<string>>(() => new Set());
+  const completionKey = (actionId: string) => `${bbsId}:${pstSn}:${actionId}`;
 
   const handlePostAction = async (action: PostAction) => {
-    if (actionPendingRef.current || completedActions.has(action.id) || !bbsId || !hasValidPstSn || !article) return;
+    // 누른 글의 키를 먼저 잡는다 — 저장을 기다리는 동안 다른 글로 옮겨도 완료는 누른 글에 남는다.
+    const doneKey = completionKey(action.id);
+    if (actionPendingRef.current || completedActions.has(doneKey) || !bbsId || !hasValidPstSn || !article) return;
     actionPendingRef.current = true;
     setActiveAction(`post:${action.id}`);
     try {
@@ -268,7 +272,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
         canonicalPath: `/admin/community/boards/detail?bbsId=${encodeURIComponent(bbsId ?? '')}&pstSn=${pstSn}`,
         queryClient,
       });
-      if (action.oncePerVisit) setCompletedActions((previous) => new Set(previous).add(action.id));
+      if (action.oncePerVisit) setCompletedActions((previous) => new Set(previous).add(doneKey));
       toast(action.successMessage, 'success');
     } catch (error) {
       toast(extractErrorMessage(error, action.failureMessage), 'error');
@@ -474,7 +478,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
           )}
           {!deleted && contributedActions.map((action) => {
             const busy = activeAction === `post:${action.id}`;
-            const done = completedActions.has(action.id);
+            const done = completedActions.has(completionKey(action.id));
             const ActionIcon = action.icon;
             return (
               <Button
