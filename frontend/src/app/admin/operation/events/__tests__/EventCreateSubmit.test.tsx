@@ -163,6 +163,43 @@ describe('행사 등록 제출 — e2e 가 채우는 입력만으로 저장된�
     })));
   });
 
+  it('예전 규칙(시작일 < 마감일 ≤ 종료일) 행은 날짜를 유지하면 제목 수정이 가능하고, 시작일·마감일을 바꾸면 거부한다', async () => {
+    const legacyBegin = toYmd(kstOffsetDate(-5));
+    const legacyDeadline = toYmd(kstOffsetDate(5));
+    const legacyEnd = toYmd(kstOffsetDate(11));
+    const event = {
+      evntSn: 11, evntNm: '진행 중 행사', evntCn: '내용', frstRgtrId: 'writer',
+      evntBgngYmd: legacyBegin, evntEndYmd: legacyEnd, evntUseCnt: 10, aplyDdlnYmd: legacyDeadline, version: 0,
+    };
+    mocks.getEvents.mockResolvedValue({ list: [event], total: 1, totalPage: 1 });
+    mocks.getEvent.mockResolvedValue(event);
+    mocks.updateEvent.mockResolvedValue(undefined);
+    renderClient();
+    fireEvent.click(await screen.findByRole('button', { name: '진행 중 행사 수정' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const title = await dialog.findByLabelText('행사 명칭', { exact: true });
+    await waitFor(() => expect(title).toHaveValue('진행 중 행사'));
+
+    fireEvent.change(dialog.getByLabelText('행사 시작일', { exact: true }), { target: { value: kstOffsetDate(-4) } });
+    fireEvent.click(dialog.getByRole('button', { name: '변경 사항 저장' }));
+    expect(await dialog.findByText('신청 마감일은 행사 시작일보다 늦을 수 없습니다.')).toBeInTheDocument();
+    expect(mocks.updateEvent).not.toHaveBeenCalled();
+
+    fireEvent.change(dialog.getByLabelText('행사 시작일', { exact: true }), { target: { value: kstOffsetDate(-5) } });
+    fireEvent.change(dialog.getByLabelText('신청 마감일'), { target: { value: kstOffsetDate(6) } });
+    fireEvent.click(dialog.getByRole('button', { name: '변경 사항 저장' }));
+    expect(await dialog.findByText('신청 마감일은 행사 시작일보다 늦을 수 없습니다.')).toBeInTheDocument();
+    expect(mocks.updateEvent).not.toHaveBeenCalled();
+
+    fireEvent.change(dialog.getByLabelText('신청 마감일'), { target: { value: kstOffsetDate(5) } });
+    fireEvent.change(title, { target: { value: '진행 중 행사(정정)' } });
+    fireEvent.click(dialog.getByRole('button', { name: '변경 사항 저장' }));
+    await waitFor(() => expect(mocks.updateEvent).toHaveBeenCalledWith(11, expect.objectContaining({
+      evntNm: '진행 중 행사(정정)',
+      aplyDdlnYmd: legacyDeadline,
+    })));
+  });
+
   it('담당자·준비사항을 채우면 그대로 실려 나간다', async () => {
     const dialog = await fillLikeE2e();
     fireEvent.change(dialog.getByLabelText('담당자'), { target: { value: '김담당' } });

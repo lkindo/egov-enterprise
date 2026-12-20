@@ -261,7 +261,8 @@ class PopupServiceImplTest {
         for (String url : java.util.List.of(
                 "javascript:alert(1)", "data:image/svg+xml,x", "vbscript:x", "//attacker.test",
                 "https://cdn.example.test/banner.png", "http://cdn.example.test/banner.png",
-                "/images/../secret.png", "/images/%2e%2e/secret.png", " /api/v1/files/101 ")) {
+                "/images/../secret.png", "/images/%2e%2e/secret.png", " /api/v1/files/101 ",
+                "/api/v1/./files/202", "/api/v1/%2e/files/202")) {
             PopupDto dto = PopupDto.builder().popupTtlNm("위험").fileUrl(url).build();
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> popupService.createPopup("admin", dto))
                     .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE);

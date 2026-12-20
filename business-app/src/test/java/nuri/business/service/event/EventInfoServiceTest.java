@@ -216,6 +216,32 @@ class EventInfoServiceTest {
                         .evntBgngYmd(existing.getEvntBgngYmd()).evntEndYmd(existing.getEvntEndYmd())
                         .aplyDdlnYmd(today.minusDays(4).format(ymd)).version(0).build()));
         assertThat(changedPast.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+
+        // 예전 규칙으로 저장된 행(시작일 < 마감일 ≤ 종료일, 진행 중 행사)은 날짜를 유지하면 제목 수정이 가능하고,
+        // 시작일이나 마감일을 바꾸어 여전히 시작일 < 마감일이면 400 으로 거부한다.
+        EventInfo legacyInProgress = EventInfo.builder().evntSn(11L).evntNm("진행 중 행사")
+                .evntBgngYmd(today.minusDays(5).format(ymd)).evntEndYmd(today.plusDays(11).format(ymd))
+                .aplyDdlnYmd(today.plusDays(5).format(ymd)).build();
+        legacyInProgress.setFrstRgtrId("operator");
+        org.springframework.test.util.ReflectionTestUtils.setField(legacyInProgress, "version", 0);
+        given(eventInfoRepository.findByIdForUpdate(11L)).willReturn(Optional.of(legacyInProgress));
+
+        eventInfoService.updateEvent(11L, "writer", EventInfoDto.builder().evntNm("진행 중 행사(정정)")
+                .evntBgngYmd(legacyInProgress.getEvntBgngYmd()).evntEndYmd(legacyInProgress.getEvntEndYmd())
+                .aplyDdlnYmd(legacyInProgress.getAplyDdlnYmd()).version(0).build());
+        assertThat(legacyInProgress.getEvntNm()).isEqualTo("진행 중 행사(정정)");
+
+        BusinessException shiftBegin = assertThrows(BusinessException.class, () -> eventInfoService.updateEvent(11L, "writer",
+                EventInfoDto.builder().evntNm("시작일 변경")
+                        .evntBgngYmd(today.minusDays(4).format(ymd)).evntEndYmd(legacyInProgress.getEvntEndYmd())
+                        .aplyDdlnYmd(legacyInProgress.getAplyDdlnYmd()).version(0).build()));
+        assertThat(shiftBegin.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+
+        BusinessException shiftDeadline = assertThrows(BusinessException.class, () -> eventInfoService.updateEvent(11L, "writer",
+                EventInfoDto.builder().evntNm("마감일 변경")
+                        .evntBgngYmd(legacyInProgress.getEvntBgngYmd()).evntEndYmd(legacyInProgress.getEvntEndYmd())
+                        .aplyDdlnYmd(today.plusDays(6).format(ymd)).version(0).build()));
+        assertThat(shiftDeadline.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
     }
 
     @Test

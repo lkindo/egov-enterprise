@@ -95,9 +95,9 @@ export const eventCreateSchema = EventInfoRequestSchema.pick({
 }).refine((values) => values.evntEndYmd >= values.evntBgngYmd, {
   path: ['evntEndYmd'],
   message: '행사 종료일은 시작일보다 빠를 수 없습니다.',
-}).refine((values) => values.aplyDdlnYmd === undefined || values.aplyDdlnYmd <= values.evntBgngYmd, {
+}).refine((values) => values.aplyDdlnYmd === undefined || values.aplyDdlnYmd <= values.evntEndYmd, {
   path: ['aplyDdlnYmd'],
-  message: '신청 마감일은 행사 시작일보다 늦을 수 없습니다.',
+  message: '신청 마감일은 행사 종료일보다 늦을 수 없습니다.',
 });
 
 type EventCreateFormInput = z.input<typeof eventCreateSchema>;
@@ -269,15 +269,20 @@ export default function EventManagementClient() {
     if (isLoadingEvent || submitPendingRef.current) return;
     const validated = validation.validate(form);
     if (!validated) return;
-    // 기존 행사의 과거 마감일을 그대로 유지한 채 제목 등 다른 항목만 고치는 경우는 허용한다.
+    // 예전 규칙(시작일 < 마감일 ≤ 종료일)이나 과거 마감일이 저장된 행은 날짜를 그대로 둔 채 다른 항목을 고칠 수 있다.
     const previousDeadline = editingEvent?.aplyDdlnYmd ? inputToYmd(editingEvent.aplyDdlnYmd) : undefined;
-    if (
-      validated.aplyDdlnYmd !== undefined
-      && validated.aplyDdlnYmd !== previousDeadline
-      && validated.aplyDdlnYmd < getTodayYmd()
-    ) {
-      validation.setFormErrors({ aplyDdlnYmd: '신청 마감일은 오늘 이후로 지정해 주세요.' });
-      return;
+    const previousBegin = editingEvent?.evntBgngYmd ? inputToYmd(editingEvent.evntBgngYmd) : undefined;
+    const deadlineChanged = !editingEvent || validated.aplyDdlnYmd !== previousDeadline;
+    const beginChanged = !editingEvent || validated.evntBgngYmd !== previousBegin;
+    if (validated.aplyDdlnYmd !== undefined) {
+      if (deadlineChanged && validated.aplyDdlnYmd < getTodayYmd()) {
+        validation.setFormErrors({ aplyDdlnYmd: '신청 마감일은 오늘 이후로 지정해 주세요.' });
+        return;
+      }
+      if ((deadlineChanged || beginChanged) && validated.aplyDdlnYmd > validated.evntBgngYmd) {
+        validation.setFormErrors({ aplyDdlnYmd: '신청 마감일은 행사 시작일보다 늦을 수 없습니다.' });
+        return;
+      }
     }
 
     submitPendingRef.current = true;

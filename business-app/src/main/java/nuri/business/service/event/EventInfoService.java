@@ -58,7 +58,7 @@ public class EventInfoService {
         SecurityUtil.assertPermission("EVENT_CREATE");
         log.info("Creating new event");
 
-        NormalizedEventDates dates = normalizeEventDates(dto, null);
+        NormalizedEventDates dates = normalizeEventDates(dto, null, null, false);
 
         EventInfo eventInfo = EventInfo.builder()
                 .bizYr(dto.getBizYr())
@@ -96,7 +96,7 @@ public class EventInfoService {
             }
         }
 
-        NormalizedEventDates dates = normalizeEventDates(dto, eventInfo.getAplyDdlnYmd());
+        NormalizedEventDates dates = normalizeEventDates(dto, eventInfo.getEvntBgngYmd(), eventInfo.getAplyDdlnYmd(), true);
 
         eventInfo.update(
                 dto.getBizYr(),
@@ -116,11 +116,13 @@ public class EventInfoService {
     private record NormalizedEventDates(String bgngYmd, String endYmd, String deadlineYmd) {
     }
 
-    private static NormalizedEventDates normalizeEventDates(EventInfoDto dto, String previousDeadline) {
+    private static NormalizedEventDates normalizeEventDates(
+            EventInfoDto dto, String previousBegin, String previousDeadline, boolean isUpdate) {
         String bgngYmd = normalizeYmd(dto.getEvntBgngYmd());
         String endYmd = normalizeYmd(dto.getEvntEndYmd());
         assertOrderedDates(bgngYmd, endYmd);
-        String deadlineYmd = applicationDeadline(dto.getAplyDdlnYmd(), bgngYmd, endYmd, previousDeadline);
+        String deadlineYmd = applicationDeadline(
+                dto.getAplyDdlnYmd(), bgngYmd, endYmd, previousBegin, previousDeadline, isUpdate);
         return new NormalizedEventDates(bgngYmd, endYmd, deadlineYmd);
     }
 
@@ -140,27 +142,37 @@ public class EventInfoService {
 
     /**
      * 신청 마감일(V2_152)을 정해야 신청을 받는다(비우면 받지 않는다).
-     * 행사 시작 뒤에는 취소가 닫히므로 마감일은 시작일(없으면 종료일)보다 늦을 수 없고,
-     * 등록하거나 마감일을 새로 바꾸는 경우 오늘 이전 날짜는 받지 않는다(400).
+     * 종료일 초과는 항상 거부하고, 등록하거나 시작일·마감일을 바꾸는 경우 행사 시작일 초과는 거부한다.
+     * 예전 규칙으로 저장된 행(시작일 &lt; 마감일 ≤ 종료일)은 날짜를 건드리지 않으면 계속 수정할 수 있다.
      */
-    private static String applicationDeadline(String rawDeadline, String begin, String end, String previousDeadline) {
+    private static String applicationDeadline(
+            String rawDeadline, String begin, String end, String previousBegin, String previousDeadline, boolean isUpdate) {
         String deadline = normalizeYmd(rawDeadline);
         if (!hasText(deadline)) {
             return null;
         }
-        String normalizedPrevious = normalizeYmd(previousDeadline);
-        boolean changed = !deadline.equals(normalizedPrevious);
-        String today = LocalDate.now(ServiceTime.clock()).format(DateTimeFormatter.BASIC_ISO_DATE);
-        if (changed && deadline.compareTo(today) < 0) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "신청 마감일은 오늘 이후로 지정해 주세요.");
-        }
-        if (hasText(begin) && deadline.compareTo(begin) > 0) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "신청 마감일은 행사 시작일보다 늦을 수 없습니다.");
-        }
-        if (!hasText(begin) && hasText(end) && deadline.compareTo(end) > 0) {
+        if (hasText(end) && deadline.compareTo(end) > 0) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "신청 마감일은 행사 종료일보다 늦을 수 없습니다.");
         }
+        boolean deadlineChanged = !isUpdate || !deadline.equals(safeCompact(previousDeadline));
+        boolean beginChanged = !isUpdate || !Objects.equals(begin, safeCompact(previousBegin));
+        String today = LocalDate.now(ServiceTime.clock()).format(DateTimeFormatter.BASIC_ISO_DATE);
+        if (deadlineChanged && deadline.compareTo(today) < 0) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "신청 마감일은 오늘 이후로 지정해 주세요.");
+        }
+        if ((deadlineChanged || beginChanged) && hasText(begin) && deadline.compareTo(begin) > 0) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "신청 마감일은 행사 시작일보다 늦을 수 없습니다.");
+        }
         return deadline;
+    }
+
+    /** 저장소에 남아 있는 과거 비정규 날짜 때문에 입력 형식 오류(400)가 새지 않도록 비교 시 원문으로 폴백한다. */
+    private static String safeCompact(String raw) {
+        try {
+            return Ymd.compact(raw);
+        } catch (BusinessException invalidStoredDate) {
+            return raw;
+        }
     }
 
     private static boolean hasText(String value) {

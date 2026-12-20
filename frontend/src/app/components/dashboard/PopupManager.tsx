@@ -67,10 +67,10 @@ export function safePopupImageSrc(raw?: string | null): string | null {
     if (!SITE_PATH.test(trimmed)) return null;
     const pathOnly = trimmed.split(/[?#]/, 1)[0] ?? '';
     for (const segment of pathOnly.split('/')) {
-        if (segment === '..') return null;
+        if (segment === '.' || segment === '..') return null;
         try {
             const decoded = decodeURIComponent(segment);
-            if (decoded === '..' || decoded.includes('/') || decoded.includes('\\')) return null;
+            if (decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\')) return null;
         } catch {
             return null;
         }
