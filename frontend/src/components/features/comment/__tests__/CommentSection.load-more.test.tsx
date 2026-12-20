@@ -6,7 +6,7 @@ import type { CommentVO } from '@/types/business/comment';
 
 /**
  * 첫 쪽 뒤의 댓글을 마지막으로 읽은 번호 뒤부터 이어 읽는다. 쪽 번호로 이으면 읽는 사이 다른 사람의 삭제·등록으로 행이
- * 당겨지거나 밀려 댓글이 빠지거나 겹친다 — 커서는 서버가 정하는 번호라 화면은 받은 행을 번호로 이어 붙이기만 한다.
+ * 당겨지거나 밀려 댓글이 빠지거나 겹친다. 이어 읽은 뒤에는 화면이 목록을 들고 번호 뒤 읽기와 내 수정·삭제로만 바꾼다.
  */
 vi.mock('@/app/actions/commentActions');
 const confirmHarness = vi.hoisted(() => ({ confirm: vi.fn() }));
@@ -46,6 +46,9 @@ function comment(ansSn: number, overrides: Partial<CommentVO> = {}): CommentVO {
     ...overrides,
   };
 }
+
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => comment(from + index));
+const bodies = (from: number, to: number) => range(from, to).map((row) => row.ansCn);
 
 function page(list: CommentVO[], remainingAfterCursor: number) {
   return { list, total: remainingAfterCursor, page: 1, size: 100, totalPage: 1 };
@@ -123,41 +126,38 @@ describe('CommentSection 이어 읽기', () => {
     expect(screen.getByText('댓글 3개')).toBeInTheDocument();
   });
 
-  it('첫 쪽이 새로 그려지며 이어 읽은 댓글을 당겨 와도 겹치지 않고, 그 뒤 새 전체 수로 남은 댓글을 다시 알린다', async () => {
-    getComments.mockResolvedValueOnce(page([comment(3), comment(4)], 2));
+  it('이어 읽은 뒤에는 서버가 첫 쪽을 새로 그려도 목록을 바꾸지 않는다 — 이미 본 댓글이 빠지거나 겹치지 않는다', async () => {
+    // 첫 쪽(꽉 참)의 끝은 101 이다. 100 은 번호를 먼저 받고 늦게 저장돼 그 뒤 다시 그린 첫 쪽이 100 에서 끝난다.
+    getComments.mockResolvedValueOnce(page([comment(102)], 1));
+    const firstPage = [...range(1, 99), comment(101)];
     const { rerender } = render(
-      <CommentSection pstSn={PST_SN} bbsId={BBS_ID} initialComments={[comment(1), comment(2)]} totalComments={4} />,
+      <CommentSection pstSn={PST_SN} bbsId={BBS_ID} initialComments={firstPage} totalComments={100} />,
     );
     fireEvent.click(loadMore());
-    await waitFor(() => expect(shownBodies()).toEqual(['댓글 1', '댓글 2', '댓글 3', '댓글 4']));
+    const seen = [...bodies(1, 99), '댓글 101', '댓글 102'];
+    await waitFor(() => expect(shownBodies()).toEqual(seen));
+    expect(getComments).toHaveBeenLastCalledWith({ pstSn: PST_SN, bbsId: BBS_ID, afterAnsSn: 101, size: 100 });
+
+    rerender(<CommentSection pstSn={PST_SN} bbsId={BBS_ID} initialComments={range(1, 100)} totalComments={102} />);
+
+    expect(shownBodies()).toEqual(seen);
     expect(screen.queryByRole('button', { name: '댓글 더 불러오기' })).toBeNull();
-
-    // 저장 뒤 서버가 첫 쪽을 새로 그렸다: 1 이 지워져 첫 쪽이 3 까지 당겨졌고, 그사이 다른 사람이 6 을 달았다.
-    rerender(<CommentSection pstSn={PST_SN} bbsId={BBS_ID} initialComments={[comment(2), comment(3)]} totalComments={4} />);
-
-    expect(shownBodies()).toEqual(['댓글 2', '댓글 3', '댓글 4']);
-    expect(screen.getByRole('note')).toHaveTextContent('아직 불러오지 않은 댓글이 1개 있습니다.');
-    expect(screen.getByText('댓글 4개')).toBeInTheDocument();
-
-    getComments.mockResolvedValueOnce(page([comment(6)], 1));
-    fireEvent.click(loadMore());
-
-    await waitFor(() => expect(shownBodies()).toEqual(['댓글 2', '댓글 3', '댓글 4', '댓글 6']));
-    expect(getComments).toHaveBeenLastCalledWith({ pstSn: PST_SN, bbsId: BBS_ID, afterAnsSn: 4, size: 100 });
   });
 
-  it('첫 쪽에 서버의 댓글이 다 들어오면 이어 읽은 행을 쓰지 않는다 — 첫 쪽에 없는 행은 지워진 것이다', async () => {
-    getComments.mockResolvedValueOnce(page([comment(3)], 1));
-    const { rerender } = render(
-      <CommentSection pstSn={PST_SN} bbsId={BBS_ID} initialComments={[comment(1), comment(2)]} totalComments={3} />,
-    );
+  it('한 쪽이 꽉 차게 왔으면 남은 수가 0 이라도 단추를 둔다 — 남은 수는 목록과 따로 세어 그사이 지워지면 작게 나온다', async () => {
+    render(<CommentSection pstSn={PST_SN} bbsId={BBS_ID} initialComments={range(1, 100)} totalComments={100} />);
+    expect(screen.getByRole('note')).toHaveTextContent('아직 불러오지 않은 댓글이 더 있을 수 있습니다.');
+
+    getComments.mockResolvedValueOnce(page(range(101, 200), 99));
     fireEvent.click(loadMore());
-    await waitFor(() => expect(shownBodies()).toEqual(['댓글 1', '댓글 2', '댓글 3']));
+    await waitFor(() => expect(shownBodies()).toHaveLength(200));
+    expect(screen.getByRole('note')).toHaveTextContent('아직 불러오지 않은 댓글이 더 있을 수 있습니다.');
 
-    rerender(<CommentSection pstSn={PST_SN} bbsId={BBS_ID} initialComments={[comment(1), comment(2)]} totalComments={2} />);
-
-    expect(shownBodies()).toEqual(['댓글 1', '댓글 2']);
-    expect(screen.getByText('댓글 2개')).toBeInTheDocument();
+    getComments.mockResolvedValueOnce(page([], 0));
+    fireEvent.click(loadMore());
+    await waitFor(() => expect(screen.queryByRole('button', { name: '댓글 더 불러오기' })).toBeNull());
+    expect(getComments).toHaveBeenLastCalledWith({ pstSn: PST_SN, bbsId: BBS_ID, afterAnsSn: 200, size: 100 });
+    expect(screen.getByRole('status')).toHaveTextContent('더 불러올 댓글이 없습니다.');
   });
 
   it('다른 글로 옮기면 앞 글에서 이어 읽은 댓글을 섞지 않는다 — 상세 화면은 글을 옮겨도 이 영역을 다시 만들지 않는다', async () => {
@@ -221,6 +221,56 @@ describe('CommentSection 이어 읽기', () => {
     await waitFor(() => expect(getComments).toHaveBeenLastCalledWith({ pstSn: PST_SN, bbsId: BBS_ID, afterAnsSn: 3, size: 100 }));
     await waitFor(() => expect(screen.getByText('내가 단 댓글').closest('[data-comment-sn]')).toHaveAttribute('data-comment-sn', '4'));
     expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  it('먼저 보낸 이어 읽기의 응답이 등록 뒤에 와도 등록한 댓글을 가리지 않는다 — 등록 뒤 읽기는 그 읽기가 끝난 뒤에 돈다', async () => {
+    let resolveFirst!: (value: ReturnType<typeof page>) => void;
+    getComments
+      .mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockResolvedValueOnce(page([comment(4, { ansCn: '내가 단 댓글', wrterNm: '홍길동' })], 1));
+    vi.mocked(commentActions.createComment).mockResolvedValue({ success: true, message: '등록' });
+    const { rerender } = render(
+      <CommentSection pstSn={PST_SN} bbsId={BBS_ID} initialComments={[comment(1), comment(2)]} totalComments={3} />,
+    );
+    fireEvent.click(loadMore());
+    await waitFor(() => expect(getComments).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(screen.getByPlaceholderText('댓글을 입력하세요.'), { target: { value: '내가 단 댓글' } });
+    fireEvent.click(screen.getByRole('button', { name: /댓글 등록/ }));
+    await waitFor(() => expect(commentActions.createComment).toHaveBeenCalledTimes(1));
+    // 저장 뒤 서버가 첫 쪽을 새로 그렸다 — 이어 읽기를 시작한 뒤라 목록은 이것을 따르지 않는다.
+    rerender(<CommentSection pstSn={PST_SN} bbsId={BBS_ID} initialComments={[comment(1), comment(2)]} totalComments={4} />);
+    expect(getComments).toHaveBeenCalledTimes(1);
+
+    await act(async () => resolveFirst(page([comment(3)], 1)));
+
+    await waitFor(() => expect(shownBodies()).toEqual(['댓글 1', '댓글 2', '댓글 3']));
+    await waitFor(() => expect(screen.getByText('내가 단 댓글').closest('[data-comment-sn]')).toHaveAttribute('data-comment-sn', '4'));
+    expect(getComments).toHaveBeenLastCalledWith({ pstSn: PST_SN, bbsId: BBS_ID, afterAnsSn: 3, size: 100 });
+    expect(screen.queryByRole('button', { name: '댓글 더 불러오기' })).toBeNull();
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  it('등록 뒤 다시 읽기에 실패하면 알리고 다시 읽을 단추를 둔다', async () => {
+    getComments
+      .mockResolvedValueOnce(page([comment(3)], 1))
+      .mockRejectedValueOnce(new Error('네트워크'))
+      .mockResolvedValueOnce(page([comment(4, { ansCn: '내가 단 댓글', wrterNm: '홍길동' })], 1));
+    vi.mocked(commentActions.createComment).mockResolvedValue({ success: true, message: '등록' });
+    render(<CommentSection pstSn={PST_SN} bbsId={BBS_ID} initialComments={[comment(1), comment(2)]} totalComments={3} />);
+    fireEvent.click(loadMore());
+    await waitFor(() => expect(shownBodies()).toEqual(['댓글 1', '댓글 2', '댓글 3']));
+    expect(screen.queryByRole('button', { name: '댓글 더 불러오기' })).toBeNull();
+
+    fireEvent.change(screen.getByPlaceholderText('댓글을 입력하세요.'), { target: { value: '내가 단 댓글' } });
+    fireEvent.click(screen.getByRole('button', { name: /댓글 등록/ }));
+
+    await waitFor(() => expect(toastMock).toHaveBeenCalledWith('댓글을 등록했지만 목록을 다시 읽지 못했습니다. 댓글 더 불러오기로 확인해 주세요.', 'info'));
+    expect(screen.getByRole('note')).toHaveTextContent('아직 불러오지 않은 댓글이 더 있을 수 있습니다.');
+
+    fireEvent.click(loadMore());
+    await waitFor(() => expect(screen.getByText('내가 단 댓글')).toBeInTheDocument());
+    expect(getComments).toHaveBeenLastCalledWith({ pstSn: PST_SN, bbsId: BBS_ID, afterAnsSn: 3, size: 100 });
   });
 
   it('첫 쪽에 자리가 남은 글은 등록 뒤 따로 읽지 않는다 — 서버가 새로 그리는 첫 쪽에 들어온다', async () => {

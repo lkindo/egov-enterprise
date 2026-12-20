@@ -619,6 +619,8 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
       {/* --- Comments Section --- */}
       {!deleted && <div>
         <CommentSection
+          // 글마다 새로 만든다 — 앞 글에서 이어 읽은 댓글과 쓰던 댓글이 다음 글로 넘어가지 않는다.
+          key={`${bbsId}:${pstSn}`}
           bbsId={bbsId!}
           pstSn={pstSn}
           initialComments={initialData.initialComments}

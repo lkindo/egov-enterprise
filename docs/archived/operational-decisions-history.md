@@ -532,10 +532,6 @@ GAP-CONTRACT-001의 2026-09-06 보강은 길이·필수 제약에 더해 Memo/Wo
 
 `GAP-COMPOSE-005`(V1_0 기준선 번들 생성물의 수동 격리 도구가 구성과 맞지 않던 문제)는 2026-12-16 종료했다. 생성물의 readiness·릴리스 스모크·UIQ 기동·격리 E2E·`docker-compose.authz-e2e.yml` 은 리허설을 켜지 않고, 게시판·설문·홍보가 빠진 구성에서 e2e 기존 데이터 정리를 끄며, 격리 E2E 전역 정리는 구성에 있는 기능의 데이터만 지우고 단일 모듈 배치를 따른다(core·demo 실측). UIQ 실행기는 생성기가 구성에 남긴 시나리오만 측정 목록으로 받아([UIQ 실행 계획](../../frontend/scripts/ui-quality-baseline-core.mjs)의 측정 목록 한 줄을 투영한다) 모집단·봉인 수를 그 수로 정하고, 기동 전 계약은 잠금 파일의 투영 해시에 묶인 범위만 잰다. [보조 접근성 도구](../04-operations/ui-quality-assisted-accessibility.md)도 같은 목록을 쓴다. [UIQ 빌드](../../scripts/ui-quality-baseline-build.mjs)는 생성물 커밋에 `business-app/src/main` 이 있을 때만 그 경로를 아카이브에 싣는다(원본은 늘 싣는다). UIQ 기준선 전체 실행은 demo(멀티·단일 모듈, 상태 96·성능 48), core(시나리오 5개, 상태 54·성능 30, 봉인 165파일), collaboration(시나리오 7개, 상태 78·성능 42, 봉인 235파일) 생성물에서 빌드부터 봉인까지 무효 0으로 통과했다. 원본은 시나리오 8개·봉인 282파일 그대로다. 남은 경계는 없다.
 
-### GAP-COMMENT-001
-
-`GAP-COMMENT-001`(게시글 상세가 댓글 첫 100건만 보이던 문제)은 2026-12-20 종료했다. 댓글 목록 API 가 `afterAnsSn` 을 받으면 그 번호 뒤의 댓글을 번호 오름차순으로 한 쪽 주고 전체 수로 커서 뒤에 남은 수를 준다([CommentRepository](../../business-app/src/main/java/nuri/business/domain/comment/CommentRepository.java)). 댓글 영역은 마지막으로 읽은 번호 뒤부터 이어 읽고, 서버가 새로 그리는 첫 쪽과 이어 읽은 행을 번호로 나눠 맡는다(첫 쪽이 자기 마지막 번호까지, 이어 읽은 행이 그 뒤) — 쪽 번호로 이으면 읽는 사이 다른 사람의 삭제·등록으로 행이 당겨지거나 밀려 빠지거나 겹치던 것이 번호 커서로 없어졌다([CommentSection](../../frontend/src/components/features/comment/CommentSection.tsx), [이어 읽기 시험](../../frontend/src/components/features/comment/__tests__/CommentSection.load-more.test.tsx)). 남은 경계: 번호를 먼저 받고 늦게 커밋된 댓글은 그사이 더 큰 번호까지 읽은 화면에서 새로고침 전까지 보이지 않고, 다른 사람이 고치거나 지운 댓글도 새로고침해야 반영된다.
-
 ## DEC-OPS-436
 
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |

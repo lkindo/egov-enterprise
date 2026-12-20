@@ -25,7 +25,8 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
      *
      * <p>쪽 번호로 이어 읽으면 읽는 사이 앞쪽 댓글이 지워질 때 행이 당겨져 하나를 건너뛰고, 등록되면 밀려 겹친다. 번호는 다른
      * 댓글이 지워지거나 등록돼도 바뀌지 않으므로 마지막으로 읽은 번호 뒤부터 읽으면 이미 있던 댓글이 빠지거나 겹치지 않는다.
-     * 쪽의 전체 수는 커서 뒤에 남은 댓글 수가 된다.
+     * 번호는 저장 순서가 아니라 받은 순서라, 번호를 먼저 받고 늦게 저장된 댓글은 그 번호를 지나 읽은 커서가 다시 받지 않는다.
+     * 쪽의 전체 수는 커서 뒤에 남은 댓글 수를 목록과 따로 센 값이다.
      */
     @Query("SELECT c FROM Comment c WHERE c.bbsId = :bbsId AND c.pstSn = :pstSn AND c.useYn = 'Y' AND c.ansSn > :afterAnsSn")
     Page<Comment> findByBbsIdAndPstSnAfter(@Param("bbsId") String bbsId, @Param("pstSn") Long pstSn,
