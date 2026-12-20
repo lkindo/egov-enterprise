@@ -193,10 +193,40 @@ class ScheduleApiControllerTest extends ControllerTestSupport {
 
         // When & Then
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/schedules/1")
+                .param("version", "0")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
+        org.mockito.Mockito.verify(egovScheduleService).deleteSchedule(1L, "USER_01", 0);
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    @DisplayName("일정 삭제(MF-062): 음수 version 은 서비스 호출 전에 400 으로 거부한다")
+    void deleteSchedule_RejectsNegativeVersion() throws Exception {
+        setMockUser("USER_01");
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/schedules/1")
+                .param("version", "-1")
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
+
+        org.mockito.Mockito.verifyNoInteractions(egovScheduleService);
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    @DisplayName("일정 삭제(MF-062): version 누락은 서비스의 인가 우선 판정을 위해 null 로 위임한다")
+    void deleteSchedule_DelegatesMissingVersionForServiceAuthOrder() throws Exception {
+        setMockUser("USER_01");
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/schedules/1")
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        org.mockito.Mockito.verify(egovScheduleService).deleteSchedule(1L, "USER_01", null);
         org.springframework.security.core.context.SecurityContextHolder.clearContext();
     }
 

@@ -1,6 +1,8 @@
 package nuri.api.controller.business.smarttoolkit;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import nuri.api.support.ConflictResponse;
 import nuri.api.support.PageRequests;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
@@ -10,6 +12,7 @@ import nuri.business.security.util.SecurityUtil;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -105,12 +108,19 @@ public class ScheduleApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "일정 삭제", description = "일정을 삭제합니다.")
+    @Operation(summary = "일정 삭제", description = "일정을 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @ConflictResponse("읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{schdlSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#deleteSchedule')")
-    public ResponseEntity<ApiResponse<Void>> deleteSchedule(@PathVariable Long schdlSn) {
+    public ResponseEntity<ApiResponse<Void>> deleteSchedule(
+            @PathVariable Long schdlSn,
+            // 누락 버전은 서비스가 인가 판정 뒤 거부하므로 @NotNull 을 붙이지 않는다(음수 값은 @Min(0) 이 바인딩에서 400 거부).
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false)
+            @Min(0)
+            Integer version) {
         String userId = currentLoginId();
-        egovScheduleService.deleteSchedule(schdlSn, userId);
+        egovScheduleService.deleteSchedule(schdlSn, userId, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 

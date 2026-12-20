@@ -246,8 +246,15 @@ export default function ScheduleDeptClient() {
         setIsDialogOpen(true);
     };
 
-    const handleDelete = async (schdlSn: number) => {
-        if (deletePendingRef.current || savingRef.current) return;
+    const handleDelete = async (schedule: DeptSchedule) => {
+        if (!schedule.schdlSn || deletePendingRef.current || savingRef.current) return;
+        if (typeof schedule.version !== 'number') {
+            toast.error('일정 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.');
+            await Promise.all([fetchList(), invalidateSchedules(queryClient)]);
+            return;
+        }
+        const schdlSn = schedule.schdlSn;
+        const version = schedule.version;
         deletePendingRef.current = true;
         setDeletingScheduleSn(schdlSn);
         try {
@@ -259,10 +266,13 @@ export default function ScheduleDeptClient() {
                 variant: 'destructive',
             });
             if (!ok) return;
-            await deleteDeptSchedule(schdlSn);
+            await deleteDeptSchedule(schdlSn, version);
             await Promise.all([fetchList(), invalidateSchedules(queryClient)]);
-        } catch {
-            toast.error('삭제 중 오류가 발생했습니다.');
+        } catch (error) {
+            if (isConflictError(error)) {
+                await Promise.all([fetchList(), invalidateSchedules(queryClient)]);
+            }
+            toast.error(failureMessage(error, '삭제 중 오류가 발생했습니다.'));
         } finally {
             deletePendingRef.current = false;
             setDeletingScheduleSn(null);
@@ -447,7 +457,7 @@ export default function ScheduleDeptClient() {
                                             <Button
                                                 variant="ghost"
                                                 size="icon"
-                                                onClick={() => { void handleDelete(schedule.schdlSn!); }}
+                                                onClick={() => { void handleDelete(schedule); }}
                                                 disabled={isSaving || deletingScheduleSn !== null}
                                                 aria-busy={isDeleting || undefined}
                                                 aria-label={isDeleting ? `${schedule.schdlNm || '일정'} 삭제 중` : `${schedule.schdlNm || '일정'} 삭제`}

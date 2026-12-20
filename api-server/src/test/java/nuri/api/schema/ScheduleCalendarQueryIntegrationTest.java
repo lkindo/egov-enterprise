@@ -32,6 +32,7 @@ import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -230,6 +231,73 @@ class ScheduleCalendarQueryIntegrationTest {
         assertThat(range(owner, "20261015", "20261015"))
                 .containsExactly(own, deptBShared, companyWide)
                 .doesNotContain(deptAShared);
+    }
+
+    @Test
+    @DisplayName("개인·부서 일정 검색(MF-061): %, _, ! 문자는 와일드카드가 아닌 리터럴로 찾는다")
+    void searchEscapesSqlLikeWildcards() throws Exception {
+        long literal = createSharedSchedule(owner, "100% 달성_검토!안", "20261015");
+        long decoy = createSharedSchedule(owner, "100X 달성Y검토Z안", "20261015");
+
+        String personalJson = mvc.perform(get("/api/v1/schedules").param("schdlNm", "100%")
+                        .with(user(principal(owner))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        List<Long> personalIds = json.readTree(personalJson).path("data").path("list")
+                .findValues("schdlSn").stream().map(JsonNode::asLong).toList();
+        assertThat(personalIds).containsExactly(literal).doesNotContain(decoy);
+
+        String deptJson = mvc.perform(get("/api/v1/schedules/dept").param("schdlNm", "달성_검토!")
+                        .with(user(principal(owner))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        List<Long> deptIds = json.readTree(deptJson).path("data").path("list")
+                .findValues("schdlSn").stream().map(JsonNode::asLong).toList();
+        assertThat(deptIds).containsExactly(literal).doesNotContain(decoy);
+    }
+
+    @Test
+    @DisplayName("일정 삭제(MF-062): version 누락 시 무권한자는 403, 소유자는 구버전 409·누락 400·일치 200")
+    void deleteEnforcesVersionAfterAuthorization() throws Exception {
+        long id = createSharedSchedule(owner, "버전 확인 일정", "20261015");
+        mvc.perform(put("/api/v1/schedules/{id}", id).with(user(principal(owner))).with(csrf())
+                        .contentType("application/json")
+                        .content(body("버전 확인 일정 v1", "20261015", null, 0)))
+                .andExpect(status().isOk());
+
+        // 무권한자는 version 누락 상태에서도 400 이 아닌 403 으로 거부되어야 한다(H3).
+        for (String unauthorized : List.of(colleague, outsider)) {
+            mvc.perform(delete("/api/v1/schedules/{id}", id).with(user(principal(unauthorized))).with(csrf()))
+                    .andExpect(status().isForbidden());
+        }
+        assertThat(countSchedule(id)).isEqualTo(1);
+
+        // 소유자는 구버전 409(C013), 누락 400 으로 거부된다.
+        mvc.perform(delete("/api/v1/schedules/{id}", id).param("version", "0")
+                        .with(user(principal(owner))).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("C013"));
+        mvc.perform(delete("/api/v1/schedules/{id}", id).with(user(principal(owner))).with(csrf()))
+                .andExpect(status().isBadRequest());
+        assertThat(countSchedule(id)).isEqualTo(1);
+
+        mvc.perform(delete("/api/v1/schedules/{id}", id).param("version", "1")
+                        .with(user(principal(owner))).with(csrf()))
+                .andExpect(status().isOk());
+        assertThat(countSchedule(id)).isZero();
+    }
+
+    private long createSharedSchedule(String actor, String name, String start) throws Exception {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("schdlNm", name);
+        payload.put("schdlSeCd", "1");
+        payload.put("schdlBgngYmd", start);
+        String response = mvc.perform(post("/api/v1/schedules").with(user(principal(actor))).with(csrf())
+                        .contentType("application/json").content(json.writeValueAsString(payload)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return json.readTree(response).path("data").asLong();
+    }
+
+    private int countSchedule(long id) {
+        return jdbc.queryForObject("SELECT count(*) FROM tb_schdl_info WHERE schdl_sn=?", Integer.class, id);
     }
 
     private void seedUser(String id, String departmentId) {

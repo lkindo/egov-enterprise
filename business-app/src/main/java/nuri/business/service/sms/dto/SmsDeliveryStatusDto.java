@@ -25,5 +25,13 @@ public record SmsDeliveryStatusDto(
          */
         @Schema(description = "배포에 등록된 기본 발신 번호(nuri.notification.sender.tel). 설정이 없으면 null.",
                 requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, types = {"string", "null"})
-        String defaultSenderTelno) {
+        String defaultSenderTelno,
+
+        @Schema(description = "사용자당 시간당 SMS 발송(수신자 수) 한도(nuri.sms.rate-limit.dispatches-per-hour).",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        int dispatchesPerHour,
+
+        @Schema(description = "현재 설정에서 1회 요청으로 실제 발송 가능한 최대 수신자 수(요청 상한과 시간당 한도 중 작은 값).",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        int maxRecipientsPerRequest) {
 }

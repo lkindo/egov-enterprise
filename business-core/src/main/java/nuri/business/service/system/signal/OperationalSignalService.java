@@ -86,7 +86,7 @@ public class OperationalSignalService {
         LongSupplier query = switch (kind) {
             case FAILED_DURABLE_JOBS -> () -> durableJobs.countByPrcsSttsNm("FAILED");
             case LOCKED_ACCOUNTS -> () -> users.countByLckYn("Y");
-            case FAILED_REQUESTS_TODAY -> () -> sysLogs.countByOcrnYmd(
+            case FAILED_REQUESTS_TODAY -> () -> sysLogs.countFailedByOcrnYmd(
                     LocalDate.ofInstant(observedAt, clock.getZone()).format(STORAGE_YMD));
         };
         try {

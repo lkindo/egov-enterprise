@@ -56,6 +56,13 @@ async function poll(verify: () => Promise<boolean>) {
 async function safeDelete(api: APIRequestContext, route: string) {
   expect((await api.delete(route)).status(), 'Owned task fixture delete status').toBe(200);
 }
+async function safeDeleteSchedule(api: APIRequestContext, id: number) {
+  const detail = await api.get(`/api/v1/schedules/${id}`);
+  if (detail.status() === 404) return;
+  expect(detail.status(), 'Owned schedule fixture read status').toBe(200);
+  const version = (await detail.json()).data.version as number;
+  expect((await api.delete(`/api/v1/schedules/${id}`, { params: { version } })).status(), 'Owned task fixture delete status').toBe(200);
+}
 async function safeDeleteDepartment(api: APIRequestContext, id: string) {
   expect((await deleteDepartment(api, id)).status(), 'Owned task fixture delete status').toBe(200);
 }
@@ -358,7 +365,7 @@ async function scheduleWorkflow(context: Context): Promise<Workflow> {
   const { page, api, suffix, observation, defer } = context; const title = `Lab Schedule ${suffix}`; const updated = `${title} Updated`;
   const yearMonth = screenYmd().slice(0, 6);
   let id: number | null = null;
-  defer(async () => { if (id !== null) await safeDelete(api, `/api/v1/schedules/${id}`); });
+  defer(async () => { if (id !== null) await safeDeleteSchedule(api, id); });
   return { route: '/smart-toolkit/schedule?e2e=true', ready: async () => {
     await expect(page.getByRole('heading', { name: '일정', exact: true })).toBeVisible();
     await expect(page.getByRole('tab', { name: '일정', exact: true })).toHaveAttribute('aria-selected', 'true');

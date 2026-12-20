@@ -45,8 +45,26 @@ class SysLogRepositoryTest extends PersistenceTestSupport {
                 .prcsSeCd("C")
                 .srvcNm("TestService")
                 .mthdNm("testMethod")
+                .rspnsCd("500")
+                .errSeCd("SERVER")
                 .build();
         sysLogRepository.save(log);
+        sysLogRepository.save(SysLog.builder()
+                .dmndId("REQ_OK_200")
+                .ocrnYmd("20240101")
+                .prcsSeCd("R")
+                .srvcNm("TestService")
+                .mthdNm("okMethod")
+                .rspnsCd("200")
+                .errSeCd("N")
+                .build());
+        sysLogRepository.save(SysLog.builder()
+                .dmndId("REQ_NULL")
+                .ocrnYmd("20240101")
+                .prcsSeCd("R")
+                .srvcNm("TestService")
+                .mthdNm("nullMethod")
+                .build());
         Long sysLogSn = log.getSysLogSn();
 
         /*
@@ -71,6 +89,10 @@ class SysLogRepositoryTest extends PersistenceTestSupport {
                 .searchSysLogs("생성", "20240101", "20240131", PageRequest.of(0, 10)).getContent())
                 .as("처리구분 코드명은 화면에 검색 축으로 안내된 적이 없다")
                 .isEmpty();
+
+        assertThat(sysLogRepository.countFailedByOcrnYmd("20240101"))
+                .as("200/N 및 미기록(NULL) 행은 실패 요청 수에서 제외된다")
+                .isEqualTo(1L);
     }
 
     @Test

@@ -97,14 +97,21 @@ public class ScheduleService {
         if (!hasText(userId)) {
             return Page.empty(Objects.requireNonNull(pageable));
         }
-        return scheduleRepository.searchSchedules(null, userId, searchWrd, Objects.requireNonNull(pageable))
+        return scheduleRepository.searchSchedules(null, userId, escapeLike(searchWrd), Objects.requireNonNull(pageable))
                 .map(this::convertToDto);
     }
 
     /** 부서 축 목록 — 로그인 사용자와 같은 부서의 일정. */
     public Page<ScheduleDto> getDeptScheduleList(String schdlSeCd, String loginId, String searchWrd, @NonNull Pageable pageable) {
-        return scheduleRepository.searchDeptSchedules(schdlSeCd, resolveDeptId(loginId), searchWrd, Objects.requireNonNull(pageable))
+        return scheduleRepository.searchDeptSchedules(schdlSeCd, resolveDeptId(loginId), escapeLike(searchWrd), Objects.requireNonNull(pageable))
                 .map(this::convertToDto);
+    }
+
+    private static String escapeLike(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return raw;
+        }
+        return raw.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     /** 캘린더용 월별 조회 — 내 일정과 우리 부서 일정을 합쳐서 돌려준다. */
@@ -313,7 +320,7 @@ public class ScheduleService {
     }
 
     @Transactional
-    public void deleteSchedule(@NonNull Long schdlSn, String userId) {
+    public void deleteSchedule(@NonNull Long schdlSn, String userId, Integer version) {
         Schedule entity = findSchedule(schdlSn);
 
         // 소유 축은 frstRgtrId(loginId)다. 매개변수 userId 가 아니라 SecurityUtil 이 SecurityContext 에서 읽은 loginId 로
@@ -321,6 +328,8 @@ public class ScheduleService {
         SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCHEDULE_DELETE_ALL");
         // [V2_152] 전사 일정은 삭제 대행 권한 보유자만 지운다.
         assertCompanyWideDelete(entity.getSchdlSeCd());
+        // 권한 판정 뒤에 버전을 검사해 무권한 호출자에게 400/409 로 버전 요구를 흘리지 않는다.
+        EntityVersions.assertCurrent(version, entity.getVersion());
 
         Long atchFileSn = entity.getAtchFileSn();
         scheduleRepository.delete(entity);

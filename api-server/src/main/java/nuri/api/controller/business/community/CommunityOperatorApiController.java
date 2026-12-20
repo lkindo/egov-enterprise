@@ -35,13 +35,13 @@ public class CommunityOperatorApiController {
 
     private final CommunityService communityService;
 
-    @Operation(summary = "운영자 회원·가입 신청 목록", description = "status(A 신청·P 회원·W 탈퇴)로 좁힐 수 있습니다. 운영자가 아니면 403 입니다.")
+    @Operation(summary = "운영자 회원·가입 신청 목록", description = "status(REQUESTED/APPROVED/WITHDRAWN 또는 하위 호환 코드 A/P/W)로 좁힐 수 있습니다. 운영자가 아니면 403 입니다.")
     @GetMapping("/members")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.community.CommunityOperatorApiController#getOperatorMembers')")
     public ResponseEntity<ApiResponse<PageResponse<CommunityMemberDto>>> getOperatorMembers(
             @PathVariable Long cmntySn, @RequestParam(required = false) String status,
             @org.springframework.data.web.PageableDefault(size = 20) Pageable pageable) {
-        CommunityMemberStatus filter = status == null || status.isBlank() ? null : CommunityMemberStatus.fromCode(status)
+        CommunityMemberStatus filter = status == null || status.isBlank() ? null : CommunityMemberStatus.parse(status)
                 .orElseThrow(() -> new nuri.foundation.core.exception.BusinessException(
                         nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE, "알 수 없는 회원 상태입니다."));
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(

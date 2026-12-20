@@ -64,8 +64,8 @@ test.describe('조직 ↔ 일정 통합 사슬', () => {
         const after = (await afterRes.json()).data;
         expect(after.schdlNm).toBe(`${PREFIX}Schedule_edited`);
         expect(after.schdlPicId, '담당자는 요청 값으로 바뀌지 않아야 한다').not.toBe('attacker');
-        // 4) 삭제
-        expect((await request.delete(`${SCHEDULE_API}/${schdlSn}`, { headers: auth })).ok()).toBeTruthy();
+        // 4) 삭제 (읽은 버전 필수 — MF-062)
+        expect((await request.delete(`${SCHEDULE_API}/${schdlSn}`, { headers: auth, params: { version: after.version } })).ok()).toBeTruthy();
         const goneRes = await request.get(`${SCHEDULE_API}/monthly?yearMonth=${yearMonth}`, { headers: auth });
         const goneList = (await goneRes.json()).data as ScheduleItem[];
         expect(goneList.find((s) => s.schdlSn === schdlSn), '삭제한 일정은 조회되지 않아야 한다').toBeFalsy();
@@ -197,7 +197,10 @@ test.describe('조직 ↔ 일정 통합 사슬', () => {
             const deletedSchedules = new Set<number>();
             try {
                 for (const id of schedules.reverse()) await cleanup(async () => {
-                    expect((await adminRequest.delete(`${SCHEDULE_API}/${id}`)).status()).toBe(200);
+                    const current = await adminRequest.get(`${SCHEDULE_API}/${id}`);
+                    expect(current.status()).toBe(200);
+                    const version = (await current.json()).data.version as number;
+                    expect((await adminRequest.delete(`${SCHEDULE_API}/${id}`, { params: { version } })).status()).toBe(200);
                     deletedSchedules.add(id);
                 });
                 for (const id of fileGroups.reverse()) await cleanup(async () => {

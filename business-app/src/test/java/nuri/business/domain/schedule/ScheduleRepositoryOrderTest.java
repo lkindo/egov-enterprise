@@ -227,4 +227,22 @@ class ScheduleRepositoryOrderTest {
         assertThat(result.getContent()).extracting(Schedule::getSchdlSn)
                 .containsExactly(fifthFirst.getSchdlSn(), fifthSecond.getSchdlSn(), tenth.getSchdlSn());
     }
+
+    @Test
+    @DisplayName("ESCAPE '!' 로 %, _, ! 와일드카드를 리터럴로만 검색한다")
+    void searchEscapesLikeWildcardsLiterally() {
+        Schedule percent = save("달성률 100% 점검", "20261201");
+        Schedule underscore = save("A_B 회의", "20261202");
+        Schedule bang = save("긴급! 알림", "20261203");
+        save("달성률 1000 점검", "20261204");
+        save("AXB 회의", "20261205");
+        scheduleRepository.flush();
+
+        assertThat(scheduleRepository.searchSchedules(null, "USER_A", "100!%", PageRequest.of(0, 10)).getContent())
+                .extracting(Schedule::getSchdlSn).containsExactly(percent.getSchdlSn());
+        assertThat(scheduleRepository.searchSchedules(null, "USER_A", "A!_B", PageRequest.of(0, 10)).getContent())
+                .extracting(Schedule::getSchdlSn).containsExactly(underscore.getSchdlSn());
+        assertThat(scheduleRepository.searchSchedules(null, "USER_A", "긴급!!", PageRequest.of(0, 10)).getContent())
+                .extracting(Schedule::getSchdlSn).containsExactly(bang.getSchdlSn());
+    }
 }

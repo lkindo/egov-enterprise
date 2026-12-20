@@ -78,6 +78,11 @@ class CommunityOperatorServiceTest {
         ObjectProvider<TemplateAssignmentPolicy> templates = mock(ObjectProvider.class);
         service = new CommunityService(communities, memberships, mock(JPAQueryFactory.class), users, templates, events);
         when(communities.findById(anyLong())).thenAnswer(i -> Optional.ofNullable(communityRows.get(i.<Long>getArgument(0))));
+        when(communities.findActiveStateById(anyLong())).thenAnswer(i -> Optional.ofNullable(communityRows.get(i.<Long>getArgument(0)))
+                .map(found -> new CommunityRepository.ActiveState() {
+                    @Override public String getUseYn() { return found.getUseYn(); }
+                    @Override public String getRegSeCd() { return found.getRegSeCd(); }
+                }));
         when(communities.findByIdForUpdate(anyLong())).thenAnswer(i -> Optional.ofNullable(communityRows.get(i.<Long>getArgument(0))));
         when(memberships.findById(any())).thenAnswer(i -> Optional.ofNullable(rows.get(i.<CommunityUserId>getArgument(0))));
         when(memberships.findByIdForUpdate(any())).thenAnswer(i -> Optional.ofNullable(rows.get(i.<CommunityUserId>getArgument(0))));

@@ -359,7 +359,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
   it('삭제 중 같은 tick의 재요청을 막고 실패 후 일정 행을 보존한다', async () => {
     harness.getDeptScheduleList.mockResolvedValue({
       list: [{
-        schdlSn: 7, editable: true, deletable: true,
+        schdlSn: 7, version: 0, editable: true, deletable: true,
         schdlNm: '보존할 일정',
         schdlCn: '본문',
         schdlBgngYmd: '20260826',
@@ -384,6 +384,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
 
     // 확인이 비동기(모달)라 sink 호출은 다음 틱이다 — 그래도 두 번째 클릭은 동기 잠금이 막아 confirm 도 sink 도 1회다.
     await waitFor(() => expect(harness.deleteDeptSchedule).toHaveBeenCalledTimes(1));
+    expect(harness.deleteDeptSchedule).toHaveBeenCalledWith(7, 0);
     expect(harness.confirm).toHaveBeenCalledTimes(1);
     expect(remove).toBeDisabled();
     expect(remove).toHaveAttribute('aria-busy', 'true');
@@ -391,7 +392,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
 
     rejectDelete(new Error('삭제 서버 오류'));
 
-    await waitFor(() => expect(harness.toastError).toHaveBeenCalledWith('삭제 중 오류가 발생했습니다.'));
+    await waitFor(() => expect(harness.toastError).toHaveBeenCalledWith('삭제 서버 오류'));
     expect(screen.getByText('보존할 일정')).toBeInTheDocument();
     expect(remove).not.toBeDisabled();
   });
@@ -399,7 +400,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
   it('삭제가 끝나기 전에는 일정 등록·수정으로 같은 레코드 흐름을 바꾸지 않는다', async () => {
     harness.getDeptScheduleList.mockResolvedValue({
       list: [{
-        schdlSn: 7, editable: true, deletable: true,
+        schdlSn: 7, version: 1, editable: true, deletable: true,
         schdlNm: '경합 일정',
         schdlCn: '본문',
         schdlBgngYmd: '20260826',

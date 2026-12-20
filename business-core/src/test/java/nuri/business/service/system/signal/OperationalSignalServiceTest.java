@@ -53,7 +53,7 @@ class OperationalSignalServiceTest {
                 .thenAnswer(invocation -> new SimpleTransactionStatus());
         when(durableJobs.countByPrcsSttsNm("FAILED")).thenReturn(3L);
         when(users.countByLckYn("Y")).thenReturn(2L);
-        when(sysLogs.countByOcrnYmd("20261020")).thenReturn(5L);
+        when(sysLogs.countFailedByOcrnYmd("20261020")).thenReturn(5L);
     }
 
     @AfterEach
@@ -134,7 +134,7 @@ class OperationalSignalServiceTest {
 
         service.currentSignals();
 
-        verify(sysLogs).countByOcrnYmd("20261020");
-        verify(sysLogs, never()).countByOcrnYmd("20261019");
+        verify(sysLogs).countFailedByOcrnYmd("20261020");
+        verify(sysLogs, never()).countFailedByOcrnYmd("20261019");
     }
 }

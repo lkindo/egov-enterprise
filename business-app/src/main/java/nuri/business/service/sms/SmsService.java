@@ -80,10 +80,13 @@ public class SmsService {
         boolean configured = smsSender.isDeliveryConfigured();
         String registered = configured ? smsSender.registeredSender() : null;
         String sender = hasText(registered) ? registered : defaultSenderTel;
+        int dispatchesPerHour = smsUserRateLimiter.dispatchesPerHour();
         return new SmsDeliveryStatusDto(
                 configured,
                 smsSender.getClass().getSimpleName(),
-                hasText(sender) ? sender.trim() : null);
+                hasText(sender) ? sender.trim() : null,
+                dispatchesPerHour,
+                Math.min(SmsDto.MAX_RECIPIENTS_PER_REQUEST, dispatchesPerHour));
     }
 
     public Page<SmsResponseDto> getSmsList(String keyword, Pageable pageable) {

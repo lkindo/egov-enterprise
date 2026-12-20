@@ -3,8 +3,6 @@ const STORAGE_KEY = 'hub-theme-config';
 export type ThemeConfig = {
   primaryColor: string;
   borderRadius: string;
-  layoutMode: 'MODERN';
-  sidebarWidth: number;
 };
 
 /**
@@ -23,8 +21,6 @@ const FALLBACK_HSL = { h: 221.2, s: 100, l: 50 } as const;
 export const DEFAULT_THEME_CONFIG: ThemeConfig = {
   primaryColor: '#0050ff',
   borderRadius: String(DEFAULT_BASE_RADIUS), // rem 단위 베이스
-  layoutMode: 'MODERN',
-  sidebarWidth: 260,
 };
 
 const HEX_PATTERN = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -264,10 +260,6 @@ function normalizeConfig(raw: unknown): ThemeConfig {
   return {
     primaryColor: expandHex(color),
     borderRadius: radius,
-    layoutMode: 'MODERN',
-    sidebarWidth: typeof input.sidebarWidth === 'number' && input.sidebarWidth > 0
-      ? input.sidebarWidth
-      : DEFAULT_THEME_CONFIG.sidebarWidth,
   };
 }
 
