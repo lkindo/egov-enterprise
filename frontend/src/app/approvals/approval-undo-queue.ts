@@ -1,4 +1,4 @@
-import { getAuthorizationRequestEpoch, isSignedOut } from '@/lib/auth/authorization-state';
+import { getAuthorizationRequestEpoch, isSignedOut, subscribeAuthorizationEpochChange } from '@/lib/auth/authorization-state';
 import { registerBeforeSignOut, registerOnSessionLost, rememberSignOutNotice } from '@/lib/auth/before-sign-out';
 
 /**
@@ -19,6 +19,7 @@ interface PendingCommit {
   run: () => Promise<void>;
   onCancel?: () => void;
   label?: QueuedApprovalLabel;
+  epoch: number | undefined;
 }
 
 /** 대기 중인 승인을 다른 화면이 말할 때 쓰는 이름 — 결재함과 알림 카드가 같은 대기열을 나눠 쓴다. */
@@ -55,9 +56,14 @@ let closingEpoch: number | undefined | null = null;
 const listeners = new Set<() => void>();
 /** useSyncExternalStore 가 같은 값이면 같은 참조를 받아야 하므로 바뀔 때만 새 배열을 만든다. */
 let snapshot: number[] = [];
+let snapshotEpoch: number | undefined;
 
 function notify() {
-  snapshot = [...pending.keys()];
+  const epoch = getAuthorizationRequestEpoch();
+  snapshot = [...pending.entries()]
+    .filter(([, entry]) => entry.epoch === epoch)
+    .map(([id]) => id);
+  snapshotEpoch = epoch;
   listeners.forEach((listener) => listener());
 }
 
@@ -68,7 +74,7 @@ export function subscribeApprovalCommits(listener: () => void): () => void {
 }
 
 export function pendingApprovalCommits(): number[] {
-  return snapshot;
+  return snapshotEpoch === getAuthorizationRequestEpoch() ? snapshot : EMPTY_IDS;
 }
 
 export function committingApprovalIds(): number[] {
@@ -97,15 +103,17 @@ export function scheduleApprovalCommit(ifmlAtrzSn: number, run: () => Promise<vo
   // 로그아웃 중이거나 로그아웃한 뒤면 받지 않는다 — 보낼 수 없는 승인을 대기시키지 않는다.
   const closing = closingEpoch !== null && closingEpoch === getAuthorizationRequestEpoch();
   if (pending.has(ifmlAtrzSn) || isApprovalSending(ifmlAtrzSn) || closing || isSignedOut()) return false;
+  const epoch = getAuthorizationRequestEpoch();
   const timer = setTimeout(() => { void commit(ifmlAtrzSn); }, delayMs);
-  pending.set(ifmlAtrzSn, { timer, run, onCancel, label });
+  pending.set(ifmlAtrzSn, { timer, run, onCancel, label, epoch });
   notify();
   return true;
 }
 
-/** 대기 중인 승인을 올릴 때 받은 이름. 없거나 이름 없이 올렸으면 undefined. */
+/** 대기 중인 승인을 올릴 때 받은 이름. 현재 인증 epoch 의 항목이 아니거나 이름 없이 올렸으면 undefined. */
 export function queuedApprovalLabel(ifmlAtrzSn: number): QueuedApprovalLabel | undefined {
-  return pending.get(ifmlAtrzSn)?.label;
+  const entry = pending.get(ifmlAtrzSn);
+  return entry && entry.epoch === getAuthorizationRequestEpoch() ? entry.label : undefined;
 }
 
 /** 알림 카드의 되돌리기는 자신이 올린 작업만 취소한다. 결재함은 현재 대기 행을 취소한다. */
@@ -122,6 +130,13 @@ export function cancelApprovalCommit(ifmlAtrzSn: number, expectedRun?: PendingCo
 async function commit(ifmlAtrzSn: number): Promise<void> {
   const entry = pending.get(ifmlAtrzSn);
   if (!entry) return;
+  if (entry.epoch !== getAuthorizationRequestEpoch()) {
+    clearTimeout(entry.timer);
+    pending.delete(ifmlAtrzSn);
+    notify();
+    entry.onCancel?.();
+    return;
+  }
   clearTimeout(entry.timer);
   pending.delete(ifmlAtrzSn);
   // 구독자가 대기 행이 사라진 것을 보는 순간에도 같은 문서를 다시 올릴 수 없어야 한다.
@@ -150,6 +165,20 @@ export function commitApprovalNow(ifmlAtrzSn: number): Promise<void> {
 
 export function flushApprovalCommits(): Promise<void[]> {
   return Promise.all([...pending.keys()].map(commit));
+}
+
+/**
+ * 권한 회수·계정 전환 등으로 아직 보내지 않은 대기 승인을 폐기한다(로그아웃 안내 문구는 남기지 않는다).
+ * 알림 카드 등 다른 화면이 기다리는 promise 가 영원히 걸리지 않도록 onCancel 을 호출한다.
+ */
+export function discardApprovalCommits(): number {
+  const entries = [...pending.values()];
+  if (entries.length === 0) return 0;
+  for (const entry of entries) clearTimeout(entry.timer);
+  pending.clear();
+  notify();
+  for (const entry of entries) entry.onCancel?.();
+  return entries.length;
 }
 
 /**
@@ -188,3 +217,4 @@ export function abandonApprovalCommitsOnSessionLost(): void {
 
 registerBeforeSignOut('approval-undo-queue', settleApprovalCommitsForSignOut);
 registerOnSessionLost('approval-undo-queue', abandonApprovalCommitsOnSessionLost);
+subscribeAuthorizationEpochChange(() => { discardApprovalCommits(); });

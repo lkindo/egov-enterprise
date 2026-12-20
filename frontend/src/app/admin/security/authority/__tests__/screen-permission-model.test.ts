@@ -369,6 +369,20 @@ describe('화면별 권한 표 모델', () => {
     expect([...status.manualMenus].sort()).toEqual(['COMMENTS', 'POLLS']);
   });
 
+  it('비활성 메뉴만 있는 섹션은 경고와 자동 추가 대상에서 비활성 메뉴를 제외한다', () => {
+    const unusedOnlyNav = [
+      { code: 'AREA', name: '옛 영역', parentCode: null, route: null, useYn: 'Y' as const },
+      { code: 'MENUS_OLD', name: '옛 메뉴 관리', parentCode: 'AREA', route: '/admin/system/menus', useYn: 'N' as const },
+    ];
+    const built = buildScreenPermissionModel(buildNavigationPermissionTree(unusedOnlyNav), operationCodes);
+    const selection = new Set(['NAVIGATION:AREA', 'NAVIGATION:MENUS_OLD']);
+    const preview = previewMenuVisibility({ menus: menuPreviewMenusFromCatalog(unusedOnlyNav), navigation: ['AREA', 'MENUS_OLD'], operations: [] });
+    const fixes = planEntryFixes(menusMissingEntryPermission(unusedOnlyNav, selection), new Set(operationCodes));
+    const status = sectionStatus(rowsUnder(built, built.byKey.get(menuRowKey('AREA'))!), preview, selection, new Map(fixes.map((fix) => [fix.menu.code, fix])));
+    expect(status).toMatchObject({ warnings: 0, autoMenus: [], autoCodes: [], manualMenus: [] });
+    expect(rowHasProblem(built.byKey.get(menuRowKey('MENUS_OLD'))!, preview, selection, new Set(fixes.map((fix) => fix.menu.code)))).toBe(false);
+  });
+
   it('줄 거르기(include)는 검색과 함께 적용하고 맞는 줄의 상위를 접힘과 무관하게 보인다', () => {
     const built = model();
     const include = new Set([menuRowKey('USERS'), menuRowKey('POLLS')]);

@@ -1,8 +1,9 @@
 
-import React, { createContext, useContext, useState, useCallback, useRef, useMemo } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef, useMemo, useEffect } from 'react';
 import { useTranslations } from 'use-intl';
 import { AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { subscribeAuthorizationEpochChange } from '@/lib/auth/authorization-state';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 
@@ -19,6 +20,8 @@ interface ConfirmOptions {
  details?: React.ReactNode;
  /** details 상자의 접근 이름(기본 '자세한 내용'). */
  detailsLabel?: string;
+ /** 권한 회수·계정 전환 등으로 확인창을 외부에서 중단할 때 쓴다. */
+ signal?: AbortSignal;
 }
 
 interface ConfirmContextType {
@@ -38,6 +41,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
  * 새 확인이 열리면 앞의 확인은 취소(false)로 끝낸다.
  */
  const resolverRef = useRef<((value: boolean) => void) | null>(null);
+ const abortCleanupRef = useRef<(() => void) | null>(null);
  // 다이얼로그를 연 요소(invoker)를 기억했다가 닫힐 때 포커스를 되돌린다 (DialogTrigger 부재 보완)
  const triggerRef = useRef<HTMLElement | null>(null);
  /*
@@ -47,7 +51,32 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
  */
  const cancelRef = useRef<HTMLButtonElement | null>(null);
 
+ const settle = useCallback((value: boolean) => {
+ abortCleanupRef.current?.();
+ abortCleanupRef.current = null;
+ setIsOpen(false);
+ setOptions(null);
+ const resolve = resolverRef.current;
+ resolverRef.current = null;
+ resolve?.(value);
+ }, []);
+
+ useEffect(() => subscribeAuthorizationEpochChange(() => settle(false)), [settle]);
+
+ useEffect(() => () => {
+ abortCleanupRef.current?.();
+ abortCleanupRef.current = null;
+ const resolve = resolverRef.current;
+ resolverRef.current = null;
+ resolve?.(false);
+ }, []);
+
  const confirm = useCallback((opts: ConfirmOptions, fallbackTrigger?: HTMLElement) => {
+ if (opts.signal?.aborted) {
+ return Promise.resolve(false);
+ }
+ abortCleanupRef.current?.();
+ abortCleanupRef.current = null;
  const previous = resolverRef.current;
  resolverRef.current = null;
  if (previous) {
@@ -61,16 +90,14 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
  setIsOpen(true);
  return new Promise<boolean>((resolve) => {
  resolverRef.current = resolve;
+ if (opts.signal) {
+ const onAbort = () => settle(false);
+ opts.signal.addEventListener('abort', onAbort, { once: true });
+ abortCleanupRef.current = () => opts.signal?.removeEventListener('abort', onAbort);
+ }
  });
- }, []);
+ }, [settle]);
  const contextValue = useMemo(() => ({ confirm }), [confirm]);
-
- const settle = (value: boolean) => {
- setIsOpen(false);
- const resolve = resolverRef.current;
- resolverRef.current = null;
- resolve?.(value);
- };
 
  const handleConfirm = () => settle(true);
 

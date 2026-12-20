@@ -3,6 +3,7 @@ import {
   APPROVAL_UNDO_MS,
   cancelApprovalCommit,
   commitApprovalNow,
+  discardApprovalCommits,
   flushApprovalCommits,
   pendingApprovalCommits,
   queuedApprovalLabel,
@@ -202,5 +203,49 @@ describe('approval-undo-queue', () => {
     expect(run).toHaveBeenCalledTimes(1);
     expect(cancelApprovalCommit(9)).toBe(false);
     expect(sentCancel).not.toHaveBeenCalled();
+  });
+
+  it('discardApprovalCommits 는 대기 승인을 폐기하고 onCancel 을 호출하며 이후 flush·타이머에도 보내지 않는다', async () => {
+    const onCancel = vi.fn();
+    const run = vi.fn().mockResolvedValue(undefined);
+    scheduleApprovalCommit(41, run, { onCancel });
+
+    expect(discardApprovalCommits()).toBe(1);
+    expect(pendingApprovalCommits()).toEqual([]);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(APPROVAL_UNDO_MS);
+    await flushApprovalCommits();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('인증 epoch 가 바뀐 뒤에는 이전 대기 승인을 지금 처리하거나 타이머 만료돼도 보내지 않는다', async () => {
+    const onCancel = vi.fn();
+    const run = vi.fn().mockResolvedValue(undefined);
+    scheduleApprovalCommit(42, run, { onCancel });
+
+    advanceAuthorizationRequestEpoch();
+    await commitApprovalNow(42);
+    await vi.advanceTimersByTimeAsync(APPROVAL_UNDO_MS);
+
+    expect(run).not.toHaveBeenCalled();
+    expect(pendingApprovalCommits()).toEqual([]);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('인증 epoch 가 바뀌는 즉시 대기 스냅샷과 제목 조회가 비워지고 onCancel 이 한 번 호출된다', async () => {
+    const onCancel = vi.fn();
+    const run = vi.fn().mockResolvedValue(undefined);
+    scheduleApprovalCommit(43, run, { onCancel, label: { title: '이전 계정 문서', actionNm: '승인' } });
+    expect(pendingApprovalCommits()).toEqual([43]);
+    expect(queuedApprovalLabel(43)).toEqual({ title: '이전 계정 문서', actionNm: '승인' });
+
+    advanceAuthorizationRequestEpoch();
+    expect(pendingApprovalCommits()).toEqual([]);
+    expect(queuedApprovalLabel(43)).toBeUndefined();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(APPROVAL_UNDO_MS);
+    expect(run).not.toHaveBeenCalled();
   });
 });

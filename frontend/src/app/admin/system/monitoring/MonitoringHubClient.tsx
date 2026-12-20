@@ -109,6 +109,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   const activeTab = parseMonitoringTab(searchParams.get('tab')) ?? fallbackTab;
   const page = parsePositivePage(searchParams.get('page'));
 
+  const canAuditFiles = canPermission(user, 'FILE_AUDIT');
   // 탭마다 그 탭의 조회가 요구하는 서버 권한 — 감사 보기·시스템 로그는 /logs/system, 로그인 시도 이력은 /logs/login,
   // 가동 상태는 지표(/actuator/metrics). 화면의 노출과 조회 여부만 정하고, 인가는 서버가 요청마다 한다.
   const canReadTab: Record<MonitoringTab, boolean> = {
@@ -118,7 +119,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
     OBSERVABILITY: canPermission(user, 'OPS_READ'),
   };
   // 탭은 그 탭을 조회할 수 있거나 지금 연 탭이면 그린다. 활성 탭은 주소만으로 정하고 권한으로 바꾸지 않는다.
-  // 가동 상태 탭은 늘 둔다 — 그 안의 첨부 정합성 점검은 상태 조회와 따로 주어지는 권한이고 이 화면은 그 권한을 읽지 않는다(서버가 실행 때 판정한다).
+  // 가동 상태 탭은 늘 둔다 — 그 안의 첨부 정합성 점검(FILE_AUDIT)은 상태 조회(OPS_READ)와 따로 주어지는 권한이라 탭 자체는 열어 두고 점검 버튼만 FILE_AUDIT 로 가린다.
   const navItems = MONITORING_NAV_ITEMS.filter((item) =>
     item.tab === activeTab || canReadTab[item.tab] || item.tab === 'OBSERVABILITY');
   // 목록·지표의 조회·표·총 건수·새로고침·선택 상세는 이 값 하나에서 나온다 — 활성 탭을 읽을 수 없으면 null 이라 조회하지 않는다.
@@ -411,6 +412,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
           ) : activeTab === 'OBSERVABILITY' ? (
             <MonitoringObservabilityPanel
               canViewStatus={readableTab === 'OBSERVABILITY'}
+              canAuditFiles={canAuditFiles}
               isActuatorUnavailable={isActuatorUnavailable}
               isHealthKnown={isHealthKnown}
               healthStatus={healthStatus}

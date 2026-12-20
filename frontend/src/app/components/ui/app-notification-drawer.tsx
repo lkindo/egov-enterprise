@@ -23,6 +23,7 @@ import { notificationActions } from '@/extensions/generated-notification-actions
 import { useSlotEntries } from '@/extensions/use-slot-entries';
 import type { NotificationAction, NotificationActionSettlement } from '@/extensions/slots';
 import { contentLang } from '@/i18n/content-lang';
+import { getAuthorizationRequestEpoch, subscribeAuthorizationEpochChange } from '@/lib/auth/authorization-state';
 
 interface Notification {
   id: number;
@@ -129,15 +130,23 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
   // 지금 그 알림에 걸린 대기 처리의 표지. 되돌리거나 결과가 나면 지운다.
   const queuedTokenRef = useRef(new Map<number, number>());
 
+  useEffect(() => subscribeAuthorizationEpochChange(() => {
+    queuedTokenRef.current.clear();
+    pendingNotificationRef.current.clear();
+    setPendingNotificationId(null);
+    setActionStates({});
+    setAnnouncement('');
+  }), []);
+
   /**
    * 대기 처리의 결과를 그 대기 처리가 아직 살아 있을 때만 반영한다(여기서 되돌린 뒤에 끝난 결과는 버린다). 같은 대기열을 나눠 쓰는
    * 다른 화면(결재함의 '처리 예정')이 되돌리면 settled 가 undone 으로 끝나므로 이 카드도 되돌림으로 옮긴다 — 그러지 않으면 대기에
    * 머물러 이탈 경고가 남고 되돌리기 단추가 '이미 보냈다' 고 말한다.
    */
   const followQueued = (notif: Notification, action: NotificationAction, token: number,
-    settled: Promise<NotificationActionSettlement>, undoneMessage: string) => {
+    settled: Promise<NotificationActionSettlement>, undoneMessage: string, originEpoch: number | undefined) => {
     settled.then((settlement) => {
-      if (queuedTokenRef.current.get(notif.id) !== token) return;
+      if (getAuthorizationRequestEpoch() !== originEpoch || queuedTokenRef.current.get(notif.id) !== token) return;
       queuedTokenRef.current.delete(notif.id);
       if (settlement.kind === 'undone') {
         setActionState(notif.id, { phase: 'undone', message: undoneMessage });
@@ -146,9 +155,9 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
       }
       setActionState(notif.id, { phase: 'done', message: settlement.message });
       setAnnouncement(settlement.message);
-      toast(settlement.message, 'success');
+      toast(settlement.toastMessage ?? settlement.message, 'success');
     }, (settleError: unknown) => {
-      if (queuedTokenRef.current.get(notif.id) !== token) return;
+      if (getAuthorizationRequestEpoch() !== originEpoch || queuedTokenRef.current.get(notif.id) !== token) return;
       queuedTokenRef.current.delete(notif.id);
       setActionState(notif.id, { phase: 'failed', message: failureMessage(settleError, action.failureMessage) });
       toast(action.failureMessage, 'error');
@@ -158,10 +167,12 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
   /** 바로 처리. 같은 알림은 한 번만 보낸다(동기 잠금). 판정 실패·서버 거부는 사유를 카드 아래에, 무엇을 못 했는지는 토스트로 알린다. */
   const handleNotificationAction = async (notif: Notification, action: NotificationAction, target: string) => {
     if (!queryClient || pendingNotificationRef.current.has(notif.id)) return;
+    const originEpoch = getAuthorizationRequestEpoch();
     pendingNotificationRef.current.add(notif.id);
     setPendingNotificationId(notif.id);
     try {
       const outcome = await action.submit({ notificationId: notif.id, title: notif.title ?? '', target, queryClient });
+      if (getAuthorizationRequestEpoch() !== originEpoch) return;
       if (!notif.isRead) onMarkRead(notif.id);
       setAnnouncement(outcome.message);
       if (outcome.undo && outcome.settled) {
@@ -169,17 +180,20 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
         const undoneMessage = outcome.undoneMessage ?? t('notifUndoneToast');
         queuedTokenRef.current.set(notif.id, token);
         setActionState(notif.id, { phase: 'queued', token, message: outcome.message, undo: outcome.undo, undoneMessage });
-        followQueued(notif, action, token, outcome.settled, undoneMessage);
+        followQueued(notif, action, token, outcome.settled, undoneMessage, originEpoch);
       } else {
         setActionState(notif.id, { phase: 'done', message: outcome.message });
-        toast(outcome.message, 'success');
+        toast(outcome.toastMessage ?? outcome.message, 'success');
       }
     } catch (submitError: unknown) {
+      if (getAuthorizationRequestEpoch() !== originEpoch) return;
       setActionState(notif.id, { phase: 'failed', message: failureMessage(submitError, action.failureMessage) });
       toast(action.failureMessage, 'error');
     } finally {
-      pendingNotificationRef.current.delete(notif.id);
-      setPendingNotificationId(null);
+      if (getAuthorizationRequestEpoch() === originEpoch) {
+        pendingNotificationRef.current.delete(notif.id);
+        setPendingNotificationId(null);
+      }
     }
   };
 

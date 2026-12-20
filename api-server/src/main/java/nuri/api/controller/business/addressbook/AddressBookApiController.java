@@ -27,7 +27,7 @@ public class AddressBookApiController {
 
     private final AddressBookService addressBookService;
 
-    @Operation(summary = "주소록 목록 조회", description = "로그인한 사용자가 만든 주소록 목록을 조회합니다.")
+    @Operation(summary = "주소록 목록 조회", description = "기본값(scope 미지정 또는 mine)은 로그인한 사용자가 만든 주소록 목록을 조회합니다. scope=all 은 ADBK_READ_ALL 권한 보유자만 전체 활성 주소록을 조회할 수 있습니다.")
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.addressbook.AddressBookApiController#getAddressBooks')")
     public ResponseEntity<ApiResponse<PageResponse<AddressBookDto>>> getAddressBooks(
@@ -35,8 +35,9 @@ public class AddressBookApiController {
             @RequestParam(required = false) String trgetOgnzId,
             @RequestParam(required = false) String searchCnd,
             @RequestParam(required = false) String searchWrd,
+            @RequestParam(required = false) String scope,
             @PageableDefault(size = 10) Pageable pageable) {
-        Page<AddressBookDto> result = addressBookService.getAddressBookList(userDetails.getUsername(), trgetOgnzId, searchCnd, searchWrd, pageable);
+        Page<AddressBookDto> result = addressBookService.getAddressBookList(userDetails.getUsername(), trgetOgnzId, searchCnd, searchWrd, scope, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(result)));
     }
 

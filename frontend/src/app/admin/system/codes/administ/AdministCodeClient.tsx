@@ -94,6 +94,7 @@ export default function AdministCodeClient({
  // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 조회 권한(ADMCODE_READ)만으로 들어와 폼을 채운 뒤에야 403 을 만나지 않게 한다(표시 판정일 뿐 서버 인가는 그대로다).
  const { user } = useAuth();
  const canCreateCode = canPermission(user, 'ADMCODE_CREATE');
+ const canReadCode = canPermission(user, 'ADMCODE_READ');
  const canUpdateCode = canPermission(user, 'ADMCODE_UPDATE');
  const canDeleteCode = canPermission(user, 'ADMCODE_DELETE');
  /** 실제 서버에 제출된 검색어. 입력 중 값은 KeywordFilter 가 소유한다(제출형 검색). */
@@ -134,6 +135,7 @@ export default function AdministCodeClient({
  isFetching,
  } = useQuery({
  queryKey: ['administ-codes', appliedSearch, pageNumber, pageSize],
+ enabled: canReadCode,
  // 서버(AdministCodeApiController)는 BaseSearchDto 의 searchKeyword·page(1부터)·size 만 읽는다(ADR-0036).
  // 종전에는 서버가 읽지 않는 검색어·페이지 이름을 보내 **셋 다 통째로 무시**됐다 —
  // 검색어를 넣어도 목록이 그대로였고 2페이지를 눌러도 늘 1페이지 10건만 나왔다.
@@ -178,10 +180,10 @@ export default function AdministCodeClient({
      toast(editing ? '행정 구역 코드가 수정되었습니다.' : '행정 구역 코드가 등록되었습니다.', 'success');
      closeFormModal(true);
      if (!editing) setPageNumber(1);
-     refetch();
+     if (canReadCode) refetch();
    } catch (error) {
      // 다른 관리자가 먼저 고쳤다(409). 목록을 다시 읽어, 창을 닫고 다시 열면 지금 버전으로 고칠 수 있게 한다. 입력은 창에 둔다.
-     if (isConflictError(error)) void refetch();
+     if (canReadCode && isConflictError(error)) void refetch();
      if (!form.applyServerErrors(error)) {
        toast(extractErrorMessage(error, editing ? '코드 수정 중 오류가 발생했습니다.' : '코드 등록 중 오류가 발생했습니다.'), 'error');
      }
@@ -221,7 +223,7 @@ export default function AdministCodeClient({
 
      await codeAdminService.deleteAdministCode(item.admdstCd);
      toast('행정 구역 코드가 삭제되었습니다.', 'success');
-     refetch();
+     if (canReadCode) refetch();
    } catch (error) {
      toast(extractErrorMessage(error, '코드 삭제 중 오류가 발생했습니다.'), 'error');
    } finally {
@@ -324,9 +326,10 @@ export default function AdministCodeClient({
  breadcrumbItems={[{ label: '시스템 관리' }, { label: '코드 관리' }, { label: '행정 구역' }]}
  filterStateKey="system-codes-administ"
  // 받은 값(서버 첫 페이지 자리표시자 포함)이 없거나 조회가 실패하면 총 건수는 0 이 아니라 '알 수 없음'이다.
- totalCount={error || pageData === undefined ? undefined : total}
+ totalCount={!canReadCode || error || pageData === undefined ? undefined : total}
  actions={
  <>
+ {canReadCode && (
  <Button
  variant="outline"
  size="sm"
@@ -337,6 +340,7 @@ export default function AdministCodeClient({
  <RefreshCcw size={16} aria-hidden="true" />
  새로고침
  </Button>
+ )}
  {canCreateCode && (
  <Button size="sm" onClick={() => setIsModalOpen(true)} className="gap-2">
  <Plus size={16} aria-hidden="true" /> 신규 등록
@@ -344,15 +348,16 @@ export default function AdministCodeClient({
  )}
  </>
  }
- filter={
+ filter={canReadCode ? (
  <KeywordFilter
  label="행정구역명"
  placeholder="행정구역명을 입력하세요"
  value={appliedSearch}
  onSearch={handleSearchSubmit}
  />
- }
+ ) : undefined}
  >
+ {canReadCode ? (
  <StandardDataTable<AdministCode>
  accessibleLabel="행정 구역 코드 목록"
  columns={columns}
@@ -371,6 +376,13 @@ export default function AdministCodeClient({
           onPageSizeChange: (size) => { setPageSize(size); setPageNumber(1); },
  }}
  />
+ ) : (
+ <p role="status" className="rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
+ {canCreateCode
+ ? '행정 구역 코드 목록 조회 권한이 없어 목록은 표시하지 않습니다. 신규 등록 버튼으로 코드를 등록할 수 있습니다.'
+ : '행정 구역 코드 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.'}
+ </p>
+ )}
 
  <StandardModal
    isOpen={isModalOpen}

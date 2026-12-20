@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { permissions: ['ADBK_READ', 'ADBK_CREATE', 'ADBK_DELETE'], authorizationVersion: 'v1' } }),
+  useAuth: () => ({ user: { id: 'user-1', permissions: ['ADBK_READ', 'ADBK_CREATE', 'ADBK_DELETE'], authorizationVersion: 'v1' } }),
 }));
 
 vi.mock('next/link', () => ({
@@ -56,7 +56,7 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
   ),
 }));
 
-type Row = { adbkSn: number; adbkNm: string; rlsScopeCd: string; wrterId: string; crtDt: string };
+type Row = { adbkSn: number; adbkNm: string; rlsScopeCd: string; wrterId: string; frstRgtrId: string; crtDt: string };
 type Page = { list: Row[]; total: number; totalPage: number };
 
 function deferredPage() {
@@ -67,7 +67,7 @@ function deferredPage() {
 }
 
 const page = (adbkSn: number, adbkNm: string): Page => ({
-  list: [{ adbkSn, adbkNm, rlsScopeCd: 'PRIVATE', wrterId: 'user', crtDt: '2026-12-01T09:00:00' }],
+  list: [{ adbkSn, adbkNm, rlsScopeCd: 'PRIVATE', wrterId: 'user', frstRgtrId: 'user-1', crtDt: '2026-12-01T09:00:00' }],
   total: 30,
   totalPage: 3,
 });

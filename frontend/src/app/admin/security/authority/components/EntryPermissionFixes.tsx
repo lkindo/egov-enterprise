@@ -173,15 +173,17 @@ export function EntryPermissionSummary({ state }: { state: EntryPermissionFixSta
   // 표의 줄에서 더했으면 표가 그 줄에 포커스를 둔다(여기서 옮기지 않는다).
   const { noticeSequence, noticeOrigin } = state;
   useEffect(() => { if (noticeSequence > 0 && noticeOrigin === null) noticeRef.current?.focus(); }, [noticeSequence, noticeOrigin]);
-  // 일괄로 더할 수 있는 메뉴(정해진 권한, 보호·타인 자료 권한 없음)와 화면 줄에서 직접 골라야 하는 메뉴(후보가 여럿이거나 보호·
-  // 타인 자료 권한이 필요). 섹션 줄의 '진입 권한 추가'와 같은 규칙이다(isBulkEntryFix, H3).
-  const automatic = state.fixes.filter(isBulkEntryFix);
-  const manual = state.fixes.filter((fix) => fix.kind !== 'unfixable' && !isBulkEntryFix(fix));
+  const activeMissing = state.missing.filter((menu) => !menu.unused);
+  const unusedMissing = state.missing.filter((menu) => menu.unused);
+  // 일괄로 더할 수 있는 메뉴(활성 메뉴 중 정해진 권한, 보호·타인 자료 권한 없음)와 화면 줄에서 직접 골라야 하는 메뉴.
+  // 비활성(사용 안 함) 메뉴는 사이드바에 노출되지 않으므로 경고 배너·모두 추가 대상에서 분리해 안내한다.
+  const automatic = state.fixes.filter(isBulkEntryFix).filter((fix) => !fix.menu.unused);
+  const manual = state.fixes.filter((fix) => !fix.menu.unused && fix.kind !== 'unfixable' && !isBulkEntryFix(fix));
   return (
     <div className="space-y-1">
-      {state.missing.length > 0 && (
+      {activeMissing.length > 0 && (
         <section aria-label="진입 권한이 없는 메뉴" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-warning/40 bg-warning/10 px-3 py-1.5 text-sm">
-          <p role="status" className="min-w-0">이 그룹의 기능권한만으로는 들어갈 수 없는 화면의 메뉴가 {state.missing.length}개 있습니다: {namesPreview(state.missing.map((menu) => menu.name))}.</p>
+          <p role="status" className="min-w-0">이 그룹의 기능권한만으로는 들어갈 수 없는 화면의 메뉴가 {activeMissing.length}개 있습니다: {namesPreview(activeMissing.map((menu) => menu.name))}.</p>
           {state.editable && automatic.length + manual.length >= 2 && automatic.length > 0 && <>
             <Button type="button" size="xs" disabled={state.disabled}
               onClick={() => state.add([...new Set(automatic.flatMap((fix) => fix.codes))], () => `메뉴 ${automatic.length}개의 진입 권한을 추가했습니다. '권한 변경 저장'으로 저장하세요.`)}>
@@ -190,6 +192,11 @@ export function EntryPermissionSummary({ state }: { state: EntryPermissionFixSta
             {manual.length > 0 && <span className="text-xs text-muted-foreground">후보가 여럿이거나 보호·타인 자료 권한이 필요한 메뉴 {manual.length}개는 모두 추가에서 빠집니다 — 화면 줄에서 고르세요.</span>}
           </>}
         </section>
+      )}
+      {unusedMissing.length > 0 && (
+        <p role="status" className="rounded-md border border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">
+          사용 안 함(비활성) 메뉴 {unusedMissing.length}개에도 메뉴 표시 권한이 남아 있습니다(사이드바 미노출): {namesPreview(unusedMissing.map((menu) => menu.name))}.
+        </p>
       )}
       <div aria-live="polite">
         {state.notice && <p ref={noticeRef} tabIndex={-1} className="text-sm text-muted-foreground">{state.notice}</p>}

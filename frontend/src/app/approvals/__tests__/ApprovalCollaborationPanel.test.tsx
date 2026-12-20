@@ -278,4 +278,32 @@ describe('ApprovalCollaborationPanel — 알림 기능 유무', () => {
     expect(mocks.confirm.mock.calls[0]![0].message).toBe(message);
     await waitFor(() => expect(mocks.replaceApprover).toHaveBeenCalledWith(7, userId, 'NEW', 3));
   });
+
+  it('결재자 바꾸기 확인 중 인증 주체가 바뀌면 AbortSignal 을 중단하고 변경 API 를 호출하지 않는다', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    let resolveConfirm!: (value: boolean) => void;
+    mocks.confirm.mockImplementationOnce((options: { signal?: AbortSignal }) => {
+      capturedSignal = options.signal;
+      return new Promise<boolean>((resolve) => { resolveConfirm = resolve; });
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalCollaborationPanel document={{ ...base, canReplaceApprover: true }} canWrite disabled={false} authScopeKey="user-a:v1" />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '부장 결재자 바꾸기' }));
+    fireEvent.click(screen.getByRole('button', { name: '새결재자 고르기' }));
+    await waitFor(() => expect(capturedSignal?.aborted).toBe(false));
+
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalCollaborationPanel document={{ ...base, canReplaceApprover: true }} canWrite={false} disabled={false} authScopeKey="user-b:v2" />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(capturedSignal?.aborted).toBe(true));
+    await act(async () => { resolveConfirm(true); });
+    expect(mocks.replaceApprover).not.toHaveBeenCalled();
+  });
 });

@@ -169,6 +169,7 @@ export default function EventManagementClient() {
   const searchParams = useSearchParams();
   // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 조회 권한(EVENT_READ)만으로 들어온 사람은 종전에 눌러 본 뒤에야 403 을 만났다(표시 판정일 뿐, 서버 인가는 그대로다).
   const { user } = useAuth();
+  const canReadEvent = canPermission(user, 'EVENT_READ');
   const canCreateEvent = canPermission(user, 'EVENT_CREATE');
   const canUpdateEvent = canPermission(user, 'EVENT_UPDATE');
   const canUpdateAllEvents = canPermission(user, 'EVENT_UPDATE_ALL');
@@ -180,7 +181,7 @@ export default function EventManagementClient() {
   const canEditEventRow = (event: Pick<EventInfo, 'frstRgtrId'>) =>
     canUpdateEvent && (canUpdateAllEvents || isEventOwner(event));
   const canManageApplicantsRow = (event: Pick<EventInfo, 'frstRgtrId'>) =>
-    canUpdateEvent && (canUpdateAllEvents || isEventOwner(event));
+    canReadEvent && (canUpdateAllEvents || isEventOwner(event));
   const canDeleteEventRow = (event: Pick<EventInfo, 'frstRgtrId'>) =>
     canDeleteEvent && (canDeleteAllEvents || isEventOwner(event));
 
@@ -491,6 +492,16 @@ export default function EventManagementClient() {
       }
     },
   ];
+
+  const canViewApplicants = applicantsEvent !== null && canManageApplicantsRow(applicantsEvent);
+  const applicantsAuthKey = `${user?.id ?? ''}:${user?.authorizationVersion ?? ''}:${canReadEvent ? '1' : '0'}:${canUpdateAllEvents ? '1' : '0'}`;
+  const [prevApplicantsAuthKey, setPrevApplicantsAuthKey] = useState(applicantsAuthKey);
+  if (prevApplicantsAuthKey !== applicantsAuthKey) {
+    setPrevApplicantsAuthKey(applicantsAuthKey);
+    if (applicantsEvent !== null && !canManageApplicantsRow(applicantsEvent)) {
+      setApplicantsEvent(null);
+    }
+  }
 
   return (
     <WorkListPage
@@ -805,13 +816,13 @@ export default function EventManagementClient() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={applicantsEvent !== null} onOpenChange={(open) => { if (!open) setApplicantsEvent(null); }}>
+      <Dialog open={canViewApplicants} onOpenChange={(open) => { if (!open) setApplicantsEvent(null); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{applicantsEvent?.evntNm} 신청자</DialogTitle>
+            <DialogTitle>{canViewApplicants ? applicantsEvent?.evntNm : ''} 신청자</DialogTitle>
             <DialogDescription>참가 신청을 승인하거나 반려합니다. 반려한 신청은 다시 신청할 수 없습니다.</DialogDescription>
           </DialogHeader>
-          {applicantsEvent ? (
+          {canViewApplicants ? (
             <EventApplicationsPanel evntSn={applicantsEvent.evntSn} eventName={applicantsEvent.evntNm ?? '행사'} />
           ) : null}
         </DialogContent>

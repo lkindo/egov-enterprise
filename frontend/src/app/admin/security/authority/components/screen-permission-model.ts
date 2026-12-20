@@ -486,7 +486,7 @@ export function rowHasProblem(
   selection: ReadonlySet<string>,
   fixMenuCodes: ReadonlySet<string>,
 ): boolean {
-  if (row.kind !== 'menu' || !row.menuCode) return false;
+  if (row.kind !== 'menu' || !row.menuCode || row.unused) return false;
   return fixMenuCodes.has(row.menuCode) || screenRowStatus(row, preview, selection)?.tone === 'problem';
 }
 
@@ -523,6 +523,7 @@ export function sectionStatus(
   const manualMenus: string[] = [];
   const autoCodes = new Set<string>();
   for (const row of screens) {
+    if (row.unused) continue;
     const fix = fixByMenu.get(row.menuCode!);
     if (!fix || fix.kind === 'unfixable') continue;
     if (!isBulkEntryFix(fix)) {

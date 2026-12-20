@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({ createDraft: vi.fn(), resubmit: vi.fn(), getDe
   listTemporaryDrafts: vi.fn(), getTemporaryDraft: vi.fn(), createTemporaryDraft: vi.fn(), updateTemporaryDraft: vi.fn(), deleteTemporaryDraft: vi.fn(),
   listSavedLines: vi.fn(), getSavedLine: vi.fn(), createSavedLine: vi.fn(), updateSavedLine: vi.fn(), deleteSavedLine: vi.fn() }));
 // 기안자. 임시저장 동작은 기안 권한(APPROVAL_CREATE)이 있어야 보인다 — 권한을 빼는 시험은 permissions 를 바꾼다.
-const auth = vi.hoisted(() => ({ user: { esntlId: 'DRAFTER', authorizationVersion: 'test-v1', permissions: ['APPROVAL_CREATE'] as string[] } }));
+const auth = vi.hoisted(() => ({ user: { esntlId: 'DRAFTER', authorizationVersion: 'test-v1', permissions: ['APPROVAL_READ', 'APPROVAL_CREATE'] as string[] } }));
 // 피커가 찾는 사람들. 홍기안은 기안자 본인이다.
 const PEOPLE = [['BOSS', '김결재'], ['PEER', '이합의'], ['FINAL', '박최종'], ['DRAFTER', '홍기안']].map(([esntlId, userNm]) => ({ esntlId, userNm, deptNm: '기획팀', absent: false }));
 const searchPeople = async (keyword: string) => PEOPLE.filter(person => person.userNm!.includes(keyword));
@@ -71,7 +71,7 @@ async function reviewSingle() { await fillContent(); await pick(1, '김결재');
 describe('ApprovalDraftDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    auth.user.permissions = ['APPROVAL_CREATE'];
+    auth.user.permissions = ['APPROVAL_READ', 'APPROVAL_CREATE'];
     mocks.listTemporaryDrafts.mockResolvedValue([]); mocks.listSavedLines.mockResolvedValue([]);
     mocks.confirm.mockResolvedValue(false);
     mocks.getTaskTypes.mockResolvedValue([{ dtlCd: '01', dtlCdNm: '일반', useYn: 'Y' }, { dtlCd: '99', dtlCdNm: '폐기', useYn: 'N' }]);
@@ -285,7 +285,7 @@ describe('ApprovalDraftDialog 기안 보조', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
-    auth.user.permissions = ['APPROVAL_CREATE'];
+    auth.user.permissions = ['APPROVAL_READ', 'APPROVAL_CREATE'];
     mocks.listTemporaryDrafts.mockResolvedValue([]);
     mocks.confirm.mockResolvedValue(false);
     mocks.getTaskTypes.mockResolvedValue([{ dtlCd: '01', dtlCdNm: '일반', useYn: 'Y', dtlCdExpln: '목적:\n금액:' }, { dtlCd: '99', dtlCdNm: '폐기', useYn: 'N' }]);
@@ -418,7 +418,7 @@ describe('ApprovalDraftDialog 기안 임시저장 (D3)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
-    auth.user.permissions = ['APPROVAL_CREATE'];
+    auth.user.permissions = ['APPROVAL_READ', 'APPROVAL_CREATE'];
     mocks.confirm.mockResolvedValue(false);
     mocks.getTaskTypes.mockResolvedValue([{ dtlCd: '01', dtlCdNm: '일반', useYn: 'Y' }]);
     mocks.createDraft.mockResolvedValue(88);
@@ -777,7 +777,7 @@ describe('ApprovalDraftDialog 기안 임시저장 (D3)', () => {
 
     it('빈 목록이면 수거된 것으로 보고 떼되, 새로 고른 파일은 그대로 올려 상신한다', async () => {
       const recheck = holdRecheck();
-      auth.user.permissions = ['APPROVAL_CREATE', 'FILE_UPLOAD'];
+      auth.user.permissions = ['APPROVAL_READ', 'APPROVAL_CREATE', 'FILE_UPLOAD'];
       fileMocks.uploadFiles.mockResolvedValue(900);
       await openAndDelete();
       fireEvent.change(screen.getByLabelText('파일 첨부 선택'), { target: { files: [new File(['x'], '새자료.pdf', { type: 'application/pdf' })] } });
@@ -857,10 +857,17 @@ describe('ApprovalDraftDialog 기안 임시저장 (D3)', () => {
     expect(mocks.listTemporaryDrafts).not.toHaveBeenCalled();
     cleanup();
 
-    auth.user.permissions = [];
+    auth.user.permissions = ['APPROVAL_READ'];
     renderDialog(); await screen.findByRole('combobox', { name: '업무 구분' });
     expect(screen.queryByRole('button', { name: '기안 임시저장' })).not.toBeInTheDocument();
     expect(mocks.listTemporaryDrafts).not.toHaveBeenCalled();
+  });
+
+  it('APPROVAL_CREATE 만 있고 APPROVAL_READ 가 없으면 업무 구분 API 를 호출하지 않고 권한 안내를 보인다', async () => {
+    auth.user.permissions = ['APPROVAL_CREATE'];
+    renderDialog();
+    expect(await screen.findByText('업무 구분을 조회할 권한(결재 조회)이 없어 새 결재를 기안할 수 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
+    expect(mocks.getTaskTypes).not.toHaveBeenCalled();
   });
 });
 
@@ -878,7 +885,7 @@ describe('ApprovalDraftDialog 참조자 (D4)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
-    auth.user.permissions = ['APPROVAL_CREATE'];
+    auth.user.permissions = ['APPROVAL_READ', 'APPROVAL_CREATE'];
     mocks.listTemporaryDrafts.mockResolvedValue([]);
     mocks.confirm.mockResolvedValue(false);
     mocks.getTaskTypes.mockResolvedValue([{ dtlCd: '01', dtlCdNm: '일반', useYn: 'Y' }]);
@@ -1157,5 +1164,64 @@ describe('ApprovalDraftDialog 참조자 (D4)', () => {
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     expect(screen.getByText(warning)).toBeInTheDocument();
     if (!notifies) expect(screen.getByRole('dialog')).not.toHaveTextContent(/알림/);
+  });
+
+  it('임시저장 삭제 확인 중 권한이 회수되면 AbortSignal 을 중단하고 삭제 API 를 호출하지 않는다', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    let resolveConfirm!: (value: boolean) => void;
+    mocks.listTemporaryDrafts.mockResolvedValue([{ temporaryDraftSn: 501, docTtl: '삭제 대상 초안', version: 1, mdfcnDt: '2026-10-03T01:00:00Z' }]);
+    mocks.confirm.mockImplementationOnce((options: { signal?: AbortSignal }) => {
+      capturedSignal = options.signal;
+      return new Promise<boolean>((resolve) => { resolveConfirm = resolve; });
+    });
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalDraftDialog isOpen onClose={vi.fn()} onCreated={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /삭제 대상 초안.*삭제/ }));
+    await waitFor(() => expect(capturedSignal?.aborted).toBe(false));
+
+    auth.user.permissions = ['APPROVAL_READ'];
+    auth.user.authorizationVersion = 'test-v2';
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalDraftDialog isOpen onClose={vi.fn()} onCreated={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(capturedSignal?.aborted).toBe(true));
+    await act(async () => { resolveConfirm(true); });
+    expect(mocks.deleteTemporaryDraft).not.toHaveBeenCalled();
+  });
+
+  it('임시저장 상세 응답 대기 중 권한 버전이 바뀌면 늦은 응답으로 폼을 덮어쓰지 않는다', async () => {
+    let resolveDraft!: (value: Record<string, unknown>) => void;
+    mocks.listTemporaryDrafts.mockResolvedValue([{ temporaryDraftSn: 502, docTtl: '이전 계정 초안', version: 1, mdfcnDt: '2026-10-03T01:00:00Z' }]);
+    mocks.getTemporaryDraft.mockReturnValueOnce(new Promise((resolve) => { resolveDraft = resolve; }));
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalDraftDialog isOpen onClose={vi.fn()} onCreated={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    const titleInput = await screen.findByLabelText('제목 (필수)');
+    fireEvent.click(await screen.findByRole('button', { name: /이전 계정 초안.*이어 쓰기/ }));
+    await waitFor(() => expect(mocks.getTemporaryDraft).toHaveBeenCalledWith(502));
+
+    auth.user.authorizationVersion = 'test-v3';
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalDraftDialog isOpen onClose={vi.fn()} onCreated={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      resolveDraft({ temporaryDraftSn: 502, version: 1, taskSeCd: '01', docTtl: '덮어쓰면 안 되는 제목', docCn: '비밀 본문', stages: [], references: [] });
+    });
+
+    expect(titleInput).toHaveValue('');
+    expect(screen.queryByDisplayValue('덮어쓰면 안 되는 제목')).not.toBeInTheDocument();
   });
 });

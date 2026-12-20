@@ -70,6 +70,7 @@ export function ApprovalDocumentView({
   collaborationDisabled,
   referenceDisabled,
   currentUserId,
+  authScopeKey,
 }: {
   /** 보이는 문서 — 상세가 오면 상세, 아니면 목록 행. */
   document: InformalSanctionDto;
@@ -80,6 +81,7 @@ export function ApprovalDocumentView({
   collaborationDisabled: boolean;
   referenceDisabled: boolean;
   currentUserId: string | undefined;
+  authScopeKey?: string;
 }) {
   /** 이전 단일 결재 문서의 표시. stages가 있으면 서버의 실제 결재선을 우선한다. */
   const workflowSteps = useMemo(() => [
@@ -111,10 +113,11 @@ export function ApprovalDocumentView({
       )}
       {detail && (
         <ApprovalCollaborationPanel
-          key={`${selectedKey}-${detail.atrzCycl ?? ''}`}
+          key={`${authScopeKey ?? ''}-${selectedKey}-${detail.atrzCycl ?? ''}`}
           document={detail}
           canWrite={canWrite}
           disabled={collaborationDisabled}
+          authScopeKey={authScopeKey}
         />
       )}
       <section aria-label="문서 내용" className="space-y-2 rounded-md border border-border p-4">
@@ -128,7 +131,7 @@ export function ApprovalDocumentView({
       </section>
       {detail && (
         <ApprovalReferencePanel
-          key={`${selectedKey}-${detail.atrzCycl ?? ''}`}
+          key={`${authScopeKey ?? ''}-${selectedKey}-${detail.atrzCycl ?? ''}`}
           document={detail}
           disabled={referenceDisabled}
         />

@@ -5,8 +5,10 @@ import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { Banner, Popup } from '@/types/foundation/banner';
 import { Image as ImageIcon, Monitor } from 'lucide-react';
-import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/standard-tabs';
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
+import { useAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
 import { useBannerAssetsPanel } from './BannerAssetsPanel';
 import { usePopupAssetsPanel } from './PopupAssetsPanel';
 import { usePromotionWriteCoordination, type PromotionAssetKind } from './promotion-asset-form';
@@ -51,8 +53,13 @@ export default function BannerAdminClient({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { user, loading: authLoading } = useAuth();
 
-  const activeTab: PromotionAssetKind = searchParams.get('tab') === 'popup' ? 'popup' : 'banner';
+  const tabParam = searchParams.get('tab');
+  const canReadBanners = canPermission(user, 'BANNER_ADMIN_READ');
+  const canReadPopups = canPermission(user, 'POPUP_ADMIN_READ');
+  const defaultTab: PromotionAssetKind = !authLoading && !canReadBanners && canReadPopups ? 'popup' : 'banner';
+  const activeTab: PromotionAssetKind = tabParam === 'popup' ? 'popup' : tabParam === 'banner' ? 'banner' : defaultTab;
   const page = Math.max(1, Number(searchParams.get('page')) || 1);
 
   const syncUrl = useCallback((tab: PromotionAssetKind, nextPage: number) => {
@@ -78,10 +85,13 @@ export default function BannerAdminClient({
     ...shared, active: activeTab === 'popup', initialItems: initialPopups, initialTotal: initialPopupTotal,
   });
   const activeAssets = activeTab === 'banner' ? bannerAssets : popupAssets;
-  const bannerCount = bannerAssets.error ? '조회 실패' : bannerAssets.total;
-  const popupCount = popupAssets.error ? '조회 실패' : popupAssets.total;
+  const bannerCount = bannerAssets.canRead ? (bannerAssets.error ? '조회 실패' : bannerAssets.total) : null;
+  const popupCount = popupAssets.canRead ? (popupAssets.error ? '조회 실패' : popupAssets.total) : null;
   // 모르는 건수는 0 이나 쪽 길이로 채우지 않고 요약째 두지 않는다(온라인 투표 관리와 같다).
-  const summaryUnknown = bannerCount === undefined || popupCount === undefined;
+  // 권한이 없는 자산은 요약에서 제외해 부분 권한 계정에 '조회 실패'를 보이지 않는다.
+  const summaryUnknown = (bannerAssets.canRead && bannerCount === undefined)
+    || (popupAssets.canRead && popupCount === undefined)
+    || (!bannerAssets.canRead && !popupAssets.canRead);
 
   return (
     <>
@@ -92,7 +102,7 @@ export default function BannerAdminClient({
           : '기간을 지정해 노출하는 공지 팝업을 조회하고 게시 상태를 관리합니다.'}
         breadcrumbItems={[{ label: '시스템 관리' }, { label: '홍보 관리' }]}
         filterStateKey="system-banner"
-        totalCount={activeAssets.error ? undefined : activeAssets.total}
+        totalCount={activeAssets.canRead && !activeAssets.error ? activeAssets.total : undefined}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {/*
@@ -126,10 +136,15 @@ export default function BannerAdminClient({
              서버 집계가 없는 '예약 자산'은 현재 페이지 기준임을 문구로 밝힌다. */
           summaryUnknown ? undefined : (
           <span className="text-[length:var(--font-size-body)] text-muted-foreground">
-            배너 <span className="font-bold text-foreground">{bannerCount}</span> ·
-            팝업 <span className="font-bold text-foreground">{popupCount}</span>
+            {bannerAssets.canRead && (
+              <>배너 <span className="font-bold text-foreground">{bannerCount}</span></>
+            )}
+            {bannerAssets.canRead && popupAssets.canRead && ' · '}
+            {popupAssets.canRead && (
+              <>팝업 <span className="font-bold text-foreground">{popupCount}</span></>
+            )}
             {/* 게시 예정 수는 '게시 여부' 열과 같은 판정·같은 오늘로 센다. 오늘을 모르는 서버 렌더에서는 요약을 두지 않는다. */}
-            {activeTab === 'popup' && popupAssets.scheduledOnPage !== null && (
+            {activeTab === 'popup' && popupAssets.canRead && popupAssets.scheduledOnPage !== null && (
               <> · 현재 페이지 게시 예정 <span className="font-bold text-foreground">
                 {popupAssets.scheduledOnPage}
               </span>건</>

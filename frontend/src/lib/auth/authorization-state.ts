@@ -28,9 +28,18 @@ export const AUTHORIZATION_CHANGED_EVENT = 'authorization-changed';
 
 // Browser memory only; never a credential and never shared between server requests.
 let requestEpoch = 0;
+const epochListeners = new Set<() => void>();
+
+export function subscribeAuthorizationEpochChange(listener: () => void): () => void {
+  epochListeners.add(listener);
+  return () => { epochListeners.delete(listener); };
+}
 
 export function advanceAuthorizationRequestEpoch(): void {
-  if (typeof window !== 'undefined') requestEpoch += 1;
+  if (typeof window !== 'undefined') {
+    requestEpoch += 1;
+    epochListeners.forEach((listener) => listener());
+  }
 }
 
 export function getAuthorizationRequestEpoch(): number | undefined {

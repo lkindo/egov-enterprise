@@ -273,7 +273,7 @@ export interface NotificationActionContext {
  * (결재함의 '처리 예정' 처럼 같은 대기열을 나눠 쓰는 다른 화면) undone 으로 끝난다.
  */
 export type NotificationActionSettlement =
-  | { readonly kind: 'done'; readonly message: string }
+  | { readonly kind: 'done'; readonly message: string; readonly toastMessage?: string }
   | { readonly kind: 'undone' };
 
 /**
@@ -283,6 +283,8 @@ export type NotificationActionSettlement =
 export interface NotificationActionOutcome {
   /** 누른 직후 알릴 문장(예: 10초 뒤 처리합니다). */
   readonly message: string;
+  /** 전역 토스트용 문구(선택). 민감 제목을 전역 토스트에 싣지 않을 때 쓴다. */
+  readonly toastMessage?: string;
   /** 아직 보내지 않았으면 취소하고 true. 이미 보냈으면 false. */
   readonly undo?: () => boolean;
   /** 되돌릴 수 있는 시간(ms). */

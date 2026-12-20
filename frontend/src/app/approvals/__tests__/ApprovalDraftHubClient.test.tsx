@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,13 +16,17 @@ const router = vi.hoisted(() => ({ push: vi.fn() }));
 const auth = vi.hoisted(() => ({ user: { esntlId: 'DRAFTER', authorizationVersion: 'test-v1', permissions: ['APPROVAL_CREATE'] as string[] } }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: auth.user }) }));
+const mountCount = vi.hoisted(() => ({ value: 0 }));
 vi.mock('../ApprovalDraftDialog', () => ({
-  ApprovalDraftDialog: ({ onClose, onCreated }: { onClose: () => void; onCreated: (id: number) => void }) => (
-    <div role="dialog" aria-label="새 결재 기안">
-      <button type="button" onClick={onClose}>닫기</button>
-      <button type="button" onClick={() => onCreated(7)}>상신 완료</button>
-    </div>
-  ),
+  ApprovalDraftDialog: ({ onClose, onCreated }: { onClose: () => void; onCreated: (id: number) => void }) => {
+    const [id] = useState(() => ++mountCount.value);
+    return (
+      <div role="dialog" aria-label="새 결재 기안" data-mount-id={id}>
+        <button type="button" onClick={onClose}>닫기</button>
+        <button type="button" onClick={() => onCreated(7)}>상신 완료</button>
+      </div>
+    );
+  },
 }));
 
 import ApprovalDraftPage, { metadata } from '../draft/page';
@@ -29,6 +34,7 @@ import ApprovalDraftPage, { metadata } from '../draft/page';
 describe('ApprovalDraftHubClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mountCount.value = 0;
     auth.user = { esntlId: 'DRAFTER', authorizationVersion: 'test-v1', permissions: ['APPROVAL_CREATE'] };
   });
   afterEach(() => cleanup());
@@ -59,5 +65,15 @@ describe('ApprovalDraftHubClient', () => {
     expect(screen.queryByRole('button', { name: '기안 작성' })).toBeNull();
     expect(screen.getByRole('status').textContent).toBe('결재를 올릴 권한이 없습니다.');
     expect(screen.getByRole('link', { name: '결재함으로' }).getAttribute('href')).toBe('/approvals');
+  });
+
+  it('두 계정 모두 APPROVAL_CREATE 가 있어도 계정 전환 시 기안 창을 재마운트한다', () => {
+    const view = render(<ApprovalDraftPage />);
+    expect(screen.getByRole('dialog', { name: '새 결재 기안' })).toHaveAttribute('data-mount-id', '1');
+
+    auth.user = { esntlId: 'USER-B', authorizationVersion: 'test-v2', permissions: ['APPROVAL_CREATE'] };
+    view.rerender(<ApprovalDraftPage />);
+
+    expect(screen.getByRole('dialog', { name: '새 결재 기안' })).toHaveAttribute('data-mount-id', '2');
   });
 });

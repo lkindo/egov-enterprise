@@ -66,9 +66,12 @@ function parseYmd(ymd?: string | null): Date | null {
 export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarClientProps) {
   const queryClient = useQueryClient();
   const tabs = useWorkHubTabStrip(ROUTE);
-  const { user } = useAuth();
+  const { user, loading: permissionPending } = useAuth();
+  const canReadSchedules = canPermission(user, 'SCHEDULE_READ');
   // [2026-11-24] 등록 단추는 등록 기능 권한으로 보인다. 수정·삭제는 서버 힌트(editable·deletable)가 기능 권한까지 본다.
   const canCreateSchedule = canPermission(user, 'SCHEDULE_CREATE');
+  const authKey = `${user?.id ?? ''}:${user?.authorizationVersion ?? ''}:${canReadSchedules ? '1' : '0'}`;
+  const [prevAuthKey, setPrevAuthKey] = useState(authKey);
 
   // 표시 기준 월. 월 이동 시 해당 월의 일정을 다시 조회한다.
   const initialDate = parseYmd(initialYmd);
@@ -86,6 +89,16 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   // closeDisabled 가 따로 소유하므로 여기서 pending 을 다시 판정하지 않는다.
   const [scheduleDirty, setScheduleDirty] = useState(false);
   const [detailSchedule, setDetailSchedule] = useState<DeptSchedule | null>(null);
+  if (prevAuthKey !== authKey) {
+    setPrevAuthKey(authKey);
+    // 조회 권한 회수·사용자/버전 변경 시 조회 기반 상세·수정 창을 즉시 닫고 독립적인 신규 등록 창은 유지한다.
+    setDetailSchedule(null);
+    if (editingSchedule !== null) {
+      setEditingSchedule(null);
+      setScheduleModalOpen(false);
+      setScheduleDirty(false);
+    }
+  }
   // 진행 중인 동작의 종류와 대상 행을 함께 들고 행별 aria-busy 를 정확히 찍는다.
   const scheduleActionPendingRef = React.useRef(false);
   const [scheduleAction, setScheduleAction] = useState<{ type: 'save' | 'delete'; id?: number } | null>(null);
@@ -114,10 +127,11 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
     refetch: refetchSchedules,
   } = useQuery({
     queryKey: [...SCHEDULE_LIST_ROOT, yearMonth],
+    enabled: !permissionPending && canReadSchedules,
     queryFn: () => getDeptScheduleMonthList({ yearMonth }),
   });
-  // /monthly 는 PageResponse 가 아니라 배열을 그대로 반환한다.
-  const schedules: DeptSchedule[] = useMemo(() => scheduleData || [], [scheduleData]);
+  // /monthly 는 PageResponse 가 아니라 배열을 그대로 반환한다. 권한 회수 시 placeholderData/캐시를 즉시 차단한다.
+  const schedules: DeptSchedule[] = useMemo(() => (canReadSchedules ? scheduleData || [] : []), [canReadSchedules, scheduleData]);
 
   /** 일정이 하나라도 있는 날짜들 — 캘린더 셀에 마커를 찍는 데 쓴다. */
   const scheduleDates = useMemo(() => {
@@ -282,7 +296,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       breadcrumbItems={[{ label: '나의 업무' }, { label: '일정' }]}
       filterStateKey="work-hub"
       /* 일정은 월 단위 조회라 서버 총계가 없다 — 현재 월 건수임을 툴바 문구가 밝힌다. */
-      totalCount={isScheduleError || scheduleData === undefined ? undefined : schedules.length}
+      totalCount={!canReadSchedules || isScheduleError || scheduleData === undefined ? undefined : schedules.length}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {tabs.strip}
@@ -346,11 +360,16 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
                 </Button>
               )}
             </div>
+            {!permissionPending && !canReadSchedules ? (
+              <p role="status" className="rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
+                일정 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
+              </p>
+            ) : (
             <StandardDataTable
               columns={scheduleColumns}
               data={visibleSchedules}
               accessibleLabel="일정 목록"
-              loading={isScheduleLoading}
+              loading={permissionPending || isScheduleLoading}
               keyField="schdlSn"
               onRowClick={(item) => setDetailSchedule(item)}
               rowActionLabel={(item) => `${item.schdlNm || '제목 없음'} 일정 상세 보기`}
@@ -360,13 +379,14 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
               error={isScheduleError ? (scheduleError instanceof Error ? scheduleError : new Error('일정을 불러오지 못했습니다.')) : null}
               onRetry={() => void refetchSchedules()}
             />
+            )}
           </div>
         </div>,
       )}
     </WorkListPage>
 
       <StandardModal
-        isOpen={detailSchedule !== null}
+        isOpen={canReadSchedules && detailSchedule !== null}
         onClose={() => setDetailSchedule(null)}
         title={detailSchedule?.schdlNm || '일정 상세 정보'}
         maxWidth="lg"

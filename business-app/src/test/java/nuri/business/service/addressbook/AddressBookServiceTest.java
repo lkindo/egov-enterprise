@@ -70,6 +70,68 @@ class AddressBookServiceTest {
     }
 
     @Test
+    @DisplayName("[H3] ADBK_READ_ALL 권한이 있어도 scope 미지정·mine 기본 호출은 본인 wrterId 로 제한한다")
+    void getAddressBookList_DefaultAndMineScope_AlwaysScopesToCallerEvenWithReadAll() {
+        __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("ADBK_READ_ALL")).thenReturn(true);
+        Page<AddressBook> page = new PageImpl<>(List.of());
+        given(addressBookRepository.searchAddressBooks(eq("admin"), isNull(), isNull(), isNull(), any(Pageable.class))).willReturn(page);
+
+        addressBookService.getAddressBookList("admin", null, null, null, Pageable.unpaged());
+        addressBookService.getAddressBookList("admin", null, null, null, "mine", Pageable.unpaged());
+
+        verify(addressBookRepository, org.mockito.Mockito.times(2))
+                .searchAddressBooks(eq("admin"), isNull(), isNull(), isNull(), any(Pageable.class));
+        __secUtilMock.verify(() -> nuri.business.security.util.SecurityUtil.assertPermission("ADBK_READ_ALL"), never());
+    }
+
+    @Test
+    @DisplayName("[H3] scope=all 은 ADBK_READ_ALL 권한이 있을 때만 전체 활성 주소록을 조회한다")
+    void getAddressBookList_AllScopeWithReadAll_ListsAllActive() {
+        Page<AddressBook> page = new PageImpl<>(List.of());
+        given(addressBookRepository.searchAddressBooks(isNull(), isNull(), isNull(), isNull(), any(Pageable.class))).willReturn(page);
+
+        addressBookService.getAddressBookList("admin", null, null, null, "all", Pageable.unpaged());
+
+        __secUtilMock.verify(() -> nuri.business.security.util.SecurityUtil.assertPermission("ADBK_READ_ALL"));
+        verify(addressBookRepository).searchAddressBooks(isNull(), isNull(), isNull(), isNull(), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("[H3] ADBK_READ_ALL 없이 scope=all 을 요청하면 실제 SecurityUtil.assertPermission 이 ACCESS_DENIED 를 던진다")
+    void getAddressBookList_AllScopeWithoutReadAll_Denied() {
+        // 정적 모킹을 잠시 해제해 실제 SecurityUtil.assertPermission 구현이 권한 부재를 ACCESS_DENIED 로 거부하는지 확인한다.
+        __secUtilMock.close();
+        __secUtilMock = null;
+        org.springframework.security.core.context.SecurityContext previous =
+                org.springframework.security.core.context.SecurityContextHolder.getContext();
+        try {
+            org.springframework.security.core.context.SecurityContext isolated =
+                    org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+            isolated.setAuthentication(
+                    new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                            "alice", "N/A", List.of()));
+            org.springframework.security.core.context.SecurityContextHolder.setContext(isolated);
+            assertThatThrownBy(() -> addressBookService.getAddressBookList("alice", null, null, null, "all", Pageable.unpaged()))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(nuri.foundation.core.exception.CommonErrorCode.ACCESS_DENIED);
+            verify(addressBookRepository, never()).searchAddressBooks(any(), any(), any(), any(), any(Pageable.class));
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.setContext(previous);
+        }
+    }
+
+    @Test
+    @DisplayName("허용되지 않는 scope 값은 INVALID_INPUT_VALUE 로 거부한다")
+    void getAddressBookList_InvalidScope_Throws() {
+        assertThatThrownBy(() -> addressBookService.getAddressBookList("alice", null, null, null, "org", Pageable.unpaged()))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE);
+        verify(addressBookRepository, never()).searchAddressBooks(any(), any(), any(), any(), any(Pageable.class));
+    }
+
+    @Test
     @DisplayName("주소록 상세 조회 성공")
     void getAddressBook_Success() {
         // Given

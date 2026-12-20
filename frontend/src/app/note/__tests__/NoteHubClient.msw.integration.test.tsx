@@ -14,9 +14,6 @@ import {
   getUnreadReceivedCountOperation,
 } from '@/types/generated-operations';
 
-vi.mock('@/contexts/AuthContext', () => ({
-  useOptionalAuth: () => ({ user: { permissions: ['NOTE_READ', 'NOTE_DELETE'], authorizationVersion: 'v1' } }),
-}));
 vi.mock('next/dynamic', () => ({
   default: () => function MockModal({ isOpen, title, footer, children }: React.PropsWithChildren<{ isOpen?: boolean; title?: string; footer?: React.ReactNode }>) {
     return isOpen ? <div role="dialog" aria-label={title}>{children}{footer}</div> : null;
@@ -26,6 +23,12 @@ vi.mock('@/app/components/layout/DynamicBreadcrumb', () => ({ DynamicBreadcrumb:
 vi.mock('@/app/components/ui/recipient-department-source', () => ({
   useRecipientDepartmentSource: () => ({ departments: [], loading: false }),
 }));
+
+const auth = vi.hoisted(() => ({ permissions: ['NOTE_READ', 'NOTE_SEND', 'NOTE_DELETE'] as string[] }));
+vi.mock('@/contexts/AuthContext', () => {
+  const hook = () => ({ user: { esntlId: 'USER_ME', permissions: auth.permissions, authorizationVersion: 'v1' } });
+  return { useAuth: hook, useOptionalAuth: hook };
+});
 
 import NoteHubClient from '../NoteHubClient';
 import { NoteCollaborationTab } from '../NoteCollaborationTab';
@@ -199,6 +202,34 @@ describe('NoteHubClient MSW integration (real NoteService HTTP path)', () => {
     fireEvent.click(screen.getByRole('button', { name: /월간 점검 요청 삭제/ }));
     await waitFor(() => expect(deletedRelationSn).toBe('201'));
     await waitFor(() => expect(screen.queryByText('월간 점검 요청')).toBeNull());
+  });
+
+  it('NOTE_DELETE 권한이 없으면 삭제 버튼을 숨기고 삭제 API 를 호출하지 않는다', async () => {
+    auth.permissions = ['NOTE_READ'];
+    let deleteCalled = false;
+    server.use(
+      http.get('*/api/v1/notes/received', () => contractJson(getReceivedNotesOperation, {
+        list: [{
+          noteSn: 11, noteSndngSn: 101, noteRcptnSn: 201, noteSj: '열람 전용 쪽지',
+          noteCn: '본문', trnsmiterNm: '김관리', crtDt: '2026-11-20T09:00:00', openYn: 'Y',
+        }],
+        total: 1, page: 1, size: 20, totalPage: 1,
+      })),
+      http.get('*/api/v1/notes/received/unread-count', () => contractJson(getUnreadReceivedCountOperation, 0)),
+      http.delete('*/api/v1/notes/relations/:relationSn', () => {
+        deleteCalled = true;
+        return contractJson(deleteNoteOperation);
+      }),
+    );
+
+    try {
+      renderHub();
+      expect(await screen.findByText('열람 전용 쪽지')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /열람 전용 쪽지 삭제/ })).toBeNull();
+      expect(deleteCalled).toBe(false);
+    } finally {
+      auth.permissions = ['NOTE_READ', 'NOTE_SEND', 'NOTE_DELETE'];
+    }
   });
 
   it('지운 쪽지는 목록을 다시 읽어 오기 전에 바로 빠지고, 삭제 전에 보낸 조회가 늦게 와도 되살아나지 않는다', async () => {

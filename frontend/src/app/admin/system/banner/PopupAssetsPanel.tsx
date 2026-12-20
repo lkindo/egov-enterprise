@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
 import { popupPostingState, POPUP_POSTING_LABEL } from '@/lib/popup-status';
@@ -160,6 +160,11 @@ export function usePopupAssetsPanel({
   // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다(표시 판정일 뿐이며 서버 인가는 그대로 집행된다, H3).
   //   파일 첨부는 업로드 권한(FILE_UPLOAD_ALL)이 따로 있어, 없으면 첨부 컨트롤만 두지 않는다 — 기존 파일은 그대로 유지된다.
   const { user } = useAuth();
+  const canReadPopups = canPermission(user, 'POPUP_ADMIN_READ');
+  const canReadPopupsRef = useRef(canReadPopups);
+  useLayoutEffect(() => {
+    canReadPopupsRef.current = canReadPopups;
+  }, [canReadPopups]);
   const canCreatePopup = canPermission(user, 'POPUP_CREATE');
   const canUpdatePopup = canPermission(user, 'POPUP_UPDATE');
   const canDeletePopup = canPermission(user, 'POPUP_DELETE');
@@ -244,6 +249,7 @@ export function usePopupAssetsPanel({
   /* 배너/팝업 컨트롤러는 모두 page(1부터)·size 만 읽는다(ADR-0036). */
   const { data: popupPageData, isPending: isPopupsLoading, error: popupError, refetch: refetchPopups, isPlaceholderData, isFetching } = useQuery({
     queryKey: ['admin-popups', popupPage, pageSize],
+    enabled: canReadPopups,
     queryFn: () => popupAdminService.getPopupList({ page: popupPage, size: pageSize }),
     /*
      * 활성 탭의 조회는 이 화면의 주 목록이라 최초 5xx 를 전역 규칙대로 오류 경계로 올린다. 비활성 탭의 조회는 툴바 요약의
@@ -298,7 +304,7 @@ export function usePopupAssetsPanel({
 
       if (res.success) {
         toast(res.message, 'success');
-        void refetchPopups();
+        if (canReadPopupsRef.current) void refetchPopups();
       } else {
         toast(res.message, 'error');
       }
@@ -349,10 +355,10 @@ export function usePopupAssetsPanel({
         toast(res.message, 'success');
         releasePreviewObjectUrl();
         setIsOpen(false);
-        refetchPopups();
+        if (canReadPopupsRef.current) void refetchPopups();
       } else {
         // 다른 사람이 먼저 고쳤다(409) — 서버 사유를 보이고 목록을 다시 읽는다. 입력한 내용은 창에 남긴다.
-        if (res.conflict) refetchPopups();
+        if (res.conflict && canReadPopupsRef.current) void refetchPopups();
         if (!popupForm.applyServerErrors(res)) toast(res.message, 'error');
       }
     } catch (error) {
@@ -464,7 +470,7 @@ export function usePopupAssetsPanel({
     </Button>
   ) : null;
 
-  const table = (
+  const table = canReadPopups ? (
     <StandardDataTable<Popup>
       accessibleLabel="팝업 목록"
       columns={popupColumns}
@@ -472,7 +478,7 @@ export function usePopupAssetsPanel({
       loading={isPopupsLoading}
       refreshing={isPlaceholderData && isFetching}
       error={popupError}
-      onRetry={() => refetchPopups()}
+      onRetry={() => { if (canReadPopups) void refetchPopups(); }}
       keyField="popupSn"
       emptyMessage="등록된 팝업이 없습니다."
       pagination={{
@@ -484,6 +490,10 @@ export function usePopupAssetsPanel({
         onPageChange
       }}
     />
+  ) : (
+    <p role="status" className="rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
+      팝업 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
+    </p>
   );
 
   // 미리보기는 저장된 그림 URL을 유지하고, 새로 고른 로컬 파일은 previewImageUrl 로만 넘긴다.
@@ -744,9 +754,17 @@ export function usePopupAssetsPanel({
   );
 
   /* 게시 예정 수는 '게시 여부' 열과 같은 판정(popupPostingState)·같은 오늘(todayYmd)로 센다. 오늘을 모르는 서버 렌더에서는 null 이다. */
-  const scheduledOnPage = todayYmd !== ''
+  const scheduledOnPage = canReadPopups && todayYmd !== ''
     ? popups.filter((item) => popupPostingState(item, todayYmd) === 'scheduled').length
     : null;
 
-  return { total: popupTotal, error: popupError, createButton, table, modal, scheduledOnPage };
+  return {
+    canRead: canReadPopups,
+    total: canReadPopups ? popupTotal : undefined,
+    error: canReadPopups ? popupError : null,
+    createButton,
+    table,
+    modal,
+    scheduledOnPage,
+  };
 }

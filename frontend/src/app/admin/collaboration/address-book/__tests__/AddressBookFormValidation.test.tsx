@@ -89,7 +89,7 @@ function renderDetail() {
 
 describe('주소록 행위 권한', () => {
   const member = { adbkMbrSn: 41, nm: '구성원 갑', emlAddr: '' };
-  const book = { adbkSn: 7, adbkNm: '읽을 주소록', rlsScopeCd: 'G', editToken: EDIT_TOKEN, wrterId: 'user-1', crtDt: '', adbkMan: [member] };
+  const book = { adbkSn: 7, adbkNm: '읽을 주소록', rlsScopeCd: 'G', editToken: EDIT_TOKEN, wrterId: 'user-1', frstRgtrId: 'user-1', crtDt: '', adbkMan: [member] };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -171,6 +171,7 @@ describe('address-book form validation contract', () => {
       editToken: EDIT_TOKEN,
       adbkNm: '팀 주소록',
       rlsScopeCd: 'G',
+      frstRgtrId: 'user-1',
       adbkMan: [],
     });
     mocks.invalidateQueries.mockResolvedValue(undefined);
@@ -201,7 +202,7 @@ describe('address-book form validation contract', () => {
 
   // 공개 범위는 서버가 저장만 하고 열람 판정에 쓰지 않는다 — 화면에 두면 공유된다고 읽힌다. 서버 필수값이라 저장된 값을 그대로 되돌려 보낸다.
   it('상세는 접근에 쓰이지 않는 공개 범위를 보이지 않고, 명칭을 저장할 때 저장된 공개 범위를 그대로 보낸다', async () => {
-    mocks.getAddressBook.mockResolvedValue({ adbkSn: 7, editToken: EDIT_TOKEN, adbkNm: '팀 주소록', rlsScopeCd: 'P', adbkMan: [] });
+    mocks.getAddressBook.mockResolvedValue({ adbkSn: 7, editToken: EDIT_TOKEN, adbkNm: '팀 주소록', rlsScopeCd: 'P', frstRgtrId: 'user-1', adbkMan: [] });
     const user = userEvent.setup();
     renderDetail();
     const name = await screen.findByRole('textbox', { name: /주소록 명칭/ });
@@ -420,7 +421,7 @@ describe('주소록 구성원 추가·수정·삭제 (DIP B5 F8)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.confirm.mockResolvedValue(true);
-    mocks.getAddressBook.mockResolvedValue({ adbkSn: 7, adbkNm: '팀 주소록', rlsScopeCd: 'G', editToken: EDIT_TOKEN, adbkMan: members });
+    mocks.getAddressBook.mockResolvedValue({ adbkSn: 7, adbkNm: '팀 주소록', rlsScopeCd: 'G', frstRgtrId: 'user-1', editToken: EDIT_TOKEN, adbkMan: members });
     mocks.updateAddressBook.mockResolvedValue(undefined);
     mocks.invalidateQueries.mockResolvedValue(undefined);
   });
@@ -529,6 +530,7 @@ describe('주소록 구성원 추가·수정·삭제 (DIP B5 F8)', () => {
       adbkSn: 7,
       adbkNm: '팀 주소록',
       rlsScopeCd: 'G',
+      frstRgtrId: 'user-1',
       editToken: LATEST_EDIT_TOKEN,
       adbkMan: [...members, { adbkMbrSn: 33, nm: '병', emlAddr: '', mblTelno: '01055556666' }],
     };
@@ -563,6 +565,7 @@ describe('주소록 구성원 추가·수정·삭제 (DIP B5 F8)', () => {
       adbkSn: 7,
       adbkNm: '다른 탭이 바꾼 명칭',
       rlsScopeCd: 'G',
+      frstRgtrId: 'user-1',
       editToken: LATEST_EDIT_TOKEN,
       adbkMan: [...members, { adbkMbrSn: 33, nm: '병', emlAddr: '', mblTelno: '01055556666' }],
     };
@@ -594,7 +597,7 @@ describe('주소록 구성원 추가·수정·삭제 (DIP B5 F8)', () => {
 });
 
 describe('AddressBookMemberDialog 제출 계약 (DIP B5 F8)', () => {
-  const book = { adbkSn: 7, adbkNm: '팀 주소록', rlsScopeCd: 'G', editToken: EDIT_TOKEN, wrterId: 'w', crtDt: '', adbkMan: [{ adbkMbrSn: 41, nm: '갑', emlAddr: '' }] };
+  const book = { adbkSn: 7, adbkNm: '팀 주소록', rlsScopeCd: 'G', editToken: EDIT_TOKEN, wrterId: 'w', frstRgtrId: 'user-1', crtDt: '', adbkMan: [{ adbkMbrSn: 41, nm: '갑', emlAddr: '' }] };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -627,7 +630,7 @@ describe('AddressBookMemberDialog 제출 계약 (DIP B5 F8)', () => {
 
 describe('주소록 충돌 복구', () => {
   const firstMember = { adbkMbrSn: 31, nm: '갑', emlAddr: 'gap@example.com', mblTelno: '01011112222', homeTelno: '0212345678' };
-  const original = { adbkSn: 7, adbkNm: '팀 주소록', rlsScopeCd: 'G', editToken: EDIT_TOKEN, wrterId: 'w', crtDt: '', adbkMan: [firstMember] };
+  const original = { adbkSn: 7, adbkNm: '팀 주소록', rlsScopeCd: 'G', editToken: EDIT_TOKEN, wrterId: 'w', frstRgtrId: 'user-1', crtDt: '', adbkMan: [firstMember] };
   const latest = {
     ...original,
     editToken: LATEST_EDIT_TOKEN,
@@ -796,5 +799,30 @@ describe('주소록 충돌 복구', () => {
       adbkNm: latest.adbkNm, editToken: LATEST_EDIT_TOKEN,
       adbkMan: [expect.objectContaining({ adbkMbrSn: 32, nm: '새 구성원', faxNo: '0211112222' })],
     });
+  });
+
+  it('타인 주소록 상세는 *_ALL 대행 권한 없이 수정·구성원 편집·삭제를 숨긴다', async () => {
+    mocks.permissions = ['ADBK_READ', 'ADBK_READ_ALL', 'ADBK_UPDATE', 'ADBK_DELETE'];
+    mocks.getAddressBook.mockResolvedValue({ ...original, adbkNm: '타인 팀 주소록', frstRgtrId: 'other-1' });
+    renderDetail();
+
+    const name = await screen.findByRole('textbox', { name: /주소록 명칭/ });
+    expect(name).toHaveAttribute('readonly');
+    expect(screen.queryByRole('button', { name: /삭제$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '구성원 추가' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /저장$/ })).not.toBeInTheDocument();
+  });
+
+  it('타인 주소록 상세는 ADBK_DELETE 와 ADBK_DELETE_ALL 보유 시 소유자를 확인 문구에 넣어 삭제한다', async () => {
+    const user = userEvent.setup();
+    mocks.permissions = ['ADBK_READ', 'ADBK_READ_ALL', 'ADBK_DELETE', 'ADBK_DELETE_ALL'];
+    mocks.getAddressBook.mockResolvedValue({ ...original, adbkNm: '타인 팀 주소록', frstRgtrId: 'other-1' });
+    renderDetail();
+
+    await user.click(await screen.findByRole('button', { name: '타인 팀 주소록 주소록 삭제' }));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('other-1') }),
+    ));
+    await waitFor(() => expect(mocks.deleteAddressBook).toHaveBeenCalledWith(7));
   });
 });

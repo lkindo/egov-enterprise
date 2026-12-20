@@ -298,6 +298,8 @@ axiosInstance.interceptors.response.use(
         if (typeof window !== 'undefined' && !superseded) {
           const response = (reissueError as AxiosError<unknown> | undefined)?.response;
           const failure = authReissueResponseSchema.safeParse(response?.data);
+          // 세션은 이미 끝났다 — epoch 구독이 대기열을 비우기 전에 미전송 대기 일(결재 대기 승인)을 거두고 다시 로그인할 때 볼 안내를 남긴다(2026-11-25).
+          runOnSessionLost();
           if ((response?.status === 401 || response?.status === 403)
             && failure.success && !failure.data.success && isTerminalReissueFailureCode(failure.data.code)) {
             // 재발급 거절이 확정되면 로그인 화면이 열리기 전에 이전 화면의 응답과 새 재발급을 막는다.
@@ -307,8 +309,6 @@ axiosInstance.interceptors.response.use(
           const isReplaced = response?.status === 401
             && failure.success && !failure.data.success && failure.data.code === 'SESSION_REPLACED';
           const expiredQuery = isReplaced ? 'replaced' : 'true';
-          // 세션은 이미 끝났다 — 보낼 수 없는 대기 일(결재 대기 승인)을 거두고 다시 로그인할 때 볼 안내를 남긴다(2026-11-25).
-          runOnSessionLost();
           // 세션 만료 시 로그인 화면으로 포워딩
           // [결정 17] 경로와 구조 키(게시판·글·탭·쪽)만 넘겨, 다시 로그인하면 보던 자리로 돌아간다.
           hardNavigateToInternalRoute(

@@ -25,9 +25,10 @@ import type { PageResponse } from '@/types/foundation/system';
  * 조회 키를 바꾼다.
  */
 const mocks = vi.hoisted(() => ({ getExternalHrList: vi.fn() }));
+const auth = vi.hoisted(() => ({ id: 'operator', version: 'v1', permissions: ['EXT_HR_READ'] as string[] }));
 
 // 행사 조회 권한이 없으면 행사 선택지 조회는 부르지 않는다 — 이 시험은 표의 목록 조회만 본다.
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['EXT_HR_READ'], authorizationVersion: 'v1' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: auth.id, permissions: auth.permissions, authorizationVersion: auth.version } }) }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/operation/external-hr',
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
@@ -41,7 +42,7 @@ vi.mock('@/services/foundation/operation/ExternalHrAdminService', () => ({
   externalHrAdminService: { getExternalHrList: mocks.getExternalHrList },
 }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ children }: React.PropsWithChildren) => <main>{children}</main>,
+  WorkListPage: ({ filter, children }: { filter?: React.ReactNode; children?: React.ReactNode }) => <main>{filter}{children}</main>,
 }));
 
 const { default: ExternalHrClient } = await import('../ExternalHrClient');
@@ -78,6 +79,9 @@ const listTable = () => screen.getByRole('table', { name: '외부 인사 목록'
 describe('외부 인사 목록 — 조회 조건을 바꾸는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    auth.id = 'operator';
+    auth.version = 'v1';
+    auth.permissions = ['EXT_HR_READ'];
   });
 
   it('페이지당 건수를 바꾼 뒤 응답을 기다리는 동안 서버가 미리 채운 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {
@@ -100,5 +104,31 @@ describe('외부 인사 목록 — 조회 조건을 바꾸는 동안의 갱신 �
     expect(await screen.findByText('20건 쪽 인사')).toBeInTheDocument();
     expect(listTable()).not.toHaveAttribute('aria-busy');
     expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
+  });
+
+  it('계정 전환 시 실제 KeywordFilter 에 입력만 해 둔 미제출 성명 검색어를 비우고 B 조회에 쓰지 않는다', async () => {
+    mocks.getExternalHrList.mockResolvedValue(pageOf('결과 인사', 10));
+    const client = createAppQueryClient();
+    client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <ExternalHrClient initialPage={pageOf('초기 인사', 10)} initialPrincipalId="operator" />
+      </QueryClientProvider>,
+    );
+
+    const searchInput = await screen.findByLabelText('인사 성명');
+    fireEvent.change(searchInput, { target: { value: '홍길동' } });
+    expect(searchInput).toHaveValue('홍길동');
+
+    auth.id = 'user-b';
+    auth.version = 'v2';
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <ExternalHrClient initialPage={pageOf('초기 인사', 10)} initialPrincipalId="operator" />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByLabelText('인사 성명')).toHaveValue(''));
+    await waitFor(() => expect(mocks.getExternalHrList).toHaveBeenLastCalledWith(expect.objectContaining({ name: '', page: 1, size: 10 })));
   });
 });
