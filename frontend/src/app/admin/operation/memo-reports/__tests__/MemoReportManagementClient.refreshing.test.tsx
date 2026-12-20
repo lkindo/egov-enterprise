@@ -20,20 +20,21 @@ import type { MemoReportInfo, PageResponse } from '@/services/business/memorepor
  *
  * 새 조건의 응답이 올 때까지 목록 조회는 직전 응답을 자리표시로 준다(앱 전역 keepPreviousPageData). 화면이 그 상태를 표에 넘겨야
  * 직전 행 위에서 '불러오는 중'을 알린다. 자리표시는 앱 조회 기본값에서 나오므로 실제 기본값(createAppQueryClient)으로 그린다.
- * 탭·쪽 번호는 주소에 실려 가짜 라우터로는 바뀌지 않는다 — 화면 상태인 페이지당 건수로 조회 키를 바꾼다.
+ * 탭·쪽 번호는 주소에 실려 가짜 라우터로는 바뀌지 않는다 — 같은 탭 안의 변경은 화면 상태인 페이지당 건수로 조회 키를 바꾸고,
+ * 탭 전환은 주소를 바꿔 다시 그린다.
  */
-const mocks = vi.hoisted(() => ({ getReceivedReports: vi.fn() }));
+const mocks = vi.hoisted(() => ({ query: '', getReceivedReports: vi.fn(), getMyReports: vi.fn() }));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/operation/memo-reports',
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(''),
+  useSearchParams: () => new URLSearchParams(mocks.query),
 }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { role: 'ROLE_USER', esntlId: 'USR_B', permissions: ['MEMO_RPT_READ'], authorizationVersion: 'v1' } }),
 }));
 vi.mock('@/services/business/memoreport/memoReportService', () => ({
-  memoReportService: { getReceivedReports: mocks.getReceivedReports, getMyReports: vi.fn(), getMemoReports: vi.fn(), getMemoReport: vi.fn() },
+  memoReportService: { getReceivedReports: mocks.getReceivedReports, getMyReports: mocks.getMyReports, getMemoReports: vi.fn(), getMemoReport: vi.fn() },
 }));
 vi.mock('@/services/foundation/file/FileService', () => ({ fileService: { downloadFile: vi.fn() } }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
@@ -63,11 +64,13 @@ function renderList() {
   const client = createAppQueryClient();
   // 실패한 조회를 1초 뒤 다시 보내는 기본 재시도는 이 시험이 보는 순서와 무관하다.
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
-  return render(
+  const tree = () => (
     <QueryClientProvider client={client}>
       <MemoReportManagementClient />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(tree());
+  return { ...view, rerenderList: () => view.rerender(tree()) };
 }
 
 const listTable = () => screen.getByRole('table', { name: '메모 보고 목록' });
@@ -76,6 +79,7 @@ describe('메모 보고 목록 — 조회 조건을 바꾸는 동안의 갱신 �
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    mocks.query = '';
   });
 
   it('페이지당 건수를 바꾼 뒤 응답을 기다리는 동안 직전 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {
@@ -98,5 +102,23 @@ describe('메모 보고 목록 — 조회 조건을 바꾸는 동안의 갱신 �
     expect(await screen.findByText('20건 쪽 보고')).toBeInTheDocument();
     expect(listTable()).not.toHaveAttribute('aria-busy');
     expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
+  });
+
+  it('탭을 바꾸면 응답을 기다리는 동안 이전 탭의 행을 새 탭의 것처럼 보이지 않는다', async () => {
+    const sent = deferred<PageResponse<MemoReportInfo>>();
+    mocks.getReceivedReports.mockResolvedValue(pageOf(5, '받은 보고 행'));
+    mocks.getMyReports.mockReturnValue(sent.promise);
+    const { rerenderList } = renderList();
+    expect(await screen.findByText('받은 보고 행')).toBeInTheDocument();
+
+    mocks.query = 'tab=MY';
+    rerenderList();
+
+    await waitFor(() => expect(mocks.getMyReports).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('받은 보고 행')).not.toBeInTheDocument();
+
+    sent.resolve(pageOf(7, '보낸 보고 행'));
+    expect(await screen.findByText('보낸 보고 행')).toBeInTheDocument();
+    expect(screen.queryByText('받은 보고 행')).not.toBeInTheDocument();
   });
 });

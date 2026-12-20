@@ -28,6 +28,7 @@ import { PostStateBadges } from '@/app/admin/community/boards/select-board-list/
 import { Button } from '@/components/ui/button';
 import { PagePagination } from '@/components/common/PagePagination';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
 import { visibleEntries, type HubTabViews } from '@/extensions/slots';
 import { hubTabsKnowledge } from '@/extensions/generated-hub-tabs-knowledge';
 import { userFacingErrorMessage } from '@/lib/safe-error-log';
@@ -203,6 +204,9 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
       searchWrd: searchQuery || undefined,
       qnaStatus,
     }),
+    // 쪽·검색어·정렬을 바꾸는 동안은 이전 목록을 두되, 다른 분류(다른 게시판)의 문서를 이 분류의 것처럼 보이지 않게 한다.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[knowledgeKeys.articlesRoot.length] === activeCategory ? keepPreviousPageData(previous) : undefined,
   });
 
   const { data: articlesData, isPending: articlesPending, isFetching, isError: isArticlesError, error: articlesError, refetch: refetchArticles } = articles;
@@ -244,6 +248,8 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
       searchCnd: undefined,
       searchWrd: undefined,
     }),
+    // 이 키는 분류로만 바뀐다 — 분류를 옮기면 이전 분류의 활동을 남기지 않는다.
+    placeholderData: undefined,
     // 변환은 항목 하나에 활동 하나를 내므로, 그 결과를 펼쳐 고정 표지를 붙인다(종전 `[0]` 과 같은 결과).
     select: (res) => (res.list ?? []).flatMap((item) => toKnowledgeActivities([item]).map((activity) => ({
       ...activity,

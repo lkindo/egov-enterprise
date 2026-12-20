@@ -129,6 +129,15 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
   const rawPstSn = searchParams.get('pstSn') ?? searchParams.get('nttId');
   const pstSn = Number(rawPstSn);
   const hasValidPstSn = Number.isSafeInteger(pstSn) && pstSn > 0;
+  // 다른 글은 같은 화면에서 질의만 바꿔 열린다(머리글 알림·검색) — 글에 묶인 상태는 이 키로 가르고, 늦게 끝난 요청은
+  //   지금 열린 글(openPostRef)과 비교해 그 사이 옮겨 간 다른 글의 화면을 움직이지 않는다.
+  const postKey = `${bbsId}:${pstSn}`;
+  const openPostRef = React.useRef<string | null>(postKey);
+  React.useLayoutEffect(() => {
+    openPostRef.current = postKey;
+    // 상세 화면을 떠나면 열린 글이 없다 — 늦게 끝난 요청이 그 뒤의 화면을 움직이지 않는다.
+    return () => { openPostRef.current = null; };
+  }, [postKey]);
   const queryClient = useQueryClient();
 
   // React Query for revalidation/stale handling, seeded with initialData
@@ -253,10 +262,14 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
   // 이번 방문에서 완료한 부가 동작. oncePerVisit 동작(스크랩)은 저장에 성공하면 같은 화면에서 다시 누르지 못하게 잠근다 —
   // 같은 주소의 두 번째 스크랩은 서버가 409 로 거부하므로(1인 1주소, V2_136) 그 요청을 보내지 않으려는 것이다. 새로고침하면
   // 잠금이 풀리고, 다시 누르면 서버 사유가 토스트로 보인다.
+  // 완료는 글마다 기억한다 — 다른 글은 같은 화면에서 질의만 바꿔 열리므로(알림·검색) 동작 ID 만 쥐면 앞 글의 완료가 새 글의 단추를 잠근다.
   const [completedActions, setCompletedActions] = useState<ReadonlySet<string>>(() => new Set());
+  const completionKey = (actionId: string) => `${postKey}:${actionId}`;
 
   const handlePostAction = async (action: PostAction) => {
-    if (actionPendingRef.current || completedActions.has(action.id) || !bbsId || !hasValidPstSn || !article) return;
+    // 누른 글의 키를 먼저 잡는다 — 저장을 기다리는 동안 다른 글로 옮겨도 완료는 누른 글에 남는다.
+    const doneKey = completionKey(action.id);
+    if (actionPendingRef.current || completedActions.has(doneKey) || !bbsId || !hasValidPstSn || !article) return;
     actionPendingRef.current = true;
     setActiveAction(`post:${action.id}`);
     try {
@@ -268,7 +281,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
         canonicalPath: `/admin/community/boards/detail?bbsId=${encodeURIComponent(bbsId ?? '')}&pstSn=${pstSn}`,
         queryClient,
       });
-      if (action.oncePerVisit) setCompletedActions((previous) => new Set(previous).add(action.id));
+      if (action.oncePerVisit) setCompletedActions((previous) => new Set(previous).add(doneKey));
       toast(action.successMessage, 'success');
     } catch (error) {
       toast(extractErrorMessage(error, action.failureMessage), 'error');
@@ -280,6 +293,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
 
   const handleDelete = async () => {
     if (actionPendingRef.current) return;
+    const deletingPost = postKey;
     actionPendingRef.current = true;
     setActiveAction('delete');
     try {
@@ -300,7 +314,9 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
         toast('게시글이 삭제되었습니다.', 'success');
         // 돌아갈 목록이 지운 글을 다시 그리지 않게 한다 — 뒤로 가는 출처 목록 모두다. 지운 글의 상세는 다시 읽지 않는다(404).
         invalidateBoardPostLists(queryClient, bbsId);
-        leaveAfterDelete();
+        // 응답을 기다리는 동안 다른 글로 옮겼거나 상세를 떠났으면 그 뒤의 화면은 움직이지 않는다. 알림에 제목을 넣지 않는다 —
+        //   그사이 로그아웃·계정 전환이 있었으면 다음 사람의 화면에 이전 사용자의 글 제목이 보인다.
+        if (openPostRef.current === deletingPost) leaveAfterDelete();
       } else {
         /*
           [2026-10-26 ADR-0043 1차 UX-16] 실패 사유를 상태별로 말한다 — 권한이 없어진 것(403)과 글이 이미 없는 것(404)은 할 일이 다르다.
@@ -474,7 +490,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
           )}
           {!deleted && contributedActions.map((action) => {
             const busy = activeAction === `post:${action.id}`;
-            const done = completedActions.has(action.id);
+            const done = completedActions.has(completionKey(action.id));
             const ActionIcon = action.icon;
             return (
               <Button
@@ -630,7 +646,9 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
         />
 
         {/* D-8 만족도 — 백엔드는 #302 에서 배선됐고 이 위젯이 그 짝을 맞춘다. 사용 안 함 게시판은 새 평가를 받지 않는다. */}
-        <SatisfactionSection bbsId={bbsId!} pstSn={pstSn} acceptsNewRatings={boardInUse && masterInfo?.stsfdgYn !== 'N'} />
+        {/* 다른 글은 같은 화면에서 질의만 바꿔 열린다 — 글마다 새로 마운트해, 새 글의 응답 전까지 이전 글의 평가·수정 단추가
+             새 글의 것처럼 보이거나(목록은 앱 전역 자리표시를 따른다) 쓰던 평가 초안이 새 글로 넘어가지 않게 한다. */}
+        <SatisfactionSection key={`${bbsId}:${pstSn}`} bbsId={bbsId!} pstSn={pstSn} acceptsNewRatings={boardInUse && masterInfo?.stsfdgYn !== 'N'} />
       </div>}
     </div>
   );

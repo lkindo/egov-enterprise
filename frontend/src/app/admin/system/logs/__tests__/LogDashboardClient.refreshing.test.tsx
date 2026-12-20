@@ -11,23 +11,24 @@ import { createAppQueryClient } from '@/lib/query/list-query-defaults';
  * 새 조건의 응답이 올 때까지 목록 조회는 직전 응답을 자리표시로 준다(앱 전역 keepPreviousPageData). 화면이 그 상태를 표에 넘겨야
  * 직전 행 위에서 '불러오는 중'을 알린다. 자리표시는 앱 조회 기본값에서 나오므로 실제 기본값(createAppQueryClient)으로 그린다.
  */
-const mocks = vi.hoisted(() => ({ getSystemLogs: vi.fn() }));
+const mocks = vi.hoisted(() => ({ tab: 'SYS', getSystemLogs: vi.fn(), getUserLogs: vi.fn() }));
 
 vi.mock('@/services/foundation/system/SystemLogAdminService', () => ({
   systemLogAdminService: {
     getSystemLogs: mocks.getSystemLogs,
     getLoginLogs: vi.fn(),
-    getUserLogs: vi.fn(),
+    getUserLogs: mocks.getUserLogs,
     getWebLogs: vi.fn(),
   },
 }));
-// 쪽 번호는 주소에 실려 이 가짜로는 바뀌지 않는다 — 조회 키는 페이지당 건수로 바꾼다.
+// 쪽 번호는 주소에 실려 이 가짜로는 바뀌지 않는다 — 같은 분류 안의 변경은 페이지당 건수로 조회 키를 바꾸고,
+// 분류 전환은 가짜가 돌려주는 분류를 바꿔 다시 그린다.
 vi.mock('@/app/admin/system/logs/use-log-url-state', () => ({
   usePageParam: () => [1, vi.fn()],
-  useTabParam: () => ['SYS', vi.fn()],
+  useTabParam: () => [mocks.tab, vi.fn()],
 }));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { permissions: ['SYS_LOG_READ'], authorizationVersion: 'v1' }, loading: false }),
+  useAuth: () => ({ user: { permissions: ['SYS_LOG_READ', 'USER_LOG_READ'], authorizationVersion: 'v1' }, loading: false }),
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/app/components/ui/standard-modal', () => ({ StandardModal: () => null }));
@@ -59,16 +60,19 @@ async function renderDashboard() {
   // 실패한 조회를 1초 뒤 다시 보내는 기본 재시도는 이 시험이 보는 순서와 무관하다.
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   const systemLogsPromise = Promise.resolve({ ok: false as const, message: '프리페치 실패' });
+  const tree = () => (
+    <QueryClientProvider client={client}>
+      <Suspense fallback={<div>loading</div>}>
+        <LogDashboardClient systemLogsPromise={systemLogsPromise} />
+      </Suspense>
+    </QueryClientProvider>
+  );
+  let view!: ReturnType<typeof render>;
   await act(async () => {
-    render(
-      <QueryClientProvider client={client}>
-        <Suspense fallback={<div>loading</div>}>
-          <LogDashboardClient systemLogsPromise={systemLogsPromise} />
-        </Suspense>
-      </QueryClientProvider>,
-    );
+    view = render(tree());
     await systemLogsPromise;
   });
+  return { rerenderDashboard: () => view.rerender(tree()) };
 }
 
 const listTable = () => screen.getByRole('table', { name: '시스템로그 목록' });
@@ -78,6 +82,26 @@ describe('로그 통합 조회 — 조회 조건을 바꾸는 동안의 갱신 �
     vi.clearAllMocks();
     // 페이지당 건수는 이 브라우저에 기억된다 — 앞 사례가 고른 값을 지운다.
     window.localStorage.clear();
+    mocks.tab = 'SYS';
+  });
+
+  // 사용자 활동 로그의 열도 서비스명을 그린다 — 직전 분류의 행이 남으면 새 분류의 행처럼 보인다.
+  it('분류를 바꾸면 응답을 기다리는 동안 이전 분류의 행을 새 분류의 열로 그리지 않는다', async () => {
+    const userLogs = deferred<PageResponse<SysLog>>();
+    mocks.getSystemLogs.mockResolvedValue(pageOf(1, '시스템 분류 서비스', 10));
+    mocks.getUserLogs.mockReturnValue(userLogs.promise);
+    const { rerenderDashboard } = await renderDashboard();
+    expect(await screen.findByText('시스템 분류 서비스')).toBeInTheDocument();
+
+    mocks.tab = 'USR';
+    rerenderDashboard();
+
+    await waitFor(() => expect(mocks.getUserLogs).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('시스템 분류 서비스')).not.toBeInTheDocument();
+
+    userLogs.resolve(pageOf(2, '사용자 분류 서비스', 10));
+    expect(await screen.findByText('사용자 분류 서비스')).toBeInTheDocument();
+    expect(screen.queryByText('시스템 분류 서비스')).not.toBeInTheDocument();
   });
 
   it('페이지당 건수를 바꾼 뒤 응답을 기다리는 동안 직전 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {
