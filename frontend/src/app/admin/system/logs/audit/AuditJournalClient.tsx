@@ -124,22 +124,31 @@ export default function AuditJournalClient() {
       : '기록된 민감 작업이 없습니다.';
 
   const columns: Column<AuditJournalEntry>[] = [
-    { header: '일시', accessor: (row) => <span className="font-mono text-xs tabular-nums">{formatDateTime(row.occurredAt)}</span>, className: 'w-44' },
+    { header: '일시', accessor: (row) => <span className="whitespace-nowrap font-mono text-xs tabular-nums">{formatDateTime(row.occurredAt)}</span>, className: 'whitespace-nowrap' },
     {
       header: '작업',
+      className: 'max-w-[13.5rem]',
       // 설명은 사람이 읽는 작업 이름(내보내기는 사유 포함)이고, 작업 이름은 조건 검색의 값이다.
       accessor: (row) => (
-        <div className="flex flex-col gap-0.5">
-          {row.description ? <span className="text-sm text-foreground">{row.description}</span> : null}
-          <code className="text-xs font-semibold text-muted-foreground">{row.operation ?? '-'}</code>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          {row.description ? <span className="break-keep text-xs leading-snug text-foreground">{row.description}</span> : null}
+          <code className="break-all text-xs font-semibold text-muted-foreground">{row.operation ?? '-'}</code>
         </div>
       ),
     },
-    { header: '단계', accessor: (row) => (row.stage ? STAGE_LABELS[row.stage] ?? row.stage : '-'), className: 'w-24' },
-    { header: '행위자', accessor: (row) => row.actorId ?? '-', className: 'w-32' },
-    { header: '대상', accessor: (row) => row.targetId ?? '-', className: 'w-36' },
-    { header: '접속 IP', accessor: (row) => <span className="font-mono text-xs tabular-nums">{row.clientIp ?? '-'}</span>, className: 'w-36' },
-    { header: '응답', accessor: (row) => (row.httpStatus ?? '-'), className: 'w-16' },
+    { header: '단계', accessor: (row) => (row.stage ? STAGE_LABELS[row.stage] ?? row.stage : '-'), className: 'whitespace-nowrap' },
+    { header: '행위자', accessor: (row) => row.actorId ?? '-', className: 'whitespace-nowrap text-xs' },
+    {
+      header: '대상',
+      className: 'max-w-[7rem]',
+      accessor: (row) => (
+        <span className="block truncate font-mono text-xs tabular-nums" title={row.targetId ?? undefined}>
+          {row.targetId ?? '-'}
+        </span>
+      ),
+    },
+    { header: '접속 IP', accessor: (row) => <span className="whitespace-nowrap font-mono text-xs tabular-nums">{row.clientIp ?? '-'}</span>, className: 'whitespace-nowrap' },
+    { header: '응답', accessor: (row) => (row.httpStatus ?? '-'), className: 'whitespace-nowrap tabular-nums text-xs' },
   ];
 
   const openExport = () => {

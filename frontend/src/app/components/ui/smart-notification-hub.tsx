@@ -186,14 +186,14 @@ export function SmartNotificationHub() {
             </span>
             {item.readYn === 'N' && <span className="sr-only">(읽지 않음)</span>}
           </div>
-          <p className="max-w-xl truncate text-xs text-muted-foreground">{item.notiCn}</p>
+          <p className="max-w-md truncate text-xs text-muted-foreground">{item.notiCn}</p>
         </div>
       ),
     },
     {
       header: '발생 일시',
-      accessor: (item) => <span className="text-xs text-muted-foreground tabular-nums">{toSeoulDisplayDateTime(item.notiDt)}</span>,
-      className: 'w-40',
+      accessor: (item) => <span className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">{toSeoulDisplayDateTime(item.notiDt)}</span>,
+      className: 'w-44 whitespace-nowrap',
     },
     {
       header: '관리',
@@ -303,6 +303,7 @@ export function SmartNotificationHub() {
         accessibleLabel="받은 알림 목록"
         columns={columns}
         data={items}
+        stickyHeader={false}
         loading={listQuery.isPending}
         error={error}
         onRetry={refresh}

@@ -159,4 +159,19 @@ describe('외부인사 목록 — 소속 행사 열', () => {
     await waitFor(() => expect(screen.getByTestId('headers')).toBeInTheDocument());
     expect(screen.queryByText(/행사 #/)).not.toBeInTheDocument();
   });
+
+  it('initialEvents 가 전달되면 행사 목록 재조회 완료 전에도 즉시 행사명을 표시한다', () => {
+    mocks.getEvents.mockReturnValue(new Promise(() => {}));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ExternalHrClient
+          initialPage={page([PERSON]) as never}
+          initialEvents={[{ evntSn: 7, evntNm: 'SSR 워크숍', evntCn: '', evntBgngYmd: '20261201', evntEndYmd: '20261202', evntUseCnt: 10 }]}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText('SSR 워크숍')).toBeVisible();
+    expect(screen.queryByText('행사 #7')).not.toBeInTheDocument();
+  });
 });

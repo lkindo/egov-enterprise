@@ -226,22 +226,22 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
     {
       header: '일자',
       accessor: (item) => (
-        <span className="font-mono text-xs font-bold text-muted-foreground">
+        <span className="whitespace-nowrap font-mono text-xs font-bold text-muted-foreground">
           {/* [2026-09-08] 'MM.dd (E)' → 'yyyy-MM-dd (E)'. 연도를 감추면 지난 해 일정이
               올해 것으로 읽힌다 — 표기 통일과 함께 그 모호함도 없앤다. */}
           {formatScheduleYmd(item.schdlBgngYmd)}
         </span>
       ),
-      className: 'w-32',
+      className: 'w-36 whitespace-nowrap',
     },
     {
       header: '일정명',
-      accessor: (item) => <span className="font-bold tracking-tight">{item.schdlNm || '(제목 없음)'}</span>,
+      accessor: (item) => <span className="break-keep font-bold tracking-tight">{item.schdlNm || '(제목 없음)'}</span>,
     },
     {
       header: '장소',
-      accessor: (item) => <span className="text-sm text-muted-foreground">{item.schdlPlcNm || '-'}</span>,
-      className: 'w-48',
+      accessor: (item) => <span className="break-keep text-sm text-muted-foreground">{item.schdlPlcNm || '-'}</span>,
+      className: 'w-32 break-keep',
     },
     {
       header: '관리',
@@ -284,7 +284,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
           )}
         </div>
       ),
-      className: 'w-40 text-right',
+      className: 'w-28 whitespace-nowrap text-right',
     },
   ];
 
@@ -320,8 +320,8 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       }
     >
       {tabs.panel(
-        <div className="grid items-start gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[auto_1fr]">
-          <div className="rounded-md border border-border bg-card p-2 sm:p-[var(--filter-pad)]">
+        <div className="grid items-start gap-6 grid-cols-[minmax(0,1fr)] 2xl:grid-cols-[auto_1fr]">
+          <div className="w-full sm:w-fit rounded-md border border-border bg-card p-2 sm:p-[var(--filter-pad)]">
             <Calendar
               className="p-0 sm:p-3"
               mode="single"
@@ -347,7 +347,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
               }}
             />
           </div>
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-foreground">
                 {selectedDate

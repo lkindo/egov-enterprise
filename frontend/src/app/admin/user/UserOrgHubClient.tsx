@@ -314,7 +314,7 @@ export default function UserOrgHubClient({
             accessor: (user: UserManage) => <AbsenceActionCell user={user} absenceState={absenceOf(user)} absencePendingId={absencePendingId} onEditDelegation={approvalDelegationAvailable ? setDelegationTarget : undefined} handleToggleAbsence={handleToggleAbsence} />,
           }] : []),
         ] satisfies Column<UserManage>[]
-      : buildStandardUserColumns(departments)),
+      : buildStandardUserColumns(departments, { compact: Boolean(selectedItem) })),
   ];
 
   const meta = TAB_META[activeTab];

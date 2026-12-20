@@ -225,12 +225,13 @@ export default function PolicyAdminClient() {
     },
     {
       header: '정책 제목',
-      accessor: (item) => <span className="text-[length:var(--font-size-body)] font-medium text-foreground">{item.plcyTtl}</span>
+      className: 'min-w-[8.5rem] break-keep',
+      accessor: (item) => <span className="break-keep text-[length:var(--font-size-body)] font-medium text-foreground">{item.plcyTtl}</span>
     },
     {
       header: '내용 요약',
       accessor: (item) => (
-        <div className="max-w-xs truncate text-[length:var(--font-size-body)] text-muted-foreground">
+        <div className="max-w-[13rem] truncate text-[length:var(--font-size-body)] text-muted-foreground">
           {(() => {
             const plain = htmlToSemanticPlainText(item.plcyCn || '');
             if (!plain) return '내용 없음';
@@ -248,7 +249,7 @@ export default function PolicyAdminClient() {
           return <span className="text-xs text-muted-foreground">기록 없음</span>;
         }
         return (
-          <div className="flex flex-col text-xs text-muted-foreground">
+          <div className="flex flex-col whitespace-nowrap tabular-nums text-xs text-muted-foreground">
             {modified && <span>{modified}</span>}
             {actor && <span>{actor}</span>}
           </div>
@@ -257,12 +258,13 @@ export default function PolicyAdminClient() {
     },
     {
       header: '관리',
-      className: 'text-right',
+      className: 'text-right whitespace-nowrap',
       accessor: (item) => (
         <div className="flex justify-end gap-1">
           <Button
             variant="ghost"
             size="sm"
+            className="whitespace-nowrap px-2"
             aria-label={`${item.plcyTtl || item.plcyTypeCd} 정책 상세`}
             disabled={detailFlight.pending}
             aria-busy={detailFlight.pendingKey === item.plcyTypeCd || undefined}
@@ -274,6 +276,7 @@ export default function PolicyAdminClient() {
             <Button
               variant="ghost"
               size="sm"
+              className="whitespace-nowrap px-2"
               aria-label={`${item.plcyTtl || item.plcyTypeCd} 정책 수정`}
               onClick={() => handleEdit(item)}
             >

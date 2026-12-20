@@ -537,7 +537,7 @@ export function usePopupAssetsPanel({
               }}
               onNavigate={popupForm.focusError}
             />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-8">
                 <ShadcnFormField
                   control={popupForm.control}
@@ -553,13 +553,13 @@ export function usePopupAssetsPanel({
                     </FormItem>
                   )}
                 />
-                <div className="grid grid-cols-2 gap-8 p-10 bg-muted border-2 border-dashed border-border rounded-lg shadow-inner">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-muted border-2 border-dashed border-border rounded-lg shadow-inner">
                   <ShadcnFormField
                     control={popupForm.control}
                     name="ntceBgnde"
                     required
                     render={({ field }) => (
-                      <FormItem className="space-y-1.5 p-0.5">
+                      <FormItem className="min-w-0 space-y-1.5 p-0.5">
                         <FormLabel className="flex items-center gap-1.5 text-[length:var(--font-size-body)] font-medium text-foreground">게시 시작 시점</FormLabel>
                         <FormControl>
                           <Input
@@ -572,7 +572,7 @@ export function usePopupAssetsPanel({
                               const masked = maskIsoDateTyping(e.target.value);
                               if (masked !== null) field.onChange(masked);
                             }}
-                            className="rounded-lg text-xs font-bold shadow-sm"
+                            className="min-w-0 rounded-lg text-xs font-bold tabular-nums shadow-sm"
                           />
                         </FormControl>
                         <FormMessage className="mt-1 px-1 text-xs text-destructive-emphasis" />
@@ -584,7 +584,7 @@ export function usePopupAssetsPanel({
                     name="ntceEndde"
                     required
                     render={({ field }) => (
-                      <FormItem className="space-y-1.5 p-0.5">
+                      <FormItem className="min-w-0 space-y-1.5 p-0.5">
                         <FormLabel className="flex items-center gap-1.5 text-[length:var(--font-size-body)] font-medium text-foreground">게시 종료 시점</FormLabel>
                         <FormControl>
                           <Input
@@ -597,7 +597,7 @@ export function usePopupAssetsPanel({
                               const masked = maskIsoDateTyping(e.target.value);
                               if (masked !== null) field.onChange(masked);
                             }}
-                            className="rounded-lg text-xs font-bold shadow-sm"
+                            className="min-w-0 rounded-lg text-xs font-bold tabular-nums shadow-sm"
                           />
                         </FormControl>
                         <FormMessage className="mt-1 px-1 text-xs text-destructive-emphasis" />

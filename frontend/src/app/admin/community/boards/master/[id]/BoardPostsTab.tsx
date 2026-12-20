@@ -294,49 +294,60 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
       accessor: (post) => {
         const counts = postCounts(post);
         return (
-          <div className="min-w-0 space-y-0.5 text-left">
+          <div className="min-w-[10rem] max-w-[14rem] space-y-0.5 text-left">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span className="truncate font-medium text-foreground">{post.pstTtl}</span>
-              {post.pinned === true && <Badge variant="outline" className="text-xs">상단 고정</Badge>}
-              {post.scrtYn === 'Y' && <Badge variant="outline" className="text-xs">비밀글</Badge>}
+              <span className="break-keep font-medium text-foreground">{post.pstTtl}</span>
+              {post.pinned === true && <Badge variant="outline" className="whitespace-nowrap text-xs">상단 고정</Badge>}
+              {post.scrtYn === 'Y' && <Badge variant="outline" className="whitespace-nowrap text-xs">비밀글</Badge>}
             </div>
             {counts && <p className="text-xs tabular-nums text-muted-foreground">{counts}</p>}
           </div>
         );
       },
     },
-    { header: '게시 상태', accessor: (post) => <PostingStatusLabel status={post.postingStatus} /> },
-    ...(isQna ? [{ header: '해결 상태', accessor: (post: BoardPost) => <QnaStatusLabel qnaSttsCd={post.qnaSttsCd} /> }] : []),
+    { header: '게시 상태', accessor: (post) => <PostingStatusLabel status={post.postingStatus} />, className: 'whitespace-nowrap' },
+    ...(isQna ? [{ header: '해결 상태', accessor: (post: BoardPost) => <QnaStatusLabel qnaSttsCd={post.qnaSttsCd} />, className: 'whitespace-nowrap' }] : []),
     {
-      header: '게시 기간',
-      accessor: (post) => (post.pstBgngYmd || post.pstEndYmd
-        ? `${toDisplayYmd(post.pstBgngYmd, '시작일 없음')} ~ ${toDisplayYmd(post.pstEndYmd, '종료일 없음')}`
-        : '기간 없음'),
-      className: 'tabular-nums',
-    },
-    {
-      // 서버가 지금 고정 중이라고 판정한 글만 고정이다 — 종료일이 지난 옛 고정은 서버가 싣지 않는다.
-      header: '상단 고정',
-      accessor: (post) => (post.pinned === true ? `고정 · ~${toDisplayYmd(post.upendFixEndYmd, '종료일 모름')}` : '—'),
+      header: '게시 기간 · 고정',
+      accessor: (post) => (
+        <div className="space-y-0.5">
+          <span className="block text-xs">
+            {post.pstBgngYmd || post.pstEndYmd
+              ? `${toDisplayYmd(post.pstBgngYmd, '시작일 없음')} ~ ${toDisplayYmd(post.pstEndYmd, '종료일 없음')}`
+              : '기간 없음'}
+          </span>
+          {post.pinned === true ? (
+            <span className="block text-xs text-muted-foreground">{`고정 · ~${toDisplayYmd(post.upendFixEndYmd, '종료일 모름')}`}</span>
+          ) : null}
+        </div>
+      ),
       className: 'tabular-nums whitespace-nowrap',
     },
-    { header: '작성자', accessor: (post) => post.userNm ?? '—' },
-    { header: '작성일', accessor: (post) => (post.crtDt ? post.crtDt.substring(0, 10) : '—'), className: 'tabular-nums' },
+    {
+      header: '작성자 · 작성일',
+      accessor: (post) => (
+        <div className="space-y-0.5">
+          <span className="block break-keep text-xs font-medium text-foreground">{post.userNm ?? '—'}</span>
+          <span className="block text-xs tabular-nums text-muted-foreground">{post.crtDt ? post.crtDt.substring(0, 10) : '—'}</span>
+        </div>
+      ),
+      className: 'whitespace-nowrap',
+    },
     ...(hasRowActions ? [{
       header: '작업',
       accessor: (post: BoardPost) => (
-        <div className="flex flex-wrap justify-end gap-1">
+        <div className="flex flex-col items-end gap-0.5">
           {canSchedule && (
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              className="gap-1.5"
+              className="gap-1 whitespace-nowrap px-2 text-xs"
               aria-label={`${post.pstTtl} 일정 바꾸기`}
               disabled={bulkPendingAction !== null}
               onClick={() => setPeriodTarget(post)}
             >
-              <CalendarClock className="size-4" aria-hidden="true" />
+              <CalendarClock className="size-3.5" aria-hidden="true" />
               일정 바꾸기
             </Button>
           )}
@@ -345,12 +356,12 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
               type="button"
               size="sm"
               variant="ghost"
-              className="gap-1.5"
+              className="gap-1 whitespace-nowrap px-2 text-xs"
               aria-label={`${post.pstTtl} 상단 고정 바꾸기`}
               disabled={bulkPendingAction !== null}
               onClick={() => setPinTarget(post)}
             >
-              <Pin className="size-4" aria-hidden="true" />
+              <Pin className="size-3.5" aria-hidden="true" />
               상단 고정 바꾸기
             </Button>
           )}
@@ -359,12 +370,12 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
             주소에 싣는다. 이동이므로 단추가 아니라 링크다.
           */}
           {canOpenComments && (
-            <Button asChild size="sm" variant="ghost" className="gap-1.5">
+            <Button asChild size="sm" variant="ghost" className="gap-1 whitespace-nowrap px-2 text-xs">
               <Link
                 href={`/admin/system/comments?bbsId=${encodeURIComponent(bbsId)}&pstSn=${post.pstSn}`}
                 aria-label={`${post.pstTtl} 댓글 관리`}
               >
-                <MessageSquare className="size-4" aria-hidden="true" />
+                <MessageSquare className="size-3.5" aria-hidden="true" />
                 댓글 관리
               </Link>
             </Button>

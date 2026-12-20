@@ -118,7 +118,7 @@ const ScrapListClient = () => {
                 </button>
             ) : item.scrapNm,
             sortKey: 'scrapNm',
-            className: 'w-[250px]'
+            className: 'w-[220px] break-keep'
         },
         {
             header: 'URL / 설명',
@@ -160,7 +160,7 @@ const ScrapListClient = () => {
                                 원본 글을 지금은 열 수 없습니다(삭제·비공개 전환·게시 기간 종료 등).
                             </span>
                         ) : null}
-                        <span className="text-sm text-muted-foreground font-medium truncate max-w-[500px]">
+                        <span className="text-sm text-muted-foreground font-medium truncate max-w-[360px]">
                             {item.scrapExpln || '설명 없음'}
                         </span>
                     </div>
@@ -170,10 +170,10 @@ const ScrapListClient = () => {
         {
             header: '등록일',
             accessor: (item) => (
-                <span className="text-sm text-muted-foreground font-medium tabular-nums">{item.crtDt?.substring(0, 10)}</span>
+                <span className="whitespace-nowrap text-sm text-muted-foreground font-medium tabular-nums">{item.crtDt?.substring(0, 10)}</span>
             ),
             sortKey: 'crtDt',
-            className: 'w-[120px] text-center'
+            className: 'w-28 whitespace-nowrap text-center'
         },
     ];
     if (canUpdate || canDelete) {

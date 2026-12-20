@@ -95,19 +95,19 @@ export function UserPicker({
         }
       }}
     >
-      <div className="flex items-center gap-3">
-        <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary transition-colors">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="w-8 h-8 shrink-0 rounded-lg bg-muted flex items-center justify-center text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary transition-colors">
           <User size={16} />
         </div>
-        <div>
-          <p className="flex items-center gap-1.5 text-sm font-bold text-foreground">
-            {user.userNm}
-            {user.absent ? <span id={absenceId} className="flex"><AbsenceBadge absent /></span> : null}
+        <div className="min-w-0 flex-1">
+          <p className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-foreground">
+            <span className="truncate break-keep">{user.userNm}</span>
+            {user.absent ? <span id={absenceId} className="flex shrink-0"><AbsenceBadge absent /></span> : null}
           </p>
-          <p id={deptId} className="text-xs text-muted-foreground">{user.deptNm || '소속 부서 없음'}</p>
+          <p id={deptId} className="truncate text-xs text-muted-foreground">{user.deptNm || '소속 부서 없음'}</p>
         </div>
       </div>
-      <div className="text-sm font-mono text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
+      <div className="shrink-0 max-w-[9rem] truncate text-xs font-mono text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
         고유 ID: {user.esntlId}
       </div>
     </div>
@@ -119,7 +119,7 @@ export function UserPicker({
       isOpen={isOpen}
       onClose={handleClose}
       title={title}
-      maxWidth="sm"
+      maxWidth="md"
     >
       <div className="space-y-4">
         {/* Search Bar */}

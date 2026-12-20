@@ -222,25 +222,27 @@ export default function TemplateAdminClient({
   const columns = [
     {
       header: '템플릿 ID',
+      className: 'whitespace-nowrap',
       accessor: (item: TmplatInfo) => (
-        <span className="font-mono font-bold text-muted-foreground text-xs tracking-tight">{item.tmpltId}</span>
+        <span className="font-mono font-bold text-muted-foreground text-xs tracking-tight whitespace-nowrap">{item.tmpltId}</span>
       )
     },
     {
       header: '템플릿 명',
       accessor: (item: TmplatInfo) => (
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-surface-inverse flex items-center justify-center text-surface-inverse-foreground shadow-md">
+          <div className="w-8 h-8 shrink-0 rounded-lg bg-surface-inverse flex items-center justify-center text-surface-inverse-foreground shadow-md">
             <Layout size={14} />
           </div>
-          <span className="font-bold tracking-tighter text-foreground">{item.tmpltNm}</span>
+          <span className="break-keep font-bold tracking-tighter text-foreground">{item.tmpltNm}</span>
         </div>
       )
     },
     {
       header: '구분',
+      className: 'w-24 whitespace-nowrap',
       accessor: (item: TmplatInfo) => (
-        <span className="text-xs font-bold text-muted-foreground tracking-tight bg-muted px-2 py-1 rounded-md ">
+        <span className="inline-block whitespace-nowrap text-xs font-bold text-muted-foreground tracking-tight bg-muted px-2 py-1 rounded-md">
           {/* [2026-09-26 DIP V9] 모르는 코드를 '일반' 으로 부르지 않는다 — 원문을 보여야 관리자가 잘못 들어간 값을 찾는다. */}
           {TEMPLATE_CATEGORY_LABEL[item.tmpltSeCd ?? ''] ?? (item.tmpltSeCd || '-')}
         </span>
@@ -250,21 +252,22 @@ export default function TemplateAdminClient({
       header: '템플릿 경로',
       accessor: (item: TmplatInfo) => (
         <div className="flex items-center gap-2 text-muted-foreground font-mono text-xs ">
-          <Code size={12} />
+          <Code size={12} className="shrink-0" />
           {item.tmpltPath}
         </div>
       )
     },
     {
       header: '사용 여부',
+      className: 'w-24 whitespace-nowrap',
       accessor: (item: TmplatInfo) => (
         <div className={cn(
-          "flex items-center gap-2 px-3 py-1 rounded-lg border w-fit transition-all",
+          "flex items-center gap-2 px-3 py-1 rounded-lg border w-fit whitespace-nowrap transition-all",
           // palette-frozen: bg-emerald-50 text-emerald-600 border-emerald-100 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
           item.useYn === 'Y' ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-muted text-muted-foreground border-border"
         )}>
-          {item.useYn === 'Y' ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-          <span className="text-xs font-bold tracking-tight ">{item.useYn === 'Y' ? '활성' : '비활성'}</span>
+          {item.useYn === 'Y' ? <CheckCircle2 size={12} className="shrink-0" /> : <XCircle size={12} className="shrink-0" />}
+          <span className="whitespace-nowrap text-xs font-bold tracking-tight">{item.useYn === 'Y' ? '활성' : '비활성'}</span>
         </div>
       )
     },

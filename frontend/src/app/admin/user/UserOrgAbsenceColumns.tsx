@@ -27,12 +27,12 @@ export function absenceStaticColumns({ absenceOf, delegationOf, nameOf }: {
   return [
     {
       header: '직함',
-      className: 'w-32',
+      className: 'w-28 whitespace-nowrap break-keep',
       accessor: (user: UserManage) => user.ofcpsNm || <span className="text-muted-foreground">-</span>,
     },
     {
       header: '부재 여부',
-      className: 'w-28',
+      className: 'min-w-[11rem] whitespace-nowrap',
       accessor: (user: UserManage) => {
         const state = absenceOf(user);
         // 결재가 빠진 구성에는 대리결재가 없다 — 남은 지정 기록이 있어도 배지에 보이지 않는다.
