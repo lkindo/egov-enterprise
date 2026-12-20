@@ -418,6 +418,14 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   /** 기안 임시저장(D3). 저장 중에는 입력을 잠그고, 첨부는 같은 잠금 안에서 한 번만 올린다. */
   const handleSaveTemporary = async () => {
     if (pendingRef.current || !canSaveTemporary || temporaryConflict) return;
+    const originDraftAuthKey = liveAuthRef.current.draftAuthKey;
+    const originEpoch = getAuthorizationRequestEpoch();
+    const isSameDraftAuth = () => (
+      !unmountedRef.current
+      && liveAuthRef.current.draftAuthKey === originDraftAuthKey
+      && getAuthorizationRequestEpoch() === originEpoch
+      && liveAuthRef.current.canSaveTemporary
+    );
     const savedStages = stages.filter(stage => stage.users.length > 0);
     if (!(taskChosen && effectiveTask) && !docTtl.trim() && !docCn.trim() && savedStages.length === 0 && referees.length === 0
       && attachment === undefined && pendingFiles.length === 0) {
@@ -441,11 +449,13 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
       let atchFileSn = attachment;
       if (pendingFiles.length > 0) {
         atchFileSn = await fileService.uploadFiles(pendingFiles);
+        if (!isSameDraftAuth()) return;
         setAttachment(atchFileSn); setPendingFiles([]); setUploaderKey(key => key + 1);
       }
       const saved = await saveTemporaryMutation.mutateAsync({
         ...payload, request: { ...payload.request, ...(atchFileSn ? { atchFileSn } : {}) },
       });
+      if (!isSameDraftAuth()) return;
       setTemporaryDraft({ temporaryDraftSn: saved.temporaryDraftSn, version: saved.version });
       // 신청일은 임시저장하지 않는다(이어 쓰면 오늘로 시작한다). 오늘이 아닌 신청일은 저장되지 않은 변경이므로 닫을 때 계속 묻는다.
       const unsavedDate = reqYmd !== getTodayYmd();
@@ -454,6 +464,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
       setTemporaryNotice(`임시저장했습니다${savedAt ? ` · ${savedAt}` : ''}.${droppedStages > 0 ? ` 결재자가 없는 단계 ${droppedStages}개는 저장하지 않았습니다.` : ''}${unsavedDate ? ' 신청일은 저장하지 않습니다 — 이어 쓰면 오늘 날짜로 시작합니다.' : ''}`);
       toast('작성 중인 기안을 임시저장했습니다. ‘새 결재 기안’ 에서 이어 쓸 수 있습니다.', 'success');
     } catch (error: unknown) {
+      if (!isSameDraftAuth()) return;
       const { status, code } = responseError(error);
       if (status === 409 && code === 'C014') {
         setServerError(`임시저장은 ${TEMPORARY_DRAFT_LIMIT}건까지 둘 수 있습니다. 입력은 유지됩니다. ‘임시저장한 기안’ 목록에서 쓰지 않는 임시저장을 지운 뒤 다시 저장해 주세요.`);
@@ -466,7 +477,10 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
         setServerError(extractErrorMessage(error, '기안을 임시저장하지 못했습니다. 입력한 내용은 유지됩니다. 다시 시도해 주세요.'));
       }
       void queryClient.invalidateQueries({ queryKey: approvalKeys.temporaryDrafts() });
-    } finally { pendingRef.current = false; setSavingTemporary(false); }
+    } finally {
+      pendingRef.current = false;
+      if (!unmountedRef.current) setSavingTemporary(false);
+    }
   };
   const applyTemporaryDraft = (draft: Parameters<typeof parseTemporaryDraftForEditor>[0]) => {
     const parsed = parseTemporaryDraftForEditor(draft, () => nextKey.current++);
@@ -486,16 +500,29 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     changeStep(0);
   };
   const loadTemporaryDraft = async (temporaryDraftSn: number) => {
+    const originDraftAuthKey = liveAuthRef.current.draftAuthKey;
+    const originEpoch = getAuthorizationRequestEpoch();
+    const isSameDraftAuth = () => (
+      !unmountedRef.current
+      && liveAuthRef.current.draftAuthKey === originDraftAuthKey
+      && getAuthorizationRequestEpoch() === originEpoch
+      && liveAuthRef.current.canSaveTemporary
+    );
     setResumingDraftSn(temporaryDraftSn);
     try {
-      applyTemporaryDraft(await queryClient.fetchQuery(approvalQueryOptions.temporaryDraft(temporaryDraftSn)));
+      const loaded = await queryClient.fetchQuery(approvalQueryOptions.temporaryDraft(temporaryDraftSn));
+      if (!isSameDraftAuth()) return;
+      applyTemporaryDraft(loaded);
     } catch (error: unknown) {
+      if (!isSameDraftAuth()) return;
       if (responseError(error).status === 404) {
         if (temporaryDraft?.temporaryDraftSn === temporaryDraftSn) { setTemporaryDraft(undefined); setTemporaryConflict(false); setEdited(true); }
         setServerError('임시저장을 찾을 수 없습니다. 다른 곳에서 상신했거나 지웠을 수 있습니다. 결재함에서 확인해 주세요. 입력은 유지됩니다.');
         void queryClient.invalidateQueries({ queryKey: approvalKeys.temporaryDrafts() });
       } else setServerError(extractErrorMessage(error, '임시저장을 불러오지 못했습니다. 입력은 유지됩니다. 다시 시도해 주세요.'));
-    } finally { setResumingDraftSn(null); }
+    } finally {
+      if (!unmountedRef.current && isSameDraftAuth()) setResumingDraftSn(null);
+    }
   };
   const handleResumeTemporary = async (summary: ApprovalTemporaryDraftSummary) => {
     const temporaryDraftSn = summary.temporaryDraftSn;

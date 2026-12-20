@@ -608,7 +608,7 @@ describe('외부인사 쓰기 권한 표시', () => {
       </QueryClientProvider>,
     );
 
-    await waitFor(() => expect(searchInput).toHaveValue(''));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '인사 성명' })).toHaveValue(''));
     await waitFor(() => expect(mocks.getExternalHrList).toHaveBeenLastCalledWith(expect.objectContaining({ name: '', page: 1, size: 10 })));
   });
 });

@@ -1195,4 +1195,33 @@ describe('ApprovalDraftDialog 참조자 (D4)', () => {
     await act(async () => { resolveConfirm(true); });
     expect(mocks.deleteTemporaryDraft).not.toHaveBeenCalled();
   });
+
+  it('임시저장 상세 응답 대기 중 권한 버전이 바뀌면 늦은 응답으로 폼을 덮어쓰지 않는다', async () => {
+    let resolveDraft!: (value: Record<string, unknown>) => void;
+    mocks.listTemporaryDrafts.mockResolvedValue([{ temporaryDraftSn: 502, docTtl: '이전 계정 초안', version: 1, mdfcnDt: '2026-10-03T01:00:00Z' }]);
+    mocks.getTemporaryDraft.mockReturnValueOnce(new Promise((resolve) => { resolveDraft = resolve; }));
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalDraftDialog isOpen onClose={vi.fn()} onCreated={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    const titleInput = await screen.findByLabelText('제목 (필수)');
+    fireEvent.click(await screen.findByRole('button', { name: /이전 계정 초안.*이어 쓰기/ }));
+    await waitFor(() => expect(mocks.getTemporaryDraft).toHaveBeenCalledWith(502));
+
+    auth.user.authorizationVersion = 'test-v3';
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalDraftDialog isOpen onClose={vi.fn()} onCreated={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      resolveDraft({ temporaryDraftSn: 502, version: 1, taskSeCd: '01', docTtl: '덮어쓰면 안 되는 제목', docCn: '비밀 본문', stages: [], references: [] });
+    });
+
+    expect(titleInput).toHaveValue('');
+    expect(screen.queryByDisplayValue('덮어쓰면 안 되는 제목')).not.toBeInTheDocument();
+  });
 });

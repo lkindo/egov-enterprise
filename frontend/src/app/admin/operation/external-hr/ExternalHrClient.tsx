@@ -655,6 +655,7 @@ export default function ExternalHrClient({
       }
       filter={
         <KeywordFilter
+          key={authPrincipalKey}
           label="인사 성명"
           placeholder="인사 성명으로 검색"
           value={searchKeyword}

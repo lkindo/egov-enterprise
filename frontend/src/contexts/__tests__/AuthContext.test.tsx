@@ -11,7 +11,8 @@ import { authService } from '@/services/foundation/auth/authService';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AUTHORIZATION_CHANGED_EVENT, isSignedOut, markSignedIn } from '@/lib/auth/authorization-state';
+import { AUTHORIZATION_CHANGED_EVENT, getAuthorizationRequestEpoch, isSignedOut, markSignedIn } from '@/lib/auth/authorization-state';
+import { pendingApprovalCommits, scheduleApprovalCommit } from '@/app/approvals/approval-undo-queue';
 import { registerBeforeSignOut, registerOnSessionLost } from '@/lib/auth/before-sign-out';
 
 const sessionBroadcast = vi.hoisted(() => ({
@@ -593,5 +594,30 @@ describe('AuthContext', () => {
 
     expect(result.current.user).toBeNull();
     expect(result.current.loading).toBe(false);
+  });
+
+  it('다른 탭의 signed-in 신호를 받으면 /auth/me 응답 전에도 epoch 를 전진시키고 기존 사용자·캐시·대기 승인을 즉시 비운다', async () => {
+    vi.mocked(authService.getCurrentUser).mockReset()
+      .mockResolvedValueOnce({ id: 'user-a', esntlId: 'A', name: 'A', groups: [], permissions: [], authorizationVersion: 'v1' });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.user?.id).toBe('user-a'));
+    queryClient.setQueryData(['private-key'], ['a-data']);
+    const onCancel = vi.fn();
+    expect(scheduleApprovalCommit(888, vi.fn().mockResolvedValue(undefined), { onCancel })).toBe(true);
+    const epochBefore = getAuthorizationRequestEpoch() ?? 0;
+
+    let finishB!: (value: Awaited<ReturnType<typeof authService.getCurrentUser>>) => void;
+    vi.mocked(authService.getCurrentUser).mockReturnValueOnce(new Promise((resolve) => { finishB = resolve; }));
+
+    act(() => { sessionBroadcast.handler?.({ type: 'signed-in' }); });
+
+    expect((getAuthorizationRequestEpoch() ?? 0) > epochBefore).toBe(true);
+    expect(result.current.user).toBeNull();
+    expect(queryClient.getQueryData(['private-key'])).toBeUndefined();
+    expect(pendingApprovalCommits()).toEqual([]);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    await act(async () => finishB({ id: 'user-b', esntlId: 'B', name: 'B', groups: [], permissions: [], authorizationVersion: 'v2' }));
+    expect(result.current.user?.id).toBe('user-b');
   });
 });
