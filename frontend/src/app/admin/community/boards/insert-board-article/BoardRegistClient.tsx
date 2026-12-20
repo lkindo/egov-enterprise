@@ -233,11 +233,14 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
         if (activePstSn) {
           const detailKey = boardPostKeys.detail(bbsId, activePstSn);
           if (queryClient.getQueryState(detailKey)) {
-            refreshes.push(queryClient.fetchQuery({
+            // 저장 전에 시작한 상세 읽기(추천 뒤의 다시 읽기 등)가 아직 끝나지 않았으면 fetchQuery 는 그 읽기를 그대로 돌려줘 저장 전
+            //   내용이 상세 캐시에 남는다 — 그 읽기를 먼저 거두고 저장 뒤에 새로 읽는다. 거둔 읽기를 기다리던 곳(추천 뒤 다시 읽기·해결
+            //   표시·운영 화면의 무효화)은 끝났는지만 보고 그 값을 쓰지 않는다.
+            refreshes.push(queryClient.cancelQueries({ queryKey: detailKey, exact: true }).then(() => queryClient.fetchQuery({
               queryKey: detailKey,
               queryFn: () => knowledgeService.getArticle(bbsId, activePstSn, { countView: false }),
               staleTime: 0,
-            }).catch(() => {
+            })).catch(() => {
               queryClient.removeQueries({ queryKey: detailKey, exact: true });
             }));
           }

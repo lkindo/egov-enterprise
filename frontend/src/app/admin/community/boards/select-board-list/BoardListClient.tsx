@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useSearchParams, usePathname, useRouter } from 'next/navigation';
 import { useBoardList, type BoardListParams } from '@/hooks/api/use-board-list';
 import { boardPostKeys } from '@/queries/board-post-keys';
+import { syncBoardPostLike } from '@/queries/board-post-like-sync';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -337,6 +338,9 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
   await likeFlight.runFor(pstSn, async () => {
     try {
      await likeMutation.mutateAsync(pstSn);
+     // 이 글의 상세 캐시도 낡은 것으로 표시한다 — 상세를 열었던 글이면 다시 열 때 캐시가 신선한 동안 추천 전 상태가 보인다. 게시판은
+     //   누를 때의 값이다: 뮤테이션 콜백은 진행 중에도 다시 그린 화면의 옵션으로 바뀌어, 응답 전에 `?bbsId=` 로 옮기면 옮긴 게시판을 본다.
+     syncBoardPostLike(queryClient, bbsId, pstSn);
     } catch {
      // mutation onError가 롤백과 사용자 안내를 소유한다.
     }

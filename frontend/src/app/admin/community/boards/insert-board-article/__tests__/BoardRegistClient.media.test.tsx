@@ -253,6 +253,38 @@ describe('BoardRegistClient 본문 미디어 저장', () => {
     expect(mocks.toast).not.toHaveBeenCalledWith('게시글을 저장하지 못했습니다. 입력 내용은 유지됩니다. 잠시 후 다시 시도해 주세요.', 'error');
   });
 
+  it('저장 전에 시작한 상세 읽기가 아직 끝나지 않았어도 그 응답을 쓰지 않고 저장 뒤에 새로 읽은 내용을 남긴다', async () => {
+    const bbsId = 'BBSMSTR_AAAAAAAAAAAA';
+    const pstSn = 7;
+    const detailKey = ['article-detail', bbsId, pstSn] as const;
+    const initialData = { pstSn, userId: 'writer-owner', pstTtl: '이전 제목', pstCn: '<p>이전 본문</p>' };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const detailQuery = client.getQueryCache().build(client, {
+      queryKey: detailKey, initialData, gcTime: Infinity,
+      queryFn: () => mocks.getArticle(bbsId, pstSn, { countView: false }),
+    });
+    // 추천 뒤의 다시 읽기처럼 저장 전에 시작해 아직 끝나지 않은 상세 읽기 — 서버는 저장 전 내용을 읽었다.
+    let finishEarlier!: (data: typeof initialData) => void;
+    mocks.getArticle.mockReturnValueOnce(new Promise<typeof initialData>(resolve => { finishEarlier = resolve; }));
+    void detailQuery.fetch();
+    expect(mocks.getArticle).toHaveBeenCalledTimes(1);
+    const saved = { ...initialData, pstTtl: '미디어 게시글', pstCn: '<p>저장할 새 본문</p>' };
+    mocks.getArticle.mockResolvedValueOnce(saved);
+    const cacheAtNavigation: unknown[] = [];
+    mocks.replace.mockImplementationOnce(() => { cacheAtNavigation.push(client.getQueryData(detailKey)); });
+    renderSubject({ pstSn, initialData }, client);
+    fillTitle();
+    fireEvent.change(editor(), { target: { value: '<p>저장할 새 본문</p>' } });
+
+    fireEvent.submit(document.querySelector('form')!);
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/boards'));
+    expect(mocks.getArticle).toHaveBeenCalledTimes(2);
+    expect(cacheAtNavigation).toEqual([saved]);
+    await act(async () => { finishEarlier(initialData); });
+    expect(client.getQueryData(detailKey)).toEqual(saved);
+  });
+
   it('기존 초안이 없던 수정 화면은 첫 자동저장 뒤 자신이 쓴 초안을 복구하라고 묻지 않는다', async () => {
     vi.useFakeTimers();
     const key = buildBoardDraftStorageKey({
