@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { knowledgeService } from '@/services/business/knowledge/knowledgeService';
 import { boardUserService } from '@/services/business/user/board/BoardUserService';
-import { COMMENT_PAGE_SIZE, commentService } from '@/services/business/comment/commentService';
+import { commentService } from '@/services/business/comment/commentService';
 
 const BOARD_DETAIL_ERROR = '게시글을 불러오지 못했습니다.';
 /**
@@ -35,7 +35,7 @@ export const getInitialBoardDetailData = cache(async (bbsId: string, pstSn: numb
   const [articleResult, masterResult, commentResult] = await Promise.allSettled([
     knowledgeService.getArticle(bbsId, pstSn),
     boardUserService.getBoardMeta(bbsId, axiosConfig),
-    commentService.getComments({ pstSn, bbsId, size: COMMENT_PAGE_SIZE }, axiosConfig),
+    commentService.getComments({ pstSn, bbsId, size: 100 }, axiosConfig),
   ]);
 
   if (articleResult.status === 'rejected') {
@@ -70,7 +70,7 @@ export const getInitialBoardDetailData = cache(async (bbsId: string, pstSn: numb
     article: articleResult.value,
     masterInfo,
     initialComments: commentResult.value.list || [],
-    // 상세는 첫 쪽만 받는다. 전체 수를 함께 넘기면 댓글 영역이 나머지를 마지막 번호 뒤부터 이어 읽는다.
+    // 상세는 첫 100개만 받는다(DIP C7). 전체 수를 함께 넘겨 화면이 나머지가 있음을 말하게 한다.
     commentTotal: commentResult.value.total ?? (commentResult.value.list || []).length,
     fetchError: null as string | null,
   };

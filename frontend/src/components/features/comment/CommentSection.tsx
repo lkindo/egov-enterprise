@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useOptimistic, useRef, useState, useTransition, type FormEvent } from 'react';
-import { MessageSquare, User, Clock, Trash2, Edit2, Send, X, Check, Loader2, ChevronDown } from 'lucide-react';
+import { useOptimistic, useRef, useState, useTransition, type FormEvent } from 'react';
+import { MessageSquare, User, Clock, Trash2, Edit2, Send, X, Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent } from '@/components/ui/card';
@@ -10,7 +10,6 @@ import { cn } from '@/lib/utils';
 import { CommentVO } from '@/types/business/comment';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { createComment, deleteComment, updateComment } from '@/app/actions/commentActions';
-import { COMMENT_PAGE_SIZE, commentService } from '@/services/business/comment/commentService';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { FormErrorSummary } from '@/components/ui/form';
@@ -27,7 +26,7 @@ interface CommentSectionProps {
   pstSn: number;
   bbsId: string;
   initialComments: CommentVO[];
-  /** 서버가 센 전체 댓글 수. 상세 화면은 첫 쪽만 받으므로 불러온 수와 다를 수 있다 — 나머지는 이 영역이 이어 읽는다. */
+  /** 서버가 센 전체 댓글 수. 상세 화면은 첫 100개만 받으므로 불러온 수와 다를 수 있다. */
   totalComments?: number;
   /**
    * 게시판이 새 댓글을 받는가(2026-09-27 DIP B5 F9 — 게시판 설정 ansYn). 거짓이면 입력란 대신 사유를 보인다.
@@ -52,47 +51,6 @@ type OptimisticCommentAction =
   | { type: 'delete'; payload: number }
   | { type: 'update'; payload: Pick<CommentVO, 'ansSn' | 'ansCn'> };
 
-/**
- * 이어 읽기를 시작한 뒤 이 화면이 들고 있는 댓글 목록.
- *
- * 이어 읽기 전에는 서버가 그려 준 첫 쪽(`initialComments`)을 그대로 보인다. 한 번 이어 읽으면 그때의 첫 쪽에서 시작해,
- * 마지막으로 읽은 번호 뒤의 댓글과 이 화면에서 지우거나 고친 결과로만 목록을 바꾼다 — 저장 뒤 서버가 첫 쪽을 새로 그려도
- * 따르지 않는다. 첫 쪽은 쪽 번호로 읽으므로 앞쪽이 지워지거나 번호가 늦게 저장되면 첫 쪽의 끝이 흔들리고, 둘을 섞으면 이미 본
- * 댓글이 빠지거나 겹친다. 그 대신 다른 사람이 고치거나 지운 댓글은 새로고침해야 반영된다.
- */
-interface LoadedComments {
-  /** 어느 글의 목록인가 — 다른 글의 응답이 섞이지 않게 한다. */
-  scope: string;
-  /** 번호 오름차순, 번호마다 하나. */
-  rows: CommentVO[];
-  /** 다음 읽기의 커서 — 받은 가장 큰 번호. 내가 끝 댓글을 지워도 줄지 않는다. */
-  end: number;
-  /**
-   * 더 읽을 댓글이 있을 수 있는가. 마지막 읽기가 한 쪽을 꽉 채웠거나 실패했으면 참이다. 남은 수는 목록과 따로 세므로 그사이
-   * 지워지면 실제보다 작게 나온다 — 단추는 남은 수가 아니라 받은 행으로 판단한다.
-   */
-  hasMore: boolean;
-  /** 남은 댓글 수의 어림값 — 안내 문구에만 쓴다. */
-  remaining: number;
-}
-
-type ReadOutcome =
-  | { status: 'read'; received: CommentVO[] }
-  | { status: 'failed' }
-  /** 아직 읽지 않은 댓글이 있어 내 댓글이 그 뒤에 있다. */
-  | { status: 'behind' }
-  /** 읽지 않았다 — 서버가 새로 그리는 첫 쪽이 맡거나, 다른 글로 옮겼다. */
-  | { status: 'skipped' };
-
-function mergeRows(rows: CommentVO[], received: CommentVO[]): CommentVO[] {
-  const byNumber = new Map<number, CommentVO>();
-  for (const row of rows) byNumber.set(row.ansSn, row);
-  for (const row of received) byNumber.set(row.ansSn, row);
-  return [...byNumber.values()].sort((a, b) => a.ansSn - b.ansSn);
-}
-
-const largestNumber = (rows: CommentVO[], floor: number) => rows.reduce((max, row) => Math.max(max, row.ansSn), floor);
-
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 
@@ -110,156 +68,9 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
       ? canPermission(user, 'COMMENT_UPDATE') && comment.editable === true
       : canPermission(user, 'COMMENT_DELETE') && comment.deletable === true;
   
-  const [loaded, setLoaded] = useState<LoadedComments | null>(null);
-  const loadedRef = useRef<LoadedComments | null>(null);
-  const readQueueRef = useRef<Promise<unknown>>(Promise.resolve());
-  const readsRef = useRef(0);
-  const [reading, setReading] = useState(false);
-  const [readAnnouncement, setReadAnnouncement] = useState('');
-  // 더 불러온 뒤에는 새로 붙은 첫 댓글로 초점을 옮긴다 — 단추가 사라져도 읽던 자리를 잃지 않는다.
-  const [focusRequest, setFocusRequest] = useState<{ ansSn: number } | null>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const loadMoreRef = useRef<HTMLButtonElement>(null);
-  // 이 화면에서 성공한 삭제·수정. 저장 응답은 서버가 다시 그린 첫 쪽보다 먼저 오므로, 그사이 처음 이어 읽어 넘겨받는 첫 쪽에는
-  // 내 결과가 아직 없을 수 있다 — 넘겨받을 때와 넘겨받은 목록에 늘 이것을 덧입힌다.
-  const ownChangesRef = useRef({ deleted: new Set<number>(), edited: new Map<number, string>() });
-
-  const scope = `${bbsId}:${pstSn}`;
-  const owned = loaded !== null && loaded.scope === scope ? loaded : null;
-  const serverTotal = totalComments ?? initialComments.length;
-  // 첫 쪽이 꽉 찼으면 뒤에 더 있을 수 있다 — 전체 수는 목록과 따로 세므로 그사이 지워지면 실제보다 작게 나온다.
-  const firstPageHasMore = initialComments.length >= COMMENT_PAGE_SIZE || serverTotal > initialComments.length;
-  const firstPageRemaining = Math.max(0, serverTotal - initialComments.length);
-  const listedComments = owned ? owned.rows : initialComments;
-  const hasMore = owned ? owned.hasMore : firstPageHasMore;
-  const remainingCount = owned ? owned.remaining : firstPageRemaining;
-
-  // 비동기 읽기는 시작할 때의 화면 값이 아니라 차례가 왔을 때의 최신 값을 쓴다.
-  const viewRef = useRef({ scope, initialComments, firstPageHasMore, firstPageRemaining });
-  useEffect(() => {
-    viewRef.current = { scope, initialComments, firstPageHasMore, firstPageRemaining };
-  }, [scope, initialComments, firstPageHasMore, firstPageRemaining]);
-
-  useEffect(() => {
-    if (focusRequest === null) return;
-    listRef.current?.querySelector<HTMLElement>(`[data-comment-sn="${focusRequest.ansSn}"]`)?.focus();
-  }, [focusRequest]);
-
-  const replaceLoaded = (next: LoadedComments) => {
-    loadedRef.current = next;
-    setLoaded(next);
-  };
-
-  const withOwnChanges = (rows: CommentVO[]) => {
-    const { deleted, edited } = ownChangesRef.current;
-    return rows
-      .filter((row) => !deleted.has(row.ansSn))
-      .map((row) => {
-        const text = edited.get(row.ansSn);
-        return text === undefined ? row : { ...row, ansCn: text };
-      });
-  };
-
-  /** 읽기는 한 번에 하나씩 차례로 돈다 — 겹쳐 돌면 같은 커서를 두 번 읽고, 먼저 보낸 요청의 응답이 나중 결과를 덮는다. */
-  const enqueueRead = (job: () => Promise<ReadOutcome>): Promise<ReadOutcome> => {
-    const result = readQueueRef.current.then(job, job);
-    readQueueRef.current = result;
-    return result;
-  };
-
-  const trackRead = async (read: Promise<ReadOutcome>) => {
-    readsRef.current += 1;
-    setReading(true);
-    try {
-      return await read;
-    } finally {
-      readsRef.current -= 1;
-      if (readsRef.current === 0) setReading(false);
-    }
-  };
-
-  /** 마지막으로 읽은 번호 뒤의 한 쪽을 읽어 붙인다. 차례가 온 읽기 안에서만 부른다. */
-  const readAfterEnd = async (jobScope: string, base: LoadedComments): Promise<ReadOutcome> => {
-    try {
-      const page = await commentService.getComments({ pstSn, bbsId, afterAnsSn: base.end, size: COMMENT_PAGE_SIZE });
-      const current = loadedRef.current;
-      if (!current || current.scope !== jobScope) return { status: 'skipped' };
-      replaceLoaded({
-        ...current,
-        rows: mergeRows(current.rows, page.list),
-        end: largestNumber(page.list, current.end),
-        hasMore: page.list.length >= COMMENT_PAGE_SIZE || page.total > page.list.length,
-        remaining: Math.max(0, page.total - page.list.length),
-      });
-      return { status: 'read', received: page.list };
-    } catch {
-      // 실패하면 남은 댓글이 있는지 모른다 — 단추를 남겨 다시 읽을 수 있게 한다.
-      const current = loadedRef.current;
-      if (current && current.scope === jobScope) replaceLoaded({ ...current, hasMore: true });
-      return { status: 'failed' };
-    }
-  };
-
-  const loadMoreComments = async () => {
-    if (readsRef.current > 0) return;
-    const jobScope = scope;
-    const focusedAtStart = document.activeElement;
-    const outcome = await trackRead(enqueueRead(async () => {
-      const view = viewRef.current;
-      if (view.scope !== jobScope) return { status: 'skipped' };
-      let base = loadedRef.current;
-      if (!base || base.scope !== jobScope) {
-        // 처음 이어 읽을 때 지금 서버가 그려 준 첫 쪽을 넘겨받는다 — 그 뒤로는 첫 쪽을 다시 따르지 않는다.
-        const rows = withOwnChanges(mergeRows([], view.initialComments));
-        base = { scope: jobScope, rows, end: largestNumber(rows, 0), hasMore: view.firstPageHasMore, remaining: view.firstPageRemaining };
-        replaceLoaded(base);
-      }
-      return readAfterEnd(jobScope, base);
-    }));
-    if (outcome.status === 'failed') {
-      toast('댓글을 더 불러오지 못했습니다. 다시 시도해 주세요.', 'error');
-      return;
-    }
-    if (outcome.status !== 'read') return;
-    setReadAnnouncement(outcome.received.length > 0 ? `댓글 ${outcome.received.length}개를 더 불러왔습니다.` : '더 불러올 댓글이 없습니다.');
-    // 읽는 사이 입력란 등 다른 곳으로 옮겨 갔으면 초점을 빼앗지 않는다(단추를 눌러도 초점이 단추로 오지 않는 브라우저도 있다).
-    const active = document.activeElement;
-    const stayed = active === focusedAtStart || active === null || active === document.body || active === loadMoreRef.current;
-    const first = outcome.received[0];
-    if (first && stayed) setFocusRequest({ ansSn: first.ansSn });
-  };
-
-  /**
-   * 내가 등록한 댓글을 목록에 보인다. 이어 읽기 전이면 서버가 새로 그리는 첫 쪽이 맡는다. 이어 읽은 뒤면 앞선 읽기가 끝난 뒤
-   * 마지막 번호 뒤를 읽는다 — 아직 읽지 않은 댓글이 있으면 내 댓글은 그 뒤에 있으므로 읽지 않고 알린다.
-   */
-  const showOwnComment = async (jobScope: string, firstPageHadMore: boolean, ansSn: number | undefined): Promise<ReadOutcome> => {
-    const current = loadedRef.current;
-    if (!current || current.scope !== jobScope) return firstPageHadMore ? { status: 'behind' } : { status: 'skipped' };
-    return trackRead(enqueueRead(async () => {
-      const base = loadedRef.current;
-      if (!base || base.scope !== jobScope) return { status: 'skipped' };
-      // 등록 응답보다 먼저 끝난 이어 읽기가 이미 받아 왔다.
-      if (ansSn !== undefined && base.rows.some((row) => row.ansSn === ansSn)) return { status: 'skipped' };
-      if (base.hasMore) {
-        replaceLoaded({ ...base, remaining: base.remaining + 1 });
-        return { status: 'behind' };
-      }
-      return readAfterEnd(jobScope, base);
-    }));
-  };
-
-  /** 이 화면에서 성공한 삭제·수정을 기록하고 화면이 들고 있는 목록에도 반영한다 — 서버가 새로 그린 첫 쪽은 따르지 않는다. */
-  const recordOwnChange = (change: { deleted: number } | { edited: number; ansCn: string }) => {
-    if ('deleted' in change) ownChangesRef.current.deleted.add(change.deleted);
-    else ownChangesRef.current.edited.set(change.edited, change.ansCn);
-    const current = loadedRef.current;
-    if (current) replaceLoaded({ ...current, rows: withOwnChanges(current.rows) });
-  };
-
   // Optimistic State Management (React 19)
   const [optimisticComments, addOptimisticComment] = useOptimistic<CommentView[], OptimisticCommentAction>(
-    listedComments,
+    initialComments,
     (state, action) => {
       switch (action.type) {
         // [2026-09-26 DIP C7] 서버는 댓글을 등록순으로 준다. 새 댓글을 맨 앞에 두면 새로고침 뒤 맨 뒤로 튄다.
@@ -295,8 +106,10 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
     focusTargets: { editCn: () => editInputRef.current },
   });
   const hasWritePending = createPending || editPendingId !== null || deletePendingId !== null;
-  // 표시 수는 보이는 댓글과 아직 읽지 않은 댓글의 어림값을 더한다 — 불러온 행만 세면 100개를 넘는 글도 '댓글 100개' 라 말한다.
-  const commentCount = optimisticComments.length + (hasMore ? remainingCount : 0);
+  // 표시 수는 서버가 센 전체 수를 기준으로 하고, 이 화면에서 더하거나 지운 만큼만 반영한다.
+  //   종전에는 불러온 행 수를 세어 100개를 넘는 글도 '댓글 100개' 라 말했다.
+  const hiddenCommentCount = Math.max(0, (totalComments ?? initialComments.length) - initialComments.length);
+  const commentCount = optimisticComments.length + hiddenCommentCount;
 
   const handleCreate = (formData: FormData) => {
     if (!canCreateComment || createPendingRef.current) return;
@@ -310,9 +123,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
     formData.set('ansCn', content);
 
     setAnsCn(''); // Clear input immediately
-    const createScope = scope;
-    const firstPageHadMore = firstPageHasMore;
-
+    
     startTransition(async () => {
       // Add optimistic comment
       // [2026-08-12 수정] 식별자 필드는 `id` 가 아니라 `ansSn` 이다(CommentVO).
@@ -344,12 +155,6 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
           else toast(result.message || '댓글 등록에 실패했습니다.', 'error');
         } else {
           createValidation.setFormErrors({}, false);
-          const outcome = await showOwnComment(createScope, firstPageHadMore, result.ansSn);
-          if (outcome.status === 'behind') {
-            toast('댓글을 등록했습니다. 아직 불러오지 않은 댓글 뒤, 목록 끝에 있습니다.', 'info');
-          } else if (outcome.status === 'failed') {
-            toast('댓글을 등록했지만 목록을 다시 읽지 못했습니다. 새로고침해 확인해 주세요.', 'info');
-          }
         }
       } catch {
         setAnsCn(current => current.trim() ? current : content);
@@ -394,7 +199,6 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
           toast(result.message || '삭제에 실패했습니다.', 'error');
         } else {
           addOptimisticComment({ type: 'delete', payload: id });
-          recordOwnChange({ deleted: id });
         }
       } catch {
         toast('댓글 삭제 중 오류가 발생했습니다.', 'error');
@@ -436,7 +240,6 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
         } else {
           editValidation.setFormErrors({}, false);
           setEditingId(null);
-          recordOwnChange({ edited: id, ansCn: originalContent });
         }
       } catch {
         setEditingId(id);
@@ -461,8 +264,14 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
         </div>
       </div>
 
+      {hiddenCommentCount > 0 && (
+        <p role="note" className="text-xs text-muted-foreground">
+          댓글이 많아 처음 {initialComments.length}개만 보입니다. 나머지 {hiddenCommentCount}개는 이 화면에서 볼 수 없습니다.
+        </p>
+      )}
+
       {/* Comment List */}
-      <div ref={listRef} className="divide-y divide-border rounded-[var(--radius)] border border-border">
+      <div className="divide-y divide-border rounded-[var(--radius)] border border-border">
         {unavailable ? (
           <div className="px-[var(--cell-px)] py-6 text-center">
             <p role={unavailable === 'error' ? 'alert' : 'note'} className="text-[length:var(--font-size-body)] text-muted-foreground">
@@ -479,7 +288,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
           </div>
         ) : (
             optimisticComments.map((comment) => (
-              <div key={comment.ansSn} data-comment-sn={comment.ansSn} tabIndex={-1}>
+              <div key={comment.ansSn}>
                 <Card className={cn(
                   "gap-0 rounded-none border-0 py-0 shadow-none",
                   comment.isOptimistic && "opacity-60"
@@ -608,33 +417,6 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
             ))
           )}
       </div>
-
-      {!unavailable && hasMore && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p role="note" className="text-xs text-muted-foreground">
-            {remainingCount > 0
-              ? `아직 불러오지 않은 댓글이 ${remainingCount}개 있습니다.`
-              : '아직 불러오지 않은 댓글이 더 있을 수 있습니다.'}
-          </p>
-          <Button
-            ref={loadMoreRef}
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={reading}
-            aria-busy={reading}
-            onClick={() => { void loadMoreComments(); }}
-            className="gap-1.5"
-          >
-            {reading ? (
-              <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> 댓글 불러오는 중…</>
-            ) : (
-              <><ChevronDown className="h-4 w-4" aria-hidden="true" /> 댓글 더 불러오기</>
-            )}
-          </Button>
-        </div>
-      )}
-      <p role="status" className="sr-only">{readAnnouncement}</p>
 
       {/* Comment Form */}
       {unavailable ? null : !boardInUse ? (

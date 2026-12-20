@@ -16,7 +16,6 @@ vi.mock('@/services/business/user/board/BoardUserService', () => ({
 }));
 
 vi.mock('@/services/business/comment/commentService', () => ({
-  COMMENT_PAGE_SIZE: 100,
   commentService: { getComments: vi.fn() },
 }));
 
