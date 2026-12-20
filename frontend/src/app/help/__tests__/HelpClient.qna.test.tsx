@@ -26,7 +26,7 @@
 
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render as rtlRender, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -39,10 +39,15 @@ const render = (ui: React.ReactElement) => rtlRender(ui, {
 });
 
 const harness = vi.hoisted(() => ({
+  permissions: [] as string[],
   getFaqs: vi.fn(),
   getQnas: vi.fn(),
   createQna: vi.fn(),
   toast: vi.fn(),
+}));
+
+vi.mock('@/contexts/AuthContext', () => ({
+  useOptionalAuth: () => ({ user: { permissions: harness.permissions, authorizationVersion: 'v1' } }),
 }));
 
 vi.mock('@/services/business/user/help/HelpUserService', () => ({
@@ -79,17 +84,45 @@ describe('도움말 Q&A — 문의 등록', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.sessionStorage.clear();
+    harness.permissions = ['BOARD_READ', 'BOARD_CREATE'];
     harness.getFaqs.mockResolvedValue({ list: [] });
     harness.getQnas.mockResolvedValue({ list: [] });
     harness.createQna.mockResolvedValue(undefined);
   });
 
-  it('문의 작성 버튼이 살아 있다 — 종전에는 disabled 死버튼이었다', async () => {
+  it('조회만 가능한 사용자는 문의 내역을 볼 수 있지만 작성할 수 없다', async () => {
+    harness.permissions = ['BOARD_READ'];
+    render(<HelpClient />);
+    await openQnaTab(userEvent.setup());
+    expect(screen.queryByRole('button', { name: /새로운 문의 작성/ })).not.toBeInTheDocument();
+  });
+
+  it('게시글 등록 권한이 있는 사용자는 문의를 작성할 수 있다', async () => {
     const user = userEvent.setup();
     render(<HelpClient />);
     await openQnaTab(user);
 
     expect(screen.getByRole('button', { name: /새로운 문의 작성/ })).toBeEnabled();
+  });
+
+  it('작성 중 등록 권한이 사라지면 폼을 직접 제출해도 전송하지 않는다', async () => {
+    const user = userEvent.setup();
+    const view = render(<HelpClient />);
+    await openQnaTab(user);
+    await user.click(screen.getByRole('button', { name: /새로운 문의 작성/ }));
+    const form = await askForm();
+    await user.type(titleInput(), '문의 제목');
+    await user.type(contentInput(), '문의 내용입니다.');
+    const notice = form.getByRole('status');
+    expect(notice).toBeEmptyDOMElement();
+
+    harness.permissions = ['BOARD_READ'];
+    view.rerender(<HelpClient />);
+    const submit = form.getByRole('button', { name: '문의 등록' });
+    expect(submit).toBeDisabled();
+    expect(notice).toHaveTextContent('문의 등록 권한이 없습니다.');
+    fireEvent.submit(submit.closest('form')!);
+    expect(harness.createQna).not.toHaveBeenCalled();
   });
 
   it('제목과 내용을 채우면 문의가 등록되고 목록을 다시 읽는다', async () => {

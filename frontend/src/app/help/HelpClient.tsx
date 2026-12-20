@@ -11,6 +11,8 @@ import { isQnaSolved, QNA_STATUS_LABELS } from '@/lib/board/qna-status';
 import { QNA_BOARD_ID } from '@/config/board-ids';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { useToast } from '@/app/components/ui/toast';
+import { useOptionalAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
 import { HelpCircle, MessageCircle, ChevronDown, PlusCircle, BookOpen, FileText } from 'lucide-react';
 import { HelpGuideList, GUIDE_TAB_COPY, type GuideTab } from './HelpGuideList';
 import { cn } from '@/lib/utils';
@@ -101,6 +103,7 @@ const qnaDetailHref = (item: QNA) =>
   `/admin/community/boards/detail?bbsId=${encodeURIComponent(QNA_BOARD_ID)}&pstSn=${encodeURIComponent(item.qaId)}`;
 
 export default function HelpClient() {
+  const canAsk = canPermission(useOptionalAuth()?.user, 'BOARD_CREATE');
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [listState, updateListState] = useSessionListState('help-center', HELP_LIST_STATE_DEFAULTS);
@@ -211,7 +214,7 @@ export default function HelpClient() {
   const submitAsk = (event: React.FormEvent<HTMLFormElement>) => {
     void askForm.handleSubmit(async (values: AskFormValues) => {
     // 동기 lock — 제출 중 재클릭이 두 번째 문의를 만들지 못하게 한다.
-    if (askingRef.current) return;
+    if (!canAsk || askingRef.current) return;
     askingRef.current = true;
     setAsking(true);
     try {
@@ -462,10 +465,11 @@ export default function HelpClient() {
                         을 이용하세요.
                       </p>
                   </div>
-                  {/* 종전에는 onClick 도 대상 라우트도 없는 死버튼이었다(카탈로그 G10). */}
-                  <Button size="sm" onClick={openAsk} className="gap-2 shrink-0">
+                  {canAsk && (
+                    <Button size="sm" onClick={openAsk} className="gap-2 shrink-0">
                       <PlusCircle size={16} aria-hidden="true" /> 새로운 문의 작성
-                  </Button>
+                    </Button>
+                  )}
               </div>
               <StandardDataTable
                 columns={qnaColumns}
@@ -523,11 +527,14 @@ export default function HelpClient() {
                       )}
                     />
 
+                    <p role="status" className={canAsk ? 'sr-only' : 'text-sm text-destructive-emphasis'}>
+                      {!canAsk && '문의 등록 권한이 없습니다.'}
+                    </p>
                     <div className="flex justify-end gap-3 pt-2">
                       <Button type="button" variant="outline" onClick={closeAsk} disabled={asking}>
                         취소
                       </Button>
-                      <Button type="submit" disabled={asking} aria-busy={asking}>
+                      <Button type="submit" disabled={!canAsk || asking} aria-busy={asking}>
                         {asking ? '등록 중…' : '문의 등록'}
                       </Button>
                     </div>

@@ -308,6 +308,17 @@ describe('NotePage validation contract', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: '쪽지 쓰기' })).not.toBeInTheDocument());
   });
 
+  it('조회만 가능한 사용자는 쪽지를 열 수 있지만 삭제할 수 없다', async () => {
+    mocks.permissions = ['NOTE_READ'];
+    mocks.getReceivedNotes.mockResolvedValue({
+      list: [{ noteSn: 1, noteRcptnSn: 11, noteSj: '조회용 쪽지', openYn: 'N' }],
+      total: 1,
+    });
+    render(<NotePage />);
+    expect(await screen.findByText('조회용 쪽지')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '조회용 쪽지 삭제' })).not.toBeInTheDocument();
+  });
+
   it('쪽지 삭제는 같은 tick의 재요청을 막고 실패 후 행을 보존한다', async () => {
     mocks.getReceivedNotes.mockResolvedValue({
       list: [{

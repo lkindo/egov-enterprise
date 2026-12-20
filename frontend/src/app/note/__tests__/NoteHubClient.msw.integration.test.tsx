@@ -14,6 +14,9 @@ import {
   getUnreadReceivedCountOperation,
 } from '@/types/generated-operations';
 
+vi.mock('@/contexts/AuthContext', () => ({
+  useOptionalAuth: () => ({ user: { permissions: ['NOTE_READ', 'NOTE_DELETE'], authorizationVersion: 'v1' } }),
+}));
 vi.mock('next/dynamic', () => ({
   default: () => function MockModal({ isOpen, title, footer, children }: React.PropsWithChildren<{ isOpen?: boolean; title?: string; footer?: React.ReactNode }>) {
     return isOpen ? <div role="dialog" aria-label={title}>{children}{footer}</div> : null;
