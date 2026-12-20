@@ -22,7 +22,6 @@ import nuri.foundation.core.util.IdGenerationUtil;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import nuri.foundation.core.community.CommunityBoardAccessPort;
 import org.jspecify.annotations.NonNull;
@@ -191,11 +190,6 @@ public class BoardMasterService extends BaseAbstractService {
         cond.setUseYn(parseUseYn(useYn));
         return boardMasterRepository.searchBoardMasters(cond, Objects.requireNonNull(pageable))
                 .map(this::toDto);
-    }
-
-    public List<BoardMasterDto> getBoardMasterList(String searchKeyword) {
-        Pageable pageable = PageRequest.of(0, 1000);
-        return getBoardMasterList(searchKeyword, null, pageable).getContent();
     }
 
     private static @Nullable String parseUseYn(@Nullable String useYn) {
