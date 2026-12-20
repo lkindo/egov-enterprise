@@ -36,10 +36,19 @@ describe('memoReportService generated instruction contract', () => {
     });
   });
 
-  it('공백과 2000자 초과 지시사항은 네트워크 전에 거부한다', async () => {
+  it('공백과 4000자 초과 지시사항은 네트워크 전에 거부하고 4000자는 허용한다', async () => {
     await expect(memoReportService.updateDrctMatter(17, { drctnMttr: '   ', instructionReadToken: 'a'.repeat(64) })).rejects.toThrow();
-    await expect(memoReportService.updateDrctMatter(17, { drctnMttr: '가'.repeat(2001), instructionReadToken: 'a'.repeat(64) })).rejects.toThrow();
+    await expect(memoReportService.updateDrctMatter(17, { drctnMttr: '가'.repeat(4001), instructionReadToken: 'a'.repeat(64) })).rejects.toThrow();
     expect(client.requestRaw).not.toHaveBeenCalled();
+
+    const maxInstruction = '가'.repeat(4000);
+    await expect(memoReportService.updateDrctMatter(17, { drctnMttr: maxInstruction, instructionReadToken: 'a'.repeat(64) })).resolves.toBeUndefined();
+    expect(client.requestRaw).toHaveBeenCalledTimes(1);
+    expect(client.requestRaw).toHaveBeenCalledWith({
+      url: 'memo-reports/17/instr-cn',
+      method: 'patch',
+      data: { drctnMttr: maxInstruction, instructionReadToken: 'a'.repeat(64) },
+    });
   });
 
   it.each([undefined, null, '', 'a'.repeat(63), 'A'.repeat(64), 'g'.repeat(64), 1])('읽은 내용 정보 %j가 유효하지 않으면 전송하지 않는다', async (instructionReadToken) => {

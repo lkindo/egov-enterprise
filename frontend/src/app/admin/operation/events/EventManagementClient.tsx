@@ -302,10 +302,12 @@ export default function EventManagementClient() {
           throw 했다 — 즉 이 화면으로 만든 행사는 이름 한 글자도 고칠 수 없었고, 서버에
           요청이 닿지 않아 로그에도 단서가 없었다.
         */
+        const editableOriginal = { ...editingEvent };
+        delete editableOriginal.seatsTaken;
         await updateMutation.mutateAsync({
           evntSn: editingEvent.evntSn,
           data: {
-            ...omitNulls(editingEvent),
+            ...omitNulls(editableOriginal),
             ...validated,
             bizYr: validated.evntBgngYmd.slice(0, 4),
           },

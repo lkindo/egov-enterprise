@@ -29,12 +29,12 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "da3a17758491bc4c5c5855ece7e8cb84e475d40dbe756ee0d117853514d40bad"
+    "inventoryHash": "3c55a248495d6d65c26aeb044646b017c6a7416efe1288b057554f28e642fa17"
   },
   "summary": {
     "records": 508,
     "syntaxOccurrences": 604,
-    "ambiguousRecords": 459,
+    "ambiguousRecords": 458,
     "unverifiedRecords": 508,
     "exactPopulations": {
       "filesystemRoutes": 114,
@@ -10724,7 +10724,7 @@
       }
     },
     {
-      "id": "URL-AA2BD9FE9453C7",
+      "id": "URL-7BAC5E91246009",
       "surface": "navigation",
       "kind": "query-builder",
       "operation": "allowlist-rebuild",
@@ -10735,22 +10735,18 @@
       "targetCandidate": null,
       "stateItems": [
         {
-          "name": "<computed>",
+          "name": "tab",
           "dataClass": "unverified",
-          "recommendation": "deny-until-reviewed",
+          "recommendation": "candidate-allow",
           "approvalStatus": "unverified",
           "exception": "none-proposed",
-          "riskSignals": [
-            "computed-or-aggregate-state"
-          ]
+          "riskSignals": []
         }
       ],
-      "currentBehavior": "An allowlist rebuild was found but its key list could not be resolved from this file.",
+      "currentBehavior": "URL search parameters are rebuilt from a declared allowlist; unknown, repeated, and encoded names are dropped.",
       "riskSignals": [],
-      "ambiguityReasons": [
-        "unresolved-allowlist-constant"
-      ],
-      "resolutionStatus": "ambiguous",
+      "ambiguityReasons": [],
+      "resolutionStatus": "identified",
       "canonical": {
         "routeCandidate": null,
         "status": "unverified"
@@ -10773,7 +10769,7 @@
       }
     },
     {
-      "id": "URL-20DD9B31E3934D",
+      "id": "URL-891E0D216B672E",
       "surface": "navigation",
       "kind": "query-consumer",
       "operation": "get",
@@ -10784,7 +10780,7 @@
       "targetCandidate": null,
       "stateItems": [
         {
-          "name": "view",
+          "name": "tab",
           "dataClass": "unverified",
           "recommendation": "candidate-allow",
           "approvalStatus": "unverified",
@@ -10820,7 +10816,7 @@
       }
     },
     {
-      "id": "URL-8FB42411667430",
+      "id": "URL-B40E903F6710EF",
       "surface": "navigation",
       "kind": "query-producer",
       "operation": "delete",
@@ -10831,7 +10827,7 @@
       "targetCandidate": null,
       "stateItems": [
         {
-          "name": "view",
+          "name": "tab",
           "dataClass": "unverified",
           "recommendation": "candidate-allow",
           "approvalStatus": "unverified",
@@ -10867,7 +10863,7 @@
       }
     },
     {
-      "id": "URL-AD6916A72BF9A8",
+      "id": "URL-912B8FEC4BBE54",
       "surface": "navigation",
       "kind": "query-producer",
       "operation": "set",
@@ -10878,7 +10874,7 @@
       "targetCandidate": null,
       "stateItems": [
         {
-          "name": "view",
+          "name": "tab",
           "dataClass": "unverified",
           "recommendation": "candidate-allow",
           "approvalStatus": "unverified",

@@ -221,9 +221,9 @@ class MemoReportApiControllerTest {
     }
 
     @Test
-    @DisplayName("지시사항은 공백이 아니고 기존 입력 한도 2000자 이하여야 한다")
+    @DisplayName("지시사항은 공백이 아니고 입력 한도 4000자 이하여야 한다")
     void updateDrctMatter_rejectsInvalidTypedJson() throws Exception {
-        for (String instruction : new String[]{"   ", "가".repeat(2001)}) {
+        for (String instruction : new String[]{"   ", "가".repeat(4001)}) {
             mockMvc.perform(patch("/api/v1/memo-reports/1/instr-cn")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(
@@ -247,7 +247,7 @@ class MemoReportApiControllerTest {
 
     @Test
     void updateDrctMatter_acceptsExistingMaximumLength() throws Exception {
-        String instruction = "가".repeat(2000);
+        String instruction = "가".repeat(4000);
         mockMvc.perform(patch("/api/v1/memo-reports/1/instr-cn").contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("drctnMttr", instruction,
                                 "instructionReadToken", READ_TOKEN))))

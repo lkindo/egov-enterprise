@@ -236,7 +236,7 @@ test.describe('행정 구역 코드 관리', () => {
                 await dialog.getByPlaceholder('예: 서울특별시 종로구 청운효자동').fill(name);
                 const created = page.waitForResponse((response) => response.request().method() === 'POST'
                     && new URL(response.url()).pathname === ADMINIST);
-                await dialog.getByRole('button', { name: '최종 등록', exact: true }).click();
+                await dialog.getByRole('button', { name: '등록', exact: true }).click();
                 const status = (await created).status();
                 if (status === 201) owned.add(code);
                 expect(status, '화면의 행정 구역 코드 등록').toBe(201);

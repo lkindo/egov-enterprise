@@ -220,7 +220,7 @@ test.describe('Enterprise Workflow & Productivity', () => {
         await page.reload();
         await page.getByRole('tab', { name: '내가 올린 결재' }).click();
         await item(page, documentTitle).getByRole('button').click();
-        await expect(item(page, documentTitle).getByText('반려됨', { exact: true })).toBeVisible();
+        await expect(item(page, documentTitle).getByText('반려', { exact: true })).toBeVisible();
         await page.getByRole('button', { name: '수정 후 재상신' }).click();
         const resubmitDialog = page.getByRole('dialog', { name: '결재 재상신' });
         await expect(resubmitDialog.getByLabel('본문 (선택)')).toHaveValue('출장 일정과 예산 검토 요청');
