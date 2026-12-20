@@ -70,6 +70,8 @@ node scripts/heavy-run-queue.mjs run --kind gradle -- node scripts/run-gradle.mj
 
 CUBRID와 Tibero는 위 묶음에 없다. 이 결과는 도입 계정의 실제 조회 권한이나 기관 환경의 전환 자격을 부여하지 않는다. [지원 등급과 전환 조건](#대상-고정과-승인)은 그대로 적용한다.
 
+2026-12-20에 [기준 커밋의 이관 CI](https://github.com/lkindo/egov-enterprise/actions/runs/50585516985)의 JUnit 결과에서 원천별 시험을 대조했다. PostgreSQL 대상으로 MySQL 8건·MariaDB 9건·Oracle 6건·SQL Server 14건의 `Etl*PostgresIntegrationTest`와 이 네 원천 및 PostgreSQL 자체의 강제 종료·재개 시험 각 1건이 모두 통과했다. 이 42건에는 실패·오류·건너뜀이 없다. Tibero는 [시험용 라이선스와 발급 호스트](readiness-followups.md)가 있어야 별도로 기동할 수 있다.
+
 ### CUBRID 합성 복구 재현
 
 [CUBRID 격리 실행](readiness-followups.md#이관-cubrid-실행-환경과-검증-경계)에 기록된 JDBC 버전과 SHA-256을 확인한 로컬 파일을 사용한다. 드라이버를 저장소나 배포 JAR에 넣지 않는다. 다음 명령은 외부 DB 주소를 받지 않으며 Testcontainers의 CUBRID 11.4와 PostgreSQL 17에서만 실행한다.
@@ -156,7 +158,7 @@ checkpoint 삭제·checksum 검증 해제로 우회하지 않는다.
 
 ## 전체 롤백과 cutover
 
-아래 벤더별 문단은 실측의 요지다(CUBRID 는 문단이 없고 설계 표에만 있다). 벤더별 구현 상태와 load 경계의 표는 [이관 도구 설계](../02-architecture/legacy-migration-tool-design.md#source-adapter와-discovery-범위)에 있고, 실측 기록 원문과 남은 범위는 원본 저장소의 `docs/04-operations/readiness-followups.md` 와 [GAP-MIG-001](../../.agent/memory/known-gaps.md)에 있다.
+아래 문단은 벤더별 실측의 요지다. CUBRID는 [합성 복구 재현](#cubrid-합성-복구-재현)에서 다룬다. 벤더별 구현 상태와 load 경계의 표는 [이관 도구 설계](../02-architecture/legacy-migration-tool-design.md#source-adapter와-discovery-범위)에 있고, 실측 기록 원문과 남은 범위는 원본 저장소의 `docs/04-operations/readiness-followups.md` 와 [GAP-MIG-001](../../.agent/memory/known-gaps.md)에 있다.
 
 Oracle 후속 단계의 실제 경계는 [2026-09-15 실측](readiness-followups.md#이관-oracle-후속-단계-실측)을 따른다.
 명시한 local owner의 테이블·컬럼·기본키 범위에서 승인 plan·validate·dry-run과 직접 엔진의 BLOB/CLOB
