@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
 import { popupPostingState, POPUP_POSTING_LABEL } from '@/lib/popup-status';
@@ -161,6 +161,10 @@ export function usePopupAssetsPanel({
   //   파일 첨부는 업로드 권한(FILE_UPLOAD_ALL)이 따로 있어, 없으면 첨부 컨트롤만 두지 않는다 — 기존 파일은 그대로 유지된다.
   const { user } = useAuth();
   const canReadPopups = canPermission(user, 'POPUP_ADMIN_READ');
+  const canReadPopupsRef = useRef(canReadPopups);
+  useLayoutEffect(() => {
+    canReadPopupsRef.current = canReadPopups;
+  }, [canReadPopups]);
   const canCreatePopup = canPermission(user, 'POPUP_CREATE');
   const canUpdatePopup = canPermission(user, 'POPUP_UPDATE');
   const canDeletePopup = canPermission(user, 'POPUP_DELETE');
@@ -300,7 +304,7 @@ export function usePopupAssetsPanel({
 
       if (res.success) {
         toast(res.message, 'success');
-        if (canReadPopups) void refetchPopups();
+        if (canReadPopupsRef.current) void refetchPopups();
       } else {
         toast(res.message, 'error');
       }
@@ -351,10 +355,10 @@ export function usePopupAssetsPanel({
         toast(res.message, 'success');
         releasePreviewObjectUrl();
         setIsOpen(false);
-        if (canReadPopups) void refetchPopups();
+        if (canReadPopupsRef.current) void refetchPopups();
       } else {
         // 다른 사람이 먼저 고쳤다(409) — 서버 사유를 보이고 목록을 다시 읽는다. 입력한 내용은 창에 남긴다.
-        if (res.conflict && canReadPopups) void refetchPopups();
+        if (res.conflict && canReadPopupsRef.current) void refetchPopups();
         if (!popupForm.applyServerErrors(res)) toast(res.message, 'error');
       }
     } catch (error) {

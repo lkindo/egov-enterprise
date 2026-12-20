@@ -19,6 +19,7 @@ interface PendingCommit {
   run: () => Promise<void>;
   onCancel?: () => void;
   label?: QueuedApprovalLabel;
+  epoch: number | undefined;
 }
 
 /** 대기 중인 승인을 다른 화면이 말할 때 쓰는 이름 — 결재함과 알림 카드가 같은 대기열을 나눠 쓴다. */
@@ -97,8 +98,9 @@ export function scheduleApprovalCommit(ifmlAtrzSn: number, run: () => Promise<vo
   // 로그아웃 중이거나 로그아웃한 뒤면 받지 않는다 — 보낼 수 없는 승인을 대기시키지 않는다.
   const closing = closingEpoch !== null && closingEpoch === getAuthorizationRequestEpoch();
   if (pending.has(ifmlAtrzSn) || isApprovalSending(ifmlAtrzSn) || closing || isSignedOut()) return false;
+  const epoch = getAuthorizationRequestEpoch();
   const timer = setTimeout(() => { void commit(ifmlAtrzSn); }, delayMs);
-  pending.set(ifmlAtrzSn, { timer, run, onCancel, label });
+  pending.set(ifmlAtrzSn, { timer, run, onCancel, label, epoch });
   notify();
   return true;
 }
@@ -122,6 +124,13 @@ export function cancelApprovalCommit(ifmlAtrzSn: number, expectedRun?: PendingCo
 async function commit(ifmlAtrzSn: number): Promise<void> {
   const entry = pending.get(ifmlAtrzSn);
   if (!entry) return;
+  if (entry.epoch !== getAuthorizationRequestEpoch()) {
+    clearTimeout(entry.timer);
+    pending.delete(ifmlAtrzSn);
+    notify();
+    entry.onCancel?.();
+    return;
+  }
   clearTimeout(entry.timer);
   pending.delete(ifmlAtrzSn);
   // 구독자가 대기 행이 사라진 것을 보는 순간에도 같은 문서를 다시 올릴 수 없어야 한다.
@@ -150,6 +159,20 @@ export function commitApprovalNow(ifmlAtrzSn: number): Promise<void> {
 
 export function flushApprovalCommits(): Promise<void[]> {
   return Promise.all([...pending.keys()].map(commit));
+}
+
+/**
+ * 권한 회수·계정 전환 등으로 아직 보내지 않은 대기 승인을 폐기한다(로그아웃 안내 문구는 남기지 않는다).
+ * 알림 카드 등 다른 화면이 기다리는 promise 가 영원히 걸리지 않도록 onCancel 을 호출한다.
+ */
+export function discardApprovalCommits(): number {
+  const entries = [...pending.values()];
+  if (entries.length === 0) return 0;
+  for (const entry of entries) clearTimeout(entry.timer);
+  pending.clear();
+  notify();
+  for (const entry of entries) entry.onCancel?.();
+  return entries.length;
 }
 
 /**

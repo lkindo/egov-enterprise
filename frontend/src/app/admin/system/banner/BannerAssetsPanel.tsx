@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { HubStatusBadge } from '@/components/ui/hub/HubStatusBadge';
@@ -90,6 +90,10 @@ export function useBannerAssetsPanel({
   //   표시 판정일 뿐이며 서버 인가는 그대로 집행된다(H3).
   const { user } = useAuth();
   const canReadBanners = canPermission(user, 'BANNER_ADMIN_READ');
+  const canReadBannersRef = useRef(canReadBanners);
+  useLayoutEffect(() => {
+    canReadBannersRef.current = canReadBanners;
+  }, [canReadBanners]);
   const canCreateBanner = canPermission(user, 'BANNER_CREATE');
   const canUpdateBanner = canPermission(user, 'BANNER_UPDATE');
   const canDeleteBanner = canPermission(user, 'BANNER_DELETE');
@@ -195,7 +199,7 @@ export function useBannerAssetsPanel({
 
       if (res.success) {
         toast(res.message, 'success');
-        if (canReadBanners) void refetchBanners();
+        if (canReadBannersRef.current) void refetchBanners();
       } else {
         toast(res.message, 'error');
       }
@@ -234,10 +238,10 @@ export function useBannerAssetsPanel({
       if (res.success) {
         toast(res.message, 'success');
         setIsOpen(false);
-        if (canReadBanners) void refetchBanners();
+        if (canReadBannersRef.current) void refetchBanners();
       } else {
         // 다른 사람이 먼저 고쳤다(409) — 서버 사유를 보이고 목록을 다시 읽는다. 입력한 내용은 창에 남긴다.
-        if (res.conflict && canReadBanners) void refetchBanners();
+        if (res.conflict && canReadBannersRef.current) void refetchBanners();
         if (!bannerForm.applyServerErrors(res)) toast(res.message, 'error');
       }
     } catch (error) {

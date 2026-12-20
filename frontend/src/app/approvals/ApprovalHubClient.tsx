@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -49,12 +49,16 @@ import {
   EMPTY_MESSAGES,
   PAGE_SIZE,
   STATUS_FILTER_OPTIONS,
+  NO_QUEUED,
   approvalTabId,
   isReadOnlyReference,
   linkedDocument,
   sanctionKey,
   type ApprovalPendingAction,
+  type QueuedApproval,
 } from './approval-hub-model';
+
+const EMPTY_QUEUED_DOCS: Record<number, QueuedApproval> = {};
 
 const TAB_LABELS: Record<ApprovalTab, string> = {
   PENDING: '대기 중인 결재',
@@ -80,6 +84,7 @@ function useApprovalQueue({
   setOpinionDocument,
   canReadApprovals,
   authKey,
+  authScopeKey,
 }: {
   queryClient: QueryClient;
   navigate: Navigate;
@@ -91,6 +96,7 @@ function useApprovalQueue({
   setOpinionDocument: (item: InformalSanctionDto | null) => void;
   canReadApprovals: boolean;
   authKey: string;
+  authScopeKey: string;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -154,16 +160,21 @@ function useApprovalQueue({
   // 정렬은 조건이 아니다 — 빈 목록 문구가 '조건에 맞는 문서가 없다' 로 바뀌지 않게 센 수에서 뺀다.
   const hasListFilter = Object.keys(listFilters).some((key) => key !== 'sortDir');
   const { data: approvalData, dataUpdatedAt, isPending: isLoading, isFetching, error: approvalsError, refetch: refetchApprovals } = useQuery({
-    ...approvalQueryOptions.list(activeTab, { page, size: PAGE_SIZE, ...listFilters }),
+    ...approvalQueryOptions.list(activeTab, { page, size: PAGE_SIZE, ...listFilters }, authScopeKey),
     enabled: canReadApprovals,
-    // 쪽·조건을 바꾸는 동안은 이전 목록을 두되, 다른 결재함의 문서와 건수를 이 결재함의 것처럼 보이지 않게 한다.
+    // 쪽·조건을 바꾸는 동안은 이전 목록을 두되, 다른 결재함·다른 인증 주체의 문서와 건수를 보이지 않게 한다.
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[approvalKeys.lists().length] === activeTab ? keepPreviousPageData(previous) : undefined,
+      previousQuery?.queryKey[approvalKeys.lists().length] === activeTab
+      && previousQuery?.queryKey[previousQuery.queryKey.length - 1] === authScopeKey
+        ? keepPreviousPageData(previous)
+        : undefined,
   });
   // 대기 탭의 건수 배지 — 조건과 무관한 전체 대기 건수다. 처리하면 목록 무효화와 함께 다시 읽힌다.
   const { data: pendingTotal } = useQuery({
-    ...approvalQueryOptions.list('PENDING', { page: 1, size: 1 }),
+    ...approvalQueryOptions.list('PENDING', { page: 1, size: 1 }, authScopeKey),
     enabled: canReadApprovals,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[previousQuery.queryKey.length - 1] === authScopeKey ? previous : undefined,
     select: (response) => response.total ?? 0,
   });
 
@@ -199,8 +210,9 @@ function useApprovalQueue({
     return list[0] ?? null;
   }, [canReadApprovals, list, selectedItemId, rejectReason, opinionDocument, linkedId]);
   const detailQuery = useQuery({
-    ...approvalQueryOptions.detail(selectedListItem?.ifmlAtrzSn ?? 0),
+    ...approvalQueryOptions.detail(selectedListItem?.ifmlAtrzSn ?? 0, authScopeKey),
     enabled: canReadApprovals && selectedListItem?.ifmlAtrzSn !== undefined,
+    placeholderData: undefined,
   });
   const selectedItem = canReadApprovals ? (detailQuery.data ?? selectedListItem) : null;
   const hasVisibleSelection = list.some(item => sanctionKey(item) === selectedItemId);
@@ -283,7 +295,12 @@ export default function ApprovalHubClient() {
   const queryClient = useQueryClient();
   const { user, loading: permissionPending } = useAuth();
   const canReadApprovals = canPermission(user, 'APPROVAL_READ');
-  const authKey = `${user?.id ?? ''}:${user?.esntlId ?? ''}:${user?.authorizationVersion ?? ''}:${canReadApprovals ? '1' : '0'}`;
+  const canDraft = canPermission(user, 'APPROVAL_CREATE');
+  const canApprovePermission = canPermission(user, 'APPROVAL_APPROVE');
+  const canCancelPermission = canPermission(user, 'APPROVAL_CANCEL');
+  const authScopeKey = `${user?.id ?? ''}:${user?.esntlId ?? ''}:${user?.authorizationVersion ?? ''}`;
+  const authKey = `${authScopeKey}:${canReadApprovals ? '1' : '0'}:${canDraft ? '1' : '0'}:${canApprovePermission ? '1' : '0'}:${canCancelPermission ? '1' : '0'}`;
+  const [prevAuthScopeKey, setPrevAuthScopeKey] = useState(authScopeKey);
   const [prevAuthKey, setPrevAuthKey] = useState(authKey);
   const [isDraftOpen, setDraftOpen] = useState(false);
   const [resubmission, setResubmission] = useState<InformalSanctionDto | undefined>();
@@ -295,13 +312,48 @@ export default function ApprovalHubClient() {
   const [needsActionReview, setNeedsActionReview] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   if (prevAuthKey !== authKey) {
+    const scopeChanged = prevAuthScopeKey !== authScopeKey;
+    setPrevAuthScopeKey(authScopeKey);
     setPrevAuthKey(authKey);
     setRejectReason('');
     setOpinionDocument(null);
     setActionError('');
     setNeedsActionReview(false);
+    setAnnouncement('');
+    if (
+      scopeChanged
+      || !canDraft
+      || (!canReadApprovals && (resubmission !== undefined || draftTemplate !== undefined))
+    ) {
+      setDraftOpen(false);
+      setResubmission(undefined);
+      setDraftTemplate(undefined);
+    }
   }
   const pendingActionRef = useRef(false);
+  const confirmAbortRef = useRef<AbortController | null>(null);
+  const liveAuthRef = useRef({
+    authScopeKey,
+    canReadApprovals,
+    canApprovePermission,
+    canCancelPermission,
+    canDraft,
+  });
+  useLayoutEffect(() => {
+    liveAuthRef.current = {
+      authScopeKey,
+      canReadApprovals,
+      canApprovePermission,
+      canCancelPermission,
+      canDraft,
+    };
+  }, [authScopeKey, canReadApprovals, canApprovePermission, canCancelPermission, canDraft]);
+  const createConfirmSignal = () => {
+    confirmAbortRef.current?.abort();
+    const controller = new AbortController();
+    confirmAbortRef.current = controller;
+    return controller.signal;
+  };
   const itemButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const rejectReasonRef = useRef<HTMLTextAreaElement>(null);
   // 집중 모드에서 R·Q 로 의견 칸에 들어왔을 때 Ctrl+Enter 로 마칠 동작.
@@ -321,18 +373,25 @@ export default function ApprovalHubClient() {
     decisionValidation.setFormErrors({}, false);
     setActionError('');
     setNeedsActionReview(false);
+    setAnnouncement('');
     focusIntent.current = null;
   };
   useEffect(() => {
     focusIntent.current = null;
+    confirmAbortRef.current?.abort();
+    confirmAbortRef.current = null;
   }, [authKey]);
+  useEffect(() => () => {
+    confirmAbortRef.current?.abort();
+    confirmAbortRef.current = null;
+  }, []);
 
   const {
     activeTab, page, keyword, setKeyword, period, setPeriod, statusFilter, setStatusFilter, sortDir, setSortDir, setSelectedItemId, linkedId,
     bulkSelected, setBulkSelected, hasListFilter, list, total, totalPages, isLoading, isFetching, approvalsError, refetchApprovals,
     pendingTotal, selectedListItem, detailQuery, selectedItem, hasVisibleSelection, turnReference,
     applyListFilter, handleTabChange, handlePageChange, handleDraftCreated,
-  } = useApprovalQueue({ queryClient, navigate, resetDecision, pendingActionRef, rejectReason, opinionDocument, setRejectReason, setOpinionDocument, canReadApprovals, authKey });
+  } = useApprovalQueue({ queryClient, navigate, resetDecision, pendingActionRef, rejectReason, opinionDocument, setRejectReason, setOpinionDocument, canReadApprovals, authKey, authScopeKey });
   const isActionPending = pendingAction !== null;
   const {
     moveAfter, reportDecisionFailure, handleSupplementRequest, handleBulkApprove, handleCancelDraft, handleWithdrawAndRevise, openDraft,
@@ -340,6 +399,7 @@ export default function ApprovalHubClient() {
     queryClient, toast, confirm, confirmMutation, cancelMutation, supplementMutation, decisionValidation, pendingActionRef,
     setPendingAction, isActionPending, rejectReason, setRejectReason, setActionError, setNeedsActionReview, activeTab, list,
     setSelectedItemId, setBulkSelected, itemButtonRefs, navigate, setResubmission, setDraftTemplate, setDraftOpen,
+    liveAuthRef, createConfirmSignal,
   });
 
   // 단계와 참여자 권한은 서버가 판정한다. 목록 탭이나 전체 문서 상태만으로 추론하지 않는다.
@@ -348,17 +408,16 @@ export default function ApprovalHubClient() {
     confirmMutation, queryClient, toast, activeTab, list, selectedListItem, selectedKey, rejectReason, opinionDocument, setRejectReason,
     setOpinionDocument, setSelectedItemId, setBulkSelected, setActionError, setAnnouncement, itemButtonRefs, moveAfter, reportDecisionFailure,
     clearDecisionErrors: () => decisionValidation.setFormErrors({}, false),
+    authScopeKey, canReadApprovals, canApprovePermission,
   });
   const hasListedDocument = list.some(item => sanctionKey(item) === selectedKey) || (selectedKey !== '' && selectedKey === linkedId);
   const selectedQueued = selectedItem?.ifmlAtrzSn !== undefined && (queued.includes(selectedItem.ifmlAtrzSn) || committingIds.includes(selectedItem.ifmlAtrzSn));
   // [2026-10-01] 서버 힌트는 참여 조건과 기능 권한을 함께 본다. 화면도 같은 권한으로 한 번 더 가린다 — 권한이 방금
   //   회수돼 캐시된 상세가 낡았더라도 버튼이 남지 않는다. 표시 판정일 뿐이며 서버 인가는 그대로다.
-  const canDraft = canPermission(user, 'APPROVAL_CREATE');
-  const canApprovePermission = canPermission(user, 'APPROVAL_APPROVE');
   const detailFresh = !needsActionReview && !detailQuery.isError && !detailQuery.isFetching;
   const canDecide = Boolean(detailQuery.data?.canApprove) && canApprovePermission && hasListedDocument && detailFresh;
   const canAsk = canDecide && Boolean(detailQuery.data?.canRequestSupplement);
-  const canCancel = Boolean(detailQuery.data?.canWithdraw) && canPermission(user, 'APPROVAL_CANCEL') && detailFresh;
+  const canCancel = Boolean(detailQuery.data?.canWithdraw) && canCancelPermission && detailFresh;
   const canResubmit = Boolean(detailQuery.data?.canResubmit) && canDraft && detailFresh;
   const canClone = canDraft && Boolean(detailQuery.data) && detailQuery.data?.aplcntId === user?.esntlId && Boolean(detailQuery.data?.stages?.length);
   // 기안 권한이 없으면 없는 버튼을 가리키지 않는다.
@@ -405,6 +464,7 @@ export default function ApprovalHubClient() {
 
     // 반려는 되돌릴 수 없어 확인을 거친다. confirm 모달이 열려 있는 동안에는 mutation.isPending 이 아직 false다.
     // 같은 tick의 연속 클릭도 즉시 차단하도록 await 전에 동기 선점하고, 취소·실패를 포함해 finally에서 푼다.
+    const originAuthScopeKey = liveAuthRef.current.authScopeKey;
     pendingActionRef.current = true;
     setPendingAction(aprvYn);
     try {
@@ -413,8 +473,14 @@ export default function ApprovalHubClient() {
         message: `‘${documentLabel(item)}’ 문서 전체를 반려합니다. 반려하면 되돌릴 수 없으며 남은 모든 결재는 종료되고 사유가 기안자에게 전달됩니다. 보완만 필요하면 반려 대신 보완 요청을 쓰세요.`,
         confirmText: `결재 ${actionNm}`,
         variant: 'destructive',
+        signal: createConfirmSignal(),
       });
-      if (!isConfirmed) return;
+      if (
+        !isConfirmed
+        || liveAuthRef.current.authScopeKey !== originAuthScopeKey
+        || !liveAuthRef.current.canReadApprovals
+        || !liveAuthRef.current.canApprovePermission
+      ) return;
 
       await confirmMutation.mutateAsync({
         ifmlAtrzSn: item.ifmlAtrzSn,
@@ -483,10 +549,10 @@ export default function ApprovalHubClient() {
           onTabChange={handleTabChange}
           focusMode={focusMode}
           announcement={announcement}
-          queueNotice={queueNotice}
+          queueNotice={canReadApprovals ? queueNotice : ''}
           onDismissNotice={() => setQueueNotice('')}
-          queued={queued}
-          queuedDocs={queuedDocs}
+          queued={canReadApprovals && canApprovePermission ? queued : NO_QUEUED}
+          queuedDocs={canReadApprovals && canApprovePermission ? queuedDocs : EMPTY_QUEUED_DOCS}
           list={list}
           queueButtonRefs={queueButtonRefs}
           onUndo={undoApprove}
@@ -742,7 +808,7 @@ export default function ApprovalHubClient() {
     {isDraftOpen ? (
       <ApprovalDraftDialog
         isOpen
-        onClose={() => { setDraftOpen(false); setDraftTemplate(undefined); }}
+        onClose={() => { setDraftOpen(false); setResubmission(undefined); setDraftTemplate(undefined); }}
         onCreated={handleDraftCreated}
         resubmission={resubmission}
         template={draftTemplate}

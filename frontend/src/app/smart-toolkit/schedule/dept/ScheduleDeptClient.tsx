@@ -119,6 +119,7 @@ export default function ScheduleDeptClient() {
         setSchedules([]);
         setFetchError(null);
         setPageInfo({ total: 0, size: 10 });
+        setLoading(canReadSchedules);
         if (editingSchedule !== null) {
             setEditingSchedule(null);
             setIsDialogOpen(false);
@@ -181,7 +182,7 @@ export default function ScheduleDeptClient() {
         const sequence = ++fetchSequence.current;
         void runFetchList(sequence);
         return () => { fetchSequence.current += 1; };
-    }, [runFetchList, permissionPending, canReadSchedules]);
+    }, [runFetchList, permissionPending, canReadSchedules, authKey]);
 
     const handleSearch = (e: React.FormEvent) => {
         e.preventDefault();

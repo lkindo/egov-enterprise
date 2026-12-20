@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
@@ -21,7 +21,7 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
-import { isConflictError } from '@/lib/query/list-query-defaults';
+import { isConflictError, keepPreviousPageData } from '@/lib/query/list-query-defaults';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -135,15 +135,27 @@ const rowKey = (item: Pick<ExternalHrListItem, 'evntSn' | 'otsdHrId'>) => `${ite
 /** 표의 행. 외부인사는 (행사, 외부인사 ID) 복합키라 ID 하나로는 행사마다 같은 행 key 가 생긴다. */
 type ExternalHrRow = ExternalHrListItem & { rowKey: string };
 
-export default function ExternalHrClient({ initialPage }: { initialPage: PageResponse<ExternalHrListItem> | null }) {
+export default function ExternalHrClient({
+  initialPage,
+  initialPrincipalId,
+}: {
+  initialPage: PageResponse<ExternalHrListItem> | null;
+  initialPrincipalId?: string;
+}) {
   const queryClient = useQueryClient();
   // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 조회 권한(EXT_HR_READ)만으로 들어온 사람은 종전에 눌러 본 뒤에야 403 을 만났다(표시 판정일 뿐, 서버 인가는 그대로다).
-  const { user } = useAuth();
+  const { user, loading: permissionPending } = useAuth();
   const canReadExternalHr = canPermission(user, 'EXT_HR_READ');
   const canCreateExternalHr = canPermission(user, 'EXT_HR_CREATE');
   const canUpdateExternalHr = canPermission(user, 'EXT_HR_UPDATE');
   const canDeleteExternalHr = canPermission(user, 'EXT_HR_DELETE');
-  const authKey = `${user?.id ?? ''}:${user?.authorizationVersion ?? ''}:${canReadExternalHr ? '1' : '0'}`;
+  const authPrincipalKey = `${user?.id ?? ''}:${user?.authorizationVersion ?? ''}`;
+  const [initialAuthPrincipalKey] = useState(authPrincipalKey);
+  const initialPrincipalMatches = (
+    initialPrincipalId === undefined || (Boolean(user?.id) && initialPrincipalId === user?.id)
+  ) && authPrincipalKey === initialAuthPrincipalKey;
+  const authKey = `${authPrincipalKey}:${canReadExternalHr ? '1' : '0'}:${canCreateExternalHr ? '1' : '0'}:${canUpdateExternalHr ? '1' : '0'}:${canDeleteExternalHr ? '1' : '0'}`;
+  const [prevAuthPrincipalKey, setPrevAuthPrincipalKey] = useState(authPrincipalKey);
   const [prevAuthKey, setPrevAuthKey] = useState(authKey);
   // 남이 등록한 행은 그 동작의 대행 권한(EXT_HR_*_ALL)이 있어야 고치고 지운다 — 서버 인가와 같은 판정이고, 집행은 서버가 한다.
   const canUpdateAllExternalHr = canPermission(user, 'EXT_HR_UPDATE_ALL');
@@ -220,6 +232,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
   const editFetchLock = useRef(false);
   const editRequestSeqRef = useRef(0);
   const confirm = useConfirm();
+  const confirmAbortRef = useRef<AbortController | null>(null);
   /**
    * 수정 대상. null 이면 등록 모달이다.
    * 종전에는 등록만 되고 고칠 수 없었다(감사 D11-01) — 같은 폼을 두 모드로 쓴다.
@@ -235,17 +248,34 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
     defaultValues: EMPTY_FORM,
   });
   if (prevAuthKey !== authKey) {
+    const principalChanged = prevAuthPrincipalKey !== authPrincipalKey;
+    setPrevAuthPrincipalKey(authPrincipalKey);
     setPrevAuthKey(authKey);
-    // 권한 회수·사용자/버전 변경 시 조회 기반 개인정보 수정/상세 창을 즉시 닫는다(신규 등록 창은 유지).
-    if (editing !== null) {
+    // 권한 회수·사용자/버전 변경 시 조회 기반 개인정보 수정/상세 창을 즉시 닫는다.
+    // 신규 등록 창도 주체가 바뀌거나 등록 권한을 잃으면 즉시 닫는다.
+    if (editing !== null || principalChanged || !canCreateExternalHr) {
       setEditing(null);
       setIsModalOpen(false);
     }
   }
+  const authGuardRef = useRef({
+    authPrincipalKey,
+    canReadExternalHr,
+    canDeleteExternalHrRow,
+  });
+  useLayoutEffect(() => {
+    authGuardRef.current = {
+      authPrincipalKey,
+      canReadExternalHr,
+      canDeleteExternalHrRow,
+    };
+  });
   const lastAuthKeyRef = useRef(authKey);
   useEffect(() => {
     if (lastAuthKeyRef.current === authKey) return;
     lastAuthKeyRef.current = authKey;
+    confirmAbortRef.current?.abort();
+    confirmAbortRef.current = null;
     editRequestSeqRef.current += 1;
     editFetchLock.current = false;
     setLoadingEditKey(null);
@@ -253,6 +283,10 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
       form.reset(EMPTY_FORM);
     }
   }, [authKey, form, isModalOpen]);
+  useEffect(() => () => {
+    confirmAbortRef.current?.abort();
+    confirmAbortRef.current = null;
+  }, []);
 
   const closeRegisterModal = () => {
     if (registerSubmitLock.current) return;
@@ -312,20 +346,35 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
   };
 
   const handleDelete = async (item: ExternalHrListItem) => {
+    if (!canReadExternalHr || !canDeleteExternalHrRow(item)) return;
+    const originPrincipalKey = authPrincipalKey;
     await deleteFlight.runFor(rowKey(item), async () => {
+      const controller = new AbortController();
+      confirmAbortRef.current?.abort();
+      confirmAbortRef.current = controller;
       try {
         const ok = await confirm({
           title: '외부인사 삭제',
           message: `'${item.otsdHrNm || item.otsdHrId}' 정보를 삭제합니다. 삭제한 정보는 복구할 수 없습니다.`,
           confirmText: '삭제',
           variant: 'destructive',
+          signal: controller.signal,
         });
-        if (!ok) return;
+        if (
+          !ok
+          || authGuardRef.current.authPrincipalKey !== originPrincipalKey
+          || !authGuardRef.current.canReadExternalHr
+          || !authGuardRef.current.canDeleteExternalHrRow(item)
+        ) return;
         await externalHrAdminService.deleteExternalHr(item.evntSn, item.otsdHrId);
         toast('외부인사 정보를 삭제했습니다.', 'success');
         queryClient.invalidateQueries({ queryKey: operationKeys.externalHrRoot });
       } catch (error) {
         toast(extractErrorMessage(error, '외부인사 삭제에 실패했습니다.'), 'error');
+      } finally {
+        if (confirmAbortRef.current === controller) {
+          confirmAbortRef.current = null;
+        }
       }
     });
   };
@@ -336,27 +385,39 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
    * 조회 실패는 삼키지 않고 StandardDataTable 의 error/onRetry 로 화면에 드러낸다.
    */
   const { data, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
-    queryKey: [...operationKeys.externalHrRoot, selectedEvntSn ?? null, searchKeyword, page, pageSize],
+    queryKey: [...operationKeys.externalHrRoot, selectedEvntSn ?? null, searchKeyword, page, pageSize, authPrincipalKey],
+    enabled: canReadExternalHr,
     queryFn: () => externalHrAdminService.getExternalHrList({
       ...(selectedEvntSn !== undefined ? { evntSn: selectedEvntSn } : {}),
       name: searchKeyword,
       page,
       size: pageSize,
     }),
-    // SSR 프리페치 결과는 검색어·행사 필터 없는 1페이지, 프리페치와 같은 쪽당 건수(page.tsx 10건)에 한해서만 초기값으로 쓴다.
-    // 크기가 다른 키에 넣으면 그 값이 신선한 동안 다시 조회하지 않아 더 고른 행이 보이지 않는다.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey?.[previousQuery.queryKey.length - 1] === authPrincipalKey
+        ? keepPreviousPageData(previous)
+        : undefined,
+    // SSR 프리페치 결과는 조회 권한과 주체가 일치하고, 검색어·행사 필터 없는 1페이지, 프리페치와 같은 쪽당 건수(page.tsx 10건)일 때만 초기값으로 쓴다.
     // 서버 프리페치가 실패했으면 initialPage 가 null 이므로 클라이언트가 다시 조회하고 실패를 노출한다.
-    initialData: (!searchKeyword && selectedEvntSn === undefined && page === 1 && pageSize === DEFAULT_PAGE_SIZE && initialPage)
+    initialData: (
+      canReadExternalHr
+      && initialPrincipalMatches
+      && !searchKeyword
+      && selectedEvntSn === undefined
+      && page === 1
+      && pageSize === DEFAULT_PAGE_SIZE
+      && initialPage
+    )
       ? initialPage
       : undefined,
   });
 
   const rows = useMemo<ExternalHrRow[]>(
-    () => (data?.list ?? []).map((item) => ({ ...item, rowKey: rowKey(item) })),
-    [data],
+    () => (canReadExternalHr ? (data?.list ?? []).map((item) => ({ ...item, rowKey: rowKey(item) })) : []),
+    [canReadExternalHr, data],
   );
-  const totalItems = data?.total ?? 0;
-  const totalPages = data?.totalPage ?? Math.ceil(totalItems / pageSize);
+  const totalItems = canReadExternalHr ? (data?.total ?? 0) : 0;
+  const totalPages = canReadExternalHr ? (data?.totalPage ?? Math.ceil(totalItems / pageSize)) : 0;
 
   const handleSearch = (keyword: string) => {
     // 3페이지에서 검색해 빈 화면이 되는 것을 막는다.
@@ -565,20 +626,22 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
       description="행사에 참여하는 외부 인사의 연락처와 연결된 행사 정보를 관리합니다."
       breadcrumbItems={[{ label: '관리 센터' }, { label: '업무지원' }, { label: '행사 외부인사 관리' }]}
       filterStateKey="operation-external-hr"
-      // 조회 실패나 받은 값이 없을 때(첫 조회 중·오프라인 멈춤)의 총 건수는 0 이 아니라 '알 수 없음'이다.
-      totalCount={isError || data === undefined ? undefined : totalItems}
+      // 조회 권한이 없거나 조회 실패·응답 부재일 때의 총 건수는 0 이 아니라 '알 수 없음'이다.
+      totalCount={!canReadExternalHr || isError || data === undefined ? undefined : totalItems}
       actions={
         <>
+          {canReadExternalHr && (
           <Button
             variant="outline"
             size="sm"
-            onClick={() => refetch()}
+            onClick={() => { if (canReadExternalHr) void refetch(); }}
             aria-label="외부 인사 목록 새로고침"
             className="gap-2"
           >
             <RefreshCcw size={16} aria-hidden="true" />
             새로고침
           </Button>
+          )}
           {canCreateExternalHr && (
           <Button size="sm" onClick={openCreate} className="gap-2">
             <Plus size={16} aria-hidden="true" /> 인사 등록
@@ -627,6 +690,11 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
         </KeywordFilter>
       }
     >
+      {!permissionPending && !canReadExternalHr ? (
+        <p role="status" className="rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
+          외부인사 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
+        </p>
+      ) : (
       <StandardDataTable
         accessibleLabel="외부 인사 목록"
         columns={columns}
@@ -634,7 +702,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
         loading={isListPending}
         refreshing={isPlaceholderData && isFetching}
         error={isError ? (error as Error) : null}
-        onRetry={() => refetch()}
+        onRetry={() => { if (canReadExternalHr) void refetch(); }}
         emptyMessage={emptyResultMessage(
           searchKeyword,
           // 검색어 없이 행사만 고른 0건은 그 행사에 참여자가 없다는 뜻이다 — 전체가 없다고 말하지 않는다.
@@ -651,6 +719,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
           pageSizeOptions: PAGE_SIZE_OPTIONS,
         }}
       />
+      )}
 
       <StandardModal
         isOpen={isModalOpen && (editing === null || canReadExternalHr)}

@@ -11,6 +11,7 @@ import {
   cancelApprovalCommit,
   commitApprovalNow,
   committingApprovalIds,
+  discardApprovalCommits,
   flushApprovalCommits,
   pendingApprovalCommits,
   queuedApprovalLabel,
@@ -47,6 +48,9 @@ export function useApprovalUndoQueue({
   itemButtonRefs,
   moveAfter,
   reportDecisionFailure,
+  authScopeKey,
+  canReadApprovals,
+  canApprovePermission,
 }: {
   confirmMutation: { mutateAsync: (decision: ApprovalDecision) => Promise<unknown> };
   queryClient: QueryClient;
@@ -70,7 +74,12 @@ export function useApprovalUndoQueue({
   itemButtonRefs: MutableRefObject<Map<string, HTMLButtonElement>>;
   moveAfter: (item: InformalSanctionDto) => void;
   reportDecisionFailure: (error: unknown, actionNm: string) => void;
+  authScopeKey: string;
+  canReadApprovals: boolean;
+  canApprovePermission: boolean;
 }) {
+  const undoAuthKey = `${authScopeKey}:${canReadApprovals ? '1' : '0'}:${canApprovePermission ? '1' : '0'}`;
+  const [prevUndoAuthKey, setPrevUndoAuthKey] = useState(undoAuthKey);
   const committingIds = useSyncExternalStore(subscribeApprovalCommits, committingApprovalIds, () => NO_QUEUED);
   const [queuedDocs, setQueuedDocs] = useState<Record<number, QueuedApproval>>({});
   // 되돌리거나 실패한 승인의 의견 — 다른 문서에 의견을 쓰는 중이라 덮지 않고 맡아 두었다가, 그 문서를 다시 열 때 채운다.
@@ -79,9 +88,37 @@ export function useApprovalUndoQueue({
   const [queueNotice, setQueueNotice] = useState('');
   const queueButtonRefs = useRef(new Map<number, HTMLButtonElement>());
   const queued = useSyncExternalStore(subscribeApprovalCommits, pendingApprovalCommits, () => NO_QUEUED);
+  const liveAuthRef = useRef({ undoAuthKey, canReadApprovals, canApprovePermission });
+  const didMountUndoAuthRef = useRef(false);
+  if (prevUndoAuthKey !== undoAuthKey) {
+    setPrevUndoAuthKey(undoAuthKey);
+    setQueuedDocs({});
+    setParkedOpinions({});
+    setQueueNotice('');
+  }
+  useLayoutEffect(() => {
+    liveAuthRef.current = { undoAuthKey, canReadApprovals, canApprovePermission };
+  }, [undoAuthKey, canReadApprovals, canApprovePermission]);
 
-  // 되돌리기 대기 중인 승인은 화면을 떠나면 바로 보낸다. 탭을 닫으려 하면 브라우저가 한 번 묻게 한다.
-  useEffect(() => () => { void flushApprovalCommits(); }, []);
+  useEffect(() => {
+    if (!didMountUndoAuthRef.current) {
+      didMountUndoAuthRef.current = true;
+      if (!canReadApprovals || !canApprovePermission) {
+        discardApprovalCommits();
+      }
+      return;
+    }
+    discardApprovalCommits();
+  }, [undoAuthKey, canReadApprovals, canApprovePermission]);
+
+  // 되돌리기 대기 중인 승인은 같은 권한으로 화면을 떠날 때 바로 보낸다. 회수·차단 상태면 폐기한다.
+  useEffect(() => () => {
+    if (liveAuthRef.current.canReadApprovals && liveAuthRef.current.canApprovePermission) {
+      void flushApprovalCommits();
+    } else {
+      discardApprovalCommits();
+    }
+  }, []);
   useEffect(() => {
     if (queued.length === 0) return undefined;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
@@ -160,16 +197,26 @@ export function useApprovalUndoQueue({
    * 의견은 그 순간의 값으로 묶어 두고 입력란은 다음 문서를 위해 비운다. 되돌리거나 실패하면 그 의견을 되살린다.
    */
   const scheduleApprove = (item: InformalSanctionDto, actionNm: string, reason: string | undefined) => {
+    if (!liveAuthRef.current.canReadApprovals || !liveAuthRef.current.canApprovePermission) return;
     const id = item.ifmlAtrzSn;
     if (id === undefined) return;
     const title = documentLabel(item);
     const version = item.version;
+    const originUndoAuthKey = liveAuthRef.current.undoAuthKey;
     // 버전 없이 보내지 않는다 — 서버가 필수로 대조한다(2026-10-27).
     if (typeof version !== 'number') {
       toast(`‘${title}’ 의 문서 버전을 확인할 수 없어 처리하지 않았습니다. 목록을 새로 고쳐 주세요.`, 'error');
       return;
     }
     const accepted = scheduleApprovalCommit(id, async () => {
+      if (
+        liveAuthRef.current.undoAuthKey !== originUndoAuthKey
+        || !liveAuthRef.current.canReadApprovals
+        || !liveAuthRef.current.canApprovePermission
+      ) {
+        forgetQueued(id);
+        return;
+      }
       try {
         await confirmMutation.mutateAsync({ ifmlAtrzSn: id, status: SANCTION_STATUS.APPROVED, reason, version, onBehalfOf: item.onBehalfOfId ?? undefined });
         toast(`‘${title}’ ${actionNm}했습니다.`, 'success');
@@ -220,6 +267,10 @@ export function useApprovalUndoQueue({
 
   /** ‘지금 처리’ — 기다리지 않고 보낸다. 그 행은 바로 사라지므로 포커스를 남은 행이나 고른 문서로 옮긴다. */
   const commitNow = (id: number) => {
+    if (!liveAuthRef.current.canReadApprovals || !liveAuthRef.current.canApprovePermission) {
+      discardApprovalCommits();
+      return;
+    }
     focusAfterQueueRow(id);
     void commitApprovalNow(id);
   };

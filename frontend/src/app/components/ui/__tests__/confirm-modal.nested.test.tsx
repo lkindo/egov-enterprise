@@ -86,4 +86,37 @@ describe('ConfirmProvider 중첩 확인', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(rendered).toHaveBeenCalledTimes(initialRenders);
   });
+
+  it('AbortSignal 이 중단되면 열린 확인창을 즉시 닫고 문구를 제거하며 false 로 끝낸다', async () => {
+    const controller = new AbortController();
+    let settled: boolean | undefined;
+    function AbortHarness() {
+      const confirm = useConfirm();
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            void confirm({
+              title: '주소록 삭제',
+              message: "소유자 'user-a'의 '비밀 주소록' 을 삭제합니다.",
+              confirmText: '삭제',
+              signal: controller.signal,
+            }).then((value) => { settled = value; });
+          }}
+        >
+          중단 가능 확인
+        </button>
+      );
+    }
+
+    render(<ConfirmProvider><AbortHarness /></ConfirmProvider>);
+    fireEvent.click(screen.getByRole('button', { name: '중단 가능 확인' }));
+    expect(await screen.findByText(/user-a/)).toBeInTheDocument();
+
+    await act(async () => { controller.abort(); });
+
+    expect(settled).toBe(false);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText(/user-a/)).not.toBeInTheDocument();
+  });
 });

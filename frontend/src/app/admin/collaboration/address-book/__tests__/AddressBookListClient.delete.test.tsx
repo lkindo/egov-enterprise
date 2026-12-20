@@ -80,7 +80,12 @@ const addressBook = {
 };
 
 function renderClient() {
-  const initialData = { list: [addressBook], total: 1, totalPage: 1 };
+  const initialData = {
+    list: [{ ...addressBook, wrterId: mocks.userId, frstRgtrId: mocks.userId }],
+    total: 1,
+    totalPage: 1,
+    ownerUserId: mocks.userId,
+  };
   const dataPromise = Object.assign(Promise.resolve(initialData), {
     status: 'fulfilled' as const,
     value: initialData,
@@ -250,7 +255,12 @@ describe('AddressBookListClient delete guard', () => {
       total: 1,
       totalPage: 1,
     });
-    const initialData = { list: [addressBook], total: 1, totalPage: 1 };
+    const initialData = {
+      list: [{ ...addressBook, wrterId: 'admin-1', frstRgtrId: 'admin-1' }],
+      total: 1,
+      totalPage: 1,
+      ownerUserId: 'admin-1',
+    };
     const dataPromise = Object.assign(Promise.resolve(initialData), { status: 'fulfilled' as const, value: initialData });
     const view = render(
       <Suspense fallback={<span>주소록 로딩</span>}>
@@ -300,5 +310,82 @@ describe('AddressBookListClient delete guard', () => {
     );
     expect(screen.getByText('식별자 누락 주소록')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '식별자 누락 주소록 주소록 삭제' })).not.toBeInTheDocument();
+  });
+
+  it('A의 최초 dataPromise 가 대기 중일 때 B로 전환하면 A 행·CSV 를 폐기하고 B 목록을 다시 조회한다', async () => {
+    let resolveInitial!: (value: { list: typeof addressBook[]; total: number; totalPage: number; ownerUserId: string }) => void;
+    const dataPromise = new Promise<{ list: typeof addressBook[]; total: number; totalPage: number; ownerUserId: string }>((resolve) => {
+      resolveInitial = resolve;
+    });
+    mocks.userId = 'user-b';
+    mocks.permissions = ['ADBK_READ'];
+    mocks.getAddressBooks.mockResolvedValueOnce({
+      list: [{ ...addressBook, adbkSn: 21, adbkNm: 'B 사용자 주소록', wrterId: 'user-b', frstRgtrId: 'user-b' }],
+      total: 1,
+      totalPage: 1,
+    });
+
+    await act(async () => {
+      render(
+        <Suspense fallback={<span>주소록 로딩</span>}>
+          <AddressBookListClient dataPromise={dataPromise} initialParams={{ pageNo: 1, searchWrd: '' }} />
+        </Suspense>,
+      );
+    });
+
+    await act(async () => {
+      resolveInitial({
+        list: [{ ...addressBook, adbkSn: 11, adbkNm: 'A 비밀 주소록', wrterId: 'user-a', frstRgtrId: 'user-a' }],
+        total: 1,
+        totalPage: 1,
+        ownerUserId: 'user-a',
+      });
+      await dataPromise;
+    });
+
+    expect(await screen.findByText('B 사용자 주소록')).toBeInTheDocument();
+    expect(screen.queryByText('A 비밀 주소록')).not.toBeInTheDocument();
+    expect(mocks.exportData).toEqual([expect.objectContaining({ adbkNm: 'B 사용자 주소록' })]);
+    expect(mocks.getAddressBooks).toHaveBeenCalledTimes(1);
+  });
+
+  it('ADBK_READ_ALL 회수 시 열려 있던 타인 주소록 삭제 확인창의 AbortSignal 을 중단한다', async () => {
+    mocks.userId = 'admin-1';
+    mocks.permissions = ['ADBK_READ', 'ADBK_READ_ALL', 'ADBK_DELETE', 'ADBK_DELETE_ALL'];
+    let capturedSignal: AbortSignal | undefined;
+    let resolveConfirm!: (value: boolean) => void;
+    mocks.confirm.mockImplementationOnce((options: { signal?: AbortSignal }) => {
+      capturedSignal = options.signal;
+      return new Promise<boolean>((resolve) => { resolveConfirm = resolve; });
+    });
+    mocks.getAddressBooks.mockResolvedValueOnce({
+      list: [{ ...addressBook, adbkSn: 8, adbkNm: '타인 주소록', wrterId: 'other-esntl', frstRgtrId: 'other-1' }],
+      total: 1,
+      totalPage: 1,
+    });
+    const initialData = { list: [{ ...addressBook, frstRgtrId: 'admin-1' }], total: 1, totalPage: 1, ownerUserId: 'admin-1' };
+    const dataPromise = Object.assign(Promise.resolve(initialData), { status: 'fulfilled' as const, value: initialData });
+    const view = render(
+      <Suspense fallback={<span>주소록 로딩</span>}>
+        <AddressBookListClient dataPromise={dataPromise} initialParams={{ pageNo: 1, searchWrd: '' }} />
+      </Suspense>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '전체 주소록' }));
+    fireEvent.click(await screen.findByRole('button', { name: '타인 주소록 주소록 삭제' }));
+    expect(capturedSignal?.aborted).toBe(false);
+
+    mocks.permissions = ['ADBK_READ', 'ADBK_DELETE', 'ADBK_DELETE_ALL'];
+    mocks.authVersion = 'v2';
+    mocks.getAddressBooks.mockResolvedValueOnce({ list: [], total: 0, totalPage: 0 });
+    view.rerender(
+      <Suspense fallback={<span>주소록 로딩</span>}>
+        <AddressBookListClient dataPromise={dataPromise} initialParams={{ pageNo: 1, searchWrd: '' }} />
+      </Suspense>,
+    );
+
+    await waitFor(() => expect(capturedSignal?.aborted).toBe(true));
+    await act(async () => { resolveConfirm(false); });
+    expect(mocks.deleteAddressBook).not.toHaveBeenCalled();
   });
 });

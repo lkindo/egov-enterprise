@@ -105,9 +105,12 @@ class AddressBookServiceTest {
         org.springframework.security.core.context.SecurityContext previous =
                 org.springframework.security.core.context.SecurityContextHolder.getContext();
         try {
-            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+            org.springframework.security.core.context.SecurityContext isolated =
+                    org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+            isolated.setAuthentication(
                     new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
                             "alice", "N/A", List.of()));
+            org.springframework.security.core.context.SecurityContextHolder.setContext(isolated);
             assertThatThrownBy(() -> addressBookService.getAddressBookList("alice", null, null, null, "all", Pageable.unpaged()))
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode")

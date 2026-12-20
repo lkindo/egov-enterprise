@@ -527,6 +527,8 @@ const FORBIDDEN_REQUEST_KEYS = updateScheduleOperation.requestForbiddenPaths.map
 describe('ScheduleDeptClient 수정 본문 계약', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    harness.permissions = ['SCHEDULE_READ'];
+    harness.version = 'v1';
     harness.getDeptScheduleList.mockResolvedValue({ list: [SERVER_SHAPED_ROW] });
     harness.createDeptSchedule.mockResolvedValue(undefined);
     harness.updateDeptSchedule.mockResolvedValue(undefined);
@@ -635,5 +637,20 @@ describe('ScheduleDeptClient 수정 본문 계약', () => {
     expect(await screen.findByText('부서 일정 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
     expect(screen.queryByRole('textbox', { name: /일정명/ })).not.toBeInTheDocument();
     expect(screen.queryByText('부서 정기 회의')).not.toBeInTheDocument();
+  });
+
+  it('SCHEDULE_READ 를 유지한 채 권한 버전만 바뀌면 기존 목록을 비우고 다시 조회한다', async () => {
+    harness.getDeptScheduleList
+      .mockResolvedValueOnce({ list: [SERVER_SHAPED_ROW] })
+      .mockResolvedValueOnce({ list: [{ ...SERVER_SHAPED_ROW, schdlSn: 99, schdlNm: '갱신된 부서 일정' }] });
+    const view = render(<ScheduleDeptClient />);
+    expect(await screen.findByText('부서 정기 회의')).toBeInTheDocument();
+
+    harness.version = 'v2';
+    view.rerender(<ScheduleDeptClient />);
+
+    expect(await screen.findByText('갱신된 부서 일정')).toBeInTheDocument();
+    expect(screen.queryByText('부서 정기 회의')).not.toBeInTheDocument();
+    expect(harness.getDeptScheduleList).toHaveBeenCalledTimes(2);
   });
 });

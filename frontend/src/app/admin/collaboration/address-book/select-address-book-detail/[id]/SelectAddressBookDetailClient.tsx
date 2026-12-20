@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { addressbookUserService, type AddressBook } from '@/services/business/user/addressbook/AddressbookUserService';
@@ -60,6 +60,7 @@ const SelectAddressBookDetailClient = () => {
     const queryClient = useQueryClient();
     const updatePendingRef = useRef(false);
     const deletePendingRef = useRef(false);
+    const confirmAbortRef = useRef<AbortController | null>(null);
     const leftAfterWriteRef = useRef(false);
     const [isDeletePending, setIsDeletePending] = useState(false);
     const [hasLeftAfterWrite, setHasLeftAfterWrite] = useState(false);
@@ -96,6 +97,12 @@ const SelectAddressBookDetailClient = () => {
             delete: canDeleteCurrentBook,
             userId: user?.id,
             authVersion: user?.authorizationVersion,
+        };
+    }, [canEditCurrentBook, canDeleteCurrentBook, user?.id, user?.authorizationVersion]);
+    useEffect(() => {
+        return () => {
+            confirmAbortRef.current?.abort();
+            confirmAbortRef.current = null;
         };
     }, [canEditCurrentBook, canDeleteCurrentBook, user?.id, user?.authorizationVersion]);
 
@@ -180,6 +187,9 @@ const SelectAddressBookDetailClient = () => {
         const originAuthVersion = user?.authorizationVersion;
         deletePendingRef.current = true;
         setIsDeletePending(true);
+        const controller = new AbortController();
+        confirmAbortRef.current?.abort();
+        confirmAbortRef.current = controller;
         try {
             const deleteMessage = !isOwner && data?.frstRgtrId
                 ? `소유자 '${data.frstRgtrId}'의 '${data?.adbkNm ?? adbkNm}' 주소록을 삭제합니다. 삭제 후에는 목록에서 조회할 수 없습니다.`
@@ -189,6 +199,7 @@ const SelectAddressBookDetailClient = () => {
                 message: deleteMessage,
                 confirmText: '삭제',
                 variant: 'destructive',
+                signal: controller.signal,
             });
             if (
                 !ok
@@ -200,6 +211,9 @@ const SelectAddressBookDetailClient = () => {
         } catch {
             toast('삭제에 실패했습니다.', 'error');
         } finally {
+            if (confirmAbortRef.current === controller) {
+                confirmAbortRef.current = null;
+            }
             if (!leftAfterWriteRef.current) {
                 deletePendingRef.current = false;
                 setIsDeletePending(false);
@@ -260,12 +274,16 @@ const SelectAddressBookDetailClient = () => {
         const originAuthVersion = user?.authorizationVersion;
         memberRemovePendingRef.current = true;
         setRemovePendingMemberSn(member.adbkMbrSn ?? null);
+        const controller = new AbortController();
+        confirmAbortRef.current?.abort();
+        confirmAbortRef.current = controller;
         try {
             const ok = await confirm({
                 title: '구성원 삭제',
                 message: `'${member.nm || '이름 없는 구성원'}' 구성원을 이 주소록에서 뺍니다.`,
                 confirmText: '삭제',
                 variant: 'destructive',
+                signal: controller.signal,
             });
             if (
                 !ok
@@ -294,6 +312,9 @@ const SelectAddressBookDetailClient = () => {
                 toast(extractErrorMessage(removeError, '구성원을 빼지 못했습니다.'), 'error');
             }
         } finally {
+            if (confirmAbortRef.current === controller) {
+                confirmAbortRef.current = null;
+            }
             memberRemovePendingRef.current = false;
             setRemovePendingMemberSn(null);
         }

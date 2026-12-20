@@ -50,13 +50,25 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
   const canDeleteAllAddressBooks = canPermission(user, 'ADBK_DELETE_ALL');
   const [scope, setScope] = useState<'mine' | 'all'>('mine');
   const activeScope: 'mine' | 'all' = canReadAllAddressBooks ? scope : 'mine';
-  const [loadedScope, setLoadedScope] = useState<'mine' | 'all' | null>(canReadAddressBook ? 'mine' : null);
+  const initialDataPrincipalMatches = (() => {
+    if (!canReadAddressBook) return false;
+    if (initialData.ownerUserId !== undefined) {
+      return Boolean(user?.id) && initialData.ownerUserId === user?.id;
+    }
+    if (initialData.list.length > 0 && initialData.list.some((item) => Boolean(item.frstRgtrId) && item.frstRgtrId !== user?.id)) {
+      return false;
+    }
+    return true;
+  })();
+  const [loadedScope, setLoadedScope] = useState<'mine' | 'all' | null>(
+    initialDataPrincipalMatches && !initialData.fetchError ? 'mine' : null,
+  );
   const authKey = `${user?.id ?? ''}:${user?.authorizationVersion ?? ''}:${canReadAddressBook ? '1' : '0'}:${canReadAllAddressBooks ? '1' : '0'}`;
   const [prevAuthKey, setPrevAuthKey] = useState(authKey);
 
-  const [list, setList] = useState<AddressBook[]>(initialData.list);
-  const [totalCount, setTotalCount] = useState(initialData.total);
-  const [totalPages, setTotalPages] = useState(initialData.totalPage);
+  const [list, setList] = useState<AddressBook[]>(initialDataPrincipalMatches ? initialData.list : []);
+  const [totalCount, setTotalCount] = useState(initialDataPrincipalMatches ? initialData.total : 0);
+  const [totalPages, setTotalPages] = useState(initialDataPrincipalMatches ? initialData.totalPage : 0);
   const [pageNo, setPageNo] = useState(initialParams.pageNo);
   const [pageUnit, setPageUnit] = useState(DEFAULT_PAGE_UNIT);
   const [searchWrd, setSearchWrd] = useState(initialParams.searchWrd);
@@ -66,10 +78,11 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
   const [loading, setLoading] = useState(false);
   // 삭제는 한 번에 한 주소록만 — 동기 잠금·행별 처리 중 표시·finally 해제는 공용 훅이 맡는다.
   const deleteFlight = useSingleFlight<number>();
+  const deleteConfirmAbortRef = useRef<AbortController | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   // [P1-1] 조회 실패를 "데이터 없음"으로 위장하지 않는다. 서버 컴포넌트의 실패도 그대로 이어받는다.
   const [fetchError, setFetchError] = useState<Error | null>(
-    initialData.fetchError ? new Error(initialData.fetchError) : null
+    initialDataPrincipalMatches && initialData.fetchError ? new Error(initialData.fetchError) : null,
   );
 
   // 사용자·권한 버전·조회 권한이 바뀌면 기존 행·총계·응답 확정 범위를 즉시 비워 이전 범위의 타인 행 노출을 막는다.
@@ -171,19 +184,41 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
   useEffect(() => {
     if (!didMountAuthRef.current) {
       didMountAuthRef.current = true;
+      if (!initialDataPrincipalMatches && canReadAddressBook) {
+        const expectedSeq = ++fetchSeqRef.current;
+        void Promise.resolve().then(() => {
+          if (
+            fetchSeqRef.current !== expectedSeq
+            || !authGuardRef.current.canRead
+            || authGuardRef.current.authKey !== authKey
+          ) return;
+          return fetchList(initialParams.pageNo, initialParams.searchWrd, DEFAULT_PAGE_UNIT, 'mine');
+        });
+      }
       return;
     }
-    fetchSeqRef.current += 1;
+    deleteConfirmAbortRef.current?.abort();
+    deleteConfirmAbortRef.current = null;
+    const expectedSeq = ++fetchSeqRef.current;
     const nextScope: 'mine' | 'all' = canReadAllAddressBooks ? shownRef.current.scope : 'mine';
     shownRef.current = { ...shownRef.current, pageNo: 1, scope: nextScope };
     if (!canReadAddressBook) return;
     // 이전 권한의 응답이 이미 비워졌으므로 현재 허용된 범위로 다시 읽는다(effect 동기 setState 없이 비동기 호출).
     void Promise.resolve().then(() => {
-      if (!authGuardRef.current.canRead || authGuardRef.current.authKey !== authKey) return;
+      if (
+        fetchSeqRef.current !== expectedSeq
+        || !authGuardRef.current.canRead
+        || authGuardRef.current.authKey !== authKey
+      ) return;
       return fetchList(1, shownRef.current.searchWrd, shownRef.current.pageUnit, nextScope);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- authKey 변경 시에만 진행 중 요청 무효화 및 재조회한다.
   }, [authKey, canReadAddressBook, canReadAllAddressBooks]);
+
+  useEffect(() => () => {
+    deleteConfirmAbortRef.current?.abort();
+    deleteConfirmAbortRef.current = null;
+  }, []);
 
   /** 지금 화면의 조건 그대로 다시 읽는다. */
   const refetchShown = () => {
@@ -197,6 +232,8 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
   const handleScopeChange = (nextScope: 'mine' | 'all') => {
     if (nextScope === activeScope) return;
     if (nextScope === 'all' && !canReadAllAddressBooks) return;
+    deleteConfirmAbortRef.current?.abort();
+    deleteConfirmAbortRef.current = null;
     fetchSeqRef.current += 1;
     setList([]);
     setTotalCount(0);
@@ -238,6 +275,9 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
     const originAuthKey = authKey;
     const originScope = loadedScope;
     await deleteFlight.runFor(item.adbkSn, async () => {
+      const controller = new AbortController();
+      deleteConfirmAbortRef.current?.abort();
+      deleteConfirmAbortRef.current = controller;
       try {
         const message = originScope === 'all'
           ? `소유자 '${item.frstRgtrId || item.wrterId || '알 수 없음'}'의 '${item.adbkNm}' 주소록을 삭제합니다. 삭제 후에는 목록에서 조회할 수 없습니다.`
@@ -247,6 +287,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
           message,
           confirmText: '삭제',
           variant: 'destructive',
+          signal: controller.signal,
         });
         if (
           !ok
@@ -260,6 +301,10 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
         await refetchShown();
       } catch {
         toast('삭제에 실패했습니다.', 'error');
+      } finally {
+        if (deleteConfirmAbortRef.current === controller) {
+          deleteConfirmAbortRef.current = null;
+        }
       }
     });
   };
