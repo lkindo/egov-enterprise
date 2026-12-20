@@ -104,10 +104,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   const requestCloseSchedule = useDirtyCloseGuard(scheduleDirty, closeScheduleModal);
   const handleScheduleEditState = React.useCallback((s: { dirty: boolean }) => setScheduleDirty(s.dirty), []);
 
-  // ⚠ yearMonth 는 반드시 하이픈 없는 'yyyyMM'(6자)여야 한다.
-  //   ScheduleRepository.findMonthlySchedules 가 CONCAT(:yearMonth,'01') / CONCAT(:yearMonth,'31') 로
-  //   varchar(8) 'yyyyMMdd' 컬럼과 문자열 비교하므로, 'yyyy-MM' 을 보내면 예외 없이 조용히 0건이 된다.
-  //   (deptScheduleService 의 JSDoc 이 'YYYY-MM' 이라 적혀 있으나 오기다.)
+  // 월별 조회는 하이픈 없는 yyyyMM만 받는다.
   const yearMonth = formatYmCompact(currentDate);
   const {
     data: scheduleData,

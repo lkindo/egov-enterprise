@@ -66,15 +66,27 @@ class ScheduleApiControllerTest extends ControllerTestSupport {
     void getMonthlySchedule_Success() throws Exception {
         // Given
         setMockUser("USER_01");
-        given(egovScheduleService.getMonthlySchedule(eq("USER_01"), anyString())).willReturn(List.of(ScheduleDto.builder().schdlSn(1L).build()));
+        given(egovScheduleService.getMonthlySchedule("USER_01", "202310"))
+                .willReturn(List.of(ScheduleDto.builder().schdlSn(1L).build()));
 
         // When & Then
         mockMvc.perform(get("/api/v1/schedules/monthly")
-                .param("yearMonth", "2023-10")
+                .param("yearMonth", "202310")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].schdlSn").value(1));
+    }
+
+    @Test
+    @DisplayName("하이픈이 들어간 월은 서비스의 실제 형식 검사를 거쳐 400으로 응답한다")
+    void getMonthlySchedule_RejectsHyphenatedMonth() throws Exception {
+        setMockUser("USER_01");
+        given(egovScheduleService.getMonthlySchedule("USER_01", "2023-10")).willCallRealMethod();
+
+        mockMvc.perform(get("/api/v1/schedules/monthly").param("yearMonth", "2023-10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
     }
 
     @Test
