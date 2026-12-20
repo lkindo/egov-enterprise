@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import CommunityBoardClient from '../CommunityBoardClient';
 
 /**
@@ -156,6 +157,29 @@ describe('게시글 모아보기 동등성', () => {
     await waitFor(() => expect(lastQuery()?.[1]).toEqual(expect.objectContaining({ page: 2 })));
     fireEvent.change(screen.getByLabelText('게시판 선택'), { target: { value: 'BBSMSTR_CCCCCCCCCCCC' } });
     await waitFor(() => expect(lastQuery()).toEqual(['BBSMSTR_CCCCCCCCCCCC', expect.objectContaining({ page: 1 })]));
+  });
+
+  // 앱 전역 조회 기본값은 키가 바뀌는 동안 직전 페이지 응답을 자리표시로 준다 — 실제 기본값으로 그려, 다른 게시판의 글이
+  //   새 게시판의 응답이 올 때까지 새 게시판의 것처럼 남지 않는지 본다.
+  it('게시판을 바꾸면 응답을 기다리는 동안 이전 게시판의 글을 새 게시판의 것처럼 보이지 않는다', async () => {
+    let resolveWork!: (value: { list: ReturnType<typeof post>[]; total: number }) => void;
+    mocks.getPosts.mockImplementation((bbsId: string) => (
+      bbsId === 'BBSMSTR_CCCCCCCCCCCC'
+        ? new Promise((resolve) => { resolveWork = resolve; })
+        : Promise.resolve({ list: [post(7, '첫 공지')], total: 25 })
+    ));
+    const client = createAppQueryClient();
+    client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+    render(<QueryClientProvider client={client}><CommunityBoardClient /></QueryClientProvider>);
+    await screen.findByText('첫 공지');
+
+    fireEvent.change(screen.getByLabelText('게시판 선택'), { target: { value: 'BBSMSTR_CCCCCCCCCCCC' } });
+    await waitFor(() => expect(lastQuery()?.[0]).toBe('BBSMSTR_CCCCCCCCCCCC'));
+    expect(screen.queryByText('첫 공지')).toBeNull();
+
+    resolveWork({ list: [{ ...post(9, '업무 글'), bbsId: 'BBSMSTR_CCCCCCCCCCCC' }], total: 1 });
+    expect(await screen.findByText('업무 글')).toBeInTheDocument();
+    expect(screen.queryByText('첫 공지')).toBeNull();
   });
 
   it('작성일시는 날짜만 보인다', async () => {

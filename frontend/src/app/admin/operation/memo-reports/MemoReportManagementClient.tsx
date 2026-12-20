@@ -17,7 +17,7 @@ import { StandardModal } from '@/app/components/ui/standard-modal';
 import { StandardFileUploader } from '@/app/components/ui/standard-file-uploader';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
-import { isConflictError } from '@/lib/query/list-query-defaults';
+import { isConflictError, keepPreviousPageData } from '@/lib/query/list-query-defaults';
 import { fileService } from '@/services/foundation/file/FileService';
 import { getTodayYmd } from '@/lib/date/today-ymd';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
@@ -353,6 +353,9 @@ export default function MemoReportManagementClient() {
     },
     // 비관리자가 '전체'로 진입해 403 을 맞는 상황 자체를 만들지 않는다.
     enabled: activeTab !== 'ALL' || isAdmin,
+    // 쪽·검색어를 바꾸는 동안은 이전 목록을 두되, 다른 탭의 행·건수를 이 탭의 것처럼 보이지 않게 한다.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === activeTab ? keepPreviousPageData(previous) : undefined,
   });
 
   // 받은 사람이 보고를 처음 열면 서버가 열람 시각을 남긴다. 목록의 그 행은 열기 전 값이라, 다시 읽지 않으면 방금 읽은 보고가

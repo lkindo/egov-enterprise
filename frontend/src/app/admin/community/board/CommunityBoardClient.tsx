@@ -23,6 +23,7 @@ import { normalizeRouteKey } from '@/lib/navigation/url-state-values';
 import { usePageClamp } from '@/lib/hooks/use-page-clamp';
 import { communityKeys } from '@/queries/community-keys';
 import { failureMessage } from '@/lib/safe-error-log';
+import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
 
 const DEFAULT_BBS_ID = NOTICE_BOARD_ID; // 공지사항 기본값
 
@@ -56,6 +57,9 @@ function CommunityBoardContent() {
       searchWrd,
       searchCnd: '0'
     }),
+    // 쪽·검색어를 바꾸는 동안은 이전 목록을 두되, 다른 게시판의 글을 이 게시판의 것처럼 보이지 않게 한다.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[communityKeys.boardPostsRoot.length] === bbsId ? keepPreviousPageData(previous) : undefined,
   });
 
   const posts = boardData?.list || [];

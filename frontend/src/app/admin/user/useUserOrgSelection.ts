@@ -34,6 +34,8 @@ export function useUserOrgSelection({ activeTab, selectedItemId, users, departme
     queryKey: userOrgKeys.deptMembers.dept(activeTab === 'DEPTS' ? selectedItemId : null),
     queryFn: () => userAdminService.getUserList({ page: 1, size: DEPT_MEMBER_PREVIEW, ognzId: String(selectedItemId) }),
     enabled: activeTab === 'DEPTS' && Boolean(selectedItemId),
+    // 키는 부서뿐이다 — 다른 부서로 옮기면 이전 부서의 인원 수·이름을 새 부서의 것처럼 보이지 않고 '불러오는 중'으로 둔다.
+    placeholderData: undefined,
   });
   const deptMembersLabel = formatDeptMembersLabel(deptMembersQuery);
 
