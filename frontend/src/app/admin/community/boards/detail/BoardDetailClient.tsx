@@ -45,6 +45,7 @@ import { PinnedBadge, PostingStatusBadge } from '../components/PostingStatusBadg
 import { normalizeRouteKey } from '@/lib/navigation/url-state-values';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { useServerInitialData } from '@/hooks/api/use-server-initial-data';
+import type { InitialDataPrincipal } from '@/lib/auth/initial-data-principal';
 import { BOARD_DETAIL_ERROR, BOARD_DETAIL_FORBIDDEN } from './board-detail-messages';
 
 /**
@@ -79,6 +80,8 @@ interface BoardDetailClientProps {
     /** 서버가 권한으로 막았다(403). 재시도를 권하지 않는다(DIP V9). */
     forbidden?: boolean;
   }>;
+  /** 서버가 첫 자료를 계산한 계정·권한. 지금 사용자와 다르면 첫 자료를 쓰지 않는다(useServerInitialData). */
+  initialPrincipal?: InitialDataPrincipal | null;
 }
 
 /** 표시 판정: 자기 글은 기능권한과 esntlId 소유자가 모두 필요하고, 전체 관리 권한은 별도다.
@@ -94,7 +97,7 @@ export function canManageBoardArticle(
 }
 
 
-export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
+export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetailClientProps) {
   const initialData = use(dataPromise);
   const router = useRouter();
   const { user } = useAuth();
@@ -151,9 +154,10 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
     enabled: Boolean(initialData.masterInfo && bbsId),
   });
 
-  // 서버 첫 글은 이 화면을 처음 그린 계정으로 읽은 것이다 — 사용자별 추천 여부가 붙고, 비밀글·지운 글은 작성자·조회 대행 권한자에게만
-  //   온다. 계정이나 권한이 바뀌면 첫 글과 서버 첫 결과(권한 없음·실패)를 쓰지 않고 지금 인증으로 다시 읽는다(useServerInitialData).
-  const serverInitial = useServerInitialData();
+  // 서버 첫 글은 그것을 계산한 계정으로 읽은 것이다 — 사용자별 추천 여부가 붙고, 비밀글·지운 글은 작성자·조회 대행 권한자에게만
+  //   온다. 지금 사용자와 다르거나 화면이 떠 있는 동안 계정·권한이 바뀌면 첫 글과 서버 첫 결과(권한 없음·실패)를 쓰지 않고 지금
+  //   인증으로 다시 읽는다(useServerInitialData).
+  const serverInitial = useServerInitialData(initialPrincipal, user);
   const readsArticle = hasValidPstSn && (serverInitial.current ? !!initialData.article : Boolean(bbsId));
   const { data: article, error: articleError, refetch: refetchArticle } = useQuery({
     queryKey: boardPostKeys.detail(bbsId, pstSn),

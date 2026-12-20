@@ -2,16 +2,17 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
+import { initialDataPrincipalOf } from '@/lib/auth/initial-data-principal';
 import { surveyKeys } from '@/queries/survey-keys';
 import type { UserInfo } from '@/services/foundation/auth/authService';
 import type { Survey, SurveyQuestion } from '@/types/business/survey';
 
 /**
- * 설문 응답 화면 — 화면이 떠 있는 채 계정이 바뀌면 서버가 처음 그린 설문 정보를 다시 쓰지 않는다.
+ * 설문 응답 화면 — 화면이 떠 있는 채 계정이 바뀌면 서버가 처음 그린 설문 정보와 문항을 다시 쓰지 않는다.
  *
- * 설문 정보의 '이미 응답함'(responded)은 서버가 로그인 ID 로 계산한다. 다른 탭의 로그인으로 계정이 바뀌면 AuthContext 가 조회 캐시를
- * 비우는데, 화면은 마운트된 채 다시 그려지므로 그 첫 자료로 캐시를 다시 만들면 다음 계정에게 이전 계정의 응답 여부가 신선한 값으로
- * 남는다. 문항은 볼 수 있는 사람에게 같은 자료라 첫 자료를 그대로 쓴다. 실제 AuthProvider·앱 조회 클라이언트로 본다.
+ * 설문 정보의 '이미 응답함'(responded)은 서버가 로그인 ID 로 계산하고, 배포 전 설문은 설문 수정 권한이 있어야 정보와 문항을 읽는다.
+ * 다른 탭의 로그인으로 계정이 바뀌면 AuthContext 가 조회 캐시를 비우는데, 화면은 마운트된 채 다시 그려지므로 그 첫 자료로 캐시를
+ * 다시 만들면 다음 계정에게 이전 계정의 응답 여부·볼 수 없는 문항이 신선한 값으로 남는다. 실제 AuthProvider·앱 조회 클라이언트로 본다.
  */
 const mocks = vi.hoisted(() => ({
   getQuestions: vi.fn(),
@@ -75,16 +76,17 @@ const QUESTIONS: SurveyQuestion[] = [
 ];
 const RESPONDED_NOTICE = /이미 응답한 설문입니다/;
 
-function renderScreen() {
+function renderScreen(currentUser: UserInfo | null = alice, initialPrincipal = initialDataPrincipalOf(alice)) {
   const client = createAppQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   render(
     <QueryClientProvider client={client}>
-      <AuthProvider initialUser={alice}>
+      <AuthProvider initialUser={currentUser}>
         <SurveyDetailClient
           srvySn={1}
           initialSurvey={{ ...OPEN_SURVEY, responded: true }}
           initialQuestions={QUESTIONS}
+          initialPrincipal={initialPrincipal}
           initialTodayYmd="20261001"
         />
       </AuthProvider>
@@ -110,6 +112,7 @@ describe('설문 응답 화면 — 화면이 떠 있는 채 계정이 바뀔 때
 
     expect(screen.getByText(RESPONDED_NOTICE)).toBeInTheDocument();
     expect(mocks.getSurvey).not.toHaveBeenCalled();
+    expect(mocks.getQuestions).not.toHaveBeenCalled();
     expect(client.getQueryData<Survey>(surveyKeys.detail(1))?.responded).toBe(true);
   });
 
@@ -118,16 +121,77 @@ describe('설문 응답 화면 — 화면이 떠 있는 채 계정이 바뀔 때
     expect(screen.getByText(RESPONDED_NOTICE)).toBeInTheDocument();
     await waitFor(() => expect(mocks.getCurrentUser).toHaveBeenCalled());
 
+    // alice 는 응답했으므로 통계가 보인다.
+    expect(screen.getByTestId('survey-stats-panel')).toBeInTheDocument();
+
     mocks.getCurrentUser.mockResolvedValue(userOf('bob'));
-    mocks.getSurvey.mockResolvedValue({ ...OPEN_SURVEY, responded: false });
+    let release!: () => void;
+    const responded = new Promise<void>((resolve) => { release = resolve; });
+    mocks.getSurvey.mockImplementation(async () => {
+      await responded;
+      return { ...OPEN_SURVEY, responded: false };
+    });
+    mocks.getQuestions.mockResolvedValue(QUESTIONS);
     await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
     await waitFor(() => expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2));
 
-    await waitFor(() => expect(client.getQueryData<Survey>(surveyKeys.detail(1))?.responded).toBe(false));
-    expect(mocks.getSurvey).toHaveBeenCalledWith(1);
+    // bob 의 설문 정보를 받기 전에는 진행 중인지 모른다 — 응답하지 않은 사람에게 숨기는 통계를 요청하지 않는다.
+    await waitFor(() => expect(mocks.getSurvey).toHaveBeenCalledWith(1));
     expect(screen.queryByText(RESPONDED_NOTICE)).not.toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: '만족' })).toBeEnabled();
-    // 문항은 볼 수 있는 사람에게 같은 자료다 — 첫 자료를 그대로 쓴다.
-    expect(mocks.getQuestions).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('survey-stats-panel')).toBeNull();
+
+    await act(async () => { release(); });
+    await waitFor(() => expect(client.getQueryData<Survey>(surveyKeys.detail(1))?.responded).toBe(false));
+    expect(screen.queryByText(RESPONDED_NOTICE)).not.toBeInTheDocument();
+    expect(await screen.findByRole('radio', { name: '만족' })).toBeEnabled();
+    expect(screen.queryByTestId('survey-stats-panel')).toBeNull();
+    // 문항도 지금 계정으로 다시 읽는다.
+    expect(mocks.getQuestions).toHaveBeenCalledWith(1);
+  });
+
+  it('배포 전 설문을 보던 계정이 볼 수 없는 계정으로 바뀌면 이전 계정이 읽은 문항을 다시 보이지 않는다', async () => {
+    const client = renderScreen();
+    expect(screen.getByText('서비스에 만족하십니까?', { exact: false })).toBeInTheDocument();
+    await waitFor(() => expect(mocks.getCurrentUser).toHaveBeenCalled());
+
+    // 배포 전 설문은 수정 권한이 없는 사람에게 없는 설문과 같다(404).
+    const notFound = Object.assign(new Error('not found'), { response: { status: 404 } });
+    mocks.getCurrentUser.mockResolvedValue(userOf('bob'));
+    mocks.getSurvey.mockRejectedValue(notFound);
+    mocks.getQuestions.mockRejectedValue(notFound);
+    await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
+    await waitFor(() => expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2));
+
+    expect(await screen.findByText('문항을 불러오지 못했습니다.')).toBeInTheDocument();
+    expect(screen.queryByText('서비스에 만족하십니까?', { exact: false })).not.toBeInTheDocument();
+    expect(client.getQueryData(surveyKeys.questions(1))).toBeUndefined();
+    expect(client.getQueryData(surveyKeys.detail(1))).toBeUndefined();
+  });
+
+  it('서버가 사용자 조회에 실패해 첫 자료의 주체를 모르면, 계정 확인 중인 화면이라도 그 첫 자료를 쓰지 않는다', async () => {
+    // 설문·문항 조회는 이전 계정의 인증으로 성공하고 /auth/me 만 실패한 응답이, 다른 탭 로그인으로 사용자가 비어 있는 화면에 도착했다.
+    mocks.getCurrentUser.mockImplementation(() => new Promise(() => {}));
+    const client = renderScreen(null, null);
+
+    expect(screen.queryByText(RESPONDED_NOTICE)).not.toBeInTheDocument();
+    expect(screen.queryByText('서비스에 만족하십니까?', { exact: false })).not.toBeInTheDocument();
+    expect(client.getQueryData(surveyKeys.questions(1))).toBeUndefined();
+    expect(client.getQueryData(surveyKeys.detail(1))).toBeUndefined();
+    await waitFor(() => expect(mocks.getQuestions).toHaveBeenCalledWith(1));
+  });
+
+  it('첫 자료를 계산한 계정이 지금 사용자와 다르면(계정 전환 뒤 도착·다시 마운트) 처음부터 쓰지 않는다', async () => {
+    const bob = userOf('bob');
+    mocks.getCurrentUser.mockResolvedValue(bob);
+    mocks.getSurvey.mockResolvedValue({ ...OPEN_SURVEY, responded: false });
+    mocks.getQuestions.mockResolvedValue(QUESTIONS);
+    const client = renderScreen(bob);
+
+    expect(screen.queryByText(RESPONDED_NOTICE)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('survey-stats-panel')).toBeNull();
+    await waitFor(() => expect(client.getQueryData<Survey>(surveyKeys.detail(1))?.responded).toBe(false));
+    expect(mocks.getSurvey).toHaveBeenCalledTimes(1);
+    expect(mocks.getQuestions).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(RESPONDED_NOTICE)).not.toBeInTheDocument();
   });
 });

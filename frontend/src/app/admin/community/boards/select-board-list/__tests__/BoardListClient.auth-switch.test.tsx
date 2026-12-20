@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { AUTHORIZATION_CHANGED_EVENT } from '@/lib/auth/authorization-state';
+import { initialDataPrincipalOf } from '@/lib/auth/initial-data-principal';
 import { boardPostKeys } from '@/queries/board-post-keys';
 import type { UserInfo } from '@/services/foundation/auth/authService';
 
@@ -12,7 +13,8 @@ import type { UserInfo } from '@/services/foundation/auth/authService';
  *
  * 첫 목록은 서버가 처음 그린 계정·권한으로 계산했다(사용자별 추천 여부, 볼 수 있는 글). 다른 탭의 로그인이나 권한 변경 신호가 오면
  * AuthContext 가 조회 캐시를 비우는데, 화면은 마운트된 채 다시 그려지므로 그 첫 목록으로 캐시를 다시 만들면 다음 계정에게 이전 계정의
- * 목록이 신선한 값으로 남는다. 실제 AuthProvider·조회 훅·앱 조회 클라이언트로 본다.
+ * 목록이 신선한 값으로 남는다. 첫 목록이 계정 전환 뒤에 도착하거나 화면이 다시 마운트되면 세대로는 가릴 수 없어, 서버가 넘긴 주체와
+ * 지금 사용자를 비교한다. 실제 AuthProvider·조회 훅·앱 조회 클라이언트로 본다.
  */
 const mocks = vi.hoisted(() => ({
   getPosts: vi.fn(),
@@ -87,14 +89,14 @@ const listKey = boardPostKeys.list('BBS-1', {
   bbsId: 'BBS-1', page: 1, size: 10, searchWrd: '', searchCnd: '0', orderBy: 'date', startDate: undefined, endDate: undefined,
 });
 
-function renderScreen() {
+function renderScreen(currentUser: UserInfo = alice) {
   const client = createAppQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   render(
     <QueryClientProvider client={client}>
-      <AuthProvider initialUser={alice}>
+      <AuthProvider initialUser={currentUser}>
         <Suspense fallback={<div>loading</div>}>
-          <BoardListClient initialData={initialData as never} params={{ bbsId: 'BBS-1' }} />
+          <BoardListClient initialData={initialData as never} initialPrincipal={initialDataPrincipalOf(alice)} params={{ bbsId: 'BBS-1' }} />
         </Suspense>
       </AuthProvider>
     </QueryClientProvider>,
@@ -170,5 +172,19 @@ describe('게시판 목록 — 화면이 떠 있는 채 계정·권한이 바뀔
     expect(mocks.getPosts).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByText('alice 의 비밀글')).not.toBeInTheDocument());
     expect(screen.getByText('공지 · 추천함')).toBeInTheDocument();
+  });
+
+  it('첫 목록을 계산한 계정이 지금 사용자와 다르면(계정 전환 뒤 도착·다시 마운트) 처음부터 쓰지 않는다', async () => {
+    const bob = userOf('bob', 'v7');
+    mocks.getCurrentUser.mockResolvedValue(bob);
+    mocks.getPosts.mockResolvedValue(pageOf([{ pstSn: 1, pstTtl: '공지', recommended: false }]));
+    const client = renderScreen(bob);
+
+    expect(screen.queryByText('alice 의 비밀글')).not.toBeInTheDocument();
+    expect(cachedTitles(client)).toEqual([]);
+    await waitFor(() => expect(cachedTitles(client)).toEqual(['공지']));
+    expect(mocks.getPosts).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('공지')).toBeInTheDocument();
+    expect(screen.queryByText('공지 · 추천함')).not.toBeInTheDocument();
   });
 });

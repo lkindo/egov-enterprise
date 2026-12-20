@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { z } from 'zod';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
@@ -10,6 +10,7 @@ import { emptyResultMessage } from '@/app/components/patterns/empty-result-messa
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { smsAdminService, SmsDto } from '@/services/foundation/operation/SmsAdminService';
 import { smsKeys } from '@/queries/sms-keys';
+import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 import { PageResponse } from '@/types/foundation/system';
 import { Send,
   RefreshCcw,
@@ -51,6 +52,8 @@ import {
 } from '@/components/ui/form';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useAuth } from '@/contexts/AuthContext';
+import { useServerInitialData } from '@/hooks/api/use-server-initial-data';
+import type { InitialDataPrincipal } from '@/lib/auth/initial-data-principal';
 import { useUnsavedCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { canPermission } from '@/lib/auth/permissions';
 
@@ -129,10 +132,13 @@ function formatSentAt(value?: string): { date: string; time: string } {
 }
 
 export default function SmsAdminClient({
-  initialSmsList
+  initialSmsList,
+  initialPrincipal,
 }: {
   /** 서버 프리페치 결과. 실패 시 null 이며, 그때는 클라이언트 쿼리가 실패를 그대로 노출한다. */
-  initialSmsList: PageResponse<SmsDto> | null
+  initialSmsList: PageResponse<SmsDto> | null;
+  /** 서버가 첫 목록을 계산한 계정·권한. 지금 사용자와 다르면 첫 목록을 쓰지 않는다(useServerInitialData). */
+  initialPrincipal?: InitialDataPrincipal | null;
 }) {
   const { toast } = useToast();
   const router = useRouter();
@@ -142,6 +148,10 @@ export default function SmsAdminClient({
   //   메시지를 다 쓴 뒤에야 403 을 만났다. 표시 판정일 뿐이며 서버 인가는 그대로 집행된다(H3).
   const { user } = useAuth();
   const canSendSms = canPermission(user, 'SMS_SEND');
+  // 서버는 발신자가 아닌 사람에게 발신 번호를 가리고 본문을 비워 보낸다 — 첫 목록은 그것을 계산한 계정의 것이다. 지금 사용자와
+  //   다르거나 화면이 떠 있는 동안 계정·권한이 바뀌면 첫 목록을 쓰지 않고 지금 인증으로 다시 읽는다.
+  const serverInitial = useServerInitialData(initialPrincipal, user);
+  const queryClient = useQueryClient();
 
   const [isSending, setIsSending] = useState(false);
   const sendPendingRef = useRef(false);
@@ -192,7 +202,10 @@ export default function SmsAdminClient({
     }),
     // SSR 프리페치 결과는 검색어 없는 1페이지, 프리페치와 같은 쪽당 건수(page.tsx 10건)에 한해서만 초기값으로 쓴다.
     // 크기가 다른 키에 넣으면 그 값이 신선한 동안 다시 조회하지 않아 더 고른 행이 보이지 않는다.
-    initialData: (page === 1 && pageSize === 10 && !searchKeyword) ? (initialSmsList ?? undefined) : undefined,
+    initialData: (page === 1 && pageSize === 10 && !searchKeyword) ? serverInitial.initialData(initialSmsList ?? undefined) : undefined,
+    // 앱 기본값과 같은 규칙이지만 렌더마다 새 함수로 넘긴다. TanStack Query 는 자리표시를 보이는 중이고 함수가 같으면 다시 부르지 않고
+    //   직전 값을 쓰므로, 다음 쪽을 불러오는 도중 계정이 바뀌어 캐시를 비워도 이전 계정의 쪽(발신자만 보는 번호·본문)이 남는다.
+    placeholderData: (previous, previousQuery) => keepCachedPreviousPageData(queryClient, previous, previousQuery),
   });
 
   const smsList = data?.list ?? [];

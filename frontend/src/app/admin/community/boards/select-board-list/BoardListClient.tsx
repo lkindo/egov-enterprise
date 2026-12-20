@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { MessageSquare, Plus, Settings2, X, AlertTriangle } from "lucide-react";
 import { useAuth } from '@/contexts/AuthContext';
 import { useServerInitialData } from '@/hooks/api/use-server-initial-data';
+import type { InitialDataPrincipal } from '@/lib/auth/initial-data-principal';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
 import { canEditConfiguredBoard } from '@/lib/auth/board-edit-permissions';
@@ -97,10 +98,12 @@ import { koreanToday } from '@/lib/date/today-ymd';
 
 export interface BoardListClientProps {
   initialData: InitialBoardData;
+  /** 서버가 첫 목록을 계산한 계정·권한. 지금 사용자와 다르면 첫 목록을 쓰지 않는다(useServerInitialData). */
+  initialPrincipal?: InitialDataPrincipal | null;
   params: { bbsId?: string; [key: string]: unknown };
 }
 
-export const BoardListClient = ({ initialData, params: initialParams }: BoardListClientProps) => {
+export const BoardListClient = ({ initialData, initialPrincipal, params: initialParams }: BoardListClientProps) => {
  const searchParams = useSearchParams();
  const pathname = usePathname();
  const { user } = useAuth();
@@ -285,9 +288,9 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
     endDate: queryEndDate || undefined,
   };
  const queryKey = boardPostKeys.list(bbsId, listParams);
- // 서버 첫 목록은 이 화면을 처음 그린 계정·권한의 것이다(서버가 사용자별 추천 여부와 볼 수 있는 글을 계산한다). 계정이나 권한이 바뀌면
- //   첫 목록과 그 실패 사유를 쓰지 않고 지금 인증으로 다시 읽는다(useServerInitialData).
- const serverInitial = useServerInitialData();
+ // 서버 첫 목록은 그것을 계산한 계정·권한의 것이다(서버가 사용자별 추천 여부와 볼 수 있는 글을 계산한다). 지금 사용자와 다르거나 화면이
+ //   떠 있는 동안 계정·권한이 바뀌면 첫 목록과 그 실패 사유를 쓰지 않고 지금 인증으로 다시 읽는다(useServerInitialData).
+ const serverInitial = useServerInitialData(initialPrincipal, user);
 
  // useQuery는 URL 파라미터가 변경될 때만 실행됨 (조회 버튼 클릭 시 router.replace 로 트리거)
  // 감사 P1-1: isError/error/refetch 를 구조분해해 조회 실패를 "게시글 0건"으로 위장하지 않는다.

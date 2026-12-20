@@ -23,6 +23,26 @@ export function keepPreviousPageData<T>(previousData: T | undefined): T | undefi
 }
 
 /**
+ * C1 에 더해, 이전 페이지가 아직 캐시에 있는 조회일 때만 유지한다.
+ *
+ * TanStack Query 는 화면이 마지막으로 그린 조회를 기억해 두고, 그 조회가 캐시에서 지워진 뒤에도 그 자료를 자리표시로 넘긴다.
+ * 계정·권한이 바뀌면 AuthContext 가 캐시를 비우므로, 지워진 조회의 자료는 이전 계정·권한으로 읽은 것이다(사람마다 보이는 행·값이
+ * 다른 목록이 있다). 같은 키로 다시 만든 조회는 다른 객체라 기억한 조회와 같지 않다.
+ *
+ * ⚠ 자리표시를 이미 보이는 중이고 넘긴 함수가 직전과 같으면 TanStack Query 는 이 함수를 다시 부르지 않고 직전 값을 쓴다. 앱 기본값은
+ *   함수 하나라서, 다음 쪽을 불러오는 도중 계정이 바뀌는 경우까지 막으려면 화면이 렌더마다 새 함수로 넘긴다(문자 발송 이력·게시판 목록).
+ */
+export function keepCachedPreviousPageData<T>(
+  client: QueryClient,
+  previousData: T | undefined,
+  previousQuery: { readonly queryHash: string } | undefined,
+): T | undefined {
+  if (!previousQuery) return undefined;
+  const cached: unknown = client.getQueryCache().get(previousQuery.queryHash);
+  return cached === previousQuery ? keepPreviousPageData(previousData) : undefined;
+}
+
+/**
  * HTTP 상태 코드를 추출한다.
  *
  * `lib/api/client.ts` 의 응답 인터셉터는 AxiosError 를 그대로 reject 하거나(=`error.response.status` 보유),
@@ -99,8 +119,9 @@ export function createAppQueryClient(): QueryClient {
         staleTime: 60 * 1000,
         retry: shouldRetryQuery,
         refetchOnWindowFocus: false,
-        // [C1] 페이지·검색어를 바꾸는 동안 이전 페이지를 유지한다(페이지 모양 응답만).
-        placeholderData: keepPreviousPageData,
+        // [C1] 페이지·검색어를 바꾸는 동안 이전 페이지를 유지한다(페이지 모양 응답이고 아직 캐시에 있는 조회만).
+        placeholderData: (previousData: unknown, previousQuery: Query | undefined) =>
+          keepCachedPreviousPageData(client, previousData, previousQuery),
         throwOnError: (error, query) => shouldPromoteQueryError(error, query, client),
       },
     },

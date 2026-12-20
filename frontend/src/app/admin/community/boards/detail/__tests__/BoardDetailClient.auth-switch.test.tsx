@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
+import { initialDataPrincipalOf } from '@/lib/auth/initial-data-principal';
 import { boardPostKeys } from '@/queries/board-post-keys';
 import type { UserInfo } from '@/services/foundation/auth/authService';
 
@@ -12,7 +13,8 @@ import type { UserInfo } from '@/services/foundation/auth/authService';
  * 첫 글은 서버가 처음 그린 계정으로 읽었다(사용자별 추천 여부, 작성자·조회 대행 권한자에게만 오는 비밀글·지운 글). 다른 탭의 로그인으로
  * 계정이 바뀌면 AuthContext 가 조회 캐시를 비우는데, 화면은 마운트된 채 다시 그려지므로 그 첫 글로 캐시를 다시 만들면 다음 계정에게
  * 이전 계정이 읽은 글이 신선한 값으로 남는다. 계정이 바뀐 뒤에는 서버 첫 결과(글·권한 없음)를 쓰지 않고 지금 계정으로 다시 읽으며,
- * 읽는 동안·권한 없음·없는 글을 각각 말한다. 실제 AuthProvider·앱 조회 클라이언트로 본다.
+ * 읽는 동안·권한 없음·없는 글을 각각 말한다. 첫 결과가 계정 전환 뒤에 도착하거나 화면이 다시 마운트되면 세대로는 가릴 수 없어,
+ * 서버가 넘긴 주체와 지금 사용자를 비교한다. 실제 AuthProvider·앱 조회 클라이언트로 본다.
  */
 const mocks = vi.hoisted(() => ({
   getArticle: vi.fn(),
@@ -62,16 +64,16 @@ const SHARED_POST = { pstSn: 31, pstTtl: '공개 글', pstCn: '본문', userId: 
 const FORBIDDEN_FOR_ALICE = '이 게시글을 볼 권한이 없습니다. 회원 전용 게시판이거나 작성자와 관리자만 볼 수 있는 글입니다.';
 const httpError = (status: number) => Object.assign(new Error(`Request failed with status code ${status}`), { response: { status } });
 
-async function renderScreen(serverData: Record<string, unknown>) {
+async function renderScreen(serverData: Record<string, unknown>, currentUser: UserInfo = alice) {
   const client = createAppQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   const dataPromise = Promise.resolve({ masterInfo: mocks.master, initialComments: [], fetchError: null, ...serverData } as never);
   await act(async () => {
     render(
       <QueryClientProvider client={client}>
-        <AuthProvider initialUser={alice}>
+        <AuthProvider initialUser={currentUser}>
           <Suspense fallback={<div>loading</div>}>
-            <BoardDetailClient dataPromise={dataPromise} />
+            <BoardDetailClient dataPromise={dataPromise} initialPrincipal={initialDataPrincipalOf(alice)} />
           </Suspense>
         </AuthProvider>
       </QueryClientProvider>,
@@ -156,6 +158,18 @@ describe('게시글 상세 — 화면이 떠 있는 채 계정이 바뀔 때', (
     await signInAsBobElsewhere();
 
     expect(await screen.findByRole('heading', { name: '공개 글' })).toBeInTheDocument();
+    expect(mocks.getArticle).toHaveBeenCalledWith('BBS-1', 31, { countView: false });
+  });
+
+  it('첫 결과를 계산한 계정이 지금 사용자와 다르면(계정 전환 뒤 도착·다시 마운트) 처음부터 쓰지 않는다', async () => {
+    const bob = userOf('bob');
+    mocks.getCurrentUser.mockResolvedValue(bob);
+    mocks.getArticle.mockRejectedValue(httpError(403));
+    const client = await renderScreen({ article: ALICE_SECRET }, bob);
+
+    expect(await screen.findByRole('heading', { name: '볼 수 없는 게시글입니다' })).toBeInTheDocument();
+    expect(screen.queryByText('alice 의 비밀글')).not.toBeInTheDocument();
+    expect(client.getQueryData(detailKey)).toBeUndefined();
     expect(mocks.getArticle).toHaveBeenCalledWith('BBS-1', 31, { countView: false });
   });
 });

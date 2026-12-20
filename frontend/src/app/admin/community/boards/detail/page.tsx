@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { SITE_IDENTITY } from '@/config/site-identity';
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
+import { initialDataPrincipalOf } from '@/lib/auth/initial-data-principal';
+import { getServerUser } from '@/lib/auth/server-user';
 import { BoardDetailClient } from './BoardDetailClient';
 import { getInitialBoardDetailData } from './BoardDetailServer';
 
@@ -31,10 +33,12 @@ export default async function BoardDetailPage({
 
   // [P1: Waterfall Elimination] Initiate data promise on server
   const dataPromise = getInitialBoardDetailData(bbsId, pstSn);
+  // 글을 볼 수 있는지와 본인 글 여부는 읽는 사람마다 다르다 — 누구의 첫 자료인지 함께 넘긴다.
+  const initialPrincipal = initialDataPrincipalOf(await getServerUser());
 
   return (
     <Suspense fallback={<BoardDetailSkeleton />}>
-      <BoardDetailClient dataPromise={dataPromise} />
+      <BoardDetailClient dataPromise={dataPromise} initialPrincipal={initialPrincipal} />
     </Suspense>
   );
 }
