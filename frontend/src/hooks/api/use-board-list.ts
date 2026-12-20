@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { boardUserService } from '@/services/business/user/board/BoardUserService';
 import { BoardPost } from '@/types/business/board';
 import { boardPostKeys } from '@/queries/board-post-keys';
+import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
 
 export interface BoardListParams {
   bbsId: string;
@@ -46,5 +47,9 @@ export const useBoardList = (params: BoardListParams, initialData?: { list: Boar
       };
     },
     staleTime: 60 * 1000,
+    // 쪽·검색 조건을 바꾸는 동안은 이전 목록을 두되, 다른 게시판의 글을 이 게시판의 것처럼 보이지 않게 한다
+    //   (게시판은 같은 화면에서 ?bbsId= 로 바뀐다. 달력 게시판은 초기 데이터 없이 조회한다).
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[boardPostKeys.listRoot.length] === bbsId ? keepPreviousPageData(previous) : undefined,
   });
 };

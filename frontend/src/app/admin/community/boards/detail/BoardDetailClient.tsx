@@ -630,7 +630,9 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
         />
 
         {/* D-8 만족도 — 백엔드는 #302 에서 배선됐고 이 위젯이 그 짝을 맞춘다. 사용 안 함 게시판은 새 평가를 받지 않는다. */}
-        <SatisfactionSection bbsId={bbsId!} pstSn={pstSn} acceptsNewRatings={boardInUse && masterInfo?.stsfdgYn !== 'N'} />
+        {/* 다른 글은 같은 화면에서 질의만 바꿔 열린다 — 글마다 새로 마운트해, 새 글의 응답 전까지 이전 글의 평가·수정 단추가
+             새 글의 것처럼 보이거나(목록은 앱 전역 자리표시를 따른다) 쓰던 평가 초안이 새 글로 넘어가지 않게 한다. */}
+        <SatisfactionSection key={`${bbsId}:${pstSn}`} bbsId={bbsId!} pstSn={pstSn} acceptsNewRatings={boardInUse && masterInfo?.stsfdgYn !== 'N'} />
       </div>}
     </div>
   );
