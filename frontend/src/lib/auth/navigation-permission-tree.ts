@@ -85,6 +85,8 @@ export interface MenuMissingEntryPermission {
   mode: 'ANY' | 'ALL';
   /** 기능권한을 더해 고칠 수 있는가. 등록되지 않은 /admin 경로는 어떤 권한으로도 열리지 않는다. */
   fixable: boolean;
+  /** 사용 안 함(비활성) 메뉴 여부 — 사이드바에 노출되지 않으므로 활성 경고와 분리해 안내한다. */
+  unused?: boolean;
 }
 
 /**
@@ -127,6 +129,7 @@ export function menusMissingEntryPermission(
       required,
       mode: entry && PAGE_PERMISSION_MODES[entry[0]] === 'ALL' ? 'ALL' : 'ANY',
       fixable: required.length > 0,
+      ...(menu.useYn !== 'Y' ? { unused: true } : {}),
     });
   }
   return missing;

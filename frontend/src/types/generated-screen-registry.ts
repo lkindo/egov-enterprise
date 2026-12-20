@@ -688,13 +688,14 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "shellAccess": "admin-system",
     "dynamic": false,
     "demo": false,
-    "entry": {"permissions":["BANNER_ADMIN_READ"],"mode":"ANY"},
+    "entry": {"permissions":["BANNER_ADMIN_READ","POPUP_ADMIN_READ"],"mode":"ANY"},
     "permissions": [
       {"code":"BANNER_ADMIN_READ","action":"ADMIN_READ","source":"entry"},
       {"code":"BANNER_CREATE","action":"CREATE","source":"write"},
       {"code":"BANNER_DELETE","action":"DELETE","source":"write"},
       {"code":"BANNER_UPDATE","action":"UPDATE","source":"write"},
       {"code":"FILE_UPLOAD_ALL","action":"UPLOAD_ALL","source":"write"},
+      {"code":"POPUP_ADMIN_READ","action":"ADMIN_READ","source":"entry"},
       {"code":"POPUP_CREATE","action":"CREATE","source":"write"},
       {"code":"POPUP_DELETE","action":"DELETE","source":"write"},
       {"code":"POPUP_UPDATE","action":"UPDATE","source":"write"}
@@ -753,6 +754,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": [
       {"code":"ADMCODE_CREATE","action":"CREATE","source":"write"},
       {"code":"ADMCODE_DELETE","action":"DELETE","source":"write"},
+      {"code":"ADMCODE_READ","action":"READ","source":"display"},
       {"code":"ADMCODE_UPDATE","action":"UPDATE","source":"write"},
       {"code":"CODE_CREATE","action":"CREATE","source":"write"},
       {"code":"CODE_DELETE","action":"DELETE","source":"write"},
@@ -942,7 +944,8 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["AUTHRT_READ"],"mode":"ANY"},
     "permissions": [
-      {"code":"AUTHRT_READ","action":"READ","source":"entry"}
+      {"code":"AUTHRT_READ","action":"READ","source":"entry"},
+      {"code":"MENU_READ","action":"READ","source":"display"}
     ]
   },
   {
@@ -952,12 +955,12 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "shellAccess": "admin-system",
     "dynamic": false,
     "demo": false,
-    "entry": {"permissions":["OPS_READ","SYS_LOG_READ","WEB_LOG_READ","LOGIN_LOG_READ"],"mode":"ANY"},
+    "entry": {"permissions":["OPS_READ","SYS_LOG_READ","LOGIN_LOG_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"FILE_AUDIT","action":"AUDIT","source":"display"},
       {"code":"LOGIN_LOG_READ","action":"READ","source":"entry"},
       {"code":"OPS_READ","action":"READ","source":"entry"},
-      {"code":"SYS_LOG_READ","action":"READ","source":"entry"},
-      {"code":"WEB_LOG_READ","action":"READ","source":"entry"}
+      {"code":"SYS_LOG_READ","action":"READ","source":"entry"}
     ]
   },
   {
@@ -1150,6 +1153,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
       {"code":"APPROVAL_APPROVE","action":"APPROVE","source":"write"},
       {"code":"APPROVAL_CANCEL","action":"CANCEL","source":"write"},
       {"code":"APPROVAL_CREATE","action":"CREATE","source":"write"},
+      {"code":"APPROVAL_READ","action":"READ","source":"display"},
       {"code":"FILE_UPLOAD","action":"UPLOAD","source":"write"}
     ]
   },
@@ -1175,6 +1179,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":[],"mode":"ANY"},
     "permissions": [
+      {"code":"BBS_MST_READ_ALL","action":"READ_ALL","source":"display"},
       {"code":"BOARD_READ_ALL","action":"READ_ALL","source":"display"},
       {"code":"COMMUNITY_JOIN","action":"JOIN","source":"write"},
       {"code":"COMMUNITY_OPERATE","action":"OPERATE","source":"write"}
@@ -1357,6 +1362,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
       {"code":"FILE_UPLOAD","action":"UPLOAD","source":"write"},
       {"code":"SCHEDULE_CREATE","action":"CREATE","source":"write"},
       {"code":"SCHEDULE_DELETE","action":"DELETE","source":"write"},
+      {"code":"SCHEDULE_READ","action":"READ","source":"display"},
       {"code":"SCHEDULE_UPDATE","action":"UPDATE","source":"write"},
       {"code":"SCHEDULE_UPDATE_ALL","action":"UPDATE_ALL","source":"display"}
     ]
@@ -1372,6 +1378,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": [
       {"code":"SCHEDULE_CREATE","action":"CREATE","source":"write"},
       {"code":"SCHEDULE_DELETE","action":"DELETE","source":"write"},
+      {"code":"SCHEDULE_READ","action":"READ","source":"display"},
       {"code":"SCHEDULE_UPDATE","action":"UPDATE","source":"write"}
     ]
   },

@@ -24,7 +24,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { permissions: ['POPUP_CREATE', 'POPUP_UPDATE', 'POPUP_DELETE', 'FILE_UPLOAD_ALL'], authorizationVersion: 'v1' } }),
+  useAuth: () => ({ user: { permissions: ['POPUP_ADMIN_READ', 'POPUP_CREATE', 'POPUP_UPDATE', 'POPUP_DELETE', 'FILE_UPLOAD_ALL'], authorizationVersion: 'v1' } }),
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/system/banner',

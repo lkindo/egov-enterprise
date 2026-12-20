@@ -288,4 +288,18 @@ describe('AdministCodeClient 정정 경로', () => {
     expect(screen.queryByRole('button', { name: '서울특별시 삭제' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /신규 등록/ })).not.toBeInTheDocument();
   });
+
+  it('ADMCODE_CREATE 만 있고 ADMCODE_READ 가 없으면 목록 API 를 호출하지 않고 등록 버튼과 안내를 보인다', async () => {
+    auth.permissions = ['ADMCODE_CREATE'];
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AdministCodeClient />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('행정 구역 코드 목록 조회 권한이 없어 목록은 표시하지 않습니다. 신규 등록 버튼으로 코드를 등록할 수 있습니다.')).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('button', { name: /신규 등록/ })).toBeInTheDocument();
+    expect(mocks.getAdministCodeList).not.toHaveBeenCalled();
+  });
 });

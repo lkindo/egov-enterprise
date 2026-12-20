@@ -16,7 +16,7 @@ const harness = vi.hoisted(() => ({
   deleteDeptSchedule: vi.fn(),
   confirm: vi.fn(),
   toastError: vi.fn(),
-  permissions: ['SCHEDULE_CREATE'] as string[],
+  permissions: ['SCHEDULE_READ', 'SCHEDULE_CREATE'] as string[],
 }));
 
 // [2026-11-24] 일정 등록 단추는 등록 기능 권한이 있어야 보인다 — 기본은 권한을 쥔 주체다.
@@ -51,7 +51,14 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     harness.confirm.mockResolvedValue(true);
     harness.deleteDeptSchedule.mockResolvedValue(undefined);
     harness.updateDeptSchedule.mockResolvedValue(undefined);
-    harness.permissions = ['SCHEDULE_CREATE'];
+    harness.permissions = ['SCHEDULE_READ', 'SCHEDULE_CREATE'];
+  });
+
+  it('SCHEDULE_READ 가 없으면 목록 API 를 호출하지 않고 권한 안내를 보인다', async () => {
+    harness.permissions = [];
+    render(<ScheduleDeptClient />);
+    expect(await screen.findByText('부서 일정 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
+    expect(harness.getDeptScheduleList).not.toHaveBeenCalled();
   });
 
   it('[2026-11-24] 등록 기능 권한이 없으면 일정 등록 단추가 없다', async () => {

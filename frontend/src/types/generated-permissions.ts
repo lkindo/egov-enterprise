@@ -239,7 +239,7 @@ export const PERMISSION_CODES = [
   "BOARD_PIN"
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
-export const PERMISSION_CATALOG_VERSION = "9e11f0054f0bcbcac0108835822ce2462e801f951ad60305ee512a5f70201cb4";
+export const PERMISSION_CATALOG_VERSION = "0b1a34268acae1d093cc442a79d203fbfbc9400cb0f4271262fdd4355e24b964";
 export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]>> = {
   "/": [],
   "/admin": [
@@ -389,7 +389,8 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
     "LOGIN_LOG_READ"
   ],
   "/admin/system/banner": [
-    "BANNER_ADMIN_READ"
+    "BANNER_ADMIN_READ",
+    "POPUP_ADMIN_READ"
   ],
   "/admin/system/codes/administ": [
     "ADMCODE_READ"
@@ -458,7 +459,6 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   "/admin/system/monitoring/hub": [
     "OPS_READ",
     "SYS_LOG_READ",
-    "WEB_LOG_READ",
     "LOGIN_LOG_READ"
   ],
   "/admin/system/policies": [

@@ -46,8 +46,10 @@ public class AddressBookService {
 
     public Page<AddressBookDto> getAddressBookList(String wrterId, String trgetOgnzId, String searchCnd,
             String searchWrd, @NonNull Pageable pageable) {
+        // ADBK_READ_ALL 보유자는 전체 활성 주소록을 조회하고, 일반 사용자는 본인 주소록만 조회한다(상세와 동일 범위).
+        String scopedWrterId = SecurityUtil.hasPermission("ADBK_READ_ALL") ? null : wrterId;
         return addressBookRepository
-                .searchAddressBooks(wrterId, trgetOgnzId, searchCnd, searchWrd, Objects.requireNonNull(pageable))
+                .searchAddressBooks(scopedWrterId, trgetOgnzId, searchCnd, searchWrd, Objects.requireNonNull(pageable))
                 .map(this::convertToDto);
     }
 

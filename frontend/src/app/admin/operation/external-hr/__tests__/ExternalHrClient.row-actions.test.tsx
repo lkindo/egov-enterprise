@@ -344,15 +344,19 @@ describe('외부인사 쓰기 권한 표시', () => {
     mocks.getExternalHr.mockResolvedValue(HR);
   });
 
-  it('조회 권한만 있으면 외부인사 등록·수정·삭제 버튼을 보이지 않는다', async () => {
+  it('조회 권한만 있으면 등록·수정·삭제 버튼은 숨기되 원문 상세 보기 버튼으로 조회 전용 창을 열 수 있다', async () => {
     auth.permissions = READ_ONLY_PERMISSIONS;
     renderWithClient(<ExternalHrClient initialPage={pageOf(HR)} />);
 
-    // 목록은 그대로 읽힌다 — 가리는 것은 쓰기 동작뿐이다.
     expect(await screen.findByText('홍길동')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '인사 등록' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '홍길동 수정' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '홍길동 삭제' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '홍길동 상세 보기' }));
+    await waitFor(() => expect(mocks.getExternalHr).toHaveBeenCalledWith(1, 'HR-001'));
+    const scope = within(await screen.findByRole('region', { name: '외부 인사 정보 상세' }));
+    expect(scope.queryByRole('button', { name: '수정 저장' })).not.toBeInTheDocument();
   });
 
   it('행사 조회 권한(EVENT_READ)이 없으면 행사 목록을 부르지 않고, 등록 창은 다시 불러오기 대신 권한이 없다고 알린다', async () => {

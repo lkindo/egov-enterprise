@@ -139,6 +139,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
   const queryClient = useQueryClient();
   // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 조회 권한(EXT_HR_READ)만으로 들어온 사람은 종전에 눌러 본 뒤에야 403 을 만났다(표시 판정일 뿐, 서버 인가는 그대로다).
   const { user } = useAuth();
+  const canReadExternalHr = canPermission(user, 'EXT_HR_READ');
   const canCreateExternalHr = canPermission(user, 'EXT_HR_CREATE');
   const canUpdateExternalHr = canPermission(user, 'EXT_HR_UPDATE');
   const canDeleteExternalHr = canPermission(user, 'EXT_HR_DELETE');
@@ -486,8 +487,8 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
       ),
       className: 'w-32 text-right pr-8'
     },
-    // 수정·삭제 권한이 하나도 없으면 관리 열을 두지 않는다.
-    ...(canUpdateExternalHr || canDeleteExternalHr ? [{
+    // 조회·수정·삭제 권한이 하나도 없으면 관리 열을 두지 않는다.
+    ...(canReadExternalHr || canUpdateExternalHr || canDeleteExternalHr ? [{
       header: '관리',
       className: 'text-right w-28',
       accessor: (item: ExternalHrListItem) => {
@@ -498,8 +499,8 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
         const canEditRow = canEditExternalHrRow(item);
         return (
           <div className="flex items-center justify-end gap-1 pr-2">
-            {/* 원문 상세를 여는 길은 수정 권한이 정한다 — 고칠 수 없는 행은 같은 단추가 조회 전용 창을 연다. */}
-            {canUpdateExternalHr && (
+            {/* 원문 상세 API(EXT_HR_READ)는 열람 기록 대상이며, 고칠 수 없는 행은 같은 단추가 조회 전용 창을 연다. */}
+            {(canReadExternalHr || canUpdateExternalHr) && (
             <Button
               variant="ghost"
               size="icon"

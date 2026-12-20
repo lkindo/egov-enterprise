@@ -89,6 +89,7 @@ export function useBannerAssetsPanel({
   //   파일 첨부는 업로드 권한(FILE_UPLOAD_ALL)이 따로 있어, 없으면 첨부 컨트롤만 두지 않는다 — 기존 파일은 그대로 유지된다.
   //   표시 판정일 뿐이며 서버 인가는 그대로 집행된다(H3).
   const { user } = useAuth();
+  const canReadBanners = canPermission(user, 'BANNER_ADMIN_READ');
   const canCreateBanner = canPermission(user, 'BANNER_CREATE');
   const canUpdateBanner = canPermission(user, 'BANNER_UPDATE');
   const canDeleteBanner = canPermission(user, 'BANNER_DELETE');
@@ -142,6 +143,7 @@ export function useBannerAssetsPanel({
    */
   const { data: bannerPageData, isPending: isBannersLoading, error: bannerError, refetch: refetchBanners, isPlaceholderData, isFetching } = useQuery({
     queryKey: ['admin-banners', bannerPage, pageSize],
+    enabled: canReadBanners,
     queryFn: () => bannerAdminService.getBannerList({ page: bannerPage, size: pageSize }),
     /*
      * 활성 탭의 조회는 이 화면의 주 목록이라 최초 5xx 를 전역 규칙대로 오류 경계로 올린다. 비활성 탭의 조회는 툴바 요약의
@@ -359,7 +361,7 @@ export function useBannerAssetsPanel({
     </Button>
   ) : null;
 
-  const table = (
+  const table = canReadBanners ? (
     <StandardDataTable<Banner>
       accessibleLabel="배너 목록"
       columns={bannerColumns}
@@ -379,6 +381,10 @@ export function useBannerAssetsPanel({
         onPageChange
       }}
     />
+  ) : (
+    <p role="status" className="rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
+      배너 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
+    </p>
   );
 
   const modal = (
@@ -526,5 +532,12 @@ export function useBannerAssetsPanel({
     </StandardModal>
   );
 
-  return { total: bannerTotal, error: bannerError, createButton, table, modal };
+  return {
+    canRead: canReadBanners,
+    total: canReadBanners ? bannerTotal : undefined,
+    error: canReadBanners ? bannerError : null,
+    createButton,
+    table,
+    modal,
+  };
 }

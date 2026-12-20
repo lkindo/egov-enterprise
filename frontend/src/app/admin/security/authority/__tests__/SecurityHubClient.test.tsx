@@ -863,6 +863,33 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(screen.queryByText(/이 그룹의 기능권한만으로는 들어갈 수 없는 화면의 메뉴/)).not.toBeInTheDocument();
   });
 
+  it('사용 안 함(비활성) 메뉴는 진입 권한 경고 배너와 모두 추가에서 분리해 별도 안내로 보인다', async () => {
+    mocks.getCatalog.mockResolvedValue({
+      ...catalog,
+      operations: [...catalog.operations, { code: 'MENU_READ', name: '메뉴 조회', domain: 'MENU', action: 'READ' }],
+      navigation: [
+        { code: 'INACTIVE_1', name: '구 워크플로우', parentCode: null, route: '/admin/workflow', useYn: 'N' },
+        { code: 'ACTIVE_1', name: '메뉴 관리', parentCode: null, route: '/admin/system/menus', useYn: 'Y' },
+      ],
+    });
+    putGroup({
+      ...snapshot,
+      grants: [
+        { type: 'OPERATION', code: 'BOARD_READ' },
+        { type: 'NAVIGATION', code: 'INACTIVE_1' },
+        { type: 'NAVIGATION', code: 'ACTIVE_1' },
+      ],
+    });
+    await openGroup();
+
+    expect(screen.getByText(/이 그룹의 기능권한만으로는 들어갈 수 없는 화면의 메뉴가 1개 있습니다: 메뉴 관리/)).toBeVisible();
+    expect(screen.queryByText(/이 그룹의 기능권한만으로는 들어갈 수 없는 화면의 메뉴가 2개/)).not.toBeInTheDocument();
+    const inactiveNotice = screen.getByText(/사용 안 함\(비활성\) 메뉴 1개에도 메뉴 표시 권한이 남아 있습니다\(사이드바 미노출\): 구 워크플로우/);
+    expect(inactiveNotice).toHaveAttribute('role', 'status');
+    expect(inactiveNotice).toBeVisible();
+    expect(screen.queryByRole('button', { name: '진입 권한 모두 추가' })).not.toBeInTheDocument();
+  });
+
   /*
    * [2026-10-02 관리 콘솔 UX 1단계 → 2단계] 진입 권한 경고를 고칠 수 있게 한다. 버튼은 '화면별 권한' 표의 상태 칸에 있고 초안에만
    * 더한다 — 기능권한과 메뉴 표시는 같은 '권한 변경 저장' 하나로 저장된다(두 축의 독립성 유지 — 자동 추가는 하지 않는다).

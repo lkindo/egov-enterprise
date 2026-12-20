@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
   integrity: vi.fn(),
 }));
 
-const READ_ONLY_PERMISSIONS = ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ'];
+const READ_ONLY_PERMISSIONS = ['OPS_READ', 'SYS_LOG_READ', 'LOGIN_LOG_READ', 'FILE_AUDIT'];
 const auth = vi.hoisted(() => ({ permissions: [] as string[], version: 'v1' }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { permissions: auth.permissions, authorizationVersion: auth.version }, loading: false }),
@@ -600,8 +600,8 @@ describe('MonitoringHubClient', () => {
   const STATUS_NOTICE = '가동 상태 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.';
 
   // 점검은 상태 조회와 따로 주어지는 권한이고 화면은 그 권한을 읽지 않는다 — 점검 칸은 상태 조회 권한과 무관하게 남고 서버가 실행 때 판정한다.
-  it('[M4] 가동 상태 조회 권한이 없으면 지표 없이 권한 안내와 점검 칸을 본다', async () => {
-    auth.permissions = ['SYS_LOG_READ'];
+  it('[M4] 가동 상태 조회 권한이 없어도 FILE_AUDIT 이 있으면 점검 칸을 실행할 수 있다', async () => {
+    auth.permissions = ['SYS_LOG_READ', 'FILE_AUDIT'];
     renderHub('tab=observability');
 
     fireEvent.click(await screen.findByRole('button', { name: '점검 실행' }));
@@ -615,15 +615,27 @@ describe('MonitoringHubClient', () => {
     for (const call of [mocks.health, mocks.cpu, mocks.memory]) expect(call).not.toHaveBeenCalled();
   });
 
-  it('[M5] 가동 상태 조회만 가진 사용자는 지표와 점검 칸을 본다', async () => {
+  it('[M5] 가동 상태 조회만 가진 사용자는 지표는 보고 첨부 정합성 점검 실행 버튼은 숨긴다', async () => {
     auth.permissions = ['OPS_READ'];
     renderHub('tab=observability');
 
     expect(await screen.findByText((text) => text.startsWith('시스템 상태: 정상'))).toBeInTheDocument();
     expect(screen.getAllByTestId('dynamic-panel').map((chart) => chart.dataset.chart)).toEqual(['CPU 사용률', '메모리 사용률']);
-    expect(screen.getByRole('button', { name: '점검 실행' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '점검 실행' })).toBeNull();
+    expect(screen.getByText('첨부 정합성 점검 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '첨부 정합성 (DB ↔ 저장소)' })).toBeInTheDocument();
     expect(screen.queryByText(STATUS_NOTICE)).toBeNull();
+  });
+
+  it('첨부 정합성 점검이 403 으로 거부되면 일시 오류 재시도 대신 권한 안내를 보인다', async () => {
+    auth.permissions = ['OPS_READ', 'FILE_AUDIT'];
+    mocks.integrity.mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { response: { status: 403 } }));
+    renderHub('tab=observability');
+
+    fireEvent.click(await screen.findByRole('button', { name: '점검 실행' }));
+
+    expect(await screen.findByText('첨부 정합성 점검 권한이 없습니다. 시스템 관리자에게 문의해 주세요.')).toBeInTheDocument();
+    expect(screen.queryByText(/점검을 실행하지 못했습니다/)).toBeNull();
   });
 
   // 앱 QueryClient(전역 자리표시 규칙)로 본다 — 권한 버전이 바뀌어 캐시를 비워도 관찰자는 직전 쪽을 자리표시로 쥐고 있다.

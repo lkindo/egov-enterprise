@@ -740,6 +740,15 @@ describe('ApprovalHubClient handleAction pending contract', () => {
     expect(screen.queryByRole('button', { name: '결재 반려' })).not.toBeInTheDocument();
   });
 
+  it('APPROVAL_READ 권한이 없으면 목록·대기 건수 API 를 호출하지 않고 권한 안내를 보인다', async () => {
+    auth.permissions = [];
+    renderClient();
+
+    expect(await screen.findByText('결재 문서 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
+    expect(mocks.getPending).not.toHaveBeenCalled();
+    expect(mocks.getDetail).not.toHaveBeenCalled();
+  });
+
   it('목록 항목에 문서 번호를 보인다 — 알림이 말하는 번호로 찾을 수 있다', async () => {
     renderClient();
     expect(await screen.findByText(/번호 73/)).toBeInTheDocument();

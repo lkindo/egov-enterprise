@@ -8,16 +8,26 @@ const mocks = vi.hoisted(() => ({
   getAuthorList: vi.fn(),
   getAuthorMenus: vi.fn(),
   getAllMenus: vi.fn(),
+  getCatalog: vi.fn(),
   push: vi.fn(),
+  permissions: ['AUTHRT_READ', 'MENU_READ'] as string[],
 }));
 
 const SelectCtx = createContext<{ onValueChange?: (v: string) => void }>({});
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { permissions: mocks.permissions, authorizationVersion: 'v1' }, loading: false }),
+}));
 vi.mock('@/services/foundation/system/AuthorAdminService', () => ({
   authorAdminService: {
     getAuthorList: (...args: unknown[]) => mocks.getAuthorList(...args),
     getAuthorMenus: (...args: unknown[]) => mocks.getAuthorMenus(...args),
+  },
+}));
+vi.mock('@/services/foundation/system/AuthorizationAdminService', () => ({
+  authorizationAdminService: {
+    getCatalog: (...args: unknown[]) => mocks.getCatalog(...args),
   },
 }));
 vi.mock('@/services/foundation/system/MenuAdminService', () => ({
@@ -74,6 +84,32 @@ async function renderWithClient(
 describe('MenuByAuthorityClient behavior', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.permissions = ['AUTHRT_READ', 'MENU_READ'];
+  });
+
+  it('AUTHRT_READ 만 있고 MENU_READ 가 없으면 /menus/all 대신 권한 카탈로그로 메뉴 트리를 그린다', async () => {
+    mocks.permissions = ['AUTHRT_READ'];
+    mocks.getAuthorMenus.mockResolvedValue([
+      { menuSn: 100, authrtCd: 'ROLE_USER', chkYeoBu: 1 },
+      { menuSn: 101, authrtCd: 'ROLE_USER', chkYeoBu: 1 },
+    ]);
+    mocks.getCatalog.mockResolvedValue({
+      catalogVersion: 'v1',
+      operations: [],
+      navigation: [
+        { code: '100', name: '업무지원', parentCode: null, route: null, useYn: 'Y' },
+        { code: '101', name: '공지사항', parentCode: '100', route: '/admin/community/boards', useYn: 'Y' },
+      ],
+    });
+
+    await renderWithClient();
+    fireEvent.click(await screen.findByRole('button', { name: '일반 사용자 (ROLE_USER)' }));
+
+    const branchBtn = await screen.findByRole('button', { name: /업무지원 하위 메뉴/ });
+    expect(mocks.getAllMenus).not.toHaveBeenCalled();
+    expect(mocks.getCatalog).toHaveBeenCalledTimes(1);
+    fireEvent.click(branchBtn);
+    expect(screen.getByText('공지사항')).toBeInTheDocument();
   });
 
   it('fetches all authority pages on refresh instead of truncating at page 1', async () => {

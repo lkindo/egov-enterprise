@@ -40,6 +40,7 @@ export default function NoteHubClient() {
   const queryClient = useQueryClient();
   const user = useOptionalAuth()?.user;
   const canSend = canPermission(user, 'NOTE_SEND');
+  const canDelete = canPermission(user, 'NOTE_DELETE');
   const canUploadAttachments = canPermission(user, 'FILE_UPLOAD');
 
   const [tab, setTab] = useState<NoteTab>('received');
@@ -233,6 +234,7 @@ export default function NoteHubClient() {
   };
 
   const handleDelete = async (note: Note) => {
+    if (!canDelete) return;
     const deleteTab = tab;
     // 관계 일련번호 소스는 탭별로 다르다 — 수신함=noteRcptnSn, 발신함=noteSndngSn
     const relationSn = deleteTab === 'received' ? note.noteRcptnSn : note.noteSndngSn;
@@ -318,7 +320,7 @@ export default function NoteHubClient() {
       header: '일시',
       accessor: (item: Note) => <span className="text-[length:var(--font-size-body)] tabular-nums text-muted-foreground">{item.crtDt}</span>,
     },
-    {
+    ...(canDelete ? [{
       header: '관리',
       accessor: (item: Note) => {
         const relationSn = tab === 'received' ? item.noteRcptnSn : item.noteSndngSn;
@@ -338,7 +340,7 @@ export default function NoteHubClient() {
           </button>
         );
       },
-    },
+    }] : []),
   ];
 
   return (

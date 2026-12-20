@@ -78,6 +78,7 @@ function useApprovalQueue({
   opinionDocument,
   setRejectReason,
   setOpinionDocument,
+  canReadApprovals,
 }: {
   queryClient: QueryClient;
   navigate: Navigate;
@@ -87,6 +88,7 @@ function useApprovalQueue({
   opinionDocument: InformalSanctionDto | null;
   setRejectReason: (reason: string) => void;
   setOpinionDocument: (item: InformalSanctionDto | null) => void;
+  canReadApprovals: boolean;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -142,6 +144,7 @@ function useApprovalQueue({
   const hasListFilter = Object.keys(listFilters).some((key) => key !== 'sortDir');
   const { data: approvalData, dataUpdatedAt, isPending: isLoading, isFetching, error: approvalsError, refetch: refetchApprovals } = useQuery({
     ...approvalQueryOptions.list(activeTab, { page, size: PAGE_SIZE, ...listFilters }),
+    enabled: canReadApprovals,
     // 쪽·조건을 바꾸는 동안은 이전 목록을 두되, 다른 결재함의 문서와 건수를 이 결재함의 것처럼 보이지 않게 한다.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[approvalKeys.lists().length] === activeTab ? keepPreviousPageData(previous) : undefined,
@@ -149,6 +152,7 @@ function useApprovalQueue({
   // 대기 탭의 건수 배지 — 조건과 무관한 전체 대기 건수다. 처리하면 목록 무효화와 함께 다시 읽힌다.
   const { data: pendingTotal } = useQuery({
     ...approvalQueryOptions.list('PENDING', { page: 1, size: 1 }),
+    enabled: canReadApprovals,
     select: (response) => response.total ?? 0,
   });
 
@@ -182,7 +186,7 @@ function useApprovalQueue({
   }, [list, selectedItemId, rejectReason, opinionDocument, linkedId]);
   const detailQuery = useQuery({
     ...approvalQueryOptions.detail(selectedListItem?.ifmlAtrzSn ?? 0),
-    enabled: selectedListItem?.ifmlAtrzSn !== undefined,
+    enabled: canReadApprovals && selectedListItem?.ifmlAtrzSn !== undefined,
   });
   const selectedItem = detailQuery.data ?? selectedListItem;
   const hasVisibleSelection = list.some(item => sanctionKey(item) === selectedItemId);
@@ -263,7 +267,8 @@ export default function ApprovalHubClient() {
   const { toast } = useToast();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+  const { user, loading: permissionPending } = useAuth();
+  const canReadApprovals = canPermission(user, 'APPROVAL_READ');
   const [isDraftOpen, setDraftOpen] = useState(false);
   const [resubmission, setResubmission] = useState<InformalSanctionDto | undefined>();
   const [draftTemplate, setDraftTemplate] = useState<InformalSanctionDto | undefined>();
@@ -300,7 +305,7 @@ export default function ApprovalHubClient() {
     bulkSelected, setBulkSelected, hasListFilter, list, total, totalPages, isLoading, isFetching, approvalsError, refetchApprovals,
     pendingTotal, selectedListItem, detailQuery, selectedItem, hasVisibleSelection, turnReference,
     applyListFilter, handleTabChange, handlePageChange, handleDraftCreated,
-  } = useApprovalQueue({ queryClient, navigate, resetDecision, pendingActionRef, rejectReason, opinionDocument, setRejectReason, setOpinionDocument });
+  } = useApprovalQueue({ queryClient, navigate, resetDecision, pendingActionRef, rejectReason, opinionDocument, setRejectReason, setOpinionDocument, canReadApprovals });
   const isActionPending = pendingAction !== null;
   const {
     moveAfter, reportDecisionFailure, handleSupplementRequest, handleBulkApprove, handleCancelDraft, handleWithdrawAndRevise, openDraft,
@@ -418,6 +423,7 @@ export default function ApprovalHubClient() {
       breadcrumbItems={[{ label: '업무지원' }, { label: '전자결재' }]}
       actions={(
         <>
+          {canReadApprovals && (
           <ApprovalHubToolbar
             isFetching={isFetching}
             onRefresh={() => { void refetchApprovals(); }}
@@ -425,6 +431,7 @@ export default function ApprovalHubClient() {
             focusMode={focusMode}
             onToggleFocusMode={toggleFocusMode}
           />
+          )}
           {/*
             [2026-09-05] 종전에는 `/approvals/draft` 로 가는 링크였다. 그 화면은 하드코딩 양식 목업이라
             상신을 저장하지 않았고(demo-isolated 승인), demo 밖 프로필에서는 사라진 라우트였다.
@@ -461,13 +468,21 @@ export default function ApprovalHubClient() {
       )}
       masterTitle={TAB_LABELS[activeTab]}
       masterDescription={
-        totalPages > 1
-          ? `총 ${total.toLocaleString()}건 · ${page}/${totalPages} 페이지`
-          : `총 ${total.toLocaleString()}건`
+        !canReadApprovals
+          ? undefined
+          : totalPages > 1
+            ? `총 ${total.toLocaleString()}건 · ${page}/${totalPages} 페이지`
+            : `총 ${total.toLocaleString()}건`
       }
       master={(
         // 탭이 고르는 것은 이 대기열(조회 조건·목록·페이지)이다. 상세는 고른 문서를 따른다.
         <TabPanel id={APPROVAL_QUEUE_PANEL_ID} aria-labelledby={approvalTabId(activeTab)} className="space-y-3">
+          {!permissionPending && !canReadApprovals ? (
+            <p role="status" className="rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
+              결재 문서 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
+            </p>
+          ) : (
+          <>
           <KeywordFilter
             label="제목·번호"
             placeholder="결재 문서 제목 또는 번호"
@@ -560,6 +575,8 @@ export default function ApprovalHubClient() {
             totalPages={totalPages}
             onPageChange={handlePageChange}
           />
+          </>
+          )}
         </TabPanel>
       )}
       selectedItemLabel={selectedItem?.ifmlAtrzSn !== undefined ? `#${selectedItem.ifmlAtrzSn}` : undefined}

@@ -70,6 +70,30 @@ class AddressBookServiceTest {
     }
 
     @Test
+    @DisplayName("[H3] ADBK_READ_ALL 권한이 없으면 본인 wrterId 로 목록 범위를 제한한다")
+    void getAddressBookList_WithoutReadAll_ScopesToCaller() {
+        __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("ADBK_READ_ALL")).thenReturn(false);
+        Page<AddressBook> page = new PageImpl<>(List.of());
+        given(addressBookRepository.searchAddressBooks(eq("alice"), isNull(), isNull(), isNull(), any(Pageable.class))).willReturn(page);
+
+        addressBookService.getAddressBookList("alice", null, null, null, Pageable.unpaged());
+
+        verify(addressBookRepository).searchAddressBooks(eq("alice"), isNull(), isNull(), isNull(), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("[H3] ADBK_READ_ALL 권한이 있으면 전체 활성 주소록을 조회한다")
+    void getAddressBookList_WithReadAll_ListsAllActive() {
+        __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("ADBK_READ_ALL")).thenReturn(true);
+        Page<AddressBook> page = new PageImpl<>(List.of());
+        given(addressBookRepository.searchAddressBooks(isNull(), isNull(), isNull(), isNull(), any(Pageable.class))).willReturn(page);
+
+        addressBookService.getAddressBookList("admin", null, null, null, Pageable.unpaged());
+
+        verify(addressBookRepository).searchAddressBooks(isNull(), isNull(), isNull(), isNull(), any(Pageable.class));
+    }
+
+    @Test
     @DisplayName("주소록 상세 조회 성공")
     void getAddressBook_Success() {
         // Given

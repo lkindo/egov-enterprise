@@ -451,6 +451,39 @@ describe('EventManagementClient 쓰기 권한 표시', () => {
     expect(screen.queryByRole('button', { name: '변경 사항 저장' })).not.toBeInTheDocument();
   });
 
+  it('EVENT_READ 단독 보유자는 본인 행에서 신청자 버튼을 보고 타인 행에서는 숨긴다', async () => {
+    auth.permissions = READ_ONLY_PERMISSIONS;
+    mocks.getEvents.mockResolvedValue({
+      list: [
+        {
+          evntSn: 7,
+          evntNm: '내 워크숍',
+          evntCn: '본문',
+          evntBgngYmd: '20260901',
+          evntEndYmd: '20260902',
+          evntUseCnt: 20,
+          frstRgtrId: 'operator',
+        },
+        {
+          evntSn: 9,
+          evntNm: '타인 워크숍',
+          evntCn: '본문',
+          evntBgngYmd: '20260901',
+          evntEndYmd: '20260902',
+          evntUseCnt: 15,
+          frstRgtrId: 'other-writer',
+        },
+      ],
+      total: 2,
+    });
+    renderClient();
+
+    expect(await screen.findByRole('button', { name: '내 워크숍 신청자' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '타인 워크숍 신청자' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '내 워크숍 수정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '내 워크숍 삭제' })).not.toBeInTheDocument();
+  });
+
   it('*_ALL 대행 권한이 있으면 타인 행사에서도 수정·신청자·삭제 버튼이 보인다', async () => {
     auth.permissions = FULL_PERMISSIONS;
     mocks.getEvents.mockResolvedValue({

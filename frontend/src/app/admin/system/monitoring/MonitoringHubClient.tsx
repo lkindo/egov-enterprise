@@ -109,6 +109,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   const activeTab = parseMonitoringTab(searchParams.get('tab')) ?? fallbackTab;
   const page = parsePositivePage(searchParams.get('page'));
 
+  const canAuditFiles = canPermission(user, 'FILE_AUDIT');
   // 탭마다 그 탭의 조회가 요구하는 서버 권한 — 감사 보기·시스템 로그는 /logs/system, 로그인 시도 이력은 /logs/login,
   // 가동 상태는 지표(/actuator/metrics). 화면의 노출과 조회 여부만 정하고, 인가는 서버가 요청마다 한다.
   const canReadTab: Record<MonitoringTab, boolean> = {
@@ -411,6 +412,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
           ) : activeTab === 'OBSERVABILITY' ? (
             <MonitoringObservabilityPanel
               canViewStatus={readableTab === 'OBSERVABILITY'}
+              canAuditFiles={canAuditFiles}
               isActuatorUnavailable={isActuatorUnavailable}
               isHealthKnown={isHealthKnown}
               healthStatus={healthStatus}
