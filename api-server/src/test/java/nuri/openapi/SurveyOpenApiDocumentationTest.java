@@ -23,6 +23,15 @@ class SurveyOpenApiDocumentationTest {
   @Autowired private tools.jackson.databind.ObjectMapper objectMapper;
 
   @Test
+  void submissionOverloadIsDocumented() throws Exception {
+    mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath(
+            "$['paths']['/api/v1/surveys/{srvySn}/responses']['post']"
+            + "['responses']['503']['content']['application/json']['schema']['$ref']")
+            .value("#/components/schemas/ApiResponseVoid"));
+  }
+
+  @Test
   @DisplayName("Survey의 실제 JSON null 생산 방식과 OpenAPI nullable 계약이 일치한다")
   void generatedSurveyJsonNullabilityContract_matchesRuntimeSerialization() throws Exception {
     String content = mockMvc.perform(get("/v3/api-docs")

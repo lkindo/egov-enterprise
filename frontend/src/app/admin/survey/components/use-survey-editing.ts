@@ -55,6 +55,8 @@ export function useSurveyEditing({ setError, srvySn, invalidateQuestions, titleE
   const [editingTarget, setEditingTarget] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
   const [originalEditingText, setOriginalEditingText] = useState('');
+  const [editingOther, setEditingOther] = useState(false);
+  const [originalOther, setOriginalOther] = useState(false);
   const [editingPeriod, setEditingPeriod] = useState(EMPTY_PERIOD);
   const [originalEditingPeriod, setOriginalEditingPeriod] = useState(EMPTY_PERIOD);
   const [editingToken, setEditingToken] = useState<{ srvySn: number | null; version: number | null } | null>(null);
@@ -75,11 +77,13 @@ export function useSurveyEditing({ setError, srvySn, invalidateQuestions, titleE
   };
 
   /** `version` 은 고치는 내용과 같은 응답의 설문 버전이다(제목: 설문지 행의 version, 문항·항목: 그 행의 srvyVersion). */
-  const beginEdit = (target: string, current: string, version: number | null | undefined) => {
+  const beginEdit = (target: string, current: string, version: number | null | undefined, allowOther = false) => {
     if (editPendingRef.current) return;
     setEditingTarget(target);
     setEditingText(current);
     setOriginalEditingText(current);
+    setEditingOther(allowOther);
+    setOriginalOther(allowOther);
     setEditingToken({ srvySn, version: version ?? null });
     setError(null);
     clearEditErrors();
@@ -180,6 +184,9 @@ export function useSurveyEditing({ setError, srvySn, invalidateQuestions, titleE
     editingText,
     setEditingText,
     originalEditingText,
+    editingOther,
+    setEditingOther,
+    otherChanged: editingTarget?.startsWith('item-') && editingOther !== originalOther,
     editingPeriod,
     setEditingPeriod,
     originalEditingPeriod,

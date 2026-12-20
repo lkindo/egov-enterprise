@@ -29,6 +29,10 @@ export const PATHS = Object.freeze({
   grafanaDashboardProvider: 'config/observability/grafana/provisioning/dashboards/dashboards.yml',
   goldenSignalsDashboard: 'config/observability/grafana/dashboards/egov-golden-signals.json',
   applicationYml: 'api-server/src/main/resources/application.yml',
+  sessionMetrics: 'business-app/src/main/java/nuri/business/service/dashboard/RealTimeDashboardService.java',
+  sessionMetricsTest: 'business-app/src/test/java/nuri/business/service/dashboard/RealTimeDashboardServiceTest.java',
+  quotaMetrics: 'foundation/src/main/java/nuri/foundation/core/ratelimit/DispatchQuotaMetrics.java',
+  quotaMetricsTest: 'foundation/src/test/java/nuri/foundation/core/ratelimit/JdbcUserRateLimitStoreTest.java',
   rateLimitFilter: 'business-core/src/main/java/nuri/business/security/filter/RateLimitFilter.java',
   rateLimitTest: 'business-core/src/test/java/nuri/business/security/filter/RateLimitFilterTest.java',
   loginIntegrationTest: 'api-server/src/test/java/nuri/auth/AuthenticationControllerIntegrationTest.java',
@@ -58,6 +62,9 @@ export const REQUIRED_ALERTS = Object.freeze(['EgovRateLimitRejectionsSustained'
 const APPLICATION_TAG_EVIDENCE = [PATHS.applicationYml, 'application: ${spring.application.name'];
 // job 이름은 값 전체가 같아야 한다 — 앞부분만 같은 이름(egov-api-prod)이면 규칙의 job="egov-api" 가 대상을 잃는다.
 const SCRAPE_JOB_EVIDENCE = [PATHS.scrapeConfig, /^\s*-?\s*job_name\s*:\s*["']?egov-api["']?(?:\s+#.*)?\s*$/m];
+const applicationGauge = (...evidence) => ({
+  labels: ['application'], evidence: [APPLICATION_TAG_EVIDENCE, ...evidence], labelValues: {},
+});
 const hikariBinding = (metric) => ({
   labels: ['application', 'pool'],
   evidence: [APPLICATION_TAG_EVIDENCE, [PATHS.applicationYml, 'pool-name: egov-hikaricp'], [PATHS.goldenSignalMetricsTest, metric]],
@@ -92,43 +99,36 @@ export const METRIC_BINDINGS = Object.freeze({
     ],
     labelValues: {},
   },
-  nuri_attachment_integrity_enabled: {
-    labels: ['application'],
-    evidence: [
-      APPLICATION_TAG_EVIDENCE,
-      [PATHS.attachmentMetrics, 'ENABLED = "nuri.attachment.integrity.enabled"'],
-      [PATHS.attachmentMetrics, 'Gauge.builder(ENABLED, this'],
-      [PATHS.attachmentSchedulerTest, 'nuri_attachment_integrity_enabled 1.0'],
-      [PATHS.attachmentSchedulerTest, 'nuri_attachment_integrity_enabled 0.0'],
-    ],
-    labelValues: {},
-  },
-  nuri_attachment_integrity_healthy_age_seconds: {
-    labels: ['application'],
-    evidence: [
-      APPLICATION_TAG_EVIDENCE,
-      [PATHS.attachmentMetrics, 'HEALTHY_AGE = "nuri.attachment.integrity.healthy.age.seconds"'],
-      [PATHS.attachmentMetrics, 'Gauge.builder(HEALTHY_AGE, this'],
-      [PATHS.attachmentSchedulerTest, 'nuri_attachment_integrity_healthy_age_seconds 0.0'],
-    ],
-    labelValues: {},
-  },
-  nuri_attachment_integrity_last_run_unhealthy: {
-    labels: ['application'],
-    evidence: [APPLICATION_TAG_EVIDENCE,
-      [PATHS.attachmentMetrics, 'LAST_RUN_UNHEALTHY = "nuri.attachment.integrity.last.run.unhealthy"'],
-      [PATHS.attachmentMetrics, 'Gauge.builder(LAST_RUN_UNHEALTHY, this'],
-      [PATHS.attachmentSchedulerTest, 'nuri_attachment_integrity_last_run_unhealthy 0.0']],
-    labelValues: {},
-  },
-  nuri_attachment_integrity_observation_healthy: {
-    labels: ['application'],
-    evidence: [APPLICATION_TAG_EVIDENCE,
-      [PATHS.attachmentMetrics, 'OBSERVATION_HEALTHY = "nuri.attachment.integrity.observation.healthy"'],
-      [PATHS.attachmentMetrics, 'Gauge.builder(OBSERVATION_HEALTHY, this'],
-      [PATHS.attachmentSchedulerTest, 'nuri_attachment_integrity_observation_healthy 1.0']],
-    labelValues: {},
-  },
+  nuri_dashboard_sessions: applicationGauge(
+    [PATHS.sessionMetrics, 'Gauge.builder("nuri.dashboard.sessions", activeSessions'],
+    [PATHS.sessionMetricsTest, 'nuri_dashboard_sessions 2.0'],
+  ),
+  nuri_dispatch_quota_jdbc: applicationGauge(
+    [PATHS.quotaMetrics, 'Gauge.builder("nuri.dispatch.quota.jdbc", store'],
+    [PATHS.quotaMetricsTest, 'nuri_dispatch_quota_jdbc 1.0'],
+    [PATHS.quotaMetricsTest, 'nuri_dispatch_quota_jdbc 0.0'],
+  ),
+  nuri_attachment_integrity_enabled: applicationGauge(
+    [PATHS.attachmentMetrics, 'ENABLED = "nuri.attachment.integrity.enabled"'],
+    [PATHS.attachmentMetrics, 'Gauge.builder(ENABLED, this'],
+    [PATHS.attachmentSchedulerTest, 'nuri_attachment_integrity_enabled 1.0'],
+    [PATHS.attachmentSchedulerTest, 'nuri_attachment_integrity_enabled 0.0'],
+  ),
+  nuri_attachment_integrity_healthy_age_seconds: applicationGauge(
+    [PATHS.attachmentMetrics, 'HEALTHY_AGE = "nuri.attachment.integrity.healthy.age.seconds"'],
+    [PATHS.attachmentMetrics, 'Gauge.builder(HEALTHY_AGE, this'],
+    [PATHS.attachmentSchedulerTest, 'nuri_attachment_integrity_healthy_age_seconds 0.0'],
+  ),
+  nuri_attachment_integrity_last_run_unhealthy: applicationGauge(
+    [PATHS.attachmentMetrics, 'LAST_RUN_UNHEALTHY = "nuri.attachment.integrity.last.run.unhealthy"'],
+    [PATHS.attachmentMetrics, 'Gauge.builder(LAST_RUN_UNHEALTHY, this'],
+    [PATHS.attachmentSchedulerTest, 'nuri_attachment_integrity_last_run_unhealthy 0.0'],
+  ),
+  nuri_attachment_integrity_observation_healthy: applicationGauge(
+    [PATHS.attachmentMetrics, 'OBSERVATION_HEALTHY = "nuri.attachment.integrity.observation.healthy"'],
+    [PATHS.attachmentMetrics, 'Gauge.builder(OBSERVATION_HEALTHY, this'],
+    [PATHS.attachmentSchedulerTest, 'nuri_attachment_integrity_observation_healthy 1.0'],
+  ),
   nuri_durable_work_jobs: {
     labels: ['application', 'status'],
     evidence: [APPLICATION_TAG_EVIDENCE,
@@ -148,23 +148,17 @@ export const METRIC_BINDINGS = Object.freeze({
     labelValues: { status: Object.fromEntries(['PENDING', 'RETRY', 'RUNNING']
       .map(status => [status, [PATHS.durableWorkTest, `nuri_durable_work_oldest_due_age_seconds{status=\\"${status}\\"}`]])) },
   },
-  nuri_durable_work_observation_healthy: {
-    labels: ['application'],
-    evidence: [APPLICATION_TAG_EVIDENCE,
-      [PATHS.durableMetrics, 'OBSERVATION_HEALTHY = "nuri.durable.work.observation.healthy"'],
-      [PATHS.durableMetrics, 'Gauge.builder(OBSERVATION_HEALTHY, this'],
-      [PATHS.durableWorkTest, 'nuri_durable_work_observation_healthy 1.0'],
-      [PATHS.durableWorkTest, 'nuri_durable_work_observation_healthy 0.0']],
-    labelValues: {},
-  },
-  nuri_durable_work_observation_age_seconds: {
-    labels: ['application'],
-    evidence: [APPLICATION_TAG_EVIDENCE,
-      [PATHS.durableMetrics, 'OBSERVATION_AGE = "nuri.durable.work.observation.age.seconds"'],
-      [PATHS.durableMetrics, 'Gauge.builder(OBSERVATION_AGE, this'],
-      [PATHS.durableWorkTest, 'nuri_durable_work_observation_age_seconds 300.0']],
-    labelValues: {},
-  },
+  nuri_durable_work_observation_healthy: applicationGauge(
+    [PATHS.durableMetrics, 'OBSERVATION_HEALTHY = "nuri.durable.work.observation.healthy"'],
+    [PATHS.durableMetrics, 'Gauge.builder(OBSERVATION_HEALTHY, this'],
+    [PATHS.durableWorkTest, 'nuri_durable_work_observation_healthy 1.0'],
+    [PATHS.durableWorkTest, 'nuri_durable_work_observation_healthy 0.0'],
+  ),
+  nuri_durable_work_observation_age_seconds: applicationGauge(
+    [PATHS.durableMetrics, 'OBSERVATION_AGE = "nuri.durable.work.observation.age.seconds"'],
+    [PATHS.durableMetrics, 'Gauge.builder(OBSERVATION_AGE, this'],
+    [PATHS.durableWorkTest, 'nuri_durable_work_observation_age_seconds 300.0'],
+  ),
   http_server_requests_seconds_count: {
     labels: ['application', 'uri', 'status', 'method', 'outcome', 'exception', 'error'],
     evidence: [

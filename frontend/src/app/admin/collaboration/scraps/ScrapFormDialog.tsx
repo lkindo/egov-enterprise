@@ -157,7 +157,7 @@ export function ScrapFormDialog({
             }}
             placeholder="스크랩 이름을 입력하세요."
             data-testid="scrap-name-input"
-            maxLength={60}
+            maxLength={100}
             required
             autoFocus
           />

@@ -87,14 +87,14 @@ node scripts/adopter-project.mjs verify
 
 ### 새 업무 패키지 가져오기
 
-원본 결속을 해제한 뒤 저장소 밖의 한 폴더에 같은 패키지의 Java 파일을 준비한다. 예를 들어 `package local.forms;`를 선언한 `Application.java`와 `Period.java`를 함께 등록한다.
+원본 결속을 해제한 뒤 저장소 밖에서 패키지마다 폴더를 하나씩 준비한다. 한 폴더의 Java 파일은 같은 패키지를 선언해야 한다. `--from`을 여러 번 주면 서로 다른 패키지를 한 번에 등록한다. 아래 예는 `local.forms`와 `local.rules`를 함께 추가한다.
 
 ```sh
-node scripts/adopter-project.mjs add-domain --from ../forms --reason "기관 신청서와 기간 검증 자료형을 함께 추가한다"
+node scripts/adopter-project.mjs add-domain --from ../forms --from ../rules --reason "기관 신청서와 기간 검증 자료형을 함께 추가한다"
 node scripts/adopter-project.mjs verify
 ```
 
-`business-app/src/main/java` 아래 패키지 경로가 비어 있어야 한다. 하위 폴더·다른 형식의 파일·심볼릭 링크가 섞인 입력, 다른 미등록 Java 변경은 거부한다. 복사 뒤 `extend-java`와 같은 등록 검사를 거치며 실패하면 이번에 복사한 파일만 걷는다. 생성된 소스와 하네스 두 파일을 함께 검토한다. API·DB·메뉴·권한 등록은 포함하지 않는다.
+`business-app/src/main/java` 아래 패키지 경로가 비어 있어야 한다. 하위 폴더·다른 형식의 파일·심볼릭 링크가 섞인 입력, 다른 미등록 Java 변경은 거부한다. 복사 뒤 `extend-java`와 같은 등록 검사를 거치며 한 패키지라도 실패하면 이번 명령으로 복사한 모든 패키지의 파일을 걷는다. 생성된 소스와 하네스 두 파일을 함께 검토한다. API·DB·메뉴·권한 등록은 포함하지 않는다.
 
 ### 별도 검토가 필요한 변경
 

@@ -136,6 +136,23 @@ describe('scrap form validation contract', () => {
     mocks.put.mockResolvedValue(undefined);
   });
 
+  it('등록과 수정에서 스크랩명 100자를 모두 입력할 수 있다', async () => {
+    const user = userEvent.setup();
+    const name = '가'.repeat(100);
+    const insert = renderInsert();
+    const field = screen.getByRole('textbox', { name: /스크랩명/ });
+    await user.click(field);
+    await user.paste(name + '나');
+    expect(field).toHaveValue(name);
+    insert.unmount();
+
+    renderDetail();
+    const edit = screen.getByRole('textbox', { name: /스크랩명/ });
+    await user.clear(edit);
+    await user.paste(name);
+    expect(edit).toHaveValue(name);
+  });
+
   it('generated ScrapDto의 문자열/Y-N 경계와 UI 필수·http(s) URL 형식을 보존한다', () => {
     const valid = {
       scrapNm: '가'.repeat(100),

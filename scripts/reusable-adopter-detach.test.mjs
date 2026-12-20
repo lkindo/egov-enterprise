@@ -333,6 +333,21 @@ test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례�
   assert.equal(get(MANIFEST_PATH), manifest());
   assert.throws(importDomain, /exists/i);
   assert.equal(get(target('Application')), get('incoming/Application.java'));
+  put('rules/Rule.java', 'package local.rules; public record Rule(int days) {}');
+  put('queries/Lookup.java', 'package local.queries; public record Lookup(String query) {}');
+  const batch = (...dirs) => JSON.parse(execFileSync(process.execPath,
+    [cli, 'add-domain', '--root', root, ...dirs.flatMap(dir => ['--from', file(dir)]), '--reason', importArgs.at(-1)],
+    { encoding: 'utf8', stdio: 'pipe' }));
+  const saved = [get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
+  assert.throws(() => batch(), /Specify --from/);
+  assert.throws(() => batch('rules', 'rules'), /distinct Java packages/);
+  assert.throws(() => batch('rules', 'incoming'), /exists/i);
+  assert.equal(existsSync(file(java('rules/Rule'))), false);
+  assert.deepEqual([get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)], saved);
+  assert.deepEqual(batch('rules', 'queries').addedSources.map(row => row.type).sort(), ['local.queries.Lookup', 'local.rules.Rule']);
+  assert.equal(get(java('rules/Rule')), get('rules/Rule.java'));
+  assert.equal(get(java('queries/Lookup')), get('queries/Lookup.java'));
+  assert.equal(get(MANIFEST_PATH), manifest());
   const before = [get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
   add('Removed');
   assert.throws(extend, /resurrected/);
