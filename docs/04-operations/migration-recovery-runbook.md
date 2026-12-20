@@ -34,6 +34,24 @@ node scripts/heavy-run-queue.mjs run --kind gradle -- node scripts/run-gradle.mj
 - Oracle Free 표준화 시험은 타임스탬프 경계, 조회 및 분할 매핑, 대사를 포함한다.
 - Tibero 기동은 시험용 라이선스가 필요하다. 격리 시험을 통과해도 공개 COMMIT 차단은 유지한다.
 
+### 원천별 중단과 재개 재검증
+
+2026-12-20에 다음 8개 클래스의 JUnit XML을 확인했다. 18건 모두 실패·오류·건너뜀이 없었다. 시험 시간은 JVM 기동과 데이터 준비, 재실행, 대사 등을 포함한 클래스별 시간이며 실제 장애 복구 시간은 아니다.
+
+| 원천 | 시험 수 | 시험 시간(초) | 확인 범위 |
+|---|---:|---:|---|
+| PostgreSQL | 3 | 75.5 + 29.8 | 강제 종료 후 재개 1건, 일부 묶음 저장 뒤 오류·행 변환 실패 복구 2건 |
+| MariaDB | 1 | 177.0 | 별도 JVM 종료 후 재개·재실행과 대용량 본문·이진 값 대사 |
+| MySQL | 1 | 307.1 | 별도 JVM 종료 후 재개·재실행과 대용량 본문·이진 값 대사 |
+| Oracle Free | 1 | 176.9 | 별도 JVM 종료 후 재개·재실행과 대용량 본문·이진 값 대사 |
+| SQL Server | 1 | 164.2 | 별도 JVM 종료 후 재개·재실행과 대용량 본문·이진 값 대사 |
+| CUBRID 어댑터 | 7 | 4.3 | 어댑터 단위 시험. DB를 기동하는 [합성 복구](#cubrid-합성-복구-재현)는 별도로 실행한다. |
+| 공통 어댑터 | 4 | 0.1 | [지원 등급·읽기 전용 사전 검사](../../migration-tool/src/test/java/nuri/migration/adapter/SourceAdapterCapabilityContractTest.java). Tibero는 등급 확인만 포함한다. |
+
+```sh
+node scripts/heavy-run-queue.mjs run --kind gradle -- node scripts/run-gradle.mjs :migration-tool:test --tests '*EtlCrashRecoveryPostgresIntegrationTest' --tests '*EtlPartialLoadRecoveryPostgresIntegrationTest' --tests '*EtlMySqlCrashRecoveryIntegrationTest' --tests '*EtlMariaDbCrashRecoveryIntegrationTest' --tests '*EtlOracleCrashRecoveryIntegrationTest' --tests '*EtlSqlServerCrashRecoveryIntegrationTest' --tests '*SourceAdapterCapabilityContractTest' --tests '*CubridSourceAdapterTest' --max-workers=2 --rerun
+```
+
 ### 배포용 JAR과 원천 조회 범위
 
 2026-12-19에 일회용 DB와 합성 데이터로 아래 12개 클래스의 86건을 실행했다. 실패·건너뜀은 없었다.
@@ -60,7 +78,7 @@ CUBRID와 Tibero는 위 묶음에 없다. 이 결과는 도입 계정의 실제 
 node scripts/heavy-run-queue.mjs run --kind gradle -- node scripts/run-gradle.mjs :migration-tool:cubridRecoveryDrill -PcubridDrillDriver=/absolute/path/to/JDBC-11.3.1.0050-cubrid.jar
 ```
 
-`CUBRID recovery PASS`는 1,001행 모의 읽기에서 쓰기 0건, 501행 제약 오류 후 첫 500행·체크포인트만 유지, 수정 후 같은 실행의 재개·재실행에서 본문 일치와 체크포인트 1,001건, 대상 변조 거부를 뜻한다. 실제 기관 데이터나 전환 승인은 검증하지 않는다.
+2026-12-20에 위 [합성 복구 시험](../../migration-tool/src/test/java/nuri/migration/CubridRecoveryDrill.java)을 별도로 실행해 `CUBRID recovery PASS`를 확인했다. 1,001행 모의 읽기에서는 쓰기가 없었다. 501번째 행의 제약 오류 후 첫 500행과 체크포인트만 남았다. 오류를 고친 뒤 같은 실행을 재개하고 한 번 더 실행했을 때 모두 1,001행의 본문이 일치했고 대상 변조도 탐지했다. 실제 기관 데이터나 전환 승인은 검증하지 않는다.
 
 ## PostgreSQL 원천 사전 리허설
 

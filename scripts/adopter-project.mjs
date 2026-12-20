@@ -223,7 +223,10 @@ export function extendIndependentJava(root, reason, moveFrom, remove, imported) 
   if (imported) check(addedSources.length === imported.size && addedSources.every(row => imported.has(resolve(root, row.path))),
     'Cannot import a domain with unrelated or missing Java additions');
   check(remove || addedSources.length, 'No new Java sources');
-  if (moveFrom || remove) profile.retained = profile.retained.filter(row => row.path !== (moveFrom || remove));
+  if (moveFrom || remove) {
+    const missing = new Set([moveFrom || remove].flat());
+    profile.retained = profile.retained.filter(row => !missing.has(row.path));
+  }
   profile.retained.push(...addedSources.map(({ path, type }) => ({ path, type, independentReason: reason.trim() })));
   profile.census.productionSources = profile.retained.length;
   const next = render(profile);
@@ -237,7 +240,9 @@ export function extendIndependentJava(root, reason, moveFrom, remove, imported) 
     files.forEach((path, i) => writeFileSync(path, saved[i]));
     throw error;
   }
-  return { addedSources, ...(remove && { removedSource: remove }), certificationEligible: false, environmentApproved: false };
+  const removed = [remove || []].flat();
+  return { addedSources, ...(removed.length === 1 && { removedSource: removed[0] }),
+    ...(removed.length > 1 && { removedSources: removed }), certificationEligible: false, environmentApproved: false };
 }
 
 /**
@@ -254,12 +259,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const [command, ...args] = process.argv.slice(2);
     const options = { root: ROOT };
-    const usage = 'Usage: init|register|verify|detach|extend-java|add-domain|status [add-domain: --from DIR [--from DIR ...]] [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: --move-from OLD_PATH | --remove OLD_PATH]';
+    const usage = 'Usage: init|register|verify|detach|extend-java|add-domain|status [add-domain: --from DIR [--from DIR ...]] [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: (--move-from OLD_PATH)... | (--remove OLD_PATH)...]';
     for (let i = 0; i < args.length; i += 2) {
-      const change = command === 'extend-java' && ['--move-from', '--remove'].includes(args[i]) && !options['move-from'] && !options.remove;
+      const change = command === 'extend-java' && ['--move-from', '--remove'].includes(args[i]);
       const source = command === 'add-domain' && args[i] === '--from';
       check((change || source || ['--root', '--reason', '--owner'].includes(args[i])) && args[i + 1], usage);
-      if (source) (options.from ??= []).push(args[i + 1]);
+      if (source || change) (options[args[i].slice(2)] ??= []).push(args[i + 1]);
       else options[args[i].slice(2)] = args[i + 1];
     }
     check(['init', 'register', 'verify', 'detach', 'extend-java', 'add-domain', 'status'].includes(command), usage);

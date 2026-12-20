@@ -10,6 +10,7 @@ import { StandardDataTable, type Column } from '@/app/components/ui/standard-dat
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { CollaborationHubFrame } from '@/app/admin/collaboration/collaboration-hub-frame';
+import { noteListKey } from './note-query-keys';
 
 /**
  * 협업 허브의 쪽지 탭(쪽지 소유 hub-tabs-collaboration 기여의 뷰, 허브 분해 H1). 받은 쪽지 목록을 조회하고 제목을 고르면 쪽지함으로 간다.
@@ -21,7 +22,7 @@ export function NoteCollaborationTab() {
   const [searchKeyword, setSearchKeyword] = useState('');
 
   const notesQuery = useQuery({
-    queryKey: ['collab-notes', searchKeyword],
+    queryKey: [...noteListKey('received', 1, 50, searchKeyword)],
     queryFn: () => noteService.getReceivedNotes({ page: 1, size: 50, searchWrd: searchKeyword }),
   });
   const notes: Note[] = notesQuery.data?.list ?? [];
@@ -41,7 +42,9 @@ export function NoteCollaborationTab() {
       accessor: (item) => (
         <div className="flex flex-col gap-1 py-1">
           <div className="flex items-center gap-2">
-            {item.openYn === 'N' && <span className="w-1.5 h-1.5 rounded-full bg-primary" />}
+            {item.openYn === 'N' && (
+              <span className="w-1.5 h-1.5 rounded-full bg-primary"><span className="sr-only">읽지 않음</span></span>
+            )}
             <span className="text-sm font-bold text-foreground group-hover:text-primary transition-colors tracking-tight">{item.noteSj}</span>
           </div>
           <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">SN: {item.noteSn}</span>

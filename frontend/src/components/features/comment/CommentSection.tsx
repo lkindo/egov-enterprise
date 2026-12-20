@@ -8,6 +8,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { CommentVO } from '@/types/business/comment';
+import { commentService } from '@/services/business/comment/commentService';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { createComment, deleteComment, updateComment } from '@/app/actions/commentActions';
 import { useToast } from '@/app/components/ui/toast';
@@ -54,7 +55,15 @@ type OptimisticCommentAction =
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 
-export default function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsNewComments = true, boardInUse = true, unavailable }: CommentSectionProps) {
+const PAGE_SIZE = 100;
+
+export default function CommentScope(props: CommentSectionProps) {
+  const { user } = useAuth();
+  const scope = [props.bbsId, props.pstSn, props.unavailable, user?.esntlId, user?.authorizationVersion];
+  return <CommentSection key={JSON.stringify(scope)} {...props} />;
+}
+
+function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsNewComments = true, boardInUse = true, unavailable }: CommentSectionProps) {
   const [, startTransition] = useTransition();
   const { toast } = useToast();
   const confirm = useConfirm();
@@ -68,9 +77,30 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
       ? canPermission(user, 'COMMENT_UPDATE') && comment.editable === true
       : canPermission(user, 'COMMENT_DELETE') && comment.deletable === true;
   
-  // Optimistic State Management (React 19)
+  // 첫 쪽은 서버가 갱신한다. 앞 댓글을 지워 첫 쪽으로 당겨진 행은 서버 본문과 권한을 우선한다.
+  const [extra, setExtra] = useState<CommentVO[]>([]);
+  const [finishedAtTotal, setFinishedAtTotal] = useState<number | undefined | null>(null);
+  const endReached = finishedAtTotal === totalComments;
+  const [reading, setReading] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
+  const readingRef = useRef(false);
+  // 첫 쪽에 전체가 다시 들어오면 이어 읽기 상태만 버리고 작성 중인 초안은 보존한다.
+  const count = initialComments.length;
+  const complete = count < PAGE_SIZE && (totalComments ?? count) <= count;
+  if (complete && (extra.length > 0 || finishedAtTotal !== null || readFailed)) {
+    setExtra([]);
+    setFinishedAtTotal(null);
+    setReadFailed(false);
+  }
+  const firstEnd = initialComments.at(-1)?.ansSn ?? 0;
+  const loaded = [...initialComments, ...extra.filter(row => row.ansSn > firstEnd)];
+  const cursor = loaded.at(-1)?.ansSn;
+  const remaining = Math.max(0, (totalComments ?? 0) - loaded.length);
+  const canReadMore = !unavailable && !endReached && cursor != null &&
+    (remaining > 0 || initialComments.length === PAGE_SIZE || extra.length > 0);
+
   const [optimisticComments, addOptimisticComment] = useOptimistic<CommentView[], OptimisticCommentAction>(
-    initialComments,
+    loaded,
     (state, action) => {
       switch (action.type) {
         // [2026-09-26 DIP C7] 서버는 댓글을 등록순으로 준다. 새 댓글을 맨 앞에 두면 새로고침 뒤 맨 뒤로 튄다.
@@ -105,14 +135,35 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
     labels: commentEditValidationLabels,
     focusTargets: { editCn: () => editInputRef.current },
   });
-  const hasWritePending = createPending || editPendingId !== null || deletePendingId !== null;
-  // 표시 수는 서버가 센 전체 수를 기준으로 하고, 이 화면에서 더하거나 지운 만큼만 반영한다.
-  //   종전에는 불러온 행 수를 세어 100개를 넘는 글도 '댓글 100개' 라 말했다.
-  const hiddenCommentCount = Math.max(0, (totalComments ?? initialComments.length) - initialComments.length);
-  const commentCount = optimisticComments.length + hiddenCommentCount;
+  const hasWritePending = reading || createPending || editPendingId !== null || deletePendingId !== null;
+  const commentCount = optimisticComments.length + (endReached ? 0 : remaining);
+
+  const readMore = async () => {
+    if (!canReadMore || cursor == null || readingRef.current || deletePendingRef.current ||
+        editPendingRef.current || createPendingRef.current) return;
+    readingRef.current = true;
+    setReading(true);
+    setReadFailed(false);
+    try {
+      const { list } = await commentService.getComments({ bbsId, pstSn, afterAnsSn: cursor, size: PAGE_SIZE });
+      // 응답 건수와 목록은 별도 조회다. 커서가 전진한 온전한 한 쪽만 다음 조회의 기준으로 쓴다.
+      if (list.some((row, i) => row.pstSn !== pstSn || row.bbsId !== bbsId ||
+          !Number.isSafeInteger(row.ansSn) || row.ansSn <= (list[i - 1]?.ansSn ?? cursor))) {
+        setReadFailed(true);
+        return;
+      }
+      setExtra(current => [...current, ...list]);
+      setFinishedAtTotal(list.length < PAGE_SIZE ? totalComments : null);
+    } catch {
+      setReadFailed(true);
+    } finally {
+      readingRef.current = false;
+      setReading(false);
+    }
+  };
 
   const handleCreate = (formData: FormData) => {
-    if (!canCreateComment || createPendingRef.current) return;
+    if (!canCreateComment || createPendingRef.current || readingRef.current) return;
     const validated = createValidation.validate({ pstSn, bbsId, ansCn });
     if (!validated) return;
     createPendingRef.current = true;
@@ -155,6 +206,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
           else toast(result.message || '댓글 등록에 실패했습니다.', 'error');
         } else {
           createValidation.setFormErrors({}, false);
+          setFinishedAtTotal(null);
         }
       } catch {
         setAnsCn(current => current.trim() ? current : content);
@@ -172,7 +224,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
   };
 
   const handleDelete = async (id: number) => {
-    if (deletePendingRef.current || editPendingRef.current || createPendingRef.current) return;
+    if (readingRef.current || deletePendingRef.current || editPendingRef.current || createPendingRef.current) return;
     deletePendingRef.current = true;
     // 네이티브 confirm → useConfirm 모달. 확인은 transition 밖(onClick)에서 먼저 받는다.
     const ok = await confirm({
@@ -199,6 +251,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
           toast(result.message || '삭제에 실패했습니다.', 'error');
         } else {
           addOptimisticComment({ type: 'delete', payload: id });
+          setExtra(current => current.filter(row => row.ansSn !== id));
         }
       } catch {
         toast('댓글 삭제 중 오류가 발생했습니다.', 'error');
@@ -210,7 +263,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
   };
 
   const handleEdit = async (id: number) => {
-    if (editPendingRef.current || createPendingRef.current || deletePendingRef.current) return;
+    if (readingRef.current || editPendingRef.current || createPendingRef.current || deletePendingRef.current) return;
     const validated = editValidation.validate({ pstSn, bbsId, editCn });
     if (!validated) return;
     editPendingRef.current = true;
@@ -239,6 +292,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
           }
         } else {
           editValidation.setFormErrors({}, false);
+          setExtra(current => current.map(row => row.ansSn === id ? { ...row, ansCn: originalContent } : row));
           setEditingId(null);
         }
       } catch {
@@ -264,9 +318,9 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
         </div>
       </div>
 
-      {hiddenCommentCount > 0 && (
+      {canReadMore && remaining > 0 && (
         <p role="note" className="text-xs text-muted-foreground">
-          댓글이 많아 처음 {initialComments.length}개만 보입니다. 나머지 {hiddenCommentCount}개는 이 화면에서 볼 수 없습니다.
+          댓글 {loaded.length}개를 표시했습니다. 나머지 {remaining}개는 아래에서 더 볼 수 있습니다.
         </p>
       )}
 
@@ -417,6 +471,15 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
             ))
           )}
       </div>
+
+      {canReadMore && (
+        <div className="space-y-2 text-center">
+          {readFailed && <p role="alert" className="text-sm text-destructive-emphasis">댓글을 불러오지 못했습니다. 다시 시도해 주세요.</p>}
+          <Button type="button" variant="outline" disabled={hasWritePending} aria-busy={reading} onClick={() => void readMore()}>
+            {reading ? '댓글을 불러오는 중…' : '댓글 더 보기'}
+          </Button>
+        </div>
+      )}
 
       {/* Comment Form */}
       {unavailable ? null : !boardInUse ? (
