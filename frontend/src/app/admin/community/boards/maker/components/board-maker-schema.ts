@@ -20,7 +20,7 @@ export const PIN_DAYS_RANGE = generatedRange(PIN_DAYS_GENERATED);
 export const boardMakerFormSchema = BoardMasterDtoSchema.extend({
   bbsTtl: BoardMasterDtoSchema.shape.bbsTtl
     .trim()
-    .min(2, '게시판 명칭을 2자 이상 입력해 주세요.')
+    .min(1, '게시판 명칭을 입력해 주세요.')
     .max(100, '게시판 명칭은 최대 100자까지 입력할 수 있습니다.'),
   bbsExpln: BoardMasterDtoSchema.shape.bbsExpln
     .unwrap()

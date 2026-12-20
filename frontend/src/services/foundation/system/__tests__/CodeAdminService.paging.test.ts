@@ -233,7 +233,7 @@ describe('CodeAdminService — 조회 조건이 서버에 실제로 닿는다', 
       });
 
       await expect(codeAdminService.getInstitutionCodeRecptnList({ page: 1, size: 10 }))
-        .rejects.toThrow('기관코드 수신 응답이 필수 계약과 일치하지 않습니다.');
+        .rejects.toThrow('생성 API 응답이 OpenAPI 계약과 일치하지 않습니다.');
     });
   });
 

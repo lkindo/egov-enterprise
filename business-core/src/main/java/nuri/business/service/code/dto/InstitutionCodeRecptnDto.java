@@ -16,14 +16,17 @@ import java.time.LocalDateTime;
 public class InstitutionCodeRecptnDto {
 
     @Schema(description = "발생일자")
+    @NotBlank
     @Size(max = 8)
     private String ocrnYmd;
 
     @Schema(description = "기관코드")
+    @NotBlank
     @Size(max = 7)
     private String instCd;
 
     @Schema(description = "작업일련번호")
+    @NotNull
     private Long jobSn;
 
     @Schema(description = "변경구분코드")

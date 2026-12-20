@@ -98,7 +98,7 @@ describe('댓글 및 평가 관리', () => {
     await waitFor(() => expect((mocks.exported?.data as unknown[] | undefined)?.length).toBe(1));
     expect(mocks.exported).toMatchObject({ scope: 'page', filename: '댓글목록' });
     expect((mocks.exported?.headers as { key: string }[]).map((header) => header.key))
-      .toEqual(['ansSn', 'ansCn', 'wrterId', 'wrterNm', 'crtDt', 'bbsId', 'pstSn']);
+      .toEqual(['ansSn', 'ansCn', 'wrterNm', 'crtDt', 'bbsId', 'pstSn']);
     expect(mocks.exported?.disabled).toBe(false);
   });
 

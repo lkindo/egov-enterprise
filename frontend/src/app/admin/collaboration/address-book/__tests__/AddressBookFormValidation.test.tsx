@@ -191,7 +191,8 @@ describe('address-book form validation contract', () => {
     const parsed = addressBookCreateFormSchema.safeParse(validCreate);
     expect(parsed.success).toBe(true);
     if (parsed.success) expect(parsed.data.telNo).toBe('01012345678');
-    expect(addressBookCreateFormSchema.safeParse({ ...validCreate, adbkNm: '가'.repeat(101) }).success).toBe(false);
+    expect(addressBookCreateFormSchema.safeParse({ ...validCreate, adbkNm: '가'.repeat(200) }).success).toBe(true);
+    expect(addressBookCreateFormSchema.safeParse({ ...validCreate, adbkNm: '가'.repeat(201) }).success).toBe(false);
     // 성명을 비우면 등록을 막는다 — 비면 상세 표의 '성명' 열이 다시 빈칸이 된다.
     expect(addressBookCreateFormSchema.safeParse({ ...validCreate, nm: '' }).success).toBe(false);
     expect(addressBookCreateFormSchema.safeParse({ ...validCreate, telNo: '010-12AB-5678' }).success).toBe(false);
@@ -223,13 +224,13 @@ describe('address-book form validation contract', () => {
     const user = userEvent.setup();
     render(<AddressBookCreateDialog isOpen onClose={() => {}} onCreated={() => {}} />);
     const name = screen.getByRole('textbox', { name: /주소록 명칭/ });
-    fireEvent.change(name, { target: { value: '가'.repeat(101) } });
+    fireEvent.change(name, { target: { value: '가'.repeat(201) } });
 
     await user.click(screen.getByRole('button', { name: /주소록 등록$/ }));
 
     expect(mocks.createAddressBook).not.toHaveBeenCalled();
     expect(name).toHaveAttribute('aria-invalid', 'true');
-    expect(await screen.findByRole('alert', { name: /입력 오류/ })).toHaveTextContent('최대 100자');
+    expect(await screen.findByRole('alert', { name: /입력 오류/ })).toHaveTextContent('최대 200자');
     await waitFor(() => expect(name).toHaveFocus());
   });
 
@@ -300,13 +301,13 @@ describe('address-book form validation contract', () => {
     const user = userEvent.setup();
     renderDetail();
     const name = await screen.findByDisplayValue('팀 주소록');
-    fireEvent.change(name, { target: { value: '가'.repeat(101) } });
+    fireEvent.change(name, { target: { value: '가'.repeat(201) } });
 
     await user.click(screen.getByRole('button', { name: /저장$/ }));
 
     expect(mocks.updateAddressBook).not.toHaveBeenCalled();
     expect(name).toHaveAttribute('aria-invalid', 'true');
-    expect(await screen.findByRole('alert', { name: /입력 오류/ })).toHaveTextContent('최대 100자');
+    expect(await screen.findByRole('alert', { name: /입력 오류/ })).toHaveTextContent('최대 200자');
     await waitFor(() => expect(name).toHaveFocus());
   });
 

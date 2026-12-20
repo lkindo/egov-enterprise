@@ -343,7 +343,7 @@ export default function MailSendHubClient() {
                         handleAddRecipient();
                       }
                     }}
-                    maxLength={100}
+                    maxLength={320}
                     required
                   />
                   <Button

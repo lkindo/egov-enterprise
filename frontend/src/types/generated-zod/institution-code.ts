@@ -7,9 +7,9 @@ import { z } from 'zod';
 import { FieldErrorItemRequestSchema, FieldErrorItemResponseSchema, FieldErrorItemSchema } from './_shared';
 
 export const InstitutionCodeRecptnDtoSchema = /*#__PURE__*/ (() => z.object({
-  ocrnYmd: z.string().min(0).max(8).optional(),
-  instCd: z.string().min(0).max(7).optional(),
-  jobSn: z.number().int().optional(),
+  ocrnYmd: z.string().min(0).max(8),
+  instCd: z.string().min(0).max(7),
+  jobSn: z.number().int(),
   chgSeCd: z.string().min(0).max(12).optional(),
   procSe: z.string().min(0).max(1).optional(),
   etcCd: z.string().min(0).max(20).optional(),
@@ -117,9 +117,9 @@ export const PageResponseInstitutionCodeRecptnDtoSchema = /*#__PURE__*/ (() => z
 export type PageResponseInstitutionCodeRecptnDto = z.infer<typeof PageResponseInstitutionCodeRecptnDtoSchema>;
 
 export const InstitutionCodeRecptnDtoRequestSchema = /*#__PURE__*/ (() => z.object({
-  ocrnYmd: z.string().min(0).max(8).optional(),
-  instCd: z.string().min(0).max(7).optional(),
-  jobSn: z.number().int().optional(),
+  ocrnYmd: z.string().min(0).max(8),
+  instCd: z.string().min(0).max(7),
+  jobSn: z.number().int(),
   chgSeCd: z.string().min(0).max(12).optional(),
   procSe: z.string().min(0).max(1).optional(),
   etcCd: z.string().min(0).max(20).optional(),
@@ -149,9 +149,9 @@ export const InstitutionCodeRecptnDtoRequestSchema = /*#__PURE__*/ (() => z.obje
 }))();
 
 export const InstitutionCodeRecptnDtoResponseSchema = /*#__PURE__*/ (() => z.object({
-  ocrnYmd: z.string().min(0).max(8).optional().nullable(),
-  instCd: z.string().min(0).max(7).optional().nullable(),
-  jobSn: z.number().int().optional().nullable(),
+  ocrnYmd: z.string().min(0).max(8),
+  instCd: z.string().min(0).max(7),
+  jobSn: z.number().int(),
   chgSeCd: z.string().min(0).max(12).optional().nullable(),
   procSe: z.string().min(0).max(1).optional().nullable(),
   etcCd: z.string().min(0).max(20).optional().nullable(),

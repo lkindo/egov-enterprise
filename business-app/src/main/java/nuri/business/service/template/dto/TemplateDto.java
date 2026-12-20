@@ -38,8 +38,10 @@ public class TemplateDto {
     @NotBlank
     @Size(max = 12)
     private String tmpltSeCd;
+    @Schema(description = "사용 여부", allowableValues = {"Y", "N"})
     @Size(max = 1)
     @NotBlank
+    @Pattern(regexp = "^(?:Y|N)$", message = "사용 여부는 Y 또는 N이어야 합니다.")
     private String useYn;
     private String frstRgtrId;
     private LocalDateTime crtDt;

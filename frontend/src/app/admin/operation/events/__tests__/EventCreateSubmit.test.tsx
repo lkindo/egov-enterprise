@@ -14,7 +14,14 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { koreanDaysFromNow } from '@/lib/date/today-ymd';
 import EventManagementClient from '../EventManagementClient';
+
+const kstOffsetDate = (days: number) => {
+  const d = koreanDaysFromNow(days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const toYmd = (input: string) => input.replace(/-/g, '');
 
 const mocks = vi.hoisted(() => ({
   getEvents: vi.fn(),
@@ -28,7 +35,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 // 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 쓰기 권한을 모두 가진 관리자로 렌더한다.
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['EVENT_READ', 'EVENT_CREATE', 'EVENT_UPDATE', 'EVENT_DELETE'], authorizationVersion: 'v1' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'writer', permissions: ['EVENT_READ', 'EVENT_CREATE', 'EVENT_UPDATE', 'EVENT_DELETE'], authorizationVersion: 'v1' } }) }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: mocks.replace }),
   usePathname: () => '/admin/operation/events',
@@ -72,8 +79,8 @@ async function fillLikeE2e() {
     [V2_152] e2e page object(OpsDetailPage.createEvent)는 라벨로 집는다 — 신청 마감일(date)·신청 정원(number)이 더해져
     타입·순서로 집으면 엉뚱한 칸을 채운다. 로컬 계약도 같은 라벨로 집어 라벨이 바뀌면 함께 붉게 한다.
   */
-  fireEvent.change(dialog.getByLabelText('행사 시작일', { exact: true }), { target: { value: '2026-10-01' } });
-  fireEvent.change(dialog.getByLabelText('행사 종료일', { exact: true }), { target: { value: '2026-10-02' } });
+  fireEvent.change(dialog.getByLabelText('행사 시작일', { exact: true }), { target: { value: kstOffsetDate(10) } });
+  fireEvent.change(dialog.getByLabelText('행사 종료일', { exact: true }), { target: { value: kstOffsetDate(15) } });
   fireEvent.change(dialog.getByLabelText('참여 정원 (명)', { exact: true }), { target: { value: '30' } });
 
   return dialog;
@@ -104,18 +111,56 @@ describe('행사 등록 제출 — e2e 가 채우는 입력만으로 저장된�
     });
   });
 
-  it('[V2_152] 신청 정원·마감일을 비우면 싣지 않고, 채우면 정수와 yyyyMMdd 로 싣는다 — 마감일이 종료일보다 늦으면 보내지 않는다', async () => {
+  it('[V2_152] 신청 정원·마감일을 비우면 싣지 않고, 채우면 정수와 yyyyMMdd 로 싣는다 — 과거·시작일 이후 마감일은 보내지 않는다', async () => {
     const dialog = await fillLikeE2e();
-    fireEvent.change(dialog.getByLabelText('신청 마감일'), { target: { value: '2026-10-03' } });
+    // 시작일(오늘+10) 뒤이지만 종료일(오늘+15) 이하인 마감일도 거부한다.
+    fireEvent.change(dialog.getByLabelText('신청 마감일'), { target: { value: kstOffsetDate(12) } });
     fireEvent.click(dialog.getByRole('button', { name: '행사 등록' }));
-    expect(await dialog.findByText('신청 마감일은 행사 종료일보다 늦을 수 없습니다.')).toBeInTheDocument();
+    expect(await dialog.findByText('신청 마감일은 행사 시작일보다 늦을 수 없습니다.')).toBeInTheDocument();
     expect(mocks.createEvent).not.toHaveBeenCalled();
 
-    fireEvent.change(dialog.getByLabelText('신청 마감일'), { target: { value: '2026-09-30' } });
+    // 과거 마감일은 거부한다.
+    fireEvent.change(dialog.getByLabelText('신청 마감일'), { target: { value: kstOffsetDate(-1) } });
+    fireEvent.click(dialog.getByRole('button', { name: '행사 등록' }));
+    expect(await dialog.findByText('신청 마감일은 오늘 이후로 지정해 주세요.')).toBeInTheDocument();
+    expect(mocks.createEvent).not.toHaveBeenCalled();
+
+    const validDeadline = kstOffsetDate(0);
+    fireEvent.change(dialog.getByLabelText('신청 마감일'), { target: { value: validDeadline } });
     fireEvent.change(dialog.getByLabelText('신청 정원 (명)'), { target: { value: '40' } });
     fireEvent.click(dialog.getByRole('button', { name: '행사 등록' }));
     await waitFor(() => expect(mocks.createEvent).toHaveBeenCalledTimes(1));
-    expect(mocks.createEvent.mock.calls[0]![0]).toMatchObject({ pscpNope: 40, aplyDdlnYmd: '20260930' });
+    expect(mocks.createEvent.mock.calls[0]![0]).toMatchObject({ pscpNope: 40, aplyDdlnYmd: toYmd(validDeadline) });
+  });
+
+  it('수정 시 기존 과거 마감일을 그대로 유지하면 저장할 수 있고, 다른 과거 날짜로 바꾸면 거부한다', async () => {
+    const oldBegin = toYmd(kstOffsetDate(-3));
+    const oldEnd = toYmd(kstOffsetDate(-1));
+    const oldDeadline = toYmd(kstOffsetDate(-5));
+    const event = {
+      evntSn: 9, evntNm: '지난 행사', evntCn: '내용', frstRgtrId: 'writer',
+      evntBgngYmd: oldBegin, evntEndYmd: oldEnd, evntUseCnt: 10, aplyDdlnYmd: oldDeadline, version: 0,
+    };
+    mocks.getEvents.mockResolvedValue({ list: [event], total: 1, totalPage: 1 });
+    mocks.getEvent.mockResolvedValue(event);
+    mocks.updateEvent.mockResolvedValue(undefined);
+    renderClient();
+    fireEvent.click(await screen.findByRole('button', { name: '지난 행사 수정' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const title = await dialog.findByLabelText('행사 명칭', { exact: true });
+    await waitFor(() => expect(title).toHaveValue('지난 행사'));
+    fireEvent.change(dialog.getByLabelText('신청 마감일'), { target: { value: kstOffsetDate(-4) } });
+    fireEvent.click(dialog.getByRole('button', { name: '변경 사항 저장' }));
+    expect(await dialog.findByText('신청 마감일은 오늘 이후로 지정해 주세요.')).toBeInTheDocument();
+    expect(mocks.updateEvent).not.toHaveBeenCalled();
+
+    fireEvent.change(dialog.getByLabelText('신청 마감일'), { target: { value: kstOffsetDate(-5) } });
+    fireEvent.change(title, { target: { value: '지난 행사(정정)' } });
+    fireEvent.click(dialog.getByRole('button', { name: '변경 사항 저장' }));
+    await waitFor(() => expect(mocks.updateEvent).toHaveBeenCalledWith(9, expect.objectContaining({
+      evntNm: '지난 행사(정정)',
+      aplyDdlnYmd: oldDeadline,
+    })));
   });
 
   it('담당자·준비사항을 채우면 그대로 실려 나간다', async () => {

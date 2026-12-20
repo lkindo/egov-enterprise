@@ -138,6 +138,21 @@ class TemplateApiControllerTest extends ControllerTestSupport {
                 .andExpect(status().isBadRequest());
     }
 
+    @ParameterizedTest(name = "허용되지 않은 useYn={0} 은 400")
+    @ValueSource(strings = {"X", "y", "1"})
+    @WithMockCustomUser(role = "ADMIN")
+    @DisplayName("템플릿 등록·수정은 Y/N 외 useYn 값을 400 으로 거절한다")
+    void rejectsInvalidUseYn(String invalidUseYn) throws Exception {
+        String body = "{\"tmpltId\":\"T1\", \"tmpltNm\":\"Test Template\","
+                + " \"tmpltSeCd\":\"TMPT01\", \"tmpltPath\":\"/t.html\", \"useYn\":\"" + invalidUseYn + "\"}";
+        mockMvc.perform(post("/api/v1/admin/system/templates").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/v1/admin/system/templates/T1").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+    }
+
     // 수정·삭제 경로.
     @Test
     @WithMockCustomUser(role = "ADMIN")

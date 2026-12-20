@@ -138,6 +138,8 @@ class AdministCodeServiceTest {
         AdministCodeDto dto = AdministCodeDto.builder()
                 .admdstCd("1100000000")
                 .admdstZoneNm("서울특별시")
+                .admdstSeCd("1")
+                .useYn("Y")
                 .build();
  
         // when
@@ -181,6 +183,8 @@ class AdministCodeServiceTest {
  
         AdministCodeDto dto = AdministCodeDto.builder()
                 .admdstZoneNm("New Name")
+                .admdstSeCd("1")
+                .useYn("Y")
                 .build();
  
         // when
@@ -436,6 +440,33 @@ class AdministCodeServiceTest {
         assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
         assertThat(error.getMessage()).isEqualTo("행정구역명을 입력해 주세요.");
         assertThat(entity.getAdmdstZoneNm()).isEqualTo("서울특별시");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', nullValues = "NULL", value = {
+            "3|Y|행정구역 구분 코드는 법정동(1) 또는 행정동(2)이어야 합니다.",
+            "1|X|사용 여부는 Y 또는 N이어야 합니다.",
+            "1|''|사용 여부는 Y 또는 N이어야 합니다.",
+            "1|NULL|사용 여부는 Y 또는 N이어야 합니다.",
+    })
+    @DisplayName("등록·수정은 허용되지 않은 구분 코드·사용 여부를 400 으로 거부한다")
+    void rejectsInvalidSectionCodeAndUseYn(String sectionCode, String useYn, String message) {
+        AdministCodeDto createDto = AdministCodeDto.builder()
+                .admdstCd("1100000000").admdstZoneNm("서울특별시").admdstSeCd(sectionCode).useYn(useYn).build();
+        BusinessException createError = assertThrows(BusinessException.class,
+                () -> administCodeService.createAdministCode(createDto, "admin"));
+        assertThat(createError.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThat(createError.getMessage()).isEqualTo(message);
+        verify(administCodeRepository, never()).insert(any());
+
+        AdministCode entity = AdministCode.builder().admdstCd("1100000000").admdstZoneNm("서울특별시").useYn("Y").build();
+        given(administCodeRepository.findById("1100000000")).willReturn(Optional.of(versioned(entity)));
+        AdministCodeDto updateDto = AdministCodeDto.builder()
+                .admdstZoneNm("서울특별시").admdstSeCd(sectionCode).useYn(useYn).build();
+        BusinessException updateError = assertThrows(BusinessException.class,
+                () -> updateVersioned("1100000000", updateDto, "admin"));
+        assertThat(updateError.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThat(updateError.getMessage()).isEqualTo(message);
     }
 
     private static AdministCodeDto dto(String code, String parent) {

@@ -149,6 +149,18 @@ describe('ContentPageEditor — 게시본 파기(CMS_PURGE)', () => {
     expect(within(dialog).queryByRole('button', { name: 'v2 게시본 파기' })).toBeNull();
   });
 
+  it('게시 이력이 1건뿐인 비게시 페이지는 개별 파기 단추를 숨기고 페이지 영구 파기를 안내한다', async () => {
+    auth.permissions = [...auth.permissions, 'CMS_PURGE'];
+    mocks.getPage.mockResolvedValue(unpublished({ revisionCount: 1 }));
+    mocks.getRevisions.mockResolvedValue([revisions()[1]]);
+    renderEditor();
+    fireEvent.click(await screen.findByRole('button', { name: /게시 이력 1/ }));
+    const dialog = await screen.findByRole('dialog', { name: '게시 이력' });
+    expect(await within(dialog).findByRole('button', { name: 'v1 보기' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /게시본 파기/ })).toBeNull();
+    expect(dialog).toHaveTextContent('마지막 게시본은 개별 파기할 수 없습니다.');
+  });
+
   it('처리 근거 번호 형식을 검사하고, 맞으면 이 버전으로 보내 받은 상세로 갱신하고 이력을 다시 읽는다', async () => {
     auth.permissions = [...auth.permissions, 'CMS_PURGE'];
     mocks.purgeRevision.mockResolvedValue(unpublished({ revisionCount: 1, version: 3 }));

@@ -100,8 +100,23 @@ class InstitutionCodeApiControllerTest {
     void processInstitutionCodeRecptn_Anonymous() throws Exception {
         mockMvc.perform(post("/api/v1/admin/system/codes/institution/receptions/process")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"ocrnYmd\":\"20240101\", \"instCd\":\"I1\", \"opertSn\":1}")
+                .content("{\"ocrnYmd\":\"20240101\", \"instCd\":\"I1\", \"jobSn\":1}")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "수신 처리 필수 키 누락 거부: {0}")
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "{\"instCd\":\"I1\", \"jobSn\":1}",
+            "{\"ocrnYmd\":\"20240101\", \"jobSn\":1}",
+            "{\"ocrnYmd\":\"20240101\", \"instCd\":\"I1\"}"
+    })
+    @DisplayName("기관코드 수신 처리는 ocrnYmd·instCd·jobSn 누락 시 400 으로 거부한다")
+    void processInstitutionCodeRecptn_RejectsMissingKey(String payload) throws Exception {
+        mockMvc.perform(post("/api/v1/admin/system/codes/institution/receptions/process")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(payload)
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
     }
 }

@@ -197,6 +197,7 @@ export function MenuInspector(props: MenuInspectorProps) {
                 ref={explnRef}
                 id={`${baseId}-expln`}
                 value={item.menuExpln ?? ''}
+                maxLength={MENU_LIMITS.description}
                 rows={2}
                 aria-invalid={errors.menuExpln ? true : undefined}
                 aria-describedby={errors.menuExpln ? `${baseId}-expln-error` : undefined}

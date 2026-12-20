@@ -407,7 +407,7 @@ describe('ManualAdminClient 서버 렌더 선채움 재사용 범위', () => {
     mocks.pagination = undefined;
   });
 
-  it('쪽당 건수를 바꾸면 미리 채운 10건을 그 크기의 초기값으로 쓰지 않는다', () => {
+  it('쪽당 건수를 바꾸면 미리 채운 10건을 그 크기의 초기값으로 쓰지 않고 URL page 도 1로 초기화한다', () => {
     render(<ManualAdminClient initialManuals={PREFILLED} />);
     expect(mocks.listQueryOptions?.queryKey).toContain(10);
     expect(mocks.listQueryOptions?.initialData).toBe(PREFILLED);
@@ -416,5 +416,23 @@ describe('ManualAdminClient 서버 렌더 선채움 재사용 범위', () => {
 
     expect(mocks.listQueryOptions?.queryKey).toContain(20);
     expect(mocks.listQueryOptions?.initialData).toBeUndefined();
+    expect(mocks.replace).toHaveBeenCalledWith('/admin/uss/olh/online-manual', { scroll: false });
+  });
+
+  it('매뉴얼 구분 코드 입력란이 노출되고 수정한 값이 제출에 실린다', async () => {
+    const user = userEvent.setup();
+    renderClient();
+    await user.click(screen.getByRole('button', { name: /새 매뉴얼 등록/ }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const codeInput = dialog.getByRole('textbox', { name: /매뉴얼 구분 코드/ });
+    await user.clear(codeInput);
+    await user.type(codeInput, 'FAQ');
+    await user.type(dialog.getByRole('textbox', { name: /매뉴얼 명칭/ }), '자주 묻는 질문');
+    await user.click(dialog.getByRole('button', { name: '등록 완료' }));
+
+    await waitFor(() => expect(mocks.createManual).toHaveBeenCalledWith(expect.objectContaining({
+      onlnMnlNm: '자주 묻는 질문',
+      onlnMnlSeCd: 'FAQ',
+    })));
   });
 });

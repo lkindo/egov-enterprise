@@ -21,6 +21,8 @@ export interface KeywordFilterProps {
   /** 입력 라벨. 무엇으로 검색되는지 적는다(예: `제목·작성자`). */
   label: string;
   placeholder?: string;
+  /** 입력 최대 길이(서버 파라미터 상한이 있는 화면만 지정). */
+  maxLength?: number;
   /** 현재 적용된 검색어. 외부에서 초기화하면 입력값도 따라간다. */
   value: string;
   /** 조회 실행. 화면은 여기서 페이지를 1로 되돌린다. */
@@ -40,6 +42,7 @@ export interface KeywordFilterProps {
 export function KeywordFilter({
   label,
   placeholder,
+  maxLength,
   value,
   onSearch,
   onReset,
@@ -79,6 +82,7 @@ export function KeywordFilter({
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           placeholder={placeholder}
+          maxLength={maxLength}
         />
       </div>
       {children}

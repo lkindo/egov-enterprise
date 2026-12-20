@@ -14,7 +14,9 @@ import tools.jackson.databind.annotation.JsonDeserialize;
 @Schema(description = "팝업 저장 요청")
 public record PopupSaveRequest(
         @NotBlank @Size(max = 100) String popupTtlNm,
-        @Size(max = 1000) String fileUrl,
+        @Size(max = 1000)
+        @Schema(description = "팝업 이미지 주소 (/로 시작하는 사이트 안 경로. 외부 http(s) URL은 허용하지 않습니다.)")
+        String fileUrl,
         @Size(max = 12) String popupWdthPstn,
         @Size(max = 12) String popupVrtcPstn,
         @Size(max = 12) @Pattern(regexp = PopupSaveRequest.SIZE_PATTERN, message = PopupSaveRequest.SIZE_MESSAGE)

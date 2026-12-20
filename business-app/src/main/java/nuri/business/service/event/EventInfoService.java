@@ -10,7 +10,10 @@ import nuri.business.domain.event.ExternalHrRepository;
 import nuri.business.service.event.dto.EventInfoDto;
 import nuri.business.service.event.dto.EventInfoMapper;
 import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.ServiceTime;
 import nuri.foundation.core.validation.Ymd;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -55,7 +58,7 @@ public class EventInfoService {
         SecurityUtil.assertPermission("EVENT_CREATE");
         log.info("Creating new event");
 
-        NormalizedEventDates dates = normalizeEventDates(dto);
+        NormalizedEventDates dates = normalizeEventDates(dto, null);
 
         EventInfo eventInfo = EventInfo.builder()
                 .bizYr(dto.getBizYr())
@@ -93,7 +96,7 @@ public class EventInfoService {
             }
         }
 
-        NormalizedEventDates dates = normalizeEventDates(dto);
+        NormalizedEventDates dates = normalizeEventDates(dto, eventInfo.getAplyDdlnYmd());
 
         eventInfo.update(
                 dto.getBizYr(),
@@ -113,11 +116,11 @@ public class EventInfoService {
     private record NormalizedEventDates(String bgngYmd, String endYmd, String deadlineYmd) {
     }
 
-    private static NormalizedEventDates normalizeEventDates(EventInfoDto dto) {
+    private static NormalizedEventDates normalizeEventDates(EventInfoDto dto, String previousDeadline) {
         String bgngYmd = normalizeYmd(dto.getEvntBgngYmd());
         String endYmd = normalizeYmd(dto.getEvntEndYmd());
         assertOrderedDates(bgngYmd, endYmd);
-        String deadlineYmd = applicationDeadline(dto.getAplyDdlnYmd(), endYmd);
+        String deadlineYmd = applicationDeadline(dto.getAplyDdlnYmd(), bgngYmd, endYmd, previousDeadline);
         return new NormalizedEventDates(bgngYmd, endYmd, deadlineYmd);
     }
 
@@ -135,13 +138,26 @@ public class EventInfoService {
         }
     }
 
-    /** 신청 마감일(V2_152)을 정해야 신청을 받는다(비우면 받지 않는다). 행사 종료일보다 늦은 마감일은 받지 않는다(400). */
-    private static String applicationDeadline(String rawDeadline, String end) {
+    /**
+     * 신청 마감일(V2_152)을 정해야 신청을 받는다(비우면 받지 않는다).
+     * 행사 시작 뒤에는 취소가 닫히므로 마감일은 시작일(없으면 종료일)보다 늦을 수 없고,
+     * 등록하거나 마감일을 새로 바꾸는 경우 오늘 이전 날짜는 받지 않는다(400).
+     */
+    private static String applicationDeadline(String rawDeadline, String begin, String end, String previousDeadline) {
         String deadline = normalizeYmd(rawDeadline);
         if (!hasText(deadline)) {
             return null;
         }
-        if (hasText(end) && deadline.compareTo(end) > 0) {
+        String normalizedPrevious = normalizeYmd(previousDeadline);
+        boolean changed = !deadline.equals(normalizedPrevious);
+        String today = LocalDate.now(ServiceTime.clock()).format(DateTimeFormatter.BASIC_ISO_DATE);
+        if (changed && deadline.compareTo(today) < 0) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "신청 마감일은 오늘 이후로 지정해 주세요.");
+        }
+        if (hasText(begin) && deadline.compareTo(begin) > 0) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "신청 마감일은 행사 시작일보다 늦을 수 없습니다.");
+        }
+        if (!hasText(begin) && hasText(end) && deadline.compareTo(end) > 0) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "신청 마감일은 행사 종료일보다 늦을 수 없습니다.");
         }
         return deadline;

@@ -364,7 +364,7 @@ export default function ManualAdminClient({
           totalPages: data?.totalPage || 1,
           // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
           pageSize,
-          onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+          onPageSizeChange: (size) => { setPageSize(size); goToPage(1); },
           onPageChange: goToPage,
         }}
       />
@@ -408,6 +408,26 @@ export default function ManualAdminClient({
                           maxLength={100}
                           placeholder="매뉴얼 명을 입력하세요..."
                           className="px-8 rounded-lg border-2 border-input bg-muted/50 font-bold focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all shadow-inner"
+                        />
+                      </FormControl>
+                      <FormMessage className="text-xs font-bold" />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="onlnMnlSeCd"
+                  required
+                  render={({ field }) => (
+                    <FormItem className="space-y-3">
+                      <FormLabel className="text-xs font-bold text-muted-foreground ml-2">매뉴얼 구분 코드</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          maxLength={12}
+                          placeholder="예: GNR"
+                          className="px-8 rounded-lg border-2 border-input bg-muted/50 font-mono text-sm font-bold focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all shadow-inner"
                         />
                       </FormControl>
                       <FormMessage className="text-xs font-bold" />
