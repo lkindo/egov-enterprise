@@ -508,15 +508,21 @@ test('백업은 서버 overlay 를 compose 에 겹쳐 그 해시를 manifest 에
   assert.doesNotMatch(malformed.stderr, /secret-looking-value/u, '형식 오류는 값이 아니라 줄 번호만 알린다');
 });
 
-test('배포 복구 리허설은 합성 복원본에만 새 릴리스를 적용하고 실제 버전 상승을 확인한다', () => {
+test('배포 복구 리허설은 합성 복원본에만 새 릴리스를 적용하고 실제 목표 버전 도달을 확인한다', (t) => {
+  const next = mkdtempSync(path.join(tmpdir(), 'restore-upgrade-'));
+  t.after(() => rmSync(next, { recursive: true, force: true }));
+  for (const name of ['V2_9__old.sql', 'V2_170__next.sql', 'R__views.sql']) writeFileSync(path.join(next, name), 'SELECT 1;');
   const calls = [];
   const runtime = { flyway: (dir, args) => calls.push([dir, ...args]), psql: () => '2.170\n' };
   const backup = { schemaVersion: '2.169', synthetic: true };
-  assert.throws(() => upgradeSyntheticRestore(runtime, { ...backup, synthetic: false }, 'next'), /합성/u);
+  assert.throws(() => upgradeSyntheticRestore(runtime, { ...backup, synthetic: false }, next), /합성/u);
+  const empty = path.join(next, 'empty');
+  mkdirSync(empty);
+  assert.throws(() => upgradeSyntheticRestore(runtime, backup, empty), /버전/u);
   assert.deepEqual(calls, []);
-  assert.deepEqual(upgradeSyntheticRestore(runtime, backup, 'next'), { from: '2.169', to: '2.170' });
-  assert.deepEqual(calls, [['next', 'migrate'], ['next', 'validate']]);
-  for (const version of ['2.169', '2.9', '']) {
-    assert.throws(() => upgradeSyntheticRestore({ ...runtime, psql: () => version }, backup, 'next'), /버전/u);
+  assert.deepEqual(upgradeSyntheticRestore(runtime, backup, next), { from: '2.169', to: '2.170' });
+  assert.deepEqual(calls, [[next, 'migrate'], [next, 'validate']]);
+  for (const version of ['2.169', '2.9', '', '2.171', '2.169.1']) {
+    assert.throws(() => upgradeSyntheticRestore({ ...runtime, psql: () => version }, backup, next), /버전/u);
   }
 });

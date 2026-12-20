@@ -19,6 +19,9 @@ graph LR
 ```
 
 ### 1.1 표준화 워크플로우
+
+진단 전 [환경 예시](../../.env.example)를 참고해 `DB_HOST`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`를 설정한다. [db-bridge](../../.agent/scripts/db-bridge.js)는 앱의 `DB_URL`을 읽지 않는다. 대상과 포트(`DB_PORT` 기본 5432)가 앱과 일치하는지 확인하고 TLS가 필요하면 `DB_SSL=true`를 설정한다. 로컬 `.env`를 사용할 때는 저장소 루트에서 `node --env-file=.env .agent/scripts/db-bridge.js "SELECT count(*) FROM meta_standard_words"`로 읽기 연결을 확인한다.
+
 1. **단어 사전 조회**: 신규 컬럼이나 테이블이 필요할 때, 먼저 DB 내의 `meta_standard_words` 테이블(DB 헌법 제2조의 유일 SSOT)을 `node .agent/scripts/db-bridge.js`로 실시간 조회하여 공식 한글 단어에 1:1 매핑된 물리 영문 약어를 확인한다.
 2. **조합 규칙**: 두 개 이상의 단어가 조합될 때는 언더스코어(`_`)를 구분자로 삼는 스네이크 케이스(Snake Case)를 적용한다 (예: `게시판_마스터_ID` ➔ `BBS_MSTR_ID`).
 3. **가드레일**: 메타 사전에서 승인되지 않은 영문 약어나 임의 생략어는 사용하지 않는다. 기존 외부 계약 때문에 예외가 필요한 경우에는 [DB 명명 예외 대장](../02-architecture/db-naming-exceptions.md)에 근거와 종료 조건을 기록한다.

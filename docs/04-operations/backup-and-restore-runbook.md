@@ -715,7 +715,7 @@ node scripts/restore-drill.mjs --synthetic-backup build/pre-deploy --migrations 
 node scripts/restore-drill.mjs --backup-dir build/pre-deploy --migrations previous --rehearse-upgrade api-server/src/main/resources/db/migration --output build/pre-deploy-result.json
 ```
 
-`--rehearse-upgrade`는 합성 백업만 받는다. 첫 일회용 DB에서 직전 버전을 검증하고 배포 후보를 적용·검증한다. 버전 상승을 확인한 뒤 그 DB를 정리하고 새 일회용 DB에 같은 덤프를 복원해 아래의 일반 검사를 수행한다. 결과의 `upgrade.from`, `upgrade.to`, 복원된 `schema-version`, 덤프 해시와 전체 `PASS`를 확인한다. 적용 실패나 버전 유지 시 명령이 실패하므로 배포를 보류한다. 이 연습은 앱 기동·실제 첨부 저장소·운영 데이터 손실 폭을 검증하지 않는다.
+`--rehearse-upgrade`는 합성 백업만 받는다. 첫 일회용 DB에서 직전 버전을 검증하고 배포 후보를 적용·검증한다. 복원본의 버전이 직전 버전보다 높고 배포 후보의 가장 높은 `V` 마이그레이션 버전과 일치하는지 확인한다. 그 뒤 DB를 정리하고 새 일회용 DB에 같은 덤프를 복원해 아래의 일반 검사를 수행한다. 결과의 `upgrade.from`, `upgrade.to`, 복원된 `schema-version`, 덤프 해시와 전체 `PASS`를 확인한다. 버전 파일이 없거나 적용 실패·버전 유지·목표 버전 불일치가 발생하면 명령이 실패하므로 배포를 보류한다. 이 연습은 앱 기동·실제 첨부 저장소·운영 데이터 손실 폭을 검증하지 않는다.
 
 도구 자체는 합성 백업 세트로 점검한다. `node scripts/restore-drill.mjs --synthetic-backup <새 디렉터리>` 가 현재
 마이그레이션(V2 체인은 target 2.99 뒤 인가 Contract 를 거치고, `V1_0` 기준선 번들은 바로 끝까지 올린다)으로 만든 DB 에 합성 첨부 2건·감사 원장 행 2건·고아 후보 1건을 넣어 §2 와 같은 다섯 파일과

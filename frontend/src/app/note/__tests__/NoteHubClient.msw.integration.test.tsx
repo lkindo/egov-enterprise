@@ -31,6 +31,8 @@ vi.mock('@/contexts/AuthContext', () => {
 });
 
 import NoteHubClient from '../NoteHubClient';
+import { NoteCollaborationTab } from '../NoteCollaborationTab';
+import { noteListTabKey } from '../note-query-keys';
 
 function renderHub() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -42,6 +44,75 @@ function renderHub() {
 }
 
 describe('NoteHubClient MSW integration (real NoteService HTTP path)', () => {
+  it('새로고침 중 상세를 열어도 목록의 변경분과 읽음 상태를 함께 받는다', async () => {
+    const client = createAppQueryClient();
+    const row = { noteSn: 11, noteRcptnSn: 201, noteSndngSn: 101, noteSj: '계속 볼 쪽지', crtDt: '2026-11-20T09:00:00' };
+    const removed = { ...row, noteSn: 12, noteRcptnSn: 202, noteSj: '다른 창에서 지운 쪽지', openYn: 'Y' };
+    let release!: () => void;
+    const delayed = new Promise<void>(resolve => { release = resolve; });
+    let requests = 0;
+    let opened = false;
+    server.use(
+      http.get('*/api/v1/notes/received', async () => {
+        const list = [{ ...row, openYn: opened ? 'Y' : 'N' }, ...(opened ? [] : [removed])];
+        if (++requests === 2) await delayed;
+        return contractJson(getReceivedNotesOperation, { list, total: list.length, page: 1, size: 20, totalPage: 1 });
+      }),
+      http.get('*/api/v1/notes/received/unread-count', () => contractJson(getUnreadReceivedCountOperation, opened ? 0 : 1)),
+      http.get('*/api/v1/notes/11', () => {
+        opened = true;
+        return contractJson(getNoteOperation, { ...row, noteCn: '상세 본문', openYn: 'Y' });
+      }),
+    );
+    render(<QueryClientProvider client={client}><NoteHubClient /></QueryClientProvider>);
+    await screen.findByText('다른 창에서 지운 쪽지');
+    void client.invalidateQueries({ queryKey: noteListTabKey('received') });
+    await waitFor(() => expect(requests).toBe(2));
+    fireEvent.click(screen.getByRole('button', { name: '계속 볼 쪽지 쪽지 열기' }));
+    await screen.findByText('상세 본문');
+    release();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(screen.queryByText('다른 창에서 지운 쪽지')).toBeNull());
+    expect(await screen.findByText('읽음')).toBeInTheDocument();
+  });
+
+  it('협업 허브에서 본 쪽지를 쪽지함에서 읽고 지우면 돌아와도 예전 상태가 보이지 않는다', async () => {
+    const client = createAppQueryClient();
+    const row = { noteSn: 11, noteRcptnSn: 201, noteSndngSn: 101, noteSj: '협업 안내', crtDt: '2026-11-20T09:00:00' };
+    let opened = false;
+    let deleted = false;
+    server.use(
+      http.get('*/api/v1/notes/received', ({ request }) => contractJson(getReceivedNotesOperation, {
+        list: deleted ? [] : [{ ...row, openYn: opened ? 'Y' : 'N' }],
+        total: deleted ? 0 : 1, page: 1, size: Number(new URL(request.url).searchParams.get('size')), totalPage: deleted ? 0 : 1,
+      })),
+      http.get('*/api/v1/notes/received/unread-count', () => contractJson(getUnreadReceivedCountOperation, opened ? 0 : 1)),
+      http.get('*/api/v1/notes/11', () => {
+        opened = true;
+        return contractJson(getNoteOperation, { ...row, noteCn: '상세 본문', openYn: 'Y' });
+      }),
+      http.delete('*/api/v1/notes/relations/201', () => {
+        deleted = true;
+        return contractJson(deleteNoteOperation);
+      }),
+    );
+    const view = (child: React.ReactNode) => <QueryClientProvider client={client}>{child}</QueryClientProvider>;
+    const { rerender } = render(view(<NoteCollaborationTab />));
+    await screen.findByText('협업 안내');
+    expect(screen.getByText('읽지 않음')).toBeInTheDocument();
+    rerender(view(<NoteHubClient />));
+    fireEvent.click(await screen.findByRole('button', { name: '협업 안내 쪽지 열기' }));
+    await screen.findByText('상세 본문');
+    rerender(view(<NoteCollaborationTab />));
+    expect(screen.getByText('협업 안내')).toBeInTheDocument();
+    expect(screen.queryByText('읽지 않음')).toBeNull();
+    rerender(view(<NoteHubClient />));
+    fireEvent.click(await screen.findByRole('button', { name: '협업 안내 삭제' }));
+    await waitFor(() => expect(deleted && !client.isFetching()).toBe(true));
+    rerender(view(<NoteCollaborationTab />));
+    expect(screen.queryByText('협업 안내')).toBeNull();
+  });
+
   it('fetches received notes, switches to sent tab, views detail, and deletes through MSW', async () => {
     const received = [
       {

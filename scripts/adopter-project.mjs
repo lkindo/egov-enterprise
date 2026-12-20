@@ -146,9 +146,7 @@ export function adopterStatus(root) {
   return { generated, upstreamInheritance: generated && upstreamRelinquished(root) ? 'relinquished' : 'inherited' };
 }
 
-/** 한 패키지의 소스만 새 디렉터리에 복사하고, 기존 추가분 등록 절차로 검증한다. */
-export function addIndependentDomain(root, source, reason) {
-  check(upstreamRelinquished(root), 'Independent domains require upstream relinquishment');
+function readDomainPackage(source) {
   check(source && lstatSync(source).isDirectory(), 'Specify --from with a Java package directory');
   const inputs = readdirSync(source, { withFileTypes: true });
   check(inputs.length && inputs.every(file => file.isFile() && /^[A-Za-z_]\w*\.java$/u.test(file.name)),
@@ -161,25 +159,37 @@ export function addIndependentDomain(root, source, reason) {
   });
   const pkg = sources[0].pkg;
   check(sources.every(file => file.pkg === pkg), 'Domain sources must share one package');
+  return { pkg, sources };
+}
+
+/** 여러 패키지를 한 번에 등록한다. 일부만 남으면 패키지 사이 참조가 끊어진다. */
+export function addIndependentDomain(root, source, reason) {
+  check(upstreamRelinquished(root), 'Independent domains require upstream relinquishment');
+  const packages = (Array.isArray(source) ? source : [source]).map(readDomainPackage);
+  check(packages.length && new Set(packages.map(entry => entry.pkg)).size === packages.length,
+    'Specify distinct Java packages');
   const base = 'business-app/src/main/java';
-  let directory = root;
   const created = [];
   const copied = [];
   try {
-    for (const segment of [...base.split('/'), ...pkg.split('.')]) {
-      directory = resolve(directory, segment);
-      if (!existsSync(directory)) {
-        check(directory.startsWith(resolve(root, base) + sep), 'Missing business-app Java source directory');
-        mkdirSync(directory);
-        created.push(directory);
+    // 부모를 먼저 복사해야 새 하위 패키지를 기존 파일로 오인하지 않는다.
+    for (const { pkg, sources } of packages.sort((a, b) => a.pkg.length - b.pkg.length)) {
+      let directory = root;
+      for (const segment of [...base.split('/'), ...pkg.split('.')]) {
+        directory = resolve(directory, segment);
+        if (!existsSync(directory)) {
+          check(directory.startsWith(resolve(root, base) + sep), 'Missing business-app Java source directory');
+          mkdirSync(directory);
+          created.push(directory);
+        }
+        check(lstatSync(directory).isDirectory(), 'Domain destination must not traverse symbolic links');
       }
-      check(lstatSync(directory).isDirectory(), 'Domain destination must not traverse symbolic links');
-    }
-    check(!readdirSync(directory).length, 'Domain package already exists');
-    for (const { name, content } of sources) {
-      const target = resolve(directory, name);
-      writeFileSync(target, content, { flag: 'wx' });
-      copied.push(target);
+      check(!readdirSync(directory).length, 'Domain package already exists');
+      for (const { name, content } of sources) {
+        const target = resolve(directory, name);
+        writeFileSync(target, content, { flag: 'wx' });
+        copied.push(target);
+      }
     }
     return extendIndependentJava(root, reason, undefined, undefined, new Set(copied));
   } catch (error) {
@@ -213,7 +223,10 @@ export function extendIndependentJava(root, reason, moveFrom, remove, imported) 
   if (imported) check(addedSources.length === imported.size && addedSources.every(row => imported.has(resolve(root, row.path))),
     'Cannot import a domain with unrelated or missing Java additions');
   check(remove || addedSources.length, 'No new Java sources');
-  if (moveFrom || remove) profile.retained = profile.retained.filter(row => row.path !== (moveFrom || remove));
+  if (moveFrom || remove) {
+    const missing = new Set([moveFrom || remove].flat());
+    profile.retained = profile.retained.filter(row => !missing.has(row.path));
+  }
   profile.retained.push(...addedSources.map(({ path, type }) => ({ path, type, independentReason: reason.trim() })));
   profile.census.productionSources = profile.retained.length;
   const next = render(profile);
@@ -227,7 +240,9 @@ export function extendIndependentJava(root, reason, moveFrom, remove, imported) 
     files.forEach((path, i) => writeFileSync(path, saved[i]));
     throw error;
   }
-  return { addedSources, ...(remove && { removedSource: remove }), certificationEligible: false, environmentApproved: false };
+  const removed = [remove || []].flat();
+  return { addedSources, ...(removed.length === 1 && { removedSource: removed[0] }),
+    ...(removed.length > 1 && { removedSources: removed }), certificationEligible: false, environmentApproved: false };
 }
 
 /**
@@ -244,12 +259,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const [command, ...args] = process.argv.slice(2);
     const options = { root: ROOT };
-    const usage = 'Usage: init|register|verify|detach|extend-java|add-domain|status [add-domain: --from DIR] [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: --move-from OLD_PATH | --remove OLD_PATH]';
+    const usage = 'Usage: init|register|verify|detach|extend-java|add-domain|status [add-domain: --from DIR [--from DIR ...]] [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: (--move-from OLD_PATH)... | (--remove OLD_PATH)...]';
     for (let i = 0; i < args.length; i += 2) {
-      const change = command === 'extend-java' && ['--move-from', '--remove'].includes(args[i]) && !options['move-from'] && !options.remove;
-      const source = command === 'add-domain' && args[i] === '--from' && !options.from;
+      const change = command === 'extend-java' && ['--move-from', '--remove'].includes(args[i]);
+      const source = command === 'add-domain' && args[i] === '--from';
       check((change || source || ['--root', '--reason', '--owner'].includes(args[i])) && args[i + 1], usage);
-      options[args[i].slice(2)] = args[i + 1];
+      if (source || change) (options[args[i].slice(2)] ??= []).push(args[i + 1]);
+      else options[args[i].slice(2)] = args[i + 1];
     }
     check(['init', 'register', 'verify', 'detach', 'extend-java', 'add-domain', 'status'].includes(command), usage);
     if (command === 'status') {

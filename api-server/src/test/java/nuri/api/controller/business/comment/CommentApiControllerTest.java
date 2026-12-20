@@ -227,6 +227,44 @@ class CommentApiControllerTest {
     }
 
     @Test
+    @DisplayName("afterAnsSn 이 오면 열람 경계를 지난 뒤 번호 뒤부터 읽고, 남은 수를 전체 수로 싣는다")
+    void getComments_afterCursorReadsFollowingComments() throws Exception {
+        Page<CommentDto> page = new PageImpl<>(
+                List.of(CommentDto.builder().ansSn(101L).pstSn(1L).bbsId("BBS_001").ansCn("다음").build()),
+                org.springframework.data.domain.PageRequest.of(0, 1), 30);
+        given(commentService.getCommentsAfter(eq(1L), eq("BBS_001"), eq(100L), any(Pageable.class))).willReturn(page);
+
+        mockMvc.perform(get("/api/v1/comments")
+                        .param("pstSn", "1")
+                        .param("bbsId", "BBS_001")
+                        .param("afterAnsSn", "100")
+                        .param("size", "100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.list[0].ansSn").value(101))
+                .andExpect(jsonPath("$.data.total").value(30));
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(boardAccess, commentService);
+        order.verify(boardAccess).assertCommentReadAccess("BBS_001", 1L);
+        order.verify(commentService).getCommentsAfter(eq(1L), eq("BBS_001"), eq(100L), any(Pageable.class));
+        verify(commentService, never()).getComments(anyLong(), anyString(), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("열람이 거부되면 번호 뒤부터 읽기도 실행하지 않는다")
+    void getComments_deniedPostDoesNotReadAfterCursor() throws Exception {
+        doThrow(new BusinessException(CommonErrorCode.ACCESS_DENIED))
+                .when(boardAccess).assertCommentReadAccess("WRONG_BBS", 1L);
+
+        mockMvc.perform(get("/api/v1/comments")
+                        .param("pstSn", "1")
+                        .param("bbsId", "WRONG_BBS")
+                        .param("afterAnsSn", "100"))
+                .andExpect(status().isForbidden());
+
+        verify(commentService, never()).getCommentsAfter(anyLong(), anyString(), anyLong(), any(Pageable.class));
+    }
+
+    @Test
     @DisplayName("댓글 삭제 성공 — 삭제 전에 게시글 접근 가드를 지난다")
     void deleteComment_Success() throws Exception {
         given(commentService.getCommentLocation(1L))

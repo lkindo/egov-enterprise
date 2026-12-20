@@ -192,7 +192,7 @@ export function useSurveyQuestionsMutations({
   });
 
   const addItem = useMutation({
-    mutationFn: ({ srvyVersion, ...payload }: { srvyQstnSn: number; srvySn: number; artclCn: string; srvyVersion: SurveyVersion }) =>
+    mutationFn: ({ srvyVersion, ...payload }: { srvyQstnSn: number; srvySn: number; artclCn: string; etcAnsYn?: string; srvyVersion: SurveyVersion }) =>
       surveyAdminService.createItem(payload.srvyQstnSn, payload, srvyVersion),
     onSuccess: async (result, { srvySn: targetSrvySn, srvyVersion }) => {
       setNewItemFor(null);

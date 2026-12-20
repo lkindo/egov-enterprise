@@ -57,6 +57,16 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
 
 ### 1.2 SSH 연결이 끊긴 배포의 판정
 
+2026-12-20에 [직전 조사 종료](https://github.com/lkindo/egov-enterprise/actions/runs/50446565043) 이후 [50574774640](https://github.com/lkindo/egov-enterprise/actions/runs/50574774640)까지 릴리스 17개를 추가 확인했다. SSH 배포 단계가 실행된 13건은 모두 성공했다. 격리 Linux에서 [수신기 시험](../../scripts/deploy-receiver.test.mjs) 5건도 통과했다. 이 시험은 전환 실패·마이그레이션 포함 실패·edge 복구를 모의 실행하며 실제 SSH 연결은 열지 않는다.
+
+연결 종료를 조사할 때는 다음 세 가지를 구분한다.
+
+| 확인한 증거 | 판정과 조치 |
+|---|---|
+| 키 교환 중 연결 재설정 | 해당 연결은 원격 명령 실행 전 종료됐다. 해당 시각의 SSH 서비스 접속 제한 기록과 네트워크 종료 기록을 대조한다. |
+| 종료 코드 255와 연결 종료 문구만 존재 | 원격 실행 여부는 미확정이다. 배포 잠금과 현재 이미지 리비전, 마지막 성공 기록을 확인할 때까지 재실행하지 않는다. |
+| 서비스 전환 후 완료 기록이 없음 | 가동본과 DB 마이그레이션 적용 상태를 대조한다. 스키마가 바뀌었으면 4.1절의 복구 순서를 따른다. |
+
 2026-12-19에 [49313603062](https://github.com/lkindo/egov-enterprise/actions/runs/49313603062)부터 [50446565043](https://github.com/lkindo/egov-enterprise/actions/runs/50446565043)까지 자동 릴리스 60개를 확인했다. 이 중 5개 실행에서 SSH 단계가 총 7회 실패했다. GitHub가 기록한 단계 시작과 종료의 차이는 0~1초였고 종료 코드는 모두 255였다. 60개에는 배포를 건너뛴 실행도 포함된다.
 
 - [실행 50075115203](https://github.com/lkindo/egov-enterprise/actions/runs/50075115203)은 세 번 모두 실패했고, [50122284601](https://github.com/lkindo/egov-enterprise/actions/runs/50122284601)과 [50182225644](https://github.com/lkindo/egov-enterprise/actions/runs/50182225644)도 연결 종료로 실패했다.

@@ -267,7 +267,7 @@ test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례�
   assert.throws(() => remove(moved), /cannot be removed/);
   add('Another');
   const args = [cli, 'extend-java', '--root', root, '--remove', moved, '--reason', '독립 추가한 신청서 자료형을 제거한다'];
-  assert.throws(() => execFileSync(process.execPath, [...args, '--move-from', moved], { stdio: 'pipe' }), /Usage|one source/);
+  assert.throws(() => execFileSync(process.execPath, [...args, '--move-from', moved], { stdio: 'pipe' }), /Cannot combine --move-from and --remove/);
   assert.deepEqual([get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)], afterMove);
   const result = JSON.parse(execFileSync(process.execPath, args, { encoding: 'utf8' }));
   assert.deepEqual(result, { addedSources: [], removedSource: moved, certificationEligible: false, environmentApproved: false });
@@ -333,6 +333,43 @@ test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례�
   assert.equal(get(MANIFEST_PATH), manifest());
   assert.throws(importDomain, /exists/i);
   assert.equal(get(target('Application')), get('incoming/Application.java'));
+  put('rules/Rule.java', 'package local.rules; public record Rule(int days) {}');
+  put('queries/Lookup.java', 'package local.queries; public record Lookup(String query) {}');
+  const batch = (...dirs) => JSON.parse(execFileSync(process.execPath,
+    [cli, 'add-domain', '--root', root, ...dirs.flatMap(dir => ['--from', file(dir)]), '--reason', importArgs.at(-1)],
+    { encoding: 'utf8', stdio: 'pipe' }));
+  const saved = [get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
+  assert.throws(() => batch(), /Specify --from/);
+  assert.throws(() => batch('rules', 'rules'), /distinct Java packages/);
+  assert.throws(() => batch('rules', 'incoming'), /exists/i);
+  assert.equal(existsSync(file(java('rules/Rule'))), false);
+  assert.deepEqual([get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)], saved);
+  assert.deepEqual(batch('rules', 'queries').addedSources.map(row => row.type).sort(), ['local.queries.Lookup', 'local.rules.Rule']);
+  assert.equal(get(java('rules/Rule')), get('rules/Rule.java'));
+  assert.equal(get(java('queries/Lookup')), get('queries/Lookup.java'));
+  assert.equal(get(MANIFEST_PATH), manifest());
+  const revise = (flag, ...paths) => JSON.parse(execFileSync(process.execPath,
+    [cli, 'extend-java', '--root', root, ...paths.flatMap(path => [flag, path]), '--reason', importArgs.at(-1)],
+    { encoding: 'utf8', stdio: 'pipe' }));
+  const oldPaths = [java('rules/Rule'), java('queries/Lookup')];
+  const destinations = [java('revised/Rule'), java('revised/Lookup')];
+  const priorBatch = [get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
+  for (const [i, old] of oldPaths.entries()) {
+    put(destinations[i], get(old).replace(/package local\.\w+;/, 'package local.revised;'));
+    rmSync(file(old));
+  }
+  assert.throws(() => revise('--move-from', oldPaths[0]), /cannot be removed/);
+  assert.throws(() => revise('--move-from', ...oldPaths, java('Core')), /independent source/);
+  assert.deepEqual([get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)], priorBatch);
+  assert.deepEqual(revise('--move-from', ...oldPaths).addedSources.map(row => row.path).sort(), [...destinations].sort());
+  assert.equal(get(MANIFEST_PATH), manifest());
+  for (const path of destinations) rmSync(file(path));
+  assert.throws(() => revise('--remove', ...destinations, destinations[0]), /[Dd]uplicate/);
+  assert.deepEqual(revise('--remove', ...destinations), { addedSources: [], removedSources: destinations,
+    certificationEligible: false, environmentApproved: false });
+  assert.equal(get(lock), original);
+  assert.equal(get(MANIFEST_PATH), manifest());
+  assert.ok(!JSON.parse(get(HARNESS_PROFILE_PATH)).retained.some(row => destinations.includes(row.path)));
   const before = [get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
   add('Removed');
   assert.throws(extend, /resurrected/);

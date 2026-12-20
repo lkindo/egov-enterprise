@@ -89,6 +89,14 @@ public class SurveySubmissionApiController {
     @Operation(summary = "설문 응답 제출",
             description = "문항 조회 시 받은 srvyVersion이 다르면 409입니다. 같은 사용자의 재제출은 거부합니다.")
     @nuri.api.support.ConflictResponse("문항 조회 때 받은 설문 버전과 다름")
+    @io.swagger.v3.oas.annotations.responses.ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+                    description = "설문 응답 제출 성공", useReturnTypeSchema = true),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
+                    description = "설문 제출 대기 시간 초과 또는 대기 중단 (S002)",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(ref = "#/components/schemas/ApiResponseVoid")))
+    })
     @PostMapping("/responses")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveySubmissionApiController#submit')")
     public ResponseEntity<ApiResponse<Integer>> submit(

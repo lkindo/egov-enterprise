@@ -71,6 +71,22 @@ class JdbcUserRateLimitStoreTest {
     }
 
     @Test
+    void quotaMetricReportsTheSelectedStoreWithoutReadingUserBuckets() {
+        var registry = new io.micrometer.prometheusmetrics.PrometheusMeterRegistry(
+                io.micrometer.prometheusmetrics.PrometheusConfig.DEFAULT);
+        try {
+            new DispatchQuotaMetrics(store).bindTo(registry);
+            assertThat(registry.scrape()).contains("nuri_dispatch_quota_jdbc 1.0");
+            registry.clear();
+            new DispatchQuotaMetrics(new InMemoryUserRateLimitStore(System::nanoTime, 10)).bindTo(registry);
+            assertThat(registry.scrape()).contains("nuri_dispatch_quota_jdbc 0.0");
+            org.mockito.Mockito.verifyNoInteractions(jdbcTemplate);
+        } finally {
+            registry.close();
+        }
+    }
+
+    @Test
     @DisplayName("0 이하 요청과 한도 초과 배치는 DB 접근 없이 판정한다")
     void fastPathValidationsAvoidDatabaseRoundTrips() {
         long window = Duration.ofHours(1).toNanos();

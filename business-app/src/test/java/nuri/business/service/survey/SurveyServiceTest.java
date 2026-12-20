@@ -842,10 +842,12 @@ class SurveyServiceTest {
         assertThat(question.getQstnSn()).isEqualTo(5L);
     }
 
-    @Test
-    @DisplayName("[DIP B4 P6] 응답이 모인 문항의 선택지 문구는 바꿀 수 없다(409)")
-    void updateItem_lockedAfterResponses() {
-        SurveyArticle item = SurveyArticle.builder().srvyArtclSn(401L).srvySn(201L).srvyQstnSn(301L).artclCn("예").build();
+    @ParameterizedTest
+    @CsvSource({",Y", "N,Y", "Y,N"})
+    @DisplayName("응답이 모인 문항의 선택지 문구나 직접 입력 허용 여부는 바꿀 수 없다(409)")
+    void updateItem_lockedAfterResponses(String original, String requested) {
+        SurveyArticle item = SurveyArticle.builder().srvyArtclSn(401L).srvySn(201L).srvyQstnSn(301L)
+                .artclCn("예").etcAnsYn(original).build();
         given(iemRepository.findById(401L)).willReturn(Optional.of(item));
         givenItemSurvey(401L);
         given(rsltRepository.countBySrvyQstnSn(301L)).willReturn(2L);
@@ -857,9 +859,10 @@ class SurveyServiceTest {
         assertThat(item.getArtclCn()).isEqualTo("예");
 
         assertThatThrownBy(() -> surveyService.updateItem(SurveyArticleDto.builder().srvyVersion(0)
-                .srvyArtclSn(401L).artclSn(1L).artclCn("예").etcAnsYn("Y").build()))
+                .srvyArtclSn(401L).artclSn(1L).artclCn("예").etcAnsYn(requested).build()))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.RESOURCE_IN_USE);
+        assertThat(item.getEtcAnsYn()).isEqualTo(original);
     }
 
     @Test

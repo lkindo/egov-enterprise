@@ -48,6 +48,13 @@ describe('commentService generated response contract', () => {
     });
   });
 
+  it('마지막 댓글 번호를 쪽 번호 없이 목록 API에 전달한다', async () => {
+    client.getRaw.mockResolvedValueOnce(successEnvelope(pageOf([comment])));
+    const params = { pstSn: 7, bbsId: 'BBSMSTR_A', afterAnsSn: 10, size: 100 };
+    await commentService.getComments(params);
+    expect(client.getRaw).toHaveBeenCalledWith('comments', { params });
+  });
+
   it('화면 식별에 필요한 generated Comment 필드가 빠진 행은 경계에서 거부한다', async () => {
     client.getRaw.mockResolvedValueOnce(successEnvelope(pageOf([{ ...comment, ansSn: undefined }])));
 
