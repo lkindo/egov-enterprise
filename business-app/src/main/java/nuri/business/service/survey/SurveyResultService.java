@@ -10,15 +10,20 @@ import nuri.business.service.survey.dto.SurveyResultDto;
 import nuri.business.service.survey.dto.SurveyStatsDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.persistence.VendorSqlDialect;
 import nuri.foundation.core.util.EntityVersions;
 import nuri.foundation.core.util.ServiceTime;
+import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -42,6 +47,9 @@ public class SurveyResultService {
     private final SurveyInfoRepository infoRepository;
     private final UserRepository userRepository;
     private final EntityManager entityManager;
+    private final JdbcTemplate jdbc;
+    private final VendorSqlDialect vendorSql;
+    private static final int SUBMISSION_NAMESPACE = 0x53525659; // SRVY
 
     /**
      * 응답 목록(관리). 설문(선택)과 응답자명 부분일치(선택)로 좁힌다. 설문으로 좁히는 데 설문 열람 권한을 더 묻지 않는다 —
@@ -185,13 +193,16 @@ public class SurveyResultService {
                 "제출자 또는 전체 답변 묶음을 확인할 수 없어 취소할 수 없습니다. 이전 응답을 확인해 주세요.");
     }
 
+    private record SubmissionCatalog(Map<Long, SurveyQuestion> questions,
+                                     Map<Long, SurveyQuestionRepository.SubmissionOption> articles,
+                                     Set<Long> answerableQuestions) {
+    }
+
     /**
      * 설문 응답 제출. 답변 N건이 행 N개가 된다.
      *
-     * <p>설문 행의 DB 쓰기 잠금을 먼저 얻고, 같은 트랜잭션에서 중복 검사와 전체 답변 저장을 한다.
-     * 다중 애플리케이션 인스턴스에서도 대기 중인 요청은 선행 제출의 커밋 뒤 중복을 확인한다.
-     * 한 설문의 제출은 직렬화되며 서로 다른 설문은 독립적으로 처리한다.
-     * 문항·선택지 편집과 공개 상태 변경·삭제도 같은 행을 먼저 잠그므로 제출은 커밋된 구조와 상태를 검증한다.
+     * <p>먼저 설문 행을 잠가 편집·취소를 막는다. PostgreSQL에서는 제출끼리 공유하고 같은 응답자만
+     * 트랜잭션 잠금으로 직렬화한다. 대기 후 중복 조회가 앞선 커밋을 보도록 READ COMMITTED를 쓴다.
      *
      * <p><b>중복 제출 방어는 두 겹이다.</b>
      * <ol>
@@ -208,15 +219,12 @@ public class SurveyResultService {
      * <p>앵커는 이미 존재하는 설문 행이므로 개인정보를 보유한 응답자 테이블을 새로 쓰지 않는다.
      * 제출이 롤백되면 답변과 잠금이 함께 해제되어 이후 정상 제출이 가능하다.
      */
-    private record SubmissionCatalog(Map<Long, SurveyQuestion> questions,
-                                     Map<Long, SurveyQuestionRepository.SubmissionOption> articles,
-                                     Set<Long> answerableQuestions) {
-    }
-
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int submitResponse(Long srvySn, SurveyResponseSubmitDto dto) {
         Objects.requireNonNull(srvySn);
-        SurveyInfo survey = infoRepository.findByIdForSubmission(srvySn)
+        boolean shared = vendorSql != null && entityManager.getEntityManagerFactory()
+                .unwrap(SessionFactoryImplementor.class).getJdbcServices().getDialect() instanceof PostgreSQLDialect;
+        SurveyInfo survey = (shared ? infoRepository.findByIdForShare(srvySn) : infoRepository.findByIdForSubmission(srvySn))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         // 작성 중인 설문에는 응답하지 않는다 — 없는 설문과 같다.
         if (!survey.isReleased()) {
@@ -227,6 +235,11 @@ public class SurveyResultService {
 
         String submitter = SecurityUtil.getCurrentLoginId()
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHORIZED, "로그인이 필요합니다."));
+        if (shared) {
+            // 충돌은 서로 다른 응답자를 대기시킬 뿐이다. 실제 중복 판정은 원래의 설문 번호와 로그인 ID로 한다.
+            vendorSql.lockForTransaction(jdbc, SUBMISSION_NAMESPACE, Objects.hash(srvySn, submitter),
+                    Duration.ofSeconds(5));
+        }
         if (resultRepository.existsBySrvySnAndFrstRgtrId(srvySn, submitter)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이미 응답한 설문입니다.");
         }

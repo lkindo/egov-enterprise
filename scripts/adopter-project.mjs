@@ -163,22 +163,28 @@ function readDomainPackage(source) {
 }
 
 /** 여러 패키지를 한 번에 등록한다. 일부만 남으면 패키지 사이 참조가 끊어진다. */
-export function addIndependentDomain(root, source, reason) {
+export function addIndependentDomain(root, source, reason, moduleSources = []) {
   check(upstreamRelinquished(root), 'Independent domains require upstream relinquishment');
-  const packages = (Array.isArray(source) ? source : [source]).map(readDomainPackage);
-  check(packages.length && new Set(packages.map(entry => entry.pkg)).size === packages.length,
+  const packages = [source ?? []].flat().map(dir => ({ module: 'business-app', ...readDomainPackage(dir) }));
+  for (const spec of moduleSources) {
+    const match = /^(business-app|business-core|api-server)=(.+)$/u.exec(spec);
+    check(match, 'Expected --from-module business-app|business-core|api-server=DIR');
+    packages.push({ module: match[1], ...readDomainPackage(match[2]) });
+  }
+  check(packages.length, 'Specify --from or --from-module with a Java package directory');
+  check(new Set(packages.map(entry => entry.pkg)).size === packages.length,
     'Specify distinct Java packages');
-  const base = 'business-app/src/main/java';
   const created = [];
   const copied = [];
   try {
     // 부모를 먼저 복사해야 새 하위 패키지를 기존 파일로 오인하지 않는다.
-    for (const { pkg, sources } of packages.sort((a, b) => a.pkg.length - b.pkg.length)) {
+    for (const { module, pkg, sources } of packages.sort((a, b) => a.pkg.length - b.pkg.length)) {
+      const base = `${module}/src/main/java`;
       let directory = root;
       for (const segment of [...base.split('/'), ...pkg.split('.')]) {
         directory = resolve(directory, segment);
         if (!existsSync(directory)) {
-          check(directory.startsWith(resolve(root, base) + sep), 'Missing business-app Java source directory');
+          check(directory.startsWith(resolve(root, base) + sep), `Missing ${module} Java source directory`);
           mkdirSync(directory);
           created.push(directory);
         }
@@ -259,10 +265,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const [command, ...args] = process.argv.slice(2);
     const options = { root: ROOT };
-    const usage = 'Usage: init|register|verify|detach|extend-java|add-domain|status [add-domain: --from DIR [--from DIR ...]] [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: (--move-from OLD_PATH)... | (--remove OLD_PATH)...]';
+    const usage = 'Usage: init|register|verify|detach|extend-java|add-domain|status [add-domain: (--from DIR | --from-module MODULE=DIR)...] [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: (--move-from OLD_PATH)... | (--remove OLD_PATH)...]';
     for (let i = 0; i < args.length; i += 2) {
       const change = command === 'extend-java' && ['--move-from', '--remove'].includes(args[i]);
-      const source = command === 'add-domain' && args[i] === '--from';
+      const source = command === 'add-domain' && ['--from', '--from-module'].includes(args[i]);
       check((change || source || ['--root', '--reason', '--owner'].includes(args[i])) && args[i + 1], usage);
       if (source || change) (options[args[i].slice(2)] ??= []).push(args[i + 1]);
       else options[args[i].slice(2)] = args[i + 1];
@@ -271,7 +277,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (command === 'status') {
       console.log(JSON.stringify(adopterStatus(resolve(options.root))));
     } else if (command === 'add-domain') {
-      console.log(JSON.stringify(addIndependentDomain(resolve(options.root), options.from, options.reason)));
+      console.log(JSON.stringify(addIndependentDomain(resolve(options.root), options.from, options.reason, options['from-module'])));
     } else if (command === 'extend-java') {
       console.log(JSON.stringify(extendIndependentJava(resolve(options.root), options.reason, options['move-from'], options.remove)));
     } else if (command === 'verify') {

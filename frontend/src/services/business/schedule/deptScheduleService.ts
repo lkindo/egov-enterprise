@@ -35,9 +35,7 @@ class DeptScheduleService extends ApiService {
 
   /**
    * 월별 일정 데이터 조회
-   * @param params { yearMonth: 'yyyyMM' } — ⚠ 하이픈 없는 6자여야 한다.
-   *   ScheduleRepository.findMonthlySchedules 가 CONCAT(:yearMonth,'01') / CONCAT(:yearMonth,'31') 로
-   *   varchar(8) 'yyyyMMdd' 컬럼과 문자열 비교하므로, 'yyyy-MM' 을 보내면 예외 없이 조용히 0건이 된다.
+   * @param params yearMonth는 yyyyMM 형식이다. 하이픈을 포함하면 서버가 400으로 거부한다.
    * @returns 일정 배열 (PageResponse 봉투가 아니라 배열이 그대로 온다)
    */
   public async getDeptScheduleMonthList(params: { yearMonth: string }): Promise<DeptSchedule[]> {

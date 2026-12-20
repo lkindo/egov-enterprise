@@ -715,7 +715,16 @@ node scripts/restore-drill.mjs --synthetic-backup build/pre-deploy --migrations 
 node scripts/restore-drill.mjs --backup-dir build/pre-deploy --migrations previous --rehearse-upgrade api-server/src/main/resources/db/migration --output build/pre-deploy-result.json
 ```
 
-`--rehearse-upgrade`는 합성 백업만 받는다. 첫 일회용 DB에서 직전 버전을 검증하고 배포 후보를 적용·검증한다. 복원본의 버전이 직전 버전보다 높고 배포 후보의 가장 높은 `V` 마이그레이션 버전과 일치하는지 확인한다. 그 뒤 DB를 정리하고 새 일회용 DB에 같은 덤프를 복원해 아래의 일반 검사를 수행한다. 결과의 `upgrade.from`, `upgrade.to`, 복원된 `schema-version`, 덤프 해시와 전체 `PASS`를 확인한다. 버전 파일이 없거나 적용 실패·버전 유지·목표 버전 불일치가 발생하면 명령이 실패하므로 배포를 보류한다. 이 연습은 앱 기동·실제 첨부 저장소·운영 데이터 손실 폭을 검증하지 않는다.
+`--rehearse-upgrade`는 합성 백업만 받는다. 첫 일회용 DB에서 직전 버전을 검증하고 배포 후보를 적용·검증한다. 복원본의 버전이 직전 버전보다 높고 배포 후보의 가장 높은 `V` 마이그레이션 버전과 일치하는지 확인한다. 그 뒤 DB를 정리하고 새 일회용 DB에 같은 덤프를 복원해 아래의 일반 검사를 수행한다. 결과의 `upgrade.from`, `upgrade.to`, 복원된 `schema-version`, 덤프 해시와 전체 `PASS`를 확인한다. 직전 버전 검증을 마친 뒤 후보의 적용·검증이 실패해도 같은 백업으로 별도 복원을 시도한다. `upgrade.status`와 `upgrade.restoreStatus`가 모두 `PASS`여야 전체가 통과한다. `upgrade.millis`는 후보 적용·검증 시간이고 `durations.totalMillis`는 두 번째 DB의 독립 복원 검사 시간이다. 버전 파일이 없거나 적용 실패·버전 유지·목표 버전 불일치가 발생하면 명령이 실패하므로 배포를 보류한다. 이 연습은 앱 기동·실제 첨부 저장소·운영 데이터 손실 폭을 검증하지 않는다.
+
+2026-12-20 격리 PostgreSQL의 2.169 합성 백업으로 두 경로를 확인했다. 실패 시험은 **일회용 복사본**에서만 2.170 뒤에 0으로 나누는 버전 파일을 추가했다. 두 경로 모두 같은 덤프를 새 DB에 복원해 2.169를 확인했으며 첨부와 자원 정리를 포함한 9개 검사가 통과했다.
+
+| 후보 | 후보 적용·검증 | 직전 버전 복원 검사 | 그중 pg_restore | 전체 판정 |
+|---|---:|---:|---:|---|
+| 2.170 | 12.623초 | 24.459초 | 6.176초 | PASS |
+| 2.170 뒤 오류 주입 | 7.058초 후 실패 | 28.931초 | 5.510초 | FAIL |
+
+위 시간에는 운영 백업 전송, 앱 재기동과 사용자 서비스 복구 확인이 포함되지 않는다. 운영 RTO는 해당 환경에서 따로 잰다.
 
 도구 자체는 합성 백업 세트로 점검한다. `node scripts/restore-drill.mjs --synthetic-backup <새 디렉터리>` 가 현재
 마이그레이션(V2 체인은 target 2.99 뒤 인가 Contract 를 거치고, `V1_0` 기준선 번들은 바로 끝까지 올린다)으로 만든 DB 에 합성 첨부 2건·감사 원장 행 2건·고아 후보 1건을 넣어 §2 와 같은 다섯 파일과

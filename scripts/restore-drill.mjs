@@ -718,11 +718,27 @@ async function rehearseUpgrade({ backupDir, migrations, verbose }, next) {
     await restoreDatabase(context);
     await validateFlyway(context);
     await checkSchemaVersion(context);
-    return { ...upgradeSyntheticRestore(runtime, backup, next), dumpSha256: backup.sha256['db.dump'] };
+    const started = Date.now();
+    const source = { from: backup.schemaVersion, dumpSha256: backup.sha256['db.dump'] };
+    try {
+      const versions = upgradeSyntheticRestore(runtime, backup, next);
+      return { ...source, ...versions, status: 'PASS', millis: Date.now() - started };
+    } catch (error) {
+      // 합성 후보 적용 실패도 별도 DB에서 직전 버전의 복원을 확인한다. 원시 오류는 저장하지 않는다.
+      if (!(error instanceof DrillError)) throw error;
+      return { ...source, status: 'FAIL', millis: Date.now() - started, reason: error.message };
+    }
   } finally {
     const cleanup = runtime.cleanup();
     if (cleanup.residualResources || cleanup.listingFailed) throw fail('배포 리허설 자원 정리를 확인하지 못했다');
   }
+}
+
+export function recordUpgrade(summary, upgrade) {
+  if (!summary.backup?.synthetic || summary.backup.sha256['db.dump'] !== upgrade.dumpSha256
+    || summary.backup.schemaVersion !== upgrade.from) throw fail('배포 전 합성 백업이 바뀌었다');
+  summary.upgrade = { ...upgrade, restoreStatus: summary.status };
+  if (upgrade.status !== 'PASS') summary.status = 'FAIL';
 }
 
 function parseArguments(argv) {
@@ -760,9 +776,8 @@ async function main(argv) {
   const upgrade = options['rehearse-upgrade'] && await rehearseUpgrade(config, path.resolve(options['rehearse-upgrade']));
   const summary = await runDrill(config);
   if (upgrade) {
-    summary.upgrade = upgrade;
-    if (!summary.backup?.synthetic || summary.backup.sha256['db.dump'] !== upgrade.dumpSha256
-      || summary.backup.schemaVersion !== upgrade.from) throw fail('배포 전 합성 백업이 바뀌었다');
+    recordUpgrade(summary, upgrade);
+    process.stdout.write(`${upgrade.status} upgrade (${upgrade.millis}ms)${upgrade.reason ? ' — ' + upgrade.reason : ''}\n`);
   }
   const output = resultPath(options, summary.runId);
   mkdirSync(path.dirname(output), { recursive: true });
