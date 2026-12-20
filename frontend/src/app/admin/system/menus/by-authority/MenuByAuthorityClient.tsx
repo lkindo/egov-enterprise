@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { ChevronRight, File, Folder, Loader2, Network, RefreshCcw, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { ErrorStateDisplay } from '@/app/components/ui/status-displays';
 import { authorAdminService, AuthorInfo } from '@/services/foundation/system/AuthorAdminService';
-import { authorizationAdminService } from '@/services/foundation/system/AuthorizationAdminService';
 import { menuAdminService } from '@/services/foundation/system/MenuAdminService';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -148,6 +147,7 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
       if (canReadMenus) {
         return menuAdminService.getAllMenus();
       }
+      const { authorizationAdminService } = await import('@/services/foundation/system/AuthorizationAdminService');
       const catalog = await authorizationAdminService.getCatalog();
       return catalog.navigation
         .map((item, index) => ({

@@ -17,7 +17,7 @@ import { StandardDataTable } from '@/app/components/ui/standard-data-table';
 import { DataExportExcel } from '@/app/components/ui/data-export-excel';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { EMPTY_PERIOD, PeriodFilter, periodProblem, type PeriodValue } from '@/app/components/patterns/period-filter';
-import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/standard-tabs';
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
 import { StatsHubFallback } from './StatsHubFallback';
 import { StatsHubNavigationProvider, SummaryStat } from './StatsHubParts';
 
