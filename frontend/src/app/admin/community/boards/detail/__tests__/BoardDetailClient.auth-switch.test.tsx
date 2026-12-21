@@ -19,6 +19,8 @@ import type { UserInfo } from '@/services/foundation/auth/authService';
 const mocks = vi.hoisted(() => ({
   getArticle: vi.fn(),
   getCurrentUser: vi.fn(),
+  reload: vi.fn(),
+  reopen: vi.fn(),
   sessionHandler: null as null | ((message: { type: 'signed-in' } | { type: 'signed-out' }) => void),
   master: { bbsTtl: '테스트 게시판', tmpltId: 'TMPLT_LIST', requiredEditPermissions: [] },
 }));
@@ -30,6 +32,9 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/services/foundation/auth/authService', () => ({
   authService: { login: vi.fn(), logout: vi.fn(), getCurrentUser: mocks.getCurrentUser },
 }));
+// 다른 계정이 확정되면 AuthContext 가 문서를 다시 받으라고 한다. 이 시험은 다시 받기 전까지(또는 '나가기 확인'을 취소해 남은
+//   화면에서) 화면이 스스로 이전 계정의 자료를 쓰지 않는지 본다.
+vi.mock('@/lib/auth/page-reload', () => ({ reloadCurrentPage: mocks.reload, reopenForAnotherAccount: mocks.reopen }));
 vi.mock('@/lib/auth/session-broadcast', () => ({
   announceSession: vi.fn(),
   listenSession: (handler: (message: { type: 'signed-in' } | { type: 'signed-out' }) => void) => {
@@ -89,6 +94,7 @@ async function signInAsBobElsewhere() {
   mocks.getCurrentUser.mockResolvedValue(userOf('bob'));
   await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
   await waitFor(() => expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(mocks.reopen).toHaveBeenCalledTimes(1));
 }
 
 describe('게시글 상세 — 화면이 떠 있는 채 계정이 바뀔 때', () => {
@@ -106,6 +112,8 @@ describe('게시글 상세 — 화면이 떠 있는 채 계정이 바뀔 때', (
     expect(screen.getByRole('heading', { name: 'alice 의 비밀글' })).toBeInTheDocument();
     expect(mocks.getArticle).not.toHaveBeenCalled();
     expect(client.getQueryData(detailKey)).toEqual(ALICE_SECRET);
+    expect(mocks.reload).not.toHaveBeenCalled();
+    expect(mocks.reopen).not.toHaveBeenCalled();
   });
 
   it('다른 계정으로 바뀌면 이전 계정의 첫 글을 캐시에 다시 넣지 않고, 다시 읽는 동안 그렇다고 말한 뒤 새 계정의 글을 보인다', async () => {
