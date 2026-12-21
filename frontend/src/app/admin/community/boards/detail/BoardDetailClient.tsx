@@ -505,6 +505,7 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
                 onClick={handleLike}
                 disabled={activeAction !== null}
                 aria-busy={activeAction === 'like' || undefined}
+                aria-label="게시글 추천"
                 aria-pressed={recommended}
                 aria-describedby={recommended ? 'board-detail-like-count board-detail-like-hint' : 'board-detail-like-count'}
                 size="sm"
