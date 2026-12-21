@@ -3,10 +3,11 @@
 -- ① tb_rward_manage.fk_tb_rward_manage_tb_ifml_atrz_info 제거:
 --    결재 승인 절차는 제품에서 퇴역했고 RewardManage 엔티티도 ifml_atrz_sn·informalSanction 매핑을 제거한다.
 --    물리 컬럼(ifml_atrz_sn)과 기존 인덱스는 데이터·하위호환을 위해 보존한다.
--- ② tb_schdl_info CHECK 제약 3건(공유 범위 코드, 8자리 yyyyMMdd 형식, 시작일<=종료일):
+-- ② tb_schdl_info CHECK 제약 3건(공유 범위 코드, 8자리 숫자 형식, 시작일<=종료일):
+--    정규식은 8자리 숫자 형식만 검사하며 실제 달력 유효성은 앱(Ymd.OPTIONAL_PATTERN)이 검사한다.
 --    기존 공유 DB 레거시 행을 깨지 않도록 먼저 NOT VALID 로 멱등 추가해 신규·수정 쓰기만 즉시 차단하고,
 --    위반 행이 0건인 제약에 한해 VALIDATE CONSTRAINT 를 실행한다. 위반 행이 남아 있으면 NOTICE 만 남기고
---    NOT VALID 상태를 유지한다.
+--    NOT VALID 상태를 유지하며, 승인된 데이터 정리 후 별도 VALIDATE CONSTRAINT 를 수행한다.
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '60s';
 

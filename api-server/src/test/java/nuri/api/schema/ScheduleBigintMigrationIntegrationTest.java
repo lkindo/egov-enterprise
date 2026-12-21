@@ -128,8 +128,24 @@ class ScheduleBigintMigrationIntegrationTest extends SharedPostgresMigrationTest
     }
 
     @Test
-    @DisplayName("V2_172 는 레거시 위반 행이 있으면 롤백 없이 NOT VALID 로 남기되 신규 위반 INSERT 는 23514 로 막는다")
-    void v2172KeepsNotValidWhenLegacyViolatingRowsExist() throws Exception {
+    @DisplayName("V2_172 는 제약별 레거시 위반 행이 있을 때 해당 제약만 NOT VALID 로 남기고 나머지는 검증 완료하며 신규 위반은 23514 로 막는다")
+    void v2172KeepsOnlyViolatedConstraintNotValid() throws Exception {
+        assertSingleConstraintRemainsNotValid(
+                "INSERT INTO tb_schdl_info(schdl_nm, schdl_se_cd) VALUES ('구분 위반', '9')",
+                "ck_tb_schdl_info_se_cd",
+                "INSERT INTO tb_schdl_info(schdl_nm, schdl_se_cd) VALUES ('신규 구분 위반', '')");
+        assertSingleConstraintRemainsNotValid(
+                "INSERT INTO tb_schdl_info(schdl_nm, schdl_bgng_ymd) VALUES ('형식 위반', '202612XX')",
+                "ck_tb_schdl_info_ymd_fmt",
+                "INSERT INTO tb_schdl_info(schdl_nm, schdl_bgng_ymd) VALUES ('신규 형식 위반', '')");
+        assertSingleConstraintRemainsNotValid(
+                "INSERT INTO tb_schdl_info(schdl_nm, schdl_bgng_ymd, schdl_end_ymd) VALUES ('순서 위반', '20261231', '20261201')",
+                "ck_tb_schdl_info_ymd_order",
+                "INSERT INTO tb_schdl_info(schdl_nm, schdl_bgng_ymd, schdl_end_ymd) VALUES ('신규 순서 위반', '20261231', '20261201')");
+    }
+
+    private void assertSingleConstraintRemainsNotValid(String legacyInsertSql, String expectedNotValid, String newViolationSql)
+            throws Exception {
         resetPublicSchema();
         try {
             flyway(MigrationVersion.fromVersion("2.99")).migrate();
@@ -139,19 +155,17 @@ class ScheduleBigintMigrationIntegrationTest extends SharedPostgresMigrationTest
             flyway(MigrationVersion.fromVersion("2.171")).migrate();
 
             try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
-                statement.executeUpdate("""
-                        INSERT INTO tb_schdl_info(schdl_nm, schdl_se_cd, schdl_bgng_ymd, schdl_end_ymd)
-                        VALUES ('레거시 위반', '9', '202612XX', '20251201')
-                        """);
+                statement.executeUpdate(legacyInsertSql);
             }
 
             flyway(MigrationVersion.fromVersion("2.172")).migrate();
             try (Connection connection = openConnection(); Statement statement = connection.createStatement()) {
-                assertThat(constraintValidated(statement, "tb_schdl_info", "ck_tb_schdl_info_se_cd")).isFalse();
-                assertThat(constraintValidated(statement, "tb_schdl_info", "ck_tb_schdl_info_ymd_fmt")).isFalse();
-                assertThat(constraintValidated(statement, "tb_schdl_info", "ck_tb_schdl_info_ymd_order")).isFalse();
-                assertCheckViolation(statement,
-                        "INSERT INTO tb_schdl_info(schdl_nm, schdl_se_cd) VALUES ('신규 위반', '9')");
+                for (String name : new String[]{"ck_tb_schdl_info_se_cd", "ck_tb_schdl_info_ymd_fmt", "ck_tb_schdl_info_ymd_order"}) {
+                    assertThat(constraintValidated(statement, "tb_schdl_info", name))
+                            .as("제약 %s 검증 상태(위반 대상: %s)", name, expectedNotValid)
+                            .isEqualTo(!name.equals(expectedNotValid));
+                }
+                assertCheckViolation(statement, newViolationSql);
             }
         } finally {
             resetPublicSchema();

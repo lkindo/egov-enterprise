@@ -208,7 +208,22 @@ class MenuInformationArchitectureMigrationIntegrationTest extends SharedPostgres
                         + "WHERE dmnd_idntfr='migration:2.171'")).isEqualTo(6);
             }
 
-            flyway(MigrationVersion.fromVersion("2.171")).migrate();
+            Map<String,String> afterFirstRun=snapshot();
+            String v2171Sql;
+            try (var input=new ClassPathResource("db/migration/V2_171__align_menu_navigation_and_retire_workflow_grant.sql").getInputStream()) {
+                v2171Sql=new String(input.readAllBytes(),StandardCharsets.UTF_8);
+            }
+            try (Connection connection=openConnection(); Statement statement=connection.createStatement()) {
+                connection.setAutoCommit(false);
+                try {
+                    statement.execute(v2171Sql);
+                    connection.commit();
+                } catch (Exception error) {
+                    connection.rollback();
+                    throw error;
+                }
+            }
+            assertThat(snapshot()).as("V2_171 SQL 직접 재실행에도 메뉴·배정·감사 이력이 그대로다").isEqualTo(afterFirstRun);
             try (Connection connection=openConnection(); Statement statement=connection.createStatement()) {
                 assertThat(number(statement,"SELECT count(*) FROM tb_authrt_chg_hstry "
                         + "WHERE dmnd_idntfr='migration:2.171'")).isEqualTo(6);
