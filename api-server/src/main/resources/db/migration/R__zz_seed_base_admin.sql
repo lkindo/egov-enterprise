@@ -619,8 +619,6 @@ BEGIN
         ('ROLE_SYSTEM', 'WEB_LOG_EXPORT'),
         ('ROLE_ADMIN', 'WEB_LOG_READ'),
         ('ROLE_SYSTEM', 'WEB_LOG_READ'),
-        ('ROLE_ADMIN', 'WORKFLOW_READ'),
-        ('ROLE_SYSTEM', 'WORKFLOW_READ'),
         ('ROLE_ADMIN', 'WORK_RPT_CREATE'),
         ('ROLE_SYSTEM', 'WORK_RPT_CREATE'),
         ('ROLE_USER', 'WORK_RPT_CREATE'),

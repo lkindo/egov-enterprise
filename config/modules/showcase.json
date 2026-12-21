@@ -44,5 +44,12 @@
     "ports": []
   },
   "requirements": [],
-  "unassignedPermissions": []
+  "unassignedPermissions": [
+    {
+      "code": "WORKFLOW_READ",
+      "bundle": null,
+      "protected": false,
+      "effect": "종료된 워크플로우 시연 화면의 기존 배정 호환 코드로, 현재 화면과 API에서는 사용하지 않으므로 새로 배정하지 않습니다."
+    }
+  ]
 }

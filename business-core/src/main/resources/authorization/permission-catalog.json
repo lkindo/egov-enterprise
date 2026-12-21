@@ -2287,10 +2287,7 @@
       "domain": "WORKFLOW",
       "action": "READ",
       "name": "워크플로우 · 종료된 시연 권한(기존 배정 호환)",
-      "defaultGroups": [
-        "ROLE_ADMIN",
-        "ROLE_SYSTEM"
-      ]
+      "defaultGroups": []
     },
     {
       "code": "WORK_RPT_CREATE",

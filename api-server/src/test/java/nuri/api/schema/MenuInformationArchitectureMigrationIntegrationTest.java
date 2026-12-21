@@ -137,9 +137,19 @@ class MenuInformationArchitectureMigrationIntegrationTest extends SharedPostgres
             //   V2_152 가 EVENT_APPLY·COMMUNITY_OPERATE 기능 권한 6행(ROLE_ADMIN·ROLE_SYSTEM·ROLE_USER × 2)과 행사 참가 메뉴의
             //   NAVIGATION 2행(참여 분류를 보는 ROLE_ADMIN·ROLE_USER)을 더하고 ADD 이력 8행을 남긴다.
             //   V2_163 이 지운 자료이용현황 메뉴의 ROLE_ADMIN 메뉴 배정 1행에 REMOVE 이력 1행을 남긴다.
+            //   V2_171 이 비활성 메뉴(9010500·9030200)의 ROLE_ADMIN 메뉴 배정 2행 REMOVE, 9030600 을 나의 업무 하위로 이동한 뒤
+            //   ROLE_USER 에 9030110·2030400·9030600 메뉴 배정 3행 ADD, 퇴역 권한 WORKFLOW_READ 2행 REMOVE 이력 총 7행을 남긴다.
             //   V2_100 자신의 효과(NAV 추가 4·제거 13)는 아래 식별자별 단언이 그대로 본다.
-            assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_type_cd='OPERATION'")).isEqualTo(566-8-8-31-8+8+6);
-            assertThat(number(statement,"SELECT count(*) FROM tb_authrt_chg_hstry")).isEqualTo(auditsBefore+17+8+6+8+1+31+1+8+1+8+8+1);
+            assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_type_cd='OPERATION'")).isEqualTo(566-8-8-31-8+8+6-2);
+            assertThat(number(statement,"SELECT count(*) FROM tb_authrt_chg_hstry")).isEqualTo(auditsBefore+17+8+6+8+1+31+1+8+1+8+8+1+7);
+            assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_cd='ROLE_ADMIN' "
+                    + "AND authrt_type_cd='NAVIGATION' AND authrt_grnt_cd IN ('9010500','9030200')")).isZero();
+            assertThat(number(statement,"SELECT count(*) FROM tb_menu_info WHERE menu_sn=9030600 AND up_menu_sn=1000000")).isEqualTo(1);
+            assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_cd='ROLE_USER' "
+                    + "AND authrt_type_cd='NAVIGATION' AND authrt_grnt_cd IN ('9030110','2030400','9030600')")).isEqualTo(3);
+            assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_type_cd='OPERATION' "
+                    + "AND authrt_grnt_cd='WORKFLOW_READ'")).isZero();
+            assertThat(number(statement,"SELECT count(*) FROM tb_authrt_chg_hstry WHERE dmnd_idntfr='migration:2.171'")).isEqualTo(7);
             assertThat(number(statement,"SELECT count(*) FROM tb_authrt_chg_hstry WHERE dmnd_idntfr='migration:2.100' "
                     + "AND chg_type_cd='ADD' AND authrt_type_cd='NAVIGATION'")).isEqualTo(4);
             assertThat(number(statement,"SELECT count(*) FROM tb_authrt_chg_hstry WHERE dmnd_idntfr='migration:2.100' "
@@ -151,12 +161,69 @@ class MenuInformationArchitectureMigrationIntegrationTest extends SharedPostgres
             assertThat(missingDefaultOperationGrants(statement)).as("기본 그룹 배정이 빠진 그룹:권한").isEmpty();
             assertThat(digest(statement,"tb_authrt_info","")).isEqualTo(before.get("tb_authrt_info"));
             assertThat(digest(statement,"tb_authrt_user_map","")).isEqualTo(before.get("tb_authrt_user_map"));
-            assertThat(digest(statement,"tb_authrt_chg_hstry","WHERE dmnd_idntfr NOT IN ('migration:2.100','migration:2.104','migration:2.120','migration:2.124','migration:2.125','migration:2.130','migration:2.134','migration:2.135','migration:2.137','migration:2.152','migration:2.163')"))
+            assertThat(digest(statement,"tb_authrt_chg_hstry","WHERE dmnd_idntfr NOT IN ('migration:2.100','migration:2.104','migration:2.120','migration:2.124','migration:2.125','migration:2.130','migration:2.134','migration:2.135','migration:2.137','migration:2.152','migration:2.163','migration:2.171')"))
                     .isEqualTo(before.get("tb_authrt_chg_hstry"));
         }
         var after=snapshot();
         flyway(null).migrate();
         assertThat(snapshot()).as("Flyway rerun never regrants or repeats the audit").isEqualTo(after);
+    }
+
+    @Test
+    @DisplayName("V2_171 은 커스텀 메뉴 상태를 보존하고 커스텀 그룹의 WORKFLOW_READ 까지 회수하며 멱등 반영된다")
+    void v2171PreservesCustomMenusAndIsIdempotent() throws Exception {
+        resetPublicSchema();
+        try {
+            flyway(MigrationVersion.fromVersion("2.99")).migrate();
+            try (Connection connection=openConnection()) { AuthorizationCutoverTestSupport.apply(connection); }
+            flyway(MigrationVersion.fromVersion("2.170")).migrate();
+
+            try (Connection connection=openConnection(); Statement statement=connection.createStatement()) {
+                statement.executeUpdate("UPDATE tb_menu_info SET use_yn='Y' WHERE menu_sn=9010500");
+                statement.executeUpdate("UPDATE tb_menu_info SET up_menu_sn=2000000 WHERE menu_sn=9030600");
+                statement.executeUpdate("INSERT INTO tb_authrt_grnt_map(authrt_cd,authrt_type_cd,authrt_grnt_cd) "
+                        + "VALUES('ROLE_USER','OPERATION','WORKFLOW_READ')");
+            }
+
+            flyway(MigrationVersion.fromVersion("2.171")).migrate();
+            try (Connection connection=openConnection(); Statement statement=connection.createStatement()) {
+                assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map "
+                        + "WHERE authrt_cd='ROLE_ADMIN' AND authrt_type_cd='NAVIGATION' AND authrt_grnt_cd='9010500'"))
+                        .isEqualTo(1);
+                assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map "
+                        + "WHERE authrt_cd='ROLE_ADMIN' AND authrt_type_cd='NAVIGATION' AND authrt_grnt_cd='9030200'"))
+                        .isZero();
+                assertThat(number(statement,"SELECT count(*) FROM tb_menu_info WHERE menu_sn=9030600 AND up_menu_sn=2000000"))
+                        .isEqualTo(1);
+                assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map "
+                        + "WHERE authrt_cd='ROLE_USER' AND authrt_type_cd='NAVIGATION' AND authrt_grnt_cd='9030600'"))
+                        .isZero();
+                assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map "
+                        + "WHERE authrt_cd='ROLE_USER' AND authrt_type_cd='NAVIGATION' AND authrt_grnt_cd IN ('9030110','2030400')"))
+                        .isEqualTo(2);
+                assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map "
+                        + "WHERE authrt_type_cd='OPERATION' AND authrt_grnt_cd='WORKFLOW_READ'"))
+                        .isZero();
+                assertThat(number(statement,"SELECT count(*) FROM tb_authrt_chg_hstry "
+                        + "WHERE dmnd_idntfr='migration:2.171'")).isEqualTo(6);
+            }
+
+            flyway(MigrationVersion.fromVersion("2.171")).migrate();
+            try (Connection connection=openConnection(); Statement statement=connection.createStatement()) {
+                assertThat(number(statement,"SELECT count(*) FROM tb_authrt_chg_hstry "
+                        + "WHERE dmnd_idntfr='migration:2.171'")).isEqualTo(6);
+            }
+        } finally {
+            resetPublicSchema();
+        }
+    }
+
+    private void resetPublicSchema() throws SQLException {
+        try (Connection connection=openConnection(); Statement statement=connection.createStatement()) {
+            connection.setAutoCommit(true);
+            statement.execute("DROP SCHEMA public CASCADE");
+            statement.execute("CREATE SCHEMA public");
+        }
     }
 
     private void assertRollback(String migration,Map<String,String> expected,String setup,String error) throws Exception {

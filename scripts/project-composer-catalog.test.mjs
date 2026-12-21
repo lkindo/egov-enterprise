@@ -109,8 +109,8 @@ function copyFixture() {
 }
 
 test('declared cross-domain foreign keys are bound to their migration evidence and owning domains', t => {
-  // Phase 0c: 자료 이용 기록이 게시판 소유가 되어 그 외래 키는 기능 안으로 들어갔다.
-  assert.equal(catalog.requiredForeignKeys.length, 4);
+  // Phase 0c: 자료 이용 기록이 게시판 소유가 되어 그 외래 키는 기능 안으로 들어갔고, V2_172(D10) 에서 포상-결재 외래 키가 제거됐다.
+  assert.equal(catalog.requiredForeignKeys.length, 3);
   assert.ok(!catalog.requiredForeignKeys.some(contract => contract.childTable === 'tb_dta_use_stats'));
   for (const contract of catalog.requiredForeignKeys) {
     const child = catalog.capabilities.find(capability => capability.id === contract.sourceDomain);
@@ -185,7 +185,7 @@ test('all producer domains and tables have one verified ownership or an explicit
   const sequences = [...new Set([...catalog.core.explicitSequences, ...catalog.capabilities.flatMap(capability => capability.database.explicitSequences)])].sort();
   assert.deepEqual(sequences, inventory.sequences);
   for (const id of ['board', 'template']) assert.ok(catalog.capabilities.find(capability => capability.id === id).database.tables.includes('tb_tmplt_info'));
-  for (const [id, target] of [['comment', 'board'], ['reward', 'informalsanction']]) {
+  for (const [id, target] of [['comment', 'board'], ['scrap', 'board']]) {
     assert.ok(catalog.capabilities.find(capability => capability.id === id).requires.some(edge => edge.domain === target && edge.kind === 'java'));
   }
   const { catalogHash, ...body } = catalog;
@@ -875,8 +875,8 @@ test('every dependency edge carries one Korean sentence per feature pair and the
   // 근거 없는 묶음 간선은 걷었다. 스크랩·행사는 코드로 게시판·결재를 요구하지만 그 반대는 없다.
   const requires = (from, to) => catalog.capabilities.find(capability => capability.id === from).requires.filter(edge => edge.domain === to).map(edge => edge.kind).sort();
   assert.deepEqual(requires('scrap', 'board'), ['java']);
-  assert.deepEqual(requires('reward', 'informalsanction'), ['java']);
-  // 행사는 결재를 참조하지 않는다 — 결재 참조는 포상의 것이고, 나눈 뒤 행사는 혼자 고를 수 있다.
+  assert.deepEqual(requires('reward', 'informalsanction'), []);
+  // 행사와 포상은 결재를 참조하지 않아 단독으로 고를 수 있다.
   assert.deepEqual(requires('event', 'informalsanction'), []);
   for (const [from, to] of [['board', 'scrap'], ['comment', 'scrap'], ['scrap', 'comment'], ['informalsanction', 'event'], ['informalsanction', 'reward']]) {
     assert.deepEqual(requires(from, to), [], `${from}>${to}`);

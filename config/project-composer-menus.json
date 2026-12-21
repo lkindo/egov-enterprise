@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "sourceMigrationHash": "7085292c6f05402204c9bc7cb811d1bdb14a54f7cf7c2574805d16b023fa836a",
+  "sourceMigrationHash": "16f2d327fa76c9f2a5a88ed5b785fae6ef6b54e09e33b44c568daa37a804f29b",
   "menus": [
     {
       "menu_sn": 1000000,
@@ -574,8 +574,8 @@
     },
     {
       "menu_sn": 9030600,
-      "up_menu_sn": 2030000,
-      "menu_ordr": 4,
+      "up_menu_sn": 1000000,
+      "menu_ordr": 8,
       "menu_nm": "메모보고 관리",
       "menu_expln": "",
       "modern_route": "/admin/operation/memo-reports",
@@ -926,10 +926,6 @@
     },
     {
       "authrt_cd": "ROLE_ADMIN",
-      "menu_sn": 9010500
-    },
-    {
-      "authrt_cd": "ROLE_ADMIN",
       "menu_sn": 9020000
     },
     {
@@ -983,10 +979,6 @@
     {
       "authrt_cd": "ROLE_ADMIN",
       "menu_sn": 9030140
-    },
-    {
-      "authrt_cd": "ROLE_ADMIN",
-      "menu_sn": 9030200
     },
     {
       "authrt_cd": "ROLE_ADMIN",
@@ -1130,6 +1122,10 @@
     },
     {
       "authrt_cd": "ROLE_USER",
+      "menu_sn": 2030400
+    },
+    {
+      "authrt_cd": "ROLE_USER",
       "menu_sn": 2040000
     },
     {
@@ -1139,6 +1135,14 @@
     {
       "authrt_cd": "ROLE_USER",
       "menu_sn": 2070000
+    },
+    {
+      "authrt_cd": "ROLE_USER",
+      "menu_sn": 9030110
+    },
+    {
+      "authrt_cd": "ROLE_USER",
+      "menu_sn": 9030600
     },
     {
       "authrt_cd": "ROLE_USER",

@@ -61,8 +61,8 @@ const SINGLE_DELETIONS = {
   dashboard: ['dashboard'],
   event: ['event'],
   help: ['help'],
-  // 포상은 결재를 요구하지만(포상의 결재 참조) 결재는 포상을 요구하지 않는다. 행사는 결재와 무관하다.
-  informalsanction: ['informalsanction', 'reward'],
+  // 포상의 결재 외래 키가 제거되어 결재는 포상을 함께 지우지 않는다. 행사는 결재와 무관하다.
+  informalsanction: ['informalsanction'],
   mail: ['mail'],
   memoreport: ['memoreport'],
   note: ['note'],
@@ -91,9 +91,12 @@ test('every single deletion of the real catalog removes exactly the frozen set',
 });
 
 test('each companion names the requirement that pulled it in with the user sentence of that pair', () => {
-  const plan = planDomainDeletion({ catalog, requested: ['informalsanction'] });
-  assert.deepEqual(plan.added, [{ domain: 'reward', because: { from: 'reward', to: 'informalsanction', kinds: ['java'],
-    userReason: '포상 데이터가 결재 문서 표를 참조합니다.' } }]);
+  const plan = planDomainDeletion({ catalog, requested: ['board'] });
+  const scrapCompanion = plan.added.find(item => item.domain === 'scrap');
+  assert.equal(scrapCompanion?.because.from, 'scrap');
+  assert.equal(scrapCompanion?.because.to, 'board');
+  assert.deepEqual(scrapCompanion?.because.kinds, ['java']);
+  assert.ok(scrapCompanion?.because.userReason.length > 0);
 });
 
 test('deletion follows requirements backwards: the requirer goes, the required stays', () => {
@@ -186,7 +189,7 @@ const API_MAIN_DELETIONS = {
   reward: ['operation/RewardManageApiController.java'],
   informalsanction: ['approval/ApprovalApiController.java',
     'approval/dto/ApprovalConfirmRequest.java', 'approval/dto/ApprovalDraftRequest.java',
-    'approval/dto/ApprovalResubmissionRequest.java', 'operation/RewardManageApiController.java'],
+    'approval/dto/ApprovalResubmissionRequest.java'],
 };
 
 function treeJava(root) {
@@ -248,7 +251,7 @@ test('the CLI prints ASCII-only JSON that PowerShell decodes regardless of the c
   const result = spawnSync(process.execPath, [script, '--json', 'informalsanction'], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /^[\x00-\x7f]*$/u, 'stdout is ASCII');
-  assert.deepEqual(JSON.parse(result.stdout).domains, ['informalsanction', 'reward']);
+  assert.deepEqual(JSON.parse(result.stdout).domains, ['informalsanction']);
   const refused = spawnSync(process.execPath, [script, '--json', 'nope'], { encoding: 'utf8' });
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /unknown domain: nope/);
