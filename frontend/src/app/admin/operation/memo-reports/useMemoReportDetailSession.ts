@@ -35,11 +35,73 @@ export function useMemoReportDetailSession({
   const detailSession = useRef(0);
   const [detailSnapshot, setDetailSnapshot] = useState<{ scope: string; report: MemoReportInfo } | null>(null);
   const [instructionRecovery, setInstructionRecovery] = useState<'conflict' | 'review' | null>(null);
+  const instructionRecoveryRef = useRef<'conflict' | 'review' | null>(null);
+  // 첨부 열람 제한 응답을 중간에 거쳐도 이미 발생한 지시 재확인 의무는 읽을 수 있는 최신 판을 확인할 때까지 유지한다.
+  const [instructionReviewRequired, setInstructionReviewRequired] = useState(false);
+  const instructionReviewRequiredRef = useRef(false);
   const [latestError, setLatestError] = useState<string | null>(null);
+  const latestErrorRef = useRef<string | null>(null);
   const [isLoadingLatest, setLoadingLatest] = useState(false);
   const loadingLatestRef = useRef(false);
   const [downloadingFile, setDownloadingFile] = useState<string | null>(null);
   const downloadingFileRef = useRef<string | null>(null);
+
+  const setReviewRequired = useCallback((next: boolean) => {
+    instructionReviewRequiredRef.current = next;
+    setInstructionReviewRequired(next);
+  }, [setInstructionReviewRequired]);
+
+  const updateInstructionRecovery = useCallback((next: 'conflict' | 'review' | null) => {
+    instructionRecoveryRef.current = next;
+    if (next === 'conflict') setReviewRequired(true);
+    setInstructionRecovery(next);
+  }, [setInstructionRecovery, setReviewRequired]);
+
+  const confirmInstructionReviewed = useCallback(() => {
+    setReviewRequired(false);
+    instructionRecoveryRef.current = null;
+    setInstructionRecovery(null);
+  }, [setInstructionRecovery, setReviewRequired]);
+
+  const updateLatestError = useCallback((next: string | null) => {
+    latestErrorRef.current = next;
+    setLatestError(next);
+  }, [setLatestError]);
+
+  const attachmentInstructionRestriction = useCallback((report: MemoReportInfo | undefined): string | null => {
+    if (!report || report.atchFileSn == null || report.attachments !== null
+      || !user?.esntlId || user.esntlId !== report.rptrId || !canPermission(user as never, 'MEMO_RPT_INSTRUCT')) return null;
+    return !canPermission(user as never, 'FILE_READ') && !canPermission(user as never, 'FILE_READ_ALL')
+      ? '첨부 목록 열람 권한이 없어 지시를 저장할 수 없습니다. 권한 담당자에게 문의해 주세요.'
+      : '첨부를 열람할 수 없어 지시를 저장할 수 없습니다. 보고 작성자나 권한 담당자에게 문의해 주세요.';
+  }, [user]);
+
+  const applyDetailSnapshot = useCallback((
+    next: { scope: string; report: MemoReportInfo } | null,
+    options?: { explicitInstructionReload?: boolean },
+  ) => {
+    setDetailSnapshot(next);
+    if (!next) return;
+    // 응답 적용 시점의 최신 ref 로 재확인 의무를 판정해, 저장 성공·초기 로드 경로가 열람 제한 중간 판을 건너뛰지 않는다.
+    const explicitInstructionReload = options?.explicitInstructionReload ?? false;
+    const shouldApplyInstruction = explicitInstructionReload
+      || instructionReviewRequiredRef.current
+      || instructionRecoveryRef.current !== null
+      || latestErrorRef.current !== null;
+    if (!shouldApplyInstruction) return;
+    updateLatestError(null);
+    if (attachmentInstructionRestriction(next.report)) {
+      updateInstructionRecovery(null);
+    } else if (!isCompleteInstructionSnapshot(next.report)) {
+      updateInstructionRecovery(null);
+      updateLatestError('보고의 본문과 첨부를 확인하는 정보가 올바르지 않습니다. 다시 불러와 주세요.');
+    } else if (canInstruct(next.report)) {
+      updateInstructionRecovery('review');
+    } else {
+      setReviewRequired(false);
+      updateInstructionRecovery(null);
+    }
+  }, [attachmentInstructionRestriction, canInstruct, setReviewRequired, updateInstructionRecovery, updateLatestError]);
 
   const {
     data: fetchedDetail,
@@ -58,22 +120,23 @@ export function useMemoReportDetailSession({
   useEffect(() => {
     if (!detailSnapshot && !isDetailLoading && !detailError && fetchedDetail
       && fetchedDetail.memoRptSn === detailTarget?.memoRptSn && currentDetailScope.current === detailScope) {
-      setDetailSnapshot({ scope: detailScope, report: fetchedDetail });
+      applyDetailSnapshot({ scope: detailScope, report: fetchedDetail });
     }
-  }, [detailSnapshot, isDetailLoading, detailError, fetchedDetail, detailTarget?.memoRptSn, detailScope]);
+  }, [detailSnapshot, isDetailLoading, detailError, fetchedDetail, detailTarget?.memoRptSn, detailScope, applyDetailSnapshot]);
 
   const resetDetailSessionState = useCallback(() => {
     detailSession.current += 1;
     setDetailSnapshot(null);
-    setInstructionRecovery(null);
-    setLatestError(null);
+    setReviewRequired(false);
+    updateInstructionRecovery(null);
+    updateLatestError(null);
     loadingLatestRef.current = false;
     setLoadingLatest(false);
     savingInstructionRef.current = false;
     downloadingFileRef.current = null;
     setDownloadingFile(null);
     onResetFormState();
-  }, [onResetFormState, savingInstructionRef]);
+  }, [onResetFormState, savingInstructionRef, setReviewRequired, updateInstructionRecovery, updateLatestError]);
 
   useLayoutEffect(() => {
     if (currentDetailScope.current !== detailScope) {
@@ -91,47 +154,49 @@ export function useMemoReportDetailSession({
   const isCurrentDetail = (session: number, scope: string) =>
     detailSession.current === session && currentDetailScope.current === scope;
 
-  const attachmentInstructionRestriction = (report: MemoReportInfo | undefined): string | null => {
-    if (!report || report.atchFileSn == null || report.attachments !== null
-      || !user?.esntlId || user.esntlId !== report.rptrId || !canPermission(user as never, 'MEMO_RPT_INSTRUCT')) return null;
-    return !canPermission(user as never, 'FILE_READ') && !canPermission(user as never, 'FILE_READ_ALL')
-      ? '첨부 목록 열람 권한이 없어 지시를 저장할 수 없습니다. 권한 담당자에게 문의해 주세요.'
-      : '첨부를 열람할 수 없어 지시를 저장할 수 없습니다. 보고 작성자나 권한 담당자에게 문의해 주세요.';
-  };
-
   const attachmentRestriction = attachmentInstructionRestriction(detail);
   const hasInstructionSnapshot = isCompleteInstructionSnapshot(detail);
-  const instructionBlocked = !canInstruct(detail) || !hasInstructionSnapshot || !!instructionRecovery || isDetailLoading || !!detailError || !!latestError || isLoadingLatest;
+  const instructionBlocked = !canInstruct(detail) || !hasInstructionSnapshot || !!instructionRecovery || instructionReviewRequired || isDetailLoading || !!detailError || !!latestError || isLoadingLatest;
 
-  const reloadLatest = async () => {
-    if (loadingLatestRef.current || savingInstructionRef.current || detailTarget == null || attachmentRestriction) return;
+  const reloadLatest = async (options?: {
+    syncInstruction?: boolean;
+    onLoaded?: (report: MemoReportInfo) => void;
+    onFailed?: () => void;
+  }): Promise<MemoReportInfo | null> => {
+    const explicitInstructionReload = options?.syncInstruction ?? true;
+    if (loadingLatestRef.current || detailTarget == null) return null;
+    if (explicitInstructionReload && (savingInstructionRef.current || attachmentRestriction)) return null;
     const session = detailSession.current;
     const reportId = detailTarget.memoRptSn;
     const scope = detailScope;
     loadingLatestRef.current = true;
     setLoadingLatest(true);
-    setInstructionRecovery('conflict');
-    setLatestError(null);
+    if (explicitInstructionReload) {
+      updateInstructionRecovery('conflict');
+      updateLatestError(null);
+    }
     try {
       const result = await refetchDetail({ throwOnError: true });
-      if (!isCurrentDetail(session, scope)) return;
+      if (!isCurrentDetail(session, scope)) return null;
       if (!result.data || result.data.memoRptSn !== reportId) throw new Error('보고 응답이 요청과 다릅니다.');
-      setDetailSnapshot({ scope, report: result.data });
-      if (attachmentInstructionRestriction(result.data)) {
-        setInstructionRecovery(null);
-      } else if (!isCompleteInstructionSnapshot(result.data)) {
-        setInstructionRecovery(null);
-        setLatestError('보고의 본문과 첨부를 확인하는 정보가 올바르지 않습니다. 다시 불러와 주세요.');
-      } else {
-        setInstructionRecovery(canInstruct(result.data) ? 'review' : null);
-      }
+      applyDetailSnapshot({ scope, report: result.data }, { explicitInstructionReload });
+      options?.onLoaded?.(result.data);
+      return result.data;
     } catch (error: unknown) {
-      if (!isCurrentDetail(session, scope)) return;
-      const status = getHttpStatus(error);
-      setLatestError(status === 401 ? '로그인을 다시 확인한 뒤 최신 내용을 불러와 주세요.'
-        : status === 403 ? '이 보고를 확인할 권한이 없습니다. 작성 중인 지시는 유지됩니다.'
-          : status === 404 ? '보고를 찾을 수 없습니다. 작성 중인 지시는 유지됩니다.'
-            : '최신 내용을 불러오지 못했습니다. 작성 중인 지시는 유지됩니다. 다시 시도해 주세요.');
+      if (!isCurrentDetail(session, scope)) return null;
+      const shouldReportInstructionError = explicitInstructionReload
+        || instructionReviewRequiredRef.current
+        || instructionRecoveryRef.current !== null
+        || latestErrorRef.current !== null;
+      if (shouldReportInstructionError) {
+        const status = getHttpStatus(error);
+        updateLatestError(status === 401 ? '로그인을 다시 확인한 뒤 최신 내용을 불러와 주세요.'
+          : status === 403 ? '이 보고를 확인할 권한이 없습니다. 작성 중인 지시는 유지됩니다.'
+            : status === 404 ? '보고를 찾을 수 없습니다. 작성 중인 지시는 유지됩니다.'
+              : '최신 내용을 불러오지 못했습니다. 작성 중인 지시는 유지됩니다. 다시 시도해 주세요.');
+      }
+      options?.onFailed?.();
+      return null;
     } finally {
       if (isCurrentDetail(session, scope)) {
         loadingLatestRef.current = false;
@@ -178,11 +243,12 @@ export function useMemoReportDetailSession({
     isDetailLoading,
     detailError,
     refetchDetail,
-    setDetailSnapshot,
+    setDetailSnapshot: applyDetailSnapshot,
     instructionRecovery,
-    setInstructionRecovery,
+    setInstructionRecovery: updateInstructionRecovery,
+    confirmInstructionReviewed,
     latestError,
-    setLatestError,
+    setLatestError: updateLatestError,
     isLoadingLatest,
     downloadingFile,
     attachmentRestriction,

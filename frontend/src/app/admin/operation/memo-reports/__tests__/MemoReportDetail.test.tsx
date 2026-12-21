@@ -311,6 +311,20 @@ describe('읽은 본문·첨부에 결속된 지시', () => {
     expect(mocks.updateDrctMatter).toHaveBeenLastCalledWith(5, { drctnMttr: '읽고 작성한 지시', instructionReadToken: latest.instructionReadToken });
   });
 
+  it('지시사항 등록 시 다른 탭을 포함한 memo-reports 목록 쿼리를 무효화한다', async () => {
+    const { client } = renderClient();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    client.setQueryData(['memo-reports', 'MY', '', 1, 10], { list: [ROW], total: 1 });
+    client.setQueryData(['memo-reports', 'RECEIVED', '', 1, 10], { list: [ROW], total: 1 });
+    const draft = await openReport();
+    fireEvent.change(draft, { target: { value: '목록 갱신 지시' } });
+    fireEvent.click(screen.getByRole('button', { name: '지시사항 등록' }));
+
+    await waitFor(() => expect(mocks.updateDrctMatter).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['memo-reports'] }));
+    expect(client.getQueryState(['memo-reports', 'MY', '', 1, 10])?.isInvalidated).toBe(true);
+  });
+
   it.each([401, 403, 404, 503])('최신 조회가 %s이면 초안을 보존하고 실패한 채 확인·저장을 열지 않는다', async (status) => {
     mocks.updateDrctMatter.mockRejectedValueOnce({ response: { status: 409 } });
     renderClient();
@@ -880,12 +894,23 @@ describe('메모보고 수정 첨부파일', () => {
     expect(mocks.updateMemoReport.mock.calls[1]![1]).toMatchObject({ atchFileSn: 99 });
   });
 
-  it('수정 저장 409 시 최신 상세 재조회에 성공하면 스냅샷을 갱신하고 수정 모드를 닫는다 (I5)', async () => {
-    mocks.updateMemoReport.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } });
-    renderClient();
+  it('수정 저장 409 시 작성 중 제목·본문·첨부를 보존하고 최신 버전으로 재저장하거나 되돌릴 수 있으며 목록을 무효화한다', async () => {
+    mocks.uploadFiles.mockResolvedValue(99);
+    mocks.updateMemoReport
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } })
+      .mockResolvedValueOnce(undefined);
+    const { client } = renderClient();
+    client.setQueryData(['memo-reports', 'MY', '', 1, 10], { list: [ROW], total: 1 });
     const dialog = await openEditForm();
+    const titleInput = dialog.getByRole('textbox', { name: /^제목/ });
+    const bodyInput = dialog.getByRole('textbox', { name: /^내용/ });
+    const replacement = new File(['next'], 'replacement.pdf', { type: 'application/pdf' });
+    fireEvent.change(titleInput, { target: { value: '초안 제목' } });
+    fireEvent.change(bodyInput, { target: { value: '초안 본문' } });
+    fireEvent.change(dialog.getByLabelText('파일 첨부 선택'), { target: { files: [replacement] } });
     mocks.getMemoReport.mockResolvedValueOnce({
       ...DETAIL,
+      rptTtl: '서버 최신 제목',
       rptCn: '다른 사용자가 먼저 저장한 본문',
       version: 9,
       atchFileSn: 77,
@@ -896,8 +921,68 @@ describe('메모보고 수정 첨부파일', () => {
     fireEvent.click(dialog.getByRole('button', { name: '저장' }));
 
     expect(await dialog.findByText('다른 사용자가 먼저 저장한 본문')).toBeVisible();
-    expect(dialog.queryByRole('button', { name: '저장' })).toBeNull();
-    expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('최신 내용을 다시 불러왔습니다.'), 'error');
+    expect(dialog.getByText(/최신 서버 제목: 서버 최신 제목/)).toBeVisible();
+    expect(titleInput).toHaveValue('초안 제목');
+    expect(bodyInput).toHaveValue('초안 본문');
+    expect(dialog.getByRole('button', { name: '저장' })).toBeEnabled();
+    expect(client.getQueryState(['memo-reports', 'MY', '', 1, 10])?.isInvalidated).toBe(true);
+
+    // 최신 버전(9)과 이미 올린 첨부(99)로 재업로드 없이 다시 저장할 수 있다.
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(mocks.updateMemoReport).toHaveBeenCalledTimes(2));
+    expect(mocks.uploadFiles).toHaveBeenCalledTimes(1);
+    expect(mocks.updateMemoReport.mock.calls[1]![1]).toMatchObject({
+      rptTtl: '초안 제목',
+      rptCn: '초안 본문',
+      atchFileSn: 99,
+      version: 9,
+    });
+  });
+
+  it('수정 저장 409 복구 배너에서 최신 내용으로 되돌리기를 누르면 최신 서버 값으로 교체하고 첨부 초안을 비운다', async () => {
+    mocks.updateMemoReport.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } });
+    renderClient();
+    const dialog = await openEditForm();
+    fireEvent.change(dialog.getByRole('textbox', { name: /^제목/ }), { target: { value: '버릴 초안 제목' } });
+    fireEvent.change(dialog.getByRole('textbox', { name: /^내용/ }), { target: { value: '버릴 초안 본문' } });
+    mocks.getMemoReport.mockResolvedValueOnce({
+      ...DETAIL,
+      rptTtl: '서버 최신 제목',
+      rptCn: '서버 최신 본문',
+      version: 4,
+      atchFileSn: 77,
+      attachments: [FILE],
+      editable: true,
+    });
+
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+    fireEvent.click(await dialog.findByRole('button', { name: '최신 내용으로 되돌리기' }));
+
+    expect(dialog.getByRole('textbox', { name: /^제목/ })).toHaveValue('서버 최신 제목');
+    expect(dialog.getByRole('textbox', { name: /^내용/ })).toHaveValue('서버 최신 본문');
+    expect(dialog.queryByRole('button', { name: '최신 내용으로 되돌리기' })).toBeNull();
+  });
+
+  it('수정 저장 409 뒤 지시가 등록돼 editable=false 이면 초안을 유지하고 저장 버튼을 비활성화한다', async () => {
+    mocks.updateMemoReport.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } });
+    renderClient();
+    const dialog = await openEditForm();
+    const bodyInput = dialog.getByRole('textbox', { name: /^내용/ });
+    fireEvent.change(bodyInput, { target: { value: '복사할 초안 본문' } });
+    mocks.getMemoReport.mockResolvedValueOnce({
+      ...DETAIL,
+      drctnMttr: '검토 완료',
+      version: 5,
+      atchFileSn: 77,
+      attachments: [FILE],
+      editable: false,
+    });
+
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+
+    expect(await dialog.findByText(/지시사항이 등록되어 더 이상 수정할 수 없습니다/)).toBeVisible();
+    expect(bodyInput).toHaveValue('복사할 초안 본문');
+    expect(dialog.getByRole('button', { name: '저장' })).toBeDisabled();
   });
 
   it('수정 저장 409 시 최신 상세 재조회에 실패하면 수정 내용과 모드를 유지한다 (I5)', async () => {
@@ -911,8 +996,515 @@ describe('메모보고 수정 첨부파일', () => {
     fireEvent.click(dialog.getByRole('button', { name: '저장' }));
 
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('수정 내용을 유지했습니다.'), 'error'));
-    expect(dialog.getByRole('button', { name: '저장' })).toBeVisible();
+    expect(dialog.getByRole('button', { name: '저장' })).toBeDisabled();
+    expect(dialog.getByRole('button', { name: '최신 내용 다시 불러오기' })).toBeEnabled();
     expect(bodyInput).toHaveValue('보존할 수정 본문');
+  });
+
+  it('409 자동 재조회 실패 뒤 수동 복구가 충돌 배너·editable·첨부 해제 결속을 복원하고 두 번째 실패에서는 이전 되돌리기를 비운다 (B1·B2)', async () => {
+    mocks.updateMemoReport
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } })
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } });
+    renderClient();
+    const dialog = await openEditForm();
+    const bodyInput = dialog.getByRole('textbox', { name: /^내용/ });
+    fireEvent.change(bodyInput, { target: { value: '유지할 본문 초안' } });
+    // 기존 첨부 77 해제 의도 선택
+    fireEvent.click(dialog.getByRole('button', { name: '기존 첨부 해제' }));
+    // 첫 409 뒤 자동 재조회 실패
+    mocks.getMemoReport.mockRejectedValueOnce(new Error('일시 장애'));
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+
+    const retryBtn = await dialog.findByRole('button', { name: '최신 내용 다시 불러오기' });
+    expect(dialog.getByRole('button', { name: '저장' })).toBeDisabled();
+    expect(dialog.queryByRole('button', { name: '최신 내용으로 되돌리기' })).toBeNull();
+
+    // 수동 재조회 성공 — 다른 사용자가 첨부를 88로 교체하고 버전 2로 올렸다.
+    mocks.getMemoReport.mockResolvedValueOnce({
+      ...DETAIL,
+      rptTtl: 'v2 서버 제목',
+      rptCn: 'v2 서버 본문',
+      version: 2,
+      atchFileSn: 88,
+      attachments: [{ ...FILE, atchFileSn: 88, orignlFileNm: '새첨부.txt' }],
+      editable: true,
+    });
+    fireEvent.click(retryBtn);
+
+    expect(await dialog.findByText(/최신 서버 제목: v2 서버 제목/)).toBeVisible();
+    expect(dialog.getByRole('button', { name: '최신 내용으로 되돌리기' })).toBeEnabled();
+    expect(dialog.getByText(/다른 사용자가 첨부파일을 변경하여 기존 첨부 해제 선택을 초기화했습니다/)).toBeVisible();
+    expect(bodyInput).toHaveValue('유지할 본문 초안');
+
+    // 재저장 시 기존 첨부 88이 조용히 해제되지 않고 유지되며, 두 번째 409 재조회 실패 시 이전 되돌리기 버튼이 사라진다.
+    mocks.getMemoReport.mockRejectedValueOnce(new Error('두 번째 재조회 장애'));
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(mocks.updateMemoReport).toHaveBeenCalledTimes(2));
+    expect(mocks.updateMemoReport.mock.calls[1]![1]).toMatchObject({
+      version: 2,
+      atchFileSn: 88,
+    });
+    expect(await dialog.findByRole('button', { name: '최신 내용 다시 불러오기' })).toBeEnabled();
+    expect(dialog.queryByRole('button', { name: '최신 내용으로 되돌리기' })).toBeNull();
+    expect(dialog.getByRole('button', { name: '저장' })).toBeDisabled();
+  });
+
+  it('409 자동 재조회 실패 뒤 수동 복구 응답이 editable=false 이면 저장 버튼을 비활성화한다 (B1)', async () => {
+    mocks.updateMemoReport.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } });
+    renderClient();
+    const dialog = await openEditForm();
+    fireEvent.change(dialog.getByRole('textbox', { name: /^내용/ }), { target: { value: '복사할 초안' } });
+    mocks.getMemoReport.mockRejectedValueOnce(new Error('네트워크 오류'));
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+
+    const retryBtn = await dialog.findByRole('button', { name: '최신 내용 다시 불러오기' });
+    mocks.getMemoReport.mockResolvedValueOnce({
+      ...DETAIL,
+      drctnMttr: '지시 등록됨',
+      version: 3,
+      editable: false,
+    });
+    fireEvent.click(retryBtn);
+
+    expect(await dialog.findByText(/지시사항이 등록되어 더 이상 수정할 수 없습니다/)).toBeVisible();
+    expect(dialog.getByRole('button', { name: '저장' })).toBeDisabled();
+  });
+
+  it('목록 무효화 전 진행 중인 memo-reports GET을 cancelQueries로 취소한다 (N1)', async () => {
+    const { client } = renderClient();
+    const cancelSpy = vi.spyOn(client, 'cancelQueries');
+    const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
+    const dialog = await openEditForm();
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(cancelSpy).toHaveBeenCalledWith({ queryKey: ['memo-reports'] }));
+    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['memo-reports'] }));
+  });
+
+  it('수정 중 첨부 해제나 파일 선택만 변경해도 닫기 확인을 거친다 (N3)', async () => {
+    mocks.confirm.mockResolvedValueOnce(false);
+    renderClient();
+    const dialog = await openEditForm();
+    fireEvent.click(dialog.getByRole('button', { name: '기존 첨부 해제' }));
+    fireEvent.click(dialog.getAllByRole('button', { name: '닫기' })[0]!);
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    expect(dialog.getByRole('button', { name: '기존 첨부 유지' })).toBeVisible();
+  });
+
+  it('이전 보고의 늦은 409 응답은 닫고 연 다음 보고의 저장을 잠그지 않는다 (B1-A)', async () => {
+    let rejectStaleEdit!: (error: unknown) => void;
+    mocks.updateMemoReport.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectStaleEdit = reject; }));
+    const reportB = { ...DETAIL, memoRptSn: 9, rptTtl: '두 번째 보고', rptCn: 'B 본문', editable: true, deletable: false, version: 1 };
+    mocks.getReceivedReports.mockResolvedValue({ list: [ROW, reportB], total: 2, page: 1, size: 10, totalPage: 1 });
+    mocks.getMemoReport.mockImplementation(async (sn: number) => (sn === 9 ? reportB : { ...DETAIL, editable: true }));
+    renderClient();
+
+    const dialogA = await openEditForm();
+    fireEvent.click(dialogA.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(mocks.updateMemoReport).toHaveBeenCalledTimes(1));
+    fireEvent.click(dialogA.getAllByRole('button', { name: '닫기' }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(await screen.findByRole('button', { name: '두 번째 보고 보고 열기' }));
+    const dialogB = within(await screen.findByRole('dialog'));
+    await waitFor(() => expect(dialogB.getByRole('button', { name: '수정' })).toBeEnabled());
+
+    await act(async () => {
+      rejectStaleEdit({ isAxiosError: true, response: { status: 409, data: {} } });
+    });
+
+    fireEvent.click(dialogB.getByRole('button', { name: '수정' }));
+    expect(dialogB.getByRole('button', { name: '저장' })).toBeEnabled();
+    expect(dialogB.queryByRole('button', { name: '최신 내용 다시 불러오기' })).toBeNull();
+  });
+
+  it('수동 재조회 중 수정 취소 뒤 다시 편집에 들어가도 이전 재조회 실패가 새 편집을 잠그지 않는다 (B1-A)', async () => {
+    let rejectManualReload!: (error: unknown) => void;
+    mocks.updateMemoReport.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } });
+    mocks.getMemoReport
+      .mockResolvedValueOnce({ ...DETAIL, editable: true, version: 1 })
+      .mockRejectedValueOnce(new Error('첫 재조회 실패'))
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectManualReload = reject; }));
+    renderClient();
+
+    const dialog = await openEditForm();
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+    const retryBtn = await dialog.findByRole('button', { name: '최신 내용 다시 불러오기' });
+
+    fireEvent.click(retryBtn);
+    await waitFor(() => expect(mocks.getMemoReport).toHaveBeenCalledTimes(3));
+    fireEvent.click(dialog.getByRole('button', { name: '취소' }));
+    // 진행 중인 수동 재조회가 끝나기 전에는 수정 버튼이 잠겨 있어 stale 재진입을 막는다.
+    expect(dialog.getByRole('button', { name: '수정' })).toBeDisabled();
+
+    await act(async () => {
+      rejectManualReload(new Error('늦은 수동 재조회 실패'));
+    });
+
+    await waitFor(() => expect(dialog.getByRole('button', { name: '수정' })).toBeEnabled());
+    fireEvent.click(dialog.getByRole('button', { name: '수정' }));
+    expect(dialog.getByRole('button', { name: '저장' })).toBeEnabled();
+    expect(dialog.queryByRole('button', { name: '최신 내용 다시 불러오기' })).toBeNull();
+  });
+
+  it('편집 중 백그라운드 재조회로 최신 버전(v2)이 반영되면 충돌 배너가 뜨고 저장을 잠근다 (R4 B1-A)', async () => {
+    let resolveReload!: (value: unknown) => void;
+    const v1 = { ...DETAIL, editable: true, instructable: true, instructionReadToken: 'a'.repeat(64), version: 1 };
+    const v2 = { ...v1, rptTtl: 'v2 서버 제목', rptCn: 'v2 서버 본문', instructionReadToken: 'b'.repeat(64), version: 2 };
+    mocks.getMemoReport
+      .mockResolvedValueOnce(v1)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveReload = resolve; }));
+    mocks.updateDrctMatter.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } });
+    renderClient();
+
+    const dialog = await openEditForm();
+    fireEvent.change(dialog.getByRole('textbox', { name: /지시사항 남기기/ }), { target: { value: '지시 초안' } });
+    fireEvent.click(dialog.getByRole('button', { name: '지시사항 등록' }));
+    const reloadBtn = await dialog.findByRole('button', { name: '최신 내용 불러오기' });
+    fireEvent.click(reloadBtn);
+    await waitFor(() => expect(mocks.getMemoReport).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      resolveReload(v2);
+    });
+
+    expect(await dialog.findByText(/최신 서버 제목: v2 서버 제목/)).toBeVisible();
+    expect(dialog.getByRole('button', { name: '저장' })).toBeDisabled();
+    fireEvent.click(dialog.getByRole('button', { name: '최신 버전 기준으로 계속 수정' }));
+    expect(dialog.getByRole('button', { name: '저장' })).toBeEnabled();
+  });
+
+  it('저장 성공 뒤 후속 상세 재조회가 끝나기 전에는 재편집을 열지 않고 완료 후 최신 본문으로 연다 (R4 B1-A)', async () => {
+    let resolveRefetch!: (value: unknown) => void;
+    mocks.getMemoReport
+      .mockResolvedValueOnce({ ...DETAIL, editable: true, version: 1 })
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveRefetch = resolve; }));
+    mocks.updateMemoReport.mockResolvedValueOnce(undefined);
+    renderClient();
+
+    const dialog = await openEditForm();
+    fireEvent.change(dialog.getByRole('textbox', { name: /^내용/ }), { target: { value: '새 저장 본문' } });
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(mocks.updateMemoReport).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.getMemoReport).toHaveBeenCalledTimes(2));
+    // 재조회 완료 전에는 편집 모드가 유지되고 저장 버튼이 잠겨 있어 저장 전 본문 재편집이 불가능하다.
+    expect(dialog.getByRole('button', { name: '저장 중…' })).toBeDisabled();
+    expect(dialog.getByRole('button', { name: '수정' })).toBeDisabled();
+
+    await act(async () => {
+      resolveRefetch({ ...DETAIL, rptCn: '새 저장 본문', editable: true, version: 2 });
+    });
+
+    await waitFor(() => expect(dialog.getByRole('button', { name: '수정' })).toBeEnabled());
+    fireEvent.click(dialog.getByRole('button', { name: '수정' }));
+    expect(dialog.getByRole('textbox', { name: /^내용/ })).toHaveValue('새 저장 본문');
+  });
+
+  it('보고 A 의 PUT 이 진행 중일 때 닫고 연 보고 B 의 첫 저장이 useAppForm 잠금에 막히지 않는다 (R4 B1-A)', async () => {
+    let resolvePutA!: () => void;
+    mocks.updateMemoReport
+      .mockImplementationOnce(() => new Promise<void>((resolve) => { resolvePutA = resolve; }))
+      .mockResolvedValueOnce(undefined);
+    const reportB = { ...DETAIL, memoRptSn: 9, rptTtl: '두 번째 보고', rptCn: 'B 본문', editable: true, deletable: false, version: 1 };
+    mocks.getReceivedReports.mockResolvedValue({ list: [ROW, reportB], total: 2, page: 1, size: 10, totalPage: 1 });
+    mocks.getMemoReport.mockImplementation(async (sn: number) => (sn === 9 ? reportB : { ...DETAIL, editable: true }));
+    renderClient();
+
+    const dialogA = await openEditForm();
+    fireEvent.click(dialogA.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(mocks.updateMemoReport).toHaveBeenCalledTimes(1));
+    fireEvent.click(dialogA.getAllByRole('button', { name: '닫기' }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(await screen.findByRole('button', { name: '두 번째 보고 보고 열기' }));
+    const dialogB = within(await screen.findByRole('dialog'));
+    await waitFor(() => expect(dialogB.getByRole('button', { name: '수정' })).toBeEnabled());
+    fireEvent.click(dialogB.getByRole('button', { name: '수정' }));
+    fireEvent.click(dialogB.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(mocks.updateMemoReport).toHaveBeenCalledTimes(2));
+    expect(mocks.updateMemoReport.mock.calls[1]![0]).toBe(9);
+    await act(async () => { resolvePutA(); });
+  });
+
+  it('편집 PUT 중 지시 409 가 먼저 도착하고 이어서 편집 409 가 도착해도 최신 조회 후 확인 단계를 요구한다 (R4 B1-B)', async () => {
+    let rejectEdit!: (error: unknown) => void;
+    const baseCompound = { ...DETAIL, editable: true, instructable: true, instructionReadToken: 'a'.repeat(64), version: 1 };
+    const latestCompound = { ...baseCompound, rptTtl: '동시 변경 제목', instructionReadToken: 'b'.repeat(64), version: 2 };
+    mocks.getMemoReport
+      .mockResolvedValueOnce(baseCompound)
+      .mockResolvedValueOnce(latestCompound);
+    mocks.updateMemoReport.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectEdit = reject; }));
+    mocks.updateDrctMatter.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } });
+    renderClient();
+
+    const dialog = await openEditForm();
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(mocks.updateMemoReport).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(dialog.getByRole('textbox', { name: /지시사항 남기기/ }), { target: { value: '동시 지시 초안' } });
+    fireEvent.click(dialog.getByRole('button', { name: '지시사항 등록' }));
+    await dialog.findByRole('status', { name: '메모 보고 재확인 안내' });
+
+    await act(async () => {
+      rejectEdit({ isAxiosError: true, response: { status: 409, data: {} } });
+    });
+
+    expect(await dialog.findByRole('button', { name: '내용을 확인했습니다' })).toBeEnabled();
+    expect(dialog.getByRole('button', { name: '지시사항 등록' })).toBeDisabled();
+  });
+
+  it('지시 409 뒤 첨부 열람 제한 v2 를 거쳐 열람 가능한 v3 를 불러와도 확인 전까지 지시 등록을 막는다 (R4 B1-B)', async () => {
+    mocks.user = { role: 'ROLE_USER', esntlId: 'RECV', permissions: ['MEMO_RPT_READ', 'MEMO_RPT_INSTRUCT', 'MEMO_RPT_UPDATE'], authorizationVersion: 'v1' };
+    const v1 = { ...DETAIL, rptrId: 'RECV', atchFileSn: null, attachments: [], editable: true, instructable: true, instructionReadToken: 'a'.repeat(64), version: 1 };
+    const restrictedV2 = { ...v1, atchFileSn: 77, attachments: null, instructionReadToken: null, version: 2 };
+    const readableV3 = { ...v1, atchFileSn: 77, attachments: [FILE], instructionReadToken: 'c'.repeat(64), version: 3 };
+    mocks.getMemoReport
+      .mockResolvedValueOnce(v1)
+      .mockResolvedValueOnce(restrictedV2)
+      .mockResolvedValueOnce(readableV3);
+    mocks.updateDrctMatter.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } });
+    mocks.updateMemoReport
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } })
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } });
+    renderClient();
+
+    const dialog = await openEditForm();
+    fireEvent.change(dialog.getByRole('textbox', { name: /지시사항 남기기/ }), { target: { value: '열람 제한 경유 지시' } });
+    fireEvent.click(dialog.getByRole('button', { name: '지시사항 등록' }));
+    await dialog.findByRole('status', { name: '메모 보고 재확인 안내' });
+
+    // 편집 409 → 첨부 열람 제한 v2
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(mocks.getMemoReport).toHaveBeenCalledTimes(2));
+    expect(dialog.getByRole('button', { name: '지시사항 등록' })).toBeDisabled();
+
+    // 다시 편집 409 → 열람 가능 v3 (미완료 재확인 의무 유지)
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(mocks.getMemoReport).toHaveBeenCalledTimes(3));
+    expect(await dialog.findByRole('button', { name: '내용을 확인했습니다' })).toBeEnabled();
+    expect(dialog.getByRole('button', { name: '지시사항 등록' })).toBeDisabled();
+  });
+
+  it('지시 409 뒤 첨부 열람 제한 v2 를 거쳐 편집 저장 성공으로 열람 가능 v3 를 받아도 확인 전까지 지시 등록을 막는다 (R5 B1-B)', async () => {
+    mocks.user = { role: 'ROLE_USER', esntlId: 'RECV', permissions: ['MEMO_RPT_READ', 'MEMO_RPT_INSTRUCT', 'MEMO_RPT_UPDATE'], authorizationVersion: 'v1' };
+    const v1 = { ...DETAIL, rptrId: 'RECV', atchFileSn: null, attachments: [], editable: true, instructable: true, instructionReadToken: 'a'.repeat(64), version: 1 };
+    const restrictedV2 = { ...v1, atchFileSn: 77, attachments: null, instructionReadToken: null, version: 2 };
+    const readableV3 = { ...v1, atchFileSn: null, attachments: [], editable: true, instructable: true, instructionReadToken: 'c'.repeat(64), version: 3 };
+    mocks.getMemoReport
+      .mockResolvedValueOnce(v1)
+      .mockResolvedValueOnce(restrictedV2)
+      .mockResolvedValueOnce(readableV3);
+    mocks.updateDrctMatter.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } });
+    mocks.updateMemoReport
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } })
+      .mockResolvedValueOnce(undefined);
+    renderClient();
+
+    const dialog = await openEditForm();
+    fireEvent.change(dialog.getByRole('textbox', { name: /지시사항 남기기/ }), { target: { value: '저장 성공 경유 지시' } });
+    fireEvent.click(dialog.getByRole('button', { name: '지시사항 등록' }));
+    await dialog.findByRole('status', { name: '메모 보고 재확인 안내' });
+
+    // 편집 409 → 첨부 열람 제한 v2
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(mocks.getMemoReport).toHaveBeenCalledTimes(2));
+    expect(dialog.getByRole('button', { name: '지시사항 등록' })).toBeDisabled();
+
+    // 기존 첨부 해제 후 편집 저장 성공 → 열람 가능 v3 (미완료 재확인 의무 유지)
+    fireEvent.click(dialog.getByRole('button', { name: '기존 첨부 해제' }));
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(mocks.updateMemoReport).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mocks.getMemoReport).toHaveBeenCalledTimes(3));
+    expect(await dialog.findByRole('button', { name: '내용을 확인했습니다' })).toBeEnabled();
+    expect(dialog.getByRole('button', { name: '지시사항 등록' })).toBeDisabled();
+
+    fireEvent.click(dialog.getByRole('button', { name: '지시사항 등록' }));
+    expect(mocks.updateDrctMatter).toHaveBeenCalledTimes(1);
+    fireEvent.click(dialog.getByRole('button', { name: '내용을 확인했습니다' }));
+    await waitFor(() => expect(dialog.getByRole('button', { name: '지시사항 등록' })).toBeEnabled());
+  });
+
+  it('닫힌 보고 A 의 늦은 PUT 성공이 새로 연 보고 B 의 상세 조회를 추가로 호출하지 않는다 (R5 stale PUT)', async () => {
+    let resolvePutA!: () => void;
+    mocks.updateMemoReport.mockImplementationOnce(() => new Promise<void>((resolve) => { resolvePutA = resolve; }));
+    const reportB = { ...DETAIL, memoRptSn: 9, rptTtl: '두 번째 보고', rptCn: 'B 본문', editable: true, deletable: false, version: 1 };
+    mocks.getReceivedReports.mockResolvedValue({ list: [ROW, reportB], total: 2, page: 1, size: 10, totalPage: 1 });
+    mocks.getMemoReport.mockImplementation(async (sn: number) => (sn === 9 ? reportB : { ...DETAIL, editable: true }));
+    renderClient();
+
+    const dialogA = await openEditForm();
+    fireEvent.click(dialogA.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(mocks.updateMemoReport).toHaveBeenCalledTimes(1));
+    fireEvent.click(dialogA.getAllByRole('button', { name: '닫기' }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(await screen.findByRole('button', { name: '두 번째 보고 보고 열기' }));
+    const dialogB = within(await screen.findByRole('dialog'));
+    await waitFor(() => expect(dialogB.getByText('B 본문')).toBeVisible());
+    expect(mocks.getMemoReport.mock.calls.map((call) => call[0])).toEqual([DETAIL.memoRptSn, 9]);
+
+    await act(async () => {
+      resolvePutA();
+    });
+    await waitFor(() => expect(mocks.getReceivedReports).toHaveBeenCalledTimes(2));
+    expect(mocks.getMemoReport.mock.calls.map((call) => call[0])).toEqual([DETAIL.memoRptSn, 9]);
+  });
+
+  it('새 파일 2개 선택 뒤 409(첨부 88)에서 1개만 삭제해도 교체 확인 의무가 유지된다 (R4 B2)', async () => {
+    const emptyBase = { ...DETAIL, atchFileSn: null, attachments: [], editable: true, version: 1 };
+    const otherAdded = {
+      ...DETAIL,
+      atchFileSn: 88,
+      attachments: [{ ...FILE, atchFileSn: 88, orignlFileNm: '타인첨부.txt' }],
+      editable: true,
+      version: 2,
+    };
+    mocks.uploadFiles.mockResolvedValueOnce(99);
+    mocks.updateMemoReport.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } });
+    mocks.getMemoReport
+      .mockResolvedValueOnce(emptyBase)
+      .mockResolvedValueOnce(otherAdded);
+    renderClient();
+
+    const dialog = await openEditForm();
+    const fileA = new File(['a'], 'a.txt', { type: 'text/plain' });
+    const fileB = new File(['b'], 'b.txt', { type: 'text/plain' });
+    const input = dialog.getByLabelText('파일 첨부 선택');
+    fireEvent.change(input, { target: { files: [fileA, fileB] } });
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+
+    expect(await dialog.findByText(/다른 사용자가 첨부파일을 변경했습니다/)).toBeVisible();
+    expect(dialog.getByRole('button', { name: '저장' })).toBeDisabled();
+
+    // 선택한 파일 중 1개만 삭제해도 남은 1개에 대해 교체 확인 의무가 그대로 유지된다.
+    fireEvent.click(dialog.getByRole('button', { name: 'a.txt 첨부 파일 삭제' }));
+    expect(dialog.getByText(/다른 사용자가 첨부파일을 변경했습니다/)).toBeVisible();
+    expect(dialog.getByRole('button', { name: '저장' })).toBeDisabled();
+    expect(mocks.updateMemoReport).toHaveBeenCalledTimes(1);
+  });
+
+  it('본문과 지시사항 복합 충돌 시 지시 안내의 최신 내용 불러오기가 두 복구 상태를 함께 갱신한다 (B1-B)', async () => {
+    const baseCompound = { ...DETAIL, editable: true, instructable: true, instructionReadToken: 'a'.repeat(64), version: 1 };
+    const reloadedCompound = {
+      ...baseCompound,
+      rptTtl: '복합 최신 제목',
+      rptCn: '복합 최신 본문',
+      instructionReadToken: 'b'.repeat(64),
+      version: 2,
+    };
+    mocks.getMemoReport
+      .mockResolvedValueOnce(baseCompound)
+      .mockRejectedValueOnce(new Error('편집 자동 재조회 실패'))
+      .mockResolvedValueOnce(reloadedCompound);
+    mocks.updateDrctMatter.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } });
+    mocks.updateMemoReport.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } });
+    renderClient();
+
+    const dialog = await openEditForm();
+    fireEvent.change(dialog.getByRole('textbox', { name: /지시사항 남기기/ }), { target: { value: '복합 지시 초안' } });
+    fireEvent.click(dialog.getByRole('button', { name: '지시사항 등록' }));
+    await dialog.findByRole('status', { name: '메모 보고 재확인 안내' });
+
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+    await dialog.findByRole('button', { name: '최신 내용 다시 불러오기' });
+
+    fireEvent.click(dialog.getByRole('button', { name: '최신 내용 불러오기' }));
+
+    expect(await dialog.findByRole('button', { name: '내용을 확인했습니다' })).toBeEnabled();
+    expect(await dialog.findByText(/최신 서버 제목: 복합 최신 제목/)).toBeVisible();
+    expect(dialog.getByRole('button', { name: '최신 내용으로 되돌리기' })).toBeEnabled();
+    fireEvent.click(dialog.getByRole('button', { name: '내용을 확인했습니다' }));
+    expect(dialog.getByRole('button', { name: '지시사항 등록' })).toBeEnabled();
+  });
+
+  it('동시 첨부 추가(null → 88) 409 시 확인 없이 99로 덮어쓰지 않고 교체 확인 또는 새 첨부 취소로 복구한다 (B2)', async () => {
+    const emptyBase = { ...DETAIL, atchFileSn: null, attachments: [], editable: true, version: 1 };
+    const otherAdded = {
+      ...DETAIL,
+      rptTtl: '타인 제목',
+      rptCn: '타인 본문',
+      atchFileSn: 88,
+      attachments: [{ ...FILE, atchFileSn: 88, orignlFileNm: '타인첨부.txt' }],
+      editable: true,
+      version: 2,
+    };
+    mocks.uploadFiles.mockResolvedValueOnce(99);
+    mocks.updateMemoReport
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } })
+      .mockResolvedValueOnce(undefined);
+    mocks.getMemoReport
+      .mockResolvedValueOnce(emptyBase)
+      .mockResolvedValueOnce(otherAdded);
+    renderClient();
+
+    const dialog = await openEditForm();
+    const titleInput = dialog.getByRole('textbox', { name: /^제목/ });
+    const bodyInput = dialog.getByRole('textbox', { name: /^내용/ });
+    fireEvent.change(titleInput, { target: { value: '내 제목' } });
+    fireEvent.change(bodyInput, { target: { value: '내 본문' } });
+    const file = new File(['mine'], 'mine.txt', { type: 'text/plain' });
+    fireEvent.change(dialog.getByLabelText('파일 첨부 선택'), { target: { files: [file] } });
+
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+
+    expect(await dialog.findByText(/다른 사용자가 첨부파일을 변경했습니다/)).toBeVisible();
+    expect(dialog.getByRole('button', { name: '저장' })).toBeDisabled();
+
+    // 새 첨부로 교체 확인 시 기존 업로드(99)를 재사용해 version 2로 저장한다.
+    fireEvent.click(dialog.getByRole('button', { name: '새 첨부로 교체 확인' }));
+    expect(dialog.getByRole('button', { name: '저장' })).toBeEnabled();
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(mocks.updateMemoReport).toHaveBeenCalledTimes(2));
+    expect(mocks.uploadFiles).toHaveBeenCalledTimes(1);
+    expect(mocks.updateMemoReport.mock.calls[1]![1]).toMatchObject({
+      rptTtl: '내 제목',
+      rptCn: '내 본문',
+      atchFileSn: 99,
+      version: 2,
+    });
+  });
+
+  it('동시 첨부 추가(null → 88) 409 뒤 선택한 새 첨부 취소를 누르면 초안과 타인 첨부(88)를 함께 보존한다 (B2)', async () => {
+    const emptyBase = { ...DETAIL, atchFileSn: null, attachments: [], editable: true, version: 1 };
+    const otherAdded = {
+      ...DETAIL,
+      atchFileSn: 88,
+      attachments: [{ ...FILE, atchFileSn: 88, orignlFileNm: '타인첨부.txt' }],
+      editable: true,
+      version: 2,
+    };
+    mocks.uploadFiles.mockResolvedValueOnce(99);
+    mocks.updateMemoReport
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } })
+      .mockResolvedValueOnce(undefined);
+    mocks.getMemoReport
+      .mockResolvedValueOnce(emptyBase)
+      .mockResolvedValueOnce(otherAdded);
+    renderClient();
+
+    const dialog = await openEditForm();
+    fireEvent.change(dialog.getByRole('textbox', { name: /^제목/ }), { target: { value: '보존 제목' } });
+    fireEvent.change(dialog.getByRole('textbox', { name: /^내용/ }), { target: { value: '보존 본문' } });
+    fireEvent.change(dialog.getByLabelText('파일 첨부 선택'), { target: { files: [new File(['mine'], 'mine.txt', { type: 'text/plain' })] } });
+
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+    await dialog.findByRole('button', { name: '선택한 새 첨부 취소' });
+    fireEvent.click(dialog.getByRole('button', { name: '선택한 새 첨부 취소' }));
+
+    expect(dialog.getByRole('textbox', { name: /^제목/ })).toHaveValue('보존 제목');
+    expect(dialog.getByRole('textbox', { name: /^내용/ })).toHaveValue('보존 본문');
+    expect(dialog.getByRole('button', { name: '저장' })).toBeEnabled();
+    fireEvent.click(dialog.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(mocks.updateMemoReport).toHaveBeenCalledTimes(2));
+    expect(mocks.updateMemoReport.mock.calls[1]![1]).toMatchObject({
+      rptTtl: '보존 제목',
+      rptCn: '보존 본문',
+      atchFileSn: 88,
+      version: 2,
+    });
   });
 
   it('FILE_UPLOAD 권한이 없어도 기존 첨부를 유지하거나 해제해 저장할 수 있다', async () => {

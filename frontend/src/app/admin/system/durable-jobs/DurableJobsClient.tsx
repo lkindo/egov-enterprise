@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCcw, RotateCcw } from 'lucide-react';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
@@ -75,6 +75,7 @@ export default function DurableJobsClient() {
   const { user } = useAuth();
   const { toast } = useToast();
   const confirm = useConfirm();
+  const queryClient = useQueryClient();
   const canRetry = canPermission(user, 'DWORK_RETRY');
   const router = useRouter();
   const pathname = usePathname();
@@ -120,7 +121,7 @@ export default function DurableJobsClient() {
       setPendingRetryId(job.id);
       await operationsRecordAdminService.retryDurableJob(job.id);
       toast('작업을 다시 처리 대기로 돌렸습니다.', 'success');
-      await refetch();
+      await queryClient.invalidateQueries({ queryKey: ['admin-durable-jobs'] });
     } catch (retryError: unknown) {
       toast(extractErrorMessage(retryError, '작업을 다시 처리하지 못했습니다.'), 'error');
     } finally {

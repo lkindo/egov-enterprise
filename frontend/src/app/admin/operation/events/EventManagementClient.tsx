@@ -277,12 +277,12 @@ export default function EventManagementClient() {
     const deadlineChanged = !editingEvent || validated.aplyDdlnYmd !== previousDeadline;
     const beginChanged = !editingEvent || validated.evntBgngYmd !== previousBegin;
     const dateChanged = deadlineChanged || beginChanged;
-    if (validated.aplyDdlnYmd !== undefined && dateChanged) {
-      if (validated.aplyDdlnYmd < getTodayYmd()) {
+    if (validated.aplyDdlnYmd !== undefined) {
+      if (deadlineChanged && validated.aplyDdlnYmd < getTodayYmd()) {
         validation.setFormErrors({ aplyDdlnYmd: '신청 마감일은 오늘 이후로 지정해 주세요.' });
         return;
       }
-      if (validated.aplyDdlnYmd > validated.evntBgngYmd) {
+      if (dateChanged && validated.aplyDdlnYmd > validated.evntBgngYmd) {
         validation.setFormErrors({ aplyDdlnYmd: '신청 마감일은 행사 시작일보다 늦을 수 없습니다.' });
         return;
       }

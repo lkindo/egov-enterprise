@@ -164,7 +164,9 @@ public class EventInfoService {
 
     /**
      * 신청 마감일(V2_152)을 정해야 신청을 받는다(비우면 받지 않는다).
-     * 종료일 초과는 항상 거부하고, 등록하거나 시작일·마감일을 바꾸는 경우 행사 시작일 초과는 거부한다.
+     * 종료일 초과는 항상 거부하고, 과거 마감일 검증은 등록하거나 마감일을 바꿀 때만 적용해
+     * 마감이 지난 행사도 마감일을 유지한 채 행사 시작일·종료일을 연기할 수 있다.
+     * 등록하거나 시작일·마감일을 바꾸는 경우 행사 시작일 초과는 거부한다(마감일 ≤ 시작일 ≤ 종료일).
      * 예전 규칙으로 저장된 행(시작일 &lt; 마감일 ≤ 종료일)은 날짜를 건드리지 않으면 계속 수정할 수 있다.
      */
     private static String applicationDeadline(
@@ -180,7 +182,7 @@ public class EventInfoService {
         boolean beginChanged = !isUpdate || !Objects.equals(begin, safeCompact(previousBegin));
         boolean dateChanged = deadlineChanged || beginChanged;
         String today = LocalDate.now(ServiceTime.clock()).format(DateTimeFormatter.BASIC_ISO_DATE);
-        if (dateChanged && deadline.compareTo(today) < 0) {
+        if (deadlineChanged && deadline.compareTo(today) < 0) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "신청 마감일은 오늘 이후로 지정해 주세요.");
         }
         if (dateChanged && hasText(begin) && deadline.compareTo(begin) > 0) {

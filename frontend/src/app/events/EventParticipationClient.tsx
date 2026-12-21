@@ -53,11 +53,11 @@ export default function EventParticipationClient() {
     const { evntSn } = event;
     if (requestFlight.isRunning() || typeof evntSn !== 'number') return;
     const name = event.evntNm || '행사';
-    if (action === 'cancel' && !(await askConfirm({
-      title: '신청 취소', message: `‘${name}’ 참가 신청을 취소합니다. 마감 전이면 다시 신청할 수 있습니다.`,
-      confirmText: '신청 취소', cancelText: '그대로 두기', variant: 'destructive',
-    }))) return;
     await requestFlight.runFor(evntSn, async () => {
+      if (action === 'cancel' && !(await askConfirm({
+        title: '신청 취소', message: `‘${name}’ 참가 신청을 취소합니다. 마감 전이면 다시 신청할 수 있습니다.`,
+        confirmText: '신청 취소', cancelText: '그대로 두기', variant: 'destructive',
+      }).catch(() => false))) return;
       try {
         if (action === 'apply') await apply.mutateAsync(evntSn);
         else await cancel.mutateAsync(evntSn);

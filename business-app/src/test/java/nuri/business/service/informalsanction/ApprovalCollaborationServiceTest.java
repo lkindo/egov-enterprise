@@ -462,6 +462,25 @@ class ApprovalCollaborationServiceTest {
     }
 
     @Test
+    @DisplayName("보완 답변으로 본문이 바뀌면 이미 승인한 원결재자와 대리결재 실결재자(sbtAprvrId) 모두에게 알린다")
+    void answerSupplementRevisionNotifiesSubstituteApproverToo() {
+        InformalSanction document = header("A");
+        InformalSanctionDetail approvedByDeputy = line(1, "first", ApprovalStatus.APPROVED);
+        ReflectionTestUtils.setField(approvedByDeputy, "sbtAprvrId", "deputy");
+        InformalSanctionDetail second = line(2, "second", ApprovalStatus.ACTIVE);
+        writable(document, List.of(approvedByDeputy, second));
+        processes(process(document, ApprovalProcessType.ASK, "second", "금액 확인", LocalDateTime.now()));
+
+        service.answerSupplement(7L, "수정했습니다", "보완된 본문", 3);
+
+        assertThat(notifications()).extracting(NotificationRequestedEvent::title, NotificationRequestedEvent::receiverEsntlId)
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple("보완 답변이 왔습니다", "second"),
+                        org.assertj.core.groups.Tuple.tuple("결재한 문서의 내용이 바뀌었습니다", "first"),
+                        org.assertj.core.groups.Tuple.tuple("결재한 문서의 내용이 바뀌었습니다", "deputy"));
+    }
+
+    @Test
     @DisplayName("제목 없이 올라온 문서도 보완 답변을 할 수 있다 — 저장된 제목은 검사하지 않고 그대로 둔다")
     void answerWorksForDocumentWithoutTitle() {
         InformalSanction document = header("A", null);

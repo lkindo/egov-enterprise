@@ -191,4 +191,30 @@ describe('EventParticipationClient', () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('처리하지 못했습니다', 'error'));
   });
 
+  it('취소 확인창이 열린 동안 같은 틱 연타와 타 행사 신청을 차단하고 확인 취소 시 잠금을 해제한다', async () => {
+    let resolveConfirm!: (value: boolean) => void;
+    mocks.confirm.mockReturnValueOnce(new Promise<boolean>((resolve) => { resolveConfirm = resolve; }));
+    renderClient();
+    const cancelCard = await screen.findByRole('listitem', { name: '송년회' });
+    const applyCard = screen.getByRole('listitem', { name: '가을 워크숍' });
+    const cancelBtn = within(cancelCard).getByRole('button', { name: '송년회 신청 취소' });
+    const applyBtn = within(applyCard).getByRole('button', { name: '가을 워크숍 참가 신청' });
+
+    act(() => {
+      fireEvent.click(cancelBtn);
+      fireEvent.click(cancelBtn);
+      fireEvent.click(applyBtn);
+    });
+
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    expect(cancelBtn).toBeDisabled();
+    expect(applyBtn).toBeDisabled();
+    expect(mocks.apply).not.toHaveBeenCalled();
+
+    await act(async () => { resolveConfirm(false); });
+    expect(mocks.cancel).not.toHaveBeenCalled();
+    expect(cancelBtn).toBeEnabled();
+    expect(applyBtn).toBeEnabled();
+  });
+
 });

@@ -12,7 +12,6 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.stream.Collectors;
 
 import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.*;
 
@@ -166,8 +165,10 @@ final class InformalSanctionFollowUpCoordinator {
         notifier.notifyExisting(eventId, List.of(ask.getChgUserIdntfr()), "보완 답변이 왔습니다",
                 documentLabel(sanction) + "에 기안자가 답했습니다. 내용을 확인하고 결재해 주세요.", pendingLink(id));
         if (revised) {
-            notifier.notifyExisting(eventId, lines.stream().filter(d -> d.status() == ApprovalStatus.APPROVED)
-                            .map(d -> d.getId().getUserId()).toList(),
+            List<InformalSanctionDetail> approvedLines = lines.stream()
+                    .filter(d -> d.status() == ApprovalStatus.APPROVED)
+                    .toList();
+            notifier.notifyExisting(eventId, lineParticipants(approvedLines),
                     "결재한 문서의 내용이 바뀌었습니다", documentLabel(sanction)
                             + "의 내용을 기안자가 보완했습니다. 앞서 한 승인은 그대로입니다.", processedLink(id));
         }
@@ -199,7 +200,7 @@ final class InformalSanctionFollowUpCoordinator {
             throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
                     "기안자가 참조자를 지정한 결재는 결재자가 참조자를 더할 수 없습니다.");
         }
-        Set<String> lineUsers = lines.stream().map(d -> d.getId().getUserId()).collect(Collectors.toSet());
+        Set<String> lineUsers = lineParticipants(lines);
         ReferencePlan designated = validator.validateReferences(
                 sanction.getAplcntId(), sanction.getAtrzCycl(), lineUsers, references, existing);
         if (designated.users().isEmpty()) {

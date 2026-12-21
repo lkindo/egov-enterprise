@@ -17,6 +17,7 @@ type Pagination = { onPageSizeChange: (size: number) => void };
 const mocks = vi.hoisted(() => ({
   getSmsList: vi.fn(),
   getDeliveryStatus: vi.fn(),
+  replace: vi.fn(),
   pagination: undefined as Pagination | undefined,
 }));
 
@@ -30,7 +31,7 @@ vi.mock('@/services/foundation/operation/SmsAdminService', () => ({
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/uss/ion/sms',
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: mocks.replace, push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(''),
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
@@ -136,5 +137,6 @@ describe('문자 발송 이력 — 셸 툴바의 총 건수', () => {
     act(() => mocks.pagination?.onPageSizeChange(20));
 
     await waitFor(() => expect(mocks.getSmsList).toHaveBeenCalledWith(expect.objectContaining({ page: 1, size: 20 })));
+    expect(mocks.replace).toHaveBeenCalledWith('/admin/uss/ion/sms', { scroll: false });
   });
 });

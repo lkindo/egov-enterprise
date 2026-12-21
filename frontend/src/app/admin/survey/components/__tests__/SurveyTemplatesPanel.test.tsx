@@ -362,4 +362,107 @@ describe('SurveyTemplatesPanel validation contract', () => {
     expect(queryClient.getQueryState(surveyKeys.adminTemplatesOptions())?.isInvalidated).toBe(true);
   });
 
+  it('수정 저장 409 시 adminTemplatesRoot 를 무효화하고 초안을 유지한 채 최신 버전으로 재저장하거나 불러올 수 있다', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+    });
+    queryClient.setQueryData(surveyKeys.adminTemplatesOptions(), { list: [] });
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    const user = userEvent.setup();
+    mocked.getTemplateList.mockResolvedValue({ list: [{ srvyTmpltSn: 11, srvyTmpltTypeCd: 'OLD', srvyTmpltExpln: '목록 설명' }], total: 1, page: 1, size: 50, totalPage: 1 });
+    mocked.getSurveyTemplate
+      .mockResolvedValueOnce({ srvyTmpltSn: 11, srvyTmpltTypeCd: 'OLD', srvyTmpltExpln: '초기 설명', srvyTmpltPathNm: '/p', version: 1 })
+      .mockResolvedValueOnce({ srvyTmpltSn: 11, srvyTmpltTypeCd: 'REMOTE', srvyTmpltExpln: '서버 최신 설명', srvyTmpltPathNm: '/p2', version: 2 });
+    mocked.updateTemplate
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { message: '다른 관리자가 수정했습니다.' } } })
+      .mockResolvedValueOnce(undefined);
+
+    renderPanel(queryClient);
+    await user.click(await screen.findByRole('button', { name: '목록 설명 템플릿 수정' }));
+    await waitFor(() => expect(screen.getByLabelText('템플릿 설명')).toHaveValue('초기 설명'));
+    await user.clear(screen.getByLabelText('템플릿 설명'));
+    await user.type(screen.getByLabelText('템플릿 설명'), '내 초안 설명');
+
+    await user.click(screen.getByRole('button', { name: '템플릿 수정 저장' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('다른 관리자가 수정했습니다.');
+    expect(screen.getByText(/최신 유형 코드: REMOTE/)).toBeVisible();
+    expect(screen.getByLabelText('템플릿 설명')).toHaveValue('내 초안 설명');
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: surveyKeys.adminTemplatesRoot });
+    expect(queryClient.getQueryState(surveyKeys.adminTemplatesOptions())?.isInvalidated).toBe(true);
+
+    // 재저장 시 최신 version(2) 및 숨김 경로(/p2)를 싣는다.
+    await user.click(screen.getByRole('button', { name: '템플릿 수정 저장' }));
+    await waitFor(() => expect(mocked.updateTemplate).toHaveBeenCalledTimes(2));
+    expect(mocked.updateTemplate.mock.calls[1]![1]).toEqual({
+      srvyTmpltTypeCd: 'OLD',
+      srvyTmpltExpln: '내 초안 설명',
+      srvyTmpltPathNm: '/p2',
+      version: 2,
+    });
+  });
+
+  it('409 뒤 최신 상세 재조회에 실패해도 동일 행 연필 버튼으로 다시 불러와 복구할 수 있다', async () => {
+    const user = userEvent.setup();
+    mocked.getTemplateList.mockResolvedValue({ list: [{ srvyTmpltSn: 11, srvyTmpltTypeCd: 'OLD', srvyTmpltExpln: '목록 설명' }], total: 1, page: 1, size: 50, totalPage: 1 });
+    mocked.getSurveyTemplate
+      .mockResolvedValueOnce({ srvyTmpltSn: 11, srvyTmpltTypeCd: 'OLD', srvyTmpltExpln: '초기 설명', version: 1 })
+      .mockRejectedValueOnce(new Error('일시 오류'))
+      .mockResolvedValueOnce({ srvyTmpltSn: 11, srvyTmpltTypeCd: 'FRESH', srvyTmpltExpln: '복구된 설명', version: 3 });
+    mocked.updateTemplate.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } });
+
+    renderPanel();
+    await user.click(await screen.findByRole('button', { name: '목록 설명 템플릿 수정' }));
+    await waitFor(() => expect(screen.getByLabelText('템플릿 설명')).toHaveValue('초기 설명'));
+    await user.click(screen.getByRole('button', { name: '템플릿 수정 저장' }));
+
+    expect(await screen.findByRole('button', { name: '최신 버전 다시 불러오기' })).toBeEnabled();
+    // 동일 행 연필 버튼이 잠기지 않고 재조회를 수행한다.
+    await user.click(screen.getByRole('button', { name: '목록 설명 템플릿 수정' }));
+    await waitFor(() => expect(screen.getByLabelText('템플릿 설명')).toHaveValue('복구된 설명'));
+    expect(screen.getByLabelText('템플릿 유형 코드')).toHaveValue('FRESH');
+  });
+
+  it('409 재조회 실패 시 저장을 막고, 최신 버전 다시 불러오기 버튼은 초안을 보존한 채 버전·숨김 경로만 갱신한다 (B3)', async () => {
+    const user = userEvent.setup();
+    mocked.getTemplateList.mockResolvedValue({ list: [{ srvyTmpltSn: 11, srvyTmpltTypeCd: 'OLD', srvyTmpltExpln: '목록 설명' }], total: 1, page: 1, size: 50, totalPage: 1 });
+    mocked.getSurveyTemplate
+      .mockResolvedValueOnce({ srvyTmpltSn: 11, srvyTmpltTypeCd: 'OLD', srvyTmpltExpln: '초기 설명', srvyTmpltPathNm: '/p1', version: 1 })
+      .mockRejectedValueOnce(new Error('일시 오류'))
+      .mockResolvedValueOnce({ srvyTmpltSn: 11, srvyTmpltTypeCd: 'OTHER', srvyTmpltExpln: '다른 사용자 설명', srvyTmpltPathNm: '/p3', version: 3 });
+    mocked.updateTemplate
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: {} } })
+      .mockResolvedValueOnce(undefined);
+
+    renderPanel();
+    await user.click(await screen.findByRole('button', { name: '목록 설명 템플릿 수정' }));
+    await waitFor(() => expect(screen.getByLabelText('템플릿 설명')).toHaveValue('초기 설명'));
+    await user.clear(screen.getByLabelText('템플릿 유형 코드'));
+    await user.type(screen.getByLabelText('템플릿 유형 코드'), 'MYCODE');
+    await user.clear(screen.getByLabelText('템플릿 설명'));
+    await user.type(screen.getByLabelText('템플릿 설명'), '내 보존 초안');
+
+    await user.click(screen.getByRole('button', { name: '템플릿 수정 저장' }));
+
+    const retryBtn = await screen.findByRole('button', { name: '최신 버전 다시 불러오기' });
+    expect(screen.getByRole('button', { name: '템플릿 수정 저장' })).toBeDisabled();
+
+    await user.click(retryBtn);
+
+    expect(await screen.findByText(/최신 유형 코드: OTHER/)).toBeVisible();
+    // 초안이 서버 값으로 조용히 덮이지 않고 유지되며 저장 버튼이 다시 열린다.
+    expect(screen.getByLabelText('템플릿 유형 코드')).toHaveValue('MYCODE');
+    expect(screen.getByLabelText('템플릿 설명')).toHaveValue('내 보존 초안');
+    expect(screen.getByRole('button', { name: '템플릿 수정 저장' })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: '템플릿 수정 저장' }));
+    await waitFor(() => expect(mocked.updateTemplate).toHaveBeenCalledTimes(2));
+    expect(mocked.updateTemplate.mock.calls[1]![1]).toEqual({
+      srvyTmpltTypeCd: 'MYCODE',
+      srvyTmpltExpln: '내 보존 초안',
+      srvyTmpltPathNm: '/p3',
+      version: 3,
+    });
+  });
+
 });
