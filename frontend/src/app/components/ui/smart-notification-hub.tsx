@@ -14,6 +14,7 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { executeGeneratedOperation } from '@/lib/api/generated-api-client';
+import { getAuthorizationRequestEpoch } from '@/lib/auth/authorization-state';
 import { normalizeNotification, type Notification } from '@/lib/hooks/use-notifications';
 import { announceNotificationsChanged, subscribeNotificationsChanged } from '@/lib/notifications/notification-sync';
 import {
@@ -141,14 +142,20 @@ export function SmartNotificationHub() {
     toast(typeof updated === 'number' ? `알림 ${updated}건을 읽음 처리했습니다.` : '알림을 모두 읽음 처리했습니다.', 'success');
   }, '알림을 모두 읽음 처리하지 못했습니다.');
 
-  /** 목적지가 있는 알림은 읽음 처리 뒤 이동한다. 읽음 처리가 실패해도 이동은 막지 않는다. */
+  /**
+   * 목적지가 있는 알림은 읽음 처리 뒤 이동한다. 읽음 처리가 실패해도 이동은 막지 않는다. 다만 기다리는 사이 계정이나 권한이 바뀌었으면
+   * (인증 세대) 이전 사용자가 고른 이동이라 버린다 — 화면을 내려도 이 함수는 끝까지 돌아, 그대로 옮기면 새 계정의 문서에서 이전 계정의
+   * 목적지로 간다.
+   */
   const openNotification = async (item: Notification) => {
     if (!item.linkUrl || actionLockRef.current) return;
+    const originEpoch = getAuthorizationRequestEpoch();
     if (item.readYn === 'N') {
       await runAction(`open:${item.notiSn}`, async () => {
         await executeGeneratedOperation(markAsReadOperation, { path: { notiSn: item.notiSn } });
       }, '알림을 읽음 처리하지 못했습니다.', false);
     }
+    if (getAuthorizationRequestEpoch() !== originEpoch) return;
     router.push(item.linkUrl);
   };
 
