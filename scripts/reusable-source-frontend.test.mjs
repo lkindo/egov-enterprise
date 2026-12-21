@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { createFrontendProjector } from './reusable-source-frontend.mjs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { createFrontendProjector, planFrontendRemoval } from './reusable-source-frontend.mjs';
+import { loadProjectComposerCatalog } from './project-composer-catalog.mjs';
+import { resolveProjectRecipe } from './project-composer-recipe.mjs';
+import { isCopyableSourceFile, normalize, trackedAndUntrackedFiles } from './reusable-source-tree.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -49,4 +52,36 @@ test('a new frontend projector reads the marker declarations that are current wh
   board.owns.markerBlocks.push({ file, blocks: 1, step: '시험용', reason: '시험용 선언이다.' });
   writeFileSync(boardFile, JSON.stringify(board));
   assert.equal(project().source, source, 'a projector created after the declaration change keeps the declared block of a selected feature');
+});
+
+test('core preset without board removes board post query helpers and their tests', () => {
+  const catalog = loadProjectComposerCatalog(ROOT);
+  const composition = resolveProjectRecipe({
+    schemaVersion: 1,
+    project: { name: 'core-board-query-check' },
+    sourceRef: 'main',
+    selection: { preset: 'core' },
+    database: { vendor: 'postgresql' },
+    backendLayout: 'multi-module',
+  }, catalog);
+  const frontendRoot = join(ROOT, 'frontend');
+  const relFiles = trackedAndUntrackedFiles(ROOT)
+    .filter((rel) => normalize(rel).startsWith('frontend/') && isCopyableSourceFile(rel, ROOT))
+    .map((rel) => normalize(rel).slice('frontend/'.length));
+  const files = relFiles.map((rel) => join(frontendRoot, rel));
+  const projector = createFrontendProjector({ composition, files: relFiles });
+  const { removed } = planFrontendRemoval({
+    frontendRoot,
+    files,
+    directPaths: projector.directPaths,
+    readSource: (path) => projector.project(normalize(relative(frontendRoot, path)), readFileSync(path, 'utf8')).source,
+  });
+  for (const rel of [
+    'src/queries/board-post-keys.ts',
+    'src/queries/board-post-like-sync.ts',
+    'src/queries/board-post-list-invalidation.ts',
+    'src/queries/__tests__/board-post-like-sync.test.ts',
+  ]) {
+    assert.equal(removed.has(join(frontendRoot, rel)), true, `${rel} must be removed when board is excluded`);
+  }
 });

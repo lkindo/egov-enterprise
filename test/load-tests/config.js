@@ -23,11 +23,63 @@ export function parseTestAccounts(raw, fallbackUser, fallbackPass) {
 
 const DEFAULT_USERNAME = __ENV.TEST_USERNAME || 'webmaster';
 const DEFAULT_PASSWORD = __ENV.TEST_PASSWORD || '1';
+const LOOPBACK_TARGET = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(
+  (__ENV.BASE_URL || 'http://localhost:8080').replace(/\/$/, ''),
+);
+const DEFAULT_LOGIN_USERNAME = __ENV.LOGIN_TEST_USERNAME || (LOOPBACK_TARGET ? 'TEST1' : '');
+const DEFAULT_LOGIN_PASSWORD = __ENV.LOGIN_TEST_PASSWORD || (LOOPBACK_TARGET ? DEFAULT_PASSWORD : '');
+
+/**
+ * 단일 세션 정책에서는 로그인 부하 계정이 setup() 세션 계정(sessionUsername)과 겹치면
+ * 공유 토큰이 즉시 무효화된다. 명시 전용 풀 → 공용 풀 → 기본 계정(루프백 또는 명시 자격) 순서로
+ * 겹치지 않는 고유 계정만 고른다.
+ */
+export function resolveLoginAccounts(rawLoginAccounts, rawAccounts, sessionUsername, fallbackUser, fallbackPass) {
+  const parseDistinct = (raw) => {
+    const seen = new Set();
+    const out = [];
+    for (const entry of String(raw || '').split(',')) {
+      const trimmed = entry.trim();
+      if (!trimmed) continue;
+      const sep = trimmed.indexOf(':');
+      if (sep <= 0 || sep === trimmed.length - 1) continue;
+      const username = trimmed.slice(0, sep).trim();
+      if (!username || username === sessionUsername || seen.has(username)) continue;
+      seen.add(username);
+      out.push({ username, password: trimmed.slice(sep + 1) });
+    }
+    return out;
+  };
+  const dedicated = parseDistinct(rawLoginAccounts);
+  if (dedicated.length > 0) return dedicated;
+  const shared = parseDistinct(rawAccounts);
+  if (shared.length > 0) return shared;
+  if (fallbackUser && fallbackPass && fallbackUser !== sessionUsername) {
+    return [{ username: fallbackUser, password: fallbackPass }];
+  }
+  return [];
+}
+
 export const TEST_ACCOUNTS = parseTestAccounts(__ENV.LOAD_TEST_ACCOUNTS, DEFAULT_USERNAME, DEFAULT_PASSWORD);
+export const LOGIN_TEST_ACCOUNTS = resolveLoginAccounts(
+  __ENV.LOAD_TEST_LOGIN_ACCOUNTS,
+  __ENV.LOAD_TEST_ACCOUNTS,
+  DEFAULT_USERNAME,
+  DEFAULT_LOGIN_USERNAME,
+  DEFAULT_LOGIN_PASSWORD,
+);
 
 export function getTestAccount(vuNumber = 1) {
   const idx = (Math.max(1, Math.trunc(Number(vuNumber) || 1)) - 1) % TEST_ACCOUNTS.length;
   return TEST_ACCOUNTS[idx];
+}
+
+export function getLoginTestAccount(vuNumber = 1) {
+  if (LOGIN_TEST_ACCOUNTS.length === 0) {
+    throw new Error('로그인 부하 계정이 세션 계정(TEST_USERNAME)과 분리되어 있어야 합니다.');
+  }
+  const idx = (Math.max(1, Math.trunc(Number(vuNumber) || 1)) - 1) % LOGIN_TEST_ACCOUNTS.length;
+  return LOGIN_TEST_ACCOUNTS[idx];
 }
 
 /**

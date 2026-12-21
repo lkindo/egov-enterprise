@@ -40,7 +40,7 @@ function fixture(t, eol = '\n') {
   write(root, 'api-server/Dockerfile', [
     '# Historical build path: /app/api-server/build/libs/*.jar',
     'RUN ./gradlew :api-server:classes --no-daemon || true',
-    'RUN ./gradlew :api-server:bootJar -x test --no-daemon',
+    'RUN set -- ./gradlew :api-server:bootJar -x test --no-daemon; \\',
     'COPY --from=builder --chown=spring:spring /app/api-server/build/libs/*.jar app.jar', '',
   ].join(eol));
   write(root, 'scripts/verify.mjs', sourceMigrationCommand + eol);
@@ -107,8 +107,10 @@ test('missing files and unknown or duplicate executable targets fail before any 
     { label: 'existing root dev command', mutate: root => write(root, 'scripts/dev.mjs', read(root, 'scripts/dev.mjs') + devCommand.replace(':api-server:bootRun', 'bootRun') + '\n') },
     { label: 'dev command only in comment', mutate: root => write(root, 'scripts/dev.mjs', `/*\n${devCommand}\n*/\n`) },
     { label: 'changed dev argument', mutate: root => write(root, 'scripts/dev.mjs', read(root, 'scripts/dev.mjs').replace('-Dfile.encoding=UTF-8', '-Dfile.encoding=ASCII')) },
-    { label: 'duplicate Docker build', mutate: root => write(root, 'api-server/Dockerfile', read(root, 'api-server/Dockerfile') + 'RUN ./gradlew :api-server:bootJar -x test --no-daemon\n') },
-    { label: 'existing root Docker build', mutate: root => write(root, 'api-server/Dockerfile', read(root, 'api-server/Dockerfile') + 'RUN ./gradlew bootJar -x test --no-daemon\n') },
+    ...[':api-server:bootJar', 'bootJar'].flatMap(task => [
+      'RUN set -- ./gradlew ' + task + ' -x test --no-daemon; \\',
+      'RUN ./gradlew ' + task + ' -x test --no-daemon',
+    ].map(line => ({ label: line, mutate: root => write(root, 'api-server/Dockerfile', read(root, 'api-server/Dockerfile') + line + '\n') }))),
     { label: 'unknown Docker task', mutate: root => write(root, 'api-server/Dockerfile', read(root, 'api-server/Dockerfile') + 'RUN ./gradlew :foundation:test\n') },
     { label: 'jar path drift', mutate: root => write(root, 'api-server/Dockerfile', read(root, 'api-server/Dockerfile').replace(' app.jar', ' other.jar')) },
     { label: 'migration source drift', mutate: root => write(root, 'scripts/verify.mjs', sourceMigrationCommand.replace(':migration-tool:test', ':migration-tool:bootRun')) },
@@ -135,6 +137,7 @@ test('runtime validator rejects wrong layout, alias drift, missing commands and 
     ['scripts/dev.mjs', source => source.replace('" bootRun -D', '" :api-server:bootRun -D')],
     ['api-server/Dockerfile', source => source.replace('/app/build/libs/app.jar', '/app/api-server/build/libs/*.jar')],
     ['api-server/Dockerfile', source => source + 'RUN ./gradlew :migration-tool:bootRun\n'],
+    ['api-server/Dockerfile', source => source + 'RUN ./gradlew bootJar -x test --no-daemon\n'],
   ];
   for (const [file, mutate] of changes) {
     const root = fixture(t);

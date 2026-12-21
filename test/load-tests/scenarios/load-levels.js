@@ -14,7 +14,7 @@
 
 import http from 'k6/http';
 import { check, sleep } from 'k6';
-import { Config, defaultOptions, getTestAccount } from '../config.js';
+import { Config, defaultOptions, getLoginTestAccount, LOGIN_TEST_ACCOUNTS } from '../config.js';
 import { AuthTokenManager } from '../utils.js';
 import { hasDashboardResponse, hasPageResponse, verifySettledDashboard } from '../response-contracts.mjs';
 import { createHtmlReport, textSummary } from '../utils/report.js';
@@ -127,6 +127,10 @@ export const options = {
 export function setup() {
   console.log(`Starting load level test: ${__ENV.K6_SCENARIO || 'default'}`);
 
+  // 단일 세션 정책에서는 로그인 부하 계정이 setup() 세션 계정과 같으면 공유 토큰이 즉시 무효화된다.
+  if (LOGIN_TEST_ACCOUNTS.length === 0 || LOGIN_TEST_ACCOUNTS.some((a) => a.username === Config.TEST_USERNAME)) {
+    throw new Error('LOAD_TEST_LOGIN_ACCOUNTS(또는 TEST1)가 세션 계정(TEST_USERNAME)과 분리되어 있어야 합니다.');
+  }
   measureSoloLogin();
   const token = new AuthTokenManager().login(Config.TEST_USERNAME, Config.TEST_PASSWORD);
   const loopback = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(Config.BASE_URL);
@@ -223,7 +227,7 @@ function runLoginTest() {
   //   setup() 의 AuthTokenManager 와 같은 계약이어야 하므로 함께 맞춘다
   //   (여기만 틀리면 전체 트래픽의 40% 가 404 를 받으면서도 "부하 테스트 성공" 으로 보고된다).
   const url = `${Config.BASE_URL}${Config.API_PREFIX}/auth/login`;
-  const account = getTestAccount(__VU);
+  const account = getLoginTestAccount(__VU);
   const payload = {
     userId: account.username,
     password: account.password,
@@ -231,6 +235,7 @@ function runLoginTest() {
 
   const response = http.post(url, JSON.stringify(payload), {
     headers: Config.getDefaultHeaders(),
+    jar: new http.CookieJar(),
     tags: { endpoint: 'login' },
   });
 
