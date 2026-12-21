@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SmartNotificationHub } from '../smart-notification-hub';
 import { announceNotificationsChanged, subscribeNotificationsChanged } from '@/lib/notifications/notification-sync';
+import { advanceAuthorizationRequestEpoch } from '@/lib/auth/authorization-state';
 
 /**
  * 알림 센터 목록 계약 (DIP B4 P2).
@@ -247,6 +248,27 @@ describe('SmartNotificationHub', () => {
     expect(button).toBeEnabled();
     expect(mocks.push).toHaveBeenCalledTimes(1);
     expect(mocks.push).toHaveBeenCalledWith('/approvals');
+  });
+
+  it('읽음 처리를 기다리는 사이 계정이나 권한이 바뀌면(인증 세대) 이전 사용자가 고른 목적지로 옮기지 않는다', async () => {
+    const pending = deferred();
+    const markAsReadOperation = vi.fn();
+    markAsReadOperation.mockReturnValueOnce(pending.promise);
+    serve({ markAsRead: markAsReadOperation });
+    renderHub();
+    const button = await screen.findByRole('button', { name: '결재 요청 열기' });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    await waitFor(() => expect(markAsReadOperation).toHaveBeenCalledTimes(1));
+
+    // 인증 세대가 넘어가면 API 클라이언트는 이전 세대의 응답을 취소 오류로 바꾼다.
+    act(() => { advanceAuthorizationRequestEpoch(); });
+    const canceled = new Error('인증 상태가 변경되어 이전 요청 결과를 취소했습니다.');
+    canceled.name = 'CanceledError';
+    await act(async () => { pending.reject(canceled); });
+
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(mocks.push).not.toHaveBeenCalled();
   });
 
   it('목적지가 있는 알림만 열 수 있고, 열면 읽음 처리 뒤 이동한다', async () => {

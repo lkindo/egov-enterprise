@@ -113,6 +113,12 @@ export function AuthProvider({
   const directLogin = useRef<{ epoch: number; settled: Promise<void> } | null>(null);
   const mfaPending = useRef(false);
   /**
+   * 이 탭의 로그아웃이 끝나며 보낸 알림 가운데 아직 이 탭에 닿지 않은 수 — 그 알림은 다음 이벤트 차례에 이 탭의 수신기에도 닿는다. 그 사이
+   * 시작된 일상 확인은 알림이 거두고(로그아웃 응답을 받지 못해 세션이 남았으면 이전 사용자를 돌려준다), 그 사이 시작한 로그인은 알림이
+   * 밀어내지 않게 로그인이 이 수를 비운다.
+   */
+  const ownSignOutNotices = useRef(0);
+  /**
    * 진행 중인 로그아웃과 그것을 시작한 사용자 — 같은 사용자의 겹친 로그아웃(만료 감시·수동)만 같은 정리를 기다린다. 그 사이 다른 탭의
    * 로그인으로 사용자가 바뀌었으면 새 사용자의 로그아웃은 따로 한다(Codex 2차 검토).
    */
@@ -248,6 +254,8 @@ export function AuthProvider({
     // 표시하던 사용자(shownUser)는 비우지 않는다 — 이 시도가 실패하거나 추가 인증에서 멈추면 문서는 여전히 이전 계정의 것이고, 시도 중에
     //   다른 탭의 계정이 먼저 확정돼도 그 판정은 이전 계정과 비교해야 한다. 이 시도가 확정한 사용자만 아래에서 다시 열기를 건너뛴다.
     signInCheck.current = null;
+    // 아직 닿지 않은 이 탭의 로그아웃 알림은 이 로그인보다 먼저 끝난 로그아웃의 것이다 — 닿아도 이 로그인을 밀어내지 않게 버린다.
+    ownSignOutNotices.current = 0;
     advanceAuthorizationRequestEpoch();
     const epoch = ++requestEpoch.current;
     inFlightCheck.current = null;
@@ -290,6 +298,37 @@ export function AuthProvider({
     }
   }, [clearTransientRetry, commitUser, enterMfaChallenge]);
 
+  /**
+   * 세션이 끝났을 때의 정리 — 이 탭의 로그아웃이 끝날 때와 다른 탭의 로그아웃 알림을 받았을 때 같다. 그 전에 시작된 확인은 아직 끝나지 않은
+   * 세션으로 이전 사용자를 돌려줄 수 있으므로 거두고, 이미 확정했으면 다시 비워 로그인 화면으로 보낸다.
+   */
+  const settleSignedOut = useCallback(() => {
+    // 지금 사용자가 없어도 진행 중인 확인이 이전 사용자를 되살리지 않게 먼저 무효화한다.
+    invalidateAuthCheck();
+    // 세션은 이미 끝났다 — 사용자 재확인이 먼저 실패해 사용자가 비었어도 보낼 수 없는 대기 일을 거두고 다시 로그인할 때 볼 안내를 남긴다
+    //   (Codex 2차 검토). 요청 차단 표지는 사용자가 있던 탭에만 세운다 — 익명 화면의 공개 조회를 막지 않는다.
+    runOnSessionLost();
+    // 다른 탭의 로그인을 확인하던 중이면 사용자는 이미 비어 있고, 그 사이 화면의 조회는 그 탭이 받은 쿠키로 나갔다. 사용자를 비울 때
+    //   캐시를 비웠으므로 그 뒤에 받은 자료는 지금 캐시에만 있다.
+    const pendingSignIn = signInCheck.current;
+    signInCheck.current = null;
+    const fetchedWithOtherSession = () => {
+      advanceAuthorizationRequestEpoch();
+      void queryClient.cancelQueries();
+      queryClient.clear();
+    };
+    if (!currentUser.current && !pendingSignIn?.from) {
+      if (pendingSignIn) fetchedWithOtherSession();
+      setLoading(false);
+      return;
+    }
+    markSignedOut();
+    advanceAuthorizationRequestEpoch();
+    commitUser(null);
+    if (pendingSignIn) fetchedWithOtherSession();
+    window.location.replace('/login');
+  }, [commitUser, invalidateAuthCheck, queryClient]);
+
   const signOut = useCallback(async (options?: LogoutOptions) => {
     // [2026-11-25 품질 평가] 로그아웃 표지를 세우기 전에 등록된 일을 끝낸다 — 결재함의 되돌리기 대기 중 승인처럼 화면이 사라지며
     //   보내던 요청이 아래 markSignedOut 에 막혀 조용히 사라지지 않게 한다. 상한을 넘기면 남은 일은 결과를 모른다고 안내를 남긴다.
@@ -320,9 +359,13 @@ export function AuthProvider({
       // scoped/legacy 초안을 함께 지워 다음 로그인 사용자가 복원하지 못하게 한다.
       purgeBoardDraftStorage();
       purgeSessionListState();
+      // 로그아웃 요청 중에 시작된 확인(창 복귀 등)은 그때 아직 끝나지 않은 세션으로 이전 사용자를 돌려줄 수 있다 — 로그아웃이 끝나는 지금
+      //   거둔다. 이 탭이 보낸 알림을 받을 때만 하면 알림이 없는 브라우저에서는 하지 못한다.
+      settleSignedOut();
+      ownSignOutNotices.current += 1;
       announceSession({ type: 'signed-out' });
     }
-  }, [clearTransientRetry, commitUser]);
+  }, [clearTransientRetry, commitUser, settleSignedOut]);
 
   /** 겹친 로그아웃(만료 감시·수동 클릭)은 같은 정리를 기다린다 — 둘째가 첫째가 보내는 중인 승인을 추월해 세션을 먼저 닫지 않는다. */
   const logout = useCallback(async (options?: LogoutOptions) => {
@@ -370,32 +413,13 @@ export function AuthProvider({
         authorizationChanged();
         return;
       }
-      // 이 탭의 로그아웃이 보낸 알림도 다른 탭의 로그아웃과 같이 처리한다 — 로그아웃 요청 중에 시작된 확인이 아직 끝나지 않았던 세션으로
-      //   이전 사용자를 다시 확정하지 못하게 무효화하고, 이미 확정했으면 아래에서 다시 비운다.
-      // 지금 사용자가 없어도 진행 중인 확인이 이전 사용자를 되살리지 않게 먼저 무효화한다.
-      invalidateAuthCheck();
-      // 세션은 이미 끝났다(다른 탭의 로그아웃) — 사용자 재확인이 먼저 실패해 사용자가 비었어도 보낼 수 없는 대기 일을 거두고 다시
-      //   로그인할 때 볼 안내를 남긴다(Codex 2차 검토). 요청 차단 표지는 사용자가 있던 탭에만 세운다 — 익명 화면의 공개 조회를 막지 않는다.
-      runOnSessionLost();
-      // 다른 탭의 로그인을 확인하던 중이면 사용자는 이미 비어 있고, 그 사이 화면의 조회는 그 탭이 받은 쿠키로 나갔다. 사용자를 비울 때
-      //   캐시를 비웠으므로 그 뒤에 받은 자료는 지금 캐시에만 있다.
-      const pendingSignIn = signInCheck.current;
-      signInCheck.current = null;
-      const fetchedWithOtherSession = () => {
-        advanceAuthorizationRequestEpoch();
-        void queryClient.cancelQueries();
-        queryClient.clear();
-      };
-      if (!currentUser.current && !pendingSignIn?.from) {
-        if (pendingSignIn) fetchedWithOtherSession();
-        setLoading(false);
-        return;
+      // 이 탭의 로그아웃은 끝날 때 스스로 정리했다(signOut). 그 알림은 그 뒤 닿기 전까지 시작된 확인을 다시 거두되, 그 사이 시작한 로그인은
+      //   밀어내지 않는다(로그인이 남은 수를 비운다).
+      if (sentByThisDocument) {
+        if (ownSignOutNotices.current === 0) return;
+        ownSignOutNotices.current -= 1;
       }
-      markSignedOut();
-      advanceAuthorizationRequestEpoch();
-      commitUser(null);
-      if (pendingSignIn) fetchedWithOtherSession();
-      window.location.replace('/login');
+      settleSignedOut();
     });
     window.addEventListener('focus', refreshAuthorization);
     window.addEventListener('online', refreshAuthorization);
@@ -409,7 +433,7 @@ export function AuthProvider({
       window.removeEventListener(AUTHORIZATION_CHANGED_EVENT, authorizationChanged);
       document.removeEventListener('visibilitychange', refreshAuthorization);
     };
-  }, [checkAuth, commitUser, invalidateAuthCheck, queryClient, runAuthCheck]);
+  }, [checkAuth, commitUser, invalidateAuthCheck, runAuthCheck, settleSignedOut]);
 
   // 값이 바뀔 때만 새 객체다 — 이 공급자는 앱 전체를 감싸므로 바뀌지 않은 값으로 아래 경계를 깨우지 않는다.
   const value = useMemo(

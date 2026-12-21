@@ -332,6 +332,35 @@ describe('AuthContext', () => {
     }
   });
 
+  it('로그아웃 알림이 닿지 않아도(알림이 없는 브라우저) 로그아웃이 끝날 때 그 요청 중에 시작된 확인이 되살린 이전 사용자를 비운다', async () => {
+    const originalLocation = window.location;
+    const replace = vi.fn();
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...originalLocation, replace } });
+    const alice = { id: 'alice', name: 'A', groups: [], permissions: [], authorizationVersion: 'v1' };
+    vi.mocked(authService.getCurrentUser).mockResolvedValue(alice);
+    try {
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      await waitFor(() => expect(result.current.user?.id).toBe('alice'));
+      let finishLogout!: () => void;
+      vi.mocked(authService.logout).mockReturnValueOnce(new Promise((resolve) => { finishLogout = () => resolve(undefined as never); }));
+      let loggingOut!: Promise<void>;
+      act(() => { loggingOut = result.current.logout(); });
+      await waitFor(() => expect(authService.logout).toHaveBeenCalledTimes(1));
+      expect(result.current.user).toBeNull();
+      // 로그아웃 요청 중의 창 복귀 — 서버는 아직 끝나지 않은 세션으로 이전 사용자를 돌려준다.
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      await waitFor(() => expect(result.current.user?.id).toBe('alice'));
+
+      await act(async () => { finishLogout(); await loggingOut; });
+      expect(result.current.user).toBeNull();
+      expect(isSignedOut()).toBe(true);
+      expect(replace).toHaveBeenCalledWith('/login');
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+      markSignedIn();
+    }
+  });
+
   it('[Codex 2차 검토] 사용자 재확인이 먼저 비웠어도 다른 탭의 로그아웃이면 세션 상실 정리를 한다 — 익명 화면의 요청은 막지 않는다', async () => {
     vi.mocked(authService.getCurrentUser).mockResolvedValue(null as never);
     const lost = vi.fn();
