@@ -37,6 +37,15 @@ public interface CommunityUserRepository
         long getCnt();
     }
 
+    /**
+     * 운영자 여부만 스칼라로 판정한다 — 엔티티를 1차 캐시에 올리지 않아 이어지는 {@link #findByIdForUpdate} 가
+     * 동시 커밋된 최신 회원 상태(탈퇴·해제)를 그대로 읽도록 보장한다.
+     */
+    @Query("select (count(cu) > 0) from CommunityUser cu"
+            + " where cu.id.cmntySn = :cmntySn and cu.id.userId = :userId"
+            + " and cu.mbrSttsCd = 'P' and cu.mngrYn = 'Y'")
+    boolean existsActiveOperator(@Param("cmntySn") Long cmntySn, @Param("userId") String userId);
+
     /** [GAP-CMTY-001] 그 커뮤니티의 운영자 수 — 승인 회원(P)이면서 mngrYn='Y'. 서비스가 커뮤니티 행을 잠근 뒤 센다. */
     @Query("select count(cu) from CommunityUser cu where cu.id.cmntySn = :cmntySn and cu.mbrSttsCd = 'P' and cu.mngrYn = 'Y'")
     long countOperators(@Param("cmntySn") Long cmntySn);

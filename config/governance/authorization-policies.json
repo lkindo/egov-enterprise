@@ -5743,8 +5743,7 @@
         "if (SecurityUtil.hasPermission(permission))",
         "SecurityUtil.getCurrentEsntlId()",
         "\"Y\".equals(community.getUseYn()) && \"REGC01\".equals(community.getRegSeCd())",
-        "communityUserRepository.findById(new CommunityUserId(cmntySn, actor))",
-        ".filter(CommunityUser::isOperator)",
+        "communityUserRepository.existsActiveOperator(cmntySn, actor)",
         "CommonErrorCode.ACCESS_DENIED"
       ],
       "forbiddenTokens": [

@@ -136,7 +136,7 @@ test.describe('Collaboration & Knowledge Extension', () => {
         const name = `E2E hub scrap ${marker}`;
         const laterName = `E2E hub scrap later ${marker}`;
         const editedName = `E2E hub scrap edited ${marker}`;
-        // 등록 폼은 http(s) 절대 주소만 받는다(scrap-form-validation 의 등록 스키마). 사이트 내부 경로는 게시글에서 스크랩할 때와 수정에서만 받는다.
+        // 등록·수정 폼 모두 http(s) 절대 주소와 안전한 사이트 내부 경로를 받는다(scrap-form-validation).
         const scrapUrl = `https://www.egovframe.go.kr/e2e-hub-scrap/${marker}`;
         const description = `허브에서 남긴 스크랩 ${marker}`;
         const editedDescription = `허브에서 고친 설명 ${marker}`;

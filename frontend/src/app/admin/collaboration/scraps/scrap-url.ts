@@ -105,6 +105,7 @@ export function parseScrapUrl(url: string | undefined): { isInternal: boolean; r
     }
 
     if (/^https?:\/\//i.test(trimmed)) {
+        if (/\s/.test(trimmed)) return null;
         try {
             const parsed = new URL(trimmed);
             if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {

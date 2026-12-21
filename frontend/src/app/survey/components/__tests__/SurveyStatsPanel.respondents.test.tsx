@@ -62,4 +62,19 @@ describe('설문 통계 패널', () => {
     expect(screen.getByText('주관식 응답')).toBeInTheDocument();
     expect(screen.getByText(/설문 응답 관리에서 확인/)).toBeInTheDocument();
   });
+
+  it('동명 항목은 순번으로 구별하고 이미 구별된 서버 라벨에는 중복 접미를 붙이지 않는다', async () => {
+    mocks.getSurveyStats.mockResolvedValue([
+      { srvyQstnSn: 10, qstnCn: '중복 항목 문항', qstnTypeCd: '1', srvyArtclSn: 101, artclCn: '기타', count: 1, percentage: 50, respondentCount: 2 },
+      { srvyQstnSn: 10, qstnCn: '중복 항목 문항', qstnTypeCd: '1', srvyArtclSn: 102, artclCn: '기타', count: 1, percentage: 50, respondentCount: 2 },
+      { srvyQstnSn: 20, qstnCn: '서버 구별 문항', qstnTypeCd: '1', srvyArtclSn: 201, artclCn: '기타 (항목 1)', count: 1, percentage: 50, respondentCount: 2 },
+      { srvyQstnSn: 20, qstnCn: '서버 구별 문항', qstnTypeCd: '1', srvyArtclSn: 202, artclCn: '기타 (항목 2)', count: 1, percentage: 50, respondentCount: 2 },
+    ]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><SurveyStatsPanel srvySn={5} /></QueryClientProvider>);
+
+    expect(await screen.findAllByText('기타 (항목 1)')).toHaveLength(2);
+    expect(screen.getAllByText('기타 (항목 2)')).toHaveLength(2);
+    expect(screen.queryByText(/\(항목 \d+\) \(항목/)).toBeNull();
+  });
 });

@@ -378,51 +378,62 @@ export default function SurveyDetailClient({
                       </div>
                     ) : (
                       <div className="space-y-2">
-                        {items.map((item, itemIndex) => {
-                          const optionId = `${groupName}-${item.srvyArtclSn}`;
-                          const isChecked = chosenList.includes(item.srvyArtclSn);
-                          // 내용이 빈 항목도 고를 수 있다 — 이름 없는 칸으로 두면 무엇을 골랐는지 모르는 응답이 집계된다.
-                          const optionLabel = item.artclCn?.trim() ? item.artclCn : `내용이 없는 항목 ${itemIndex + 1}`;
-                          // 직접 입력 칸은 고른 '기타' 항목마다 그 항목 바로 아래에 둔다 — 칸 이름에 항목 이름을 넣어 어느 항목의 글인지 구별한다.
-                          const etcInputId = `${optionId}-etc`;
+                        {(() => {
+                          const contentCounts = new Map<string, number>();
+                          for (const it of items) {
+                            const key = it.artclCn?.trim();
+                            if (key) contentCounts.set(key, (contentCounts.get(key) ?? 0) + 1);
+                          }
+                          return items.map((item, itemIndex) => {
+                            const optionId = `${groupName}-${item.srvyArtclSn}`;
+                            const isChecked = chosenList.includes(item.srvyArtclSn);
+                            const trimmed = item.artclCn?.trim() ?? '';
+                            // 이름이 같은 기존 항목은 순번 표식으로 구별한다 — '기타' 직접 입력 칸의 이름도 같은 라벨을 쓴다.
+                            const optionLabel = !trimmed
+                              ? `내용이 없는 항목 ${itemIndex + 1}`
+                              : (contentCounts.get(trimmed) ?? 0) > 1
+                                ? `${trimmed} (항목 ${itemIndex + 1})`
+                                : trimmed;
+                            const etcInputId = `${optionId}-etc`;
 
-                          return (
-                            <div key={item.srvyArtclSn}>
-                              <div className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
-                                <input
-                                  id={optionId}
-                                  type={isMultiple ? 'checkbox' : 'radio'}
-                                  name={groupName}
-                                  value={item.srvyArtclSn}
-                                  aria-label={optionLabel}
-                                  checked={isChecked}
-                                  onChange={() => handleSelectOption(question, item.srvyArtclSn)}
-                                  className="size-4"
-                                />
-                                <label htmlFor={optionId} className="cursor-pointer">
-                                  {optionLabel}
-                                </label>
-                              </div>
-                              {isChecked && item.etcAnsYn === 'Y' && (
-                                <div className="mt-1 mb-2 space-y-1.5 pl-9">
-                                  <label htmlFor={etcInputId} className="text-xs font-bold text-foreground">
-                                    {optionLabel} 답변
-                                  </label>
-                                  <Textarea
-                                    id={etcInputId}
-                                    value={etcText[item.srvyArtclSn] ?? ''}
-                                    onChange={(event) =>
-                                      setEtcText((prev) => ({ ...prev, [item.srvyArtclSn]: event.target.value }))
-                                    }
-                                    maxLength={4000}
-                                    placeholder="직접 입력해 주세요 (최대 4000자)"
-                                    className="min-h-[80px]"
+                            return (
+                              <div key={item.srvyArtclSn}>
+                                <div className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
+                                  <input
+                                    id={optionId}
+                                    type={isMultiple ? 'checkbox' : 'radio'}
+                                    name={groupName}
+                                    value={item.srvyArtclSn}
+                                    aria-label={optionLabel}
+                                    checked={isChecked}
+                                    onChange={() => handleSelectOption(question, item.srvyArtclSn)}
+                                    className="size-4"
                                   />
+                                  <label htmlFor={optionId} className="cursor-pointer">
+                                    {optionLabel}
+                                  </label>
                                 </div>
-                              )}
-                            </div>
-                          );
-                        })}
+                                {isChecked && item.etcAnsYn === 'Y' && (
+                                  <div className="mt-1 mb-2 space-y-1.5 pl-9">
+                                    <label htmlFor={etcInputId} className="text-xs font-bold text-foreground">
+                                      {optionLabel} 답변
+                                    </label>
+                                    <Textarea
+                                      id={etcInputId}
+                                      value={etcText[item.srvyArtclSn] ?? ''}
+                                      onChange={(event) =>
+                                        setEtcText((prev) => ({ ...prev, [item.srvyArtclSn]: event.target.value }))
+                                      }
+                                      maxLength={4000}
+                                      placeholder="직접 입력해 주세요 (최대 4000자)"
+                                      className="min-h-[80px]"
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          });
+                        })()}
                       </div>
                     )}
                   </fieldset>

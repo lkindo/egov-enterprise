@@ -553,9 +553,7 @@ public class CommunityService {
         boolean active = communityRepository.findActiveStateById(Objects.requireNonNull(cmntySn))
                 .filter(community -> "Y".equals(community.getUseYn()) && "REGC01".equals(community.getRegSeCd()))
                 .isPresent();
-        boolean operator = active && communityUserRepository.findById(new CommunityUserId(cmntySn, actor))
-                .filter(CommunityUser::isOperator)
-                .isPresent();
+        boolean operator = active && communityUserRepository.existsActiveOperator(cmntySn, actor);
         if (!operator) {
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED, "이 커뮤니티의 운영자만 할 수 있습니다.");
         }

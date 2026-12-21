@@ -17,6 +17,7 @@ import nuri.business.service.survey.dto.SurveyTemplateMapper;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -35,6 +36,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -43,6 +45,13 @@ import java.util.stream.Collectors;
 public class SurveyService {
 
     private static final ZoneId SEOUL_ZONE = ZoneId.of("Asia/Seoul");
+    private static final Pattern EDGE_WHITESPACE =
+            Pattern.compile("^[\\p{IsWhite_Space}\\uFEFF]+|[\\p{IsWhite_Space}\\uFEFF]+$");
+
+    /** JS `.trim()` 과 동일한 경계 공백(NBSP·전각 공백·BOM 포함) 제거. */
+    static String normalizeArticleContent(@Nullable String value) {
+        return value == null ? "" : EDGE_WHITESPACE.matcher(value).replaceAll("");
+    }
 
     private final SurveyTemplateRepository tmplatRepository;
     private final SurveyInfoRepository infoRepository;
@@ -231,6 +240,7 @@ public class SurveyService {
      *
      * <p>제목과 기간은 요청에서 받는다({@link SurveyCopyRequest} — 원본 기간을 복사하면 같은 설문이 둘 열리고, 비우면
      * 무기한 열린다). 목적·작성 안내·대상·템플릿은 원본을 따른다. 문항 번호·선택 항목 번호·복수 선택 수는 그대로 둔다.
+     * 기존 설문의 동명 선택 항목도 복제 시 원형대로 승계하며, 응답·조회·통계 화면이 순번 표식("(항목 N)")으로 구별한다.
      *
      * @return 사본의 설문 일련번호
      */
@@ -507,6 +517,9 @@ public class SurveyService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "주관식 문항에는 답변 칸이 하나만 있습니다. 선택지가 필요하면 객관식 문항으로 만들어 주세요.");
         }
+        if (!question.isFreeText()) {
+            assertUniqueArticleContent(existing, dto.getArtclCn(), null);
+        }
         Integer srvyVersion = bumpSurvey(locked.survey());
         SurveyArticle item = Objects.requireNonNull(SurveyArticle.builder()
                 .srvyQstnSn(question.getSrvyQstnSn())
@@ -527,15 +540,44 @@ public class SurveyService {
         SurveyArticle entity = locked.child();
         assertSurveyVersion(locked.survey(), dto.getSrvyVersion());
         // 응답이 모인 문항의 선택지 문구나 기타 자유응답 허용 여부를 바꾸면 이미 모인 답의 뜻이 달라진다.
-        if (!Objects.equals(entity.getArtclCn(), dto.getArtclCn())
-                || (dto.getEtcAnsYn() != null && !Objects.equals(entity.getEtcAnsYn(), dto.getEtcAnsYn()))) {
+        boolean nameChanged = !normalizeArticleContent(entity.getArtclCn())
+                .equals(normalizeArticleContent(dto.getArtclCn()));
+        boolean contentOrEtcChanged = !Objects.equals(entity.getArtclCn(), dto.getArtclCn())
+                || (dto.getEtcAnsYn() != null && !Objects.equals(entity.getEtcAnsYn(), dto.getEtcAnsYn()));
+        if (contentOrEtcChanged) {
             assertNotAnswered(rsltRepository.countBySrvyQstnSn(entity.getSrvyQstnSn()), "문항");
+            if (nameChanged) {
+                boolean freeText = qesitmRepository.findById(entity.getSrvyQstnSn()).map(SurveyQuestion::isFreeText).orElse(false);
+                if (!freeText) {
+                    List<SurveyArticle> siblings = iemRepository
+                            .findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(entity.getSrvyQstnSn());
+                    assertUniqueArticleContent(siblings, dto.getArtclCn(), entity.getSrvyArtclSn());
+                }
+            }
         }
         // 비어 온 순번·기타 여부는 지우지 않는다 — 화면은 null 을 떨어뜨려 보내므로(omit-nulls) 빠진 값은 '그대로' 다.
         Integer srvyVersion = bumpSurvey(locked.survey());
         entity.update(dto.getArtclSn() != null ? dto.getArtclSn() : entity.getArtclSn(), dto.getArtclCn(),
                 dto.getEtcAnsYn() != null ? dto.getEtcAnsYn() : entity.getEtcAnsYn());
         return new SurveyChildWriteResult(entity.getSrvyArtclSn(), srvyVersion);
+    }
+
+    /** 같은 문항 안에 공백 제거 후 이름이 같은 선택 항목을 막는다 — 응답·결과 화면에서 선택지와 '기타' 답이 섞이지 않게 한다. */
+    private static void assertUniqueArticleContent(List<SurveyArticle> existing, @Nullable String candidateContent,
+                                                   @Nullable Long excludeArticleId) {
+        String normalized = normalizeArticleContent(candidateContent);
+        if (normalized.isEmpty()) {
+            return;
+        }
+        boolean duplicate = existing.stream()
+                .filter(item -> !Objects.equals(item.getSrvyArtclSn(), excludeArticleId))
+                .map(SurveyArticle::getArtclCn)
+                .map(SurveyService::normalizeArticleContent)
+                .anyMatch(normalized::equals);
+        if (duplicate) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "같은 문항에 동일한 이름의 선택 항목이 이미 있습니다. 다른 항목명을 입력해 주세요.");
+        }
     }
 
     /**

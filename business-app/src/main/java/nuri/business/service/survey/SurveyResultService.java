@@ -25,6 +25,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -59,7 +60,7 @@ public class SurveyResultService {
         SecurityUtil.assertPermission("SURVEY_RSP_READ");
         Page<SurveyResult> page = resultRepository.searchResponses(srvySn, keyword == null ? "" : keyword,
                 SurveyPageSort.newestFirst(pageable, "srvyRspnsSn"));
-        Map<Long, SurveyArticle> articles = selectedArticles(page.getContent());
+        ArticleLookup articles = selectedArticles(page.getContent());
         Map<Long, String> titles = surveyTitles(page.getContent());
         return page.map(result -> toResponseDto(result, articles, titles));
     }
@@ -91,19 +92,56 @@ public class SurveyResultService {
         return titles;
     }
 
-    /** 글 답이 없는 선택 응답(기타 답 포함)의 항목만 페이지 단위로 해석한다. */
-    private Map<Long, SurveyArticle> selectedArticles(List<SurveyResult> results) {
-        List<Long> articleIds = results.stream()
+    private record ArticleLookup(Map<Long, SurveyArticle> byId, Map<Long, String> labels) {
+        static final ArticleLookup EMPTY = new ArticleLookup(Map.of(), Map.of());
+    }
+
+    /** 문항 내 이름이 같은 기존 선택 항목에 순번 표식을 붙여 응답·결과 화면에서 구별한다(단일 항목은 원문 유지). */
+    static Map<Long, String> disambiguatedArticleLabels(Collection<List<SurveyArticle>> sortedByQuestion) {
+        Map<Long, String> labels = new LinkedHashMap<>();
+        for (List<SurveyArticle> siblings : sortedByQuestion) {
+            Map<String, Long> trimmedCounts = siblings.stream()
+                    .map(SurveyArticle::getArtclCn)
+                    .map(SurveyService::normalizeArticleContent)
+                    .filter(s -> !s.isEmpty())
+                    .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
+            for (int i = 0; i < siblings.size(); i++) {
+                SurveyArticle item = siblings.get(i);
+                String raw = item.getArtclCn();
+                String trimmed = SurveyService.normalizeArticleContent(raw);
+                String label = !trimmed.isEmpty() && trimmedCounts.getOrDefault(trimmed, 0L) > 1
+                        ? trimmed + " (항목 " + (i + 1) + ")"
+                        : raw;
+                labels.put(item.getSrvyArtclSn(), label);
+            }
+        }
+        return labels;
+    }
+
+    /** 글 답이 없는 선택 응답(기타 답 포함)의 문항별 선택지를 페이지 단위로 일괄 조회해 동명 항목을 구별한다. */
+    private ArticleLookup selectedArticles(List<SurveyResult> results) {
+        List<Long> questionIds = results.stream()
                 .filter(this::needsArticle)
-                .map(SurveyResult::getSrvyArtclSn)
+                .map(SurveyResult::getSrvyQstnSn)
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        if (articleIds.isEmpty()) {
-            return Map.of();
+        if (questionIds.isEmpty()) {
+            return ArticleLookup.EMPTY;
         }
-        return articleRepository.findAllById(articleIds).stream()
-                .collect(Collectors.toMap(SurveyArticle::getSrvyArtclSn, Function.identity()));
+        Map<Long, List<SurveyArticle>> siblingsByQuestion = articleRepository
+                .findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(questionIds)
+                .stream()
+                .filter(article -> article.getSrvyQstnSn() != null)
+                .sorted(SurveyService.ARTICLE_ORDER)
+                .collect(Collectors.groupingBy(SurveyArticle::getSrvyQstnSn, LinkedHashMap::new, Collectors.toList()));
+        Map<Long, SurveyArticle> byId = new LinkedHashMap<>();
+        for (List<SurveyArticle> siblings : siblingsByQuestion.values()) {
+            for (SurveyArticle article : siblings) {
+                byId.put(article.getSrvyArtclSn(), article);
+            }
+        }
+        return new ArticleLookup(byId, disambiguatedArticleLabels(siblingsByQuestion.values()));
     }
 
     /** 글 답이 저장된 행은 그 글이 답이라 항목을 찾지 않는다. */
@@ -116,14 +154,14 @@ public class SurveyResultService {
         return needsArticle(result) && !StringUtils.hasText(result.getEtcAnsCn());
     }
 
-    private SurveyResultDto toResponseDto(SurveyResult result, Map<Long, SurveyArticle> articles, Map<Long, String> titles) {
+    private SurveyResultDto toResponseDto(SurveyResult result, ArticleLookup articles, Map<Long, String> titles) {
         String answer = result.getRspdntAnsCn();
-        SurveyArticle article = result.getSrvyArtclSn() == null ? null : articles.get(result.getSrvyArtclSn());
+        SurveyArticle article = result.getSrvyArtclSn() == null ? null : articles.byId().get(result.getSrvyArtclSn());
         // 저장된 식별자가 잘못 연결됐어도 다른 설문·문항의 내용을 응답 열람 권한으로 노출하지 않는다.
         boolean resolved = needsArticle(result) && article != null
                 && result.getSrvySn() != null && result.getSrvySn().equals(article.getSrvySn())
                 && result.getSrvyQstnSn() != null && result.getSrvyQstnSn().equals(article.getSrvyQstnSn());
-        String articleContent = resolved ? article.getArtclCn() : null;
+        String articleContent = resolved ? articles.labels().getOrDefault(article.getSrvyArtclSn(), article.getArtclCn()) : null;
         if (resolved && needsChoiceContent(result)) {
             answer = articleContent;
         }
@@ -515,6 +553,7 @@ public class SurveyResultService {
                 .sorted(SurveyService.ARTICLE_ORDER)
                 .collect(Collectors.groupingBy(SurveyArticle::getSrvyQstnSn, LinkedHashMap::new, Collectors.toList()));
 
+        Map<Long, String> articleLabels = disambiguatedArticleLabels(articlesByQuestion.values());
         List<SurveyStatsDto> stats = new ArrayList<>();
         for (SurveyQuestion q : questions) {
             List<SurveyArticle> articles = articlesByQuestion.getOrDefault(q.getSrvyQstnSn(), List.of());
@@ -526,7 +565,7 @@ public class SurveyResultService {
                         .qstnCn(q.getQstnCn())
                         .qstnTypeCd(q.getQstnTypeCd())
                         .srvyArtclSn(a.getSrvyArtclSn())
-                        .artclCn(a.getArtclCn())
+                        .artclCn(articleLabels.getOrDefault(a.getSrvyArtclSn(), a.getArtclCn()))
                         .count(count)
                         .percentage(respondents == 0 ? 0.0
                                 : Math.round(count * 1000.0 / respondents) / 10.0)

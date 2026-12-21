@@ -1733,4 +1733,83 @@ class SurveyServiceTest {
         verify(qesitmRepository, never()).save(any());
         verifyNoInteractions(iemRepository);
     }
+
+    @Test
+    @DisplayName("선택 항목 등록 — 같은 문항에 공백 제거 후 이름이 같은 항목이 있으면 400 이고 버전을 올리지 않는다")
+    void insertItem_rejectsDuplicateNameWithoutBumpingVersion() {
+        SurveyInfo survey = versioned(SurveyInfo.builder().srvySn(201L).build());
+        SurveyQuestion question = SurveyQuestion.builder().srvyQstnSn(301L).srvySn(201L).qstnTypeCd("1").build();
+        SurveyArticle existing = SurveyArticle.builder().srvyArtclSn(401L).srvyQstnSn(301L).srvySn(201L)
+                .artclSn(1L).artclCn("기타").etcAnsYn("Y").build();
+        given(infoRepository.findSurveyIdByQuestionId(301L)).willReturn(Optional.of(201L));
+        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(survey));
+        given(qesitmRepository.findById(301L)).willReturn(Optional.of(question));
+        given(rsltRepository.existsBySrvySn(201L)).willReturn(false);
+        given(iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L)).willReturn(List.of(existing));
+
+        assertThatThrownBy(() -> surveyService.insertItem(SurveyArticleDto.builder()
+                .srvyQstnSn(301L).srvySn(201L).artclCn(" 기타 ").srvyVersion(0).build()))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE)
+                .hasMessageContaining("동일한 이름의 선택 항목");
+        verify(iemRepository, never()).save(any());
+        verify(entityManager, never()).lock(any(), any());
+    }
+
+    @Test
+    @DisplayName("선택 항목 수정 — 다른 항목과 이름이 겹치면 거부하고, 고유한 이름의 기타 허용 토글은 허용한다")
+    void updateItem_rejectsDuplicateNameAndAllowsOwnToggle() {
+        SurveyInfo survey = versioned(SurveyInfo.builder().srvySn(201L).build());
+        SurveyQuestion question = SurveyQuestion.builder().srvyQstnSn(301L).srvySn(201L).qstnTypeCd("1").build();
+        SurveyArticle first = SurveyArticle.builder().srvyArtclSn(401L).srvyQstnSn(301L).srvySn(201L)
+                .artclSn(1L).artclCn("만족").etcAnsYn("N").build();
+        SurveyArticle second = SurveyArticle.builder().srvyArtclSn(402L).srvyQstnSn(301L).srvySn(201L)
+                .artclSn(2L).artclCn("기타").etcAnsYn("N").build();
+        given(infoRepository.findSurveyIdByArticleId(402L)).willReturn(Optional.of(201L));
+        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(survey));
+        given(iemRepository.findById(402L)).willReturn(Optional.of(second));
+        given(qesitmRepository.findById(301L)).willReturn(Optional.of(question));
+        given(rsltRepository.countBySrvyQstnSn(301L)).willReturn(0L);
+        given(iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L)).willReturn(List.of(first, second));
+
+        assertThatThrownBy(() -> surveyService.updateItem(SurveyArticleDto.builder()
+                .srvyArtclSn(402L).artclCn(" 만족 ").etcAnsYn("N").srvyVersion(0).build()))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE)
+                .hasMessageContaining("동일한 이름의 선택 항목");
+        verify(entityManager, never()).lock(any(), any());
+
+        surveyService.updateItem(SurveyArticleDto.builder()
+                .srvyArtclSn(402L).artclCn("기타").etcAnsYn("Y").srvyVersion(0).build());
+        assertThat(second.getEtcAnsYn()).isEqualTo("Y");
+        verify(entityManager).lock(survey, jakarta.persistence.LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+    }
+
+    @Test
+    @DisplayName("선택 항목 등록·수정 — 전각/NBSP 공백 포함 중복을 막고, 기존 동명 항목의 이름 무변경 토글은 허용한다")
+    void articleContentNormalizationAndUnchangedLegacyToggle() {
+        SurveyInfo survey = versioned(SurveyInfo.builder().srvySn(201L).build());
+        SurveyQuestion question = SurveyQuestion.builder().srvyQstnSn(301L).srvySn(201L).qstnTypeCd("1").build();
+        SurveyArticle dup1 = SurveyArticle.builder().srvyArtclSn(401L).srvyQstnSn(301L).srvySn(201L)
+                .artclSn(1L).artclCn("기타").etcAnsYn("N").build();
+        SurveyArticle dup2 = SurveyArticle.builder().srvyArtclSn(402L).srvyQstnSn(301L).srvySn(201L)
+                .artclSn(2L).artclCn("기타").etcAnsYn("N").build();
+        given(infoRepository.findSurveyIdByQuestionId(301L)).willReturn(Optional.of(201L));
+        given(infoRepository.findSurveyIdByArticleId(402L)).willReturn(Optional.of(201L));
+        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(survey));
+        given(qesitmRepository.findById(301L)).willReturn(Optional.of(question));
+        given(iemRepository.findById(402L)).willReturn(Optional.of(dup2));
+        given(rsltRepository.existsBySrvySn(201L)).willReturn(false);
+        given(rsltRepository.countBySrvyQstnSn(301L)).willReturn(0L);
+        given(iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L)).willReturn(List.of(dup1, dup2));
+
+        assertThatThrownBy(() -> surveyService.insertItem(SurveyArticleDto.builder()
+                .srvyQstnSn(301L).srvySn(201L).artclCn("\u3000기타\u00A0").srvyVersion(0).build()))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+
+        surveyService.updateItem(SurveyArticleDto.builder()
+                .srvyArtclSn(402L).artclCn("기타").etcAnsYn("Y").srvyVersion(0).build());
+        assertThat(dup2.getEtcAnsYn()).isEqualTo("Y");
+    }
 }

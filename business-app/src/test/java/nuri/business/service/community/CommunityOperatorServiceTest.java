@@ -85,6 +85,10 @@ class CommunityOperatorServiceTest {
                 }));
         when(communities.findByIdForUpdate(anyLong())).thenAnswer(i -> Optional.ofNullable(communityRows.get(i.<Long>getArgument(0))));
         when(memberships.findById(any())).thenAnswer(i -> Optional.ofNullable(rows.get(i.<CommunityUserId>getArgument(0))));
+        when(memberships.existsActiveOperator(anyLong(), any())).thenAnswer(i -> {
+            CommunityUser row = rows.get(new CommunityUserId(i.getArgument(0), i.getArgument(1)));
+            return row != null && row.isOperator();
+        });
         when(memberships.findByIdForUpdate(any())).thenAnswer(i -> Optional.ofNullable(rows.get(i.<CommunityUserId>getArgument(0))));
         when(memberships.countOperators(anyLong())).thenAnswer(i -> rows.values().stream()
                 .filter(row -> row.getId().getCmntySn().equals(i.getArgument(0)) && row.isOperator()).count());
