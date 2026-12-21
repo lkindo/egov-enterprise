@@ -382,10 +382,10 @@ public class MemoReportService {
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void updateMemoReport(Long memoRptSn, String userId, MemoReportDto dto) {
-        java.util.function.Consumer<MemoReport> authorize = target -> {
-            SecurityUtil.assertOwnerOrPermission(target.getFrstRgtrId(), "MEMO_RPT_UPDATE_ALL"); // [IDOR] 작성자/관리자만 수정
+        java.util.function.Consumer<MemoReport> authorize = entity -> {
+            SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "MEMO_RPT_UPDATE_ALL"); // [IDOR] 작성자/관리자만 수정
             // 지시가 달린 뒤 본문을 바꾸면 지시가 가리키던 내용이 사라진다 — 관리자도 고치지 않는다.
-            if (hasInstruction(target)) {
+            if (hasInstruction(entity)) {
                 throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE, "지시가 달린 보고는 고칠 수 없습니다. 새 보고로 올려 주세요.");
             }
         };
