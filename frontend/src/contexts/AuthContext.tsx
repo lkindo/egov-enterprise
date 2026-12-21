@@ -16,7 +16,7 @@ import { announceSession, listenSession } from '@/lib/auth/session-broadcast';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { reloadCurrentPage, reopenForAnotherAccount } from '@/lib/auth/page-reload';
 import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
-import { purgeAllHandoffs } from '@/lib/navigation/target-handoff';
+import { purgeAllHandoffs, setHandoffOwner } from '@/lib/navigation/target-handoff';
 import {
   purgeBoardDraftStorage,
   purgePersistedBoardDraftStorage,
@@ -160,8 +160,9 @@ export function AuthProvider({
       purgeBoardDraftStorage();
       // 목록 조건(검색어 포함)도 사용자 귀속이다 — 다음 사용자가 이어받지 않게 함께 지운다.
       purgeSessionListState();
-      // 화면 사이 대상 인계도 이전 계정이 고른 것이다 — 다시 연 화면이 그 대상으로 조회하지 않게 한다.
-      purgeAllHandoffs();
+      // 화면 사이 대상 인계도 이전 계정이 고른 것이다 — 다시 연 화면이 그 대상으로 조회하지 않게 새 계정이 둔 것만 남긴다. 계정을 모르던
+      //   문서가 같은 계정을 확정할 때는 그 계정의 정상 인계가 남는다.
+      purgeAllHandoffs(nextUser);
     }
     if (nextUser) {
       markSignedIn();
@@ -237,6 +238,12 @@ export function AuthProvider({
   useEffect(() => {
     checkAuthRef.current = () => runAuthCheck(false);
   }, [runAuthCheck]);
+
+  // 화면 사이 인계는 둔 계정을 싣고 지금 계정의 것만 받는다(target-handoff) — 이 문서가 확정한 사용자를 알린다.
+  useEffect(() => {
+    setHandoffOwner(user);
+  }, [user]);
+  useEffect(() => () => setHandoffOwner(null), []);
 
   const enterMfaChallenge = useCallback(() => {
     // Enrollment revokes the ordinary session. Stop polling/WS and discard delayed auth checks.
