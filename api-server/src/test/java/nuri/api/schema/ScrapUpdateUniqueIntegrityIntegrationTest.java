@@ -120,6 +120,9 @@ class ScrapUpdateUniqueIntegrityIntegrationTest {
                     return "put-ok:" + activeId;
                 } catch (BusinessException ex) {
                     return "put-" + ex.getErrorCode().getCode();
+                } catch (org.springframework.dao.ConcurrencyFailureException ex) {
+                    // HTTP 계층(GlobalExceptionHandler)에서 409 CONCURRENT_MODIFICATION 으로 변환되는 정상 경합 패배.
+                    return "put-conflict";
                 } catch (org.springframework.dao.DataIntegrityViolationException ex) {
                     return "put-dup";
                 } finally {
@@ -136,6 +139,10 @@ class ScrapUpdateUniqueIntegrityIntegrationTest {
                     return "post-ok:" + createdId;
                 } catch (BusinessException ex) {
                     return "post-" + ex.getErrorCode().getCode();
+                } catch (org.springframework.dao.ConcurrencyFailureException ex) {
+                    // putTask 가 비활성 행을 먼저 삭제한 직후 flush 하면 OptimisticLocking(0행 갱신) 예외가 발생한다.
+                    // HTTP 계층(GlobalExceptionHandler)에서는 409 CONCURRENT_MODIFICATION 으로 변환되는 정상 경합 패배다.
+                    return "post-conflict";
                 } catch (org.springframework.dao.DataIntegrityViolationException ex) {
                     return "post-dup";
                 } finally {
