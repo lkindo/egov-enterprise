@@ -9,6 +9,8 @@
 const RESTORABLE_KEYS: Readonly<Record<string, RegExp>> = {
   bbsId: /^[A-Za-z0-9_-]{1,20}$/,
   pstSn: /^[0-9]{1,19}$/,
+  // 게시글 상세가 받는 글 번호의 옛 이름이다 — 빼면 그 주소로 연 글이 번호 없이 다시 열려 찾지 못한다.
+  nttId: /^[0-9]{1,19}$/,
   tab: /^[A-Za-z0-9_-]{1,40}$/,
   page: /^[1-9][0-9]{0,4}$/,
 };

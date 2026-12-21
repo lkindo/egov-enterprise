@@ -10,7 +10,7 @@ import { loginErrorMessage } from '@/lib/auth/login-error';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { announceSession, listenSession } from '@/lib/auth/session-broadcast';
 import { canOpenPage } from '@/lib/auth/page-access';
-import { reloadCurrentPage } from '@/lib/auth/page-reload';
+import { reloadCurrentPage, reopenForAnotherAccount } from '@/lib/auth/page-reload';
 import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
 import {
   purgeBoardDraftStorage,
@@ -65,16 +65,17 @@ export const TRANSIENT_AUTH_RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000] as 
 
 /**
  * 화면이 떠 있는 채 사용자가 확정됐을 때 지금 화면을 서버에서 다시 받아야 하는가. {@code shown} 은 이 문서가 마지막으로 확정한
- * 사용자다(이 탭이 직접 로그인·로그아웃하면 비운다). 공급자는 루트 레이아웃에 있어 화면 사이의 클라이언트 이동에도 남는다.
- * - 다른 계정: 페이지 접근·서버 첫 자료·서버 props·로컬 상태·라우터 캐시가 모두 이전 계정으로 정해졌다.
- * - 같은 사람의 권한 변경: 지금 경로에 더는 들어갈 수 없을 때만 — 들어갈 수 있으면 작성 중 입력을 두고 조회만 다시 한다.
- *   판정은 라우트 게이트(proxy.ts)와 같은 함수다. 다시 받으면 게이트가 최종 판정한다.
+ * 사용자다(이 탭이 직접 로그인할 때만 비운다 — 로그아웃한 뒤에도 문서는 그 계정의 라우터 캐시를 들고 있다). 공급자는 루트
+ * 레이아웃에 있어 화면 사이의 클라이언트 이동에도 남는다.
+ * - 다른 계정(`account`): 페이지 접근·서버 첫 자료·서버 props·로컬 상태·라우터 캐시가 모두 이전 계정으로 정해졌다.
+ * - 같은 사람의 권한 변경(`permission`): 지금 경로에 더는 들어갈 수 없을 때만 — 들어갈 수 있으면 작성 중 입력을 두고 조회만
+ *   다시 한다. 판정은 라우트 게이트(proxy.ts)와 같은 함수다. 다시 받으면 게이트가 최종 판정한다.
  */
-function mustReloadForConfirmedUser(shown: UserInfo | null, next: UserInfo): boolean {
-  if (!shown) return false;
-  if (shown.id !== next.id || shown.esntlId !== next.esntlId) return true;
-  if (shown.authorizationVersion === next.authorizationVersion) return false;
-  return !canOpenPage(next, window.location.pathname);
+function reloadReasonForConfirmedUser(shown: UserInfo | null, next: UserInfo): 'account' | 'permission' | null {
+  if (!shown) return null;
+  if (shown.id !== next.id || shown.esntlId !== next.esntlId) return 'account';
+  if (shown.authorizationVersion === next.authorizationVersion) return null;
+  return canOpenPage(next, window.location.pathname) ? null : 'permission';
 }
 
 export function AuthProvider({ 
@@ -144,10 +145,13 @@ export function AuthProvider({
     if (nextUser) {
       markSignedIn();
       signInCheck.current = null;
-      const reload = mustReloadForConfirmedUser(shownUser.current, nextUser);
+      const reason = reloadReasonForConfirmedUser(shownUser.current, nextUser);
       shownUser.current = nextUser;
       // 문서를 다시 받는 일은 비동기다 — 받는 동안에도 위에서 비운 캐시와 아래의 새 사용자로 그려 이전 계정의 자료를 쓰지 않는다.
-      if (reload) reloadCurrentPage();
+      if (reason === 'account') reopenForAnotherAccount();
+      // 로그아웃을 마무리하는 중이면 로그아웃이 화면을 옮긴다 — 지금 다시 받으면 로그아웃 요청을 보내기 전에 문서가 바뀐다. 다른 탭의
+      // 로그인을 확인하느라 사용자가 빈 동안 시작한 로그아웃은 누구의 것인지 모르므로 시작한 사람을 가리지 않는다.
+      else if (reason === 'permission' && !signingOut.current) reloadCurrentPage();
     }
     // [2026-10-21] 첫 화면 직후 재조회가 같은 사용자를 새 객체로 넣으면 context 가 바뀐다. 그때 스트리밍 공개를 기다리는
     //   셸 경계가 있으면 React 가 그 경계를 브라우저에서 다시 그리고 서버 사본이 잠시 숨은 채 남는다 — 내용이 같으면 두지 않는다.
@@ -269,7 +273,6 @@ export function AuthProvider({
     ++requestEpoch.current;
     inFlightCheck.current = null;
     clearTransientRetry();
-    shownUser.current = null;
     signInCheck.current = null;
     commitUser(null);
     setLoading(false);
@@ -355,7 +358,6 @@ export function AuthProvider({
       }
       markSignedOut();
       advanceAuthorizationRequestEpoch();
-      shownUser.current = null;
       commitUser(null);
       if (pendingSignIn) fetchedWithOtherSession();
       window.location.replace('/login');

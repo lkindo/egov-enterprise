@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   getSurvey: vi.fn(),
   getCurrentUser: vi.fn(),
   reload: vi.fn(),
+  reopen: vi.fn(),
   sessionHandler: null as null | ((message: { type: 'signed-in' } | { type: 'signed-out' }) => void),
 }));
 
@@ -28,7 +29,7 @@ vi.mock('@/services/foundation/auth/authService', () => ({
 }));
 // 다른 계정이 확정되면 AuthContext 가 문서를 다시 받으라고 한다. 이 시험은 다시 받기 전까지(또는 '나가기 확인'을 취소해 남은
 //   화면에서) 화면이 스스로 이전 계정의 자료를 쓰지 않는지 본다.
-vi.mock('@/lib/auth/page-reload', () => ({ reloadCurrentPage: mocks.reload }));
+vi.mock('@/lib/auth/page-reload', () => ({ reloadCurrentPage: mocks.reload, reopenForAnotherAccount: mocks.reopen }));
 vi.mock('@/lib/auth/session-broadcast', () => ({
   announceSession: vi.fn(),
   listenSession: (handler: (message: { type: 'signed-in' } | { type: 'signed-out' }) => void) => {
@@ -119,6 +120,7 @@ describe('설문 응답 화면 — 화면이 떠 있는 채 계정이 바뀔 때
     expect(mocks.getQuestions).not.toHaveBeenCalled();
     expect(client.getQueryData<Survey>(surveyKeys.detail(1))?.responded).toBe(true);
     expect(mocks.reload).not.toHaveBeenCalled();
+    expect(mocks.reopen).not.toHaveBeenCalled();
   });
 
   it('다른 탭에서 다른 계정으로 로그인하면 이전 계정의 응답 여부를 캐시에 다시 넣지 않고 새 계정으로 다시 읽는다', async () => {
@@ -139,7 +141,7 @@ describe('설문 응답 화면 — 화면이 떠 있는 채 계정이 바뀔 때
     mocks.getQuestions.mockResolvedValue(QUESTIONS);
     await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
     await waitFor(() => expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(mocks.reload).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.reopen).toHaveBeenCalledTimes(1));
 
     // bob 의 설문 정보를 받기 전에는 진행 중인지 모른다 — 응답하지 않은 사람에게 숨기는 통계를 요청하지 않는다.
     await waitFor(() => expect(mocks.getSurvey).toHaveBeenCalledWith(1));
@@ -167,7 +169,7 @@ describe('설문 응답 화면 — 화면이 떠 있는 채 계정이 바뀔 때
     mocks.getQuestions.mockRejectedValue(notFound);
     await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
     await waitFor(() => expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(mocks.reload).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.reopen).toHaveBeenCalledTimes(1));
 
     expect(await screen.findByText('문항을 불러오지 못했습니다.')).toBeInTheDocument();
     expect(screen.queryByText('서비스에 만족하십니까?', { exact: false })).not.toBeInTheDocument();

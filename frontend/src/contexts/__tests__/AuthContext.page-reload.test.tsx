@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isSignedOut, markSignedIn } from '@/lib/auth/authorization-state';
+import { registerBeforeSignOut } from '@/lib/auth/before-sign-out';
 import type { UserInfo } from '@/services/foundation/auth/authService';
 
 /**
@@ -13,13 +14,16 @@ import type { UserInfo } from '@/services/foundation/auth/authService';
  * 권한 변경은 작성 중 입력을 지키려고 다시 받지 않는다.
  */
 const mocks = vi.hoisted(() => ({
+  /** 같은 사람이 지금 자리를 다시 받는다(권한 회수). */
   reload: vi.fn(),
+  /** 다른 계정으로 지금 자리를 다시 연다. */
+  reopen: vi.fn(),
   getCurrentUser: vi.fn(),
   login: vi.fn(),
   logout: vi.fn(),
   sessionHandler: null as null | ((message: { type: 'signed-in' } | { type: 'signed-out' }) => void),
 }));
-vi.mock('@/lib/auth/page-reload', () => ({ reloadCurrentPage: mocks.reload }));
+vi.mock('@/lib/auth/page-reload', () => ({ reloadCurrentPage: mocks.reload, reopenForAnotherAccount: mocks.reopen }));
 vi.mock('@/services/foundation/auth/authService', () => ({
   authService: { login: mocks.login, logout: mocks.logout, getCurrentUser: mocks.getCurrentUser },
 }));
@@ -38,6 +42,8 @@ const userOf = (id: string, permissions: string[] = [], authorizationVersion = '
 }) as UserInfo;
 const alice = userOf('alice', ['AUTHRT_READ']);
 const bob = userOf('bob', ['AUTHRT_READ']);
+/** 권한 관리 화면 — `AUTHRT_READ` 가 있어야 라우트 게이트를 지난다. */
+const GATED_PATH = '/admin/security/authority';
 
 /** 응답을 시험이 정할 때까지 붙잡아 둔다 — 다른 탭의 로그인을 확인하는 중인 상태를 만든다. */
 function deferred<T>() {
@@ -78,29 +84,30 @@ describe('AuthContext — 화면이 떠 있는 채 확정된 사용자가 바뀌
     return rendered;
   }
 
-  it('다른 탭의 로그인으로 다른 계정이 확정되면 다시 받고, 같은 계정이 다시 로그인했으면 다시 받지 않는다', async () => {
+  it('다른 탭의 로그인으로 다른 계정이 확정되면 다시 열고, 같은 계정이 다시 로그인했으면 다시 열지 않는다', async () => {
     const { result } = await settledAs(alice);
 
     mocks.getCurrentUser.mockResolvedValueOnce({ ...alice });
     await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
     await waitFor(() => expect(result.current.user?.id).toBe('alice'));
-    expect(mocks.reload).not.toHaveBeenCalled();
+    expect(mocks.reopen).not.toHaveBeenCalled();
 
     mocks.getCurrentUser.mockResolvedValueOnce(bob);
     await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
     await waitFor(() => expect(result.current.user?.id).toBe('bob'));
-    expect(mocks.reload).toHaveBeenCalledTimes(1);
+    expect(mocks.reopen).toHaveBeenCalledTimes(1);
+    expect(mocks.reload).not.toHaveBeenCalled();
   });
 
-  it('탭 사이 알림이 없어도 창 복귀 확인에서 다른 계정이 확정되면 다시 받는다', async () => {
+  it('탭 사이 알림이 없어도 창 복귀 확인에서 다른 계정이 확정되면 다시 연다', async () => {
     const { result } = await settledAs(alice);
     mocks.getCurrentUser.mockResolvedValueOnce(bob);
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     await waitFor(() => expect(result.current.user?.id).toBe('bob'));
-    expect(mocks.reload).toHaveBeenCalledTimes(1);
+    expect(mocks.reopen).toHaveBeenCalledTimes(1);
   });
 
-  it('세션이 끊겨 사용자가 빈 뒤에 다른 계정이 확정돼도 다시 받는다 — 화면은 아직 이전 계정으로 그린 것이다', async () => {
+  it('세션이 끊겨 사용자가 빈 뒤에 다른 계정이 확정돼도 다시 연다 — 화면은 아직 이전 계정으로 그린 것이다', async () => {
     const { result } = await settledAs(alice);
     mocks.getCurrentUser.mockRejectedValueOnce({ response: { status: 401 } });
     await act(async () => { await result.current.checkAuth({ afterAuthorizationChange: true }); });
@@ -109,10 +116,22 @@ describe('AuthContext — 화면이 떠 있는 채 확정된 사용자가 바뀌
     mocks.getCurrentUser.mockResolvedValueOnce(bob);
     await act(async () => { await result.current.checkAuth(); });
     expect(result.current.user?.id).toBe('bob');
-    expect(mocks.reload).toHaveBeenCalledTimes(1);
+    expect(mocks.reopen).toHaveBeenCalledTimes(1);
   });
 
-  it('이 탭에서 직접 로그인한 계정은 다시 받지 않는다 — 로그인 화면이 스스로 이동한다', async () => {
+  it('이 탭에서 로그아웃한 뒤에도 다른 탭에서 다른 계정이 확정되면 다시 연다 — 문서는 이전 계정의 라우터 캐시를 들고 있다', async () => {
+    const { result } = await settledAs(alice);
+    mocks.logout.mockResolvedValueOnce(undefined);
+    await act(async () => { await result.current.logout(); });
+    expect(result.current.user).toBeNull();
+
+    mocks.getCurrentUser.mockResolvedValueOnce(bob);
+    await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
+    await waitFor(() => expect(result.current.user?.id).toBe('bob'));
+    expect(mocks.reopen).toHaveBeenCalledTimes(1);
+  });
+
+  it('이 탭에서 직접 로그인한 계정은 다시 열지 않는다 — 로그인 화면이 스스로 이동한다', async () => {
     const { result } = await settledAs(alice);
     mocks.getCurrentUser.mockRejectedValueOnce({ response: { status: 401 } });
     await act(async () => { await result.current.checkAuth({ afterAuthorizationChange: true }); });
@@ -122,17 +141,18 @@ describe('AuthContext — 화면이 떠 있는 채 확정된 사용자가 바뀌
     await act(async () => { await result.current.login({ id: 'bob', password: 'example' }); });
     expect(result.current.user?.id).toBe('bob');
 
-    mocks.logout.mockResolvedValueOnce('confirmed');
+    mocks.logout.mockResolvedValueOnce(undefined);
     await act(async () => { await result.current.logout(); });
     mocks.login.mockResolvedValueOnce({ authenticationStage: 'AUTHENTICATED' });
     mocks.getCurrentUser.mockResolvedValueOnce(alice);
     await act(async () => { await result.current.login({ id: 'alice', password: 'example' }); });
     expect(result.current.user?.id).toBe('alice');
+    expect(mocks.reopen).not.toHaveBeenCalled();
     expect(mocks.reload).not.toHaveBeenCalled();
   });
 
   it('같은 사람의 권한이 바뀌면 지금 경로에 더는 들어갈 수 없을 때만 다시 받는다', async () => {
-    window.history.replaceState(null, '', '/admin/security/authority?tab=users');
+    window.history.replaceState(null, '', `${GATED_PATH}?tab=users`);
     const { result } = await settledAs(alice);
 
     // 들어갈 수 있는 권한 변경 — 작성 중 입력을 두고 조회만 다시 한다.
@@ -146,6 +166,7 @@ describe('AuthContext — 화면이 떠 있는 채 확정된 사용자가 바뀌
     await act(async () => { await result.current.checkAuth({ afterAuthorizationChange: true }); });
     expect(result.current.user?.authorizationVersion).toBe('v3');
     expect(mocks.reload).toHaveBeenCalledTimes(1);
+    expect(mocks.reopen).not.toHaveBeenCalled();
   });
 
   it('게이트 밖 화면은 권한을 잃어도 다시 받지 않는다', async () => {
@@ -154,6 +175,66 @@ describe('AuthContext — 화면이 떠 있는 채 확정된 사용자가 바뀌
     await act(async () => { await result.current.checkAuth({ afterAuthorizationChange: true }); });
     expect(result.current.user?.authorizationVersion).toBe('v2');
     expect(mocks.reload).not.toHaveBeenCalled();
+  });
+
+  describe('로그아웃을 마무리하는 동안', () => {
+    let finishBeforeSignOut!: () => void;
+    let release: () => void = () => {};
+    beforeEach(() => {
+      const gate = new Promise<void>((resolve) => { finishBeforeSignOut = resolve; });
+      release = registerBeforeSignOut('page-reload-test', () => gate);
+    });
+    afterEach(() => release());
+
+    it('같은 사람의 권한 회수가 확인돼도 다시 받지 않고 로그아웃 요청을 보낸다', async () => {
+      window.history.replaceState(null, '', GATED_PATH);
+      const { result } = await settledAs(alice);
+      mocks.logout.mockResolvedValueOnce(undefined);
+      let loggingOut!: Promise<void>;
+      act(() => { loggingOut = result.current.logout(); });
+
+      mocks.getCurrentUser.mockResolvedValueOnce({ ...alice, permissions: [], authorizationVersion: 'v2' });
+      await act(async () => { await result.current.checkAuth({ afterAuthorizationChange: true }); });
+      expect(result.current.user?.authorizationVersion).toBe('v2');
+      expect(mocks.reload).not.toHaveBeenCalled();
+
+      await act(async () => { finishBeforeSignOut(); await loggingOut; });
+      expect(mocks.logout).toHaveBeenCalledTimes(1);
+      expect(result.current.user).toBeNull();
+    });
+
+    it('다른 탭의 로그인을 확인하느라 사용자가 빈 동안 시작한 로그아웃도 권한 회수로 끊지 않는다', async () => {
+      window.history.replaceState(null, '', GATED_PATH);
+      const { result } = await settledAs(alice);
+      const pending = deferred<UserInfo>();
+      mocks.getCurrentUser.mockReturnValueOnce(pending.promise);
+      act(() => { mocks.sessionHandler?.({ type: 'signed-in' }); });
+      expect(result.current.user).toBeNull();
+      // 빠른 실행 메뉴는 사용자가 빈 동안에도 로그아웃을 내준다 — 누구의 로그아웃인지 모른 채 시작한다.
+      mocks.logout.mockResolvedValueOnce(undefined);
+      let loggingOut!: Promise<void>;
+      act(() => { loggingOut = result.current.logout(); });
+
+      await act(async () => { pending.resolve({ ...alice, permissions: [], authorizationVersion: 'v2' }); await pending.promise; });
+      await waitFor(() => expect(result.current.user?.authorizationVersion).toBe('v2'));
+      expect(mocks.reload).not.toHaveBeenCalled();
+
+      await act(async () => { finishBeforeSignOut(); await loggingOut; });
+      expect(mocks.logout).toHaveBeenCalledTimes(1);
+      expect(result.current.user).toBeNull();
+    });
+
+    it('다른 탭에서 다른 계정이 확정되면 다시 연다', async () => {
+      const { result } = await settledAs(alice);
+      mocks.logout.mockResolvedValue(undefined);
+      act(() => { void result.current.logout(); });
+
+      mocks.getCurrentUser.mockResolvedValueOnce(bob);
+      await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
+      await waitFor(() => expect(result.current.user?.id).toBe('bob'));
+      expect(mocks.reopen).toHaveBeenCalledTimes(1);
+      await act(async () => { finishBeforeSignOut(); });
+    });
   });
 
   it('다른 탭의 로그인을 확인하는 중에 그 탭이 로그아웃하면 로그인 화면으로 가고 그 사이 받은 자료를 버린다', async () => {
@@ -173,7 +254,7 @@ describe('AuthContext — 화면이 떠 있는 채 확정된 사용자가 바뀌
     expect(replace).toHaveBeenCalledWith('/login');
     await act(async () => { pending.resolve(bob); await pending.promise; });
     expect(result.current.user).toBeNull();
-    expect(mocks.reload).not.toHaveBeenCalled();
+    expect(mocks.reopen).not.toHaveBeenCalled();
   });
 
   it('익명 화면은 그 사이 받은 자료만 버리고 공개 조회를 막지 않는다', async () => {
