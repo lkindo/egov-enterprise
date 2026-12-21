@@ -2,8 +2,8 @@ import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   HANDOFF_TTL_MS, clearMenuFocusHandoff, clearScreenHandoff, clearTargetHandoff, handOffMenuFocus, handOffScreen,
-  handOffTarget, isHandOffMenuRoute, isHandOffReturnRoute, isHandOffScreenRoute, useMenuFocusHandoff, useScreenHandoff,
-  useTargetHandoff,
+  handOffTarget, isHandOffMenuRoute, isHandOffReturnRoute, isHandOffScreenRoute, purgeAllHandoffs, useMenuFocusHandoff,
+  useScreenHandoff, useTargetHandoff,
 } from '../target-handoff';
 
 function MenuFocusProbe() {
@@ -46,6 +46,24 @@ describe('대상 인계(target-handoff)', () => {
     vi.setSystemTime(new Date(Date.now() + HANDOFF_TTL_MS + 1));
     render(<Probe />);
     expect(screen.getByText('없음')).toBeInTheDocument();
+  });
+
+  it('계정이 바뀔 때 모든 인계를 지우고 열린 화면에도 알린다 — 다른 저장 값은 둔다', () => {
+    handOffTarget('authority-user', { id: 'E1', loginId: 'kim', name: '김' });
+    handOffTarget('mfa-recover-user', { id: 'E2', loginId: 'lee', name: '이' });
+    expect(handOffScreen({ route: '/admin/system/programs', label: '프로그램' })).toBe(true);
+    expect(handOffMenuFocus({ menuSn: 3 })).toBe(true);
+    window.sessionStorage.setItem('egov.list-session.v1:help-center', 'keep');
+    render(<><Probe /><ScreenProbe /><MenuFocusProbe /></>);
+    expect(screen.getByText('김:kim')).toBeInTheDocument();
+
+    act(() => purgeAllHandoffs());
+
+    expect(screen.getByText('없음')).toBeInTheDocument();
+    expect(screen.getByText('화면 없음')).toBeInTheDocument();
+    expect(screen.getByText('메뉴 없음')).toBeInTheDocument();
+    expect(window.sessionStorage.getItem('egov.target-handoff.v1:mfa-recover-user')).toBeNull();
+    expect(window.sessionStorage.getItem('egov.list-session.v1:help-center')).toBe('keep');
   });
 
   it('다른 슬롯이나 형식이 틀린 값은 받지 않는다', () => {

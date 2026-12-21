@@ -306,6 +306,9 @@ test.describe('인증 경계', () => {
             const passwordInput = page.getByLabel('비밀번호', { exact: true });
             await idInput.fill(loginActor.userId);
             await loginActor.fillPassword(passwordInput);
+            // 로그인 화면 문서에 표지를 남긴다 — 성공한 로그인은 전체 문서를 다시 받아(LoginClient 하드 전환) 표지가 사라져야 한다.
+            //   로그인이 실패로 끝나고 뒤의 사용자 확인이 소프트 전환으로 넘기면 루트 레이아웃 메뉴가 비로그인 때 것으로 남는다.
+            await page.evaluate(() => { (window as Window & { __e2eLoginDocument?: boolean }).__e2eLoginDocument = true; });
             // Route Handler(/api/auth/login) 200 을 실제로 관측 — 이중 프리픽스면 이 응답이 오지 않는다.
             const [loginResp] = await Promise.all([
                 page.waitForResponse((r) => r.url().includes('/api/auth/login') && r.request().method() === 'POST', { timeout: 20000 }),
@@ -324,6 +327,8 @@ test.describe('인증 경계', () => {
             // origin 바로 뒤가 끝이어야 한다 — `\/(?:\?.*)?$` 로는 `/admin/` 같은 경로도 통과한다.
             await expect(page).toHaveURL(/^https?:\/\/[^/]+\/(?:\?[^#]*)?(?:#.*)?$/, { timeout: 20000 });
             await expect(page).not.toHaveURL(/\/login/);
+            expect(await page.evaluate(() => (window as Window & { __e2eLoginDocument?: boolean }).__e2eLoginDocument ?? null),
+                '로그인 뒤 전체 문서를 다시 받지 않음(로그인이 실패로 끝나 소프트 전환으로 넘어갔다)').toBeNull();
             // Route Handler가 accessToken을 제품 쿠키 속성으로 심었는지 확인한다.
             // required CI는 production build/start이므로 Secure도 직접 증명한다. 로컬 next dev의
             // 평문 loopback 예외에서는 Secure를 요구하지 않는다.

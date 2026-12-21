@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { systemLogAdminService } from '@/services/foundation/system/SystemLogAdminService';
 import type { LoginLog, PageResponse } from '@/types/foundation/system';
@@ -96,7 +96,15 @@ const SystemLogsLoginClient = () => {
     const logs = data?.list ?? [];
     const totalPageCount = data?.totalPage || 1;
     const totalCount = Number(data?.total || 0);
-    const { exportOpen, openExport: handleFullExport, closeExport } = useFullLogExportDialog(totalCount, toastError);
+    const { exportOpen, openExport, closeExport } = useFullLogExportDialog(totalCount, toastError);
+    // 반출 범위는 사유 창을 연 때의 조건이다 — 창이 열린 동안 조건이 바뀌면(계정이 바뀌어 인계한 로그인 ID 가 지워지는 등) 바뀐 조건으로
+    //   넓혀 반출하지 않는다. 연 때의 조건을 따로 실어 보내지도 않는다 — 그 값이 이전 계정이 고른 대상일 수 있다.
+    const exportCondition = JSON.stringify([searchKeyword, period]);
+    const conditionAtOpen = useRef<string | null>(null);
+    const handleFullExport = () => {
+        conditionAtOpen.current = exportCondition;
+        openExport();
+    };
 
     /**
      * 전체 결과 xlsx 다운로드 — 사유를 입력받은 뒤 현재 검색 조건을 그대로 실어 보낸다.
@@ -104,6 +112,10 @@ const SystemLogsLoginClient = () => {
      * page/size 는 부치지 않는다(검색어만 서버 계약 키 searchKeyword 로 전달).
      */
     const confirmFullExport = (reason: string) => {
+        if (conditionAtOpen.current !== exportCondition) {
+            toastError('조회 조건이 바뀌었습니다. 조건을 확인한 뒤 다시 내보내 주세요.');
+            return;
+        }
         requestFullExport({
             operation: exportLoginLogsOperation,
             reason,
