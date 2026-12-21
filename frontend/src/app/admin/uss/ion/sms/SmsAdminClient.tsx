@@ -99,7 +99,7 @@ function SmsByteCounter({ text, usesSens }: { text: string; usesSens: boolean })
     <p aria-live="polite" className={over ? 'text-xs text-destructive-emphasis ml-2' : 'text-xs text-muted-foreground ml-2'}>
       {bytes} / {SMS_SHORT_BYTE_LIMIT}바이트
       {over && (usesSens
-        ? ' · 단문 한도를 넘었습니다. 장문으로 발송됩니다.'
+        ? ' · 단문 한도를 넘었습니다. 전송 가능한 내용은 장문으로 발송됩니다.'
         : ' · 단문 한도를 넘었습니다. 게이트웨이에 따라 장문으로 보내거나 잘릴 수 있습니다.')}
     </p>
   );
@@ -714,6 +714,11 @@ export default function SmsAdminClient({
                         입력 한도 {field.value?.length ?? 0} / {SMS_COMPOSE_MAX_LENGTH}자 · 단문 기준은 아래 예상 바이트 수를 확인하세요.
                       </p>
                       <SmsByteCounter text={field.value ?? ''} usesSens={usesSens} />
+                      {usesSens && (
+                        <p className="text-xs text-muted-foreground">
+                          EUC-KR로 표현할 수 없는 문자는 발송할 수 없습니다. 이모지 등은 빼 주세요.
+                        </p>
+                      )}
                       <FormMessage className="text-xs font-bold" />
                     </FormItem>
                   )}

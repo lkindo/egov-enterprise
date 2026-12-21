@@ -15502,7 +15502,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
-            /** @description 지시가 달린 보고 또는 읽은 버전과 다름 (code: C013) */
+            /** @description 지시가 달린 보고 (code: C014), 읽은 버전과 다름 (code: C013) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22107,7 +22107,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
-            /** @description 하위 행정구역 코드가 있음 또는 읽은 버전과 다름 (code: C013) */
+            /** @description 하위 행정구역 코드가 있음 (code: C014), 읽은 버전과 다름 (code: C013) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23118,7 +23118,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
-            /** @description 외부인사·참가 신청이 남음 또는 읽은 버전과 다름 (code: C013) */
+            /** @description 외부인사·참가 신청이 남음 (code: C014), 읽은 버전과 다름 (code: C013) */
             409: {
                 headers: {
                     [name: string]: unknown;

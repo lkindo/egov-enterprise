@@ -214,6 +214,32 @@ class ApprovalApiControllerTest extends ControllerTestSupport {
         org.assertj.core.api.Assertions.assertThat(dto.getValue().getReqYmd()).matches("^\\d{8}$");
     }
 
+    @Test
+    @WithMockCustomUser(username = "drafter", esntlId = "DRAFTER_ESNTL")
+    @DisplayName("재상신도 빈 신청일은 한국 기준 오늘로 채우고 공백뿐인 제목은 거절한다")
+    void resubmissionUsesDraftDateAndTitleRules() throws Exception {
+        String path = "/api/v1/approvals/9/resubmissions";
+        var zone = java.time.ZoneId.of("Asia/Seoul");
+        var before = java.time.LocalDate.now(zone);
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
+                                {"taskSeCd":"01","aprvrId":"BOSS","version":2,"reqYmd":"","docTtl":"출장"}
+                                """))
+                .andExpect(status().isOk());
+        var after = java.time.LocalDate.now(zone);
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""
+                                {"taskSeCd":"01","aprvrId":"BOSS","version":2,"docTtl":"\u3000"}
+                                """))
+                .andExpect(status().isBadRequest());
+        var dto = org.mockito.ArgumentCaptor.forClass(nuri.business.service.informalsanction.dto.InformalSanctionDto.class);
+        verify(approvalService).resubmitInformalSanction(org.mockito.ArgumentMatchers.eq(9L), dto.capture(),
+                org.mockito.ArgumentMatchers.eq(2), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull());
+        var ymd = java.time.format.DateTimeFormatter.BASIC_ISO_DATE;
+        org.assertj.core.api.Assertions.assertThat(dto.getValue().getReqYmd())
+                .isIn(before.format(ymd), after.format(ymd));
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"\"docTtl\":\"   \"", "\"docTtl\":\"\"",
             "\"docTtl\":\"\u3000\"", "\"docTtl\":\"\u00a0\"",

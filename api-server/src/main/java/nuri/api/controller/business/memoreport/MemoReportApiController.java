@@ -103,7 +103,7 @@ public class MemoReportApiController {
     }
 
     @Operation(summary = "메모보고 삭제", description = "지시가 달린 보고는 전체 삭제 권한이 있어야 삭제할 수 있습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
-    @nuri.api.support.ConflictResponse("지시가 달린 보고 또는 읽은 버전과 다름 (code: C013)")
+    @nuri.api.support.ConflictResponse("지시가 달린 보고 (code: C014), 읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{memoRptSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.memoreport.MemoReportApiController#deleteMemoReport')")
     public ResponseEntity<ApiResponse<Void>> deleteMemoReport(

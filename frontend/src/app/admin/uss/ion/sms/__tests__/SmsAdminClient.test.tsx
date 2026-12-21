@@ -333,6 +333,7 @@ describe('SmsAdminClient send validation', () => {
     expect(screen.queryByText(/장문으로 발송됩니다/)).not.toBeInTheDocument();
     fireEvent.change(fields.content, { target: { value: '가'.repeat(46) } });
     expect(screen.getByText(/92 \/ 90바이트.*장문으로 발송됩니다/)).toBeInTheDocument();
+    expect(screen.getByText(/EUC-KR로 표현할 수 없는 문자는 발송할 수 없습니다/)).toBeInTheDocument();
   });
 
   it('작성 중 권한이 사라지면 열린 양식에서 발송할 수 없다', async () => {

@@ -76,7 +76,7 @@ public class AdministCodeApiController {
     }
 
     @Operation(summary = "행정코드 삭제", description = "하위 행정구역 코드가 있으면 삭제할 수 없습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
-    @nuri.api.support.ConflictResponse("하위 행정구역 코드가 있음 또는 읽은 버전과 다름 (code: C013)")
+    @nuri.api.support.ConflictResponse("하위 행정구역 코드가 있음 (code: C014), 읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{code}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.AdministCodeApiController#deleteAdministCode')")
     public ResponseEntity<ApiResponse<Void>> deleteAdministCode(

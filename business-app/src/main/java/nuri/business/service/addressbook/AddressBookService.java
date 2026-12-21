@@ -41,8 +41,11 @@ public class AddressBookService {
 
     private static final int USER_SEARCH_MIN_KEYWORD_LENGTH = 2;
     private static final int USER_SEARCH_MAX_PAGE_SIZE = 20;
+    // 화면의 trim()이 제거하는 줄바꿈 없는 공백과 BOM도 빈 이름으로 본다.
+    private static final Pattern BLANK_NAME = Pattern.compile("[\\p{javaWhitespace}\\p{Z}\\uFEFF]*");
     private static final Pattern EMAIL = Pattern.compile(
-            "[^\\s@.]+(?:\\.[^\\s@.]+)*@[^\\s@.]+(?:\\.[^\\s@.]+)+", Pattern.UNICODE_CHARACTER_CLASS);
+            "[^\\s@.\\uFEFF]+(?:\\.[^\\s@.\\uFEFF]+)*@[^\\s@.\\uFEFF]+(?:\\.[^\\s@.\\uFEFF]+)+",
+            Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern PHONE = Pattern.compile("[0-9]*");
 
     private final AddressBookRepository addressBookRepository;
@@ -187,7 +190,8 @@ public class AddressBookService {
     // 수정은 구성원 전체를 다시 보내므로 기존 연락처의 변경하지 않은 값은 그대로 받는다.
     private static void validateContact(AddressBookUserDto member, AddressBookUser existing) {
         String name = member.getNm();
-        if ((existing == null || !Objects.equals(name, existing.getNm())) && (name == null || name.isBlank())) {
+        if ((existing == null || !Objects.equals(name, existing.getNm()))
+                && (name == null || BLANK_NAME.matcher(name).matches())) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "구성원 성명을 입력해 주세요.");
         }
         String email = member.getEmlAddr();

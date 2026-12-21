@@ -69,7 +69,7 @@ public class EventApiController {
     }
 
     @Operation(summary = "행사 정보 삭제", description = "외부인사나 진행 중인 참가 신청이 있으면 삭제할 수 없습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
-    @nuri.api.support.ConflictResponse("외부인사·참가 신청이 남음 또는 읽은 버전과 다름 (code: C013)")
+    @nuri.api.support.ConflictResponse("외부인사·참가 신청이 남음 (code: C014), 읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{evntSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.EventApiController#deleteEvent')")
     public ResponseEntity<ApiResponse<Void>> deleteEvent(

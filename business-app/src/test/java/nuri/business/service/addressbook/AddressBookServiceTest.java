@@ -177,6 +177,9 @@ class AddressBookServiceTest {
         for (AddressBookUserDto invalid : List.of(
                 AddressBookUserDto.builder().build(),
                 AddressBookUserDto.builder().nm("   ").build(),
+                AddressBookUserDto.builder().nm("\u00A0").build(),
+                AddressBookUserDto.builder().nm("\uFEFF").build(),
+                AddressBookUserDto.builder().nm("A").emlAddr("a@\uFEFFb.com").build(),
                 AddressBookUserDto.builder().nm("A").emlAddr("missing-domain@").build(),
                 AddressBookUserDto.builder().nm("A").emlAddr("a@b").build(),
                 AddressBookUserDto.builder().nm("A").mblTelno("010-12").build(),
