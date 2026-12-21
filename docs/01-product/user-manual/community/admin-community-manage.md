@@ -92,7 +92,7 @@ tabs:
 
 | 증상 | 원인 | 입력값 보존 | 재시도 가능 | 사용자 조치 | 관리자 문의 |
 |---|---|---|---|---|---|
-| 템플릿 선택지에 `템플릿 없음`만 표시 | `TEMPLATE_READ` 미보유로 `/template-options` 403 무음 실패 | — | 권한 부여 후 가능 | `TEMPLATE_READ` 권한 배정을 확인해 주세요. | 권한 관리자 |
+| 템플릿 선택지를 불러오지 못함 | `TEMPLATE_READ` 미보유로 `/template-options` 조회 실패 | — | 권한 부여 후 가능 | `TEMPLATE_READ` 권한 배정을 확인해 주세요. | 권한 관리자 |
 | 승인 실패(409) | 커뮤니티가 폐쇄(`useYn='N'`)됨 | — | 재오픈 후 가능 | 수정에서 `사용`으로 변경한 뒤 승인하거나 반려해 주세요. | — |
 | 템플릿 목록 변경이 안 보임 | `community-template-options` 5분 캐시 | — | 새로고침 후 가능 | 창을 닫고 페이지를 새로고침해 주세요. | — |
 
@@ -101,10 +101,8 @@ tabs:
 | 상황 | 확인 항목 |
 |---|---|
 | `커뮤니티 관리` 버튼이 없음 | `COMMUNITY_READ_ALL` 권한이 필요합니다. |
-| 회원 패널에 `운영자 지정` 버튼이 없음 | 현재 관리 모달 UI에는 운영자 배지·지정/해제 버튼이 없습니다(아래 8.3절). |
+| 회원 패널에 `운영자 지정` 버튼이 없음 | `COMMUNITY_UPDATE_ALL`과 `COMMUNITY_OPERATE` 이중 권한을 모두 보유해야 표시됩니다. |
 
 ### 8.3 알려진 한계
 
-- 백엔드(`PUT /api/v1/communities/{cmntySn}/operator/members/{userId}/manager`)는 `COMMUNITY_UPDATE_ALL` 관리자의 운영자 지정을 지원하지만, **관리자 모달(`CommunityMembersPanel.tsx`)에는 `운영자` 배지와 지정/해제 UI가 없습니다**.
-- `COMMUNITY_*` 권한만 있고 `TEMPLATE_READ`가 없는 관리자는 `/template-options` 403이 화면에 오류로 드러나지 않고 `템플릿 없음`만 표시됩니다.
-- 승인-폐쇄 경합 시 관리자는 `409 C014`, 운영자는 `OptimisticLockingFailureException`으로 서로 다른 예외 형식을 반환합니다.
+- 관리자는 마지막 운영자인 상태에서도 본인 탈퇴가 허용되어 운영자가 0명이 될 수 있으므로 사전에 다른 운영자를 지정해야 합니다.

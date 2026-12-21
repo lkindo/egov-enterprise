@@ -112,4 +112,3 @@ tabs:
 ### 8.3 알려진 한계
 
 - 기본 시드(`R__seed_demo.sql`)에서 `위키` 탭은 `BBSMSTR_EEEEEEEEEEEE`(`일정 게시판`, `TMPLT_CALENDAR`)에 연결돼 있으며, `자주 묻는 질문` 탭은 `BBSMSTR_AAAAAAAAAAAA`(`공지사항`)를 공지와 공유합니다.
-- `knowledgeService.BBS_IDS.FAQ` 상수가 시드에 없는 `BBSMSTR_BBBBBBBBBBBB`를 가리키고 있어, `bbsId`를 명시하지 않고 `FAQ` 카테고리로 직접 호출하면 404가 발생합니다(화면은 `currentBbsId`를 직접 전달해 회피합니다).

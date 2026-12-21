@@ -103,7 +103,5 @@ routes:
 
 ### 8.3 알려진 한계
 
-- `config/modules/showcase.json:29`의 `owns.permissionDomains`가 퇴역한 `["WORKFLOW"]`(ADR-0049)로 기재돼 실제 페이지 권한(`OPS_READ`·`MENU_READ`)과 무관합니다.
-- `layout-theme.ts` 기본 색상이 `#0050ff`로 하드코딩돼 `BRAND_THEME=krds-aligned`(`#256EF4`) 환경에서 적용 후 새로고침 시 조용히 `#256EF4`로 되돌아갑니다.
-- `/admin/system/layout`은 `h1→h3` 헤딩 건너뛰기, 슬라이더 `aria-label` WCAG 2.5.3 불일치, 시뮬레이터 카드 `border` 폭 클래스 누락, `0.5rem`/`1.00rem` 표기 불일치, 미사용 `layoutMode`·`sidebarWidth` 필드를 포함합니다.
-- `config/ui-navigation-disposition-proposal.json:3128`에 퇴역 경로(`reusable-base-profiles.json`)가 남아 있으며, `/admin/patterns`의 `표본 초기화`/`초기화`는 `pageSize`를 되돌리지 않고 `상태` select는 즉시 반영·`검색어`는 `조회`/Enter 시 반영됩니다.
+- `config/modules/showcase.json`의 `owns.permissionDomains`에는 실제 페이지 권한(`OPS_READ`·`MENU_READ`)과 다른 이전 값(`["WORKFLOW"]`)이 남아 있습니다.
+- `config/ui-navigation-disposition-proposal.json`에는 이전 경로(`reusable-base-profiles.json`) 이력 근거가 남아 있습니다.
