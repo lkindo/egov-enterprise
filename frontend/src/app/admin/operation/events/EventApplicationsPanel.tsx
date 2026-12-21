@@ -62,6 +62,7 @@ export function EventApplicationsPanel({ evntSn, eventName }: { evntSn: number; 
     onSettled: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: key }),
       queryClient.invalidateQueries({ queryKey: operationKeys.openEvents }),
+      queryClient.invalidateQueries({ queryKey: operationKeys.eventsRoot }),
     ]),
   });
 

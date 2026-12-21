@@ -305,4 +305,29 @@ describe('도움말 Q&A — 상태와 범위를 사실대로 말한다', () => {
     expect(screen.getByRole('table', { name: '문의 내역' })).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: '데이터 목록' })).toBeNull();
   });
+
+  it('문의 등록 중에는 모달 닫기 버튼과 Escape 닫기가 잠긴다', async () => {
+    let resolveCreate!: () => void;
+    harness.createQna.mockReturnValueOnce(new Promise<void>((resolve) => { resolveCreate = resolve; }));
+    const user = userEvent.setup();
+    render(<HelpClient />);
+    await openQnaTab(user);
+
+    await user.click(screen.getByRole('button', { name: /새로운 문의 작성/ }));
+    const form = await askForm();
+    await user.type(titleInput(), '잠금 확인');
+    await user.type(contentInput(), '제출 중 닫기 방지');
+    await user.click(form.getByRole('button', { name: '문의 등록' }));
+
+    await waitFor(() => expect(harness.createQna).toHaveBeenCalledTimes(1));
+    const closeButton = form.getByRole('button', { name: '닫기' });
+    expect(closeButton).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole('dialog', { name: '1:1 문의 작성' }), { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: '1:1 문의 작성' })).toBeVisible();
+
+    await waitFor(async () => {
+      resolveCreate();
+      expect(screen.queryByRole('dialog', { name: '1:1 문의 작성' })).toBeNull();
+    });
+  });
 });

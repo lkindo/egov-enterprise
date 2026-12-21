@@ -921,6 +921,47 @@ class ApprovalReferenceServiceTest {
     }
 
     @Test
+    @DisplayName("같은 차수에서 대리결재로 참여한 실결재자(sbtAprvrId)는 참조자 추가에서 거부되고 최종 참조 결과 알림에서도 제외된다")
+    void substituteApproverIsTreatedAsLineParticipantForReferencesAndResultNotices() {
+        InformalSanction document = header("A", 1);
+        InformalSanctionDetail approvedBySub = line(1, 1, "first", ApprovalStatus.APPROVED);
+        ReflectionTestUtils.setField(approvedBySub, "sbtAprvrId", "sub");
+        InformalSanctionDetail boss = line(1, 2, "boss", ApprovalStatus.ACTIVE);
+        writable(document, List.of(approvedBySub, boss));
+        lenient().when(referenceRepository.findForDocuments(List.of(7L))).thenReturn(List.of());
+        actor("boss");
+
+        assertThat(rejection(() -> service.addReferences(7L, List.of("sub"), 3)).getErrorCode())
+                .isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThat(rejection(() -> service.addReferences(7L, List.of("sub"), 3)).getMessage())
+                .contains("결재선에 있는 사람");
+        verify(referenceRepository, never()).saveAll(any());
+
+        // 최종 승인 알림: 참조 행에 sub 가 있더라도 이 차수 대리결재 참여자이므로 중복 참조 결과 알림에서 제외된다.
+        org.mockito.Mockito.reset(referenceRepository, eventPublisher);
+        references(reference(1, "sub", "owner"), reference(1, "cc", "owner"));
+        users("sub", "cc");
+        actor("boss");
+        service.confirmInformalSanction(7L, "C", "승인", 3);
+
+        assertThat(notifications("결재가 완료되었습니다"))
+                .extracting(NotificationRequestedEvent::receiverEsntlId)
+                .containsExactly("cc");
+
+        // referenceRoomLeft 도 대리결재 실결재자(sbtAprvrId)를 결재선 참여자로 제외해 쓰기 검사와 일치한다.
+        InformalSanction fullDoc = header("A", 2);
+        InformalSanctionDetail cycle2Line = line(2, 1, "boss", ApprovalStatus.ACTIVE);
+        ReflectionTestUtils.setField(cycle2Line, "sbtAprvrId", "prev0");
+        List<InformalSanctionReference> twentyPrior = IntStream.range(0, 20)
+                .mapToObj(i -> reference(1, "prev" + i, "owner")).toList();
+        assertThat(InformalSanctionReadAssembler.referenceRoomLeft(fullDoc, List.of(twentyPrior.getFirst()), List.of(cycle2Line))).isTrue();
+        assertThat(InformalSanctionReadAssembler.referenceRoomLeft(fullDoc, twentyPrior, List.of(cycle2Line))).isTrue();
+        List<InformalSanctionReference> onlySubPrior = IntStream.range(0, 20)
+                .mapToObj(i -> reference(i == 0 ? 1 : 2, "prev" + i, "owner")).toList();
+        assertThat(InformalSanctionReadAssembler.referenceRoomLeft(fullDoc, onlySubPrior, List.of(cycle2Line))).isFalse();
+    }
+
+    @Test
     @DisplayName("결재자 추가도 기안자·지금 결재선 사람·조회 권한 없는 사람은 400 으로 거부한다")
     void approverAddUsesTheSameChecks() {
         InformalSanction document = header("A", 1);

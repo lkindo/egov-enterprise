@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -20,6 +20,7 @@ import {
 } from './survey-panel-form-validation';
 import { surveyKeys } from '@/queries/survey-keys';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 
 /**
  * 설문 템플릿 관리 패널 — 허브의 `templates` 탭에서 렌더한다.
@@ -38,12 +39,19 @@ export default function SurveyTemplatesPanel() {
   const [newType, setNewType] = useState('');
   const [newExpln, setNewExpln] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [conflictNotice, setConflictNotice] = useState<{ sn: number; latest: SurveyTemplate | null; status: 'loaded' | 'reload_failed'; message: string } | null>(null);
   const [editing, setEditing] = useState<SurveyTemplate | null>(null);
   const [loadingTemplate, setLoadingTemplate] = useState<number | null>(null);
+  const editSessionRef = useRef(0);
   const editPendingRef = useRef(false);
+  const reloadingConflictRef = useRef(false);
   const [deletingTemplate, setDeletingTemplate] = useState<number | null>(null);
   const createPendingRef = useRef(false);
   const deletePendingRef = useRef(false);
+  useEffect(() => () => {
+    editSessionRef.current += 1;
+    reloadingConflictRef.current = false;
+  }, []);
   const navigate = useUnsavedChanges(() => ({
     dirty: newType !== (editing?.srvyTmpltTypeCd ?? '') || newExpln !== (editing?.srvyTmpltExpln ?? ''),
     pending: createPendingRef.current || editPendingRef.current || deletePendingRef.current,
@@ -65,6 +73,45 @@ export default function SurveyTemplatesPanel() {
   const invalidate = () => queryClient.invalidateQueries({ queryKey: surveyKeys.adminTemplatesRoot });
   const confirm = useConfirm();
   const onError = (e: unknown) => setError(extractErrorMessage(e, '처리에 실패했습니다.'));
+
+  const reloadConflictTemplate = async (targetSn: number, conflictMessage?: string) => {
+    if (reloadingConflictRef.current) return;
+    const seq = ++editSessionRef.current;
+    reloadingConflictRef.current = true;
+    setLoadingTemplate(targetSn);
+    setError(null);
+    setConflictNotice({
+      sn: targetSn,
+      latest: null,
+      status: 'reload_failed',
+      message: conflictMessage ?? '다른 사용자가 먼저 수정했거나 삭제했습니다. 최신 버전을 불러오는 중입니다.',
+    });
+    try {
+      const latest = await surveyAdminService.getSurveyTemplate(targetSn);
+      if (editSessionRef.current !== seq) return;
+      // 최신 버전과 숨김 경로만 갱신하고 사용자가 입력 중인 유형 코드·설명은 보존한다.
+      setEditing({ ...latest, srvyTmpltSn: targetSn });
+      setConflictNotice({
+        sn: targetSn,
+        latest,
+        status: 'loaded',
+        message: conflictMessage ?? '다른 사용자가 먼저 수정했습니다. 최신 버전을 불러왔으며 입력한 내용은 유지됩니다.',
+      });
+    } catch {
+      if (editSessionRef.current !== seq) return;
+      setConflictNotice({
+        sn: targetSn,
+        latest: null,
+        status: 'reload_failed',
+        message: conflictMessage ?? '다른 사용자가 먼저 수정했거나 삭제했습니다. 최신 버전을 다시 불러와 주세요.',
+      });
+    } finally {
+      if (editSessionRef.current === seq) {
+        reloadingConflictRef.current = false;
+        setLoadingTemplate(null);
+      }
+    }
+  };
 
   const create = useMutation({
     // 수정 대상도 변수로 받는다 — 클로저의 editing 은 '수정'을 누른 직후 저장하면 한 렌더 전 값(null)이라 새로 만든다.
@@ -88,14 +135,28 @@ export default function SurveyTemplatesPanel() {
         })
         : surveyAdminService.createTemplate(payload),
     onSuccess: () => {
+      editSessionRef.current += 1;
+      reloadingConflictRef.current = false;
       setNewType('');
       setNewExpln('');
       setEditing(null);
+      setConflictNotice(null);
       setError(null);
       validation.setFormErrors({}, false);
       invalidate();
     },
-    onError: (mutationError: unknown) => {
+    onError: (mutationError: unknown, variables) => {
+      if (isConflictError(mutationError)) {
+        void invalidate();
+        const targetSn = variables.target?.srvyTmpltSn;
+        if (targetSn != null) {
+          void reloadConflictTemplate(
+            targetSn,
+            extractErrorMessage(mutationError, '다른 사용자가 먼저 수정했거나 삭제했습니다. 최신 버전을 확인해 주세요.'),
+          );
+          return;
+        }
+      }
       const fieldErrors = extractFieldErrors(mutationError);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
       else onError(mutationError);
@@ -111,7 +172,10 @@ export default function SurveyTemplatesPanel() {
       setError(null);
       invalidate();
     },
-    onError,
+    onError: (mutationError: unknown) => {
+      if (isConflictError(mutationError)) void invalidate();
+      setError(extractErrorMessage(mutationError, '처리에 실패했습니다.'));
+    },
     onSettled: () => {
       deletePendingRef.current = false;
       setDeletingTemplate(null);
@@ -143,20 +207,25 @@ export default function SurveyTemplatesPanel() {
 
   const beginEdit = async (srvyTmpltSn: number) => {
     if (editPendingRef.current || createPendingRef.current || deletePendingRef.current) return;
+    const seq = ++editSessionRef.current;
+    reloadingConflictRef.current = false;
     editPendingRef.current = true;
     setLoadingTemplate(srvyTmpltSn);
     setError(null);
     try {
       const detail = await surveyAdminService.getSurveyTemplate(srvyTmpltSn);
+      if (editSessionRef.current !== seq) return;
       setEditing({ ...detail, srvyTmpltSn });
+      setConflictNotice(null);
       setNewType(detail.srvyTmpltTypeCd ?? '');
       setNewExpln(detail.srvyTmpltExpln ?? '');
       validation.setFormErrors({}, false);
     } catch (loadError) {
+      if (editSessionRef.current !== seq) return;
       setError(extractErrorMessage(loadError, '템플릿 상세 조회에 실패했습니다. 다시 시도해 주세요.'));
     } finally {
       editPendingRef.current = false;
-      setLoadingTemplate(null);
+      if (editSessionRef.current === seq) setLoadingTemplate(null);
     }
   };
 
@@ -167,7 +236,7 @@ export default function SurveyTemplatesPanel() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (createPendingRef.current || editPendingRef.current || deletePendingRef.current) return;
+          if (createPendingRef.current || editPendingRef.current || deletePendingRef.current || conflictNotice?.status === 'reload_failed') return;
           const validated = validation.validate({
             srvyTmpltTypeCd: newType,
             srvyTmpltExpln: newExpln,
@@ -221,13 +290,17 @@ export default function SurveyTemplatesPanel() {
               <p {...validation.messageProps('srvyTmpltExpln')} className="text-xs font-bold text-destructive-emphasis" />
             ) : null}
           </div>
-          <Button type="submit" disabled={create.isPending || loadingTemplate !== null || deletingTemplate !== null} className="shrink-0">
+          <Button type="submit" disabled={create.isPending || loadingTemplate !== null || deletingTemplate !== null || conflictNotice?.status === 'reload_failed'} className="shrink-0">
             {editing ? <Pencil className="h-4 w-4 mr-1" aria-hidden="true" /> : <Plus className="h-4 w-4 mr-1" aria-hidden="true" />}
             {editing ? '템플릿 수정 저장' : '템플릿 추가'}
           </Button>
           {editing && (
             <Button type="button" variant="outline" disabled={create.isPending || loadingTemplate !== null}
               onClick={() => {
+                editSessionRef.current += 1;
+                reloadingConflictRef.current = false;
+                setLoadingTemplate(null);
+                setConflictNotice(null);
                 setEditing(null); setNewType(''); setNewExpln('');
                 validation.setFormErrors({}, false);
               }}>
@@ -236,6 +309,46 @@ export default function SurveyTemplatesPanel() {
           )}
         </div>
       </form>
+      )}
+
+      {conflictNotice && (
+        <div role="alert" className="space-y-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
+          <p className="font-medium text-destructive-emphasis">{conflictNotice.message}</p>
+          {conflictNotice.latest ? (
+            <>
+              <div className="rounded border border-border bg-card p-2 text-xs text-muted-foreground space-y-1">
+                <p className="font-semibold text-foreground">최신 유형 코드: {conflictNotice.latest.srvyTmpltTypeCd || '-'}</p>
+                <p className="whitespace-pre-wrap">{conflictNotice.latest.srvyTmpltExpln || '(설명 없음)'}</p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={create.isPending || loadingTemplate !== null}
+                onClick={() => {
+                  const latest = conflictNotice.latest;
+                  if (!latest) return;
+                  setNewType(latest.srvyTmpltTypeCd ?? '');
+                  setNewExpln(latest.srvyTmpltExpln ?? '');
+                  setConflictNotice(null);
+                  validation.setFormErrors({}, false);
+                }}
+              >
+                최신 내용 불러오기
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={create.isPending || loadingTemplate !== null}
+              onClick={() => { void reloadConflictTemplate(conflictNotice.sn); }}
+            >
+              최신 버전 다시 불러오기
+            </Button>
+          )}
+        </div>
       )}
 
       {error &&<p role="alert" className="text-sm text-destructive-emphasis">{error}</p>}
@@ -277,7 +390,7 @@ export default function SurveyTemplatesPanel() {
                 aria-label={`${t.srvyTmpltExpln || t.srvyTmpltSn} 템플릿 수정`}
                 aria-busy={loadingTemplate === t.srvyTmpltSn}
                 disabled={loadingTemplate !== null || create.isPending || deletingTemplate !== null}
-                onClick={() => { if (t.srvyTmpltSn && editing?.srvyTmpltSn !== t.srvyTmpltSn) void navigate(() => { void beginEdit(t.srvyTmpltSn!); }); }}
+                onClick={() => { if (t.srvyTmpltSn && (editing?.srvyTmpltSn !== t.srvyTmpltSn || conflictNotice?.sn === t.srvyTmpltSn)) void navigate(() => { void beginEdit(t.srvyTmpltSn!); }); }}
               >
                 {loadingTemplate === t.srvyTmpltSn
                   ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

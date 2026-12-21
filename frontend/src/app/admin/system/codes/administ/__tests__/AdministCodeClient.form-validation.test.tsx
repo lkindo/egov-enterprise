@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   createAdministCode: vi.fn(),
   getAdministCodes: vi.fn(),
+  permissions: ['ADMCODE_CREATE', 'ADMCODE_UPDATE', 'ADMCODE_DELETE'] as string[],
   query: '',
   replace: vi.fn(),
   toast: vi.fn(),
@@ -20,7 +21,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
     user: {
-      permissions: ['ADMCODE_CREATE', 'ADMCODE_UPDATE', 'ADMCODE_DELETE'],
+      permissions: mocks.permissions,
       authorizationVersion: 'v1',
     },
   }),
@@ -36,19 +37,21 @@ vi.mock('next/navigation', () => ({
 vi.mock('next/dynamic', () => ({
   default: () => function TestModal({
     children,
+    closeDisabled,
     footer,
     isOpen,
     onClose,
     title,
   }: {
     children: ReactNode;
+    closeDisabled?: boolean;
     footer?: ReactNode;
     isOpen: boolean;
     onClose?: () => void;
     title: string;
   }) {
     return isOpen ? (
-      <section aria-label={title}>
+      <section aria-label={title} data-close-disabled={String(Boolean(closeDisabled))}>
         <button type="button" onClick={onClose}>모달 닫기 요청</button>
         {children}{footer}
       </section>
@@ -217,6 +220,7 @@ describe('AdministCodeClient useAppForm 소비', () => {
     await waitFor(() => expect(mocks.createAdministCode).toHaveBeenCalledTimes(1));
     const cancel = screen.getByRole('button', { name: '취소' });
     expect(cancel).toBeDisabled();
+    expect(modal).toHaveAttribute('data-close-disabled', 'true');
     fireEvent.click(screen.getByRole('button', { name: '모달 닫기 요청' }));
     expect(screen.getByRole('region', { name: '행정 구역 코드 등록' })).toBeVisible();
 
@@ -226,5 +230,27 @@ describe('AdministCodeClient useAppForm 소비', () => {
     expect(await screen.findByText('저장할 수 없는 행정 구역 명칭입니다.')).toBeVisible();
     expect(screen.getByRole('textbox', { name: /행정 구역 명칭/ })).toHaveValue('청운효자동');
     expect(cancel).toBeEnabled();
+    expect(modal).toHaveAttribute('data-close-disabled', 'false');
+  });
+
+  it('AdministCode: 등록 성공 시 1페이지 캐시를 포함한 administ-codes 쿼리를 무효화한다', async () => {
+    mocks.permissions = ['ADMCODE_READ', 'ADMCODE_CREATE', 'ADMCODE_UPDATE', 'ADMCODE_DELETE'];
+    try {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+      queryClient.setQueryData(['administ-codes', '', 1, 10], EMPTY_PAGE);
+      queryClient.setQueryData(['administ-codes', '', 2, 10], EMPTY_PAGE);
+      render(<QueryClientProvider client={queryClient}><AdministCodeClient initialData={EMPTY_PAGE} /></QueryClientProvider>);
+
+      fireEvent.click(screen.getByRole('button', { name: /신규 등록/ }));
+      fillAdministCodeForm();
+      fireEvent.click(screen.getByRole('button', { name: '등록' }));
+
+      await waitFor(() => expect(mocks.createAdministCode).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['administ-codes'] }));
+      expect(queryClient.getQueryState(['administ-codes', '', 2, 10])?.isInvalidated).toBe(true);
+    } finally {
+      mocks.permissions = ['ADMCODE_CREATE', 'ADMCODE_UPDATE', 'ADMCODE_DELETE'];
+    }
   });
 });

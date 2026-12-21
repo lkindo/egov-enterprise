@@ -217,12 +217,19 @@ class EventInfoServiceTest {
                         .aplyDdlnYmd(today.minusDays(4).format(ymd)).version(0).build()));
         assertThat(changedPast.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
 
-        // Astra I-1: 시작일만 변경하면서 과거 마감일을 그대로 유지하는 수정도 거부한다.
-        BusinessException shiftBeginWithPastDeadline = assertThrows(BusinessException.class, () -> eventInfoService.updateEvent(10L, "writer",
-                EventInfoDto.builder().evntNm("시작일만 이동")
-                        .evntBgngYmd(today.plusDays(2).format(ymd)).evntEndYmd(today.plusDays(5).format(ymd))
+        // 마감 경과 후에도 기존 과거 마감일을 유지하면서 시작일·종료일을 연기하는 것은 허용한다.
+        eventInfoService.updateEvent(10L, "writer", EventInfoDto.builder().evntNm("시작일 연기")
+                .evntBgngYmd(today.plusDays(2).format(ymd)).evntEndYmd(today.plusDays(5).format(ymd))
+                .aplyDdlnYmd(oldDeadline).version(0).build());
+        assertThat(existing.getEvntBgngYmd()).isEqualTo(today.plusDays(2).format(ymd));
+        assertThat(existing.getAplyDdlnYmd()).isEqualTo(oldDeadline);
+
+        // 다만 시작일을 기존 과거 마감일보다 앞당기는 수정(마감일 > 시작일)은 거부한다.
+        BusinessException beginBeforePastDeadline = assertThrows(BusinessException.class, () -> eventInfoService.updateEvent(10L, "writer",
+                EventInfoDto.builder().evntNm("시작일 앞당김")
+                        .evntBgngYmd(today.minusDays(6).format(ymd)).evntEndYmd(today.plusDays(5).format(ymd))
                         .aplyDdlnYmd(oldDeadline).version(0).build()));
-        assertThat(shiftBeginWithPastDeadline.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThat(beginBeforePastDeadline.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
 
         // 예전 규칙으로 저장된 행(시작일 < 마감일 ≤ 종료일, 진행 중 행사)은 날짜를 유지하면 제목 수정이 가능하고,
         // 시작일이나 마감일을 바꾸어 여전히 시작일 < 마감일이면 400 으로 거부한다.

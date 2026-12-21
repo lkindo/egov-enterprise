@@ -7,12 +7,13 @@ import path from 'node:path';
 
 const mocks = vi.hoisted(() => ({
   refetch: vi.fn(),
+  invalidateQueries: vi.fn(),
   replace: vi.fn(),
   sendSms: vi.fn(),
   getSmsList: vi.fn(),
   getDeliveryStatus: vi.fn(),
   toast: vi.fn(),
-  queries: {} as Record<string, { queryFn?: () => unknown }>,
+  queries: {} as Record<string, { queryFn?: () => unknown; initialData?: unknown }>,
   /** 발송 가능 상태 조회 결과. undefined = 아직 판정 못 함(배너를 띄워야 하는 쪽). */
   deliveryStatusData: undefined as { senderImplementation?: string; deliveryConfigured?: boolean; defaultSenderTelno?: string | null; senderTelnoLocked?: boolean; dispatchesPerHour?: number; maxRecipientsPerRequest?: number } | undefined,
   /** 피커 stub 이 마지막으로 받은 주소록 출처. 조합 지점이 무엇을 주입했는지 동일성으로 본다. */
@@ -34,7 +35,10 @@ vi.mock('next/navigation', () => ({
 //   여기서 안 잡힌 이유다). 반환값은 그대로라 기존 스펙 거동은 변하지 않는다.
 vi.mock('@tanstack/react-query', () => ({
   // 목록 조회의 자리표시 함수가 캐시를 확인할 때만 쓴다 — 이 대역의 useQuery 는 자리표시를 계산하지 않는다.
-  useQueryClient: () => ({ getQueryCache: () => ({ get: () => undefined }) }),
+  useQueryClient: () => ({
+    getQueryCache: () => ({ get: () => undefined }),
+    invalidateQueries: mocks.invalidateQueries,
+  }),
   useQuery: (options: { queryKey: unknown[]; queryFn?: () => unknown }) => {
     // 이 화면에는 useQuery 가 셋이다(목록·수신자·발송가능상태). queryKey 로 갈라 담지 않으면
     // 마지막 것만 남아 목록 요청을 검사할 수 없다.
@@ -649,5 +653,40 @@ describe('SMS 발송 결과 고지', () => {
     const dialog = await screen.findByRole('dialog');
     const senderInput = within(dialog).getByLabelText(/발신 번호/);
     expect(senderInput).toHaveAttribute('readonly');
+  });
+
+  it('발송 성공 시 smsKeys.all 목록 쿼리를 무효화한다', async () => {
+    mocks.deliveryStatusData = { deliveryConfigured: true, defaultSenderTelno: '0212345678', dispatchesPerHour: 30, maxRecipientsPerRequest: 30 };
+    mocks.sendSms.mockResolvedValueOnce(1);
+    const user = userEvent.setup();
+    const { recipient, content, submit } = await openSmsForm(user);
+    await user.type(recipient, '010-1234-5678');
+    await user.type(content, '무효화 확인');
+    await user.click(submit);
+
+    await waitFor(() => expect(mocks.sendSms).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['admin-sms'] }));
+  });
+
+  it('발송 성공 뒤에는 SSR initialSmsList 를 다른 검색 조건 쿼리의 초기값으로 재사용하지 않는다 (N2)', async () => {
+    mocks.sendSms.mockClear();
+    mocks.deliveryStatusData = { deliveryConfigured: true, defaultSenderTelno: '0212345678', dispatchesPerHour: 30, maxRecipientsPerRequest: 30 };
+    mocks.sendSms.mockResolvedValueOnce(1);
+    const staleInitial = { list: [{ smsTrsmSn: 1, sndngCn: 'SSR 구목록' }], total: 1, page: 1, size: 10, totalPage: 1 };
+    const user = userEvent.setup();
+    render(<SmsAdminClient initialSmsList={staleInitial as never} />);
+
+    expect(typeof mocks.queries['admin-sms']?.initialData).toBe('function');
+    expect((mocks.queries['admin-sms']!.initialData as () => unknown)()).toEqual(staleInitial);
+    await user.click(screen.getByRole('button', { name: /새 메시지 구성/ }));
+    const dialog = await screen.findByRole('dialog');
+    const scope = within(dialog);
+    await user.type(scope.getByPlaceholderText('010-0000-0000'), '010-1234-5678');
+    await user.type(scope.getByPlaceholderText('메시지 내용을 입력하세요...'), '초기값 비활성화 확인');
+    await user.click(scope.getByRole('button', { name: /발송/ }));
+    await waitFor(() => expect(mocks.sendSms).toHaveBeenCalledTimes(1));
+
+    await user.selectOptions(screen.getByRole('combobox', { name: '문자 발송 이력 검색 조건' }), '0');
+    await waitFor(() => expect(mocks.queries['admin-sms']?.initialData).toBeUndefined());
   });
 });

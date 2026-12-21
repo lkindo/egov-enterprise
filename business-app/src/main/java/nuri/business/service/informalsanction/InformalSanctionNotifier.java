@@ -1,6 +1,7 @@
 package nuri.business.service.informalsanction;
 
 import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.documentLabel;
+import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.lineParticipants;
 import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.pendingLink;
 import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.referencedLink;
 
@@ -73,7 +74,7 @@ final class InformalSanctionNotifier {
      * 전체가 되돌아가고, 참조는 지울 수 없어 회수 말고는 빠져나갈 길이 없다.
      */
     private void publishReferenceResult(InformalSanction sanction, List<InformalSanctionDetail> lines) {
-        Set<String> excluded = lines.stream().map(d -> d.getId().getUserId()).collect(Collectors.toCollection(HashSet::new));
+        Set<String> excluded = new HashSet<>(lineParticipants(lines));
         excluded.add(sanction.getAplcntId());
         List<String> candidates = referenceRepository.findForDocuments(List.of(sanction.getIfmlAtrzSn())).stream()
                 .filter(r -> r.designatedIn(sanction.getAtrzCycl()))

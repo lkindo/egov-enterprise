@@ -42,9 +42,9 @@ const JOBS = {
   totalPages: 1,
 };
 
-function renderClient() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><DurableJobsClient /></QueryClientProvider>);
+function renderClient(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+  render(<QueryClientProvider client={client}><DurableJobsClient /></QueryClientProvider>);
+  return client;
 }
 
 describe('DurableJobsClient', () => {
@@ -214,5 +214,23 @@ describe('DurableJobsClient', () => {
     expect(await screen.findByText('메일 발송')).toBeInTheDocument();
     expect(table()).not.toHaveAttribute('aria-busy');
     expect(screen.queryByText((_, element) => element?.textContent === busyText)).not.toBeInTheDocument();
+  });
+
+  it('재시도 성공 시 다른 상태 필터 캐시를 포함한 admin-durable-jobs 쿼리를 무효화한다', async () => {
+    mocks.permissions = ['DWORK_READ', 'DWORK_RETRY'];
+    mocks.confirm.mockResolvedValueOnce(true);
+    mocks.retryDurableJob.mockResolvedValueOnce(undefined);
+    nav.params = new URLSearchParams('status=FAILED');
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    client.setQueryData(['admin-durable-jobs', 'ALL', 1, 20], JOBS);
+    client.setQueryData(['admin-durable-jobs', 'FAILED', 1, 20], JOBS);
+    renderClient(client);
+
+    fireEvent.click(await screen.findByRole('button', { name: /다시 처리/ }));
+
+    await waitFor(() => expect(mocks.retryDurableJob).toHaveBeenCalledWith('11'));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['admin-durable-jobs'] }));
+    expect(client.getQueryState(['admin-durable-jobs', 'ALL', 1, 20])?.isInvalidated).toBe(true);
   });
 });

@@ -118,6 +118,25 @@ describe('ApprovalReferencePanel (D4)', () => {
     expect(mocks.addReferences).not.toHaveBeenCalled();
   });
 
+  it('현재 차수 대리결재자(substituteId)도 결재선에 있는 사람으로 보고 참조자 선택을 막는다 (N4)', async () => {
+    mocks.searchAssignableUsers.mockResolvedValueOnce([{ esntlId: 'SUB_APPROVER', userNm: '박대리', deptNm: '총무팀', absent: false }]);
+    mocks.checkApprovers.mockResolvedValueOnce([profile('SUB_APPROVER')]);
+    renderPanel({
+      ...DOCUMENT,
+      stages: [{
+        order: 1,
+        kind: 'APPROVAL',
+        status: 'ACTIVE',
+        approvers: [{ userId: 'APPROVER', userNm: '김결재', substituteId: 'SUB_APPROVER', substituteNm: '박대리', status: 'ACTIVE' }],
+      }],
+    });
+    fireEvent.click(screen.getByRole('button', { name: '참조자 추가' }));
+    const picker = await screen.findByRole('group', { name: '참조자 고르기' });
+    await searchIn(picker, '박대리');
+    expect(within(picker).getByRole('button', { name: /^박대리.*결재선에 있습니다/ })).toBeDisabled();
+    expect(mocks.addReferences).not.toHaveBeenCalled();
+  });
+
   it('참조는 차수마다 기록된다 — 이전 차수에만 지정된 참조자는 이 차수에 다시 지정할 수 있고 20명 자리를 더 차지하지 않는다', async () => {
     // 2차 문서. 구참조는 1차에 지정됐고 이 차수에는 아직 아니다. 나머지 19명은 이 차수에 다른 결재자가 더했다 — 기안자가 이 차수에
     // 지정했다면 서버가 결재자 추가 힌트를 끄므로(규칙 3) 이 상태는 결재자가 더한 경우에만 생긴다. 문서에 이미 20명이 참조돼 있다.
