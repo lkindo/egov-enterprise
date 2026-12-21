@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isSignedOut, markSignedIn } from '@/lib/auth/authorization-state';
 import { registerBeforeSignOut } from '@/lib/auth/before-sign-out';
+import { handOffMenuFocus, handOffScreen, handOffTarget } from '@/lib/navigation/target-handoff';
 import type { UserInfo } from '@/services/foundation/auth/authService';
 
 /**
@@ -149,6 +150,89 @@ describe('AuthContext — 화면이 떠 있는 채 확정된 사용자가 바뀌
     expect(result.current.user?.id).toBe('alice');
     expect(mocks.reopen).not.toHaveBeenCalled();
     expect(mocks.reload).not.toHaveBeenCalled();
+  });
+
+  it('이 탭의 로그인 시도가 실패하면 문서는 이전 계정의 것으로 남는다 — 뒤에 다른 탭에서 다른 계정이 확정되면 다시 연다', async () => {
+    const { result } = await settledAs(alice);
+    mocks.logout.mockResolvedValueOnce(undefined);
+    await act(async () => { await result.current.logout(); });
+    mocks.login.mockRejectedValueOnce({ response: { status: 401 } });
+    await act(async () => { await expect(result.current.login({ id: 'alice', password: 'wrong' })).rejects.toThrow(); });
+
+    mocks.getCurrentUser.mockResolvedValueOnce(bob);
+    await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
+    await waitFor(() => expect(result.current.user?.id).toBe('bob'));
+    expect(mocks.reopen).toHaveBeenCalledTimes(1);
+  });
+
+  it('추가 인증을 취소해 로그인 시도가 사용자를 확정하지 못해도 이전 계정의 문서로 본다', async () => {
+    const { result } = await settledAs(alice);
+    mocks.logout.mockResolvedValue(undefined);
+    await act(async () => { await result.current.logout(); });
+    mocks.login.mockResolvedValueOnce({ authenticationStage: 'MFA_REQUIRED' });
+    await act(async () => { await result.current.login({ id: 'carol', password: 'example' }); });
+    expect(result.current.mfaPending).toBe(true);
+    await act(async () => { await result.current.logout(); });
+
+    mocks.getCurrentUser.mockResolvedValueOnce(bob);
+    await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
+    await waitFor(() => expect(result.current.user?.id).toBe('bob'));
+    expect(mocks.reopen).toHaveBeenCalledTimes(1);
+  });
+
+  it('이 탭의 로그인 시도 중에 다른 탭의 계정이 먼저 확정되면 이전 계정과 비교해 다시 연다', async () => {
+    const { result } = await settledAs(alice);
+    mocks.logout.mockResolvedValueOnce(undefined);
+    await act(async () => { await result.current.logout(); });
+    const attempt = deferred<{ authenticationStage: string }>();
+    mocks.login.mockReturnValueOnce(attempt.promise);
+    let loggingIn!: Promise<unknown>;
+    act(() => { loggingIn = result.current.login({ id: 'carol', password: 'example' }); });
+
+    mocks.getCurrentUser.mockResolvedValueOnce(bob);
+    await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
+    await waitFor(() => expect(result.current.user?.id).toBe('bob'));
+    expect(mocks.reopen).toHaveBeenCalledTimes(1);
+    await act(async () => { attempt.resolve({ authenticationStage: 'AUTHENTICATED' }); await loggingIn.catch(() => undefined); });
+  });
+
+  it('겹친 로그인 시도 가운데 먼저 실패한 시도가 뒤 시도의 직접 로그인을 다른 계정 전환으로 만들지 않는다', async () => {
+    const { result } = await settledAs(alice);
+    mocks.logout.mockResolvedValueOnce(undefined);
+    await act(async () => { await result.current.logout(); });
+    const first = deferred<{ authenticationStage: string }>();
+    const second = deferred<{ authenticationStage: string }>();
+    mocks.login.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    let firstAttempt!: Promise<unknown>;
+    let secondAttempt!: Promise<unknown>;
+    act(() => { firstAttempt = result.current.login({ id: 'carol', password: 'wrong' }); });
+    act(() => { secondAttempt = result.current.login({ id: 'bob', password: 'example' }); });
+
+    await act(async () => { first.resolve({ authenticationStage: 'AUTHENTICATED' }); await firstAttempt.catch(() => undefined); });
+    mocks.getCurrentUser.mockResolvedValueOnce(bob);
+    await act(async () => { second.resolve({ authenticationStage: 'AUTHENTICATED' }); await secondAttempt; });
+    expect(result.current.user?.id).toBe('bob');
+    expect(mocks.reopen).not.toHaveBeenCalled();
+  });
+
+  it('다른 계정으로 바뀌면 이전 계정이 남긴 화면 사이 인계를 지운다 — 다시 연 화면이 그 대상으로 조회하지 않는다', async () => {
+    const { result } = await settledAs(alice);
+    const storedKeys = () => Array.from({ length: window.sessionStorage.length }, (_, index) => window.sessionStorage.key(index) ?? '');
+    handOffTarget('authority-user', { id: 'E-target', loginId: 'target', name: '대상' });
+    expect(handOffScreen({ route: '/admin/system/programs', label: '프로그램' })).toBe(true);
+    expect(handOffMenuFocus({ menuSn: 7 })).toBe(true);
+    window.sessionStorage.setItem('unrelated-session-preference', 'keep');
+    expect(storedKeys().filter((key) => key.includes('handoff'))).toHaveLength(3);
+    try {
+      mocks.getCurrentUser.mockResolvedValueOnce(bob);
+      await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
+      await waitFor(() => expect(result.current.user?.id).toBe('bob'));
+
+      expect(storedKeys().filter((key) => key.includes('handoff'))).toEqual([]);
+      expect(storedKeys()).toContain('unrelated-session-preference');
+    } finally {
+      window.sessionStorage.clear();
+    }
   });
 
   it('같은 사람의 권한이 바뀌면 지금 경로에 더는 들어갈 수 없을 때만 다시 받는다', async () => {

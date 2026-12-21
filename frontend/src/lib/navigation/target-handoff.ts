@@ -292,3 +292,22 @@ export function useMenuFocusHandoff(): MenuFocusHandoff | null {
   const raw = useSyncExternalStore(subscribe, () => readRaw(MENU_FOCUS_KEY), () => null);
   return useMemo(() => parseMenuFocus(raw), [raw]);
 }
+
+/**
+ * 계정이 바뀌거나 사용자가 빠지면 이 탭에 남은 인계를 모두 지운다. 받는 화면은 대상 인계를 읽어도 지우지 않고 유효 시간 동안 다시 읽는다 —
+ * 남겨 두면 계정 전환으로 다시 연 화면이 이전 계정이 고른 사람·화면·메뉴로 조회한다. 목록 조건 정리(purgeSessionListState)와 같은 때다.
+ */
+export function purgeAllHandoffs() {
+  try {
+    const storage = window.sessionStorage;
+    const keys: string[] = [];
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (key && (key.startsWith(PREFIX) || key.startsWith(SCREEN_PREFIX) || key === MENU_FOCUS_KEY)) keys.push(key);
+    }
+    for (const key of keys) storage.removeItem(key);
+  } catch {
+    // 저장소를 쓸 수 없으면 남은 인계도 없다.
+  }
+  emit();
+}
