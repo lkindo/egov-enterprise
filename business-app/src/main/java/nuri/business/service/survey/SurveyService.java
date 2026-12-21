@@ -36,7 +36,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -45,12 +44,25 @@ import java.util.stream.Collectors;
 public class SurveyService {
 
     private static final ZoneId SEOUL_ZONE = ZoneId.of("Asia/Seoul");
-    private static final Pattern EDGE_WHITESPACE =
-            Pattern.compile("^[\\p{IsWhite_Space}\\uFEFF]+|[\\p{IsWhite_Space}\\uFEFF]+$");
 
-    /** JS `.trim()` 과 동일한 경계 공백(NBSP·전각 공백·BOM 포함) 제거. */
+    private static boolean isEdgeWhitespace(int codePoint) {
+        return Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint) || codePoint == '\uFEFF';
+    }
+
+    /** JS `.trim()` 과 동일한 경계 공백(NBSP·전각 공백·BOM 포함) 제거. 정규식 대신 단일 선형 스캔을 쓴다. */
     static String normalizeArticleContent(@Nullable String value) {
-        return value == null ? "" : EDGE_WHITESPACE.matcher(value).replaceAll("");
+        if (value == null || value.isEmpty()) {
+            return "";
+        }
+        int start = 0;
+        int end = value.length();
+        while (start < end && isEdgeWhitespace(value.codePointAt(start))) {
+            start += Character.charCount(value.codePointAt(start));
+        }
+        while (end > start && isEdgeWhitespace(value.codePointBefore(end))) {
+            end -= Character.charCount(value.codePointBefore(end));
+        }
+        return value.substring(start, end);
     }
 
     private final SurveyTemplateRepository tmplatRepository;
