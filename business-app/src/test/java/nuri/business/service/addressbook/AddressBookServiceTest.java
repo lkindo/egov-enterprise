@@ -2,8 +2,11 @@ package nuri.business.service.addressbook;
 
 import nuri.business.domain.addressbook.AddressBook;
 import nuri.business.domain.addressbook.AddressBookRepository;
+import nuri.business.domain.addressbook.AddressBookUser;
 import nuri.business.domain.addressbook.AddressBookUserRepository;
 import nuri.business.service.addressbook.dto.AddressBookDto;
+import nuri.business.service.addressbook.dto.AddressBookUserDto;
+import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.exception.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -167,6 +170,57 @@ class AddressBookServiceTest {
         AddressBookDto dto = AddressBookDto.builder().adbkNm("New").adbkMan(List.of(userDto)).build();
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> addressBookService.createAddressBook("user", dto)).isSameAs(integrity);
+    }
+
+    @Test
+    void rejectMalformedContactsBeforeSavingTheBookOrAnyMembers() {
+        for (AddressBookUserDto invalid : List.of(
+                AddressBookUserDto.builder().build(),
+                AddressBookUserDto.builder().nm("   ").build(),
+                AddressBookUserDto.builder().nm("\u00A0").build(),
+                AddressBookUserDto.builder().nm("\uFEFF").build(),
+                AddressBookUserDto.builder().nm("A").emlAddr("a@\uFEFFb.com").build(),
+                AddressBookUserDto.builder().nm("A").emlAddr("missing-domain@").build(),
+                AddressBookUserDto.builder().nm("A").emlAddr("a@b").build(),
+                AddressBookUserDto.builder().nm("A").mblTelno("010-12").build(),
+                AddressBookUserDto.builder().nm("A").homeTelno("ABC").build(),
+                AddressBookUserDto.builder().nm("A").ofcTelno("11 22").build(),
+                AddressBookUserDto.builder().nm("A").faxNo("12#").build())) {
+            AddressBookDto dto = AddressBookDto.builder().adbkNm("팀")
+                    .adbkMan(List.of(AddressBookUserDto.builder().nm("B").build(), invalid)).build();
+            assertThatThrownBy(() -> addressBookService.createAddressBook("user", dto))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        }
+        verify(addressBookRepository, never()).save(any());
+        verify(addressBookUserRepository, never()).save(any());
+    }
+
+    @Test
+    void updateValidatesOnlyChangedContactFieldsAndDoesNotPartiallyApplyAnInvalidList() {
+        AddressBook book = AddressBook.builder().useYn("Y").adbkSn(2L).adbkNm("팀").build();
+        AddressBookUser contact = AddressBookUser.builder().adbkMbrSn(3L).addressBook(book)
+                .nm("A").homeTelno("02-123").emlAddr("legacy").build();
+        given(addressBookRepository.findById(2L)).willReturn(Optional.of(book));
+        given(addressBookUserRepository.findByAdbkSn(2L)).willReturn(List.of(contact));
+        AddressBookUserDto member = AddressBookUserDto.builder().adbkMbrSn(3L).nm("B")
+                .homeTelno("02-123").emlAddr("legacy").mblTelno("").build();
+        AddressBookDto dto = AddressBookDto.builder().adbkSn(2L).adbkNm("수정")
+                .adbkMan(List.of(member, AddressBookUserDto.builder().nm(" ").build())).build();
+        prepareEditToken(dto);
+        assertThatThrownBy(() -> addressBookService.updateAddressBook("user", dto))
+                .isInstanceOf(BusinessException.class);
+        assertThat(book.getAdbkNm()).isEqualTo("팀");
+        assertThat(contact.getNm()).isEqualTo("A");
+        dto.setAdbkMan(List.of(member));
+        member.setEmlAddr("another-invalid");
+        assertThatThrownBy(() -> addressBookService.updateAddressBook("user", dto))
+                .isInstanceOf(BusinessException.class);
+        member.setEmlAddr("legacy");
+        addressBookService.updateAddressBook("user", dto);
+        assertThat(contact.getNm()).isEqualTo("B");
+        assertThat(contact.getEmlAddr()).isEqualTo("legacy");
+        assertThat(contact.getHomeTelno()).isEqualTo("02-123");
     }
 
     @Test

@@ -93,11 +93,11 @@ class RewardManageApiControllerTest extends ControllerTestSupport {
     @WithMockCustomUser(username = "admin", esntlId = "admin", role = "ADMIN")
     @DisplayName("포상을 삭제한다")
     void deleteReward_succeeds() throws Exception {
-        mockMvc.perform(delete("/api/v1/admin/operation/rewards/7").accept(MediaType.APPLICATION_JSON))
+        mockMvc.perform(delete("/api/v1/admin/operation/rewards/7").param("version", "3").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        verify(rewardManageService).deleteReward(7L);
+        verify(rewardManageService).deleteReward(7L, 3);
     }
 
     @Test
@@ -208,5 +208,14 @@ class RewardManageApiControllerTest extends ControllerTestSupport {
                 .andExpect(jsonPath("$.errors[0].field").value("rwardNm"));
         verify(rewardManageService, never()).createReward(any(RewardManageDto.class));
         verify(rewardManageService, never()).updateReward(anyLong(), any(RewardManageDto.class));
+    }
+
+    @Test
+    @WithMockCustomUser(username = "admin", esntlId = "admin", role = "ADMIN")
+    void deleteReward_rejectsNegativeVersion() throws Exception {
+        mockMvc.perform(delete("/api/v1/admin/operation/rewards/7").param("version", "-1"))
+                .andExpect(status().isBadRequest());
+
+        org.mockito.Mockito.verifyNoInteractions(rewardManageService);
     }
 }

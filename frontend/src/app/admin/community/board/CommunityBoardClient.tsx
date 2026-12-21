@@ -180,7 +180,7 @@ function CommunityBoardContent() {
           >
             <AlertTriangle size={48} className="text-destructive-emphasis" aria-hidden="true" />
             <div className="space-y-2">
-              <h3 className="text-xl font-bold text-foreground tracking-tight">게시글을 불러오지 못했습니다</h3>
+              <h2 className="text-xl font-bold text-foreground tracking-tight">게시글을 불러오지 못했습니다</h2>
               <p className="text-sm font-medium text-muted-foreground max-w-md mx-auto leading-relaxed">
                 {failureMessage(error, '네트워크 또는 서버 오류로 목록 조회에 실패했습니다.')}
               </p>
@@ -193,7 +193,7 @@ function CommunityBoardContent() {
           <div className="hub-glass-premium p-32 rounded-lg border-4 border-dashed border-border flex flex-col items-center justify-center text-center space-y-8">
             <Layers size={64} className="text-muted-foreground/40" aria-hidden="true" />
             <div className="space-y-4">
-              <h3 className="text-2xl font-bold text-foreground tracking-tight">표시할 게시글이 없습니다</h3>
+              <h2 className="text-2xl font-bold text-foreground tracking-tight">표시할 게시글이 없습니다</h2>
               <p className="text-sm font-medium text-muted-foreground max-w-xs mx-auto leading-relaxed">
                 {emptyResultMessage(searchWrd, '선택한 게시판에 등록된 게시글이 없습니다.')}
               </p>
@@ -204,23 +204,12 @@ function CommunityBoardContent() {
             {posts.map((item, idx) => (
               <div
                 key={item.pstSn}
-                onClick={() => handleRowClick(item)}
-                /* 감사 P1-10: onClick 만 있던 비인터랙티브 div → 키보드(Enter/Space) 조작과 포커스 이동이 가능하도록 보강 */
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleRowClick(item);
-                  }
-                }}
-                tabIndex={0}
-                className="group flex flex-col md:flex-row md:items-center justify-between p-8 bg-card border-2 border-border rounded-lg hover:border-primary/20 transition-colors cursor-pointer relative overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                role="button"
-                aria-label={`${item.pstTtl} 게시글 보기`}
+                className="group flex flex-col md:flex-row md:items-center justify-between p-4 sm:p-8 bg-card border-2 border-border rounded-lg hover:border-primary/20 transition-colors relative overflow-hidden focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2"
               >
                 <div className="absolute top-0 right-0 p-8 opacity-[0.02] grayscale group-hover:grayscale-0 group-hover:opacity-10 pointer-events-none">
                   <MessageSquare size={120} className="text-primary" />
                 </div>
-                <div className="flex gap-8 items-start md:items-center relative z-10 flex-1">
+                <div className="flex min-w-0 gap-3 sm:gap-8 items-start md:items-center flex-1">
                   <div className="w-16 h-11 rounded-lg bg-muted flex flex-col items-center justify-center border border-border group-hover:bg-primary/5 transition-colors shrink-0">
                     {/*
  감사 P1-5/死코드: 과거 `(item as any).noticeYn === 'Y'` 분기는 BoardDto(generated-api.d.ts)에
@@ -230,13 +219,20 @@ function CommunityBoardContent() {
                     <span className="text-xs font-bold text-muted-foreground leading-none mb-1">번호</span>
                     <span className="text-xl font-bold text-foreground font-mono">{idx + 1 + (page - 1) * PAGE_SIZE}</span>
                   </div>
-                  <div className="space-y-3 flex-1">
+                  <div className="space-y-3 min-w-0 flex-1">
                     <div className="flex items-center gap-3">
                       <span className="text-xs font-bold text-muted-foreground tracking-widest">{item.crtDt?.substring(0, 10)}</span>
                     </div>
-                    <h3 className="text-xl md:text-2xl font-bold text-foreground tracking-tighter leading-tight group-hover:text-primary transition-colors ">
-                      {item.pstTtl}
-                    </h3>
+                    <h2 className="text-xl md:text-2xl font-bold text-foreground tracking-tighter leading-tight group-hover:text-primary transition-colors">
+                      <button
+                        type="button"
+                        aria-label={`${item.pstTtl} 게시글 보기`}
+                        onClick={() => handleRowClick(item)}
+                        className="cursor-pointer text-left wrap-anywhere after:absolute after:inset-0 after:z-10 focus-visible:outline-none"
+                      >
+                        {item.pstTtl}
+                      </button>
+                    </h2>
                     {/* 감사 P1-5: 'Access Granted'(권한과 무관한 고정 문구)는 근거 없는 표시라 제거하고, 실제 값만 남긴다. */}
                     <div className="flex flex-wrap items-center gap-6 text-xs font-bold text-muted-foreground tracking-tight">
                       <span className="flex items-center gap-2 bg-muted px-3 py-1 rounded-lg"><User size={12} className="text-primary" aria-hidden="true" /> {item.userNm}</span>
@@ -245,7 +241,7 @@ function CommunityBoardContent() {
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-4 mt-6 md:mt-0 relative z-10">
+                <div className="flex items-center gap-4 mt-6 md:mt-0">
                   <div className="w-12 h-12 rounded-lg border-2 border-border flex items-center justify-center group-hover:border-primary/30 group-hover:bg-primary/5 transition-colors">
                     <ChevronRight size={20} className="text-muted-foreground/50 group-hover:text-primary transition-colors" aria-hidden="true" />
                   </div>

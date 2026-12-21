@@ -71,23 +71,41 @@ function useOverflowRegion<T extends HTMLElement>(label: string, enabled = true)
 
 interface TableProps extends React.ComponentProps<"table"> {
   scrollRegionLabel?: string
+  scrollHint?: string
 }
 
-function Table({ className, scrollRegionLabel = "표 스크롤 영역", ...props }: TableProps) {
+function TableScrollRegion({
+  children,
+  scrollRegionLabel = "표 스크롤 영역",
+  scrollHint,
+}: Pick<TableProps, "children" | "scrollRegionLabel" | "scrollHint">) {
   const scrollRegionProps = useOverflowRegion<HTMLDivElement>(scrollRegionLabel)
 
   return (
-    <div
-      data-slot="table-container"
-      className="relative w-full overflow-x-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      {...scrollRegionProps}
-    >
+    <>
+      {scrollHint && scrollRegionProps.role && (
+        <p className="px-3 py-2 text-xs text-muted-foreground">{scrollHint}</p>
+      )}
+      <div
+        data-slot="table-container"
+        className="relative w-full overflow-x-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        {...scrollRegionProps}
+      >
+        {children}
+      </div>
+    </>
+  )
+}
+
+function Table({ className, scrollRegionLabel, scrollHint, ...props }: TableProps) {
+  return (
+    <TableScrollRegion scrollRegionLabel={scrollRegionLabel} scrollHint={scrollHint}>
       <table
         data-slot="table"
         className={cn("w-full caption-bottom text-sm", className)}
         {...props}
       />
-    </div>
+    </TableScrollRegion>
   )
 }
 
@@ -178,6 +196,7 @@ function TableCaption({
 
 export {
   useOverflowRegion,
+  TableScrollRegion,
   Table,
   TableHeader,
   TableBody,

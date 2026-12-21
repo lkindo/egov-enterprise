@@ -49,6 +49,23 @@ describe('EventParticipationClient', () => {
     mocks.confirm.mockResolvedValue(true);
   });
 
+  it('여러 줄짜리 짧은 안내는 끝까지 보이고 긴 안내는 펼치고 접을 수 있다', async () => {
+    const brief = '행사 안내\n접수\n교육\n점심\n확인증 수령';
+    const long = '워크숍 세부 안내입니다. '.repeat(8).trim();
+    mocks.getOpenEvents.mockResolvedValueOnce({
+      list: [{ ...open, evntCn: brief }, { ...mine, evntCn: long }], total: 2,
+    });
+    renderClient();
+    const first = within(await screen.findByRole('listitem', { name: '가을 워크숍' }));
+    expect(first.getByText(/확인증 수령/)).not.toHaveClass('line-clamp-3');
+    const second = within(screen.getByRole('listitem', { name: '송년회' }));
+    expect(second.getByText(long)).toHaveClass('line-clamp-3');
+    fireEvent.click(second.getByRole('button', { name: '상세 보기' }));
+    expect(second.getByText(long)).not.toHaveClass('line-clamp-3');
+    fireEvent.click(second.getByRole('button', { name: '접기' }));
+    expect(second.getByText(long)).toHaveClass('line-clamp-3');
+  });
+
   it('2쪽을 열 때 행사가 21건에서 20건으로 줄면 1쪽을 다시 읽고 페이지 이동을 닫는다', async () => {
     mocks.getOpenEvents
       .mockResolvedValueOnce({ list: [open], total: 21 })

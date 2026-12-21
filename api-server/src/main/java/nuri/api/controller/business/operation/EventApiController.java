@@ -1,6 +1,7 @@
 package nuri.api.controller.business.operation;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.service.event.EventInfoService;
@@ -67,11 +68,15 @@ public class EventApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "행사 정보 삭제", description = "행사 정보를 삭제합니다.")
+    @Operation(summary = "행사 정보 삭제", description = "외부인사나 진행 중인 참가 신청이 있으면 삭제할 수 없습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("외부인사·참가 신청이 남음 (code: C014), 읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{evntSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.EventApiController#deleteEvent')")
-    public ResponseEntity<ApiResponse<Void>> deleteEvent(@PathVariable Long evntSn) {
-        eventInfoService.deleteEvent(evntSn);
+    public ResponseEntity<ApiResponse<Void>> deleteEvent(
+            @PathVariable Long evntSn,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        eventInfoService.deleteEvent(evntSn, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

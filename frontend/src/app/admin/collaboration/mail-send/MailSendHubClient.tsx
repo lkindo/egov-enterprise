@@ -115,6 +115,8 @@ export default function MailSendHubClient() {
     throwOnError: false,
   });
   const deliveryConfigured = deliveryStatus?.deliveryConfigured === true;
+  const maxRecipients = Math.min(MAX_RECIPIENTS, deliveryStatus?.maxRecipientsPerRequest ?? MAX_RECIPIENTS);
+  const recipientLimitExceeded = selectedRecipients.length > maxRecipients;
 
   const [form, setForm] = useState({
     sj: '',
@@ -168,7 +170,7 @@ export default function MailSendHubClient() {
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitPendingRef.current) return;
+    if (!canSendMail || submitPendingRef.current || recipientLimitExceeded) return;
     const validated = validation.validate({
       // [2026-09-05] 수신자는 recipients[] 로 보낸다 — 사용자는 esntlId 만 싣고 서버가 주소를 해석한다.
       //   종전(2026-08-29)의 "이메일이 아닌 값을 SMTP 주소로 싣던" 경로는 직접 입력이 주소 형식을 강제해 닫혀 있다.
@@ -367,6 +369,16 @@ export default function MailSendHubClient() {
                     <Plus size={16} className="mr-2" /> 추가
                   </Button>
                 </div>
+                {canSendMail && deliveryStatus?.dispatchesPerHour ? (
+                  <p className="text-xs text-muted-foreground">
+                    1회 최대 {maxRecipients}명 · 시간당 {deliveryStatus.dispatchesPerHour}건 한도입니다. 이미 보낸 수신자 수만큼 보낼 수 있는 건수가 줄어듭니다.
+                  </p>
+                ) : null}
+                {recipientLimitExceeded && (
+                  <p role="alert" className="text-xs font-bold text-destructive-emphasis">
+                    선택한 수신자가 1회 한도를 초과했습니다. {maxRecipients}명 이하로 줄여 주세요.
+                  </p>
+                )}
                 {validation.errors.recipients ? (
                   <p {...validation.messageProps('recipients')} className="text-xs font-bold text-destructive-emphasis" />
                 ) : null}
@@ -473,7 +485,7 @@ export default function MailSendHubClient() {
             <Button
               type="submit"
               data-testid="mail-send-btn"
-              disabled={isSubmitting}
+              disabled={isSubmitting || recipientLimitExceeded}
               className="flex-1 sm:flex-none px-12 rounded-lg bg-surface-inverse text-surface-inverse-foreground hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground font-bold tracking-tight text-xs transition-colors shadow-2xl gap-3 group"
             >
               {isSubmitting ? (

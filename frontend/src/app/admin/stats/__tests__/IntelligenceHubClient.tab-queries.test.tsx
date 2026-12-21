@@ -52,6 +52,9 @@ describe('통계 허브 탭별 조회', () => {
   it('시스템 활성 탭은 성공 로그인만 부르고, 사용자 활동·기능 통계는 부르지 않는다', async () => {
     renderHub('SYSTEM_STATS');
     await waitFor(() => expect(services.getConnectStats).toHaveBeenCalledWith(undefined));
+    expect(screen.getByText(/화면별 조회 수는 포함하지 않습니다/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '통계 새로고침' }));
+    await waitFor(() => expect(services.getConnectStats).toHaveBeenCalledTimes(2));
     expect(services.getUserStats).not.toHaveBeenCalled();
     expect(services.getBbsStats).not.toHaveBeenCalled();
   });

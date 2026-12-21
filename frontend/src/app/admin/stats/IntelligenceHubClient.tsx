@@ -89,7 +89,7 @@ type UserSeriesKey = (typeof USER_SERIES)[number]['key'];
 /** 셸 탭이 그리는 계열의 이름·설명·집계 기준. 무엇을 어디서 센 값인지 A7 의 basis 가 말한다. */
 const CONNECT_SERIES = {
   name: '성공 로그인',
-  description: '일자별 성공 로그인 수를 봅니다.',
+  description: '로그인 로그에서 일자별 성공 로그인 수를 집계합니다. 화면별 조회 수는 포함하지 않습니다.',
   basis: '집계 기준: 일자별 성공 로그인 수 · 실패·결과 미상 시도 제외 · 기록이 없는 날은 0 · 출처: 로그인 로그',
 } as const;
 

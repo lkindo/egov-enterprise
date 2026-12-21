@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, RefreshCcw, RotateCw, Search, Trash2, X } from 'lucide-react';
@@ -79,6 +79,7 @@ function SendResultBadge({ code }: { code?: string }) {
 
 export default function MailHistoryHubClient() {
   const router = useRouter();
+  const listId = useId();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
@@ -355,39 +356,44 @@ export default function MailHistoryHubClient() {
                 const isSelected = selectedMail?.emlDsptchSn === mail.emlDsptchSn;
                 return (
                   <li key={mail.emlDsptchSn} data-testid="mail-item">
-                    <button
-                      ref={(node) => {
-                        if (node) mailButtonRefs.current.set(mail.emlDsptchSn, node);
-                        else mailButtonRefs.current.delete(mail.emlDsptchSn);
-                      }}
-                      type="button"
-                      data-a2-master-item
-                      aria-current={isSelected ? 'true' : undefined}
-                      aria-label={`${mail.sj} 발신 이력 상세 열기`}
-                      tabIndex={isSelected || (!hasVisibleSelection && index === 0) ? 0 : -1}
-                      onClick={() => setSelectedMailId(mail.emlDsptchSn)}
+                    <div
                       className={cn(
-                        'w-full rounded-md border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                        'relative w-full rounded-md border p-3 text-left transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring',
                         isSelected
                           ? 'border-primary bg-primary/10'
                           : 'border-border bg-background hover:border-primary/50 hover:bg-muted/40',
                       )}
                     >
                       <span className="flex min-w-0 items-start justify-between gap-3">
-                        <span className="min-w-0 break-words text-sm font-semibold text-foreground">
+                        <button
+                          ref={(node) => {
+                            if (node) mailButtonRefs.current.set(mail.emlDsptchSn, node);
+                            else mailButtonRefs.current.delete(mail.emlDsptchSn);
+                          }}
+                          type="button"
+                          data-a2-master-item
+                          aria-current={isSelected ? 'true' : undefined}
+                          aria-label={`${mail.sj} 발신 이력 상세 열기`}
+                          tabIndex={isSelected || (!hasVisibleSelection && index === 0) ? 0 : -1}
+                          onClick={() => setSelectedMailId(mail.emlDsptchSn)}
+                          aria-describedby={`${listId}-result-${index} ${listId}-summary-${index}`}
+                          className="min-w-0 cursor-pointer wrap-anywhere text-left text-sm font-semibold text-foreground after:absolute after:inset-0 focus-visible:outline-none"
+                        >
                           {mail.sj}
+                        </button>
+                        <span id={`${listId}-result-${index}`}><SendResultBadge code={mail.sndngResultCode} /></span>
+                      </span>
+                      <div id={`${listId}-summary-${index}`}>
+                        <span className="mt-2 block text-xs tabular-nums text-muted-foreground">
+                          {mail.dsptchPerson ? `${mail.dsptchPerson} · ` : ''}{mail.sndngDe}
                         </span>
-                        <SendResultBadge code={mail.sndngResultCode} />
-                      </span>
-                      <span className="mt-2 block text-xs tabular-nums text-muted-foreground">
-                        {mail.dsptchPerson ? `${mail.dsptchPerson} · ` : ''}{mail.sndngDe}
-                      </span>
-                      {/* [2026-09-26 DIP B5 F7] 여러 명에게 보낸 메일은 수신자마다 이력이 한 줄씩 생긴다. 받는 사람을
-                          보이지 않으면 같은 제목·발신자·시각의 줄이 구분되지 않는다. */}
-                      <span className="mt-1 block break-all text-xs text-muted-foreground">
-                        받는 사람 {mail.recptnPerson || '-'}
-                      </span>
-                    </button>
+                        {/* [2026-09-26 DIP B5 F7] 여러 명에게 보낸 메일은 수신자마다 이력이 한 줄씩 생긴다. 받는 사람을
+                            보이지 않으면 같은 제목·발신자·시각의 줄이 구분되지 않는다. */}
+                        <span className="mt-1 block break-all text-xs text-muted-foreground">
+                          받는 사람 {mail.recptnPerson || '-'}
+                        </span>
+                      </div>
+                    </div>
                   </li>
                 );
               })}

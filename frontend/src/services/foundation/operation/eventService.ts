@@ -55,7 +55,7 @@ export const eventService = {
       body: data,
     });
   },
-  deleteEvent: async (evntSn: number) => {
-    return executeGeneratedOperation(deleteEventOperation, { path: { evntSn } });
+  deleteEvent: async (evntSn: number, version: number) => {
+    return executeGeneratedOperation(deleteEventOperation, { path: { evntSn }, query: { version } });
   }
 };

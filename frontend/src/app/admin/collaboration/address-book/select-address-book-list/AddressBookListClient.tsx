@@ -448,19 +448,23 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
         </form>
       }
       toolbarActions={
-        /* [P1-6] 동작하는 CSV 내보내기 컴포넌트를 재사용한다(현재 페이지 기준). */
-        <DataExportExcel
-          scope="page"
-          data={scopeAligned ? visibleList : []}
-          headers={[
-            { label: '주소록 일련번호', key: 'adbkSn' },
-            { label: '주소록 명칭', key: 'adbkNm' },
-            ...(loadedScope === 'all' ? [{ label: '소유자', key: 'frstRgtrId' }] : []),
-            { label: '등록일자', key: 'crtDt' },
-          ]}
-          filename="address_book"
-          className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary"
-        />
+        <>
+          {totalPages > 1 && (
+            <span className="text-xs text-muted-foreground">정렬은 현재 페이지에만 적용됩니다.</span>
+          )}
+          <DataExportExcel
+            scope="page"
+            data={scopeAligned ? visibleList : []}
+            headers={[
+              { label: '주소록 일련번호', key: 'adbkSn' },
+              { label: '주소록 명칭', key: 'adbkNm' },
+              ...(loadedScope === 'all' ? [{ label: '소유자', key: 'frstRgtrId' }] : []),
+              { label: '등록일자', key: 'crtDt' },
+            ]}
+            filename="address_book"
+            className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary"
+          />
+        </>
       }
     >
       <StandardDataTable<AddressBook>

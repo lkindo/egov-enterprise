@@ -220,7 +220,7 @@ class AdministCodeServiceTest {
         given(administCodeRepository.findById("1100000000")).willReturn(Optional.of(versioned(entity)));
         given(administCodeRepository.countByUpAdmdstCd("1100000000")).willReturn(0L);
 
-        administCodeService.deleteAdministCode("1100000000");
+        administCodeService.deleteAdministCode("1100000000", 0);
 
         var order = inOrder(administCodeRepository);
         order.verify(administCodeRepository).lockHierarchy();
@@ -235,7 +235,7 @@ class AdministCodeServiceTest {
         given(administCodeRepository.findById("NOT_FOUND")).willReturn(Optional.empty());
 
         BusinessException error = assertThrows(BusinessException.class,
-                () -> administCodeService.deleteAdministCode("NOT_FOUND"));
+                () -> administCodeService.deleteAdministCode("NOT_FOUND", 0));
 
         assertThat(error.getErrorCode()).isEqualTo(CodeErrorCode.CODE_NOT_FOUND);
         verify(administCodeRepository, never()).delete(any());
@@ -249,7 +249,7 @@ class AdministCodeServiceTest {
         given(administCodeRepository.countByUpAdmdstCd("1100000000")).willReturn(3L);
 
         BusinessException error = assertThrows(BusinessException.class,
-                () -> administCodeService.deleteAdministCode("1100000000"));
+                () -> administCodeService.deleteAdministCode("1100000000", 0));
 
         assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_IN_USE);
         assertThat(error.getMessage()).contains("3");
@@ -267,7 +267,7 @@ class AdministCodeServiceTest {
             switch (operation) {
                 case "create" -> administCodeService.createAdministCode(dto("1100000000", ""), "user");
                 case "update" -> updateVersioned("1100000000", dto("1100000000", ""), "user");
-                case "delete" -> administCodeService.deleteAdministCode("1100000000");
+                case "delete" -> administCodeService.deleteAdministCode("1100000000", null);
                 default -> throw new AssertionError(operation);
             }
         });
@@ -493,5 +493,21 @@ class AdministCodeServiceTest {
             org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         }
         return entity;
+    }
+
+    @Test
+    void deleteAdministCode_rejectsStaleOrMissingVersion() {
+        AdministCode entity = AdministCode.builder().admdstCd("1100000000").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 2);
+        given(administCodeRepository.findById("1100000000")).willReturn(Optional.of(entity));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> administCodeService.deleteAdministCode("1100000000", 1))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> administCodeService.deleteAdministCode("1100000000", null))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        verify(administCodeRepository, org.mockito.Mockito.never()).delete(any(AdministCode.class));
+        verify(administCodeRepository, never()).countByUpAdmdstCd("1100000000");
     }
 }

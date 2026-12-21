@@ -26,7 +26,7 @@ import { invalidateBoardPostLists } from '@/queries/board-post-list-invalidation
 import { boardUploadLimits } from '@/lib/attachments/server-upload-limits';
 import { fileService } from '@/services/foundation/file/FileService';
 import { knowledgeService } from '@/services/business/knowledge/knowledgeService';
-import { useConfirm } from '@/app/components/ui/confirm-modal';
+import { useAuthorizedConfirm } from '@/hooks/use-authorized-confirm';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { getBoardMediaReferences, type BoardMediaReference } from '@/lib/attachments/board-media';
 import { useWatch } from 'react-hook-form';
@@ -57,7 +57,6 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const confirm = useConfirm();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const activeRecordId = pstSn ?? initialData?.pstSn;
@@ -85,6 +84,8 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
     ? canPermission(user, 'BOARD_UPDATE') && (canPermission(user, 'BOARD_UPDATE_ALL')
       || Boolean(user?.esntlId && initialData?.userId === user.esntlId))
     : canPermission(user, 'BOARD_CREATE'));
+  const canDeleteAttachment = canWrite && canPermission(user, 'FILE_DELETE');
+  const confirm = useAuthorizedConfirm(user, canDeleteAttachment, `${mediaScope}:${existingAtchFileSn}`);
   const uploadLimits = boardUploadLimits(boardMeta, attachments.length);
   const startDateLocked = Boolean(activeRecordId) && initialData?.postingStatus !== 'SCHEDULED'
     && !canPermission(user, 'BOARD_UPDATE_ALL');
@@ -93,7 +94,7 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
   const editingPublicPost = Boolean(activeRecordId) && initialData?.scrtYn !== 'Y';
 
   const handleDeleteAttachment = async (file: AttachmentItem) => {
-    if (!canWrite || deleteFileFlight.isRunning()) return;
+    if (!canDeleteAttachment || deleteFileFlight.isRunning()) return;
     if ([...getBoardMediaReferences(form.getValues('pstCn')), ...getBoardMediaReferences(initialData?.pstCn ?? '')]
       .some((reference) => reference.name === file.orignlFileNm)) {
       toast('본문에서 사용하는 파일입니다. 본문에서 먼저 제거하고 게시글을 저장한 뒤 첨부파일을 삭제해 주세요.', 'error');
@@ -367,7 +368,9 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
             <BoardRegistAttachmentsSection
               existingAtchFileSn={existingAtchFileSn} isAttachmentError={isAttachmentError}
               attachments={attachments} onRetryAttachments={() => void refetchAttachments()}
-              pendingDeleteKey={deleteFileFlight.pendingKey} handleDeleteAttachment={handleDeleteAttachment}
+              pendingDeleteKey={deleteFileFlight.pendingKey}
+              canDeleteAttachment={canDeleteAttachment}
+              handleDeleteAttachment={handleDeleteAttachment}
               uploadLimits={uploadLimits} selectedMediaCount={selectedMediaFiles.length}
               onNewFilesChange={setNewFiles}
             />

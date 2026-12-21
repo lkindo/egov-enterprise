@@ -102,7 +102,7 @@ class EventInfoServiceTest {
         Runnable write = switch (operation) {
             case "CREATE" -> () -> eventInfoService.createEvent("foreign-writer", EventInfoDto.builder().evntNm("new").build());
             case "UPDATE" -> () -> eventInfoService.updateEvent(1L, "foreign-writer", EventInfoDto.builder().evntNm("changed").build());
-            default -> () -> eventInfoService.deleteEvent(1L);
+            default -> () -> eventInfoService.deleteEvent(1L, null);
         };
         org.assertj.core.api.Assertions.assertThatThrownBy(write::run)
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
@@ -292,10 +292,11 @@ class EventInfoServiceTest {
         authenticate(List.of("EVENT_DELETE"), List.of());
         EventInfo existing = EventInfo.builder().evntSn(1L).evntNm("워크숍").build();
         existing.setFrstRgtrId("operator");
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 0);
         given(eventInfoRepository.findByIdForUpdate(1L)).willReturn(Optional.of(existing));
         given(eventApplicationRepository.countSeats(1L)).willReturn(2L);
 
-        BusinessException inUse = assertThrows(BusinessException.class, () -> eventInfoService.deleteEvent(1L));
+        BusinessException inUse = assertThrows(BusinessException.class, () -> eventInfoService.deleteEvent(1L, 0));
         assertThat(inUse.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_IN_USE);
         verify(eventInfoRepository, org.mockito.Mockito.never()).delete(any(EventInfo.class));
         // 잠그지 않은 조회로 세면 센 뒤에 들어온 신청이 삭제와 함께 지워진다.
@@ -308,10 +309,11 @@ class EventInfoServiceTest {
         authenticate(List.of("EVENT_DELETE"), List.of());
         EventInfo existing = EventInfo.builder().evntSn(1L).evntNm("워크숍").build();
         existing.setFrstRgtrId("operator");
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 0);
         given(eventInfoRepository.findByIdForUpdate(1L)).willReturn(Optional.of(existing));
         given(eventApplicationRepository.countSeats(1L)).willReturn(0L);
 
-        eventInfoService.deleteEvent(1L);
+        eventInfoService.deleteEvent(1L, 0);
 
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(eventInfoRepository, eventApplicationRepository);
         order.verify(eventInfoRepository).findByIdForUpdate(1L);
@@ -479,10 +481,11 @@ class EventInfoServiceTest {
         // given
         EventInfo existingEvent = EventInfo.builder().evntSn(1L).build();
         existingEvent.setFrstRgtrId("foreign-writer");
+        org.springframework.test.util.ReflectionTestUtils.setField(existingEvent, "version", 0);
         given(eventInfoRepository.findByIdForUpdate(1L)).willReturn(Optional.of(existingEvent));
 
         // when
-        eventInfoService.deleteEvent(1L);
+        eventInfoService.deleteEvent(1L, 0);
 
         // then
         verify(eventInfoRepository, times(1)).delete(existingEvent);
@@ -496,7 +499,7 @@ class EventInfoServiceTest {
         foreign.setFrstRgtrId("foreign-writer");
         given(eventInfoRepository.findByIdForUpdate(1L)).willReturn(Optional.of(foreign));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> eventInfoService.deleteEvent(1L))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> eventInfoService.deleteEvent(1L, null))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
         verify(externalHrRepository, org.mockito.Mockito.never()).countByEvntSn(any());
@@ -510,10 +513,11 @@ class EventInfoServiceTest {
         authorize("EVENT_DELETE");
         EventInfo existingEvent = EventInfo.builder().evntSn(1L).build();
         existingEvent.setFrstRgtrId("operator");
+        org.springframework.test.util.ReflectionTestUtils.setField(existingEvent, "version", 0);
         given(eventInfoRepository.findByIdForUpdate(1L)).willReturn(Optional.of(existingEvent));
         given(externalHrRepository.countByEvntSn(1L)).willReturn(3L);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> eventInfoService.deleteEvent(1L))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> eventInfoService.deleteEvent(1L, 0))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.RESOURCE_IN_USE)
                 .hasMessageContaining("외부인사 3명");
@@ -541,5 +545,23 @@ class EventInfoServiceTest {
                 any(Pageable.class))).willReturn(Page.empty(pageable));
         assertThat(eventInfoService.getEventList("none", pageable)).isEmpty();
         verify(eventApplicationRepository, org.mockito.Mockito.never()).countSeatsByEvent(any());
+    }
+
+    @Test
+    void deleteEvent_rejectsStaleOrMissingVersion() {
+        authorize("EVENT_DELETE");
+        EventInfo entity = EventInfo.builder().evntSn(1L).build();
+        entity.setFrstRgtrId("operator");
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 2);
+        given(eventInfoRepository.findByIdForUpdate(1L)).willReturn(Optional.of(entity));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> eventInfoService.deleteEvent(1L, 1))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> eventInfoService.deleteEvent(1L, null))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        verify(eventInfoRepository, org.mockito.Mockito.never()).delete(any(EventInfo.class));
+        org.mockito.Mockito.verifyNoInteractions(externalHrRepository, eventApplicationRepository);
     }
 }

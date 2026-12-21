@@ -32,28 +32,28 @@ public class AddressBookUserDto {
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     private String userId;
 
-    @Schema(description = "구성원명", example = "홍길동")
+    @Schema(description = "구성원명 (신규·변경 시 공백 불가)", example = "홍길동")
     @Size(max = 100)
     private String nm;
 
     /** 컬럼(tb_adbk_info.eml_addr, 320)과 같은 상한이다 — 종전 50 은 긴 주소를 400 으로 막았다. */
-    @Schema(description = "이메일 주소", example = "user@example.com")
+    @Schema(description = "이메일 주소 (선택, 신규·변경 시 이메일 형식 검사)", example = "user@example.com")
     @Size(max = 320)
     private String emlAddr;
 
-    @Schema(description = "집 전화번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)", example = "0212345678")
+    @Schema(description = "집 전화번호 (선택, 신규·변경 시 하이픈 없이 숫자만)", example = "0212345678")
     @Size(max = 11)
     private String homeTelno;
 
-    @Schema(description = "휴대전화 번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)", example = "01012345678")
+    @Schema(description = "휴대전화 번호 (선택, 신규·변경 시 하이픈 없이 숫자만)", example = "01012345678")
     @Size(max = 11)
     private String mblTelno;
 
-    @Schema(description = "사무실 전화번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)", example = "029876543")
+    @Schema(description = "사무실 전화번호 (선택, 신규·변경 시 하이픈 없이 숫자만)", example = "029876543")
     @Size(max = 11)
     private String ofcTelno;
 
-    @Schema(description = "팩스 번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)", example = "021112222")
+    @Schema(description = "팩스 번호 (선택, 신규·변경 시 하이픈 없이 숫자만)", example = "021112222")
     @Size(max = 20)
     private String faxNo;
 

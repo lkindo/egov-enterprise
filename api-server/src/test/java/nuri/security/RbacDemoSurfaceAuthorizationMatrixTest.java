@@ -60,6 +60,7 @@ class RbacDemoSurfaceAuthorizationMatrixTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private UserRepository userRepository;
+    @Autowired private jakarta.persistence.EntityManager entityManager;
     @MockitoBean private CustomUserDetailsService customUserDetailsService;
     @MockitoBean private JwtTokenProvider jwtTokenProvider;
     /**
@@ -143,22 +144,18 @@ class RbacDemoSurfaceAuthorizationMatrixTest {
             org.assertj.core.api.Assertions.assertThat(id).matches("[1-9][0-9]*");
         }
         String path = surface.path() + "/" + id;
-        assertStoredName(surface, path, "RBAC initial");
-
-        // 버전을 둔 표면은 읽은 버전을 수정 요청에 함께 보낸다 — 없으면 400, 다르면 409 다.
-        //   생성기 투영(project-composer-source.mjs)이 관리 표면 전용 메서드를 이름으로 걷으므로 새 메서드를 두지 않고 여기서 읽는다.
-        var versionReader = RbacAuthorizationMatrixTest.explicit(List.of("CONTENT_READERS"), List.of(surface.readPermission()));
-        var stored = objectMapper.readTree(mockMvc.perform(surface.prefix().equals("REWARD")
-                        ? get(surface.path()).param("name", "RBAC initial").with(user(versionReader))
-                        : get(path).with(user(versionReader)))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
-                .at(surface.prefix().equals("REWARD") ? "/data/list/0" : "/data");
+        var reader = RbacAuthorizationMatrixTest.explicit(List.of("CONTENT_READERS"), List.of(surface.readPermission()));
+        boolean reward = surface.prefix().equals("REWARD");
+        String dataPath = reward ? "/data/list/0" : "/data";
+        var initial = mockMvc.perform((reward ? get(surface.path()).param("name", "RBAC initial") : get(path)).with(user(reader)));
+        assertStoredName(surface, initial, "RBAC initial");
+        var stored = objectMapper.readTree(initial.andReturn().getResponse().getContentAsString()).at(dataPath);
         var updateBody = (tools.jackson.databind.node.ObjectNode) objectMapper.readTree(surface.body("RBAC updated"));
         if (stored.hasNonNull("version")) {
             updateBody.put("version", stored.get("version").asInt());
         }
         // 행사·포상은 등록자만 고치고 지운다 — 남이 등록한 행은 그 동작의 대행 권한(*_ALL)이 더 있어야 한다.
-        boolean ownerScoped = surface.prefix().equals("EVENT") || surface.prefix().equals("REWARD");
+        boolean ownerScoped = surface.prefix().equals("EVENT") || reward;
         if (ownerScoped) {
             mockMvc.perform(put(path)
                             .with(user(RbacAuthorizationMatrixTest.explicit("http_editor", List.of("CONTENT_OPERATORS"),
@@ -178,17 +175,24 @@ class RbacDemoSurfaceAuthorizationMatrixTest {
                                 updateGrants)))
                         .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(updateBody)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
-        assertStoredName(surface, path, "RBAC updated");
+        // 한 시험 트랜잭션 안에서도 수정 요청이 끝날 때 올라가는 버전을 다음 조회에 반영한다.
+        entityManager.flush();
+        var updated = mockMvc.perform((reward ? get(surface.path()).param("name", "RBAC updated") : get(path)).with(user(reader)));
+        assertStoredName(surface, updated, "RBAC updated");
 
         List<String> deleteGrants = ownerScoped
                 ? List.of(surface.prefix() + "_DELETE", surface.prefix() + "_DELETE_ALL")
                 : List.of(surface.prefix() + "_DELETE");
-        mockMvc.perform(delete(path)
-                        .with(user(RbacAuthorizationMatrixTest.explicit("http_remover", List.of("CONTENT_OPERATORS"),
-                                deleteGrants))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
-        var reader = RbacAuthorizationMatrixTest.explicit(List.of("CONTENT_READERS"), List.of(surface.readPermission()));
-        if (surface.prefix().equals("REWARD")) {
+        var remover = RbacAuthorizationMatrixTest.explicit("http_remover", List.of("CONTENT_OPERATORS"), deleteGrants);
+        var deletion = delete(path).with(user(remover));
+        if (ownerScoped) {
+            var current = objectMapper.readTree(updated.andReturn().getResponse().getContentAsString()).at(dataPath);
+            mockMvc.perform(delete(path).param("version", stored.get("version").asString()).with(user(remover)))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("C013"));
+            deletion.param("version", current.get("version").asString());
+        }
+        mockMvc.perform(deletion).andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+        if (reward) {
             mockMvc.perform(get(surface.path()).param("name", "RBAC updated").with(user(reader)))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(0));
         } else {
@@ -197,16 +201,12 @@ class RbacDemoSurfaceAuthorizationMatrixTest {
         }
     }
 
-    private void assertStoredName(ManagedSurface surface, String path, String name) throws Exception {
-        var reader = RbacAuthorizationMatrixTest.explicit(List.of("CONTENT_READERS"), List.of(surface.readPermission()));
-        if (surface.prefix().equals("REWARD")) {
-            mockMvc.perform(get(surface.path()).param("name", name).with(user(reader)))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(1))
-                    .andExpect(jsonPath("$.data.list[0]." + surface.nameField()).value(name));
-        } else {
-            mockMvc.perform(get(path).with(user(reader)))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.data." + surface.nameField()).value(name));
-        }
+    private void assertStoredName(ManagedSurface surface, org.springframework.test.web.servlet.ResultActions result,
+                                  String name) throws Exception {
+        result.andExpect(status().isOk());
+        boolean reward = surface.prefix().equals("REWARD");
+        if (reward) result.andExpect(jsonPath("$.data.total").value(1));
+        result.andExpect(jsonPath((reward ? "$.data.list[0]." : "$.data.") + surface.nameField()).value(name));
     }
 
     static Stream<ManagedSurface> managementSurfaces() {

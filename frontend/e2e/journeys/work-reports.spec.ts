@@ -100,8 +100,15 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
                 deleted = true;
             }
             finally {
-                if (!deleted)
-                    await request.delete(`${REPORT_API}/${rptpSn}`, { headers: auth });
+                if (!deleted) {
+                    const route = `${REPORT_API}/${rptpSn}`;
+                    const detail = await request.get(route, { headers: auth });
+                    if (detail.status() !== 404) {
+                        expect(detail.status()).toBe(200);
+                        const version = (await detail.json()).data.version as number;
+                        expect((await request.delete(route, { headers: auth, params: { version } })).status()).toBe(200);
+                    }
+                }
             }
         });
         test('보고 등록 모달로 새 업무 보고를 작성해 서버에 저장한다', async ({ page, request }) => {

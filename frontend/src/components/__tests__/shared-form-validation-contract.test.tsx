@@ -181,6 +181,23 @@ describe('shared useAppForm visual validation contract', () => {
     expect(reportFormSchema.safeParse({ rptTtl: '가'.repeat(101), rptYmd: '20260826' }).success).toBe(false);
   });
 
+  it('업무보고 등록 시 보고 일자를 비우면 저장할 수 없다', () => {
+    expect(reportFormSchema.safeParse({ rptTtl: '보고', rptYmd: '' }).success).toBe(false);
+  });
+
+  it('보고 일자가 없는 업무보고를 고칠 때 오늘 날짜를 임의로 넣지 않는다', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    renderWithClient(
+      <ReportCreateForm defaultYmd="20260826" mode="edit" initialData={{ rptTtl: '보고', rptYmd: null }}
+        onSubmit={onSubmit} onCancel={vi.fn()} />,
+    );
+    expect(screen.getByLabelText(/보고 일자/)).toHaveValue('');
+    await userEvent.setup().click(screen.getByRole('button', { name: /수정 저장/ }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0]![0].rptYmd).toBeFalsy();
+    expect(reportFormSchema.safeParse({ rptTtl: '보고', rptYmd: '20260229' }).success).toBe(false);
+  });
+
   it('ReportCreateForm은 생성 계약과 함께 보고 내용 4,000자 상한을 지킨다', () => {
     const atLimit = { rptTtl: '보고', rptYmd: '20260826', rptCn: '가'.repeat(4000) };
     const overLimit = { ...atLimit, rptCn: '가'.repeat(4001) };

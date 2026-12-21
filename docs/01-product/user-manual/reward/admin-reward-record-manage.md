@@ -28,7 +28,7 @@ routes:
 | 목록 조회 | `REWARD_READ` | `GET /api/v1/admin/operation/rewards` (`200`) | 단건 `GET` API 없음. `crtDt DESC, rwrdSn DESC` 정렬 |
 | 등록 | `REWARD_CREATE` | `POST /api/v1/admin/operation/rewards` (`201`) | 수상자(`rwardwnrId`, `esntlId`)가 활성 계정(`userSttsCd='P'`)이어야 함 |
 | 수정 | 작성자 / `REWARD_UPDATE_ALL` | `PUT /api/v1/admin/operation/rewards/{rwrdSn}` (`200`) | 수상자를 바꿀 때만 활성 여부 확인(퇴사자 기존 기록 편집 가능), `version` 낙관적 잠금(`409 C013`) |
-| 삭제 | 작성자 / `REWARD_DELETE_ALL` | `DELETE /api/v1/admin/operation/rewards/{rwrdSn}` (`200`) | **물리 삭제** + 미참조 첨부 해제 |
+| 삭제 | 작성자 / `REWARD_DELETE_ALL` | `DELETE /api/v1/admin/operation/rewards/{rwrdSn}?version={version}` (`200`) | **물리 삭제** + 미참조 첨부 해제. 조회 후 변경된 경우(`409 C013`) 최신 내용을 확인한 뒤 삭제해 주세요. |
 
 ## 4. 화면 구성 및 기능
 
@@ -71,8 +71,8 @@ routes:
 | `포상 명칭`(`rwardNm`) | 필수 | `1~300자` | 빈 값 | 작성자 / `REWARD_UPDATE_ALL` | 공백 거부(`400`) | 앞뒤 공백 없이 입력해 주세요. |
 | `수상자`(`rwardwnrId`) | 필수 | 활성 `esntlId`, `20자` 이하 | 미선택 | 동일 | 비활성 계정(`400`) | `UserPicker`에서 활성 사용자를 선택해 주세요. |
 | `포상 코드`(`rwardCode`) | 필수 | 자유 입력, `1~12자` | 빈 값 | 동일 | — | 기관 기준 코드(예: `R01`)를 입력해 주세요. |
-| `포상 일자`(`rwardDe`) | UI 필수 | `8자리 yyyyMMdd` | 빈 값 | 동일 | — | 하이픈 없이 `20260515` 형식으로 입력해 주세요(백엔드는 선택). |
-| `공적 내용`(`pblenCn`) | UI 필수 | — | 빈 값 | 동일 | — | 공적 사유를 입력해 주세요(백엔드는 선택). |
+| `포상 일자`(`rwardDe`) | 화면 필수 | `8자리 yyyyMMdd` | 빈 값 | 동일 | — | 하이픈 없이 `20260515` 형식으로 입력해 주세요. 기존에 일자가 없는 기록은 일자를 비워 두고 수정할 수 있습니다. |
+| `공적 내용`(`pblenCn`) | 화면 필수 | 최대 `4,000자` | 빈 값 | 동일 | — | 공적 사유를 입력해 주세요. 기존에 공적 내용이 없는 기록은 이 칸을 비워 두고 수정할 수 있습니다. |
 
 - 구 결재 연동 컬럼(`atrzrId`, `confmYn`, `aprvDt`, `rtnRsnCn`, `ifmlAtrzSn`)은 API/화면에서 읽기 전용·미사용입니다.
 

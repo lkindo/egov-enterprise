@@ -166,10 +166,11 @@ public class RewardManageService {
      * ({@code REWARD_DELETE_ALL})이 있어야 한다.
      */
     @Transactional
-    public void deleteReward(Long rwrdSn) {
+    public void deleteReward(Long rwrdSn, Integer version) {
         SecurityUtil.assertPermission("REWARD_DELETE");
         RewardManage entity = findRequired(rwrdSn);
         assertDeleteOwnerOrAll(entity);
+        nuri.foundation.core.util.EntityVersions.assertCurrent(version, entity.getVersion());
         Long atchFileSn = entity.getAtchFileSn();
         rewardManageRepository.delete(entity);
         if (atchFileSn != null) {

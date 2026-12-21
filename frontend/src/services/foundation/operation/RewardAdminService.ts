@@ -35,8 +35,8 @@ class RewardAdminService extends ApiService {
     return this.executeGenerated(updateRewardOperation, { path: { rwrdSn }, body: data, config });
   }
 
-  async deleteReward(rwrdSn: number, config?: AxiosRequestConfig): Promise<void> {
-    await this.executeGenerated(deleteRewardOperation, { path: { rwrdSn }, config });
+  async deleteReward(rwrdSn: number, version: number, config?: AxiosRequestConfig): Promise<void> {
+    await this.executeGenerated(deleteRewardOperation, { path: { rwrdSn }, query: { version }, config });
   }
 }
 

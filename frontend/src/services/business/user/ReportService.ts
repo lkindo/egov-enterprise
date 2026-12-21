@@ -73,9 +73,10 @@ class ReportService extends ApiService {
   /**
    * 보고 삭제 — 작성자 본인 또는 관리자만 가능하다(서버에서 검증).
    */
-  async deleteReport(rptpSn: number, config?: AxiosRequestConfig): Promise<void> {
+  async deleteReport(rptpSn: number, version: number, config?: AxiosRequestConfig): Promise<void> {
     return this.executeGenerated(deleteWorkReportOperation, {
       path: { rptpSn },
+      query: { version },
       config,
     });
   }

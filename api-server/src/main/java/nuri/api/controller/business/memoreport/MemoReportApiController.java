@@ -1,6 +1,7 @@
 package nuri.api.controller.business.memoreport;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import nuri.business.service.memoreport.dto.MemoInstructionRequest;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
@@ -101,11 +102,15 @@ public class MemoReportApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "메모보고 삭제", description = "메모보고 정보를 삭제합니다.")
+    @Operation(summary = "메모보고 삭제", description = "지시가 달린 보고는 전체 삭제 권한이 있어야 삭제할 수 있습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("지시가 달린 보고 (code: C014), 읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{memoRptSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.memoreport.MemoReportApiController#deleteMemoReport')")
-    public ResponseEntity<ApiResponse<Void>> deleteMemoReport(@PathVariable Long memoRptSn) {
-        memoReportService.deleteMemoReport(memoRptSn);
+    public ResponseEntity<ApiResponse<Void>> deleteMemoReport(
+            @PathVariable Long memoRptSn,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        memoReportService.deleteMemoReport(memoRptSn, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

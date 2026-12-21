@@ -401,9 +401,10 @@ class ExternalHrServiceTest {
     void deleteExternalHr_Success() {
         authenticateAs("admin_actor", "ADMIN");
         ExternalHr entity = ExternalHr.builder().evntSn(1L).otsdHrId("HR1").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(externalHrRepository.findById(new ExternalHrId(1L, "HR1"))).willReturn(Optional.of(entity));
 
-        externalHrService.deleteExternalHr(1L, "HR1");
+        externalHrService.deleteExternalHr(1L, "HR1", 0);
 
         verify(externalHrRepository).delete(entity);
         verify(sensitiveAuditPort).recordMutation("EXTERNAL_HR_DELETE", "EXTERNAL_HR:1:HR1");
@@ -435,7 +436,7 @@ class ExternalHrServiceTest {
         assertThat(own.getOtsdHrNm()).isEqualTo("New");
         assertThat(own.getLastMdfrId()).isEqualTo("registrar");
 
-        externalHrService.deleteExternalHr(1L, "HR1");
+        externalHrService.deleteExternalHr(1L, "HR1", 0);
         verify(externalHrRepository).delete(own);
     }
 
@@ -451,7 +452,7 @@ class ExternalHrServiceTest {
         // 대행으로 고쳐도 등록자는 그대로다.
         assertThat(foreign.getFrstRgtrId()).isEqualTo("other-registrar");
 
-        externalHrService.deleteExternalHr(1L, "HR1");
+        externalHrService.deleteExternalHr(1L, "HR1", 0);
         verify(externalHrRepository).delete(foreign);
     }
 
@@ -480,7 +481,7 @@ class ExternalHrServiceTest {
         given(externalHrRepository.findById(new ExternalHrId(1L, "HR1"))).willReturn(Optional.of(foreign));
         Runnable write = operation.equals("UPDATE")
                 ? () -> externalHrService.updateExternalHr(1L, "HR1", ExternalHrDto.builder().otsdHrNm("New").version(0).build())
-                : () -> externalHrService.deleteExternalHr(1L, "HR1");
+                : () -> externalHrService.deleteExternalHr(1L, "HR1", null);
 
         assertThatThrownBy(write::run).isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
@@ -501,7 +502,7 @@ class ExternalHrServiceTest {
         assertThatThrownBy(() -> externalHrService.updateExternalHr(1L, "HR1", dto))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
-        assertThatThrownBy(() -> externalHrService.deleteExternalHr(1L, "HR1"))
+        assertThatThrownBy(() -> externalHrService.deleteExternalHr(1L, "HR1", null))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
         verify(externalHrRepository, never()).findById(any(ExternalHrId.class));
@@ -525,7 +526,7 @@ class ExternalHrServiceTest {
 
         assertThatThrownBy(() -> externalHrService.updateExternalHr(9L, "NONE", ExternalHrDto.builder().build()))
                 .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> externalHrService.deleteExternalHr(9L, "NONE"))
+        assertThatThrownBy(() -> externalHrService.deleteExternalHr(9L, "NONE", 0))
                 .isInstanceOf(BusinessException.class);
         verify(externalHrRepository, never()).delete(any(ExternalHr.class));
     }
@@ -560,5 +561,22 @@ class ExternalHrServiceTest {
         } finally {
             java.util.TimeZone.setDefault(previous);
         }
+    }
+
+    @Test
+    void deleteExternalHr_rejectsStaleOrMissingVersion() {
+        authenticateWithPermissions("registrar", "EXT_HR_DELETE");
+        ExternalHr entity = registeredBy("registrar");
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 2);
+        given(externalHrRepository.findById(new ExternalHrId(1L, "HR1"))).willReturn(Optional.of(entity));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> externalHrService.deleteExternalHr(1L, "HR1", 1))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> externalHrService.deleteExternalHr(1L, "HR1", null))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        verify(externalHrRepository, org.mockito.Mockito.never()).delete(any(ExternalHr.class));
+        org.mockito.Mockito.verifyNoInteractions(sensitiveAuditPort);
     }
 }

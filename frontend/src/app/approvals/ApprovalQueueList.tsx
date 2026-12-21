@@ -1,6 +1,6 @@
 'use client';
 
-import type { MutableRefObject } from 'react';
+import { useId, type MutableRefObject } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -85,6 +85,7 @@ export function ApprovalQueueList({
   totalPages: number;
   onPageChange: (page: number) => void;
 }) {
+  const listId = useId();
   return (
     <>
       {isLoading ? (
@@ -125,63 +126,68 @@ export function ApprovalQueueList({
                     onChange={(event) => onToggleBulk(key, event.target.checked)}
                   />
                 )}
-                <button
-                  ref={(node) => {
-                    if (node) itemButtonRefs.current.set(key, node);
-                    else itemButtonRefs.current.delete(key);
-                  }}
-                  type="button"
-                  data-a2-master-item
-                  aria-current={isSelected ? 'true' : undefined}
-                  aria-label={`${item.docTtl || item.taskSeNm || item.taskSeCd || '결재'} ${key ? `#${key}` : ''} 상세 열기`.replace(/\s+/g, ' ').trim()}
-                  tabIndex={isSelected || (!hasVisibleSelection && index === 0) ? 0 : -1}
-                  disabled={isActionPending}
-                  onClick={() => onSelect(key)}
+                <div
                   className={cn(
-                    'w-full min-w-0 rounded-md border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                    'relative w-full min-w-0 rounded-md border p-3 text-left transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring',
                     isSelected
                       ? 'border-primary bg-primary/10'
                       : 'border-border bg-background hover:border-primary/50 hover:bg-muted/40',
                   )}
                 >
                   <span className="flex min-w-0 items-start justify-between gap-3">
-                    <span className="min-w-0 break-words text-sm font-semibold text-foreground">
+                    <button
+                      ref={(node) => {
+                        if (node) itemButtonRefs.current.set(key, node);
+                        else itemButtonRefs.current.delete(key);
+                      }}
+                      type="button"
+                      data-a2-master-item
+                      aria-current={isSelected ? 'true' : undefined}
+                      aria-label={`${item.docTtl || item.taskSeNm || item.taskSeCd || '일반 결재'} ${key ? `#${key}` : ''} 상세 열기`.replace(/\s+/g, ' ').trim()}
+                      tabIndex={isSelected || (!hasVisibleSelection && index === 0) ? 0 : -1}
+                      disabled={isActionPending}
+                      onClick={() => onSelect(key)}
+                      aria-describedby={`${listId}-status-${index} ${listId}-summary-${index}`}
+                      className="min-w-0 cursor-pointer wrap-anywhere text-left text-sm font-semibold text-foreground after:absolute after:inset-0 focus-visible:outline-none disabled:cursor-not-allowed"
+                    >
                       {item.docTtl || item.taskSeNm || item.taskSeCd || '일반 결재'}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1">
+                    </button>
+                    <span id={`${listId}-status-${index}`} className="flex shrink-0 items-center gap-1">
                       {/* 참조로 받은 문서다 — 서버 판정(referenceViewer)으로만 표시한다. 이전 차수 참조자가 이 차수 결재자가 되면
                           처리할 차례가 있는 문서이므로 '참조' 로 부르지 않는다(처리 힌트가 있으면 결재 문서다). */}
                       {isReadOnlyReference(item, viewerId) && <Badge variant="outline" className="shrink-0 text-xs font-bold">참조</Badge>}
                       {isQueued ? <Badge variant="secondary" className="shrink-0 text-xs font-bold">처리 예정</Badge> : <ApprovalStatusBadge aprvYn={item.aprvYn} />}
                     </span>
                   </span>
-                  {item.stages?.length ? (() => {
-                    const current = item.stages.find(stage => stage.status === 'ACTIVE' || stage.status === 'REJECTED') ?? item.stages.at(-1);
-                    if (!current) return null;
-                    const completed = current.approvers?.filter(person => person.status === 'APPROVED').length ?? 0;
-                    return <span className="mt-1 block text-xs text-muted-foreground">{current.order}/{item.stages.length}단계 · 전원 {current.kind === 'AGREEMENT' ? '동의' : '승인'} {completed}/{current.approvers?.length ?? 0}</span>;
-                  })() : null}
-                  {turn && showTurn && turn.waiting.length > 0 ? (
-                    <span className="mt-1 flex flex-wrap items-center gap-1 text-xs text-foreground">
-                      지금 차례: {turn.waiting.map(person => person.userNm || person.userId).join(', ')}
-                      {turn.waiting.some(person => person.absent) && <AbsenceBadge absent />}
-                      {turn.days !== null && <span className="text-muted-foreground">· {turn.days === 0 ? '오늘 차례가 됨' : `${turn.days}일째 대기`}</span>}
+                  <div id={`${listId}-summary-${index}`}>
+                    {item.stages?.length ? (() => {
+                      const current = item.stages.find(stage => stage.status === 'ACTIVE' || stage.status === 'REJECTED') ?? item.stages.at(-1);
+                      if (!current) return null;
+                      const completed = current.approvers?.filter(person => person.status === 'APPROVED').length ?? 0;
+                      return <span className="mt-1 block text-xs text-muted-foreground">{current.order}/{item.stages.length}단계 · 전원 {current.kind === 'AGREEMENT' ? '동의' : '승인'} {completed}/{current.approvers?.length ?? 0}</span>;
+                    })() : null}
+                    {turn && showTurn && turn.waiting.length > 0 ? (
+                      <span className="mt-1 flex flex-wrap items-center gap-1 text-xs text-foreground">
+                        지금 차례: {turn.waiting.map(person => person.userNm || person.userId).join(', ')}
+                        {turn.waiting.some(person => person.absent) && <AbsenceBadge absent />}
+                        {turn.days !== null && <span className="text-muted-foreground">· {turn.days === 0 ? '오늘 차례가 됨' : `${turn.days}일째 대기`}</span>}
+                      </span>
+                    ) : turn && turn.days !== null && turn.days > 0 ? (
+                      <span className="mt-1 block text-xs text-muted-foreground">{turn.days}일째 대기</span>
+                    ) : null}
+                    {item.openSupplement && <span className="mt-1 block text-xs font-semibold">보완 요청 중</span>}
+                    <span className="mt-2 flex items-baseline justify-between gap-3">
+                      <span className="min-w-0 truncate text-xs text-muted-foreground">
+                        {/* 알림이 '결재(번호 N)' 으로 문서를 가리킨다 — 목록에서 같은 번호로 찾을 수 있어야 한다. */}
+                        {item.ifmlAtrzSn !== undefined && <span className="tabular-nums">번호 {item.ifmlAtrzSn} · </span>}
+                        {item.aplcntNm || item.aplcntId || '기안자 미상'}
+                      </span>
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                        {formatYmd(item.reqYmd)}
+                      </span>
                     </span>
-                  ) : turn && turn.days !== null && turn.days > 0 ? (
-                    <span className="mt-1 block text-xs text-muted-foreground">{turn.days}일째 대기</span>
-                  ) : null}
-                  {item.openSupplement && <span className="mt-1 block text-xs font-semibold">보완 요청 중</span>}
-                  <span className="mt-2 flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 truncate text-xs text-muted-foreground">
-                      {/* 알림이 '결재(번호 N)' 으로 문서를 가리킨다 — 목록에서 같은 번호로 찾을 수 있어야 한다. */}
-                      {item.ifmlAtrzSn !== undefined && <span className="tabular-nums">번호 {item.ifmlAtrzSn} · </span>}
-                      {item.aplcntNm || item.aplcntId || '기안자 미상'}
-                    </span>
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                      {formatYmd(item.reqYmd)}
-                    </span>
-                  </span>
-                </button>
+                  </div>
+                </div>
               </li>
             );
           })}

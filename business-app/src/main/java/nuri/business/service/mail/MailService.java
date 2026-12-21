@@ -251,7 +251,12 @@ public class MailService {
 
     /** 이 배포에서 메일이 실제로 전달될 수 있는지. */
     public MailDeliveryStatusDto getDeliveryStatus() {
-        return new MailDeliveryStatusDto(emailSender.isDeliveryConfigured(), emailSender.getClass().getSimpleName());
+        int dispatchesPerHour = mailUserRateLimiter.dispatchesPerHour();
+        return new MailDeliveryStatusDto(
+                emailSender.isDeliveryConfigured(),
+                emailSender.getClass().getSimpleName(),
+                dispatchesPerHour,
+                Math.min(SentMailDto.MAX_RECIPIENTS_PER_REQUEST, dispatchesPerHour));
     }
 
     private static boolean isSender(SentMail sentMail) {

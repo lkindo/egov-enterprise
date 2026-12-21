@@ -304,8 +304,8 @@ class MemoReportApiControllerTest {
     @Test
     @DisplayName("메모보고 삭제 - 성공")
     void deleteMemoReport_success() throws Exception {
-        mockMvc.perform(delete("/api/v1/memo-reports/1")).andExpect(status().isOk());
-        verify(memoReportService).deleteMemoReport(1L);
+        mockMvc.perform(delete("/api/v1/memo-reports/1").param("version", "3")).andExpect(status().isOk());
+        verify(memoReportService).deleteMemoReport(1L, 3);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -322,6 +322,14 @@ class MemoReportApiControllerTest {
         mockMvc.perform(patch("/api/v1/memo-reports/1/instr-cn")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest());
+        verifyNoInteractions(memoReportService);
+    }
+
+    @Test
+    void deleteMemoReport_rejectsNegativeVersion() throws Exception {
+        mockMvc.perform(delete("/api/v1/memo-reports/1").param("version", "-1"))
+                .andExpect(status().isBadRequest());
+
         verifyNoInteractions(memoReportService);
     }
 }

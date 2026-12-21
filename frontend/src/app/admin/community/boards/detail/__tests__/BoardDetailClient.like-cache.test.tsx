@@ -109,20 +109,21 @@ describe('게시글 상세 — 추천한 글의 다시 읽기', () => {
     mocks.likePost.mockResolvedValueOnce(7);
     await open(31, '첫 글', 2);
     fireEvent.click(likeButton());
-    await waitFor(() => expect(likeButton()).toHaveTextContent('추천 7'));
+    await waitFor(() => expect(likeButton()).toHaveAccessibleDescription(/^추천 7(?: |$)/));
+    expect(document.getElementById('board-detail-like-count')).toBeVisible();
     expect(likeButton()).toHaveAttribute('aria-pressed', 'true');
 
     mocks.likePost.mockResolvedValueOnce(4);
     await open(32, '둘째 글', 0);
     expect(likeButton()).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(likeButton());
-    await waitFor(() => expect(likeButton()).toHaveTextContent('추천 4'));
+    await waitFor(() => expect(likeButton()).toHaveAccessibleDescription(/^추천 4(?: |$)/));
     // 추천만으로는 다시 읽지 않는다 — 다시 여는 글만 읽는다.
     expect(mocks.getArticle).not.toHaveBeenCalled();
 
     mocks.getArticle.mockResolvedValueOnce(articleOf(31, '첫 글', 7, true));
     await open(31, '첫 글', 2);
-    await waitFor(() => expect(likeButton()).toHaveTextContent('추천 7'));
+    await waitFor(() => expect(likeButton()).toHaveAccessibleDescription(/^추천 7(?: |$)/));
     expect(likeButton()).toHaveAttribute('aria-pressed', 'true');
     expect(mocks.getArticle).toHaveBeenCalledOnce();
     expect(mocks.getArticle).toHaveBeenCalledWith('BBS-1', 31, { countView: false });
@@ -138,13 +139,13 @@ describe('게시글 상세 — 추천한 글의 다시 읽기', () => {
     mocks.likePost.mockResolvedValueOnce(7);
     await open(31, '첫 글', 2);
     fireEvent.click(likeButton());
-    await waitFor(() => expect(likeButton()).toHaveTextContent('추천 7'));
+    await waitFor(() => expect(likeButton()).toHaveAccessibleDescription(/^추천 7(?: |$)/));
     expect(client.getQueryState(listKey)?.isInvalidated).toBe(true);
 
     leave();
     mocks.getArticle.mockResolvedValueOnce(articleOf(31, '첫 글', 7, true));
     await open(31, '첫 글', 2);
-    await waitFor(() => expect(likeButton()).toHaveTextContent('추천 7'));
+    await waitFor(() => expect(likeButton()).toHaveAccessibleDescription(/^추천 7(?: |$)/));
     expect(likeButton()).toHaveAttribute('aria-pressed', 'true');
     expect(mocks.getArticle).toHaveBeenCalledWith('BBS-1', 31, { countView: false });
   });
@@ -156,14 +157,14 @@ describe('게시글 상세 — 추천한 글의 다시 읽기', () => {
     expect(likeButton()).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(likeButton());
     await waitFor(() => expect(likeButton()).toHaveAttribute('aria-pressed', 'false'));
-    expect(likeButton()).toHaveTextContent('추천 4');
+    expect(likeButton()).toHaveAccessibleDescription(/^추천 4(?: |$)/);
 
     // 서버 초기 자료는 거두기 전 값(추천함·5)이다 — 캐시가 있으면 쓰이지 않는다.
     leave();
     mocks.getArticle.mockResolvedValueOnce(articleOf(31, '첫 글', 4, false));
     await open(31, '첫 글', 5, true);
     await waitFor(() => expect(likeButton()).toHaveAttribute('aria-pressed', 'false'));
-    expect(likeButton()).toHaveTextContent('추천 4');
+    expect(likeButton()).toHaveAccessibleDescription(/^추천 4(?: |$)/);
     expect(mocks.cancelLikePost).toHaveBeenCalledWith('BBS-1', 31);
   });
 
@@ -178,12 +179,12 @@ describe('게시글 상세 — 추천한 글의 다시 읽기', () => {
     await act(async () => { finishLike(7); });
     await flushNotifications();
     expect(likeButton()).toHaveAttribute('aria-pressed', 'false');
-    expect(likeButton()).toHaveTextContent('추천 0');
+    expect(likeButton()).toHaveAccessibleDescription(/^추천 0(?: |$)/);
 
     mocks.getArticle.mockResolvedValueOnce(articleOf(31, '첫 글', 7, true));
     await open(31, '첫 글', 2);
     await waitFor(() => expect(mocks.getArticle).toHaveBeenCalledWith('BBS-1', 31, { countView: false }));
-    await waitFor(() => expect(likeButton()).toHaveTextContent('추천 7'));
+    await waitFor(() => expect(likeButton()).toHaveAccessibleDescription(/^추천 7(?: |$)/));
     expect(likeButton()).toHaveAttribute('aria-pressed', 'true');
     // 옮겨 간 글은 추천하지 않았으니 다시 읽지 않는다.
     expect(mocks.getArticle).not.toHaveBeenCalledWith('BBS-1', 32, expect.anything());
@@ -203,18 +204,18 @@ describe('게시글 상세 — 추천한 글의 다시 읽기', () => {
 
     mocks.likePost.mockResolvedValueOnce(7);
     fireEvent.click(likeButton());
-    await waitFor(() => expect(likeButton()).toHaveTextContent('추천 7'));
+    await waitFor(() => expect(likeButton()).toHaveAccessibleDescription(/^추천 7(?: |$)/));
     expect(mocks.getArticle).toHaveBeenCalledTimes(2);
 
     // 앞선 조회는 추천을 반영하기 전에 서버가 읽은 응답이다.
     await act(async () => { finishEarlier(articleOf(31, '첫 글', 2)); });
     await flushNotifications();
     expect(likeButton()).toHaveAttribute('aria-pressed', 'true');
-    expect(likeButton()).toHaveTextContent('추천 7');
+    expect(likeButton()).toHaveAccessibleDescription(/^추천 7(?: |$)/);
 
     await act(async () => { finishLater(articleOf(31, '첫 글', 8, true)); });
     await flushNotifications();
     expect(likeButton()).toHaveAttribute('aria-pressed', 'true');
-    expect(likeButton()).toHaveTextContent('추천 8');
+    expect(likeButton()).toHaveAccessibleDescription(/^추천 8(?: |$)/);
   });
 });

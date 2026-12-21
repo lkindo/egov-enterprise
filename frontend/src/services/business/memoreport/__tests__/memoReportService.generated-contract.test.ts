@@ -89,7 +89,7 @@ describe('memoReportService generated instruction contract', () => {
     await memoReportService.getMemoReport(17);
     await memoReportService.createMemoReport(requestReport);
     await memoReportService.updateMemoReport(17, requestReport);
-    await memoReportService.deleteMemoReport(17);
+    await memoReportService.deleteMemoReport(17, 5);
 
     expect(client.getRaw).toHaveBeenNthCalledWith(1, 'memo-reports', {
       params: { searchKeyword: '보고', page: 1, size: 10 },
@@ -108,7 +108,7 @@ describe('memoReportService generated instruction contract', () => {
       url: 'memo-reports/17', method: 'put', data: requestReport,
     });
     expect(client.requestRaw).toHaveBeenNthCalledWith(3, {
-      url: 'memo-reports/17', method: 'delete',
+      url: 'memo-reports/17', method: 'delete', params: { version: 5 },
     });
   });
 

@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addressBookCreateFormSchema,
   addressBookEditFormSchema,
+  mapAddressBookCreateFieldErrors,
+  toMemberRequest,
 } from '../address-book-form-validation';
 import { AddressBookCreateDialog } from '../AddressBookCreateDialog';
 import { AddressBookMemberDialog } from '../AddressBookMemberDialog';
@@ -198,7 +200,14 @@ describe('address-book form validation contract', () => {
     expect(addressBookCreateFormSchema.safeParse({ ...validCreate, telNo: '010-12AB-5678' }).success).toBe(false);
     expect(addressBookCreateFormSchema.safeParse({ ...validCreate, telNo: '1'.repeat(12) }).success).toBe(false);
     expect(addressBookCreateFormSchema.safeParse({ ...validCreate, email: 'invalid-email' }).success).toBe(false);
+    expect(addressBookCreateFormSchema.safeParse({ ...validCreate, email: 'owner@example..com' }).success).toBe(false);
     expect(addressBookEditFormSchema.safeParse({ adbkNm: '팀 주소록', rlsScopeCd: '' }).success).toBe(false);
+  });
+
+  it('등록 시 구성원 성명 오류를 해당 입력에 연결하고 기존 무명 구성원은 빈 문자열로 바꾸지 않는다', () => {
+    expect(mapAddressBookCreateFieldErrors({ 'adbkMan[0].nm': '성명 오류' })).toEqual({ nm: '성명 오류' });
+    expect(mapAddressBookCreateFieldErrors({ 'adbkMan.0.nm': '성명 오류' })).toEqual({ nm: '성명 오류' });
+    expect(toMemberRequest({ adbkMbrSn: 1, nm: null }).nm).toBeUndefined();
   });
 
   // 공개 범위는 서버가 저장만 하고 열람 판정에 쓰지 않는다 — 화면에 두면 공유된다고 읽힌다. 서버 필수값이라 저장된 값을 그대로 되돌려 보낸다.

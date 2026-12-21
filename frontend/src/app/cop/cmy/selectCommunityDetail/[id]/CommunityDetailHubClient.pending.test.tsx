@@ -80,6 +80,8 @@ vi.mock('@tanstack/react-query', () => ({
 
 import CommunityDetailHubClient from './CommunityDetailHubClient';
 
+beforeEach(() => { mocks.permissions = ['COMMUNITY_JOIN']; });
+
 describe('CommunityDetailHubClient join pending contract', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -313,12 +315,13 @@ describe('커뮤니티 탈퇴와 재가입', () => {
     mocks.confirm.mockResolvedValue(true);
   });
 
-  const renderDetail = () => render(
+  const detail = () => (
     <CommunityDetailHubClient
       cmntySn={9}
       initialData={{ cmntySn: 9, cmntyNm: '커뮤니티', cmntyIntroCn: '소개', useYn: 'Y' } as any}
-    />,
+    />
   );
+  const renderDetail = () => render(detail());
 
   it('[GAP-CMTY-001] 운영 패널은 그 커뮤니티의 운영자이면서 운영 화면 권한이 있을 때만 보인다', () => {
     mocks.membership = { cmntySn: 9, status: 'MEMBER', joinYmd: '20260801', operator: true };
@@ -344,6 +347,30 @@ describe('커뮤니티 탈퇴와 재가입', () => {
     mocks.membership = { cmntySn: 9, status: 'REQUESTED', joinYmd: '20260801', operator: true };
     renderDetail();
     expect(screen.queryByTestId('operator-panel')).not.toBeInTheDocument();
+  });
+
+  it('참여 권한이 없는 사람에게 가입 신청을 제안하지 않는다', () => {
+    mocks.membership = { cmntySn: 9, status: 'WITHDRAWN', joinYmd: null };
+    mocks.permissions = ['COMMUNITY_READ'];
+    renderDetail();
+    expect(screen.queryByRole('button', { name: /가입 신청/ })).not.toBeInTheDocument();
+    expect(screen.getByText('커뮤니티 가입을 신청할 권한이 없습니다.')).toBeInTheDocument();
+    expect(screen.queryByText(/다시 신청하면/)).not.toBeInTheDocument();
+  });
+
+  it('참여 권한을 잃은 회원은 탈퇴 문의 경로를 보고, 이전에 열어 둔 확인창으로도 탈퇴하지 않는다', async () => {
+    let answer!: (ok: boolean) => void;
+    mocks.membership = { cmntySn: 9, status: 'MEMBER', joinYmd: '20260801' };
+    mocks.confirm.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const view = renderDetail();
+    fireEvent.click(screen.getByRole('button', { name: '커뮤니티 탈퇴' }));
+    expect(mocks.confirm).toHaveBeenCalledOnce();
+    mocks.permissions = ['COMMUNITY_READ'];
+    view.rerender(detail());
+    await act(async () => answer(true));
+    expect(mocks.leaveCommunity).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: '커뮤니티 탈퇴' })).not.toBeInTheDocument();
+    expect(screen.getByText(/탈퇴하려면 커뮤니티 운영자나 관리자에게 문의하세요/)).toBeInTheDocument();
   });
 
   it('회원의 탈퇴는 destructive 확인 뒤 한 번만 보내고, 처리 중에는 잠기며 실패는 서버 메시지로 안내한다', async () => {

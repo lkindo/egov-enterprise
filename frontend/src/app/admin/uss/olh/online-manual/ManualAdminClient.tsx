@@ -264,7 +264,7 @@ export default function ManualAdminClient({
     {
       header: '경로',
       accessor: (item: ManualDto) => (
-        <div className="flex items-center gap-2 font-mono text-xs text-primary/70 bg-primary/5 px-3 py-1 rounded-lg border border-primary/10 w-fit">
+        <div className="flex items-center gap-2 font-mono text-xs text-foreground bg-primary/5 px-3 py-1 rounded-lg border border-primary/10 w-fit">
           <FileText size={12} aria-hidden="true" />
           {item.onlnMnlDfn || '-'}
         </div>

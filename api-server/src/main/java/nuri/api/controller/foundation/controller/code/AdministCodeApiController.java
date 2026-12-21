@@ -1,6 +1,7 @@
 package nuri.api.controller.foundation.controller.code;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.domain.common.BaseSearchDto;
@@ -8,6 +9,7 @@ import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.code.AdministCodeService;
 import nuri.business.service.code.dto.AdministCodeDto;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -73,12 +75,15 @@ public class AdministCodeApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "행정코드 삭제", description = "하위 행정구역 코드가 있으면 409 로 거부합니다.")
-    @nuri.api.support.ConflictResponse("하위 행정구역 코드가 있음")
+    @Operation(summary = "행정코드 삭제", description = "하위 행정구역 코드가 있으면 삭제할 수 없습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("하위 행정구역 코드가 있음 (code: C014), 읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{code}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.AdministCodeApiController#deleteAdministCode')")
-    public ResponseEntity<ApiResponse<Void>> deleteAdministCode(@PathVariable String code) {
-        administCodeService.deleteAdministCode(code);
+    public ResponseEntity<ApiResponse<Void>> deleteAdministCode(
+            @PathVariable String code,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        administCodeService.deleteAdministCode(code, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 

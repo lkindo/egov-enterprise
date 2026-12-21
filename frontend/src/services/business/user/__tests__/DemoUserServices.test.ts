@@ -155,7 +155,7 @@ describe('Demo user services', () => {
     await reportService.getReport(23);
     await reportService.createReport({ rptTtl: '신규 보고' });
     await reportService.updateReport(23, { rptTtl: '수정 보고' });
-    await reportService.deleteReport(23);
+    await reportService.deleteReport(23, 5);
 
     expect(vi.mocked(client.getRaw).mock.calls).toEqual([
       ['work-reports', {
@@ -167,7 +167,7 @@ describe('Demo user services', () => {
     expect(vi.mocked(client.requestRaw).mock.calls).toEqual([
       [{ url: 'work-reports', method: 'post', data: { rptTtl: '신규 보고' } }],
       [{ url: 'work-reports/23', method: 'put', data: { rptTtl: '수정 보고' } }],
-      [{ url: 'work-reports/23', method: 'delete' }],
+      [{ url: 'work-reports/23', method: 'delete', params: { version: 5 } }],
     ]);
   });
 
@@ -177,7 +177,7 @@ describe('Demo user services', () => {
     expect(transport.get).toHaveBeenCalledWith('work-reports/23', undefined);
     await reportService.updateReport(23, { rptTtl: '수정 보고' });
     expect(transport.put).toHaveBeenCalledWith('work-reports/23', { rptTtl: '수정 보고' }, undefined);
-    await reportService.deleteReport(23);
-    expect(transport.remove).toHaveBeenCalledWith('work-reports/23', undefined);
+    await reportService.deleteReport(23, 5);
+    expect(transport.remove).toHaveBeenCalledWith('work-reports/23', { params: { version: 5 } });
   });
 });

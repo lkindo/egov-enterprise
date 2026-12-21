@@ -263,8 +263,7 @@ export default function TemplateAdminClient({
       accessor: (item: TmplatInfo) => (
         <div className={cn(
           "flex items-center gap-2 px-3 py-1 rounded-lg border w-fit whitespace-nowrap transition-all",
-          // palette-frozen: bg-emerald-50 text-emerald-600 border-emerald-100 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-          item.useYn === 'Y' ? "bg-emerald-50 text-emerald-600 border-emerald-100" : "bg-muted text-muted-foreground border-border"
+          item.useYn === 'Y' ? "bg-success/10 text-success-emphasis border-success" : "bg-muted text-muted-foreground border-border"
         )}>
           {item.useYn === 'Y' ? <CheckCircle2 size={12} className="shrink-0" /> : <XCircle size={12} className="shrink-0" />}
           <span className="whitespace-nowrap text-xs font-bold tracking-tight">{item.useYn === 'Y' ? '활성' : '비활성'}</span>

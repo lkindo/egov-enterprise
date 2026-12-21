@@ -80,6 +80,7 @@ function renderCompose() {
 }
 
 beforeEach(() => {
+  mocks.sendMail.mockClear();
   auth.permissions = ['MAIL_SEND', 'ADBK_READ'];
   mocks.getDeliveryStatus.mockResolvedValue({ deliveryConfigured: true, senderImplementation: 'RealEmailSender' });
 });
@@ -121,6 +122,37 @@ describe('MailSendHubClient 발송 권한 표시', () => {
 });
 
 describe('MailSendHubClient 발송 가능 상태 (DIP B5 F7)', () => {
+  it('설정 상한을 넘으면 보내기 전에 알리고, 초안과 선택을 보존해 인원을 줄인 뒤 보낼 수 있다', async () => {
+    const user = userEvent.setup();
+    mocks.getDeliveryStatus.mockResolvedValue({
+      deliveryConfigured: true, senderImplementation: 'RealEmailSender', dispatchesPerHour: 1, maxRecipientsPerRequest: 1,
+    });
+    renderCompose();
+    const { recipient, subject, content } = await enterValidMail(user);
+    await user.type(recipient, 'another@example.com');
+    await user.click(screen.getByTestId('mail-recipient-add-btn'));
+    expect(screen.getByText(/1회 최대 1명.*시간당 1건/)).toBeInTheDocument();
+    expect(screen.getByText(/선택한 수신자가 1회 한도를 초과했습니다/)).toBeInTheDocument();
+    expect(screen.getByTestId('mail-send-btn')).toBeDisabled();
+    fireEvent.submit(subject.closest('form')!);
+    expect(mocks.sendMail).not.toHaveBeenCalled();
+    expect(subject).toHaveValue('정상 메일 제목');
+    expect(content).toHaveValue('정상 메일 본문');
+    await user.click(screen.getByRole('button', { name: 'another@example.com 수신자 제외' }));
+    await user.click(screen.getByTestId('mail-send-btn'));
+    expect(mocks.sendMail).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      recipients: [{ emlAddr: 'receiver@example.com' }],
+    }));
+  });
+
+  it('발송 권한이 없으면 폼 제출로도 발송하지 않는다', async () => {
+    auth.permissions = [];
+    renderCompose();
+    const { subject } = await enterValidMail(userEvent.setup());
+    fireEvent.submit(subject.closest('form')!);
+    expect(mocks.sendMail).not.toHaveBeenCalled();
+  });
+
   it('SMTP 가 없는 배포면 보내기 전에 메일이 실제로 발송되지 않는다고 알린다', async () => {
     mocks.getDeliveryStatus.mockResolvedValue({ deliveryConfigured: false, senderImplementation: 'LoggingEmailSender' });
     renderCompose();

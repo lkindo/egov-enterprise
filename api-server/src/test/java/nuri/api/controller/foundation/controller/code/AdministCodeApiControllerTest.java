@@ -140,8 +140,17 @@ class AdministCodeApiControllerTest {
     @Test
     @DisplayName("행정코드 삭제")
     void deleteAdministCode() throws Exception {
-        mockMvc.perform(delete("/api/v1/admin/system/codes/administ/A1")
+        mockMvc.perform(delete("/api/v1/admin/system/codes/administ/A1").param("version", "3")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
+        org.mockito.Mockito.verify(administCodeService).deleteAdministCode("A1", 3);
+    }
+
+    @Test
+    void deleteAdministCode_rejectsNegativeVersion() throws Exception {
+        mockMvc.perform(delete("/api/v1/admin/system/codes/administ/A1").param("version", "-1"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(administCodeService);
     }
 }

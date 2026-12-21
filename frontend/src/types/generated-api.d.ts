@@ -16,7 +16,10 @@ export interface paths {
         /** 작업보고 수정 */
         put: operations["updateWorkReport"];
         post?: never;
-        /** 작업보고 삭제 */
+        /**
+         * 작업보고 삭제
+         * @description 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
+         */
         delete: operations["deleteWorkReport"];
         options?: never;
         head?: never;
@@ -189,7 +192,7 @@ export interface paths {
         post?: never;
         /**
          * 메모보고 삭제
-         * @description 메모보고 정보를 삭제합니다.
+         * @description 지시가 달린 보고는 전체 삭제 권한이 있어야 삭제할 수 있습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
          */
         delete: operations["deleteMemoReport"];
         options?: never;
@@ -1091,7 +1094,7 @@ export interface paths {
         post?: never;
         /**
          * 행정코드 삭제
-         * @description 하위 행정구역 코드가 있으면 409 로 거부합니다.
+         * @description 하위 행정구역 코드가 있으면 삭제할 수 없습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
          */
         delete: operations["deleteAdministCode"];
         options?: never;
@@ -1171,7 +1174,7 @@ export interface paths {
         post?: never;
         /**
          * 포상 삭제
-         * @description 포상 정보를 삭제한다.
+         * @description 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
          */
         delete: operations["deleteReward"];
         options?: never;
@@ -1199,7 +1202,7 @@ export interface paths {
         post?: never;
         /**
          * 외부인사 삭제
-         * @description 외부인사 정보를 삭제한다.
+         * @description 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
          */
         delete: operations["deleteExternalHr"];
         options?: never;
@@ -1227,7 +1230,7 @@ export interface paths {
         post?: never;
         /**
          * 행사 정보 삭제
-         * @description 행사 정보를 삭제합니다.
+         * @description 외부인사나 진행 중인 참가 신청이 있으면 삭제할 수 없습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.
          */
         delete: operations["deleteEvent"];
         options?: never;
@@ -7925,32 +7928,32 @@ export interface components {
             /** @description 연결된 사용자 ID(서버 소유, 요청에서 받지 않는다) */
             readonly userId?: string;
             /**
-             * @description 구성원명
+             * @description 구성원명 (신규·변경 시 공백 불가)
              * @example 홍길동
              */
             nm?: string;
             /**
-             * @description 이메일 주소
+             * @description 이메일 주소 (선택, 신규·변경 시 이메일 형식 검사)
              * @example user@example.com
              */
             emlAddr?: string;
             /**
-             * @description 집 전화번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)
+             * @description 집 전화번호 (선택, 신규·변경 시 하이픈 없이 숫자만)
              * @example 0212345678
              */
             homeTelno?: string;
             /**
-             * @description 휴대전화 번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)
+             * @description 휴대전화 번호 (선택, 신규·변경 시 하이픈 없이 숫자만)
              * @example 01012345678
              */
             mblTelno?: string;
             /**
-             * @description 사무실 전화번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)
+             * @description 사무실 전화번호 (선택, 신규·변경 시 하이픈 없이 숫자만)
              * @example 029876543
              */
             ofcTelno?: string;
             /**
-             * @description 팩스 번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)
+             * @description 팩스 번호 (선택, 신규·변경 시 하이픈 없이 숫자만)
              * @example 021112222
              */
             faxNo?: string;
@@ -8466,7 +8469,7 @@ export interface components {
             taskSeCd: string;
             /** @description 결재자 esntlId(사용자 검색이 돌려주는 식별자) */
             aprvrId?: string;
-            /** @description 문서 제목 */
+            /** @description 문서 제목 (기안 화면 필수, API에서 생략 가능하나 공백만 입력할 수 없음) */
             docTtl?: string;
             /** @description 결재를 요청하는 문서 내용 */
             docCn?: string;
@@ -8510,7 +8513,7 @@ export interface components {
             taskSeCd: string;
             /** @description 결재자 esntlId(사용자 검색이 돌려주는 식별자) */
             aprvrId?: string;
-            /** @description 문서 제목 */
+            /** @description 문서 제목 (기안 화면 필수, API에서 생략 가능하나 공백만 입력할 수 없음) */
             docTtl?: string;
             /** @description 결재를 요청하는 문서 내용 */
             docCn?: string;
@@ -9829,6 +9832,16 @@ export interface components {
             deliveryConfigured: boolean;
             /** @description 현재 발송 구현체의 단순 클래스명. 운영 문의 시 어느 형상인지 식별한다. */
             senderImplementation: string;
+            /**
+             * Format: int32
+             * @description 사용자당 시간당 메일 발송 한도(수신자 수). 이미 사용한 양을 차감하기 전의 설정값이다.
+             */
+            dispatchesPerHour: number;
+            /**
+             * Format: int32
+             * @description 한 번에 선택 가능한 수신자 수. 요청 상한과 시간당 한도 중 작은 값이며 현재 잔여량은 아니다.
+             */
+            maxRecipientsPerRequest: number;
         };
         ApiResponsePageResponsePublicOnlineManualDto: {
             success?: boolean;
@@ -14258,7 +14271,10 @@ export interface operations {
     };
     deleteWorkReport: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 rptpSn: number;
@@ -14305,6 +14321,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15420,7 +15445,10 @@ export interface operations {
     };
     deleteMemoReport: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 memoRptSn: number;
@@ -15467,6 +15495,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 지시가 달린 보고 (code: C014), 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22013,7 +22050,10 @@ export interface operations {
     };
     deleteAdministCode: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 code: string;
@@ -22067,7 +22107,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
-            /** @description 하위 행정구역 코드가 있음 */
+            /** @description 하위 행정구역 코드가 있음 (code: C014), 읽은 버전과 다름 (code: C013) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22580,7 +22620,10 @@ export interface operations {
     };
     deleteReward: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 rwrdSn: number;
@@ -22627,6 +22670,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22787,7 +22839,10 @@ export interface operations {
     };
     deleteExternalHr: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 evntSn: number;
@@ -22835,6 +22890,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22997,7 +23061,10 @@ export interface operations {
     };
     deleteEvent: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 읽은 버전(낙관적 잠금) */
+                version: number;
+            };
             header?: never;
             path: {
                 evntSn: number;
@@ -23044,6 +23111,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 외부인사·참가 신청이 남음 (code: C014), 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

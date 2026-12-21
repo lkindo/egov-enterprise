@@ -136,7 +136,9 @@ describe('MailHistoryHubClient 수신자 표시·다시 보내기 (DIP B5 F7)', 
     mocks.getSentMails.mockResolvedValue({ list: [{ ...failedOwn, sndngResultCode: 'U' }], total: 1, totalPage: 1 });
     mocks.confirm.mockResolvedValueOnce(false);
     renderClient();
-    fireEvent.click(await screen.findByText('받는 사람 김수신'));
+    fireEvent.click(await screen.findByRole('button', {
+      name: '회의 안내 발신 이력 상세 열기', description: /받는 사람 김수신/,
+    }));
     expect(screen.getAllByText('미확정').length).toBeGreaterThan(0);
     const resend = screen.getByRole('button', { name: /다시 보내기/ });
     fireEvent.click(resend);
@@ -155,7 +157,9 @@ describe('MailHistoryHubClient 수신자 표시·다시 보내기 (DIP B5 F7)', 
     mocks.resendMail.mockReturnValueOnce(pending.promise);
     renderClient();
 
-    fireEvent.click(await screen.findByText('받는 사람 김수신'));
+    fireEvent.click(await screen.findByRole('button', {
+      name: '회의 안내 발신 이력 상세 열기', description: /받는 사람 김수신/,
+    }));
     const resend = await screen.findByRole('button', { name: '선택한 메일 회의 안내 다시 보내기' });
 
     act(() => {
@@ -180,7 +184,9 @@ describe('MailHistoryHubClient 수신자 표시·다시 보내기 (DIP B5 F7)', 
   it('서버가 다시 보낼 수 있다고 한 메일에만 다시 보내기를 두고, 성공하면 결과가 곧 반영된다고 알린다', async () => {
     renderClient();
 
-    fireEvent.click(await screen.findByText('받는 사람 김수신'));
+    fireEvent.click(await screen.findByRole('button', {
+      name: '회의 안내 발신 이력 상세 열기', description: /받는 사람 김수신/,
+    }));
     fireEvent.click(await screen.findByRole('button', { name: '선택한 메일 회의 안내 다시 보내기' }));
 
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(
@@ -190,7 +196,9 @@ describe('MailHistoryHubClient 수신자 표시·다시 보내기 (DIP B5 F7)', 
   it('다시 보낼 수 없는 실패 메일은 버튼 대신 조건을 말한다', async () => {
     renderClient();
 
-    fireEvent.click(await screen.findByText('받는 사람 이수신'));
+    fireEvent.click(await screen.findByRole('button', {
+      name: '회의 안내 발신 이력 상세 열기', description: /받는 사람 이수신/,
+    }));
     expect(await screen.findByText('다시 보내기는 보낸 사람 본인이, 실패·미확정이거나 10분 넘게 대기 중인 메일에만 할 수 있습니다.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /다시 보내기/ })).not.toBeInTheDocument();
   });
@@ -201,7 +209,9 @@ describe('MailHistoryHubClient 수신자 표시·다시 보내기 (DIP B5 F7)', 
     }));
     renderClient();
 
-    fireEvent.click(await screen.findByText('받는 사람 김수신'));
+    fireEvent.click(await screen.findByRole('button', {
+      name: '회의 안내 발신 이력 상세 열기', description: /받는 사람 김수신/,
+    }));
     fireEvent.click(await screen.findByRole('button', { name: '선택한 메일 회의 안내 다시 보내기' }));
 
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(
@@ -392,7 +402,8 @@ describe('MailHistoryHubClient A2 master-detail 계약', () => {
     renderClient();
 
     const mail = await screen.findByRole('button', { name: '월간 운영 보고 발신 이력 상세 열기' });
-    expect(mail).toHaveTextContent('홍발신');
+    expect(mail.closest('li')).toHaveTextContent('홍발신');
+    expect(mail).toHaveAccessibleDescription(/홍발신/);
     fireEvent.click(mail);
     const detail = screen.getByTestId('master-detail-detail');
     expect(within(detail).getByText('발신자').nextElementSibling).toHaveTextContent('홍발신');
@@ -513,7 +524,9 @@ describe('MailHistoryHubClient 쓰기 권한 표시', () => {
     auth.permissions = ['MAIL_READ'];
     renderClient();
 
-    fireEvent.click(await screen.findByText('받는 사람 김수신'));
+    fireEvent.click(await screen.findByRole('button', {
+      name: '회의 안내 발신 이력 상세 열기', description: /받는 사람 김수신/,
+    }));
     expect(await screen.findByRole('button', { name: '상세 패널 닫기' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '신규 발송' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /다시 보내기/ })).not.toBeInTheDocument();
@@ -524,7 +537,9 @@ describe('MailHistoryHubClient 쓰기 권한 표시', () => {
     auth.permissions = ['MAIL_READ', 'MAIL_DELETE'];
     renderClient();
 
-    fireEvent.click(await screen.findByText('받는 사람 김수신'));
+    fireEvent.click(await screen.findByRole('button', {
+      name: '회의 안내 발신 이력 상세 열기', description: /받는 사람 김수신/,
+    }));
     expect(await screen.findByTestId('mail-detail-delete-btn')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '신규 발송' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /다시 보내기/ })).not.toBeInTheDocument();

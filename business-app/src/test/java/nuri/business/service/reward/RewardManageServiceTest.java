@@ -134,7 +134,7 @@ class RewardManageServiceTest {
         Runnable write = switch (operation) {
             case "CREATE" -> () -> rewardManageService.createReward(dto);
             case "UPDATE" -> () -> rewardManageService.updateReward(7L, dto);
-            default -> () -> rewardManageService.deleteReward(7L);
+            default -> () -> rewardManageService.deleteReward(7L, null);
         };
         assertThatThrownBy(write::run).isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
@@ -169,7 +169,7 @@ class RewardManageServiceTest {
         Runnable write = operation.equals("UPDATE")
                 ? () -> rewardManageService.updateReward(7L, RewardManageDto.builder().rwardwnrId("U2").rwardCode("R02")
                         .rwardNm("changed").atchFileSn(202L).version(0).build())
-                : () -> rewardManageService.deleteReward(7L);
+                : () -> rewardManageService.deleteReward(7L, null);
 
         assertThatThrownBy(write::run).isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
@@ -595,9 +595,10 @@ class RewardManageServiceTest {
         authenticate(List.of("REWARD_DELETE", "REWARD_DELETE_ALL"), List.of());
         RewardManage entity = RewardManage.builder().rwrdSn(7L).rwrdNm("Old").build();
         entity.setFrstRgtrId("foreign-writer");
+        ReflectionTestUtils.setField(entity, "version", 0);
         given(rewardManageRepository.findById(7L)).willReturn(Optional.of(entity));
 
-        rewardManageService.deleteReward(7L);
+        rewardManageService.deleteReward(7L, 0);
 
         verify(rewardManageRepository).delete(entity);
     }
@@ -607,9 +608,10 @@ class RewardManageServiceTest {
     void deleteReward_flushesAndReleasesAttachmentWhenPresent() {
         authorize("REWARD_DELETE");
         RewardManage entity = ownedByOperator(RewardManage.builder().rwrdSn(8L).rwrdNm("Attached").atchFileSn(501L).build());
+        ReflectionTestUtils.setField(entity, "version", 0);
         given(rewardManageRepository.findById(8L)).willReturn(Optional.of(entity));
 
-        rewardManageService.deleteReward(8L);
+        rewardManageService.deleteReward(8L, 0);
 
         org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(rewardManageRepository, attachmentAssignmentPolicy);
         inOrder.verify(rewardManageRepository).delete(entity);
@@ -626,7 +628,7 @@ class RewardManageServiceTest {
         assertThatThrownBy(() -> rewardManageService.updateReward(9L, RewardManageDto.builder().build()))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
         authorize("REWARD_DELETE");
-        assertThatThrownBy(() -> rewardManageService.deleteReward(9L)).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> rewardManageService.deleteReward(9L, 0)).isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
         verify(rewardManageRepository, never()).delete(any(RewardManage.class));
     }
@@ -699,12 +701,30 @@ class RewardManageServiceTest {
     void deleteReward_withoutAttachmentSkipsFlushAndRelease() {
         authorize("REWARD_DELETE");
         RewardManage entity = ownedByOperator(RewardManage.builder().rwrdSn(23L).rwrdNm("NoFile").build());
+        ReflectionTestUtils.setField(entity, "version", 0);
         given(rewardManageRepository.findById(23L)).willReturn(Optional.of(entity));
 
-        rewardManageService.deleteReward(23L);
+        rewardManageService.deleteReward(23L, 0);
 
         verify(rewardManageRepository).delete(entity);
         verify(rewardManageRepository, never()).flush();
+        org.mockito.Mockito.verifyNoInteractions(attachmentAssignmentPolicy);
+    }
+
+    @Test
+    void deleteReward_rejectsStaleOrMissingVersion() {
+        authorize("REWARD_DELETE");
+        RewardManage entity = ownedByOperator(RewardManage.builder().rwrdSn(7L).atchFileSn(15L).build());
+        ReflectionTestUtils.setField(entity, "version", 2);
+        given(rewardManageRepository.findById(7L)).willReturn(Optional.of(entity));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> rewardManageService.deleteReward(7L, 1))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> rewardManageService.deleteReward(7L, null))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        verify(rewardManageRepository, org.mockito.Mockito.never()).delete(any(RewardManage.class));
         org.mockito.Mockito.verifyNoInteractions(attachmentAssignmentPolicy);
     }
 }

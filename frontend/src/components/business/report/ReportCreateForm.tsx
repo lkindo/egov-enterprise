@@ -34,6 +34,10 @@ export const reportFormSchema = WorkReportDtoRequestSchema.extend({
     atchFileSn: z.number().nullable().optional().transform(v => v === null ? undefined : v),
 });
 
+const undatedReportSchema = reportFormSchema.extend({
+    rptYmd: WorkReportDtoRequestSchema.shape.rptYmd.unwrap(),
+});
+
 export type ReportFormValues = z.infer<typeof reportFormSchema>;
 
 type NullableReportFormValues = {
@@ -61,11 +65,12 @@ export function ReportCreateForm({ defaultYmd, initialData, mode = 'create', onS
     const isEdit = mode === 'edit';
     const submitPendingRef = useRef(false);
     const [isSubmitPending, setSubmitPending] = useState(false);
-    const form = useAppForm(reportFormSchema, {
+    const dateRequired = !isEdit || Boolean(initialData?.rptYmd);
+    const form = useAppForm(dateRequired ? reportFormSchema : undatedReportSchema, {
         defaultValues: {
             rptTtl: initialData?.rptTtl ?? '',
             rptCn: initialData?.rptCn ?? '',
-            rptYmd: initialData?.rptYmd ?? defaultYmd,
+            rptYmd: initialData?.rptYmd ?? (isEdit ? '' : defaultYmd),
             // 수정 시 폼에 없는 필드를 빠뜨리면 서버 update 가 null 로 덮어쓴다.
             rptSeCd: initialData?.rptSeCd ?? undefined,
             atchFileSn: initialData?.atchFileSn ?? undefined,
@@ -156,7 +161,7 @@ export function ReportCreateForm({ defaultYmd, initialData, mode = 'create', onS
                 <FormField
                     control={form.control}
                     name="rptYmd"
-                    required
+                    required={dateRequired}
                     render={({ field, fieldState }) => (
                         <FormItem>
                             <FormLabel className="text-xs font-bold text-foreground uppercase tracking-tight ml-1">보고 일자</FormLabel>

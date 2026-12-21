@@ -111,11 +111,13 @@ class MailApiControllerTest extends ControllerTestSupport {
     @DisplayName("[DIP B5 F7] 발송 가능 상태는 SMTP 연결 여부를 싣는다 — 경로 변수 조회와 겹치지 않는다")
     void getDeliveryStatus() throws Exception {
         given(mailService.getDeliveryStatus())
-                .willReturn(new nuri.business.service.mail.dto.MailDeliveryStatusDto(false, "LoggingEmailSender"));
+                .willReturn(new nuri.business.service.mail.dto.MailDeliveryStatusDto(false, "LoggingEmailSender", 30, 30));
 
         mockMvc.perform(get("/api/v1/mails/delivery-status"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.deliveryConfigured").value(false));
+                .andExpect(jsonPath("$.data.deliveryConfigured").value(false))
+                .andExpect(jsonPath("$.data.dispatchesPerHour").value(30))
+                .andExpect(jsonPath("$.data.maxRecipientsPerRequest").value(30));
         verify(mailService, never()).getSentMail(any());
     }
 

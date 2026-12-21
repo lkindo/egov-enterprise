@@ -1,8 +1,10 @@
 package nuri.api.controller.business.operation;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.service.reward.RewardManageService;
@@ -51,11 +53,15 @@ public class RewardManageApiController {
         return ResponseEntity.ok(ApiResponse.success(rewardManageService.updateReward(rwrdSn, dto)));
     }
 
-    @Operation(summary = "포상 삭제", description = "포상 정보를 삭제한다.")
+    @Operation(summary = "포상 삭제", description = "읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{rwrdSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.RewardManageApiController#deleteReward')")
-    public ResponseEntity<ApiResponse<Void>> deleteReward(@PathVariable Long rwrdSn) {
-        rewardManageService.deleteReward(rwrdSn);
+    public ResponseEntity<ApiResponse<Void>> deleteReward(
+            @PathVariable Long rwrdSn,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        rewardManageService.deleteReward(rwrdSn, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

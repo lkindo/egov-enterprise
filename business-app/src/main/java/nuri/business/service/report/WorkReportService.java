@@ -103,12 +103,13 @@ public class WorkReportService extends BaseAbstractService {
     }
 
     @Transactional
-    public void deleteWorkReport(@NonNull Long rptpSn) {
+    public void deleteWorkReport(@NonNull Long rptpSn, Integer version) {
         WorkReport entity = findWorkReport(rptpSn);
 
         // 소유권 검증(IDOR 방어): 작성자 본인 또는 관리자만 삭제 가능.
         SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "WORK_RPT_DELETE_ALL");
 
+        EntityVersions.assertCurrent(version, entity.getVersion());
         Long atchFileSn = entity.getAtchFileSn();
         workReportRepository.delete(entity);
         if (atchFileSn != null) {
