@@ -701,7 +701,7 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
                     if ((node.modernRoute ?? node.url)?.startsWith('/')) return names.join(' > ');
                 }
             };
-            const initialMenus = await settledMenus(async () => {
+            const openCommandCenter = async () => {
                 // The command center loads dynamically after hydration. SSR account controls
                 // and networkidle do not prove that its shortcut callback is registered.
                 // Stop at the first accepted input so polling cannot toggle it closed again.
@@ -713,7 +713,8 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
                     return shortcut.defaultPrevented;
                 }), { timeout: 20000, message: '명령 센터가 최초 Ctrl+K 입력을 수용해야 한다' }).toBe(true);
                 await expect(dialog).toBeVisible();
-            });
+            };
+            const initialMenus = await settledMenus(openCommandCenter);
             await expect(dialog).toBeVisible();
             // Select the actual server-seeded title rather than assuming profile-specific labels.
             const adminMenuName = find(initialMenus);
@@ -776,25 +777,34 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
                 await assertRevokedMenuState();
             }
 
-            // Replace real browser cookies while the same AuthProvider remains mounted.
+            // 다른 계정이 확정되면 열린 탭은 같은 자리를 새 계정으로 다시 연다(AuthContext) — 이전 계정이 그린 문서와 메뉴가 남지 않는다.
+            // 바꾸기 전 문서에 표지를 두고, 다시 연 문서에 그 표지가 없는지로 새 문서임을 확인한다. 명령 센터는 열려 있을 때만 메뉴를
+            // 읽으므로 닫은 채 바꿔 다시 열기가 취소하는 메뉴 조회를 늘리지 않는다.
+            const reopenedAs = async (cookies: SessionCookie[]) => {
+                await page.evaluate(() => { (window as Window & { accountSwitchProbe?: true }).accountSwitchProbe = true; });
+                await replaceSessionCookies(context, cookies);
+                await Promise.all([
+                    page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/auth/me' && response.status() === 200),
+                    page.waitForEvent('load'),
+                    page.evaluate(() => window.dispatchEvent(new Event('authorization-changed'))),
+                ]);
+                expect(await page.evaluate(() => (window as Window & { accountSwitchProbe?: true }).accountSwitchProbe),
+                    '다른 계정이 확정되면 문서를 다시 연다').toBeUndefined();
+                await expect(page.getByRole('button', { name: /사용자 계정 메뉴$/ })).toBeVisible();
+                await page.waitForLoadState('networkidle');
+                await settledMenus(openCommandCenter);
+            };
             const sharedAdmin = JSON.parse(readFileSync('playwright/.auth/admin.json', 'utf8'));
-            await replaceSessionCookies(context, sharedAdmin.cookies);
-            await Promise.all([
-                page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/auth/me' && response.status() === 200),
-                settledMenus(() => page.evaluate(() => window.dispatchEvent(new Event('authorization-changed')))),
-            ]);
+            await page.keyboard.press('Escape');
+            await expect(dialog).toBeHidden();
+            await reopenedAs(sharedAdmin.cookies);
             await searchAdminMenu();
             await expect(adminOption.first()).toBeVisible();
             await page.keyboard.press('Escape');
+            await expect(dialog).toBeHidden();
             await page.evaluate(() => history.pushState({}, '', '/?command-cache-probe=1'));
             await page.goBack();
-            await replaceSessionCookies(context, fixture.storageState.cookies);
-            await Promise.all([
-                page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/auth/me' && response.status() === 200),
-                page.evaluate(() => window.dispatchEvent(new Event('authorization-changed'))),
-            ]);
-            await settledMenus(() => page.keyboard.press('Control+k'));
-            await expect(dialog).toBeVisible();
+            await reopenedAs(fixture.storageState.cookies);
             await assertRevokedMenuState();
         } finally {
             releaseOldResponse?.();

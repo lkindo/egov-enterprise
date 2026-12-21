@@ -9,6 +9,12 @@ describe('loginReturnPath', () => {
     expect(loginReturnPath('/admin/help', '?tab=COMMUNITY')).toBe('/admin/help?tab=COMMUNITY');
   });
 
+  it('글 번호의 옛 이름(nttId)으로 연 글도 같은 글로 돌아간다', () => {
+    expect(loginReturnPath('/admin/community/boards/detail', '?bbsId=BBSMSTR_0001&nttId=31&searchWrd=x'))
+      .toBe('/admin/community/boards/detail?bbsId=BBSMSTR_0001&nttId=31');
+    expect(restorableQuery('?nttId=31a')).toBe('');
+  });
+
   it('검색어 같은 자유 입력은 어떤 경우에도 싣지 않는다', () => {
     expect(loginReturnPath('/admin/community/boards/select-board-list', '?bbsId=B1&searchCnd=2&searchWrd=%ED%99%8D%EA%B8%B8%EB%8F%99'))
       .toBe('/admin/community/boards/select-board-list?bbsId=B1');
