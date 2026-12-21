@@ -318,7 +318,8 @@
     "notifHookDeleteFailed": "Could not delete notification.",
     "notifHookMarkAllDoneNull": "Marked all notifications as read.",
     "notifHookMarkAllDoneCount": "{count, plural, one {Marked # notification as read.} other {Marked # notifications as read.}}",
-    "notifHookMarkAllFailed": "Could not mark all notifications as read."
+    "notifHookMarkAllFailed": "Could not mark all notifications as read.",
+    "reopeningForAnotherAccount": "Signed in with a different account. Reopening this page…"
   },
   "account": {
     "profileNameRequired": "Enter your name.",

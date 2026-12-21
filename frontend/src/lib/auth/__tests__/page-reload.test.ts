@@ -26,9 +26,17 @@ describe('page-reload', () => {
       '/admin/community/boards/select-board-list',
       '?bbsId=BBSMSTR_000000000001&searchWrd=%ED%99%8D%EA%B8%B8%EB%8F%99&searchCnd=1&page=3&tab=all',
     );
-    reopenForAnotherAccount();
+    reopenForAnotherAccount(() => {});
     expect(replace).toHaveBeenCalledWith('/admin/community/boards/select-board-list?bbsId=BBSMSTR_000000000001&tab=all&page=3');
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('다른 계정으로 옮기기 전에 앱 화면을 내린다 — 화면이 등록한 나가기 확인이 옮기기를 붙잡지 못한다', () => {
+    const { replace } = stubLocation('/admin/security/authority', '');
+    const order: string[] = [];
+    replace.mockImplementation(() => { order.push('replace'); });
+    reopenForAnotherAccount(() => { order.push('takeDownApp'); });
+    expect(order).toEqual(['takeDownApp', 'replace']);
   });
 
   it('같은 사람이 다시 받을 때는 주소를 바꾸지 않는다', () => {
