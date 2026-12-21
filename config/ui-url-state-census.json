@@ -29,13 +29,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "3c55a248495d6d65c26aeb044646b017c6a7416efe1288b057554f28e642fa17"
+    "inventoryHash": "8d1c49f9005c0c36b66f7c5ad03330e13e6343cdff875b01eee85f0b93c571f8"
   },
   "summary": {
-    "records": 508,
-    "syntaxOccurrences": 604,
-    "ambiguousRecords": 458,
-    "unverifiedRecords": 508,
+    "records": 510,
+    "syntaxOccurrences": 606,
+    "ambiguousRecords": 460,
+    "unverifiedRecords": 510,
     "exactPopulations": {
       "filesystemRoutes": 114,
       "dynamicRoutePatterns": 12,
@@ -46,17 +46,17 @@
       "config-redirect": 11,
       "dynamic-segment": 12,
       "form-producer": 70,
-      "navigation-producer": 242,
+      "navigation-producer": 243,
       "page-redirect": 15,
       "query-builder": 30,
       "query-consumer": 63,
       "query-producer": 58,
       "request-query-producer": 4,
-      "url-observer": 3
+      "url-observer": 4
     },
     "bySurface": {
-      "navigation": 501,
-      "request-telemetry": 7
+      "navigation": 502,
+      "request-telemetry": 8
     }
   },
   "requiredNegativeCases": [
@@ -21268,6 +21268,97 @@
         "source": "frontend/src/lib/auth/page-access.ts",
         "detector": "href-navigation",
         "occurrenceCount": 2
+      }
+    },
+    {
+      "id": "URL-79FE1D7DB7AC9E",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "window.location.replace",
+      "source": "frontend/src/lib/auth/page-reload.ts",
+      "producerFile": "frontend/src/lib/auth/page-reload.ts",
+      "consumerFile": null,
+      "routePattern": "unresolved",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved",
+        "route-context-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "unverified",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/lib/auth/page-reload.ts",
+        "detector": "location-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-960C4C56531090",
+      "surface": "request-telemetry",
+      "kind": "url-observer",
+      "operation": "read",
+      "source": "frontend/src/lib/auth/page-reload.ts",
+      "producerFile": null,
+      "consumerFile": "frontend/src/lib/auth/page-reload.ts",
+      "routePattern": "unresolved",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "<raw-url-or-component>",
+          "dataClass": "unverified",
+          "recommendation": "deny-until-reviewed",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": [
+            "computed-or-aggregate-state"
+          ]
+        }
+      ],
+      "currentBehavior": "Runtime reads location.search; propagation into logs or telemetry requires data-flow review.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved",
+        "route-context-unresolved",
+        "url-observation-purpose-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "unverified",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/lib/auth/page-reload.ts",
+        "detector": "url-observer",
+        "occurrenceCount": 1
       }
     },
     {
