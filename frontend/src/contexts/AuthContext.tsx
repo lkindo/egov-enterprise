@@ -100,6 +100,11 @@ export function AuthProvider({
   const signInCheck = useRef<{ from: UserInfo | null } | null>(null);
   const requestEpoch = useRef(0);
   const inFlightCheck = useRef<Promise<void> | null>(null);
+  /**
+   * 이 탭이 직접 하는 로그인과 그 세대, 그리고 로그인이 끝나면(성공·실패·추가 인증 대기) 풀리는 약속 — 그동안의 일상 확인은 새로
+   * 시작하지 않고 이것을 기다린다. 다른 신호·로그아웃이 세대를 넘긴 로그인은 결과를 버리므로 기다리지 않는다.
+   */
+  const directLogin = useRef<{ epoch: number; settled: Promise<void> } | null>(null);
   const mfaPending = useRef(false);
   /**
    * 진행 중인 로그아웃과 그것을 시작한 사용자 — 같은 사용자의 겹친 로그아웃(만료 감시·수동)만 같은 정리를 기다린다. 그 사이 다른 탭의
@@ -166,12 +171,19 @@ export function AuthProvider({
 
   /**
    * {@code afterChangeSignal} 은 다른 탭의 로그인이나 권한 변경 신호 뒤의 확인이다 — 계정이나 권한이 바뀌었을 수 있으므로
-   * 답을 받지 못해도 이전 사용자를 남기지 않는다(일시 장애 유지는 일상 확인에만 쓴다).
+   * 답을 받지 못해도 이전 사용자를 남기지 않는다(일시 장애 유지는 일상 확인에만 쓴다). 일시 장애였으면 일상 확인과 같은 재시도
+   * 일정에 올려, 회복되면 그때의 사용자를 확정한다(다른 계정이면 그 확정이 문서를 다시 연다).
    */
   const runAuthCheck = useCallback((afterChangeSignal: boolean): Promise<void> => {
     if (typeof window === 'undefined') return Promise.resolve();
     if (mfaPending.current) return Promise.resolve();
     if (inFlightCheck.current) return inFlightCheck.current;
+    // 이 탭의 직접 로그인이 진행 중이면 일상 확인(창 복귀·온라인·화면 표시·재시도)은 새로 시작하지 않고 그 결과를 기다린다 — 새로
+    //   시작하면 로그인이 밀려나 세션이 생겼는데도 실패 문구를 그리고 로그인 화면이 이동하지 않는다. 다른 탭의 로그인·로그아웃과 권한
+    //   변경 신호 뒤의 확인은 그대로 로그인을 밀어낸다 — 그 신호가 로그인보다 새 사실이다. 이미 밀려난 로그인은 결과를 버리므로 기다리면
+    //   그 사이의 확인(신호 뒤 재시도 포함)이 사라진다 — 지금 세대의 로그인만 기다린다.
+    const pendingLogin = directLogin.current;
+    if (!afterChangeSignal && pendingLogin && pendingLogin.epoch === requestEpoch.current) return pendingLogin.settled;
     const epoch = ++requestEpoch.current;
     const pending = (async () => {
       try {
@@ -182,8 +194,10 @@ export function AuthProvider({
         }
       } catch (error) {
         if (epoch !== requestEpoch.current) return;
-        if (!afterChangeSignal && isTransientAuthCheckFailure(error)) {
-          // 답을 받지 못한 것은 세션이 끝났다는 답이 아니다 — 지금 상태와 작성 중 입력을 두고 회복될 때까지 다시 묻는다.
+        if (isTransientAuthCheckFailure(error)) {
+          // 답을 받지 못한 것은 세션이 끝났다는 답이 아니다 — 회복될 때까지 다시 묻는다. 일상 확인은 지금 상태와 작성 중 입력을 둔다.
+          //   신호 뒤의 확인은 이전 사용자를 남기지 않되, 다시 묻지 않으면 다음 창 복귀까지 로그아웃된 모습으로 남는다.
+          if (afterChangeSignal) commitUser(null);
           scheduleTransientRetry();
           return;
         }
@@ -232,6 +246,9 @@ export function AuthProvider({
     const epoch = ++requestEpoch.current;
     inFlightCheck.current = null;
     clearTransientRetry();
+    let settleDirectLogin = () => {};
+    const attempt = { epoch, settled: new Promise<void>((resolve) => { settleDirectLogin = resolve; }) };
+    directLogin.current = attempt;
     setLoading(true);
     commitUser(null);
     try {
@@ -261,6 +278,8 @@ export function AuthProvider({
       // 요청 제한·서비스 장애만 따로 말하고 나머지는 같은 문구다(DIP D2).
       throw new Error(loginErrorMessage(error));
     } finally {
+      if (directLogin.current === attempt) directLogin.current = null;
+      settleDirectLogin();
       if (epoch === requestEpoch.current) setLoading(false);
     }
   }, [clearTransientRetry, commitUser, enterMfaChallenge]);
