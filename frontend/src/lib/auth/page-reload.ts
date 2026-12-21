@@ -17,7 +17,11 @@ export function reloadCurrentPage(): void {
 /**
  * 다른 계정으로 지금 자리를 다시 연다. 경로와 자리를 가리키는 구조 키만 넘긴다 — 검색어 같은 자유 입력은 이전 계정이 넣은
  * 것이라 새 계정의 요청으로 다시 보내지 않는다(계정이 바뀌면 목록 조건을 지우는 것과 같은 경계다).
+ *
+ * 옮기기 전에 {@code takeDownApp} 으로 앱 화면을 내린다 — 나가기 확인·이탈 확인은 화면이 등록하므로, 화면이 남아 있으면 사용자가
+ * 머물기를 골라 이전 계정의 화면이 새 계정의 세션으로 남는다. 이전 계정이 저장하지 않은 입력은 버린다.
  */
-export function reopenForAnotherAccount(): void {
+export function reopenForAnotherAccount(takeDownApp: () => void): void {
+  takeDownApp();
   window.location.replace(loginReturnPath(window.location.pathname, window.location.search));
 }

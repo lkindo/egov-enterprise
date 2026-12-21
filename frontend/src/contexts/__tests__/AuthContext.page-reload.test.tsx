@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isSignedOut, markSignedIn } from '@/lib/auth/authorization-state';
@@ -35,8 +35,11 @@ vi.mock('@/lib/auth/session-broadcast', () => ({
     return () => { mocks.sessionHandler = null; };
   },
 }));
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
+vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
 import { AuthProvider, useAuth } from '../AuthContext';
+import { UnsavedChangesProvider, useUnsavedChanges } from '../UnsavedChangesContext';
 
 const userOf = (id: string, permissions: string[] = [], authorizationVersion = 'v1') => ({
   id, esntlId: `E-${id}`, name: id, role: 'USER', groups: [], permissions, authorizationVersion,
@@ -98,6 +101,62 @@ describe('AuthContext — 화면이 떠 있는 채 확정된 사용자가 바뀌
     await waitFor(() => expect(result.current.user?.id).toBe('bob'));
     expect(mocks.reopen).toHaveBeenCalledTimes(1);
     expect(mocks.reload).not.toHaveBeenCalled();
+  });
+
+  it('다른 계정으로 다시 열기 전에 앱 화면을 내린다 — 화면이 등록한 이탈 확인이 이전 계정의 화면을 붙잡지 못한다', async () => {
+    function EditingScreen() {
+      React.useEffect(() => {
+        const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+      }, []);
+      return <p>작성 중인 화면</p>;
+    }
+    /** 나가기 확인 공급자는 앱 화면 바깥에 남고(providers.tsx), 저장하지 않은 입력은 화면이 그 공급자에 등록한다. */
+    function DirtyForm() {
+      useUnsavedChanges({ dirty: true });
+      return <p>저장하지 않은 입력</p>;
+    }
+    const leaveBlocked = () => {
+      const leaving = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(leaving);
+      return leaving.defaultPrevented;
+    };
+    let leaveBlockedAtReopen: boolean | null = null;
+    let screenShownAtReopen: boolean | null = null;
+    // 실제 다시 열기처럼 받은 함수로 앱 화면을 내린 뒤 옮긴다 — 옮기는 순간의 이탈 확인을 본다.
+    mocks.reopen.mockImplementationOnce((takeDownApp: () => void) => {
+      takeDownApp();
+      leaveBlockedAtReopen = leaveBlocked();
+      screenShownAtReopen = screen.queryByText('작성 중인 화면') !== null || screen.queryByText('저장하지 않은 입력') !== null;
+    });
+    mocks.getCurrentUser.mockResolvedValueOnce(alice);
+    const { unmount } = render(
+      <QueryClientProvider client={queryClient}>
+        <UnsavedChangesProvider>
+          <AuthProvider initialUser={alice}><EditingScreen /><DirtyForm /></AuthProvider>
+        </UnsavedChangesProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mocks.getCurrentUser).toHaveBeenCalledTimes(1));
+
+    // 같은 계정이 다시 로그인했으면 화면을 그대로 둔다 — 이탈 확인도 그대로 걸려 있다.
+    mocks.getCurrentUser.mockResolvedValueOnce({ ...alice });
+    await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
+    await waitFor(() => expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('작성 중인 화면')).toBeInTheDocument();
+    expect(leaveBlocked()).toBe(true);
+
+    mocks.getCurrentUser.mockResolvedValueOnce(bob);
+    await act(async () => { mocks.sessionHandler?.({ type: 'signed-in' }); });
+    await waitFor(() => expect(mocks.reopen).toHaveBeenCalledTimes(1));
+
+    expect(leaveBlockedAtReopen).toBe(false);
+    expect(screenShownAtReopen).toBe(false);
+    expect(screen.getByRole('status')).toHaveTextContent('다른 계정으로 로그인되어 화면을 다시 여는 중입니다.');
+    // 앱 전체를 대신하므로 최상위 로딩 화면처럼 문서 제목을 둔다.
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    unmount();
   });
 
   it('탭 사이 알림이 없어도 창 복귀 확인에서 다른 계정이 확정되면 다시 연다', async () => {
