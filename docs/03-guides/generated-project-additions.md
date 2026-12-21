@@ -69,7 +69,7 @@ node scripts/adopter-project.mjs verify
 
 첫 명령은 생성 당시 또는 해제 전 마지막 등록 때의 하네스 기준을 확인한다. `config/governance/reusable-harness-profile.json`의 `retained`에 파일 경로·타입·사유를 더하고 `productionSources`와 하네스 매니페스트의 해당 파일 해시만 갱신한다. 두 파일과 Java 변경을 함께 검토한다. 잠금·원본 투영·등록 파일과 인증 자격은 그대로다. 두 번째 명령으로 일반 검증을 실행한다.
 
-해제 뒤 추가한 파일은 같은 모듈에서 패키지를 옮길 수 있다. 파일명은 유지하고 패키지 선언과 경로를 맞춘 뒤 **이전** 경로마다 `--move-from`을 한 번씩 준다. 같은 파일명으로 목적지를 짝지으므로 인자 순서는 자유롭다. 경로와 타입, 사유를 교체하고 전체 파일 수는 유지한다.
+해제 뒤 추가한 파일은 같은 모듈에서 패키지를 옮기거나 `business-core`·`business-app`·`api-server` 사이에서 모듈을 옮길 수 있다. 모듈을 바꿀 때는 패키지를 유지해도 된다. `foundation`은 같은 모듈 안에서만 옮긴다. 파일명은 유지하고 패키지 선언과 경로를 맞춘 뒤 **이전** 경로마다 `--move-from`을 한 번씩 준다. 같은 파일명으로 목적지를 짝지으므로 인자 순서는 자유롭다. 등록은 경로·타입·사유만 바꾼다. 옮긴 타입을 사용하는 코드가 새 모듈을 참조할 수 있는지는 아래 `verify`로 확인한다.
 
 ```sh
 node scripts/adopter-project.mjs extend-java --move-from business-app/src/main/java/local/Period.java --reason "기간 검증 자료형을 신청서 패키지로 이동한다"

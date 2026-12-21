@@ -66,6 +66,25 @@ describe('EventApplicationsPanel', () => {
     expect(mocks.getApplications).toHaveBeenLastCalledWith(7, { page: 2, size: 20 });
   });
 
+  it.each(['승인', '반려'])('승인 대기 마지막 쪽의 한 명을 %s하면 남은 쪽을 다시 읽는다', async (action) => {
+    const user = userEvent.setup();
+    const first = Array.from({ length: 20 }, (_, i) => ({ ...applied, evntAplySn: i + 1, aplcntNm: `신청자${i + 1}` }));
+    mocks.getApplications.mockImplementation(async (_: number, { page, status }: { page: number; status?: string }) => {
+      const processed = status === 'APPLIED' && (mocks.approve.mock.calls.length + mocks.reject.mock.calls.length > 0);
+      const pending = processed ? first : [...first, applied];
+      return { list: pending.slice((page - 1) * 20, page * 20), total: pending.length };
+    });
+    renderPanel();
+    await user.click(screen.getByRole('button', { name: '승인 대기' }));
+    await user.click(await screen.findByRole('button', { name: '2' }));
+    await user.click(await screen.findByRole('button', { name: `홍신청 ${action}` }));
+
+    await screen.findByRole('heading', { name: '신청자 (20명)' });
+    await waitFor(() => expect(mocks.getApplications).toHaveBeenLastCalledWith(7, { page: 1, size: 20, status: 'APPLIED' }));
+    expect(await screen.findAllByRole('listitem')).toHaveLength(20);
+    expect(screen.queryByText('아직 신청한 사람이 없습니다.')).not.toBeInTheDocument();
+  });
+
   it('수정 권한이 없으면 신청자만 보이고 승인·반려 버튼이 없다', async () => {
     mocks.permissions = ['EVENT_READ'];
     renderPanel();
@@ -73,6 +92,15 @@ describe('EventApplicationsPanel', () => {
     const list = screen.getByRole('list');
     expect(within(list).queryByRole('button', { name: /승인$/ })).not.toBeInTheDocument();
     expect(within(list).queryByRole('button', { name: /반려$/ })).not.toBeInTheDocument();
+  });
+
+  it('신청자가 있어도 상태 필터에 맞는 사람이 없으면 전체가 비었다고 안내하지 않는다', async () => {
+    mocks.getApplications.mockResolvedValueOnce({ list: [approved], total: 1 }).mockResolvedValue({ list: [], total: 0 });
+    renderPanel();
+    await screen.findByRole('heading', { name: '신청자 (1명)' });
+    await userEvent.click(screen.getByRole('button', { name: '승인 대기' }));
+    await screen.findByRole('heading', { name: '신청자 (0명)' });
+    expect(screen.getByText('선택한 상태의 신청자가 없습니다.')).toBeInTheDocument();
   });
 
   it('승인은 신청에만 있고 읽은 버전으로 보낸다 — 반려는 확인 뒤 보낸다', async () => {
