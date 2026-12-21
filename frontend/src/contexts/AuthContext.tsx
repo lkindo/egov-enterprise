@@ -12,6 +12,7 @@ import { announceSession, listenSession } from '@/lib/auth/session-broadcast';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { reloadCurrentPage, reopenForAnotherAccount } from '@/lib/auth/page-reload';
 import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
+import { purgeAllHandoffs } from '@/lib/navigation/target-handoff';
 import {
   purgeBoardDraftStorage,
   purgePersistedBoardDraftStorage,
@@ -65,8 +66,8 @@ export const TRANSIENT_AUTH_RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000] as 
 
 /**
  * 화면이 떠 있는 채 사용자가 확정됐을 때 지금 화면을 서버에서 다시 받아야 하는가. {@code shown} 은 이 문서가 마지막으로 확정한
- * 사용자다(이 탭이 직접 로그인할 때만 비운다 — 로그아웃한 뒤에도 문서는 그 계정의 라우터 캐시를 들고 있다). 공급자는 루트
- * 레이아웃에 있어 화면 사이의 클라이언트 이동에도 남는다.
+ * 사용자다(로그아웃·세션 만료·로그인 시도 중에도 비우지 않는다 — 문서는 그 계정의 라우터 캐시를 들고 있다). 이 탭이 직접 한 로그인이
+ * 확정한 사용자는 판정하지 않는다(commitUser 의 signedInHere). 공급자는 루트 레이아웃에 있어 화면 사이의 클라이언트 이동에도 남는다.
  * - 다른 계정(`account`): 페이지 접근·서버 첫 자료·서버 props·로컬 상태·라우터 캐시가 모두 이전 계정으로 정해졌다.
  * - 같은 사람의 권한 변경(`permission`): 지금 경로에 더는 들어갈 수 없을 때만 — 들어갈 수 있으면 작성 중 입력을 두고 조회만
  *   다시 한다. 판정은 라우트 게이트(proxy.ts)와 같은 함수다. 다시 받으면 게이트가 최종 판정한다.
@@ -127,7 +128,8 @@ export function AuthProvider({
     clearTransientRetry();
   }, [clearTransientRetry]);
 
-  const commitUser = useCallback((nextUser: UserInfo | null) => {
+  /** {@code signedInHere} 는 이 탭이 직접 한 로그인이 확정한 사용자다 — 로그인 화면이 스스로 전체 문서를 다시 받으므로 다시 열지 않는다. */
+  const commitUser = useCallback((nextUser: UserInfo | null, options?: { signedInHere?: boolean }) => {
     const previous = currentUser.current;
     const identityChanged = previous?.id !== nextUser?.id || previous?.esntlId !== nextUser?.esntlId;
     const authorizationChanged = previous?.authorizationVersion !== nextUser?.authorizationVersion;
@@ -141,11 +143,13 @@ export function AuthProvider({
       purgeBoardDraftStorage();
       // 목록 조건(검색어 포함)도 사용자 귀속이다 — 다음 사용자가 이어받지 않게 함께 지운다.
       purgeSessionListState();
+      // 화면 사이 대상 인계도 이전 계정이 고른 것이다 — 다시 연 화면이 그 대상으로 조회하지 않게 한다.
+      purgeAllHandoffs();
     }
     if (nextUser) {
       markSignedIn();
       signInCheck.current = null;
-      const reason = reloadReasonForConfirmedUser(shownUser.current, nextUser);
+      const reason = options?.signedInHere ? null : reloadReasonForConfirmedUser(shownUser.current, nextUser);
       shownUser.current = nextUser;
       // 문서를 다시 받는 일은 비동기다 — 받는 동안에도 위에서 비운 캐시와 아래의 새 사용자로 그려 이전 계정의 자료를 쓰지 않는다.
       if (reason === 'account') reopenForAnotherAccount();
@@ -221,8 +225,8 @@ export function AuthProvider({
   const login = useCallback(async (credentials: LoginCredentials) => {
     mfaPending.current = false;
     setMfaPending(false);
-    // 이 탭이 직접 고른 계정이다 — 로그인 화면이 끝나고 스스로 이동하므로 다른 계정 확정으로 보고 다시 받지 않는다.
-    shownUser.current = null;
+    // 표시하던 사용자(shownUser)는 비우지 않는다 — 이 시도가 실패하거나 추가 인증에서 멈추면 문서는 여전히 이전 계정의 것이고, 시도 중에
+    //   다른 탭의 계정이 먼저 확정돼도 그 판정은 이전 계정과 비교해야 한다. 이 시도가 확정한 사용자만 아래에서 다시 열기를 건너뛴다.
     signInCheck.current = null;
     advanceAuthorizationRequestEpoch();
     const epoch = ++requestEpoch.current;
@@ -250,7 +254,8 @@ export function AuthProvider({
       // 전역 상태 업데이트
       const userData = await authService.getCurrentUser();
       if (epoch !== requestEpoch.current) throw new Error('Superseded authentication attempt');
-      commitUser(userData);
+      // 이 탭이 직접 고른 계정이다 — 로그인 화면이 끝나고 스스로 전체 문서를 다시 받으므로 다른 계정 확정으로 보고 다시 열지 않는다.
+      commitUser(userData, { signedInHere: true });
       return result;
     } catch (error) {
       // 요청 제한·서비스 장애만 따로 말하고 나머지는 같은 문구다(DIP D2).
@@ -322,8 +327,11 @@ export function AuthProvider({
     };
     // [2026-10-01 결정 17] 다른 탭의 로그인·로그아웃을 따른다. 로그아웃은 '만료' 안내 없이 로그인 화면으로 보낸다 —
     //   사용자가 직접 한 일이다. 다시 로그인했으면 서버에 현재 사용자를 다시 묻는다.
-    const stopListening = listenSession((message) => {
+    const stopListening = listenSession((message, sentByThisDocument) => {
       if (message.type === 'signed-in') {
+        // 이 탭의 로그인이 보낸 알림이다 — 로그인이 스스로 사용자를 확인한다. 다른 탭의 로그인처럼 확인을 새로 시작하면 진행 중인 로그인이
+        //   밀려나 실패한다(맞는 자격에도 로그인 오류를 그리고 전체 문서를 다시 받지 않는다).
+        if (sentByThisDocument) return;
         if (mfaPending.current) {
           invalidateAuthCheck();
           advanceAuthorizationRequestEpoch();
@@ -337,6 +345,8 @@ export function AuthProvider({
         authorizationChanged();
         return;
       }
+      // 이 탭의 로그아웃이 보낸 알림도 다른 탭의 로그아웃과 같이 처리한다 — 로그아웃 요청 중에 시작된 확인이 아직 끝나지 않았던 세션으로
+      //   이전 사용자를 다시 확정하지 못하게 무효화하고, 이미 확정했으면 아래에서 다시 비운다.
       // 지금 사용자가 없어도 진행 중인 확인이 이전 사용자를 되살리지 않게 먼저 무효화한다.
       invalidateAuthCheck();
       // 세션은 이미 끝났다(다른 탭의 로그아웃) — 사용자 재확인이 먼저 실패해 사용자가 비었어도 보낼 수 없는 대기 일을 거두고 다시

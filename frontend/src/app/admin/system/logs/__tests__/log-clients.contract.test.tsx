@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '@/types/generated-api';
@@ -565,6 +565,37 @@ describe('logs cluster modernization (m-1): LGN full-result xlsx export wiring',
       exportLoginLogsOperation,
       { reason: '접속 이상 조사', searchKeyword: 'alice' },
     );
+  });
+
+  it('사유 창을 연 뒤 조회 조건이 바뀌면 반출하지 않는다 — 인계한 로그인 ID 가 계정 전환으로 지워져도 전체 기간으로 넓어지지 않는다', async () => {
+    const { handOffTarget, clearTargetHandoff, purgeAllHandoffs } = await import('@/lib/navigation/target-handoff');
+    handOffTarget('login-log-user', { id: 'ESNTL_A', loginId: 'alice', name: '앨리스' });
+    try {
+      clientHarness.queryData = pageOf(LOGIN_ROW);
+      render(<SystemLogsLoginClient />);
+
+      // 조건이 그대로면 인계한 로그인 ID 로 반출한다.
+      fireEvent.click(screen.getByRole('button', { name: '전체 결과 엑셀 다운로드' }));
+      fireEvent.change(screen.getByLabelText('내보내기 사유'), { target: { value: '접속 이상 조사' } });
+      fireEvent.click(screen.getByRole('button', { name: '내보내기' }));
+      expect(downloadHarness.navigateToDownload).toHaveBeenCalledWith(
+        exportLoginLogsOperation,
+        { reason: '접속 이상 조사', searchKeyword: 'alice' },
+      );
+      await waitFor(() => expect(screen.queryByLabelText('내보내기 사유')).toBeNull());
+      downloadHarness.navigateToDownload.mockReset();
+
+      fireEvent.click(screen.getByRole('button', { name: '전체 결과 엑셀 다운로드' }));
+      fireEvent.change(screen.getByLabelText('내보내기 사유'), { target: { value: '접속 이상 조사' } });
+      act(() => { purgeAllHandoffs(); });
+      fireEvent.click(screen.getByRole('button', { name: '내보내기' }));
+
+      expect(downloadHarness.navigateToDownload).not.toHaveBeenCalled();
+      expect(toastHarness.error).toHaveBeenCalledWith('조회 조건이 바뀌었습니다. 조건을 확인한 뒤 다시 내보내 주세요.');
+      await waitFor(() => expect(screen.queryByLabelText('내보내기 사유')).toBeNull());
+    } finally {
+      clearTargetHandoff('login-log-user');
+    }
   });
 
   it('blocks navigation and explains the server row cap when the result set exceeds it', () => {
