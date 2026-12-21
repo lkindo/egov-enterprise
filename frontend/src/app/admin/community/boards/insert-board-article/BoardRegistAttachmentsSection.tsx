@@ -17,6 +17,7 @@ export function BoardRegistAttachmentsSection({
   attachments,
   onRetryAttachments,
   pendingDeleteKey,
+  canDeleteAttachment,
   handleDeleteAttachment,
   uploadLimits,
   selectedMediaCount,
@@ -27,7 +28,8 @@ export function BoardRegistAttachmentsSection({
   attachments: AttachmentItem[];
   onRetryAttachments: () => void;
   pendingDeleteKey: string | null;
-  handleDeleteAttachment?: (file: AttachmentItem) => Promise<void>;
+  canDeleteAttachment: boolean;
+  handleDeleteAttachment: (file: AttachmentItem) => Promise<void>;
   uploadLimits: ReturnType<typeof boardUploadLimits>;
   selectedMediaCount: number;
   onNewFilesChange: (files: File[]) => void;
@@ -56,7 +58,7 @@ export function BoardRegistAttachmentsSection({
               return (
                 <li key={key} className="flex items-center justify-between gap-3 px-3 py-2">
                   <span className="truncate text-[length:var(--font-size-body)]">{file.orignlFileNm}</span>
-                  {handleDeleteAttachment && (
+                  {canDeleteAttachment && (
                     <Button
                       type="button"
                       variant="outline"
@@ -78,7 +80,7 @@ export function BoardRegistAttachmentsSection({
         )
       )}
 
-      {!handleDeleteAttachment && attachments.length > 0 && (
+      {!canDeleteAttachment && attachments.length > 0 && (
         <p role="note" className="text-[length:var(--font-size-body)] text-muted-foreground">
           기존 첨부파일을 삭제할 권한이 없습니다.
         </p>
@@ -90,7 +92,7 @@ export function BoardRegistAttachmentsSection({
       ) : uploadLimits.remaining === 0 ? (
         <p role="note" className="text-[length:var(--font-size-body)] text-muted-foreground">
           이 게시판의 첨부 파일 수({uploadLimits.boardMaxFiles}개)를 모두 채웠습니다.
-          {handleDeleteAttachment && ' 새 파일을 붙이려면 기존 첨부를 먼저 삭제하세요.'}
+          {canDeleteAttachment && ' 새 파일을 붙이려면 기존 첨부를 먼저 삭제하세요.'}
         </p>
       ) : (
         <div className="space-y-2">

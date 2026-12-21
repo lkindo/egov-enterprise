@@ -369,7 +369,8 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
               existingAtchFileSn={existingAtchFileSn} isAttachmentError={isAttachmentError}
               attachments={attachments} onRetryAttachments={() => void refetchAttachments()}
               pendingDeleteKey={deleteFileFlight.pendingKey}
-              handleDeleteAttachment={canDeleteAttachment ? handleDeleteAttachment : undefined}
+              canDeleteAttachment={canDeleteAttachment}
+              handleDeleteAttachment={handleDeleteAttachment}
               uploadLimits={uploadLimits} selectedMediaCount={selectedMediaFiles.length}
               onNewFilesChange={setNewFiles}
             />
