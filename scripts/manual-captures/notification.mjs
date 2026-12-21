@@ -89,7 +89,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       ],
     });
 
-    // ROLE_USER 는 사이드바 메뉴(2030400)가 없으므로 드로어 링크로 진입
+    // 헤더 알림 드로어의 링크로 진입(일반 사용자 사이드바 메뉴 2030400 도 함께 활성화)
     await drawer.getByRole('link', { name: '알림 센터에서 전체 보기', exact: true }).click();
     await userPage.waitForURL('**/admin/notifications', { timeout: 20_000 });
     await userPage.getByRole('heading', { level: 1, name: '알림 센터', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });

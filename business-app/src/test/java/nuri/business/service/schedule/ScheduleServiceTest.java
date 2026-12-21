@@ -197,6 +197,33 @@ class ScheduleServiceTest {
         assertThat(existing.getSchdlPicId()).isEqualTo("user1");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"   ", " 1 "})
+    @DisplayName("등록·수정은 공백·빈 문자열 일정 구분을 NULL로 정규화하고 유효한 코드는 앞뒤 공백을 제거해 저장한다")
+    void createAndUpdateNormalizeBlankScopeToNull(String rawScope) {
+        ScheduleDto dto = ScheduleDto.builder().schdlNm("구분 정규화 일정").schdlBgngYmd("20261020")
+                .schdlSeCd(rawScope).version(0).build();
+        given(scheduleRepository.save(any(Schedule.class)))
+                .willReturn(Schedule.builder().schdlSn(2L).build());
+
+        scheduleService.createSchedule("user1", dto);
+
+        var saved = org.mockito.ArgumentCaptor.forClass(Schedule.class);
+        verify(scheduleRepository).save(saved.capture());
+        String expectedScope = rawScope == null || rawScope.isBlank() ? null : rawScope.trim();
+        assertThat(saved.getValue().getSchdlSeCd()).isEqualTo(expectedScope);
+
+        Schedule existing = Schedule.builder().schdlSn(1L).schdlNm("기존 일정")
+                .schdlBgngYmd("20261020").schdlSeCd("2").schdlPicId("user1").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 0);
+        given(scheduleRepository.findById(1L)).willReturn(Optional.of(existing));
+
+        scheduleService.updateSchedule(1L, "user1", dto);
+
+        assertThat(existing.getSchdlSeCd()).isEqualTo(expectedScope);
+    }
+
     @Test
     @DisplayName("일정 생성 - 첨부 할당 거부 시 저장하지 않는다")
     void createSchedule_deniedAttachmentDoesNotSave() {

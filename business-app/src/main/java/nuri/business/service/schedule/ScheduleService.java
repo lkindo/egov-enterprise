@@ -52,9 +52,14 @@ public class ScheduleService {
     static final String COMPANY_WIDE = "3";
     private static final Set<String> SCOPES = Set.of("1", "2", COMPANY_WIDE);
 
+    /** 일정 구분을 정규화한다. 빈 문자열·공백은 미지정(null)으로 저장해 DB CHECK 제약과 맞춘다. */
+    private static String normalizeScope(String schdlSeCd) {
+        return hasText(schdlSeCd) ? schdlSeCd.trim() : null;
+    }
+
     /** 일정 구분을 확인하고 전사 일정이면 수정 대행 권한을 요구한다. 비어 있는 구분도 받는다(개인 목록·달력이 담당자로 거른다). */
     private static void assertScope(String schdlSeCd) {
-        if (!hasText(schdlSeCd)) return;
+        if (schdlSeCd == null) return;
         if (!SCOPES.contains(schdlSeCd)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "일정 공유 범위를 확인해 주세요.");
         }
@@ -230,7 +235,8 @@ public class ScheduleService {
     @Transactional
     public Long createSchedule(String userId, ScheduleDto dto) {
         requireStartDate(dto);
-        assertScope(dto.getSchdlSeCd());
+        String scope = normalizeScope(dto.getSchdlSeCd());
+        assertScope(scope);
         String schdlNm = requireScheduleName(dto);
         String startYmd = normalizeAndValidateDate(dto.getSchdlBgngYmd());
         String endYmd = validateEndDateOrder(startYmd, dto.getSchdlEndYmd());
@@ -245,7 +251,7 @@ public class ScheduleService {
         //   그래서 인증 주체(loginId)로 고정한다 — BE 헌법 제8조 2항(소유 컬럼이 실제 저장하는 축과 일치),
         //   BoardService.createPost 의 저자 위조 차단과 동일한 패턴.
         Schedule entity = Schedule.builder()
-                .schdlSeCd(dto.getSchdlSeCd())
+                .schdlSeCd(scope)
                 // [부서 귀속] 소속 조직은 서버가 정한다. 클라이언트 값을 신뢰하면 남의 부서 일정으로
                 //   끼워 넣을 수 있고, 미전송 시 null 이 되어 부서 목록에서 사라진다.
                 .schdlDeptId(resolveDeptId(userId))
@@ -274,7 +280,8 @@ public class ScheduleService {
         requireStartDate(dto);
         // 전사 일정을 고치거나 전사로 바꾸는 일은 대행 권한 보유자만 — 등록자라는 이유로 전사 공지를 고치지 못한다.
         assertCompanyWideUpdate(entity.getSchdlSeCd());
-        assertScope(dto.getSchdlSeCd());
+        String scope = normalizeScope(dto.getSchdlSeCd());
+        assertScope(scope);
         String schdlNm = requireScheduleName(dto);
         String startYmd = normalizeAndValidateDate(dto.getSchdlBgngYmd());
         String endYmd = validateEndDateOrder(startYmd, dto.getSchdlEndYmd());
@@ -285,11 +292,11 @@ public class ScheduleService {
             attachmentAssignmentPolicy.assertAssignable(atchFileSn);
         }
 
-        boolean becomesDepartmentShared = "1".equals(dto.getSchdlSeCd()) && !"1".equals(entity.getSchdlSeCd());
+        boolean becomesDepartmentShared = "1".equals(scope) && !"1".equals(entity.getSchdlSeCd());
         entity.updateAll(
                 schdlNm,
                 dto.getSchdlCn(),
-                dto.getSchdlSeCd(),
+                scope,
                 dto.getSchdlKndCd(),
                 startYmd,
                 endYmd,

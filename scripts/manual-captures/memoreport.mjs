@@ -77,7 +77,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
     await loginViaUi(userPage, webUrl, credentials.user);
     await dismissNoticePopups(userPage);
 
-    // 1. memo-01-received-list (ROLE_USER 는 메뉴 9030600 이 없어 직접 URL 진입)
+    // 1. memo-01-received-list (나의 업무 > 메모보고 관리)
     await userPage.goto(`${webUrl}/admin/operation/memo-reports`, { waitUntil: 'load' });
     await userPage.getByRole('heading', { level: 1, name: '메모 보고 관리', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
     const memoTable = userPage.getByRole('table', { name: '메모 보고 목록' });

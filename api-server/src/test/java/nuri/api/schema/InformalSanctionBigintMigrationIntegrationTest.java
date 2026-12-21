@@ -39,6 +39,13 @@ class InformalSanctionBigintMigrationIntegrationTest extends SharedPostgresMigra
                     """);
         }
 
+        flyway(MigrationVersion.fromVersion("2.78")).migrate();
+        try (Connection connection = openConnection();
+             Statement statement = connection.createStatement()) {
+            assertThat(foreignKeyIsValidated(statement, "fk_tb_rward_manage_tb_ifml_atrz_info"))
+                    .isTrue();
+        }
+
         migrateThroughAuthorizationCutover();
 
         try (Connection connection = openConnection();
@@ -73,8 +80,13 @@ class InformalSanctionBigintMigrationIntegrationTest extends SharedPostgresMigra
             assertThat(serialSequence(statement, "tb_ifml_atrz_info", "ifml_atrz_sn"))
                     .isEqualTo("public.sq_ifml_atrz_sn");
             assertThat(primaryKeyColumn(statement, "tb_ifml_atrz_info")).isEqualTo("ifml_atrz_sn");
-            assertThat(foreignKeyIsValidated(statement, "fk_tb_rward_manage_tb_ifml_atrz_info"))
-                    .isTrue();
+            // V2_172(D10) 에서 결재 연동 FK 는 제거하되 ifml_atrz_sn 물리 컬럼과 이관된 데이터는 보존한다.
+            assertThat(constraintExists(statement, "fk_tb_rward_manage_tb_ifml_atrz_info"))
+                    .isFalse();
+            statement.executeUpdate("""
+                    INSERT INTO tb_rward_manage (rwrd_user_id, rwrd_cd, rwrd_nm, ifml_atrz_sn)
+                    VALUES ('APPLICANT', 'R002', '독립 포상', 999999), ('APPLICANT', 'R003', '연결 없음', NULL)
+                    """);
             assertThat(standardTermDomain(statement, "IFML_ATRZ_SN")).isEqualTo("일련번호N19");
 
             long generatedSn;
@@ -146,6 +158,15 @@ class InformalSanctionBigintMigrationIntegrationTest extends SharedPostgresMigra
                 """.formatted(tableName))) {
             assertThat(result.next()).isTrue();
             return result.getString(1);
+        }
+    }
+
+    private boolean constraintExists(Statement statement, String constraintName) throws SQLException {
+        try (ResultSet result = statement.executeQuery("""
+                SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='%s')
+                """.formatted(constraintName))) {
+            assertThat(result.next()).isTrue();
+            return result.getBoolean(1);
         }
     }
 

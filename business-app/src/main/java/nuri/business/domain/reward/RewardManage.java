@@ -41,7 +41,7 @@ public class RewardManage extends BaseEntity {
     private String cntrbCn;
 
     /*
-     * [2026-10-19] 승인 필드(승인자·승인 여부·승인 일시·반려 사유·연결 결재)는 승인 절차가 제품에 없어 API·화면에서 걷었다.
+     * 승인 필드(승인자·승인 여부·승인 일시·반려 사유)는 승인 절차가 제품에 없어 API·화면에서 걷었다.
      *   물리 컬럼은 남기므로 매핑만 읽기 전용으로 둔다 — 앱은 이 컬럼들에 쓰지 않는다(새 포상의 승인 여부도 비워 둔다).
      */
     @Column(length = 20, insertable = false, updatable = false)
@@ -62,14 +62,6 @@ public class RewardManage extends BaseEntity {
     @JoinColumn(name = "atch_file_sn", referencedColumnName = "atch_file_sn", insertable = false, updatable = false,
         foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private nuri.business.domain.file.FileMaster fileMaster;
-
-    @Column(name = "ifml_atrz_sn", insertable = false, updatable = false)
-    private Long ifmlAtrzSn;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "ifml_atrz_sn", referencedColumnName = "ifml_atrz_sn", insertable = false, updatable = false,
-        foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
-    private nuri.business.domain.informalsanction.InformalSanction informalSanction;
 
     // Phase 5.2: 팩토리 파라미터 기반 private 생성자 (빌더/create() 위임 대상)
     private RewardManage(Long rwrdSn, String rwrdUserId, String rwrdCd, String rwrdYmd, String rwrdNm,

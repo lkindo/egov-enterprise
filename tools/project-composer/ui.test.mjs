@@ -458,15 +458,17 @@ test('automatic cards stay reachable by keyboard, open their reason when pressed
   await expect(page.locator('#plan-status')).toContainText('해제로 함께 포함되던 기능');
   await expect(page.locator('#plan-status')).toContainText('게시판·지식');
   // 시작 구성을 고르면 그 구성 이름으로 말한다. 새 구성이 직접 포함하는 기능(게시판·댓글)은 '빠졌다' 고 말하지 않는다.
-  //   커뮤니티는 게시판·댓글을, 포상은 약식 전자결재를 끌어오고, 협업 기본에는 약식 전자결재만 없다(템플릿은 선택 연동이다).
+  //   커뮤니티는 게시판·댓글을 끌어온다. '공통 기반 + 설문'으로 바꾸면 둘 다 빠졌다고 말하고, '협업 기본'은 둘 다 직접 포함한다.
   await page.locator('#capability-community').focus();
   await page.keyboard.press('Space');
   await expect(page.locator('#plan-status')).toContainText('커뮤니티 선택으로');
-  await page.locator('#capability-reward').focus();
+  await page.locator('#preset').selectOption('survey');
+  await expect(page.locator('#plan-status')).toHaveText('‘공통 기반 + 설문’ 구성 선택으로 함께 포함되던 기능 2개가 빠졌습니다(게시판·지식, 댓글). ' + PLAN_READY);
+  await page.locator('#capability-community').focus();
   await page.keyboard.press('Space');
-  await expect(page.locator('#plan-status')).toContainText('포상 선택으로');
+  await expect(page.locator('#plan-status')).toContainText('커뮤니티 선택으로');
   await page.locator('#preset').selectOption('collaboration');
-  await expect(page.locator('#plan-status')).toHaveText('‘협업 기본’ 구성 선택으로 함께 포함되던 기능 1개가 빠졌습니다(약식 전자결재). ' + PLAN_READY);
+  await expect(page.locator('#plan-status')).toHaveText(PLAN_READY);
   assert.deepEqual(pageErrors, []);
 });
 
@@ -772,9 +774,10 @@ test('a saved recipe file fills the name, selection and structure and is re-chec
  */
 test('the summary stays in view with its buttons while long details scroll inside it', { timeout: 60_000 }, async t => {
   const { page, pageErrors } = await realCatalogPage(t);
-  // 자동 포함이 여럿인 선택: 도움말은 게시판·댓글을, 포상은 결재를 끌어온다(업무 홈 이행 뒤 대시보드는 알림 하나만 끌어온다).
+  // 자동 포함과 저하·메뉴 상세가 길어져 내부 스크롤이 생기는 선택: 도움말이 게시판·댓글을 끌어온다(포상→결재 의존은 V2_172 로 제거됐다).
   await page.locator('#capability-help').check();
-  await page.locator('#capability-reward').check();
+  await page.locator('#capability-mail').check();
+  await page.locator('#capability-informalsanction').check();
   await expect(page.locator('#auto-included > div').first()).toBeVisible();
   const inView = async locator => {
     const box = await locator.boundingBox();

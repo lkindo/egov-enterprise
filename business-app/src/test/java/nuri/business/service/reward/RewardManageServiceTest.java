@@ -306,7 +306,6 @@ class RewardManageServiceTest {
         assertThat(entity.getAtrzrId()).isNull();
         assertThat(entity.getAprvDt()).isNull();
         assertThat(entity.getRtnRsnCn()).isNull();
-        assertThat(entity.getIfmlAtrzSn()).isNull();
         assertThat(entity.getFrstRgtrId()).isNull();
         assertThat(entity.getLastMdfrId()).isNull();
         assertThat(entity.getRwrdNm()).isEqualTo("포상");
@@ -319,7 +318,9 @@ class RewardManageServiceTest {
     void approvalSurfaceIsRetiredAndRetainedColumnsAreReadOnly() throws Exception {
         assertThat(java.util.Arrays.stream(RewardManageDto.class.getDeclaredFields()).map(java.lang.reflect.Field::getName))
                 .doesNotContain("sanctnerId", "confmAt", "sanctnDt", "returnResn", "ifmlAtrzSn");
-        for (String column : List.of("atrzrId", "confmYn", "aprvDt", "rtnRsnCn", "ifmlAtrzSn")) {
+        assertThat(java.util.Arrays.stream(RewardManage.class.getDeclaredFields()).map(java.lang.reflect.Field::getName))
+                .doesNotContain("ifmlAtrzSn", "informalSanction");
+        for (String column : List.of("atrzrId", "confmYn", "aprvDt", "rtnRsnCn")) {
             jakarta.persistence.Column mapping =
                     RewardManage.class.getDeclaredField(column).getAnnotation(jakarta.persistence.Column.class);
             assertThat(mapping).as(column + " 매핑").isNotNull();
