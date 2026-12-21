@@ -95,9 +95,10 @@ public final class MigrationPlanner {
         }
 
         List<String> plannerBlockers = new ArrayList<>();
+        Map<String, String> sourceNotations = new HashMap<>();
         Map<String, List<TableMapping>> resolvedMappings = resolveMappings(
-                snapshot.objects(), mapping.tables(), plannerBlockers);
-        Set<String> lookedUp = resolveLookups(snapshot.objects(), mapping.tables(), plannerBlockers);
+                snapshot.objects(), mapping.tables(), sourceNotations, plannerBlockers);
+        Set<String> lookedUp = resolveLookups(snapshot.objects(), mapping.tables(), sourceNotations, plannerBlockers);
         List<MigrationObjectPlan> objectPlans = snapshot.objects().stream()
                 .map(object -> planObject(object, resolvedMappings.get(object.stableId()), decisions.get(object.stableId())))
                 .toList();
@@ -119,7 +120,7 @@ public final class MigrationPlanner {
         }
         // [ADR-0029 L3e] 덤프만 하는 표는 적재하지 않고 보관만 한다 — 검토자가 EXPORT_ONLY 로 명시해야 한다. 조회 조인이 읽는
         //   표(L3d)를 함께 보관하면 그 처분은 위 LOOKUP_INPUT 규칙이 정한다 — 두 처분을 동시에 요구하지 않는다.
-        Set<String> dumpOnly = resolveDumpOnlyTables(snapshot.objects(), mapping, resolvedMappings, plannerBlockers);
+        Set<String> dumpOnly = resolveDumpOnlyTables(snapshot.objects(), mapping, resolvedMappings, sourceNotations, plannerBlockers);
         objectPlans.stream()
                 .filter(object -> dumpOnly.contains(object.sourceObjectId()))
                 .filter(object -> !lookedUp.contains(object.sourceObjectId()))
@@ -161,6 +162,7 @@ public final class MigrationPlanner {
     private static Map<String, List<TableMapping>> resolveMappings(
             List<CatalogObject> objects,
             List<TableMapping> mappings,
+            Map<String, String> sourceNotations,
             List<String> blockers) {
         List<CatalogObject> tables = objects.stream()
                 .filter(object -> object.kind() == ObjectKind.TABLE)
@@ -186,6 +188,7 @@ public final class MigrationPlanner {
                 continue;
             }
             CatalogObject table = matches.getFirst();
+            recordNotation(sourceNotations, table.stableId(), mapping.source(), blockers);
             stableIds.put(mapping.source(), table.stableId());
             resolved.computeIfAbsent(table.stableId(), ignored -> new ArrayList<>()).add(mapping);
         }
@@ -203,6 +206,7 @@ public final class MigrationPlanner {
     private static Set<String> resolveLookups(
             List<CatalogObject> objects,
             List<TableMapping> mappings,
+            Map<String, String> sourceNotations,
             List<String> blockers) {
         List<CatalogObject> tables = objects.stream()
                 .filter(object -> object.kind() == ObjectKind.TABLE)
@@ -222,7 +226,9 @@ public final class MigrationPlanner {
                             : "MappingSpec 조회 표가 inventory에서 모호함: ") + lookup.source());
                     continue;
                 }
-                lookedUp.add(matches.getFirst().stableId());
+                String stableId = matches.getFirst().stableId();
+                recordNotation(sourceNotations, stableId, lookup.source(), blockers);
+                lookedUp.add(stableId);
             }
         }
         return lookedUp;
@@ -236,6 +242,7 @@ public final class MigrationPlanner {
             List<CatalogObject> objects,
             MappingSpec mapping,
             Map<String, List<TableMapping>> resolvedMappings,
+            Map<String, String> sourceNotations,
             List<String> blockers) {
         List<CatalogObject> tables = objects.stream()
                 .filter(object -> object.kind() == ObjectKind.TABLE)
@@ -256,11 +263,26 @@ public final class MigrationPlanner {
                 continue;
             }
             String id = matches.getFirst().stableId();
+            recordNotation(sourceNotations, id, archive.source(), blockers);
             if (!resolvedMappings.containsKey(id)) {
                 dumpOnly.add(id);
             }
         }
         return dumpOnly;
+    }
+
+    /** 같은 inventory 표를 가리키는 매핑·조회·보관 선언의 소스 표기가 다르면 보호 컬럼 교차 검사가 갈라지므로 차단한다. */
+    private static void recordNotation(
+            Map<String, String> sourceNotations,
+            String stableId,
+            String rawSource,
+            List<String> blockers) {
+        String normalized = rawSource.trim().toLowerCase(java.util.Locale.ROOT);
+        String previous = sourceNotations.putIfAbsent(stableId, normalized);
+        if (previous != null && !previous.equals(normalized)) {
+            blockers.add("같은 소스 표를 가리키는 매핑·조회·보관 선언의 소스 표기가 다릅니다: '"
+                    + rawSource + "' — 같은 표기로 통일하십시오");
+        }
     }
 
     private static MigrationObjectPlan planObject(

@@ -49,6 +49,9 @@
       "src/extensions/board",
       "src/app/components/dashboard/BoardHome.tsx",
       "src/queries/board-home-query.ts",
+      "src/queries/board-post-keys.ts",
+      "src/queries/board-post-like-sync.ts",
+      "src/queries/board-post-list-invalidation.ts",
       "src/app/admin/community/board",
       "src/components/features/satisfaction"
     ],

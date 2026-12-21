@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -230,4 +231,107 @@ test('multi-account pool, edge-bff and realistic rate-limit scenarios satisfy wo
   assert.match(workflow, /rate_limit_mode:/);
   assert.match(workflow, /target_path:/);
   assert.doesNotMatch(workflow, /K6_CLOUD_TOKEN/);
+});
+
+test('login load accounts are always separated from the setup session account', () => {
+  const configSrc = fs.readFileSync('test/load-tests/config.js', 'utf8');
+  assert.match(configSrc, /export function resolveLoginAccounts\(/);
+  assert.match(configSrc, /export function getLoginTestAccount\(/);
+  const start = configSrc.indexOf('export function resolveLoginAccounts(');
+  const end = configSrc.indexOf('export const TEST_ACCOUNTS', start);
+  const slice = configSrc.slice(start, end).replace('export function ', 'function ');
+  const run = (expr) => JSON.parse(runInNewContext(`${slice}\nJSON.stringify(${expr})`, {}, { timeout: 1000 }));
+  assert.deepEqual(
+    run('resolveLoginAccounts("webmaster:1,k6_1:pw1,k6_1:dup,k6_2:pw2", "", "webmaster", "TEST1", "1")'),
+    [{ username: 'k6_1', password: 'pw1' }, { username: 'k6_2', password: 'pw2' }],
+  );
+  assert.deepEqual(
+    run('resolveLoginAccounts("", "webmaster:1,pool_1:pw", "webmaster", "TEST1", "1")'),
+    [{ username: 'pool_1', password: 'pw' }],
+  );
+  assert.deepEqual(
+    run('resolveLoginAccounts("", "", "webmaster", "TEST1", "1")'),
+    [{ username: 'TEST1', password: '1' }],
+  );
+  assert.deepEqual(
+    run('resolveLoginAccounts("", "", "webmaster", "", "")'),
+    [],
+  );
+  assert.deepEqual(
+    run('resolveLoginAccounts("webmaster:1", "webmaster:1", "webmaster", "webmaster", "1")'),
+    [],
+  );
+  assert.match(configSrc, /LOOPBACK_TARGET\s*=\s*\/\^https\?:\\\/\\\//);
+  assert.match(configSrc, /LOOPBACK_TARGET \? 'TEST1' : ''/);
+  assert.match(scenario, /getLoginTestAccount\(__VU\)/);
+  assert.doesNotMatch(scenario, /function runLoginTest\(\)[\s\S]*?getTestAccount\(__VU\)/);
+  assert.match(scenario, /function runLoginTest\(\)[\s\S]*?jar:\s*new http\.CookieJar\(\)/);
+  assert.match(scenario, /LOGIN_TEST_ACCOUNTS\.length === 0 \|\| LOGIN_TEST_ACCOUNTS\.some/);
+});
+
+test('weekly load workflow injects and verifies tracePinnedThreads and provisions distinct login accounts', () => {
+  assert.match(workflow, /LOAD_TEST_LOGIN_ACCOUNTS:\s*\$\{\{\s*secrets\.LOAD_TEST_LOGIN_ACCOUNTS\s*\}\}/);
+  assert.match(workflow, /-Djdk\.tracePinnedThreads=full/);
+  assert.match(workflow, /docker compose exec -T api sh -c[\s\S]*?-Djdk\.tracePinnedThreads=full/);
+  assert.match(workflow, /k6login/);
+  assert.match(workflow, /FROM tb_user_info WHERE esntl_id = 'USRCNFRM_00000000002'/);
+  assert.match(workflow, /ON CONFLICT \(esntl_id\) DO NOTHING RETURNING esntl_id/);
+  assert.match(workflow, /virtual thread pinning was not observed/);
+  assert.doesNotMatch(workflow, /\{bcrypt\}/);
+
+  // YAML 블록에서 꺼낸 run 스크립트를 bash -n 으로 파싱해 heredoc 들여쓰기 등 구문 오류를 막는다.
+  const extractRun = (stepName) => {
+    const start = workflow.indexOf(`- name: ${stepName}\n`);
+    assert.notEqual(start, -1, `missing step: ${stepName}`);
+    const runStart = workflow.indexOf('        run: |\n', start);
+    assert.notEqual(runStart, -1, `missing run block: ${stepName}`);
+    const after = workflow.slice(runStart + '        run: |\n'.length);
+    const lines = [];
+    for (const line of after.split('\n')) {
+      if (line === '' || line.startsWith('          ')) lines.push(line.slice(10));
+      else break;
+    }
+    return lines.join('\n');
+  };
+  const bashBinary = process.platform === 'win32'
+    ? ['C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files\\Git\\usr\\bin\\bash.exe'].find((p) => fs.existsSync(p))
+    : 'bash';
+  for (const stepName of ['Start Backend (docker compose)', 'Run k6 Load Test', 'Report Virtual Thread Pinning', 'Summarize API pressure']) {
+    const script = extractRun(stepName).replace(/\$\{\{[^}]*\}\}/g, 'stub');
+    // Indented heredoc delimiters silently swallow the rest of the step in bash.
+    for (const heredoc of script.matchAll(/<<-?['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/g)) {
+      const marker = heredoc[1];
+      assert.match(script, new RegExp(`^${marker}$`, 'm'), `${stepName} heredoc terminator '${marker}' must start at column 0`);
+    }
+    if (bashBinary) {
+      const check = spawnSync(bashBinary, ['-n'], { input: script, encoding: 'utf8' });
+      assert.equal(check.error, undefined, `bash failed to run for ${stepName}: ${check.error?.message}`);
+      assert.equal(check.status, 0, `${stepName} bash syntax error:\n${check.stderr}`);
+    }
+  }
+  // 외부 호스트(localhost.example.invalid 등)가 로컬 자동 계정 시드·로컬 로그 분석으로 오인되지 않는지 실제 조건으로 검증한다.
+  const localGuardMatch = extractRun('Report Virtual Thread Pinning').match(/if \[ "\$\{LOAD_TEST_SEED_EMPTY_BOARDS:-false\}" != "true" \] \|\| ! (printf[^\n]+); then/);
+  assert.ok(localGuardMatch, 'missing strict local-target guard in Report Virtual Thread Pinning');
+  assert.equal((workflow.match(/\$\{LOAD_TEST_SEED_EMPTY_BOARDS:-false\}/g) ?? []).length, 3,
+    'account seeding, pinning report and API pressure summary must share the same local-target guard');
+  if (bashBinary) {
+    const cases = [
+      ['true', 'http://localhost:8080', true],
+      ['true', 'http://127.0.0.1:8080', true],
+      ['true', 'http://[::1]:8080', true],
+      ['false', 'http://localhost:8080', false],
+      ['true', 'http://localhost.example.invalid:8080', false],
+      ['true', 'http://127.0.0.1.example.invalid', false],
+      ['true', 'https://example.invalid', false],
+    ];
+    for (const [seedFlag, baseUrl, expectedLocal] of cases) {
+      const probe = `if [ "\${LOAD_TEST_SEED_EMPTY_BOARDS:-false}" = "true" ] && ${localGuardMatch[1]}; then echo LOCAL; else echo EXTERNAL; fi`;
+      const result = spawnSync(bashBinary, ['-c', probe], {
+        env: { ...process.env, LOAD_TEST_SEED_EMPTY_BOARDS: seedFlag, BASE_URL: baseUrl },
+        encoding: 'utf8',
+      });
+      assert.equal(result.status, 0, `${seedFlag}/${baseUrl}: ${result.stderr}`);
+      assert.equal(result.stdout.trim(), expectedLocal ? 'LOCAL' : 'EXTERNAL', `target classification mismatch for ${seedFlag} ${baseUrl}`);
+    }
+  }
 });

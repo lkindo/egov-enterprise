@@ -140,6 +140,7 @@ HTML 하나만으로 성공을 선언하지 않는다. report가 실제 실행 �
 - `LOAD_TEST_USERNAME`
 - `LOAD_TEST_PASSWORD`
 - 선택: `LOAD_TEST_ACCOUNTS` (`user1:pass1,user2:pass2` 형식의 다중 테스트 계정 풀 — 미지정 시 단일 `TEST_USERNAME`/`TEST_PASSWORD` 로 폴백)
+- 선택: `LOAD_TEST_LOGIN_ACCOUNTS` (`load-levels.js` 의 로그인 부하 전용 계정 풀 — 단일 세션 정책으로 `TEST_USERNAME` 공유 토큰이 무효화되지 않도록 분리. 미지정 시 자체 Compose 실행은 VU 수만큼 일회용 `k6login*` 계정을 시드하고, 그 밖의 실행은 `LOAD_TEST_ACCOUNTS` 의 세션 계정 외 계정 → 루프백(또는 명시 `LOGIN_TEST_USERNAME`·`LOGIN_TEST_PASSWORD`) 기본 계정 순서로 고르며, 유효한 계정이 없으면 `setup()` 에서 중단한다)
 
 `workflow_dispatch` 는 기존 `load_level`(`100`/`500`/`1000`) 외에 두 실행 모드를 제공한다.
 
