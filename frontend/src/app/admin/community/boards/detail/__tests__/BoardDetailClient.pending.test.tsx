@@ -259,7 +259,8 @@ describe('BoardDetailClient action pending contract', () => {
     // 이름이 고정이라 단추 안의 추천 수는 설명으로 읽힌다.
     expect(like).toHaveAccessibleDescription('추천 3 추천한 글입니다. 다시 누르면 추천을 거둡니다.');
     expect(like).toHaveAttribute('aria-pressed', 'true');
-    expect(like).toHaveTextContent('추천 3');
+    expect(like).toHaveAccessibleDescription(/^추천 3(?: |$)/);
+    expect(document.getElementById('board-detail-like-count')).toBeVisible();
     expect(screen.getByRole('button', { name: '게시글 삭제' })).toBeDisabled();
 
     // 서버 사유가 없는 전송 오류는 일반 문구로 알린다.
@@ -270,7 +271,7 @@ describe('BoardDetailClient action pending contract', () => {
     expect(like).toHaveAccessibleName('게시글 추천');
     expect(like).toHaveAccessibleDescription('추천 2');
     expect(like).toHaveAttribute('aria-pressed', 'false');
-    expect(like).toHaveTextContent('추천 2');
+    expect(like).toHaveAccessibleDescription(/^추천 2(?: |$)/);
   });
 
   it('이미 추천한 글이면 서버 사유(409)를 그대로 알리고 추천수를 되돌린 뒤 글을 다시 읽는다 (DIP I6 ④)', async () => {
@@ -281,7 +282,7 @@ describe('BoardDetailClient action pending contract', () => {
     fireEvent.click(like);
 
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('이미 추천한 게시글입니다.', 'error'));
-    expect(like).toHaveTextContent('추천 2');
+    expect(like).toHaveAccessibleDescription(/^추천 2(?: |$)/);
     // 화면이 서버 상태와 달랐다 — 낙관 값을 되돌린 뒤 서버 판정(recommended)을 다시 읽는다.
     expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['article-detail', 'BBS-1', 31] });
   });
@@ -297,14 +298,14 @@ describe('BoardDetailClient action pending contract', () => {
 
     expect(like).toBeEnabled();
     expect(like).toHaveAttribute('aria-pressed', 'true');
-    expect(like).toHaveTextContent('추천 2');
+    expect(like).toHaveAccessibleDescription(/^추천 2(?: |$)/);
     expect(like).toHaveAccessibleDescription('추천 2 추천한 글입니다. 다시 누르면 추천을 거둡니다.');
     fireEvent.click(like);
 
     await waitFor(() => expect(mocks.cancelLikePost).toHaveBeenCalledWith('BBS-1', 31));
     expect(mocks.likePost).not.toHaveBeenCalled();
     await waitFor(() => expect(like).toHaveAttribute('aria-pressed', 'false'));
-    expect(like).toHaveTextContent('추천 1');
+    expect(like).toHaveAccessibleDescription(/^추천 1(?: |$)/);
     expect(like).toBeEnabled();
   });
 
@@ -315,13 +316,13 @@ describe('BoardDetailClient action pending contract', () => {
     const like = await screen.findByRole('button', { name: '게시글 추천' });
     fireEvent.click(like);
 
-    await waitFor(() => expect(like).toHaveTextContent('추천 7'));
+    await waitFor(() => expect(like).toHaveAccessibleDescription(/^추천 7(?: |$)/));
     expect(like).toHaveAttribute('aria-pressed', 'true');
     expect(like).toBeEnabled();
 
     fireEvent.click(like);
     await waitFor(() => expect(mocks.cancelLikePost).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(like).toHaveTextContent('추천 6'));
+    await waitFor(() => expect(like).toHaveAccessibleDescription(/^추천 6(?: |$)/));
     expect(like).toHaveAttribute('aria-pressed', 'false');
     expect(mocks.likePost).toHaveBeenCalledTimes(1);
   });
@@ -343,14 +344,14 @@ describe('BoardDetailClient action pending contract', () => {
     expect(like).toBeDisabled();
     expect(like).toHaveAttribute('aria-busy', 'true');
     expect(like).toHaveAttribute('aria-pressed', 'false');
-    expect(like).toHaveTextContent('추천 1');
+    expect(like).toHaveAccessibleDescription(/^추천 1(?: |$)/);
 
     rejectCancel(new Error('Request failed with status code 500'));
 
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('추천 취소 중 오류가 발생했습니다.', 'error'));
     expect(like).toBeEnabled();
     expect(like).toHaveAttribute('aria-pressed', 'true');
-    expect(like).toHaveTextContent('추천 2');
+    expect(like).toHaveAccessibleDescription(/^추천 2(?: |$)/);
     expect(mocks.likePost).not.toHaveBeenCalled();
   });
 

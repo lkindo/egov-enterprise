@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
@@ -39,7 +39,7 @@ import {
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { formatHms, formatYmdDash } from '@/lib/date-format';
-import { smsSchema, smsRecipientNumberSchema } from './sms-form-validation';
+import { SMS_COMPOSE_MAX_LENGTH, smsSchema, smsRecipientNumberSchema } from './sms-form-validation';
 import { useAppForm } from '@/hooks/useAppForm';
 import {
   Form,
@@ -91,14 +91,16 @@ function smsByteLength(text: string): number {
   return bytes;
 }
 
-/** [2026-09-26 DIP V9] 글자 수 제한만 있고 문자 요금·분할의 기준인 바이트를 보여 주지 않았다. */
-function SmsByteCounter({ text }: { text: string }) {
-  const bytes = smsByteLength(text);
+/** 단문 여부는 전송할 값으로 추정한다. 실제 인코딩 가능 여부는 발송 서버가 판정한다. */
+function SmsByteCounter({ text, usesSens }: { text: string; usesSens: boolean }) {
+  const bytes = smsByteLength(text.trim());
   const over = bytes > SMS_SHORT_BYTE_LIMIT;
   return (
     <p aria-live="polite" className={over ? 'text-xs text-destructive-emphasis ml-2' : 'text-xs text-muted-foreground ml-2'}>
       {bytes} / {SMS_SHORT_BYTE_LIMIT}바이트
-      {over && ' · 단문 한도를 넘었습니다. 게이트웨이에 따라 장문으로 보내거나 잘릴 수 있습니다.'}
+      {over && (usesSens
+        ? ' · 단문 한도를 넘었습니다. 전송 가능한 내용은 장문으로 발송됩니다.'
+        : ' · 단문 한도를 넘었습니다. 게이트웨이에 따라 장문으로 보내거나 잘릴 수 있습니다.')}
     </p>
   );
 }
@@ -227,10 +229,8 @@ export default function SmsAdminClient({
   });
   const deliveryConfigured = deliveryStatus?.deliveryConfigured === true;
 
-  /**
-   * [2026-09-26 DIP V9] 발신 번호 칸이 없어 '02-1234-5678' 이 몰래 실려 갔다 — 보낸 모든 문자가 이 기관의 번호가 아닌
-   * 예시 번호로 기록됐다. 배포에 등록된 발신 번호를 기본값으로 보이고 관리자가 확인·수정하게 한다.
-   */
+  const senderLocked = deliveryStatus?.senderTelnoLocked === true;
+  const usesSens = deliveryConfigured && deliveryStatus.senderImplementation === 'NaverSensSmsSender';
   const defaultSenderTelno = deliveryStatus?.defaultSenderTelno ?? '';
   const effectiveMaxRecipients = deliveryStatus?.maxRecipientsPerRequest ?? MAX_SMS_RECIPIENTS;
   const composeDefaults = () => ({ sndngTelno: defaultSenderTelno, rcptnTelno: '', sndngCn: '' });
@@ -243,6 +243,14 @@ export default function SmsAdminClient({
       sndngCn: ''
     }
   });
+
+  // 작성 중 고정 번호가 조회되거나 바뀔 수 있다. 본문과 수신자는 그대로 둔다.
+  const { setValue } = form;
+  useEffect(() => {
+    if (isSendOpen && senderLocked) {
+      setValue('sndngTelno', defaultSenderTelno, { shouldValidate: true });
+    }
+  }, [isSendOpen, senderLocked, defaultSenderTelno, setValue]);
 
   /** 선택을 합친다 — 같은 사람·같은 번호(recipientKey)는 한 번만. */
   const mergeRecipients = (incoming: RecipientSelection[]) => {
@@ -275,7 +283,7 @@ export default function SmsAdminClient({
   };
 
   const handleSend = async (values: z.infer<typeof smsComposeSchema>) => {
-    if (sendPendingRef.current) return;
+    if (!canSendSms || sendPendingRef.current) return;
     // 입력란에 남은 번호는 '추가' 를 누르지 않았어도 수신자로 친다 — 종전(번호 1건 화면)의 습관을 그대로 받는다.
     const typed = values.rcptnTelno.trim();
     const effective: RecipientSelection[] = typed
@@ -305,17 +313,11 @@ export default function SmsAdminClient({
       // ignoreUnknown 에 의해 조용히 버려졌고, 수신자 0명인 발송 이력만 남았다.
       // 사용자 수신자는 esntlId 만 싣고 서버가 휴대전화 번호를 해석한다.
       await smsAdminService.sendSms({
-        sndngTelno: values.sndngTelno,
+        sndngTelno: senderLocked ? defaultSenderTelno : values.sndngTelno,
         sndngCn: values.sndngCn,
         recipients: effective.map(toSmsRecipient),
       });
-      /*
-       * 종전 문구 '문자 메시지를 발송했습니다.' 는 사실이 아니었다. 이 응답은 **접수**일 뿐이고
-       * 실제 전달은 SmsAsyncProcessor 가 비동기로 수행한다. 게다가 SmsSender 구현체는
-       * LoggingSmsSender(!prod)·UnavailableSmsSender(prod) 둘뿐이고 **둘 다 항상 false 를
-       * 반환**해, 재시도 3회를 소진한 뒤 전 수신자가 rsltCd='F' 로 확정된다. 즉 초록 토스트를
-       * 보고 문자가 나갔다고 믿은 관리자가 실제로는 한 통도 못 보낸 상태였다.
-       */
+      // 접수 응답 이후에 발송을 시도하므로 실제 전달 여부는 수신자별 결과로 안내한다.
       toast('발송 요청을 접수했습니다. 전달 결과는 목록의 ‘수신자 결과’에서 확인하세요.', 'info');
       setIsSendOpen(false);
       form.reset(composeDefaults());
@@ -593,13 +595,13 @@ export default function SmsAdminClient({
                           {...field}
                           inputMode="tel"
                           maxLength={13}
-                          readOnly={deliveryStatus?.senderTelnoLocked === true}
+                          readOnly={senderLocked}
                           placeholder="02-000-0000"
                           className="font-bold tabular-nums transition-all tracking-wider read-only:bg-muted"
                         />
                       </FormControl>
                       <p className="text-xs text-muted-foreground ml-2">
-                        {deliveryStatus?.senderTelnoLocked
+                        {senderLocked
                           ? '등록된 발신 번호로 고정되어 변경할 수 없습니다.'
                           : defaultSenderTelno
                             ? '기본값은 이 배포에 등록된 발신 번호입니다.'
@@ -702,13 +704,21 @@ export default function SmsAdminClient({
                         <FormControl>
                           <Textarea
                             {...field}
-                            maxLength={80}
+                            maxLength={SMS_COMPOSE_MAX_LENGTH}
                             placeholder="메시지 내용을 입력하세요..."
                             className="min-h-[180px] p-8 text-base font-bold transition-all resize-none leading-relaxed"
                           />
                         </FormControl>
                       </div>
-                      <SmsByteCounter text={field.value ?? ''} />
+                      <p className="text-xs text-muted-foreground ml-2">
+                        입력 한도 {field.value?.length ?? 0} / {SMS_COMPOSE_MAX_LENGTH}자 · 단문 기준은 아래 예상 바이트 수를 확인하세요.
+                      </p>
+                      <SmsByteCounter text={field.value ?? ''} usesSens={usesSens} />
+                      {usesSens && (
+                        <p className="text-xs text-muted-foreground">
+                          EUC-KR로 표현할 수 없는 문자는 발송할 수 없습니다. 이모지 등은 빼 주세요.
+                        </p>
+                      )}
                       <FormMessage className="text-xs font-bold" />
                     </FormItem>
                   )}
@@ -727,7 +737,7 @@ export default function SmsAdminClient({
                 </Button>
                 <Button
                   type="submit"
-                  disabled={isSending || form.formState.isSubmitting}
+                  disabled={!canSendSms || isSending || form.formState.isSubmitting}
                   aria-busy={isSending || form.formState.isSubmitting}
                   className="px-16 bg-surface-inverse border-none text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground rounded-lg font-bold text-xs tracking-[0.3em] shadow-2xl hover:bg-primary hover:text-primary-foreground transition-colors flex items-center gap-3 flex-1"
                 >

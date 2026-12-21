@@ -77,6 +77,44 @@ describe('SatisfactionSection', () => {
     testState.confirm.mockResolvedValue(true);
   });
 
+  it('대행 권한만으로 일반 등록·수정·삭제를 열지 않고 기존 평가를 유지한다', async () => {
+    testState.permissions = ['SATISFY_UPDATE_ALL', 'SATISFY_DELETE_ALL'];
+    mocked.list.mockResolvedValue(firstPage([{ dgstfnSn: 7, dgstfnScr: 4, dgstfnCn: '기존 평가', useYn: 'Y' }]));
+    renderWidget();
+    expect(await screen.findByText('기존 평가')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /만족도 (등록|수정|삭제)/ })).not.toBeInTheDocument();
+    expect(screen.getByText('만족도를 등록할 권한이 없습니다.')).toBeInTheDocument();
+  });
+
+  it('수정 권한만 있으면 수정만 제공한다', async () => {
+    testState.permissions = ['SATISFY_UPDATE'];
+    mocked.list.mockResolvedValue(firstPage([{ dgstfnSn: 7, dgstfnScr: 4, useYn: 'Y' }]));
+    renderWidget();
+    expect(await screen.findByRole('button', { name: /만족도 수정/ })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /만족도 (등록|삭제)/ })).not.toBeInTheDocument();
+  });
+
+  it('운영 권한이 확인 중 회수되면 대리 삭제나 일반 삭제를 보내지 않는다', async () => {
+    let answer!: (ok: boolean) => void;
+    testState.permissions = ['SATISFY_MODERATE'];
+    testState.confirm.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    mocked.list.mockResolvedValue(firstPage([{ dgstfnSn: 7, dgstfnScr: 4, useYn: 'Y' }]));
+    const client = createAppQueryClient();
+    const widget = () => (
+      <QueryClientProvider client={client}>
+        <SatisfactionSection bbsId="BBS_01" pstSn={1} />
+      </QueryClientProvider>
+    );
+    const view = render(widget());
+    fireEvent.click(await screen.findByRole('button', { name: /만족도 삭제/ }));
+    expect(testState.confirm).toHaveBeenCalledOnce();
+    testState.permissions = ['SATISFY_DELETE'];
+    view.rerender(widget());
+    await act(async () => answer(true));
+    expect(mocked.moderate).not.toHaveBeenCalled();
+    expect(mocked.remove).not.toHaveBeenCalled();
+  });
+
   it('전체 인원과 현재 쪽을 구별하고 마지막 쪽이 비면 앞쪽을 다시 읽는다', async () => {
     const first = { list: [{ dgstfnSn: 12, dgstfnScr: 5, dgstfnCn: '최신 평가', useYn: 'Y' }], page: 1, size: 10, total: 11, totalPage: 2 };
     const last = { ...first, page: 2, list: [{ dgstfnSn: 2, dgstfnScr: 4, dgstfnCn: '이전 평가', useYn: 'Y' }] };
@@ -439,7 +477,11 @@ describe('SatisfactionSection', () => {
     (SATISFY_MODERATE)만 본다.
     ADR-0011 이전의 익명 평가처럼 작성자 정보가 없는 행은 대리 삭제로만 지울 수 있다.
   */
-  it('일반 사용자의 삭제는 일반 경로로 나간다', async () => {
+  it.each([
+    ['SATISFY_DELETE'],
+    ['SATISFY_CREATE', 'SATISFY_UPDATE', 'SATISFY_DELETE'],
+  ])('일반 사용자의 삭제는 일반 경로로 나간다 (%s 포함)', async (...permissions) => {
+    testState.permissions = permissions;
     mocked.list.mockResolvedValue(firstPage([
       { dgstfnSn: 7, dgstfnScr: 3, dgstfnCn: '보통', useYn: 'Y' },
     ]));

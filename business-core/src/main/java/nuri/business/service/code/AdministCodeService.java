@@ -110,12 +110,13 @@ public class AdministCodeService {
      * </ol>
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void deleteAdministCode(String code) {
+    public void deleteAdministCode(String code, Integer version) {
         SecurityUtil.assertPermission("ADMCODE_DELETE");
         administCodeRepository.lockHierarchy();
 
         AdministCode entity = findAdministCode(code);
 
+        EntityVersions.assertCurrent(version, entity.getVersion());
         long children = administCodeRepository.countByUpAdmdstCd(code);
         if (children > 0) {
             throw new BusinessException(

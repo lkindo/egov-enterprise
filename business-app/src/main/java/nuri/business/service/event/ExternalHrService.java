@@ -127,10 +127,11 @@ public class ExternalHrService {
      * 삭제 대행 권한({@code EXT_HR_DELETE_ALL})이 있어야 한다.
      */
     @Transactional
-    public void deleteExternalHr(Long evntSn, String otsdHrId) {
+    public void deleteExternalHr(Long evntSn, String otsdHrId, Integer version) {
         SecurityUtil.assertPermission("EXT_HR_DELETE");
         ExternalHr hr = findRequired(evntSn, otsdHrId);
         assertDeleteOwnerOrAll(hr);
+        EntityVersions.assertCurrent(version, hr.getVersion());
         externalHrRepository.delete(hr);
         sensitiveAuditPort.recordMutation("EXTERNAL_HR_DELETE", auditTarget(evntSn, otsdHrId));
     }

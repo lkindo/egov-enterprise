@@ -2,6 +2,7 @@ import { expect,test } from '../fixtures/browser-test';
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { screenYmd } from '../helpers/screen-date';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 import { buildSpecScope } from '../fixtures/error-detector';
 test.describe('Operational Extension & Uncovered Modules', () => {
     test.use({ storageState: 'playwright/.auth/admin.json' });
@@ -33,9 +34,10 @@ test.describe('Operational Extension & Uncovered Modules', () => {
             await expect(operationalPage.page.getByRole('button', { name: '인사 등록' })).toBeVisible();
         } finally {
             for (const otsdHrId of registered) {
-                expect((await adminRequest.delete(`${externalHr}/${evntSn}/${otsdHrId}`)).status(), '자기 외부인사 정리').toBe(200);
+                const removed = await deleteOwnedVersionedFixture(adminRequest, `${externalHr}/${evntSn}/${otsdHrId}`);
+                expect(removed.status(), '자기 외부인사 정리').toBe(200);
             }
-            expect((await adminRequest.delete(`${events}/${evntSn}`)).status(), '자기 행사 정리').toBe(200);
+            expect((await deleteOwnedVersionedFixture(adminRequest, `${events}/${evntSn}`)).status(), '자기 행사 정리').toBe(200);
         }
     });
     test("메모 보고 탭을 전환해도 허브 제목이 유지된다", async ({ operationalPage }) => {
@@ -131,8 +133,9 @@ test.describe('Operational Extension & Uncovered Modules', () => {
         } finally {
             try {
                 const owned = await adminRequest.get(`${memos}/${memoId}`);
-                expect((await owned.json()).data.rptrId).toBe(recipient);
-                expect((await adminRequest.delete(`${memos}/${memoId}`)).status()).toBe(200);
+                const { rptrId, version } = (await owned.json()).data;
+                expect(rptrId).toBe(recipient);
+                expect((await adminRequest.delete(`${memos}/${memoId}`, { params: { version } })).status()).toBe(200);
             } catch (cleanupFailure) {
                 if (primaryFailure !== undefined) {
                     throw new AggregateError([primaryFailure, cleanupFailure], 'Memo lifecycle and owned fixture cleanup failed');
@@ -288,7 +291,7 @@ test.describe('메모 보고의 읽은 내용과 지시 저장', () => {
                 try { await userPage.goto('about:blank'); } catch (failure) { failures.push(failure); }
                 if (memoId) {
                     try {
-                        expect((await adminRequest.delete(`${memos}/${memoId}`)).status(), '자기 메모 정리').toBe(200);
+                        expect((await deleteOwnedVersionedFixture(adminRequest, `${memos}/${memoId}`)).status(), '자기 메모 정리').toBe(200);
                         attachmentReleased = true;
                     } catch (failure) { failures.push(failure); }
                 }

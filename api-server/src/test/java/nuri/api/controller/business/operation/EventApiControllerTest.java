@@ -92,6 +92,15 @@ class EventApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isOk());
 
-        eventMockMvc.perform(delete("/api/v1/admin/operation/events/1")).andExpect(status().isOk());
+        eventMockMvc.perform(delete("/api/v1/admin/operation/events/1").param("version", "3")).andExpect(status().isOk());
+        verify(eventService).deleteEvent(1L, 3);
+    }
+
+    @Test
+    void deleteEvent_rejectsNegativeVersion() throws Exception {
+        eventMockMvc.perform(delete("/api/v1/admin/operation/events/1").param("version", "-1"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(eventService);
     }
 }

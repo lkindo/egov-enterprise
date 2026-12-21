@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +17,7 @@ import { BoardRegistClient } from '../BoardRegistClient';
  * 선택되면 onFilesChange(File[]) 를 부른다) — 업로더 자체의 동작은 standard-file-uploader 의 몫이다.
  */
 const mocks = vi.hoisted(() => ({
+  permissions: [] as string[],
   back: vi.fn(),
   clearDraft: vi.fn(),
   confirm: vi.fn(),
@@ -71,7 +72,7 @@ vi.mock('@/hooks/use-auto-save-draft', () => ({
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'writer', esntlId: 'writer-owner', authorizationVersion: 'test-v1', permissions: ['BOARD_CREATE', 'BOARD_UPDATE'] } }),
+  useAuth: () => ({ user: { id: 'writer', esntlId: 'writer-owner', authorizationVersion: 'test-v1', permissions: mocks.permissions } }),
 }));
 
 // 키(boardMasterKeys)는 원본을 쓴다 — 저장 뒤 목록 무효화가 운영 게시물 탭 키를 만든다. 빠지면 저장 뒤 이동 전에 멈춘다.
@@ -110,11 +111,13 @@ const BBS_ID = 'BBSMSTR_AAAAAAAAAAAA';
 
 function renderSubject(props: { pstSn?: number; initialData?: { pstSn?: number; pstTtl?: string; pstCn?: string; atchFileSn?: number } | null } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const form = () => (
     <QueryClientProvider client={client}>
       <BoardRegistClient bbsId={BBS_ID} pstSn={props.pstSn} initialData={props.initialData ? { ...props.initialData, userId: 'writer-owner' } : null} />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(form());
+  return () => view.rerender(form());
 }
 
 function fillRequiredFields() {
@@ -139,6 +142,7 @@ function submittedMultipartFormData(): FormData {
 describe('BoardRegistClient attachment contract', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.permissions = ['BOARD_CREATE', 'BOARD_UPDATE', 'FILE_DELETE'];
     mocks.saveBoardArticle.mockResolvedValue({ success: true, redirect: '/boards' });
     mocks.saveBoardArticleWithFiles.mockResolvedValue({ success: true, redirect: '/boards' });
     mocks.confirm.mockResolvedValue(true);
@@ -196,6 +200,30 @@ describe('BoardRegistClient attachment contract', () => {
     renderSubject();
     expect(mocks.getFileList).not.toHaveBeenCalled();
     expect(screen.queryByRole('list', { name: '기존 첨부파일' })).not.toBeInTheDocument();
+  });
+
+  it('글 수정 권한만 있으면 기존 첨부를 보되 삭제할 수 없고 새 첨부 선택은 유지한다', async () => {
+    mocks.permissions = ['BOARD_UPDATE'];
+    mocks.getFileList.mockResolvedValue([{ atchFileSn: 101, fileSn: 1, orignlFileNm: 'report.pdf' }]);
+    renderSubject({ pstSn: 7, initialData: { pstSn: 7, atchFileSn: 101 } });
+
+    expect(await screen.findByText('report.pdf')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'report.pdf 삭제' })).not.toBeInTheDocument();
+    expect(screen.getByText('기존 첨부파일을 삭제할 권한이 없습니다.')).toBeInTheDocument();
+    expect(screen.getByLabelText('파일 첨부 선택')).toBeEnabled();
+  });
+
+  it('첨부 삭제 확인 중 권한이 회수되면 확인해도 파일을 지우지 않는다', async () => {
+    let answer!: (ok: boolean) => void;
+    mocks.confirm.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    mocks.getFileList.mockResolvedValue([{ atchFileSn: 101, fileSn: 1, orignlFileNm: 'report.pdf' }]);
+    const refresh = renderSubject({ pstSn: 7, initialData: { pstSn: 7, atchFileSn: 101 } });
+    fireEvent.click(await screen.findByRole('button', { name: 'report.pdf 삭제' }));
+    expect(mocks.confirm).toHaveBeenCalledOnce();
+    mocks.permissions = ['BOARD_UPDATE'];
+    refresh();
+    await act(async () => answer(true));
+    expect(mocks.deleteFile).not.toHaveBeenCalled();
   });
 
   it('수정 모드는 기존 첨부를 나열하고, 확인 후 서버 삭제를 호출해 목록을 다시 읽는다', async () => {

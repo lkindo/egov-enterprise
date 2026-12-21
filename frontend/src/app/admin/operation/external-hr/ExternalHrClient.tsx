@@ -358,6 +358,12 @@ export default function ExternalHrClient({
 
   const handleDelete = async (item: ExternalHrListItem) => {
     if (!canReadExternalHr || !canDeleteExternalHrRow(item)) return;
+    const { version } = item;
+    if (typeof version !== 'number') {
+      toast('외부인사 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.', 'error');
+      await queryClient.invalidateQueries({ queryKey: operationKeys.externalHrRoot });
+      return;
+    }
     const originPrincipalKey = authPrincipalKey;
     await deleteFlight.runFor(rowKey(item), async () => {
       const controller = new AbortController();
@@ -377,10 +383,11 @@ export default function ExternalHrClient({
           || !authGuardRef.current.canReadExternalHr
           || !authGuardRef.current.canDeleteExternalHrRow(item)
         ) return;
-        await externalHrAdminService.deleteExternalHr(item.evntSn, item.otsdHrId);
+        await externalHrAdminService.deleteExternalHr(item.evntSn, item.otsdHrId, version);
         toast('외부인사 정보를 삭제했습니다.', 'success');
         queryClient.invalidateQueries({ queryKey: operationKeys.externalHrRoot });
       } catch (error) {
+        if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: operationKeys.externalHrRoot });
         toast(extractErrorMessage(error, '외부인사 삭제에 실패했습니다.'), 'error');
       } finally {
         if (confirmAbortRef.current === controller) {

@@ -143,6 +143,12 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
   /** 보고 삭제. 서버가 작성자 본인 또는 관리자만 허용하므로 실패는 그대로 알린다. */
   const handleDeleteReport = async (item: WorkReport) => {
     if (reportActionPendingRef.current) return;
+    const { version } = item;
+    if (typeof version !== 'number') {
+      toast('업무 보고 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.', 'error');
+      await queryClient.invalidateQueries({ queryKey: workReportKeys.all });
+      return;
+    }
     reportActionPendingRef.current = true;
     setReportAction({ type: 'delete', id: item.rptpSn });
     try {
@@ -153,10 +159,11 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
         confirmText: '삭제',
       });
       if (!ok) return;
-      await reportService.deleteReport(item.rptpSn);
+      await reportService.deleteReport(item.rptpSn, version);
       toast('업무 보고가 삭제되었습니다.', 'success');
       await queryClient.invalidateQueries({ queryKey: workReportKeys.all });
     } catch (error) {
+      if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: workReportKeys.all });
       toast(failureMessage(error, '업무 보고 삭제 중 오류가 발생했습니다.'), 'error');
     } finally {
       reportActionPendingRef.current = false;

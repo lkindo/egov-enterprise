@@ -416,7 +416,7 @@ public class MemoReportService {
     }
 
     @Transactional
-    public void deleteMemoReport(@NonNull Long memoRptSn) {
+    public void deleteMemoReport(@NonNull Long memoRptSn, Integer version) {
         MemoReport entity = findForUpdate(memoRptSn);
         SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "MEMO_RPT_DELETE_ALL"); // [IDOR] 작성자/관리자만 삭제
         // 지시가 달린 보고는 작성자가 지우지 못한다 — 수정 차단을 삭제로 우회하면 지시와 함께 받은 사람의 수신함에서도
@@ -426,6 +426,7 @@ public class MemoReportService {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
                     "지시가 달린 보고는 지울 수 없습니다. 지시를 받은 뒤의 기록이라 그대로 둡니다.");
         }
+        EntityVersions.assertCurrent(version, entity.getVersion());
         Long atchFileSn = entity.getAtchFileSn();
         if (atchFileSn != null) {
             // DeptJobService·FileService 와 동일하게 FileMaster 를 User 행 잠금보다 먼저 잠근다.

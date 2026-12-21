@@ -330,7 +330,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
                     ) : (
                         <div className="space-y-6">
                             <section className="space-y-2">
-                                <h3 className="text-xs font-bold uppercase tracking-tight text-muted-foreground">업무 내용</h3>
+                                <h2 className="text-xs font-bold uppercase tracking-tight text-muted-foreground">업무 내용</h2>
                                 <p className="text-sm leading-relaxed whitespace-pre-wrap text-foreground">
                                     {job.deptTaskCn?.trim() ? job.deptTaskCn : '작성된 내용이 없습니다.'}
                                 </p>

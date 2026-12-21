@@ -167,10 +167,13 @@ test.describe('Operational Extension & Uncovered Modules', () => {
             } finally {
                 const listed = await adminRequest.get(`/api/v1/admin/operation/rewards?name=${encodeURIComponent(tag)}&page=1&size=50`);
                 if (listed.ok()) {
-                    const rows = ((await listed.json()).data?.list ?? []) as Array<{ rwrdSn?: number }>;
+                    const rows = ((await listed.json()).data?.list ?? []) as Array<{ rwrdSn?: number; rwardNm?: string; version: number }>;
                     for (const row of rows) {
-                        if (row.rwrdSn !== undefined) {
-                            await adminRequest.delete(`/api/v1/admin/operation/rewards/${row.rwrdSn}`);
+                        if (row.rwrdSn !== undefined && row.rwardNm?.startsWith(`${tag}_`)) {
+                            const removed = await adminRequest.delete(`/api/v1/admin/operation/rewards/${row.rwrdSn}`, {
+                                params: { version: row.version },
+                            });
+                            expect(removed.status()).toBe(200);
                         }
                     }
                 }

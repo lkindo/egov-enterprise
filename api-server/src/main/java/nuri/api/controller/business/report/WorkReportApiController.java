@@ -1,12 +1,14 @@
 package nuri.api.controller.business.report;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import nuri.business.service.report.WorkReportService;
 import nuri.business.service.report.dto.WorkReportDto;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.domain.common.BaseSearchDto;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -66,11 +68,15 @@ public class WorkReportApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "작업보고 삭제")
+    @Operation(summary = "작업보고 삭제", description = "읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{rptpSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.report.WorkReportApiController#deleteWorkReport')")
-    public ResponseEntity<ApiResponse<Void>> deleteWorkReport(@PathVariable Long rptpSn) {
-        workReportService.deleteWorkReport(rptpSn);
+    public ResponseEntity<ApiResponse<Void>> deleteWorkReport(
+            @PathVariable Long rptpSn,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        workReportService.deleteWorkReport(rptpSn, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

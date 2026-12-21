@@ -42,7 +42,7 @@ describe('Table scroll region accessibility', () => {
 
   it('실제로 넘치는 표만 이름 있는 키보드 스크롤 영역으로 만든다', () => {
     render(
-      <Table scrollRegionLabel="사용자 표 스크롤 영역">
+      <Table scrollRegionLabel="사용자 표 스크롤 영역" scrollHint="옆으로 이동해 관리 열을 확인하세요.">
         <TableBody><TableRow><TableCell>홍길동</TableCell></TableRow></TableBody>
       </Table>,
     );
@@ -50,6 +50,7 @@ describe('Table scroll region accessibility', () => {
     const region = screen.getByRole('region', { name: '사용자 표 스크롤 영역' });
     expect(region).toHaveAttribute('tabindex', '0');
     expect(region).toHaveClass('focus-visible:ring-2');
+    expect(screen.getByText('옆으로 이동해 관리 열을 확인하세요.')).toBeVisible();
     region.focus();
     expect(region).toHaveFocus();
   });
@@ -57,13 +58,14 @@ describe('Table scroll region accessibility', () => {
   it('넘치지 않는 표는 불필요한 탭 정지점과 region 역할을 만들지 않는다', () => {
     isOverflowing = false;
     render(
-      <Table scrollRegionLabel="사용자 표 스크롤 영역">
+      <Table scrollRegionLabel="사용자 표 스크롤 영역" scrollHint="옆으로 이동해 관리 열을 확인하세요.">
         <TableBody><TableRow><TableCell>홍길동</TableCell></TableRow></TableBody>
       </Table>,
     );
 
     const container = document.querySelector<HTMLElement>('[data-slot="table-container"]');
     expect(container).not.toHaveAttribute('tabindex');
+    expect(screen.queryByText('옆으로 이동해 관리 열을 확인하세요.')).toBeNull();
     expect(container).not.toHaveAttribute('role');
     expect(container).not.toHaveAttribute('aria-label');
   });

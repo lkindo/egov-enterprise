@@ -376,11 +376,11 @@ export default function ScheduleDeptClient() {
             />
 
             <div className="rounded-lg border-2 border-border overflow-hidden shadow-sm bg-card">
-                <Table>
+                <Table scrollRegionLabel="부서 일정 표 스크롤 영역" scrollHint="표를 좌우로 움직여 장소와 관리 항목을 확인하세요.">
                     <TableHeader className="bg-muted/50">
                         <TableRow>
                             <TableHead className="w-[80px] text-center font-bold">번호</TableHead>
-                            <TableHead className="font-bold">일정명</TableHead>
+                            <TableHead className="min-w-36 font-bold">일정명</TableHead>
                             <TableHead className="font-bold">일시</TableHead>
                             <TableHead className="font-bold">장소</TableHead>
                             <TableHead className="w-[120px] text-center font-bold">관리</TableHead>

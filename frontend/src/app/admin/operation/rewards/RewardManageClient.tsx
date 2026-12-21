@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, useCallback } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useCallback } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'use-intl';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -156,7 +156,14 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
   const awardeeRequiredId = useId();
   const tForm = useTranslations('form');
 
-  const form = useAppForm(rewardSchema, {
+  // 등록하거나 이미 채운 값은 필수다. 일자·공적이 없던 기록은 다른 항목만 고칠 수 있다.
+  const dateRequired = !editing || !!editing.rwardDe;
+  const meritRequired = !editing || !!editing.pblenCn?.trim();
+  const formSchema = useMemo(() => rewardSchema.extend({
+    rwardDe: dateRequired ? rewardSchema.shape.rwardDe : RewardManageDtoSchema.shape.rwardDe.unwrap(),
+    pblenCn: meritRequired ? rewardSchema.shape.pblenCn : RewardManageDtoSchema.shape.pblenCn.unwrap().trim(),
+  }), [dateRequired, meritRequired]);
+  const form = useAppForm(formSchema, {
     defaultValues: EMPTY_FORM,
   });
 
@@ -196,8 +203,13 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
   };
 
   const handleDelete = async (item: Reward) => {
-    const { rwrdSn } = item;
+    const { rwrdSn, version } = item;
     if (rwrdSn === undefined) return;
+    if (typeof version !== 'number') {
+      toast('포상 기록 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.', 'error');
+      await queryClient.invalidateQueries({ queryKey: operationKeys.rewardsRoot });
+      return;
+    }
     await deleteFlight.runFor(rwrdSn, async () => {
       try {
         const ok = await confirm({
@@ -207,10 +219,11 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
           variant: 'destructive',
         });
         if (!ok) return;
-        await rewardAdminService.deleteReward(rwrdSn);
+        await rewardAdminService.deleteReward(rwrdSn, version);
         toast('포상 기록을 삭제했습니다.', 'success');
         queryClient.invalidateQueries({ queryKey: operationKeys.rewardsRoot });
       } catch (error) {
+        if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: operationKeys.rewardsRoot });
         toast(extractErrorMessage(error, '포상 기록 삭제에 실패했습니다.'), 'error');
       }
     });
@@ -269,7 +282,13 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
       if (editing && editing.rwrdSn !== undefined) {
         // 수정은 화면이 편집하는 필드와 첨부 제어만 보낸다(승인 필드는 계약에 없다).
         // [2026-10-18] 창을 열 때 읽은 버전을 함께 보낸다 — 그 사이 다른 사람이 고쳤으면 서버가 409 로 거부해 덮어쓰지 않는다.
-        await rewardAdminService.updateReward(editing.rwrdSn, { ...values, ...attachmentFields, version: editing.version });
+        await rewardAdminService.updateReward(editing.rwrdSn, {
+          ...values,
+          rwardDe: values.rwardDe || (editing.rwardDe ?? undefined),
+          pblenCn: values.pblenCn || (editing.pblenCn ?? undefined),
+          ...attachmentFields,
+          version: editing.version,
+        });
         toast('포상 기록을 수정했습니다.', 'success');
       } else {
         await rewardAdminService.createReward({ ...values, ...attachmentFields });
@@ -590,7 +609,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
             <ShadcnFormField
               control={form.control}
               name="rwardDe"
-              required
+              required={dateRequired}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel className="text-[length:var(--font-size-body)] font-medium">포상 일자 (8자리)</FormLabel>
@@ -604,7 +623,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
             <ShadcnFormField
               control={form.control}
               name="pblenCn"
-              required
+              required={meritRequired}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel className="text-[length:var(--font-size-body)] font-medium">공적 내용</FormLabel>

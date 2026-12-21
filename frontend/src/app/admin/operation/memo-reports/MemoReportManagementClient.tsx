@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { memoReportService, MemoReportInfo } from '@/services/business/memoreport/memoReportService';
 import { Button } from '@/components/ui/button';
@@ -92,6 +92,7 @@ export default function MemoReportManagementClient() {
   const [editUploaderKey, setEditUploaderKey] = useState(0);
   const uploadedEditBundleRef = useRef<{ files: File[]; atchFileSn: number } | null>(null);
   const [clearExistingAttachment, setClearExistingAttachment] = useState(false);
+  const queryClient = useQueryClient();
   const deleteReportRef = useRef(false);
   const [isDeletePending, setDeletePending] = useState(false);
 
@@ -255,24 +256,46 @@ export default function MemoReportManagementClient() {
   };
 
   const handleDeleteReport = async () => {
-    if (deleteReportRef.current || editingRef.current || detailTarget == null) return;
+    if (deleteReportRef.current || editingRef.current || detailTarget == null || !detail) return;
+    const session = detailSession.current;
+    const scope = detailScope;
+    const { version } = detail;
+    if (typeof version !== 'number') {
+      toast('보고 버전 정보를 확인할 수 없습니다. 보고를 다시 열어 주세요.', 'error');
+      return;
+    }
     deleteReportRef.current = true;
     setDeletePending(true);
     try {
       const ok = await confirm({
         title: '보고 삭제',
-        message: `'${detailTarget.rptTtl || `${detailTarget.memoRptSn}번 보고`}' 를 삭제합니다. 되돌릴 수 없습니다.`,
+        message: `'${detail.rptTtl || `${detailTarget.memoRptSn}번 보고`}' 를 삭제합니다. 되돌릴 수 없습니다.`,
         confirmText: '삭제',
         variant: 'destructive',
       });
-      if (!ok) return;
+      if (!ok || !isCurrentDetail(session, scope)) return;
 
-      await memoReportService.deleteMemoReport(detailTarget.memoRptSn);
+      await memoReportService.deleteMemoReport(detailTarget.memoRptSn, version);
+      // 상세 화면을 떠났더라도 같은 보고가 있는 다른 탭과 쪽의 목록은 갱신해야 한다.
+      void queryClient.invalidateQueries({ queryKey: ['memo-reports'] });
+      if (!isCurrentDetail(session, scope)) return;
       toast('보고를 삭제했습니다.', 'success');
       closeDetail();
-      await refetch();
     } catch (error: unknown) {
+      if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: ['memo-reports'] });
+      if (!isCurrentDetail(session, scope)) return;
       toast(extractErrorMessage(error, '보고를 삭제하지 못했습니다.'), 'error');
+      if (isConflictError(error)) {
+        // 작성 중인 지시가 있으면 사용자가 최신 본문을 검토할 때까지 읽은 내용을 유지한다.
+        if (canInstruct(detail)) {
+          setInstructionRecovery('conflict');
+        } else {
+          const refreshed = await refetchDetail();
+          if (isCurrentDetail(session, scope) && refreshed.data?.memoRptSn === detailTarget.memoRptSn && !refreshed.error) {
+            setDetailSnapshot({ scope, report: refreshed.data });
+          }
+        }
+      }
     } finally {
       deleteReportRef.current = false;
       setDeletePending(false);

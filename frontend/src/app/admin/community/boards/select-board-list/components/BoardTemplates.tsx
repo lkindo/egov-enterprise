@@ -364,9 +364,9 @@ export const CalendarTemplate = ({ list, bbsId, currentViewDate, onPrevMonth, on
   return (
     <div className="space-y-3 p-[var(--filter-pad)]">
       <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-card px-[var(--filter-pad)] py-2">
-        <h3 className="text-[length:var(--font-size-body)] font-semibold text-foreground">
+        <h2 className="text-[length:var(--font-size-body)] font-semibold text-foreground">
           {formatKoreanYearMonth(currentViewDate)}
-        </h3>
+        </h2>
         <div className="flex gap-1.5">
           <Button type="button" variant="outline" size="icon-sm" onClick={onPrevMonth} aria-label="이전 달">
             <ChevronRight className="rotate-180" size={16} aria-hidden="true" />
@@ -413,7 +413,7 @@ export const CalendarTemplate = ({ list, bbsId, currentViewDate, onPrevMonth, on
                   <div className="mb-1 flex items-center justify-between">
                     <span className={cn(
                       'text-xs tabular-nums',
-                      isToday ? 'font-semibold text-primary' : 'text-muted-foreground',
+                      isToday ? 'font-semibold text-foreground underline underline-offset-2' : 'text-muted-foreground',
                     )}>
                       {day}
                     </span>

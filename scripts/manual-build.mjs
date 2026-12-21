@@ -26,7 +26,7 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, extname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Marked } from 'marked';
 import { BANNED_CLAIMS } from './export-deliverables.mjs';
@@ -311,7 +311,18 @@ export function parseManualDocument({ source, moduleId, filePath, relPath }) {
   };
 }
 
-function createSafeMarked() {
+function manualHref(href, doc, documents, print) {
+  const match = /^((?!\/)[^:?#\\]+\.md)(#.*)?$/i.exec(href);
+  if (!match) return href;
+  const target = documents.get(posix.join(posix.dirname(doc.relPath), match[1]));
+  // 일부 모듈만 배포하거나 독자별 PDF에서 다른 권을 가리킬 때는 링크 문구만 남긴다.
+  if (!target) return null;
+  if (print) return doc.audience === target.audience ? `#chapter-${target.slug}` : null;
+  const prefix = doc.audience === target.audience ? '' : `../${target.audience}/`;
+  return `${prefix}${target.slug}.html${match[2] ?? ''}`;
+}
+
+function createSafeMarked(resolveLink = href => href) {
   const marked = new Marked({ gfm: true, breaks: false });
   marked.use({
     renderer: {
@@ -321,7 +332,9 @@ function createSafeMarked() {
       link({ href, title, tokens }) {
         const label = this.parser.parseInline(tokens);
         if (!isSafeHref(href)) return label;
-        const safeHref = escapeHtml(href);
+        const resolved = resolveLink(href);
+        if (!resolved) return label;
+        const safeHref = escapeHtml(resolved);
         const safeTitle = title ? ` title="${escapeHtml(title)}"` : '';
         return `<a href="${safeHref}"${safeTitle}>${label}</a>`;
       },
@@ -937,7 +950,7 @@ function collectManualDocuments(root, moduleFilter) {
   return docs;
 }
 
-function buildAudienceHtmlBundle({ root, audience, docs, ledgers, marked, shotsDir, shotInfo, shotMap, manifestByModule, moduleLabels, outDir, allowMissingShots }) {
+function buildAudienceHtmlBundle({ root, audience, docs, ledgers, documents, shotsDir, shotInfo, shotMap, manifestByModule, moduleLabels, outDir, allowMissingShots }) {
   const audienceLabel = audience === 'admin' ? '관리자·운영자 매뉴얼' : '사용자 매뉴얼';
   const targetDir = assertContainedPath(outDir, join(outDir, 'html', audience), '출력 경로');
   const assetsDir = join(targetDir, 'assets');
@@ -958,6 +971,7 @@ function buildAudienceHtmlBundle({ root, audience, docs, ledgers, marked, shotsD
     for (const shotId of doc.shotIds) {
       if (shotMap.has(shotId)) usedShots.add(shotId);
     }
+    const marked = createSafeMarked(href => manualHref(href, doc, documents, false));
     const bodyCore = renderDocumentBody(doc, {
       marked,
       shotMap,
@@ -1095,7 +1109,7 @@ async function startTempStaticServer(allowlist) {
   };
 }
 
-async function buildAudiencePdf({ root, audience, docs, ledgers, marked, shotsDir, shotInfo, shotMap, manifestByModule, outDir, allowMissingShots, chromium }) {
+async function buildAudiencePdf({ root, audience, docs, ledgers, documents, shotsDir, shotInfo, shotMap, manifestByModule, outDir, allowMissingShots, chromium }) {
   const audienceLabel = audience === 'admin' ? '관리자·운영자 매뉴얼' : '사용자 매뉴얼';
   const pdfDir = assertContainedPath(outDir, join(outDir, 'pdf'), 'PDF 출력 경로');
   const tmpDir = join(pdfDir, `.print-${audience}`);
@@ -1130,7 +1144,7 @@ async function buildAudiencePdf({ root, audience, docs, ledgers, marked, shotsDi
   ).join('\n');
   const chapters = docs.map((doc, idx) => {
     const bodyCore = splitSevenColumnTablesForPrint(renderDocumentBody(doc, {
-      marked,
+      marked: createSafeMarked(href => manualHref(href, doc, documents, true)),
       shotMap,
       imagePrefix: 'images/',
       allowMissingShots,
@@ -1286,7 +1300,7 @@ export async function buildManualSite({
     }
   }
 
-  const marked = createSafeMarked();
+  const documents = new Map(docs.map(doc => [doc.relPath, doc]));
   mkdirSync(safeOutDir, { recursive: true });
   const byAudience = {
     user: docs.filter((d) => d.audience === 'user'),
@@ -1306,7 +1320,7 @@ export async function buildManualSite({
         audience,
         docs: byAudience[audience],
         ledgers,
-        marked,
+        documents,
         shotsDir,
         shotInfo,
         shotMap,
@@ -1359,7 +1373,7 @@ export async function buildManualSite({
         audience,
         docs: byAudience[audience],
         ledgers,
-        marked,
+        documents,
         shotsDir,
         shotInfo,
         shotMap,

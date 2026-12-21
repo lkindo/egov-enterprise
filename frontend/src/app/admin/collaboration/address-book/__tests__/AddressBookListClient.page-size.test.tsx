@@ -18,7 +18,8 @@ vi.mock('@/services/business/user/addressbook/AddressbookUserService', () => ({
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ filter, children }: { filter?: ReactNode; children?: ReactNode }) => <main>{filter}{children}</main>,
+  WorkListPage: ({ filter, toolbarActions, children }: { filter?: ReactNode; toolbarActions?: ReactNode; children?: ReactNode }) =>
+    <main>{filter}{toolbarActions}{children}</main>,
 }));
 vi.mock('@/app/components/ui/data-export-excel', () => ({ DataExportExcel: () => null }));
 // 페이지당 건수 변경만 흉내 낸다 — 이 계약은 크기를 바꾸면 어떤 크기·쪽·검색어로 다시 조회하는가를 본다.
@@ -51,6 +52,7 @@ describe('AddressBookListClient 페이지당 건수', () => {
 
     // 입력만 하고 조회하지 않은 검색어는 크기 변경 조회에도 쓰지 않는다.
     fireEvent.change(await screen.findByRole('textbox', { name: '주소록 검색' }), { target: { value: '인사' } });
+    expect(screen.getByText('정렬은 현재 페이지에만 적용됩니다.')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '50개씩' }));
 
     await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledTimes(1));

@@ -315,6 +315,7 @@ export default function OnlinePollParticipateClient() {
       <div className="space-y-4">
         {viewMode === 'list' && (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <h2 className="sr-only">투표 목록</h2>
             {/* 오류를 빈 상태보다 **먼저** 판정한다 — 실패 시 목록이 비는 것이 보통이라 순서를
      뒤집으면 오류 화면에 영영 도달하지 못한다. */}
             {loadError ? (

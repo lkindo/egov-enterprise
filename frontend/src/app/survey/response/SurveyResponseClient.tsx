@@ -219,12 +219,12 @@ export default function SurveyResponseClient() {
         </CardHeader>
         <CardContent>
           <div className="rounded-md border bg-card overflow-hidden">
-            <Table>
+            <Table scrollRegionLabel="설문 응답 표 스크롤 영역" scrollHint="표를 좌우로 움직여 응답 내용과 관리 항목을 확인하세요.">
               <TableHeader>
                 <TableRow className="bg-muted/50">
-                  <TableHead className="w-[220px] font-semibold">설문</TableHead>
+                  <TableHead className="w-[220px] min-w-40 font-semibold">설문</TableHead>
                   <TableHead className="w-[150px] font-semibold">응답자</TableHead>
-                  <TableHead className="font-semibold">응답 내용</TableHead>
+                  <TableHead className="min-w-40 font-semibold">응답 내용</TableHead>
                   <TableHead className="w-[180px] font-semibold">등록 일시</TableHead>
                   <TableHead className="w-[120px] font-semibold text-center">관리</TableHead>
                 </TableRow>

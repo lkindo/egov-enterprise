@@ -285,6 +285,7 @@ describe('EventManagementClient create validation', () => {
       list: [{
         evntSn: 7,
         evntNm: '보존할 행사',
+        version: 2,
         evntCn: '본문',
         evntBgngYmd: '20260901',
         evntEndYmd: '20260902',
@@ -306,6 +307,7 @@ describe('EventManagementClient create validation', () => {
     });
 
     await waitFor(() => expect(mocks.deleteEvent).toHaveBeenCalledTimes(1));
+    expect(mocks.deleteEvent).toHaveBeenCalledWith(7, 2);
     expect(mocks.confirm).toHaveBeenCalledTimes(1);
     expect(remove).toBeDisabled();
     expect(remove).toHaveAttribute('aria-busy', 'true');
@@ -333,7 +335,7 @@ describe('EventManagementClient create validation', () => {
 
   it('외부인사가 남은 행사의 삭제 거부는 서버가 준 사유와 건수를 그대로 보인다', async () => {
     mocks.getEvents.mockResolvedValue({
-      list: [{ evntSn: 8, evntNm: '외부인사 행사', evntCn: '본문', evntBgngYmd: '20260901', evntEndYmd: '20260902', evntUseCnt: 5 }],
+      list: [{ evntSn: 8, evntNm: '외부인사 행사', version: 0, evntCn: '본문', evntBgngYmd: '20260901', evntEndYmd: '20260902', evntUseCnt: 5 }],
       total: 1,
     });
     const reason = '외부인사 2명이 등록된 행사는 삭제할 수 없습니다. 외부인사를 먼저 삭제하세요.';

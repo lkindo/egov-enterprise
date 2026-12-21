@@ -553,7 +553,7 @@ async function captureCoreShots({ apiUrl, chromium, webUrl, credentials, seeded,
       badges: [
         { num: '①', locator: userPage.getByRole('heading', { level: 1, name: seeded.primaryJobTitle, exact: true }), anchor: 'right', offsetX: 8 },
         { num: '②', locator: userPage.getByRole('button', { name: '수정', exact: true }), anchor: 'left' },
-        { num: '③', locator: userPage.getByRole('heading', { level: 3, name: '업무 내용' }) },
+        { num: '③', locator: userPage.getByRole('heading', { level: 2, name: '업무 내용' }) },
         { num: '④', locator: userPage.getByRole('button', { name: '목록으로', exact: true }).last(), anchor: 'top-right' },
       ],
     });

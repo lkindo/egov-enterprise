@@ -1,10 +1,12 @@
 package nuri.api.controller.business.operation;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import nuri.foundation.core.annotation.PrivacyAccess;
 import nuri.foundation.core.annotation.SensitiveOperation;
 import nuri.foundation.core.response.ApiResponse;
@@ -82,14 +84,17 @@ public class ExternalHrApiController {
         return ResponseEntity.ok(ApiResponse.success(externalHrService.updateExternalHr(evntSn, otsdHrId, dto)));
     }
 
-    @Operation(summary = "외부인사 삭제", description = "외부인사 정보를 삭제한다.")
+    @Operation(summary = "외부인사 삭제", description = "읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @SensitiveOperation("외부인사 삭제")
     @DeleteMapping("/{evntSn}/{otsdHrId}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.ExternalHrApiController#deleteExternalHr')")
     public ResponseEntity<ApiResponse<Void>> deleteExternalHr(
             @PathVariable Long evntSn,
-            @PathVariable String otsdHrId) {
-        externalHrService.deleteExternalHr(evntSn, otsdHrId);
+            @PathVariable String otsdHrId,
+            @Parameter(description = "읽은 버전(낙관적 잠금)", required = true)
+            @RequestParam(required = false) @Min(0) Integer version) {
+        externalHrService.deleteExternalHr(evntSn, otsdHrId, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

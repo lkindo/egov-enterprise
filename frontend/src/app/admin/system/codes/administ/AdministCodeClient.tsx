@@ -210,6 +210,12 @@ export default function AdministCodeClient({
  /** 확인 본문에 대상 코드·명칭을 노출해 오삭제를 막는다. 하위 코드가 있으면 서버가 409 로 거부한다. */
  const handleDelete = async (item: AdministCode) => {
    if (deletePendingRef.current || registerSubmitLock.current || isModalOpen) return;
+   const { version } = item;
+   if (typeof version !== 'number') {
+     toast('행정 구역 코드 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.', 'error');
+     if (canReadCode) await refetch();
+     return;
+   }
    deletePendingRef.current = true;
    setDeletingCode(item.admdstCd);
    try {
@@ -221,10 +227,11 @@ export default function AdministCodeClient({
      });
      if (!ok) return;
 
-     await codeAdminService.deleteAdministCode(item.admdstCd);
+     await codeAdminService.deleteAdministCode(item.admdstCd, version);
      toast('행정 구역 코드가 삭제되었습니다.', 'success');
      if (canReadCode) refetch();
    } catch (error) {
+     if (canReadCode && isConflictError(error)) void refetch();
      toast(extractErrorMessage(error, '코드 삭제 중 오류가 발생했습니다.'), 'error');
    } finally {
      deletePendingRef.current = false;

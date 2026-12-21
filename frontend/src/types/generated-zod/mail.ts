@@ -71,6 +71,8 @@ export type ApiResponseMailDeliveryStatusDto = z.infer<typeof ApiResponseMailDel
 export const MailDeliveryStatusDtoSchema = /*#__PURE__*/ (() => z.object({
   deliveryConfigured: z.boolean(),
   senderImplementation: z.string(),
+  dispatchesPerHour: z.number().int(),
+  maxRecipientsPerRequest: z.number().int(),
 }))();
 export type MailDeliveryStatusDto = z.infer<typeof MailDeliveryStatusDtoSchema>;
 
@@ -187,9 +189,13 @@ export const ApiResponseMailDeliveryStatusDtoResponseSchema = /*#__PURE__*/ (() 
 export const MailDeliveryStatusDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   deliveryConfigured: z.boolean(),
   senderImplementation: z.string(),
+  dispatchesPerHour: z.number().int(),
+  maxRecipientsPerRequest: z.number().int(),
 }))();
 
 export const MailDeliveryStatusDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   deliveryConfigured: z.boolean(),
   senderImplementation: z.string(),
+  dispatchesPerHour: z.number().int(),
+  maxRecipientsPerRequest: z.number().int(),
 }))();

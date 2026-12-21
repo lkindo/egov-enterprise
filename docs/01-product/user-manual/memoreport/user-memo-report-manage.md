@@ -31,7 +31,7 @@ routes:
 | 수신자 최초 열람 | 수신자 본인(`MEMO_RPT_READ`) | `GET /api/v1/memo-reports/{sn}` | `rptrInqDt`만 기록(`@Version` 미증가), 64자리 `instructionReadToken` 반환 |
 | 지시사항 등록·변경 | **수신자 본인 전용**(`MEMO_RPT_INSTRUCT`) | `PATCH /api/v1/memo-reports/{sn}/instr-cn` | SHA-256 토큰 대조(불일치 시 `409 C013`). 관리자 대행 불가. 변경 시 작성자 알림 |
 | 보고 수정 | 작성자 / `MEMO_RPT_UPDATE_ALL` | `PUT /api/v1/memo-reports/{sn}` | 수신자 변경 불가(`400`). **지시가 달리면 수정 차단(`409 C014`)** |
-| 보고 삭제 | 작성자 / `MEMO_RPT_DELETE_ALL` | `DELETE /api/v1/memo-reports/{sn}` | 물리 삭제. **지시가 달리면 작성자 삭제 차단(`409 C014`)**(`DELETE_ALL` 삭제 시 당사자 알림) |
+| 보고 삭제 | 작성자 / `MEMO_RPT_DELETE_ALL` | `DELETE /api/v1/memo-reports/{sn}?version={version}` | 물리 삭제. 상세 조회 후 변경된 경우(`409 C013`) 다시 확인하세요. **지시가 달리면 작성자 삭제 차단(`409 C014`)**(`DELETE_ALL` 삭제 시 당사자 알림) |
 
 ## 4. 화면 구성 및 기능
 

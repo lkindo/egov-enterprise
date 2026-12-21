@@ -2,7 +2,7 @@ import { expect, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
 export const WORK_REPORT_API = '/api/v1/work-reports';
-export type WorkReportRecord = { rptpSn: number; rptTtl?: string };
+export type WorkReportRecord = { rptpSn: number; rptTtl?: string; version: number };
 
 /** API 계약과 브라우저 여정이 같은 합성 보고서 준비·정리 규칙을 사용한다. */
 export function workReportData(auth: Record<string, string>) {
@@ -34,7 +34,10 @@ export function workReportData(auth: Record<string, string>) {
             // 검색 자체의 회귀를 검사하므로 검색 결과만 믿고 다른 테스트의 행을 지우지 않는다.
             const suffix = report.rptTtl?.slice(tag.length);
             if (report.rptpSn && report.rptTtl?.startsWith(tag) && /^_\d{2}$/.test(suffix ?? '')) {
-                await request.delete(`${WORK_REPORT_API}/${report.rptpSn}`, { headers: auth });
+                const removed = await request.delete(`${WORK_REPORT_API}/${report.rptpSn}`, {
+                    headers: auth, params: { version: report.version },
+                });
+                expect(removed.status()).toBe(200);
             }
         }
     }

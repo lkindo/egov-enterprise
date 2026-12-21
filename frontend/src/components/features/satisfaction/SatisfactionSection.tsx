@@ -12,7 +12,7 @@ import { FormErrorSummary } from '@/components/ui/form';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
-import { useConfirm } from '@/app/components/ui/confirm-modal';
+import { useAuthorizedConfirm } from '@/hooks/use-authorized-confirm';
 import {
   satisfactionCreateSchema,
   satisfactionValidationLabels,
@@ -23,43 +23,19 @@ import { failureMessage } from '@/lib/safe-error-log';
 
 
 /**
- * 게시글 만족도 위젯.
- *
- * <p>백엔드는 D-8(#302)에서 배선됐으나 화면이 없어 <b>"API 는 있고 화면이 없는"</b> 상태였다.
- * 이 컴포넌트가 그 짝을 맞춘다.
- *
- * <p>수정·삭제는 백엔드가 소유자 또는 대행 권한(SATISFY_UPDATE_ALL·SATISFY_DELETE_ALL)을 판정한다
- * (`assertCanModify`) — 화면은 권한을 추측하지
- * 않고 버튼을 항상 노출한 뒤 <b>서버 판정 결과를 그대로 보여준다</b>. 화면에서 권한을 흉내내면
- * 서버 규칙과 갈라지고, 그 불일치는 조용히 누적된다.
- *
- * <p>[2026-09-08] 수정 배선. ADR-0011 이 만족도 수정을 <b>인증된 owner-or-admin</b> 으로 열어
- * 뒀는데 화면에는 등록·삭제만 있어, 별을 잘못 누르면 지우고 다시 매기는 수밖에 없었다
- * (operation-consumer-census 축 1 이 `update` 를 소비 0 으로 지목). 서버가 갱신하는 것은
- * <b>점수와 내용 둘뿐</b>이므로 편집도 그 둘만 다룬다.
- */
-/**
- * @param acceptsNewRatings 게시판이 새 평가를 받는가(2026-09-27 DIP B5 F9 — 게시판 설정 stsfdgYn). 거짓이면 입력 폼 대신
- *   사유를 보이고, 이미 남은 평가와 평균은 그대로 보인다.
+ * 화면은 동작별 기본 권한과 게시판 설정을 확인한다. 평가자는 비공개이므로 일반 수정·삭제의
+ * 소유자 또는 대행 권한 판정은 서버의 assertCanModify 에 맡긴다.
+ * @param acceptsNewRatings 게시판이 새 평가를 받는지 나타낸다. 기존 평가와 평균은 항상 보인다.
  */
 export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = true, boardInUse = true }: { bbsId: string; pstSn: number; acceptsNewRatings?: boolean; boardInUse?: boolean }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const confirm = useConfirm();
-  /*
-    [2026-09-08] 대리 삭제 경로.
-
-    두 삭제 API 는 결과가 같지만 판정이 다르다 — 일반 삭제의 `assertCanModify` 는 **작성자
-    (frstRgtrId)가 비어 있으면 대행 권한(SATISFY_DELETE_ALL)이 있어도 거부**하고, 대리 삭제는
-    운영 관리 권한(SATISFY_MODERATE)만 본다. 즉 ADR-0011 이전의 익명 평가처럼 작성자 정보가
-    없는 행은 대리 삭제로만 지울 수 있는데 그 화면이 없었다(operation-consumer-census 축 1 이
-    `moderate` 를 소비 0 으로 지목).
-
-    판정은 대리 삭제 API 의 권한(SATISFY_MODERATE)을 그대로 쓴다. 이것은 **표시가 아니라 경로
-    선택**이며 실패 모드가 안전하다 — 권한 보유자를 아닌 것으로 잘못 보면 자기 평가는 그대로
-    지워지고 레거시 행만 못 지운다. 반대 방향은 서버가 같은 권한으로 막는다(HTTP·메서드 계층).
-  */
-  const canModerate = canPermission(user, 'SATISFY_MODERATE');
+  const canCreate = boardInUse && acceptsNewRatings && canPermission(user, 'SATISFY_CREATE');
+  const canUpdate = boardInUse && canPermission(user, 'SATISFY_UPDATE');
+  // 작성자 정보가 없는 평가도 삭제할 수 있는 운영 경로는 일반 삭제와 독립적이다.
+  const canModerate = boardInUse && canPermission(user, 'SATISFY_MODERATE');
+  const canDelete = canModerate || (boardInUse && canPermission(user, 'SATISFY_DELETE'));
+  const confirm = useAuthorizedConfirm(user, canModerate, `${bbsId}:${pstSn}`);
   const [score, setScore] = useState(0);
   const [content, setContent] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +49,8 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
   });
 
   // 편집 대상만 부모가 갖는다 — 값·검증·서버 오류 표시는 SatisfactionEditForm 이 소유한다.
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [selectedEditId, setEditingId] = useState<number | null>(null);
+  const editingId = canUpdate ? selectedEditId : null;
   const editPendingRef = useRef(false);
 
   const [page, setPage] = useState(1);
@@ -150,7 +127,7 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
   });
 
   const startEdit = (item: Satisfaction) => {
-    if (editPendingRef.current || deletePendingRef.current) return;
+    if (!canUpdate || editPendingRef.current || deletePendingRef.current) return;
     setEditingId(item.dgstfnSn ?? null);
     setError(null);
   };
@@ -162,7 +139,7 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
 
   /** 실패는 그대로 올려보낸다 — 자식 폼이 필드 오류·안내로 처리하고 편집 값을 지킨다. */
   const saveEdit = async (dgstfnSn: number, body: Satisfaction) => {
-    if (editPendingRef.current) return;
+    if (!canUpdate || editPendingRef.current) return;
     editPendingRef.current = true;
     try {
       await satisfactionService.update(bbsId, pstSn, dgstfnSn, body);
@@ -175,7 +152,7 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
   };
 
   const handleDelete = async (dgstfnSn: number, authorName: string) => {
-    if (deletePendingRef.current) return;
+    if (!canDelete || deletePendingRef.current) return;
     deletePendingRef.current = true;
     setDeletingSatisfactionId(dgstfnSn);
     setError(null);
@@ -231,15 +208,15 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
         </div>
       </div>
 
-      {!acceptsNewRatings ? (
+      {!canCreate ? (
         <p role="note" className="text-[length:var(--font-size-body)] text-muted-foreground">
-          이 게시판은 새 만족도 평가를 받지 않습니다.
+          {!boardInUse || !acceptsNewRatings ? '이 게시판은 새 만족도 평가를 받지 않습니다.' : '만족도를 등록할 권한이 없습니다.'}
         </p>
       ) : (
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (createPendingRef.current) return;
+          if (!canCreate || createPendingRef.current) return;
           const validated = validation.validate({
             dgstfnScr: score,
             dgstfnCn: content,
@@ -360,32 +337,32 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
                       <p className="text-sm text-muted-foreground break-words">{item.dgstfnCn}</p>
                     )}
                   </div>
-                  {boardInUse && (
-                    <>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="비공개 평가자의 만족도 수정"
-                        className="shrink-0"
-                        disabled={deletingSatisfactionId !== null || editingId !== null}
-                        onClick={() => startEdit(item)}
-                      >
-                        <Pencil className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`비공개 평가자의 만족도 ${deletingSatisfactionId === item.dgstfnSn ? '삭제 중…' : '삭제'}`}
-                        aria-busy={deletingSatisfactionId === item.dgstfnSn || undefined}
-                        className="text-destructive-emphasis hover:bg-destructive/10 shrink-0"
-                        disabled={deletingSatisfactionId !== null || editingId !== null}
-                        onClick={() => item.dgstfnSn && handleDelete(item.dgstfnSn, '비공개 평가자')}
-                      >
-                        {deletingSatisfactionId === item.dgstfnSn
-                          ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                          : <Trash2 className="h-4 w-4" aria-hidden="true" />}
-                      </Button>
-                    </>
+                  {canUpdate && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="비공개 평가자의 만족도 수정"
+                      className="shrink-0"
+                      disabled={deletingSatisfactionId !== null || editingId !== null}
+                      onClick={() => startEdit(item)}
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  )}
+                  {canDelete && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`비공개 평가자의 만족도 ${deletingSatisfactionId === item.dgstfnSn ? '삭제 중…' : '삭제'}`}
+                      aria-busy={deletingSatisfactionId === item.dgstfnSn || undefined}
+                      className="text-destructive-emphasis hover:bg-destructive/10 shrink-0"
+                      disabled={deletingSatisfactionId !== null || editingId !== null}
+                      onClick={() => item.dgstfnSn && handleDelete(item.dgstfnSn, '비공개 평가자')}
+                    >
+                      {deletingSatisfactionId === item.dgstfnSn
+                        ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        : <Trash2 className="h-4 w-4" aria-hidden="true" />}
+                    </Button>
                   )}
                 </>
               )}

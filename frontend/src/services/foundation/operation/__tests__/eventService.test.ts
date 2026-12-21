@@ -23,7 +23,7 @@ describe('eventService numeric serial contract', () => {
   it('uses the numeric event serial number for detail, update, and delete paths', async () => {
     await eventService.getEvent(101);
     await eventService.updateEvent(101, { evntNm: '수정 행사' });
-    await eventService.deleteEvent(101);
+    await eventService.deleteEvent(101, 5);
 
     expect(client.getRaw).toHaveBeenCalledWith('admin/operation/events/101', undefined);
     expect(client.requestRaw).toHaveBeenNthCalledWith(1, {
@@ -33,7 +33,7 @@ describe('eventService numeric serial contract', () => {
     });
     expect(client.requestRaw).toHaveBeenNthCalledWith(2, {
       url: 'admin/operation/events/101',
-      method: 'delete',
+      method: 'delete', params: { version: 5 },
     });
   });
 

@@ -18,7 +18,7 @@ import { ShieldCheck, UserMinus,
 ;
 import { communityUserService } from '@/services/business/user/community/CommunityUserService';
 import { useToast } from '@/app/components/ui/toast';
-import { useConfirm } from '@/app/components/ui/confirm-modal';
+import { useAuthorizedConfirm } from '@/hooks/use-authorized-confirm';
 import { CommunityVO } from '@/types/business/community';
 import Link from 'next/link';
 import { BackToListButton } from '@/app/components/navigation/BackToListButton';
@@ -39,7 +39,6 @@ export default function CommunityDetailHubClient({
 
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const confirm = useConfirm();
   const { user } = useAuth();
   const joinFlight = useSingleFlight();
   const leaveFlight = useSingleFlight();
@@ -62,6 +61,9 @@ export default function CommunityDetailHubClient({
     queryFn: () => communityUserService.getMyMembership(cmntySn),
   });
   const membershipStatus = membership?.status;
+  const canParticipate = canPermission(user, 'COMMUNITY_JOIN');
+  const canLeave = canParticipate && membershipStatus === 'MEMBER';
+  const confirm = useAuthorizedConfirm(user, canLeave, cmntySn);
   /*
    * [GAP-CMTY-001] 이 커뮤니티의 운영자(승인 회원이면서 운영자로 지정됨)에게만 운영 패널을 보인다. 표시 판정일 뿐이고,
    * 서버가 요청마다 그 커뮤니티의 운영자인지 다시 본다 — 다른 커뮤니티의 운영자는 403 이다.
@@ -129,6 +131,7 @@ export default function CommunityDetailHubClient({
   });
 
   const handleJoin = async () => {
+    if (!canParticipate) return;
     await joinFlight.run(async () => {
       try {
         await joinMutation.mutateAsync();
@@ -143,6 +146,7 @@ export default function CommunityDetailHubClient({
    * 회원 전용 게시판 접근이 끊기므로 destructive 확인을 거친다. 실패는 서버 메시지를 그대로 보여 준다.
    */
   const handleLeave = async () => {
+    if (!canLeave) return;
     await leaveFlight.run(async () => {
       try {
         const ok = await confirm({
@@ -187,23 +191,29 @@ export default function CommunityDetailHubClient({
                   <span role="status" className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-success/10 px-3 text-xs font-bold text-success-emphasis">
                     <ShieldCheck size={16} aria-hidden="true" /> {isOperator ? '운영자' : '회원'}
                   </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => { void handleLeave(); }}
-                    disabled={leaveFlight.pending}
-                    aria-busy={leaveFlight.pending || undefined}
-                    aria-label={leaveFlight.pending ? '커뮤니티 탈퇴 중' : '커뮤니티 탈퇴'}
-                    className="text-destructive-emphasis hover:text-destructive-emphasis"
-                  >
-                    <UserMinus size={16} aria-hidden="true" />
-                    {leaveFlight.pending ? '탈퇴 중…' : '탈퇴'}
-                  </Button>
+                  {canLeave ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => { void handleLeave(); }}
+                      disabled={leaveFlight.pending}
+                      aria-busy={leaveFlight.pending || undefined}
+                      aria-label={leaveFlight.pending ? '커뮤니티 탈퇴 중' : '커뮤니티 탈퇴'}
+                      className="text-destructive-emphasis hover:text-destructive-emphasis"
+                    >
+                      <UserMinus size={16} aria-hidden="true" />
+                      {leaveFlight.pending ? '탈퇴 중…' : '탈퇴'}
+                    </Button>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">탈퇴하려면 커뮤니티 운영자나 관리자에게 문의하세요.</span>
+                  )}
                 </>
               ) : membershipStatus === 'UNKNOWN' ? (
                 <span role="status" className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-muted px-3 text-xs font-bold text-muted-foreground">
                   멤버십 상태 확인 필요
                 </span>
+              ) : !canParticipate ? (
+                <span className="text-sm text-muted-foreground">커뮤니티 가입을 신청할 권한이 없습니다.</span>
               ) : (
                 <Button
                   size="sm"
@@ -225,9 +235,9 @@ export default function CommunityDetailHubClient({
             죽은 컨트롤**이었다(G10). 공유 기능은 정의된 적이 없어 삭제하고, 가입 신청은 실제
             API(`POST /communities/{cmntySn}/join`)가 있으므로 페이지 헤더에서 배선한다. */}
 
-        <div className="grid grid-cols-12 gap-[var(--gap-hub-section)]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-[var(--gap-hub-section)]">
           {/* Main Content Area */}
-          <div className="col-span-12 lg:col-span-8 space-y-[var(--gap-hub-section)]">
+          <div className="min-w-0 lg:col-span-8 space-y-[var(--gap-hub-section)]">
             {/* [2026-08-28] 영문·의사코드 라벨을 업무 문구로 정정한다(ADR-0002 한국어 우선). */}
             <HubSectionCard
               title="커뮤니티 소개"
@@ -237,11 +247,11 @@ export default function CommunityDetailHubClient({
               <div className="space-y-[var(--gap-hub-section)] py-6">
                 <div className="space-y-6">
                    <h3 className="text-xs font-bold text-primary tracking-tight">소개</h3>
-                   <div className="p-10 bg-muted border-2 border-border rounded-[var(--radius-hub-widget)] shadow-inner relative overflow-hidden group">
+                   <div className="p-4 sm:p-10 bg-muted border-2 border-border rounded-[var(--radius-hub-widget)] shadow-inner relative overflow-hidden group">
                       <div className="absolute top-0 right-0 p-8 opacity-5 scale-150 rotate-12 text-primary">
                         <BookOpen size={120} />
                       </div>
-                      <p className="text-2xl font-bold tracking-tighter text-foreground leading-relaxed relative z-10">
+                      <p className="wrap-anywhere text-lg sm:text-2xl font-bold tracking-tighter text-foreground leading-relaxed relative z-10">
                         &ldquo;{community.cmntyIntroCn || '등록된 소개 정보가 정의되지 않았습니다.'}&rdquo;
                       </p>
                    </div>
@@ -290,7 +300,7 @@ export default function CommunityDetailHubClient({
                   <p className="text-sm font-bold text-muted-foreground">
                     {membershipStatus === 'REQUESTED'
                       ? '가입 승인을 기다리는 중입니다. 승인되면 이 커뮤니티의 게시판이 보입니다.'
-                      : membershipStatus === 'WITHDRAWN'
+                      : canParticipate && membershipStatus === 'WITHDRAWN'
                         ? '탈퇴한 커뮤니티입니다. 다시 가입을 신청해 승인되면 게시판이 보입니다.'
                         : '이 커뮤니티의 게시판은 승인된 회원만 볼 수 있습니다.'}
                   </p>
@@ -359,7 +369,7 @@ export default function CommunityDetailHubClient({
           </div>
 
           {/* Sidebar Area */}
-          <div className="col-span-12 lg:col-span-4 space-y-[var(--gap-hub-section)]">
+          <div className="min-w-0 lg:col-span-4 space-y-[var(--gap-hub-section)]">
             <div className="rounded-[var(--radius-hub-section)] bg-surface-inverse text-surface-inverse-foreground p-12 space-y-10 shadow-2xl relative overflow-hidden group border-none">
               <div className="absolute top-0 right-0 p-16 opacity-5 scale-150 rotate-12">
                 <Settings size={240} className="text-primary" />
@@ -376,21 +386,23 @@ export default function CommunityDetailHubClient({
                     승인 절차가 생겼다(관리자 '커뮤니티 관리 → 회원 관리'). 화면은
                     실제 절차만 말한다 — 임직원 전용 같은 집행되지 않는 정책은 여전히 표방하지 않는다.
                   */}
-                  <h4 className="text-lg font-bold tracking-tight leading-tight">
+                  <h2 className="text-lg font-bold tracking-tight leading-tight">
                     {membershipStatus === 'MEMBER'
                       ? (isOperator ? '운영자 안내' : '회원 안내')
                       : membershipStatus === 'REQUESTED'
                         ? '가입 승인 대기'
-                        : '가입 신청'}
-                  </h4>
+                        : canParticipate ? '가입 신청' : '가입 안내'}
+                  </h2>
                   <p className="text-xs text-white/60 font-bold tracking-tight leading-relaxed">
                     {membershipStatus === 'MEMBER'
                       ? (isOperator ? '이 커뮤니티의 운영자입니다. 아래 커뮤니티 운영에서 가입 신청과 회원을 관리합니다.' : '이 커뮤니티의 회원입니다.')
                       : membershipStatus === 'REQUESTED'
                         ? '가입 신청이 접수되었습니다. 운영자나 관리자가 승인하면 회원이 됩니다.'
-                        : membershipStatus === 'WITHDRAWN'
-                          ? '탈퇴한 커뮤니티입니다. 다시 신청하면 운영자나 관리자가 검토해 승인하거나 반려합니다.'
-                          : '신청하면 운영자나 관리자가 검토해 승인하거나 반려합니다.'}
+                        : !canParticipate
+                          ? '가입 권한은 관리자에게 문의하세요.'
+                          : membershipStatus === 'WITHDRAWN'
+                            ? '탈퇴한 커뮤니티입니다. 다시 신청하면 운영자나 관리자가 검토해 승인하거나 반려합니다.'
+                            : '신청하면 운영자나 관리자가 검토해 승인하거나 반려합니다.'}
                     <br />
                     {/* [2026-09-08 PD-CMTY-001] 회원 전용 게시판이 생겼으므로 미제공 고지를 걷는다. */}
                     회원이 되면 이 커뮤니티에 귀속된 게시판을 이용할 수 있습니다.
@@ -424,9 +436,9 @@ function DetailBlock({ icon, label, value }: { icon: React.ReactNode, label: str
       <div className="absolute top-0 right-0 p-6 opacity-[0.03] scale-150 rotate-12 text-primary">
         {icon}
       </div>
-      <h5 className="text-xs font-bold text-muted-foreground tracking-tight flex items-center gap-3 mb-4 relative z-10">
+      <h3 className="text-xs font-bold text-muted-foreground tracking-tight flex items-center gap-3 mb-4 relative z-10">
         {icon} {label}
-      </h5>
+      </h3>
       <p className="text-xl font-bold tracking-tighter text-foreground truncate relative z-10">
         {value}
       </p>

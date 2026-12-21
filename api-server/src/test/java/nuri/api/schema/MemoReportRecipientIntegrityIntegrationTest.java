@@ -270,6 +270,7 @@ class MemoReportRecipientIntegrityIntegrationTest {
         authenticate(active);
         String token = memoReportService.getMemoReport(id).getInstructionReadToken();
         authenticate(sender);
+        Integer senderVersion = memoReportService.getMemoReport(id).getVersion();
         var instructionReady = new java.util.concurrent.CountDownLatch(1);
         var releaseInstruction = new java.util.concurrent.CountDownLatch(1);
         var senderAuthentication = SecurityContextHolder.getContext().getAuthentication();
@@ -298,7 +299,7 @@ class MemoReportRecipientIntegrityIntegrationTest {
                     try {
                         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                             VendorTestSql.nameSession(jdbc, application);
-                            memoReportService.deleteMemoReport(id);
+                            memoReportService.deleteMemoReport(id, senderVersion);
                         });
                         return null;
                     } catch (BusinessException rejected) {
@@ -329,8 +330,9 @@ class MemoReportRecipientIntegrityIntegrationTest {
         memoReportService.updateDrctMatter(id, "instruction for a deleted author", token);
 
         assertThat(reportRow(id)).containsEntry("drctn_mttr", "instruction for a deleted author");
+        Integer currentVersion = memoReportService.getMemoReport(id).getVersion();
         authenticate(waiting, "MEMO_RPT_DELETE_ALL");
-        memoReportService.deleteMemoReport(id);
+        memoReportService.deleteMemoReport(id, currentVersion);
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_memo_rpt_info WHERE memo_rpt_sn=?", Long.class, id)).isZero();
         if (notificationModule) {
@@ -882,6 +884,7 @@ class MemoReportRecipientIntegrityIntegrationTest {
         authenticate(active);
         String token = memoReportService.getMemoReport(reportId).getInstructionReadToken();
         memoReportService.updateDrctMatter(reportId, "지시 달린 공유 첨부", token);
+        Integer reportVersion = memoReportService.getMemoReport(reportId).getVersion();
 
         String deptJobApp = fixtureId + "djlock";
         String deleteApp = fixtureId + "mrdel";
@@ -944,7 +947,7 @@ class MemoReportRecipientIntegrityIntegrationTest {
                         tx.executeWithoutResult(status -> {
                             VendorTestSql.nameSession(jdbc, deleteApp);
                             VendorTestSql.boundLockWait(jdbc, "20s");
-                            memoReportService.deleteMemoReport(reportId);
+                            memoReportService.deleteMemoReport(reportId, reportVersion);
                         });
                         return null;
                     } catch (RuntimeException failure) {

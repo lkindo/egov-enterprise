@@ -915,7 +915,7 @@ class MemoReportServiceTest {
         replaceOrder.verify(memoReportRepository).flush();
         replaceOrder.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(100L);
 
-        memoReportService.deleteMemoReport(2L);
+        memoReportService.deleteMemoReport(2L, 0);
         org.mockito.InOrder deleteOrder = org.mockito.Mockito.inOrder(attachmentAssignmentPolicy, memoReportRepository);
         deleteOrder.verify(attachmentAssignmentPolicy).lockForRelease(202L);
         deleteOrder.verify(memoReportRepository).delete(existing);
@@ -928,10 +928,11 @@ class MemoReportServiceTest {
                 .rptrId("reporter")
                 .atchFileSn(null)
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(noAttachment, "version", 0);
         given(memoReportRepository.findByIdForUpdate(3L)).willReturn(Optional.of(noAttachment));
         org.mockito.Mockito.clearInvocations(attachmentAssignmentPolicy, memoReportRepository);
 
-        memoReportService.deleteMemoReport(3L);
+        memoReportService.deleteMemoReport(3L, 0);
         verify(memoReportRepository).delete(noAttachment);
         org.mockito.Mockito.verifyNoInteractions(attachmentAssignmentPolicy);
     }
@@ -946,7 +947,7 @@ class MemoReportServiceTest {
         org.mockito.Mockito.when(memoReportRepository.findByIdForUpdate(memoRptSn)).thenReturn(java.util.Optional.of(entity));
 
         // when
-        memoReportService.deleteMemoReport(memoRptSn);
+        memoReportService.deleteMemoReport(memoRptSn, 0);
 
         // then
         verify(memoReportRepository).delete(entity);
@@ -1168,18 +1169,19 @@ class MemoReportServiceTest {
     void deleteMemoReport_instructedIsProtected() {
         MemoReport entity = MemoReport.builder().memoRptSn(1L).rptTtl("주간 보고")
                 .userId("esntl-writer").rptrId("esntl-recipient").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         entity.updateDrctMatter("보완해 주세요", java.time.LocalDateTime.now());
         when(memoReportRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(entity));
         __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL")).thenReturn(false);
 
         BusinessException ex = org.junit.jupiter.api.Assertions.assertThrows(BusinessException.class,
-                () -> memoReportService.deleteMemoReport(1L));
+                () -> memoReportService.deleteMemoReport(1L, 0));
         assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_IN_USE);
         verify(memoReportRepository, org.mockito.Mockito.never()).delete(any(MemoReport.class));
 
         __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL")).thenReturn(true);
         __secUtilMock.when(nuri.business.security.util.SecurityUtil::getCurrentEsntlId).thenReturn(Optional.of("esntl-admin"));
-        memoReportService.deleteMemoReport(1L);
+        memoReportService.deleteMemoReport(1L, 0);
         verify(memoReportRepository).delete(entity);
         org.mockito.ArgumentCaptor<nuri.foundation.core.event.NotificationRequestedEvent> event =
                 org.mockito.ArgumentCaptor.forClass(nuri.foundation.core.event.NotificationRequestedEvent.class);
@@ -1193,6 +1195,7 @@ class MemoReportServiceTest {
     void notificationsSkipDeletedParties() {
         MemoReport instructed = MemoReport.builder().memoRptSn(1L).rptTtl("주간 보고")
                 .userId("esntl-writer").rptrId("esntl-recipient").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(instructed, "version", 0);
         stubReport(1L, instructed);
         __secUtilMock.when(nuri.business.security.util.SecurityUtil::getCurrentEsntlId)
                 .thenReturn(Optional.of("esntl-recipient"));
@@ -1208,7 +1211,7 @@ class MemoReportServiceTest {
         __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL")).thenReturn(true);
         __secUtilMock.when(nuri.business.security.util.SecurityUtil::getCurrentEsntlId).thenReturn(Optional.of("esntl-admin"));
         org.mockito.Mockito.clearInvocations(userRepository);
-        memoReportService.deleteMemoReport(1L);
+        memoReportService.deleteMemoReport(1L, 0);
 
         verify(memoReportRepository).delete(instructed);
         org.mockito.ArgumentCaptor<nuri.foundation.core.event.NotificationRequestedEvent> event =
@@ -1466,13 +1469,14 @@ class MemoReportServiceTest {
                 .rptrId("esntl-recipient")
                 .atchFileSn(303L)
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         entity.updateDrctMatter("확인했습니다", java.time.LocalDateTime.now());
         when(memoReportRepository.findByIdForUpdate(11L)).thenReturn(Optional.of(entity));
         __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL"))
                 .thenReturn(false);
 
         BusinessException blocked = org.junit.jupiter.api.Assertions.assertThrows(
-                BusinessException.class, () -> memoReportService.deleteMemoReport(11L));
+                BusinessException.class, () -> memoReportService.deleteMemoReport(11L, 0));
         assertThat(blocked.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_IN_USE);
         verify(attachmentAssignmentPolicy, org.mockito.Mockito.never()).lockForRelease(any());
         org.mockito.Mockito.verifyNoInteractions(userRepository);
@@ -1482,7 +1486,7 @@ class MemoReportServiceTest {
         __secUtilMock.when(nuri.business.security.util.SecurityUtil::getCurrentEsntlId)
                 .thenReturn(Optional.of("esntl-admin"));
 
-        memoReportService.deleteMemoReport(11L);
+        memoReportService.deleteMemoReport(11L, 0);
 
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(
                 attachmentAssignmentPolicy, userRepository, memoReportRepository);
@@ -1509,5 +1513,36 @@ class MemoReportServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
         assertThat(report.getDrctnMttr()).hasSize(4000);
+    }
+
+    @Test
+    void deleteMemoReport_rejectsNonOwnerBeforeCheckingVersion() {
+        MemoReport entity = MemoReport.builder().memoRptSn(1L).atchFileSn(15L).build();
+        entity.setFrstRgtrId("other");
+        given(memoReportRepository.findByIdForUpdate(1L)).willReturn(Optional.of(entity));
+        __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(
+                "other", "MEMO_RPT_DELETE_ALL")).thenThrow(new BusinessException(CommonErrorCode.ACCESS_DENIED));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> memoReportService.deleteMemoReport(1L, null))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+        verify(memoReportRepository, org.mockito.Mockito.never()).delete(any(MemoReport.class));
+        org.mockito.Mockito.verifyNoInteractions(attachmentAssignmentPolicy, eventPublisher);
+    }
+
+    @Test
+    void deleteMemoReport_rejectsStaleOrMissingVersion() {
+        MemoReport entity = MemoReport.builder().memoRptSn(1L).atchFileSn(15L).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 2);
+        given(memoReportRepository.findByIdForUpdate(1L)).willReturn(Optional.of(entity));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> memoReportService.deleteMemoReport(1L, 1))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> memoReportService.deleteMemoReport(1L, null))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        verify(memoReportRepository, org.mockito.Mockito.never()).delete(any(MemoReport.class));
+        org.mockito.Mockito.verifyNoInteractions(attachmentAssignmentPolicy, eventPublisher);
     }
 }

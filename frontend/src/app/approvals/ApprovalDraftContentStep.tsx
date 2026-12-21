@@ -170,6 +170,7 @@ export function ApprovalDraftContentStep({
           onChange={(event) => onReqYmdChange(event.target.value.replace(/-/g, ''))}
           className="max-w-xs"
         />
+        <p className="text-sm text-muted-foreground">비워 두면 한국 시간 기준으로 상신한 날짜가 적용됩니다.</p>
         {renderFieldError('reqYmd')}
       </div>
     </>

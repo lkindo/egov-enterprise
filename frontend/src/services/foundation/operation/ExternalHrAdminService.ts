@@ -55,8 +55,8 @@ class ExternalHrAdminService extends ApiService {
     return this.executeGenerated(updateExternalHrOperation, { path: { evntSn, otsdHrId }, body: data, config });
   }
 
-  async deleteExternalHr(evntSn: number, otsdHrId: string, config?: AxiosRequestConfig): Promise<void> {
-    await this.executeGenerated(deleteExternalHrOperation, { path: { evntSn, otsdHrId }, config });
+  async deleteExternalHr(evntSn: number, otsdHrId: string, version: number, config?: AxiosRequestConfig): Promise<void> {
+    await this.executeGenerated(deleteExternalHrOperation, { path: { evntSn, otsdHrId }, query: { version }, config });
   }
 }
 

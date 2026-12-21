@@ -181,10 +181,17 @@ class WorkReportApiControllerTest {
     @Test
     @DisplayName("업무보고 삭제")
     void deleteWorkReport() throws Exception {
-        doNothing().when(workReportService).deleteWorkReport(1L);
-
-        mockMvc.perform(delete("/api/v1/work-reports/1"))
+        mockMvc.perform(delete("/api/v1/work-reports/1").param("version", "3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+        verify(workReportService).deleteWorkReport(1L, 3);
+    }
+
+    @Test
+    void deleteWorkReport_rejectsNegativeVersion() throws Exception {
+        mockMvc.perform(delete("/api/v1/work-reports/1").param("version", "-1"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(workReportService);
     }
 }

@@ -464,6 +464,7 @@
           "WorkReport"
         ],
         "summary": "작업보고 삭제",
+        "description": "읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deleteWorkReport",
         "parameters": [
           {
@@ -473,6 +474,17 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -519,6 +531,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1892,7 +1914,7 @@
           "MemoReport"
         ],
         "summary": "메모보고 삭제",
-        "description": "메모보고 정보를 삭제합니다.",
+        "description": "지시가 달린 보고는 전체 삭제 권한이 있어야 삭제할 수 있습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deleteMemoReport",
         "parameters": [
           {
@@ -1902,6 +1924,17 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -1948,6 +1981,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "지시가 달린 보고 (code: C014), 읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10190,7 +10233,7 @@
           "Administrative Code"
         ],
         "summary": "행정코드 삭제",
-        "description": "하위 행정구역 코드가 있으면 409 로 거부합니다.",
+        "description": "하위 행정구역 코드가 있으면 삭제할 수 없습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deleteAdministCode",
         "parameters": [
           {
@@ -10199,6 +10242,17 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -10254,7 +10308,7 @@
             }
           },
           "409": {
-            "description": "하위 행정구역 코드가 있음",
+            "description": "하위 행정구역 코드가 있음 (code: C014), 읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -10891,7 +10945,7 @@
           "RewardManage"
         ],
         "summary": "포상 삭제",
-        "description": "포상 정보를 삭제한다.",
+        "description": "읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deleteReward",
         "parameters": [
           {
@@ -10901,6 +10955,17 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -10947,6 +11012,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -11162,7 +11237,7 @@
           "ExternalHr"
         ],
         "summary": "외부인사 삭제",
-        "description": "외부인사 정보를 삭제한다.",
+        "description": "읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deleteExternalHr",
         "parameters": [
           {
@@ -11180,6 +11255,17 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -11226,6 +11312,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -11427,7 +11523,7 @@
           "Event"
         ],
         "summary": "행사 정보 삭제",
-        "description": "행사 정보를 삭제합니다.",
+        "description": "외부인사나 진행 중인 참가 신청이 있으면 삭제할 수 없습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.",
         "operationId": "deleteEvent",
         "parameters": [
           {
@@ -11437,6 +11533,17 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "읽은 버전(낙관적 잠금)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -11483,6 +11590,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "외부인사·참가 신청이 남음 (code: C014), 읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -43511,42 +43628,42 @@
           },
           "nm": {
             "type": "string",
-            "description": "구성원명",
+            "description": "구성원명 (신규·변경 시 공백 불가)",
             "example": "홍길동",
             "maxLength": 100,
             "minLength": 0
           },
           "emlAddr": {
             "type": "string",
-            "description": "이메일 주소",
+            "description": "이메일 주소 (선택, 신규·변경 시 이메일 형식 검사)",
             "example": "user@example.com",
             "maxLength": 320,
             "minLength": 0
           },
           "homeTelno": {
             "type": "string",
-            "description": "집 전화번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)",
+            "description": "집 전화번호 (선택, 신규·변경 시 하이픈 없이 숫자만)",
             "example": "0212345678",
             "maxLength": 11,
             "minLength": 0
           },
           "mblTelno": {
             "type": "string",
-            "description": "휴대전화 번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)",
+            "description": "휴대전화 번호 (선택, 신규·변경 시 하이픈 없이 숫자만)",
             "example": "01012345678",
             "maxLength": 11,
             "minLength": 0
           },
           "ofcTelno": {
             "type": "string",
-            "description": "사무실 전화번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)",
+            "description": "사무실 전화번호 (선택, 신규·변경 시 하이픈 없이 숫자만)",
             "example": "029876543",
             "maxLength": 11,
             "minLength": 0
           },
           "faxNo": {
             "type": "string",
-            "description": "팩스 번호 (하이픈 없이 숫자만 권장; 서버는 길이 제한만 검증)",
+            "description": "팩스 번호 (선택, 신규·변경 시 하이픈 없이 숫자만)",
             "example": "021112222",
             "maxLength": 20,
             "minLength": 0
@@ -44753,9 +44870,10 @@
           },
           "docTtl": {
             "type": "string",
-            "description": "문서 제목",
+            "description": "문서 제목 (기안 화면 필수, API에서 생략 가능하나 공백만 입력할 수 없음)",
             "maxLength": 256,
-            "minLength": 0
+            "minLength": 0,
+            "pattern": "^[\\s\\S]*[^\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF][\\s\\S]*$"
           },
           "docCn": {
             "type": "string",
@@ -44786,7 +44904,7 @@
           "reqYmd": {
             "type": "string",
             "description": "신청 일자(yyyyMMdd). 비우면 서버가 오늘(Asia/Seoul)로 채운다",
-            "pattern": "^\\d{8}$"
+            "pattern": "^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])"
           },
           "atchFileSn": {
             "type": "integer",
@@ -44867,9 +44985,10 @@
           },
           "docTtl": {
             "type": "string",
-            "description": "문서 제목",
+            "description": "문서 제목 (기안 화면 필수, API에서 생략 가능하나 공백만 입력할 수 없음)",
             "maxLength": 256,
-            "minLength": 0
+            "minLength": 0,
+            "pattern": "^[\\s\\S]*[^\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF][\\s\\S]*$"
           },
           "docCn": {
             "type": "string",
@@ -44900,7 +45019,7 @@
           "reqYmd": {
             "type": "string",
             "description": "신청 일자(yyyyMMdd). 비우면 서버가 오늘(Asia/Seoul)로 채운다",
-            "pattern": "^\\d{8}$"
+            "pattern": "^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])"
           },
           "atchFileSn": {
             "type": "integer",
@@ -48230,10 +48349,22 @@
           "senderImplementation": {
             "type": "string",
             "description": "현재 발송 구현체의 단순 클래스명. 운영 문의 시 어느 형상인지 식별한다."
+          },
+          "dispatchesPerHour": {
+            "type": "integer",
+            "format": "int32",
+            "description": "사용자당 시간당 메일 발송 한도(수신자 수). 이미 사용한 양을 차감하기 전의 설정값이다."
+          },
+          "maxRecipientsPerRequest": {
+            "type": "integer",
+            "format": "int32",
+            "description": "한 번에 선택 가능한 수신자 수. 요청 상한과 시간당 한도 중 작은 값이며 현재 잔여량은 아니다."
           }
         },
         "required": [
           "deliveryConfigured",
+          "dispatchesPerHour",
+          "maxRecipientsPerRequest",
           "senderImplementation"
         ]
       },

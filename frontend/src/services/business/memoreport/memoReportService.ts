@@ -72,7 +72,7 @@ export const memoReportService = {
       body: request,
     });
   },
-  deleteMemoReport: async (memoRptSn: number) => {
-    return executeGeneratedOperation(deleteMemoReportOperation, { path: { memoRptSn } });
+  deleteMemoReport: async (memoRptSn: number, version: number) => {
+    return executeGeneratedOperation(deleteMemoReportOperation, { path: { memoRptSn }, query: { version } });
   }
 };

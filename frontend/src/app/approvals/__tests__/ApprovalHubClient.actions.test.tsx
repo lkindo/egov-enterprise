@@ -1239,9 +1239,12 @@ describe('ApprovalHubClient 결재 동선 검토 수정', () => {
       renderClient();
       fireEvent.click(await screen.findByRole('tab', { name: '내가 올린 결재' }));
       const yesterday = await screen.findByRole('button', { name: '어제 밤 문서 #40 상세 열기' });
-      expect(yesterday).toHaveTextContent('· 1일째 대기');
-      expect(yesterday).not.toHaveTextContent('오늘 차례가 됨');
-      expect(screen.getByRole('button', { name: '오늘 새벽 문서 #41 상세 열기' })).toHaveTextContent('· 오늘 차례가 됨');
+      expect(yesterday.closest('li')).toHaveTextContent('· 1일째 대기');
+      expect(yesterday).toHaveAccessibleDescription(/1일째 대기/);
+      expect(yesterday.closest('li')).not.toHaveTextContent('오늘 차례가 됨');
+      const today = screen.getByRole('button', { name: '오늘 새벽 문서 #41 상세 열기' });
+      expect(today.closest('li')).toHaveTextContent('· 오늘 차례가 됨');
+      expect(today).toHaveAccessibleDescription(/오늘 차례가 됨/);
     } finally {
       vi.useRealTimers();
     }

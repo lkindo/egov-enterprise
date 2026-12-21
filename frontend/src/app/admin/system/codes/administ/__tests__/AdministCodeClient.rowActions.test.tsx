@@ -95,6 +95,7 @@ vi.mock('@/services/foundation/system/CodeAdminService', () => ({
 }));
 
 const SEOUL = {
+  version: 7,
   admdstCd: '1100000000',
   admdstSeCd: '1',
   admdstZoneNm: '서울특별시',
@@ -236,6 +237,7 @@ describe('AdministCodeClient 정정 경로', () => {
     fireEvent.click(await screen.findByRole('button', { name: '서울특별시 삭제' }));
 
     await waitFor(() => expect(mocks.deleteAdministCode).toHaveBeenCalledTimes(1));
+    expect(mocks.deleteAdministCode).toHaveBeenCalledWith('1100000000', 7);
     const pendingButton = screen.getByRole('button', { name: '서울특별시 삭제' });
     expect(pendingButton).toBeDisabled();
     expect(pendingButton).toHaveAttribute('aria-busy', 'true');
