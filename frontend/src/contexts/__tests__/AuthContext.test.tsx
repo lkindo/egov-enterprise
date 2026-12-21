@@ -560,6 +560,117 @@ describe('AuthContext', () => {
     expect(result.current.user).toBeNull();
   });
 
+  it('신호 뒤의 확인이 일시 장애로 실패하면 이전 사용자를 비운 채 다시 물어, 회복되면 그때의 사용자를 확정한다', async () => {
+    const signedIn = { id: 'u1', name: 'User', groups: ['ADMIN'], permissions: ['EXAMPLE_UPDATE'], authorizationVersion: 'v1' };
+    for (const signal of ['other-tab-signed-in', 'authorization-changed'] as const) {
+      vi.mocked(authService.getCurrentUser).mockReset().mockResolvedValueOnce(signedIn);
+      const { result, unmount } = renderHook(() => useAuth(), { wrapper });
+      await waitFor(() => expect(result.current.user?.id).toBe('u1'));
+
+      vi.useFakeTimers();
+      try {
+        vi.mocked(authService.getCurrentUser)
+          .mockRejectedValueOnce({ response: { status: 503 } })
+          .mockResolvedValueOnce(signedIn);
+        await act(async () => {
+          if (signal === 'other-tab-signed-in') sessionBroadcast.handler?.({ type: 'signed-in' });
+          else window.dispatchEvent(new Event(AUTHORIZATION_CHANGED_EVENT));
+          await vi.advanceTimersByTimeAsync(0);
+        });
+        expect(result.current.user, signal).toBeNull();
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(TRANSIENT_AUTH_RETRY_DELAYS_MS[0]); });
+        expect(authService.getCurrentUser, signal).toHaveBeenCalledTimes(3);
+        expect(result.current.user?.id, signal).toBe('u1');
+        expect(result.current.loading, signal).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+      unmount();
+    }
+  });
+
+  it.each(['로그인 응답 전', '사용자 확인 중'] as const)('직접 로그인 중(%s) 창 복귀·화면 표시·온라인 확인은 로그인을 밀어내지 않고 그 결과를 기다린다', async (phase) => {
+    const next = { id: 'next', name: 'Next', groups: ['USER'], permissions: [], authorizationVersion: 'v1' };
+    vi.mocked(authService.getCurrentUser).mockReset().mockResolvedValueOnce(undefined as never);
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    let answerLogin: (value: unknown) => void = () => {};
+    let answerMe: (value: unknown) => void = () => {};
+    vi.mocked(authService.login).mockImplementationOnce(() => new Promise((resolve) => { answerLogin = resolve; }) as never);
+    vi.mocked(authService.getCurrentUser).mockImplementationOnce(() => new Promise((resolve) => { answerMe = resolve; }) as never);
+
+    let attempt: Promise<unknown> = Promise.resolve();
+    act(() => { attempt = result.current.login({ id: 'next', password: 'password' }); });
+    if (phase === '사용자 확인 중') {
+      await act(async () => { answerLogin({ role: 'USER' }); });
+      await waitFor(() => expect(authService.getCurrentUser).toHaveBeenCalledTimes(2));
+    }
+    let joined: Promise<void> = Promise.resolve();
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('online'));
+      joined = result.current.checkAuth();
+    });
+    // 로그인이 끝나기 전에는 기다리던 확인도 끝나지 않는다.
+    let joinedSettled = false;
+    void joined.then(() => { joinedSettled = true; });
+    await act(async () => {});
+    expect(joinedSettled).toBe(false);
+    if (phase === '로그인 응답 전') await act(async () => { answerLogin({ role: 'USER' }); });
+    await waitFor(() => expect(authService.getCurrentUser).toHaveBeenCalledTimes(2));
+    await act(async () => { answerMe(next); });
+
+    await expect(attempt).resolves.toEqual({ role: 'USER' });
+    // 기다리던 확인도 로그인이 끝나면 함께 끝난다.
+    await act(async () => { await joined; });
+    expect(authService.getCurrentUser).toHaveBeenCalledTimes(2);
+    expect(result.current.user?.id).toBe('next');
+
+    // 로그인이 끝난 뒤의 창 복귀는 다시 평소처럼 묻는다.
+    vi.mocked(authService.getCurrentUser).mockResolvedValueOnce(next);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(authService.getCurrentUser).toHaveBeenCalledTimes(3));
+  });
+
+  it('밀려난 직접 로그인은 기다리지 않는다 — 다른 탭 로그인 뒤 일시 실패한 확인의 재시도가 그 로그인의 응답 전에 새 계정을 확정한다', async () => {
+    const other = { id: 'other', name: 'Other', groups: ['USER'], permissions: [], authorizationVersion: 'v1' };
+    vi.mocked(authService.getCurrentUser).mockReset().mockResolvedValueOnce(undefined as never);
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    let answerLogin: (value: unknown) => void = () => {};
+    vi.mocked(authService.login).mockImplementationOnce(() => new Promise((resolve) => { answerLogin = resolve; }) as never);
+    vi.useFakeTimers();
+    try {
+      let attempt: Promise<unknown> = Promise.resolve();
+      act(() => { attempt = result.current.login({ id: 'next', password: 'password' }); });
+      const outcome = attempt.then(() => 'resolved', () => 'rejected');
+
+      vi.mocked(authService.getCurrentUser)
+        .mockRejectedValueOnce({ response: { status: 503 } })
+        .mockResolvedValueOnce(other);
+      await act(async () => {
+        sessionBroadcast.handler?.({ type: 'signed-in' });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.user).toBeNull();
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(TRANSIENT_AUTH_RETRY_DELAYS_MS[0]); });
+      expect(authService.getCurrentUser).toHaveBeenCalledTimes(3);
+      expect(result.current.user?.id).toBe('other');
+
+      // 밀려난 로그인의 늦은 응답은 버린다.
+      await act(async () => { answerLogin({ role: 'USER' }); await vi.advanceTimersByTimeAsync(0); });
+      await expect(outcome).resolves.toBe('rejected');
+      expect(result.current.user?.id).toBe('other');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('일시 장애가 이어지면 마지막 간격으로 계속 묻다가 회복되면 멈춘다 — 사용자가 없던 첫 화면도 같다', async () => {
     vi.useFakeTimers();
     try {
