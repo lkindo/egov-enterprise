@@ -466,6 +466,8 @@ dependencyCheck {
 
 ### E2E API Docker layer 캐시
 
+[API 이미지](../../api-server/Dockerfile)의 `bootJar` 빌드가 의존성 저장소의 HTTP 429로 실패하면 15초, 45초 뒤에 한 번씩 더 시도한다. 다른 오류나 마지막 시도의 실패는 Gradle 종료 코드로 보고한다. 같은 Dockerfile을 쓰는 릴리스와 생성 프로젝트에도 적용된다.
+
 Buildx의 `type=gha,scope=e2e-api`로 두 shard가 layer 복원을 시도하고 첫 shard만 `mode=max`로 내보낸다. cache export 오류만 비치명으로 처리하며 이미지 빌드·로컬 적재·테스트 오류는 계속 실패한다. API 태그를 Compose의 `API_IMAGE_REF`와 결속하고 `--no-build`로 같은 이미지를 사용한다. upstream artifact 전달이나 완료 대기는 추가하지 않는다. 현재 Linux run `35579358480`의 API image build step은 첫 shard 299초, 두 번째 111초이며 둘 다 Buildx `CACHED` 표시는 0건이었다. 첫 shard의 GHA cache export 단계는 184.1초로 전체 build step과 구분한다. 같은 실행의 FE build는 62/65초였다. 이 실행은 cache hit에 따른 절감의 증거가 아니다.
 
 ### Next.js 캐싱 — E2E에서는 사용하지 않는다

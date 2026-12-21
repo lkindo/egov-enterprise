@@ -210,12 +210,16 @@ export function independentJavaAdditions(root, original, retained, moveFrom, rem
   if (moveFrom) {
     // javaAdditions에서 단순 클래스명 중복을 거부하므로 인자 순서와 무관하게 1:1로 연결된다.
     const destinations = new Map(added.map(row => [basename(row.path), row]));
-    const message = 'Expected one same-module destination with the same file name for each source';
+    const message = 'Expected one destination with the same file name for each source';
     requireThat(destinations.size === missing.size, message);
     for (const from of missing) {
       const target = destinations.get(basename(from));
-      requireThat(target && target.path.split('/')[0] === from.split('/')[0], message);
-      requireThat(target.type !== prior.get(from) && target.path.endsWith(`/src/main/java/${target.type.replaceAll('.', '/')}.java`),
+      requireThat(target, message);
+      const module = target.path.split('/')[0];
+      const sameModule = module === from.split('/')[0];
+      requireThat(sameModule || [from, target.path].every(path => /^(business-core|business-app|api-server)\//u.test(path)),
+        'Foundation sources require a same-module destination');
+      requireThat((!sameModule || target.type !== prior.get(from)) && target.path === `${module}/src/main/java/${target.type.replaceAll('.', '/')}.java`,
         'Move destination must match the new package');
       destinations.delete(basename(from));
     }

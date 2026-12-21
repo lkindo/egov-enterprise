@@ -31,7 +31,7 @@ const TEST_ALIASES = Object.freeze([
 ]);
 const DOCKER_LINES = Object.freeze([
   ['RUN ./gradlew :api-server:classes --no-daemon || true', 'RUN ./gradlew classes --no-daemon || true'],
-  ['RUN ./gradlew :api-server:bootJar -x test --no-daemon', 'RUN ./gradlew bootJar -x test --no-daemon'],
+  ['RUN set -- ./gradlew :api-server:bootJar -x test --no-daemon; \\', 'RUN set -- ./gradlew bootJar -x test --no-daemon; \\'],
   ['COPY --from=builder --chown=spring:spring /app/api-server/build/libs/*.jar app.jar',
     'COPY --from=builder --chown=spring:spring /app/build/libs/app.jar app.jar'],
 ]);
@@ -62,6 +62,13 @@ function replaceLine(source, expected, replacement, label, kind = 'js') {
   const lines = normalize(source).split('\n');
   lines[index] = lines[index].replace(expected, replacement);
   return lines.join(lineEnding);
+}
+
+function checkSingleModuleDocker(docker) {
+  for (const [, expected] of DOCKER_LINES) exactLine(docker, expected, 'active Docker command', 'docker');
+  const commands = executable(docker, 'docker');
+  if (/^[ \t]*RUN\b[^\n]*\s:[\w-]+:/m.test(commands)) fail('unexpected module-qualified Docker task');
+  if (/^[ \t]*RUN[ \t]+\.\/gradlew[ \t]+bootJar\b/m.test(commands)) fail('duplicate direct Docker build');
 }
 
 function safeFile(root, file) {
@@ -113,8 +120,7 @@ export function installSingleModuleRuntime(outputRoot, { migration = true } = {}
   exactLine(changedDev, devLine('bootRun'), 'projected development command');
   if (executable(changedDev, 'js').includes(':api-server:bootRun')) fail('unexpected module-qualified development command');
   for (const [before, after] of DOCKER_LINES) docker = replaceLine(docker, before, after, 'Docker command', 'docker');
-  for (const [, after] of DOCKER_LINES) exactLine(docker, after, 'projected Docker command', 'docker');
-  if (/^[ \t]*RUN\b[^\n]*\s:[\w-]+:/m.test(executable(docker, 'docker'))) fail('unexpected module-qualified Docker task');
+  checkSingleModuleDocker(docker);
   pkg.scripts.backend = 'node scripts/run-gradle.mjs bootRun';
   if (migration) pkg.scripts['verify:migration'] = MIGRATION_ALIAS;
   for (const [alias, , command] of TEST_ALIASES) pkg.scripts[alias] = command;
@@ -147,8 +153,7 @@ export function validateSingleModuleRuntime(outputRoot) {
     exactLine(dev, devLine('bootRun'), 'active development command');
     if (executable(dev, 'js').includes(':api-server:bootRun')) errors.push('single-module runtime: development still invokes a module task');
     const docker = read(root, 'api-server/Dockerfile');
-    for (const [, expected] of DOCKER_LINES) exactLine(docker, expected, 'active Docker command', 'docker');
-    if (/^[ \t]*RUN\b[^\n]*\s:[\w-]+:/m.test(executable(docker, 'docker'))) errors.push('single-module runtime: Docker still invokes a module task');
+    checkSingleModuleDocker(docker);
     if (!migration && /^COPY\s+migration-tool\//m.test(executable(docker, 'docker'))) errors.push('single-module runtime: Docker still copies migration-tool');
   } catch (error) { errors.push(error.message); }
   return errors;

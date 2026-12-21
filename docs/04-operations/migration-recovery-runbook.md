@@ -70,7 +70,7 @@ node scripts/heavy-run-queue.mjs run --kind gradle -- node scripts/run-gradle.mj
 
 CUBRID와 Tibero는 위 묶음에 없다. 이 결과는 도입 계정의 실제 조회 권한이나 기관 환경의 전환 자격을 부여하지 않는다. [지원 등급과 전환 조건](#대상-고정과-승인)은 그대로 적용한다.
 
-2026-12-20에 [기준 커밋의 이관 CI](https://github.com/lkindo/egov-enterprise/actions/runs/50585516985)의 JUnit 결과에서 원천별 시험을 대조했다. PostgreSQL 대상으로 MySQL 8건·MariaDB 9건·Oracle 6건·SQL Server 14건의 `Etl*PostgresIntegrationTest`와 이 네 원천 및 PostgreSQL 자체의 강제 종료·재개 시험 각 1건이 모두 통과했다. 이 42건에는 실패·오류·건너뜀이 없다. Tibero는 [시험용 라이선스와 발급 호스트](readiness-followups.md)가 있어야 별도로 기동할 수 있다.
+2026-12-21에 [기준 커밋 `e739ecb9e`의 이관 CI](https://github.com/lkindo/egov-enterprise/actions/runs/50760994270)의 JUnit 결과에서 원천별 시험을 대조했다. PostgreSQL 대상으로 MySQL 8건·MariaDB 9건·Oracle 6건·SQL Server 14건의 `Etl*PostgresIntegrationTest`와 이 네 원천 및 PostgreSQL 자체의 강제 종료·재개 시험 각 1건이 모두 통과했다. 이 42건에는 실패·오류·건너뜀이 없다. Tibero는 [시험용 라이선스와 발급 호스트](readiness-followups.md)가 있어야 별도로 기동할 수 있다.
 
 ### CUBRID 합성 복구 재현
 
@@ -80,7 +80,7 @@ CUBRID와 Tibero는 위 묶음에 없다. 이 결과는 도입 계정의 실제 
 node scripts/heavy-run-queue.mjs run --kind gradle -- node scripts/run-gradle.mjs :migration-tool:cubridRecoveryDrill -PcubridDrillDriver=/absolute/path/to/JDBC-11.3.1.0050-cubrid.jar
 ```
 
-2026-12-20에 위 [합성 복구 시험](../../migration-tool/src/test/java/nuri/migration/CubridRecoveryDrill.java)을 별도로 실행해 `CUBRID recovery PASS`를 확인했다. 1,001행 모의 읽기에서는 쓰기가 없었다. 501번째 행의 제약 오류 후 첫 500행과 체크포인트만 남았다. 오류를 고친 뒤 같은 실행을 재개하고 한 번 더 실행했을 때 모두 1,001행의 본문이 일치했고 대상 변조도 탐지했다. 실제 기관 데이터나 전환 승인은 검증하지 않는다.
+2026-12-21에 위 [합성 복구 시험](../../migration-tool/src/test/java/nuri/migration/CubridRecoveryDrill.java)을 다시 실행해 `CUBRID recovery PASS`를 확인했다. 1,001행 모의 읽기에서는 쓰기가 없었다. 501번째 행의 제약 오류 후 첫 500행과 체크포인트만 남았다. 오류를 고친 뒤 같은 실행을 재개하고 한 번 더 실행했을 때 모두 1,001행의 본문이 일치했고 대상 변조도 탐지했다. 실제 기관 데이터나 전환 승인은 검증하지 않는다.
 
 ## PostgreSQL 원천 사전 리허설
 
