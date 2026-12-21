@@ -38,7 +38,7 @@ BEGIN
             ADD CONSTRAINT ck_tb_schdl_info_ymd_fmt
             CHECK (
                 (schdl_bgng_ymd IS NULL OR schdl_bgng_ymd ~ '^[0-9]{8}$')
-                AND (schdl_end_ymd IS NULL OR schdl_end_ymd = '' OR schdl_end_ymd ~ '^[0-9]{8}$')
+                AND (schdl_end_ymd IS NULL OR char_length(schdl_end_ymd) = 0 OR schdl_end_ymd ~ '^[0-9]{8}$')
             )
             NOT VALID;
     END IF;
@@ -53,7 +53,7 @@ BEGIN
             CHECK (
                 schdl_bgng_ymd IS NULL
                 OR schdl_end_ymd IS NULL
-                OR schdl_end_ymd = ''
+                OR char_length(schdl_end_ymd) = 0
                 OR schdl_bgng_ymd <= schdl_end_ymd
             )
             NOT VALID;
@@ -82,7 +82,7 @@ BEGIN
         IF NOT EXISTS (
             SELECT 1 FROM tb_schdl_info
              WHERE (schdl_bgng_ymd IS NOT NULL AND schdl_bgng_ymd !~ '^[0-9]{8}$')
-                OR (schdl_end_ymd IS NOT NULL AND schdl_end_ymd <> '' AND schdl_end_ymd !~ '^[0-9]{8}$')
+                OR (schdl_end_ymd IS NOT NULL AND char_length(schdl_end_ymd) > 0 AND schdl_end_ymd !~ '^[0-9]{8}$')
         ) THEN
             ALTER TABLE tb_schdl_info VALIDATE CONSTRAINT ck_tb_schdl_info_ymd_fmt;
         ELSE
@@ -99,7 +99,7 @@ BEGIN
             SELECT 1 FROM tb_schdl_info
              WHERE schdl_bgng_ymd IS NOT NULL
                AND schdl_end_ymd IS NOT NULL
-               AND schdl_end_ymd <> ''
+               AND char_length(schdl_end_ymd) > 0
                AND schdl_bgng_ymd > schdl_end_ymd
         ) THEN
             ALTER TABLE tb_schdl_info VALIDATE CONSTRAINT ck_tb_schdl_info_ymd_order;
