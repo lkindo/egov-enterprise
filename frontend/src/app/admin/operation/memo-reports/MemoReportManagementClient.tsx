@@ -85,13 +85,31 @@ export default function MemoReportManagementClient() {
   const savingInstructionRef = useRef(false);
 
   const [isEditing, setIsEditing] = useState(false);
+  const editSessionRef = useRef(0);
+  // 편집 진입 시점의 불변 기준선 — 최신 상세와 순수 파생 비교해 늦은 재조회·부분 파일 삭제 우회를 함께 막는다.
+  const [editBaseline, setEditBaseline] = useState<{
+    reportSn: number;
+    version: number | null | undefined;
+    atchFileSn: number | null;
+    rptTtl: string;
+    rptCn: string;
+  } | null>(null);
+  const [editReloadFailed, setEditReloadFailed] = useState(false);
+  const [editConflictTriggered, setEditConflictTriggered] = useState(false);
+  const [conflictAcknowledgedVersion, setConflictAcknowledgedVersion] = useState<number | null | undefined>(undefined);
+  const conflictAcknowledgedVersionRef = useRef<number | null | undefined>(undefined);
+  const [editAttachmentConfirmedSn, setEditAttachmentConfirmedSn] = useState<number | null | undefined>(undefined);
+  const editAttachmentConfirmedSnRef = useRef<number | null | undefined>(undefined);
+  const [conflictClearResetNotice, setConflictClearResetNotice] = useState(false);
   const editingRef = useRef(false);
   const [isEditPending, setEditPending] = useState(false);
   const editFilesRef = useRef<File[]>([]);
+  const [editFilesCount, setEditFilesCount] = useState(0);
   const editFilesGenerationRef = useRef(0);
   const [editUploaderKey, setEditUploaderKey] = useState(0);
   const uploadedEditBundleRef = useRef<{ files: File[]; atchFileSn: number } | null>(null);
-  const [clearExistingAttachment, setClearExistingAttachment] = useState(false);
+  const [clearExistingAttachmentSn, setClearExistingAttachmentSn] = useState<number | null>(null);
+  const clearExistingAttachmentSnRef = useRef<number | null>(null);
   const queryClient = useQueryClient();
   const deleteReportRef = useRef(false);
   const [isDeletePending, setDeletePending] = useState(false);
@@ -105,26 +123,66 @@ export default function MemoReportManagementClient() {
   const resetEditForm = editForm.reset;
   const resetInstructionForm = instructionForm.reset;
 
-  const resetEditAttachments = useCallback(() => {
+  const updateConflictAcknowledgedVersion = useCallback((version: number | null | undefined) => {
+    conflictAcknowledgedVersionRef.current = version;
+    setConflictAcknowledgedVersion(version);
+  }, [setConflictAcknowledgedVersion]);
+
+  const updateEditAttachmentConfirmedSn = useCallback((sn: number | null | undefined) => {
+    editAttachmentConfirmedSnRef.current = sn;
+    setEditAttachmentConfirmedSn(sn);
+  }, [setEditAttachmentConfirmedSn]);
+
+  const setClearAttachmentTarget = useCallback((sn: number | null) => {
+    clearExistingAttachmentSnRef.current = sn;
+    setClearExistingAttachmentSn(sn);
+  }, [setClearExistingAttachmentSn]);
+
+  const clearSelectedNewFiles = useCallback(() => {
     editFilesGenerationRef.current += 1;
     editFilesRef.current = [];
+    setEditFilesCount(0);
     uploadedEditBundleRef.current = null;
-    setClearExistingAttachment(false);
+    updateEditAttachmentConfirmedSn(undefined);
     setEditUploaderKey((prev) => prev + 1);
-  }, [setClearExistingAttachment, setEditUploaderKey]);
+  }, [setEditFilesCount, setEditUploaderKey, updateEditAttachmentConfirmedSn]);
+
+  const resetEditAttachments = useCallback(() => {
+    clearSelectedNewFiles();
+    setClearAttachmentTarget(null);
+    setConflictClearResetNotice(false);
+  }, [clearSelectedNewFiles, setClearAttachmentTarget, setConflictClearResetNotice]);
 
   const handleEditFilesChange = useCallback((files: File[]) => {
+    // 부분 삭제는 기준선·교체 확인 상태를 초기화하지 않는다(남은 파일이 1개 이상이면 기존 확인 의무를 유지).
     editFilesGenerationRef.current += 1;
     editFilesRef.current = files;
-  }, []);
+    setEditFilesCount(files.length);
+  }, [setEditFilesCount]);
 
   const resetFormState = useCallback(() => {
+    editSessionRef.current += 1;
+    editingRef.current = false;
+    setEditPending(false);
     setSavingInstruction(false);
     resetEditAttachments();
     setIsEditing(false);
+    setEditBaseline(null);
+    setEditReloadFailed(false);
+    setEditConflictTriggered(false);
+    updateConflictAcknowledgedVersion(undefined);
     resetEditForm({ rptTtl: '', rptCn: '', rptrId: '' });
     resetInstructionForm({ drctnMttr: '' });
-  }, [resetEditAttachments, resetEditForm, resetInstructionForm]);
+  }, [
+    resetEditAttachments,
+    resetEditForm,
+    resetInstructionForm,
+    setEditBaseline,
+    setEditConflictTriggered,
+    setEditPending,
+    setEditReloadFailed,
+    updateConflictAcknowledgedVersion,
+  ]);
 
   const {
     detailScope,
@@ -136,6 +194,7 @@ export default function MemoReportManagementClient() {
     refetchDetail,
     setDetailSnapshot,
     setInstructionRecovery,
+    confirmInstructionReviewed,
     setLatestError,
     isLoadingLatest,
     downloadingFile,
@@ -157,9 +216,85 @@ export default function MemoReportManagementClient() {
     onResetFormState: resetFormState,
   });
 
+  const currentServerAtchSn = detail?.atchFileSn ?? null;
+  const clearExistingAttachment = detail?.atchFileSn != null && clearExistingAttachmentSn === detail.atchFileSn;
+  const serverDiverged = isEditing && editBaseline != null && detail != null
+    && detail.memoRptSn === editBaseline.reportSn
+    && (detail.version !== editBaseline.version
+      || currentServerAtchSn !== editBaseline.atchFileSn
+      || (detail.rptTtl ?? '') !== editBaseline.rptTtl
+      || (detail.rptCn ?? '') !== editBaseline.rptCn
+      || !detail.editable);
+  const unreviewedBackgroundChange = serverDiverged && Boolean(detail?.editable)
+    && conflictAcknowledgedVersion !== (detail?.version ?? null);
+  const attachmentChangedSinceEditStart = isEditing && editBaseline != null && detail != null
+    && detail.memoRptSn === editBaseline.reportSn
+    && currentServerAtchSn !== editBaseline.atchFileSn;
+  const attachmentReplaceRequiresConfirm = attachmentChangedSinceEditStart
+    && editFilesCount > 0
+    && editAttachmentConfirmedSn !== currentServerAtchSn;
+  const showEditConflictBanner = isEditing
+    && (editReloadFailed || editConflictTriggered || serverDiverged || attachmentReplaceRequiresConfirm);
+
+  const isCurrentEdit = (session: number, scope: string, editGen: number) =>
+    isCurrentDetail(session, scope) && editSessionRef.current === editGen;
+
+  const refreshMemoReportList = async () => {
+    await queryClient.cancelQueries({ queryKey: ['memo-reports'] });
+    await queryClient.invalidateQueries({ queryKey: ['memo-reports'] });
+  };
+
+  const syncEditAfterReload = (
+    session: number,
+    scope: string,
+    editGen: number,
+    report: MemoReportInfo,
+    acknowledgeVersion: boolean,
+  ) => {
+    if (!isCurrentEdit(session, scope, editGen)) return;
+    setEditReloadFailed(false);
+    const clearedTarget = clearExistingAttachmentSnRef.current;
+    if (clearedTarget !== null && (report.atchFileSn ?? null) !== clearedTarget) {
+      setClearAttachmentTarget(null);
+      setConflictClearResetNotice(true);
+    }
+    if (acknowledgeVersion) {
+      setEditConflictTriggered(true);
+      updateConflictAcknowledgedVersion(report.version ?? null);
+    }
+  };
+
+  const handleReloadLatest = async (source: 'instruction' | 'edit') => {
+    const session = detailSession.current;
+    const scope = detailScope;
+    const editGen = editSessionRef.current;
+    await reloadLatest({
+      syncInstruction: source === 'instruction',
+      onLoaded: (report) => syncEditAfterReload(session, scope, editGen, report, source === 'edit'),
+      onFailed: () => {
+        if (source === 'edit' && isCurrentEdit(session, scope, editGen)) {
+          setEditReloadFailed(true);
+          toast('최신 내용을 다시 불러오지 못했습니다. 작성 중인 수정 내용은 유지됩니다.', 'error');
+        }
+      },
+    });
+  };
+
   const openEdit = () => {
-    if (editingRef.current || deleteReportRef.current || detail == null) return;
+    if (editingRef.current || isEditPending || isLoadingLatest || deleteReportRef.current || detail == null) return;
+    editSessionRef.current += 1;
     resetEditAttachments();
+    setEditBaseline({
+      reportSn: detail.memoRptSn,
+      version: detail.version,
+      atchFileSn: detail.atchFileSn ?? null,
+      rptTtl: detail.rptTtl ?? '',
+      rptCn: detail.rptCn ?? '',
+    });
+    setEditReloadFailed(false);
+    setEditConflictTriggered(false);
+    updateConflictAcknowledgedVersion(undefined);
+    updateEditAttachmentConfirmedSn(undefined);
     editForm.reset({
       rptTtl: detail.rptTtl ?? '',
       rptCn: detail.rptCn ?? '',
@@ -169,20 +304,39 @@ export default function MemoReportManagementClient() {
   };
 
   const cancelEdit = () => {
+    editSessionRef.current += 1;
+    editingRef.current = false;
+    setEditPending(false);
     resetEditAttachments();
+    setEditBaseline(null);
+    setEditReloadFailed(false);
+    setEditConflictTriggered(false);
+    updateConflictAcknowledgedVersion(undefined);
+    updateEditAttachmentConfirmedSn(undefined);
     setIsEditing(false);
   };
 
-  const submitEdit = (event: React.FormEvent<HTMLFormElement>) => {
-    void editForm.handleSubmit(async (values) => {
-    if (editingRef.current || detailTarget == null || detail == null) return;
+  const runEditSubmit = async (values: { rptTtl: string; rptCn: string; rptrId: string }) => {
+    if (editingRef.current || isLoadingLatest || editReloadFailed
+      || detailTarget == null || detail == null || editBaseline == null) return;
+    if (!detail.editable) {
+      setEditConflictTriggered(true);
+      toast('지시사항이 등록되어 더 이상 수정할 수 없습니다.', 'error');
+      return;
+    }
+    if (serverDiverged && conflictAcknowledgedVersionRef.current !== (detail.version ?? null)) return;
+    const latestAtchSn = detail.atchFileSn ?? null;
+    if (editFilesRef.current.length > 0 && latestAtchSn !== editBaseline.atchFileSn
+      && editAttachmentConfirmedSnRef.current !== latestAtchSn) return;
     editingRef.current = true;
     const session = detailSession.current;
     const scope = detailScope;
+    const editGen = editSessionRef.current;
     setEditPending(true);
     try {
       const files = editFilesRef.current;
-      let atchFileSn: number | undefined = clearExistingAttachment ? undefined : (detail.atchFileSn ?? undefined);
+      const shouldClearExisting = detail.atchFileSn != null && clearExistingAttachmentSnRef.current === detail.atchFileSn;
+      let atchFileSn: number | undefined = shouldClearExisting ? undefined : (detail.atchFileSn ?? undefined);
       if (files.length > 0) {
         const filesGeneration = editFilesGenerationRef.current;
         const cached = uploadedEditBundleRef.current;
@@ -193,12 +347,12 @@ export default function MemoReportManagementClient() {
           try {
             uploadedSn = await fileService.uploadFiles(files);
           } catch (error: unknown) {
-            if (isCurrentDetail(session, scope)) {
+            if (isCurrentEdit(session, scope, editGen)) {
               toast(extractErrorMessage(error, '첨부파일을 올리지 못했습니다.'), 'error');
             }
             return;
           }
-          if (!isCurrentDetail(session, scope)) return;
+          if (!isCurrentEdit(session, scope, editGen)) return;
           if (editFilesGenerationRef.current !== filesGeneration) {
             toast('첨부파일 목록이 바뀌어 수정을 중단했습니다. 첨부파일을 확인한 뒤 다시 저장해 주세요.', 'error');
             return;
@@ -216,42 +370,68 @@ export default function MemoReportManagementClient() {
         ...(atchFileSn !== undefined ? { atchFileSn } : {}),
         ...(detail.version != null ? { version: detail.version } : {}),
       });
-      resetEditAttachments();
-      if (!isCurrentDetail(session, scope)) return;
-      toast('보고를 수정했습니다.', 'success');
-      setIsEditing(false);
+      await refreshMemoReportList();
+      if (!isCurrentEdit(session, scope, editGen)) return;
+      // 후속 상세 재조회가 끝나기 전에 편집 잠금을 풀면 저장 직전 본문으로 재편집이 열릴 수 있다.
       const refreshed = await refetchDetail();
-      if (isCurrentDetail(session, scope) && refreshed.data?.memoRptSn === detailTarget.memoRptSn && !refreshed.error) {
+      if (!isCurrentEdit(session, scope, editGen)) return;
+      if (refreshed.data?.memoRptSn === detailTarget.memoRptSn && !refreshed.error) {
         setDetailSnapshot({ scope, report: refreshed.data });
+      } else {
+        setDetailSnapshot(null);
       }
-      await refetch();
+      editSessionRef.current += 1;
+      editingRef.current = false;
+      setEditPending(false);
+      resetEditAttachments();
+      setEditBaseline(null);
+      setEditReloadFailed(false);
+      setEditConflictTriggered(false);
+      updateConflictAcknowledgedVersion(undefined);
+      updateEditAttachmentConfirmedSn(undefined);
+      setIsEditing(false);
+      toast('보고를 수정했습니다.', 'success');
     } catch (error: unknown) {
       if (isConflictError(error)) {
-        const refreshed = await refetchDetail();
-        if (!isCurrentDetail(session, scope)) return;
-        const synced = refreshed.data?.memoRptSn === detailTarget.memoRptSn && !refreshed.error;
-        if (synced && refreshed.data) {
-          setDetailSnapshot({ scope, report: refreshed.data });
-          setIsEditing(false);
-          resetEditAttachments();
-        }
-        void refetch();
+        void refreshMemoReportList();
+        // 닫혔거나 취소·재진입된 편집 세션의 늦은 409 는 현재 화면의 편집 상태를 건드리지 않는다.
+        if (!isCurrentEdit(session, scope, editGen)) return;
+        setEditReloadFailed(true);
+        const reloaded = await reloadLatest({
+          syncInstruction: false,
+          onLoaded: (report) => syncEditAfterReload(session, scope, editGen, report, true),
+          onFailed: () => {
+            if (isCurrentEdit(session, scope, editGen)) setEditReloadFailed(true);
+          },
+        });
+        if (!isCurrentEdit(session, scope, editGen)) return;
+        const synced = reloaded !== null;
         toast(
           extractErrorMessage(
             error,
             synced
-              ? '다른 사용자가 먼저 수정했거나 지시사항이 등록되었습니다. 최신 내용을 다시 불러왔습니다.'
+              ? reloaded.editable
+                ? '다른 사용자가 먼저 수정했습니다. 작성 중인 제목·내용·첨부는 유지되며 최신 내용을 함께 표시했습니다.'
+                : '지시사항이 등록되어 더 이상 수정할 수 없습니다. 작성 중인 내용은 복사할 수 있도록 유지했습니다.'
               : '다른 사용자가 먼저 수정했거나 지시사항이 등록되었습니다. 최신 내용을 다시 불러오지 못해 수정 내용을 유지했습니다.',
           ),
           'error',
         );
-      } else if (!editForm.applyServerErrors(error)) {
+      } else if (isCurrentEdit(session, scope, editGen) && !editForm.applyServerErrors(error)) {
         toast('보고를 수정하지 못했습니다. 입력 내용은 유지됩니다.', 'error');
       }
     } finally {
-      editingRef.current = false;
-      setEditPending(false);
+      if (isCurrentEdit(session, scope, editGen)) {
+        editingRef.current = false;
+        setEditPending(false);
+      }
     }
+  };
+
+  // useAppForm 제출 잠금이 네트워크 PUT 완료까지 유지되면, 보고 A 를 닫고 연 보고 B 의 첫 저장이 무시되므로 검증 직후 비동기 실행한다.
+  const submitEdit = (event: React.FormEvent<HTMLFormElement>) => {
+    void editForm.handleSubmit((values) => {
+      void runEditSubmit(values);
     })(event);
   };
 
@@ -277,12 +457,12 @@ export default function MemoReportManagementClient() {
 
       await memoReportService.deleteMemoReport(detailTarget.memoRptSn, version);
       // 상세 화면을 떠났더라도 같은 보고가 있는 다른 탭과 쪽의 목록은 갱신해야 한다.
-      void queryClient.invalidateQueries({ queryKey: ['memo-reports'] });
+      void refreshMemoReportList();
       if (!isCurrentDetail(session, scope)) return;
       toast('보고를 삭제했습니다.', 'success');
       closeDetail();
     } catch (error: unknown) {
-      if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: ['memo-reports'] });
+      if (isConflictError(error)) void refreshMemoReportList();
       if (!isCurrentDetail(session, scope)) return;
       toast(extractErrorMessage(error, '보고를 삭제하지 못했습니다.'), 'error');
       if (isConflictError(error)) {
@@ -329,6 +509,7 @@ export default function MemoReportManagementClient() {
       }
       if (!isCurrentDetail(session, scope)) return;
       await memoReportService.updateDrctMatter(reportId, { drctnMttr: values.drctnMttr, instructionReadToken });
+      void refreshMemoReportList();
       if (!isCurrentDetail(session, scope)) return;
       toast(previous ? '지시사항을 바꿨습니다.' : '지시사항을 등록했습니다.', 'success');
       instructionForm.reset({ drctnMttr: '' });
@@ -337,6 +518,7 @@ export default function MemoReportManagementClient() {
         setDetailSnapshot({ scope, report: refreshed.data });
       }
     } catch (error: unknown) {
+      if (isConflictError(error)) void refreshMemoReportList();
       if (!isCurrentDetail(session, scope)) return;
       if (isConflictError(error)) {
         setInstructionRecovery('conflict');
@@ -417,7 +599,7 @@ export default function MemoReportManagementClient() {
   //   isLoading 이 아니라 data 로 본다 — 오프라인으로 멈춘 조회는 isLoading 이 false 다.
   const listCountsUnknown = isError || reportsData === undefined;
 
-  const detailDirty = (isEditing && editForm.formState.isDirty) || instructionForm.formState.isDirty;
+  const detailDirty = (isEditing && (editForm.formState.isDirty || editFilesCount > 0 || clearExistingAttachment)) || instructionForm.formState.isDirty;
   const requestCloseDetail = useDirtyCloseGuard(detailDirty, closeDetail);
 
   const columns = buildMemoReportColumns(page, pageSize);
@@ -521,7 +703,7 @@ export default function MemoReportManagementClient() {
                   type="button"
                   variant="outline"
                   onClick={openEdit}
-                  disabled={isEditing || isDeletePending}
+                  disabled={isEditing || isEditPending || isLoadingLatest || isDeletePending}
                   className="flex-1"
                 >
                   수정
@@ -565,8 +747,8 @@ export default function MemoReportManagementClient() {
                 hasInstructionSnapshot={hasInstructionSnapshot}
                 isLoadingLatest={isLoadingLatest}
                 isSavingInstruction={isSavingInstruction}
-                onReloadLatest={() => void reloadLatest()}
-                onConfirmReviewed={() => setInstructionRecovery(null)}
+                onReloadLatest={() => void handleReloadLatest('instruction')}
+                onConfirmReviewed={confirmInstructionReviewed}
               />
               <MemoReportDetailMetadata detail={detail} />
 
@@ -580,6 +762,116 @@ export default function MemoReportManagementClient() {
                   */
                   <Form {...editForm}>
                     <form onSubmit={submitEdit} noValidate className="space-y-4">
+                      {showEditConflictBanner ? (
+                        <div role="alert" className="space-y-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
+                          <p className="font-medium text-destructive-emphasis">
+                            {editReloadFailed
+                              ? '최신 내용을 불러오지 못해 저장을 잠시 막았습니다. 작성 중인 내용은 유지되며, 다시 불러온 뒤 계속해 주세요.'
+                              : !detail.editable
+                                ? '지시사항이 등록되어 더 이상 수정할 수 없습니다. 작성 중인 내용을 복사할 수 있도록 유지했습니다.'
+                                : unreviewedBackgroundChange
+                                  ? '편집 중 서버 내용이 변경되었습니다. 최신 내용을 확인한 뒤 계속 수정하거나 되돌려 주세요.'
+                                  : '다른 사용자가 먼저 수정했습니다. 작성 중인 제목·내용·첨부는 유지되며, 다시 저장하면 최신 버전에 반영됩니다.'}
+                          </p>
+                          {conflictClearResetNotice ? (
+                            <p className="text-xs font-medium text-destructive-emphasis">
+                              다른 사용자가 첨부파일을 변경하여 기존 첨부 해제 선택을 초기화했습니다. 최신 첨부를 확인한 뒤 필요하면 다시 해제해 주세요.
+                            </p>
+                          ) : null}
+                          {editReloadFailed ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isEditPending || isLoadingLatest}
+                              onClick={() => { void handleReloadLatest('edit'); }}
+                            >
+                              {isLoadingLatest ? '불러오는 중…' : '최신 내용 다시 불러오기'}
+                            </Button>
+                          ) : (
+                            <>
+                              <div className="rounded border border-border bg-card p-2 text-xs text-muted-foreground space-y-1">
+                                <p className="font-semibold text-foreground">최신 서버 제목: {detail.rptTtl || '(제목 없음)'}</p>
+                                <p className="whitespace-pre-wrap">{detail.rptCn || '내용이 없습니다.'}</p>
+                              </div>
+                              {attachmentReplaceRequiresConfirm && detail.editable ? (
+                                <div className="space-y-2 rounded border border-destructive/30 bg-card p-2 text-xs">
+                                  <p className="font-medium text-destructive-emphasis">
+                                    다른 사용자가 첨부파일을 변경했습니다. 선택한 새 첨부파일로 최신 첨부를 교체할지 확인하거나 새 첨부를 취소해 주세요.
+                                  </p>
+                                  <div className="flex flex-wrap gap-2">
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={isEditPending || isLoadingLatest}
+                                      onClick={() => {
+                                        updateEditAttachmentConfirmedSn(currentServerAtchSn);
+                                      }}
+                                    >
+                                      새 첨부로 교체 확인
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={isEditPending || isLoadingLatest}
+                                      onClick={clearSelectedNewFiles}
+                                    >
+                                      선택한 새 첨부 취소
+                                    </Button>
+                                  </div>
+                                </div>
+                              ) : null}
+                              <div className="flex flex-wrap gap-2">
+                                {unreviewedBackgroundChange && detail.editable ? (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={isEditPending || isLoadingLatest}
+                                    onClick={() => {
+                                      setEditConflictTriggered(true);
+                                      updateConflictAcknowledgedVersion(detail.version ?? null);
+                                    }}
+                                  >
+                                    최신 버전 기준으로 계속 수정
+                                  </Button>
+                                ) : null}
+                                {detail.editable ? (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={isEditPending || isLoadingLatest}
+                                    onClick={() => {
+                                      resetEditAttachments();
+                                      setEditBaseline({
+                                        reportSn: detail.memoRptSn,
+                                        version: detail.version,
+                                        atchFileSn: detail.atchFileSn ?? null,
+                                        rptTtl: detail.rptTtl ?? '',
+                                        rptCn: detail.rptCn ?? '',
+                                      });
+                                      setEditReloadFailed(false);
+                                      setEditConflictTriggered(false);
+                                      updateConflictAcknowledgedVersion(undefined);
+                                      updateEditAttachmentConfirmedSn(undefined);
+                                      editForm.reset({
+                                        rptTtl: detail.rptTtl ?? '',
+                                        rptCn: detail.rptCn ?? '',
+                                        rptrId: detail.rptrId ?? '',
+                                      });
+                                    }}
+                                  >
+                                    최신 내용으로 되돌리기
+                                  </Button>
+                                ) : null}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      ) : null}
                       <FormErrorSummary labels={COMPOSE_LABELS} onNavigate={editForm.focusError} />
                       <ShadcnFormField
                         control={editForm.control}
@@ -637,7 +929,10 @@ export default function MemoReportManagementClient() {
                             variant="outline"
                             size="sm"
                             disabled={isEditPending}
-                            onClick={() => setClearExistingAttachment((prev) => !prev)}
+                            onClick={() => {
+                              setConflictClearResetNotice(false);
+                              setClearAttachmentTarget(clearExistingAttachment ? null : (detail.atchFileSn ?? null));
+                            }}
                           >
                             {clearExistingAttachment ? '기존 첨부 유지' : '기존 첨부 해제'}
                           </Button>
@@ -668,7 +963,7 @@ export default function MemoReportManagementClient() {
                         >
                           취소
                         </Button>
-                        <Button type="submit" size="sm" disabled={isEditPending} aria-busy={isEditPending || undefined}>
+                        <Button type="submit" size="sm" disabled={isEditPending || isLoadingLatest || editReloadFailed || !detail.editable || unreviewedBackgroundChange || attachmentReplaceRequiresConfirm} aria-busy={isEditPending || undefined}>
                           {isEditPending ? '저장 중…' : '저장'}
                         </Button>
                       </div>
@@ -763,7 +1058,7 @@ export default function MemoReportManagementClient() {
           canUploadAttachments={canUploadAttachments}
           onCreated={async () => {
             handleTabChange('MY');
-            await refetch();
+            await refreshMemoReportList();
           }}
         />
       )}

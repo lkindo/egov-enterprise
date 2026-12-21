@@ -365,7 +365,7 @@ final class InformalSanctionReadAssembler {
         if (references.stream().map(r -> r.getId().getUserId()).distinct().count() < MAX_REFERENCES) return true;
         Set<String> inCycle = references.stream().filter(r -> r.designatedIn(sanction.getAtrzCycl()))
                 .map(r -> r.getId().getUserId()).collect(Collectors.toSet());
-        Set<String> lineUsers = currentLines.stream().map(d -> d.getId().getUserId()).collect(Collectors.toSet());
+        Set<String> lineUsers = lineParticipants(currentLines);
         return references.stream().map(r -> r.getId().getUserId())
                 .anyMatch(user -> !inCycle.contains(user) && !lineUsers.contains(user) && !user.equals(sanction.getAplcntId()));
     }
@@ -438,6 +438,20 @@ final class InformalSanctionReadAssembler {
 
     static boolean isParticipantOnLine(InformalSanctionDetail detail, String userId) {
         return userId.equals(detail.getId().getUserId()) || userId.equals(detail.getSbtAprvrId());
+    }
+
+    /** 결재선 줄에 참여한 원결재자와 대리결재 실결재자(sbtAprvrId)를 모두 모은다. */
+    static Set<String> lineParticipants(java.util.Collection<InformalSanctionDetail> lines) {
+        Set<String> participants = new LinkedHashSet<>();
+        for (InformalSanctionDetail detail : lines) {
+            if (detail.getId().getUserId() != null && !detail.getId().getUserId().isBlank()) {
+                participants.add(detail.getId().getUserId());
+            }
+            if (detail.getSbtAprvrId() != null && !detail.getSbtAprvrId().isBlank()) {
+                participants.add(detail.getSbtAprvrId());
+            }
+        }
+        return participants;
     }
 
     static boolean isCycle(InformalSanctionDetail detail, BigDecimal cycle) {

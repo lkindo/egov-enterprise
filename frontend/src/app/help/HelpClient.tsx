@@ -483,7 +483,7 @@ export default function HelpClient() {
                 className="border-none shadow-none rounded-none"
               />
 
-              <StandardModal isOpen={askOpen} onClose={closeAsk} title="1:1 문의 작성" maxWidth="xl">
+              <StandardModal isOpen={askOpen} onClose={closeAsk} closeDisabled={asking} title="1:1 문의 작성" maxWidth="xl">
                 <Form {...askForm}>
                   {/* noValidate — 브라우저 기본 말풍선 대신 요약·인라인·첫 오류 포커스가 소유한다. */}
                   <form onSubmit={submitAsk} noValidate className="space-y-6 text-left">

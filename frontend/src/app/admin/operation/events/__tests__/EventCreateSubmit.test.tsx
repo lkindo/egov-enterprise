@@ -160,18 +160,32 @@ describe('행사 등록 제출 — e2e 가 채우는 입력만으로 저장된�
     expect(await dialog.findByText('신청 마감일은 오늘 이후로 지정해 주세요.')).toBeInTheDocument();
     expect(mocks.updateEvent).not.toHaveBeenCalled();
 
-    // 시작일만 변경하면서 기존 과거 마감일을 유지하는 경우도 거부한다.
+    // 마감 경과 후에도 기존 과거 마감일을 유지하면서 시작일·종료일을 연기하는 것은 허용한다.
     fireEvent.change(dialog.getByLabelText('신청 마감일'), { target: { value: kstOffsetDate(-5) } });
     fireEvent.change(dialog.getByLabelText('행사 시작일', { exact: true }), { target: { value: kstOffsetDate(2) } });
     fireEvent.change(dialog.getByLabelText('행사 종료일', { exact: true }), { target: { value: kstOffsetDate(5) } });
     fireEvent.click(dialog.getByRole('button', { name: '변경 사항 저장' }));
-    expect(await dialog.findByText('신청 마감일은 오늘 이후로 지정해 주세요.')).toBeInTheDocument();
+    await waitFor(() => expect(mocks.updateEvent).toHaveBeenCalledWith(9, expect.objectContaining({
+      evntBgngYmd: toYmd(kstOffsetDate(2)),
+      evntEndYmd: toYmd(kstOffsetDate(5)),
+      aplyDdlnYmd: oldDeadline,
+    })));
+    mocks.updateEvent.mockClear();
+
+    // 다시 열어 시작일을 기존 과거 마감일(-5)보다 앞당기면(-6) 거부한다.
+    fireEvent.click(await screen.findByRole('button', { name: '지난 행사 수정' }));
+    const reopened = within(await screen.findByRole('dialog'));
+    const reopenedTitle = await reopened.findByLabelText('행사 명칭', { exact: true });
+    await waitFor(() => expect(reopenedTitle).toHaveValue('지난 행사'));
+    fireEvent.change(reopened.getByLabelText('행사 시작일', { exact: true }), { target: { value: kstOffsetDate(-6) } });
+    fireEvent.change(reopened.getByLabelText('행사 종료일', { exact: true }), { target: { value: kstOffsetDate(-1) } });
+    fireEvent.click(reopened.getByRole('button', { name: '변경 사항 저장' }));
+    expect(await reopened.findByText('신청 마감일은 행사 시작일보다 늦을 수 없습니다.')).toBeInTheDocument();
     expect(mocks.updateEvent).not.toHaveBeenCalled();
 
-    fireEvent.change(dialog.getByLabelText('행사 시작일', { exact: true }), { target: { value: kstOffsetDate(-3) } });
-    fireEvent.change(dialog.getByLabelText('행사 종료일', { exact: true }), { target: { value: kstOffsetDate(-1) } });
-    fireEvent.change(title, { target: { value: '지난 행사(정정)' } });
-    fireEvent.click(dialog.getByRole('button', { name: '변경 사항 저장' }));
+    fireEvent.change(reopened.getByLabelText('행사 시작일', { exact: true }), { target: { value: kstOffsetDate(-3) } });
+    fireEvent.change(reopenedTitle, { target: { value: '지난 행사(정정)' } });
+    fireEvent.click(reopened.getByRole('button', { name: '변경 사항 저장' }));
     await waitFor(() => expect(mocks.updateEvent).toHaveBeenCalledWith(9, expect.objectContaining({
       evntNm: '지난 행사(정정)',
       aplyDdlnYmd: oldDeadline,

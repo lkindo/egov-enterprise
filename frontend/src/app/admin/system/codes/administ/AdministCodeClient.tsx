@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { codeAdminService, AdministCode } from '@/services/foundation/system/CodeAdminService';
 import { PageResponse } from '@/types/foundation/system';
@@ -91,6 +91,7 @@ export default function AdministCodeClient({
  const deletePendingRef = useRef(false);
  const { toast } = useToast();
  const confirm = useConfirm();
+ const queryClient = useQueryClient();
  // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 조회 권한(ADMCODE_READ)만으로 들어와 폼을 채운 뒤에야 403 을 만나지 않게 한다(표시 판정일 뿐 서버 인가는 그대로다).
  const { user } = useAuth();
  const canCreateCode = canPermission(user, 'ADMCODE_CREATE');
@@ -180,10 +181,10 @@ export default function AdministCodeClient({
      toast(editing ? '행정 구역 코드가 수정되었습니다.' : '행정 구역 코드가 등록되었습니다.', 'success');
      closeFormModal(true);
      if (!editing) setPageNumber(1);
-     if (canReadCode) refetch();
+     if (canReadCode) void queryClient.invalidateQueries({ queryKey: ['administ-codes'] });
    } catch (error) {
      // 다른 관리자가 먼저 고쳤다(409). 목록을 다시 읽어, 창을 닫고 다시 열면 지금 버전으로 고칠 수 있게 한다. 입력은 창에 둔다.
-     if (canReadCode && isConflictError(error)) void refetch();
+     if (canReadCode && isConflictError(error)) void queryClient.invalidateQueries({ queryKey: ['administ-codes'] });
      if (!form.applyServerErrors(error)) {
        toast(extractErrorMessage(error, editing ? '코드 수정 중 오류가 발생했습니다.' : '코드 등록 중 오류가 발생했습니다.'), 'error');
      }
@@ -229,9 +230,9 @@ export default function AdministCodeClient({
 
      await codeAdminService.deleteAdministCode(item.admdstCd, version);
      toast('행정 구역 코드가 삭제되었습니다.', 'success');
-     if (canReadCode) refetch();
+     if (canReadCode) void queryClient.invalidateQueries({ queryKey: ['administ-codes'] });
    } catch (error) {
-     if (canReadCode && isConflictError(error)) void refetch();
+     if (canReadCode && isConflictError(error)) void queryClient.invalidateQueries({ queryKey: ['administ-codes'] });
      toast(extractErrorMessage(error, '코드 삭제 중 오류가 발생했습니다.'), 'error');
    } finally {
      deletePendingRef.current = false;
@@ -394,6 +395,7 @@ export default function AdministCodeClient({
  <StandardModal
    isOpen={isModalOpen}
    onClose={closeRegisterModal}
+   closeDisabled={registerLoading || form.formState.isSubmitting}
    title={editingCode ? '행정 구역 코드 수정' : '행정 구역 코드 등록'}
    maxWidth="xl"
    footer={

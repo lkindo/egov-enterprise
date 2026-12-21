@@ -156,6 +156,7 @@ export default function SmsAdminClient({
   const queryClient = useQueryClient();
 
   const [isSending, setIsSending] = useState(false);
+  const [disableInitialData, setDisableInitialData] = useState(false);
   const sendPendingRef = useRef(false);
   // [2026-09-27 DIP B5 F5] 부서 단위 일괄 선택 — 조직·사용자 조회 권한이 있을 때만 피커에 부서 탭이 생긴다.
   const departmentSource = useRecipientDepartmentSource();
@@ -204,7 +205,7 @@ export default function SmsAdminClient({
     }),
     // SSR 프리페치 결과는 검색어 없는 1페이지, 프리페치와 같은 쪽당 건수(page.tsx 10건)에 한해서만 초기값으로 쓴다.
     // 크기가 다른 키에 넣으면 그 값이 신선한 동안 다시 조회하지 않아 더 고른 행이 보이지 않는다.
-    initialData: (page === 1 && pageSize === 10 && !searchKeyword) ? serverInitial.initialData(initialSmsList ?? undefined) : undefined,
+    initialData: (!disableInitialData && page === 1 && pageSize === 10 && !searchKeyword) ? serverInitial.initialData(initialSmsList ?? undefined) : undefined,
     // 앱 기본값과 같은 규칙이지만 렌더마다 새 함수로 넘긴다. TanStack Query 는 자리표시를 보이는 중이고 함수가 같으면 다시 부르지 않고
     //   직전 값을 쓰므로, 다음 쪽을 불러오는 도중 계정이 바뀌어 캐시를 비워도 이전 계정의 쪽(발신자만 보는 번호·본문)이 남는다.
     placeholderData: (previous, previousQuery) => keepCachedPreviousPageData(queryClient, previous, previousQuery),
@@ -322,7 +323,8 @@ export default function SmsAdminClient({
       setIsSendOpen(false);
       form.reset(composeDefaults());
       setRecipients([]);
-      refetch();
+      setDisableInitialData(true);
+      void queryClient.invalidateQueries({ queryKey: smsKeys.all });
     } catch (err) {
       if (!form.applyServerErrors(err)) {
         toast(extractErrorMessage(err, '발송에 실패했습니다.'), 'error');
@@ -549,7 +551,7 @@ export default function SmsAdminClient({
             currentPage: page,
             totalPages: Math.max(1, data?.totalPage ?? 1),
             pageSize,
-          onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+            onPageSizeChange: (size) => { setPageSize(size); goToPage(1); },
             onPageChange: goToPage,
           }}
         />

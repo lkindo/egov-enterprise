@@ -107,7 +107,9 @@ describe('EventApplicationsPanel', () => {
     const user = userEvent.setup();
     const client = renderPanel();
     const openPage = ['events', 'open', 2];
+    const adminList = ['events-list', '', 1, 10];
     client.setQueryData(openPage, {});
+    client.setQueryData(adminList, {});
     const region = await screen.findByRole('region', { name: '가을 워크숍 신청자' });
     await within(region).findByRole('button', { name: '홍신청 승인' });
     expect(within(region).queryByRole('button', { name: '김승인 승인' })).not.toBeInTheDocument();
@@ -121,6 +123,7 @@ describe('EventApplicationsPanel', () => {
     await waitFor(() => expect(mocks.reject).toHaveBeenCalledWith(7, 32, 5));
     expect(mocks.confirm).toHaveBeenCalledTimes(1);
     expect(client.getQueryState(openPage)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(adminList)?.isInvalidated).toBe(true);
   });
 
   it('같은 행사에서 다음 쪽을 기다리는 동안 페이지 이동 버튼의 초점을 유지한다', async () => {

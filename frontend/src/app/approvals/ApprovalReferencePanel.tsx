@@ -62,7 +62,8 @@ export function ApprovalReferencePanel({ document, disabled }: ApprovalReference
   // 사람의 자격(사용 중·결재 조회 권한)을 묻는 확인 API 는 기안 권한이 있어야 부른다. 없으면 묻지 않고 지정할 때 서버가 본다.
   const canCheckEligibility = canPermission(user, 'APPROVAL_CREATE');
   const pickedIds = picked.map(person => person.esntlId ?? '');
-  const lineIds = (document.stages ?? []).flatMap(stage => (stage.approvers ?? []).map(person => person.userId ?? ''));
+  const lineIds = (document.stages ?? []).flatMap(stage => (stage.approvers ?? []).flatMap(person =>
+    [person.userId ?? '', person.substituteId ?? ''].filter(Boolean)));
   const referenceIds = references.map(person => person.userId ?? '');
   // 참조는 차수마다 기록된다. 이 차수에 이미 지정된 사람만 막는다 — 이전 차수에만 지정된 사람은 이 차수에 다시 지정할 수 있고,
   // 그러면 이 차수의 최종 결과 알림을 받는다(목록은 사람마다 보이는 가장 최근 지정을 싣는다).
