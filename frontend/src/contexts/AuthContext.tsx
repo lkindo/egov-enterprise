@@ -1,7 +1,11 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
+import { useTranslations } from 'use-intl';
+import { SITE_IDENTITY } from '@/config/site-identity';
+import { contentLang } from '@/i18n/content-lang';
 import { authService, type LogoutOptions, UserInfo } from '@/services/foundation/auth/authService';
 import { advanceAuthorizationRequestEpoch, AUTHORIZATION_CHANGED_EVENT, markSignedIn, markSignedOut } from '@/lib/auth/authorization-state';
 import { runBeforeSignOut, runOnSessionLost } from '@/lib/auth/before-sign-out';
@@ -89,6 +93,8 @@ export function AuthProvider({
   const [user, setUser] = useState<UserInfo | null>(initialUser);
   const [loading, setLoading] = useState(!initialUser);
   const [isMfaPending, setMfaPending] = useState(false);
+  /** 다른 계정으로 다시 여는 중 — 문서가 바뀔 때까지 앱 화면을 내려 둔다(되돌리지 않는다). */
+  const [reopening, setReopening] = useState(false);
   const queryClient = useQueryClient();
   const currentUser = useRef(initialUser);
   /** 이 문서가 마지막으로 확정한 사용자 — 다른 탭의 로그인 확인이나 세션 만료로 사용자가 잠시 비어도 남는다. */
@@ -156,8 +162,8 @@ export function AuthProvider({
       signInCheck.current = null;
       const reason = options?.signedInHere ? null : reloadReasonForConfirmedUser(shownUser.current, nextUser);
       shownUser.current = nextUser;
-      // 문서를 다시 받는 일은 비동기다 — 받는 동안에도 위에서 비운 캐시와 아래의 새 사용자로 그려 이전 계정의 자료를 쓰지 않는다.
-      if (reason === 'account') reopenForAnotherAccount();
+      // 다시 열기 전에 앱 화면을 내린다(page-reload). 동기로 내려야 옮기기 전에 화면이 등록한 나가기 확인·이탈 확인이 풀린다.
+      if (reason === 'account') reopenForAnotherAccount(() => flushSync(() => setReopening(true)));
       // 로그아웃을 마무리하는 중이면 로그아웃이 화면을 옮긴다 — 지금 다시 받으면 로그아웃 요청을 보내기 전에 문서가 바뀐다. 다른 탭의
       // 로그인을 확인하느라 사용자가 빈 동안 시작한 로그아웃은 누구의 것인지 모르므로 시작한 사람을 가리지 않는다.
       else if (reason === 'permission' && !signingOut.current) reloadCurrentPage();
@@ -413,8 +419,21 @@ export function AuthProvider({
 
   return (
     <AuthContext.Provider value={value}>
-      {children}
+      {reopening ? <AccountReopenNotice /> : children}
     </AuthContext.Provider>
+  );
+}
+
+/** 다른 계정으로 다시 여는 동안 앱 화면 대신 그린다 — 문서가 바뀔 때까지 잠깐 보인다. 최상위 로딩 화면(layout.tsx)과 같은 제목 구조를 둔다. */
+function AccountReopenNotice() {
+  const t = useTranslations('shell');
+  return (
+    <main className="flex min-h-screen items-center justify-center">
+      <div>
+        <h1 className="sr-only" lang={contentLang(SITE_IDENTITY.siteAccessibleName)}>{SITE_IDENTITY.siteAccessibleName}</h1>
+        <p role="status" aria-live="polite" className="text-lg font-bold text-primary">{t('reopeningForAnotherAccount')}</p>
+      </div>
+    </main>
   );
 }
 
