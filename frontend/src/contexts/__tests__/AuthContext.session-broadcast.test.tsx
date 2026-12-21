@@ -96,8 +96,8 @@ describe('AuthContext — 실제 탭 사이 알림으로 로그인·로그아웃
   });
 
   /**
-   * 로그아웃 요청을 보내는 동안 창 복귀 같은 일상 확인이 시작되면, 서버는 아직 끝나지 않은 세션으로 이전 사용자를 돌려준다. 이 탭의 로그아웃
-   * 알림이 그 확인을 무효화하고, 이미 이전 사용자를 확정했으면 다시 비운다 — 로그아웃한 계정이 화면에 되살아나지 않는다.
+   * 로그아웃 요청을 보내는 동안 창 복귀 같은 일상 확인이 시작되면, 서버는 아직 끝나지 않은 세션으로 이전 사용자를 돌려준다. 로그아웃이
+   * 끝날 때 그 확인을 무효화하고, 이미 이전 사용자를 확정했으면 다시 비운다 — 로그아웃한 계정이 화면에 되살아나지 않는다.
    */
   describe('로그아웃 요청 중에 시작된 확인', () => {
     async function signOutWhileCheckIsPending() {
@@ -131,7 +131,7 @@ describe('AuthContext — 실제 탭 사이 알림으로 로그인·로그아웃
       }
     });
 
-    it('로그아웃 알림보다 먼저 온 답이 이전 사용자를 확정했으면 알림이 다시 비우고 로그인 화면으로 보낸다', async () => {
+    it('로그아웃이 끝나기 전에 온 답이 이전 사용자를 확정했으면 로그아웃이 끝날 때 다시 비우고 로그인 화면으로 보낸다', async () => {
       const { result, unmount, finishLogout, lateCheck } = await signOutWhileCheckIsPending();
       try {
         await act(async () => { lateCheck.resolve(alice); await lateCheck.promise; });
@@ -146,5 +146,61 @@ describe('AuthContext — 실제 탭 사이 알림으로 로그인·로그아웃
         unmount();
       }
     });
+  });
+
+  it('로그아웃이 끝난 뒤 그 알림이 닿기 전에 시작된 확인은 알림이 거둔다 — 로그아웃 응답을 받지 못해 세션이 남아도 이전 사용자를 되살리지 않는다', async () => {
+    mocks.getCurrentUser.mockResolvedValueOnce(alice);
+    const { result, unmount } = renderAuth(alice);
+    await waitFor(() => expect(mocks.getCurrentUser).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    try {
+      mocks.logout.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      const lateCheck = deferred<UserInfo>();
+      mocks.getCurrentUser.mockReturnValueOnce(lateCheck.promise);
+      // 로그아웃이 끝난 바로 그 차례의 창 복귀 — 이 탭의 로그아웃 알림은 다음 이벤트 차례에야 닿는다.
+      await act(async () => {
+        await result.current.logout();
+        window.dispatchEvent(new Event('focus'));
+      });
+      expect(mocks.getCurrentUser).toHaveBeenCalledTimes(2);
+      await letBroadcastArrive();
+      await act(async () => { lateCheck.resolve(alice); await lateCheck.promise; });
+
+      expect(result.current.user).toBeNull();
+      expect(isSignedOut()).toBe(true);
+    } finally {
+      unmount();
+    }
+  });
+
+  it('로그아웃이 끝나자마자 시작한 로그인은 늦게 닿은 이 탭의 로그아웃 알림에 밀리지 않는다', async () => {
+    mocks.getCurrentUser.mockResolvedValueOnce(alice);
+    const { result, unmount } = renderAuth(alice);
+    await waitFor(() => expect(mocks.getCurrentUser).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+
+    const observer = observeBroadcast();
+    try {
+      mocks.logout.mockResolvedValueOnce(undefined);
+      const loginRequest = deferred<{ authenticationStage: string }>();
+      mocks.login.mockReturnValueOnce(loginRequest.promise);
+      mocks.getCurrentUser.mockResolvedValue(bob);
+      let loggingIn!: Promise<unknown>;
+      // 로그아웃이 끝난 바로 그 차례에 로그인을 시작한다 — 이 탭의 로그아웃 알림은 다음 이벤트 차례에야 닿는다.
+      await act(async () => {
+        await result.current.logout();
+        loggingIn = result.current.login({ id: 'bob', password: 'example' });
+      });
+      await waitFor(() => expect(observer.seen).toEqual([expect.objectContaining({ type: 'signed-out' })]));
+      await letBroadcastArrive();
+
+      await act(async () => { loginRequest.resolve({ authenticationStage: 'AUTHENTICATED' }); await loggingIn.catch(() => undefined); });
+      await expect(loggingIn).resolves.toMatchObject({ authenticationStage: 'AUTHENTICATED' });
+      expect(result.current.user?.id).toBe('bob');
+      expect(replace).not.toHaveBeenCalled();
+    } finally {
+      observer.close();
+      unmount();
+    }
   });
 });
