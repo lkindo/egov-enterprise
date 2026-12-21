@@ -178,7 +178,7 @@ export function ScrapFormDialog({
               validation.clearError('scrapUrl');
               setFormData({ ...formData, scrapUrl: e.target.value });
             }}
-            placeholder="https://example.com"
+            placeholder="https://example.com 또는 /경로"
             data-testid="scrap-url-input"
             maxLength={1000}
             required

@@ -136,6 +136,27 @@ describe('설문 응답 제출', () => {
     expect(screen.getByText('내용이 없는 항목 2')).toBeInTheDocument();
   });
 
+  it('이름이 같은 기존 선택 항목과 기타 직접 입력 칸을 순번으로 구별한다', async () => {
+    mocks.getQuestions.mockResolvedValue([{
+      ...QUESTIONS[0],
+      maxChcCnt: 3,
+      items: [
+        { ...QUESTIONS[0]!.items[0] },
+        { ...QUESTIONS[0]!.items[0], srvyArtclSn: 102, artclSn: 2, artclCn: '기타', etcAnsYn: 'Y' },
+        { ...QUESTIONS[0]!.items[0], srvyArtclSn: 103, artclSn: 3, artclCn: ' 기타 ', etcAnsYn: 'Y' },
+      ],
+    }]);
+    renderClient();
+
+    expect(await screen.findByRole('checkbox', { name: '만족' })).toBeInTheDocument();
+    const otherFirst = screen.getByRole('checkbox', { name: '기타 (항목 2)' });
+    const otherSecond = screen.getByRole('checkbox', { name: '기타 (항목 3)' });
+    fireEvent.click(otherFirst);
+    fireEvent.click(otherSecond);
+    expect(screen.getByLabelText('기타 (항목 2) 답변')).toBeInTheDocument();
+    expect(screen.getByLabelText('기타 (항목 3) 답변')).toBeInTheDocument();
+  });
+
   it('서버에서 읽은 제목과 문항은 클라이언트 조회가 끝나기 전 첫 렌더부터 나타난다', () => {
     mocks.getQuestions.mockReturnValue(new Promise(() => {}));
     mocks.getSurvey.mockReturnValue(new Promise(() => {}));

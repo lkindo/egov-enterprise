@@ -1350,6 +1350,30 @@ describe('SurveyQuestionsPanel 전체 치환 왕복의 null 안전', () => {
     expect(body).toEqual({ artclCn: '수정된 항목', artclSn: 2, etcAnsYn: 'N' });
     expect(() => parseGeneratedOperationRequest(updateItemOperation, { ...body, srvyVersion })).not.toThrow();
   });
+
+  it('같은 문항에 동명 선택 항목을 추가하거나 수정하면 요청 없이 인라인 오류를 보인다', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await selectSurvey(user);
+
+    await user.click(await screen.findByRole('button', { name: /항목 추가/ }));
+    const createInput = await screen.findByLabelText('새 항목 내용');
+    await user.type(createInput, ' 값이 있는 항목 ');
+    await user.click(screen.getByRole('button', { name: '추가' }));
+    expect((await screen.findAllByText(/동일한 이름의 선택 항목/)).length).toBeGreaterThanOrEqual(1);
+    expect(createInput).toHaveAttribute('aria-invalid', 'true');
+    expect(mocked.createItem).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    await user.click(screen.getByRole('button', { name: '등록으로 만든 항목 항목 수정' }));
+    const editInput = await screen.findByLabelText('선택 항목 내용');
+    await user.clear(editInput);
+    await user.type(editInput, '값이 있는 항목');
+    await user.click(screen.getByRole('button', { name: /저장/ }));
+    expect((await screen.findAllByText(/동일한 이름의 선택 항목/)).length).toBeGreaterThanOrEqual(1);
+    expect(editInput).toHaveAttribute('aria-invalid', 'true');
+    expect(mocked.updateItem).not.toHaveBeenCalled();
+  });
 });
 
 /*

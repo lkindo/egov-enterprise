@@ -15,12 +15,13 @@ const scrapUrlValueSchema = ScrapDtoSchema.shape.scrapUrl
   .min(1, '참조 URL을 입력해 주세요.')
   .max(1000, '참조 URL은 최대 1000자까지 입력할 수 있습니다.');
 
-const scrapUrlSchema = scrapUrlValueSchema
-  .url('올바른 URL 형식을 입력해 주세요.')
+const scrapUrlSchema = ScrapDtoSchema.shape.scrapUrl
+  .unwrap()
   .refine(
-    (value) => /^https?:\/\//i.test(value),
-    '참조 URL은 http:// 또는 https://로 시작해야 합니다.',
-  );
+    (value) => !value.trim() || parseScrapUrl(value) !== null,
+    '참조 URL은 안전한 사이트 내부 경로 또는 http://, https:// 주소여야 합니다.',
+  )
+  .pipe(scrapUrlValueSchema);
 
 const scrapExplanationSchema = ScrapDtoSchema.shape.scrapExpln.unwrap();
 const scrapUseSchema = ScrapDtoSchema.shape.useYn.pipe(z.enum(['Y', 'N']));

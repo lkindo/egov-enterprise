@@ -73,6 +73,7 @@ class CommunityDecisionConcurrencyIntegrationTest {
     private long community;
     private String deletedMember;
     private String operator;
+    private final java.util.List<String> extraUsers = new java.util.ArrayList<>();
 
     @BeforeEach
     void prepareRequestedMembership() {
@@ -93,6 +94,8 @@ class CommunityDecisionConcurrencyIntegrationTest {
         jdbc.update("DELETE FROM tb_cmnty_info WHERE cmnty_sn=?", community);
         if (deletedMember != null) jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", deletedMember);
         if (operator != null) jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", operator);
+        for (String extra : extraUsers) jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", extra);
+        extraUsers.clear();
     }
 
     @Test
@@ -333,6 +336,114 @@ class CommunityDecisionConcurrencyIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT mbr_stts_cd FROM tb_cmnty_user_map WHERE cmnty_sn=? AND user_id=?",
                 String.class, community, USER_ID))
                 .as("the request stays pending once the close committed first").isEqualTo("A");
+    }
+
+    @Test
+    void designateOperatorReadsFreshWithdrawnStateAfterScalarOperatorCheck() throws Exception {
+        operator = "CO" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        String coOperator1 = "C1" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        String coOperator2 = "C2" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        extraUsers.addAll(List.of(coOperator1, coOperator2));
+        jdbc.update("""
+                INSERT INTO tb_user_info (esntl_id,user_id,pswd,user_nm,user_stts_cd,lck_yn)
+                VALUES (?,?,'unused-fixture-password','커뮤니티 운영자','P','N'),
+                       (?,?,'unused-fixture-password','공동 운영자 1','P','N'),
+                       (?,?,'unused-fixture-password','공동 운영자 2','P','N')
+                """, operator, operator, coOperator1, coOperator1, coOperator2, coOperator2);
+        jdbc.update("""
+                INSERT INTO tb_cmnty_user_map (cmnty_sn, user_id, mbr_stts_cd, mngr_yn, use_yn)
+                VALUES (?, ?, 'P', 'Y', 'Y'),
+                       (?, ?, 'P', 'Y', 'Y'),
+                       (?, ?, 'P', 'Y', 'Y')
+                """, community, operator, community, coOperator1, community, coOperator2);
+
+        var checked = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        var targetId = new CommunityUserId(community, operator);
+        // 두 구현 모두 호출하는 findByIdForUpdate 직전에 멈춰, 옛 코드(L1 캐시 오염)는 W/N/N 행을 P 로 덮어써 실패하게 만든다.
+        var observedMemberships = mock(CommunityUserRepository.class, delegatesTo(memberships));
+        doAnswer(call -> {
+            checked.countDown();
+            await(resume);
+            return memberships.findByIdForUpdate(call.getArgument(0));
+        }).when(observedMemberships).findByIdForUpdate(targetId);
+        var racingService = new CommunityService(communityRepository, observedMemberships, queryFactory,
+                userRepository, templateAssignmentPolicy, eventPublisher);
+
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            Future<RuntimeException> release = executor.submit(() -> {
+                authenticateApprover(true);
+                try {
+                    new TransactionTemplate(transactionManager).executeWithoutResult(
+                            status -> racingService.designateOperator(community, operator, false));
+                    return null;
+                } catch (RuntimeException failure) {
+                    return failure;
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+            try {
+                boolean ready = checked.await(15, TimeUnit.SECONDS);
+                if (!ready && release.isDone()) release.get(1, TimeUnit.SECONDS);
+                assertThat(ready).as("권한 확인 뒤 잠금 조회 직전에 도달해야 한다").isTrue();
+
+                // 관리자가 같은 회원을 먼저 탈퇴·운영자 해제 커밋한다. 공동 운영자가 2명 남아 있으므로
+                // 옛 코드가 낡은 L1 엔티티(P/Y)를 읽으면 마지막 운영자 가드를 통과해 W/N/N 을 P 로 덮어쓴다.
+                var admin = CustomUserDetails.builder().userId("community-admin").esntlId(USER_ID)
+                        .enabled(true).permissions(List.of("COMMUNITY_UPDATE_ALL")).build();
+                SecurityContextHolder.getContext().setAuthentication(
+                        new UsernamePasswordAuthenticationToken(admin, null, admin.getAuthorities()));
+                service.withdrawMember(community, operator);
+
+                resume.countDown();
+                RuntimeException refusal = release.get(20, TimeUnit.SECONDS);
+                assertThat(refusal).isInstanceOf(BusinessException.class)
+                        .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_STATE);
+            } finally {
+                resume.countDown();
+                SecurityContextHolder.clearContext();
+            }
+        }
+
+        var row = jdbc.queryForMap(
+                "SELECT mbr_stts_cd, mngr_yn, use_yn, whdwl_ymd FROM tb_cmnty_user_map WHERE cmnty_sn=? AND user_id=?",
+                community, operator);
+        assertThat(row.get("mbr_stts_cd")).isEqualTo("W");
+        assertThat(row.get("mngr_yn")).isEqualTo("N");
+        assertThat(row.get("use_yn")).isEqualTo("N");
+        assertThat(row.get("whdwl_ymd")).isNotNull();
+    }
+
+    @Test
+    void existsActiveOperatorMatchesOnlyApprovedManagers() {
+        String approvedManager = "OP" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        String approvedMember = "MB" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        String requestedManager = "RQ" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        String withdrawnManager = "WD" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        extraUsers.addAll(List.of(approvedManager, approvedMember, requestedManager, withdrawnManager));
+        jdbc.update("""
+                INSERT INTO tb_user_info (esntl_id,user_id,pswd,user_nm,user_stts_cd,lck_yn)
+                VALUES (?,?,'unused','승인 운영자','P','N'),
+                       (?,?,'unused','일반 회원','P','N'),
+                       (?,?,'unused','신청 행 운영자표시','P','N'),
+                       (?,?,'unused','탈퇴 행 운영자표시','P','N')
+                """, approvedManager, approvedManager, approvedMember, approvedMember,
+                requestedManager, requestedManager, withdrawnManager, withdrawnManager);
+        jdbc.update("""
+                INSERT INTO tb_cmnty_user_map (cmnty_sn, user_id, mbr_stts_cd, mngr_yn, use_yn)
+                VALUES (?, ?, 'P', 'Y', 'Y'),
+                       (?, ?, 'P', 'N', 'Y'),
+                       (?, ?, 'A', 'Y', 'Y'),
+                       (?, ?, 'W', 'Y', 'N')
+                """, community, approvedManager, community, approvedMember,
+                community, requestedManager, community, withdrawnManager);
+
+        assertThat(memberships.existsActiveOperator(community, approvedManager)).isTrue();
+        assertThat(memberships.existsActiveOperator(community, approvedMember)).isFalse();
+        assertThat(memberships.existsActiveOperator(community, requestedManager)).isFalse();
+        assertThat(memberships.existsActiveOperator(community, withdrawnManager)).isFalse();
+        assertThat(memberships.existsActiveOperator(community, "NON_EXISTENT_USER")).isFalse();
     }
 
     private void authenticateApprover(boolean byOperator) {

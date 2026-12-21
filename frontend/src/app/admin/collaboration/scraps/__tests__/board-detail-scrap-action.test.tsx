@@ -186,8 +186,8 @@ describe('게시글 상세의 스크랩 버튼(스크랩 기여 조립)', () => 
 
     expect(created.scrapUrl).toBe('/admin/community/boards/detail?bbsId=BBS-1&pstSn=31');
     expect(scrapEditFormSchema.safeParse(edited).success).toBe(true);
-    // 게시글 동작이 만든 내부 주소의 편집 허용은 신규 수동 등록 규칙을 넓히지 않는다.
-    expect(scrapCreateFormSchema.safeParse(edited).success).toBe(false);
+    // 등록·수정 폼 모두 안전한 사이트 내부 경로를 허용한다(parseScrapUrl 통일).
+    expect(scrapCreateFormSchema.safeParse(edited).success).toBe(true);
   });
 
   it('서버 사유가 없는 실패는 스크랩 문구로 알리고 다시 누를 수 있다', async () => {

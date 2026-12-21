@@ -149,7 +149,7 @@ class SurveyResultServiceTest {
                 .willReturn(new PageImpl<>(List.of(first, second, duplicate,
                         response(4L, 201L, 301L, 401L, "직접 쓴 답변", null),
                         response(5L, 201L, 302L, 402L, null, "기타 원문")), pageable, 23));
-        given(articleRepository.findAllById(List.of(401L, 402L)))
+        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(List.of(301L, 302L)))
                 .willReturn(List.of(article(401L, 301L, "예"), article(402L, 302L, "문화")));
 
         given(infoRepository.findAllById(List.of(201L))).willReturn(List.of(openSurvey()));
@@ -168,7 +168,7 @@ class SurveyResultServiceTest {
         assertThat(first.getRspdntAnsCn()).isNull();
         assertThat(second.getRspdntAnsCn()).isEmpty();
         assertThat(result.getContent()).extracting(SurveyResultDto::srvyTtl).containsOnly("만족도 조사");
-        verify(articleRepository).findAllById(List.of(401L, 402L));
+        verify(articleRepository).findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(List.of(301L, 302L));
         verifyNoMoreInteractions(articleRepository);
         verify(infoRepository).findAllById(List.of(201L));
         verifyNoMoreInteractions(infoRepository);
@@ -238,7 +238,7 @@ class SurveyResultServiceTest {
         given(resultRepository.searchResponses(null, "응답자", NEWEST)).willReturn(new PageImpl<>(List.of(
                 response(1L, 201L, 301L, 401L, null, "비용 원문"),
                 response(2L, 201L, 301L, 402L, "", "일정 원문"))));
-        given(articleRepository.findAllById(List.of(401L, 402L)))
+        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(List.of(301L)))
                 .willReturn(List.of(article(401L, 301L, "기타 비용"), article(402L, 301L, "기타 일정")));
 
         authenticateWithPermissions("SURVEY_RSP_READ");
@@ -247,7 +247,7 @@ class SurveyResultServiceTest {
         assertThat(result).extracting(SurveyResultDto::artclCn).containsExactly("기타 비용", "기타 일정");
         assertThat(result).extracting(SurveyResultDto::rspdntAnsCn).containsExactly(null, "");
         assertThat(result).extracting(SurveyResultDto::etcAnsCn).containsExactly("비용 원문", "일정 원문");
-        verify(articleRepository).findAllById(List.of(401L, 402L));
+        verify(articleRepository).findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(List.of(301L));
         verifyNoMoreInteractions(articleRepository);
         verifyNoInteractions(questionRepository);
     }
@@ -262,9 +262,10 @@ class SurveyResultServiceTest {
                 response(3L, 201L, 301L, 403L, "", null),
                 response(4L, 201L, 301L, 401L, null, "기타 원문"),
                 response(5L, 201L, 301L, 402L, null, "기타 원문"))));
-        given(articleRepository.findAllById(List.of(401L, 402L, 403L))).willReturn(List.of(
-                SurveyArticle.builder().srvyArtclSn(401L).srvySn(999L).srvyQstnSn(301L).artclCn("다른 설문의 내용").build(),
-                article(402L, 999L, "다른 문항의 내용")));
+        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(List.of(301L)))
+                .willReturn(List.of(
+                        SurveyArticle.builder().srvyArtclSn(401L).srvySn(999L).srvyQstnSn(301L).artclCn("다른 설문의 내용").build(),
+                        article(402L, 999L, "다른 문항의 내용")));
 
         authenticateWithPermissions("SURVEY_RSP_READ");
         List<SurveyResultDto> result = service.getResponseList(null, null, pageable).getContent();
@@ -279,7 +280,8 @@ class SurveyResultServiceTest {
     @DisplayName("응답 단건도 목록과 같은 선택 항목 내용과 설문 제목을 반환한다")
     void responseDetailUsesTheSameChoiceContent() {
         given(resultRepository.findById(1L)).willReturn(java.util.Optional.of(response(1L, 201L, 301L, 401L, null, null)));
-        given(articleRepository.findAllById(List.of(401L))).willReturn(List.of(article(401L, 301L, "선택 내용")));
+        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(List.of(301L)))
+                .willReturn(List.of(article(401L, 301L, "선택 내용")));
         given(infoRepository.findAllById(List.of(201L))).willReturn(List.of(openSurvey()));
 
         authenticateWithPermissions("SURVEY_RSP_READ");
@@ -288,7 +290,7 @@ class SurveyResultServiceTest {
         assertThat(detail.artclCn()).isEqualTo("선택 내용");
         assertThat(detail.srvyTtl()).isEqualTo("만족도 조사");
 
-        verify(articleRepository).findAllById(List.of(401L));
+        verify(articleRepository).findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(List.of(301L));
         verifyNoMoreInteractions(articleRepository);
     }
 
@@ -296,7 +298,8 @@ class SurveyResultServiceTest {
     @DisplayName("응답 단건의 기타 답도 응답 내용은 비워 두고 고른 항목의 내용을 따로 싣는다")
     void responseDetailCarriesTheChosenArticleOfAnOtherAnswer() {
         given(resultRepository.findById(1L)).willReturn(java.util.Optional.of(response(1L, 201L, 301L, 401L, null, "비용 원문")));
-        given(articleRepository.findAllById(List.of(401L))).willReturn(List.of(article(401L, 301L, "기타 비용")));
+        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(List.of(301L)))
+                .willReturn(List.of(article(401L, 301L, "기타 비용")));
         given(infoRepository.findAllById(List.of(201L))).willReturn(List.of(openSurvey()));
 
         authenticateWithPermissions("SURVEY_RSP_READ");
@@ -304,6 +307,35 @@ class SurveyResultServiceTest {
         assertThat(detail.artclCn()).isEqualTo("기타 비용");
         assertThat(detail.rspdntAnsCn()).isNull();
         assertThat(detail.etcAnsCn()).isEqualTo("비용 원문");
+    }
+
+    @Test
+    @DisplayName("동명 선택 항목이 있는 기존 문항은 목록·단건·통계에서 순번 표식으로 구별한다")
+    void duplicateChoiceLabelsAreDisambiguatedAcrossListDetailAndStats() {
+        SurveyArticle first = SurveyArticle.builder().srvyArtclSn(401L).srvyQstnSn(301L).srvySn(201L).artclSn(1L).artclCn("만족").build();
+        SurveyArticle second = SurveyArticle.builder().srvyArtclSn(402L).srvyQstnSn(301L).srvySn(201L).artclSn(2L).artclCn("기타").build();
+        SurveyArticle third = SurveyArticle.builder().srvyArtclSn(403L).srvyQstnSn(301L).srvySn(201L).artclSn(3L).artclCn(" 기타 ").build();
+        var pageable = PageRequest.of(0, 10);
+        given(resultRepository.searchResponses(null, "", NEWEST)).willReturn(new PageImpl<>(List.of(
+                response(1L, 201L, 301L, 401L, null, null),
+                response(2L, 201L, 301L, 402L, null, "첫째 기타"),
+                response(3L, 201L, 301L, 403L, null, "둘째 기타"))));
+        given(resultRepository.findById(3L)).willReturn(java.util.Optional.of(response(3L, 201L, 301L, 403L, null, "둘째 기타")));
+        given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(List.of(301L)))
+                .willReturn(List.of(first, second, third));
+        given(infoRepository.findAllById(List.of(201L))).willReturn(List.of(openSurvey()));
+        given(infoRepository.findById(201L)).willReturn(java.util.Optional.of(endedSurvey()));
+        given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L)).willReturn(List.of(question(301L, "의견", "1")));
+        given(resultRepository.countGroupedByArticle(201L)).willReturn(List.of(count(401L, 1), count(402L, 1), count(403L, 1)));
+        given(resultRepository.countRespondentsGroupedByQuestion(201L)).willReturn(List.of(respondents(301L, 3)));
+
+        authenticateWithPermissions("SURVEY_RSP_READ");
+        List<SurveyResultDto> list = service.getResponseList(null, "", pageable).getContent();
+        assertThat(list).extracting(SurveyResultDto::artclCn).containsExactly("만족", "기타 (항목 2)", "기타 (항목 3)");
+        assertThat(list.get(0).rspdntAnsCn()).isEqualTo("만족");
+        assertThat(service.getResponse(3L).artclCn()).isEqualTo("기타 (항목 3)");
+        assertThat(service.getStats(201L)).extracting(SurveyStatsDto::artclCn)
+                .containsExactly("만족", "기타 (항목 2)", "기타 (항목 3)");
     }
 
     @Test

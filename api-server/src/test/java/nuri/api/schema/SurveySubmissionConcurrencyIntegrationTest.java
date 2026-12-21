@@ -565,10 +565,10 @@ class SurveySubmissionConcurrencyIntegrationTest {
         List<String> articleQueries = measuredArticleQueries(4);
         assertThat(articleQueries).as("여러 문항의 선택 내용은 한 번에 조회").hasSize(1);
         assertThat(measuredSurveyQueries()).as("설문 제목은 페이지당 한 번에 조회").hasSize(1);
-        // 동일 선택을 한 응답 8행은 보존하되 현재 PG/Hibernate IN 조회의 바인드는 고유 ID 4개다.
-        // 4와 8은 모두 2의 거듭제곱이므로 IN 절 padding 유무로 중복 제거 판정이 달라지지 않는다.
+        // 동명 선택 항목 순번 표식을 위해 응답 8행(문항 2개·항목 4개)의 문항별 형제 항목을 단일 IN 조회로 읽는다 —
+        // 중복 제거 후 바인드되는 고유 문항 ID 는 2개다.
         assertThat(articleQueries.getFirst().chars().filter(character -> character == '?').count())
-                .as("응답 중복을 제거하지 않고 선택 조회 ID만 중복 제거").isEqualTo(4);
+                .as("응답 중복을 제거하지 않고 문항별 선택 조회 ID만 중복 제거").isEqualTo(2);
     }
 
     @Test

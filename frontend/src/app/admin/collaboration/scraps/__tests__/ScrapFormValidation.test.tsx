@@ -175,13 +175,15 @@ describe('scrap form validation contract', () => {
     '/admin/community/boards/detail?bbsId=BBS-1&pstSn=31',
     '/cop/bbs/selectArticleDetail.do?bbsId=BBS-1&nttId=31',
     '/pages/guide?tab=1#top',
-  ])('기존 내부 스크랩 %s는 편집에서 보존하고 신규 수동 등록에는 허용하지 않는다', (scrapUrl) => {
-    const values = { scrapNm: '이름 수정', scrapUrl, scrapExpln: '설명 수정', useYn: 'Y' };
+  ])('안전한 내부 스크랩 %s는 등록과 편집 모두 허용한다', (scrapUrl) => {
+    const values = { scrapNm: '내부 링크', scrapUrl, scrapExpln: '설명', useYn: 'Y' };
+    const created = scrapCreateFormSchema.safeParse(values);
     const edited = scrapEditFormSchema.safeParse(values);
 
+    expect(created.success).toBe(true);
+    if (created.success) expect(created.data.scrapUrl).toBe(scrapUrl);
     expect(edited.success).toBe(true);
     if (edited.success) expect(edited.data.scrapUrl).toBe(scrapUrl);
-    expect(scrapCreateFormSchema.safeParse(values).success).toBe(false);
   });
 
   it('fragment 뒤의 가짜 게시판 파라미터에 속지 않고 비정상 내부 게시글 URL은 서버 규칙과 같게 거부한다', () => {
@@ -209,6 +211,14 @@ describe('scrap form validation contract', () => {
       '/pages/guide?%E0%A4%A=1',
     ]) {
       expect(parseScrapUrl(invalidBoardUrl)).toBeNull();
+      expect(
+        scrapCreateFormSchema.safeParse({
+          scrapNm: '깨진 게시글 참조',
+          scrapUrl: invalidBoardUrl,
+          scrapExpln: '',
+          useYn: 'Y',
+        }).success,
+      ).toBe(false);
       expect(
         scrapEditFormSchema.safeParse({
           scrapNm: '깨진 게시글 참조',
@@ -248,6 +258,7 @@ describe('scrap form validation contract', () => {
     ['개행', '/admin/\ncommunity/boards/detail'],
     ['NUL 제어문자', '/admin/\u0000community/boards/detail'],
     ['DEL 제어문자', '/admin/\u007fcommunity/boards/detail'],
+    ['외부 주소 공백', 'https://example.com/a b'],
     ['실행 스킴', 'javascript:alert(1)'],
   ])('등록·수정 모두 %s가 있는 URL을 거부한다', (_label, scrapUrl) => {
     const values = { scrapNm: '문서', scrapUrl, scrapExpln: '', useYn: 'Y' };
@@ -313,18 +324,21 @@ describe('scrap form validation contract', () => {
     expect(secondUrl).toHaveAttribute('aria-invalid', 'true');
   });
 
-  it('신규 수동 등록은 내부 주소를 입력해도 저장하지 않고 URL 오류를 안내한다', async () => {
+  it('신규 수동 등록도 안전한 내부 주소를 받아 등록 API를 호출한다', async () => {
+    const internalUrl = '/admin/community/boards/detail?bbsId=BBS-1&pstSn=31';
     renderInsert();
     fireEvent.change(screen.getByRole('textbox', { name: /스크랩명/ }), { target: { value: '수동 스크랩' } });
-    const url = screen.getByRole('textbox', { name: /참조 URL/ });
-    fireEvent.change(url, { target: { value: '/admin/community/boards/detail?bbsId=BBS-1&pstSn=31' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /참조 URL/ }), { target: { value: internalUrl } });
 
     fireEvent.click(screen.getByRole('button', { name: /스크랩 등록$/ }));
 
-    expect(mocks.post).not.toHaveBeenCalled();
-    expect(mocks.put).not.toHaveBeenCalled();
-    expect(url).toHaveAttribute('aria-invalid', 'true');
-    expect(await screen.findByRole('alert', { name: /입력 오류/ })).toBeVisible();
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledTimes(1));
+    expect(mocks.post).toHaveBeenCalledWith('scraps', {
+      scrapNm: '수동 스크랩',
+      scrapUrl: internalUrl,
+      scrapExpln: '',
+      useYn: 'Y',
+    }, undefined);
   });
 
   it('등록 URL 오류는 write 없이 인라인으로 연결하고 URL 입력으로 이동한다', async () => {

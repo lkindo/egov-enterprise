@@ -15,6 +15,14 @@ import { FREE_TEXT, FREE_TEXT_ANSWER_SLOT, type SurveyItemUpdate, type SurveyQue
 import type { SurveyEditing } from './use-survey-editing';
 import type { SurveyVersion } from './use-survey-questions-mutations';
 
+const DUPLICATE_ITEM_NAME_ERROR = '같은 문항에 동일한 이름의 선택 항목이 이미 있습니다. 다른 항목명을 입력해 주세요.';
+
+function hasDuplicateItemContent(items: readonly SurveyAnswer[] | undefined, content: string, excludeArtclSn?: number): boolean {
+  const normalized = content.trim();
+  if (!normalized) return false;
+  return (items ?? []).some((it) => it.srvyArtclSn !== excludeArtclSn && (it.artclCn ?? '').trim() === normalized);
+}
+
 type NewItem = { srvyQstnSn: number; srvySn: number; artclCn: string; etcAnsYn?: string; srvyVersion: SurveyVersion };
 
 type Mutation<TVariables> = {
@@ -217,12 +225,20 @@ export function SurveyQuestionCard({
                     noValidate
                     onSubmit={(e) => {
                       e.preventDefault();
-                      submitEdit(itemEditValidation, { artclCn: editingText }, (validated) =>
+                      if (editing.editPendingRef.current) return;
+                      const validated = itemEditValidation.validate({ artclCn: editingText });
+                      if (!validated) return;
+                      const nameChanged = validated.artclCn.trim() !== (item.artclCn ?? '').trim();
+                      if (nameChanged && hasDuplicateItemContent(q.items, validated.artclCn, item.srvyArtclSn)) {
+                        itemEditValidation.setFormErrors({ artclCn: DUPLICATE_ITEM_NAME_ERROR });
+                        return;
+                      }
+                      submitEdit(itemEditValidation, { artclCn: validated.artclCn }, (checked) =>
                         editItem.mutate({
                           srvyArtclSn: item.srvyArtclSn!,
                           srvyVersion: editingVersion,
                           body: {
-                            artclCn: validated.artclCn,
+                            artclCn: checked.artclCn,
                             ...omitNulls({
                               artclSn: item.artclSn,
                               etcAnsYn: editing.otherChanged ? (editingOther ? 'Y' : 'N') : item.etcAnsYn,
@@ -250,6 +266,9 @@ export function SurveyQuestionCard({
                     <Button type="button" size="sm" variant="ghost" disabled={editItem.isPending} onClick={cancelEdit} className="shrink-0">
                       <X size={14} aria-hidden="true" /> 취소
                     </Button>
+                    {itemEditValidation.errors.artclCn ? (
+                      <p {...itemEditValidation.messageProps('artclCn')} className="text-xs font-bold text-destructive-emphasis w-full" />
+                    ) : null}
                   </form>
                 ) : (
                   <>
@@ -285,6 +304,10 @@ export function SurveyQuestionCard({
                 artclCn: newItemText,
               });
               if (!validated) return;
+              if (hasDuplicateItemContent(q.items, validated.artclCn)) {
+                itemValidation.setFormErrors({ artclCn: DUPLICATE_ITEM_NAME_ERROR });
+                return;
+              }
               void submitItem({ ...validated, srvyVersion: q.srvyVersion, ...(newItemOther && { etcAnsYn: 'Y' }) });
             }}
             noValidate

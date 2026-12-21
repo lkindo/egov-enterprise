@@ -159,26 +159,43 @@ export function SurveyStatsPanel({ srvySn }: { srvySn: number | null }) {
               </div>
             </CardHeader>
             <CardContent className="pt-6 space-y-5">
-              {group.items.map((stat) => (
-                <div key={stat.srvyArtclSn} className="space-y-2">
-                  <div className="flex justify-between text-sm mb-1">
-                    <span className="font-medium">
-                      {isFreeText ? (stat.artclCn || '주관식 응답') : (stat.artclCn || '선택 항목')}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {/* [2026-09-26 DIP V8] 비율의 분모는 이 문항에 응답한 사람 수다. 복수선택이면 항목 합계가 100% 를 넘을 수 있다. */}
-                      {stat.count || 0} 명 ({stat.percentage || 0}%)
-                      {typeof stat.respondentCount === 'number' ? ` · 응답자 ${stat.respondentCount}명 기준` : ''}
-                    </span>
-                  </div>
-                  <div className="w-full bg-muted rounded-lg h-2.5 overflow-hidden">
-                    <div
-                      className="bg-primary h-2.5 rounded-lg transition-all duration-500"
-                      style={{ width: `${Math.min(100, Math.max(0, stat.percentage || 0))}%` }}
-                    ></div>
-                  </div>
-                </div>
-              ))}
+              {(() => {
+                const contentCounts = new Map<string, number>();
+                if (!isFreeText) {
+                  for (const row of group.items) {
+                    const key = row.artclCn?.trim();
+                    if (key) contentCounts.set(key, (contentCounts.get(key) ?? 0) + 1);
+                  }
+                }
+                return group.items.map((stat, statIdx) => {
+                  const trimmed = stat.artclCn?.trim() ?? '';
+                  const label = isFreeText
+                    ? (stat.artclCn || '주관식 응답')
+                    : !trimmed
+                      ? '선택 항목'
+                      : (contentCounts.get(trimmed) ?? 0) > 1
+                        ? `${trimmed} (항목 ${statIdx + 1})`
+                        : stat.artclCn;
+                  return (
+                    <div key={stat.srvyArtclSn} className="space-y-2">
+                      <div className="flex justify-between text-sm mb-1">
+                        <span className="font-medium">{label}</span>
+                        <span className="text-muted-foreground">
+                          {/* [2026-09-26 DIP V8] 비율의 분모는 이 문항에 응답한 사람 수다. 복수선택이면 항목 합계가 100% 를 넘을 수 있다. */}
+                          {stat.count || 0} 명 ({stat.percentage || 0}%)
+                          {typeof stat.respondentCount === 'number' ? ` · 응답자 ${stat.respondentCount}명 기준` : ''}
+                        </span>
+                      </div>
+                      <div className="w-full bg-muted rounded-lg h-2.5 overflow-hidden">
+                        <div
+                          className="bg-primary h-2.5 rounded-lg transition-all duration-500"
+                          style={{ width: `${Math.min(100, Math.max(0, stat.percentage || 0))}%` }}
+                        ></div>
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
               {isFreeText ? (
                 <p className="text-xs text-muted-foreground">
                   주관식 서술 답변은 설문 응답 관리에서 확인합니다.
