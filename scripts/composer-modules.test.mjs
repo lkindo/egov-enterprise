@@ -100,7 +100,11 @@ test('a restored old ownership declaration stops the loader, the catalog and the
 test('a preset that is not closed under requires is a catalog defect, not something the resolver widens', () => {
   const root = modulesFixture();
   // 시작 구성도 직접 선택과 같은 간선을 따른다(해석기 단일화). 닫히지 않은 목록은 적재 때 거부한다.
-  editModule(root, 'presets.json', value => { value.presets.find(row => row.id === 'core').domains = ['scrap']; });
+  editModule(root, 'presets.json', value => {
+    const core = value.presets.find(row => row.id === 'core');
+    core.domains = ['scrap'];
+    core.expected.gates = core.expected.gates.filter(gate => !gate.file.endsWith('/ScrapUpdateUniqueIntegrityIntegrationTest.java'));
+  });
   try {
     assert.throws(() => buildProjectComposerCatalog(root, loadComposerModules(root).declarations),
       /preset is not closed under requires: core \(scrap -> board, comment\)/);

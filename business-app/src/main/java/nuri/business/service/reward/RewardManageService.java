@@ -127,56 +127,81 @@ public class RewardManageService {
      *
      * <p>수정 권한에 더해 그 기록의 등록자이거나 수정 대행 권한({@code REWARD_UPDATE_ALL})이 있어야 한다.</p>
      */
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public RewardManageDto updateReward(Long rwrdSn, RewardManageDto dto) {
         SecurityUtil.assertPermission("REWARD_UPDATE");
-        RewardManage reward = findRequired(rwrdSn);
-        assertUpdateOwnerOrAll(reward);
-        // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
-        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), reward.getVersion());
-        UserSearchDto awardee = Objects.equals(reward.getRwrdUserId(), dto.getRwardwnrId())
-                ? awardeeProfile(reward.getRwrdUserId())
-                : requireAssignableAwardee(dto.getRwardwnrId());
-        validateOptionalFields(dto);
-        String rewardName = requireRewardName(dto.getRwardNm());
-        String rewardDate = normalizeAndValidateDate(dto.getRwardDe());
-        Long previousAtchFileSn = reward.getAtchFileSn();
-        Long atchFileSn = dto.getAtchFileSn();
-        boolean clearAttachment = Boolean.TRUE.equals(dto.getClearAttachment());
-        if (clearAttachment && atchFileSn != null) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "첨부파일 교체와 해제를 동시에 요청할 수 없습니다.");
+        java.util.function.Supplier<RewardManageDto> action = () -> {
+            RewardManage reward = findRequired(rwrdSn);
+            assertUpdateOwnerOrAll(reward);
+            // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
+            nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), reward.getVersion());
+            UserSearchDto awardee = Objects.equals(reward.getRwrdUserId(), dto.getRwardwnrId())
+                    ? awardeeProfile(reward.getRwrdUserId())
+                    : requireAssignableAwardee(dto.getRwardwnrId());
+            validateOptionalFields(dto);
+            String rewardName = requireRewardName(dto.getRwardNm());
+            String rewardDate = normalizeAndValidateDate(dto.getRwardDe());
+            Long previousAtchFileSn = reward.getAtchFileSn();
+            Long atchFileSn = dto.getAtchFileSn();
+            boolean clearAttachment = Boolean.TRUE.equals(dto.getClearAttachment());
+            if (clearAttachment && atchFileSn != null) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                        "첨부파일 교체와 해제를 동시에 요청할 수 없습니다.");
+            }
+            if (atchFileSn != null && !Objects.equals(previousAtchFileSn, atchFileSn)) {
+                attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            }
+            Long nextAtchFileSn = clearAttachment ? null : (atchFileSn != null ? atchFileSn : previousAtchFileSn);
+            reward.update(dto.getRwardwnrId(), dto.getRwardCode(), rewardDate, rewardName, dto.getPblenCn(),
+                    nextAtchFileSn);
+            // 올라간 버전을 응답에 싣는다 — @Version 은 flush 때 오르므로 먼저 내보낸다(결재 임시저장 선례).
+            rewardManageRepository.flush();
+            if (previousAtchFileSn != null && !Objects.equals(previousAtchFileSn, reward.getAtchFileSn())) {
+                attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
+            }
+            return convertToDto(reward, awardee);
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            return attachmentAssignmentPolicy.callWithPreparedDiscard(() -> {
+                RewardManage existing = findRequired(rwrdSn);
+                assertUpdateOwnerOrAll(existing);
+                Long previous = existing.getAtchFileSn();
+                boolean clear = Boolean.TRUE.equals(dto.getClearAttachment());
+                Long requested = dto.getAtchFileSn();
+                return previous != null && (clear || (requested != null && !Objects.equals(previous, requested)))
+                        ? previous : null;
+            }, action);
         }
-        if (atchFileSn != null && !Objects.equals(previousAtchFileSn, atchFileSn)) {
-            attachmentAssignmentPolicy.assertAssignable(atchFileSn);
-        }
-        Long nextAtchFileSn = clearAttachment ? null : (atchFileSn != null ? atchFileSn : previousAtchFileSn);
-        reward.update(dto.getRwardwnrId(), dto.getRwardCode(), rewardDate, rewardName, dto.getPblenCn(),
-                nextAtchFileSn);
-        // 올라간 버전을 응답에 싣는다 — @Version 은 flush 때 오르므로 먼저 내보낸다(결재 임시저장 선례).
-        rewardManageRepository.flush();
-        if (previousAtchFileSn != null && !Objects.equals(previousAtchFileSn, reward.getAtchFileSn())) {
-            attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
-        }
-        return convertToDto(reward, awardee);
+        return action.get();
     }
 
     /**
      * 포상 삭제. 없는 대상은 RESOURCE_NOT_FOUND. 삭제 권한에 더해 그 기록의 등록자이거나 삭제 대행 권한
      * ({@code REWARD_DELETE_ALL})이 있어야 한다.
      */
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void deleteReward(Long rwrdSn, Integer version) {
         SecurityUtil.assertPermission("REWARD_DELETE");
-        RewardManage entity = findRequired(rwrdSn);
-        assertDeleteOwnerOrAll(entity);
-        nuri.foundation.core.util.EntityVersions.assertCurrent(version, entity.getVersion());
-        Long atchFileSn = entity.getAtchFileSn();
-        rewardManageRepository.delete(entity);
-        if (atchFileSn != null) {
-            rewardManageRepository.flush();
-            attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
+        Runnable action = () -> {
+            RewardManage entity = findRequired(rwrdSn);
+            assertDeleteOwnerOrAll(entity);
+            nuri.foundation.core.util.EntityVersions.assertCurrent(version, entity.getVersion());
+            Long atchFileSn = entity.getAtchFileSn();
+            rewardManageRepository.delete(entity);
+            if (atchFileSn != null) {
+                rewardManageRepository.flush();
+                attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
+            }
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
+                RewardManage existing = findRequired(rwrdSn);
+                assertDeleteOwnerOrAll(existing);
+                return existing.getAtchFileSn();
+            }, action);
+            return;
         }
+        action.run();
     }
 
     private RewardManage findRequired(Long rwrdSn) {

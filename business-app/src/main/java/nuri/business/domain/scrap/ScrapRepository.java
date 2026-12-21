@@ -32,4 +32,15 @@ public interface ScrapRepository extends JpaRepository<Scrap, Long> {
      * 중복이 남아 있어도 단건 조회 예외(500)로 죽지 않도록 목록으로 받는다.
      */
     List<Scrap> findByFrstRgtrIdAndScrapUrlOrderByScrapSnAsc(String frstRgtrId, String scrapUrl);
+
+    /**
+     * 비활성(use_yn='N') 중복 스크랩만 원자적으로 삭제한다. 동시 등록(POST)으로 이미 복원된 활성 행('Y')은 지우지 않도록
+     * clearAutomatically=false 를 유지해 수정 대상 엔티티의 영속 상태를 보존한다.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = false)
+    @Query("delete from Scrap s where s.scrapSn = :scrapSn and s.frstRgtrId = :owner and s.scrapUrl = :scrapUrl and s.useYn = 'N'")
+    int deleteInactiveByIdAndOwnerAndUrl(
+            @Param("scrapSn") Long scrapSn,
+            @Param("owner") String owner,
+            @Param("scrapUrl") String scrapUrl);
 }

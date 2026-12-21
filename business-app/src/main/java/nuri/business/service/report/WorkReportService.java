@@ -77,45 +77,69 @@ public class WorkReportService extends BaseAbstractService {
         return entity.getRptpSn();
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void updateWorkReport(WorkReportDto dto) {
-        WorkReport entity = findWorkReport(Objects.requireNonNull(dto.getRptpSn()));
+        java.util.function.Consumer<WorkReport> authorize = target ->
+                // 소유권 검증(IDOR 방어): 작성자(frstRgtrId=loginId) 본인 또는 관리자만 수정 가능.
+                SecurityUtil.assertOwnerOrPermission(target.getFrstRgtrId(), "WORK_RPT_UPDATE_ALL");
+        Runnable action = () -> {
+            WorkReport entity = findWorkReport(Objects.requireNonNull(dto.getRptpSn()));
+            authorize.accept(entity);
+            // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
+            EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+            String rptTtl = requireReportTitle(dto);
+            String rptYmd = normalizeAndValidateDate(dto.getRptYmd());
 
-        // 소유권 검증(IDOR 방어): 작성자(frstRgtrId=loginId) 본인 또는 관리자만 수정 가능.
-        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "WORK_RPT_UPDATE_ALL");
-        // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
-        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
-        String rptTtl = requireReportTitle(dto);
-        String rptYmd = normalizeAndValidateDate(dto.getRptYmd());
-
-        Long previousAtchFileSn = entity.getAtchFileSn();
-        Long atchFileSn = dto.getAtchFileSn();
-        if (atchFileSn != null && !Objects.equals(previousAtchFileSn, atchFileSn)) {
-            attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            Long previousAtchFileSn = entity.getAtchFileSn();
+            Long atchFileSn = dto.getAtchFileSn();
+            if (atchFileSn != null && !Objects.equals(previousAtchFileSn, atchFileSn)) {
+                attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            }
+            entity.update(rptTtl, dto.getRptCn(), atchFileSn, dto.getRptSeCd(), rptYmd);
+            // lastMdfrId 는 @LastModifiedBy 감사자가 loginId 로 기록한다.
+            // 클라이언트 DTO 값(dto.getUserId())으로 세팅하면 감사자 위조가 되므로 수동 설정하지 않는다.
+            if (previousAtchFileSn != null && !Objects.equals(previousAtchFileSn, entity.getAtchFileSn())) {
+                workReportRepository.flush();
+                attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
+            }
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
+                WorkReport existing = findWorkReport(Objects.requireNonNull(dto.getRptpSn()));
+                authorize.accept(existing);
+                Long previous = existing.getAtchFileSn();
+                return previous != null && !Objects.equals(previous, dto.getAtchFileSn()) ? previous : null;
+            }, action);
+            return;
         }
-        entity.update(rptTtl, dto.getRptCn(), atchFileSn, dto.getRptSeCd(), rptYmd);
-        // lastMdfrId 는 @LastModifiedBy 감사자가 loginId 로 기록한다.
-        // 클라이언트 DTO 값(dto.getUserId())으로 세팅하면 감사자 위조가 되므로 수동 설정하지 않는다.
-        if (previousAtchFileSn != null && !Objects.equals(previousAtchFileSn, entity.getAtchFileSn())) {
-            workReportRepository.flush();
-            attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
-        }
+        action.run();
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void deleteWorkReport(@NonNull Long rptpSn, Integer version) {
-        WorkReport entity = findWorkReport(rptpSn);
-
-        // 소유권 검증(IDOR 방어): 작성자 본인 또는 관리자만 삭제 가능.
-        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "WORK_RPT_DELETE_ALL");
-
-        EntityVersions.assertCurrent(version, entity.getVersion());
-        Long atchFileSn = entity.getAtchFileSn();
-        workReportRepository.delete(entity);
-        if (atchFileSn != null) {
-            workReportRepository.flush();
-            attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
+        java.util.function.Consumer<WorkReport> authorize = target ->
+                // 소유권 검증(IDOR 방어): 작성자 본인 또는 관리자만 삭제 가능.
+                SecurityUtil.assertOwnerOrPermission(target.getFrstRgtrId(), "WORK_RPT_DELETE_ALL");
+        Runnable action = () -> {
+            WorkReport entity = findWorkReport(rptpSn);
+            authorize.accept(entity);
+            EntityVersions.assertCurrent(version, entity.getVersion());
+            Long atchFileSn = entity.getAtchFileSn();
+            workReportRepository.delete(entity);
+            if (atchFileSn != null) {
+                workReportRepository.flush();
+                attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
+            }
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
+                WorkReport existing = findWorkReport(rptpSn);
+                authorize.accept(existing);
+                return existing.getAtchFileSn();
+            }, action);
+            return;
         }
+        action.run();
     }
 
     private WorkReport findWorkReport(Long rptpSn) {

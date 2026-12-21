@@ -774,6 +774,10 @@ public class JwtTokenProvider {
         return parseClaims(token).getExpiration();
     }
 
+    public Date getIssuedAt(String token) {
+        return parseClaims(token).getIssuedAt();
+    }
+
     public void addRefreshTokenCookie(HttpServletResponse response, String refreshToken) {
         // 회전은 최초 절대 만료를 물려받는다. 쿠키도 남은 시간만 보관해야 수명이 다시 늘어나지 않는다.
         long remainingSeconds = Math.max(0, (getExpiration(refreshToken).getTime() - System.currentTimeMillis()) / 1000);

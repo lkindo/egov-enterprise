@@ -1203,6 +1203,10 @@
           "source": "api-server/src/test/java/nuri/api/schema/ScrapOwnerUrlUniqueMigrationIntegrationTest.java"
         },
         {
+          "id": "DB-SCRAP-UPDATE-UNIQUE-INTEGRITY",
+          "source": "api-server/src/test/java/nuri/api/schema/ScrapUpdateUniqueIntegrityIntegrationTest.java"
+        },
+        {
           "id": "DB-MAIL-DELIVERY-STATE",
           "source": "api-server/src/test/java/nuri/api/schema/MailDeliveryStateIntegrationTest.java"
         },

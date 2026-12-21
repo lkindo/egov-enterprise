@@ -1,6 +1,5 @@
 package nuri.business.service.informalsanction;
 
-import jakarta.persistence.EntityManager;
 import nuri.business.domain.informalsanction.ApprovalStageKind;
 import nuri.business.domain.informalsanction.ApprovalStatus;
 import nuri.business.domain.informalsanction.InformalSanction;
@@ -79,7 +78,6 @@ class ApprovalSubstitutionServiceTest {
     @Mock private UserRepository userRepository;
     @org.mockito.Mock
     private ApprovalRecipients approvalRecipients;
-    @Mock private EntityManager entityManager;
     @Mock private UserAbsenceRepository userAbsenceRepository;
     @Mock private AttachmentAssignmentPolicy attachmentAssignmentPolicy;
     @Mock private SensitiveAuditPort sensitiveAudit;

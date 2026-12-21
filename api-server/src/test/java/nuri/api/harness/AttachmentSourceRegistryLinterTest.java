@@ -240,6 +240,8 @@ class AttachmentSourceRegistryLinterTest {
             entry("business-app/src/main/java/nuri/business/service/note/NoteService.java#sendNote",
                     guarded("attachmentAssignmentPolicy.assertAssignable(atchFileSn)",
                             "noteRepository.save(")),
+            entry("business-app/src/main/java/nuri/business/service/note/NoteService.java#deleteNote",
+                    delegate("purgeIfBothPartiesDeleted(", "fileDetailRepository.", "fileMasterRepository.")),
             entry("business-app/src/main/java/nuri/business/service/note/NoteService.java#purgeIfBothPartiesDeleted",
                     releaseAfterFlush("noteRepository.flush();")),
             entry("business-app/src/main/java/nuri/business/service/note/NoteService.java#convertTrnsmitToDto",

@@ -156,61 +156,87 @@ public class ApprovalTemporaryDraftService {
      * 내용과 결재선을 통째로 바꾼다. 읽은 버전이 필수이며 다르면 409 다 — 다른 화면에서 고친 내용을 옛 내용으로 덮지 않는다.
      * 결재선은 지운 뒤 다시 넣는다(같은 단계·사람이어도 기본 키가 부딪히지 않게 삭제를 먼저 실행한다).
      */
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public ApprovalTemporaryDraftSummaryDto updateTemporaryDraft(String applicant, Long temporaryDraftSn,
                                                                  ApprovalTemporaryDraftRequest request) {
-        Content content = content(request);
-        Integer expectedVersion = request.getVersion();
-        if (expectedVersion == null) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "고치려는 임시저장의 버전을 함께 보내 주세요.");
+        java.util.function.Supplier<ApprovalTemporaryDraftSummaryDto> action = () -> {
+            Content content = content(request);
+            Integer expectedVersion = request.getVersion();
+            if (expectedVersion == null) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "고치려는 임시저장의 버전을 함께 보내 주세요.");
+            }
+            ApprovalTemporaryDraft draft = lockOwnedDraft(applicant, temporaryDraftSn);
+            if (!expectedVersion.equals(draft.getVersion())) {
+                throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
+                        "다른 곳에서 임시저장을 고쳤습니다. 최신 내용을 다시 불러와 주세요.");
+            }
+            // [V2_151] 새로 붙이는 묶음만 원 업로더인지 확인한다(이미 붙어 있던 묶음은 그대로 둘 수 있다).
+            Long atchFileSn = content.attachment();
+            Long previousAttachment = draft.getAtchFileSn();
+            boolean attachmentChanged = !Objects.equals(previousAttachment, atchFileSn);
+            if (attachmentChanged && atchFileSn != null) {
+                attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            }
+            if (attachmentChanged) {
+                // 옛 묶음과 새 묶음의 마스터를 식별자 오름차순으로 함께 잠근다 — 수거가 옛 묶음을 뒤늦게 잠그면, 서로의 묶음을 맞바꾸는
+                // 두 저장이 상대가 쥔 행을 기다리며 교착한다(메모 보고의 교체와 같은 순서).
+                attachmentAssignmentPolicy.lockMastersInOrder(previousAttachment, atchFileSn);
+            }
+            if (attachmentChanged && atchFileSn != null) {
+                attachmentAssignmentPolicy.assertLockedAssignable(atchFileSn);
+            }
+            draft.replaceAttachment(atchFileSn);
+            draft.revise(content.taskSeCd(), content.docTtl(), content.docCn());
+            lineRepository.deleteForDraft(draft.getIfmlAtrzTmprStrgSn());
+            lineRepository.saveAll(lines(draft.getIfmlAtrzTmprStrgSn(), content.stages()));
+            referenceRepository.deleteForDraft(draft.getIfmlAtrzTmprStrgSn());
+            referenceRepository.saveAll(references(draft.getIfmlAtrzTmprStrgSn(), content.references()));
+            // 올라간 버전과 수정 시각을 응답에 싣는다 — 화면은 이 버전으로 다음 저장·상신을 한다.
+            draftRepository.flush();
+            // 바꾸거나 뗀 묶음이 어느 업무에도 남지 않으면 수거한다(임시저장 삭제와 같다) — 남겨 두면 되찾을 화면 없이 기안자의 저장 한도만
+            // 차지한다. 갱신을 먼저 내보내야 참조 판정이 이 임시저장의 옛 묶음을 세지 않는다.
+            if (attachmentChanged && previousAttachment != null) {
+                attachmentAssignmentPolicy.releaseIfUnreferenced(previousAttachment);
+            }
+            return summary(draft, content.approverCount(), content.references().size(), taskTypeNames());
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            return attachmentAssignmentPolicy.callWithPreparedDiscard(() -> {
+                assertApplicant(applicant);
+                ApprovalTemporaryDraft existing = draftRepository
+                        .findByIfmlAtrzTmprStrgSnAndAplcntId(Objects.requireNonNull(temporaryDraftSn), applicant)
+                        .orElseThrow(ApprovalTemporaryDraftService::notFound);
+                Long previous = existing.getAtchFileSn();
+                return previous != null && !Objects.equals(previous, request.getAtchFileSn()) ? previous : null;
+            }, action);
         }
-        ApprovalTemporaryDraft draft = lockOwnedDraft(applicant, temporaryDraftSn);
-        if (!expectedVersion.equals(draft.getVersion())) {
-            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
-                    "다른 곳에서 임시저장을 고쳤습니다. 최신 내용을 다시 불러와 주세요.");
-        }
-        // [V2_151] 새로 붙이는 묶음만 원 업로더인지 확인한다(이미 붙어 있던 묶음은 그대로 둘 수 있다).
-        Long atchFileSn = content.attachment();
-        Long previousAttachment = draft.getAtchFileSn();
-        boolean attachmentChanged = !Objects.equals(previousAttachment, atchFileSn);
-        if (attachmentChanged && atchFileSn != null) {
-            attachmentAssignmentPolicy.assertAssignable(atchFileSn);
-        }
-        if (attachmentChanged) {
-            // 옛 묶음과 새 묶음의 마스터를 식별자 오름차순으로 함께 잠근다 — 수거가 옛 묶음을 뒤늦게 잠그면, 서로의 묶음을 맞바꾸는
-            // 두 저장이 상대가 쥔 행을 기다리며 교착한다(메모 보고의 교체와 같은 순서).
-            attachmentAssignmentPolicy.lockMastersInOrder(previousAttachment, atchFileSn);
-        }
-        if (attachmentChanged && atchFileSn != null) {
-            attachmentAssignmentPolicy.assertLockedAssignable(atchFileSn);
-        }
-        draft.replaceAttachment(atchFileSn);
-        draft.revise(content.taskSeCd(), content.docTtl(), content.docCn());
-        lineRepository.deleteForDraft(draft.getIfmlAtrzTmprStrgSn());
-        lineRepository.saveAll(lines(draft.getIfmlAtrzTmprStrgSn(), content.stages()));
-        referenceRepository.deleteForDraft(draft.getIfmlAtrzTmprStrgSn());
-        referenceRepository.saveAll(references(draft.getIfmlAtrzTmprStrgSn(), content.references()));
-        // 올라간 버전과 수정 시각을 응답에 싣는다 — 화면은 이 버전으로 다음 저장·상신을 한다.
-        draftRepository.flush();
-        // 바꾸거나 뗀 묶음이 어느 업무에도 남지 않으면 수거한다(임시저장 삭제와 같다) — 남겨 두면 되찾을 화면 없이 기안자의 저장 한도만
-        // 차지한다. 갱신을 먼저 내보내야 참조 판정이 이 임시저장의 옛 묶음을 세지 않는다.
-        if (attachmentChanged && previousAttachment != null) {
-            attachmentAssignmentPolicy.releaseIfUnreferenced(previousAttachment);
-        }
-        return summary(draft, content.approverCount(), content.references().size(), taskTypeNames());
+        return action.get();
     }
 
     /**
      * 결재선 행은 FK(ON DELETE CASCADE)가 함께 지운다. [V2_151] 지운 뒤 다른 업무 참조가 남지 않은 첨부 묶음을 수거한다
      * — 행 삭제를 먼저 내보내야 참조 판정이 이 임시저장을 세지 않는다.
      */
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void deleteTemporaryDraft(String applicant, Long temporaryDraftSn) {
-        ApprovalTemporaryDraft draft = lockOwnedDraft(applicant, temporaryDraftSn);
-        Long attachment = draft.getAtchFileSn();
-        draftRepository.delete(draft);
-        draftRepository.flush();
-        attachmentAssignmentPolicy.releaseIfUnreferenced(attachment);
+        Runnable action = () -> {
+            ApprovalTemporaryDraft draft = lockOwnedDraft(applicant, temporaryDraftSn);
+            Long attachment = draft.getAtchFileSn();
+            draftRepository.delete(draft);
+            draftRepository.flush();
+            attachmentAssignmentPolicy.releaseIfUnreferenced(attachment);
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
+                assertApplicant(applicant);
+                return draftRepository
+                        .findByIfmlAtrzTmprStrgSnAndAplcntId(Objects.requireNonNull(temporaryDraftSn), applicant)
+                        .orElseThrow(ApprovalTemporaryDraftService::notFound)
+                        .getAtchFileSn();
+            }, action);
+            return;
+        }
+        action.run();
     }
 
     /**
@@ -220,15 +246,29 @@ public class ApprovalTemporaryDraftService {
      * <p>[V2_151] 첨부도 상신 요청의 것을 쓴다 — 보통 임시저장의 묶음을 그대로 보내 문서로 옮긴다. 다른 묶음을 보내 임시저장의 묶음이
      * 어느 업무에도 남지 않으면 상신을 내보낸 뒤 수거한다(임시저장 삭제와 같다).
      */
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public Long submitWithTemporaryDraft(InformalSanctionDto dto, List<ApprovalStageRequest> stages,
                                          List<String> references, Long temporaryDraftSn, Integer temporaryDraftVersion) {
-        Long draftAttachment = consumeForSubmit(Objects.requireNonNull(dto).getAplcntId(), temporaryDraftSn,
-                temporaryDraftVersion);
-        Long id = informalSanctionService.registerInformalSanction(dto, stages, references);
-        draftRepository.flush();
-        attachmentAssignmentPolicy.releaseIfUnreferenced(draftAttachment);
-        return id;
+        java.util.function.Supplier<Long> action = () -> {
+            Long draftAttachment = consumeForSubmit(Objects.requireNonNull(dto).getAplcntId(), temporaryDraftSn,
+                    temporaryDraftVersion);
+            Long id = informalSanctionService.registerInformalSanction(dto, stages, references);
+            draftRepository.flush();
+            attachmentAssignmentPolicy.releaseIfUnreferenced(draftAttachment);
+            return id;
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            return attachmentAssignmentPolicy.callWithPreparedDiscard(() -> {
+                String applicant = Objects.requireNonNull(dto).getAplcntId();
+                assertApplicant(applicant);
+                if (temporaryDraftSn == null || temporaryDraftSn <= 0) {
+                    return null;
+                }
+                Long previous = draftRepository.findAttachmentOfOwnedDraft(temporaryDraftSn, applicant).orElse(null);
+                return previous != null && !Objects.equals(previous, dto.getAtchFileSn()) ? previous : null;
+            }, action);
+        }
+        return action.get();
     }
 
     /** 임시저장을 지우고 그 첨부 묶음 번호를 돌려준다(없으면 {@code null}). */

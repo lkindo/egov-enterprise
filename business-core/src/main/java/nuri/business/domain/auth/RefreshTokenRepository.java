@@ -62,4 +62,12 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Stri
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     @Query("DELETE FROM RefreshToken token WHERE token.userId = :userId AND token.rfshTkn = :presented")
     int deleteIfCurrent(@Param("userId") String userId, @Param("presented") String presented);
+
+    /**
+     * 현재 진행 중인 트랜잭션 안에서 저장 토큰 해시가 일치할 때만 삭제한다.
+     * 재사용 폐기의 사용자 행 잠금·세션차수 증가·폐기 시각 기록과 한 트랜잭션으로 묶을 때 쓴다.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM RefreshToken token WHERE token.userId = :userId AND token.rfshTkn = :presented")
+    int deleteIfCurrentInCurrentTransaction(@Param("userId") String userId, @Param("presented") String presented);
 }

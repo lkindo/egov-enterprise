@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -29,7 +30,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 콘텐츠 페이지가 쓰는 첨부의 귀속(ADR-0039 결정 8, ADR-0042).
@@ -59,6 +65,70 @@ public class CmsContentFileService {
     private final FileDetailRepository fileDetailRepository;
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
     private final FileService fileService;
+    private @Nullable PlatformTransactionManager transactionManager;
+
+    @Autowired(required = false)
+    public void setTransactionManager(@Nullable PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
+
+    public static boolean supportsOutsideTransactionDiscard(@Nullable CmsContentFileService service) {
+        if (service == null || TransactionSynchronizationManager.isActualTransactionActive()) {
+            return false;
+        }
+        CmsContentFileService target = unwrapTarget(service);
+        return (target.fileService != null && target.fileService.isStandaloneTransaction())
+                || target.transactionManager != null;
+    }
+
+    private static CmsContentFileService unwrapTarget(CmsContentFileService service) {
+        if (service instanceof org.springframework.aop.framework.Advised advised) {
+            try {
+                Object target = advised.getTargetSource().getTarget();
+                if (target instanceof CmsContentFileService unwrapped) {
+                    return unwrapped;
+                }
+            } catch (Exception ignored) {
+                return service;
+            }
+        }
+        return service;
+    }
+
+    public List<Long> findAllAttachmentIds(Long contsSn) {
+        return contentFileRepository.findAttachmentIdsByContsSn(contsSn);
+    }
+
+    public List<Long> findUnusedAttachmentIds(Long contsSn, Set<Long> keep) {
+        return contentFileRepository.findRevisionUnreferencedAttachmentIds(contsSn).stream()
+                .filter(id -> !keep.contains(id))
+                .toList();
+    }
+
+    public List<Long> findAttachmentIdsUnusedOutsideRevision(Long contsSn, Long excludedRvsnSn, Set<Long> keep) {
+        return contentFileRepository.findAttachmentIdsUnusedOutsideRevision(contsSn, excludedRvsnSn).stream()
+                .filter(id -> !keep.contains(id))
+                .toList();
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
+    public <T> T callWithPreparedDiscard(Supplier<Collection<Long>> masterIdsSupplier, Supplier<T> action) {
+        if (fileService != null && fileService.isStandaloneTransaction()) {
+            return fileService.callWithPreparedDiscard(masterIdsSupplier, action);
+        }
+        if (transactionManager != null && !TransactionSynchronizationManager.isActualTransactionActive()) {
+            return new TransactionTemplate(transactionManager).execute(status -> action.get());
+        }
+        return action.get();
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
+    public void runWithPreparedDiscard(Supplier<Collection<Long>> masterIdsSupplier, Runnable action) {
+        callWithPreparedDiscard(masterIdsSupplier, () -> {
+            action.run();
+            return null;
+        });
+    }
 
     private static final String IMAGE_EXTENSION_MESSAGE = "이미지 파일(png·jpg·gif)만 쓸 수 있습니다";
     private static final String FILE_EXTENSION_MESSAGE =

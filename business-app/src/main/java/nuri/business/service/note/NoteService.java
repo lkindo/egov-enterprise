@@ -292,29 +292,63 @@ public class NoteService {
      * 쪽지 삭제(파티별 논리삭제, V2_21). 발신자·수신자는 자기 사본만 숨기며 상대 이력은 보존한다.
      * 양측(발신 + 소속 전 수신)이 모두 삭제되면 물리 수거한다.
      */
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void deleteNote(Long relationSn, String type, String currentUserId) {
-        if (isSentNoteType(type)) {
-            NoteTrnsmit trnsmit = noteTrnsmitRepository.findById(relationSn)
-                    .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-            // 발신자 본인만 삭제 가능(IDOR 차단). 남의 사본은 없는 번호와 같은 404 다.
-            if (currentUserId == null || !currentUserId.equals(trnsmit.getSndrId())) {
-                throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
+        Runnable action = () -> {
+            if (isSentNoteType(type)) {
+                NoteTrnsmit trnsmit = noteTrnsmitRepository.findById(relationSn)
+                        .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+                // 발신자 본인만 삭제 가능(IDOR 차단). 남의 사본은 없는 번호와 같은 404 다.
+                if (currentUserId == null || !currentUserId.equals(trnsmit.getSndrId())) {
+                    throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
+                }
+                trnsmit.markDeleted();
+                purgeIfBothPartiesDeleted(trnsmit.getNoteSndngSn());
+            } else {
+                NoteRecptn recptn = noteRecptnRepository.findById(relationSn)
+                        .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+                // 수신자 본인만 삭제 가능(IDOR 차단). 남의 사본은 없는 번호와 같은 404 다.
+                if (currentUserId == null || !currentUserId.equals(recptn.getRcvrId())) {
+                    throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
+                }
+                recptn.markDeleted();
+                if (recptn.getNoteDsptch() != null) {
+                    purgeIfBothPartiesDeleted(recptn.getNoteDsptch().getNoteSndngSn());
+                }
             }
-            trnsmit.markDeleted();
-            purgeIfBothPartiesDeleted(trnsmit.getNoteSndngSn());
-        } else {
-            NoteRecptn recptn = noteRecptnRepository.findById(relationSn)
-                    .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-            // 수신자 본인만 삭제 가능(IDOR 차단). 남의 사본은 없는 번호와 같은 404 다.
-            if (currentUserId == null || !currentUserId.equals(recptn.getRcvrId())) {
-                throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
-            }
-            recptn.markDeleted();
-            if (recptn.getNoteDsptch() != null) {
-                purgeIfBothPartiesDeleted(recptn.getNoteDsptch().getNoteSndngSn());
-            }
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
+                if (isSentNoteType(type)) {
+                    NoteTrnsmit trnsmit = noteTrnsmitRepository.findById(relationSn)
+                            .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+                    if (currentUserId == null || !currentUserId.equals(trnsmit.getSndrId())) {
+                        throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
+                    }
+                    if (noteRecptnRepository.countByNoteDsptchNoteSndngSnAndDelYn(trnsmit.getNoteSndngSn(), "N") > 0) {
+                        return null;
+                    }
+                    return trnsmit.getNote() != null ? trnsmit.getNote().getAtchFileSn() : null;
+                }
+                NoteRecptn recptn = noteRecptnRepository.findById(relationSn)
+                        .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+                if (currentUserId == null || !currentUserId.equals(recptn.getRcvrId())) {
+                    throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
+                }
+                NoteTrnsmit sndng = recptn.getNoteDsptch();
+                if (sndng == null || !"Y".equals(sndng.getDelYn())) {
+                    return null;
+                }
+                long remaining = noteRecptnRepository.countByNoteDsptchNoteSndngSnAndDelYn(sndng.getNoteSndngSn(), "N");
+                long threshold = "Y".equals(recptn.getDelYn()) ? 0 : 1;
+                if (remaining > threshold) {
+                    return null;
+                }
+                return sndng.getNote() != null ? sndng.getNote().getAtchFileSn() : null;
+            }, action);
+            return;
         }
+        action.run();
     }
 
     /**

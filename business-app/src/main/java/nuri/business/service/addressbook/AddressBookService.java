@@ -121,6 +121,10 @@ public class AddressBookService {
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "수정할 주소록이 존재하지 않습니다."));
         SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "ADBK_UPDATE_ALL"); // [IDOR] 소유자/관리자만 수정(PII)
         assertInUse(entity);
+        if (dto.getUseYn() != null && !"Y".equals(dto.getUseYn())) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "주소록 삭제(사용 중지)는 삭제 API를 사용해 주세요.");
+        }
 
         // 잠금만으로는 앞선 조회에서 만들어진 오래된 전체 구성원 목록을 판별할 수 없다.
         // 잠금을 얻은 뒤 현재 상태와 요청의 조회 토큰을 비교하고, 충돌이면 어떤 필드도 바꾸지 않는다.
@@ -130,10 +134,8 @@ public class AddressBookService {
                     "주소록이 변경되었습니다. 최신 내용을 확인한 뒤 변경을 다시 적용해 주세요.");
         }
 
-        // useYn 은 생략되면 **기존 값을 보존**한다. 목록 질의(AddressBookRepositoryImpl)는 useYn.eq("Y") 로만 거르므로,
-        //   null 로 덮으면 이름만 바꾼 주소록이 조용히 목록에서 사라진다(이 엔드포인트를 부르는 프런트 경로는 useYn 을 보내지
-        //   않는다). adbkNm·rlsScopeCd 는 @NotBlank 라 null 이 도달할 수 없어 이 보존이 필요 없다.
-        String useYn = dto.getUseYn() != null ? dto.getUseYn() : entity.getUseYn();
+        // 수정 API 는 삭제(사용 중지)를 대행하지 않는다 — 삭제는 ADBK_DELETE 인가 경계(DELETE)만 처리한다.
+        String useYn = entity.getUseYn();
         if (dto.getAdbkMan() == null) {
             entity.update(dto.getAdbkNm(), dto.getRlsScopeCd(), useYn);
             return;

@@ -380,72 +380,103 @@ public class MemoReportService {
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void updateMemoReport(Long memoRptSn, String userId, MemoReportDto dto) {
-        MemoReport entity = findForUpdate(Objects.requireNonNull(memoRptSn));
-        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "MEMO_RPT_UPDATE_ALL"); // [IDOR] 작성자/관리자만 수정
-        if (!Objects.equals(entity.getRptrId(), dto.getRptrId())) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "등록한 보고의 수신자는 변경할 수 없습니다. 새 보고를 작성해 주세요.");
+        java.util.function.Consumer<MemoReport> authorize = target -> {
+            SecurityUtil.assertOwnerOrPermission(target.getFrstRgtrId(), "MEMO_RPT_UPDATE_ALL"); // [IDOR] 작성자/관리자만 수정
+            // 지시가 달린 뒤 본문을 바꾸면 지시가 가리키던 내용이 사라진다 — 관리자도 고치지 않는다.
+            if (hasInstruction(target)) {
+                throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE, "지시가 달린 보고는 고칠 수 없습니다. 새 보고로 올려 주세요.");
+            }
+        };
+        Runnable action = () -> {
+            MemoReport entity = findForUpdate(Objects.requireNonNull(memoRptSn));
+            authorize.accept(entity);
+            if (!Objects.equals(entity.getRptrId(), dto.getRptrId())) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                        "등록한 보고의 수신자는 변경할 수 없습니다. 새 보고를 작성해 주세요.");
+            }
+            EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+            Long previousAtchFileSn = entity.getAtchFileSn();
+            Long atchFileSn = dto.getAtchFileSn();
+            boolean attachmentChanged = !Objects.equals(previousAtchFileSn, atchFileSn);
+            if (attachmentChanged && atchFileSn != null) {
+                attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            }
+            if (attachmentChanged) {
+                // 기존 첨부와 새 첨부 FileMaster 를 식별자 오름차순으로 함께 잠가 DeptJobService 등 타 도메인과의 교착을 막는다.
+                attachmentAssignmentPolicy.lockMastersInOrder(previousAtchFileSn, atchFileSn);
+            }
+            if (attachmentChanged && atchFileSn != null) {
+                attachmentAssignmentPolicy.assertLockedAssignable(atchFileSn);
+            }
+            entity.update(dto.getRptTtl(), dto.getMemoRptYmd(), entity.getUserId(), dto.getRptrId(),
+                    dto.getRptCn(), atchFileSn);
+            entity.setLastMdfrId(SecurityUtil.getCurrentLoginId().orElse(userId));
+            memoReportRepository.flush();
+            if (previousAtchFileSn != null && !Objects.equals(previousAtchFileSn, entity.getAtchFileSn())) {
+                attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
+            }
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
+                MemoReport existing = memoReportRepository.findById(Objects.requireNonNull(memoRptSn))
+                        .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+                authorize.accept(existing);
+                Long previous = existing.getAtchFileSn();
+                return previous != null && !Objects.equals(previous, dto.getAtchFileSn()) ? previous : null;
+            }, action);
+            return;
         }
-        // 지시가 달린 뒤 본문을 바꾸면 지시가 가리키던 내용이 사라진다 — 관리자도 고치지 않는다.
-        if (hasInstruction(entity)) {
-            throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE, "지시가 달린 보고는 고칠 수 없습니다. 새 보고로 올려 주세요.");
-        }
-        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
-        Long previousAtchFileSn = entity.getAtchFileSn();
-        Long atchFileSn = dto.getAtchFileSn();
-        boolean attachmentChanged = !Objects.equals(previousAtchFileSn, atchFileSn);
-        if (attachmentChanged && atchFileSn != null) {
-            attachmentAssignmentPolicy.assertAssignable(atchFileSn);
-        }
-        if (attachmentChanged) {
-            // 기존 첨부와 새 첨부 FileMaster 를 식별자 오름차순으로 함께 잠가 DeptJobService 등 타 도메인과의 교착을 막는다.
-            attachmentAssignmentPolicy.lockMastersInOrder(previousAtchFileSn, atchFileSn);
-        }
-        if (attachmentChanged && atchFileSn != null) {
-            attachmentAssignmentPolicy.assertLockedAssignable(atchFileSn);
-        }
-        entity.update(dto.getRptTtl(), dto.getMemoRptYmd(), entity.getUserId(), dto.getRptrId(),
-                dto.getRptCn(), atchFileSn);
-        entity.setLastMdfrId(SecurityUtil.getCurrentLoginId().orElse(userId));
-        memoReportRepository.flush();
-        if (previousAtchFileSn != null && !Objects.equals(previousAtchFileSn, entity.getAtchFileSn())) {
-            attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
-        }
+        action.run();
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void deleteMemoReport(@NonNull Long memoRptSn, Integer version) {
-        MemoReport entity = findForUpdate(memoRptSn);
-        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "MEMO_RPT_DELETE_ALL"); // [IDOR] 작성자/관리자만 삭제
-        // 지시가 달린 보고는 작성자가 지우지 못한다 — 수정 차단을 삭제로 우회하면 지시와 함께 받은 사람의 수신함에서도
-        //   알림 없이 사라진다. 전체 삭제 권한자는 정리할 수 있되 두 당사자에게 알린다.
-        boolean instructed = hasInstruction(entity);
-        if (instructed && !SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL")) {
-            throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
-                    "지시가 달린 보고는 지울 수 없습니다. 지시를 받은 뒤의 기록이라 그대로 둡니다.");
-        }
-        EntityVersions.assertCurrent(version, entity.getVersion());
-        Long atchFileSn = entity.getAtchFileSn();
-        if (atchFileSn != null) {
-            // DeptJobService·FileService 와 동일하게 FileMaster 를 User 행 잠금보다 먼저 잠근다.
-            attachmentAssignmentPolicy.lockForRelease(atchFileSn);
-        }
-        if (instructed) {
-            String actor = SecurityUtil.getCurrentEsntlId().orElse(null);
-            Set<String> parties = new LinkedHashSet<>(Arrays.asList(entity.getUserId(), entity.getRptrId()));
-            parties.removeIf(party -> !StringUtils.hasText(party) || party.equals(actor));
-            lockPartiesInIdOrder(parties);
-            for (String party : parties) {
-                publishNotification(party, "지시가 달린 메모 보고가 삭제되었습니다", titleOf(entity.getRptTtl()), MEMO_REPORT_ROUTE);
+        java.util.function.Consumer<MemoReport> authorize = target -> {
+            SecurityUtil.assertOwnerOrPermission(target.getFrstRgtrId(), "MEMO_RPT_DELETE_ALL"); // [IDOR] 작성자/관리자만 삭제
+            // 지시가 달린 보고는 작성자가 지우지 못한다 — 수정 차단을 삭제로 우회하면 지시와 함께 받은 사람의 수신함에서도
+            //   알림 없이 사라진다. 전체 삭제 권한자는 정리할 수 있되 두 당사자에게 알린다.
+            if (hasInstruction(target) && !SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL")) {
+                throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
+                        "지시가 달린 보고는 지울 수 없습니다. 지시를 받은 뒤의 기록이라 그대로 둡니다.");
             }
+        };
+        Runnable action = () -> {
+            MemoReport entity = findForUpdate(memoRptSn);
+            authorize.accept(entity);
+            boolean instructed = hasInstruction(entity);
+            EntityVersions.assertCurrent(version, entity.getVersion());
+            Long atchFileSn = entity.getAtchFileSn();
+            if (atchFileSn != null) {
+                // DeptJobService·FileService 와 동일하게 FileMaster 를 User 행 잠금보다 먼저 잠근다.
+                attachmentAssignmentPolicy.lockForRelease(atchFileSn);
+            }
+            if (instructed) {
+                String actor = SecurityUtil.getCurrentEsntlId().orElse(null);
+                Set<String> parties = new LinkedHashSet<>(Arrays.asList(entity.getUserId(), entity.getRptrId()));
+                parties.removeIf(party -> !StringUtils.hasText(party) || party.equals(actor));
+                lockPartiesInIdOrder(parties);
+                for (String party : parties) {
+                    publishNotification(party, "지시가 달린 메모 보고가 삭제되었습니다", titleOf(entity.getRptTtl()), MEMO_REPORT_ROUTE);
+                }
+            }
+            memoReportRepository.delete(entity);
+            if (atchFileSn != null) {
+                memoReportRepository.flush();
+                attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
+            }
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
+                MemoReport existing = memoReportRepository.findById(memoRptSn)
+                        .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+                authorize.accept(existing);
+                return existing.getAtchFileSn();
+            }, action);
+            return;
         }
-        memoReportRepository.delete(entity);
-        if (atchFileSn != null) {
-            memoReportRepository.flush();
-            attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
-        }
+        action.run();
     }
 
     @Transactional

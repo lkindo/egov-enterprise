@@ -1,7 +1,9 @@
 package nuri.business.service.file;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 import nuri.business.domain.file.FileMaster;
 import nuri.business.domain.file.FileMasterRepository;
 import nuri.foundation.core.exception.BusinessException;
@@ -9,6 +11,9 @@ import nuri.foundation.core.exception.CommonErrorCode;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 새 업무 참조에 첨부를 할당하거나 마지막 업무 참조가 지워질 때 사용하는 공용 경계.
@@ -24,6 +29,7 @@ public class AttachmentAssignmentPolicy {
     private final FileMasterRepository fileMasterRepository;
     private final FileAccessPolicy fileAccessPolicy;
     private final @Nullable FileService fileService;
+    private @Nullable PlatformTransactionManager transactionManager;
 
     @Autowired
     public AttachmentAssignmentPolicy(
@@ -39,6 +45,11 @@ public class AttachmentAssignmentPolicy {
             FileMasterRepository fileMasterRepository,
             FileAccessPolicy fileAccessPolicy) {
         this(fileMasterRepository, fileAccessPolicy, null);
+    }
+
+    @Autowired(required = false)
+    public void setTransactionManager(@Nullable PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
     }
 
     /**
@@ -103,5 +114,52 @@ public class AttachmentAssignmentPolicy {
             return false;
         }
         return fileService.discardUnreferencedAttachment(atchFileSn);
+    }
+
+    /** 단독 호출에서 삭제 식별자 확보를 트랜잭션·행 잠금 밖으로 분리할 수 있는지 판정한다. */
+    public static boolean supportsOutsideTransactionDiscard(@Nullable AttachmentAssignmentPolicy policy) {
+        if (policy == null || TransactionSynchronizationManager.isActualTransactionActive()) {
+            return false;
+        }
+        AttachmentAssignmentPolicy target = unwrapTarget(policy);
+        return (target.fileService != null && target.fileService.isStandaloneTransaction())
+                || target.transactionManager != null;
+    }
+
+    private static AttachmentAssignmentPolicy unwrapTarget(AttachmentAssignmentPolicy policy) {
+        if (policy instanceof org.springframework.aop.framework.Advised advised) {
+            try {
+                Object target = advised.getTargetSource().getTarget();
+                if (target instanceof AttachmentAssignmentPolicy unwrapped) {
+                    return unwrapped;
+                }
+            } catch (Exception ignored) {
+                return policy;
+            }
+        }
+        return policy;
+    }
+
+    public <T> T callWithPreparedDiscard(Supplier<@Nullable Long> candidateSupplier, Supplier<T> action) {
+        Objects.requireNonNull(candidateSupplier, "candidateSupplier");
+        Objects.requireNonNull(action, "action");
+        if (fileService != null && fileService.isStandaloneTransaction()) {
+            return fileService.callWithPreparedDiscard(() -> {
+                Long candidate = candidateSupplier.get();
+                return candidate == null ? List.of() : List.of(candidate);
+            }, action);
+        }
+        if (transactionManager != null && !TransactionSynchronizationManager.isActualTransactionActive()) {
+            return new TransactionTemplate(transactionManager).execute(status -> action.get());
+        }
+        return action.get();
+    }
+
+    public void runWithPreparedDiscard(Supplier<@Nullable Long> candidateSupplier, Runnable action) {
+        Objects.requireNonNull(action, "action");
+        callWithPreparedDiscard(candidateSupplier, () -> {
+            action.run();
+            return null;
+        });
     }
 }

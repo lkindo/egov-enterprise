@@ -11,7 +11,7 @@ import org.springframework.stereotype.Repository;
 import java.util.Optional;
 
 @Repository
-public interface SurveyInfoRepository extends JpaRepository<SurveyInfo, Long> {
+public interface SurveyInfoRepository extends JpaRepository<SurveyInfo, Long>, SurveyInfoRepositoryCustom {
     /** 편집·취소와 응답자별 잠금을 쓰지 않는 제출은 검사부터 커밋까지 설문을 독점한다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from SurveyInfo s where s.srvySn = :srvySn")

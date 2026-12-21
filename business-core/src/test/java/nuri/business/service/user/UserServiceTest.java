@@ -840,6 +840,7 @@ class UserServiceTest {
             order.verify(authorizationAdministration).authorizeProtectedAccountChange("USR_ESNTL_1");
             order.verify(userRepository).advanceSessionCycle(List.of("USR_ESNTL_1"));
             order.verify(refreshTokenRepository).deleteAllByEsntlIdIn(List.of("USR_ESNTL_1"));
+            order.verify(userRepository).recordLogout(eq("USR_ESNTL_1"), any(java.time.LocalDateTime.class));
             order.verify(sensitiveAudit).recordMutation("ADMIN_FORCE_LOGOUT", "USR_ESNTL_1");
             assertEquals("{bcrypt}x", user.getPswd());
 

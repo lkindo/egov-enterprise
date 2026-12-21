@@ -624,6 +624,11 @@
       "reason": "V2 체인이나 PostgreSQL 카탈로그를 직접 단언한다. 벤더 프로젝트는 기준선에서 시작하므로 키 컬럼은 벤더 대조 시험이, 부분 NULL 행을 받는 조건 모양은 어댑터 문장을 고정하는 노드 시험(nullable composite uniques)이 대신한다. 벤더 DB 에 부분 NULL 행을 넣는 시험은 없다"
     },
     {
+      "test": "ScrapUpdateUniqueIntegrityIntegrationTest.java",
+      "category": "as-is",
+      "reason": "시험 코드에 벤더 전용 문장이 없다"
+    },
+    {
       "test": "ScreenMenuRenameProgramRetirementMigrationIntegrationTest.java",
       "category": "replacement",
       "reason": "V2 체인이나 PostgreSQL 카탈로그를 직접 단언한다. 벤더 프로젝트는 기준선에서 시작하므로 벤더 대조 시험으로 대체한다"

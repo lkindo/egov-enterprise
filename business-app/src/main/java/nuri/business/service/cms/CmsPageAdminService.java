@@ -110,27 +110,37 @@ public class CmsPageAdminService {
         return content.getContsSn();
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public CmsPageDetailDto saveDraft(Long contsSn, CmsPageDraftRequest request) {
         SecurityUtil.assertPermission("CMS_UPDATE");
-        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
-        if (content.isArchived()) {
-            throw new BusinessException(CommonErrorCode.INVALID_STATE, "보관한 페이지는 고칠 수 없습니다. 보관을 먼저 해제해 주세요");
-        }
-        String path = request.getContsPathNm();
-        if (!path.equals(content.getContsPathNm())) {
-            if (revisionRepository.existsByContsSn(contsSn)) {
-                throw new BusinessException(CommonErrorCode.INVALID_STATE, "게시한 적이 있는 페이지의 주소는 바꿀 수 없습니다");
+        java.util.function.Supplier<CmsPageDetailDto> action = () -> {
+            CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
+            if (content.isArchived()) {
+                throw new BusinessException(CommonErrorCode.INVALID_STATE, "보관한 페이지는 고칠 수 없습니다. 보관을 먼저 해제해 주세요");
             }
-            assertPathAvailable(path);
+            String path = request.getContsPathNm();
+            if (!path.equals(content.getContsPathNm())) {
+                if (revisionRepository.existsByContsSn(contsSn)) {
+                    throw new BusinessException(CommonErrorCode.INVALID_STATE, "게시한 적이 있는 페이지의 주소는 바꿀 수 없습니다");
+                }
+                assertPathAvailable(path);
+            }
+            CmsDocumentValidator.Normalized document = validator.normalize(request.getDocument(), Mode.DRAFT);
+            // 경로(slug) 고유 제약을 첨부(FileMaster) 잠금보다 먼저 flush해 createPage와 잠금 순서를 맞춘다.
+            content.updateDraft(path, request.getContsTtl().strip(), blankToNull(request.getContsExpln()), document.json());
+            contentRepository.flush();
+            // 초안에서 새로 붙이는 첨부를 귀속시키고 어느 게시본도 쓰지 않는 미사용 첨부를 한 번의 후보 조회로 해제한다(ADR-0042).
+            contentFileService.syncDraftAttachments(contsSn, document);
+            return detail(content);
+        };
+        if (CmsContentFileService.supportsOutsideTransactionDiscard(contentFileService)) {
+            return contentFileService.callWithPreparedDiscard(() -> {
+                find(contsSn);
+                CmsDocumentValidator.Normalized document = validator.normalize(request.getDocument(), Mode.DRAFT);
+                return contentFileService.findUnusedAttachmentIds(contsSn, document.attachments());
+            }, action);
         }
-        CmsDocumentValidator.Normalized document = validator.normalize(request.getDocument(), Mode.DRAFT);
-        // 경로(slug) 고유 제약을 첨부(FileMaster) 잠금보다 먼저 flush해 createPage와 잠금 순서를 맞춘다.
-        content.updateDraft(path, request.getContsTtl().strip(), blankToNull(request.getContsExpln()), document.json());
-        contentRepository.flush();
-        // 초안에서 새로 붙이는 첨부를 귀속시키고 어느 게시본도 쓰지 않는 미사용 첨부를 한 번의 후보 조회로 해제한다(ADR-0042).
-        contentFileService.syncDraftAttachments(contsSn, document);
-        return detail(content);
+        return action.get();
     }
 
     @Transactional
@@ -218,78 +228,108 @@ public class CmsPageAdminService {
      * 한 번도 게시하지 않은 페이지를 지운다(ADR-0042). 사용자에게 보인 적이 없으므로 작성 권한으로 지우고, 주소와 귀속 첨부를 함께 돌려준다.
      * 게시한 적이 있는 페이지는 보관하거나 파기한다.
      */
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void deleteDraftPage(Long contsSn, Integer version) {
         SecurityUtil.assertPermission("CMS_UPDATE");
-        CmsContent content = verifyVersion(findForUpdate(contsSn), version);
-        if (revisionRepository.existsByContsSn(contsSn)) {
-            throw new BusinessException(CommonErrorCode.INVALID_STATE,
-                    "게시한 적이 있는 페이지는 지울 수 없습니다. 보관하거나, 지워야 할 내용이 있으면 파기 권한자에게 요청해 주세요");
+        Runnable action = () -> {
+            CmsContent content = verifyVersion(findForUpdate(contsSn), version);
+            if (revisionRepository.existsByContsSn(contsSn)) {
+                throw new BusinessException(CommonErrorCode.INVALID_STATE,
+                        "게시한 적이 있는 페이지는 지울 수 없습니다. 보관하거나, 지워야 할 내용이 있으면 파기 권한자에게 요청해 주세요");
+            }
+            String path = content.getContsPathNm();
+            contentFileService.releaseAll(contsSn);
+            contentRepository.delete(content);
+            contentRepository.flush();
+            // 행이 사라지므로 감사 대상에 주소를 함께 남긴다 — 번호만으로는 어느 페이지였는지 알 수 없다(주소는 [a-z0-9-] 식별자다).
+            sensitiveAudit.recordMutation("CMS_PAGE_DELETE", auditTarget(contsSn, path));
+        };
+        if (CmsContentFileService.supportsOutsideTransactionDiscard(contentFileService)) {
+            contentFileService.runWithPreparedDiscard(() -> {
+                find(contsSn);
+                return contentFileService.findAllAttachmentIds(contsSn);
+            }, action);
+            return;
         }
-        String path = content.getContsPathNm();
-        contentFileService.releaseAll(contsSn);
-        contentRepository.delete(content);
-        contentRepository.flush();
-        // 행이 사라지므로 감사 대상에 주소를 함께 남긴다 — 번호만으로는 어느 페이지였는지 알 수 없다(주소는 [a-z0-9-] 식별자다).
-        sensitiveAudit.recordMutation("CMS_PAGE_DELETE", auditTarget(contsSn, path));
+        action.run();
     }
 
     /**
      * 페이지를 파기한다(ADR-0042 — 개인정보 오게시 같은 사고 대응). 초안·모든 게시본·귀속 첨부를 되돌릴 수 없게 지운다. 게시 중인 페이지는
      * 먼저 게시를 중지해야 한다. 주소를 한 번 더 받아 맞춰 보고, 처리 근거 번호를 민감 작업 감사에 남긴다.
      */
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void purgePage(Long contsSn, CmsPagePurgeRequest request) {
         SecurityUtil.assertPermission("CMS_PURGE");
-        CmsSiteSetting home = homeService.lockHome();
-        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
-        if (content.isPublished()) {
-            throw new BusinessException(CommonErrorCode.INVALID_STATE, "게시 중인 페이지는 파기할 수 없습니다. 게시를 먼저 중지해 주세요");
+        Runnable action = () -> {
+            CmsSiteSetting home = homeService.lockHome();
+            CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
+            if (content.isPublished()) {
+                throw new BusinessException(CommonErrorCode.INVALID_STATE, "게시 중인 페이지는 파기할 수 없습니다. 게시를 먼저 중지해 주세요");
+            }
+            if (!content.getContsPathNm().equals(request.getContsPathNm().strip())) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "확인용 주소가 이 페이지의 주소와 다릅니다");
+            }
+            // 게시 중지가 지정을 이미 풀지만, 지정 행이 남은 비정상 상태라도 FK 로 파기가 막히지 않게 먼저 비운다.
+            boolean homeReleased = releaseHome(home, contsSn);
+            revisionRepository.allowPurgeInCurrentTransaction();
+            revisionRepository.purgeAllRevisionFiles(contsSn);
+            revisionRepository.purgeAllRevisions(contsSn);
+            contentFileService.releaseAll(contsSn);
+            contentRepository.deleteById(contsSn);
+            contentRepository.flush();
+            String target = auditTarget(contsSn, content.getContsPathNm())
+                    + (homeReleased ? ":home-released" : "");
+            sensitiveAudit.recordReferencedMutation("CMS_PAGE_PURGE", target, request.getCaseReference());
+        };
+        if (CmsContentFileService.supportsOutsideTransactionDiscard(contentFileService)) {
+            contentFileService.runWithPreparedDiscard(() -> {
+                find(contsSn);
+                return contentFileService.findAllAttachmentIds(contsSn);
+            }, action);
+            return;
         }
-        if (!content.getContsPathNm().equals(request.getContsPathNm().strip())) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "확인용 주소가 이 페이지의 주소와 다릅니다");
-        }
-        // 게시 중지가 지정을 이미 풀지만, 지정 행이 남은 비정상 상태라도 FK 로 파기가 막히지 않게 먼저 비운다.
-        boolean homeReleased = releaseHome(home, contsSn);
-        revisionRepository.allowPurgeInCurrentTransaction();
-        revisionRepository.purgeAllRevisionFiles(contsSn);
-        revisionRepository.purgeAllRevisions(contsSn);
-        contentFileService.releaseAll(contsSn);
-        contentRepository.deleteById(contsSn);
-        contentRepository.flush();
-        String target = auditTarget(contsSn, content.getContsPathNm())
-                + (homeReleased ? ":home-released" : "");
-        sensitiveAudit.recordReferencedMutation("CMS_PAGE_PURGE", target, request.getCaseReference());
+        action.run();
     }
 
     /**
      * 지난 게시본 하나를 파기한다(ADR-0042). 지금 보이는 게시본은 파기할 수 없다. 그 게시본만 쓰던 첨부는 초안도 쓰지 않으면 귀속을 풀고
      * 파일까지 지운다. 파기한 게시본보다 뒤의 판 번호는 하나씩 당겨진다.
      */
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public CmsPageDetailDto purgeRevision(Long contsSn, Long contsRvsnSn, CmsRevisionPurgeRequest request) {
         SecurityUtil.assertPermission("CMS_PURGE");
-        CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
-        findRevision(contsSn, contsRvsnSn);
-        if (contsRvsnSn.equals(content.getContsRvsnSn())) {
-            throw new BusinessException(CommonErrorCode.INVALID_STATE,
-                    "지금 사용자에게 보이는 게시본은 파기할 수 없습니다. 고친 본을 다시 게시하거나 게시를 중지한 뒤 파기해 주세요");
+        java.util.function.Supplier<CmsPageDetailDto> action = () -> {
+            CmsContent content = verifyVersion(findForUpdate(contsSn), request.getVersion());
+            findRevision(contsSn, contsRvsnSn);
+            if (contsRvsnSn.equals(content.getContsRvsnSn())) {
+                throw new BusinessException(CommonErrorCode.INVALID_STATE,
+                        "지금 사용자에게 보이는 게시본은 파기할 수 없습니다. 고친 본을 다시 게시하거나 게시를 중지한 뒤 파기해 주세요");
+            }
+            // 마지막 게시본까지 지우면 '한 번도 게시하지 않은 초안' 으로 보여 주소 잠금이 풀리고 작성 권한 삭제가 열린다 — 페이지 파기로 보낸다.
+            if (revisionRepository.countByContsSn(contsSn) <= 1) {
+                throw new BusinessException(CommonErrorCode.INVALID_STATE,
+                        "남은 게시본이 하나뿐입니다. 이 게시본까지 지워야 하면 페이지 파기를 써 주세요");
+            }
+            Set<Long> draftAttachments = validator.normalizeJson(content.getContsDocCn(), Mode.DRAFT).attachments();
+            // 버전을 올린다 — 파기한 본을 불러온 편집기가 409 없이 그 내용을 초안으로 되살려 저장하지 않게 한다.
+            content.markHistoryChanged(LocalDateTime.now());
+            revisionRepository.allowPurgeInCurrentTransaction();
+            revisionRepository.purgeRevisionFiles(contsSn, contsRvsnSn);
+            revisionRepository.purgeRevision(contsSn, contsRvsnSn);
+            contentFileService.releaseUnused(contsSn, draftAttachments);
+            sensitiveAudit.recordReferencedMutation("CMS_REVISION_PURGE", contsSn + "/" + contsRvsnSn,
+                    request.getCaseReference());
+            return detail(find(contsSn));
+        };
+        if (CmsContentFileService.supportsOutsideTransactionDiscard(contentFileService)) {
+            return contentFileService.callWithPreparedDiscard(() -> {
+                CmsContent existing = find(contsSn);
+                Set<Long> draftAttachments = validator.normalizeJson(existing.getContsDocCn(), Mode.DRAFT).attachments();
+                return contentFileService.findAttachmentIdsUnusedOutsideRevision(contsSn, contsRvsnSn, draftAttachments);
+            }, action);
         }
-        // 마지막 게시본까지 지우면 '한 번도 게시하지 않은 초안' 으로 보여 주소 잠금이 풀리고 작성 권한 삭제가 열린다 — 페이지 파기로 보낸다.
-        if (revisionRepository.countByContsSn(contsSn) <= 1) {
-            throw new BusinessException(CommonErrorCode.INVALID_STATE,
-                    "남은 게시본이 하나뿐입니다. 이 게시본까지 지워야 하면 페이지 파기를 써 주세요");
-        }
-        Set<Long> draftAttachments = validator.normalizeJson(content.getContsDocCn(), Mode.DRAFT).attachments();
-        // 버전을 올린다 — 파기한 본을 불러온 편집기가 409 없이 그 내용을 초안으로 되살려 저장하지 않게 한다.
-        content.markHistoryChanged(LocalDateTime.now());
-        revisionRepository.allowPurgeInCurrentTransaction();
-        revisionRepository.purgeRevisionFiles(contsSn, contsRvsnSn);
-        revisionRepository.purgeRevision(contsSn, contsRvsnSn);
-        contentFileService.releaseUnused(contsSn, draftAttachments);
-        sensitiveAudit.recordReferencedMutation("CMS_REVISION_PURGE", contsSn + "/" + contsRvsnSn,
-                request.getCaseReference());
-        return detail(find(contsSn));
+        return action.get();
     }
 
     public List<CmsRevisionSummaryDto> getRevisions(Long contsSn) {

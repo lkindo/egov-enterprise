@@ -1,6 +1,7 @@
 package nuri.api.schema;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -138,6 +139,76 @@ class JdbcUserRateLimitStoreIntegrationTest {
 
         assertThat(reserved.get()).isEqualTo(limit);
         assertThat(rejected.get()).isEqualTo(threads - limit);
+    }
+
+    @Test
+    void preservesOriginalExceptionWhenOuterPostgresTransactionIsAbortedBeforeRelease() {
+        JdbcUserRateLimitStore store = new JdbcUserRateLimitStore(jdbcTemplate, transactionManager, vendorSql);
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        long windowNanos = Duration.ofHours(1).toNanos();
+
+        // 외부 TX 안에서 예약 후 DB 오류(PostgreSQL 25P02 aborted)가 발생해도 release() 가 원 예외를 덮어쓰지 않아야 한다.
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+            ReserveResult reserve = store.tryReserve("mail", actorKey, 1, 1, windowNanos);
+            assertThat(reserve.isReserved()).isTrue();
+            try {
+                jdbcTemplate.update("INSERT INTO tb_sys_rate_lmt (se_nm, mng_no, dmnd_nocs, expry_dt) VALUES (NULL, NULL, NULL, NULL)");
+            } catch (RuntimeException dbFailure) {
+                reserve.reservation().release();
+                throw dbFailure;
+            }
+        })).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+
+        Integer remaining = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM tb_sys_rate_lmt WHERE mng_no = ?",
+                Integer.class,
+                JdbcUserRateLimitStore.storageKey(actorKey, 50));
+        assertThat(remaining).isZero();
+        assertThat(store.canConsume("mail", actorKey, 1, 1, windowNanos)).isTrue();
+    }
+
+    @Test
+    void releasesReservationOnBeforeCommitWhenOuterTransactionCatchesFailureAndCommits() {
+        JdbcUserRateLimitStore store = new JdbcUserRateLimitStore(jdbcTemplate, transactionManager, vendorSql);
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        long windowNanos = Duration.ofHours(1).toNanos();
+
+        tx.executeWithoutResult(status -> {
+            ReserveResult reserve = store.tryReserve("mail", actorKey, 1, 1, windowNanos);
+            assertThat(reserve.isReserved()).isTrue();
+            reserve.reservation().release();
+        });
+
+        Integer remaining = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM tb_sys_rate_lmt WHERE mng_no = ?",
+                Integer.class,
+                JdbcUserRateLimitStore.storageKey(actorKey, 50));
+        assertThat(remaining).isZero();
+    }
+
+    @Test
+    void standaloneReservationReleasedInsideAbortedOuterTxPreservesExceptionAndCleansUp() {
+        JdbcUserRateLimitStore store = new JdbcUserRateLimitStore(jdbcTemplate, transactionManager, vendorSql);
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        long windowNanos = Duration.ofHours(1).toNanos();
+
+        ReserveResult standalone = store.tryReserve("mail", actorKey, 1, 1, windowNanos);
+        assertThat(standalone.isReserved()).isTrue();
+
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+            try {
+                jdbcTemplate.update("INSERT INTO tb_sys_rate_lmt (se_nm, mng_no, dmnd_nocs, expry_dt) VALUES (NULL, NULL, NULL, NULL)");
+            } catch (RuntimeException dbFailure) {
+                standalone.reservation().release();
+                throw dbFailure;
+            }
+        })).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+
+        Integer remaining = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM tb_sys_rate_lmt WHERE mng_no = ?",
+                Integer.class,
+                JdbcUserRateLimitStore.storageKey(actorKey, 50));
+        assertThat(remaining).isZero();
     }
 
     private static final class MutableUtcClock extends Clock {

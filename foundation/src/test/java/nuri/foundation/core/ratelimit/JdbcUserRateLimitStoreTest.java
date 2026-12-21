@@ -294,4 +294,130 @@ class JdbcUserRateLimitStoreTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("dmnd_sn");
     }
+
+    @Test
+    @DisplayName("외부 동기화 트랜잭션 안의 release() 는 즉시 DELETE 하지 않고 롤백 시 생략, 커밋 직전(beforeCommit)에 1회 삭제한다")
+    void outerTransactionReleaseDefersDeleteToBeforeCommitAndSkipsOnRollback() {
+        stubNextReservationId(101L);
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            UserRateLimitStore.ReserveResult rolledBack = store.tryReserve("mail", "actor", 1, 5, Duration.ofHours(1).toNanos());
+            rolledBack.reservation().release();
+            verify(jdbcTemplate, never()).update(eq("delete from tb_sys_rate_lmt where dmnd_sn = ?"), eq(101L));
+
+            for (var sync : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
+            }
+            verify(jdbcTemplate, never()).update(eq("delete from tb_sys_rate_lmt where dmnd_sn = ?"), eq(101L));
+            rolledBack.reservation().release();
+            verify(jdbcTemplate, never()).update(eq("delete from tb_sys_rate_lmt where dmnd_sn = ?"), eq(101L));
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        stubNextReservationId(102L);
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            UserRateLimitStore.ReserveResult committed = store.tryReserve("mail", "actor", 1, 5, Duration.ofHours(1).toNanos());
+            committed.reservation().release();
+            verify(jdbcTemplate, never()).update(eq("delete from tb_sys_rate_lmt where dmnd_sn = ?"), eq(102L));
+
+            for (var sync : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+                sync.beforeCommit(false);
+                sync.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_COMMITTED);
+            }
+            verify(jdbcTemplate, times(1)).update(eq("delete from tb_sys_rate_lmt where dmnd_sn = ?"), eq(102L));
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        stubNextReservationId(103L);
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+        UserRateLimitStore.ReserveResult lateRelease;
+        try {
+            lateRelease = store.tryReserve("mail", "actor", 1, 5, Duration.ofHours(1).toNanos());
+            for (var sync : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+                sync.beforeCommit(false);
+                sync.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_COMMITTED);
+            }
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+        verify(jdbcTemplate, never()).update(eq("delete from tb_sys_rate_lmt where dmnd_sn = ?"), eq(103L));
+        lateRelease.reservation().release();
+        lateRelease.reservation().release();
+        verify(jdbcTemplate, times(1)).update(eq("delete from tb_sys_rate_lmt where dmnd_sn = ?"), eq(103L));
+
+        // 커밋된 예약을 다른 활성 트랜잭션 안에서 해제하면 그 TX 에 참여하지 않고 afterCompletion 에서 별도 정리한다.
+        stubNextReservationId(104L);
+        UserRateLimitStore.ReserveResult committedInA;
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            committedInA = store.tryReserve("mail", "actor", 1, 5, Duration.ofHours(1).toNanos());
+            for (var sync : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+                sync.beforeCommit(false);
+                sync.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_COMMITTED);
+            }
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            committedInA.reservation().release();
+            verify(jdbcTemplate, never()).update(eq("delete from tb_sys_rate_lmt where dmnd_sn = ?"), eq(104L));
+            for (var sync : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
+            }
+            verify(jdbcTemplate, times(1)).update(eq("delete from tb_sys_rate_lmt where dmnd_sn = ?"), eq(104L));
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    @DisplayName("단독 예약 후 다른 활성 트랜잭션 안에서 release() 하면 즉시 DELETE 하지 않고 트랜잭션 종료 후 정리한다")
+    void standaloneReservationReleasedInsideAnotherActiveTxDefersToAfterCompletion() {
+        stubNextReservationId(201L);
+        UserRateLimitStore.ReserveResult standalone = store.tryReserve("mail", "actor", 1, 5, Duration.ofHours(1).toNanos());
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            standalone.reservation().release();
+            verify(jdbcTemplate, never()).update(eq("delete from tb_sys_rate_lmt where dmnd_sn = ?"), eq(201L));
+
+            for (var sync : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
+            }
+            verify(jdbcTemplate, times(1)).update(eq("delete from tb_sys_rate_lmt where dmnd_sn = ?"), eq(201L));
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(false);
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    private void stubNextReservationId(long id) {
+        when(jdbcTemplate.queryForObject(
+                anyString(),
+                eq(Long.class),
+                eq(JdbcUserRateLimitStore.storageKey("mail", 100)),
+                eq(JdbcUserRateLimitStore.storageKey("actor", 50)),
+                any(Timestamp.class)))
+                .thenReturn(0L);
+        when(jdbcTemplate.update(any(PreparedStatementCreator.class), any(KeyHolder.class))).thenAnswer(inv -> {
+            KeyHolder keyHolder = inv.getArgument(1);
+            keyHolder.getKeyList().add(Map.of("dmnd_sn", id));
+            return 1;
+        });
+    }
 }

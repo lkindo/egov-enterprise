@@ -357,88 +357,115 @@ public class DeptJobService extends BaseAbstractService {
         return saved.getDeptTaskSn();
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void updateDeptJob(Long deptTaskSn, DeptJobDto dto) {
-        DeptJob deptJob = findDeptJob(deptTaskSn);
+        java.util.function.Consumer<DeptJob> authorize = target ->
+                assertPicOrAdmin(target, "DEPT_JOB_UPDATE_ALL");
+        Runnable action = () -> {
+            DeptJob deptJob = findDeptJob(deptTaskSn);
 
-        // 소유권 검증(IDOR 방어): 담당자 본인 또는 관리자만 수정 가능.
-        // URL 의 id 만으로 남의 업무를 고칠 수 없게 한다.
-        assertPicOrAdmin(deptJob, "DEPT_JOB_UPDATE_ALL");
-        // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
-        //   담당자 재지정(reassignDeptJob)도 버전을 올리므로, 재지정 뒤 옛 화면의 저장은 409 가 된다.
-        EntityVersions.assertCurrent(dto.getVersion(), deptJob.getVersion());
-        validatePriority(dto.getPrrtyRnk());
-        Long previousAtchFileSn = deptJob.getAtchFileSn();
-        Long nextAtchFileSn = dto.getAtchFileSn();
-        boolean attachmentChanged = !Objects.equals(previousAtchFileSn, nextAtchFileSn);
-        boolean releasingPreviousAttachment = previousAtchFileSn != null && attachmentChanged;
-        // [담당자 보존] dto.picId 가 비어 오면 기존 담당자를 유지한다.
-        //   update() 는 전달값을 그대로 덮어쓰므로, 담당자 필드를 보내지 않는 폼이 저장을 한 번만 해도
-        //   pic_id 가 null 로 지워진다. 그러면 그 업무는 소유 스코프에서 이탈하고
-        //   (담당자 공석 → 등록자 폴백) 담당자 본인이 되레 수정 권한을 잃는다.
-        //   담당자 변경은 값을 실제로 담아 보낼 때만 일어나야 한다.
-        String picId = (dto.getPicId() != null && !dto.getPicId().isBlank())
-                ? dto.getPicId()
-                : deptJob.getPicId();
-        String previousPicId = deptJob.getPicId();
-        boolean assigneeChanged = !Objects.equals(previousPicId, picId);
-        boolean boxChanged = !Objects.equals(dto.getDeptTaskBoxSn(), deptJob.getDeptTaskBoxSn());
-        // 쓰기 잠금 획득 전 저비용 비잠금 선검사로 존재·권한 위반을 먼저 차단하고, 잠금 아래에서 TOCTOU 를 재검증한다.
-        if (boxChanged) {
-            precheckJobBoxAssignable(dto.getDeptTaskBoxSn());
-        }
-        if (attachmentChanged && dto.getAtchFileSn() != null) {
-            assertAttachmentIsAssignable(dto.getAtchFileSn());
-        }
-        if (attachmentChanged) {
-            // 두 업무의 역방향 첨부 교체(A→B, B→A) 및 첨부 추가와 동일한 FileMaster(ID 오름차순) → DeptJobBox → User → DeptJob 순서를 지킨다.
-            attachmentAssignmentPolicy.lockMastersInOrder(previousAtchFileSn, nextAtchFileSn);
-        }
-        LockedUsers lockedUsers = boxChanged
-                ? assertJobBoxAssignable(dto.getDeptTaskBoxSn(),
-                        assigneeChanged ? new String[] { previousPicId, picId } : new String[0])
-                : (assigneeChanged ? lockUsersInOrder(previousPicId, picId) : LockedUsers.EMPTY);
+            // 소유권 검증(IDOR 방어): 담당자 본인 또는 관리자만 수정 가능.
+            // URL 의 id 만으로 남의 업무를 고칠 수 없게 한다.
+            authorize.accept(deptJob);
+            // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
+            //   담당자 재지정(reassignDeptJob)도 버전을 올리므로, 재지정 뒤 옛 화면의 저장은 409 가 된다.
+            EntityVersions.assertCurrent(dto.getVersion(), deptJob.getVersion());
+            validatePriority(dto.getPrrtyRnk());
+            Long previousAtchFileSn = deptJob.getAtchFileSn();
+            Long nextAtchFileSn = dto.getAtchFileSn();
+            boolean attachmentChanged = !Objects.equals(previousAtchFileSn, nextAtchFileSn);
+            boolean releasingPreviousAttachment = previousAtchFileSn != null && attachmentChanged;
+            // [담당자 보존] dto.picId 가 비어 오면 기존 담당자를 유지한다.
+            //   update() 는 전달값을 그대로 덮어쓰므로, 담당자 필드를 보내지 않는 폼이 저장을 한 번만 해도
+            //   pic_id 가 null 로 지워진다. 그러면 그 업무는 소유 스코프에서 이탈하고
+            //   (담당자 공석 → 등록자 폴백) 담당자 본인이 되레 수정 권한을 잃는다.
+            //   담당자 변경은 값을 실제로 담아 보낼 때만 일어나야 한다.
+            String picId = (dto.getPicId() != null && !dto.getPicId().isBlank())
+                    ? dto.getPicId()
+                    : deptJob.getPicId();
+            String previousPicId = deptJob.getPicId();
+            boolean assigneeChanged = !Objects.equals(previousPicId, picId);
+            boolean boxChanged = !Objects.equals(dto.getDeptTaskBoxSn(), deptJob.getDeptTaskBoxSn());
+            // 쓰기 잠금 획득 전 저비용 비잠금 선검사로 존재·권한 위반을 먼저 차단하고, 잠금 아래에서 TOCTOU 를 재검증한다.
+            if (boxChanged) {
+                precheckJobBoxAssignable(dto.getDeptTaskBoxSn());
+            }
+            if (attachmentChanged && dto.getAtchFileSn() != null) {
+                assertAttachmentIsAssignable(dto.getAtchFileSn());
+            }
+            if (attachmentChanged) {
+                // 두 업무의 역방향 첨부 교체(A→B, B→A) 및 첨부 추가와 동일한 FileMaster(ID 오름차순) → DeptJobBox → User → DeptJob 순서를 지킨다.
+                attachmentAssignmentPolicy.lockMastersInOrder(previousAtchFileSn, nextAtchFileSn);
+            }
+            LockedUsers lockedUsers = boxChanged
+                    ? assertJobBoxAssignable(dto.getDeptTaskBoxSn(),
+                            assigneeChanged ? new String[] { previousPicId, picId } : new String[0])
+                    : (assigneeChanged ? lockUsersInOrder(previousPicId, picId) : LockedUsers.EMPTY);
 
-        if (attachmentChanged && dto.getAtchFileSn() != null) {
-            assertLockedAttachmentIsAssignable(dto.getAtchFileSn());
-        }
+            if (attachmentChanged && dto.getAtchFileSn() != null) {
+                assertLockedAttachmentIsAssignable(dto.getAtchFileSn());
+            }
 
-        if (assigneeChanged) {
-            assertActiveAssignee(picId, lockedUsers);
-        }
+            if (assigneeChanged) {
+                assertActiveAssignee(picId, lockedUsers);
+            }
 
-        deptJob.update(
-                dto.getDeptTaskBoxSn(),
-                dto.getDeptTaskNm(),
-                dto.getDeptTaskCn(),
-                picId,
-                dto.getPrrtyRnk(),
-                dto.getAtchFileSn());
-        if (releasingPreviousAttachment) {
-            deptJobRepository.flush();
-            attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
+            deptJob.update(
+                    dto.getDeptTaskBoxSn(),
+                    dto.getDeptTaskNm(),
+                    dto.getDeptTaskCn(),
+                    picId,
+                    dto.getPrrtyRnk(),
+                    dto.getAtchFileSn());
+            if (releasingPreviousAttachment) {
+                deptJobRepository.flush();
+                attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
+            }
+            if (!Objects.equals(previousPicId, picId)) {
+                notifyAssigneeChange(previousPicId, picId, deptJob);
+            }
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
+                DeptJob existing = findDeptJob(deptTaskSn);
+                authorize.accept(existing);
+                Long previous = existing.getAtchFileSn();
+                return previous != null && !Objects.equals(previous, dto.getAtchFileSn()) ? previous : null;
+            }, action);
+            return;
         }
-        if (!Objects.equals(previousPicId, picId)) {
-            notifyAssigneeChange(previousPicId, picId, deptJob);
-        }
+        action.run();
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void deleteDeptJob(Long deptTaskSn) {
-        // 없는 id 는 404 로, 남의 업무는 인가 실패로 되돌린다.
-        DeptJob deptJob = findDeptJob(deptTaskSn);
+        java.util.function.Consumer<DeptJob> authorize = target ->
+                assertPicOrAdmin(target, "DEPT_JOB_DELETE_ALL");
+        Runnable action = () -> {
+            // 없는 id 는 404 로, 남의 업무는 인가 실패로 되돌린다.
+            DeptJob deptJob = findDeptJob(deptTaskSn);
 
-        assertPicOrAdmin(deptJob, "DEPT_JOB_DELETE_ALL");
+            authorize.accept(deptJob);
 
-        Long atchFileSn = deptJob.getAtchFileSn();
-        if (atchFileSn != null) {
-            attachmentAssignmentPolicy.lockForRelease(atchFileSn);
+            Long atchFileSn = deptJob.getAtchFileSn();
+            if (atchFileSn != null) {
+                attachmentAssignmentPolicy.lockForRelease(atchFileSn);
+            }
+            deptJobRepository.delete(deptJob);
+            if (atchFileSn != null) {
+                deptJobRepository.flush();
+                attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
+            }
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
+                DeptJob existing = findDeptJob(deptTaskSn);
+                authorize.accept(existing);
+                return existing.getAtchFileSn();
+            }, action);
+            return;
         }
-        deptJobRepository.delete(deptJob);
-        if (atchFileSn != null) {
-            deptJobRepository.flush();
-            attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
-        }
+        action.run();
     }
 
     private static void validatePriority(String priority) {

@@ -52,9 +52,6 @@ class InformalSanctionServiceTest {
     private nuri.business.domain.informalsanction.InformalSanctionReferenceRepository referenceRepository;
 
     @Mock
-    private jakarta.persistence.EntityManager entityManager;
-
-    @Mock
     private CommonCodeService commonCodeService;
 
     @Mock
