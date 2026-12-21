@@ -400,6 +400,19 @@ test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례�
     ['api-server/src/main/java/local/api/RequestView.java', java('workflow/RequestFlow'),
       'business-core/src/main/java/local/model/RequestId.java']);
   assert.equal(layers.environmentApproved, false);
+  // 결속 해제 뒤 들여온 자료형은 패키지를 유지하면서 업무 모듈 사이에서 옮길 수도 있다.
+  const sourceId = 'business-core/src/main/java/local/model/RequestId.java';
+  const targetId = java('model/RequestId');
+  const nested = java('other/src/main/java/local/model/RequestId');
+  put(nested, get(sourceId));
+  rmSync(file(sourceId));
+  assert.throws(() => revise('--move-from', sourceId), /Move destination must match the new package/);
+  put(targetId, get(nested));
+  rmSync(file(nested));
+  const movedId = revise('--move-from', sourceId);
+  assert.deepEqual(movedId.addedSources.map(({ path, type }) => [path, type]), [[targetId, 'local.model.RequestId']]);
+  assert.equal(movedId.certificationEligible, false);
+  assert.equal(movedId.environmentApproved, false);
   assert.equal(get(REVIEW), reviewBefore);
   assert.equal(get(lock), original);
   assert.equal(get(MANIFEST_PATH), manifest());

@@ -42,7 +42,16 @@ COPY . .
 #   (이 줄이 없으면 위의 방어는 vacuous 하며, 실제 실패 지점은 언제나 아래 bootJar 였다.)
 RUN sed -i 's/\r$//' ./gradlew && chmod +x ./gradlew
 
-RUN ./gradlew :api-server:bootJar -x test --no-daemon
+# 의존성 저장소가 요청을 제한할 때만 기다린다. 다른 실패와 마지막 실패는 Gradle 종료 코드를 보존한다.
+RUN set -- ./gradlew :api-server:bootJar -x test --no-daemon; \
+    log=$(mktemp) || exit 1; trap 'rm -f "$log"' EXIT; \
+    for delay in 15 45 0; do \
+        if "$@" >"$log" 2>&1; then cat "$log"; exit 0; else status=$?; fi; \
+        cat "$log" >&2; \
+        if [ "$delay" = 0 ] || ! grep -q 'Received status code 429 from server' "$log"; then exit "$status"; fi; \
+        echo "Gradle dependency HTTP 429, retrying in ${delay}s" >&2; \
+        sleep "$delay" || exit "$status"; \
+    done
 
 # Stage 2: Run
 FROM eclipse-temurin:21-jre-alpine-3.24@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70

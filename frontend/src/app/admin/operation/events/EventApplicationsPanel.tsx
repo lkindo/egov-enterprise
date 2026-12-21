@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useSingleFlight } from '@/hooks/use-single-flight';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { operationKeys } from '@/queries/operation-keys';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCcw } from 'lucide-react';
@@ -36,10 +37,11 @@ export function EventApplicationsPanel({ evntSn, eventName }: { evntSn: number; 
   const key = operationKeys.eventApplications(evntSn);
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<EventApplicationStatus | 'ALL'>('ALL');
+  const keyForPage = (next: number) => [...key, statusFilter, next] as const;
   const decisionFlight = useSingleFlight<{ sn: number; approved: boolean }>();
   // 같은 프레임의 두 번 누름도 한 번만 보낸다 — 상태 갱신은 다음 렌더에야 보이므로 ref 로 먼저 잠근다.
   const applications = useQuery({
-    queryKey: [...key, statusFilter, page],
+    queryKey: keyForPage(page),
     // 같은 행사·같은 필터에서만 쪽 이동 버튼과 초점을 유지한다. 다른 행사나 이전 필터의 신청자와 처리 버튼은 이어받지 않는다.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2] === evntSn && previousQuery?.queryKey[4] === statusFilter ? previous : undefined,
@@ -49,6 +51,9 @@ export function EventApplicationsPanel({ evntSn, eventName }: { evntSn: number; 
       ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
     }),
     retry: false,
+  });
+  const recovering = useQueryPageClamp({
+    query: applications, page, size: APPLICATIONS_PAGE_SIZE, keyForPage, onPageChange: setPage,
   });
   const decide = useMutation({
     mutationFn: ({ application, approved }: { application: EventApplication; approved: boolean }) => approved
@@ -97,7 +102,7 @@ export function EventApplicationsPanel({ evntSn, eventName }: { evntSn: number; 
           ))}
         </div>
       </div>
-      {applications.isPending ? (
+      {applications.isPending || recovering ? (
         <p role="status" className="text-sm text-muted-foreground">신청자를 불러오는 중입니다.</p>
       ) : applications.isError ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -105,7 +110,9 @@ export function EventApplicationsPanel({ evntSn, eventName }: { evntSn: number; 
           <Button type="button" variant="outline" size="sm" onClick={() => void applications.refetch()}><RefreshCcw aria-hidden="true" /> 다시 시도</Button>
         </div>
       ) : list.length === 0 ? (
-        <p className="text-sm text-muted-foreground">아직 신청한 사람이 없습니다.</p>
+        <p className="text-sm text-muted-foreground">
+          {statusFilter === 'ALL' ? '아직 신청한 사람이 없습니다.' : '선택한 상태의 신청자가 없습니다.'}
+        </p>
       ) : (
         <ul className="divide-y divide-border">
           {list.map(application => {
