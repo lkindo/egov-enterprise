@@ -3,6 +3,7 @@ import { type APIRequestContext, type Locator } from '@playwright/test';
 import { expect,test } from '../fixtures/browser-test';
 import { trackApiRequests } from '../fixtures/hydration';
 import { screenYmd } from '../helpers/screen-date';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 import { SITE_IDENTITY } from '../../src/config/site-identity';
 
 /** 업무게시판(config/board-ids 의 TASK_BOARD_ID) — 업무 홈 '업무게시판 최근 글' 의 원천이다. */
@@ -229,7 +230,7 @@ test.describe('공통 셸과 인증', () => {
                 }
                 finally {
                     await page.goto('about:blank');
-                    expect((await adminRequest.delete(`${memos}/${memoId}`)).status(), '합성 보고 정리').toBe(200);
+                    expect((await deleteOwnedVersionedFixture(adminRequest, `${memos}/${memoId}`)).status(), '합성 보고 정리').toBe(200);
                 }
             });
             test('업무 홈 실시간 상태가 서버가 방송한 통계를 보인다', async ({ page, adminRequest }) => {

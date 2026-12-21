@@ -152,13 +152,15 @@ describe('게시판 추천 — 목록과 상세 사이의 순서', () => {
     mocks.cancelLikePost.mockResolvedValueOnce(4);
     fireEvent.click(detailLikeButton());
     await waitFor(() => expect(detailLikeButton()).toHaveAttribute('aria-pressed', 'false'));
-    expect(detailLikeButton()).toHaveTextContent('추천 4');
+    expect(detailLikeButton()).toHaveAccessibleDescription(/^추천 4(?: |$)/);
+    expect(screen.getByText('4', { selector: '#board-detail-like-count > span' })).toBeVisible();
 
     // 목록 추천의 응답이 늦게 온다.
     await act(async () => { finishListLike(5); });
     await flushNotifications();
     expect(detailLikeButton()).toHaveAttribute('aria-pressed', 'false');
-    expect(detailLikeButton()).toHaveTextContent('추천 4');
+    expect(detailLikeButton()).toHaveAccessibleDescription(/^추천 4(?: |$)/);
+    expect(screen.getByText('4', { selector: '#board-detail-like-count > span' })).toBeVisible();
     expect(client.getQueryState(boardPostKeys.detail('BBS-1', 71))?.isInvalidated).toBe(true);
   });
 });

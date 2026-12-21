@@ -10,7 +10,7 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table } from "@/components/ui/table";
+import { TableScrollRegion } from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
 import { Users, Save, Trash2, AlertTriangle, Loader2, Phone } from "lucide-react";
 import { BackToListButton } from '@/app/components/navigation/BackToListButton';
@@ -506,68 +506,70 @@ const SelectAddressBookDetailClient = () => {
                                     </p>
                                 ) : (
                                     <div className="overflow-hidden rounded-lg border border-border">
-                                        <Table scrollRegionLabel="주소록 구성원 표 스크롤 영역" scrollHint="표를 좌우로 움직여 연락처와 관리 항목을 확인하세요.">
-                                            <thead className="bg-muted/50">
-                                                <tr>
-                                                    <th scope="col" className="min-w-32 whitespace-nowrap text-left font-bold px-6 py-3">성명</th>
-                                                    <th scope="col" className="text-left font-bold px-6 py-3">이메일</th>
-                                                    <th scope="col" className="whitespace-nowrap text-left font-bold px-6 py-3">연락처</th>
-                                                    {/* [ADR-0009 / PD-UX-002] 메일 퀵액션은 두지 않는다 — 수신자를 미리 채우려면
-                                                        임직원 이메일을 주소창(그리고 same-origin Referer)에 실어야 하는데, 그 신규
-                                                        query producer 는 URL-state census 의 승인 경계 밖이다. 메일 작성 화면의
-                                                        '수신자 찾기 → 주소록' 탭이 같은 선택을 URL 없이 수행한다. */}
-                                                    <th scope="col" className="text-center font-bold px-6 py-3 w-24">전화</th>
-                                                    {canEditCurrentBook && <th scope="col" className="text-center font-bold px-6 py-3 w-40">관리</th>}
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-border">
-                                                {members.map((member, idx) => (
-                                                    <tr key={member.adbkMbrSn || member.userId || `member-${idx}`}>
-                                                        <td className="px-6 py-3 wrap-anywhere font-bold text-foreground">{member.nm || '-'}</td>
-                                                        <td className="px-6 py-3 text-muted-foreground">{member.emlAddr || '-'}</td>
-                                                        <td className="px-6 py-3 text-muted-foreground tabular-nums">{member.mblTelno || '-'}</td>
-                                                        <td className="px-6 py-3 text-center">
-                                                            <div className="flex items-center justify-center gap-2">
-                                                                {member.mblTelno ? (
-                                                                    <a
-                                                                        href={`tel:${member.mblTelno.replace(/[^0-9+]/g, '')}`}
-                                                                        aria-label={`${member.nm || '구성원'}에게 전화 연결 (${member.mblTelno})`}
-                                                                        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
-                                                                    >
-                                                                        <Phone size={14} />
-                                                                    </a>
-                                                                ) : null}
-                                                            </div>
-                                                        </td>
-                                                        {canEditCurrentBook && <td className="px-6 py-3 text-center">
-                                                            <div className="flex items-center justify-center gap-2">
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="outline"
-                                                                    size="sm"
-                                                                    aria-label={`${member.nm || '구성원'} 수정`}
-                                                                    disabled={removePendingMemberSn !== null || isMemberRefreshing || updateMutation.isPending || isDeletePending || !!conflict}
-                                                                    onClick={() => setMemberDialog({ member })}
-                                                                >
-                                                                    수정
-                                                                </Button>
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="outline"
-                                                                    size="sm"
-                                                                    aria-label={`${member.nm || '구성원'} ${removePendingMemberSn === member.adbkMbrSn ? '삭제 중' : '삭제'}`}
-                                                                    aria-busy={removePendingMemberSn === member.adbkMbrSn || undefined}
-                                                                    disabled={removePendingMemberSn !== null || isMemberRefreshing || isDeletePending || updateMutation.isPending || !!conflict}
-                                                                    onClick={() => { void handleRemoveMember(member); }}
-                                                                >
-                                                                    삭제
-                                                                </Button>
-                                                            </div>
-                                                        </td>}
+                                        <TableScrollRegion scrollRegionLabel="주소록 구성원 표 스크롤 영역" scrollHint="표를 좌우로 움직여 연락처와 관리 항목을 확인하세요.">
+                                            <table data-slot="table" className="w-full caption-bottom text-sm">
+                                                <thead className="bg-muted/50">
+                                                    <tr>
+                                                        <th scope="col" className="min-w-32 whitespace-nowrap text-left font-bold px-6 py-3">성명</th>
+                                                        <th scope="col" className="text-left font-bold px-6 py-3">이메일</th>
+                                                        <th scope="col" className="whitespace-nowrap text-left font-bold px-6 py-3">연락처</th>
+                                                        {/* [ADR-0009 / PD-UX-002] 메일 퀵액션은 두지 않는다 — 수신자를 미리 채우려면
+                                                            임직원 이메일을 주소창(그리고 same-origin Referer)에 실어야 하는데, 그 신규
+                                                            query producer 는 URL-state census 의 승인 경계 밖이다. 메일 작성 화면의
+                                                            '수신자 찾기 → 주소록' 탭이 같은 선택을 URL 없이 수행한다. */}
+                                                        <th scope="col" className="text-center font-bold px-6 py-3 w-24">전화</th>
+                                                        {canEditCurrentBook && <th scope="col" className="text-center font-bold px-6 py-3 w-40">관리</th>}
                                                     </tr>
-                                                ))}
-                                            </tbody>
-                                        </Table>
+                                                </thead>
+                                                <tbody className="divide-y divide-border">
+                                                    {members.map((member, idx) => (
+                                                        <tr key={member.adbkMbrSn || member.userId || `member-${idx}`}>
+                                                            <td className="px-6 py-3 wrap-anywhere font-bold text-foreground">{member.nm || '-'}</td>
+                                                            <td className="px-6 py-3 text-muted-foreground">{member.emlAddr || '-'}</td>
+                                                            <td className="px-6 py-3 text-muted-foreground tabular-nums">{member.mblTelno || '-'}</td>
+                                                            <td className="px-6 py-3 text-center">
+                                                                <div className="flex items-center justify-center gap-2">
+                                                                    {member.mblTelno ? (
+                                                                        <a
+                                                                            href={`tel:${member.mblTelno.replace(/[^0-9+]/g, '')}`}
+                                                                            aria-label={`${member.nm || '구성원'}에게 전화 연결 (${member.mblTelno})`}
+                                                                            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                                                                        >
+                                                                            <Phone size={14} />
+                                                                        </a>
+                                                                    ) : null}
+                                                                </div>
+                                                            </td>
+                                                            {canEditCurrentBook && <td className="px-6 py-3 text-center">
+                                                                <div className="flex items-center justify-center gap-2">
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="outline"
+                                                                        size="sm"
+                                                                        aria-label={`${member.nm || '구성원'} 수정`}
+                                                                        disabled={removePendingMemberSn !== null || isMemberRefreshing || updateMutation.isPending || isDeletePending || !!conflict}
+                                                                        onClick={() => setMemberDialog({ member })}
+                                                                    >
+                                                                        수정
+                                                                    </Button>
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="outline"
+                                                                        size="sm"
+                                                                        aria-label={`${member.nm || '구성원'} ${removePendingMemberSn === member.adbkMbrSn ? '삭제 중' : '삭제'}`}
+                                                                        aria-busy={removePendingMemberSn === member.adbkMbrSn || undefined}
+                                                                        disabled={removePendingMemberSn !== null || isMemberRefreshing || isDeletePending || updateMutation.isPending || !!conflict}
+                                                                        onClick={() => { void handleRemoveMember(member); }}
+                                                                    >
+                                                                        삭제
+                                                                    </Button>
+                                                                </div>
+                                                            </td>}
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </TableScrollRegion>
                                     </div>
                                 )}
                                 {/*

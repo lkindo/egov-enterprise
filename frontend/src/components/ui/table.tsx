@@ -74,7 +74,11 @@ interface TableProps extends React.ComponentProps<"table"> {
   scrollHint?: string
 }
 
-function Table({ className, scrollRegionLabel = "표 스크롤 영역", scrollHint, ...props }: TableProps) {
+function TableScrollRegion({
+  children,
+  scrollRegionLabel = "표 스크롤 영역",
+  scrollHint,
+}: Pick<TableProps, "children" | "scrollRegionLabel" | "scrollHint">) {
   const scrollRegionProps = useOverflowRegion<HTMLDivElement>(scrollRegionLabel)
 
   return (
@@ -87,13 +91,21 @@ function Table({ className, scrollRegionLabel = "표 스크롤 영역", scrollHi
         className="relative w-full overflow-x-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         {...scrollRegionProps}
       >
-        <table
-          data-slot="table"
-          className={cn("w-full caption-bottom text-sm", className)}
-          {...props}
-        />
+        {children}
       </div>
     </>
+  )
+}
+
+function Table({ className, scrollRegionLabel, scrollHint, ...props }: TableProps) {
+  return (
+    <TableScrollRegion scrollRegionLabel={scrollRegionLabel} scrollHint={scrollHint}>
+      <table
+        data-slot="table"
+        className={cn("w-full caption-bottom text-sm", className)}
+        {...props}
+      />
+    </TableScrollRegion>
   )
 }
 
@@ -184,6 +196,7 @@ function TableCaption({
 
 export {
   useOverflowRegion,
+  TableScrollRegion,
   Table,
   TableHeader,
   TableBody,

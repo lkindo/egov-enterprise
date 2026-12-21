@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { Page, Response } from '@playwright/test';
 import { expect,test } from '../fixtures/browser-test';
 import { waitForHydration } from '../fixtures/hydration';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 
 /** 그룹을 검색으로 좁혀 마스터 항목을 고른다 — 공통코드 화면은 주소값(?groupId=)으로 그룹을 열지 않는다. */
 async function selectGroup(page: Page, cdId: string) {
@@ -303,7 +304,8 @@ test.describe('행정 구역 코드 관리', () => {
             await page.goto('about:blank');
             const cleanup: Array<[string, number]> = [];
             for (const owner of owned) {
-                cleanup.push([owner, (await adminRequest.delete(`${ADMINIST}/${owner}`)).status()]);
+                const removed = await deleteOwnedVersionedFixture(adminRequest, `${ADMINIST}/${owner}`);
+                cleanup.push([owner, removed.status()]);
             }
             expect(cleanup, '여정 전용 행정 구역 코드 정리').toEqual([...owned].map(owner => [owner, 200]));
         }
