@@ -272,7 +272,7 @@ describe('ExternalHrClient 행 액션', () => {
     fireEvent.click(remove);
 
     await waitFor(() => expect(mocks.deleteExternalHr).toHaveBeenCalledTimes(1));
-    expect(mocks.deleteExternalHr).toHaveBeenCalledWith(1, 'HR-001');
+    expect(mocks.deleteExternalHr).toHaveBeenCalledWith(1, 'HR-001', 0);
     expect(mocks.confirm).toHaveBeenCalledTimes(1);
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }));
     const busy = screen.getByRole('button', { name: '홍길동 삭제 중' });

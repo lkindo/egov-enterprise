@@ -256,7 +256,8 @@ export default function EventManagementClient() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (evntSn: number) => eventService.deleteEvent(evntSn),
+    mutationFn: ({ evntSn, version }: { evntSn: number; version: number }) =>
+      eventService.deleteEvent(evntSn, version),
     onSuccess: () => {
       toast('행사가 성공적으로 삭제되었습니다.', 'success');
       void refreshEvents();
@@ -407,7 +408,13 @@ export default function EventManagementClient() {
   };
 
   const handleDelete = async (event: EventInfo) => {
-    await deleteFlight.runFor(event.evntSn, async () => {
+    const { evntSn, version } = event;
+    if (typeof version !== 'number') {
+      toast('행사 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.', 'error');
+      await refreshEvents();
+      return;
+    }
+    await deleteFlight.runFor(evntSn, async () => {
       try {
         const ok = await confirm({
           title: '행사 삭제',
@@ -416,9 +423,10 @@ export default function EventManagementClient() {
           variant: 'destructive',
         });
         if (!ok) return;
-        await deleteMutation.mutateAsync(event.evntSn);
+        await deleteMutation.mutateAsync({ evntSn, version });
       } catch (deleteError) {
         // 서버는 외부인사가 남은 행사를 409 와 건수로 거부한다. 그 사유를 버리지 않는다.
+        if (isConflictError(deleteError)) void refreshEvents();
         toast(extractErrorMessage(deleteError, '행사 삭제에 실패했습니다.'), 'error');
       }
     });

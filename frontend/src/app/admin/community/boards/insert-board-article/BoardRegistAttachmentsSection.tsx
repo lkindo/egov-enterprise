@@ -27,7 +27,7 @@ export function BoardRegistAttachmentsSection({
   attachments: AttachmentItem[];
   onRetryAttachments: () => void;
   pendingDeleteKey: string | null;
-  handleDeleteAttachment: (file: AttachmentItem) => Promise<void>;
+  handleDeleteAttachment?: (file: AttachmentItem) => Promise<void>;
   uploadLimits: ReturnType<typeof boardUploadLimits>;
   selectedMediaCount: number;
   onNewFilesChange: (files: File[]) => void;
@@ -56,19 +56,21 @@ export function BoardRegistAttachmentsSection({
               return (
                 <li key={key} className="flex items-center justify-between gap-3 px-3 py-2">
                   <span className="truncate text-[length:var(--font-size-body)]">{file.orignlFileNm}</span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={pendingDeleteKey !== null}
-                    aria-busy={pendingDeleteKey === key}
-                    onClick={() => void handleDeleteAttachment(file)}
-                    aria-label={`${file.orignlFileNm} 삭제`}
-                    className="gap-2 shrink-0"
-                  >
-                    <Trash2 size={14} aria-hidden="true" />
-                    {pendingDeleteKey === key ? '삭제 중…' : '삭제'}
-                  </Button>
+                  {handleDeleteAttachment && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={pendingDeleteKey !== null}
+                      aria-busy={pendingDeleteKey === key}
+                      onClick={() => void handleDeleteAttachment(file)}
+                      aria-label={`${file.orignlFileNm} 삭제`}
+                      className="gap-2 shrink-0"
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                      {pendingDeleteKey === key ? '삭제 중…' : '삭제'}
+                    </Button>
+                  )}
                 </li>
               );
             })}
@@ -76,13 +78,19 @@ export function BoardRegistAttachmentsSection({
         )
       )}
 
+      {!handleDeleteAttachment && attachments.length > 0 && (
+        <p role="note" className="text-[length:var(--font-size-body)] text-muted-foreground">
+          기존 첨부파일을 삭제할 권한이 없습니다.
+        </p>
+      )}
       {!uploadLimits.allowed ? (
         <p role="note" className="text-[length:var(--font-size-body)] text-muted-foreground">
           이 게시판은 파일 첨부를 받지 않습니다.
         </p>
       ) : uploadLimits.remaining === 0 ? (
         <p role="note" className="text-[length:var(--font-size-body)] text-muted-foreground">
-          이 게시판의 첨부 파일 수({uploadLimits.boardMaxFiles}개)를 모두 채웠습니다. 새 파일을 붙이려면 기존 첨부를 먼저 삭제하세요.
+          이 게시판의 첨부 파일 수({uploadLimits.boardMaxFiles}개)를 모두 채웠습니다.
+          {handleDeleteAttachment && ' 새 파일을 붙이려면 기존 첨부를 먼저 삭제하세요.'}
         </p>
       ) : (
         <div className="space-y-2">

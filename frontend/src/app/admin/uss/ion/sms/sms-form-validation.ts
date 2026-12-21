@@ -15,6 +15,9 @@ export const smsRecipientNumberSchema = z.string()
   .transform(value => value.replace(/-/g, ''))
   .pipe(SmsRecptnDtoSchema.shape.rcptnTelno.unwrap());
 
+// 작성 화면의 입력 한도와 발송 업체가 단문·장문을 나누는 바이트 기준은 별개다.
+export const SMS_COMPOSE_MAX_LENGTH = 80;
+
 export const smsSchema = SmsDtoSchema.pick({ sndngTelno: true, sndngCn: true }).extend({
   sndngTelno: z.string()
     .trim()
@@ -26,7 +29,6 @@ export const smsSchema = SmsDtoSchema.pick({ sndngTelno: true, sndngCn: true }).
   sndngCn: z.string()
     .trim()
     .min(1, '메시지 내용을 입력해 주세요.')
-    // 이 화면의 기존 SMS 길이 정책(80자)은 백엔드 4,000자보다 엄격하므로 보존한다.
-    .max(80, '메시지 내용은 최대 80자까지 입력할 수 있습니다.')
+    .max(SMS_COMPOSE_MAX_LENGTH, `메시지 내용은 최대 ${SMS_COMPOSE_MAX_LENGTH}자까지 입력할 수 있습니다.`)
     .pipe(SmsDtoSchema.shape.sndngCn),
 });

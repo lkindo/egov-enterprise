@@ -86,6 +86,20 @@ class MailResendServiceTest {
         securityUtil.close();
     }
 
+    @Test
+    @DisplayName("발송 상태에는 시간당 설정과 요청당 수신자 수 중 작은 값이 1회 상한으로 표시된다")
+    void deliveryStatusReflectsConfiguredDispatchLimit() {
+        mailService.setMailUserRateLimiter(new MailUserRateLimiter(17));
+        var limited = mailService.getDeliveryStatus();
+        assertThat(limited.dispatchesPerHour()).isEqualTo(17);
+        assertThat(limited.maxRecipientsPerRequest()).isEqualTo(17);
+
+        mailService.setMailUserRateLimiter(new MailUserRateLimiter(150));
+        var capped = mailService.getDeliveryStatus();
+        assertThat(capped.dispatchesPerHour()).isEqualTo(150);
+        assertThat(capped.maxRecipientsPerRequest()).isEqualTo(100);
+    }
+
     private static SentMail mail(Long sn, String owner, String status, LocalDateTime dsptchDt, String rcvrNm, String rcvrId) {
         SentMail mail = SentMail.builder().emlDsptchSn(sn).emlTtl("제목").emlCn("본문")
                 .rcvrNm(rcvrNm).rcvrId(rcvrId).dsptchRsltCd(status).build();

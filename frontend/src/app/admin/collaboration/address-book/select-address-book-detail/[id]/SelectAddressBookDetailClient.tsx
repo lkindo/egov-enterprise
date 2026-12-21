@@ -10,6 +10,7 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Table } from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
 import { Users, Save, Trash2, AlertTriangle, Loader2, Phone } from "lucide-react";
 import { BackToListButton } from '@/app/components/navigation/BackToListButton';
@@ -504,13 +505,13 @@ const SelectAddressBookDetailClient = () => {
                                         등록된 구성원이 없습니다.
                                     </p>
                                 ) : (
-                                    <div className="overflow-x-auto rounded-lg border border-border">
-                                        <table className="w-full text-sm">
+                                    <div className="overflow-hidden rounded-lg border border-border">
+                                        <Table scrollRegionLabel="주소록 구성원 표 스크롤 영역" scrollHint="표를 좌우로 움직여 연락처와 관리 항목을 확인하세요.">
                                             <thead className="bg-muted/50">
                                                 <tr>
-                                                    <th scope="col" className="text-left font-bold px-6 py-3">성명</th>
+                                                    <th scope="col" className="min-w-32 whitespace-nowrap text-left font-bold px-6 py-3">성명</th>
                                                     <th scope="col" className="text-left font-bold px-6 py-3">이메일</th>
-                                                    <th scope="col" className="text-left font-bold px-6 py-3">연락처</th>
+                                                    <th scope="col" className="whitespace-nowrap text-left font-bold px-6 py-3">연락처</th>
                                                     {/* [ADR-0009 / PD-UX-002] 메일 퀵액션은 두지 않는다 — 수신자를 미리 채우려면
                                                         임직원 이메일을 주소창(그리고 same-origin Referer)에 실어야 하는데, 그 신규
                                                         query producer 는 URL-state census 의 승인 경계 밖이다. 메일 작성 화면의
@@ -522,7 +523,7 @@ const SelectAddressBookDetailClient = () => {
                                             <tbody className="divide-y divide-border">
                                                 {members.map((member, idx) => (
                                                     <tr key={member.adbkMbrSn || member.userId || `member-${idx}`}>
-                                                        <td className="px-6 py-3 font-bold text-foreground">{member.nm || '-'}</td>
+                                                        <td className="px-6 py-3 wrap-anywhere font-bold text-foreground">{member.nm || '-'}</td>
                                                         <td className="px-6 py-3 text-muted-foreground">{member.emlAddr || '-'}</td>
                                                         <td className="px-6 py-3 text-muted-foreground tabular-nums">{member.mblTelno || '-'}</td>
                                                         <td className="px-6 py-3 text-center">
@@ -566,7 +567,7 @@ const SelectAddressBookDetailClient = () => {
                                                     </tr>
                                                 ))}
                                             </tbody>
-                                        </table>
+                                        </Table>
                                     </div>
                                 )}
                                 {/*

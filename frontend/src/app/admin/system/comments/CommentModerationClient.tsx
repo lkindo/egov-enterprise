@@ -207,7 +207,7 @@ export default function CommentModerationClient() {
             <MessageSquare size={16} aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1 space-y-0.5">
-            <h4 className="truncate text-[length:var(--font-size-body)] font-medium text-foreground">{c.ansCn}</h4>
+            <p className="truncate text-[length:var(--font-size-body)] font-medium text-foreground">{c.ansCn}</p>
             <p className="text-xs text-muted-foreground">{c.wrterNm ?? '작성자 정보 없음'}</p>
           </div>
           {selectedItemId === c.ansSn && canDeleteComment && (

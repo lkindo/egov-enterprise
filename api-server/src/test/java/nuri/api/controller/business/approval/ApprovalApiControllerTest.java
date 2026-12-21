@@ -200,6 +200,36 @@ class ApprovalApiControllerTest extends ControllerTestSupport {
 
     @Test
     @WithMockCustomUser
+    @DisplayName("기안 신청일을 빈 값으로 보내도 생략과 같이 한국 기준 오늘로 채운다")
+    void fillsBlankDraftDate() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/approvals")
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"taskSeCd":"01","aprvrId":"BOSS","reqYmd":"","docTtl":"출장"}
+                                """))
+                .andExpect(status().isCreated());
+        var dto = org.mockito.ArgumentCaptor.forClass(nuri.business.service.informalsanction.dto.InformalSanctionDto.class);
+        verify(approvalService).registerInformalSanction(dto.capture(), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull());
+        org.assertj.core.api.Assertions.assertThat(dto.getValue().getReqYmd()).matches("^\\d{8}$");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"\"docTtl\":\"   \"", "\"docTtl\":\"\"",
+            "\"docTtl\":\"\u3000\"", "\"docTtl\":\"\u00a0\"",
+            "\"reqYmd\":\"20260229\"", "\"reqYmd\":\"00000101\""})
+    @WithMockCustomUser
+    @DisplayName("기안 제목을 보낼 때 공백만 있거나 신청일이 실제 날짜가 아니면 서비스 전에 거부한다")
+    void rejectsInvalidDraftContent(String field) throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/approvals")
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"taskSeCd\":\"01\",\"aprvrId\":\"BOSS\"," + field + "}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(approvalService);
+    }
+
+    @Test
+    @WithMockCustomUser
     @DisplayName("기안은 업무 구분·결재자가 비거나 신청일 형식이 틀리면 서비스 전에 400")
     void rejectsInvalidDraft() throws Exception {
         for (String body : new String[]{

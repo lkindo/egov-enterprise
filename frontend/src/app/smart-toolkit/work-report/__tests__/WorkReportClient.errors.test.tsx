@@ -258,9 +258,19 @@ describe('WorkReportClient composed write contract', () => {
     expect(dialog).toBeVisible();
   });
 
+  it('삭제할 보고의 버전이 누락되면 확인창을 열지 않고 목록을 다시 요청한다', async () => {
+    mocks.reportRows = [{ rptpSn: 23, rptTtl: '누락된 보고' }];
+    render(<WorkReportClient initialYmd="20260901" />);
+    await userEvent.setup().click(screen.getByRole('button', { name: '누락된 보고 보고 삭제' }));
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(mocks.deleteReport).not.toHaveBeenCalled();
+    expect(mocks.invalidateQueries).toHaveBeenCalledTimes(1);
+    expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('새로고침'), 'error');
+  });
+
   it('보고 삭제는 confirm 전에 선점하고 실패 중 정확한 행 제어에 pending 상태를 표시한다', async () => {
     let rejectDelete!: (reason?: unknown) => void;
-    mocks.reportRows = [{ rptpSn: 23, rptTtl: '삭제 대상 보고', rptYmd: '20260901', userId: 'writer' }];
+    mocks.reportRows = [{ rptpSn: 23, version: 8, rptTtl: '삭제 대상 보고', rptYmd: '20260901', userId: 'writer' }];
     mocks.deleteReport.mockReturnValueOnce(new Promise<void>((_, reject) => {
       rejectDelete = reject;
     }));
@@ -274,6 +284,7 @@ describe('WorkReportClient composed write contract', () => {
 
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mocks.deleteReport).toHaveBeenCalledTimes(1));
+    expect(mocks.deleteReport).toHaveBeenCalledWith(23, 8);
     expect(mocks.createReport).not.toHaveBeenCalled();
     expect(remove).toBeDisabled();
     expect(remove).toHaveAttribute('aria-busy', 'true');
@@ -293,8 +304,8 @@ describe('WorkReportClient composed write contract', () => {
     [409, { response: { status: 409, data: { message: '보고 상태가 변경되었습니다. 다시 조회해 주세요.' } } }, '보고 상태가 변경되었습니다. 다시 조회해 주세요.'],
     [500, { isAxiosError: true, message: 'Request failed with status code 500' }, '업무 보고 삭제 중 오류가 발생했습니다.'],
     ['network', { isAxiosError: true, message: 'Network Error' }, '업무 보고 삭제 중 오류가 발생했습니다.'],
-  ])('보고 삭제 오류 %s는 실제 사유를 표시하고 행·쓰기 잠금을 복구한다', async (_kind, error, message) => {
-    mocks.reportRows = [{ rptpSn: 32, rptTtl: '실패 후 보존할 보고' }];
+  ])('보고 삭제 오류 %s는 실제 사유를 표시하고 행·쓰기 잠금을 복구한다', async (kind, error, message) => {
+    mocks.reportRows = [{ rptpSn: 32, version: 0, rptTtl: '실패 후 보존할 보고' }];
     mocks.deleteReport.mockRejectedValueOnce(error);
     const user = userEvent.setup();
     render(<WorkReportClient initialYmd="20260901" />);
@@ -302,7 +313,7 @@ describe('WorkReportClient composed write contract', () => {
     await user.click(remove);
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(message, 'error'));
     expect(mocks.deleteReport).toHaveBeenCalledTimes(1);
-    expect(mocks.invalidateQueries).not.toHaveBeenCalled();
+    expect(mocks.invalidateQueries).toHaveBeenCalledTimes(kind === 409 ? 1 : 0);
     expect(screen.getByText('실패 후 보존할 보고')).toBeInTheDocument();
     expect(remove).not.toBeDisabled();
     expect(remove).not.toHaveAttribute('aria-busy', 'true');

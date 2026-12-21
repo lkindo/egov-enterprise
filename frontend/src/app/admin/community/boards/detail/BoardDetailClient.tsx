@@ -499,20 +499,23 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
             설계부터 한다.
           */}
           {showLikeToggle ? (
-            <Button
-              variant={recommended ? 'default' : 'outline'}
-              onClick={handleLike}
-              disabled={activeAction !== null}
-              aria-busy={activeAction === 'like' || undefined}
-              aria-pressed={recommended}
-              aria-label="게시글 추천"
-              // 이름은 '게시글 추천'으로 고정이라 단추 안의 추천 수는 이름에 실리지 않는다 — 수는 설명으로 잇는다.
-              aria-describedby={recommended ? 'board-detail-like-count board-detail-like-hint' : 'board-detail-like-count'}
-              size="sm"
-              className="gap-1.5"
-            >
-              <ThumbsUp size={16} className={recommended ? undefined : 'text-primary'} aria-hidden="true" /> <span id="board-detail-like-count">추천 <span className="tabular-nums">{like.count.toLocaleString()}</span></span>
-            </Button>
+            <span className="inline-flex items-center gap-1.5">
+              <Button
+                variant={recommended ? 'default' : 'outline'}
+                onClick={handleLike}
+                disabled={activeAction !== null}
+                aria-busy={activeAction === 'like' || undefined}
+                aria-pressed={recommended}
+                aria-describedby={recommended ? 'board-detail-like-count board-detail-like-hint' : 'board-detail-like-count'}
+                size="sm"
+                className="gap-1.5"
+              >
+                <ThumbsUp size={16} className={recommended ? undefined : 'text-primary'} aria-hidden="true" /> 게시글 추천
+              </Button>
+              <span id="board-detail-like-count" className="tabular-nums">
+                <span className="sr-only">추천</span>{' '}<span>{like.count.toLocaleString()}</span>
+              </span>
+            </span>
           ) : (
             // 추천 단추가 없을 때(권한 없음·사용 안 함 게시판·추천을 받지 않는 게시판)도 쌓인 추천 수는 그대로 보인다.
             <span className="inline-flex items-center gap-1.5 text-[length:var(--font-size-body)] text-muted-foreground">

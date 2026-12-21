@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -40,6 +41,9 @@ public class AddressBookService {
 
     private static final int USER_SEARCH_MIN_KEYWORD_LENGTH = 2;
     private static final int USER_SEARCH_MAX_PAGE_SIZE = 20;
+    private static final Pattern EMAIL = Pattern.compile(
+            "[^\\s@.]+(?:\\.[^\\s@.]+)*@[^\\s@.]+(?:\\.[^\\s@.]+)+", Pattern.UNICODE_CHARACTER_CLASS);
+    private static final Pattern PHONE = Pattern.compile("[0-9]*");
 
     private final AddressBookRepository addressBookRepository;
     private final AddressBookUserRepository addressBookUserRepository;
@@ -86,6 +90,9 @@ public class AddressBookService {
 
     @Transactional
     public Long createAddressBook(String userId, AddressBookDto dto) {
+        if (dto.getAdbkMan() != null) {
+            dto.getAdbkMan().forEach(member -> validateContact(member, null));
+        }
         AddressBook entity = AddressBook.builder()
                 .adbkNm(dto.getAdbkNm())
                 .rlsScopeCd(dto.getRlsScopeCd())
@@ -137,7 +144,7 @@ public class AddressBookService {
         for (AddressBookUser existing : existingUsers) {
             existingById.put(existing.getAdbkMbrSn(), existing);
         }
-        Set<Long> kept = validateUpdatedMemberIds(dto.getAdbkMan(), existingById);
+        Set<Long> kept = validateUpdatedMembers(dto.getAdbkMan(), existingById);
 
         entity.update(dto.getAdbkNm(), dto.getRlsScopeCd(), useYn);
 
@@ -157,12 +164,13 @@ public class AddressBookService {
         }
     }
 
-    private static Set<Long> validateUpdatedMemberIds(
+    private static Set<Long> validateUpdatedMembers(
             List<AddressBookUserDto> members, Map<Long, AddressBookUser> existingById) {
         Set<Long> kept = new HashSet<>();
         for (AddressBookUserDto userDto : members) {
             Long adbkMbrSn = userDto.getAdbkMbrSn();
             if (adbkMbrSn == null) {
+                validateContact(userDto, null);
                 continue;
             }
             if (!existingById.containsKey(adbkMbrSn)) {
@@ -171,8 +179,32 @@ public class AddressBookService {
             if (!kept.add(adbkMbrSn)) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "같은 구성원이 두 번 들어 있습니다.");
             }
+            validateContact(userDto, existingById.get(adbkMbrSn));
         }
         return kept;
+    }
+
+    // 수정은 구성원 전체를 다시 보내므로 기존 연락처의 변경하지 않은 값은 그대로 받는다.
+    private static void validateContact(AddressBookUserDto member, AddressBookUser existing) {
+        String name = member.getNm();
+        if ((existing == null || !Objects.equals(name, existing.getNm())) && (name == null || name.isBlank())) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "구성원 성명을 입력해 주세요.");
+        }
+        String email = member.getEmlAddr();
+        if (email != null && !email.isEmpty() && (existing == null || !email.equals(existing.getEmlAddr()))
+                && !EMAIL.matcher(email).matches()) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이메일 형식을 확인해 주세요.");
+        }
+        validatePhone(member.getMblTelno(), existing == null ? null : existing.getMblTelno());
+        validatePhone(member.getHomeTelno(), existing == null ? null : existing.getHomeTelno());
+        validatePhone(member.getOfcTelno(), existing == null ? null : existing.getOfcTelno());
+        validatePhone(member.getFaxNo(), existing == null ? null : existing.getFaxNo());
+    }
+
+    private static void validatePhone(String number, String existing) {
+        if (number != null && !number.equals(existing) && !PHONE.matcher(number).matches()) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "전화번호와 팩스 번호는 숫자만 입력해 주세요.");
+        }
     }
 
     private static AddressBookUser buildAddressBookUser(AddressBook entity, AddressBookUserDto userDto) {

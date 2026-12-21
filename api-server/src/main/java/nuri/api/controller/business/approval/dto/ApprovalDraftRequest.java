@@ -13,6 +13,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import nuri.business.service.informalsanction.dto.ApprovalStageRequest;
+import nuri.foundation.core.validation.Ymd;
 import java.util.List;
 
 /**
@@ -37,7 +38,10 @@ public class ApprovalDraftRequest {
     @Size(max = 20)
     private String aprvrId;
 
-    @Schema(description = "문서 제목", maxLength = 256)
+    @Schema(description = "문서 제목 (기안 화면 필수, API에서 생략 가능하나 공백만 입력할 수 없음)", maxLength = 256)
+    // Java 기본 \s에 없는 JavaScript trim() 공백도 제외한다. 생성 계약도 같은 정규식을 쓴다.
+    @Pattern(regexp = "^[\\s\\S]*[^\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF][\\s\\S]*$",
+            message = "제목을 입력해 주세요.")
     @Size(max = 256)
     private String docTtl;
 
@@ -64,8 +68,8 @@ public class ApprovalDraftRequest {
     @Setter(AccessLevel.NONE)
     private List<@NotBlank @Size(max = 20) String> references;
 
-    @Schema(description = "신청 일자(yyyyMMdd). 비우면 서버가 오늘(Asia/Seoul)로 채운다", pattern = "^\\d{8}$")
-    @Pattern(regexp = "^\\d{8}$")
+    @Schema(description = "신청 일자(yyyyMMdd). 비우면 서버가 오늘(Asia/Seoul)로 채운다", pattern = Ymd.OPTIONAL_PATTERN)
+    @Pattern(regexp = Ymd.OPTIONAL_PATTERN, message = "신청일을 확인해 주세요.")
     private String reqYmd;
 
     /**

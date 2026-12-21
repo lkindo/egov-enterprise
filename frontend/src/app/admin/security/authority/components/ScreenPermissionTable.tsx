@@ -85,9 +85,9 @@ const columnLabel = (column: ScreenColumnKey) => SCREEN_PERMISSION_COLUMNS[COLUM
 const CELL_PAD = 'px-[var(--work-cell-px)] py-[var(--work-cell-py)]';
 const CELL_CLASS = `border-b border-border ${CELL_PAD} text-center align-middle`;
 /** 이름 열 폭. 고정 첫 열이라 스크롤 여백(scroll-pl)과 같은 값이어야 칸이 첫 열 밑에 가리지 않는다. */
-const NAME_COLUMN_CLASS = 'w-[15rem] min-w-[15rem]';
+const NAME_COLUMN_CLASS = 'w-[15rem] min-w-[15rem] max-sm:w-[9rem] max-sm:min-w-[9rem]';
 /** 고정 머리글 높이(한 줄, 약 1.75rem)·고정 첫 열 폭만큼의 스크롤 여백(WCAG 2.4.11). */
-const SCROLL_PADDING_CLASS = 'scroll-pt-8 scroll-pl-[15rem]';
+const SCROLL_PADDING_CLASS = 'scroll-pt-8 scroll-pl-[15rem] max-sm:scroll-pl-[9rem]';
 const CHANGED_CLASS = 'data-[changed=true]:ring-2 data-[changed=true]:ring-primary data-[changed=true]:ring-offset-1';
 const GROUP_CODE_EXCLUSIONS = '보호 권한·타인 자료 권한·다른 화면 진입 권한 제외';
 /** '화면 진입' 묶음 칸의 제외 — 보호·타인 자료 진입 권한은 더하지도 끄지도 않고, 그런 권한이 필요한 화면은 '직접 고르기'로 센다. */
@@ -553,6 +553,7 @@ export function ScreenPermissionTable({
           </div>
         </details>
       </div>
+      <p className="text-xs text-muted-foreground sm:hidden">표를 좌우로 움직여 권한과 상태를 확인하세요.</p>
       <span id={changedDescriptionId} className="sr-only">저장하지 않은 변경</span>
       {/* 보호 권한 설명은 닫힌 '이 표 읽는 법' 밖에 늘 둔다 — 닫힌 details 안을 가리키는 설명은 브라우저 접근성 트리에서 비어 버린다
           (2026-10-05 반박 리뷰 CDP 실측, jsdom 은 이를 모델링하지 않아 계약은 대상이 details 밖인지를 본다). */}
@@ -602,7 +603,7 @@ export function ScreenPermissionTable({
                           // '현재 줄' 띠가 가리키는 줄 — 왼쪽 안쪽 선으로 잇는다(배치를 바꾸지 않는 그림자).
                           currentRowKey === row.key && 'shadow-[inset_3px_0_0_0_var(--color-primary)]')}>
                         {/* 내용 폭을 첫 열 폭 안으로 묶는다 — 표 칸의 max-width 는 자동 배치에서 지켜지지 않아, 안쪽 상자가 말줄임의 기준이다. */}
-                        <div className="flex max-w-[13.5rem] items-center gap-1" style={{ paddingLeft: `${row.depth}rem` }}>
+                        <div className="flex max-w-[13.5rem] max-sm:max-w-[7.5rem] items-center gap-1" style={{ paddingLeft: `${row.depth}rem` }}>
                           {group ? <Button type="button" variant="ghost" size="icon-xs" aria-expanded={open} disabled={narrowed}
                             aria-label={`${row.name} 하위 메뉴 ${open ? '접기' : '펼치기'}`} onClick={() => toggleExpanded(row.key)}>
                             {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}

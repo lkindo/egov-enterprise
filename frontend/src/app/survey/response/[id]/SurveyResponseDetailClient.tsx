@@ -66,7 +66,7 @@ export default function SurveyResponseDetailClient({ srvyRspnsSn }: { srvyRspnsS
                     <CardContent className="space-y-6 relative z-10">
                         <div className="space-y-1">
                             <p className="text-3xl font-bold tracking-tighter">{response?.rspnsNm}</p>
-                            <p className="text-xs font-bold text-muted-foreground">응답자 프로필</p>
+                            <p className="text-xs font-bold text-surface-inverse-foreground">응답자 프로필</p>
                         </div>
                         <div className="space-y-4 pt-4 border-t border-white/10">
                             <div className="flex items-center gap-3">

@@ -85,7 +85,7 @@ export function buildAuditColumns(selectedItemId: string | number | null): Monit
               <span className="text-xs text-muted-foreground">{log.srvcNm}</span>
               <span className="text-xs tabular-nums text-muted-foreground">{toDisplayYmd(log.ocrnYmd)}</span>
             </div>
-            <h4 className="max-w-[280px] truncate text-[length:var(--font-size-body)] font-medium text-foreground">{log.methodNm}</h4>
+            <p className="max-w-[280px] truncate text-[length:var(--font-size-body)] font-medium text-foreground">{log.methodNm}</p>
           </div>
         </div>
       ),
@@ -110,7 +110,7 @@ export function buildSystemLogColumns(selectedItemId: string | number | null): M
               <span className="text-xs text-muted-foreground">{log.srvcNm}</span>
               <span className="text-xs tabular-nums text-muted-foreground">{toDisplayYmd(log.ocrnYmd)}</span>
             </div>
-            <h4 className="max-w-[280px] truncate text-[length:var(--font-size-body)] font-medium text-foreground">{log.methodNm}</h4>
+            <p className="max-w-[280px] truncate text-[length:var(--font-size-body)] font-medium text-foreground">{log.methodNm}</p>
           </div>
         </div>
       ),
@@ -135,7 +135,7 @@ export function buildLoginLogColumns(selectedItemId: string | number | null): Mo
               <span className="text-xs text-muted-foreground">{log.loginId}</span>
               <span className="text-xs tabular-nums text-muted-foreground">{toSeoulDisplayDateTime(log.creatDt)}</span>
             </div>
-            <h4 className="max-w-[280px] truncate text-[length:var(--font-size-body)] font-medium text-foreground">{log.loginMthd && loginMethodLabel(log.loginMthd)}</h4>
+            <p className="max-w-[280px] truncate text-[length:var(--font-size-body)] font-medium text-foreground">{log.loginMthd && loginMethodLabel(log.loginMthd)}</p>
           </div>
         </div>
       ),

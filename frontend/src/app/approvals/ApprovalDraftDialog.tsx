@@ -65,7 +65,6 @@ const contentSchema = ApprovalDraftRequestSchema.pick({ taskSeCd: true, docTtl: 
   taskSeCd: z.string().trim().min(1, '업무 구분을 선택해 주세요.').max(12),
   docTtl: z.string().trim().min(1, '제목을 입력해 주세요.').max(256, '제목은 256자 이내로 입력해 주세요.'),
   docCn: z.string().max(4000, '본문은 4000자 이내로 입력해 주세요.'),
-  reqYmd: z.string().regex(/^\d{8}$/, '신청일을 확인해 주세요.'),
 });
 const stageSchema = ApprovalStageRequestSchema.extend({
   kind: z.enum(['APPROVAL', 'AGREEMENT']),
@@ -218,7 +217,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   const taskTemplate = taskOptions.find(code => code.dtlCd === effectiveTask)?.dtlCdExpln?.trim() ?? '';
   const suggestions = useQuery({ ...approvalQueryOptions.suggestions(effectiveTask), enabled: isOpen && step === 1 && !resubmission });
   const absentById = new Map(checked.map(profile => [profile.esntlId, Boolean(profile.absent)]));
-  const content = { taskSeCd: effectiveTask, docTtl, docCn, reqYmd };
+  const content = { taskSeCd: effectiveTask, docTtl, docCn, reqYmd: reqYmd || undefined };
   const refereeIds = referees.map(person => person.esntlId ?? '');
   const lineIds = stages.flatMap(stage => stage.users.map(person => person.esntlId ?? ''));
   const existingRefereeIds = existingReferees.map(person => person.userId ?? '');
@@ -458,7 +457,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
       if (!isSameDraftAuth()) return;
       setTemporaryDraft({ temporaryDraftSn: saved.temporaryDraftSn, version: saved.version });
       // 신청일은 임시저장하지 않는다(이어 쓰면 오늘로 시작한다). 오늘이 아닌 신청일은 저장되지 않은 변경이므로 닫을 때 계속 묻는다.
-      const unsavedDate = reqYmd !== getTodayYmd();
+      const unsavedDate = reqYmd !== '' && reqYmd !== getTodayYmd();
       setEdited(unsavedDate);
       const savedAt = savedAtLabel(saved.mdfcnDt);
       setTemporaryNotice(`임시저장했습니다${savedAt ? ` · ${savedAt}` : ''}.${droppedStages > 0 ? ` 결재자가 없는 단계 ${droppedStages}개는 저장하지 않았습니다.` : ''}${unsavedDate ? ' 신청일은 저장하지 않습니다 — 이어 쓰면 오늘 날짜로 시작합니다.' : ''}`);

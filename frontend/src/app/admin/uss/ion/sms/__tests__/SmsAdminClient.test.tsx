@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   queries: {} as Record<string, { queryFn?: () => unknown }>,
   /** 발송 가능 상태 조회 결과. undefined = 아직 판정 못 함(배너를 띄워야 하는 쪽). */
-  deliveryStatusData: undefined as { deliveryConfigured?: boolean; defaultSenderTelno?: string | null; senderTelnoLocked?: boolean; dispatchesPerHour?: number; maxRecipientsPerRequest?: number } | undefined,
+  deliveryStatusData: undefined as { senderImplementation?: string; deliveryConfigured?: boolean; defaultSenderTelno?: string | null; senderTelnoLocked?: boolean; dispatchesPerHour?: number; maxRecipientsPerRequest?: number } | undefined,
   /** 피커 stub 이 마지막으로 받은 주소록 출처. 조합 지점이 무엇을 주입했는지 동일성으로 본다. */
   pickerProps: { addressBook: undefined as unknown },
   /** 목록 조회 결과. 비우면 빈 목록이다. */
@@ -106,14 +106,14 @@ import { useRecipientAddressBook } from '@/app/components/ui/recipient-picker-so
 import { inProjection } from '@/test-utils/projection';
 
 async function openSmsForm(user: ReturnType<typeof userEvent.setup>) {
-  render(<SmsAdminClient initialSmsList={null} />);
+  const view = render(<SmsAdminClient initialSmsList={null} />);
   await user.click(screen.getByRole('button', { name: /새 메시지 구성/ }));
   const dialog = await screen.findByRole('dialog');
   const scope = within(dialog);
   const recipient = scope.getByPlaceholderText('010-0000-0000');
   const content = scope.getByPlaceholderText('메시지 내용을 입력하세요...');
   const submit = scope.getByRole('button', { name: /발송/ });
-  return { recipient, content, submit, form: submit.closest('form')! };
+  return { recipient, content, submit, form: submit.closest('form')!, refresh: () => view.rerender(<SmsAdminClient initialSmsList={null} />) };
 }
 
 /**
@@ -302,6 +302,48 @@ describe('SmsAdminClient send validation', () => {
     fireEvent.submit(fields.form);
 
     expect(await screen.findAllByText('발신 번호를 입력해 주세요.')).not.toHaveLength(0);
+    expect(mocks.sendSms).not.toHaveBeenCalled();
+  });
+
+  it('발신 번호 잠금 설정이 뒤늦게 도착해도 등록 번호로 바꾸고 작성 중인 내용과 수신자는 보존한다', async () => {
+    mocks.deliveryStatusData = undefined;
+    const fields = await openSmsForm(userEvent.setup());
+    const sender = screen.getByLabelText(/발신 번호/);
+    fireEvent.change(sender, { target: { value: '1588-0000' } });
+    fireEvent.change(fields.recipient, { target: { value: '010-1234-5678' } });
+    fireEvent.change(fields.content, { target: { value: '작성 중' } });
+    mocks.deliveryStatusData = { deliveryConfigured: true, defaultSenderTelno: '0212345678', senderTelnoLocked: true };
+    fields.refresh();
+    expect(sender).toHaveAttribute('readonly');
+    expect(sender).toHaveValue('0212345678');
+    fireEvent.click(fields.submit);
+    await waitFor(() => expect(mocks.sendSms).toHaveBeenCalledWith(expect.objectContaining({
+      sndngTelno: '0212345678', sndngCn: '작성 중', recipients: [{ rcptnTelno: '01012345678' }],
+    })));
+  });
+
+  it('작성 한도는 80자이고 SENS에서는 단문 90바이트 경계에 맞춰 장문 전환을 알린다', async () => {
+    mocks.deliveryStatusData = {
+      deliveryConfigured: true, senderImplementation: 'NaverSensSmsSender', defaultSenderTelno: '0212345678', senderTelnoLocked: true,
+    };
+    const fields = await openSmsForm(userEvent.setup());
+    expect(fields.content).toHaveAttribute('maxlength', '80');
+    fireEvent.change(fields.content, { target: { value: '가'.repeat(45) } });
+    expect(screen.getByText(/45 \/ 80자/)).toBeInTheDocument();
+    expect(screen.queryByText(/장문으로 발송됩니다/)).not.toBeInTheDocument();
+    fireEvent.change(fields.content, { target: { value: '가'.repeat(46) } });
+    expect(screen.getByText(/92 \/ 90바이트.*장문으로 발송됩니다/)).toBeInTheDocument();
+  });
+
+  it('작성 중 권한이 사라지면 열린 양식에서 발송할 수 없다', async () => {
+    mocks.deliveryStatusData = { deliveryConfigured: true, defaultSenderTelno: '1588-0000' };
+    const fields = await openSmsForm(userEvent.setup());
+    fireEvent.change(fields.recipient, { target: { value: '010-1234-5678' } });
+    fireEvent.change(fields.content, { target: { value: '작성 중' } });
+    auth.permissions = ['SMS_READ'];
+    fields.refresh();
+    expect(fields.submit).toBeDisabled();
+    await act(async () => { fireEvent.submit(fields.form); });
     expect(mocks.sendSms).not.toHaveBeenCalled();
   });
 

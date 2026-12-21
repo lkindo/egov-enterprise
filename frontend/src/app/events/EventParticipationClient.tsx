@@ -87,6 +87,8 @@ export default function EventParticipationClient() {
             const status = event.myStatus as EventApplicationStatus | null | undefined;
             const holdsSeat = status === 'APPLIED' || status === 'APPROVED';
             const name = event.evntNm || '행사';
+            const expandable = (event.evntCn?.length ?? 0) > 80;
+            const expanded = expandedId === event.evntSn;
             const seats = event.pscpNope ? `${event.seatsTaken ?? 0}/${event.pscpNope}명` : `${event.seatsTaken ?? 0}명 신청 · 정원 없음`;
             return (
               <li key={event.evntSn} className="space-y-3 rounded-md border border-border bg-card p-4" aria-label={name}>
@@ -94,10 +96,10 @@ export default function EventParticipationClient() {
                   <h2 className="text-[length:var(--font-size-body)] font-semibold text-foreground">{name}</h2>
                   {event.evntCn && (
                     <div>
-                      <p className={`${expandedId === event.evntSn ? '' : 'line-clamp-3 '}whitespace-pre-wrap text-sm text-muted-foreground`}>{event.evntCn}</p>
-                      {event.evntCn.length > 80 && (
-                        <button type="button" className="text-xs text-primary hover:underline" onClick={() => setExpandedId(expandedId === event.evntSn ? null : (event.evntSn ?? null))}>
-                          {expandedId === event.evntSn ? '접기' : '상세 보기'}
+                      <p className={`${expandable && !expanded ? 'line-clamp-3 ' : ''}whitespace-pre-wrap wrap-anywhere text-sm text-muted-foreground`}>{event.evntCn}</p>
+                      {expandable && (
+                        <button type="button" aria-expanded={expanded} className="text-xs text-primary hover:underline" onClick={() => setExpandedId(expanded ? null : (event.evntSn ?? null))}>
+                          {expanded ? '접기' : '상세 보기'}
                         </button>
                       )}
                     </div>

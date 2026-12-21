@@ -134,9 +134,9 @@ export default function LayoutManagerClient() {
         </div>
       </div>
 
-      <div className="grid grid-cols-12 gap-10 mt-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 mt-4">
         {/* 좌측: 디자인 토큰 조절 패널 */}
-        <div className="col-span-12 lg:col-span-4 space-y-10">
+        <div className="min-w-0 lg:col-span-4 space-y-10">
 
           <section className="space-y-6">
             <h2 className="text-xl font-bold flex items-center gap-2 text-foreground">
@@ -160,7 +160,7 @@ export default function LayoutManagerClient() {
                       aria-label="기준 곡률 (rem)"
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="p-6 bg-muted rounded-lg border border-border">
                       <p className="text-xs font-bold text-muted-foreground mb-2">섹션 곡률</p>
                       <p className="text-2xl font-bold">{(baseRadius * RADIUS_MULTIPLIER.section).toFixed(2)}<span className="text-xs ml-1">rem</span></p>
@@ -195,7 +195,7 @@ export default function LayoutManagerClient() {
                     />
                   ))}
                 </div>
-                <div className="flex gap-4 p-1">
+                <div className="flex flex-wrap gap-4 p-1">
                   <Input
                     id="theme-primary-color"
                     type="color" value={themeConfig.primaryColor}
@@ -224,12 +224,12 @@ export default function LayoutManagerClient() {
         </div>
 
         {/* 우측: 시각적 시뮬레이터 — 토큰 미리보기는 이 컨테이너 스코프로 한정된다. */}
-        <div className="col-span-12 lg:col-span-8">
+        <div className="min-w-0 lg:col-span-8">
           <div
             style={previewVars}
-            className="h-full min-h-[700px] bg-muted/40 rounded-lg border-4 border-dashed border-border flex flex-col items-center justify-center p-12 relative overflow-hidden group"
+            className="h-full min-h-[700px] bg-muted/40 rounded-lg border-4 border-dashed border-border flex flex-col items-center justify-center p-3 sm:p-12 relative overflow-hidden group"
           >
-            <div className="absolute top-10 left-12 flex items-center gap-4">
+            <div className="mb-6 flex items-center gap-4">
               <h2 className="bg-card/80 backdrop-blur-md text-foreground text-xs font-bold px-5 py-2.5 rounded-lg flex items-center gap-3 shadow-lg">
                 <Monitor size={16} aria-hidden="true" className="text-primary" />
                 실시간 시뮬레이터
@@ -238,7 +238,7 @@ export default function LayoutManagerClient() {
 
             <div
               key={`${themeConfig.borderRadius}-${themeConfig.primaryColor}`}
-              className="bg-card border-2 shadow-sm p-14 w-full max-w-[580px] flex flex-col items-center text-center gap-12 transition-all"
+              className="bg-card border-2 shadow-sm p-4 sm:p-14 w-full max-w-[580px] flex flex-col items-center text-center gap-6 sm:gap-12 transition-all"
               style={{
                 borderRadius: 'var(--radius-hub-section)',
                 borderColor: 'hsl(var(--primary))',
@@ -252,7 +252,7 @@ export default function LayoutManagerClient() {
                 </div>
 
                 <div className="space-y-5">
-                  <p className="text-5xl font-bold tracking-tighter text-primary">
+                  <p className="text-2xl sm:text-5xl font-bold tracking-tighter text-primary">
                     UX 토큰 미리보기
                   </p>
                   <p className="text-muted-foreground font-bold text-xl leading-relaxed">
@@ -261,7 +261,7 @@ export default function LayoutManagerClient() {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-6 w-full">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 w-full">
                   {[1, 2].map(i => (
                     <div
                       key={i}
@@ -279,7 +279,7 @@ export default function LayoutManagerClient() {
                 */}
                 <div
                   role="presentation"
-                  className="w-full h-11 text-2xl font-bold gap-4 shadow-2xl px-10 bg-primary text-primary-foreground inline-flex items-center justify-center select-none"
+                  className="w-full min-h-11 text-base sm:text-2xl font-bold gap-2 sm:gap-4 shadow-2xl px-2 sm:px-10 bg-primary text-primary-foreground inline-flex items-center justify-center select-none"
                   style={{
                     borderRadius: 'var(--radius-hub-item)',
                     boxShadow: '0 25px 50px hsl(var(--primary) / 0.25)',

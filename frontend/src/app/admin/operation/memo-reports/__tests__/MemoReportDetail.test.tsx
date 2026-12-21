@@ -788,6 +788,7 @@ describe('메모보고 열람', () => {
     fireEvent.click(screen.getByRole('button', { name: '삭제' }));
 
     await waitFor(() => expect(mocks.deleteMemoReport).toHaveBeenCalledTimes(1));
+    expect(mocks.deleteMemoReport).toHaveBeenCalledWith(5, 0);
     const pending = screen.getByRole('button', { name: '삭제 중…' });
     expect(pending).toBeDisabled();
     expect(pending).toHaveAttribute('aria-busy', 'true');
@@ -799,6 +800,22 @@ describe('메모보고 열람', () => {
       expect.stringContaining('이미 처리된 보고입니다.'),
       'error',
     ));
+  });
+
+  it('삭제 응답이 도착하기 전에 화면을 떠나도 이전 목록을 다시 쓸 수 없게 한다', async () => {
+    let finish!: () => void;
+    mocks.deleteMemoReport.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    const { client, unmount } = renderClient();
+    fireEvent.click(await screen.findByRole('button', { name: '3분기 운영 보고 보고 열기' }));
+    await screen.findByText('서버 증설이 필요합니다.');
+    fireEvent.click(screen.getByRole('button', { name: '삭제' }));
+    await waitFor(() => expect(mocks.deleteMemoReport).toHaveBeenCalledWith(5, 0));
+    const list = client.getQueryCache().find({ queryKey: ['memo-reports'], exact: false });
+    expect(list?.state.isInvalidated).toBe(false);
+    unmount();
+    await act(async () => { finish(); });
+    expect(list?.state.isInvalidated).toBe(true);
+    expect(mocks.toast).not.toHaveBeenCalledWith('보고를 삭제했습니다.', 'success');
   });
 
   it('삭제는 대상을 밝힌 확인을 거치고 취소하면 아무것도 지우지 않는다', async () => {

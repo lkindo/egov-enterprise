@@ -315,7 +315,15 @@ async function approvalWorkflow(context: Context): Promise<Workflow> {
 async function reportWorkflow(context: Context): Promise<Workflow> {
   const { page, api, suffix, observation, defer } = context; const title = `Lab Report ${suffix}`; const updated = `${title} Updated`;
   let id: number | null = null; const model = new DeptJobPage(page);
-  defer(async () => { if (id !== null) await safeDelete(api, `/api/v1/work-reports/${id}`); });
+  defer(async () => {
+    if (id === null) return;
+    const route = `/api/v1/work-reports/${id}`;
+    const detail = await api.get(route);
+    if (detail.status() === 404) return;
+    expect(detail.status(), 'Owned report fixture read status').toBe(200);
+    const version = (await detail.json()).data.version as number;
+    expect((await api.delete(route, { params: { version } })).status(), 'Owned task fixture delete status').toBe(200);
+  });
   return { route: '/smart-toolkit/work-report?e2e=true', ready: async () => {
     await expect(page.getByRole('heading', { name: '업무 보고', exact: true })).toBeVisible();
     await expect(page.getByRole('tab', { name: '업무 보고', exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -337,8 +345,9 @@ async function reportWorkflow(context: Context): Promise<Workflow> {
       await observation.action('update', () => observation.enter(save), () => poll(async () => (await read<{ rptTtl: string }>(api, `/api/v1/work-reports/${id}`)).rptTtl === updated));
       await expect(edit).toBeHidden(); await observation.fill(model.searchInput, updated); await observation.enter(model.searchInput);
       const ownedDeletePath = `/api/v1/work-reports/${id}`;
+    const { version: deleteVersion } = await read<{ version: number }>(api, ownedDeletePath);
       context.guard.expectErrors([{ id: 'E2E-LAB-REPORT-DELETE-FAILURE', specScope: context.scope, channel: 'response',
-        urlPattern: new RegExp(`${ownedDeletePath}$`), method: 'DELETE', status: 500, messagePattern: null,
+        urlPattern: new RegExp(`${ownedDeletePath}[?]version=${deleteVersion}$`), method: 'DELETE', status: 500, messagePattern: null,
         minOccurrences: 1, maxOccurrences: 1, reason: '소유 보고서 한 건의 삭제 실패 후 행과 재시도 상태를 검증한다.', expiresAt: '2027-06-30' }]);
       let injected = 0;
       const ownedDelete = (url: URL) => url.pathname === ownedDeletePath;

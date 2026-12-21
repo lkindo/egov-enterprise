@@ -90,11 +90,11 @@ export type ApprovalSavedLineSummaryDto = z.infer<typeof ApprovalSavedLineSummar
 export const ApprovalDraftRequestSchema = /*#__PURE__*/ (() => z.object({
   taskSeCd: z.string().min(0).max(12),
   aprvrId: z.string().min(0).max(20).optional(),
-  docTtl: z.string().min(0).max(256).optional(),
+  docTtl: z.string().min(0).max(256).regex(new RegExp("^[\\s\\S]*[^\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF][\\s\\S]*$")).optional(),
   docCn: z.string().min(0).max(4000).optional(),
   stages: z.array(z.lazy(() => ApprovalStageRequestSchema)).min(1).max(10).optional(),
   references: z.array(z.string().min(0).max(20)).min(0).max(20).optional(),
-  reqYmd: z.string().regex(new RegExp("^\\d{8}$")).optional(),
+  reqYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional(),
   atchFileSn: z.number().int().optional(),
 }))();
 export type ApprovalDraftRequest = z.infer<typeof ApprovalDraftRequestSchema>;
@@ -115,11 +115,11 @@ export type ApprovalSupplementAnswerRequest = z.infer<typeof ApprovalSupplementA
 export const ApprovalResubmissionRequestSchema = /*#__PURE__*/ (() => z.object({
   taskSeCd: z.string().min(0).max(12),
   aprvrId: z.string().min(0).max(20).optional(),
-  docTtl: z.string().min(0).max(256).optional(),
+  docTtl: z.string().min(0).max(256).regex(new RegExp("^[\\s\\S]*[^\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF][\\s\\S]*$")).optional(),
   docCn: z.string().min(0).max(4000).optional(),
   stages: z.array(z.lazy(() => ApprovalStageRequestSchema)).min(1).max(10).optional(),
   references: z.array(z.string().min(0).max(20)).min(0).max(20).optional(),
-  reqYmd: z.string().regex(new RegExp("^\\d{8}$")).optional(),
+  reqYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional(),
   atchFileSn: z.number().int().optional(),
   version: z.number().int().min(0),
 }))();
@@ -560,22 +560,22 @@ export const ApprovalSavedLineSummaryDtoResponseSchema = /*#__PURE__*/ (() => z.
 export const ApprovalDraftRequestRequestSchema = /*#__PURE__*/ (() => z.object({
   taskSeCd: z.string().min(0).max(12),
   aprvrId: z.string().min(0).max(20).optional(),
-  docTtl: z.string().min(0).max(256).optional(),
+  docTtl: z.string().min(0).max(256).regex(new RegExp("^[\\s\\S]*[^\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF][\\s\\S]*$")).optional(),
   docCn: z.string().min(0).max(4000).optional(),
   stages: z.array(z.lazy(() => ApprovalStageRequestRequestSchema.strict())).min(1).max(10).optional(),
   references: z.array(z.string().min(0).max(20)).min(0).max(20).optional(),
-  reqYmd: z.string().regex(new RegExp("^\\d{8}$")).optional(),
+  reqYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional(),
   atchFileSn: z.number().int().optional(),
 }))();
 
 export const ApprovalDraftRequestResponseSchema = /*#__PURE__*/ (() => z.object({
   taskSeCd: z.string().min(0).max(12),
   aprvrId: z.string().min(0).max(20).optional().nullable(),
-  docTtl: z.string().min(0).max(256).optional().nullable(),
+  docTtl: z.string().min(0).max(256).regex(new RegExp("^[\\s\\S]*[^\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF][\\s\\S]*$")).optional().nullable(),
   docCn: z.string().min(0).max(4000).optional().nullable(),
   stages: z.array(z.lazy(() => ApprovalStageRequestResponseSchema)).min(1).max(10).optional().nullable(),
   references: z.array(z.string().min(0).max(20).optional().nullable()).min(0).max(20).optional().nullable(),
-  reqYmd: z.string().regex(new RegExp("^\\d{8}$")).optional().nullable(),
+  reqYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional().nullable(),
   atchFileSn: z.number().int().optional().nullable(),
 }))();
 
@@ -604,11 +604,11 @@ export const ApprovalSupplementAnswerRequestResponseSchema = /*#__PURE__*/ (() =
 export const ApprovalResubmissionRequestRequestSchema = /*#__PURE__*/ (() => z.object({
   taskSeCd: z.string().min(0).max(12),
   aprvrId: z.string().min(0).max(20).optional(),
-  docTtl: z.string().min(0).max(256).optional(),
+  docTtl: z.string().min(0).max(256).regex(new RegExp("^[\\s\\S]*[^\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF][\\s\\S]*$")).optional(),
   docCn: z.string().min(0).max(4000).optional(),
   stages: z.array(z.lazy(() => ApprovalStageRequestRequestSchema.strict())).min(1).max(10).optional(),
   references: z.array(z.string().min(0).max(20)).min(0).max(20).optional(),
-  reqYmd: z.string().regex(new RegExp("^\\d{8}$")).optional(),
+  reqYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional(),
   atchFileSn: z.number().int().optional(),
   version: z.number().int().min(0),
 }))();
@@ -616,11 +616,11 @@ export const ApprovalResubmissionRequestRequestSchema = /*#__PURE__*/ (() => z.o
 export const ApprovalResubmissionRequestResponseSchema = /*#__PURE__*/ (() => z.object({
   taskSeCd: z.string().min(0).max(12),
   aprvrId: z.string().min(0).max(20).optional().nullable(),
-  docTtl: z.string().min(0).max(256).optional().nullable(),
+  docTtl: z.string().min(0).max(256).regex(new RegExp("^[\\s\\S]*[^\\s\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF][\\s\\S]*$")).optional().nullable(),
   docCn: z.string().min(0).max(4000).optional().nullable(),
   stages: z.array(z.lazy(() => ApprovalStageRequestResponseSchema)).min(1).max(10).optional().nullable(),
   references: z.array(z.string().min(0).max(20).optional().nullable()).min(0).max(20).optional().nullable(),
-  reqYmd: z.string().regex(new RegExp("^\\d{8}$")).optional().nullable(),
+  reqYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional().nullable(),
   atchFileSn: z.number().int().optional().nullable(),
   version: z.number().int().min(0),
 }))();

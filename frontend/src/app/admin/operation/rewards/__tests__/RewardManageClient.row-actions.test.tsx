@@ -100,6 +100,7 @@ vi.mock('@/services/foundation/operation/RewardAdminService', () => ({
 }));
 
 const REWARD = {
+  version: 3,
   rwrdSn: 7, rwardNm: '모범 사원상', rwardwnrId: 'USER-001', rwardwnrNm: '홍길동', rwardwnrDeptNm: '총무과',
   rwardCode: 'R01', rwardDe: '20260826', pblenCn: '공적 내용', frstRgtrId: 'operator',
 };
@@ -162,6 +163,23 @@ describe('RewardManageClient 행 액션', () => {
     expect(screen.getByText('ID GONE-01')).toBeInTheDocument();
   });
 
+  it('포상 일자와 공적 내용이 없던 기록은 두 값을 임의로 채우지 않고 명칭을 고칠 수 있다', async () => {
+    const page = pageOf({ ...REWARD, rwardDe: undefined, pblenCn: undefined });
+    mocks.getRewardList.mockResolvedValue(page);
+    renderWithClient(<RewardManageClient initialPage={page} />);
+    fireEvent.click(await screen.findByRole('button', { name: '모범 사원상 수정' }));
+    const scope = within(await screen.findByRole('region', { name: '포상 기록 수정' }));
+    expect(scope.getByRole('textbox', { name: /포상 일자/ })).not.toHaveAttribute('aria-required', 'true');
+    expect(scope.getByRole('textbox', { name: /공적 내용/ })).not.toHaveAttribute('aria-required', 'true');
+    fireEvent.change(scope.getByRole('textbox', { name: /^포상 명칭/ }), { target: { value: '우수 사원상' } });
+    fireEvent.click(scope.getByRole('button', { name: '수정 저장' }));
+    await waitFor(() => expect(mocks.updateReward).toHaveBeenCalledTimes(1));
+    const submitted = mocks.updateReward.mock.calls[0]![1];
+    expect(submitted.rwardNm).toBe('우수 사원상');
+    expect(submitted.rwardDe).toBeUndefined();
+    expect(submitted.pblenCn).toBeUndefined();
+  });
+
   it('[2026-10-20] 수정에서 수상자를 바꾸면 새 사람의 식별자를 보낸다', async () => {
     renderWithClient(<RewardManageClient initialPage={pageOf(REWARD)} />);
     fireEvent.click(await screen.findByRole('button', { name: '모범 사원상 수정' }));
@@ -186,7 +204,7 @@ describe('RewardManageClient 행 액션', () => {
     fireEvent.click(remove);
 
     await waitFor(() => expect(mocks.deleteReward).toHaveBeenCalledTimes(1));
-    expect(mocks.deleteReward).toHaveBeenCalledWith(7);
+    expect(mocks.deleteReward).toHaveBeenCalledWith(7, 3);
     expect(mocks.confirm).toHaveBeenCalledTimes(1);
     const busy = screen.getByRole('button', { name: '모범 사원상 삭제 중' });
     expect(busy).toBeDisabled();

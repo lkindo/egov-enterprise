@@ -152,6 +152,11 @@ test('buildManualSite escapes raw HTML/XSS, blocks direct markdown images, and e
     '[제어문자우회](<\u0001javascript:alert(4)>)',
     '',
     '리터럴 &lt;script&gt; 예시',
+    '[관리자 설명](admin-secret.md)',
+    '[다른 경로의 설명](../survey/admin-secret.md)',
+    '[같은 문서](./user-xss.md#details)',
+    '[외부 문서](https://example.org/admin-secret.md)',
+    '[제외된 문서](unavailable.md)',
     '',
     '<!-- shot: user-only-shot -->',
     '',
@@ -190,6 +195,11 @@ test('buildManualSite escapes raw HTML/XSS, blocks direct markdown images, and e
   });
 
   const userHtml = readFileSync(join(outDir, 'html/user/survey-user-xss.html'), 'utf8');
+  assert.ok(userHtml.includes('href="../admin/survey-admin-secret.html"'));
+  assert.ok(userHtml.includes('href="../admin/survey-admin-secret.html">다른 경로의 설명</a>'));
+  assert.ok(userHtml.includes('href="survey-user-xss.html#details"'));
+  assert.ok(userHtml.includes('href="https://example.org/admin-secret.md"'));
+  assert.ok(userHtml.includes('제외된 문서') && !userHtml.includes('href="unavailable.md"'));
   assert.ok(!userHtml.includes('<script>alert(1)</script>'));
   assert.ok(userHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   assert.ok(!userHtml.includes('javascript:alert(2)'));

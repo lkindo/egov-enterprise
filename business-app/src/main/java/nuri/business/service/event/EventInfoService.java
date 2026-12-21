@@ -208,16 +208,15 @@ public class EventInfoService {
     }
 
     @Transactional
-    public void deleteEvent(Long evntSn) {
+    public void deleteEvent(Long evntSn, Integer version) {
         SecurityUtil.assertPermission("EVENT_DELETE");
         log.warn("Deleting event serial number: {}", evntSn);
         // 신청·취소·승인(EventApplicationService)과 같은 행 잠금 뒤에 센다. 잠그지 않고 세면, 센 뒤 커밋 전에 들어온 신청이
         //   아래 삭제와 함께 CASCADE 로 지워진다 — 신청자는 접수됐다는 응답을 받고도 기록이 사라진다.
         EventInfo eventInfo = lockEvent(evntSn);
         assertDeleteOwnerOrAll(eventInfo);
-        // [2026-09-26 DIP V9] 외부인사가 이 행사를 참조한다(fk_tb_extrl_hr_info_tb_event_info, NO ACTION).
-        //   종전에는 삭제가 DB 무결성 오류로 끝나 사용자는 이유를 몰랐다. 건수를 밝혀 거부하고,
-        //   외부인사를 자동으로 지우지 않는다 — 명단 삭제는 사용자가 확인하고 할 일이다.
+        EntityVersions.assertCurrent(version, eventInfo.getVersion());
+        // 외부인사 명단은 자동 삭제하지 않는다. FK 위반 대신 남은 인원을 알려 정리할 수 있게 한다.
         long externalHrCount = externalHrRepository.countByEvntSn(evntSn);
         if (externalHrCount > 0) {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,

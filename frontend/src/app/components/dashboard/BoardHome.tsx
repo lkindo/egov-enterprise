@@ -116,8 +116,8 @@ function HomeListSection({ title, items, total, unavailable, moreHref, moreLabel
   const headingId = useId();
 
   return (
-    <section aria-labelledby={headingId} className="rounded-md border border-border bg-card">
-      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
+    <section aria-labelledby={headingId} className="min-w-0 rounded-md border border-border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
         <h2 id={headingId} className="text-[length:var(--font-size-body)] font-semibold text-foreground">
           {title}
         </h2>

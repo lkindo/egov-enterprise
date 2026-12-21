@@ -127,7 +127,11 @@ test.describe('행사 참가 신청', () => {
           }
         }
       }
-      expect((await request.delete(`${API_BASE}/admin/operation/events/${evntSn}`, { headers })).ok()).toBe(true);
+      const route = `${API_BASE}/admin/operation/events/${evntSn}`;
+      const detail = await request.get(route, { headers });
+      expect(detail.ok()).toBe(true);
+      const version = (await detail.json()).data.version as number;
+      expect((await request.delete(route, { headers, params: { version } })).ok()).toBe(true);
     }
   });
 });

@@ -38,7 +38,7 @@ export const recipientAddressBookSource: RecipientAddressBookSource = {
     const book = await addressbookUserService.getAddressBook(bookId);
     return (book.adbkMan ?? []).map((card) => ({
       id: card.adbkMbrSn,
-      name: card.nm,
+      name: card.nm ?? '',
       email: card.emlAddr,
       phone: card.mblTelno,
     }));

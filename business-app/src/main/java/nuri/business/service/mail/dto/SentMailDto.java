@@ -16,6 +16,8 @@ import lombok.NoArgsConstructor;
 @Schema(description = "발송 메일 정보")
 public class SentMailDto {
 
+    public static final int MAX_RECIPIENTS_PER_REQUEST = 100;
+
     @Schema(description = "이메일 발신 일련번호")
     private Long emlDsptchSn;
 
@@ -43,10 +45,10 @@ public class SentMailDto {
             arraySchema = @Schema(description = "수신자 목록 — 사용자(esntlId) 또는 주소(emlAddr). 발송 요청 전용(응답에는 실리지 않는다)",
                     accessMode = Schema.AccessMode.WRITE_ONLY),
             schema = @Schema(implementation = MailRecipientDto.class),
-            maxItems = 100)
+            maxItems = MAX_RECIPIENTS_PER_REQUEST)
     // 요청 전용 — 읽기 매퍼가 채우지 않으며 직렬화에서도 제외한다(개인정보 응답 census 의 명시 예외 근거).
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
-    @Size(max = 100)
+    @Size(max = MAX_RECIPIENTS_PER_REQUEST)
     @Builder.Default
     private java.util.List<@NotNull @jakarta.validation.Valid MailRecipientDto> recipients = new java.util.ArrayList<>();
 

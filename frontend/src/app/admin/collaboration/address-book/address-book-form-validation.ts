@@ -44,7 +44,7 @@ const memberEmailSchema = AddressBookUserDtoSchema.shape.emlAddr
   .unwrap()
   .trim()
   .refine(
-    (value) => value.length === 0 || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
+    (value) => value.length === 0 || /^[^\s@.]+(?:\.[^\s@.]+)*@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value),
     '이메일 형식을 확인해 주세요.',
   );
 
@@ -81,6 +81,8 @@ export const addressBookEditValidationLabels = {
 };
 
 const createFieldAliases: Record<string, string> = {
+  'adbkMan.0.nm': 'nm',
+  'adbkMan[0].nm': 'nm',
   'adbkMan.0.emlAddr': 'email',
   'adbkMan.0.mblTelno': 'telNo',
   'adbkMan[0].emlAddr': 'email',
@@ -138,7 +140,7 @@ type NullableMemberFields = {
 export function toMemberRequest(member: NullableMemberFields): NameCard {
   return {
     adbkMbrSn: member.adbkMbrSn ?? undefined,
-    nm: member.nm ?? '',
+    nm: member.nm ?? undefined,
     emlAddr: member.emlAddr ?? undefined,
     homeTelno: member.homeTelno ?? undefined,
     mblTelno: member.mblTelno ?? undefined,

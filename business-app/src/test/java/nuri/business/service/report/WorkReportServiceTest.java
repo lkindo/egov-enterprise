@@ -7,6 +7,7 @@ import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.service.file.AttachmentAssignmentPolicy;
 import nuri.business.service.report.dto.WorkReportDto;
 import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.security.service.CustomUserDetails;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -282,10 +283,11 @@ class WorkReportServiceTest {
                 .rptpSn(1L)
                 .rptTtl("주간보고")
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(report, "version", 0);
         when(workReportRepository.findById(1L)).thenReturn(Optional.of(report));
 
         try (var mocked = mockStatic(nuri.business.security.util.SecurityUtil.class)) {
-            workReportService.deleteWorkReport(1L);
+            workReportService.deleteWorkReport(1L, 0);
         }
 
         verify(workReportRepository, times(1)).delete(report);
@@ -299,10 +301,11 @@ class WorkReportServiceTest {
                 .rptTtl("첨부보고")
                 .atchFileSn(301L)
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(report, "version", 0);
         when(workReportRepository.findById(2L)).thenReturn(Optional.of(report));
 
         try (var mocked = mockStatic(nuri.business.security.util.SecurityUtil.class)) {
-            workReportService.deleteWorkReport(2L);
+            workReportService.deleteWorkReport(2L, 0);
         }
 
         org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(workReportRepository, attachmentAssignmentPolicy);
@@ -390,8 +393,10 @@ class WorkReportServiceTest {
         WorkReportDto seenByDisplayedAuthor = workReportService.getWorkReport(8L);
         assertEquals(Boolean.FALSE, seenByDisplayedAuthor.getEditable());
         assertEquals(Boolean.FALSE, seenByDisplayedAuthor.getDeletable());
-        // 쓰기 가드도 같은 축이라 힌트가 거짓이면 실제 수정도 거부된다.
-        assertThrows(BusinessException.class, () -> workReportService.deleteWorkReport(8L));
+        // 권한 없는 사용자는 버전 누락 여부에 앞서 거부한다.
+        BusinessException denied = assertThrows(BusinessException.class, () -> workReportService.deleteWorkReport(8L, null));
+        assertEquals(CommonErrorCode.ACCESS_DENIED, denied.getErrorCode());
+        verify(workReportRepository, never()).delete(any(WorkReport.class));
 
         authenticateWithPermissions("migrator", "WORK_RPT_READ", "WORK_RPT_UPDATE", "WORK_RPT_DELETE");
         WorkReportDto seenByRegistrant = workReportService.getWorkReport(8L);
@@ -557,5 +562,23 @@ class WorkReportServiceTest {
         workReportService.getWorkReportList(null, "2", "1", "핵심", pageable);
 
         verify(workReportRepository).searchWorkReports(null, "1", "핵심", "2", pageable);
+    }
+
+    @Test
+    void deleteWorkReport_rejectsStaleOrMissingVersion() {
+        authenticateWithPermissions("writer", "WORK_RPT_DELETE");
+        WorkReport entity = WorkReport.builder().rptpSn(1L).build();
+        entity.setFrstRgtrId("writer");
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 2);
+        when(workReportRepository.findById(1L)).thenReturn(Optional.of(entity));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> workReportService.deleteWorkReport(1L, 1))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> workReportService.deleteWorkReport(1L, null))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        verify(workReportRepository, org.mockito.Mockito.never()).delete(any(WorkReport.class));
+        org.mockito.Mockito.verifyNoInteractions(attachmentAssignmentPolicy);
     }
 }

@@ -318,11 +318,11 @@ class ExternalHrApiControllerTest extends ControllerTestSupport {
     @WithMockCustomUser(username = "admin", esntlId = "admin", role = "ADMIN")
     @DisplayName("외부인사를 삭제한다")
     void deleteExternalHr_succeeds() throws Exception {
-        mockMvc.perform(delete("/api/v1/admin/operation/external-hr/1/HR001").accept(MediaType.APPLICATION_JSON))
+        mockMvc.perform(delete("/api/v1/admin/operation/external-hr/1/HR001").param("version", "3").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        verify(externalHrService).deleteExternalHr(1L, "HR001");
+        verify(externalHrService).deleteExternalHr(1L, "HR001", 3);
     }
 
     @Test
@@ -338,5 +338,14 @@ class ExternalHrApiControllerTest extends ControllerTestSupport {
                     .andExpect(jsonPath("$.errors[0].field").value(field));
         }
         verify(externalHrService, org.mockito.Mockito.never()).createExternalHr(any(ExternalHrDto.class));
+    }
+
+    @Test
+    @WithMockCustomUser(username = "admin", esntlId = "admin", role = "ADMIN")
+    void deleteExternalHr_rejectsNegativeVersion() throws Exception {
+        mockMvc.perform(delete("/api/v1/admin/operation/external-hr/1/HR001").param("version", "-1"))
+                .andExpect(status().isBadRequest());
+
+        org.mockito.Mockito.verifyNoInteractions(externalHrService);
     }
 }

@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { permissions: [], authorizationVersion: 'v1' } }),
+  useAuth: () => ({ user: { permissions: ['COMMUNITY_JOIN'], authorizationVersion: 'v1' } }),
 }));
 vi.mock('next/link', () => ({
   default: ({ children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props}>{children}</a>,

@@ -46,11 +46,11 @@ function renderDialog(props: Partial<React.ComponentProps<typeof ApprovalDraftDi
   const onClose = vi.fn(); const onCreated = vi.fn();
   return { onClose, onCreated, ...render(<QueryClientProvider client={queryClient}><ApprovalDraftDialog isOpen onClose={onClose} onCreated={onCreated} {...props} /></QueryClientProvider>) };
 }
-async function fillContent() {
+async function fillContent(date = '2026-09-16') {
   fireEvent.change(await screen.findByRole('combobox', { name: '업무 구분' }), { target: { value: '01' } });
   fireEvent.change(screen.getByLabelText('제목 (필수)'), { target: { value: '출장 승인 요청' } });
   fireEvent.change(screen.getByLabelText('본문 (선택)'), { target: { value: '출장 일정과 예산을 확인해 주세요.' } });
-  fireEvent.change(screen.getByLabelText('신청일'), { target: { value: '2026-09-16' } });
+  fireEvent.change(screen.getByLabelText('신청일'), { target: { value: date } });
   fireEvent.click(screen.getByRole('button', { name: '다음' }));
 }
 /** 단계의 피커를 펼쳐 이름으로 찾고, 한 사람을 넣은 뒤 접는다. */
@@ -114,6 +114,15 @@ describe('ApprovalDraftDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: '결재 상신' }));
     await waitFor(() => expect(mocks.createDraft).toHaveBeenCalledWith({ taskSeCd: '01', docTtl: '출장 승인 요청', docCn: '출장 일정과 예산을 확인해 주세요.', reqYmd: '20260916', stages: [{ kind: 'APPROVAL', approverIds: ['BOSS'] }] }));
     expect(onCreated).toHaveBeenCalledWith(88); expect(onClose).toHaveBeenCalled();
+  });
+  it('신청일을 지우면 최종 확인에서 한국 기준 상신일을 안내하고 서버가 날짜를 채운다', async () => {
+    renderDialog(); await fillContent('');
+    await pick(1, '김결재');
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    expect(await screen.findByText('상신일 (한국 시간 기준)')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '결재 상신' }));
+    await waitFor(() => expect(mocks.createDraft).toHaveBeenCalledTimes(1));
+    expect(mocks.createDraft.mock.calls[0]![0].reqYmd).toBeUndefined();
   });
   it('나의 결재선 저장은 결재자 없는 단계가 있으면 상신과 같이 그 단계의 결재자 칸을 편집기 번호로 가리키고 그 칸으로 옮긴다', async () => {
     renderDialog(); await fillContent();

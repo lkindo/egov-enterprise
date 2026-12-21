@@ -83,6 +83,11 @@ export function useMemoReportDetailSession({
     }
   }, [detailScope, resetDetailSessionState]);
 
+  // 화면을 떠난 뒤에 도착한 상세 작업의 결과를 다음 화면에 표시하지 않는다.
+  useLayoutEffect(() => () => {
+    detailSession.current += 1;
+  }, []);
+
   const isCurrentDetail = (session: number, scope: string) =>
     detailSession.current === session && currentDetailScope.current === scope;
 

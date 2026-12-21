@@ -86,11 +86,6 @@ export default function SurveyClient() {
   ];
 
   return (
-    /*
-      종전 이 화면의 검색 필터는 onSearch 가 `console.log` 뿐인 **동작하지 않는 컨트롤**이었다
-      (카탈로그 G10 금지). 서버 검색 계약을 새로 만드는 것은 이 이행의 범위가 아니므로
-      거짓 어포던스를 제거한다 — 검색이 필요해지면 조회 조건을 서버 파라미터와 함께 되살린다.
-    */
     <WorkListPage
       title="온라인 설문 조사"
       description="설문 상세에서 응답 가능 여부를 확인하고, 종료된 설문은 결과 통계를 볼 수 있습니다."

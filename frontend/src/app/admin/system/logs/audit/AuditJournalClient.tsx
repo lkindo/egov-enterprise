@@ -239,13 +239,13 @@ export default function AuditJournalClient() {
           onSearch={(keyword) => { setActorId(keyword.trim()); setPage(1); }}
           onReset={() => { setActorId(''); setOperation(''); setPeriod(EMPTY_PERIOD); setPage(1); }}
         >
-          <div className="space-y-1">
+          <div className="min-w-0 max-w-full space-y-1">
             <label htmlFor={operationId} className="text-[length:var(--font-size-body)] font-medium">작업 종류</label>
             <NativeSelect
               id={operationId}
               value={operation}
               onChange={(event) => { setOperation(event.target.value); setPage(1); }}
-              className="block max-w-xs text-sm"
+              className="block w-full max-w-xs text-sm"
             >
               <option value="">전체 작업</option>
               {operationOptions.map((name) => <option key={name} value={name}>{name}</option>)}

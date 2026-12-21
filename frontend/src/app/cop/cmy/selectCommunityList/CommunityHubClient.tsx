@@ -73,9 +73,9 @@ export default function CommunityHubClient({
             CM
           </div>
           <div className="space-y-1">
-            <h4 className="text-md font-bold tracking-tighter leading-none text-foreground group-hover:text-primary transition-colors">
+            <p className="text-md font-bold tracking-tighter leading-none text-foreground group-hover:text-primary transition-colors">
               {item.cmntyNm}
-            </h4>
+            </p>
             <p className="text-xs font-bold tracking-tight text-muted-foreground">
               SN_{item.cmntySn}
             </p>

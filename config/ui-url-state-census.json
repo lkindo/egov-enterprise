@@ -29,13 +29,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "3c55a248495d6d65c26aeb044646b017c6a7416efe1288b057554f28e642fa17"
+    "inventoryHash": "8f36c13ab553634d4198daa235c9bcefdcf3db97cb8cb12645bc1bf8e11f1cbd"
   },
   "summary": {
-    "records": 508,
-    "syntaxOccurrences": 604,
-    "ambiguousRecords": 458,
-    "unverifiedRecords": 508,
+    "records": 509,
+    "syntaxOccurrences": 605,
+    "ambiguousRecords": 459,
+    "unverifiedRecords": 509,
     "exactPopulations": {
       "filesystemRoutes": 114,
       "dynamicRoutePatterns": 12,
@@ -46,7 +46,7 @@
       "config-redirect": 11,
       "dynamic-segment": 12,
       "form-producer": 70,
-      "navigation-producer": 242,
+      "navigation-producer": 243,
       "page-redirect": 15,
       "query-builder": 30,
       "query-consumer": 63,
@@ -55,7 +55,7 @@
       "url-observer": 3
     },
     "bySurface": {
-      "navigation": 501,
+      "navigation": 502,
       "request-telemetry": 7
     }
   },
@@ -9709,6 +9709,44 @@
       "evidence": {
         "source": "frontend/src/app/admin/survey/page.tsx",
         "detector": "page-redirect-parser",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-89BF6202BB99C3",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/admin/survey/polls/manage/page.tsx",
+      "producerFile": "frontend/src/app/admin/survey/polls/manage/page.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/survey/polls/manage",
+      "targetCandidate": "/admin/survey/hub",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/admin/survey/hub",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/survey/polls/manage/page.tsx",
+        "detector": "href-navigation",
         "occurrenceCount": 1
       }
     },
