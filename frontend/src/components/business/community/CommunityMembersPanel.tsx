@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Loader2, UserCheck, UserMinus, UserX } from 'lucide-react';
+import { ArrowLeft, Loader2, ShieldCheck, ShieldOff, UserCheck, UserMinus, UserX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -17,6 +17,7 @@ import {
   type CommunityMember,
   type CommunityMemberStatusFilter,
 } from '@/services/foundation/system/CommunityAdminService';
+import { communityOperatorService } from '@/services/business/community/communityOperatorService';
 import { communityKeys, communityMemberKeys } from '@/queries/community-keys';
 
 const PAGE_SIZE = 20;
@@ -41,7 +42,7 @@ const EMPTY_MESSAGE: Record<CommunityMemberStatusFilter, string> = {
   ALL: '회원도 가입 신청도 없습니다.',
 };
 
-type PendingAction = { userId: string; kind: 'approve' | 'reject' | 'withdraw' };
+type PendingAction = { userId: string; kind: 'approve' | 'reject' | 'withdraw' | 'designate' };
 
 interface CommunityMembersPanelProps {
   community: Community;
@@ -68,6 +69,8 @@ export function CommunityMembersPanel({ community, onBack }: CommunityMembersPan
   const canApprove = !closed && canPermission(user, 'COMMUNITY_APPROVE');
   const canReject = canPermission(user, 'COMMUNITY_REJECT');
   const canWithdraw = canPermission(user, 'COMMUNITY_UPDATE_ALL');
+  // 운영자 지정 API는 컨트롤러(@PreAuthorize COMMUNITY_OPERATE)와 서비스(COMMUNITY_UPDATE_ALL 또는 운영자)를 모두 통과해야 한다.
+  const canDesignate = canPermission(user, 'COMMUNITY_UPDATE_ALL') && canPermission(user, 'COMMUNITY_OPERATE');
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
@@ -167,6 +170,33 @@ export function CommunityMembersPanel({ community, onBack }: CommunityMembersPan
     }
   };
 
+  const handleDesignate = async (member: CommunityMember) => {
+    if (!canDesignate) return;
+    if (actionLockRef.current) return;
+    const isManager = member.mngrYn === 'Y';
+    actionLockRef.current = true;
+    setPendingAction({ userId: member.userId, kind: 'designate' });
+    try {
+      if (isManager) {
+        const ok = await confirm({
+          title: '운영자 해제',
+          message: `${displayName(member)} 님의 운영자 권한을 해제합니다. 해제하면 운영자가 남지 않을 수 있습니다.`,
+          confirmText: '해제',
+          variant: 'destructive',
+        });
+        if (!ok) return;
+      }
+      await communityOperatorService.designate(community.cmntySn, member.userId, !isManager);
+      toast(`${displayName(member)} 님을 운영자${isManager ? '에서 해제했습니다.' : '로 지정했습니다.'}`, 'success');
+      invalidate();
+    } catch (error) {
+      toast(extractErrorMessage(error, `운영자 ${isManager ? '해제' : '지정'}에 실패했습니다.`), 'error');
+    } finally {
+      actionLockRef.current = false;
+      setPendingAction(null);
+    }
+  };
+
   return (
     <section aria-labelledby="community-members-heading" className="space-y-4 pt-2 text-left">
       <div className="flex items-center justify-between gap-2">
@@ -230,6 +260,11 @@ export function CommunityMembersPanel({ community, onBack }: CommunityMembersPan
                     >
                       {STATUS_LABEL[member.status ?? ''] ?? `알 수 없음(${member.mbrSttsCd})`}
                     </span>
+                    {member.status === 'APPROVED' && member.mngrYn === 'Y' && (
+                      <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
+                        운영자
+                      </span>
+                    )}
                   </span>
                   <span className="block truncate text-xs text-muted-foreground">
                     {member.joinYmd ? `${isRequested ? '신청' : '가입'}일 ${formatYmd(member.joinYmd)}` : '일자 없음'}
@@ -267,6 +302,24 @@ export function CommunityMembersPanel({ community, onBack }: CommunityMembersPan
                       반려
                     </Button>}
                   </>
+                )}
+                {member.status === 'APPROVED' && canDesignate && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    aria-label={`${displayName(member)} ${member.mngrYn === 'Y' ? '운영자 해제' : '운영자 지정'}`}
+                    aria-busy={isPending && pendingAction?.kind === 'designate'}
+                    disabled={pendingAction !== null}
+                    onClick={() => { void handleDesignate(member); }}
+                  >
+                    {isPending && pendingAction?.kind === 'designate'
+                      ? <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                      : member.mngrYn === 'Y'
+                        ? <ShieldOff size={14} aria-hidden="true" />
+                        : <ShieldCheck size={14} aria-hidden="true" />}
+                    {member.mngrYn === 'Y' ? '운영자 해제' : '운영자 지정'}
+                  </Button>
                 )}
                 {member.status === 'APPROVED' && canWithdraw && (
                   <Button

@@ -29,7 +29,7 @@ export const memoComposeSchema = MemoReportDtoRequestSchema.pick({ rptTtl: true,
 });
 
 export const memoInstructionSchema = MemoInstructionRequestRequestSchema.pick({ drctnMttr: true }).extend({
-  drctnMttr: z.string().trim().min(1, '지시사항을 입력해 주세요.').max(2000, '지시사항은 2,000자까지 입력할 수 있습니다.')
+  drctnMttr: z.string().trim().min(1, '지시사항을 입력해 주세요.').max(4000, '지시사항은 4,000자까지 입력할 수 있습니다.')
     .pipe(MemoInstructionRequestRequestSchema.shape.drctnMttr),
 });
 

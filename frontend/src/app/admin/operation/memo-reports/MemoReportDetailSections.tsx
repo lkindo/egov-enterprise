@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { toDisplayYmd } from '@/lib/format-date';
 import { MemoReportInfo } from '@/services/business/memoreport/memoReportService';
 
 export type MemoReportAttachment = NonNullable<MemoReportInfo['attachments']>[number];
@@ -72,7 +73,7 @@ export function MemoReportDetailMetadata({ detail }: { detail: MemoReportInfo })
       </div>
       <div>
         <dt className="text-xs text-muted-foreground">보고 일자</dt>
-        <dd className="mt-1 text-sm font-semibold text-foreground tabular-nums">{detail?.memoRptYmd || '-'}</dd>
+        <dd className="mt-1 text-sm font-semibold text-foreground tabular-nums">{toDisplayYmd(detail?.memoRptYmd)}</dd>
       </div>
       <div>
         <dt className="text-xs text-muted-foreground">열람 기록</dt>
@@ -101,7 +102,14 @@ export function MemoReportAttachmentsSection({
     <section aria-labelledby="memo-report-attachments-heading" className="space-y-2">
       <h3 id="memo-report-attachments-heading" className="text-sm font-bold text-foreground">첨부파일</h3>
       {detail.attachments == null ? (
-        <p className="text-sm text-muted-foreground">첨부 정보를 확인할 수 없습니다.</p>
+        <div className="space-y-1">
+          <p className="text-sm text-muted-foreground">첨부 정보를 확인할 수 없습니다.</p>
+          {detail.atchFileSn != null && (
+            <p className="text-xs text-muted-foreground">
+              첨부파일이 연결되어 있으나 작성자·수신자 또는 파일 조회 권한 보유자만 확인할 수 있습니다.
+            </p>
+          )}
+        </div>
       ) : detail.attachments.length === 0 ? (
         <p className="text-sm text-muted-foreground">첨부파일이 없습니다.</p>
       ) : (

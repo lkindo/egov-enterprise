@@ -52,8 +52,8 @@ const TITLES: Record<string, string> = {
   copyright: '저작권 정책',
 };
 
-// [2026-11-08] 정책 PK 는 대문자다(PRIVACY·COPYRIGHT) — 주소가 대문자로 들어와도 대체 제목을 찾도록 대소문자를 가리지 않는다.
-//   지금은 이 화면으로 가는 링크가 없다(바닥글 링크는 원문이 없어 걷었다 — footer.tsx 주석).
+// 정책 PK 는 대문자다(PRIVACY·COPYRIGHT) — 주소가 대문자로 들어와도 대체 제목을 찾도록 대소문자를 가리지 않는다.
+// /help 화면이 이 경로로 연결되며, 바닥글 링크는 원문 미확보로 제거된 상태다.
 const titleFor = (type: string) => TITLES[type.toLowerCase()] ?? '약관 및 정책';
 
 export default async function PolicyViewPage({

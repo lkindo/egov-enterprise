@@ -12,7 +12,17 @@ import InstitutionCodeClient from '../InstitutionCodeClient';
  * 판정은 지금 탭의 조회로 한다. 서버가 내려준 첫 페이지 자리표시자의 총 건수는 받은 값이므로 그대로 보인다.
  */
 const mocks = vi.hoisted(() => ({ getList: vi.fn(), getReceptions: vi.fn() }));
+const nav = vi.hoisted(() => ({
+  params: new URLSearchParams(),
+  replace: vi.fn(),
+  listener: undefined as (() => void) | undefined,
+}));
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace, prefetch: vi.fn() }),
+  usePathname: () => '/admin/system/codes/institution',
+  useSearchParams: () => nav.params,
+}));
 vi.mock('@/services/foundation/system/CodeAdminService', () => ({
   codeAdminService: {
     getInstitutionCodeList: mocks.getList,
@@ -41,16 +51,29 @@ const INSTITUTION = { instCd: 'A001', allInstNm: '서울특별시', lwtrkInstNm:
 
 function renderList(initialData?: Parameters<typeof InstitutionCodeClient>[0]['initialData']) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <InstitutionCodeClient initialData={initialData} />
     </QueryClientProvider>,
   );
+  nav.listener = () => view.rerender(
+    <QueryClientProvider client={client}>
+      <InstitutionCodeClient initialData={initialData} />
+    </QueryClientProvider>,
+  );
+  return view;
 }
 
 describe('공공기관 코드 — 셸 툴바의 총 건수', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    nav.params = new URLSearchParams();
+    nav.listener = undefined;
+    nav.replace.mockImplementation((url: string) => {
+      const qs = url.includes('?') ? url.slice(url.indexOf('?') + 1) : '';
+      nav.params = new URLSearchParams(qs);
+      nav.listener?.();
+    });
     mocks.getReceptions.mockReturnValue(new Promise(() => undefined));
   });
 

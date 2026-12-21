@@ -35,6 +35,7 @@ export default function EventParticipationClient() {
   const requestFlight = useSingleFlight<number>();
   // 같은 프레임의 두 번 누름도 한 번만 보낸다 — 상태 갱신은 다음 렌더에야 보이므로 ref 로 먼저 잠근다.
   const [page, setPage] = useState(1);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
   const keyForPage = (next: number) => [...openEventsKey, next] as const;
   const events = useQuery({
     queryKey: keyForPage(page),
@@ -91,7 +92,16 @@ export default function EventParticipationClient() {
               <li key={event.evntSn} className="space-y-3 rounded-md border border-border bg-card p-4" aria-label={name}>
                 <div className="space-y-1">
                   <h2 className="text-[length:var(--font-size-body)] font-semibold text-foreground">{name}</h2>
-                  {event.evntCn && <p className="line-clamp-3 whitespace-pre-wrap text-sm text-muted-foreground">{event.evntCn}</p>}
+                  {event.evntCn && (
+                    <div>
+                      <p className={`${expandedId === event.evntSn ? '' : 'line-clamp-3 '}whitespace-pre-wrap text-sm text-muted-foreground`}>{event.evntCn}</p>
+                      {event.evntCn.length > 80 && (
+                        <button type="button" className="text-xs text-primary hover:underline" onClick={() => setExpandedId(expandedId === event.evntSn ? null : (event.evntSn ?? null))}>
+                          {expandedId === event.evntSn ? '접기' : '상세 보기'}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <dl className="grid grid-cols-2 gap-2 text-sm">
                   <div><dt className="flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays size={14} aria-hidden="true" /> 기간</dt><dd>{formatYmd(event.evntBgngYmd)} ~ {formatYmd(event.evntEndYmd)}</dd></div>
@@ -109,7 +119,9 @@ export default function EventParticipationClient() {
                       <span className="sr-only">{name}</span>{' '}신청 취소
                     </Button>
                   ) : status === 'REJECTED' ? (
-                    <p className="text-sm text-muted-foreground">반려된 신청입니다. 행사 담당자에게 문의해 주세요.</p>
+                    <p className="text-sm text-muted-foreground">
+                      반려된 신청입니다. 행사 담당자{event.picNm ? `(${event.picNm})` : ''}에게 문의해 주세요.
+                    </p>
                   ) : (
                     <Button type="button" disabled={requestFlight.pendingKey !== null || !event.acceptingApplications} aria-busy={requestFlight.pendingKey === event.evntSn || undefined}
                       onClick={() => void run(event, 'apply')}>

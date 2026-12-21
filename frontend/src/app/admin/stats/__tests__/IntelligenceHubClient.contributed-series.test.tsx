@@ -190,7 +190,7 @@ describe('통계 허브 기능 series 탭 — 측정 축과 미수집 축', () =
     expect(exported.props).toMatchObject({ scope: 'loaded', filename: 'stats_measured' });
   });
 
-  it('통계 새로고침은 꺼진 기능 탭의 조회까지 다시 부른다', async () => {
+  it('통계 새로고침은 활성 기능 탭의 조회만 다시 부른다', async () => {
     renderHub('MEASURED');
     await screen.findByText(PERIOD_EMPTY);
     expect(loaders.measured).toHaveBeenCalledTimes(1);
@@ -198,8 +198,8 @@ describe('통계 허브 기능 series 탭 — 측정 축과 미수집 축', () =
 
     fireEvent.click(screen.getByRole('button', { name: /통계 새로고침$/ }));
 
-    await waitFor(() => expect(loaders.unmeasured).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(loaders.measured).toHaveBeenCalledTimes(2));
+    expect(loaders.unmeasured).not.toHaveBeenCalled();
   });
 
   it('현재 항목을 다시 누르면 이동하지 않고, 다른 기능 탭은 그 탭의 라우트로 이동한다', async () => {

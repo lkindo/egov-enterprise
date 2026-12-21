@@ -311,7 +311,7 @@ export const COMMON_DETAIL_COLUMNS: Column<CmmnDetailCode>[] = [
   {
     header: '상태',
     accessor: (item: CmmnDetailCode) => (
-      <HubStatusBadge status={item.useYn === 'Y' ? '사용 중' : '미사용'} variant={item.useYn === 'Y' ? 'success' : 'secondary'} />
+      <HubStatusBadge status={item.useYn === 'Y' ? '사용 중' : '사용 안 함'} variant={item.useYn === 'Y' ? 'success' : 'secondary'} />
     ),
     className: 'w-32',
   },
@@ -425,7 +425,7 @@ export function CommonCodeDetailPanel({
             </div>
           </div>
           <div className="text-right text-xs text-muted-foreground">
-            <span>사용 / 미사용</span>
+            <span>사용 / 사용 안 함</span>
             <strong className="ml-2 tabular-nums text-foreground">
               {detailList.filter((detail) => detail.useYn === 'Y').length} / {detailList.filter((detail) => detail.useYn !== 'Y').length}
             </strong>

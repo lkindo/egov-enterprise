@@ -100,6 +100,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     expect(screen.getByRole('button', { name: '다음 페이지로 이동' })).toHaveAttribute('aria-disabled', 'true');
 
     fireEvent.change(screen.getByPlaceholderText('일정명으로 검색하세요'), { target: { value: '일정 11' } });
+    await user.click(screen.getByRole('button', { name: '조회' }));
     await waitFor(() => expect(harness.getDeptScheduleList).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, schdlNm: '일정 11' })));
     expect(await screen.findByText('부서 일정 11')).toBeVisible();
     expect(screen.queryByRole('button', { name: '다음 페이지로 이동' })).toBeNull();
@@ -117,6 +118,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     await screen.findByText('첫 페이지');
     await user.click(screen.getByRole('button', { name: '다음 페이지로 이동' }));
     fireEvent.change(screen.getByPlaceholderText('일정명으로 검색하세요'), { target: { value: '새 검색' } });
+    await user.click(screen.getByRole('button', { name: '조회' }));
     await screen.findByText('새 검색 결과');
     await act(async () => resolveOld({ list: [{ schdlSn: 11, schdlNm: '늦게 온 이전 결과' }], total: 11, size: 10 }));
     expect(screen.getByText('새 검색 결과')).toBeVisible();
@@ -255,7 +257,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
 
     await userEvent.click(screen.getByRole('button', { name: '저장' }));
 
-    const title = screen.getByRole('textbox', { name: /일정명/ });
+    const title = within(screen.getByRole('dialog')).getByRole('textbox', { name: /일정명/ });
     expect(harness.createDeptSchedule).not.toHaveBeenCalled();
     expect(await screen.findByText('일정명을 입력해 주세요.')).toBeInTheDocument();
     expect(title).toHaveAttribute('aria-invalid', 'true');
@@ -279,12 +281,13 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     render(<ScheduleDeptClient />);
     await screen.findByText('기존 일정');
     await userEvent.click(screen.getByRole('button', { name: '기존 일정 수정' }));
-    const title = screen.getByRole('textbox', { name: /일정명/ });
+    const dialog = within(screen.getByRole('dialog'));
+    const title = dialog.getByRole('textbox', { name: /일정명/ });
     fireEvent.change(title, { target: { value: '일'.repeat(301) } });
-    fireEvent.change(screen.getByRole('textbox', { name: /내용/ }), { target: { value: '내'.repeat(4001) } });
-    fireEvent.change(screen.getByRole('textbox', { name: /장소/ }), { target: { value: '장'.repeat(101) } });
-    fireEvent.change(screen.getByLabelText(/시작일/), { target: { value: '2026-08-28' } });
-    fireEvent.change(screen.getByLabelText(/종료일/), { target: { value: '2026-08-27' } });
+    fireEvent.change(dialog.getByRole('textbox', { name: /내용/ }), { target: { value: '내'.repeat(4001) } });
+    fireEvent.change(dialog.getByRole('textbox', { name: /장소/ }), { target: { value: '장'.repeat(101) } });
+    fireEvent.change(dialog.getByLabelText(/시작일/), { target: { value: '2026-08-28' } });
+    fireEvent.change(dialog.getByLabelText(/종료일/), { target: { value: '2026-08-27' } });
 
     await userEvent.click(screen.getByRole('button', { name: '저장' }));
 
@@ -303,7 +306,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     render(<ScheduleDeptClient />);
     await screen.findByText('등록된 부서 일정이 존재하지 않습니다.');
     await userEvent.click(screen.getByRole('button', { name: /일정 등록/ }));
-    const title = screen.getByRole('textbox', { name: /일정명/ });
+    const title = within(screen.getByRole('dialog')).getByRole('textbox', { name: /일정명/ });
     fireEvent.change(title, { target: { value: '보존할 일정' } });
 
     await userEvent.click(screen.getByRole('button', { name: '저장' }));
@@ -322,7 +325,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     for (const key of keys) client.setQueryData(key, {});
     await screen.findByText('등록된 부서 일정이 존재하지 않습니다.');
     await userEvent.click(screen.getByRole('button', { name: /일정 등록/ }));
-    fireEvent.change(screen.getByRole('textbox', { name: /일정명/ }), { target: { value: '부서 회의' } });
+    fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox', { name: /일정명/ }), { target: { value: '부서 회의' } });
     await userEvent.click(screen.getByRole('button', { name: '저장' }));
 
     await waitFor(() => expect(harness.createDeptSchedule).toHaveBeenCalledTimes(1));
@@ -340,7 +343,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     render(<ScheduleDeptClient />);
     await screen.findByText('등록된 부서 일정이 존재하지 않습니다.');
     await userEvent.click(screen.getByRole('button', { name: /일정 등록/ }));
-    fireEvent.change(screen.getByRole('textbox', { name: /일정명/ }), {
+    fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox', { name: /일정명/ }), {
       target: { value: '정상 일정' },
     });
     const save = screen.getByRole('button', { name: '저장' });
@@ -452,7 +455,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     render(<ScheduleDeptClient />);
     await screen.findByText('기존 일정');
     fireEvent.click(screen.getByRole('button', { name: /일정 등록/ }));
-    const title = screen.getByRole('textbox', { name: /일정명/ });
+    const title = within(screen.getByRole('dialog')).getByRole('textbox', { name: /일정명/ });
     fireEvent.change(title, { target: { value: '보존할 신규 일정' } });
     const save = screen.getByRole('button', { name: '저장' });
     const cancel = screen.getByRole('button', { name: '취소' });
@@ -514,6 +517,7 @@ const SERVER_SHAPED_ROW = {
   reptSeCd: '1',
   // 아래 8개가 updateScheduleOperation.requestForbiddenPaths — 서버 소유이며 요청에 실리면 안 된다.
   schdlPicId: 'picuser01',
+  authorNm: '작성자',
   schdlDeptId: 'DEPT001',
   schdlIpAddr: '10.0.0.7',
   frstRgtrId: 'writer01',
@@ -542,7 +546,7 @@ describe('ScheduleDeptClient 수정 본문 계약', () => {
     render(<ScheduleDeptClient />);
     await screen.findByText('부서 정기 회의');
     await userEvent.click(screen.getByRole('button', { name: '부서 정기 회의 수정' }));
-    fireEvent.change(screen.getByRole('textbox', { name: /일정명/ }), {
+    fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox', { name: /일정명/ }), {
       target: { value: '부서 정기 회의(수정)' },
     });
 
@@ -629,14 +633,14 @@ describe('ScheduleDeptClient 수정 본문 계약', () => {
     const view = render(<ScheduleDeptClient />);
     await screen.findByText('부서 정기 회의');
     await userEvent.click(screen.getByRole('button', { name: '부서 정기 회의 수정' }));
-    expect(await screen.findByRole('textbox', { name: /일정명/ })).toHaveValue('부서 정기 회의');
+    expect(await within(screen.getByRole('dialog')).findByRole('textbox', { name: /일정명/ })).toHaveValue('부서 정기 회의');
 
     harness.permissions = [];
     harness.version = 'v2';
     view.rerender(<ScheduleDeptClient />);
 
     expect(await screen.findByText('부서 일정 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
-    expect(screen.queryByRole('textbox', { name: /일정명/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByText('부서 정기 회의')).not.toBeInTheDocument();
   });
 

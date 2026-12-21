@@ -13,13 +13,13 @@ import lombok.NoArgsConstructor;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Schema(description = "Description")
+@Schema(description = "발송 메일 정보")
 public class SentMailDto {
 
-    @Schema(description = "Description")
+    @Schema(description = "이메일 발신 일련번호")
     private Long emlDsptchSn;
 
-    @Schema(description = "Description")
+    @Schema(description = "메일 제목")
     @Size(max = 256)
     private String sj;
 
@@ -27,7 +27,7 @@ public class SentMailDto {
     @Size(max = 4000)
     private String emailCn;
 
-    @Schema(description = "Description")
+    @Schema(description = "발신자 표시명")
     private String dsptchPerson;
 
     @Schema(description = "요청: 수신자 주소 문자열(종전 계약, recipients 를 쓰면 비워도 된다). "
@@ -53,7 +53,7 @@ public class SentMailDto {
     @Schema(description = "발송 결과(P 대기·S 성공·F 실패·U 미확정)")
     private String sndngResultCode;
 
-    @Schema(description = "Description")
+    @Schema(description = "발송 일시(yyyy-MM-dd HH:mm:ss)")
     private String sndngDe;
 
     @Schema(description = "첨부 파일 번호. 메일 첨부 발송은 지원하지 않으므로 요청에 값을 넣으면 400 으로 거부한다. "

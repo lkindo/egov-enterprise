@@ -41,6 +41,7 @@ public class RewardManageDto {
     @Size(max = 8)
     @Pattern(regexp = nuri.foundation.core.validation.Ymd.OPTIONAL_PATTERN, message = "날짜는 유효한 yyyyMMdd 형식이어야 합니다.")
     private String rwardDe;
+    @NotBlank(message = "포상명은 필수입니다.")
     @Size(max = 300)
     private String rwardNm;
     @Size(max = 4000)

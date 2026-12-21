@@ -319,7 +319,7 @@ export const QnaTemplate = ({ list, bbsId, querySearchWrd, handleLike, pendingLi
                 <span className="tabular-nums">{toDisplayDate(item.crtDt)}</span>
                 <span className="inline-flex items-center gap-1">
                   <MessageSquare size={12} aria-hidden="true" />
-                  답변 <span className="tabular-nums">{item.commentCnt || 0}</span>
+                  댓글 <span className="tabular-nums">{item.commentCnt || 0}</span>
                 </span>
               </div>
             </div>
@@ -467,7 +467,7 @@ const FAQItem = ({ item, bbsId, querySearchWrd }: { item: BoardPost; bbsId: stri
   const [isOpen, setIsOpen] = useState(false);
   const answer = useQuery({
     queryKey: boardPostKeys.article(bbsId, item.pstSn),
-    queryFn: () => knowledgeService.getArticle(bbsId, item.pstSn),
+    queryFn: () => knowledgeService.getArticle(bbsId, item.pstSn, { countView: false }),
     enabled: isOpen && !!bbsId,
   });
   const answerHtml = answer.data ? (answer.data.pstCn || '') : '';

@@ -42,7 +42,7 @@ import { failureMessage } from '@/lib/safe-error-log';
  * @param acceptsNewRatings 게시판이 새 평가를 받는가(2026-09-27 DIP B5 F9 — 게시판 설정 stsfdgYn). 거짓이면 입력 폼 대신
  *   사유를 보이고, 이미 남은 평가와 평균은 그대로 보인다.
  */
-export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = true }: { bbsId: string; pstSn: number; acceptsNewRatings?: boolean }) {
+export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = true, boardInUse = true }: { bbsId: string; pstSn: number; acceptsNewRatings?: boolean; boardInUse?: boolean }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const confirm = useConfirm();
@@ -360,29 +360,33 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
                       <p className="text-sm text-muted-foreground break-words">{item.dgstfnCn}</p>
                     )}
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="비공개 평가자의 만족도 수정"
-                    className="shrink-0"
-                    disabled={deletingSatisfactionId !== null || editingId !== null}
-                    onClick={() => startEdit(item)}
-                  >
-                    <Pencil className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`비공개 평가자의 만족도 ${deletingSatisfactionId === item.dgstfnSn ? '삭제 중…' : '삭제'}`}
-                    aria-busy={deletingSatisfactionId === item.dgstfnSn || undefined}
-                    className="text-destructive-emphasis hover:bg-destructive/10 shrink-0"
-                    disabled={deletingSatisfactionId !== null || editingId !== null}
-                    onClick={() => item.dgstfnSn && handleDelete(item.dgstfnSn, '비공개 평가자')}
-                  >
-                    {deletingSatisfactionId === item.dgstfnSn
-                      ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      : <Trash2 className="h-4 w-4" aria-hidden="true" />}
-                  </Button>
+                  {boardInUse && (
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="비공개 평가자의 만족도 수정"
+                        className="shrink-0"
+                        disabled={deletingSatisfactionId !== null || editingId !== null}
+                        onClick={() => startEdit(item)}
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`비공개 평가자의 만족도 ${deletingSatisfactionId === item.dgstfnSn ? '삭제 중…' : '삭제'}`}
+                        aria-busy={deletingSatisfactionId === item.dgstfnSn || undefined}
+                        className="text-destructive-emphasis hover:bg-destructive/10 shrink-0"
+                        disabled={deletingSatisfactionId !== null || editingId !== null}
+                        onClick={() => item.dgstfnSn && handleDelete(item.dgstfnSn, '비공개 평가자')}
+                      >
+                        {deletingSatisfactionId === item.dgstfnSn
+                          ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                          : <Trash2 className="h-4 w-4" aria-hidden="true" />}
+                      </Button>
+                    </>
+                  )}
                 </>
               )}
             </li>

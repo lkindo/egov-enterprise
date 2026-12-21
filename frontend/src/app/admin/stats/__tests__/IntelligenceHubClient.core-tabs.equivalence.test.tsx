@@ -406,7 +406,7 @@ describe('통계 허브 공통 탭', () => {
   });
 
   describe('통계 새로고침', () => {
-    it('새로고침은 꺼진 탭의 조회까지 다시 부른다', async () => {
+    it('새로고침은 활성 탭의 조회만 다시 부른다', async () => {
       renderRoute(UserStatsPage, '/admin/stats/user');
       await screen.findByText(PERIOD_EMPTY);
       expect(requestedUrls()).toEqual([URL.user]);
@@ -414,7 +414,7 @@ describe('통계 허브 공통 탭', () => {
       api.getRaw.mockClear();
       fireEvent.click(screen.getByRole('button', { name: /통계 새로고침$/ }));
 
-      await waitFor(() => expect(requestedUrls()).toEqual([URL.connect, URL.user].sort()));
+      await waitFor(() => expect(requestedUrls()).toEqual([URL.user]));
     });
   });
 });

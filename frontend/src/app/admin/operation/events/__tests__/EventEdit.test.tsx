@@ -16,6 +16,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { EventInfoRequestRequestSchema } from '@/types/generated-zod';
 import EventManagementClient from '../EventManagementClient';
 
 const mocks = vi.hoisted(() => ({
@@ -65,6 +66,7 @@ const DETAIL = {
   picNm: '김담당',
   prepMttr: '버스 2대 예약',
   evntTypeCd: 'WORKSHOP',
+  seatsTaken: 2,
   version: 0,
 };
 
@@ -118,6 +120,8 @@ describe('행사 수정', () => {
       evntTypeCd: 'WORKSHOP',
       version: 0,
     });
+    expect(payload).not.toHaveProperty('seatsTaken');
+    expect(EventInfoRequestRequestSchema.strict().safeParse(payload).success).toBe(true);
     expect(mocks.createEvent).not.toHaveBeenCalled();
   });
 

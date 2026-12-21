@@ -12,7 +12,7 @@ import type { PageResponse } from '@/types/foundation/system';
 import ExternalHrClient from './ExternalHrClient';
 
 export const metadata = {
-    title: `외부인사정보 관리 | ${SITE_IDENTITY.frameworkName}`,
+    title: `행사 외부인사 관리 | ${SITE_IDENTITY.frameworkName}`,
     description: '운영 관리 외부인사 정보를 관리합니다.',
 };
 
@@ -36,7 +36,7 @@ export default async function ExternalHrPage() {
     const initialEvents: EventInfo[] | null = eventsResult.status === 'fulfilled' ? eventsResult.value : null;
 
     return (
-        <Suspense fallback={<div className="flex items-center justify-center min-h-[400px]"><h1 className="sr-only">외부 인사 연계를 불러오는 중</h1>불러오는 중…</div>}>
+        <Suspense fallback={<div className="flex items-center justify-center min-h-[400px]"><h1 className="sr-only">행사 외부인사 관리를 불러오는 중</h1>불러오는 중…</div>}>
             <ExternalHrClient initialPage={initialPage} initialEvents={initialEvents} initialPrincipalId={serverUser?.id ?? ''} />
         </Suspense>
     );

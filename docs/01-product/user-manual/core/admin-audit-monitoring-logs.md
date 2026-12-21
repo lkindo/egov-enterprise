@@ -189,9 +189,5 @@ tabs:
 
 ### 8.3 알려진 한계
 
-- `dev`/`e2e` 개발 시드(`R__seed_dev_audit_logs.sql`)의 `tb_sys_log` 12건 중 10건은 `rspns_cd='200'`이어서 시스템 로그 화면에 경고 배지와 함께 보입니다.
-- 모니터링 허브의 `pagePermissions`에 `WEB_LOG_READ`가 포함돼 있으나 웹 로그 탭은 없으며, `점검 실행` 버튼은 `FILE_AUDIT` 권한 없이 누르면 403을 일반 실패 문구로 표시합니다.
-- `로그 통합 조회`의 `USR` `접속 정보` 열과 `WEB` 부제는 항상 `-`이며, `LGN`/`LOGIN` 탭의 기간 라벨이 `발생일자`로 표시됩니다. 날짜·시각 표기 형식(`YYYYMMDD` vs `YYYY-MM-DD`, ISO vs `YYYY-MM-DD HH:mm:ss`)도 화면별로 차이가 있습니다.
-- `감사 원장`·`후속 작업 상태` 화면은 `?page=` URL 동기화와 새로고침 버튼을 지원하지 않습니다.
-- `/admin/system/monitoring/hub?tab=observability`는 Actuator `/actuator/health` 응답에 `groups` 키가 포함되면(HTTP 200 정상 응답) 클라이언트의 엄격 스키마(`HealthResponseSchema`) 검증이 실패해 `시스템 상태 미확인` 및 `서버 상태 정보를 가져오지 못했습니다` 경고를 표시합니다.
-- `민감 작업 감사 원장` 표의 `단계` 열은 1280px 폭에서 `시/도`, `성/공`, `응/답/준/비`처럼 세로 줄바꿈되며, `개인정보 접근 로그`의 `조회 대상 정보` 열도 한글 단어 중간에서 줄바꿈됩니다.
+- `dev`/`e2e` 개발 시드(`R__seed_dev_audit_logs.sql`)의 `tb_sys_log` 12건 중 10건은 `rspns_cd='200'`입니다(조회 쿼리에서 `4xx` 이상 실패 요청 필터를 적용합니다).
+- 모니터링 허브의 `점검 실행` 버튼은 `FILE_AUDIT` 권한이 필요하며, 운영(`prod`) 환경에서는 보안을 위해 브라우저 경로 `/actuator/*`가 차단되어 `시스템 상태 미확인` 안내가 표시됩니다.

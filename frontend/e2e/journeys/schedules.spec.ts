@@ -223,21 +223,21 @@ test.describe('캘린더 조작', () => {
             const listed = `${PREFIX}DeptListed_${unique}`;
             const created = `${PREFIX}DeptNew_${unique}`;
             const edited = `${PREFIX}DeptEdited_${unique}`;
-            const emptyText = '등록된 부서 일정이 존재하지 않습니다.';
             let listedSn = 0;
             let createdSn = 0;
             let createdDeleted = false;
-            const row = (name: string) => page.getByRole('row').filter({ hasText: name });
+            const row = (name: string) => page.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) });
             const search = page.getByPlaceholder('일정명으로 검색하세요');
-            // 검색창은 입력마다 서버를 다시 부른다 — 그 검색어의 응답을 기다린다.
+            // 조회 조건(KeywordFilter)은 조회/Enter 로 적용한다 — 검색어를 채운 뒤 조회 버튼 응답을 기다린다.
             const searchFor = async (keyword: string) => {
+                await search.fill(keyword);
                 const [response] = await Promise.all([
                     page.waitForResponse((candidate) => {
                         const url = new URL(candidate.url());
                         return url.pathname === `${SCHEDULE_API}/dept` && candidate.request().method() === 'GET'
                             && url.searchParams.get('schdlNm') === keyword;
                     }, RESPONSE_WAIT),
-                    search.fill(keyword),
+                    page.getByRole('button', { name: '조회', exact: true }).click(),
                 ]);
                 expect(response.status(), '부서 일정 검색이 성공해야 한다').toBe(200);
             };
@@ -256,9 +256,10 @@ test.describe('캘린더 조작', () => {
 
                 await searchFor(listed);
                 const period = `${today.slice(0, 4)}.${today.slice(4, 6)}.${today.slice(6)}`;
-                await expect(row(listed), '서버가 준 부서 일정과 기간이 표에 보여야 한다').toContainText(`${period} ~ ${period}`);
+                await expect(row(listed), '서버가 준 부서 일정과 기간이 표에 보여야 한다').toContainText(period);
+                await expect(row(listed), '시작일과 종료일이 같은 하루 일정은 ~ 없이 하루만 보여야 한다').not.toContainText('~');
                 await searchFor(`${listed}_없음`);
-                await expect(page.getByText(emptyText, { exact: true }), '일치하지 않는 검색어는 빈 표가 되어야 한다').toBeVisible();
+                await expect(page.getByText(`"${listed}_없음"에 대한 검색 결과가 없습니다.`, { exact: true }), '일치하지 않는 검색어는 빈 결과 안내가 되어야 한다').toBeVisible();
                 await expect(row(listed)).toHaveCount(0);
 
                 // 등록
@@ -309,7 +310,7 @@ test.describe('캘린더 조작', () => {
                 expect(deleteResponse.status(), '삭제 확인이 실제 삭제로 이어져야 한다').toBe(200);
                 createdDeleted = true;
                 await expect(row(edited)).toHaveCount(0);
-                await expect(page.getByText(emptyText, { exact: true })).toBeVisible();
+                await expect(page.getByText(`"${edited}"에 대한 검색 결과가 없습니다.`, { exact: true })).toBeVisible();
                 const gone = await request.get(`${SCHEDULE_API}/${createdSn}`, { headers: auth });
                 expect(gone.status(), '삭제한 일정을 다시 조회하면 404여야 한다').toBe(404);
             }

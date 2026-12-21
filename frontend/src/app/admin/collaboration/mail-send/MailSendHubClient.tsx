@@ -28,6 +28,7 @@ import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUti
 import { FormErrorSummary } from '@/components/ui/form';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { mailService } from '@/services/business/mail/MailService';
+import { cn } from '@/lib/utils';
 import { mailHistoryKeys } from '@/queries/mail-keys';
 import { MailRecipientDtoSchema, SentMailDtoSchema } from '@/types/generated-zod';
 import { Badge } from '@/components/ui/badge';
@@ -228,30 +229,41 @@ export default function MailSendHubClient() {
         />
 
         {canSendMail && !deliveryConfigured ? (
-          <div
-            role="status"
-            className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning/10 px-5 py-4"
-          >
-            <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
-            <div className="space-y-1 text-xs font-bold leading-relaxed text-foreground">
-              {/* 조회 중과 실패를 가른다 — 조회 중에 '확인하지 못했습니다'라고 하면 SMTP 가 있는 배포에서도 실패처럼 읽힌다. */}
-              <p>
-                {deliveryStatus
-                  ? '이 배포에는 메일 발송 설정(SMTP)이 없어 지금은 메일이 실제로 발송되지 않습니다.'
-                  : isDeliveryStatusError
-                    ? '메일 발송 설정을 확인하지 못했습니다.'
-                    : '메일 발송 설정을 확인하는 중입니다.'}
-              </p>
-              <p className="font-normal">
-                발송을 누르면 요청은 이력에 남지만 결과가 ‘실패’로 기록될 수 있습니다. 발신 이력에서 확인할 수 있습니다.
-              </p>
-              {!deliveryStatus && isDeliveryStatusError ? (
-                <Button type="button" size="sm" variant="outline" onClick={() => void refetchDeliveryStatus()}>
-                  다시 시도
-                </Button>
-              ) : null}
-            </div>
-          </div>
+          (() => {
+            const isLoadingStatus = !deliveryStatus && !isDeliveryStatusError;
+            return (
+              <div
+                role="status"
+                className={cn(
+                  'flex items-start gap-3 rounded-lg border px-5 py-4',
+                  isLoadingStatus ? 'border-border bg-muted/40' : 'border-warning/30 bg-warning/10',
+                )}
+              >
+                {isLoadingStatus ? null : (
+                  <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
+                )}
+                <div className="space-y-1 text-xs font-bold leading-relaxed text-foreground">
+                  <p>
+                    {deliveryStatus
+                      ? '이 배포에는 메일 발송 설정(SMTP)이 없어 지금은 메일이 실제로 발송되지 않습니다.'
+                      : isDeliveryStatusError
+                        ? '메일 발송 설정을 확인하지 못했습니다.'
+                        : '메일 발송 설정을 확인하는 중입니다.'}
+                  </p>
+                  {isLoadingStatus ? null : (
+                    <p className="font-normal">
+                      발송을 누르면 요청은 이력에 남지만 결과가 ‘실패’로 기록될 수 있습니다. 발신 이력에서 확인할 수 있습니다.
+                    </p>
+                  )}
+                  {!deliveryStatus && isDeliveryStatusError ? (
+                    <Button type="button" size="sm" variant="outline" onClick={() => void refetchDeliveryStatus()}>
+                      다시 시도
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })()
         ) : null}
 
         {/* 2. Recipient Selection */}

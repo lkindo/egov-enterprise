@@ -46,7 +46,7 @@ public class ScheduleService {
      */
     private static final String DEFAULT_ORG_ID = "ORGNZT_0000000000000";
     /**
-     * [V2_152] 일정 구분 — 부서 공유(1)·개인(2)·전사(3). 전사 일정은 로그인 사용자 모두의 달력에 보이고, 만들고 고치고 지우는 일은
+     * 일정 구분 — 부서 공유(1)·개인(2)·전사(3). 전사 일정은 로그인 사용자 모두의 달력에 보이고, 만들고 고치고 지우는 일은
      * 일정 수정·삭제 대행 권한 보유자만 한다(등록자라도 권한이 없으면 못 한다, H3).
      */
     static final String COMPANY_WIDE = "3";
@@ -97,14 +97,12 @@ public class ScheduleService {
         if (!hasText(userId)) {
             return Page.empty(Objects.requireNonNull(pageable));
         }
-        return scheduleRepository.searchSchedules(null, userId, escapeLike(searchWrd), Objects.requireNonNull(pageable))
-                .map(this::convertToDto);
+        return convertPageToDto(scheduleRepository.searchSchedules(null, userId, escapeLike(searchWrd), Objects.requireNonNull(pageable)));
     }
 
     /** 부서 축 목록 — 로그인 사용자와 같은 부서의 일정. */
     public Page<ScheduleDto> getDeptScheduleList(String schdlSeCd, String loginId, String searchWrd, @NonNull Pageable pageable) {
-        return scheduleRepository.searchDeptSchedules(schdlSeCd, resolveDeptId(loginId), escapeLike(searchWrd), Objects.requireNonNull(pageable))
-                .map(this::convertToDto);
+        return convertPageToDto(scheduleRepository.searchDeptSchedules(schdlSeCd, resolveDeptId(loginId), escapeLike(searchWrd), Objects.requireNonNull(pageable)));
     }
 
     private static String escapeLike(String raw) {
@@ -117,9 +115,7 @@ public class ScheduleService {
     /** 캘린더용 월별 조회 — 내 일정과 우리 부서 일정을 합쳐서 돌려준다. */
     public List<ScheduleDto> getMonthlySchedule(String userId, String yearMonth) {
         String month = requireYearMonth(yearMonth);
-        return scheduleRepository.findMonthlySchedules(userId, resolveDeptId(userId), month).stream()
-                .map(this::convertToDto)
-                .collect(Collectors.toList());
+        return convertListToDto(scheduleRepository.findMonthlySchedules(userId, resolveDeptId(userId), month));
     }
 
     /** 월별 조회 키 — 6자리 yyyyMM. 질의가 이 값에 '01'·'31' 을 붙여 문자열로 비교하므로 형식이 다르면 엉뚱한 범위가 된다. */
@@ -146,10 +142,8 @@ public class ScheduleService {
     public List<ScheduleDto> getScheduleListByDateRange(String userId, String startDate, String endDate) {
         DateRange bounds = normalizeBoundedRange(startDate, endDate);
         String normalizedUserId = hasText(userId) ? userId : null;
-        return scheduleRepository.findVisibleSchedulesByDateRange(
-                        normalizedUserId, DEFAULT_ORG_ID, bounds.from(), bounds.to()).stream()
-                .map(this::convertToDto)
-                .collect(Collectors.toList());
+        return convertListToDto(scheduleRepository.findVisibleSchedulesByDateRange(
+                normalizedUserId, DEFAULT_ORG_ID, bounds.from(), bounds.to()));
     }
 
     private record DateRange(String from, String to) {
@@ -177,7 +171,7 @@ public class ScheduleService {
                 .filter(ScheduleService::hasText)
                 .filter(loginId -> Objects.equals(entity.getSchdlDeptId(), resolveDeptId(loginId)))
                 .isPresent();
-        // [V2_152] 전사 일정은 로그인 사용자 모두에게 공유된다(월별 달력과 같은 범위).
+        // 전사 일정은 로그인 사용자 모두에게 공유된다(월별 달력과 같은 범위).
         boolean sharedCompanyWide = COMPANY_WIDE.equals(entity.getSchdlSeCd())
                 && SecurityUtil.getCurrentLoginId().filter(ScheduleService::hasText).isPresent();
         if (!sharedWithCurrentDepartment && !sharedCompanyWide) {
@@ -278,7 +272,7 @@ public class ScheduleService {
         // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
         EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         requireStartDate(dto);
-        // [V2_152] 전사 일정을 고치거나 전사로 바꾸는 일은 대행 권한 보유자만 — 등록자라는 이유로 전사 공지를 고치지 못한다.
+        // 전사 일정을 고치거나 전사로 바꾸는 일은 대행 권한 보유자만 — 등록자라는 이유로 전사 공지를 고치지 못한다.
         assertCompanyWideUpdate(entity.getSchdlSeCd());
         assertScope(dto.getSchdlSeCd());
         String schdlNm = requireScheduleName(dto);
@@ -326,7 +320,7 @@ public class ScheduleService {
         // 소유 축은 frstRgtrId(loginId)다. 매개변수 userId 가 아니라 SecurityUtil 이 SecurityContext 에서 읽은 loginId 로
         // 소유자/관리자를 판정한다(IDOR 방어).
         SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCHEDULE_DELETE_ALL");
-        // [V2_152] 전사 일정은 삭제 대행 권한 보유자만 지운다.
+        // 전사 일정은 삭제 대행 권한 보유자만 지운다.
         assertCompanyWideDelete(entity.getSchdlSeCd());
         // 권한 판정 뒤에 버전을 검사해 무권한 호출자에게 400/409 로 버전 요구를 흘리지 않는다.
         EntityVersions.assertCurrent(version, entity.getVersion());
@@ -339,11 +333,50 @@ public class ScheduleService {
         }
     }
 
+    private Page<ScheduleDto> convertPageToDto(Page<Schedule> page) {
+        java.util.Map<String, String> names = resolveAuthorNames(page.getContent());
+        return page.map(entity -> convertToDto(entity, names));
+    }
+
+    private List<ScheduleDto> convertListToDto(List<Schedule> rows) {
+        java.util.Map<String, String> names = resolveAuthorNames(rows);
+        return rows.stream().map(entity -> convertToDto(entity, names)).collect(Collectors.toList());
+    }
+
     private ScheduleDto convertToDto(Schedule entity) {
+        return convertToDto(entity, resolveAuthorNames(List.of(entity)));
+    }
+
+    private ScheduleDto convertToDto(Schedule entity, java.util.Map<String, String> authorNames) {
         ScheduleDto dto = scheduleMapper.toDto(entity);
+        String authorId = authorKey(entity);
+        dto.setAuthorNm(authorId != null ? authorNames.get(authorId) : null);
         dto.setEditable(canModify(entity, "SCHEDULE_UPDATE", "SCHEDULE_UPDATE_ALL"));
         dto.setDeletable(canModify(entity, "SCHEDULE_DELETE", "SCHEDULE_DELETE_ALL"));
         return dto;
+    }
+
+    private java.util.Map<String, String> resolveAuthorNames(List<Schedule> rows) {
+        java.util.Set<String> ids = rows.stream()
+                .map(ScheduleService::authorKey)
+                .filter(ScheduleService::hasText)
+                .collect(Collectors.toCollection(java.util.LinkedHashSet::new));
+        if (ids.isEmpty()) {
+            return java.util.Map.of();
+        }
+        var found = userRepository.findByUserIdIn(ids);
+        if (found == null || found.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<String, String> map = new java.util.HashMap<>();
+        found.stream()
+                .filter(u -> hasText(u.getUserId()) && hasText(u.getUserNm()))
+                .forEach(u -> map.put(u.getUserId(), u.getUserNm()));
+        return map;
+    }
+
+    private static String authorKey(Schedule entity) {
+        return hasText(entity.getFrstRgtrId()) ? entity.getFrstRgtrId() : entity.getSchdlPicId();
     }
 
     /**
@@ -358,7 +391,7 @@ public class ScheduleService {
         if (SecurityUtil.hasPermission(overridePermission)) {
             return true;
         }
-        // [V2_152] 전사 일정은 대행 권한 보유자만 고치고 지운다(쓰기 경로와 같은 판정).
+        // 전사 일정은 대행 권한 보유자만 고치고 지운다(쓰기 경로와 같은 판정).
         if (COMPANY_WIDE.equals(entity.getSchdlSeCd())) {
             return false;
         }

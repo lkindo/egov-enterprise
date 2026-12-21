@@ -22,6 +22,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
 import java.util.Objects;
  
 @Slf4j
@@ -40,17 +41,38 @@ public class EventInfoService {
         Pageable raw = Objects.requireNonNull(pageable);
         Pageable ordered = raw.getSort().isSorted() ? raw
                 : PageRequest.of(raw.getPageNumber(), raw.getPageSize(), Sort.by(Sort.Direction.DESC, "evntSn"));
-        if (searchWrd == null || searchWrd.trim().isEmpty()) {
-            return eventInfoRepository.findAll(ordered).map(eventInfoMapper::toDto);
+        Page<EventInfo> page = (searchWrd == null || searchWrd.trim().isEmpty())
+                ? eventInfoRepository.findAll(ordered)
+                : eventInfoRepository.findBySearchWrd(searchWrd, ordered);
+        List<Long> ids = page.getContent().stream()
+                .map(EventInfo::getEvntSn)
+                .filter(Objects::nonNull)
+                .toList();
+        java.util.Map<Long, Long> seatCounts = new java.util.HashMap<>();
+        if (!ids.isEmpty()) {
+            List<Object[]> rows = eventApplicationRepository.countSeatsByEvent(ids);
+            if (rows != null) {
+                for (Object[] row : rows) {
+                    if (row != null && row.length >= 2 && row[0] instanceof Long id && row[1] instanceof Number cnt) {
+                        seatCounts.put(id, cnt.longValue());
+                    }
+                }
+            }
         }
-        return eventInfoRepository.findBySearchWrd(searchWrd, ordered).map(eventInfoMapper::toDto);
+        return page.map(entity -> {
+            EventInfoDto dto = eventInfoMapper.toDto(entity);
+            dto.setSeatsTaken(seatCounts.getOrDefault(entity.getEvntSn(), 0L));
+            return dto;
+        });
     }
  
     public EventInfoDto getEvent(Long evntSn) {
         log.debug("Fetching event details for serial number: {}", evntSn);
         EventInfo eventInfo = eventInfoRepository.findById(Objects.requireNonNull(evntSn))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        return eventInfoMapper.toDto(eventInfo);
+        EventInfoDto dto = eventInfoMapper.toDto(eventInfo);
+        dto.setSeatsTaken(eventApplicationRepository.countSeats(evntSn));
+        return dto;
     }
  
     @Transactional
@@ -127,7 +149,7 @@ public class EventInfoService {
     }
 
     /**
-     * 행사 일자(YYYY-MM-DD 또는 YYYYMMDD)를 검증한 뒤 물리 컬럼 표준(YYYYMMDD, varchar(8))으로 정규화한다.
+     * 행사 일자(YYYYMMDD)를 검증한 뒤 물리 컬럼 표준(YYYYMMDD, varchar(8))으로 정규화한다.
      */
     private static String normalizeYmd(String ymd) {
         return Ymd.compact(ymd);

@@ -1,4 +1,22 @@
+import { resolveBrandTheme, type BrandTheme } from './brand-theme';
+
 const STORAGE_KEY = 'hub-theme-config';
+
+/** HSL 채널(globals/themes CSS 정본 값) → `#rrggbb` 변환. HEX 리터럴 중복을 피한다. */
+function hslToHex(h: number, s: number, l: number): string {
+  const sn = s / 100;
+  const ln = l / 100;
+  const c = (1 - Math.abs(2 * ln - 1)) * sn;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = ln - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0]
+    : h < 120 ? [x, c, 0]
+    : h < 180 ? [0, c, x]
+    : h < 240 ? [0, x, c]
+    : h < 300 ? [x, 0, c]
+    : [c, 0, x];
+  return `#${[r + m, g + m, b + m].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
+}
 
 export type ThemeConfig = {
   primaryColor: string;
@@ -22,6 +40,18 @@ export const DEFAULT_THEME_CONFIG: ThemeConfig = {
   primaryColor: '#0050ff',
   borderRadius: String(DEFAULT_BASE_RADIUS), // rem 단위 베이스
 };
+
+// krds-aligned.css `--primary: 218.8 90.4% 55.1%` 정본 채널에서 환산(#256ef4).
+export const PROFILE_DEFAULT_PRIMARY: Record<BrandTheme, string> = {
+  premium: DEFAULT_THEME_CONFIG.primaryColor,
+  'krds-aligned': hslToHex(218.8, 90.4, 55.1),
+};
+
+export function getActiveProfilePrimaryColor(): string {
+  if (typeof document === 'undefined') return PROFILE_DEFAULT_PRIMARY.premium;
+  const attr = document.documentElement.getAttribute('data-brand-theme') ?? undefined;
+  return PROFILE_DEFAULT_PRIMARY[resolveBrandTheme(attr)];
+}
 
 const HEX_PATTERN = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
@@ -283,8 +313,11 @@ const COLOR_TOKEN_KEYS = new Set([
  * (#0050ff 는 다크 배경에서 약 3:1). 기본색 그대로 저장한 값은 고른 색이 아니므로 브랜드 프로필 색을 따른다.
  * 반경 토큰은 모드와 무관하게 복원한다.
  */
-export function restoreThemeTokens(config: ThemeConfig, dark: boolean) {
-  const customColor = config.primaryColor.toLowerCase() !== DEFAULT_THEME_CONFIG.primaryColor;
+export function restoreThemeTokens(config: ThemeConfig, dark: boolean, profileDefaultPrimary: string = getActiveProfilePrimaryColor()) {
+  const lower = config.primaryColor.toLowerCase();
+  // 예전 기본값(#0050ff)으로 저장된 레거시 값도 프로필 기본색(#256ef4 등)과 함께 기본값으로 취급한다.
+  const customColor = lower !== profileDefaultPrimary.toLowerCase()
+    && lower !== DEFAULT_THEME_CONFIG.primaryColor.toLowerCase();
   Object.entries(buildTokenVars(config)).forEach(([key, value]) => {
     if (COLOR_TOKEN_KEYS.has(key) && (dark || !customColor)) {
       document.documentElement.style.removeProperty(key);

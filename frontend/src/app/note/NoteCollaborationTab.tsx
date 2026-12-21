@@ -10,6 +10,8 @@ import { StandardDataTable, type Column } from '@/app/components/ui/standard-dat
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { CollaborationHubFrame } from '@/app/admin/collaboration/collaboration-hub-frame';
+import { toSeoulDisplayDateTime } from '@/lib/format-date';
+import { UNKNOWN_USER } from './note-helpers';
 import { noteListKey } from './note-query-keys';
 
 /**
@@ -20,10 +22,12 @@ export function NoteCollaborationTab() {
   const router = useRouter();
   // 조회 시점은 `조회`/Enter 다(G2) — 타이핑마다 서버를 때리지 않는다.
   const [searchKeyword, setSearchKeyword] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const notesQuery = useQuery({
-    queryKey: [...noteListKey('received', 1, 50, searchKeyword)],
-    queryFn: () => noteService.getReceivedNotes({ page: 1, size: 50, searchWrd: searchKeyword }),
+    queryKey: [...noteListKey('received', page, pageSize, searchKeyword)],
+    queryFn: () => noteService.getReceivedNotes({ page, size: pageSize, searchWrd: searchKeyword }),
   });
   const notes: Note[] = notesQuery.data?.list ?? [];
   /** 조회 실패를 "데이터 없음"으로 위장하지 않기 위해 테이블에 그대로 전달한다(P1-1). */
@@ -34,7 +38,7 @@ export function NoteCollaborationTab() {
   const columns: Column<Note>[] = useMemo(() => [
     {
       header: '번호',
-      accessor: (_, index) => <span className="font-mono text-xs font-bold text-muted-foreground">{((index ?? 0) + 1).toString().padStart(2, '0')}</span>,
+      accessor: (_, index) => <span className="font-mono text-xs font-bold text-muted-foreground">{(((page - 1) * pageSize) + (index ?? 0) + 1).toString().padStart(2, '0')}</span>,
       className: 'w-20 text-center',
     },
     {
@@ -53,15 +57,15 @@ export function NoteCollaborationTab() {
     },
     {
       header: '발신자',
-      accessor: (item) => <span className="text-xs font-bold text-muted-foreground tracking-tight">{item.trnsmiterNm || item.dsptchUserId}</span>,
+      accessor: (item) => <span className="text-xs font-bold text-muted-foreground tracking-tight">{item.trnsmiterNm || UNKNOWN_USER}</span>,
       className: 'w-32',
     },
     {
       header: '발신일시',
-      accessor: (item) => <span className="text-xs font-bold text-muted-foreground tabular-nums tracking-tighter">{item.crtDt?.substring(0, 16)}</span>,
+      accessor: (item) => <span className="text-xs font-bold text-muted-foreground tabular-nums tracking-tighter">{toSeoulDisplayDateTime(item.crtDt)}</span>,
       className: 'w-48',
     },
-  ], []);
+  ], [page, pageSize]);
 
   return (
     <CollaborationHubFrame
@@ -72,7 +76,7 @@ export function NoteCollaborationTab() {
           label="쪽지 제목·내용"
           placeholder="쪽지 검색어를 입력하세요"
           value={searchKeyword}
-          onSearch={(keyword) => setSearchKeyword(keyword)}
+          onSearch={(keyword) => { setSearchKeyword(keyword); setPage(1); }}
         />
       }
       toolbarActions={
@@ -94,6 +98,13 @@ export function NoteCollaborationTab() {
         onRowClick={() => router.push('/note')}
         rowActionLabel="쪽지함 열기"
         emptyMessage={emptyResultMessage(searchKeyword, '받은 쪽지가 없습니다.')}
+        pagination={{
+          currentPage: page,
+          totalPages: Math.max(1, notesQuery.data?.totalPage ?? 1),
+          pageSize,
+          onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+          onPageChange: (next) => setPage(next),
+        }}
       />
     </CollaborationHubFrame>
   );

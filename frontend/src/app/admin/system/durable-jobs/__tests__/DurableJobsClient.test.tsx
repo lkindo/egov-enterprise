@@ -194,7 +194,12 @@ describe('DurableJobsClient', () => {
     ));
     const client = createAppQueryClient();
     client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
-    render(<QueryClientProvider client={client}><DurableJobsClient /></QueryClientProvider>);
+    const view = render(<QueryClientProvider client={client}><DurableJobsClient /></QueryClientProvider>);
+    nav.replace.mockImplementation((url: string) => {
+      const qs = url.includes('?') ? url.slice(url.indexOf('?') + 1) : '';
+      nav.params = new URLSearchParams(qs);
+      view.rerender(<QueryClientProvider client={client}><DurableJobsClient /></QueryClientProvider>);
+    });
     const table = () => screen.getByRole('table', { name: '후속 작업 목록' });
     expect(await screen.findByText('알림 전달')).toBeInTheDocument();
     expect(table()).not.toHaveAttribute('aria-busy');

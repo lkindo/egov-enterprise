@@ -96,12 +96,13 @@ export default function BannerAdminClient({
   return (
     <>
       <WorkListPage
-        title="배너/팝업 관리"
+        title="배너 및 팝업 관리"
         description={activeTab === 'banner'
           ? '포털 메인·서브 영역에 노출되는 배너를 조회하고 게시 상태를 관리합니다.'
           : '기간을 지정해 노출하는 공지 팝업을 조회하고 게시 상태를 관리합니다.'}
-        breadcrumbItems={[{ label: '시스템 관리' }, { label: '홍보 관리' }]}
+        breadcrumbItems={[{ label: '시스템 설정' }, { label: '배너 및 팝업 관리' }]}
         filterStateKey="system-banner"
+        filter={activeAssets.filter}
         totalCount={activeAssets.canRead && !activeAssets.error ? activeAssets.total : undefined}
         actions={
           <div className="flex flex-wrap items-center gap-2">

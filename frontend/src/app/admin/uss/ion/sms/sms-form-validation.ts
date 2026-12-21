@@ -2,9 +2,7 @@ import { z } from 'zod';
 import { SmsDtoSchema, SmsRecptnDtoSchema } from '@/types/generated-zod';
 
 /**
- * 문자 발송 폼 스키마 — 문자 기능 소유(Phase 2 10단계 10c-1). 문자 발송 화면 둘(관리 화면·옛 문자 목록)이 함께 쓴다.
- * 종전에는 공유 모듈(lib/validation/schemas.ts)에 있어 문자를 고르지 않은 생성물에도 남았고, 생성 계약을 구성으로 줄이면(10c)
- * 그 생성물에서 사라진 계약 이름(SmsDtoSchema)을 import 하게 된다. 문자 디렉터리에 두면 기능과 함께 빠진다.
+ * 문자 발송 폼 스키마 — 문자 기능 소유. 문자 발송 관리 화면이 쓰며 기능과 함께 투영되도록 문자 디렉터리에 둔다.
  */
 
 // 화면은 수신 번호 하나를 입력받고 API 경계에서 recipients[] 로 승격한다. 서버 응답/검색 필드와

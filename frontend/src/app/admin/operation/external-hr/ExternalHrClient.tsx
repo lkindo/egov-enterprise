@@ -45,6 +45,7 @@ const StandardModal = dynamic(() => import('@/app/components/ui/standard-modal')
 });
 
 import { ExternalHrDtoRequestSchema } from '@/types/generated-zod';
+import { toDisplayYmd } from '@/lib/format-date';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -79,9 +80,9 @@ export const externalHrSchema = ExternalHrDtoRequestSchema.extend({
   ...identityShape,
   otsdHrNm: ExternalHrDtoRequestSchema.shape.otsdHrNm.unwrap().min(1, '성명을 입력하세요.'),
   ogdpInstNm: ExternalHrDtoRequestSchema.shape.ogdpInstNm.unwrap().min(1, '소속기관을 입력하세요.'),
-  areaNo: ExternalHrDtoRequestSchema.shape.areaNo.unwrap().min(1, '지역번호를 입력하세요.'),
-  mdTelno: ExternalHrDtoRequestSchema.shape.mdTelno.unwrap().min(1, '국번을 입력하세요.'),
-  endTelno: ExternalHrDtoRequestSchema.shape.endTelno.unwrap().min(1, '종번을 입력하세요.'),
+  areaNo: ExternalHrDtoRequestSchema.shape.areaNo.unwrap().min(1, '지역번호를 입력하세요.').regex(/^\d+$/, '숫자만 입력하세요.'),
+  mdTelno: ExternalHrDtoRequestSchema.shape.mdTelno.unwrap().min(1, '국번을 입력하세요.').regex(/^\d+$/, '숫자만 입력하세요.'),
+  endTelno: ExternalHrDtoRequestSchema.shape.endTelno.unwrap().min(1, '종번을 입력하세요.').regex(/^\d+$/, '숫자만 입력하세요.'),
   emlAddr: ExternalHrDtoRequestSchema.shape.emlAddr.unwrap().min(1, '이메일을 입력하세요.').email(),
   brdtYmd: ExternalHrDtoRequestSchema.shape.brdtYmd.unwrap()
     .length(8, '생년월일 8자리를 입력하세요(예: 19900101).'),
@@ -101,6 +102,9 @@ export const externalHrSchema = ExternalHrDtoRequestSchema.extend({
  */
 export const externalHrEditSchema = ExternalHrDtoRequestSchema.extend({
   ...identityShape,
+  areaNo: formatOnly(ExternalHrDtoRequestSchema.shape.areaNo.unwrap(), (v) => /^\d+$/.test(v), '숫자만 입력하세요.'),
+  mdTelno: formatOnly(ExternalHrDtoRequestSchema.shape.mdTelno.unwrap(), (v) => /^\d+$/.test(v), '숫자만 입력하세요.'),
+  endTelno: formatOnly(ExternalHrDtoRequestSchema.shape.endTelno.unwrap(), (v) => /^\d+$/.test(v), '숫자만 입력하세요.'),
   emlAddr: formatOnly(
     ExternalHrDtoRequestSchema.shape.emlAddr.unwrap(),
     (value) => z.string().email().safeParse(value).success,
@@ -579,7 +583,7 @@ export default function ExternalHrClient({
       header: '생년월일',
       accessor: (item) => (
         <span className="whitespace-nowrap text-xs font-bold text-muted-foreground tabular-nums tracking-widest">
-          {item.brdtYmd || '-'}
+          {item.brdtYmd && /^\d{8}$/.test(item.brdtYmd) ? toDisplayYmd(item.brdtYmd) : (item.brdtYmd || '-')}
         </span>
       ),
       className: 'text-right whitespace-nowrap'

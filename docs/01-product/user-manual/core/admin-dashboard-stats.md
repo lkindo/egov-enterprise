@@ -138,6 +138,4 @@ routes:
 ### 8.3 알려진 한계
 
 - `/admin/stats/screen`(메뉴명 `화면통계`)은 화면별 조회 수가 아니라 로그인 로그 기반 **일자별 성공 로그인 수**(`/statistics/connect`)를 집계합니다.
-- `/admin`·`/admin/system/logs/system`의 `실패 요청(4xx 이상)` 설명과 달리 `SysLogRepository`는 `rspns_cd` 필터 없이 `tb_sys_log` 전체를 세며, `dev`/`e2e` 시드에는 200 OK 행이 10건 포함돼 있습니다.
-- `/admin/stats/user`·`/screen`의 **통계 새로고침** 버튼은 현재 탭과 무관하게 허브의 모든 통계 쿼리를 다시 호출합니다.
-- `/admin/stats`에는 기간 필터가 없으며, 동일 `/connect` 데이터의 CSV 파일명(`system_connect_stats_*.csv` vs `stats_system_stats_*.csv`)과 새로고침 버튼 라벨(`새로고침` vs `통계 새로고침`)이 화면별로 다릅니다.
+- `/admin/stats`에는 기간 필터가 없습니다.

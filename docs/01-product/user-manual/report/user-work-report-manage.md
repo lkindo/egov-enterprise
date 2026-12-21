@@ -99,7 +99,6 @@ routes:
 
 ### 8.3 알려진 한계
 
-- 수정 시 `409` 충돌이 발생하면 목록 쿼리는 무효화되지만 열린 모달이 이전 `version`을 그대로 들고 있어 닫았다 다시 열기 전까지 재저장이 실패합니다.
+- 수정 시 `409` 충돌이 발생하면 목록 쿼리는 무효화되며, 현재 편집 중인 입력값은 보존됩니다(복사 후 모달을 닫았다 다시 열어 최신 본문으로 저장해야 합니다).
 - UI는 `보고 일자`를 필수로 요구하나 백엔드 DTO는 선택값(`Ymd.OPTIONAL_PATTERN`)입니다.
-- 상세 모달은 `GET /{rptpSn}` 대신 목록 행 스냅샷을 표시하며, 모달 하단에 `삭제` 버튼이 없습니다.
-- `pagePermissions`가 `[]`여서 `WORK_RPT_READ` 회수 시 진입 후 `403` 오류를 만나며, `WorkReportDto.rptTypeCd`·`rptSeCd`는 UI에서 쓰이지 않습니다.
+- `WorkReportDto.rptTypeCd`·`rptSeCd`는 UI에서 쓰이지 않습니다.

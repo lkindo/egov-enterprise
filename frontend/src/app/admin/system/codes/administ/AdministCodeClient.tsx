@@ -406,7 +406,7 @@ export default function AdministCodeClient({
          disabled={registerLoading || form.formState.isSubmitting}
          className="flex-[2]"
        >
-         {registerLoading ? (editingCode ? '저장 중…' : '등록 중…') : (editingCode ? '저장' : '최종 등록')}
+         {registerLoading ? (editingCode ? '저장 중…' : '등록 중…') : (editingCode ? '저장' : '등록')}
        </Button>
      </div>
    }

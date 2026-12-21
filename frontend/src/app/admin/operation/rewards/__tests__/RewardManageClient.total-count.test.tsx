@@ -20,7 +20,17 @@ const mocks = vi.hoisted(() => ({
   getRewardList: vi.fn(),
   pagination: undefined as Pagination | undefined,
 }));
+const nav = vi.hoisted(() => ({
+  params: new URLSearchParams(),
+  replace: vi.fn(),
+  listener: undefined as (() => void) | undefined,
+}));
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace, prefetch: vi.fn() }),
+  usePathname: () => '/admin/operation/rewards',
+  useSearchParams: () => nav.params,
+}));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['REWARD_READ'], authorizationVersion: 'v1' } }) }));
 vi.mock('next/dynamic', () => ({ default: () => () => null }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
@@ -52,11 +62,17 @@ const PREFILLED: PageResponse<Reward> = { list: [REWARD], total: 12, page: 1, si
 
 function renderList(initialPage: PageResponse<Reward> | null = PREFILLED) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, placeholderData: keepPreviousPageData } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <RewardManageClient initialPage={initialPage} />
     </QueryClientProvider>,
   );
+  nav.listener = () => view.rerender(
+    <QueryClientProvider client={client}>
+      <RewardManageClient initialPage={initialPage} />
+    </QueryClientProvider>,
+  );
+  return view;
 }
 
 /** 1페이지 재조회는 미리 채운 값과 같게 끝나고, 2페이지는 시험마다 정한다. */
@@ -73,6 +89,13 @@ describe('포상 — 셸 툴바의 총 건수', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.pagination = undefined;
+    nav.params = new URLSearchParams();
+    nav.listener = undefined;
+    nav.replace.mockImplementation((url: string) => {
+      const qs = url.includes('?') ? url.slice(url.indexOf('?') + 1) : '';
+      nav.params = new URLSearchParams(qs);
+      nav.listener?.();
+    });
     window.localStorage.clear();
   });
 

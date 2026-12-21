@@ -14,11 +14,13 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   queries: {} as Record<string, { queryFn?: () => unknown }>,
   /** 발송 가능 상태 조회 결과. undefined = 아직 판정 못 함(배너를 띄워야 하는 쪽). */
-  deliveryStatusData: undefined as { deliveryConfigured?: boolean; defaultSenderTelno?: string | null; dispatchesPerHour?: number; maxRecipientsPerRequest?: number } | undefined,
+  deliveryStatusData: undefined as { deliveryConfigured?: boolean; defaultSenderTelno?: string | null; senderTelnoLocked?: boolean; dispatchesPerHour?: number; maxRecipientsPerRequest?: number } | undefined,
   /** 피커 stub 이 마지막으로 받은 주소록 출처. 조합 지점이 무엇을 주입했는지 동일성으로 본다. */
   pickerProps: { addressBook: undefined as unknown },
   /** 목록 조회 결과. 비우면 빈 목록이다. */
   listData: undefined as { list: unknown[]; total: number; totalPage: number } | undefined,
+  /** 수신자 결과 조회 결과. */
+  recipientsData: undefined as { rcptnTelno: string; rsltCd: string; rsltMsg?: string }[] | undefined,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -42,7 +44,9 @@ vi.mock('@tanstack/react-query', () => ({
       // 발송 가능 상태는 테스트가 키별로 덮어쓸 수 있게 한다 — 배너의 두 방향을 모두 검증한다.
       data: key === 'admin-sms-delivery-status'
         ? mocks.deliveryStatusData
-        : key === 'admin-sms' && mocks.listData ? mocks.listData : { list: [], total: 0, totalPage: 1 },
+        : key === 'sms-recipients' && mocks.recipientsData
+          ? mocks.recipientsData
+          : key === 'admin-sms' && mocks.listData ? mocks.listData : { list: [], total: 0, totalPage: 1 },
       isLoading: false,
       isError: false,
       error: null,
@@ -559,5 +563,48 @@ describe('SMS 발송 결과 고지', () => {
    */
   it('수신자 결과를 성공 경로에서도 다시 읽을 수 있다', () => {
     expect(source).toContain('결과 새로고침');
+  });
+
+  it('동일한 마스킹 수신 번호가 중복 렌더링되어도 React duplicate key 경고가 발생하지 않는다 (MF-046)', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const smsRow = { smsTrsmSn: 1, sndngTelno: '02-1234-5678', sndngCn: '공지', crtDt: '2026-10-01T09:00:00', recptnCnt: 2, successCnt: 2, failureCnt: 0, pendingCnt: 0 };
+      const duplicateRows = [
+        { rcptnTelno: '010-****-1234', rsltCd: 'S' },
+        { rcptnTelno: '010-****-1234', rsltCd: 'S' },
+      ];
+      mocks.listData = { list: [smsRow], total: 1, totalPage: 1 };
+      mocks.recipientsData = duplicateRows;
+      const { smsAdminService } = await import('@/services/foundation/operation/SmsAdminService');
+      vi.mocked(smsAdminService.getSmsRecipients).mockResolvedValue(duplicateRows);
+      render(<SmsAdminClient initialSmsList={null} />);
+      fireEvent.click(await screen.findByRole('button', { name: '수신자 결과' }));
+      await act(async () => {
+        await mocks.queries['sms-recipients']?.queryFn?.();
+      });
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getAllByText('010-****-1234')).toHaveLength(2);
+      expect(smsAdminService.getSmsRecipients).toHaveBeenCalledWith(1);
+      expect(errorSpy.mock.calls.flat().join(' ')).not.toMatch(/same key/i);
+    } finally {
+      mocks.listData = undefined;
+      mocks.recipientsData = undefined;
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('senderTelnoLocked=true 이면 발신 번호 입력칸이 readOnly 로 잠긴다 (MF-053)', async () => {
+    mocks.deliveryStatusData = {
+      deliveryConfigured: true,
+      defaultSenderTelno: '0212345678',
+      senderTelnoLocked: true,
+      dispatchesPerHour: 30,
+      maxRecipientsPerRequest: 30,
+    };
+    render(<SmsAdminClient initialSmsList={null} />);
+    fireEvent.click(screen.getByRole('button', { name: '새 메시지 구성' }));
+    const dialog = await screen.findByRole('dialog');
+    const senderInput = within(dialog).getByLabelText(/발신 번호/);
+    expect(senderInput).toHaveAttribute('readonly');
   });
 });

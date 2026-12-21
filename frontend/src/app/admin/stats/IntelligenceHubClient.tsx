@@ -234,13 +234,15 @@ export default function IntelligenceHubClient({
   const [pageState, setPageState] = React.useState({ key: pageKey, page: 1 });
   const page = pageState.key === pageKey ? pageState.page : 1;
 
-  // 새로고침은 꺼진 탭의 조회까지 모두 다시 부른다(refetch 는 enabled 와 무관하게 실행한다 — invalidate 는 꺼진 조회를 건너뛴다).
+  // 새로고침은 현재 활성 탭의 조회만 다시 부른다.
   const handleForceRefresh = () => {
-    void Promise.all([
-      userQuery.refetch(),
-      connectQuery.refetch(),
-      ...panelResults.map((result) => result.refetch()),
-    ]);
+    if (activeTab === 'USER_STATS') {
+      void userQuery.refetch();
+    } else if (activePanelQuery) {
+      void activePanelQuery.refetch();
+    } else {
+      void connectQuery.refetch();
+    }
   };
 
   // 권한 상태를 아직 모르면(서버가 사용자를 넘기지 못해 다시 확인하는 동안) 기능 탭이 아직 보이지 않는다. 요청한 탭(그 라우트의 기본

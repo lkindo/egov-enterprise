@@ -3,6 +3,7 @@ import { Forward, Loader2, SendHorizonal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { AttachmentFileList } from '@/app/components/ui/attachment-file-list';
+import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import type { Note } from '@/services/business/user/NoteService';
 import {
   UNKNOWN_USER,
@@ -47,7 +48,7 @@ export function NoteDetailModal({
     <StandardModal
       isOpen={isOpen}
       onClose={onClose}
-      title="쪽지 데이터 상세 정보"
+      title="쪽지 상세 정보"
       maxWidth="md"
     >
       {detailLoading ? (
@@ -79,7 +80,7 @@ export function NoteDetailModal({
                     ? `발신: ${selectedNote.trnsmiterNm || UNKNOWN_USER}`
                     : `수신: ${recipientSummary(selectedNote.recipients)}`}
                 </div>
-                <div className="text-xs tabular-nums text-muted-foreground">{selectedNote.crtDt}</div>
+                <div className="text-xs tabular-nums text-muted-foreground">{toSeoulDisplayDateTime(selectedNote.crtDt)}</div>
               </div>
             </div>
             {tab === 'received' && (

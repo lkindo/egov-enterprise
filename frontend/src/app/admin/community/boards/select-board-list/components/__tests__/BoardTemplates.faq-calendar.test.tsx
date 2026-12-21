@@ -80,7 +80,7 @@ describe('FAQ 템플릿', () => {
     expect(container.querySelector('script, img, a')).toBeNull();
     finishChunk();
     expect(await screen.findByText('15일', undefined, { timeout: 5000 })).toBeInTheDocument();
-    expect(mocks.getArticle).toHaveBeenCalledWith('BBS-FAQ', 5);
+    expect(mocks.getArticle).toHaveBeenCalledWith('BBS-FAQ', 5, { countView: false });
     expect(container.querySelector('script')).toBeNull();
     expect(container.querySelector('[onerror]')).toBeNull();
     expect(screen.getByText('15일').tagName).toBe('STRONG');
@@ -99,7 +99,7 @@ describe('FAQ 템플릿', () => {
     await user.keyboard('{Enter}');
     expect(await screen.findByText('키보드 답변', undefined, { timeout: 5000 })).toBeInTheDocument();
     expect(question).toHaveAttribute('aria-expanded', 'true');
-    expect(mocks.getArticle).toHaveBeenCalledWith('BBS-FAQ', 7);
+    expect(mocks.getArticle).toHaveBeenCalledWith('BBS-FAQ', 7, { countView: false });
     await user.keyboard('{Enter}');
     expect(question).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('키보드 답변')).not.toBeInTheDocument();

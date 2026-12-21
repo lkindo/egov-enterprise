@@ -249,7 +249,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
     await loginViaUi(adminPage, webUrl, credentials.admin);
 
     await adminPage.goto(`${webUrl}/admin/system/banner?tab=banner`, { waitUntil: 'load' });
-    await adminPage.getByRole('heading', { level: 1, name: '배너/팝업 관리', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
+    await adminPage.getByRole('heading', { level: 1, name: '배너 및 팝업 관리', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
     const bannerTable = adminPage.getByRole('table', { name: '배너 목록' });
     await bannerTable.getByText('포털 통합 매뉴얼 오픈 안내').first().waitFor({ state: 'visible', timeout: 20_000 });
     await captureShot(adminPage, shotsDir, manifestShots, {

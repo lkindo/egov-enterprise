@@ -27,7 +27,7 @@ describe('지정 게시판 화면 상수 ↔ 서버 설정', () => {
     const properties = readFileSync(join(REPO_DIR, 'business-core/src/main/java/nuri/business/core/config/BoardIdProperties.java'), 'utf8');
     const javaDefault = (field: string) => properties.match(new RegExp(`private String ${field} = "([^"]+)";`))?.[1];
 
-    // 화면 상수 → 서버 설정 키·필드. HELP_FAQ_BOARD_ID 는 도움말·지식 허브 FAQ 탭이 쓰는 FAQ 축이다(KNOWLEDGE_FAQ_BOARD_ID 는 다른 축).
+    // 화면 상수 → 서버 설정 키·필드. HELP_FAQ_BOARD_ID 는 도움말·지식 허브·knowledgeService FAQ 축이 공용으로 쓰는 ID 다(MF-024).
     const pairs = [
       ['NOTICE_BOARD_ID', 'notice-id', 'noticeId'],
       ['TASK_BOARD_ID', 'task-id', 'taskId'],

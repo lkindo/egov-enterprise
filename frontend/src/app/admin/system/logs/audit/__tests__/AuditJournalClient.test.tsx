@@ -11,6 +11,13 @@ const mocks = vi.hoisted(() => ({
   getAuditJournalOperations: vi.fn(),
   exportAuditJournal: vi.fn(),
   toast: vi.fn(),
+  search: '',
+  replace: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: mocks.replace, push: vi.fn() }),
+  usePathname: () => '/admin/system/logs/audit',
+  useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 vi.mock('@/services/foundation/system/OperationsRecordAdminService', () => ({
   operationsRecordAdminService: {
@@ -23,8 +30,17 @@ vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.to
 
 function renderClient() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><AuditJournalClient /></QueryClientProvider>);
+  const tree = () => <QueryClientProvider client={client}><AuditJournalClient /></QueryClientProvider>;
+  const view = render(tree());
+  mocks.replace.mockImplementation((url: string) => {
+    const next = new URL(url, 'http://localhost');
+    mocks.search = next.search.replace(/^\?/, '');
+    view.rerender(tree());
+  });
+  return view;
 }
+
+beforeEach(() => { mocks.search = ''; });
 
 const ROW = {
   id: '7', requestId: 'r-1', stage: 'COMMITTED', operation: 'ADMIN_PASSWORD_RESET', actorId: 'admin',
@@ -176,7 +192,13 @@ describe('AuditJournalClient', () => {
     ));
     const client = createAppQueryClient();
     client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
-    render(<QueryClientProvider client={client}><AuditJournalClient /></QueryClientProvider>);
+    const tree = () => <QueryClientProvider client={client}><AuditJournalClient /></QueryClientProvider>;
+    const view = render(tree());
+    mocks.replace.mockImplementation((url: string) => {
+      const next = new URL(url, 'http://localhost');
+      mocks.search = next.search.replace(/^\?/, '');
+      view.rerender(tree());
+    });
     const table = () => screen.getByRole('table', { name: '민감 작업 감사 원장' });
     expect(await screen.findByText('첫 쪽 작업')).toBeInTheDocument();
     expect(table()).not.toHaveAttribute('aria-busy');

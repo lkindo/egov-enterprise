@@ -42,11 +42,11 @@ export const memoReportService = {
     return executeGeneratedOperation(getMemoReportsOperation, { query: params }) as
       Promise<PageResponse<MemoReportInfo>>;
   },
-  getMyReports: async (params: { page?: number; size?: number } = {}) => {
+  getMyReports: async (params: { searchKeyword?: string; page?: number; size?: number } = {}) => {
     return executeGeneratedOperation(getMyReportsOperation, { query: params }) as
       Promise<PageResponse<MemoReportInfo>>;
   },
-  getReceivedReports: async (params: { page?: number; size?: number } = {}) => {
+  getReceivedReports: async (params: { searchKeyword?: string; page?: number; size?: number } = {}) => {
     return executeGeneratedOperation(getReceivedReportsOperation, { query: params }) as
       Promise<PageResponse<MemoReportInfo>>;
   },

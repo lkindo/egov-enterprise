@@ -14,8 +14,7 @@ import { Plus,
   FileText,
   Trash2,
   Loader2,
-  Edit2,
-  ExternalLink } from 'lucide-react';
+  Edit2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -266,7 +265,7 @@ export default function ManualAdminClient({
       header: '경로',
       accessor: (item: ManualDto) => (
         <div className="flex items-center gap-2 font-mono text-xs text-primary/70 bg-primary/5 px-3 py-1 rounded-lg border border-primary/10 w-fit">
-          <ExternalLink size={12} aria-hidden="true" />
+          <FileText size={12} aria-hidden="true" />
           {item.onlnMnlDfn || '-'}
         </div>
       )
@@ -314,7 +313,7 @@ export default function ManualAdminClient({
     <WorkListPage
       title="온라인 매뉴얼 관리"
       description="온라인 매뉴얼 항목을 등록·관리합니다. 등록한 매뉴얼은 로그인한 사용자 누구나 도움말 화면의 온라인 매뉴얼 탭에서 읽습니다."
-      breadcrumbItems={[{ label: '부가서비스' }, { label: '온라인 매뉴얼' }]}
+      breadcrumbItems={[{ label: '소통·지식' }, { label: '온라인 매뉴얼 관리' }]}
       filterStateKey="uss-online-manual"
       totalCount={isError ? undefined : data?.total}
       actions={

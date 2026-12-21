@@ -52,6 +52,7 @@ vi.mock('@/queries/scrap-query-options', () => ({
   scrapMutationOptions: {
     create: () => ({ mutationFn: vi.fn() }),
     update: () => ({ mutationFn: vi.fn() }),
+    remove: () => ({ mutationFn: vi.fn() }),
   },
 }));
 vi.mock('@/app/components/ui/toast', () => ({

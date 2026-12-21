@@ -68,4 +68,21 @@ class BannerApiControllerTest extends BaseControllerTest {
         when(bannerService.getReflectedBanners()).thenReturn(Collections.emptyList());
         mockMvc.perform(get("/api/v1/admin/system/banners/reflected")).andExpect(status().isOk());
     }
+
+    @Test
+    @DisplayName("배너 정렬 순서가 음수이면 등록·수정 모두 400으로 거부한다")
+    void banner_rejectsNegativeSortOrdr() throws Exception {
+        BannerDto dto = BannerDto.builder().bnrNm("Test Banner").sortOrdr(-1L).build();
+
+        mockMvc.perform(post("/api/v1/admin/system/banners")
+                .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/api/v1/admin/system/banners/1")
+                .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isBadRequest());
+
+        verify(bannerService, never()).insertBanner(any());
+        verify(bannerService, never()).updateBanner(any());
+    }
 }

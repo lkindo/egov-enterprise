@@ -7,8 +7,8 @@ import type { KnowledgeShellTab } from './knowledge-tabs';
  * 탭 해석 모듈(`knowledge-tabs.ts`)은 실행 import 를 둘 수 없어(탭 목적지 계약) 게시판 ID 를 이 중립 모듈에 둔다. 이름이
  * `-tabs.ts` 로 끝나지 않는 것도 그 때문이다.
  *
- * ⚠ 같은 'FAQ' 라도 축마다 게시판이 다르다(H4) — 허브 FAQ 탭은 HELP_FAQ_BOARD_ID 이고, knowledgeService 의 FAQ 카테고리는 다른
- *   상수다. 메뉴 연결은 사용자가 보는 허브 탭을 따라야 하므로 이 대응을 쓴다.
+ * 허브 FAQ 탭과 knowledgeService 의 FAQ 카테고리는 모두 HELP_FAQ_BOARD_ID 를 쓴다(MF-024).
+ * 메뉴 연결은 사용자가 보는 허브 탭을 따라야 하므로 이 대응을 쓴다.
  */
 export const KNOWLEDGE_SHELL_TAB_BOARDS: Readonly<Record<KnowledgeShellTab, string>> = {
   WIKI: WIKI_BOARD_ID,

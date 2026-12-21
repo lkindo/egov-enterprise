@@ -54,15 +54,15 @@ describe('ScheduleCreateForm validation', () => {
     const user = userEvent.setup();
     mocks.permissions = ['SCHEDULE_CREATE'];
     const first = renderForm();
-    expect(screen.queryByRole('checkbox', { name: '전사 일정으로 공유' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: '전사 일정으로 공유' })).not.toBeInTheDocument();
     first.unmount();
 
     mocks.permissions = ['SCHEDULE_CREATE', 'SCHEDULE_UPDATE_ALL'];
     renderForm();
     const fields = getFormFields();
     await user.type(fields.name, '전사 체육대회');
-    await user.click(screen.getByRole('checkbox', { name: '전사 일정으로 공유' }));
-    expect(screen.getByText('전사 일정으로 공유 중입니다')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: '전사 일정으로 공유' }));
+    expect(screen.getByText('모든 사용자의 달력에 표시됩니다')).toBeInTheDocument();
     fireEvent.submit(fields.form);
     await waitFor(() => expect(mocks.submit).toHaveBeenCalledTimes(1));
     expect(mocks.submit.mock.calls[0]![0]).toMatchObject({ schdlSeCd: '3' });
@@ -331,8 +331,8 @@ describe('ScheduleCreateForm 수정 모드 전체 치환 왕복', () => {
       fields.form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select'),
     );
 
-    // 폼이 실제로 묻는 것은 6개뿐이다: 일정명·시작일·종료일·장소·내용·부서 공유 체크박스.
-    expect(controls).toHaveLength(6);
+    // 폼이 실제로 묻는 것은 7개뿐이다: 일정명·시작일·종료일·장소·내용·공유 범위 라디오 2개(개인/부서).
+    expect(controls).toHaveLength(7);
     // 세 코드는 이름으로도 값으로도 화면에 없다 — 사용자 정정 경로가 존재하지 않는다는 대조군이다.
     for (const hidden of ['schdlKndCd', 'schdlImprtCd', 'reptSeCd']) {
       expect(controls.some((control) => control.getAttribute('name') === hidden)).toBe(false);

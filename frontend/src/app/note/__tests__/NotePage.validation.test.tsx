@@ -159,7 +159,7 @@ describe('NotePage validation contract', () => {
     mocks.getNote.mockResolvedValueOnce(received);
     render(<NotePage />);
     fireEvent.click(await screen.findByRole('button', { name: '조회용 쪽지 열기' }));
-    const detail = within(screen.getByRole('region', { name: '쪽지 데이터 상세 정보' }));
+    const detail = within(screen.getByRole('region', { name: '쪽지 상세 정보' }));
     expect(await detail.findByText('받은 본문')).toBeVisible();
     expect(detail.queryByRole('button', { name: '답장' })).not.toBeInTheDocument();
     expect(detail.queryByRole('button', { name: '전달' })).not.toBeInTheDocument();
@@ -181,9 +181,9 @@ describe('NotePage validation contract', () => {
     fireEvent.click(screen.getByRole('button', { name: '새 쪽지 쓰기' }));
   }
 
-  function selectRecipient() {
+  async function selectRecipient() {
     fireEvent.click(screen.getByRole('button', { name: /받는 사람 고르기/ }));
-    fireEvent.click(screen.getByRole('button', { name: '홍길동 선택' }));
+    fireEvent.click(await screen.findByRole('button', { name: '홍길동 선택' }));
   }
 
   // [2026-09-06 감사 D09-01 후속] 검색어는 서버 searchWrd 로 가고(제목·내용 부분일치), 빈 결과 문구는 검색어를 싣는다(G15).
@@ -224,7 +224,7 @@ describe('NotePage validation contract', () => {
 
   it('제목 256자·본문 4000자 한계를 넘으면 입력을 보존하고 첫 오류 필드로 이동한다', async () => {
     openComposer();
-    selectRecipient();
+    await selectRecipient();
     const title = screen.getByRole('textbox', { name: '제목' });
     const body = screen.getByRole('textbox', { name: '내용' });
     fireEvent.change(title, { target: { value: '제'.repeat(257) } });
@@ -245,7 +245,7 @@ describe('NotePage validation contract', () => {
       response: { data: { errors: [{ field: 'noteSj', message: '사용할 수 없는 제목입니다.' }] } },
     });
     openComposer();
-    selectRecipient();
+    await selectRecipient();
     const title = screen.getByRole('textbox', { name: '제목' });
     fireEvent.change(title, { target: { value: '보존할 제목' } });
 
@@ -263,7 +263,7 @@ describe('NotePage validation contract', () => {
       response: { status: 400, data: { message: '김수신 님은 사용 중인 계정이 아니어서 쪽지를 받을 수 없습니다. 이 수신자를 빼고 다시 보내 주세요.' } },
     });
     openComposer();
-    selectRecipient();
+    await selectRecipient();
     const title = screen.getByRole('textbox', { name: '제목' });
     fireEvent.change(title, { target: { value: '보존할 제목' } });
     fireEvent.change(screen.getByRole('textbox', { name: '내용' }), { target: { value: '본문' } });
@@ -278,7 +278,7 @@ describe('NotePage validation contract', () => {
   it('사유가 없는 전송 실패는 과업 이름이 붙은 기본 문구로 알린다', async () => {
     mocks.sendNote.mockRejectedValueOnce({ isAxiosError: true, message: 'Network Error' });
     openComposer();
-    selectRecipient();
+    await selectRecipient();
     fireEvent.change(screen.getByRole('textbox', { name: '제목' }), { target: { value: '제목' } });
     fireEvent.change(screen.getByRole('textbox', { name: '내용' }), { target: { value: '본문' } });
 
@@ -291,7 +291,7 @@ describe('NotePage validation contract', () => {
     let finishSend: (() => void) | undefined;
     mocks.sendNote.mockImplementationOnce(() => new Promise<void>((resolve) => { finishSend = resolve; }));
     openComposer();
-    selectRecipient();
+    await selectRecipient();
     fireEvent.change(screen.getByRole('textbox', { name: '제목' }), {
       target: { value: '정상 제목' },
     });
@@ -426,7 +426,7 @@ describe('NotePage validation contract', () => {
     fireEvent.click(await screen.findByRole('button', { name: '읽지 않은 쪽지 쪽지 열기' }));
 
     expect(mocks.getNote).toHaveBeenCalledWith(7, { type: 'received', relationSn: 71 });
-    const detail = screen.getByRole('region', { name: '쪽지 데이터 상세 정보' });
+    const detail = screen.getByRole('region', { name: '쪽지 상세 정보' });
     expect(within(detail).getByRole('status')).toHaveTextContent('쪽지 상세 정보를 불러오는 중입니다.');
 
     resolveDetail({
@@ -525,7 +525,7 @@ describe('NotePage validation contract', () => {
     render(<NotePage />);
 
     fireEvent.click(await screen.findByRole('button', { name: '회의 자료 쪽지 열기' }));
-    const detail = screen.getByRole('region', { name: '쪽지 데이터 상세 정보' });
+    const detail = screen.getByRole('region', { name: '쪽지 상세 정보' });
     fireEvent.click(await within(detail).findByRole('button', { name: '전달' }));
 
     expect(screen.getByRole('textbox', { name: '제목' })).toHaveValue('Fwd: 회의 자료');
@@ -553,7 +553,7 @@ describe('NotePage validation contract', () => {
 
     fireEvent.click(await screen.findByRole('tab', { name: /보낸 쪽지함/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Fwd: 공지 쪽지 열기' }));
-    const detail = screen.getByRole('region', { name: '쪽지 데이터 상세 정보' });
+    const detail = screen.getByRole('region', { name: '쪽지 상세 정보' });
     fireEvent.click(await within(detail).findByRole('button', { name: '전달' }));
 
     expect(screen.getByRole('textbox', { name: '제목' })).toHaveValue('Fwd: 공지');
@@ -581,7 +581,7 @@ describe('NotePage validation contract', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '상세 실패 쪽지 쪽지 열기' }));
 
-    const detail = screen.getByRole('region', { name: '쪽지 데이터 상세 정보' });
+    const detail = screen.getByRole('region', { name: '쪽지 상세 정보' });
     expect(await within(detail).findByRole('alert')).toHaveTextContent('쪽지 상세 정보를 불러오지 못했습니다.');
     expect(within(detail).queryByText('목록에 있던 축약 본문')).not.toBeInTheDocument();
 
@@ -737,7 +737,7 @@ describe('NotePage validation contract', () => {
   it('받는 사람만 고른 뒤 닫으면 한 번 묻고, 계속 쓰기를 고르면 수신자 칩이 남는다', async () => {
     mocks.confirm.mockResolvedValueOnce(false);
     openComposer();
-    selectRecipient();
+    await selectRecipient();
     const composer = screen.getByRole('region', { name: '쪽지 쓰기' });
     expect(within(composer).getByRole('button', { name: '홍길동 수신자 제거' })).toBeInTheDocument();
 
@@ -780,7 +780,7 @@ describe('NotePage validation contract', () => {
     let finishSend: (() => void) | undefined;
     mocks.sendNote.mockImplementationOnce(() => new Promise<void>((resolve) => { finishSend = resolve; }));
     openComposer();
-    selectRecipient();
+    await selectRecipient();
     const title = screen.getByRole('textbox', { name: '제목' });
     const body = screen.getByRole('textbox', { name: '내용' });
     fireEvent.change(title, { target: { value: '보낼 제목' } });

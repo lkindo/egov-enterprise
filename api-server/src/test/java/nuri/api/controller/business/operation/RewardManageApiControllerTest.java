@@ -192,4 +192,21 @@ class RewardManageApiControllerTest extends ControllerTestSupport {
         org.assertj.core.api.Assertions.assertThat(sent.getValue().getRwardwnrNm()).isNull();
         org.assertj.core.api.Assertions.assertThat(sent.getValue().getRwardwnrDeptNm()).isNull();
     }
+
+    @Test
+    @WithMockCustomUser(username = "admin", esntlId = "admin", role = "ADMIN")
+    @DisplayName("포상 명칭이 공백이면 등록·수정 모두 400으로 거부한다")
+    void createAndUpdateReward_rejectBlankRewardName() throws Exception {
+        String body = "{\"rwardNm\":\"   \",\"rwardwnrId\":\"U1\",\"rwardCode\":\"R01\"}";
+        mockMvc.perform(post("/api/v1/admin/operation/rewards")
+                        .contentType(MediaType.APPLICATION_JSON).content(body).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("rwardNm"));
+        mockMvc.perform(put("/api/v1/admin/operation/rewards/7")
+                        .contentType(MediaType.APPLICATION_JSON).content(body).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("rwardNm"));
+        verify(rewardManageService, never()).createReward(any(RewardManageDto.class));
+        verify(rewardManageService, never()).updateReward(anyLong(), any(RewardManageDto.class));
+    }
 }

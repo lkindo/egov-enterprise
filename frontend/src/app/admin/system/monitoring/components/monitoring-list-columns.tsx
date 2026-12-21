@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { LogIn, MonitorCheck, ShieldAlert, Terminal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { loginMethodLabel } from '@/lib/login-method-label';
+import { toDisplayYmd, toSeoulDisplayDateTime } from '@/lib/format-date';
 import type { SysLog, LoginLog } from '@/types/foundation/system';
 import type { AuditLog } from '@/services/foundation/system/AuditAdminService';
 import type { MonitoringTab } from '../monitoring-tabs';
@@ -23,6 +24,9 @@ export const SYS_LOG_EXPORT_HEADERS = [
   { label: '요청IP', key: 'rqesterIp' },
   { label: '발생일자', key: 'ocrnYmd' },
   { label: '처리시간(ms)', key: 'prcsTm' },
+  { label: '응답코드', key: 'rspnsCd' },
+  { label: '오류구분코드', key: 'errSeCd' },
+  { label: '오류코드', key: 'errCd' },
 ];
 
 export const TAB_DESCRIPTION: Record<MonitoringTab, string> = {
@@ -79,7 +83,7 @@ export function buildAuditColumns(selectedItemId: string | number | null): Monit
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
               <span className="text-xs text-muted-foreground">{log.srvcNm}</span>
-              <span className="text-xs tabular-nums text-muted-foreground">{log.ocrnYmd?.replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3')}</span>
+              <span className="text-xs tabular-nums text-muted-foreground">{toDisplayYmd(log.ocrnYmd)}</span>
             </div>
             <h4 className="max-w-[280px] truncate text-[length:var(--font-size-body)] font-medium text-foreground">{log.methodNm}</h4>
           </div>
@@ -104,7 +108,7 @@ export function buildSystemLogColumns(selectedItemId: string | number | null): M
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
               <span className="text-xs text-muted-foreground">{log.srvcNm}</span>
-              <span className="text-xs tabular-nums text-muted-foreground">{log.ocrnYmd?.replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3')}</span>
+              <span className="text-xs tabular-nums text-muted-foreground">{toDisplayYmd(log.ocrnYmd)}</span>
             </div>
             <h4 className="max-w-[280px] truncate text-[length:var(--font-size-body)] font-medium text-foreground">{log.methodNm}</h4>
           </div>
@@ -129,7 +133,7 @@ export function buildLoginLogColumns(selectedItemId: string | number | null): Mo
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
               <span className="text-xs text-muted-foreground">{log.loginId}</span>
-              <span className="text-xs tabular-nums text-muted-foreground">{log.creatDt}</span>
+              <span className="text-xs tabular-nums text-muted-foreground">{toSeoulDisplayDateTime(log.creatDt)}</span>
             </div>
             <h4 className="max-w-[280px] truncate text-[length:var(--font-size-body)] font-medium text-foreground">{log.loginMthd && loginMethodLabel(log.loginMthd)}</h4>
           </div>

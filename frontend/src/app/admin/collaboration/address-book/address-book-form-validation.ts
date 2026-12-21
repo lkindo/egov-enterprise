@@ -24,7 +24,7 @@ const memberPhoneSchema = z.preprocess(
   AddressBookUserDtoSchema.shape.mblTelno
     .unwrap()
     .trim()
-    .regex(/^\d*$/, '전화번호는 숫자와 구분용 하이픈만 입력해 주세요.'),
+    .regex(/^\d*$/, '휴대전화는 숫자와 구분용 하이픈만 입력해 주세요.'),
 );
 
 /**
@@ -72,7 +72,7 @@ export const addressBookCreateValidationLabels = {
   nm: '구성원 성명',
   email: '이메일',
   rlsScopeCd: '공개 범위',
-  telNo: '전화번호',
+  telNo: '휴대전화',
 };
 
 export const addressBookEditValidationLabels = {

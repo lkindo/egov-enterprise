@@ -34,7 +34,7 @@ export const surveyKeys = {
   myResponsesRoot: ['survey-responses'] as const,
   /** 설문 참여 목록 뿌리 — 응답 제출 뒤 목록('응답함' 표시)을 무효화한다. */
   listRoot: ['surveys'] as const,
-  list: (page: number, size: number) => [...surveyKeys.listRoot, 'list', { page, size }] as const,
+  list: (page: number, size: number, keyword = '') => [...surveyKeys.listRoot, 'list', { page, size, keyword }] as const,
   /** 설문 문항 목록 뿌리. */
   questionsRoot: ['survey-questions'] as const,
   questions: (srvySn: number) => [...surveyKeys.questionsRoot, srvySn] as const,
