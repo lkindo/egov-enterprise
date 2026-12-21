@@ -223,6 +223,137 @@ class ColumnProtectionPlanTest {
         assertThat(archived(users, "legacy.LOG", "JUMIN")).as("다른 표의 같은 이름 컬럼").isEmpty();
     }
 
+    @Test
+    @DisplayName("1:N 분할 매핑에서 형제 매핑이 암호화하는 소스 컬럼을 정렬·식별자·참조·조회 키로 쓰면 차단한다")
+    void splitSourceEncryptedColumnCannotBeUsedAsKeyBySiblingMapping() {
+        String message = "tb_user_info.user_enrrno: 암호화할 소스 값을 정렬·식별자·참조 키로 쓸 수 없습니다"
+                + "(평문이 제어 테이블에 남습니다)";
+        TableMapping encryptedSibling = new TableMapping("LEGACY.user_mst", "tb_user_info", null, "USER_SN", List.of(),
+                "user_sn", List.of(column("USER_SN", "user_sn", null), column("JUMIN_NO", "user_enrrno", ARIA)),
+                null, null, List.of(), "users_auth");
+        IdentityComponentSpec juminSource = new IdentityComponentSpec("jumin_no", IdentityValueType.TEXT);
+        IdentityComponentSpec profileId = new IdentityComponentSpec("profile_id", IdentityValueType.TEXT);
+        MappingSpec.Lookup lookupFromJumin = new MappingSpec.Lookup("cust", "LEGACY_CUST", null,
+                new MappingSpec.LookupKey("JUMIN_NO", "CUST_NO"), MappingSpec.LookupCardinality.EXACTLY_ONE, null);
+        List<TableMapping> siblings = List.of(
+                new TableMapping("legacy.USER_MST", "tb_profile", null, " jumin_no ", List.of(), null,
+                        List.of(column("USER_SN", "user_sn", null)), null, null, List.of(), "profile_order"),
+                new TableMapping("legacy.USER_MST", "tb_profile", null, null, List.of("USER_SN", " JUMIN_NO "), null,
+                        List.of(column("USER_SN", "user_sn", null)), null, null, List.of(), "profile_keys"),
+                new TableMapping("legacy.USER_MST", "tb_profile", null, "USER_SN", List.of(), null,
+                        List.of(column("USER_SN", "user_sn", null)),
+                        new IdStrategy("esntl_id", "PRF_", "jumin_no"), null, List.of(), "profile_id"),
+                new TableMapping("legacy.USER_MST", "tb_profile", null, "USER_SN", List.of(), null,
+                        List.of(column("USER_SN", "user_sn", null)), null,
+                        new IdentityStrategy(TargetIdentityPolicy.PRESERVE, List.of(juminSource), List.of(profileId)),
+                        List.of(), "profile_identity"),
+                new TableMapping("legacy.USER_MST", "tb_profile", null, "USER_SN", List.of(), null,
+                        List.of(column("USER_SN", "user_sn", null)), null, null,
+                        List.of(new CompositeForeignKey("LEGACY_PARENT", List.of(juminSource),
+                                List.of(new IdentityComponentSpec("parent_id", IdentityValueType.TEXT)))),
+                        "profile_cfk"),
+                new TableMapping("legacy.USER_MST", "tb_profile", null, "USER_SN", List.of(), null,
+                        List.of(new ColumnMapping("JUMIN_NO", "parent_id", null, null, null, "LEGACY_PARENT", null)),
+                        null, null, List.of(), "profile_fkref"),
+                new TableMapping("legacy.USER_MST", "tb_profile", null, "USER_SN", List.of(), null,
+                        List.of(column("USER_SN", "user_sn", null)), null, null, List.of(),
+                        "profile_lookup", List.of(lookupFromJumin)));
+
+        for (TableMapping sibling : siblings) {
+            MappingSpec spec = new MappingSpec(null, null, List.of(sibling, encryptedSibling), Map.of());
+            assertThat(ColumnProtectionPlan.of(spec).violations())
+                    .as(sibling.id())
+                    .containsExactly(message);
+        }
+    }
+
+    @Test
+    @DisplayName("1:N 분할 매핑에서 keymap 소유 매핑이 암호화하지 않아도 형제 매핑의 암호화 소스 컬럼은 외부 보관할 수 없다")
+    void splitSourceEncryptedColumnCannotBeArchivedThroughOwnerMapping() {
+        String plaintext = "tb_user_info.user_enrrno: 암호화할 소스 값은 외부 보관 덤프에 넣을 수 없습니다(덤프에 평문으로"
+                + " 남습니다)";
+        TableMapping owner = new TableMapping("legacy.USER_MST", "tb_profile", null, "USER_SN", List.of(), "profile_id",
+                List.of(column("USER_SN", "profile_id", null)),
+                new IdStrategy("profile_id", "PRF_", "USER_SN"), null, List.of(), "owner");
+        TableMapping encryptedSibling = new TableMapping("LEGACY.user_mst", "tb_user_info", null, "USER_SN", List.of(),
+                "user_sn", List.of(column("USER_SN", "user_sn", null), column("JUMIN", "user_enrrno", ARIA)),
+                null, null, List.of(), "users_auth");
+        MappingSpec blocked = new MappingSpec(null, null, List.of(owner, encryptedSibling), Map.of(), null, null,
+                List.of(new MappingSpec.ArchiveDump("legacy_user_20311231", "legacy.USER_MST", null, List.of(),
+                        List.of(" jumin "), List.of("U7"), "2031-12-31")));
+        assertThat(blocked.mappedTableOf("legacy.USER_MST")).isSameAs(owner);
+        assertThat(ColumnProtectionPlan.of(blocked).violations()).containsExactly(plaintext);
+
+        MappingSpec allowed = new MappingSpec(null, null, List.of(owner, encryptedSibling), Map.of(), null, null,
+                List.of(new MappingSpec.ArchiveDump("legacy_user_20311231", "legacy.USER_MST", null, List.of(),
+                        List.of("ETC1"), List.of("U7"), "2031-12-31")));
+        assertThat(ColumnProtectionPlan.of(allowed).violations()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("조회 조인으로 암호화하는 타 테이블 소스 컬럼도 직접 키·조회 키·보관 덤프로 쓸 수 없다")
+    void lookupEncryptedSourceColumnCannotBeUsedAsKeyOrArchivedAcrossTables() {
+        String keyMessage = "tb_user_info.user_enrrno: 암호화할 소스 값을 정렬·식별자·참조 키로 쓸 수 없습니다"
+                + "(평문이 제어 테이블에 남습니다)";
+        String archiveMessage = "tb_user_info.user_enrrno: 암호화할 소스 값은 외부 보관 덤프에 넣을 수 없습니다(덤프에 평문으로"
+                + " 남습니다)";
+        MappingSpec.Lookup cust = new MappingSpec.Lookup("cust", "LEGACY_CUST", null,
+                new MappingSpec.LookupKey("CUST_NO", "CUST_NO"), MappingSpec.LookupCardinality.EXACTLY_ONE, null);
+        TableMapping encryptingViaLookup = new TableMapping("LEGACY_ORDER", "tb_user_info", null, "ORDER_ID", List.of(),
+                "user_id", List.of(column("ORDER_ID", "user_id", null), column("cust.JUMIN_NO", "user_enrrno", ARIA)),
+                null, null, List.of(), "orders", List.of(cust));
+        TableMapping directKeyOnCust = new TableMapping("legacy_cust", "tb_customer", null, "jumin_no", List.of(),
+                null, List.of(column("CUST_NO", "cust_no", null)), null, null, List.of(), "cust_direct");
+        MappingSpec.Lookup joinByJumin = new MappingSpec.Lookup("c", "legacy_cust", null,
+                new MappingSpec.LookupKey("REF_NO", "jumin_no"), MappingSpec.LookupCardinality.EXACTLY_ONE, null);
+        TableMapping lookupJoinOnCust = new TableMapping("LEGACY_MISC", "tb_misc", null, "ID", List.of(),
+                null, List.of(column("ID", "id", null)), null, null, List.of(), "misc", List.of(joinByJumin));
+
+        assertThat(ColumnProtectionPlan.of(new MappingSpec(null, null, List.of(directKeyOnCust, encryptingViaLookup),
+                Map.of())).violations()).containsExactly(keyMessage);
+        assertThat(ColumnProtectionPlan.of(new MappingSpec(null, null, List.of(lookupJoinOnCust, encryptingViaLookup),
+                Map.of())).violations()).containsExactly(keyMessage);
+        assertThat(ColumnProtectionPlan.of(new MappingSpec(null, null, List.of(encryptingViaLookup), Map.of(), null, null,
+                List.of(new MappingSpec.ArchiveDump("legacy_cust_20311231", "LEGACY_CUST", null, List.of("CUST_NO"),
+                        List.of("jumin_no"), List.of("C1"), "2031-12-31")))).violations())
+                .containsExactly(archiveMessage);
+        // 덤프 전용 정렬 키(orderByKeys)도 외부 보관 파일의 k 필드에 평문으로 남으므로 차단해야 한다.
+        assertThat(ColumnProtectionPlan.of(new MappingSpec(null, null, List.of(encryptingViaLookup), Map.of(), null, null,
+                List.of(new MappingSpec.ArchiveDump("legacy_cust_20311231", "LEGACY_CUST", null, List.of("jumin_no"),
+                        List.of("ETC1"), List.of("C1"), "2031-12-31")))).violations())
+                .containsExactly(archiveMessage);
+    }
+
+    @Test
+    @DisplayName("1:N 분할 매핑에서 형제 매핑이 암호화 대상 소스 컬럼을 targetKey 로 직접 복사해도 차단한다")
+    void splitSourceEncryptedColumnCannotFeedSiblingTargetKey() {
+        String keyMessage = "tb_user_info.user_enrrno: 암호화할 소스 값을 정렬·식별자·참조 키로 쓸 수 없습니다"
+                + "(평문이 제어 테이블에 남습니다)";
+        TableMapping encryptedSibling = new TableMapping("legacy.USER_MST", "tb_user_info", null, "USER_SN", List.of(),
+                "user_sn", List.of(column("USER_SN", "user_sn", null), column("JUMIN", "user_enrrno", ARIA)),
+                null, null, List.of(), "users_auth");
+        TableMapping targetKeySibling = new TableMapping("legacy.USER_MST", "tb_profile", null, "USER_SN", List.of(),
+                "profile_id", List.of(column("USER_SN", "user_sn", null), column(" jumin ", "profile_id", null)),
+                null, null, List.of(), "profile");
+        assertThat(ColumnProtectionPlan.of(new MappingSpec(null, null, List.of(targetKeySibling, encryptedSibling),
+                Map.of())).violations()).containsExactly(keyMessage);
+    }
+
+    @Test
+    @DisplayName("1:N 분할 매핑이라도 비암호화 컬럼만 키·보관에 쓰면 통과한다")
+    void splitSourceWithNonEncryptedKeyAndArchivePasses() {
+        TableMapping owner = new TableMapping("legacy.USER_MST", "tb_profile", null, "USER_SN", List.of(), "profile_id",
+                List.of(column("USER_SN", "profile_id", null)),
+                new IdStrategy("profile_id", "PRF_", "USER_SN"), null, List.of(), "owner");
+        TableMapping encryptedSibling = new TableMapping("legacy.USER_MST", "tb_user_info", null, "USER_SN", List.of(),
+                "user_sn", List.of(column("USER_SN", "user_sn", null), column("JUMIN", "user_enrrno", ARIA)),
+                null, null, List.of(), "users_auth");
+        MappingSpec spec = new MappingSpec(null, null, List.of(owner, encryptedSibling), Map.of(), null, null,
+                List.of(new MappingSpec.ArchiveDump("legacy_user_20311231", "legacy.USER_MST", null, List.of(),
+                        List.of("ETC1"), List.of("U7"), "2031-12-31")));
+        assertThat(ColumnProtectionPlan.of(spec).violations()).isEmpty();
+    }
+
     private static List<String> archived(TableMapping table, String source, String column) {
         return ColumnProtectionPlan.of(new MappingSpec(null, null, List.of(table), Map.of(), null, null,
                 List.of(new MappingSpec.ArchiveDump("legacy_user_20311231", source, null, List.of(), List.of(column),

@@ -408,6 +408,30 @@ class MigrationPlannerTest {
                 "조회 조인이 읽는 표의 disposition 은 LOOKUP_INPUT 이어야 합니다: " + customer.stableId());
     }
 
+    @Test
+    void mismatchedSourceNotationAcrossLookupDirectMappingAndArchiveIsBlocked() {
+        CatalogObject orders = object(ObjectKind.TABLE, "legacy", "orders");
+        CatalogObject customer = object(ObjectKind.TABLE, "legacy", "customer");
+        CatalogSnapshot snapshot = snapshot(List.of(orders, customer), List.of());
+        MappingSpec lookup = lookupMapping("legacy.customer");
+        TableMapping unqualifiedDirect = new TableMapping("customer", "tb_customer", null, "cust_no", List.of(),
+                "cust_no", List.of(new ColumnMapping("cust_no", "cust_no", null, null, null, null, null)),
+                null, null, List.of(), "cust_direct");
+        MappingSpec mixedLookupAndDirect = new MappingSpec(null, null,
+                List.of(unqualifiedDirect, lookup.tables().getFirst()), Map.of());
+        assertThat(new MigrationPlanner().plan(snapshot, mixedLookupAndDirect, Map.of(), TARGET_SCHEMA_DIGEST)
+                .readiness().blockers())
+                .contains("같은 소스 표를 가리키는 매핑·조회·보관 선언의 소스 표기가 다릅니다: 'legacy.customer' — 같은 표기로 통일하십시오");
+
+        MappingSpec mixedLookupAndArchive = new MappingSpec(null, null, lookup.tables(), Map.of(), null, null, List.of(
+                new MappingSpec.ArchiveDump("legacy_customer_20311231", "customer", null, List.of("cust_no"),
+                        List.of("memo"), List.of("U9"), "2031-12-31")));
+        assertThat(new MigrationPlanner().plan(snapshot, mixedLookupAndArchive,
+                Map.of(customer.stableId(), new DispositionDecision(ObjectDisposition.LOOKUP_INPUT, null, true, "조회·보관")),
+                TARGET_SCHEMA_DIGEST).readiness().blockers())
+                .contains("같은 소스 표를 가리키는 매핑·조회·보관 선언의 소스 표기가 다릅니다: 'customer' — 같은 표기로 통일하십시오");
+    }
+
     private static MappingSpec lookupMapping(String lookupSource) {
         MappingSpec.Lookup cust = new MappingSpec.Lookup("cust", lookupSource, null,
                 new MappingSpec.LookupKey("cust_no", "cust_no"), MappingSpec.LookupCardinality.EXACTLY_ONE, null);
