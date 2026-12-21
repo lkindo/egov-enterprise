@@ -52,7 +52,12 @@ class FileDeletionDurabilityIntegrationTest {
         properties.add("file.upload.path", () -> storageRoot.toString());
     }
     @Autowired private FileService files;
+    @Autowired private nuri.business.service.file.AttachmentAssignmentPolicy attachmentAssignmentPolicy;
+    @Autowired private nuri.business.domain.file.FileMasterRepository masters;
     @Autowired private FileDetailRepository details;
+    @Autowired private nuri.business.service.file.FileAccessPolicy accessPolicy;
+    @Autowired private nuri.foundation.core.job.DurableWorkPort durableWork;
+    @Autowired private tools.jackson.databind.ObjectMapper objectMapper;
     @Autowired private DurableJobRepository jobs;
     @Autowired private FileDeletionWorkHandler handler;
     @Autowired private LocalFileStorageService localStorage;
@@ -606,6 +611,51 @@ class FileDeletionDurabilityIntegrationTest {
         new DurableWorkDispatcher(jobs, List.of(handler), manager, false).dispatchOne();
         assertThat(physical).hasContent("replacement contents");
         assertThat(jobs.findByJobMngNo(detail.getId().toString()).orElseThrow().getPrcsSttsNm()).isEqualTo("SUCCEEDED");
+    }
+
+    @Test
+    void standaloneDiscardRunsStorageCaptureOutsideTransactionAndPersistsIntent() {
+        List<Boolean> captureTxStates = new java.util.ArrayList<>();
+        nuri.foundation.core.storage.FileStorageService observingStorage =
+                new nuri.foundation.core.storage.FileStorageService() {
+                    @Override public void init() { localStorage.init(); }
+                    @Override public String store(org.springframework.web.multipart.MultipartFile file) { return localStorage.store(file); }
+                    @Override public String store(org.springframework.web.multipart.MultipartFile file, String targetPath) { return localStorage.store(file, targetPath); }
+                    @Override public org.springframework.core.io.Resource loadAsResource(String filename, String targetPath) { return localStorage.loadAsResource(filename, targetPath); }
+                    @Override public org.springframework.core.io.Resource loadAsResource(String filename) { return localStorage.loadAsResource(filename); }
+                    @Override public boolean exists(String filename, String targetPath) { return localStorage.exists(filename, targetPath); }
+                    @Override public void delete(String filename, String targetPath) { localStorage.delete(filename, targetPath); }
+                    @Override public void delete(String filename) { localStorage.delete(filename); }
+                    @Override public String captureDeletionIdentity(String filename, String targetPath) {
+                        captureTxStates.add(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+                        return localStorage.captureDeletionIdentity(filename, targetPath);
+                    }
+                    @Override public void deleteCaptured(UUID intent, String filename, String targetPath, String identity) { localStorage.deleteCaptured(intent, filename, targetPath, identity); }
+                    @Override public void releaseDeletionIdentity(String identity) { localStorage.releaseDeletionIdentity(identity); }
+                    @Override public boolean deletionsHeld() { return localStorage.deletionsHeld(); }
+                    @Override public java.util.stream.Stream<Path> loadAll(String targetPath) { return localStorage.loadAll(targetPath); }
+                    @Override public java.util.stream.Stream<Path> loadAll() { return localStorage.loadAll(); }
+                    @Override public Path load(String filename) { return localStorage.load(filename); }
+                    @Override public void deleteAll() { localStorage.deleteAll(); }
+                };
+        assertThat(nuri.business.service.file.AttachmentAssignmentPolicy
+                .supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)).isTrue();
+
+        FileService observedFiles = new FileService(masters, details, observingStorage, accessPolicy, durableWork, objectMapper, manager);
+        var observedPolicy = new nuri.business.service.file.AttachmentAssignmentPolicy(masters, accessPolicy, observedFiles);
+        observedPolicy.setTransactionManager(manager);
+        assertThat(nuri.business.service.file.AttachmentAssignmentPolicy
+                .supportsOutsideTransactionDiscard(observedPolicy)).isTrue();
+
+        boolean discarded = observedPolicy.callWithPreparedDiscard(() -> master, () -> {
+            assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            return observedPolicy.releaseIfUnreferenced(master);
+        });
+        assertThat(discarded).isTrue();
+        assertThat(captureTxStates).containsExactly(false);
+        assertThat(details.findById(detail.getId())).isEmpty();
+        assertThat(jobs.findByJobMngNo(detail.getId().toString())).isPresent();
+        assertThat(physical).hasContent("durable fixture");
     }
 
     private void deleteFixture() {

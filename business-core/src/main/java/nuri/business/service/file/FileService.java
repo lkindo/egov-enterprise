@@ -3,8 +3,15 @@ package nuri.business.service.file;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.core.service.BaseAbstractService;
@@ -372,14 +379,338 @@ public class FileService extends BaseAbstractService {
         }
     }
 
+    private static final int MAX_DISCARD_ATTEMPTS = 2;
+    private static final PreparedAttachmentDiscard EMPTY_PREPARED = new PreparedAttachmentDiscard(List.of(), Map.of());
+    private static final ThreadLocal<PreparedAttachmentDiscard> ACTIVE_PREPARED_DISCARD = new ThreadLocal<>();
+
     /**
      * 어떤 업무 참조도 남지 않은 첨부 묶음을 통째로 지운다(ADR-0042 — 콘텐츠 페이지 파기·미사용 첨부 정리).
      *
+     * <p>단독 호출에서는 짧은 읽기 TX → TX/잠금 밖 식별자 확보 → 부모 잠금·참조/상세 TOCTOU 재검증·삭제 3단계로 실행한다.
+     * 외부 {@link #callWithPreparedDiscard} 컨텍스트 안에서는 사전 확보한 식별자를 재사용해 행 잠금 중 동기 I/O 를 피한다.
+     *
      * @return 지웠으면 true, 첨부가 없거나 아직 참조가 남아 지우지 않았으면 false
      */
-    @Transactional
+    @Transactional(propagation = Propagation.SUPPORTS)
     public boolean discardUnreferencedAttachment(Long atchFileSn) {
-        return readSupport.discardUnreferenced(atchFileSn, this::scheduleStoredFileDeletion);
+        Long masterId = required(atchFileSn, "atchFileSn 는 null 일 수 없습니다");
+        PreparedAttachmentDiscard prepared = ACTIVE_PREPARED_DISCARD.get();
+        if (prepared != null) {
+            return readSupport.discardUnreferenced(
+                    masterId, detail -> schedulePreparedOrDirectDeletion(masterId, detail, prepared));
+        }
+        if (storageCoordinator.isStandaloneTransaction()) {
+            return discardUnreferencedOutsideTransaction(masterId);
+        }
+        return readSupport.discardUnreferenced(masterId, this::scheduleStoredFileDeletion);
+    }
+
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public boolean isStandaloneTransaction() {
+        return storageCoordinator.isStandaloneTransaction();
+    }
+
+    /**
+     * 도메인 삭제·교체 트랜잭션이 단독 호출될 때 후보 첨부 묶음의 삭제 식별자를 TX·행 잠금 밖에서 미리 확보한다.
+     * 이미 외부 트랜잭션이 활성화된 호출에서는 기존 트랜잭션에 그대로 참여한다.
+     */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public <T> T callWithPreparedDiscard(Supplier<Collection<Long>> masterIdsSupplier, Supplier<T> action) {
+        required(masterIdsSupplier, "masterIdsSupplier 는 null 일 수 없습니다");
+        required(action, "action 은 null 일 수 없습니다");
+        if (!storageCoordinator.isStandaloneTransaction()) {
+            return action.get();
+        }
+        Map<Long, List<DeletionCandidate>> candidatesByMaster = storageCoordinator.executeReadOnly(() -> {
+            Collection<Long> rawIds = masterIdsSupplier.get();
+            if (rawIds == null || rawIds.isEmpty()) {
+                return Map.of();
+            }
+            Set<Long> orderedIds = new TreeSet<>();
+            for (Long id : rawIds) {
+                if (id != null) {
+                    orderedIds.add(id);
+                }
+            }
+            Map<Long, List<DeletionCandidate>> snapshot = new HashMap<>();
+            for (Long masterId : orderedIds) {
+                FileMaster master = fileMasterRepository.findById(masterId).orElse(null);
+                if (master == null) {
+                    continue;
+                }
+                List<DeletionCandidate> details = toDeletionCandidates(fileDetailRepository.findByFileMaster(master));
+                if (!details.isEmpty()) {
+                    snapshot.put(masterId, details);
+                }
+            }
+            return snapshot;
+        });
+
+        if (candidatesByMaster.isEmpty()) {
+            return storageCoordinator.executeWrite(() -> {
+                PreparedAttachmentDiscard previous = ACTIVE_PREPARED_DISCARD.get();
+                ACTIVE_PREPARED_DISCARD.set(EMPTY_PREPARED);
+                try {
+                    return action.get();
+                } finally {
+                    if (previous == null) {
+                        ACTIVE_PREPARED_DISCARD.remove();
+                    } else {
+                        ACTIVE_PREPARED_DISCARD.set(previous);
+                    }
+                }
+            });
+        }
+
+        PreparedAttachmentDiscard prepared = capturePreparedDiscard(candidatesByMaster);
+        boolean[] txCallbackStarted = new boolean[1];
+        boolean[] rollbackConfirmed = new boolean[1];
+        T result;
+        try {
+            result = storageCoordinator.executeWrite(() -> {
+                txCallbackStarted[0] = true;
+                TransactionUtils.runAfterRollback(() -> {
+                    rollbackConfirmed[0] = true;
+                    releasePreparedBestEffort(prepared, false, null);
+                });
+                PreparedAttachmentDiscard previous = ACTIVE_PREPARED_DISCARD.get();
+                ACTIVE_PREPARED_DISCARD.set(prepared);
+                try {
+                    return action.get();
+                } finally {
+                    if (previous == null) {
+                        ACTIVE_PREPARED_DISCARD.remove();
+                    } else {
+                        ACTIVE_PREPARED_DISCARD.set(previous);
+                    }
+                }
+            });
+        } catch (RuntimeException failure) {
+            if (!txCallbackStarted[0]) {
+                releasePreparedBestEffort(prepared, false, failure);
+            } else if (!rollbackConfirmed[0]) {
+                // 커밋 결과 불명확(STATUS_UNKNOWN) — 이미 소비된 의도의 앵커는 보존하고 미소비 앵커만 해제한다.
+                releasePreparedBestEffort(prepared, true, failure);
+            }
+            throw failure;
+        }
+        releasePreparedBestEffort(prepared, true, null);
+        return result;
+    }
+
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public void runWithPreparedDiscard(Supplier<Collection<Long>> masterIdsSupplier, Runnable action) {
+        required(action, "action 은 null 일 수 없습니다");
+        callWithPreparedDiscard(masterIdsSupplier, () -> {
+            action.run();
+            return null;
+        });
+    }
+
+    private boolean discardUnreferencedOutsideTransaction(Long masterId) {
+        for (int attempt = 0; attempt < MAX_DISCARD_ATTEMPTS; attempt++) {
+            List<DeletionCandidate> candidates = storageCoordinator.executeReadOnly(() -> {
+                FileMaster master = fileMasterRepository.findById(masterId).orElse(null);
+                if (master == null || accessPolicy.referenced(masterId)) {
+                    return null;
+                }
+                return toDeletionCandidates(fileDetailRepository.findByFileMaster(master));
+            });
+            if (candidates == null) {
+                return false;
+            }
+            List<CapturedDeletion> captured = captureDeletionIdentities(candidates);
+            boolean[] txCallbackStarted = new boolean[1];
+            boolean[] rollbackConfirmed = new boolean[1];
+            DiscardOutcome outcome;
+            try {
+                outcome = storageCoordinator.executeWrite(() -> {
+                    txCallbackStarted[0] = true;
+                    TransactionUtils.runAfterRollback(() -> {
+                        rollbackConfirmed[0] = true;
+                        releaseCapturedBestEffort(captured, null);
+                    });
+                    FileMaster managedMaster = fileMasterRepository.findByIdForUpdate(masterId).orElse(null);
+                    if (managedMaster == null || accessPolicy.referenced(masterId)) {
+                        return DiscardOutcome.NOT_DISCARDED;
+                    }
+                    List<FileDetail> currentDetails = fileDetailRepository.findByFileMaster(managedMaster);
+                    if (!matchesAllCandidates(candidates, currentDetails)) {
+                        return DiscardOutcome.RETRY;
+                    }
+                    Map<UUID, CapturedDeletion> byDetailId = new HashMap<>();
+                    for (CapturedDeletion entry : captured) {
+                        byDetailId.put(entry.detailId(), entry);
+                    }
+                    for (FileDetail detail : currentDetails) {
+                        fileDetailRepository.delete(required(detail, "detail 는 null 일 수 없습니다"));
+                        CapturedDeletion match = byDetailId.get(detail.getId());
+                        enqueueFileDeletion(match.detailId(), match.storedFilename(), match.storagePath(),
+                                match.identity());
+                    }
+                    fileDetailRepository.flush();
+                    fileMasterRepository.delete(managedMaster);
+                    return DiscardOutcome.DELETED;
+                });
+            } catch (RuntimeException failure) {
+                if (!txCallbackStarted[0]) {
+                    releaseCapturedBestEffort(captured, failure);
+                } else if (!rollbackConfirmed[0]) {
+                    // STATUS_UNKNOWN — 커밋되었을 수 있는 의도의 앵커를 보존한다.
+                }
+                throw failure;
+            }
+            if (outcome == DiscardOutcome.DELETED) {
+                return true;
+            }
+            releaseCapturedBestEffort(captured, null);
+            if (outcome == DiscardOutcome.NOT_DISCARDED) {
+                return false;
+            }
+        }
+        throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
+                "첨부파일 상태가 변경되었습니다. 다시 시도해 주세요.");
+    }
+
+    private PreparedAttachmentDiscard capturePreparedDiscard(Map<Long, List<DeletionCandidate>> candidatesByMaster) {
+        List<CapturedDeletion> allCaptured = new ArrayList<>();
+        Map<UUID, CapturedDeletion> byDetailId = new HashMap<>();
+        try {
+            for (List<DeletionCandidate> candidates : candidatesByMaster.values()) {
+                for (DeletionCandidate candidate : candidates) {
+                    String identity = storageService.captureDeletionIdentity(
+                            candidate.storedFilename(), candidate.storagePath());
+                    CapturedDeletion entry = new CapturedDeletion(
+                            candidate.detailId(), candidate.storedFilename(), candidate.storagePath(), identity);
+                    allCaptured.add(entry);
+                    byDetailId.put(entry.detailId(), entry);
+                }
+            }
+            return new PreparedAttachmentDiscard(allCaptured, byDetailId);
+        } catch (RuntimeException failure) {
+            releaseCapturedBestEffort(allCaptured, failure);
+            throw failure;
+        }
+    }
+
+    private List<CapturedDeletion> captureDeletionIdentities(List<DeletionCandidate> candidates) {
+        List<CapturedDeletion> captured = new ArrayList<>(candidates.size());
+        try {
+            for (DeletionCandidate candidate : candidates) {
+                String identity = storageService.captureDeletionIdentity(
+                        candidate.storedFilename(), candidate.storagePath());
+                captured.add(new CapturedDeletion(
+                        candidate.detailId(), candidate.storedFilename(), candidate.storagePath(), identity));
+            }
+            return captured;
+        } catch (RuntimeException failure) {
+            releaseCapturedBestEffort(captured, failure);
+            throw failure;
+        }
+    }
+
+    private List<DeletionCandidate> toDeletionCandidates(List<FileDetail> details) {
+        List<DeletionCandidate> candidates = new ArrayList<>(details.size());
+        for (FileDetail detail : details) {
+            candidates.add(new DeletionCandidate(
+                    required(detail.getId(), "file detail identity is required"),
+                    required(detail.getStrgFileNm(), "detail.getStrgFileNm() 는 null 일 수 없습니다"),
+                    required(detail.getFileStrgPath(), "detail.getFileStrgPath() 는 null 일 수 없습니다")));
+        }
+        return candidates;
+    }
+
+    private static boolean matchesAllCandidates(List<DeletionCandidate> candidates, List<FileDetail> currentDetails) {
+        if (candidates.size() != currentDetails.size()) {
+            return false;
+        }
+        Map<UUID, DeletionCandidate> byId = new HashMap<>();
+        for (DeletionCandidate candidate : candidates) {
+            byId.put(candidate.detailId(), candidate);
+        }
+        for (FileDetail detail : currentDetails) {
+            DeletionCandidate candidate = byId.get(detail.getId());
+            if (candidate == null || !matchesDeletionCandidate(candidate, detail)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void schedulePreparedOrDirectDeletion(
+            Long masterId, FileDetail detail, PreparedAttachmentDiscard prepared) {
+        CapturedDeletion match = prepared.consumeIfMatches(detail);
+        if (match == null) {
+            // 동시 append 등으로 사전 확보 스냅샷에 없던 파일은 잠금 안에서 동기 스토리지 I/O 를 수행하지 않고 409 로 롤백한다.
+            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
+                    "첨부파일 상태가 변경되었습니다. 다시 시도해 주세요.");
+        }
+        enqueueFileDeletion(match.detailId(), match.storedFilename(), match.storagePath(), match.identity());
+    }
+
+    private void releasePreparedBestEffort(
+            PreparedAttachmentDiscard prepared, boolean unconsumedOnly, @Nullable RuntimeException failure) {
+        List<CapturedDeletion> toRelease = new ArrayList<>();
+        for (CapturedDeletion entry : prepared.allCaptured()) {
+            if (!unconsumedOnly || !prepared.isConsumed(entry.detailId())) {
+                toRelease.add(entry);
+            }
+        }
+        releaseCapturedBestEffort(toRelease, failure);
+    }
+
+    private void releaseCapturedBestEffort(List<CapturedDeletion> captured, @Nullable RuntimeException failure) {
+        for (int index = captured.size() - 1; index >= 0; index--) {
+            String identity = captured.get(index).identity();
+            try {
+                storageService.releaseDeletionIdentity(identity);
+            } catch (RuntimeException cleanupFailure) {
+                if (failure != null) {
+                    failure.addSuppressed(cleanupFailure);
+                }
+                log.error("Failed to release deletion identity preparation (type={})",
+                        cleanupFailure.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private enum DiscardOutcome { DELETED, NOT_DISCARDED, RETRY }
+
+    private record CapturedDeletion(UUID detailId, String storedFilename, String storagePath, String identity) {}
+
+    private static final class PreparedAttachmentDiscard {
+        private final List<CapturedDeletion> allCaptured;
+        private final Map<UUID, CapturedDeletion> byDetailId;
+        private final Set<UUID> consumedDetailIds = new HashSet<>();
+
+        private PreparedAttachmentDiscard(
+                List<CapturedDeletion> allCaptured, Map<UUID, CapturedDeletion> byDetailId) {
+            this.allCaptured = allCaptured;
+            this.byDetailId = byDetailId;
+        }
+
+        private List<CapturedDeletion> allCaptured() {
+            return allCaptured;
+        }
+
+        private boolean isConsumed(UUID detailId) {
+            return consumedDetailIds.contains(detailId);
+        }
+
+        private @Nullable CapturedDeletion consumeIfMatches(FileDetail detail) {
+            UUID detailId = detail.getId();
+            if (detailId == null) {
+                return null;
+            }
+            CapturedDeletion candidate = byDetailId.get(detailId);
+            if (candidate == null
+                    || !candidate.storedFilename().equals(detail.getStrgFileNm())
+                    || !candidate.storagePath().equals(detail.getFileStrgPath())
+                    || !consumedDetailIds.add(detailId)) {
+                return null;
+            }
+            return candidate;
+        }
     }
 
     private void scheduleStoredFileDeletion(FileDetail detail) {

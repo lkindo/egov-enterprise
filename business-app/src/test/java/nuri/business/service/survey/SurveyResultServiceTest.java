@@ -34,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -55,16 +56,13 @@ class SurveyResultServiceTest {
     @Mock private SurveyArticleRepository articleRepository;
     @Mock private SurveyInfoRepository infoRepository;
 
-    @Mock private jakarta.persistence.EntityManager entityManager;
     @InjectMocks private SurveyResultService service;
 
-    private org.hibernate.query.MutationQuery twoAnswerInsert() {
-        var session = org.mockito.Mockito.mock(org.hibernate.Session.class);
-        var insert = org.mockito.Mockito.mock(org.hibernate.query.MutationQuery.class);
-        given(entityManager.unwrap(org.hibernate.Session.class)).willReturn(session);
-        given(session.createMutationQuery(anyString())).willReturn(insert);
-        given(insert.executeUpdate()).willReturn(2);
-        return insert;
+    @SuppressWarnings("unchecked")
+    private List<SurveyResult> captureBatchInsert() {
+        org.mockito.ArgumentCaptor<List<SurveyResult>> rows = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(resultRepository).saveSubmissionBatch(rows.capture(), eq("user1"), any(java.time.LocalDateTime.class));
+        return rows.getValue();
     }
 
     private static SurveyQuestion question(Long sn, String cn, String type) {
@@ -585,7 +583,7 @@ class SurveyResultServiceTest {
                     .hasMessageContaining("해당 설문의 문항이 아닙니다");
         }
         verify(resultRepository, never()).saveAll(any());
-        verifyNoInteractions(entityManager);
+        verify(resultRepository, never()).saveSubmissionBatch(any(), anyString(), any());
     }
 
     /** 항목이 다른 문항 소속이면 거부한다 — 문항만 맞추고 항목을 바꿔치는 우회를 막는다. */
@@ -609,7 +607,7 @@ class SurveyResultServiceTest {
                     .hasMessageContaining("해당 문항의 항목이 아닙니다");
         }
         verify(resultRepository, never()).saveAll(any());
-        verifyNoInteractions(entityManager);
+        verify(resultRepository, never()).saveSubmissionBatch(any(), anyString(), any());
     }
 
     @Test
@@ -630,7 +628,7 @@ class SurveyResultServiceTest {
                     .hasMessageContaining("이미 응답한 설문입니다");
         }
         verify(resultRepository, never()).saveAll(any());
-        verifyNoInteractions(entityManager);
+        verify(resultRepository, never()).saveSubmissionBatch(any(), anyString(), any());
     }
 
     @Test
@@ -650,7 +648,7 @@ class SurveyResultServiceTest {
                     .hasMessageContaining("로그인이 필요합니다");
         }
         verify(resultRepository, never()).saveAll(any());
-        verifyNoInteractions(entityManager);
+        verify(resultRepository, never()).saveSubmissionBatch(any(), anyString(), any());
     }
 
     @Test
@@ -677,13 +675,12 @@ class SurveyResultServiceTest {
                     .hasMessageNotContaining("선택지 없는 문항");
         }
         verify(resultRepository, never()).saveAll(any());
-        verifyNoInteractions(entityManager);
+        verify(resultRepository, never()).saveSubmissionBatch(any(), anyString(), any());
     }
 
     @Test
     @DisplayName("🚨 주관식 문항은 답변 칸에 글로 답한다 — 빈 답은 거부하고, 적은 답은 그 칸의 응답 내용으로 저장한다 (2026-10-27)")
     void submitFreeTextRequiresWrittenAnswer() {
-        var insert = twoAnswerInsert();
         given(infoRepository.findByIdForSubmission(201L)).willReturn(java.util.Optional.of(openSurvey()));
         given(resultRepository.existsBySrvySnAndFrstRgtrId(anyLong(), anyString())).willReturn(false);
         givenOptions(List.of(question(301L, "만족하십니까", "1"), question(302L, "개선할 점을 적어 주세요", "2")),
@@ -703,23 +700,23 @@ class SurveyResultServiceTest {
                         .hasMessageContaining("개선할 점을 적어 주세요");
             }
             verify(resultRepository, never()).saveAll(any());
-            verifyNoInteractions(entityManager);
+            verify(resultRepository, never()).saveSubmissionBatch(any(), anyString(), any());
 
             service.submitResponse(201L, new SurveyResponseSubmitDto(0, null, List.of(
                     new SurveyResponseSubmitDto.Answer(301L, 401L, null, null),
                     new SurveyResponseSubmitDto.Answer(302L, 402L, "회의를 줄였으면 합니다", null))));
         }
 
-        verify(insert).executeUpdate();
-        verify(insert).setParameter("question1", 302L);
-        verify(insert).setParameter("article1", 402L);
-        verify(insert).setParameter("answer1", "회의를 줄였으면 합니다");
+        List<SurveyResult> saved = captureBatchInsert();
+        assertThat(saved).hasSize(2);
+        assertThat(saved.get(1).getSrvyQstnSn()).isEqualTo(302L);
+        assertThat(saved.get(1).getSrvyArtclSn()).isEqualTo(402L);
+        assertThat(saved.get(1).getRspdntAnsCn()).isEqualTo("회의를 줄였으면 합니다");
     }
 
     @Test
     @DisplayName("제출 - 답변 N건이 응답 행 N개가 된다")
     void submitCreatesOneRowPerAnswer() {
-        var insert = twoAnswerInsert();
         given(infoRepository.findByIdForSubmission(201L)).willReturn(java.util.Optional.of(openSurvey()));
         given(resultRepository.existsBySrvySnAndFrstRgtrId(anyLong(), anyString())).willReturn(false);
         givenOptions(List.of(question(301L, "질문1", "1"), question(302L, "질문2", "1")),
@@ -738,20 +735,20 @@ class SurveyResultServiceTest {
         }
 
         verify(resultRepository, never()).saveAll(any());
-        verify(insert).executeUpdate();
-        verify(insert).setParameter("survey", 201L);
-        verify(insert).setParameter("question0", 301L);
-        verify(insert).setParameter("question1", 302L);
-        verify(insert).setParameter("article0", 401L);
-        verify(insert).setParameter("article1", 402L);
-        verify(insert).setParameter("answer0", (Object) null);
-        verify(insert).setParameter("answer1", (Object) null);
-        verify(insert).setParameter("etc0", (Object) null);
-        verify(insert).setParameter("etc1", (Object) null);
-        verify(insert).setParameter("template0", 101L);
-        verify(insert).setParameter("template1", 101L);
-        verify(insert).setParameter("name", "user1");
-        verify(insert).setParameter("actor", "user1");
+        List<SurveyResult> saved = captureBatchInsert();
+        assertThat(saved).hasSize(2);
+        assertThat(saved.get(0).getSrvySn()).isEqualTo(201L);
+        assertThat(saved.get(0).getSrvyQstnSn()).isEqualTo(301L);
+        assertThat(saved.get(1).getSrvyQstnSn()).isEqualTo(302L);
+        assertThat(saved.get(0).getSrvyArtclSn()).isEqualTo(401L);
+        assertThat(saved.get(1).getSrvyArtclSn()).isEqualTo(402L);
+        assertThat(saved.get(0).getRspdntAnsCn()).isNull();
+        assertThat(saved.get(1).getRspdntAnsCn()).isNull();
+        assertThat(saved.get(0).getEtcAnsCn()).isNull();
+        assertThat(saved.get(1).getEtcAnsCn()).isNull();
+        assertThat(saved.get(0).getSrvyTmpltSn()).isEqualTo(101L);
+        assertThat(saved.get(1).getSrvyTmpltSn()).isEqualTo(101L);
+        assertThat(saved.get(0).getRspnsNm()).isEqualTo("user1");
     }
 
     @Test
@@ -804,7 +801,7 @@ class SurveyResultServiceTest {
                     .hasMessageContaining("문항의 최대 선택 개수를 초과했습니다");
         }
         verify(resultRepository, never()).saveAll(any());
-        verifyNoInteractions(entityManager);
+        verify(resultRepository, never()).saveSubmissionBatch(any(), anyString(), any());
     }
 
     @Test
@@ -831,7 +828,7 @@ class SurveyResultServiceTest {
                     .hasMessageContaining("동일한 항목을 중복 선택할 수 없습니다");
         }
         verify(resultRepository, never()).saveAll(any());
-        verifyNoInteractions(entityManager);
+        verify(resultRepository, never()).saveSubmissionBatch(any(), anyString(), any());
     }
 
     @Test
@@ -859,7 +856,7 @@ class SurveyResultServiceTest {
                     .hasMessageContaining("최대 1개");
         }
         verify(resultRepository, never()).saveAll(any());
-        verifyNoInteractions(entityManager);
+        verify(resultRepository, never()).saveSubmissionBatch(any(), anyString(), any());
     }
 
     // ---------- 답 칸과 문항 유형 (2026-11-14) ----------
@@ -883,13 +880,12 @@ class SurveyResultServiceTest {
                     .isInstanceOf(BusinessException.class).hasMessageContaining(expected);
         }
         verify(resultRepository, never()).saveAll(any());
-        verifyNoInteractions(entityManager);
+        verify(resultRepository, never()).saveSubmissionBatch(any(), anyString(), any());
     }
 
     @Test
     @DisplayName("[2026-11-14] 객관식 문항에 실린 글 답은 저장하지 않는다 — 응답 관리 화면에 화면이 받지 않는 글이 나오지 않게")
     void choiceQuestionDropsWrittenAnswer() {
-        var insert = twoAnswerInsert();
         choiceAndFreeText();
         // 옛 호출자는 고른 항목과 함께 글 칸을 채워 보낸다(원본의 실제 DB 시험 고정물도 같다) — 거부하지 않고 고른 항목만 남긴다.
         SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, null, List.of(
@@ -899,11 +895,11 @@ class SurveyResultServiceTest {
             mocked.when(nuri.business.security.util.SecurityUtil::getCurrentLoginId).thenReturn(java.util.Optional.of("user1"));
             assertThat(service.submitResponse(201L, dto)).isEqualTo(2);
         }
-        verify(insert).executeUpdate();
-        verify(insert).setParameter("article0", 401L);
-        verify(insert).setParameter("answer0", (Object) null);
-        verify(insert).setParameter("article1", 403L);
-        verify(insert).setParameter("answer1", "회의를 줄였으면 합니다");
+        List<SurveyResult> saved = captureBatchInsert();
+        assertThat(saved.get(0).getSrvyArtclSn()).isEqualTo(401L);
+        assertThat(saved.get(0).getRspdntAnsCn()).isNull();
+        assertThat(saved.get(1).getSrvyArtclSn()).isEqualTo(403L);
+        assertThat(saved.get(1).getRspdntAnsCn()).isEqualTo("회의를 줄였으면 합니다");
     }
 
     @Test
@@ -923,7 +919,6 @@ class SurveyResultServiceTest {
     @Test
     @DisplayName("[2026-11-14] 화면이 보내는 형태(기타 항목의 기타 답, 주관식의 글 답)는 그대로 저장한다")
     void screenShapedAnswersAreSaved() {
-        var insert = twoAnswerInsert();
         choiceAndFreeText();
         SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, null, List.of(
                 new SurveyResponseSubmitDto.Answer(301L, 402L, null, "저녁"),
@@ -932,11 +927,11 @@ class SurveyResultServiceTest {
             mocked.when(nuri.business.security.util.SecurityUtil::getCurrentLoginId).thenReturn(java.util.Optional.of("user1"));
             assertThat(service.submitResponse(201L, dto)).isEqualTo(2);
         }
-        verify(insert).executeUpdate();
-        verify(insert).setParameter("etc0", "저녁");
-        verify(insert).setParameter("answer0", (Object) null);
-        verify(insert).setParameter("etc1", (Object) null);
-        verify(insert).setParameter("answer1", "회의를 줄였으면 합니다");
+        List<SurveyResult> saved = captureBatchInsert();
+        assertThat(saved.get(0).getEtcAnsCn()).isEqualTo("저녁");
+        assertThat(saved.get(0).getRspdntAnsCn()).isNull();
+        assertThat(saved.get(1).getEtcAnsCn()).isNull();
+        assertThat(saved.get(1).getRspdntAnsCn()).isEqualTo("회의를 줄였으면 합니다");
     }
 
     // ---------- 기간 가드 (2026-09-05) ----------
@@ -964,7 +959,7 @@ class SurveyResultServiceTest {
                     .hasMessageContaining("2000-01-31");
         }
         verify(resultRepository, never()).saveAll(any());
-        verifyNoInteractions(entityManager);
+        verify(resultRepository, never()).saveSubmissionBatch(any(), anyString(), any());
     }
 
     @Test
@@ -982,7 +977,7 @@ class SurveyResultServiceTest {
                     .hasMessageContaining("2999-01-01");
         }
         verify(resultRepository, never()).saveAll(any());
-        verifyNoInteractions(entityManager);
+        verify(resultRepository, never()).saveSubmissionBatch(any(), anyString(), any());
     }
 
     @Test
@@ -1038,6 +1033,6 @@ class SurveyResultServiceTest {
                     .hasMessageContaining("설문 기간 정보를 확인할 수 없어");
         }
         verify(resultRepository, never()).saveAll(any());
-        verifyNoInteractions(entityManager);
+        verify(resultRepository, never()).saveSubmissionBatch(any(), anyString(), any());
     }
 }

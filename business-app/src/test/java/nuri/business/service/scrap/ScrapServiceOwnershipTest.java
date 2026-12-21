@@ -192,6 +192,115 @@ class ScrapServiceOwnershipTest {
     }
 
     @Test
+    @DisplayName("🔒 스크랩 등록·수정 시 useYn='N' 은 삭제 권한 우회를 막기 위해 400 으로 거부하고, 비소유자는 403 이 우선한다")
+    void putOrCreateWithUseYnNIsBlocked() {
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> scrapService.createScrap("owner", ScrapDto.builder()
+                        .scrapNm("비활성 등록").scrapUrl("https://inactive.example.com").useYn("N").build()))
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+
+        Scrap own = ownedBy("owner", 43L, "https://active.example.com");
+        given(scrapRepository.findByIdForUpdate(43L)).willReturn(Optional.of(own));
+
+        nuri.foundation.security.service.CustomUserDetails updateOnly =
+                nuri.foundation.security.service.CustomUserDetails.builder()
+                        .userId("editor").esntlId("ESNTL_editor").userNm("편집자").password("test")
+                        .groups(List.of("ROLE_USER")).permissions(List.of("SCRAP_UPDATE", "SCRAP_UPDATE_ALL"))
+                        .enabled(true).lockAt("N")
+                        .authorizationVersion(nuri.business.security.authorization.PermissionCodes.CATALOG_VERSION)
+                        .build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        updateOnly, null, updateOnly.getAuthorities()));
+
+        ScrapDto disableReq = ScrapDto.builder()
+                .editToken(scrapMapper.toDto(own).getEditToken())
+                .scrapNm("삭제 우회").scrapUrl("https://active.example.com").useYn("N").build();
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> scrapService.updateScrap(43L, "editor", disableReq))
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThat(own.getUseYn()).isEqualTo("Y");
+
+        authenticateAs("intruder", "USER");
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> scrapService.updateScrap(43L, "intruder", disableReq))
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+        assertThat(own.getUseYn()).isEqualTo("Y");
+    }
+
+    @Test
+    @DisplayName("수정 시 같은 사용자의 비가시(useYn='N') 행과 같은 URL 로 바꾸면 조건부 삭제로 비가시 행만 지우고 갱신하며, 동시 복원 시 409 로 롤백한다")
+    void updateIntoOwnInactiveSameUrlRemovesInactiveRowAndFlushesBeforeUpdate() {
+        Scrap editing = ownedBy("owner", 44L, "https://first.example.com");
+        Scrap inactive = ownedBy("owner", 45L, "https://reuse.example.com");
+        inactive.update("삭제됨", "https://reuse.example.com", "메모", "N");
+        given(scrapRepository.findByIdForUpdate(44L)).willReturn(Optional.of(editing));
+        given(scrapRepository.findByFrstRgtrIdAndScrapUrlOrderByScrapSnAsc("owner", "https://reuse.example.com"))
+                .willReturn(List.of(inactive));
+        given(scrapRepository.deleteInactiveByIdAndOwnerAndUrl(45L, "owner", "https://reuse.example.com"))
+                .willReturn(1);
+        authenticateAs("owner", "USER");
+
+        scrapService.updateScrap(44L, "owner", ScrapDto.builder()
+                .editToken(scrapMapper.toDto(editing).getEditToken())
+                .scrapNm("수정됨").scrapUrl("https://reuse.example.com").useYn("Y").build());
+
+        verify(scrapRepository).deleteInactiveByIdAndOwnerAndUrl(45L, "owner", "https://reuse.example.com");
+        verify(scrapRepository, never()).deleteAll(any());
+        assertThat(editing.getScrapUrl()).isEqualTo("https://reuse.example.com");
+        assertThat(editing.getScrapNm()).isEqualTo("수정됨");
+        assertThat(editing.getUseYn()).isEqualTo("Y");
+    }
+
+    @Test
+    @DisplayName("수정 시 비가시 중복 행이 동시 등록(POST)으로 이미 활성('Y') 복원되어 조건부 삭제가 0건이면 409 로 거부하고 원본을 보존한다")
+    void updateIntoRevivedDuplicateThrowsConflictAndLeavesTargetUnchanged() {
+        Scrap editing = ownedBy("owner", 48L, "https://first.example.com");
+        Scrap inactive = ownedBy("owner", 49L, "https://race.example.com");
+        inactive.update("복원 경합", "https://race.example.com", null, "N");
+        given(scrapRepository.findByIdForUpdate(48L)).willReturn(Optional.of(editing));
+        given(scrapRepository.findByFrstRgtrIdAndScrapUrlOrderByScrapSnAsc("owner", "https://race.example.com"))
+                .willReturn(List.of(inactive));
+        given(scrapRepository.deleteInactiveByIdAndOwnerAndUrl(49L, "owner", "https://race.example.com"))
+                .willReturn(0);
+        authenticateAs("owner", "USER");
+
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> scrapService.updateScrap(48L, "owner", ScrapDto.builder()
+                        .editToken(scrapMapper.toDto(editing).getEditToken())
+                        .scrapNm("시도").scrapUrl("https://race.example.com").useYn("Y").build()))
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+
+        assertThat(editing.getScrapUrl()).isEqualTo("https://first.example.com");
+        verify(scrapRepository, never()).deleteAll(any());
+    }
+
+    @Test
+    @DisplayName("수정 시 비가시 행과 URL 이 같더라도 내부 게시글 열람 검증이 거부되면 비가시 행을 삭제하지 않는다")
+    void updateIntoInactiveBoardUrlDoesNotDeleteInactiveWhenAccessDenied() {
+        String secretUrl = "/admin/community/boards/detail?bbsId=BBS-SECRET&pstSn=99";
+        Scrap editing = ownedBy("owner", 46L, "https://first.example.com");
+        Scrap inactive = ownedBy("owner", 47L, secretUrl);
+        inactive.update("삭제됨", secretUrl, null, "N");
+        given(scrapRepository.findByIdForUpdate(46L)).willReturn(Optional.of(editing));
+        given(scrapRepository.findByFrstRgtrIdAndScrapUrlOrderByScrapSnAsc("owner", secretUrl))
+                .willReturn(List.of(inactive));
+        doThrow(new BusinessException(CommonErrorCode.ACCESS_DENIED))
+                .when(boardPostAccess).assertScrapablePost("BBS-SECRET", 99L);
+        authenticateAs("owner", "USER");
+
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> scrapService.updateScrap(46L, "owner", ScrapDto.builder()
+                        .editToken(scrapMapper.toDto(editing).getEditToken())
+                        .scrapNm("시도").scrapUrl(secretUrl).useYn("Y").build()))
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+
+        verify(scrapRepository, never()).deleteAll(any());
+        verify(scrapRepository, never()).flush();
+        assertThat(editing.getScrapUrl()).isEqualTo("https://first.example.com");
+    }
+
+    @Test
     @DisplayName("🔒 주소를 바꿔 본인의 다른 스크랩과 겹치게 하면 409 이고 값을 바꾸지 않는다")
     void updateIntoAnotherOwnTargetIsRejected() {
         Scrap editing = ownedBy("owner", 40L, "https://first.example.com");

@@ -66,6 +66,7 @@ class RefreshTokenRotationConcurrencyIntegrationTest {
 
     @Autowired private AuthService authService;
     @Autowired private RefreshTokenRepository refreshTokenRepository;
+    @Autowired private nuri.business.domain.user.repository.UserRepository userRepository;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DataSource dataSource;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -77,10 +78,16 @@ class RefreshTokenRotationConcurrencyIntegrationTest {
     private Instant absoluteExpiry;
     /** 재사용 폐기 시험이 올린 세션차수를 되돌린다 — 같은 시험 DB 의 다른 시험이 이 계정의 차수 0 토큰을 쓴다. */
     private Integer originalSessionCycle;
+    private Timestamp originalLastLogoutAt;
+    private String originalLockYn;
+    private Timestamp originalLockLastAt;
 
     @BeforeEach
     void seedSession() {
         originalSessionCycle = jdbc.queryForObject("SELECT ssn_cycl FROM tb_user_info WHERE esntl_id=?", Integer.class, ESNTL_ID);
+        originalLastLogoutAt = jdbc.queryForObject("SELECT last_lgt_dt FROM tb_user_info WHERE esntl_id=?", Timestamp.class, ESNTL_ID);
+        originalLockYn = jdbc.queryForObject("SELECT lck_yn FROM tb_user_info WHERE esntl_id=?", String.class, ESNTL_ID);
+        originalLockLastAt = jdbc.queryForObject("SELECT lck_last_pnttm FROM tb_user_info WHERE esntl_id=?", Timestamp.class, ESNTL_ID);
         jdbc.update("DELETE FROM tb_auth_rfsh_tk WHERE user_id=?", ESNTL_ID);
         absoluteExpiry = Instant.now().plus(Duration.ofDays(7));
         issuedToken = jwtTokenProvider.createRefreshToken(ESNTL_ID, Date.from(absoluteExpiry));
@@ -90,7 +97,194 @@ class RefreshTokenRotationConcurrencyIntegrationTest {
     @AfterEach
     void removeOwnFixture() {
         jdbc.update("DELETE FROM tb_auth_rfsh_tk WHERE user_id=?", ESNTL_ID);
-        jdbc.update("UPDATE tb_user_info SET ssn_cycl=? WHERE esntl_id=?", originalSessionCycle, ESNTL_ID);
+        jdbc.update("UPDATE tb_user_info SET ssn_cycl=?, last_lgt_dt=?, lck_yn=?, lck_last_pnttm=? WHERE esntl_id=?",
+                originalSessionCycle, originalLastLogoutAt, originalLockYn, originalLockLastAt, ESNTL_ID);
+    }
+
+    @Test
+    @DisplayName("단일 세션에서 새 로그인으로 세션차수가 오른 뒤 이전 로그인 토큰을 제시하면 SESSION_REPLACED(A010)를 반환하고 새 세션을 보존한다")
+    void replacedSessionReportsSessionReplacedWithoutRevokingNewSession() {
+        Instant olderExpiry = Instant.now().plus(Duration.ofDays(6)).truncatedTo(ChronoUnit.SECONDS);
+        Instant newerExpiry = olderExpiry.plusSeconds(120);
+        int previousCycle = originalSessionCycle;
+        String olderToken = jwtTokenProvider.createRefreshToken(ESNTL_ID, Date.from(olderExpiry), null, null, previousCycle);
+        jdbc.update("UPDATE tb_user_info SET ssn_cycl=? WHERE esntl_id=?", previousCycle + 1, ESNTL_ID);
+        String newerToken = jwtTokenProvider.createRefreshToken(ESNTL_ID, Date.from(newerExpiry), null, null, previousCycle + 1);
+        jdbc.update("DELETE FROM tb_auth_rfsh_tk WHERE user_id=?", ESNTL_ID);
+        store(newerToken, newerExpiry);
+
+        assertThatThrownBy(() -> authService.reissue(olderToken, "127.0.0.1"))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.SESSION_REPLACED);
+
+        assertThat(sessionCycle()).isEqualTo(previousCycle + 1);
+        assertThat(authService.reissue(newerToken, "127.0.0.1").getRefreshToken()).isNotBlank();
+    }
+
+    @Test
+    @DisplayName("강제 로그아웃 시각(last_lgt_dt) 이전 발급 토큰은 이후 재로그인으로 새 세션이 생겨도 INVALID_TOKEN(A002)으로 거부한다")
+    void forceLogoutCutoffBlocksSessionReplacedAfterRelogin() {
+        Instant nowSec = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        Instant olderExpiry = nowSec.plus(Duration.ofDays(6));
+        Instant newerExpiry = olderExpiry.plusSeconds(120);
+        int previousCycle = originalSessionCycle;
+        String beforeLogoutToken = jwtTokenProvider.createRefreshToken(ESNTL_ID, Date.from(olderExpiry), null, null, previousCycle);
+        // 강제 로그아웃 직후(같은 초 이상) 기록 후 재로그인해 새 세션이 더 늦은 만료와 오른 차수를 가진 상태를 만든다.
+        jdbc.update("UPDATE tb_user_info SET ssn_cycl=?, last_lgt_dt=? WHERE esntl_id=?",
+                previousCycle + 2, Timestamp.valueOf(ServiceTime.toLocal(nowSec.plusSeconds(1))), ESNTL_ID);
+        String newerToken = jwtTokenProvider.createRefreshToken(ESNTL_ID, Date.from(newerExpiry), null, null, previousCycle + 2);
+        jdbc.update("DELETE FROM tb_auth_rfsh_tk WHERE user_id=?", ESNTL_ID);
+        store(newerToken, newerExpiry);
+
+        assertThatThrownBy(() -> authService.reissue(beforeLogoutToken, "127.0.0.1"))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
+        assertThat(sessionCycle()).isEqualTo(previousCycle + 2);
+    }
+
+    @Test
+    @DisplayName("실제 DB 계정이 잠금 상태(lck_yn='Y', 미만료)이면 principal 의 lockAt='N' 정책과 무관하게 이전 토큰을 INVALID_TOKEN 으로 거부한다")
+    void activeDbLockBlocksSessionReplacedEvenWhenPrincipalIsUnlocked() {
+        Instant olderExpiry = Instant.now().plus(Duration.ofDays(6)).truncatedTo(ChronoUnit.SECONDS);
+        Instant newerExpiry = olderExpiry.plusSeconds(120);
+        int previousCycle = originalSessionCycle;
+        String olderToken = jwtTokenProvider.createRefreshToken(ESNTL_ID, Date.from(olderExpiry), null, null, previousCycle);
+        jdbc.update("UPDATE tb_user_info SET ssn_cycl=?, lck_yn='Y', lck_last_pnttm=? WHERE esntl_id=?",
+                previousCycle + 1, Timestamp.valueOf(ServiceTime.now()), ESNTL_ID);
+        String newerToken = jwtTokenProvider.createRefreshToken(ESNTL_ID, Date.from(newerExpiry), null, null, previousCycle + 1);
+        jdbc.update("DELETE FROM tb_auth_rfsh_tk WHERE user_id=?", ESNTL_ID);
+        store(newerToken, newerExpiry);
+
+        assertThatThrownBy(() -> authService.reissue(olderToken, "127.0.0.1"))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
+    }
+
+    @Test
+    @DisplayName("재사용 폐기 시 세션차수와 폐기 기준시각(last_lgt_dt)이 함께 기록돼 재로그인 이후에도 폐기된 이전 토큰이 A010 으로 재분류되지 않는다")
+    void replayRevocationCutoffBlocksSessionReplacedAfterRelogin() {
+        Instant olderExpiry = Instant.now().plus(Duration.ofDays(6)).truncatedTo(ChronoUnit.SECONDS);
+        int previousCycle = originalSessionCycle;
+        String oldToken = jwtTokenProvider.createRefreshToken(ESNTL_ID, Date.from(olderExpiry), null, null, previousCycle);
+        doReturn("rotated-once-distinct").when(jwtTokenProvider)
+                .createRefreshToken(eq(ESNTL_ID), any(Date.class), any(), any(), any());
+        jdbc.update("DELETE FROM tb_auth_rfsh_tk WHERE user_id=?", ESNTL_ID);
+        store(oldToken, olderExpiry);
+        // 회전 후 유예 시간을 지나게 만든다.
+        authService.reissue(oldToken, "127.0.0.1");
+        jdbc.update("UPDATE tb_auth_rfsh_tk SET mdfcn_dt=? WHERE user_id=?",
+                Timestamp.valueOf(ServiceTime.now().minusMinutes(5)), ESNTL_ID);
+
+        // 재사용 폐기: ssn_cycl + 1 과 last_lgt_dt 가 독립 트랜잭션에 함께 커밋된다.
+        assertThatThrownBy(() -> authService.reissue(oldToken, "127.0.0.1"))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
+        assertThat(sessionCycle()).isEqualTo(previousCycle + 1);
+        assertThat(jdbc.queryForObject("SELECT last_lgt_dt FROM tb_user_info WHERE esntl_id=?", Timestamp.class, ESNTL_ID))
+                .isNotNull();
+
+        // 이후 정상 재로그인으로 차수가 한 번 더 오르고 더 늦은 만료의 토큰이 저장돼도,
+        //   폐기된 oldToken 은 INVALID_TOKEN 이어야 한다.
+        Instant newerExpiry = olderExpiry.plusSeconds(300);
+        jdbc.update("UPDATE tb_user_info SET ssn_cycl=? WHERE esntl_id=?", previousCycle + 2, ESNTL_ID);
+        String newLoginToken = jwtTokenProvider.createRefreshToken(ESNTL_ID, Date.from(newerExpiry), null, null, previousCycle + 2);
+        store(newLoginToken, newerExpiry);
+
+        assertThatThrownBy(() -> authService.reissue(oldToken, "127.0.0.1"))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
+    }
+
+    @Test
+    @DisplayName("재사용 폐기와 동시 재로그인은 tb_user_info 행 잠금으로 직렬화돼 토큰 삭제만 먼저 커밋되고 폐기 기준시각이 누락되지 않는다")
+    void replayRevocationAndConcurrentReloginSerializeOnUserLock() throws Exception {
+        Instant olderExpiry = Instant.now().plus(Duration.ofDays(6)).truncatedTo(ChronoUnit.SECONDS);
+        Instant reloginExpiry = olderExpiry.plusSeconds(300);
+        int previousCycle = originalSessionCycle;
+        String oldToken = jwtTokenProvider.createRefreshToken(ESNTL_ID, Date.from(olderExpiry), null, null, previousCycle);
+        String reloginToken = jwtTokenProvider.createRefreshToken(ESNTL_ID, Date.from(reloginExpiry), null, null, previousCycle + 1);
+        String freshToken = jwtTokenProvider.createRefreshToken(
+                ESNTL_ID, Date.from(reloginExpiry.plusSeconds(60)), null, null, previousCycle + 2);
+        doReturn("rotated-for-race").when(jwtTokenProvider)
+                .createRefreshToken(eq(ESNTL_ID), any(Date.class), any(), any(), any());
+        jdbc.update("DELETE FROM tb_auth_rfsh_tk WHERE user_id=?", ESNTL_ID);
+        store(oldToken, olderExpiry);
+        authService.reissue(oldToken, "127.0.0.1");
+        jdbc.update("UPDATE tb_auth_rfsh_tk SET mdfcn_dt=? WHERE user_id=?",
+                Timestamp.valueOf(ServiceTime.now().minusMinutes(5)), ESNTL_ID);
+
+        var ready = new CountDownLatch(2);
+        try (var executor = Executors.newFixedThreadPool(2);
+             var blocker = dataSource.getConnection()) {
+            blocker.setAutoCommit(false);
+            JdbcTemplate blockerJdbc = VendorTestSql.on(blocker);
+            long blockerPid = VendorTestSql.sessionId(blockerJdbc);
+            try (var statement = blocker.prepareStatement(
+                    VendorTestSql.rowLock("SELECT esntl_id FROM tb_user_info WHERE esntl_id=? FOR UPDATE"))) {
+                statement.setString(1, ESNTL_ID);
+                statement.executeQuery().close();
+            }
+            var revokeFuture = executor.submit(() -> {
+                try {
+                    ready.countDown();
+                    authService.reissue(oldToken, "127.0.0.1");
+                    return "revoke-unexpected-ok";
+                } catch (BusinessException ex) {
+                    return "revoke-" + ex.getErrorCode().getCode();
+                }
+            });
+            var reloginFuture = executor.submit(() -> {
+                ready.countDown();
+                return new TransactionTemplate(transactionManager).execute(status -> {
+                    if (userRepository.advanceSessionCycleForLogin(ESNTL_ID, previousCycle) != 1) {
+                        status.setRollbackOnly();
+                        return "relogin-lost";
+                    }
+                    refreshTokenRepository.save(RefreshToken.builder()
+                            .userId(ESNTL_ID)
+                            .rfshTkn(nuri.business.domain.auth.RefreshTokenDigest.of(reloginToken))
+                            .exprtnDt(ServiceTime.toLocal(reloginExpiry))
+                            .build());
+                    return "relogin-won";
+                });
+            });
+            try {
+                assertThat(ready.await(30, TimeUnit.SECONDS)).isTrue();
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
+                int waiting;
+                do {
+                    if (VendorTestSql.isPostgresql(blockerJdbc)) {
+                        // PostgreSQL 은 열린 blocker 트랜잭션 안에서 첫 pg_stat_activity 스냅샷을 유지하므로 매 폴링마다 비운다.
+                        blockerJdbc.execute("SELECT pg_stat_clear_snapshot()");
+                    }
+                    waiting = VendorTestSql.waitersBehind(blockerJdbc, blockerPid);
+                    if (waiting < 2) Thread.sleep(20);
+                } while (waiting < 2 && System.nanoTime() < deadline);
+                assertThat(waiting).as("재사용 폐기와 재로그인의 사용자 행 잠금 경합 (blocker=%s, waits=%s, revokeDone=%s, reloginDone=%s)",
+                                blockerPid, VendorTestSql.lockWaits(blockerJdbc, "%"), revokeFuture.isDone(), reloginFuture.isDone())
+                        .isEqualTo(2);
+            } finally {
+                blocker.rollback();
+            }
+            String revokeOutcome = revokeFuture.get(60, TimeUnit.SECONDS);
+            String reloginOutcome = reloginFuture.get(60, TimeUnit.SECONDS);
+            assertThat(revokeOutcome).isEqualTo("revoke-A002");
+            assertThat(sessionCycle()).isEqualTo(previousCycle + 1);
+            if ("relogin-lost".equals(reloginOutcome)) {
+                assertThat(storedRows()).isZero();
+                assertThat(jdbc.queryForObject("SELECT last_lgt_dt FROM tb_user_info WHERE esntl_id=?",
+                        Timestamp.class, ESNTL_ID)).isNotNull();
+                jdbc.update("UPDATE tb_user_info SET ssn_cycl=? WHERE esntl_id=?", previousCycle + 2, ESNTL_ID);
+                store(freshToken, reloginExpiry.plusSeconds(60));
+                assertThatThrownBy(() -> authService.reissue(oldToken, "127.0.0.1"))
+                        .isInstanceOf(BusinessException.class)
+                        .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
+            } else {
+                assertThat(reloginOutcome).isEqualTo("relogin-won");
+                assertThat(storedRows()).isOne();
+                assertThat(authService.reissue(reloginToken, "127.0.0.1").getRefreshToken()).isNotBlank();
+            }
+        }
     }
 
     @Test

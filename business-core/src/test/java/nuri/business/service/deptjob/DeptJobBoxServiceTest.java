@@ -44,10 +44,6 @@ class DeptJobBoxServiceTest {
     @Mock
     private nuri.business.domain.user.repository.DeptManageRepository deptManageRepository;
 
-    /** 수정은 업무함 행을 잠그고 읽는다(EntityManager.find + PESSIMISTIC_WRITE). */
-    @Mock
-    private jakarta.persistence.EntityManager entityManager;
-
     @InjectMocks
     private DeptJobBoxService deptJobBoxService;
 
@@ -160,7 +156,7 @@ class DeptJobBoxServiceTest {
         assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND, created.getErrorCode());
         verify(deptJobBoxRepository, never()).save(any(DeptJobBox.class));
 
-        when(entityManager.find(org.mockito.ArgumentMatchers.eq(DeptJobBox.class), org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE))).thenReturn(deptJobBox);
+        when(deptJobBoxRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(deptJobBox));
         ghost.setVersion(0);
         BusinessException updated = assertThrows(BusinessException.class,
                 () -> deptJobBoxService.updateDeptJobBox(1L, "user1", ghost));
@@ -179,7 +175,7 @@ class DeptJobBoxServiceTest {
     @Test
     @DisplayName("부서함 수정")
     void updateDeptJobBox() {
-        when(entityManager.find(org.mockito.ArgumentMatchers.eq(DeptJobBox.class), org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE))).thenReturn(deptJobBox);
+        when(deptJobBoxRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(deptJobBox));
 
         DeptJobBoxDto dto = new DeptJobBoxDto();
         dto.setDeptTaskBoxNm("Updated Box");
@@ -195,7 +191,7 @@ class DeptJobBoxServiceTest {
     @Test
     @DisplayName("부서함 수정 - 읽은 뒤 다른 사람이 저장했으면 409, 버전 없이 보내면 400 이고 어느 쪽도 덮어쓰지 않는다")
     void updateDeptJobBoxRejectsStaleOrMissingVersion() {
-        when(entityManager.find(org.mockito.ArgumentMatchers.eq(DeptJobBox.class), org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE))).thenReturn(deptJobBox);
+        when(deptJobBoxRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(deptJobBox));
         org.springframework.test.util.ReflectionTestUtils.setField(deptJobBox, "version", 1);
 
         DeptJobBoxDto stale = new DeptJobBoxDto();
@@ -217,7 +213,7 @@ class DeptJobBoxServiceTest {
     @Test
     @DisplayName("부서함 수정 - 존재하지 않음")
     void updateDeptJobBox_NotFound() {
-        when(entityManager.find(org.mockito.ArgumentMatchers.eq(DeptJobBox.class), org.mockito.ArgumentMatchers.eq(99L), org.mockito.ArgumentMatchers.eq(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE))).thenReturn(null);
+        when(deptJobBoxRepository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
 
         DeptJobBoxDto dto = new DeptJobBoxDto();
 
@@ -228,12 +224,9 @@ class DeptJobBoxServiceTest {
                 nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND, notFound.getErrorCode());
     }
 
-    @Test
-    @DisplayName("부서함 삭제 - 산하 업무 없음")
-    /** 삭제도 수정처럼 업무함 행을 잠그고 읽는다 — 없으면 null(대상 없음)이다. */
+    /** 삭제도 수정처럼 업무함 행을 잠그고 읽는다 — 없으면 Optional.empty() 다. */
     private void lockedBox(long boxSn, DeptJobBox box) {
-        when(entityManager.find(org.mockito.ArgumentMatchers.eq(DeptJobBox.class), org.mockito.ArgumentMatchers.eq(boxSn),
-                org.mockito.ArgumentMatchers.eq(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE))).thenReturn(box);
+        when(deptJobBoxRepository.findByIdForUpdate(boxSn)).thenReturn(Optional.ofNullable(box));
     }
 
     @Test

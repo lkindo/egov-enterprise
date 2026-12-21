@@ -1140,4 +1140,51 @@ class GlobalExceptionHandlerTest {
         req.addParameter("sort", "name,ASC");
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, handler.handleInvalidDataAccessApiUsage(weirdSort, req).getStatusCode());
     }
+
+    @Test
+    @DisplayName("BusinessException SERVER_OVERLOAD(503)와 TOO_MANY_REQUESTS(429)는 Retry-After 헤더를 포함한다")
+    void businessExceptionRetryAfterHeaders() {
+        ResponseEntity<ApiResponse<Void>> overload = handler.handleBusinessException(
+                new BusinessException(CommonErrorCode.SERVER_OVERLOAD, "과부하"));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, overload.getStatusCode());
+        assertEquals("5", overload.getHeaders().getFirst(org.springframework.http.HttpHeaders.RETRY_AFTER));
+
+        ResponseEntity<ApiResponse<Void>> rateLimited = handler.handleBusinessException(
+                new BusinessException(CommonErrorCode.TOO_MANY_REQUESTS, "한도 초과"));
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, rateLimited.getStatusCode());
+        assertEquals("60", rateLimited.getHeaders().getFirst(org.springframework.http.HttpHeaders.RETRY_AFTER));
+
+        ResponseEntity<ApiResponse<Void>> notFound = handler.handleBusinessException(
+                new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        assertEquals(HttpStatus.NOT_FOUND, notFound.getStatusCode());
+        assertNull(notFound.getHeaders().getFirst(org.springframework.http.HttpHeaders.RETRY_AFTER));
+    }
+
+    @Test
+    @DisplayName("raw jakarta.persistence.* 예외도 Spring 번역기와 동일한 상태·코드·Retry-After 계약을 따른다")
+    void rawJakartaPersistenceExceptionsFollowContract() throws Exception {
+        assertDatabaseResponse(new jakarta.persistence.OptimisticLockException("private-database-detail"),
+                409, "C013", null);
+        assertDatabaseResponse(new jakarta.persistence.PessimisticLockException("private-database-detail"),
+                409, "C013", null);
+        assertDatabaseResponse(new jakarta.persistence.LockTimeoutException("private-database-detail"),
+                409, "C013", null);
+        assertDatabaseResponse(new jakarta.persistence.QueryTimeoutException("private-database-detail"),
+                503, "S002", "5");
+
+        assertDatabaseResponse(new jakarta.persistence.PersistenceException("private-database-detail",
+                new java.sql.SQLException("private-database-detail", "55P03")), 409, "C013", null);
+        assertDatabaseResponse(new jakarta.persistence.PersistenceException("private-database-detail",
+                new java.sql.SQLException("private-database-detail", "40001")), 409, "C013", null);
+        assertDatabaseResponse(new jakarta.persistence.PersistenceException("private-database-detail",
+                new java.sql.SQLException("private-database-detail", "40P01")), 409, "C013", null);
+        assertDatabaseResponse(new jakarta.persistence.PersistenceException("private-database-detail",
+                new java.sql.SQLException("private-database-detail", "57014")), 503, "S002", "5");
+        assertDatabaseResponse(new jakarta.persistence.PersistenceException("private-database-detail",
+                new java.sql.SQLException("private-database-detail", "23505")), 409, "C008", null);
+        assertDatabaseResponse(new jakarta.persistence.PersistenceException("private-database-detail",
+                new java.sql.SQLException("private-database-detail", "23514")), 400, "C001", null);
+        assertDatabaseResponse(new jakarta.persistence.PersistenceException("private-database-detail",
+                new java.sql.SQLException("private-database-detail", "42601")), 500, "C004", null);
+    }
 }

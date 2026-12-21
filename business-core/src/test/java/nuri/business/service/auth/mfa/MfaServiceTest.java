@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 import com.warrenstrange.googleauth.GoogleAuthenticator;
-import jakarta.persistence.EntityManager;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
@@ -66,7 +65,6 @@ class MfaServiceTest {
     private final AuthorizationAdministrationService administration = mock(AuthorizationAdministrationService.class);
     private final LoginPolicyManageService loginPolicies = mock(LoginPolicyManageService.class);
     private final PasswordEncoder passwords = mock(PasswordEncoder.class);
-    private final EntityManager entities = mock(EntityManager.class);
     private final SensitiveAuditPort audit = mock(SensitiveAuditPort.class);
     private final AuthSiteSettingRepository siteSettings = mock(AuthSiteSettingRepository.class);
     private AuthSiteSetting siteRow;
@@ -740,7 +738,7 @@ class MfaServiceTest {
         doAnswer(inv -> {
             user.updatePassword("new-hash-fixture");
             return null;
-        }).when(entities).refresh(user, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        }).when(users).refreshForUpdate(user);
 
         MfaResults.Enrollment enrolled = service.startEnrollment("new-password-fixture");
         assertThat(enrolled.secret()).isNotBlank();
@@ -749,7 +747,7 @@ class MfaServiceTest {
         doAnswer(inv -> {
             user.updatePassword("rotated-hash-fixture");
             return null;
-        }).when(entities).refresh(user, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        }).when(users).refreshForUpdate(user);
 
         assertThatThrownBy(() -> service.reauthenticate("new-password-fixture", code(enrolled.secret())))
                 .isInstanceOf(MfaRejectedException.class);
@@ -1183,7 +1181,7 @@ class MfaServiceTest {
             org.springframework.transaction.PlatformTransactionManager transactionManager) {
         settings = configured;
         service = new MfaService(users, credentials, challenges, recoveryCodes, refreshTokens, snapshots,
-                administration, loginPolicies, passwords, settings, new MfaSitePolicy(siteSettings), entities, audit,
+                administration, loginPolicies, passwords, settings, new MfaSitePolicy(siteSettings), audit,
                 transactionManager);
         service.useClock(Clock.fixed(now, ZoneOffset.UTC));
     }

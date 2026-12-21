@@ -49,6 +49,7 @@ import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
 import nuri.foundation.core.util.IdGenerationUtil;
+import nuri.foundation.core.util.ServiceTime;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -568,6 +569,7 @@ public class UserService extends BaseAbstractService {
                 authorizationAdministration.authorizeProtectedAccountChange(user.getEsntlId());
                 refreshForUpdateOrThrow(user);
                 revokeSessions(List.of(user.getEsntlId()));
+                userRepository.recordLogout(user.getEsntlId(), ServiceTime.now());
                 sensitiveAudit.recordMutation("ADMIN_FORCE_LOGOUT", user.getEsntlId());
         }
 

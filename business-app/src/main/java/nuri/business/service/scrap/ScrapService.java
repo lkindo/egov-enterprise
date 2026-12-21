@@ -149,6 +149,10 @@ public class ScrapService {
      */
     @Transactional
     public Long createScrap(String userId, ScrapDto dto) {
+        if (dto.getUseYn() != null && !"Y".equals(dto.getUseYn())) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "스크랩은 사용 상태(Y)로만 등록할 수 있습니다.");
+        }
         String normalizedUrl = normalizeAndValidateUrl(dto.getScrapUrl());
         if (normalizedUrl != null) {
             List<Scrap> sameTarget = scrapRepository.findByFrstRgtrIdAndScrapUrlOrderByScrapSnAsc(userId, normalizedUrl);
@@ -158,8 +162,7 @@ public class ScrapService {
             verifyBoardTargetIfInternal(normalizedUrl);
             if (!sameTarget.isEmpty()) {
                 Scrap previous = sameTarget.get(0);
-                previous.update(dto.getScrapNm(), normalizedUrl, dto.getScrapExpln(),
-                        dto.getUseYn() != null ? dto.getUseYn() : "Y");
+                previous.update(dto.getScrapNm(), normalizedUrl, dto.getScrapExpln(), "Y");
                 previous.setLastMdfrId(userId);
                 return previous.getScrapSn();
             }
@@ -171,7 +174,7 @@ public class ScrapService {
                 .scrapNm(dto.getScrapNm())
                 .scrapUrl(normalizedUrl)
                 .scrapExpln(dto.getScrapExpln())
-                .useYn(dto.getUseYn()) // null 이면 엔티티가 "Y" 로 보정
+                .useYn("Y")
                 .build();
         return scrapRepository.save(entity).getScrapSn();
     }
@@ -181,6 +184,10 @@ public class ScrapService {
         // 편집 시점과 비교한 뒤 커밋할 때까지 다른 수정이 끼어들 수 없도록 같은 행을 잠근다.
         Scrap entity = requireActive(scrapRepository.findByIdForUpdate(Objects.requireNonNull(scrapSn)));
         SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCRAP_UPDATE_ALL");
+        if (dto.getUseYn() != null && !"Y".equals(dto.getUseYn())) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "스크랩 삭제(사용 중지)는 삭제 API를 사용해 주세요.");
+        }
         if (!ScrapMapper.editToken(entity).equals(dto.getEditToken())) {
             throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
                     "스크랩이 변경되었습니다. 목록을 새로 고친 뒤 최신 내용을 확인하고 다시 수정해 주세요.");
@@ -191,22 +198,33 @@ public class ScrapService {
                 : null;
         boolean rawUrlChanged = !Objects.equals(normalizedUrl, entity.getScrapUrl());
         boolean targetUrlChanged = !Objects.equals(normalizedUrl, existingNormalizedUrl);
-        // 요청 DTO 값을 반영하되 useYn 만은 미전달(null) 시 기존 값을 보존 — 누락된 요청이 목록 필터(useYn='Y')에서 행을
-        // 증발시키는 것을 막는다.
-        String useYn = dto.getUseYn() != null ? dto.getUseYn() : entity.getUseYn();
-        // 주소를 바꿔 같은 사용자의 다른 스크랩과 겹치면 409 — 등록과 같은 1인 1주소 규칙이다.
-        //   겹침은 스크랩 주인(frstRgtrId) 기준이다. 대리 수정하는 관리자의 보관함이 아니다.
-        if (normalizedUrl != null && rawUrlChanged
-                && scrapRepository.findByFrstRgtrIdAndScrapUrlOrderByScrapSnAsc(entity.getFrstRgtrId(), normalizedUrl)
-                        .stream().anyMatch(other -> !other.getScrapSn().equals(entity.getScrapSn()))) {
-            throw new BusinessException(CommonErrorCode.DUPLICATE_RESOURCE, DUPLICATE_SCRAP_MESSAGE);
+        // 주소를 바꿔 같은 사용자의 다른 활성 스크랩과 겹치면 409 — 등록과 같은 1인 1주소 규칙이다.
+        //   겹침은 스크랩 주인(frstRgtrId) 기준이며, 사용 중지(useYn='N') 비가시 행은 등록 되살리기와 일관되게 정리한다.
+        List<Scrap> inactiveDuplicates = List.of();
+        if (normalizedUrl != null && rawUrlChanged) {
+            List<Scrap> otherRows = scrapRepository
+                    .findByFrstRgtrIdAndScrapUrlOrderByScrapSnAsc(entity.getFrstRgtrId(), normalizedUrl).stream()
+                    .filter(other -> !other.getScrapSn().equals(entity.getScrapSn()))
+                    .toList();
+            if (otherRows.stream().anyMatch(other -> "Y".equals(other.getUseYn()))) {
+                throw new BusinessException(CommonErrorCode.DUPLICATE_RESOURCE, DUPLICATE_SCRAP_MESSAGE);
+            }
+            inactiveDuplicates = otherRows;
         }
-        // 대상 URL 이 바뀔 때만 내부 게시글 열람 권한을 검증한다 — 이미 보관한 게시글이 나중에 마감·삭제되거나
-        // 앞뒤 공백이 붙은 옛 행을 그대로 저장해도 스크랩 제목·설명 수정은 막히지 않으며, 중복 검사 뒤에 두어 등록과 같은 409 우선순위를 유지한다.
+        // 대상 URL 이 바뀔 때만 내부 게시글 열람 권한을 검증한다 — 검증 통과 전에 비가시 행을 삭제하지 않는다.
         if (targetUrlChanged) {
             verifyBoardTargetIfInternal(normalizedUrl);
         }
-        entity.update(dto.getScrapNm(), normalizedUrl, dto.getScrapExpln(), useYn);
+        for (Scrap inactive : inactiveDuplicates) {
+            // 동시 createScrap() 복원으로 활성화된 행('Y')을 삭제하지 않도록 조건부 DELETE 로 원자성을 보장한다.
+            int deleted = scrapRepository.deleteInactiveByIdAndOwnerAndUrl(
+                    inactive.getScrapSn(), entity.getFrstRgtrId(), normalizedUrl);
+            if (deleted != 1) {
+                throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
+                        "스크랩 상태가 변경되었습니다. 최신 목록을 확인한 뒤 다시 시도해 주세요.");
+            }
+        }
+        entity.update(dto.getScrapNm(), normalizedUrl, dto.getScrapExpln(), entity.getUseYn());
         entity.setLastMdfrId(userId);
     }
 

@@ -1,7 +1,5 @@
 package nuri.business.service.informalsanction;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import nuri.business.domain.informalsanction.*;
 import nuri.business.domain.user.repository.UserAbsenceRepository;
@@ -30,7 +28,6 @@ final class InformalSanctionFollowUpCoordinator {
     private final InformalSanctionProcessRepository processRepository;
     private final InformalSanctionReferenceRepository referenceRepository;
     private final UserAbsenceRepository userAbsenceRepository;
-    private final EntityManager entityManager;
     private final ApplicationEventPublisher eventPublisher;
     private final InformalSanctionLineValidator validator;
     private final InformalSanctionNotifier notifier;
@@ -132,7 +129,7 @@ final class InformalSanctionFollowUpCoordinator {
                     "이미 보완 요청 중인 문서입니다. 기안자의 답을 기다려 주세요.");
         }
         recordProcess(sanction, ApprovalProcessType.ASK, actor, sanction.getAplcntId(), null, text, LocalDateTime.now());
-        entityManager.lock(sanction, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        informalSanctionRepository.forceIncrementVersion(sanction);
         notifier.notifyExisting(UUID.randomUUID(), List.of(sanction.getAplcntId()),
                 "보완 요청이 왔습니다", documentLabel(sanction)
                         + "에 결재자가 보완을 요청했습니다. 결재함에서 요청 내용을 확인하고 답해 주세요.", submittedLink(id));
@@ -163,7 +160,7 @@ final class InformalSanctionFollowUpCoordinator {
             sanction.reviseBody(content);
             currentHistory(sanction).reviseBody(sanction);
         } else {
-            entityManager.lock(sanction, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+            informalSanctionRepository.forceIncrementVersion(sanction);
         }
         UUID eventId = UUID.randomUUID();
         notifier.notifyExisting(eventId, List.of(ask.getChgUserIdntfr()), "보완 답변이 왔습니다",
@@ -209,7 +206,7 @@ final class InformalSanctionFollowUpCoordinator {
             return 0;
         }
         validator.designateReferences(sanction, designated, actor);
-        entityManager.lock(sanction, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        informalSanctionRepository.forceIncrementVersion(sanction);
         return designated.users().size();
     }
 
@@ -238,7 +235,7 @@ final class InformalSanctionFollowUpCoordinator {
 
     void updateRepresentativeOrBumpVersion(InformalSanction sanction, String representative) {
         if (representative.equals(sanction.getAprvrId())) {
-            entityManager.lock(sanction, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+            informalSanctionRepository.forceIncrementVersion(sanction);
         } else {
             sanction.selectRepresentativeApprover(representative);
         }

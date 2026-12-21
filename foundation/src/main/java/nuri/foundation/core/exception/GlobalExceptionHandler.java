@@ -131,7 +131,13 @@ public class GlobalExceptionHandler {
     protected ResponseEntity<ApiResponse<Void>> handleBusinessException(BusinessException e) {
         log.warn(">>> BusinessException: {} - {}", e.getErrorCode().getCode(), e.getMessage());
         ErrorCode errorCode = e.getErrorCode();
-        return new ResponseEntity<>(ApiResponse.error(errorCode, resolveMessage(errorCode, e.getMessage())), errorCode.getStatus());
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(errorCode.getStatus());
+        if (errorCode == CommonErrorCode.SERVER_OVERLOAD) {
+            builder.header(HttpHeaders.RETRY_AFTER, "5");
+        } else if (errorCode == CommonErrorCode.TOO_MANY_REQUESTS) {
+            builder.header(HttpHeaders.RETRY_AFTER, "60");
+        }
+        return builder.body(ApiResponse.error(errorCode, resolveMessage(errorCode, e.getMessage())));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -275,6 +281,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(OptimisticLockingFailureException.class)
     protected ResponseEntity<ApiResponse<Void>> handleOptimisticLockingFailureException(
             OptimisticLockingFailureException e) {
+        return optimisticLockResponse(e);
+    }
+
+    @ExceptionHandler(jakarta.persistence.OptimisticLockException.class)
+    protected ResponseEntity<ApiResponse<Void>> handleJpaOptimisticLockException(
+            jakarta.persistence.OptimisticLockException e) {
+        return optimisticLockResponse(e);
+    }
+
+    private ResponseEntity<ApiResponse<Void>> optimisticLockResponse(Exception e) {
         // 두 저장이 겹친 정상 흐름이다 — 장애가 아니므로 비관 잠금 충돌처럼 스택 없이 경고로 남긴다.
         log.warn(">>> Concurrency Conflict: {}", e.getClass().getSimpleName());
         // envelope status 와 전송 status 가 같은 409 가 되도록 CONCURRENT_MODIFICATION 으로 만든다.
@@ -285,17 +301,50 @@ public class GlobalExceptionHandler {
     }
 
     /** 잠금 획득 실패·교착/직렬화 충돌은 최신 상태를 확인해야 하는 409이다. 쓰기를 자동 재시도하지 않는다. */
-    @ExceptionHandler(PessimisticLockingFailureException.class)
-    protected ResponseEntity<ApiResponse<Void>> handlePessimisticLockingFailure(
-            PessimisticLockingFailureException e) {
+    @ExceptionHandler({
+            PessimisticLockingFailureException.class,
+            jakarta.persistence.PessimisticLockException.class,
+            jakarta.persistence.LockTimeoutException.class })
+    protected ResponseEntity<ApiResponse<Void>> handlePessimisticLockingFailure(Exception e) {
         log.warn(">>> Database concurrency conflict: {}", e.getClass().getSimpleName());
         return concurrentModificationResponse();
     }
 
-    @ExceptionHandler(QueryTimeoutException.class)
-    protected ResponseEntity<ApiResponse<Void>> handleQueryTimeout(QueryTimeoutException e) {
+    @ExceptionHandler({
+            QueryTimeoutException.class,
+            jakarta.persistence.QueryTimeoutException.class })
+    protected ResponseEntity<ApiResponse<Void>> handleQueryTimeout(Exception e) {
         log.error(">>> Database query timed out: {}", e.getClass().getSimpleName());
         return connectionUnavailableResponse();
+    }
+
+    /** Spring 예외 번역기를 우회한 raw JPA 예외도 동일한 SQLState·벤더 오류 번호 계약을 따른다. */
+    @ExceptionHandler(jakarta.persistence.PersistenceException.class)
+    protected ResponseEntity<ApiResponse<Void>> handleJpaPersistenceException(jakarta.persistence.PersistenceException e) {
+        String sqlState = extractSqlState(e);
+        int vendorCode = extractVendorCode(e);
+        if (errorCodes.serverFaults().contains(vendorCode)) {
+            log.error(">>> Unclassified JPA failure: {} SQLState={}", e.getClass().getSimpleName(), sqlState);
+            return internalServerErrorResponse();
+        }
+        if (isRejectedValueFailure(sqlState, vendorCode, e)) {
+            log.warn(">>> Rejected database value (JPA): {} SQLState={}", e.getClass().getSimpleName(), sqlState);
+            return invalidValueResponse();
+        }
+        if (isLockConflictFailure(sqlState, vendorCode)) {
+            log.warn(">>> Database concurrency conflict (JPA): {} SQLState={}", e.getClass().getSimpleName(), sqlState);
+            return concurrentModificationResponse();
+        }
+        if (isCancelledFailure(sqlState, vendorCode)) {
+            log.error(">>> Database query cancelled (JPA): {} SQLState={}", e.getClass().getSimpleName(), sqlState);
+            return connectionUnavailableResponse();
+        }
+        if ((sqlState != null && sqlState.startsWith("23")) || errorCodes.duplicates().contains(vendorCode)) {
+            log.warn(">>> Data Integrity Violation (JPA): SQLState={}", sqlState);
+            return duplicateResourceResponse();
+        }
+        log.error(">>> Unclassified JPA failure: {} SQLState={}", e.getClass().getSimpleName(), sqlState);
+        return internalServerErrorResponse();
     }
 
     /** JDBC 기본 변환기가 분류하지 않은 PostgreSQL 잠금 실패와 벤더 번호의 잠금 실패도 같은 동시성 계약을 따른다. */
@@ -310,11 +359,10 @@ public class GlobalExceptionHandler {
             return invalidValueResponse();
         }
         log.error(">>> Unclassified database failure: {} SQLState={}", e.getClass().getSimpleName(), sqlState);
-        if ("55P03".equals(sqlState) || "40001".equals(sqlState) || "40P01".equals(sqlState)
-                || errorCodes.lockFailures().contains(vendorCode)) {
+        if (isLockConflictFailure(sqlState, vendorCode)) {
             return concurrentModificationResponse();
         }
-        if ("57014".equals(sqlState) || errorCodes.cancelled().contains(vendorCode)) {
+        if (isCancelledFailure(sqlState, vendorCode)) {
             return connectionUnavailableResponse();
         }
         return internalServerErrorResponse();
@@ -339,16 +387,33 @@ public class GlobalExceptionHandler {
         if (errorCodes.serverFaults().contains(vendorCode)) {
             return internalServerErrorResponse();
         }
-        if ("23514".equals(sqlState) || "23502".equals(sqlState)
-                || "22001".equals(sqlState) || "22003".equals(sqlState)
-                || "22007".equals(sqlState) || "22008".equals(sqlState) || "22P02".equals(sqlState)
-                || errorCodes.rejectsValue(vendorCode, extractVendorMessage(e))) {
+        if (isRejectedValueFailure(sqlState, vendorCode, e)) {
             return invalidValueResponse();
         }
         // 22 전체를 입력 오류로 취급하면 0으로 나누기·시퀀스 고갈 같은 서버 결함을 감춘다.
         if (sqlState != null && !sqlState.startsWith("23") && !errorCodes.duplicates().contains(vendorCode)) {
             return internalServerErrorResponse();
         }
+        return duplicateResourceResponse();
+    }
+
+    private boolean isRejectedValueFailure(String sqlState, int vendorCode, Throwable e) {
+        return "23514".equals(sqlState) || "23502".equals(sqlState)
+                || "22001".equals(sqlState) || "22003".equals(sqlState)
+                || "22007".equals(sqlState) || "22008".equals(sqlState) || "22P02".equals(sqlState)
+                || errorCodes.rejectsValue(vendorCode, extractVendorMessage(e));
+    }
+
+    private boolean isLockConflictFailure(String sqlState, int vendorCode) {
+        return "55P03".equals(sqlState) || "40001".equals(sqlState) || "40P01".equals(sqlState)
+                || errorCodes.lockFailures().contains(vendorCode);
+    }
+
+    private boolean isCancelledFailure(String sqlState, int vendorCode) {
+        return "57014".equals(sqlState) || errorCodes.cancelled().contains(vendorCode);
+    }
+
+    private ResponseEntity<ApiResponse<Void>> duplicateResourceResponse() {
         return new ResponseEntity<>(
                 ApiResponse.error(CommonErrorCode.DUPLICATE_RESOURCE,
                         resolve("handler.data_integrity", null,

@@ -1,7 +1,5 @@
 package nuri.business.service.auth.mfa;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -67,7 +65,6 @@ public class MfaService {
     private final PasswordEncoder passwordEncoder;
     private final MfaSettings settings;
     private final MfaSitePolicy sitePolicy;
-    private final EntityManager entityManager;
     private final SensitiveAuditPort sensitiveAudit;
     private final PlatformTransactionManager transactionManager;
     private final TotpVerifier totp = new TotpVerifier();
@@ -78,9 +75,9 @@ public class MfaService {
             MfaRecoveryCodeRepository recoveryCodes, RefreshTokenRepository refreshTokens,
             AuthorizationSnapshotService snapshots, AuthorizationAdministrationService administration,
             LoginPolicyManageService loginPolicies, PasswordEncoder passwordEncoder, MfaSettings settings,
-            MfaSitePolicy sitePolicy, EntityManager entityManager, SensitiveAuditPort sensitiveAudit) {
+            MfaSitePolicy sitePolicy, SensitiveAuditPort sensitiveAudit) {
         this(users, credentials, challenges, recoveryCodes, refreshTokens, snapshots, administration, loginPolicies,
-                passwordEncoder, settings, sitePolicy, entityManager, sensitiveAudit, null);
+                passwordEncoder, settings, sitePolicy, sensitiveAudit, null);
     }
 
     @Autowired
@@ -88,7 +85,7 @@ public class MfaService {
             MfaRecoveryCodeRepository recoveryCodes, RefreshTokenRepository refreshTokens,
             AuthorizationSnapshotService snapshots, AuthorizationAdministrationService administration,
             LoginPolicyManageService loginPolicies, PasswordEncoder passwordEncoder, MfaSettings settings,
-            MfaSitePolicy sitePolicy, EntityManager entityManager,
+            MfaSitePolicy sitePolicy,
             SensitiveAuditPort sensitiveAudit,
             PlatformTransactionManager transactionManager) {
         this.users = users;
@@ -102,7 +99,6 @@ public class MfaService {
         this.passwordEncoder = passwordEncoder;
         this.settings = settings;
         this.sitePolicy = sitePolicy;
-        this.entityManager = entityManager;
         this.sensitiveAudit = sensitiveAudit;
         this.transactionManager = transactionManager;
     }
@@ -428,7 +424,7 @@ public class MfaService {
 
     private User lockUser(String subject) {
         User user = users.findByEsntlIdForUpdate(subject).orElseThrow(MfaRejectedException::new);
-        entityManager.refresh(user, LockModeType.PESSIMISTIC_WRITE);
+        users.refreshForUpdate(user);
         if (!"P".equals(user.getUserSttsCd()) || failureLockActive(user)) throw new MfaRejectedException();
         return user;
     }
@@ -450,7 +446,7 @@ public class MfaService {
     private MfaCredential lockCredential(User user, boolean create) {
         MfaCredential credential = credentials.findBySubjectForUpdate(user.getEsntlId()).orElse(null);
         if (credential != null) {
-            entityManager.refresh(credential, LockModeType.PESSIMISTIC_WRITE);
+            credentials.refreshForUpdate(credential);
             return credential;
         }
         if (!create) return null;
@@ -471,7 +467,7 @@ public class MfaService {
         if (credential == null) throw new MfaRejectedException();
         assertNotLocked(credential);
         MfaChallenge challenge = challenges.findByTokenDigest(digest).orElseThrow(MfaRejectedException::new);
-        entityManager.refresh(challenge);
+        challenges.refresh(challenge);
         if (!Objects.equals(credential.getId(), challenge.getCredentialId())
                 || !MfaChallengePolicy.isUsable(challenge.getPurpose(), purpose, challenge.getCredentialVersion(),
                         credential.getCredentialVersion(), instant(challenge.getIssuedAt()), instant(challenge.getExpiresAt()),

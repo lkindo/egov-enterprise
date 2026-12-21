@@ -522,28 +522,43 @@ class AuthServiceImplTest {
             given(jwtTokenProvider.getSessionCycle(token)).willReturn(tokenCycle);
             given(userDetailsService.loadUserByUsername(ESNTL_ID)).willReturn(CustomUserDetails.builder()
                     .userId(LOGIN_ID).esntlId(ESNTL_ID).enabled(true).lockAt("N").sessionCycle(currentCycle).build());
+            given(userRepository.findByEsntlId(ESNTL_ID)).willReturn(Optional.of(
+                    nuri.business.domain.user.entity.User.builder()
+                            .esntlId(ESNTL_ID).userId(LOGIN_ID).userNm("테스트").pswd("x").lckYn("N").build()));
         }
 
         private static Instant familyExpiry() {
             return Instant.now().plus(Duration.ofDays(3)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         }
 
+        private nuri.business.domain.user.entity.User unlockedUserAtCycle(int cycle) {
+            nuri.business.domain.user.entity.User user = nuri.business.domain.user.entity.User.builder()
+                    .esntlId(ESNTL_ID).userId(LOGIN_ID).userNm("테스트").pswd("x").lckYn("N").build();
+            org.springframework.test.util.ReflectionTestUtils.setField(
+                    user, "ssnCycl", java.math.BigInteger.valueOf(cycle));
+            return user;
+        }
+
         @Test
-        @DisplayName("🔐 회전으로 바뀐 토큰이 유예 뒤에 다시 오면 그 계열의 세션을 끊는다 — 세션차수를 올리고, 저장된 다음 토큰을 지우고, 로그인 로그에 사유를 남긴다")
+        @DisplayName("🔐 회전으로 바뀐 토큰이 유예 뒤에 다시 오면 단일 독립 트랜잭션에서 사용자 행을 잠근 뒤 토큰 삭제·세션차수 증가·폐기 시각 기록을 원자적으로 수행한다")
         void replayOfRotatedTokenAfterGraceRevokesTheFamily() {
             Instant expiry = familyExpiry();
             rotatedRow(expiry, Duration.ofMinutes(5));
             presentRotatedOut("stolen", expiry, 4, 4);
-            given(refreshTokenRepository.deleteIfCurrent(ESNTL_ID, "current-digest")).willReturn(1);
-            given(userRepository.advanceSessionCycleIfCurrentInNewTransaction(ESNTL_ID, 4)).willReturn(1);
+            given(userRepository.findByEsntlIdForUpdate(ESNTL_ID)).willReturn(Optional.of(unlockedUserAtCycle(4)));
+            given(refreshTokenRepository.deleteIfCurrentInCurrentTransaction(ESNTL_ID, "current-digest")).willReturn(1);
+            given(userRepository.advanceSessionCycleIfCurrentInCurrentTransaction(
+                    eq(ESNTL_ID), eq(4), any(java.time.LocalDateTime.class))).willReturn(1);
 
             assertThatThrownBy(() -> authService.reissue("stolen", CLIENT_IP)).isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
 
-            // 판정한 행을 그 해시로 먼저 지우고, 지운 경우에만 세션차수를 올린다.
-            var order = org.mockito.Mockito.inOrder(refreshTokenRepository, userRepository);
-            order.verify(refreshTokenRepository).deleteIfCurrent(ESNTL_ID, "current-digest");
-            order.verify(userRepository).advanceSessionCycleIfCurrentInNewTransaction(ESNTL_ID, 4);
+            // 로그인·로그아웃과 같은 User 잠금 → 토큰 삭제 → 차수/폐기 시각 갱신 순서를 유지한다.
+            var order = org.mockito.Mockito.inOrder(userRepository, refreshTokenRepository);
+            order.verify(userRepository).findByEsntlIdForUpdate(ESNTL_ID);
+            order.verify(refreshTokenRepository).deleteIfCurrentInCurrentTransaction(ESNTL_ID, "current-digest");
+            order.verify(userRepository).advanceSessionCycleIfCurrentInCurrentTransaction(
+                    eq(ESNTL_ID), eq(4), any(java.time.LocalDateTime.class));
             verify(logService).logLogin(LOGIN_ID, CLIENT_IP, "WEB", "Y", "RFSH_REUSE");
             verify(refreshTokenRepository, never()).rotateIfCurrent(any(), any(), any(), any(), any());
         }
@@ -557,16 +572,17 @@ class AuthServiceImplTest {
 
             assertThatThrownBy(() -> authService.reissue("other-tab", CLIENT_IP)).isInstanceOf(BusinessException.class);
 
-            verify(userRepository, never()).advanceSessionCycleIfCurrentInNewTransaction(anyString(), org.mockito.ArgumentMatchers.anyInt());
-            verify(refreshTokenRepository, never()).deleteIfCurrent(anyString(), anyString());
+            verify(userRepository, never()).advanceSessionCycleIfCurrentInCurrentTransaction(
+                    anyString(), org.mockito.ArgumentMatchers.anyInt(), any(java.time.LocalDateTime.class));
+            verify(refreshTokenRepository, never()).deleteIfCurrentInCurrentTransaction(anyString(), anyString());
         }
 
         @Test
-        @DisplayName("다른 로그인으로 밀려난 토큰은 SESSION_REPLACED(A010) 를, 끊긴 세션 차수의 토큰은 INVALID_TOKEN(A002) 을 돌려주며 새 세션을 끊지 않는다")
+        @DisplayName("다른 로그인으로 밀려난 이전 차수 토큰은 SESSION_REPLACED(A010) 를, 같은 만료의 폐기된 차수 토큰은 INVALID_TOKEN(A002) 을 돌려주며 새 세션을 끊지 않는다")
         void tokensOutsideTheCurrentFamilyDoNotRevoke() {
             Instant expiry = familyExpiry();
             rotatedRow(expiry, Duration.ofMinutes(5));
-            presentRotatedOut("previous-login", expiry.minus(Duration.ofDays(1)), 4, 4);
+            presentRotatedOut("previous-login", expiry.minus(Duration.ofDays(1)), 3, 4);
             presentRotatedOut("revoked-session", expiry, 3, 4);
 
             assertThatThrownBy(() -> authService.reissue("previous-login", CLIENT_IP))
@@ -576,31 +592,59 @@ class AuthServiceImplTest {
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
 
-            verify(userRepository, never()).advanceSessionCycleIfCurrentInNewTransaction(anyString(), org.mockito.ArgumentMatchers.anyInt());
-            verify(refreshTokenRepository, never()).deleteIfCurrent(anyString(), anyString());
+            verify(userRepository, never()).advanceSessionCycleIfCurrentInCurrentTransaction(
+                    anyString(), org.mockito.ArgumentMatchers.anyInt(), any(java.time.LocalDateTime.class));
+            verify(refreshTokenRepository, never()).deleteIfCurrentInCurrentTransaction(anyString(), anyString());
         }
 
         @Test
-        @DisplayName("유예 시간 안에 다른 로그인이 토큰을 대체한 경우에도 SESSION_REPLACED 로 구분하고 새 세션을 끊지 않는다")
+        @DisplayName("유예 시간 안에 다른 로그인이 세션차수를 올려 토큰을 대체한 경우에도 SESSION_REPLACED 로 구분하고 새 세션을 끊지 않는다")
         void replacedTokenWithinGraceStillReportsSessionReplacedWithoutRevoking() {
             Instant expiry = familyExpiry();
             rotatedRow(expiry, Duration.ofSeconds(10));
-            presentRotatedOut("previous-login", expiry.minus(Duration.ofMinutes(5)), 4, 4);
+            presentRotatedOut("previous-login", expiry.minus(Duration.ofMinutes(5)), 3, 4);
 
             assertThatThrownBy(() -> authService.reissue("previous-login", CLIENT_IP))
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.SESSION_REPLACED);
 
-            verify(userRepository, never()).advanceSessionCycleIfCurrentInNewTransaction(anyString(), org.mockito.ArgumentMatchers.anyInt());
-            verify(refreshTokenRepository, never()).deleteIfCurrent(anyString(), anyString());
+            verify(userRepository, never()).advanceSessionCycleIfCurrentInCurrentTransaction(
+                    anyString(), org.mockito.ArgumentMatchers.anyInt(), any(java.time.LocalDateTime.class));
+            verify(refreshTokenRepository, never()).deleteIfCurrentInCurrentTransaction(anyString(), anyString());
         }
 
         @Test
-        @DisplayName("다른 로그인으로 대체됐더라도 계정이 비활성·잠금 상태면 INVALID_TOKEN 으로 거부한다")
+        @DisplayName("동일 차수에서 만료만 다른 비정상 토큰이나 범위 밖 차수(음수·미래) 토큰은 SESSION_REPLACED 대신 INVALID_TOKEN 을 반환한다")
+        void sameCycleOrOutOfRangeCycleNeverReportsSessionReplaced() {
+            Instant expiry = familyExpiry();
+            rotatedRow(expiry, Duration.ofMinutes(5));
+
+            presentRotatedOut("same-cycle-diff-exp", expiry.minus(Duration.ofMinutes(5)), 4, 4);
+            assertThatThrownBy(() -> authService.reissue("same-cycle-diff-exp", CLIENT_IP))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
+
+            presentRotatedOut("future-cycle", expiry.minus(Duration.ofMinutes(5)), 5, 4);
+            assertThatThrownBy(() -> authService.reissue("future-cycle", CLIENT_IP))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
+
+            presentRotatedOut("negative-cycle", expiry.minus(Duration.ofMinutes(5)), -1, 4);
+            assertThatThrownBy(() -> authService.reissue("negative-cycle", CLIENT_IP))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
+
+            verify(userRepository, never()).advanceSessionCycleIfCurrentInCurrentTransaction(
+                    anyString(), org.mockito.ArgumentMatchers.anyInt(), any(java.time.LocalDateTime.class));
+            verify(refreshTokenRepository, never()).deleteIfCurrentInCurrentTransaction(anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("다른 로그인으로 대체됐더라도 계정이 비활성·잠금·임시 비밀번호 상태면 INVALID_TOKEN 으로 거부한다")
         void replacedTokenWithDisabledOrLockedAccountReportsInvalidToken() {
             Instant expiry = familyExpiry();
             rotatedRow(expiry, Duration.ofMinutes(5));
-            presentRotatedOut("previous-login", expiry.minus(Duration.ofDays(1)), 4, 4);
+            presentRotatedOut("previous-login", expiry.minus(Duration.ofDays(1)), 3, 4);
 
             given(userDetailsService.loadUserByUsername(ESNTL_ID)).willReturn(CustomUserDetails.builder()
                     .userId(LOGIN_ID).esntlId(ESNTL_ID).enabled(false).lockAt("N").sessionCycle(4).build());
@@ -613,6 +657,84 @@ class AuthServiceImplTest {
             assertThatThrownBy(() -> authService.reissue("previous-login", CLIENT_IP))
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
+
+            given(userDetailsService.loadUserByUsername(ESNTL_ID)).willReturn(CustomUserDetails.builder()
+                    .userId(LOGIN_ID).esntlId(ESNTL_ID).enabled(true).lockAt("N").sessionCycle(4)
+                    .passwordChangeRequired(true).build());
+            assertThatThrownBy(() -> authService.reissue("previous-login", CLIENT_IP))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
+
+            // JpaUserAuthAdapter 가 lockAt='N' 을 고정하더라도 저장 행이 실제 잠금(미만료)이면 INVALID_TOKEN 이다.
+            given(userDetailsService.loadUserByUsername(ESNTL_ID)).willReturn(CustomUserDetails.builder()
+                    .userId(LOGIN_ID).esntlId(ESNTL_ID).enabled(true).lockAt("N").sessionCycle(4).build());
+            given(userRepository.findByEsntlId(ESNTL_ID)).willReturn(Optional.of(
+                    nuri.business.domain.user.entity.User.builder()
+                            .esntlId(ESNTL_ID).userId(LOGIN_ID).userNm("테스트").pswd("x")
+                            .lckYn("Y").lckLastPnttm(ServiceTime.now()).build()));
+            assertThatThrownBy(() -> authService.reissue("previous-login", CLIENT_IP))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
+
+            // 저장 행의 잠금이 이미 만료됐으면 A010(SESSION_REPLACED) 을 유지한다.
+            given(userRepository.findByEsntlId(ESNTL_ID)).willReturn(Optional.of(
+                    nuri.business.domain.user.entity.User.builder()
+                            .esntlId(ESNTL_ID).userId(LOGIN_ID).userNm("테스트").pswd("x")
+                            .lckYn("Y").lckLastPnttm(ServiceTime.now().minusMinutes(30)).build()));
+            assertThatThrownBy(() -> authService.reissue("previous-login", CLIENT_IP))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.SESSION_REPLACED);
+        }
+
+        @Test
+        @DisplayName("로그아웃·강제 로그아웃·비밀번호 변경 이전(또는 같은 초) 발급 토큰은 재로그인 뒤에도 INVALID_TOKEN 이고, 그 이후 발급된 토큰만 SESSION_REPLACED 다")
+        void replacedTokenRespectsLogoutAndCredentialCutoffs() {
+            Instant expiry = familyExpiry();
+            Instant cutoff = Instant.now().minus(Duration.ofMinutes(5)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+            rotatedRow(expiry, Duration.ofMinutes(1));
+            presentRotatedOut("previous-login", expiry.minus(Duration.ofDays(1)), 3, 4);
+
+            given(jwtTokenProvider.getIssuedAt("previous-login")).willReturn(Date.from(cutoff));
+            given(userDetailsService.loadUserByUsername(ESNTL_ID)).willReturn(CustomUserDetails.builder()
+                    .userId(LOGIN_ID).esntlId(ESNTL_ID).enabled(true).lockAt("N").sessionCycle(4)
+                    .lastLogoutAt(cutoff).build());
+            assertThatThrownBy(() -> authService.reissue("previous-login", CLIENT_IP))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
+
+            given(userDetailsService.loadUserByUsername(ESNTL_ID)).willReturn(CustomUserDetails.builder()
+                    .userId(LOGIN_ID).esntlId(ESNTL_ID).enabled(true).lockAt("N").sessionCycle(4)
+                    .credentialsChangedAt(cutoff).build());
+            assertThatThrownBy(() -> authService.reissue("previous-login", CLIENT_IP))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
+
+            given(jwtTokenProvider.getIssuedAt("previous-login")).willReturn(null);
+            assertThatThrownBy(() -> authService.reissue("previous-login", CLIENT_IP))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
+
+            given(jwtTokenProvider.getIssuedAt("previous-login")).willReturn(Date.from(cutoff.plusSeconds(1)));
+            given(userDetailsService.loadUserByUsername(ESNTL_ID)).willReturn(CustomUserDetails.builder()
+                    .userId(LOGIN_ID).esntlId(ESNTL_ID).enabled(true).lockAt("N").sessionCycle(4)
+                    .lastLogoutAt(cutoff).credentialsChangedAt(cutoff).build());
+            assertThatThrownBy(() -> authService.reissue("previous-login", CLIENT_IP))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.SESSION_REPLACED);
+        }
+
+        @Test
+        @DisplayName("로그인 정책 거부 상태면 이전 차수 토큰을 SESSION_REPLACED 대신 INVALID_TOKEN 으로 거부한다")
+        void replacedTokenRejectedByLoginPolicyReportsInvalidToken() {
+            Instant expiry = familyExpiry();
+            rotatedRow(expiry, Duration.ofMinutes(5));
+            presentRotatedOut("previous-login", expiry.minus(Duration.ofDays(1)), 3, 4);
+            org.mockito.BDDMockito.willThrow(new BusinessException(nuri.foundation.core.exception.CommonErrorCode.LOGIN_POLICY_LIMITED))
+                    .given(loginPolicyManageService).validateLoginPolicy(LOGIN_ID, CLIENT_IP);
+
+            assertThatThrownBy(() -> authService.reissue("previous-login", CLIENT_IP))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
         }
 
         @Test
@@ -620,7 +742,7 @@ class AuthServiceImplTest {
         void replacedTokenWithExpiredStoredRowReportsInvalidToken() {
             Instant past = Instant.now().minus(Duration.ofMinutes(1)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
             rotatedRow(past, Duration.ofMinutes(5));
-            presentRotatedOut("previous-login", past.minus(Duration.ofDays(1)), 4, 4);
+            presentRotatedOut("previous-login", past.minus(Duration.ofDays(1)), 3, 4);
 
             assertThatThrownBy(() -> authService.reissue("previous-login", CLIENT_IP))
                     .isInstanceOf(BusinessException.class)
@@ -632,7 +754,7 @@ class AuthServiceImplTest {
         void replacedTokenWithMfaVersionMismatchReportsInvalidToken() {
             Instant expiry = familyExpiry();
             rotatedRow(expiry, Duration.ofMinutes(5));
-            presentRotatedOut("previous-login", expiry.minus(Duration.ofDays(1)), 4, 4);
+            presentRotatedOut("previous-login", expiry.minus(Duration.ofDays(1)), 3, 4);
             given(jwtTokenProvider.getMfaEvidence("previous-login"))
                     .willReturn(new nuri.foundation.security.mfa.MfaSessionEvidence("mfa-v1", Instant.now().minus(Duration.ofHours(1))));
             given(userDetailsService.loadUserByUsername(ESNTL_ID)).willReturn(CustomUserDetails.builder()
@@ -652,29 +774,46 @@ class AuthServiceImplTest {
             presentRotatedOut("stolen", expiry, 4, 4);
             given(userDetailsService.loadUserByUsername(ESNTL_ID)).willReturn(CustomUserDetails.builder()
                     .userId(LOGIN_ID).esntlId(ESNTL_ID).enabled(false).lockAt("Y").sessionCycle(4).build());
-            given(refreshTokenRepository.deleteIfCurrent(ESNTL_ID, "current-digest")).willReturn(1);
-            given(userRepository.advanceSessionCycleIfCurrentInNewTransaction(ESNTL_ID, 4)).willReturn(1);
+            given(userRepository.findByEsntlIdForUpdate(ESNTL_ID)).willReturn(Optional.of(unlockedUserAtCycle(4)));
+            given(refreshTokenRepository.deleteIfCurrentInCurrentTransaction(ESNTL_ID, "current-digest")).willReturn(1);
+            given(userRepository.advanceSessionCycleIfCurrentInCurrentTransaction(
+                    eq(ESNTL_ID), eq(4), any(java.time.LocalDateTime.class))).willReturn(1);
 
             assertThatThrownBy(() -> authService.reissue("stolen", CLIENT_IP))
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
 
-            verify(refreshTokenRepository).deleteIfCurrent(ESNTL_ID, "current-digest");
-            verify(userRepository).advanceSessionCycleIfCurrentInNewTransaction(ESNTL_ID, 4);
+            verify(refreshTokenRepository).deleteIfCurrentInCurrentTransaction(ESNTL_ID, "current-digest");
+            verify(userRepository).advanceSessionCycleIfCurrentInCurrentTransaction(
+                    eq(ESNTL_ID), eq(4), any(java.time.LocalDateTime.class));
         }
 
         @Test
-        @DisplayName("판정한 저장 행이 그 사이 바뀌었으면(새 로그인·같은 재사용의 다른 요청) 세션차수를 올리지 않는다 — 새 세션을 끊지 않는다")
+        @DisplayName("판정한 저장 행이 그 사이 바뀌었거나 사용자 차수가 이미 올라갔으면(동시 재로그인) 삭제·폐기를 건너뛰고 새 세션을 보존한다")
         void replayDoesNotRevokeWhenTheJudgedRowWasReplacedMeanwhile() {
             Instant expiry = familyExpiry();
             rotatedRow(expiry, Duration.ofMinutes(5));
             presentRotatedOut("stolen", expiry, 4, 4);
             // 판정 뒤 새 로그인이 행을 다른 해시로 바꿨거나, 동시에 온 같은 재사용이 먼저 지웠다.
-            given(refreshTokenRepository.deleteIfCurrent(ESNTL_ID, "current-digest")).willReturn(0);
+            given(userRepository.findByEsntlIdForUpdate(ESNTL_ID)).willReturn(Optional.of(unlockedUserAtCycle(4)));
+            given(refreshTokenRepository.deleteIfCurrentInCurrentTransaction(ESNTL_ID, "current-digest")).willReturn(0);
 
             assertThatThrownBy(() -> authService.reissue("stolen", CLIENT_IP)).isInstanceOf(BusinessException.class);
 
-            verify(userRepository, never()).advanceSessionCycleIfCurrentInNewTransaction(anyString(), org.mockito.ArgumentMatchers.anyInt());
+            verify(userRepository, never()).advanceSessionCycleIfCurrentInCurrentTransaction(
+                    anyString(), org.mockito.ArgumentMatchers.anyInt(), any(java.time.LocalDateTime.class));
+            verify(logService, never()).logLogin(any(), any(), any(), any(), eq("RFSH_REUSE"));
+
+            // 사용자 행 잠금 획득 시 이미 차수가 5로 올라가 있으면 토큰 삭제 자체를 실행하지 않는다.
+            org.mockito.Mockito.reset(refreshTokenRepository);
+            rotatedRow(expiry, Duration.ofMinutes(5));
+            given(refreshTokenRepository.findByRfshTkn(nuri.business.domain.auth.RefreshTokenDigest.of("stolen")))
+                    .willReturn(Optional.empty());
+            given(userRepository.findByEsntlIdForUpdate(ESNTL_ID)).willReturn(Optional.of(unlockedUserAtCycle(5)));
+
+            assertThatThrownBy(() -> authService.reissue("stolen", CLIENT_IP)).isInstanceOf(BusinessException.class);
+
+            verify(refreshTokenRepository, never()).deleteIfCurrentInCurrentTransaction(anyString(), anyString());
             verify(logService, never()).logLogin(any(), any(), any(), any(), eq("RFSH_REUSE"));
         }
 

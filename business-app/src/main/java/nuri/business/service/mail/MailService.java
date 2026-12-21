@@ -576,21 +576,34 @@ public class MailService {
         return truncateDisplayColumn(resolved);
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void deleteMail(Long emlDsptchSn) {
-        SentMail sentMail = findSentMail(emlDsptchSn);
-        SecurityUtil.assertOwnerOrPermission(sentMail.getFrstRgtrId(), "MAIL_DELETE_ALL"); // [IDOR] 발신자/관리자만 삭제
-        Long atchFileSn = sentMail.getAtchFileSn();
-        if (atchFileSn != null) {
-            // 다른 첨부 해제 경로와 같은 순서로 첨부 묶음을 먼저 잠근다.
-            attachmentAssignmentPolicy.lockForRelease(atchFileSn);
+        java.util.function.Consumer<SentMail> authorize = target ->
+                SecurityUtil.assertOwnerOrPermission(target.getFrstRgtrId(), "MAIL_DELETE_ALL"); // [IDOR] 발신자/관리자만 삭제
+        Runnable action = () -> {
+            SentMail sentMail = findSentMail(emlDsptchSn);
+            authorize.accept(sentMail);
+            Long atchFileSn = sentMail.getAtchFileSn();
+            if (atchFileSn != null) {
+                // 다른 첨부 해제 경로와 같은 순서로 첨부 묶음을 먼저 잠근다.
+                attachmentAssignmentPolicy.lockForRelease(atchFileSn);
+            }
+            sentMailRepository.delete(Objects.requireNonNull(sentMail));
+            if (atchFileSn != null) {
+                // 이 행이 첨부를 발신자만 열게 하는 개인 참조(SENT_MAIL)다. 남겨 두면 참조를 잃은 첨부를 전체 파일 열람 관리자가
+                //   열 수 있으므로, 다른 참조가 남지 않았으면 첨부도 거둔다(실물은 커밋 뒤 내구 작업).
+                sentMailRepository.flush();
+                attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
+            }
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
+                SentMail existing = findSentMail(emlDsptchSn);
+                authorize.accept(existing);
+                return existing.getAtchFileSn();
+            }, action);
+            return;
         }
-        sentMailRepository.delete(Objects.requireNonNull(sentMail));
-        if (atchFileSn != null) {
-            // 이 행이 첨부를 발신자만 열게 하는 개인 참조(SENT_MAIL)다. 남겨 두면 참조를 잃은 첨부를 전체 파일 열람 관리자가
-            //   열 수 있으므로, 다른 참조가 남지 않았으면 첨부도 거둔다(실물은 커밋 뒤 내구 작업).
-            sentMailRepository.flush();
-            attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
-        }
+        action.run();
     }
 }

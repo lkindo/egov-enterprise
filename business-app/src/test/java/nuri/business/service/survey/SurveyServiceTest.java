@@ -82,8 +82,6 @@ class SurveyServiceTest {
     private SurveyResultRepository rsltRepository;
     @Mock
     private SurveyRespondentRepository rspdntRepository;
-    @Mock
-    private jakarta.persistence.EntityManager entityManager;
 
     // ==========================================
     // 1. 설문 템플릿 테스트
@@ -958,7 +956,7 @@ class SurveyServiceTest {
                 .hasMessageContaining("응답 4건이 있는 문항의 선택 항목은 삭제할 수 없습니다");
         verify(rsltRepository, never()).deleteBySrvyArtclSn(anyLong());
         verify(iemRepository, never()).deleteById(anyLong());
-        verify(entityManager, never()).lock(any(), any());
+        verify(infoRepository, never()).forceIncrementVersion(any());
     }
 
     // ==========================================
@@ -1479,7 +1477,7 @@ class SurveyServiceTest {
                 SurveyInfo locked = inv.getArgument(0);
                 org.springframework.test.util.ReflectionTestUtils.setField(locked, "version", locked.getVersion() + 1);
                 return null;
-            }).when(entityManager).lock(any(), eq(jakarta.persistence.LockModeType.PESSIMISTIC_FORCE_INCREMENT));
+            }).when(infoRepository).forceIncrementVersion(any());
         }
 
         private nuri.business.service.survey.dto.SurveyChildWriteResult write(ChildWrite kind, Integer srvyVersion) {
@@ -1534,7 +1532,7 @@ class SurveyServiceTest {
             verify(iemRepository, never()).deleteBySrvyQstnSn(anyLong());
             verify(rsltRepository, never()).deleteBySrvyQstnSn(anyLong());
             verify(rsltRepository, never()).deleteBySrvyArtclSn(anyLong());
-            verify(entityManager, never()).lock(any(), any());
+            verify(infoRepository, never()).forceIncrementVersion(any());
             assertThat(question.getQstnCn()).isEqualTo("문항");
             assertThat(item.getArtclCn()).isEqualTo("예");
             assertThat(survey.getVersion()).isEqualTo(surveyVersion);
@@ -1570,7 +1568,7 @@ class SurveyServiceTest {
         void currentVersionRaisesTheSurveyVersion(ChildWrite kind) {
             var result = write(kind, 0);
 
-            verify(entityManager).lock(survey, jakarta.persistence.LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+            verify(infoRepository).forceIncrementVersion(survey);
             assertThat(result.srvyVersion()).isEqualTo(1);
             assertThat(result.id()).isEqualTo(switch (kind) {
                 case INSERT_QUESTION -> 501L;
@@ -1675,7 +1673,7 @@ class SurveyServiceTest {
         assertThatThrownBy(action::run)
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
-        verifyNoInteractions(tmplatRepository, infoRepository, qesitmRepository, iemRepository, rsltRepository, rspdntRepository, entityManager);
+        verifyNoInteractions(tmplatRepository, infoRepository, qesitmRepository, iemRepository, rsltRepository, rspdntRepository);
     }
 
     @Test
@@ -1753,7 +1751,7 @@ class SurveyServiceTest {
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE)
                 .hasMessageContaining("동일한 이름의 선택 항목");
         verify(iemRepository, never()).save(any());
-        verify(entityManager, never()).lock(any(), any());
+        verify(infoRepository, never()).forceIncrementVersion(any());
     }
 
     @Test
@@ -1777,12 +1775,12 @@ class SurveyServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE)
                 .hasMessageContaining("동일한 이름의 선택 항목");
-        verify(entityManager, never()).lock(any(), any());
+        verify(infoRepository, never()).forceIncrementVersion(any());
 
         surveyService.updateItem(SurveyArticleDto.builder()
                 .srvyArtclSn(402L).artclCn("기타").etcAnsYn("Y").srvyVersion(0).build());
         assertThat(second.getEtcAnsYn()).isEqualTo("Y");
-        verify(entityManager).lock(survey, jakarta.persistence.LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        verify(infoRepository).forceIncrementVersion(survey);
     }
 
     @Test

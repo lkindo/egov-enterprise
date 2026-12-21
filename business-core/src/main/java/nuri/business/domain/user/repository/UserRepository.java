@@ -106,12 +106,15 @@ public interface UserRepository extends JpaRepository<User, String>, UserReposit
     int advanceSessionCycleForLogin(@Param("esntlId") String esntlId, @Param("expectedCycle") int expectedCycle);
 
     /**
-     * 세션차수가 아직 {@code expectedCycle} 일 때만 1 올리고 <b>호출한 트랜잭션과 따로</b> 커밋한다. refresh token 재사용으로 세션을
-     * 끊을 때 쓴다 — 그 요청은 거부로 끝나 바깥 트랜잭션이 롤백되므로, 같은 트랜잭션에 두면 폐기도 함께 사라진다. 차수를 대조하므로
-     * 같은 재사용이 동시에 두 번 와도 한 번만 오른다.
+     * 호출자가 연 단일 독립 트랜잭션 안에서 사용자 행 잠금 아래 세션차수를 1 올리고 폐기 기준시각을 기록한다.
+     * refresh token 재사용 폐기에서 토큰 삭제와 함께 커밋해 중간 재로그인이 폐기 기준시각 기록을 건너뛰는 경합을 막는다.
      */
-    @org.springframework.data.jpa.repository.Modifying
-    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
-    @Query(value = "UPDATE tb_user_info SET ssn_cycl = ssn_cycl + 1 WHERE esntl_id = :esntlId AND ssn_cycl = :expectedCycle", nativeQuery = true)
-    int advanceSessionCycleIfCurrentInNewTransaction(@Param("esntlId") String esntlId, @Param("expectedCycle") int expectedCycle);
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query(value = "UPDATE tb_user_info SET ssn_cycl = ssn_cycl + 1, "
+            + "last_lgt_dt = CASE WHEN last_lgt_dt IS NULL OR last_lgt_dt < :revokedAt THEN :revokedAt ELSE last_lgt_dt END "
+            + "WHERE esntl_id = :esntlId AND ssn_cycl = :expectedCycle", nativeQuery = true)
+    int advanceSessionCycleIfCurrentInCurrentTransaction(
+            @Param("esntlId") String esntlId,
+            @Param("expectedCycle") int expectedCycle,
+            @Param("revokedAt") java.time.LocalDateTime revokedAt);
 }

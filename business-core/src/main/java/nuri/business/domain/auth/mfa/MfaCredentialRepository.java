@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface MfaCredentialRepository extends JpaRepository<MfaCredential, Long> {
+public interface MfaCredentialRepository extends JpaRepository<MfaCredential, Long>, MfaCredentialRepositoryCustom {
     Optional<MfaCredential> findBySubject(String subject);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

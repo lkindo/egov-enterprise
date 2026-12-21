@@ -271,73 +271,100 @@ public class ScheduleService {
         return scheduleRepository.save(entity).getSchdlSn();
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void updateSchedule(Long schdlSn, String userId, ScheduleDto dto) {
-        Schedule entity = findSchedule(Objects.requireNonNull(schdlSn));
-        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCHEDULE_UPDATE_ALL"); // [IDOR] 소유자/관리자만 수정
-        // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
-        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
-        requireStartDate(dto);
-        // 전사 일정을 고치거나 전사로 바꾸는 일은 대행 권한 보유자만 — 등록자라는 이유로 전사 공지를 고치지 못한다.
-        assertCompanyWideUpdate(entity.getSchdlSeCd());
-        String scope = normalizeScope(dto.getSchdlSeCd());
-        assertScope(scope);
-        String schdlNm = requireScheduleName(dto);
-        String startYmd = normalizeAndValidateDate(dto.getSchdlBgngYmd());
-        String endYmd = validateEndDateOrder(startYmd, dto.getSchdlEndYmd());
+        java.util.function.Consumer<Schedule> authorize = target ->
+                SecurityUtil.assertOwnerOrPermission(target.getFrstRgtrId(), "SCHEDULE_UPDATE_ALL"); // [IDOR] 소유자/관리자만 수정
+        Runnable action = () -> {
+            Schedule entity = findSchedule(Objects.requireNonNull(schdlSn));
+            authorize.accept(entity);
+            // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
+            EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+            requireStartDate(dto);
+            // 전사 일정을 고치거나 전사로 바꾸는 일은 대행 권한 보유자만 — 등록자라는 이유로 전사 공지를 고치지 못한다.
+            assertCompanyWideUpdate(entity.getSchdlSeCd());
+            String scope = normalizeScope(dto.getSchdlSeCd());
+            assertScope(scope);
+            String schdlNm = requireScheduleName(dto);
+            String startYmd = normalizeAndValidateDate(dto.getSchdlBgngYmd());
+            String endYmd = validateEndDateOrder(startYmd, dto.getSchdlEndYmd());
 
-        Long previousAtchFileSn = entity.getAtchFileSn();
-        Long atchFileSn = dto.getAtchFileSn();
-        if (atchFileSn != null && !Objects.equals(previousAtchFileSn, atchFileSn)) {
-            attachmentAssignmentPolicy.assertAssignable(atchFileSn);
-        }
+            Long previousAtchFileSn = entity.getAtchFileSn();
+            Long atchFileSn = dto.getAtchFileSn();
+            if (atchFileSn != null && !Objects.equals(previousAtchFileSn, atchFileSn)) {
+                attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            }
 
-        boolean becomesDepartmentShared = "1".equals(scope) && !"1".equals(entity.getSchdlSeCd());
-        entity.updateAll(
-                schdlNm,
-                dto.getSchdlCn(),
-                scope,
-                dto.getSchdlKndCd(),
-                startYmd,
-                endYmd,
-                dto.getSchdlPlcNm(),
-                dto.getSchdlImprtCd(),
-                // [소유자 불변] 담당자는 등록 시 인증 주체로 고정되며 수정으로 재지정하지 않는다.
-                //   DTO 값을 그대로 넘기면 ① null 전송 시 담당자가 지워져 목록(schdlPicId 필터)에서 사라지고
-                //   ② 타인 loginId 로 바꿔 남의 일정으로 넘길 수 있다. create 만 막으면 이 경로로 우회된다.
-                entity.getSchdlPicId(),
-                dto.getReptSeCd(),
-                atchFileSn);
-        // 등록 뒤 소유자의 부서가 바뀌었으면 옛 부서에 공유된다. 대행 수정자의 부서로 옮기면 다른 부서에 내용이 열리므로 소유자 기준이다.
-        if (becomesDepartmentShared) {
-            entity.shareWithDepartment(resolveDeptId(entity.getFrstRgtrId()));
+            boolean becomesDepartmentShared = "1".equals(scope) && !"1".equals(entity.getSchdlSeCd());
+            entity.updateAll(
+                    schdlNm,
+                    dto.getSchdlCn(),
+                    scope,
+                    dto.getSchdlKndCd(),
+                    startYmd,
+                    endYmd,
+                    dto.getSchdlPlcNm(),
+                    dto.getSchdlImprtCd(),
+                    // [소유자 불변] 담당자는 등록 시 인증 주체로 고정되며 수정으로 재지정하지 않는다.
+                    //   DTO 값을 그대로 넘기면 ① null 전송 시 담당자가 지워져 목록(schdlPicId 필터)에서 사라지고
+                    //   ② 타인 loginId 로 바꿔 남의 일정으로 넘길 수 있다. create 만 막으면 이 경로로 우회된다.
+                    entity.getSchdlPicId(),
+                    dto.getReptSeCd(),
+                    atchFileSn);
+            // 등록 뒤 소유자의 부서가 바뀌었으면 옛 부서에 공유된다. 대행 수정자의 부서로 옮기면 다른 부서에 내용이 열리므로 소유자 기준이다.
+            if (becomesDepartmentShared) {
+                entity.shareWithDepartment(resolveDeptId(entity.getFrstRgtrId()));
+            }
+
+            entity.setLastMdfrId(userId);
+            if (previousAtchFileSn != null && !Objects.equals(previousAtchFileSn, entity.getAtchFileSn())) {
+                scheduleRepository.flush();
+                attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
+            }
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
+                Schedule existing = findSchedule(Objects.requireNonNull(schdlSn));
+                authorize.accept(existing);
+                Long previous = existing.getAtchFileSn();
+                return previous != null && !Objects.equals(previous, dto.getAtchFileSn()) ? previous : null;
+            }, action);
+            return;
         }
-        
-        entity.setLastMdfrId(userId);
-        if (previousAtchFileSn != null && !Objects.equals(previousAtchFileSn, entity.getAtchFileSn())) {
-            scheduleRepository.flush();
-            attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
-        }
+        action.run();
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void deleteSchedule(@NonNull Long schdlSn, String userId, Integer version) {
-        Schedule entity = findSchedule(schdlSn);
+        java.util.function.Consumer<Schedule> authorize = target -> {
+            // 소유 축은 frstRgtrId(loginId)다. 매개변수 userId 가 아니라 SecurityUtil 이 SecurityContext 에서 읽은 loginId 로
+            // 소유자/관리자를 판정한다(IDOR 방어).
+            SecurityUtil.assertOwnerOrPermission(target.getFrstRgtrId(), "SCHEDULE_DELETE_ALL");
+            // 전사 일정은 삭제 대행 권한 보유자만 지운다.
+            assertCompanyWideDelete(target.getSchdlSeCd());
+        };
+        Runnable action = () -> {
+            Schedule entity = findSchedule(schdlSn);
+            authorize.accept(entity);
+            // 권한 판정 뒤에 버전을 검사해 무권한 호출자에게 400/409 로 버전 요구를 흘리지 않는다.
+            EntityVersions.assertCurrent(version, entity.getVersion());
 
-        // 소유 축은 frstRgtrId(loginId)다. 매개변수 userId 가 아니라 SecurityUtil 이 SecurityContext 에서 읽은 loginId 로
-        // 소유자/관리자를 판정한다(IDOR 방어).
-        SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCHEDULE_DELETE_ALL");
-        // 전사 일정은 삭제 대행 권한 보유자만 지운다.
-        assertCompanyWideDelete(entity.getSchdlSeCd());
-        // 권한 판정 뒤에 버전을 검사해 무권한 호출자에게 400/409 로 버전 요구를 흘리지 않는다.
-        EntityVersions.assertCurrent(version, entity.getVersion());
-
-        Long atchFileSn = entity.getAtchFileSn();
-        scheduleRepository.delete(entity);
-        if (atchFileSn != null) {
-            scheduleRepository.flush();
-            attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
+            Long atchFileSn = entity.getAtchFileSn();
+            scheduleRepository.delete(entity);
+            if (atchFileSn != null) {
+                scheduleRepository.flush();
+                attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
+            }
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
+                Schedule existing = findSchedule(schdlSn);
+                authorize.accept(existing);
+                return existing.getAtchFileSn();
+            }, action);
+            return;
         }
+        action.run();
     }
 
     private Page<ScheduleDto> convertPageToDto(Page<Schedule> page) {

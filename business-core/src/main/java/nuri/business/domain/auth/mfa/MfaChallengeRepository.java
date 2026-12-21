@@ -6,7 +6,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface MfaChallengeRepository extends JpaRepository<MfaChallenge, Long> {
+public interface MfaChallengeRepository extends JpaRepository<MfaChallenge, Long>, MfaChallengeRepositoryCustom {
     Optional<MfaChallenge> findByTokenDigest(String tokenDigest);
 
     @Query("SELECT m.subject FROM MfaChallenge c, MfaCredential m WHERE c.credentialId = m.id AND c.tokenDigest = :digest")

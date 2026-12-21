@@ -1,6 +1,5 @@
 package nuri.business.service.informalsanction;
 
-import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import nuri.business.domain.informalsanction.ApprovalStageKind;
 import nuri.business.domain.informalsanction.ApprovalStatus;
@@ -84,7 +83,6 @@ class InformalSanctionWorkflowServiceTest {
     @Mock private UserRepository userRepository;
     @org.mockito.Mock
     private ApprovalRecipients approvalRecipients;
-    @Mock private EntityManager entityManager;
     @Spy private InformalSanctionMapper informalSanctionMapper = new InformalSanctionMapperImpl();
     /** [V2_151] 첨부 할당·대리결재·민감 감사 — 없으면 @InjectMocks 가 null 을 넣어 열람·목록·결정 경로가 NPE 로 끝난다. */
     @org.mockito.Mock private nuri.business.domain.user.repository.UserAbsenceRepository userAbsenceRepository;
@@ -265,7 +263,7 @@ class InformalSanctionWorkflowServiceTest {
         assertThat(next.status()).isEqualTo(ApprovalStatus.WAITING);
         assertThat(document.getAprvYn()).isEqualTo("A");
         assertThat(document.getAprvrId()).isEqualTo("first");
-        verify(entityManager).lock(document, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        verify(informalSanctionRepository).forceIncrementVersion(document);
         verifyNoInteractions(eventPublisher);
         actor("first");
 
@@ -501,7 +499,8 @@ class InformalSanctionWorkflowServiceTest {
         assertThat(first.status()).isEqualTo(ApprovalStatus.ACTIVE);
         assertThat(next.status()).isEqualTo(ApprovalStatus.WAITING);
         assertThat(document.getAprvYn()).isEqualTo("A");
-        verifyNoInteractions(eventPublisher, historyRepository, entityManager);
+        verifyNoInteractions(eventPublisher, historyRepository);
+        verify(informalSanctionRepository, never()).forceIncrementVersion(any());
     }
 
     @Test
@@ -520,7 +519,8 @@ class InformalSanctionWorkflowServiceTest {
         assertThat(document.getAprvYn()).isEqualTo("A");
         assertThat(first.status()).isEqualTo(ApprovalStatus.ACTIVE);
         assertThat(first.getAtrzDt()).isNull();
-        verifyNoInteractions(historyRepository, eventPublisher, entityManager);
+        verifyNoInteractions(historyRepository, eventPublisher);
+        verify(informalSanctionRepository, never()).forceIncrementVersion(any());
     }
 
     @Test

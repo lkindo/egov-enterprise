@@ -1,6 +1,5 @@
 package nuri.business.service.informalsanction;
 
-import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import nuri.business.domain.informalsanction.ApprovalProcessType;
 import nuri.business.domain.informalsanction.ApprovalReferenceDesignator;
@@ -98,7 +97,6 @@ class ApprovalReferenceServiceTest {
     @Mock private UserRepository userRepository;
     @org.mockito.Mock
     private ApprovalRecipients approvalRecipients;
-    @Mock private EntityManager entityManager;
     @Spy private InformalSanctionMapper informalSanctionMapper = new InformalSanctionMapperImpl();
     /** [V2_151] 첨부 할당·대리결재·민감 감사 — 없으면 @InjectMocks 가 null 을 넣어 열람·목록·결정 경로가 NPE 로 끝난다. */
     @org.mockito.Mock private nuri.business.domain.user.repository.UserAbsenceRepository userAbsenceRepository;
@@ -821,7 +819,7 @@ class ApprovalReferenceServiceTest {
                         tuple("cc2", BigDecimal.valueOf(2), "boss", "login-boss"));
         assertThat(notifications("참조로 지정되었습니다")).extracting(NotificationRequestedEvent::receiverEsntlId)
                 .containsExactly("cc1", "cc2");
-        verify(entityManager).lock(document, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        verify(informalSanctionRepository).forceIncrementVersion(document);
         verify(processRepository, never()).save(any());
     }
 
@@ -836,7 +834,7 @@ class ApprovalReferenceServiceTest {
         assertThat(service.addReferences(7L, List.of("cc"), 3)).isZero();
 
         verify(referenceRepository, never()).saveAll(any());
-        verify(entityManager, never()).lock(any(), any());
+        verify(informalSanctionRepository, never()).forceIncrementVersion(any());
         assertThat(notifications()).isEmpty();
     }
 

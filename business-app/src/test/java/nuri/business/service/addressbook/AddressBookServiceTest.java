@@ -325,20 +325,90 @@ class AddressBookServiceTest {
     }
 
     @Test
-    @DisplayName("주소록 수정 - useYn 을 명시하면 그 값으로 바꾼다")
-    void updateAddressBook_AppliesUseYnWhenProvided() {
-        // 보존은 '생략됐을 때' 만이다 — 명시적 변경까지 막으면 사용 중지 경로가 죽는다.
+    @DisplayName("주소록 수정 - useYn 을 'N' 으로 보내면 삭제 권한 우회를 막기 위해 400 으로 거부하고 활성 상태를 유지한다")
+    void updateAddressBook_RejectsUseYnNToPreventDeleteBypass() {
         Long adbkSn = 8L;
-        AddressBook entity = AddressBook.builder().useYn("Y").adbkSn(adbkSn).adbkNm("Old").useYn("Y").build();
+        AddressBook entity = AddressBook.builder().useYn("Y").adbkSn(adbkSn).adbkNm("Old").build();
         given(addressBookRepository.findById(adbkSn)).willReturn(Optional.of(entity));
 
         AddressBookDto dto = AddressBookDto.builder()
                 .adbkSn(adbkSn).adbkNm("Old").rlsScopeCd("PUB").useYn("N").build();
 
         prepareEditToken(dto);
-        addressBookService.updateAddressBook("user", dto);
+        assertThatThrownBy(() -> addressBookService.updateAddressBook("user", dto))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
 
-        assertThat(entity.getUseYn()).isEqualTo("N");
+        assertThat(entity.getUseYn()).isEqualTo("Y");
+        assertThat(entity.getAdbkNm()).isEqualTo("Old");
+    }
+
+    @Test
+    @DisplayName("주소록 수정 - ADBK_UPDATE_ALL 만 있고 ADBK_DELETE_ALL 이 없어도 PUT useYn='N' 으로 타인 주소록을 지울 수 없다")
+    void updateAddressBook_UpdateOnlyAdminCannotSoftDeleteViaPut() {
+        Long adbkSn = 9L;
+        AddressBook entity = AddressBook.builder().useYn("Y").adbkSn(adbkSn).adbkNm("타인 주소록").build();
+        entity.setFrstRgtrId("owner");
+        given(addressBookRepository.findById(adbkSn)).willReturn(Optional.of(entity));
+
+        AddressBookDto dto = AddressBookDto.builder()
+                .adbkSn(adbkSn).adbkNm("삭제 시도").rlsScopeCd("PUB").useYn("N").build();
+        prepareEditToken(dto);
+
+        nuri.foundation.security.service.CustomUserDetails updateOnly =
+                nuri.foundation.security.service.CustomUserDetails.builder()
+                        .userId("editor").esntlId("ESNTL_editor").userNm("편집자").password("test")
+                        .groups(List.of("ROLE_USER")).permissions(List.of("ADBK_UPDATE", "ADBK_UPDATE_ALL"))
+                        .enabled(true).lockAt("N")
+                        .authorizationVersion(nuri.business.security.authorization.PermissionCodes.CATALOG_VERSION)
+                        .build();
+        __secUtilMock.close();
+        __secUtilMock = null;
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        updateOnly, null, updateOnly.getAuthorities()));
+        try {
+            assertThatThrownBy(() -> addressBookService.updateAddressBook("editor", dto))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+            assertThat(entity.getUseYn()).isEqualTo("Y");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    @DisplayName("주소록 수정 - 비소유자 무권한자의 PUT useYn='N' 은 403 ACCESS_DENIED 가 우선한다")
+    void updateAddressBook_IntruderPutUseYnNDeniedFirst() {
+        Long adbkSn = 10L;
+        AddressBook entity = AddressBook.builder().useYn("Y").adbkSn(adbkSn).adbkNm("타인 주소록").build();
+        entity.setFrstRgtrId("owner");
+        given(addressBookRepository.findById(adbkSn)).willReturn(Optional.of(entity));
+
+        AddressBookDto dto = AddressBookDto.builder()
+                .adbkSn(adbkSn).adbkNm("삭제 시도").rlsScopeCd("PUB").useYn("N").build();
+        prepareEditToken(dto);
+
+        nuri.foundation.security.service.CustomUserDetails intruder =
+                nuri.foundation.security.service.CustomUserDetails.builder()
+                        .userId("intruder").esntlId("ESNTL_intruder").userNm("침입자").password("test")
+                        .groups(List.of("ROLE_USER")).permissions(List.of("ADBK_UPDATE"))
+                        .enabled(true).lockAt("N")
+                        .authorizationVersion(nuri.business.security.authorization.PermissionCodes.CATALOG_VERSION)
+                        .build();
+        __secUtilMock.close();
+        __secUtilMock = null;
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        intruder, null, intruder.getAuthorities()));
+        try {
+            assertThatThrownBy(() -> addressBookService.updateAddressBook("intruder", dto))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+            assertThat(entity.getUseYn()).isEqualTo("Y");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
     }
 
     @Test

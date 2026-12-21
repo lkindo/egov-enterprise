@@ -12,7 +12,7 @@ import java.util.Collection;
 import java.util.List;
 
 @Repository
-public interface SurveyResultRepository extends JpaRepository<SurveyResult, Long> {
+public interface SurveyResultRepository extends JpaRepository<SurveyResult, Long>, SurveyResultRepositoryCustom {
     long countBySrvyArtclSn(Long srvyArtclSn);
 
     /** 문항 삭제 차단 판정용(응답이 있는 문항은 지우지 않는다). */

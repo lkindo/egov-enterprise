@@ -1,6 +1,4 @@
 package nuri.business.service.survey;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import nuri.business.domain.survey.*;
 import nuri.business.security.util.SecurityUtil;
@@ -75,7 +73,6 @@ public class SurveyService {
     private final SurveyInfoMapper surveyInfoMapper;
     private final SurveyQuestionMapper surveyQuestionMapper;
     private final SurveyArticleMapper surveyArticleMapper;
-    private final EntityManager entityManager;
 
     /**
      * 선택지 순서 — 순번, 순번이 비면 뒤, 같으면 등록 순(PK). DB 의 NULL 정렬은 벤더마다 달라(PostgreSQL·Oracle 은 뒤,
@@ -665,7 +662,7 @@ public class SurveyService {
 
     /** 검증을 모두 지나 쓰기 직전에 설문 버전을 올리고 그 값을 돌려준다 — 거부되는 요청은 버전을 올리지 않는다. */
     private Integer bumpSurvey(SurveyInfo survey) {
-        entityManager.lock(survey, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        infoRepository.forceIncrementVersion(survey);
         return survey.getVersion();
     }
 

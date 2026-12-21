@@ -23,6 +23,8 @@ import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -65,6 +67,7 @@ public class JdbcUserRateLimitStore implements UserRateLimitStore {
     private final JdbcTemplate jdbcTemplate;
     private final VendorSqlDialect vendorSql;
     private final TransactionTemplate writeTx;
+    private final TransactionTemplate releaseAfterTx;
     private final TransactionTemplate readOnlyTx;
     private final Clock clock;
 
@@ -89,6 +92,10 @@ public class JdbcUserRateLimitStore implements UserRateLimitStore {
         // 상위 @Transactional 안에서 2번째 풀 연결을 점유해 고갈시키는 데드락을 막기 위해 REQUIRED 로 참여한다.
         this.writeTx = new TransactionTemplate(transactionManager);
         this.writeTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+
+        // afterCompletion 정리 콜백은 종료 중이거나 중단된 외부 트랜잭션에 섞이지 않도록 새 트랜잭션으로 연다.
+        this.releaseAfterTx = new TransactionTemplate(transactionManager);
+        this.releaseAfterTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 
         this.readOnlyTx = new TransactionTemplate(transactionManager);
         this.readOnlyTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_SUPPORTS);
@@ -127,6 +134,7 @@ public class JdbcUserRateLimitStore implements UserRateLimitStore {
         String storageNs = storageKey(namespace, MAX_NAMESPACE_LENGTH);
         String storageActor = storageKey(actorKey, MAX_ACTOR_KEY_LENGTH);
         int lockKey = advisoryLockKey(storageNs, storageActor);
+        boolean joinedOuterTx = TransactionSynchronizationManager.isActualTransactionActive();
 
         Long reservationId = writeTx.execute(status -> {
             vendorSql.lockForTransaction(jdbcTemplate, LOCK_NAMESPACE, lockKey, LOCK_WAIT);
@@ -164,6 +172,39 @@ public class JdbcUserRateLimitStore implements UserRateLimitStore {
         if (reservationId == null) {
             return ReserveResult.rejected(RejectReason.LIMIT_EXCEEDED);
         }
+        if (joinedOuterTx && TransactionSynchronizationManager.isSynchronizationActive()) {
+            AtomicBoolean releaseRequested = new AtomicBoolean(false);
+            AtomicBoolean deleted = new AtomicBoolean(false);
+            AtomicBoolean outerCompleted = new AtomicBoolean(false);
+            AtomicBoolean outerCommitted = new AtomicBoolean(false);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void beforeCommit(boolean readOnly) {
+                    if (!readOnly && releaseRequested.get() && deleted.compareAndSet(false, true)) {
+                        jdbcTemplate.update(DELETE_RESERVATION_SQL, reservationId);
+                    }
+                }
+
+                @Override
+                public void afterCompletion(int status) {
+                    boolean committed = (status == STATUS_COMMITTED);
+                    outerCommitted.set(committed);
+                    outerCompleted.set(true);
+                    if (committed && releaseRequested.get() && deleted.compareAndSet(false, true)) {
+                        releaseAfterTx.executeWithoutResult(
+                                s -> jdbcTemplate.update(DELETE_RESERVATION_SQL, reservationId));
+                    }
+                }
+            });
+            return ReserveResult.reserved(() -> {
+                releaseRequested.set(true);
+                // 외부 트랜잭션이 진행 중(PostgreSQL 25P02 aborted 가능)이거나 커밋되지 않은 상태에서는 DELETE 를 생략해 원래 예외를 보존한다.
+                if (!outerCompleted.get() || !outerCommitted.get()) {
+                    return;
+                }
+                releaseReservation(reservationId, deleted);
+            });
+        }
         AtomicBoolean released = new AtomicBoolean(false);
         return ReserveResult.reserved(() -> releaseReservation(reservationId, released));
     }
@@ -180,8 +221,35 @@ public class JdbcUserRateLimitStore implements UserRateLimitStore {
         if (!released.compareAndSet(false, true)) {
             return;
         }
-        writeTx.executeWithoutResult(
-                status -> jdbcTemplate.update(DELETE_RESERVATION_SQL, reservationId));
+        // 다른 활성 트랜잭션(25P02 aborted 가능) 안에서 해제되면 트랜잭션 종료 후 별도 쓰기 트랜잭션으로 정리한다.
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            try {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        try {
+                            releaseAfterTx.executeWithoutResult(
+                                    s -> jdbcTemplate.update(DELETE_RESERVATION_SQL, reservationId));
+                        } catch (RuntimeException failure) {
+                            released.set(false);
+                            throw failure;
+                        }
+                    }
+                });
+            } catch (RuntimeException failure) {
+                released.set(false);
+                throw failure;
+            }
+            return;
+        }
+        try {
+            writeTx.executeWithoutResult(
+                    status -> jdbcTemplate.update(DELETE_RESERVATION_SQL, reservationId));
+        } catch (RuntimeException failure) {
+            released.set(false);
+            throw failure;
+        }
     }
 
     /**

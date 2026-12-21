@@ -1,12 +1,9 @@
 package nuri.business.service.deptjob;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -36,8 +33,6 @@ public class DeptJobBoxService {
     private final DeptJobRepository deptJobRepository;
     /** 담당 부서 존재 검사용 — tb_dept_job_bx.dept_id 에는 DB FK 가 없다. */
     private final DeptManageRepository deptManageRepository;
-    /** 수정 전 업무함 행 잠금용(MfaService 와 같은 방식) — 저장소에 잠금 조회를 더하면 벤더 증거 입력이 바뀐다. */
-    private final EntityManager entityManager;
 
     public Page<DeptJobBoxDto> getDeptJobBoxList(String keyword, Pageable pageable) {
         return getDeptJobBoxList(keyword, false, pageable);
@@ -206,8 +201,7 @@ public class DeptJobBoxService {
     }
 
     private DeptJobBox lockBox(Long boxSn) {
-        return Optional.ofNullable(entityManager.find(DeptJobBox.class, Objects.requireNonNull(boxSn),
-                        LockModeType.PESSIMISTIC_WRITE))
+        return deptJobBoxRepository.findByIdForUpdate(Objects.requireNonNull(boxSn))
                 .orElseThrow(() -> new BusinessException(
                         CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다: " + boxSn));
     }

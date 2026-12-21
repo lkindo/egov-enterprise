@@ -1,6 +1,5 @@
 package nuri.business.service.informalsanction;
 
-import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import nuri.business.domain.informalsanction.*;
 import nuri.business.domain.user.repository.UserAbsenceRepository;
@@ -41,7 +40,6 @@ public class InformalSanctionService {
     private final InformalSanctionHistoryRepository historyRepository;
     private final InformalSanctionProcessRepository processRepository;
     private final InformalSanctionReferenceRepository referenceRepository;
-    private final EntityManager entityManager;
     /** [V2_151] 첨부 묶음 할당은 원 업로더만 — 새 묶음을 문서에 붙이기 전에 확인한다. */
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
     /** [V2_151] 대리결재 — 오늘 부재 기간에 나에게 결재를 맡긴 사람. */
@@ -445,7 +443,7 @@ public class InformalSanctionService {
 
     private InformalSanctionFollowUpCoordinator followUp() {
         return new InformalSanctionFollowUpCoordinator(informalSanctionRepository, detailRepository, historyRepository,
-                processRepository, referenceRepository, userAbsenceRepository, entityManager, eventPublisher,
+                processRepository, referenceRepository, userAbsenceRepository, eventPublisher,
                 validator(), notifier());
     }
 

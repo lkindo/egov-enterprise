@@ -1,6 +1,5 @@
 package nuri.business.service.survey;
 
-import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import nuri.business.domain.survey.*;
 import nuri.business.domain.user.repository.UserRepository;
@@ -13,8 +12,6 @@ import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.persistence.VendorSqlDialect;
 import nuri.foundation.core.util.EntityVersions;
 import nuri.foundation.core.util.ServiceTime;
-import org.hibernate.dialect.PostgreSQLDialect;
-import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -47,7 +44,6 @@ public class SurveyResultService {
     private final SurveyArticleRepository articleRepository;
     private final SurveyInfoRepository infoRepository;
     private final UserRepository userRepository;
-    private final EntityManager entityManager;
     private final JdbcTemplate jdbc;
     private final VendorSqlDialect vendorSql;
     private static final int SUBMISSION_NAMESPACE = 0x53525659; // SRVY
@@ -260,8 +256,7 @@ public class SurveyResultService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public int submitResponse(Long srvySn, SurveyResponseSubmitDto dto) {
         Objects.requireNonNull(srvySn);
-        boolean shared = vendorSql != null && entityManager.getEntityManagerFactory()
-                .unwrap(SessionFactoryImplementor.class).getJdbcServices().getDialect() instanceof PostgreSQLDialect;
+        boolean shared = vendorSql != null && resultRepository.isPostgreSqlDialect();
         SurveyInfo survey = (shared ? infoRepository.findByIdForShare(srvySn) : infoRepository.findByIdForSubmission(srvySn))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         // 작성 중인 설문에는 응답하지 않는다 — 없는 설문과 같다.
@@ -307,37 +302,7 @@ public class SurveyResultService {
             resultRepository.saveAll(rows);
             return;
         }
-
-        // HQL 일괄 쓰기는 JPA 감사 리스너를 거치지 않는다. 중복 검사와 같은 로그인 ID와 한국 시각을 쓴다.
-        var now = ServiceTime.now();
-        final int batchSize = 50;
-        for (int offset = 0; offset < rows.size(); offset += batchSize) {
-            var batch = rows.subList(offset, Math.min(offset + batchSize, rows.size()));
-            var values = new java.util.StringJoiner(", ");
-            for (int i = 0; i < batch.size(); i++) {
-                values.add("(:survey, :template%d, :question%d, :article%d, :answer%d, :name, :etc%d, :actor, :actor, :now, :now)"
-                        .formatted(i, i, i, i, i));
-            }
-            var insert = entityManager.unwrap(org.hibernate.Session.class).createMutationQuery("""
-                    insert into SurveyResult (srvySn, srvyTmpltSn, srvyQstnSn, srvyArtclSn, rspdntAnsCn,
-                        rspnsNm, etcAnsCn, frstRgtrId, lastMdfrId, crtDt, mdfcnDt) values
-                    """ + values);
-            insert.setParameter("survey", batch.getFirst().getSrvySn());
-            insert.setParameter("name", batch.getFirst().getRspnsNm());
-            insert.setParameter("actor", submitter);
-            insert.setParameter("now", now);
-            for (int i = 0; i < batch.size(); i++) {
-                SurveyResult row = batch.get(i);
-                insert.setParameter("template" + i, row.getSrvyTmpltSn());
-                insert.setParameter("question" + i, row.getSrvyQstnSn());
-                insert.setParameter("article" + i, row.getSrvyArtclSn());
-                insert.setParameter("answer" + i, row.getRspdntAnsCn());
-                insert.setParameter("etc" + i, row.getEtcAnsCn());
-            }
-            if (insert.executeUpdate() != batch.size()) {
-                throw new IllegalStateException("Incomplete survey submission");
-            }
-        }
+        resultRepository.saveSubmissionBatch(rows, submitter, ServiceTime.now());
     }
 
     private SubmissionCatalog loadSubmissionCatalog(Long srvySn) {

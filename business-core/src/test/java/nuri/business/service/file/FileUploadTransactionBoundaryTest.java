@@ -607,6 +607,165 @@ class FileUploadTransactionBoundaryTest {
         assertThat(anchorPath(capturedIdentity.get())).doesNotExist();
     }
 
+    @Test
+    void standaloneDiscardCapturesIdentityOutsideTransactionsAndSkipsWhenReferenced() throws Exception {
+        FileDetail detail = storedTextDetail(UUID.randomUUID(), "discard-outside.txt");
+        given(masters.findById(123L)).willReturn(Optional.of(master));
+        given(masters.findByIdForUpdate(123L)).willReturn(Optional.of(master));
+        given(details.findByFileMaster(master)).willReturn(List.of(detail));
+        given(policy.referenced(123L)).willReturn(false);
+
+        List<Boolean> txStates = new ArrayList<>();
+        doAnswer(inv -> {
+            txStates.add(TransactionSynchronizationManager.isActualTransactionActive());
+            return inv.callRealMethod();
+        }).when(storage).captureDeletionIdentity("discard-outside.txt", "general/123");
+
+        assertThat(fileService.discardUnreferencedAttachment(123L)).isTrue();
+        assertThat(txStates).containsExactly(false);
+        assertThat(txManager.readOnlyFlags).containsExactly(true, false);
+        verify(details).delete(detail);
+        verify(masters).delete(master);
+        verify(work).enqueue(any(DurableWork.class));
+
+        // Phase 1 referenced=true -> no storage call
+        org.mockito.Mockito.reset(storage, details, masters, work);
+        given(masters.findById(123L)).willReturn(Optional.of(master));
+        given(policy.referenced(123L)).willReturn(true);
+        assertThat(fileService.discardUnreferencedAttachment(123L)).isFalse();
+        verify(storage, never()).captureDeletionIdentity(anyString(), anyString());
+    }
+
+    @Test
+    void standaloneDiscardReleasesAnchorsWhenPhase2FailsOrPhase3BecomesReferencedOrRetriesOnToctou() throws Exception {
+        FileDetail d1 = storedTextDetail(UUID.randomUUID(), "discard-a.txt");
+        FileDetail d2 = storedTextDetail(UUID.randomUUID(), "discard-b.txt");
+        given(masters.findById(123L)).willReturn(Optional.of(master));
+        given(masters.findByIdForUpdate(123L)).willReturn(Optional.of(master));
+        given(details.findByFileMaster(master)).willReturn(List.of(d1, d2));
+        given(policy.referenced(123L)).willReturn(false);
+
+        // Phase 2 partial failure releases first anchor
+        AtomicReference<String> firstId = new AtomicReference<>();
+        doAnswer(inv -> {
+            String id = (String) inv.callRealMethod();
+            firstId.set(id);
+            return id;
+        }).when(storage).captureDeletionIdentity("discard-a.txt", "general/123");
+        doThrow(new IllegalStateException("s3 head timeout"))
+                .when(storage).captureDeletionIdentity("discard-b.txt", "general/123");
+
+        assertThatThrownBy(() -> fileService.discardUnreferencedAttachment(123L))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(anchorPath(firstId.get())).doesNotExist();
+
+        // Phase 3 becomes referenced -> releases captured anchors and returns false
+        org.mockito.Mockito.reset(storage);
+        AtomicReference<String> refId = new AtomicReference<>();
+        doAnswer(inv -> {
+            String id = (String) inv.callRealMethod();
+            refId.set(id);
+            return id;
+        }).when(storage).captureDeletionIdentity("discard-a.txt", "general/123");
+        given(details.findByFileMaster(master)).willReturn(List.of(d1));
+        given(policy.referenced(123L)).willReturn(false, true);
+
+        assertThat(fileService.discardUnreferencedAttachment(123L)).isFalse();
+        assertThat(anchorPath(refId.get())).doesNotExist();
+        verify(work, never()).enqueue(any());
+
+        // Phase 3 TOCTOU mismatch retries once and succeeds
+        org.mockito.Mockito.reset(storage, work);
+        given(policy.referenced(123L)).willReturn(false);
+        given(details.findByFileMaster(master))
+                .willReturn(List.of(d1))
+                .willReturn(List.of(d1, d2))
+                .willReturn(List.of(d1, d2))
+                .willReturn(List.of(d1, d2));
+        assertThat(fileService.discardUnreferencedAttachment(123L)).isTrue();
+        verify(storage, org.mockito.Mockito.times(2)).captureDeletionIdentity("discard-a.txt", "general/123");
+        verify(storage, org.mockito.Mockito.times(1)).captureDeletionIdentity("discard-b.txt", "general/123");
+        verify(work, org.mockito.Mockito.times(2)).enqueue(any(DurableWork.class));
+    }
+
+    @Test
+    void preparedDiscardReusesOutsideTxIdentitiesReleasesUnusedAndRejectsConcurrentAppendWith409() throws Exception {
+        FileDetail d1 = storedTextDetail(UUID.randomUUID(), "prep-a.txt");
+        FileDetail d2 = storedTextDetail(UUID.randomUUID(), "prep-b.txt");
+        given(masters.findById(123L)).willReturn(Optional.of(master));
+        given(masters.findByIdForUpdate(123L)).willReturn(Optional.of(master));
+        given(policy.referenced(123L)).willReturn(false);
+        given(details.findByFileMaster(master))
+                .willReturn(List.of(d1))
+                .willReturn(List.of(d1, d2));
+
+        List<Boolean> txStates = new ArrayList<>();
+        doAnswer(inv -> {
+            txStates.add(TransactionSynchronizationManager.isActualTransactionActive());
+            return inv.callRealMethod();
+        }).when(storage).captureDeletionIdentity(anyString(), anyString());
+
+        // Phase 3 에서 동시 append(d2)가 감지되면 잠금 내 스토리지 I/O 폴백 없이 409 로 롤백하고 d1 앵커도 해제한다.
+        AtomicReference<String> d1Identity = new AtomicReference<>();
+        doAnswer(inv -> {
+            txStates.add(TransactionSynchronizationManager.isActualTransactionActive());
+            String id = (String) inv.callRealMethod();
+            d1Identity.set(id);
+            return id;
+        }).when(storage).captureDeletionIdentity("prep-a.txt", "general/123");
+
+        assertThatThrownBy(() -> fileService.runWithPreparedDiscard(() -> List.of(123L), () -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            fileService.discardUnreferencedAttachment(123L);
+        }))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+
+        assertThat(txStates).containsOnly(false);
+        verify(storage, org.mockito.Mockito.times(1)).captureDeletionIdentity("prep-a.txt", "general/123");
+        verify(storage, never()).captureDeletionIdentity("prep-b.txt", "general/123");
+        verify(storage, org.mockito.Mockito.times(1)).releaseDeletionIdentity(d1Identity.get());
+        assertThat(anchorPath(d1Identity.get())).doesNotExist();
+        assertThat(txManager.rollbacks).isEqualTo(1);
+
+        // Phase 1 후보가 비어 있었는데 Phase 3 에서 예기치 않은 첨부 삭제가 호출돼도 잠금 내 I/O 없이 409 로 거부한다.
+        org.mockito.Mockito.reset(storage, work, policy, details);
+        txStates.clear();
+        given(masters.findByIdForUpdate(123L)).willReturn(Optional.of(master));
+        given(policy.referenced(123L)).willReturn(false);
+        given(details.findByFileMaster(master)).willReturn(List.of(d2));
+        assertThatThrownBy(() -> fileService.runWithPreparedDiscard(List::of,
+                () -> fileService.discardUnreferencedAttachment(123L)))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        verify(storage, never()).captureDeletionIdentity(anyString(), anyString());
+        verify(work, never()).enqueue(any());
+
+        // Unused prepared anchor is released after commit when discard returns false (Phase 3 referenced=true).
+        org.mockito.Mockito.reset(storage, work, policy, details);
+        txStates.clear();
+        given(masters.findById(123L)).willReturn(Optional.of(master));
+        given(masters.findByIdForUpdate(123L)).willReturn(Optional.of(master));
+        AtomicReference<String> unusedId = new AtomicReference<>();
+        doAnswer(inv -> {
+            txStates.add(TransactionSynchronizationManager.isActualTransactionActive());
+            String id = (String) inv.callRealMethod();
+            unusedId.set(id);
+            return id;
+        }).when(storage).captureDeletionIdentity("prep-a.txt", "general/123");
+        given(details.findByFileMaster(master)).willReturn(List.of(d1));
+        given(policy.referenced(123L)).willReturn(true);
+
+        fileService.runWithPreparedDiscard(() -> List.of(123L),
+                () -> assertThat(fileService.discardUnreferencedAttachment(123L)).isFalse());
+
+        assertThat(txStates).containsExactly(false);
+        assertThat(anchorPath(unusedId.get())).doesNotExist();
+        verify(storage, org.mockito.Mockito.times(1)).captureDeletionIdentity("prep-a.txt", "general/123");
+        verify(storage, org.mockito.Mockito.times(1)).releaseDeletionIdentity(unusedId.get());
+        verify(work, never()).enqueue(any());
+    }
+
     private FileDetail storedTextDetail(UUID detailId, String filename) throws Exception {
         Path path = directory.resolve("general/123").resolve(filename);
         Files.createDirectories(path.getParent());

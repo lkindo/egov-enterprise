@@ -15,7 +15,7 @@ import java.util.Optional;
 /**
  * 비정형 결재 Repository
  */
-public interface InformalSanctionRepository extends JpaRepository<InformalSanction, Long> {
+public interface InformalSanctionRepository extends JpaRepository<InformalSanction, Long>, InformalSanctionRepositoryCustom {
     /**
      * 목록 조회 조건 — 비어 있는 조건은 걸지 않는다. 검색어는 서비스가 소문자·LIKE 이스케이프를
      * 마친 패턴이고, 기간은 요청일(yyyyMMdd) 포함 범위다. 검색어는 제목과 문서 번호에서 찾는다 — 알림이 말하는

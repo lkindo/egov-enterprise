@@ -70,6 +70,10 @@ public class AuthServiceImpl implements AuthService {
     private final @Nullable EgovAuthenticationProvider authenticationProvider;
     private final PlatformTransactionManager transactionManager;
 
+    /** 로그인 인증과 같은 연속 실패 잠금 시간(분). A010 판정 시 실제 잠금 행의 만료 여부를 대조한다. */
+    @org.springframework.beans.factory.annotation.Value("${nuri.security.login.lock-minutes:15}")
+    private long lockMinutes = 15;
+
     /**
      * 회전 뒤 옛 refresh token 을 경합으로 보는 시간. 여러 탭이나 느린 응답이 같은 토큰으로 거의 동시에 재발급하면 진 쪽은 회전된
      * 토큰을 들고 온다 — 이 시간 안에는 거부만 하고 세션을 끊지 않는다. 그 뒤에 온 옛 토큰은 재사용(탈취 의심)으로 본다.
@@ -460,28 +464,65 @@ public class AuthServiceImpl implements AuthService {
         }
         Integer currentCycle = principal.getSessionCycle();
         int presentedCycle = jwtTokenProvider.getSessionCycle(refreshToken);
-        if (currentCycle == null || currentCycle != presentedCycle) {
+        if (currentCycle == null || presentedCycle < 0 || presentedCycle > currentCycle) {
             return CommonErrorCode.INVALID_TOKEN;
         }
         LocalDateTime presentedExpiry = ServiceTime.toLocal(presentedExpDate.toInstant())
                 .truncatedTo(ChronoUnit.SECONDS);
         LocalDateTime storedExpiry = stored.getExprtnDt().truncatedTo(ChronoUnit.SECONDS);
-        if (presentedExpiry.equals(storedExpiry)) {
-            revokeReplayedFamily(stored, esntlId, principal, currentCycle, clientIp);
-            return CommonErrorCode.INVALID_TOKEN;
-        }
-        if (!principal.isEnabled() || !principal.isAccountNonLocked()) {
-            return CommonErrorCode.INVALID_TOKEN;
-        }
-        if (stored.getExprtnDt().isAfter(ServiceTime.now()) && storedExpiry.isAfter(presentedExpiry)) {
-            try {
-                JwtTokenProvider.assertMfaSession(principal, jwtTokenProvider.getMfaEvidence(refreshToken));
-            } catch (AuthenticationException mfaMismatch) {
-                return CommonErrorCode.INVALID_TOKEN;
+        if (currentCycle == presentedCycle) {
+            if (presentedExpiry.equals(storedExpiry)) {
+                revokeReplayedFamily(stored, esntlId, principal, currentCycle, clientIp);
             }
-            return CommonErrorCode.SESSION_REPLACED;
+            // 같은 세션차수에서는 새 로그인이 발생하지 않았으므로 대체(SESSION_REPLACED)로 보고하지 않는다.
+            return CommonErrorCode.INVALID_TOKEN;
         }
-        return CommonErrorCode.INVALID_TOKEN;
+        // 여기부터는 presentedCycle < currentCycle 이다. 새 로그인은 세션차수를 올리므로(advanceSessionCycleForLogin)
+        // 실제 중복 로그인의 이전 토큰은 항상 이 분기에 도달한다.
+        if (!principal.isEnabled() || !principal.isAccountNonLocked() || principal.isPasswordChangeRequired()) {
+            return CommonErrorCode.INVALID_TOKEN;
+        }
+        // JpaUserAuthAdapter 는 기존 정상 세션 보호를 위해 lockAt='N' 을 고정하므로,
+        //   A010 분류에 한해 저장 행의 실제 잠금 상태·만료 시각을 확인한다(fail-closed).
+        if (isStoredUserLocked(esntlId)) {
+            return CommonErrorCode.INVALID_TOKEN;
+        }
+        if (!stored.getExprtnDt().isAfter(ServiceTime.now()) || !storedExpiry.isAfter(presentedExpiry)) {
+            return CommonErrorCode.INVALID_TOKEN;
+        }
+        Date presentedIssuedAt = jwtTokenProvider.getIssuedAt(refreshToken);
+        if (isIssuedAtOrBeforeCutoff(presentedIssuedAt, principal.getLastLogoutAt())
+                || isIssuedAtOrBeforeCutoff(presentedIssuedAt, principal.getCredentialsChangedAt())) {
+            return CommonErrorCode.INVALID_TOKEN;
+        }
+        try {
+            loginPolicyManageService.validateLoginPolicy(principal.getUserId(), clientIp);
+        } catch (BusinessException policyError) {
+            if (LoginFailureReason.ofPolicy(policyError) == null) {
+                throw policyError;
+            }
+            return CommonErrorCode.INVALID_TOKEN;
+        }
+        try {
+            JwtTokenProvider.assertMfaSession(principal, jwtTokenProvider.getMfaEvidence(refreshToken));
+        } catch (AuthenticationException mfaMismatch) {
+            return CommonErrorCode.INVALID_TOKEN;
+        }
+        return CommonErrorCode.SESSION_REPLACED;
+    }
+
+    private boolean isStoredUserLocked(String esntlId) {
+        return userRepository.findByEsntlId(esntlId)
+                .map(user -> user.isLocked() && !user.hasLockExpired(Duration.ofMinutes(lockMinutes)))
+                .orElse(true);
+    }
+
+    private static boolean isIssuedAtOrBeforeCutoff(Date issuedAt, @Nullable Instant cutoff) {
+        if (cutoff == null) {
+            return false;
+        }
+        Instant flooredCutoff = cutoff.truncatedTo(ChronoUnit.SECONDS);
+        return issuedAt == null || !issuedAt.toInstant().isAfter(flooredCutoff);
     }
 
     /**
@@ -489,8 +530,9 @@ public class AuthServiceImpl implements AuthService {
      * 토큰을 훔친 쪽 가운데 누가 먼저 회전했는지 알 수 없으므로, 같은 계열의 토큰이 두 번 쓰였다는 사실만으로
      * 계열 전체를 폐기한다(세션차수를 올려 access token 까지 끊는다).
      *
-     * <p>판정한 저장 행을 그 해시로 먼저 지우고, 지운 경우에만 세션차수를 올린다 — 판정 뒤 새 로그인이 행을 바꿨으면
-     * 해시가 달라 0건이 되어 새 세션을 건드리지 않는다.
+     * <p>로그인·로그아웃과 동일한 {@code User → RefreshToken} 잠금 순서의 단일 {@code REQUIRES_NEW} 트랜잭션에서
+     * 현재 차수 확인·토큰 행 삭제·차수 증가·폐기 시각 기록을 원자적으로 수행해, 중간 재로그인이 폐기 시각 기록만
+     * 건너뛰게 만드는 경합을 차단한다.
      */
     private void revokeReplayedFamily(RefreshToken stored, String esntlId,
             CustomUserDetails principal, int currentCycle, String clientIp) {
@@ -498,10 +540,27 @@ public class AuthServiceImpl implements AuthService {
                 || stored.getMdfcnDt().isAfter(ServiceTime.now().minus(REUSE_GRACE))) {
             return;
         }
-        if (refreshTokenRepository.deleteIfCurrent(esntlId, stored.getRfshTkn()) != 1) {
+        TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
+        requiresNew.setPropagationBehavior(
+                org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        boolean revoked = Boolean.TRUE.equals(requiresNew.execute(status -> {
+            var lockedUser = userRepository.findByEsntlIdForUpdate(esntlId).orElse(null);
+            if (lockedUser == null || lockedUser.getSessionCycle() != currentCycle) {
+                return false;
+            }
+            if (refreshTokenRepository.deleteIfCurrentInCurrentTransaction(esntlId, stored.getRfshTkn()) != 1) {
+                return false;
+            }
+            if (userRepository.advanceSessionCycleIfCurrentInCurrentTransaction(
+                    esntlId, currentCycle, ServiceTime.now()) != 1) {
+                status.setRollbackOnly();
+                return false;
+            }
+            return true;
+        }));
+        if (!revoked) {
             return;
         }
-        userRepository.advanceSessionCycleIfCurrentInNewTransaction(esntlId, currentCycle);
         log.warn(">>> [Reissue] Rotated refresh token was replayed after the grace window — session revoked");
         recordLoginFailure(principal.getLoginId(), clientIp, LoginFailureReason.REFRESH_REUSE);
     }

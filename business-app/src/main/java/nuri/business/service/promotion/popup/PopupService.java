@@ -125,47 +125,67 @@ public class PopupService {
         return saved.getPopupSn();
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void updatePopup(Long popupSn, String userId, PopupDto dto) {
         SecurityUtil.assertPermission("POPUP_UPDATE");
-        Popup popup = findPopup(popupSn);
-        // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
-        EntityVersions.assertCurrent(dto.getVersion(), popup.getVersion());
-        validateDimensions(dto);
-        NoticePeriod period = noticePeriod(dto);
-        if (!Objects.equals(popup.getFileUrl(), dto.getFileUrl())) {
-            assertSameOriginImagePath(dto.getFileUrl());
-        }
+        Runnable action = () -> {
+            Popup popup = findPopup(popupSn);
+            // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
+            EntityVersions.assertCurrent(dto.getVersion(), popup.getVersion());
+            validateDimensions(dto);
+            NoticePeriod period = noticePeriod(dto);
+            if (!Objects.equals(popup.getFileUrl(), dto.getFileUrl())) {
+                assertSameOriginImagePath(dto.getFileUrl());
+            }
 
-        Long requestedAtchFileSn = parseRequestedAttachmentId(dto.getFileUrl());
-        Long currentAtchFileSn = parsePersistedAttachmentId(popup.getFileUrl());
-        if (requestedAtchFileSn != null && !Objects.equals(currentAtchFileSn, requestedAtchFileSn)) {
-            attachmentAssignmentPolicy.assertAssignable(requestedAtchFileSn);
-        }
+            Long requestedAtchFileSn = parseRequestedAttachmentId(dto.getFileUrl());
+            Long currentAtchFileSn = parsePersistedAttachmentId(popup.getFileUrl());
+            if (requestedAtchFileSn != null && !Objects.equals(currentAtchFileSn, requestedAtchFileSn)) {
+                attachmentAssignmentPolicy.assertAssignable(requestedAtchFileSn);
+            }
 
-        popup.update(dto.getPopupTtlNm(), dto.getFileUrl(), dto.getPopupWdthPstn(),
-                dto.getPopupVrtcPstn(),
-                dto.getPopupVrtcSz(), dto.getPopupWdthSz(),
-                period.begin(),
-                period.end(),
-                dto.getStopvewSetupYn(), dto.getNtceYn());
-        popup.setLastMdfrId(userId);
-        if (currentAtchFileSn != null && !Objects.equals(currentAtchFileSn, requestedAtchFileSn)) {
-            popupRepository.flush();
-            attachmentAssignmentPolicy.releaseIfUnreferenced(currentAtchFileSn);
+            popup.update(dto.getPopupTtlNm(), dto.getFileUrl(), dto.getPopupWdthPstn(),
+                    dto.getPopupVrtcPstn(),
+                    dto.getPopupVrtcSz(), dto.getPopupWdthSz(),
+                    period.begin(),
+                    period.end(),
+                    dto.getStopvewSetupYn(), dto.getNtceYn());
+            popup.setLastMdfrId(userId);
+            if (currentAtchFileSn != null && !Objects.equals(currentAtchFileSn, requestedAtchFileSn)) {
+                popupRepository.flush();
+                attachmentAssignmentPolicy.releaseIfUnreferenced(currentAtchFileSn);
+            }
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
+                Popup existing = findPopup(popupSn);
+                Long current = parsePersistedAttachmentId(existing.getFileUrl());
+                Long requested = parseRequestedAttachmentId(dto.getFileUrl());
+                return current != null && !Objects.equals(current, requested) ? current : null;
+            }, action);
+            return;
         }
+        action.run();
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void deletePopup(Long popupSn) {
         SecurityUtil.assertPermission("POPUP_DELETE");
-        Popup popup = findPopup(popupSn);
-        Long atchFileSn = parsePersistedAttachmentId(popup.getFileUrl());
-        popupRepository.delete(popup);
-        if (atchFileSn != null) {
-            popupRepository.flush();
-            attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
+        Runnable action = () -> {
+            Popup popup = findPopup(popupSn);
+            Long atchFileSn = parsePersistedAttachmentId(popup.getFileUrl());
+            popupRepository.delete(popup);
+            if (atchFileSn != null) {
+                popupRepository.flush();
+                attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
+            }
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(
+                    () -> parsePersistedAttachmentId(findPopup(popupSn).getFileUrl()), action);
+            return;
         }
+        action.run();
     }
 
     private static void validateDimensions(PopupDto dto) {

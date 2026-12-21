@@ -75,42 +75,60 @@ public class BannerService {
         return bannerRepository.save(Objects.requireNonNull(entity)).getBnrSn();
     }
 
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void updateBanner(BannerDto dto) {
         SecurityUtil.assertPermission("BANNER_UPDATE");
-        Banner entity = findBanner(dto.getBnrSn());
-        // [2026-10-18] 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
-        EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
-        if (!Objects.equals(entity.getLinkUrl(), dto.getLinkUrl())) {
-            assertLinkable(dto.getLinkUrl());
+        Runnable action = () -> {
+            Banner entity = findBanner(dto.getBnrSn());
+            // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
+            EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+            if (!Objects.equals(entity.getLinkUrl(), dto.getLinkUrl())) {
+                assertLinkable(dto.getLinkUrl());
+            }
+            Long previousAtchFileSn = entity.getAtchFileSn();
+            Long atchFileSn = dto.getAtchFileSn();
+            if (atchFileSn != null && !Objects.equals(previousAtchFileSn, atchFileSn)) {
+                attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            }
+            entity.update(dto.getBnrNm(), dto.getLinkUrl(), dto.getBnrImgNm(),
+                    dto.getBnrExpln(), dto.getSortOrdr(), dto.getRfltYn(), atchFileSn);
+            if (previousAtchFileSn != null && !Objects.equals(previousAtchFileSn, entity.getAtchFileSn())) {
+                bannerRepository.flush();
+                attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
+            }
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
+                Banner existing = findBanner(dto.getBnrSn());
+                Long previous = existing.getAtchFileSn();
+                return previous != null && !Objects.equals(previous, dto.getAtchFileSn()) ? previous : null;
+            }, action);
+            return;
         }
-        Long previousAtchFileSn = entity.getAtchFileSn();
-        Long atchFileSn = dto.getAtchFileSn();
-        if (atchFileSn != null && !Objects.equals(previousAtchFileSn, atchFileSn)) {
-            attachmentAssignmentPolicy.assertAssignable(atchFileSn);
-        }
-        entity.update(dto.getBnrNm(), dto.getLinkUrl(), dto.getBnrImgNm(),
-                dto.getBnrExpln(), dto.getSortOrdr(), dto.getRfltYn(), atchFileSn);
-        if (previousAtchFileSn != null && !Objects.equals(previousAtchFileSn, entity.getAtchFileSn())) {
-            bannerRepository.flush();
-            attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
-        }
+        action.run();
     }
 
     /**
-     * 배너 삭제. [2026-10-18] 없는 배너는 404 다 — 종전의 {@code deleteById} 는 없는 ID 를 조용히 넘겨(Spring Data 3+)
+     * 배너 삭제. 없는 배너는 404 다 — 종전의 {@code deleteById} 는 없는 ID 를 조용히 넘겨(Spring Data 3+)
      * 200 으로 성공처럼 보였다. 팝업 삭제({@code PopupService#deletePopup})와 같은 규칙이다.
      */
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void deleteBanner(Long bnrSn) {
         SecurityUtil.assertPermission("BANNER_DELETE");
-        Banner entity = findBanner(bnrSn);
-        Long atchFileSn = entity.getAtchFileSn();
-        bannerRepository.delete(entity);
-        if (atchFileSn != null) {
-            bannerRepository.flush();
-            attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
+        Runnable action = () -> {
+            Banner entity = findBanner(bnrSn);
+            Long atchFileSn = entity.getAtchFileSn();
+            bannerRepository.delete(entity);
+            if (atchFileSn != null) {
+                bannerRepository.flush();
+                attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
+            }
+        };
+        if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
+            attachmentAssignmentPolicy.runWithPreparedDiscard(() -> findBanner(bnrSn).getAtchFileSn(), action);
+            return;
         }
+        action.run();
     }
 
     private static void assertLinkable(String linkUrl) {
