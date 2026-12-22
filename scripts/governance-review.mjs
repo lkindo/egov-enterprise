@@ -73,23 +73,43 @@ export async function buildGovernanceReview({ repoRoot = DEFAULT_ROOT, product =
   if (product === 'online') {
     performanceEvidence = { applicability: 'online-source', ...durationProfileFreshness(
       readJson(repoRoot, 'frontend/e2e/shard-duration-profile.json'), nowMs) };
+    const sources = new Map(REVIEW_SOURCES.map(({ path }) => [path, readJson(repoRoot, path)]));
     for (const descriptor of REVIEW_SOURCES) {
-      const collected = collectReviewDates(readJson(repoRoot, descriptor.path), { source: descriptor.path, timeZone: descriptor.timeZone, nowMs });
+      const collected = collectReviewDates(sources.get(descriptor.path), { source: descriptor.path, timeZone: descriptor.timeZone, nowMs });
       entries.push(...collected.entries);
       errors.push(...collected.errors);
     }
     const { approvedStateItemSelectors, isUrlStateItemApproved, hasNoClassifiableUrlState } = await import('./ui-url-state-census.mjs');
-    const census = readJson(repoRoot, 'config/ui-url-state-census.json');
-    const overlay = readJson(repoRoot, 'config/ui-url-state-approval.json');
+    const census = sources.get('config/ui-url-state-census.json');
+    const overlay = sources.get('config/ui-url-state-approval.json');
     const selectors = approvedStateItemSelectors(overlay, census);
-    const items = (census.records ?? []).flatMap((record) => (record.stateItems ?? []).map((item) => ({ record, item })));
+    const records = census.records ?? [];
+    const classes = overlay.classes ?? [];
+    const unapprovedByClass = new Map();
+    let stateItems = 0, unapprovedItems = 0, unapprovedRecords = 0;
+    let recordsWithoutUrlState = 0, opaqueRecords = 0;
+    for (const record of records) {
+      const items = record.stateItems ?? [];
+      if (!items.length) {
+        if (hasNoClassifiableUrlState(record)) recordsWithoutUrlState++;
+        else opaqueRecords++;
+        continue;
+      }
+      stateItems += items.length;
+      const outside = items.filter(item => !isUrlStateItemApproved(record, item, selectors));
+      if (outside.length) unapprovedRecords++;
+      unapprovedItems += outside.length;
+      for (const item of outside) {
+        // 이름은 검토 부류를 찾는 데만 쓴다. 승인 범위는 위에서 기록 ID까지 대조한다.
+        const id = classes.find(row => row.selector?.stateItemNames?.includes(item.name))?.classId ?? 'unclassified';
+        unapprovedByClass.set(id, (unapprovedByClass.get(id) ?? 0) + 1);
+      }
+    }
     urlState = {
-      applicability: 'online-source', records: census.records?.length ?? 0, stateItems: items.length,
-      sourceApprovedItems: items.filter(({ record, item }) => isUrlStateItemApproved(record, item, selectors)).length,
-      unapprovedItems: items.filter(({ record, item }) => !isUrlStateItemApproved(record, item, selectors)).length,
-      recordsWithoutUrlState: (census.records ?? []).filter(hasNoClassifiableUrlState).length,
-      opaqueRecords: (census.records ?? []).filter((record) => !(record.stateItems ?? []).length && !hasNoClassifiableUrlState(record)).length,
-      pendingClasses: (overlay.classes ?? []).filter((entry) => entry.reviewState !== 'approved').map((entry) => entry.classId),
+      applicability: 'online-source', records: records.length, stateItems, sourceApprovedItems: stateItems - unapprovedItems,
+      unapprovedItems, unapprovedRecords, unapprovedByClass: Object.fromEntries(unapprovedByClass),
+      recordsWithoutUrlState, opaqueRecords,
+      pendingClasses: classes.filter(entry => entry.reviewState !== 'approved').map(entry => entry.classId),
       environmentApprovalInherited: false,
     };
   }

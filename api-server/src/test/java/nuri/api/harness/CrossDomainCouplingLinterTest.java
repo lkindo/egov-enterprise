@@ -64,7 +64,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * pack 태그를 걷었다). 저장소에서는 원장 전체를 기대하고, 생성물에서는 소유 파일과 참조 타입이 모두 생성기의 투영 계획
  * ({@link ReusableHarnessProfile#retainsSource})에서 남은 edge 만 기대한다. 지운 edge 는 <b>그 소스 파일 중 하나가 실제로
  * 없을 때만</b> 기대에서 뺀다 — 전부 남아 있으면 투영 기록과 트리가 어긋난 것이라 red 다. edge 가 기능 소유대로 생성기의
- * 실제 제거 계획에서 남고 빠지는지는 {@code scripts/cross-domain-coupling-census-contract.test.mjs} 가 시작 구성마다 대조한다.
+ * 실제 제거 계획에서 남고 빠지는지는 {@code scripts/census-ownership-contract.test.mjs} 가 시작 구성마다 대조한다.
  *
  * <p><b>⚠ 구현 주의</b>: 주입 필드만 보면 import된 예외·메서드 signature·event listener 타입을 놓친다.
  * 이 게이트는 일반 import와 인라인 FQN을 실제 소유 모듈의 main 소스 파일로 해석하고,
