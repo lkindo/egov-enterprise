@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isSignedOut, markSignedIn } from '@/lib/auth/authorization-state';
 import { registerBeforeSignOut } from '@/lib/auth/before-sign-out';
-import { handOffMenuFocus, handOffScreen, handOffTarget } from '@/lib/navigation/target-handoff';
+import { handOffMenuFocus, handOffScreen, handOffTarget, useTargetHandoff } from '@/lib/navigation/target-handoff';
 import type { UserInfo } from '@/services/foundation/auth/authService';
 
 /**
@@ -289,6 +289,80 @@ describe('AuthContext — 화면이 떠 있는 채 확정된 사용자가 바뀌
 
       expect(storedKeys().filter((key) => key.includes('handoff'))).toEqual([]);
       expect(storedKeys()).toContain('unrelated-session-preference');
+    } finally {
+      window.sessionStorage.clear();
+    }
+  });
+
+  it('계정 전환을 지켜보지 못한 문서는 다른 계정이 남긴 화면 사이 인계를 받지 않고 지운다 — 같은 계정의 인계는 받는다', async () => {
+    function TargetProbe() {
+      const target = useTargetHandoff('authority-user');
+      return <p>{target ? `대상:${target.loginId}` : '대상 없음'}</p>;
+    }
+    const openDocumentAs = (user: UserInfo) => {
+      mocks.getCurrentUser.mockResolvedValueOnce(user);
+      return render(
+        <QueryClientProvider client={queryClient}><AuthProvider initialUser={user}><TargetProbe /></AuthProvider></QueryClientProvider>,
+      );
+    };
+    try {
+      const aliceDocument = openDocumentAs(alice);
+      await act(async () => {});
+      handOffTarget('authority-user', { id: 'E-target', loginId: 'target', name: '대상' });
+      expect(await screen.findByText('대상:target')).toBeInTheDocument();
+      aliceDocument.unmount();
+
+      // 같은 계정으로 새로 연 문서는 그 인계를 받는다.
+      const sameAccountDocument = openDocumentAs(alice);
+      expect(await screen.findByText('대상:target')).toBeInTheDocument();
+      sameAccountDocument.unmount();
+
+      // 앱을 벗어난 사이 다른 탭에서 bob 으로 바뀌었다 — 이 탭 저장소에는 alice 가 고른 대상이 1분 동안 남아 있었다.
+      openDocumentAs(bob);
+      await act(async () => {});
+      expect(screen.getByText('대상 없음')).toBeInTheDocument();
+      expect(window.sessionStorage.getItem('egov.target-handoff.v1:authority-user')).toBeNull();
+      expect(mocks.reopen).not.toHaveBeenCalled();
+    } finally {
+      window.sessionStorage.clear();
+    }
+  });
+
+  it('첫 사용자 없이 연 문서는 계정을 확정할 때까지 인계를 받지 않고, 같은 계정이면 그 인계를 지우지 않고 받는다', async () => {
+    function TargetProbe() {
+      const target = useTargetHandoff('authority-user');
+      return <p>{target ? `대상:${target.loginId}` : '대상 없음'}</p>;
+    }
+    const openUnconfirmedDocument = () => {
+      const check = deferred<UserInfo>();
+      mocks.getCurrentUser.mockReturnValueOnce(check.promise);
+      const rendered = render(
+        <QueryClientProvider client={queryClient}><AuthProvider initialUser={null}><TargetProbe /></AuthProvider></QueryClientProvider>,
+      );
+      return { ...rendered, confirm: (user: UserInfo) => act(async () => { check.resolve(user); await check.promise; }) };
+    };
+    try {
+      mocks.getCurrentUser.mockResolvedValueOnce(alice);
+      const aliceDocument = render(
+        <QueryClientProvider client={queryClient}><AuthProvider initialUser={alice}><TargetProbe /></AuthProvider></QueryClientProvider>,
+      );
+      await act(async () => {});
+      handOffTarget('authority-user', { id: 'E-target', loginId: 'target', name: '대상' });
+      aliceDocument.unmount();
+
+      // 서버가 사용자를 주지 못한 새 문서 — 계정 확인이 끝나기 전에는 받지 않는다.
+      const sameAccount = openUnconfirmedDocument();
+      await act(async () => {});
+      expect(screen.getByText('대상 없음')).toBeInTheDocument();
+      await sameAccount.confirm(alice);
+      expect(await screen.findByText('대상:target')).toBeInTheDocument();
+      sameAccount.unmount();
+
+      const otherAccount = openUnconfirmedDocument();
+      await act(async () => {});
+      await otherAccount.confirm(bob);
+      expect(screen.getByText('대상 없음')).toBeInTheDocument();
+      expect(window.sessionStorage.getItem('egov.target-handoff.v1:authority-user')).toBeNull();
     } finally {
       window.sessionStorage.clear();
     }

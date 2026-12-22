@@ -1,9 +1,9 @@
 import { act, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   HANDOFF_TTL_MS, clearMenuFocusHandoff, clearScreenHandoff, clearTargetHandoff, handOffMenuFocus, handOffScreen,
   handOffTarget, isHandOffMenuRoute, isHandOffReturnRoute, isHandOffScreenRoute, purgeAllHandoffs, useMenuFocusHandoff,
-  useScreenHandoff, useTargetHandoff,
+  setHandoffOwner, useScreenHandoff, useTargetHandoff,
 } from '../target-handoff';
 
 function MenuFocusProbe() {
@@ -21,13 +21,93 @@ function Probe() {
   return <p>{target ? `${target.name}:${target.loginId}` : '없음'}</p>;
 }
 
+/** 시험의 지금 계정(beforeEach)이 둔 것처럼 원문을 만든다 — 계정 대조가 아니라 형식 검사로 거부되는지 보게 한다. */
+const asStoredByOperator = (value: object) => JSON.stringify({ ...value, owner: JSON.stringify(['operator', 'E-operator']) });
+
 function ScreenProbe() {
   const screen = useScreenHandoff();
   return <p>{screen ? `${screen.label ?? '이름 미확인'}:${screen.route}` : '화면 없음'}</p>;
 }
 
+const storedKeys = () => Array.from({ length: window.sessionStorage.length }, (_, index) => window.sessionStorage.key(index) ?? '').sort();
+
+// 인계는 계정이 확정된 문서만 받는다 — 계정을 다루지 않는 시험은 한 계정으로 두고 받는다.
+beforeEach(() => { setHandoffOwner({ id: 'operator', esntlId: 'E-operator' }); });
+afterEach(() => { setHandoffOwner(null); });
+
 describe('대상 인계(target-handoff)', () => {
   afterEach(() => { vi.useRealTimers(); window.sessionStorage.clear(); });
+
+  it('인계는 둔 계정을 싣고, 다른 계정이 정해지면 받지 않고 지운다 — 계정 전환을 지켜보지 못한 문서가 이전 계정의 대상으로 조회하지 않는다', () => {
+    setHandoffOwner({ id: 'alice', esntlId: 'E-alice' });
+    handOffTarget('authority-user', { id: 'E1', loginId: 'kim', name: '김' });
+    expect(handOffScreen({ route: '/admin/system/programs', label: '프로그램' })).toBe(true);
+    expect(handOffMenuFocus({ menuSn: 3 })).toBe(true);
+    render(<><Probe /><ScreenProbe /><MenuFocusProbe /></>);
+    expect(screen.getByText('김:kim')).toBeInTheDocument();
+    expect(screen.getByText('프로그램:/admin/system/programs')).toBeInTheDocument();
+    expect(screen.getByText('메뉴:3')).toBeInTheDocument();
+
+    // 로그인 ID 가 같아도 고유 식별자가 다르면 다른 계정이다(계정 전환 판정과 같다).
+    act(() => setHandoffOwner({ id: 'alice', esntlId: 'E-other' }));
+    expect(screen.getByText('없음')).toBeInTheDocument();
+    expect(screen.getByText('화면 없음')).toBeInTheDocument();
+    expect(screen.getByText('메뉴 없음')).toBeInTheDocument();
+    expect(storedKeys()).toEqual([]);
+  });
+
+  it('지금 계정과 다른 계정이 둔 원문은 받지 않는다 — 로그인 ID 가 같아도 고유 식별자가 다르면 다른 계정이다', () => {
+    const key = 'egov.target-handoff.v1:authority-user';
+    const storedBy = (owner: [string, string]) => JSON.stringify({ id: 'E1', loginId: 'kim', name: '김', at: Date.now(), owner: JSON.stringify(owner) });
+    window.sessionStorage.setItem(key, storedBy(['bob', 'E-bob']));
+    const view = render(<Probe />);
+    expect(screen.getByText('없음')).toBeInTheDocument();
+    window.sessionStorage.setItem(key, storedBy(['operator', 'E-other']));
+    view.rerender(<Probe />);
+    expect(screen.getByText('없음')).toBeInTheDocument();
+    window.sessionStorage.setItem(key, storedBy(['operator', 'E-operator']));
+    view.rerender(<Probe />);
+    expect(screen.getByText('김:kim')).toBeInTheDocument();
+  });
+
+  it('지금 계정을 아직 모르면 계정이 실린 인계를 받지 않고 기다렸다가, 같은 계정이 확정되면 받는다', () => {
+    const alice = { id: 'alice', esntlId: 'E-alice' };
+    setHandoffOwner(alice);
+    handOffTarget('authority-user', { id: 'E1', loginId: 'kim', name: '김' });
+    setHandoffOwner(null);
+    render(<Probe />);
+    expect(screen.getByText('없음')).toBeInTheDocument();
+
+    act(() => setHandoffOwner(alice));
+    expect(screen.getByText('김:kim')).toBeInTheDocument();
+  });
+
+  it('계정을 모르면 어떤 인계도 받지 않고, 계정을 모를 때 둔 인계는 계정이 확정돼도 받지 않는다', () => {
+    setHandoffOwner(null);
+    handOffTarget('authority-user', { id: 'E1', loginId: 'kim', name: '김' });
+    render(<Probe />);
+    expect(screen.getByText('없음')).toBeInTheDocument();
+
+    act(() => setHandoffOwner({ id: 'alice', esntlId: 'E-alice' }));
+    expect(screen.getByText('없음')).toBeInTheDocument();
+  });
+
+  it('계정이 정해지면 그 계정이 유효 시간 안에 둔 인계만 남기고, 사용자가 빠지면 모두 지운다 — 다른 계정·계정 없이 둔 인계와 지난 인계를 남기지 않는다', () => {
+    const stored = (value: object, owner: [string, string] | null, at = Date.now()) =>
+      JSON.stringify({ ...value, at, ...(owner ? { owner: JSON.stringify(owner) } : {}) });
+    setHandoffOwner(null);
+    window.sessionStorage.setItem('egov.target-handoff.v1:authority-user', stored({ id: 'E1', loginId: 'kim', name: '김' }, ['alice', 'E-alice']));
+    window.sessionStorage.setItem('egov.target-handoff.v1:login-log-user',
+      stored({ id: 'E2', loginId: 'lee', name: '이' }, ['alice', 'E-alice'], Date.now() - HANDOFF_TTL_MS - 1));
+    window.sessionStorage.setItem('egov.menu-focus-handoff.v1:menu-focus', stored({ menuSn: 3 }, ['bob', 'E-bob']));
+    window.sessionStorage.setItem('egov.screen-handoff.v1:menu-add-screen', stored({ route: '/admin/system/programs', label: '프로그램' }, null));
+    window.sessionStorage.setItem('egov.list-session.v1:help-center', 'keep');
+
+    setHandoffOwner({ id: 'alice', esntlId: 'E-alice' });
+    expect(storedKeys()).toEqual(['egov.list-session.v1:help-center', 'egov.target-handoff.v1:authority-user']);
+    purgeAllHandoffs(null);
+    expect(storedKeys()).toEqual(['egov.list-session.v1:help-center']);
+  });
 
   it('넘긴 대상을 받고, 지우면 사라진다 — URL 은 건드리지 않는다', () => {
     const before = window.location.href;
@@ -136,7 +216,7 @@ describe('화면 인계(screen handoff)', () => {
     expect(isHandOffScreenRoute(route)).toBe(false);
     expect(handOffScreen({ route, label: '화면' })).toBe(false);
     expect(window.sessionStorage.length).toBe(0);
-    window.sessionStorage.setItem('egov.screen-handoff.v1:menu-add-screen', JSON.stringify({ route, label: '화면', at: Date.now() }));
+    window.sessionStorage.setItem('egov.screen-handoff.v1:menu-add-screen', asStoredByOperator({ route, label: '화면', at: Date.now() }));
     render(<ScreenProbe />);
     expect(screen.getByText('화면 없음')).toBeInTheDocument();
   });
@@ -166,7 +246,7 @@ describe('화면 인계(screen handoff)', () => {
     expect(isHandOffMenuRoute(route)).toBe(false);
     expect(handOffScreen({ route, label: '화면' })).toBe(false);
     expect(window.sessionStorage.length).toBe(0);
-    window.sessionStorage.setItem('egov.screen-handoff.v1:menu-add-screen', JSON.stringify({ route, label: '화면', at: Date.now() }));
+    window.sessionStorage.setItem('egov.screen-handoff.v1:menu-add-screen', asStoredByOperator({ route, label: '화면', at: Date.now() }));
     render(<ScreenProbe />);
     expect(screen.getByText('화면 없음')).toBeInTheDocument();
   });
@@ -194,14 +274,14 @@ describe('화면 인계(screen handoff)', () => {
 
   it('저장된 돌아갈 곳이 틀리면 인계는 받되 돌아갈 곳은 버린다', () => {
     window.sessionStorage.setItem('egov.screen-handoff.v1:menu-add-screen',
-      JSON.stringify({ route: '/note', label: '쪽지', returnTo: { route: '//evil.invalid', label: '돌아가기' }, at: Date.now() }));
+      asStoredByOperator({ route: '/note', label: '쪽지', returnTo: { route: '//evil.invalid', label: '돌아가기' }, at: Date.now() }));
     render(<ScreenReturnProbe />);
     expect(screen.getByText('/note 돌아갈 곳:없음')).toBeInTheDocument();
   });
 
   it('형식이 틀린 값과 사용자 인계는 화면 인계로 받지 않는다 — 두 인계는 서로 덮지 않는다', () => {
     handOffTarget('authority-user', { id: 'E1', loginId: 'kim', name: '김' });
-    window.sessionStorage.setItem('egov.screen-handoff.v1:menu-add-screen', JSON.stringify({ route: '/note', label: 3, at: Date.now() }));
+    window.sessionStorage.setItem('egov.screen-handoff.v1:menu-add-screen', asStoredByOperator({ route: '/note', label: 3, at: Date.now() }));
     render(<><ScreenProbe /><Probe /></>);
     expect(screen.getByText('화면 없음')).toBeInTheDocument();
     expect(screen.getByText('김:kim')).toBeInTheDocument();
@@ -243,7 +323,7 @@ describe('메뉴 인계(menu-focus)', () => {
   it.each([
     { menuSn: '12', at: 1 }, { menuSn: 0, at: 1 }, { menuSn: -1, at: 1 }, { menuSn: 1.5, at: 1 }, { menuSn: 12 }, { at: 1 },
   ])('형식이 틀린 값(%o)은 받지 않는다', (value) => {
-    window.sessionStorage.setItem('egov.menu-focus-handoff.v1:menu-focus', JSON.stringify({ ...value, at: 'at' in value ? Date.now() : undefined }));
+    window.sessionStorage.setItem('egov.menu-focus-handoff.v1:menu-focus', asStoredByOperator({ ...value, at: 'at' in value ? Date.now() : undefined }));
     render(<MenuFocusProbe />);
     expect(screen.getByText('메뉴 없음')).toBeInTheDocument();
   });
