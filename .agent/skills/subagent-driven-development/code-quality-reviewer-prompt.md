@@ -17,4 +17,4 @@ Subagent (general-purpose; Claude Code: Agent tool — there is no code-reviewer
   PLAN_OR_REQUIREMENTS: Task N from [plan-file]
 ```
 
-**Code reviewer returns:** Strengths, Issues (Critical/Important/Minor), Assessment
+**Code reviewer returns:** Issues (Critical/Important/Minor), Safety Claims, Cleared, Assessment

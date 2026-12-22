@@ -24,7 +24,7 @@ Gemini·Claude Code·Codex 등은 같은 워킹트리를 공유하며, 도구별
    - [project-context.md](.agent/memory/project-context.md)
    - [decisions.md](.agent/memory/decisions.md) (`Do-Not-Break` 체크리스트 포함)
    - [known-gaps.md](.agent/memory/known-gaps.md)
-3. 변경 작업은 오케스트레이션 프로토콜에서 등급과 승인 경계를 확인하고, 관련 헌법·KI·스킬과 자동 로드된 [decisions.md](.agent/memory/decisions.md)(`Do-Not-Break` 체크리스트·공통 활성 결정) 및 [known-gaps.md](.agent/memory/known-gaps.md)를 확인한다. 아키텍처·제품 결정은 [ADR 목록](docs/02-architecture/decisions/README.md)에서, 아직 남은 운영 결정 번호의 원문은 [운영 결정 보관 원문](docs/archived/operational-decisions-history.md)에서 해당 ID로 조회한다(보관 원문은 원본 저장소에만 있다).
+3. 변경 작업은 오케스트레이션 프로토콜에서 등급과 승인 경계를 확인하고, 관련 헌법·KI·스킬과 [decisions.md](.agent/memory/decisions.md)(`Do-Not-Break` 체크리스트·공통 활성 결정) 및 [known-gaps.md](.agent/memory/known-gaps.md)를 확인한다. 아키텍처·제품 결정은 [ADR 목록](docs/02-architecture/decisions/README.md)에서, 아직 남은 운영 결정 번호의 원문은 [운영 결정 보관 원문](docs/archived/operational-decisions-history.md)에서 해당 ID로 조회한다(보관 원문은 원본 저장소에만 있다).
 4. 스킬 지시가 헌법·이 파일·현재 코드와 충돌하거나 낡았으면 상위 원본을 따르고 충돌을 보고한다.
 
 ## 공통 작업 원칙
@@ -83,7 +83,7 @@ Gemini·Claude Code·Codex 등은 같은 워킹트리를 공유하며, 도구별
 - 같은 커밋에 같은 검증 묶음을 되풀이하지 않는다. 넓은 로컬 검증은 푸시 직전에 한 번, 훅이 보지 않는 검사만 고르며, 병합 판정은 required CI가 한다.
 - 무거운 검증([§6.3](docs/03-guides/orchestration-protocol.md#63-무거운-검증은-하나씩)의 목록)은 한 기계에서 하나씩 실행한다. 겹쳐 실행한 결과는 red든 green이든 증거로 쓰지 않는다. 대기열이 앞 실행의 상태를 알 수 없어 멈추면, 에이전트는 §6.3 의 조건을 모두 직접 확인한 때만 사람 대신 `confirm-idle` 을 실행하고 그 근거를 완료 보고에 남긴다. 하나라도 확인하지 못하면 사용자에게 묻는다.
 - main 최신화 뒤 생성물(생성 계약, census, 승인 해시)은 손으로 병합하지 않고 생성기로 다시 만든다. 공용 메모리 표는 양쪽 행을 살려 합치고 수치는 원장에서 다시 센다.
-- 인증 벤더의 증거 입력([판정](scripts/vendor-evidence-inputs.mjs))을 바꾸는 작업은 바로 하지 않는다 — 입력 하나만 바뀌어도 인증 벤더 전부의 증거를 다시 기록해야 한다. 바꾸기 전에 입력인지 보고, 바꾼 뒤 `node scripts/regenerate.mjs --check` 가 `VENDOR_EVIDENCE_STALE` 을 내면 되돌린 뒤 [재기록 묶음 대기 목록](docs/04-operations/vendor-rerecord-batch.md)에 더해 묶음 때 한 번에 처리한다. 입력 밖에서 같은 목적을 이룰 수 있으면 그쪽으로 하고, 사용자가 지금 하라고 명시하면 비용을 알린 뒤 따른다. PostgreSQL 외 인증을 멈춘 동안(2026-11-21~)에는 인증 벤더가 없어 이 보류가 걸리지 않는다.
+- 인증 벤더의 증거 입력을 바꾸는 작업은 [재기록 묶음 절차](docs/04-operations/vendor-rerecord-batch.md#절차)를 따른다 — 입력 하나만 바뀌어도 인증 벤더 전부의 증거를 다시 기록해야 한다. PostgreSQL 외 인증을 멈춘 동안(2026-11-21~)에는 이 보류가 걸리지 않는다.
 
 ## 공유 워킹트리와 Git
 
@@ -101,7 +101,7 @@ Gemini·Claude Code·Codex 등은 같은 워킹트리를 공유하며, 도구별
 - 지속 가능한 프로젝트 사실은 `project-context.md`, 자동 게이트 미커버 확정 경계(`Do-Not-Break` 체크리스트)와 저장소 공통 활성 운영 결정은 `decisions.md`, 모든 미해결 위험은 `known-gaps.md`에 링크와 검증일을 남긴다. 사용자 승인 아키텍처 결정 정본은 [ADR 목록](docs/02-architecture/decisions/README.md)이며, 아직 옮기지 않은 운영 결정(DEC)의 원문은 [운영 결정 보관 원문](docs/archived/operational-decisions-history.md)에 남아 있다.
 - 규칙·경계에는 운영 결정 번호(DEC)를 새로 만들지 않는다. 이 저장소는 다른 프로젝트의 베이스라, 규칙이 정해진 경위보다 지금의 규칙이 그것이 걸리는 자리에 있어야 한다. 앞으로의 작업을 제약하는 규칙·경계는 그것이 속한 규범 문서(이 파일·[오케스트레이션 프로토콜](docs/03-guides/orchestration-protocol.md)·헌법·가이드·런북)나 ADR 에 문장으로 쓰고 이유를 그 옆에 한두 줄로 적는다. 자동 게이트가 못 잡는 경계는 `decisions.md`의 `Do-Not-Break` 체크리스트에 올린다. 경위·실측·검토 과정·구현 기록은 커밋·PR 설명에 둔다.
 - 사용자 승인(정책·데이터·외부 반영·수용 위험)은 그 승인이 걸리는 원장·런북에 날짜와 범위로 남기고, 공유 OCI DB 마이그레이션 적용의 승인과 결과는 [적용 로그](docs/04-operations/shared-oci-migration-apply-log.md)에 남긴다. 원장·계약이 승인 근거로 결정 번호를 요구하는 승인([화면 용어 원장](config/frontend-visible-terms.json)의 소유자 결정처럼)만 [운영 결정 보관 원문](docs/archived/operational-decisions-history.md)에 승인일·사용자 원문 요지·범위를 한 행으로 남기고 새 번호를 받는다. 그 승인과 무관한 기존 번호를 빌려 쓰지 않는다. 이 번호 발급은 원본 저장소의 절차다 — 생성 프로젝트는 원본의 번호를 잇지 않고, 도입 기관이 자기 승인 기록의 위치를 정해 같은 방식으로 남긴다(기관 승인 원장은 `config/governance/adoption-review.json`).
-- 기존 `DEC-OPS-nnn` 번호는 이 저장소(원본)의 이력 식별자다. 남은 절은 [운영 결정 보관 원문](docs/archived/operational-decisions-history.md)에서 줄여 가며, 그 문서는 생성 프로젝트에 싣지 않는다 — 생성 프로젝트의 코드·문서에 남은 번호는 원본 저장소의 `docs/archived/operational-decisions-history.md` 를 가리킨다. 절을 지울 때는 통독해, 그 절에만 있는 살아 있는 규칙·승인 범위·재검토 조건을 먼저 위 자리로 옮기고 그 번호를 인용하는 곳을 함께 고친다. 번호만 보고 지우지 않는다.
+- 기존 `DEC-OPS-nnn` 번호는 이 저장소(원본)의 이력 식별자다. 남은 절은 [운영 결정 보관 원문](docs/archived/operational-decisions-history.md)에서 줄여 가며, 그 문서는 생성 프로젝트에 싣지 않는다 — 생성 프로젝트의 코드·문서에 남은 번호는 원본 저장소의 `docs/archived/operational-decisions-history.md` 를 가리킨다. 절을 지울 때는 그 문서 머리의 「절을 지울 때」를 따른다.
 - 진행률·세션 TODO·추측·원시 로그는 공용 메모리에 넣지 않는다. 도구별 세션 저널도 저장소에 만들지 않는다.
 - 공용 메모리는 실시간 락·presence·작업 claim 버스가 아니다. 동시 작업 조정은 현재 디스크와 별도 조정 메커니즘으로 한다.
 
