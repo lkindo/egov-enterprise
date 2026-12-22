@@ -62,9 +62,7 @@
       "sq_auth_otp_cert",
       "sq_auth_rstr_cd"
     ],
-    "commonCodeGroups": [
-      "COM033"
-    ]
+    "commonCodeGroups": []
   },
   "databaseSnapshot": {
     "source": "isolated PostgreSQL 17/public; repository migrations through V2_166 and explicit authorization Contract; physical inventory measured by raw composer migration replay (not OCI deployment state); MFA sequences are standalone, auth-site-setting, durable-work, user-rate-limit, sensitive-audit, approval-process, approval-temporary-draft, approval-saved-line, cms content, board change-history, event-application, policy-revision and password-change-history sequences are table-owned",

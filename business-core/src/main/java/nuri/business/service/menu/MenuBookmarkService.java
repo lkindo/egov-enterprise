@@ -12,6 +12,7 @@ import nuri.business.domain.menu.BkmkMenu;
 import nuri.business.domain.menu.BkmkMenuRepository;
 import nuri.business.domain.menu.Menu;
 import nuri.business.domain.menu.MenuRepository;
+import nuri.business.domain.menu.MenuRowLockRepository;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.authorization.AuthorizationSnapshotService;
 import nuri.business.security.util.SecurityUtil;
@@ -71,9 +72,18 @@ public class MenuBookmarkService {
 
     @Transactional
     public void addBookmark(String esntlId, Long menuNo) {
-        lockBookmarkOwner(esntlId);
-        Menu menu = visibleMenus(List.of(Objects.requireNonNull(menuNo))).get(menuNo);
-        if (menu == null) {
+        SecurityUtil.assertOwnerByEsntlId(esntlId);
+        // 잠금 순서를 tb_menu_info -> tb_user_info -> tb_bkmk_menu_mng_rslt 로 맞춰
+        //   메뉴 구조 저장 삭제 및 그룹 권한 회수(lockMenuParents -> bumpGroupMemberSessions)와 교착이 생기지 않게 한다.
+        MenuRowLockRepository.LockedMenu menu = menuRepository.findMenuForUpdate(Objects.requireNonNull(menuNo))
+                .orElse(null);
+        lockUserRow(esntlId);
+        if (menu == null || !"Y".equals(menu.useYn())) {
+            throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "즐겨찾기할 수 있는 메뉴가 아닙니다.");
+        }
+        // 메뉴 잠금 대기 중 그룹 배정이 회수될 수 있으므로 사용자 행 잠금 뒤 최신 그룹으로 다시 판정한다.
+        var snapshot = authorizationSnapshotService.load(esntlId);
+        if (!menuService.allowedMenuIdsForGroups(snapshot.groups()).contains(menuNo)) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "즐겨찾기할 수 있는 메뉴가 아닙니다.");
         }
         BkmkMenu.BkmkMenuId id = new BkmkMenu.BkmkMenuId(menuNo, Objects.requireNonNull(esntlId));
@@ -84,7 +94,7 @@ public class MenuBookmarkService {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
                     "즐겨찾기는 " + MAX_BOOKMARKS + "개까지 둘 수 있습니다. 사이드바 즐겨찾기에서 사용할 수 없는 항목을 정리하거나 기존 즐겨찾기를 빼 주세요.");
         }
-        bkmkMenuRepository.save(BkmkMenu.create(id, menu.getMenuNm(), null));
+        bkmkMenuRepository.save(BkmkMenu.create(id, menu.menuNm(), null));
     }
 
     /** 없으면 아무 일도 하지 않는다 — 이미 뺀 즐겨찾기를 다시 빼는 것은 실패가 아니다. */
@@ -143,6 +153,10 @@ public class MenuBookmarkService {
 
     private void lockBookmarkOwner(String esntlId) {
         SecurityUtil.assertOwnerByEsntlId(esntlId);
+        lockUserRow(esntlId);
+    }
+
+    private void lockUserRow(String esntlId) {
         // Existing user row serializes count + insert and removal even when no bookmarks exist yet.
         // All competing writes lock the same parent; a per-bookmark lock cannot protect the quota.
         userRepository.findByEsntlIdForUpdate(Objects.requireNonNull(esntlId))

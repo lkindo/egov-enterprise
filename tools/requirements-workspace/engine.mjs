@@ -258,7 +258,7 @@ export function createRequirementsEngine({ store, contextProvider, root, aiRunne
       if (actionName === 'studio.handoff.start' && (studio.active || workflow.active || imports.active)) fail('AI_BUSY');
       return handoff.action(revision, actionName, payload);
     }
-    if (actionName.startsWith('studio.')) return studio.action(actionName, payload);
+    if (actionName.startsWith('studio.')) return studio.action(revision, actionName, payload);
     if (actionName.startsWith('ai.')) { if (actionName === 'ai.start' && imports.active) fail('AI_DOCUMENTS_PROCESSING'); if (actionName === 'ai.start' && studio.active) fail('AI_BUSY'); await workflow.action(revision, actionName, payload); return state(); }
     const previous = store.read();
     if (previous.revision !== revision) fail('WORKSPACE_REVISION_CONFLICT');

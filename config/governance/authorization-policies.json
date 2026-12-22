@@ -4455,6 +4455,17 @@
       ]
     },
     {
+      "target": "MenuBookmarkService#addBookmark",
+      "policy": "STRICT_OWNER",
+      "mechanisms": [
+        {
+          "helper": "assertOwnerByEsntlId",
+          "count": 1,
+          "identityAxis": "ESNTL_ID"
+        }
+      ]
+    },
+    {
       "target": "CmsPageAdminService#createPage",
       "policy": "ADMIN_OR_SYSTEM",
       "mechanisms": [

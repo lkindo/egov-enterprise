@@ -91,7 +91,7 @@ public final class EtlSourceReader {
                             EtlExecutor.TableCounts counts, ChunkProcessor processor) throws SQLException {
         List<Object> cursor = null;
         // 표 전체의 중복 판정은 힙이 아니라 실행 전용 디스크 색인이 맡는다 — 행 수에 비례해 힙이 자라지 않는다.
-        try (KeysetSeenIdentities seen = new KeysetSeenIdentities()) {
+        try (KeysetSeenIdentities seen = seenIdentitiesSupplier.get()) {
             boolean hasMore;
             do {
                 SourcePage page = readSourcePage(source, table, cursor, counts.archive.columns());

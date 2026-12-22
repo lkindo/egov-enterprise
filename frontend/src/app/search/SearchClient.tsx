@@ -173,10 +173,10 @@ export const SearchResultsContent = ({
                 // [2026-09-26 DIP B5 F10] 상위 메뉴 응답이 하위 메뉴(children)까지 싣는다. 상위 메뉴마다
                 //   하위 메뉴를 다시 요청하면 서버가 매번 메뉴 트리 전체를 다시 조립했다(N+1).
                 const head = await menuService.getHeadMenus();
-                const keyword = String(query || '');
+                const keyword = String(query || '').trim().toLocaleLowerCase();
                 return [...walkMenuTree(head)].flatMap(({ item: node, ancestors }) => {
                     const path = resolveMenuInternalRoute(node);
-                    if (!path || !node.menuNm?.includes(keyword)) return [];
+                    if (!path || !keyword || !node.menuNm?.toLocaleLowerCase().includes(keyword)) return [];
                     return [{ name: node.menuNm, path, category: ancestors.map(menu => menu.menuNm).join(' > ') || '메뉴' }];
                 });
             };
@@ -219,26 +219,26 @@ export const SearchResultsContent = ({
     //   `count: 0` 으로 두면 "결과 없음" 과 "기능 없음" 이 같은 모양이 되기 때문이었다.
     //   이제 검색 대상은 **제목**이므로 그 범위는 아래 안내 문구가 말한다.
     const tabs = [
-        { id: 'all', label: '전체 결과', icon: <Layout size={16} /> },
+        { id: 'all', label: '전체 결과', icon: <Layout size={16} aria-hidden="true" /> },
         /* reusable-base:board:start */
         {
             id: 'articles',
             label: articleSearchError ? '게시글 (조회 실패)' : '게시글',
             count: articleSearchError ? undefined : results.articles.length,
-            icon: <MessageSquare size={16} />,
+            icon: <MessageSquare size={16} aria-hidden="true" />,
         },
         /* reusable-base:board:end */
         {
             id: 'users',
             label: userSearchError ? '임직원 (조회 실패)' : '임직원',
             count: userSearchError ? undefined : results.users.length,
-            icon: <UserIcon size={16} />,
+            icon: <UserIcon size={16} aria-hidden="true" />,
         },
         {
             id: 'menus',
             label: menuSearchError ? '메뉴 바로가기 (조회 실패)' : '메뉴 바로가기',
             count: menuSearchError ? undefined : results.menus.length,
-            icon: <FileText size={16} />,
+            icon: <FileText size={16} aria-hidden="true" />,
         },
     ];
     const visibleErrors = [
@@ -290,7 +290,7 @@ export const SearchResultsContent = ({
                 바꿔 다크 모드에서 읽히게 했다. */}
             <form action="/search" method="get" className="max-w-2xl">
                         <div className="relative group/input">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within/input:text-primary" />
+                            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within/input:text-primary" aria-hidden="true" />
                             <Input
                                 name="q"
                                 maxLength={SEARCH_URL_STATE.maxLength}

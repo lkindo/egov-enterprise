@@ -1394,4 +1394,24 @@ class BoardRepositoryTest {
         assertThat(BoardRepositoryImpl.indexedOrdering(new nuri.foundation.core.persistence.PostgresqlSqlDialect())).isTrue();
         assertThat(BoardRepositoryImpl.indexedOrdering(new nuri.foundation.core.persistence.OracleSqlDialect())).isFalse();
     }
+
+    @Test
+    @DisplayName("저자 재귀속 벌크 UPDATE는 clear 전에 대기 중인 엔티티 변경을 먼저 flush한다")
+    void reassignAuthorFlushesPendingChangesBeforeClearing() {
+        Board board = boardRepository.saveAndFlush(Board.builder()
+                .bbsId(testMaster.getBbsId())
+                .pstTtl("Before flush")
+                .pstCn("body")
+                .useYn("Y")
+                .userId("OLD_USER")
+                .build());
+        board.update("Flushed title", "body", "OLD_USER", null, null, null, null, null, null, null, null, "N");
+
+        int updated = boardRepository.reassignAuthorByUserIdIn(List.of("OLD_USER"), "SYS_ADMIN");
+
+        assertThat(updated).isEqualTo(1);
+        Board reloaded = boardRepository.findById(board.getPstSn()).orElseThrow();
+        assertThat(reloaded.getUserId()).isEqualTo("SYS_ADMIN");
+        assertThat(reloaded.getPstTtl()).isEqualTo("Flushed title");
+    }
 }

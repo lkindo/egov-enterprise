@@ -118,11 +118,13 @@ const group = {
   groupNm: '관리자 그룹',
   groupDc: '관리자 접근 정책',
   groupCrtDt: '2026-08-15',
+  version: 0,
 };
 const unnamedGroup = {
   groupId: 'GROUP_EMPTY',
   groupNm: '',
   groupDc: '',
+  version: 0,
 };
 
 function renderClient() {
@@ -487,7 +489,7 @@ describe('SecurityGroupClient', () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('분류 그룹을 수정했습니다.', 'success'));
 
     fireEvent.click(screen.getByRole('button', { name: '관리자 그룹 그룹 삭제' }));
-    await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith('GROUP_ADMIN'));
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith('GROUP_ADMIN', 0));
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({
       title: '분류 그룹 삭제', message: expect.stringContaining('관리자 그룹'), variant: 'destructive',
     }));
@@ -496,7 +498,7 @@ describe('SecurityGroupClient', () => {
 
   it('keeps the group when deletion confirmation is declined and reports service errors', async () => {
     mocks.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-    mocks.remove.mockRejectedValueOnce(new Error('delete failed'));
+    mocks.remove.mockRejectedValueOnce({ response: { status: 409, data: { message: '다른 관리자가 먼저 수정했습니다.' } } });
     renderClient();
     await screen.findByText('관리자 그룹');
 
@@ -504,8 +506,10 @@ describe('SecurityGroupClient', () => {
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
     expect(mocks.remove).not.toHaveBeenCalled();
 
+    const readsBefore = mocks.list.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '관리자 그룹 그룹 삭제' }));
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('삭제 처리 중 시스템 예외가 발생했습니다.', 'error'));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('다른 관리자가 먼저 수정했습니다.', 'error'));
+    await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(readsBefore));
   });
 
   /*
@@ -580,7 +584,7 @@ describe('SecurityGroupClient', () => {
 
     await act(async () => pending.reject(new Error('그룹 삭제 API 장애')));
 
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('삭제 처리 중 시스템 예외가 발생했습니다.', 'error'));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('그룹 삭제 API 장애', 'error'));
     expect(screen.getByText('관리자 그룹')).toBeVisible();
     expect(screen.getByRole('button', { name: '관리자 그룹 그룹 삭제' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '관리자 그룹 그룹 수정' })).toBeEnabled();

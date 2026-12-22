@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectReusableGovernance } from './reusable-governance-integrity.mjs';
@@ -23,13 +23,29 @@ const PATHS = {
   upstreamTerms: 'config/governance/upstream-review/frontend-visible-terms.json',
 };
 
-// 판독기 모듈은 불러오는 순간 원본 8개 시나리오의 실행 계획을 만든다. 투영이 시나리오를 줄이고 기준선을 모두 되돌린 생성물에서는
-// 불러오지 않으며, 그때 measured 는 판독 미실행으로 거부된다.
-const measuredHere = JSON.parse(readFileSync(resolve(ROOT, PATHS.quality), 'utf8')).scenarios
-  ?.some(({ currentBaseline }) => currentBaseline?.status === 'measured');
-export const durableEvidenceReader = measuredHere
+const NOOP_DURABLE_READER = () => ({ verified: false, reasonCode: 'durable-readback-not-executed' });
+
+function hasMeasuredScenario(targetRoot, qualityDocument) {
+  const doc = qualityDocument ?? (existsSync(resolve(targetRoot, PATHS.quality))
+    ? JSON.parse(readFileSync(resolve(targetRoot, PATHS.quality), 'utf8'))
+    : null);
+  return Boolean(doc?.scenarios?.some(({ currentBaseline }) => currentBaseline?.status === 'measured'));
+}
+
+// 신뢰된 형제 판독기는 모듈 로드 시점의 ROOT 매니페스트를 읽지 않고 호출 시점 repoRoot 로 지연 초기화된다.
+// 대상 저장소의 스크립트는 절대 실행하지 않는다(변조된 대상이 verified:true 를 위조하지 못하게 한다).
+const trustedEvidenceReader = existsSync(resolve(ROOT, 'scripts/ui-quality-evidence-durability.mjs'))
   ? (await import('./ui-quality-evidence-durability.mjs')).verifyDurableEvidenceFromRepository
-  : () => ({ verified: false, reasonCode: 'durable-readback-not-executed' });
+  : null;
+
+export function durableEvidenceReaderForRoot(targetRoot, qualityDocument) {
+  const resolved = resolve(targetRoot);
+  if (!hasMeasuredScenario(resolved, qualityDocument)) return NOOP_DURABLE_READER;
+  if (!trustedEvidenceReader) return NOOP_DURABLE_READER;
+  return (args = {}) => trustedEvidenceReader({ ...args, repoRoot: args?.repoRoot ?? resolved });
+}
+
+export const durableEvidenceReader = (args = {}) => durableEvidenceReaderForRoot(args?.repoRoot ?? ROOT)(args);
 
 export function readReusableUiContracts(root) {
   return Object.fromEntries(Object.entries(PATHS).map(([key, path]) => [key, JSON.parse(readFileSync(resolve(root, path), 'utf8'))]));
@@ -58,7 +74,7 @@ export function validateActiveUiContracts(root, reviewScopes, documents = readRe
   append('visible-terms', validateVisibleTerms(documents.terms, { root, expectedPilotRoutes: pilots.map(row => row.route) }));
   append('krds', validateKrdsMapping(documents.krds, { root }));
   // measured 기준선은 저장소에서 다시 읽은 결합 요약으로만 인정한다.
-  append('ui-quality', validateUiQuality(documents.quality, documents.routes, root, durableEvidenceReader,
+  append('ui-quality', validateUiQuality(documents.quality, documents.routes, root, durableEvidenceReaderForRoot(root, documents.quality),
     { sourceRoot: root, scenarioIds: reviewScopes.uiQuality.scenarioIds }));
   append('ui-quality-query', queryConsumerContractErrors(documents.quality, documents.census));
   return errors;

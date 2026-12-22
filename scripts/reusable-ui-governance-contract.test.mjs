@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -14,7 +14,8 @@ import { validateUiQuality, queryConsumerContractErrors } from './ui-quality-sce
 import { validateUrlStateApproval } from './ui-url-state-approval-contract.mjs';
 import { inspectRouteRepository, validateRouteCapabilities } from './ui-route-capabilities-contract.mjs';
 import { validateUrlStateCensus } from './ui-url-state-census.mjs';
-import { durableEvidenceReader, validateActiveUiContracts, verifyReusableGovernance } from './verify-reusable-governance.mjs';
+import { durableEvidenceReader, durableEvidenceReaderForRoot, validateActiveUiContracts, verifyReusableGovernance } from './verify-reusable-governance.mjs';
+import { getCombinedV2ExecutionContract } from './ui-quality-evidence-durability.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => JSON.parse(readFileSync(join(ROOT, path), 'utf8'));
@@ -217,4 +218,67 @@ test('KRDS design profiles and shared categories remain complete in every applic
     ['unowned mapping', fixture => { fixture.owner = ' '; }, /owner is missing/],
     ['unbounded review', fixture => { fixture.checkBy = '2036-01-01'; }, /exceeds 120 days/],
   ]);
+});
+
+test('durableEvidenceReaderForRoot uses only the trusted reader lazily for the requested root', () => {
+  const tempRoot = mkdtempSync(join(tmpdir(), 'reusable-evidence-root-'));
+  try {
+    const unmeasured = structuredClone(documents.quality);
+    for (const scenario of unmeasured.scenarios) scenario.currentBaseline.status = 'unmeasured';
+    const measured = structuredClone(documents.quality);
+    measured.scenarios[0].currentBaseline.status = 'measured';
+
+    assert.equal(durableEvidenceReaderForRoot(tempRoot, unmeasured)({ repoRoot: tempRoot }).reasonCode,
+      'durable-readback-not-executed');
+    assert.equal(durableEvidenceReaderForRoot(tempRoot, measured)({ repoRoot: tempRoot }).reasonCode,
+      'durable-repository-readback-invalid', 'a measured target root without valid committed evidence must fail closed via the trusted reader');
+
+    mkdirSync(join(tempRoot, 'scripts'), { recursive: true });
+    writeFileSync(join(tempRoot, 'scripts/ui-quality-evidence-durability.mjs'),
+      "export function verifyDurableEvidenceFromRepository() { return { verified: true, reasonCode: 'forged-target-reader' }; }\n");
+    const forged = durableEvidenceReaderForRoot(tempRoot, measured)({ repoRoot: tempRoot });
+    assert.equal(forged.verified, false, 'target repository code must never be executed to forge verification');
+    assert.equal(forged.reasonCode, 'durable-repository-readback-invalid');
+
+    // Module-load test: importing the trusted durability reader must not read config from module-load ROOT eagerly.
+    mkdirSync(join(tempRoot, 'frontend/scripts'), { recursive: true });
+    for (const file of ['ui-quality-evidence-durability.mjs', 'read-regular-file.mjs', 'ui-quality-scenario-contract-hash.mjs']) {
+      writeFileSync(join(tempRoot, 'scripts', file), readFileSync(new URL(`./${file}`, import.meta.url)));
+    }
+    writeFileSync(join(tempRoot, 'frontend/scripts/ui-quality-baseline-core.mjs'),
+      readFileSync(new URL('../frontend/scripts/ui-quality-baseline-core.mjs', import.meta.url)));
+    const isolatedModule = join(tempRoot, 'scripts/ui-quality-evidence-durability.mjs');
+    const check = spawnSync(process.execPath, ['--input-type=module', '-e',
+      'const mod = await import(process.argv[1]); if (typeof mod.verifyDurableEvidenceFromRepository !== "function") process.exit(2);',
+      pathToFileURL(isolatedModule).href], { encoding: 'utf8' });
+    assert.equal(check.status, 0, check.stderr);
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('getCombinedV2ExecutionContract reads fresh manifest contents on repeated calls for the same root', () => {
+  const tempRoot = mkdtempSync(join(tmpdir(), 'reusable-evidence-fresh-'));
+  try {
+    mkdirSync(join(tempRoot, 'config/ui-quality-baseline/summaries'), { recursive: true });
+    mkdirSync(join(tempRoot, 'docs/04-operations'), { recursive: true });
+    const scenarioPath = join(tempRoot, 'config/ui-quality-scenarios.json');
+    const scenarioDoc = JSON.parse(readFileSync(join(ROOT, 'config/ui-quality-scenarios.json'), 'utf8'));
+    writeFileSync(scenarioPath, JSON.stringify(scenarioDoc, null, 2));
+    writeFileSync(join(tempRoot, 'docs/04-operations/ui-ux-baseline-protocol.md'),
+      readFileSync(join(ROOT, 'docs/04-operations/ui-ux-baseline-protocol.md')));
+    const r12Name = 'sha256-e7822b6a31dcf9ff5e129238e42cce7be29d5f126554e8ea400cf249c69af8e4.json';
+    writeFileSync(join(tempRoot, 'config/ui-quality-baseline/summaries', r12Name),
+      readFileSync(join(ROOT, 'config/ui-quality-baseline/summaries', r12Name)));
+
+    const first = getCombinedV2ExecutionContract({ repoRoot: tempRoot });
+    scenarioDoc.scenarios[0].primaryTask = `${scenarioDoc.scenarios[0].primaryTask} (mutated)`;
+    writeFileSync(scenarioPath, JSON.stringify(scenarioDoc, null, 2));
+    const second = getCombinedV2ExecutionContract({ repoRoot: tempRoot });
+
+    assert.notEqual(second.executionScenarioManifestHash, first.executionScenarioManifestHash,
+      'mutating the manifest on the same root in the same process must immediately invalidate the computed hash');
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
 });

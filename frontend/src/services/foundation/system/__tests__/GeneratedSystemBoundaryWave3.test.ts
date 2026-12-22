@@ -120,7 +120,7 @@ describe('generated system boundary wave 3', () => {
     await groupAdminService.getGroup('GROUP_A');
     await groupAdminService.createGroup({ groupNm: '그룹' });
     await groupAdminService.updateGroup('GROUP_A', { groupNm: '수정' });
-    await groupAdminService.deleteGroup('GROUP_A');
+    await groupAdminService.deleteGroup('GROUP_A', 0);
     await groupAdminService.deleteGroups(['GROUP_A', 'GROUP_B']);
 
     expect(client.getRaw.mock.calls.map(([url]) => url)).toEqual([

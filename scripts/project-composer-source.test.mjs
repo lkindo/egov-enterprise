@@ -239,6 +239,34 @@ test('domain support follows its selected consumer without weakening mandatory d
   assert.throws(() => planJavaRemoval(directory, fixture, { resolvedDomains: [] }, java), /기능 소유\(기능 목록·지원 파일\)가 필요하다/);
 });
 
+test('Java removal planning ignores package declarations inside comments', t => {
+  const { directory, fixture, java } = supportFixture(t);
+  const target = 'business-app/src/main/java/nuri/business/service/board/RealType.java';
+  const consumer = 'business-app/src/main/java/nuri/business/service/extra/ConsumerType.java';
+  mkdirSync(dirname(join(directory, target)), { recursive: true });
+  mkdirSync(dirname(join(directory, consumer)), { recursive: true });
+  writeFileSync(join(directory, target), [
+    '// package fake.line;',
+    '/* package fake.block; */',
+    'package nuri.business.service.board;',
+    'public class RealType {}',
+  ].join('\n'));
+  writeFileSync(join(directory, consumer), [
+    '// package fake.consumer.line;',
+    '/* package fake.consumer.block; */',
+    'package nuri.business.service.board;',
+    'public class ConsumerType { RealType ref; }',
+  ].join('\n'));
+  const ownership = { domains: [...fixture.domains, 'board'], supportFiles: new Map() };
+  const plan = planJavaRemoval(directory, ownership, { resolvedDomains: [] }, [
+    ...java, join(directory, target), join(directory, consumer),
+  ]);
+  assert.ok(plan.removedTypes.has('nuri.business.service.board.RealType'));
+  assert.ok(!plan.removedTypes.has('fake.line.RealType'));
+  assert.ok(!plan.removedTypes.has('fake.block.RealType'));
+  assert.ok(plan.removed.has(join(directory, consumer)), 'same-package reference must ignore commented package');
+});
+
 test('domain support rejects unsafe, missing, duplicate and unowned declarations', t => {
   const { directory, fixture, java } = supportFixture(t);
   for (const files of [

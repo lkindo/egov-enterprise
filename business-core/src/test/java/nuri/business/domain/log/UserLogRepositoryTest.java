@@ -66,6 +66,7 @@ class UserLogRepositoryTest extends PersistenceTestSupport {
         // then
         assertThat(result.getContent()).isNotEmpty();
         assertThat(result.getContent().get(0).getSrvcNm()).isEqualTo("TestService");
+        assertThat(org.hibernate.Hibernate.isInitialized(result.getContent().get(0).getVnUserMaster())).isTrue();
     }
 
     @Test
@@ -97,6 +98,7 @@ class UserLogRepositoryTest extends PersistenceTestSupport {
         // then
         assertThat(result.getContent()).isNotEmpty();
         assertThat(result.getContent().get(0).getSrvcNm()).isEqualTo("TestService");
+        assertThat(org.hibernate.Hibernate.isInitialized(result.getContent().get(0).getVnUserMaster())).isTrue();
     }
 
     @Test
@@ -118,14 +120,24 @@ class UserLogRepositoryTest extends PersistenceTestSupport {
         Page<UserLog> second = userLogRepository.searchUserLogs(null, "2026-11-20", "2026-11-20", PageRequest.of(1, 2));
         Page<UserLog> third = userLogRepository.searchUserLogs(null, "2026-11-20", "2026-11-20", PageRequest.of(2, 2));
         assertThat(first.getTotalElements()).isEqualTo(5);
-        assertThat(first).extracting(UserLog::getDmndUserId, UserLog::getSrvcNm, UserLog::getMthdNm)
-                .containsExactly(tuple("LOG_BETA", "BetaService", "betaMethod"),
-                        tuple("LOG_BETA", "BetaService", "alphaMethod"));
-        assertThat(second).extracting(UserLog::getDmndUserId, UserLog::getSrvcNm, UserLog::getMthdNm)
-                .containsExactly(tuple("LOG_BETA", "AlphaService", "betaMethod"),
-                        tuple("LOG_ALPHA", "BetaService", "betaMethod"));
-        assertThat(third).extracting(UserLog::getDmndUserId, UserLog::getSrvcNm, UserLog::getMthdNm)
-                .containsExactly(tuple("LOG_ALPHA", "AlphaService", "alphaMethod"));
+        // pk_tb_user_log(ocrn_ymd, dmnd_user_id, mthd_nm, srvc_nm) DESC 순서다.
+        assertThat(first).extracting(UserLog::getDmndUserId, UserLog::getMthdNm, UserLog::getSrvcNm)
+                .containsExactly(tuple("LOG_BETA", "betaMethod", "BetaService"),
+                        tuple("LOG_BETA", "betaMethod", "AlphaService"));
+        assertThat(second).extracting(UserLog::getDmndUserId, UserLog::getMthdNm, UserLog::getSrvcNm)
+                .containsExactly(tuple("LOG_BETA", "alphaMethod", "BetaService"),
+                        tuple("LOG_ALPHA", "betaMethod", "BetaService"));
+        assertThat(third).extracting(UserLog::getDmndUserId, UserLog::getMthdNm, UserLog::getSrvcNm)
+                .containsExactly(tuple("LOG_ALPHA", "alphaMethod", "AlphaService"));
+    }
+
+    @Test
+    @DisplayName("사용자 로그 검색 - int 범위를 넘는 offset은 400으로 거부한다")
+    void searchUserLogsRejectsOffsetBeyondIntegerRange() {
+        var overflowingPage = PageRequest.of(Integer.MAX_VALUE, 10);
+        assertThatThrownBy(() -> userLogRepository.searchUserLogs(null, null, null, overflowingPage))
+                .isInstanceOfSatisfying(nuri.foundation.core.exception.BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE));
     }
 
     private void logOnSameDay(String actor, String service, String method) {

@@ -372,7 +372,6 @@ SELECT ps.sequencename, ps.last_value
 |---|---|---|
 | `tb_ifml_atrz_info.task_se_cd` | `COM075` | 상신이 사용 중 상세코드만 받는다 |
 | `tb_bbs_master.bbs_atrb_cd` | `COM009` | 이름 표시만 한다 |
-| `tb_sys_log.prcs_se_cd` | `COM033` | 이름 표시만 한다 |
 
 게시판 유형(`tb_bbs_master.bbs_type_cd`)은 공통코드가 아니다. 유형 코드와 이름의 정본은 화면의
 [게시판 유형 표](../../frontend/src/lib/board/board-types.ts)다(`BBST01`~`BBST07`, 템플릿과 1:1). 레거시 유형 코드는 codemap 으로
@@ -398,7 +397,7 @@ SELECT ps.sequencename, ps.last_value
 -- Q-C1 앱이 쓰는 그룹과 사용 중 상세코드 수. COM075 는 1 이상이어야 결재 상신이 된다.
 SELECT b.cd_id, c.cd_id IS NOT NULL AS group_exists,
        count(d.dtl_cd) FILTER (WHERE d.use_yn = 'Y') AS active_details
-  FROM (VALUES ('COM075'), ('COM009'), ('COM033')) AS b(cd_id)
+  FROM (VALUES ('COM075'), ('COM009')) AS b(cd_id)
   LEFT JOIN tb_com_cd c ON c.cd_id = b.cd_id
   LEFT JOIN tb_com_dtl_cd d ON d.cd_id = b.cd_id
  GROUP BY b.cd_id, c.cd_id;

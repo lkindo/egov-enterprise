@@ -328,4 +328,27 @@ class EtlSourcePagingTest {
             }
         }
     }
+
+    @Test
+    void readKeysetPagesUsesInjectedSeenIdentitiesSupplier() throws Exception {
+        AtomicInteger supplierCalls = new AtomicInteger();
+        try (var source = new DriverManagerDataSource("jdbc:h2:mem:etl_di_" + SEQUENCE.incrementAndGet() + ";DB_CLOSE_DELAY=-1", "sa", "").getConnection()) {
+            source.createStatement().execute("CREATE TABLE LEGACY_DI (ID bigint PRIMARY KEY, NM varchar(20))");
+            source.createStatement().execute("INSERT INTO LEGACY_DI VALUES (1, 'one')");
+            TableMapping table = new TableMapping("LEGACY_DI", "tb_di", null, "ID", "id",
+                    List.of(new ColumnMapping("ID", "id", null, null, null, null, null),
+                            new ColumnMapping("NM", "nm", null, null, null, null, null)), null);
+            EtlSourceReader reader = new EtlSourceReader(10, () -> {
+                supplierCalls.incrementAndGet();
+                return new KeysetSeenIdentities();
+            }, new EtlRowTransformer(new TransformerRegistry(), new nuri.migration.identity.JdbcTypedValueCodec()));
+            MappingSpec spec = new MappingSpec(h2Config("etl_di_src"), h2Config("etl_di_dst"), List.of(table), Map.of());
+            var archive = nuri.migration.archive.ArchiveRun.counting().mappedTable(spec, table);
+            EtlExecutor.TableCounts counts = new EtlExecutor.TableCounts(null, archive, null);
+            boolean finished = reader.readKeysetPages(source, table, counts, (chunk, lookups) -> true);
+            assertThat(finished).isTrue();
+            assertThat(counts.read).isEqualTo(1);
+            assertThat(supplierCalls.get()).isEqualTo(1);
+        }
+    }
 }

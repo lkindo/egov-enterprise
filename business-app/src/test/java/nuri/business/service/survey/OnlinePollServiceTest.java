@@ -1183,4 +1183,51 @@ class OnlinePollServiceTest {
                         assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE));
         org.mockito.Mockito.verifyNoInteractions(pollResultRepository);
     }
+
+    @Test
+    @DisplayName("투표 수정 - pollDsuseYn이 null이면 기존 폐기 상태(Y)를 보존하고 명시적 N은 반영한다")
+    void updatePollPreservesDiscardFlagWhenOmitted() {
+        try (var mockedSecurity = mockStatic(nuri.business.security.util.SecurityUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            mockedSecurity.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("POLL_UPDATE")).thenReturn(true);
+            mockedSecurity.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("POLL_READ")).thenReturn(true);
+            mockedSecurity.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("POLL_READ_ALL")).thenReturn(true);
+
+            OnlinePollManage entity = OnlinePollManage.builder()
+                    .pollSn(1L)
+                    .pollNm("폐기 투표")
+                    .pollBgngYmd("20260101")
+                    .pollEndYmd("20261231")
+                    .pollDsuseYn("Y")
+                    .pollAtmcDsuseYn("Y")
+                    .build();
+            org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
+            given(pollManageRepository.findByIdForUpdate(1L)).willReturn(Optional.of(entity));
+
+            onlinePollService.updatePoll(OnlinePollManageDto.builder()
+                    .pollSn(1L)
+                    .pollNm("폐기 투표 수정")
+                    .pollBgngYmd("20260101")
+                    .pollEndYmd("20261231")
+                    .pollDsuseYn(null)
+                    .pollAtmcDsuseYn(null)
+                    .version(0)
+                    .build());
+
+            assertThat(entity.getPollDsuseYn()).isEqualTo("Y");
+            assertThat(entity.getPollAtmcDsuseYn()).isEqualTo("Y");
+
+            onlinePollService.updatePoll(OnlinePollManageDto.builder()
+                    .pollSn(1L)
+                    .pollNm("재개방 투표")
+                    .pollBgngYmd("20260101")
+                    .pollEndYmd("20261231")
+                    .pollDsuseYn("N")
+                    .pollAtmcDsuseYn("N")
+                    .version(0)
+                    .build());
+
+            assertThat(entity.getPollDsuseYn()).isEqualTo("N");
+            assertThat(entity.getPollAtmcDsuseYn()).isEqualTo("N");
+        }
+    }
 }

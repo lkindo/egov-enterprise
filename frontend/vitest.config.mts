@@ -45,7 +45,7 @@ export default defineConfig({
         'src/hooks/**',
         'src/lib/**',
         'src/services/**',
-        'src/constants/**',
+        'src/i18n/**',
         'src/config/**',
         // [2026-10-18] queries·extensions 도 화면이 실제로 실행하는 코드라 분모에 넣었다. 그 실행에서
         //   676개 파일·lines 87.80 / branches 79.74 / statements 85.54 / functions 82.58 이고 하한은 그대로다.

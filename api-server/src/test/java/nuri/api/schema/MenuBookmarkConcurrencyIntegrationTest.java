@@ -15,6 +15,7 @@ import nuri.business.service.menu.MenuBookmarkService;
 import nuri.business.service.menu.dto.MenuBookmarkCleanupRequest;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.persistence.VendorSqlDialect;
 import nuri.foundation.security.service.CustomUserDetails;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +44,7 @@ class MenuBookmarkConcurrencyIntegrationTest {
     @Autowired private AuthorizationSnapshotService authorizationSnapshots;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired private VendorSqlDialect vendorSql;
     private String owner;
     private String ownerLogin;
     private String otherOwner;
@@ -354,14 +356,15 @@ class MenuBookmarkConcurrencyIntegrationTest {
                 }
             });
             try {
+                String expectedTable = sameMenu ? "tb_menu_info" : "tb_user_info";
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
                 boolean observed = false;
                 while (System.nanoTime() < deadline) {
-                    observed = VendorTestSql.lockWaits(jdbc, "%").stream().anyMatch(wait -> wait.touches("tb_user_info"));
+                    observed = VendorTestSql.lockWaits(jdbc, "%").stream().anyMatch(wait -> wait.touches(expectedTable));
                     if (observed) break;
                     LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
                 }
-                assertThat(observed).as("second add waits for the same physical user row before quota checking").isTrue();
+                assertThat(observed).as("second add waits for the expected row lock before quota checking").isTrue();
                 assertThat(second.isDone()).isFalse();
             } finally {
                 releaseFirst.countDown();
@@ -375,6 +378,161 @@ class MenuBookmarkConcurrencyIntegrationTest {
         assertThat(service.getMyBookmarks(owner)).hasSize(30);
         assertThatThrownBy(() -> service.addBookmark(owner + "X", menus.get(30)))
                 .isInstanceOf(BusinessException.class).extracting("errorCode").isEqualTo(CommonErrorCode.ACCESS_DENIED);
+    }
+
+    @Test
+    void addBookmarkWaitsForMenuDeleteLockAndLeavesNoOrphanBookmark() throws Exception {
+        Long menuId = menus.get(29);
+        var menuLocked = new CountDownLatch(1);
+        var releaseDelete = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var deleter = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                jdbc.queryForList(vendorSql.selectForLock("menu_sn", "tb_menu_info", "WHERE menu_sn=?",
+                        VendorSqlDialect.RowLock.FOR_NO_KEY_UPDATE), Long.class, menuId);
+                menuLocked.countDown();
+                try {
+                    if (!releaseDelete.await(15, TimeUnit.SECONDS)) throw new IllegalStateException("delete release timed out");
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+                jdbc.update("DELETE FROM tb_bkmk_menu_mng_rslt WHERE menu_id=?", menuId);
+                jdbc.update("DELETE FROM tb_authrt_grnt_map WHERE authrt_type_cd='NAVIGATION' AND authrt_grnt_cd=?", String.valueOf(menuId));
+                jdbc.update("DELETE FROM tb_menu_info WHERE menu_sn=?", menuId);
+            }));
+            assertThat(menuLocked.await(10, TimeUnit.SECONDS)).isTrue();
+            var adder = executor.submit(() -> {
+                authenticate();
+                try {
+                    assertThatThrownBy(() -> service.addBookmark(owner, menuId))
+                            .isInstanceOf(BusinessException.class)
+                            .extracting("errorCode").isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND);
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+            try {
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                boolean observed = false;
+                while (System.nanoTime() < deadline) {
+                    observed = VendorTestSql.lockWaits(jdbc, "%").stream().anyMatch(wait -> wait.touches("tb_menu_info"));
+                    if (observed) break;
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+                }
+                assertThat(observed).as("addBookmark waits for the menu row lock held by deletion").isTrue();
+                assertThat(adder.isDone()).isFalse();
+            } finally {
+                releaseDelete.countDown();
+            }
+            deleter.get(10, TimeUnit.SECONDS);
+            adder.get(10, TimeUnit.SECONDS);
+        } finally {
+            releaseDelete.countDown();
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_bkmk_menu_mng_rslt WHERE menu_id=?", Long.class, menuId))
+                .isZero();
+    }
+
+    @Test
+    void addBookmarkAndGroupPermissionRevocationFollowSameLockOrderWithoutDeadlock() throws Exception {
+        Long menuId = menus.get(29);
+        var menusLocked = new CountDownLatch(1);
+        var releaseRevoker = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var revoker = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                // Mirror AuthorizationAdministrationService.replaceGrants: lockMenuParents() then bumpGroupMemberSessions().
+                jdbc.queryForList(vendorSql.selectForLock("menu_sn", "tb_menu_info", "ORDER BY menu_sn",
+                        VendorSqlDialect.RowLock.FOR_NO_KEY_UPDATE), Long.class);
+                menusLocked.countDown();
+                try {
+                    if (!releaseRevoker.await(15, TimeUnit.SECONDS)) throw new IllegalStateException("revoker release timed out");
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+                jdbc.update("UPDATE tb_user_info SET ssn_cycl = ssn_cycl + 1 WHERE esntl_id IN "
+                        + "(SELECT m.scrty_dcsn_trgt_id FROM tb_authrt_user_map m WHERE m.authrt_cd=?)", group);
+            }));
+            assertThat(menusLocked.await(10, TimeUnit.SECONDS)).isTrue();
+            var adder = executor.submit(() -> {
+                authenticate();
+                try {
+                    service.addBookmark(owner, menuId);
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+            try {
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                boolean observed = false;
+                while (System.nanoTime() < deadline) {
+                    observed = VendorTestSql.lockWaits(jdbc, "%").stream().anyMatch(wait -> wait.touches("tb_menu_info"));
+                    if (observed) break;
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+                }
+                assertThat(observed).as("addBookmark acquires tb_menu_info before tb_user_info to avoid deadlock with revocation").isTrue();
+                assertThat(adder.isDone()).isFalse();
+            } finally {
+                releaseRevoker.countDown();
+            }
+            revoker.get(10, TimeUnit.SECONDS);
+            adder.get(10, TimeUnit.SECONDS);
+        } finally {
+            releaseRevoker.countDown();
+        }
+        assertThat(storedMenus(owner)).contains(menuId);
+    }
+
+    @Test
+    void addBookmarkReloadsFreshGroupsAfterLocksAndRejectsRevokedMembership() throws Exception {
+        Long menuId = menus.get(29);
+        setUse(29, "N");
+        var stalePrincipal = principal(authorizationSnapshots.load(owner));
+        var menuLocked = new CountDownLatch(1);
+        var releaseActivator = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var activator = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                jdbc.queryForList(vendorSql.selectForLock("menu_sn", "tb_menu_info", "WHERE menu_sn=?",
+                        VendorSqlDialect.RowLock.FOR_NO_KEY_UPDATE), Long.class, menuId);
+                menuLocked.countDown();
+                awaitFixtureRelease(releaseActivator);
+                jdbc.update("UPDATE tb_menu_info SET use_yn='Y' WHERE menu_sn=?", menuId);
+            }));
+            assertThat(menuLocked.await(10, TimeUnit.SECONDS)).isTrue();
+            var adder = executor.submit(() -> {
+                authenticate(stalePrincipal);
+                try {
+                    assertThatThrownBy(() -> service.addBookmark(owner, menuId))
+                            .isInstanceOf(BusinessException.class)
+                            .extracting("errorCode").isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND);
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+            try {
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                boolean observed = false;
+                while (System.nanoTime() < deadline) {
+                    observed = VendorTestSql.lockWaits(jdbc, "%").stream().anyMatch(wait -> wait.touches("tb_menu_info"));
+                    if (observed) break;
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+                }
+                assertThat(observed).as("addBookmark waits for the menu row lock held by activation").isTrue();
+                assertThat(adder.isDone()).isFalse();
+                new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    jdbc.update("DELETE FROM tb_authrt_user_map WHERE scrty_dcsn_trgt_id=? AND authrt_cd=?", owner, group);
+                    jdbc.update("UPDATE tb_user_info SET ssn_cycl = ssn_cycl + 1 WHERE esntl_id=?", owner);
+                });
+                assertThat(authorizationSnapshots.load(owner).groups()).isEmpty();
+            } finally {
+                releaseActivator.countDown();
+            }
+            activator.get(10, TimeUnit.SECONDS);
+            adder.get(10, TimeUnit.SECONDS);
+        } finally {
+            releaseActivator.countDown();
+        }
+        assertThat(storedMenus(owner)).doesNotContain(menuId);
     }
 
     private MenuBookmarkCleanupRequest request(int hiddenCount, List<Long> uiUnavailableMenuNos) {

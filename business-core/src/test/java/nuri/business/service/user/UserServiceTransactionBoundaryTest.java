@@ -45,6 +45,8 @@ class UserServiceTransactionBoundaryTest {
     private final UserLogRepository userLogRepository = mock(UserLogRepository.class);
     private final DeptJobRepository deptJobRepository = mock(DeptJobRepository.class);
     private final DeptManageRepository deptManageRepository = mock(DeptManageRepository.class);
+    private final nuri.business.domain.group.GroupManageRepository groupManageRepository = mock(nuri.business.domain.group.GroupManageRepository.class);
+    private final nuri.business.domain.menu.BkmkMenuRepository bkmkMenuRepository = mock(nuri.business.domain.menu.BkmkMenuRepository.class);
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
     private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final AuthorizationSnapshotService authorizationSnapshots = mock(AuthorizationSnapshotService.class);
@@ -61,7 +63,8 @@ class UserServiceTransactionBoundaryTest {
     void setUp() {
         userService = new UserService(
                 userRepository, refreshTokenRepository, loginPolicyRepository, userAbsenceRepository,
-                userLogRepository, deptJobRepository, deptManageRepository, passwordEncoder, eventPublisher,
+                userLogRepository, deptJobRepository, deptManageRepository, groupManageRepository,
+                bkmkMenuRepository, passwordEncoder, eventPublisher,
                 authorizationSnapshots, authorizationAdministration, sensitiveAudit, mfaCredentials,
                 loginIdReuseGuard, txManager);
         user = User.builder().esntlId("USR_1").userId("user1").userNm("Test User").pswd("old-hash")

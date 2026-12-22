@@ -10,14 +10,15 @@ import { fail, normalize, walk } from './reusable-source-tree.mjs';
 export { findJavaStatementEnd, isJavaGateSource, stripJavaComments };
 
 function javaType(path, source) {
-  const packageName = source.match(/\bpackage\s+([\w.]+)\s*;/)?.[1];
+  const code = stripJavaCommentsAndStringLiterals(source);
+  const packageName = code.match(/\bpackage\s+([\w.]+)\s*;/)?.[1];
   return packageName ? `${packageName}.${basename(path, '.java')}` : undefined;
 }
 
 /** 의존 판정에 쓰는 코드 조각. 계획 중에는 파일 내용이 바뀌지 않으므로 파일마다 한 번만 만든다. */
 function javaDependencyIndex(source) {
   const code = stripJavaCommentsAndStringLiterals(source);
-  const packageName = source.match(/\bpackage\s+([\w.]+)\s*;/)?.[1];
+  const packageName = code.match(/\bpackage\s+([\w.]+)\s*;/)?.[1];
   return {
     code,
     imports: [...code.matchAll(/\bimport\s+(?:static\s+)?([\w.]+)(?:\.\*)?\s*;/g)].map((match) => match[1]),

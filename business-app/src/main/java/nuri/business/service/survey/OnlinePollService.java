@@ -206,16 +206,15 @@ public class OnlinePollService {
         EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         
         /*
-         * 자동폐기 여부(pollAtmcDsuseYn)는 **요청에 없으면 기존 값을 유지한다**(GAP-POLL-001). 이 필드를 묻는 화면이 없어
-         * 요청에는 늘 빠지는데, update 는 전체 치환이라 그대로 넘기면 저장할 때마다 NULL 이 된다 — 컬럼은 NULL 을 받고
-         * (V2_0 baseline) CHECK(IN ('Y','N')) 도 NULL 은 통과시켜 아무것도 실패하지 않는 조용한 소실이다.
+         * 폐기 여부(pollDsuseYn)와 자동폐기 여부(pollAtmcDsuseYn)는 **요청에 없으면 기존 값을 유지한다**(GAP-POLL-001).
+         * 자동폐기 여부는 화면이 묻지 않아 늘 빠지고, 폐기 여부도 직접 API 호출에서 생략될 수 있는데, update 가 전체 치환이라
+         * 그대로 넘기면 저장할 때마다 NULL 이 되어(CHECK IN ('Y','N') 는 NULL 을 통과) 폐기 투표가 다시 열리거나 자동폐기가 소실된다.
          *
-         * ⚠ insert 와 같은 "null → N" 보정을 하면 안 된다 — 화면이 값을 안 보내므로 저장마다 'Y'(자동폐기 설정됨)가
-         *   'N' 으로 뒤집힌다.
-         *
-         * 나머지 다섯 필드는 화면이 전부 실어 보내므로 전체 치환 그대로 둔다. 이 비대칭은 의도이며,
-         * 값을 묻는 컨트롤이 생기면 그때 이 분기를 걷는다.
+         * ⚠ insert 와 같은 "null → N" 보정을 하면 안 된다 — 값을 생략한 저장마다 'Y' 가 'N' 으로 뒤집힌다.
          */
+        String dsuseYn = dto.getPollDsuseYn() != null
+                ? dto.getPollDsuseYn()
+                : entity.getPollDsuseYn();
         String atmcDsuseYn = dto.getPollAtmcDsuseYn() != null
                 ? dto.getPollAtmcDsuseYn()
                 : entity.getPollAtmcDsuseYn();
@@ -223,7 +222,7 @@ public class OnlinePollService {
         entity.update(truncateRequired(dto.getPollNm(), 100),
                 beginDe, endDe,
                 truncate(dto.getPollKndCd(), 12),
-                dto.getPollDsuseYn(), atmcDsuseYn);
+                dsuseYn, atmcDsuseYn);
         
         String currentUserId = currentActorId();
         entity.setLastMdfrId(currentUserId);

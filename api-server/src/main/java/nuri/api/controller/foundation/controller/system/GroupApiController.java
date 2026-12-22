@@ -71,11 +71,14 @@ public class GroupApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "그룹 삭제", description = "시스템 사용자 그룹 정보를 삭제합니다.")
+    @Operation(summary = "그룹 삭제", description = "시스템 사용자 그룹 정보를 삭제합니다. 읽은 버전과 다르면 409 입니다.")
+    @nuri.api.support.ConflictResponse("읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{groupId}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.GroupApiController#deleteGroup')")
-    public ResponseEntity<ApiResponse<Void>> deleteGroup(@PathVariable String groupId) {
-        groupManageService.deleteGroup(groupId);
+    public ResponseEntity<ApiResponse<Void>> deleteGroup(
+            @PathVariable String groupId,
+            @RequestParam @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Min(0) Integer version) {
+        groupManageService.deleteGroup(groupId, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 

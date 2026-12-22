@@ -79,10 +79,22 @@ class GroupApiControllerTest extends BaseControllerTest {
     @DisplayName("그룹 삭제 성공")
     void testDeleteGroup() throws Exception {
         // When & Then
-        mockMvc.perform(delete("/api/v1/admin/system/groups/GROUP_001"))
+        mockMvc.perform(delete("/api/v1/admin/system/groups/GROUP_001")
+                .param("version", "0"))
                 .andExpect(status().isOk());
 
-        verify(groupManageService, times(1)).deleteGroup("GROUP_001");
+        verify(groupManageService, times(1)).deleteGroup("GROUP_001", 0);
+    }
+
+    @Test
+    @DisplayName("그룹 삭제는 버전 누락이나 음수 버전을 서비스 호출 전에 400으로 거부한다")
+    void testDeleteGroupRequiresValidVersion() throws Exception {
+        mockMvc.perform(delete("/api/v1/admin/system/groups/GROUP_001"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(delete("/api/v1/admin/system/groups/GROUP_001")
+                .param("version", "-1"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(groupManageService);
     }
 
     @Test

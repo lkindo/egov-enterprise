@@ -46,12 +46,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // axios 를 통째로 대체한다. 대상 모듈은 **import 시점에** axios.create() 를 호출하므로
 // hoisted 로 선언해 모듈 평가보다 먼저 목이 준비되도록 한다.
-const { axiosMock, actuatorClient } = vi.hoisted(() => {
-  const actuatorClient = { get: vi.fn() };
+const { axiosMock, apiClient, actuatorClient, createdConfigs, actuatorInterceptors } = vi.hoisted(() => {
+  type Handler = (arg: unknown) => unknown;
+  const actuatorInterceptors: { requestOk?: Handler; responseOk?: Handler; responseErr?: Handler } = {};
+  const apiInterceptors: { requestOk?: Handler; responseOk?: Handler; responseErr?: Handler } = {};
+  const makeClient = (handlers: typeof actuatorInterceptors) => Object.assign(vi.fn<(cfg: unknown) => Promise<unknown>>(async (cfg: unknown) => ({ __retriedWith: cfg })), {
+    get: vi.fn(),
+    post: vi.fn(),
+    request: vi.fn(),
+    interceptors: {
+      request: { use: vi.fn((ok: Handler) => { handlers.requestOk = ok; }) },
+      response: { use: vi.fn((ok: Handler, err: Handler) => { handlers.responseOk = ok; handlers.responseErr = err; }) },
+    },
+  });
+  const apiClient = makeClient(apiInterceptors);
+  const actuatorClient = makeClient(actuatorInterceptors);
+  const createdConfigs: Array<{ baseURL?: string }> = [];
   const axiosMock = {
-    create: vi.fn((_config?: unknown) => actuatorClient),
+    create: vi.fn((config?: { baseURL?: string }) => {
+      createdConfigs.push(config ?? {});
+      return config?.baseURL?.includes('actuator') ? actuatorClient : apiClient;
+    }),
   };
-  return { axiosMock, actuatorClient };
+  return { axiosMock, apiClient, actuatorClient, createdConfigs, actuatorInterceptors };
 });
 
 vi.mock('axios', () => ({ default: axiosMock }));
@@ -66,10 +83,12 @@ interface ActuatorClientConfig {
   timeout?: number;
 }
 
-// axios.create 는 **모듈 로드 시점에 한 번** 호출된다.
-// beforeEach 의 clearAllMocks 가 그 기록을 지우기 전에 스냅샷해 둔다.
-const bootstrapCreateCallCount = axiosMock.create.mock.calls.length;
-const bootstrapConfig = axiosMock.create.mock.calls[0]?.[0] as ActuatorClientConfig | undefined;
+// axios.create 는 **모듈 로드 시점에 한 번** actuator 용으로 호출된다(api client 는 별도 1회).
+const actuatorConfigs = () => createdConfigs.filter((cfg) => cfg.baseURL?.includes('actuator'));
+const bootstrapCreateCallCount = actuatorConfigs().length;
+const bootstrapConfig = actuatorConfigs()[0] as ActuatorClientConfig | undefined;
+const bootstrapRequestInterceptorCalls = actuatorClient.interceptors.request.use.mock.calls.length;
+const bootstrapResponseInterceptorCalls = actuatorClient.interceptors.response.use.mock.calls.length;
 
 /** 액추에이터 `/metrics/{name}` 응답 봉투(axios response)를 흉내낸다. */
 const metricEnvelope = (name: string, value: number) => ({
@@ -110,6 +129,42 @@ describe('MonitoringAdminService — 액추에이터 모니터링 계약', () =>
 
     it('timeout 10초가 걸려 있다 — 사라지면 액추에이터 지연 시 대시보드가 무한 로딩에 갇힌다', () => {
       expect(bootstrapConfig?.timeout).toBe(10000);
+    });
+
+    it('actuator 인스턴스에 공용 401 재발급 인터셉터를 부착해 단일 실행 재발급 뒤 actuator 인스턴스로 재시도한다', async () => {
+      expect(bootstrapRequestInterceptorCalls).toBe(1);
+      expect(bootstrapResponseInterceptorCalls).toBe(1);
+
+      apiClient.post.mockResolvedValueOnce({
+        data: { success: true, data: { groups: ['USER'], permissions: [], authorizationVersion: 'v1' } },
+      });
+      const retried = { status: 200, data: { status: 'UP' } };
+      actuatorClient.mockResolvedValueOnce(retried);
+
+      const result = await actuatorInterceptors.responseErr?.({
+        config: { url: 'health', headers: {} },
+        response: { status: 401, data: { message: 'expired' } },
+      });
+
+      expect(apiClient.post).toHaveBeenCalledWith(
+        '/api/auth/reissue',
+        {},
+        expect.objectContaining({ baseURL: '', _retry: true }),
+      );
+      expect(actuatorClient).toHaveBeenCalledTimes(1);
+      expect(result).toBe(retried);
+    });
+
+    it('비-401 actuator 조회 실패는 전역 api-error 토스트를 띄우지 않고 예외만 전파한다', async () => {
+      const dispatch = vi.spyOn(window, 'dispatchEvent');
+      const failure = { config: { url: 'health' }, response: { status: 502, data: { message: 'bad gateway' } } };
+      await expect(actuatorInterceptors.responseErr?.(failure)).rejects.toMatchObject({
+        message: 'bad gateway',
+        config: { url: 'health' },
+        response: { status: 502, data: { message: 'bad gateway' } },
+      });
+      expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'api-error' }));
+      dispatch.mockRestore();
     });
   });
 
@@ -469,9 +524,10 @@ describe('MonitoringAdminService — 액추에이터 모니터링 계약', () =>
     const loadOnServer = async (): Promise<ActuatorClientConfig | undefined> => {
       vi.resetModules();
       vi.stubGlobal('window', undefined);
+      createdConfigs.length = 0;
       axiosMock.create.mockClear();
       await import('../MonitoringAdminService');
-      return axiosMock.create.mock.calls[0]?.[0] as ActuatorClientConfig | undefined;
+      return actuatorConfigs()[0] as ActuatorClientConfig | undefined;
     };
 
     it('window 가 없으면 상대경로가 아니라 절대 URL 을 쓴다 — 서버에서 /actuator/ 상대경로 요청은 성립하지 않는다', async () => {

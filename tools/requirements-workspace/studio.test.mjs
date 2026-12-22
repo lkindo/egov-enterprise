@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import { createEmptyBacklogPack } from '../../scripts/export-deliverables-workspace.mjs';
 import { createRequirementsEngine, initialRequirementsMetadata, validateRequirementsMetadata } from './engine.mjs';
 import { validatePrivateBacklog } from './private-validation.mjs';
@@ -638,4 +640,128 @@ test('a changed repository target is confirmed as output without replacing the o
   assert.match(history.content, /합성 검증 결과/);
   assert.match(history.content, /synthetic/, 'the start revision survives output changes');
   assert.match(history.content, new RegExp('b'.repeat(40)), 'the output observation has its own revision');
+});
+
+test('decision and baseline studio actions reject stale workspace revisions without mutating state or archives', async t => {
+  const { engine, act, run, store, workspace } = await fixture(t, {
+    overrides: {
+      'studio-merge': request => {
+        const reply = mergeReply(request);
+        for (const decision of reply.decisions) {
+          const candidate = request.data.candidates.find(entry => entry.k === decision.k);
+          if (candidate.name === '이용료 결제') {
+            Object.assign(decision, { action: 'conflict', target: candidate.near[0], field: 'details', existing: '승인 후 24시간 안에 결제한다.', incoming: '결제 기한은 승인 후 48시간으로 한다.', note: '결제 기한 충돌' });
+          }
+        }
+        return reply;
+      },
+    },
+  });
+  await act('source.save', rfp);
+  let view = await run();
+  const booking = named(view, '시설 예약 신청');
+  view = await act('studio.item.status', { id: booking.id, status: 'confirmed', rev: booking.rev });
+  await act('source.save', minutes);
+  view = await run();
+
+  const stale = 'stale-revision';
+  const before = store.read();
+  const proposalId = view.proposals[0].id;
+  const conflictId = view.issues.find(issue => issue.kind === 'conflict').id;
+  const recordsDir = join(workspace, 'records');
+  const recordsBefore = existsSync(recordsDir) ? readdirSync(recordsDir) : [];
+
+  await assert.rejects(() => engine.action(stale, 'studio.enable', { type: 'process-def', enabled: true }), { code: 'WORKSPACE_REVISION_CONFLICT' });
+  await assert.rejects(() => engine.action(stale, 'studio.proposal', { id: proposalId, accept: true }), { code: 'WORKSPACE_REVISION_CONFLICT' });
+  await assert.rejects(() => engine.action(stale, 'studio.issue', { id: conflictId, choice: 'adopt' }), { code: 'WORKSPACE_REVISION_CONFLICT' });
+  await assert.rejects(() => engine.action(stale, 'studio.issue.split', { id: conflictId }), { code: 'WORKSPACE_REVISION_CONFLICT' });
+  await assert.rejects(() => engine.action(stale, 'studio.baseline', { name: '낡은 기준선' }), { code: 'WORKSPACE_REVISION_CONFLICT' });
+
+  assert.equal(store.read().revision, before.revision);
+  assert.deepEqual(existsSync(recordsDir) ? readdirSync(recordsDir) : [], recordsBefore, 'stale baseline must not write an archive');
+});
+
+test('studio baseline and question dialogs capture revision when opened so polling cannot bypass conflict protection', async () => {
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'public/studio.js'), 'utf8')
+    .replace(/\r?\nawait connect\(\);\s*$/u, '\n');
+  const sent = [];
+  let submitHandler = null;
+  const noop = () => {};
+  const makeEl = () => ({
+    open: false,
+    hidden: false,
+    disabled: false,
+    innerHTML: '',
+    textContent: '',
+    dataset: {},
+    classList: { toggle: () => false, add: noop, remove: noop },
+    addEventListener: noop,
+    setAttribute: noop,
+    showModal() { this.open = true; },
+    close() { this.open = false; },
+    querySelector: () => makeEl(),
+    querySelectorAll: () => [],
+  });
+  const dialog = makeEl();
+  const form = makeEl();
+  form.addEventListener = (type, handler) => { if (type === 'submit') submitHandler = handler; };
+  dialog.querySelector = selector => selector === 'form' ? form : makeEl();
+  const sandbox = {
+    console,
+    URLSearchParams,
+    setTimeout: () => 0,
+    clearTimeout: noop,
+    setInterval: () => 0,
+    clearInterval: noop,
+    location: { hash: '', pathname: '/' },
+    history: { replaceState: noop },
+    window: { addEventListener: noop },
+    FormData: class { constructor() {} has() { return false; } get(k) { return k === 'note' ? '답변' : '기준선1'; } },
+    document: {
+      documentElement: { classList: { toggle: () => false } },
+      addEventListener: noop,
+      querySelector: selector => selector === '#dialog' ? dialog : selector === '#dialog-form' ? form : makeEl(),
+    },
+    fetch: async (url, options = {}) => {
+      if (url === '/api/action') {
+        const body = JSON.parse(options.body);
+        sent.push(body);
+        return { ok: true, json: async () => ({ ...sandbox.__view, revision: body.revision + '-done' }) };
+      }
+      return { ok: true, json: async () => sandbox.__view };
+    },
+    __view: {
+      revision: 'r1',
+      active: false,
+      imports: [],
+      jobs: [],
+      baselines: [],
+      pending: { classify: 0, merge: 0, questions: 0, extract: {}, waiting: {} },
+      catalog: { types: [], categories: [], requirementFields: [] },
+      items: [{ id: 'REQ-1', kind: 'requirement', status: 'confirmed', sources: [], flags: {} }],
+      proposals: [],
+      issues: [
+        { id: 'Q1', topic: 'Q1', kind: 'question', open: true, itemId: 'REQ-1', text: '질문?' },
+        { id: 'Q2', topic: 'Q1', kind: 'question', open: true, itemId: 'REQ-2', text: '질문?' },
+      ],
+    },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(`${source}\nview = __view; render = () => {}; schedule = () => {};`, sandbox);
+
+  for (const [actionName, arg] of [['baseline', undefined], ['issue-answer', 'Q1'], ['issue-dismiss', 'Q1']]) {
+    vm.runInContext("view.revision = 'r1';", sandbox);
+    submitHandler = null;
+    await sandbox.handle(actionName, arg);
+    assert.equal(typeof submitHandler, 'function', `${actionName} must open a dialog`);
+    // Simulate live poll updating view.revision while the confirmation dialog is open.
+    vm.runInContext("view.revision = 'r2';", sandbox);
+    await submitHandler({ preventDefault: noop });
+  }
+
+  assert.deepEqual(sent.map(entry => [entry.action, entry.revision]), [
+    ['studio.baseline', 'r1'],
+    ['studio.issue', 'r1'],
+    ['studio.issue', 'r1'],
+  ]);
 });

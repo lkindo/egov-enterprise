@@ -60,6 +60,8 @@ class UserServiceTest {
     private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     @Mock private nuri.business.domain.user.repository.DeptManageRepository deptManageRepository;
+    @Mock private nuri.business.domain.group.GroupManageRepository groupManageRepository;
+    @Mock private nuri.business.domain.menu.BkmkMenuRepository bkmkMenuRepository;
     @Mock private nuri.business.security.authorization.AuthorizationSnapshotService authorizationSnapshots;
     @Mock private nuri.business.service.auth.AuthorizationAdministrationService authorizationAdministration;
     @Mock private nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit;
@@ -552,6 +554,7 @@ class UserServiceTest {
             verify(authorizationAdministration).removeDeletedUsers(List.of("USR_TEST_ESNTL_0001"));
             verify(userAbsenceRepository).deleteAllByIdInBatch(List.of("USR_TEST_ESNTL_0001"));
             verify(userAbsenceRepository).clearDelegationsBySubstituteIds(List.of("USR_TEST_ESNTL_0001"));
+            verify(bkmkMenuRepository).deleteByUserIdIn(List.of("USR_TEST_ESNTL_0001"));
             verify(userRepository).deleteAllInBatch(List.of(user));
             // [2026-11-25] 삭제한 계정을 같은 트랜잭션에 커밋 사실로 남긴다(ADR-0025 D13).
             verify(sensitiveAudit).recordMutation("ADMIN_USER_DELETE", "USR_TEST_ESNTL_0001");
@@ -575,7 +578,46 @@ class UserServiceTest {
         verify(userRepository, never()).existsById(anyString());
         verify(authorizationAdministration).removeDeletedUsers(List.of("USR1"));
         verify(loginPolicyRepository).deleteAllByIdInBatch(List.of("user1"));
+        verify(bkmkMenuRepository).deleteByUserIdIn(List.of("USR1"));
         verify(userRepository).deleteAllInBatch(List.of(user));
+    }
+
+    @Test
+    @DisplayName("사용자 등록·수정은 빈 groupId를 null로 정규화하고 없는 groupId는 404로 거부한다")
+    void registerAndUpdateUserValidateAndNormalizeGroupId() {
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                nuri.business.support.AuthorizationTestPrincipal.authentication("fixture", "FIXTURE_ESNTL", "ROLE_ADMIN"));
+        given(userRepository.findByUserId("grpuser")).willReturn(Optional.empty());
+        given(passwordEncoder.encode(anyString())).willReturn("encodedPassword");
+
+        userService.registerUser(UserDto.builder()
+                .userId("grpuser").pswd("ValidPass123!").userNm("그룹시험").groupId("   ").role("USER").build());
+        org.mockito.ArgumentCaptor<User> saved = org.mockito.ArgumentCaptor.forClass(User.class);
+        verify(userRepository).saveAndFlush(saved.capture());
+        assertNull(saved.getValue().getGroupId());
+        verify(groupManageRepository, never()).existsById(anyString());
+
+        given(groupManageRepository.existsById("MISSING_GRP")).willReturn(false);
+        BusinessException missingOnCreate = assertThrows(BusinessException.class, () -> userService.registerUser(
+                UserDto.builder().userId("grpuser").pswd("ValidPass123!").userNm("그룹시험").groupId("MISSING_GRP").role("USER").build()));
+        assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND, missingOnCreate.getErrorCode());
+
+        User existing = User.builder().userId("edituser").esntlId("USR_EDIT").userNm("수정대상")
+                .pswd("encoded").groupId("OLD_GRP").build();
+        given(userRepository.findByUserId("edituser")).willReturn(Optional.of(existing));
+
+        userService.updateUser("edituser", UserDto.builder().version(0).userNm("이름만수정").groupId(null).build());
+        assertEquals("OLD_GRP", existing.getGroupId());
+        assertEquals(1, existing.getEditVersion());
+
+        BusinessException missingOnUpdate = assertThrows(BusinessException.class, () ->
+                userService.updateUser("edituser", UserDto.builder().version(existing.getEditVersion()).userNm("없는그룹").groupId("MISSING_GRP").build()));
+        assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND, missingOnUpdate.getErrorCode());
+        assertEquals("OLD_GRP", existing.getGroupId());
+        assertEquals(1, existing.getEditVersion());
+
+        userService.updateUser("edituser", UserDto.builder().version(existing.getEditVersion()).userNm("그룹해제").groupId("").build());
+        assertNull(existing.getGroupId());
     }
 
     @Test

@@ -93,6 +93,24 @@ class SysLogRepositoryTest extends PersistenceTestSupport {
         assertThat(sysLogRepository.countFailedByOcrnYmd("20240101"))
                 .as("200/N 및 미기록(NULL) 행은 실패 요청 수에서 제외된다")
                 .isEqualTo(1L);
+
+        // 미사용 COM033 left join 제거로 공통코드 행 유무와 무관하게 중복/누락 없이 조회된다.
+        SysLog unmappedCodeLog = sysLogRepository.save(SysLog.builder()
+                .dmndId("REQ_UNMAPPED")
+                .ocrnYmd("20240102")
+                .prcsSeCd("Z")
+                .srvcNm("TestService")
+                .mthdNm("unmappedMethod")
+                .rspnsCd("500")
+                .errSeCd("SERVER")
+                .build());
+        commonCodeRepository.deleteAll();
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(sysLogRepository
+                .searchSysLogs("TestService", "20240101", "20240131", PageRequest.of(0, 10)).getContent())
+                .extracting(SysLog::getSysLogSn)
+                .containsExactly(unmappedCodeLog.getSysLogSn(), sysLogSn);
     }
 
     @Test
