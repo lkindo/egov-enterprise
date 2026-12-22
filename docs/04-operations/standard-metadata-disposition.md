@@ -20,6 +20,22 @@ GAP-STD-001(`.agent/memory/known-gaps.md`)의 다음 행동("컬럼마다 표준
 
 기술 명칭 예외 중 표준 제약 형태는 32개다. 게시글·약식결재의 두 제약 차이는 그대로이며 NULL 또는 음수인 버전은 두 표 모두 0건이었다. 제약 변경은 별도 승인이 필요하다.
 
+#### 격리 환경 재확인
+
+2026-12-22 격리 PostgreSQL에 2.173까지 적용하고 [분류 SQL](#2026-11-14-승인-예외를-반영한-재실측)을 읽기 전용으로 실행했다. 표 99개, 컬럼 1,153개, 용어 부재 180개, 기술 명칭 예외 34개, 유지 승인 14개, 처분 후보 132개였다. 기술 명칭 예외 중 제약 차이가 있는 표는 아래 두 개였다. 두 표 모두 점검한 행이 0개여서 실제 데이터의 무결성은 판정할 수 없다. 공유 DB에서는 제약을 검토하기 전에 아래 조회로 행 수와 이상 값을 함께 확인한다. 이상 행이 있으면 보정 기준과 대상부터 별도 검토한다.
+
+```sql
+SELECT 'tb_bbs_item' AS table_name, count(*) AS rows_checked,
+       count(*) FILTER (WHERE version IS NULL) AS null_versions,
+       count(*) FILTER (WHERE version < 0) AS negative_versions
+FROM public.tb_bbs_item
+UNION ALL
+SELECT 'tb_ifml_atrz_info', count(*),
+       count(*) FILTER (WHERE version IS NULL),
+       count(*) FILTER (WHERE version < 0)
+FROM public.tb_ifml_atrz_info;
+```
+
 #### 대표 표에 없던 일곱 컬럼의 대조
 
 [표 1](#disposition-table-20261018)의 2026-10-18 후보를 2026-12-19에 **일회용 격리 PostgreSQL 17**(이미지 `2f2d57a2d`, Flyway 2.170)에 대조했다. 이 환경의 후보 132개 중 125개는 표·컬럼 조합이 표 1에 있고, 7개는 같은 컬럼명만 있다. 아래 7개는 132개에 포함된다. 공유 DB와 운영 데이터의 값 범위는 이 시험에서 확인하지 않았다.
@@ -79,7 +95,7 @@ GAP-STD-001(`.agent/memory/known-gaps.md`)의 다음 행동("컬럼마다 표준
 
 **기술 예외와 물리 제약은 별도다.** `version` 26개 모두 integer/default 0이고, 24개는 NOT NULL 및 검증된 `ck_<표>_version`(>=0)까지 있다. 기존 `tb_bbs_item.version`은 NULL 허용·해당 CHECK 없음, `tb_ifml_atrz_info.version`은 NOT NULL·해당 CHECK 없음이다. 2026-10-23 게시판 스키마 일괄 승인은 게시글 NULL 보정·NOT NULL 전환을 승인 밖에 두었다([게시판 설계 D10](../02-architecture/board-management-expansion-design.md#d10-동시-수정은-버전으로-막는다)). 이 관측으로 기존 보류를 취소하거나 제약·데이터를 바꾸지 않는다. 두 차이는 용어 미등록 건수에 다시 가산하지 않으며 별도 무결성 후속 판단으로 남긴다.
 
-다음 SQL은 **용어 부재 분류와 `version` 제약 형태 분할**을 재현한다. `version`은 integer에 한정하고 NOT NULL·default 0·검증된 지정 CHECK의 현재 형태 24개와 기존 형태 2개를 나눈다. 실제 낙관적 잠금 용도는 JPA와 승인 원본으로 함께 확인한다. 업무용 version이나 새 예외를 자동 승인하는 게이트가 아니다. 폐기 용어 사용·현행 용어 부재는 별도 열로 센다. 약어 조인은 EXISTS로 하므로 사전 중복 행으로 컬럼 수가 늘지 않는다. C 9개는 확인한 14개 대상에만 결속한다.
+다음 SQL은 **용어 부재 분류와 `version` 제약 형태 분할**을 재현한다. `version`은 integer에 한정하고 NOT NULL·default 0·검증된 지정 CHECK를 모두 갖춘 표와 나머지를 나눈다. 위 24개와 2개는 2.153 시점의 수치다. 실제 낙관적 잠금 용도는 JPA와 승인 원본으로 함께 확인한다. 업무용 version이나 새 예외를 자동 승인하는 게이트가 아니다. 폐기 용어 사용·현행 용어 부재는 별도 열로 센다. 약어 조인은 EXISTS로 하므로 사전 중복 행으로 컬럼 수가 늘지 않는다. C 9개는 확인한 14개 대상에만 결속한다.
 
 B/C/A*의 업무 처분 분할은 이 SQL의 출력이 아니다. [기존 컬럼별 추출과 타입 정규화 기준](#실측-쿼리)에 표 1·표 2 및 후속 승인 범위를 대조한 수동 분류다. 타입·길이 차이도 해당 추출 결과에서 판정한다. 스키마가 바뀌면 같은 SQL과 승인 원본을 재대조하며 등록 단어 조합만으로 표준 적합으로 보지 않는다.
 

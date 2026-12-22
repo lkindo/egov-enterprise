@@ -148,13 +148,13 @@ describe('AuthContext — 실제 탭 사이 알림으로 로그인·로그아웃
     });
   });
 
-  it('로그아웃이 끝난 뒤 그 알림이 닿기 전에 시작된 확인은 알림이 거둔다 — 로그아웃 응답을 받지 못해 세션이 남아도 이전 사용자를 되살리지 않는다', async () => {
+  it('로그아웃 응답 뒤 알림이 닿기 전에 시작된 확인은 알림이 거둔다', async () => {
     mocks.getCurrentUser.mockResolvedValueOnce(alice);
     const { result, unmount } = renderAuth(alice);
     await waitFor(() => expect(mocks.getCurrentUser).toHaveBeenCalledTimes(1));
     await act(async () => {});
     try {
-      mocks.logout.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      mocks.logout.mockResolvedValueOnce('confirmed');
       const lateCheck = deferred<UserInfo>();
       mocks.getCurrentUser.mockReturnValueOnce(lateCheck.promise);
       // 로그아웃이 끝난 바로 그 차례의 창 복귀 — 이 탭의 로그아웃 알림은 다음 이벤트 차례에야 닿는다.
@@ -166,6 +166,26 @@ describe('AuthContext — 실제 탭 사이 알림으로 로그인·로그아웃
       await letBroadcastArrive();
       await act(async () => { lateCheck.resolve(alice); await lateCheck.promise; });
 
+      expect(result.current.user).toBeNull();
+      expect(isSignedOut()).toBe(true);
+    } finally {
+      unmount();
+    }
+  });
+
+  it('로그아웃 응답을 잃으면 자기 알림 전후 모두 창 복귀로 이전 사용자를 조회하지 않는다', async () => {
+    mocks.getCurrentUser.mockResolvedValue(alice);
+    const { result, unmount } = renderAuth(alice);
+    try {
+      await waitFor(() => expect(mocks.getCurrentUser).toHaveBeenCalledTimes(1));
+      mocks.logout.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      await act(async () => {
+        await result.current.logout();
+        window.dispatchEvent(new Event('focus'));
+      });
+      await letBroadcastArrive();
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      expect(mocks.getCurrentUser).toHaveBeenCalledTimes(1);
       expect(result.current.user).toBeNull();
       expect(isSignedOut()).toBe(true);
     } finally {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useOptimistic, useRef, useState, useTransition, type FormEvent } from 'react';
+import { useLayoutEffect, useOptimistic, useRef, useState, useTransition, type FormEvent } from 'react';
 import { MessageSquare, User, Clock, Trash2, Edit2, Send, X, Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -93,6 +93,12 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
     setReadFailed(false);
   }
   const firstEnd = initialComments.at(-1)?.ansSn ?? 0;
+  const readVersion = useRef(0);
+  useLayoutEffect(() => {
+    // 첫 쪽의 경계가 바뀌거나 화면을 나가면 이전 커서로 시작한 조회를 버린다.
+    const nextVersion = readVersion.current + 1;
+    return () => { readVersion.current = nextVersion; };
+  }, [firstEnd, totalComments, complete]);
   const loaded = [...initialComments, ...extra.filter(row => row.ansSn > firstEnd)];
   const cursor = loaded.at(-1)?.ansSn;
   const remaining = Math.max(0, (totalComments ?? 0) - loaded.length);
@@ -138,24 +144,40 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
   const hasWritePending = reading || createPending || editPendingId !== null || deletePendingId !== null;
   const commentCount = optimisticComments.length + (endReached ? 0 : remaining);
 
-  const readMore = async () => {
-    if (!canReadMore || cursor == null || readingRef.current || deletePendingRef.current ||
+  const canRefresh = !unavailable && loaded.length > count;
+  const editingVisible = editingId !== null && optimisticComments.some(
+    row => row.ansSn === editingId && canManageComment(row, 'UPDATE'),
+  );
+  const readMore = async (refresh = false) => {
+    if (!(refresh ? canRefresh && !editingVisible : canReadMore) || cursor == null || readingRef.current || deletePendingRef.current ||
         editPendingRef.current || createPendingRef.current) return;
+    const version = readVersion.current;
     readingRef.current = true;
     setReading(true);
     setReadFailed(false);
     try {
-      const { list } = await commentService.getComments({ bbsId, pstSn, afterAnsSn: cursor, size: PAGE_SIZE });
-      // 응답 건수와 목록은 별도 조회다. 커서가 전진한 온전한 한 쪽만 다음 조회의 기준으로 쓴다.
-      if (list.some((row, i) => row.pstSn !== pstSn || row.bbsId !== bbsId ||
-          !Number.isSafeInteger(row.ansSn) || row.ansSn <= (list[i - 1]?.ansSn ?? cursor))) {
-        setReadFailed(true);
-        return;
+      // 재조회는 이미 펼친 분량까지만 읽고 모두 성공해야 한 번에 교체한다.
+      const pages = refresh ? Math.ceil((loaded.length - count) / PAGE_SIZE) : 1;
+      const rows: CommentVO[] = [];
+      let after = refresh ? firstEnd : cursor;
+      let last = false;
+      for (let i = 0; i < pages && !last; i++) {
+        const afterAnsSn = after;
+        const { list } = await commentService.getComments({ bbsId, pstSn, afterAnsSn, size: PAGE_SIZE });
+        if (version !== readVersion.current) return;
+        if (list.length > PAGE_SIZE || list.some((row, index) => row.pstSn !== pstSn || row.bbsId !== bbsId ||
+            !Number.isSafeInteger(row.ansSn) || row.ansSn <= (list[index - 1]?.ansSn ?? afterAnsSn))) {
+          setReadFailed(true);
+          return;
+        }
+        rows.push(...list);
+        last = list.length < PAGE_SIZE;
+        after = list.at(-1)?.ansSn ?? after;
       }
-      setExtra(current => [...current, ...list]);
-      setFinishedAtTotal(list.length < PAGE_SIZE ? totalComments : null);
+      setExtra(current => refresh ? rows : [...current, ...rows]);
+      setFinishedAtTotal(last ? totalComments : null);
     } catch {
-      setReadFailed(true);
+      if (version === readVersion.current) setReadFailed(true);
     } finally {
       readingRef.current = false;
       setReading(false);
@@ -472,12 +494,24 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
           )}
       </div>
 
-      {canReadMore && (
+      {(canReadMore || canRefresh) && (
         <div className="space-y-2 text-center">
           {readFailed && <p role="alert" className="text-sm text-destructive-emphasis">댓글을 불러오지 못했습니다. 다시 시도해 주세요.</p>}
-          <Button type="button" variant="outline" disabled={hasWritePending} aria-busy={reading} onClick={() => void readMore()}>
-            {reading ? '댓글을 불러오는 중…' : '댓글 더 보기'}
-          </Button>
+          {canRefresh && editingVisible && (
+            <p className="text-sm text-muted-foreground">댓글 수정을 마치거나 취소한 뒤 추가 댓글을 다시 읽을 수 있습니다.</p>
+          )}
+          <div className="flex flex-wrap justify-center gap-2">
+            {canReadMore && (
+              <Button type="button" variant="outline" disabled={hasWritePending} aria-busy={reading} onClick={() => void readMore()}>
+                {reading ? '댓글을 불러오는 중…' : '댓글 더 보기'}
+              </Button>
+            )}
+            {canRefresh && (
+              <Button type="button" variant="outline" disabled={hasWritePending || editingVisible} aria-busy={reading} onClick={() => void readMore(true)}>
+                {reading && !canReadMore ? '댓글을 불러오는 중…' : '추가 댓글 다시 읽기'}
+              </Button>
+            )}
+          </div>
         </div>
       )}
 

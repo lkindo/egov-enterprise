@@ -126,6 +126,18 @@ describe('DurableJobsClient', () => {
     expect(screen.queryByText('SANCTION_EXTERNAL_NOTIFICATION')).toBeNull();
   });
 
+  it.each(['SMS_DELIVERY', 'SMS_EXHAUSTION_NOTICE'])('%s 재처리 확인에서 문자와 알림의 영향을 구분한다', async type => {
+    mocks.permissions = ['DWORK_READ', 'DWORK_RETRY'];
+    mocks.getDurableJobs.mockResolvedValue({ ...JOBS, list: [{ ...JOBS.list[0], type }], total: 1 });
+    mocks.confirm.mockResolvedValueOnce(false);
+    renderClient();
+    fireEvent.click(await screen.findByRole('button', { name: /다시 처리/ }));
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({
+      message: expect.stringContaining(type === 'SMS_DELIVERY' ? '미시도 문자가 발송될 수 있습니다' : '문자를 다시 보내지 않습니다'),
+    }));
+    expect(mocks.retryDurableJob).not.toHaveBeenCalled();
+  });
+
   it('실패한 작업만 확인 뒤 한 번 다시 처리하고, 처리 중에는 다시 누를 수 없다', async () => {
     mocks.permissions = ['DWORK_READ', 'DWORK_RETRY'];
     mocks.confirm.mockResolvedValue(true);

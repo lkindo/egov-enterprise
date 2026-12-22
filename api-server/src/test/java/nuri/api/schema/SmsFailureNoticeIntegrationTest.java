@@ -20,6 +20,7 @@ import nuri.business.domain.system.job.DurableJobRepository;
 import nuri.business.service.notification.listener.NotificationRequestListener;
 import nuri.business.service.sms.SmsAsyncProcessor;
 import nuri.business.service.sms.SmsDeliveryWorkHandler;
+import nuri.business.service.sms.SmsExhaustionNoticeWorkHandler;
 import nuri.business.service.sms.SmsGatewayResult;
 import nuri.business.service.sms.SmsReceiptState;
 import nuri.business.service.sms.SmsSender;
@@ -29,6 +30,8 @@ import nuri.business.service.sms.dto.SmsRecptnDto;
 import nuri.business.service.system.job.DurableJobAdministrationService;
 import nuri.business.service.system.job.DurableWorkDispatcher;
 import nuri.foundation.core.event.NotificationRequestedEvent;
+import nuri.foundation.core.job.DurableWorkHandler;
+import nuri.foundation.core.job.DurableWorkPort;
 import nuri.foundation.security.service.CustomUserDetails;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,6 +69,8 @@ class SmsFailureNoticeIntegrationTest {
     @Autowired private SmsAsyncProcessor processor;
     @Autowired private SmsRepository messages;
     @Autowired private DurableJobRepository jobs;
+    @Autowired private DurableWorkPort workPort;
+    @Autowired private SmsExhaustionNoticeWorkHandler exhaustion;
     @Autowired private DurableJobAdministrationService administration;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager manager;
@@ -134,6 +139,7 @@ class SmsFailureNoticeIntegrationTest {
         jdbc.update("DELETE FROM tb_user_noti WHERE rcvr_id=?", receiver);
         if (transmission != null) {
             jdbc.update("DELETE FROM tb_sys_job WHERE job_mng_no=?", deliveryKey());
+            jdbc.update("DELETE FROM tb_sys_job WHERE job_mng_no=?", exhaustionKey());
             jdbc.update("DELETE FROM tb_sms_rcptn WHERE sms_trsm_sn=?", transmission);
             jdbc.update("DELETE FROM tb_sms_info WHERE sms_trsm_sn=?", transmission);
         }
@@ -295,10 +301,27 @@ class SmsFailureNoticeIntegrationTest {
                     assertThat(observed).isEmpty();
                 }
             }
+            // The worker may stop immediately after FAILED commits. A fresh dispatcher must find the intent.
+            var pending = jobs.findByJobMngNo(exhaustionKey()).orElseThrow();
+            assertThat(pending.getPrcsSttsNm()).isEqualTo("PENDING");
+            assertThat(pending.getJobCn()).contains(receiver).doesNotContain(FIRST, SECOND, FROM, BODY);
+            assertThat(inboxCount()).isZero();
+            failNoticeOnce.set(true);
+            dispatchOwned(exhaustion, exhaustionKey());
+            assertThat(noticeSqlState.get()).isEqualTo(VendorTestSql.failingQueryState(jdbc));
+            assertThat(jobs.findByJobMngNo(exhaustionKey()).orElseThrow().getPrcsSttsNm()).isEqualTo("RETRY");
+            assertThat(job().getPrcsSttsNm()).isEqualTo("FAILED");
+            assertThat(inboxCount()).isZero();
+            assertThat(noticeJobCount()).isZero();
+            due(exhaustionKey());
+            dispatchOwned(exhaustion, exhaustionKey());
+            assertThat(jobs.findByJobMngNo(exhaustionKey()).orElseThrow().getPrcsSttsNm()).isEqualTo("SUCCEEDED");
+            assertThat(job().getPrcsSttsNm()).isEqualTo("FAILED");
             assertThat(inboxCount()).isOne();
             assertThat(noticeJobCount()).isOne();
             assertThat(noticeContent()).contains("재시도 한도").doesNotContain(FIRST, SECOND, BODY);
-            assertThat(observed).hasSize(1);
+            assertThat(observed).hasSize(2);
+            assertThat(observed.getFirst().eventId()).isEqualTo(observed.getLast().eventId());
             assertThat(stored(SECOND).stage()).isEqualTo(SmsReceiptState.Stage.UNKNOWN);
             assertThat(job().retryable()).isTrue();
             verify(sender, times(1)).send(eq(FIRST), anyString(), anyString());
@@ -332,9 +355,9 @@ class SmsFailureNoticeIntegrationTest {
             handler().execute(job().work());
             assertThat(inboxCount()).isEqualTo(2);
             assertThat(noticeJobCount()).isEqualTo(2);
-            assertThat(observed).hasSize(3).allSatisfy(event -> assertThat(event.receiverEsntlId()).isEqualTo(receiver));
-            assertThat(observed.get(1).content()).contains("문자 2건 중 1건");
-            assertThat(observed.get(1).eventId()).isEqualTo(observed.get(2).eventId())
+            assertThat(observed).hasSize(4).allSatisfy(event -> assertThat(event.receiverEsntlId()).isEqualTo(receiver));
+            assertThat(observed.get(2).content()).contains("문자 2건 중 1건");
+            assertThat(observed.get(2).eventId()).isEqualTo(observed.get(3).eventId())
                     .isNotEqualTo(observed.get(0).eventId());
             verify(sender, times(1)).send(anyString(), anyString(), anyString());
             verify(sender, never()).query(any(), any(), any());
@@ -409,14 +432,18 @@ class SmsFailureNoticeIntegrationTest {
     }
 
     private void dispatchOwned() {
-        // Run this class exclusively. The production dispatcher is global; never let this fixture drain another test's work.
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_sys_job WHERE job_se_nm='SMS_DELIVERY' "
-                + "AND prcs_stts_nm IN ('PENDING','RETRY','RUNNING') AND job_prnmnt_dt <= " + VendorTestSql.utcNowExpression(jdbc) + " "
-                + "AND job_mng_no<>?", Long.class, deliveryKey())).isZero();
-        assertThat(new DurableWorkDispatcher(jobs, List.of(handler()), manager, false).dispatchOne()).isTrue();
+        dispatchOwned(handler(), deliveryKey());
     }
 
-    private SmsDeliveryWorkHandler handler() { return new SmsDeliveryWorkHandler(messages, processor); }
+    private void dispatchOwned(DurableWorkHandler worker, String key) {
+        // Run this class exclusively. The production dispatcher is global; never let this fixture drain another test's work.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_sys_job WHERE job_se_nm=? "
+                + "AND prcs_stts_nm IN ('PENDING','RETRY','RUNNING') AND job_prnmnt_dt <= " + VendorTestSql.utcNowExpression(jdbc) + " "
+                + "AND job_mng_no<>?", Long.class, worker.type(), key)).isZero();
+        assertThat(new DurableWorkDispatcher(jobs, List.of(worker), manager, false).dispatchOne()).isTrue();
+    }
+
+    private SmsDeliveryWorkHandler handler() { return new SmsDeliveryWorkHandler(messages, processor, workPort); }
     private void processorClock(Clock clock) {
         SmsAsyncProcessor target = AopTestUtils.getUltimateTargetObject(processor);
         ReflectionTestUtils.invokeMethod(target, "setClock", clock);
@@ -425,8 +452,14 @@ class SmsFailureNoticeIntegrationTest {
     private String deliveryKey() {
         return UUID.nameUUIDFromBytes(("SMS_DELIVERY:" + transmission).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
     }
+    private String exhaustionKey() {
+        return UUID.nameUUIDFromBytes(("SMS_EXHAUSTION_NOTICE:" + transmission).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+    }
     private void due() {
-        jdbc.update(VendorTestSql.sql(jdbc, "UPDATE tb_sys_job SET job_prnmnt_dt=TIMESTAMP '1970-01-01 00:00:00' WHERE job_mng_no=?"), deliveryKey());
+        due(deliveryKey());
+    }
+    private void due(String key) {
+        jdbc.update(VendorTestSql.sql(jdbc, "UPDATE tb_sys_job SET job_prnmnt_dt=TIMESTAMP '1970-01-01 00:00:00' WHERE job_mng_no=?"), key);
     }
     private String code(String phone) {
         return jdbc.queryForObject("SELECT rslt_cd FROM tb_sms_rcptn WHERE sms_trsm_sn=? AND rcptn_telno=?", String.class, transmission, phone);
