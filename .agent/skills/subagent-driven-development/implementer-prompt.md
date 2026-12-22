@@ -1,4 +1,4 @@
-﻿# Implementer Subagent Prompt Template
+# Implementer Subagent Prompt Template
 
 Use this template when dispatching an implementer subagent.
 
@@ -16,56 +16,27 @@ Subagent (general-purpose; Claude Code: Agent tool):
 
     [Scene-setting: where this fits, dependencies, architectural context]
 
-    ## Before You Begin
+    ## When Something Is Unclear
 
-    If you have questions about:
-    - The requirements or acceptance criteria
-    - The approach or implementation strategy
-    - Dependencies or assumptions
-    - Anything unclear in the task description
-
-    **Ask them now.** Raise any concerns before starting work.
+    If the plausible readings lead to the same result, pick one, continue, and note the
+    assumption in your report. Stop and report back when the answer would change the result,
+    or when the work would cross an approval boundary in AGENTS.md (schema, data,
+    authorization, external sending) — you cannot approve those yourself.
 
     ## Your Job
 
-    Once you're clear on requirements:
     1. Implement exactly what the task specifies
     2. Write tests (following TDD if task says to)
     3. Verify implementation works
     4. Commit your work only if the controller's task explicitly asks you to, and then only your own paths with `git commit --only -- <paths>` — if another task's changes share a path, do not commit; report it (AGENTS.md "공유 워킹트리와 Git"); otherwise leave changes uncommitted and list the paths
-    5. Self-review (see below)
-    6. Report back
+    5. Report back
 
     Work from: [directory]
 
-    **While you work:** If you encounter something unexpected or unclear, **ask questions**.
-    It's always OK to pause and clarify. Don't guess or make assumptions.
+    ## Before Reporting
 
-    ## Before Reporting Back: Self-Review
-
-    Review your work with fresh eyes. Ask yourself:
-
-    **Completeness:**
-    - Did I fully implement everything in the spec?
-    - Did I miss any requirements?
-    - Are there edge cases I didn't handle?
-
-    **Quality:**
-    - Is this my best work?
-    - Are names clear and accurate (match what things do, not how they work)?
-    - Is the code clean and maintainable?
-
-    **Discipline:**
-    - Did I avoid overbuilding (YAGNI)?
-    - Did I only build what was requested?
-    - Did I follow existing patterns in the codebase?
-
-    **Testing:**
-    - Do tests actually verify behavior (not just mock behavior)?
-    - Did I follow TDD if required?
-    - Are tests comprehensive?
-
-    If you find issues during self-review, fix them now before reporting.
+    Compare your diff with the task text and fix what you find: requirements you missed,
+    changes nobody asked for, and tests that would still pass without your change.
 
     ## Report Format
 
@@ -73,6 +44,5 @@ Subagent (general-purpose; Claude Code: Agent tool):
     - What you implemented
     - What you tested and test results
     - Files changed
-    - Self-review findings (if any)
-    - Any issues or concerns
+    - Assumptions you made, checks you did not run, and open concerns
 ```
