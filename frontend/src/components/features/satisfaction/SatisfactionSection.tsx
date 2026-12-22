@@ -35,7 +35,8 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
   // 작성자 정보가 없는 평가도 삭제할 수 있는 운영 경로는 일반 삭제와 독립적이다.
   const canModerate = boardInUse && canPermission(user, 'SATISFY_MODERATE');
   const canDelete = canModerate || (boardInUse && canPermission(user, 'SATISFY_DELETE'));
-  const confirm = useAuthorizedConfirm(user, canModerate, `${bbsId}:${pstSn}`);
+  const moderateConfirm = useAuthorizedConfirm(user, canModerate, `${bbsId}:${pstSn}`);
+  const deleteConfirm = useAuthorizedConfirm(user, canDelete && !canModerate, `${bbsId}:${pstSn}`);
   const [score, setScore] = useState(0);
   const [content, setContent] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -157,19 +158,24 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
     setDeletingSatisfactionId(dgstfnSn);
     setError(null);
     try {
-      // 대리 삭제 권한 보유자는 남의 평가도 지울 수 있으므로 대상을 밝히고 확인을 받는다.
-      if (canModerate) {
-        const ok = await confirm({
-          title: '만족도 삭제',
-          message: `${authorName} 님의 만족도를 삭제합니다. 되돌릴 수 없습니다.`,
-          variant: 'destructive',
-          confirmText: '삭제',
-        });
-        if (!ok) {
-          deletePendingRef.current = false;
-          setDeletingSatisfactionId(null);
-          return;
-        }
+      // 대리 삭제·일반 삭제 모두 되돌릴 수 없으므로 확인을 받는다.
+      const ok = canModerate
+        ? await moderateConfirm({
+            title: '만족도 삭제',
+            message: `${authorName} 님의 만족도를 삭제합니다. 되돌릴 수 없습니다.`,
+            variant: 'destructive',
+            confirmText: '삭제',
+          })
+        : await deleteConfirm({
+            title: '만족도 삭제',
+            message: '이 만족도 평가를 삭제합니다. 되돌릴 수 없습니다.',
+            variant: 'destructive',
+            confirmText: '삭제',
+          });
+      if (!ok) {
+        deletePendingRef.current = false;
+        setDeletingSatisfactionId(null);
+        return;
       }
       deleteMutation.mutate(dgstfnSn);
     } catch (mutationError) {

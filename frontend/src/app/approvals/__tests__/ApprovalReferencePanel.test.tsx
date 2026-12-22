@@ -237,6 +237,79 @@ describe('ApprovalReferencePanel (D4)', () => {
     expect(screen.getByRole('button', { name: '참조자 추가' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '참조자 지정 (0명)' })).toBeDisabled();
   });
+
+  it('확인 대화상자가 열려 있는 동안 다른 문서로 바뀌면 이전 문서에 지정하지 않는다', async () => {
+    let answer!: (ok: boolean) => void;
+    mocks.confirm.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalReferencePanel document={DOCUMENT as never} disabled={false} />
+      </QueryClientProvider>,
+    );
+    await choose('최참조');
+    fireEvent.click(screen.getByRole('button', { name: '참조자 지정 (1명)' }));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledOnce());
+
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalReferencePanel document={{ ...DOCUMENT, ifmlAtrzSn: 32 } as never} disabled={false} />
+      </QueryClientProvider>,
+    );
+    await act(async () => { answer(true); });
+    expect(mocks.addReferences).not.toHaveBeenCalled();
+  });
+
+  it('참조자 지정 요청이 진행 중일 때 다른 문서로 바뀌어도 완료 토스트에 문서 제목을 담아 알린다', async () => {
+    const request = deferred<number>();
+    mocks.addReferences.mockReturnValueOnce(request.promise);
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalReferencePanel document={DOCUMENT as never} disabled={false} />
+      </QueryClientProvider>,
+    );
+    await choose('최참조');
+    fireEvent.click(screen.getByRole('button', { name: '참조자 지정 (1명)' }));
+    await waitFor(() => expect(mocks.addReferences).toHaveBeenCalledWith(31, ['READER'], 4));
+
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalReferencePanel document={{ ...DOCUMENT, ifmlAtrzSn: 32, docTtl: '다른 문서' } as never} disabled={false} />
+      </QueryClientProvider>,
+    );
+    await act(async () => { request.resolve(1); });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(
+      '‘출장비 정산’ 문서: 1명을 참조자로 지정했습니다. 이 문서에 처음 지정된 사람에게 알림이 갑니다.',
+      'success',
+    ));
+  });
+
+  it('참조자 지정 요청이 진행 중일 때 다른 문서로 바뀐 뒤 실패하면 선택 유지 문구 없이 실패 토스트만 띄운다', async () => {
+    const request = deferred<number>();
+    mocks.addReferences.mockReturnValueOnce(request.promise);
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalReferencePanel document={DOCUMENT as never} disabled={false} />
+      </QueryClientProvider>,
+    );
+    await choose('최참조');
+    fireEvent.click(screen.getByRole('button', { name: '참조자 지정 (1명)' }));
+    await waitFor(() => expect(mocks.addReferences).toHaveBeenCalledWith(31, ['READER'], 4));
+
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <ApprovalReferencePanel document={{ ...DOCUMENT, ifmlAtrzSn: 32, docTtl: '다른 문서' } as never} disabled={false} />
+      </QueryClientProvider>,
+    );
+    await act(async () => { request.reject(new Error('network fail')); });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(
+      expect.stringContaining('‘출장비 정산’ 문서: '),
+      'error',
+    ));
+    expect(mocks.toast.mock.calls.at(-1)![0]).not.toContain('고른 사람은 그대로 두었습니다.');
+  });
 });
 
 /**

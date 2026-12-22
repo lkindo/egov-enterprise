@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import jakarta.persistence.EntityManager;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -108,5 +109,26 @@ class GroupManagePersistenceTest extends PersistenceTestSupport {
         assertThat(entityManager.unwrap(Session.class).getStatistics().getEntityCount())
                 .as("총건수 조회가 일치하는 그룹 전체를 영속성 컨텍스트에 적재해서는 안 된다")
                 .isZero();
+    }
+
+    @Test
+    @DisplayName("다중 삭제는 부모 행 잠금 → 사용자 groupId 해제(flushAutomatically) → 그룹 삭제를 한 트랜잭션에서 완료한다")
+    void deleteGroupsUnlinksUsersAndDeletesLockedGroups() {
+        groupManageRepository.save(GroupManage.builder().groupId("DEL_B").groupNm("삭제B").build());
+        groupManageRepository.save(GroupManage.builder().groupId("DEL_A").groupNm("삭제A").build());
+        groupManageRepository.flush();
+        entityManager.clear();
+
+        List<GroupManage> locked = groupManageRepository.findAllByGroupIdInOrderByGroupIdAscForUpdate(List.of("DEL_A", "DEL_B"));
+        assertThat(locked).extracting(GroupManage::getGroupId).containsExactly("DEL_A", "DEL_B");
+
+        int cleared = userRepository.clearGroupIdByGroupIdIn(List.of("DEL_A", "DEL_B"));
+        assertThat(cleared).isZero();
+        groupManageRepository.deleteAllById(List.of("DEL_A", "DEL_B"));
+        groupManageRepository.flush();
+        entityManager.clear();
+
+        assertThat(groupManageRepository.findById("DEL_A")).isEmpty();
+        assertThat(groupManageRepository.findById("DEL_B")).isEmpty();
     }
 }

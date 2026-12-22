@@ -106,6 +106,7 @@ export function SurveyFormDialog({
     setPartialDates((prev) => (prev[key] === badInput ? prev : { ...prev, [key]: badInput }));
   };
   const [choices, setChoices] = useState(() => initialChoices(isEdit && !kindFixed && canSave ? initialValues?.pollArticles : undefined));
+  const [choiceValidationVisible, setChoiceValidationVisible] = useState(false);
   const nextChoice = useRef(0);
   const choicesChanged = choices.length > 0 && (choices.length !== initialValues?.pollArticles?.length
     || choices.some(({ pollArtclSn, pollArtclNm }, i) => {
@@ -148,7 +149,10 @@ export function SurveyFormDialog({
       pollBgngYmd: fromDateInputValue(beginDate),
       pollEndYmd: fromDateInputValue(endDate),
     });
-    if (!validated || choiceError) return;
+    if (!validated || choiceError) {
+      if (choiceError) setChoiceValidationVisible(true);
+      return;
+    }
 
     savingRef.current = true;
     setIsSaving(true);
@@ -366,6 +370,7 @@ export function SurveyFormDialog({
                     const pollArtclNm = event.target.value;
                     setChoices(prev => prev.map(item => item.key === choice.key ? { ...item, pollArtclNm } : item));
                   }}
+                  onBlur={() => setChoiceValidationVisible(true)}
                 />
                 <Button type="button" variant="outline" aria-label={`선택지 ${index + 1} 삭제`}
                   disabled={choices.length <= 2 || !choices.some(item => item !== choice && item.pollArtclSn != null)}
@@ -378,7 +383,7 @@ export function SurveyFormDialog({
               const key = `new-${nextChoice.current++}`;
               setChoices(prev => [...prev, { key, pollArtclSn: undefined, pollArtclNm: '' }]);
             }}>선택지 추가</Button>
-            {choiceError && <p role="alert" className="text-sm text-destructive-emphasis">{choiceError}</p>}
+            {choiceError && choiceValidationVisible && <p role="alert" className="text-sm text-destructive-emphasis">{choiceError}</p>}
           </fieldset>
         )}
         {!isEdit && (

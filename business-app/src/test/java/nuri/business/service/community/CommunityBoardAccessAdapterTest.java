@@ -32,9 +32,9 @@ class CommunityBoardAccessAdapterTest {
     private CommunityRepository communityRepository;
 
     @Test
-    @DisplayName("운영 중인(useYn='Y') 커뮤니티의 승인 회원만 게시판 접근이 허용된다")
+    @DisplayName("운영 중이고 정식 등록된(useYn='Y', regSeCd='REGC01') 커뮤니티의 승인 회원만 게시판 접근이 허용된다")
     void activeCommunityApprovedMemberAllowed() {
-        Community active = Community.builder().cmntySn(10L).cmntyNm("활성").useYn("Y").build();
+        Community active = Community.builder().cmntySn(10L).cmntyNm("활성").regSeCd("REGC01").useYn("Y").build();
         CommunityUser approved = CommunityUser.builder()
                 .id(new CommunityUserId(10L, "ESNTL_1"))
                 .mbrSttsCd(CommunityMemberStatus.APPROVED.code())
@@ -43,6 +43,16 @@ class CommunityBoardAccessAdapterTest {
         given(communityUserRepository.findById(new CommunityUserId(10L, "ESNTL_1"))).willReturn(Optional.of(approved));
 
         assertThat(adapter.isApprovedMember(10L, "ESNTL_1")).isTrue();
+    }
+
+    @Test
+    @DisplayName("🔒 정식 등록(REGC01)이 아닌 커뮤니티는 useYn='Y' 라도 게시판 접근을 거부한다")
+    void nonRegisteredCommunityMemberRejected() {
+        Community pending = Community.builder().cmntySn(10L).cmntyNm("신청 중").regSeCd("REGC02").useYn("Y").build();
+        given(communityRepository.findById(10L)).willReturn(Optional.of(pending));
+
+        assertThat(adapter.isApprovedMember(10L, "ESNTL_1")).isFalse();
+        verifyNoInteractions(communityUserRepository);
     }
 
     @Test

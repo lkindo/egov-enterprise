@@ -1,18 +1,22 @@
 package nuri.business.service.file;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.file.FileDetail;
 import nuri.business.domain.file.FileDetailRepository;
 import nuri.business.service.file.dto.AttachmentIntegrityReport;
 import nuri.business.service.file.dto.StoredFileKey;
 import nuri.foundation.core.storage.FileStorageService;
-import org.springframework.data.domain.Page;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.file.Path;
 import java.time.Duration;
@@ -21,7 +25,10 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
@@ -42,7 +49,6 @@ import java.util.stream.Stream;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class AttachmentIntegrityService {
 
@@ -73,20 +79,54 @@ public class AttachmentIntegrityService {
 
     private final FileDetailRepository fileDetailRepository;
     private final FileStorageService fileStorageService;
+    @Nullable
+    private final ObjectProvider<PlatformTransactionManager> transactionManagerProvider;
+
+    public AttachmentIntegrityService(FileDetailRepository fileDetailRepository, FileStorageService fileStorageService) {
+        this(fileDetailRepository, fileStorageService, null);
+    }
+
+    @Autowired
+    public AttachmentIntegrityService(
+            FileDetailRepository fileDetailRepository,
+            FileStorageService fileStorageService,
+            @Nullable ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
+        this.fileDetailRepository = Objects.requireNonNull(fileDetailRepository, "fileDetailRepository");
+        this.fileStorageService = Objects.requireNonNull(fileStorageService, "fileStorageService");
+        this.transactionManagerProvider = transactionManagerProvider;
+    }
 
     /**
      * 양방향으로 훑는다.
      *
      * @return 점검 결과. 어긋난 건수와 조치 대상 예시를 담는다.
      */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public AttachmentIntegrityReport scan() {
         return scanWithBudget(new ScanBudget(Long.MAX_VALUE, Duration.ofDays(1)));
     }
 
-    /** Scheduled scans stop between I/O operations and never report a partial scan as success. */
-    @Transactional(readOnly = true, timeout = 60, isolation = Isolation.REPEATABLE_READ)
+    /**
+     * Scheduled and admin scans run storage I/O outside any DB transaction, open short read-only
+     * transactions solely for DB page queries, and stop between operations on budget exhaustion.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public AttachmentIntegrityReport scanBounded(int maxItems, Duration duration) {
         return scanWithBudget(new ScanBudget(maxItems, duration));
+    }
+
+    private <T> T readInShortTransaction(ScanBudget budget, Supplier<T> action) {
+        budget.checkTime();
+        PlatformTransactionManager txManager = transactionManagerProvider == null
+                ? null : transactionManagerProvider.getIfAvailable();
+        if (txManager == null) {
+            return action.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(txManager);
+        template.setReadOnly(true);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.setTimeout(budget.perQueryTimeoutSeconds());
+        return template.execute(status -> action.get());
     }
 
     private AttachmentIntegrityReport scanWithBudget(ScanBudget budget) {
@@ -94,12 +134,14 @@ public class AttachmentIntegrityService {
         long missing = 0;
         List<String> samples = new ArrayList<>();
 
-        int pageNumber = 0;
-        Page<FileDetail> page;
+        UUID lastId = null;
+        List<FileDetail> batch;
         do {
-            budget.checkTime();
-            page = fileDetailRepository.findAll(PageRequest.of(pageNumber, SCAN_PAGE_SIZE, Sort.by("id")));
-            for (FileDetail detail : page.getContent()) {
+            final UUID cursor = lastId;
+            batch = Objects.requireNonNull(readInShortTransaction(budget, () -> cursor == null
+                    ? fileDetailRepository.findAll(PageRequest.of(0, SCAN_PAGE_SIZE, Sort.by("id"))).getContent()
+                    : fileDetailRepository.findByIdGreaterThanOrderByIdAsc(cursor, PageRequest.of(0, SCAN_PAGE_SIZE))));
+            for (FileDetail detail : batch) {
                 budget.step();
                 checked++;
                 if (isMissing(detail)) {
@@ -109,8 +151,15 @@ public class AttachmentIntegrityService {
                     }
                 }
             }
-            pageNumber++;
-        } while (page.hasNext());
+            if (batch.size() < SCAN_PAGE_SIZE) {
+                break;
+            }
+            UUID nextLastId = batch.getLast().getId();
+            if (nextLastId == null || nextLastId.equals(lastId)) {
+                break;
+            }
+            lastId = nextLastId;
+        } while (true);
 
         if (missing > 0) {
             log.error(">>> STORAGE DRIFT: 첨부 {}건 중 {}건이 저장소에 실물이 없습니다."
@@ -245,7 +294,9 @@ public class AttachmentIntegrityService {
                                                            Map<String, Long> numeric, ScanBudget budget) {
         List<Long> sns = directories.stream().map(numeric::get).toList();
         Map<String, Set<String>> known = new LinkedHashMap<>();
-        for (StoredFileKey key : fileDetailRepository.findStoredKeysByAtchFileSnIn(sns, PageRequest.of(0, budget.queryLimit()))) {
+        List<StoredFileKey> storedKeys = Objects.requireNonNull(readInShortTransaction(budget, () ->
+                fileDetailRepository.findStoredKeysByAtchFileSnIn(sns, PageRequest.of(0, budget.queryLimit()))));
+        for (StoredFileKey key : storedKeys) {
             budget.step();
             if (key.strgFileNm() == null || key.fileStrgPath() == null) {
                 continue;
@@ -342,6 +393,15 @@ public class AttachmentIntegrityService {
         private int queryLimit() {
             checkTime();
             return (int) Math.min(Integer.MAX_VALUE - 1L, maxItems - items) + 1;
+        }
+
+        private int perQueryTimeoutSeconds() {
+            long remainingNanos = durationNanos - (System.nanoTime() - started);
+            if (Thread.currentThread().isInterrupted() || remainingNanos <= 0) {
+                throw new ScanLimitExceededException();
+            }
+            long remainingSeconds = Math.max(1L, (remainingNanos + 999_999_999L) / 1_000_000_000L);
+            return (int) Math.min(30L, remainingSeconds);
         }
     }
 

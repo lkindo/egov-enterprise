@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -55,6 +55,11 @@ export function ApprovalReferencePanel({ document, disabled }: ApprovalReference
   const [notice, setNotice] = useState('');
   const pendingRef = useRef(false);
   const pickerButton = useRef<HTMLButtonElement>(null);
+  const documentEpochRef = useRef(0);
+  useEffect(() => {
+    documentEpochRef.current += 1;
+    return () => { documentEpochRef.current += 1; };
+  }, [document.ifmlAtrzSn]);
 
   const references = document.references ?? [];
   // 표시 판정일 뿐이다. 서버가 차례·기안자 지정 여부·20명을 다시 보고, 권한이 방금 회수된 낡은 상세라도 버튼이 남지 않게 한다.
@@ -101,6 +106,7 @@ export function ApprovalReferencePanel({ document, disabled }: ApprovalReference
       setError('문서 버전을 확인할 수 없습니다. 최신 문서를 다시 불러온 뒤 지정해 주세요.');
       return;
     }
+    const epoch = documentEpochRef.current;
     pendingRef.current = true;
     setSavingReferences(true);
     try {
@@ -115,15 +121,19 @@ export function ApprovalReferencePanel({ document, disabled }: ApprovalReference
         message: `‘${title}’ 문서에 ${picked.length}명을 참조자로 지정합니다: ${names}. ${reads} 지정은 되돌릴 수 없습니다.`,
         confirmText: '참조자 지정',
       });
-      if (!ok) return;
+      if (!ok || documentEpochRef.current !== epoch) return;
       const added = await addReferencesMutation.mutateAsync({ ifmlAtrzSn, references: pickedIds, version });
-      setPicked([]);
-      setPickerOpen(false);
-      setError('');
-      setNotice('');
-      toast(added > 0
+      const sameDocument = documentEpochRef.current === epoch;
+      if (sameDocument) {
+        setPicked([]);
+        setPickerOpen(false);
+        setError('');
+        setNotice('');
+      }
+      const message = added > 0
         ? `${added}명을 참조자로 지정했습니다.${notifies ? ' 이 문서에 처음 지정된 사람에게 알림이 갑니다.' : ''}`
-        : '고른 사람은 이미 이 차수의 참조자라 새로 지정하지 않았습니다.', 'success');
+        : '고른 사람은 이미 이 차수의 참조자라 새로 지정하지 않았습니다.';
+      toast(sameDocument ? message : `‘${title}’ 문서: ${message}`, 'success');
     } catch (failure) {
       // 그사이 기안자가 참조자를 지정했거나 다른 결재자가 처리해 버전이 바뀌었을 수 있다 — 서버가 말한 사유를 보이고 다시 읽는다.
       const conflict = isConflictError(failure);
@@ -131,7 +141,12 @@ export function ApprovalReferencePanel({ document, disabled }: ApprovalReference
         void queryClient.invalidateQueries({ queryKey: approvalKeys.detail(ifmlAtrzSn) });
         void queryClient.invalidateQueries({ queryKey: approvalKeys.lists() });
       }
-      setError(`${failureMessage(failure, '참조자를 지정하지 못했습니다.')} 고른 사람은 그대로 두었습니다.${conflict ? ' 최신 문서를 다시 불러왔습니다.' : ''}`);
+      const failureText = failureMessage(failure, '참조자를 지정하지 못했습니다.');
+      if (documentEpochRef.current === epoch) {
+        setError(`${failureText} 고른 사람은 그대로 두었습니다.${conflict ? ' 최신 문서를 다시 불러왔습니다.' : ''}`);
+      } else {
+        toast(`‘${title}’ 문서: ${failureText}${conflict ? ' 최신 문서를 다시 불러왔습니다.' : ''}`, 'error');
+      }
     } finally {
       pendingRef.current = false;
       setSavingReferences(false);

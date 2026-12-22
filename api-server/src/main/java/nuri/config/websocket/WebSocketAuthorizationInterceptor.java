@@ -2,14 +2,19 @@ package nuri.config.websocket;
 
 import java.security.Principal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
+import nuri.foundation.security.iam.CustomUserDetailsService;
 import nuri.foundation.security.jwt.JwtTokenProvider;
 import nuri.foundation.security.mfa.MfaSessionEvidence;
 import nuri.foundation.security.service.CustomUserDetails;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.event.EventListener;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -25,6 +30,7 @@ import org.springframework.security.authentication.AccountStatusUserDetailsCheck
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
@@ -45,6 +51,7 @@ public class WebSocketAuthorizationInterceptor implements ChannelInterceptor {
             "/user/queue/notifications", "NOTI_READ",
             "/topic/dashboard/stats", "DASHBOARD_READ");
 
+    private static final int BROADCAST_PRELOAD_CHUNK_SIZE = 500;
     private static final ThreadLocal<Map<String, CachedSubject>> BROADCAST_CACHE = new ThreadLocal<>();
     private static final AccountStatusUserDetailsChecker ACCOUNT_STATUS_CHECKER = new AccountStatusUserDetailsChecker();
 
@@ -64,16 +71,62 @@ public class WebSocketAuthorizationInterceptor implements ChannelInterceptor {
      * 반복 발행이 DB 조회를 N번 중복 수행하지 않도록 요청 단위 스코프를 둔다(세션 수명 캐시 아님).
      */
     public void runWithBroadcastCache(Runnable action) {
+        runWithBroadcastCache(null, action);
+    }
+
+    /**
+     * 브로드캐스트 목적지 구독자들의 현재 권한 정보를 청크 단위로 일괄 선조회해 현재 스레드 범위에만 둔다.
+     * 브로드캐스트 간 캐시는 없으며, 개별 계정 오류·회수는 다른 수신자에게 전파하지 않고 해당 세션만 거부한다.
+     */
+    public void runWithBroadcastCache(@Nullable String destination, Runnable action) {
         Objects.requireNonNull(action, "action must not be null");
         if (BROADCAST_CACHE.get() != null) {
             action.run();
             return;
         }
-        BROADCAST_CACHE.set(new HashMap<>());
+        Map<String, CachedSubject> cache = new HashMap<>();
+        if (destination != null && userDetailsService instanceof CustomUserDetailsService batchService) {
+            preloadDestinationSubjects(destination, batchService, cache);
+        }
+        BROADCAST_CACHE.set(cache);
         try {
             action.run();
         } finally {
             BROADCAST_CACHE.remove();
+        }
+    }
+
+    private void preloadDestinationSubjects(
+            String destination, CustomUserDetailsService batchService, Map<String, CachedSubject> cache) {
+        LinkedHashSet<String> subjects = new LinkedHashSet<>();
+        for (SessionAuthorization session : sessions.values()) {
+            boolean subscribed = session.subscriptions().values().stream()
+                    .anyMatch(subscription -> destination.equals(subscription.destination()));
+            if (subscribed) {
+                subjects.add(session.subject());
+            }
+        }
+        if (subjects.isEmpty()) {
+            return;
+        }
+        List<String> allSubjects = new ArrayList<>(subjects);
+        for (int start = 0; start < allSubjects.size(); start += BROADCAST_PRELOAD_CHUNK_SIZE) {
+            List<String> chunk = allSubjects.subList(start, Math.min(allSubjects.size(), start + BROADCAST_PRELOAD_CHUNK_SIZE));
+            Map<String, ? extends org.springframework.security.core.userdetails.UserDetails> loaded;
+            try {
+                loaded = batchService.loadUsersByUsernames(chunk);
+            } catch (RuntimeException batchFailure) {
+                // 일괄 조회 자체가 실패하면 캐시를 채우지 않아 개별 수신 경로가 fail-closed 로 해당 세션을 닫는다.
+                return;
+            }
+            for (String subject : chunk) {
+                try {
+                    CustomUserDetails valid = validateLoadedSubject(subject, loaded == null ? null : loaded.get(subject));
+                    cache.put(subject, new CachedSubject(valid, null));
+                } catch (RuntimeException failure) {
+                    cache.put(subject, new CachedSubject(null, failure));
+                }
+            }
         }
     }
 
@@ -251,7 +304,11 @@ public class WebSocketAuthorizationInterceptor implements ChannelInterceptor {
     }
 
     private CustomUserDetails loadCurrentUncached(String subject) {
-        var loaded = userDetailsService.loadUserByUsername(subject);
+        return validateLoadedSubject(subject, userDetailsService.loadUserByUsername(subject));
+    }
+
+    private static CustomUserDetails validateLoadedSubject(
+            String subject, @Nullable UserDetails loaded) {
         if (!(loaded instanceof CustomUserDetails current)
                 || subject == null || !subject.equals(current.getUsername())
                 || current.getAuthorizationVersion() == null || current.getAuthorizationVersion().isBlank()) {

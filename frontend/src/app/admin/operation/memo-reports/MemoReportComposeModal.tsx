@@ -266,7 +266,7 @@ export function MemoReportComposeModal({
             setRecipientName(null);
             return;
           }
-          composeForm.setValue('rptrId', picked.esntlId, { shouldValidate: true });
+          composeForm.setValue('rptrId', picked.esntlId, { shouldValidate: true, shouldDirty: true });
           setRecipientName(picked.userNm ?? picked.esntlId);
         }}
       />

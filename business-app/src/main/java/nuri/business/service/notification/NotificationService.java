@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 import tools.jackson.databind.ObjectMapper;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -112,7 +113,9 @@ public class NotificationService {
         List<String> esntlIds = request.getRecipients().stream()
                 .map(NotificationDispatchRequest.Recipient::getEsntlId)
                 .toList();
-        List<UserContactService.UserContact> recipients = userContactService.resolve(esntlIds);
+        List<UserContactService.UserContact> recipients = userContactService.resolve(esntlIds).stream()
+                .sorted(Comparator.comparing(UserContactService.UserContact::esntlId))
+                .toList();
         for (UserContactService.UserContact recipient : recipients) {
             NotificationDto dto = NotificationDto.builder()
                     .notiTtlNm(request.getNotiTtlNm())

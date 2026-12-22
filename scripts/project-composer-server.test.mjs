@@ -97,7 +97,16 @@ test('a session needs the launch secret printed to the terminal, so another loca
     assert.equal(response.body.csrfToken, undefined);
   }
   assert.equal((await send(origin, '/api/session', { launch: false, headers: { 'X-Composer-Launch': app.launchSecret } })).status, 200);
-  assert.equal(calls.plan.length, 0);
+  const created = await send(origin, '/api/jobs', {
+    method: 'POST',
+    headers: { Origin: origin, 'X-Composer-CSRF': (await send(origin, '/api/session')).body.csrfToken },
+    data: { recipe: recipe(), requestId: randomUUID() },
+  });
+  assert.equal(created.status, 202);
+  const jobId = created.body.job.id;
+  assert.equal((await send(origin, `/api/jobs/${jobId}`, { launch: false })).status, 403);
+  assert.equal((await send(origin, `/api/jobs/${jobId}`, { launch: false, headers: { 'X-Composer-Launch': app.launchSecret } })).status, 200);
+  assert.equal(calls.plan.length, 1);
 });
 
 test('DNS rebinding, cross-origin and forwarded requests are rejected before catalog or generation', async t => {

@@ -481,9 +481,11 @@ export default function SurveyDetailClient({
 
       <section aria-labelledby="survey-stats-heading" className="space-y-4">
         <h2 id="survey-stats-heading" className="text-lg font-semibold text-foreground">결과 통계</h2>
-        {/* 진행 중인 설문의 결과는 응답한 뒤에 보인다(서버도 숨긴다) — 숨길 때는 요청하지 않고 언제 볼 수 있는지 알린다. 설문 정보가
-            없어 상태를 모르면 진행 중일 수 있으므로 요청하지 않는다(읽는 중이면 기다리고, 읽지 못했으면 다시 읽게 한다). */}
-        {answered || (surveyStatus !== null && !isOpen) ? (
+        {/* 진행 중인 설문의 결과는 응답한 사람, 설문 전체 조회·수정 권한자, 또는 종료된 설문에서 보인다. */}
+        {answered
+          || canPermission(user, 'SURVEY_READ_ALL')
+          || canPermission(user, 'SURVEY_UPDATE_ALL')
+          || (surveyStatus !== null && !isOpen) ? (
           <SurveyStatsPanel srvySn={srvySn} />
         ) : surveyStatus !== null ? (
           <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm font-medium text-foreground">

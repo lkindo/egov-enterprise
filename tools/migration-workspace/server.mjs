@@ -170,18 +170,18 @@ export async function startWorkspaceServer({ directory, jarPath, javaPath, gitPa
       const acknowledge = url.pathname.match(/^\/api\/jobs\/([a-f0-9-]+)\/acknowledge$/);
       if (acknowledge && request.method === 'POST') { exact(input, ['revision', 'note']); respond(response, 200, await engine.acknowledgeJob(acknowledge[1], input)); return; }
       if (url.pathname === '/api/ledger' && request.method === 'PUT') { exact(input, ['revision', 'ledger']); respond(response, 200, await engine.saveLedger(input.ledger, input.revision)); return; }
-      if (url.pathname === '/api/ai/login') { exact(input, []); respond(response, 200, await ai.login()); return; }
-      if (url.pathname === '/api/ai/login-cancel') { exact(input, []); respond(response, 200, await ai.cancelLogin()); return; }
-      if (url.pathname === '/api/ai/logout') { exact(input, []); respond(response, 200, await ai.logout()); return; }
-      if (url.pathname === '/api/ai/test') { exact(input, []); respond(response, 200, await ai.testConnection()); return; }
+      if (url.pathname === '/api/ai/login' && request.method === 'POST') { exact(input, []); respond(response, 200, await ai.login()); return; }
+      if (url.pathname === '/api/ai/login-cancel' && request.method === 'POST') { exact(input, []); respond(response, 200, await ai.cancelLogin()); return; }
+      if (url.pathname === '/api/ai/logout' && request.method === 'POST') { exact(input, []); respond(response, 200, await ai.logout()); return; }
+      if (url.pathname === '/api/ai/test' && request.method === 'POST') { exact(input, []); respond(response, 200, await ai.testConnection()); return; }
       if (url.pathname === '/api/ai/chat' && request.method === 'POST') { exact(input, ['revision', 'conversationId', 'message', 'screen', 'filledFields']); respond(response, 200, await ai.chat(input)); return; }
       if (url.pathname === '/api/ai/chat-reset' && request.method === 'POST') { exact(input, []); respond(response, 200, await ai.resetChat()); return; }
-      if (url.pathname === '/api/ai/config') { exact(input, ['provider', 'apiKey', 'model']); respond(response, 200, await ai.configure(input)); return; }
-      if (url.pathname === '/api/ai/preview') { exact(input, ['mode', 'artifactIds', 'excerpts']); respond(response, 200, await ai.preview(input)); return; }
+      if (url.pathname === '/api/ai/config' && request.method === 'POST') { exact(input, ['provider', 'apiKey', 'model']); respond(response, 200, await ai.configure(input)); return; }
+      if (url.pathname === '/api/ai/preview' && request.method === 'POST') { exact(input, ['mode', 'artifactIds', 'excerpts']); respond(response, 200, await ai.preview(input)); return; }
       // 품질 분석(profile)을 허용하는 계획은 표당 행 한도를 함께 받는다. 값의 범위·필수 여부는 ai.approveReadPlan 이 판정한다.
-      if (url.pathname === '/api/ai/read-plan') { exact(input, ['revision', 'operations', 'profileRowLimit']); respond(response, 200, await ai.approveReadPlan(input)); return; }
-      if (url.pathname === '/api/ai/ask') { exact(input, ['previewId', 'question']); respond(response, 200, await ai.ask(input)); return; }
-      if (url.pathname === '/api/ai/apply') { exact(input, ['proposalId', 'revision', 'changes']); respond(response, 200, await ai.apply(input)); return; }
+      if (url.pathname === '/api/ai/read-plan' && request.method === 'POST') { exact(input, ['revision', 'operations', 'profileRowLimit']); respond(response, 200, await ai.approveReadPlan(input)); return; }
+      if (url.pathname === '/api/ai/ask' && request.method === 'POST') { exact(input, ['previewId', 'question']); respond(response, 200, await ai.ask(input)); return; }
+      if (url.pathname === '/api/ai/apply' && request.method === 'POST') { exact(input, ['proposalId', 'revision', 'changes']); respond(response, 200, await ai.apply(input)); return; }
       fail('NOT_FOUND', 404);
     } catch (error) {
       if (response.headersSent || response.destroyed) return;

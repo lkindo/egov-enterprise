@@ -371,4 +371,91 @@ class AttachmentIntegrityServiceTest {
                 .isInstanceOf(AttachmentIntegrityService.ScanLimitExceededException.class);
     }
 
+    @Test
+    @DisplayName("scanBounded 는 클래스 readOnly 계약을 유지한 채 NOT_SUPPORTED 로 저장소 I/O 를 트랜잭션 밖에서 실행한다")
+    void scanBoundedRunsStorageIoOutsideDbTransactionsAndAllowsLongerDuration() throws Exception {
+        var classTx = AttachmentIntegrityService.class.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        assertThat(classTx).isNotNull();
+        assertThat(classTx.readOnly()).isTrue();
+        var methodTx = AttachmentIntegrityService.class
+                .getMethod("scanBounded", int.class, java.time.Duration.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        assertThat(methodTx).isNotNull();
+        assertThat(methodTx.propagation()).isEqualTo(org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED);
+
+        java.util.List<Boolean> txActiveDuringDb = new java.util.ArrayList<>();
+        java.util.List<Boolean> txActiveDuringStorage = new java.util.ArrayList<>();
+        java.util.List<Boolean> readOnlyFlags = new java.util.ArrayList<>();
+        org.springframework.transaction.support.AbstractPlatformTransactionManager txManager =
+                new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
+                    @Override
+                    protected Object doGetTransaction() {
+                        return new Object();
+                    }
+                    @Override
+                    protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition def) {
+                        readOnlyFlags.add(def.isReadOnly());
+                        assertThat(def.getTimeout()).isBetween(1, 30);
+                    }
+                    @Override
+                    protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus status) {}
+                    @Override
+                    protected void doRollback(org.springframework.transaction.support.DefaultTransactionStatus status) {}
+                };
+        @SuppressWarnings("unchecked")
+        org.springframework.beans.factory.ObjectProvider<org.springframework.transaction.PlatformTransactionManager> provider =
+                org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(txManager);
+
+        AttachmentIntegrityService txService = new AttachmentIntegrityService(fileDetailRepository, fileStorageService, provider);
+        when(fileDetailRepository.findAll(any(Pageable.class))).thenAnswer(inv -> {
+            txActiveDuringDb.add(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            return new PageImpl<>(List.of(detail(1L, 1, "general/1", "a.png")), PageRequest.of(0, 500), 1);
+        });
+        when(fileStorageService.exists(eq("a.png"), eq("general/1"))).thenAnswer(inv -> {
+            txActiveDuringStorage.add(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            return true;
+        });
+        when(fileStorageService.loadAll("general")).thenAnswer(inv -> {
+            txActiveDuringStorage.add(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            return java.util.stream.Stream.empty();
+        });
+
+        AttachmentIntegrityReport report = txService.scanBounded(100, java.time.Duration.ofSeconds(120));
+
+        assertThat(report.checked()).isEqualTo(1);
+        assertThat(readOnlyFlags).isNotEmpty().containsOnly(true);
+        assertThat(txActiveDuringDb).containsExactly(true);
+        assertThat(txActiveDuringStorage).containsExactly(false, false);
+    }
+
+    @Test
+    @DisplayName("정방향 점검은 여러 쪽을 offset 대신 UUID keyset cursor 로 읽어 누락·중복을 피한다")
+    void forwardScanUsesKeysetCursorAcrossPages() {
+        List<FileDetail> firstPage = new java.util.ArrayList<>(500);
+        java.util.UUID lastFirstPageId = null;
+        for (int i = 0; i < 500; i++) {
+            FileDetail item = detail(i + 1L, 1, "general/" + (i + 1), "f" + i + ".png");
+            java.util.UUID id = new java.util.UUID(0L, i + 1L);
+            org.springframework.test.util.ReflectionTestUtils.setField(item, "id", id);
+            firstPage.add(item);
+            lastFirstPageId = id;
+        }
+        FileDetail secondPageItem = detail(501L, 1, "general/501", "f500.png");
+        org.springframework.test.util.ReflectionTestUtils.setField(secondPageItem, "id", new java.util.UUID(0L, 501L));
+        when(fileDetailRepository.findAll(PageRequest.of(0, 500, org.springframework.data.domain.Sort.by("id"))))
+                .thenReturn(new PageImpl<>(firstPage, PageRequest.of(0, 500), 501));
+        when(fileDetailRepository.findByIdGreaterThanOrderByIdAsc(lastFirstPageId, PageRequest.of(0, 500)))
+                .thenReturn(List.of(secondPageItem));
+        when(fileStorageService.exists(any(), any())).thenReturn(true);
+
+        AttachmentIntegrityReport report = service.scanBounded(1000, java.time.Duration.ofSeconds(60));
+
+        assertThat(report.checked()).isEqualTo(501);
+        org.mockito.Mockito.verify(fileDetailRepository)
+                .findByIdGreaterThanOrderByIdAsc(lastFirstPageId, PageRequest.of(0, 500));
+        org.mockito.Mockito.verify(fileDetailRepository, org.mockito.Mockito.never())
+                .findAll(PageRequest.of(1, 500, org.springframework.data.domain.Sort.by("id")));
+    }
+
 }

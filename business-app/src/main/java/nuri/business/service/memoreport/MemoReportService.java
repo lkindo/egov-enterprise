@@ -16,6 +16,7 @@ import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.persistence.VendorSqlDialect;
 import nuri.foundation.core.user.UserDisplayNameLookup;
 import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.ServiceTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -197,7 +198,7 @@ public class MemoReportService {
         if (recipient && firstReadAt == null) {
             // PostgreSQL timestamp(6)에 저장되는 정밀도로 응답도 맞춘다. 첫 응답과 재조회가 같은 최초 시각이다.
             // 열람만으로 @Version·감사 수정자를 올리지 않도록 벌크 조건부 UPDATE 로 기록한다.
-            firstReadAt = vendorSql.storedTimestamp(LocalDateTime.now());
+            firstReadAt = vendorSql.storedTimestamp(ServiceTime.now());
             memoReportRepository.recordFirstReadIfUnread(memoRptSn, firstReadAt);
         }
         MemoReportDto dto = toDtoWithPermission(entity, participantNames(List.of(entity)));
@@ -495,7 +496,7 @@ public class MemoReportService {
         }
         // 이미 지시가 있던 보고에 다른 지시를 남기면 '변경' 으로 알린다 — 작성자가 새 지시인지 바뀐 지시인지 구분할 수 있게.
         boolean replacing = hasInstruction(entity);
-        entity.updateDrctMatter(instrCn, LocalDateTime.now());
+        entity.updateDrctMatter(instrCn, ServiceTime.now());
         // 보고한 사람에게 지시가 달렸다고 알린다. 자기 보고는 알리지 않는다.
         String author = entity.getUserId();
         String actor = SecurityUtil.getCurrentEsntlId().orElse(null);

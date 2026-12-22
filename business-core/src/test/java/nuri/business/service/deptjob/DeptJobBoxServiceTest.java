@@ -424,4 +424,35 @@ class DeptJobBoxServiceTest {
         verify(deptJobBoxRepository, never()).existsById(anyLong());
         verify(deptJobBoxRepository, never()).findById(anyLong());
     }
+
+    @Test
+    @DisplayName("공백 담당 부서 ID 는 등록·수정 시 null 로 정규화해 저장한다")
+    void blankDepartmentIdIsNormalizedToNullOnCreateAndUpdate() {
+        setPermissions("ESNTL_ADM", PermissionCodes.DEPT_BOX_CREATE, PermissionCodes.DEPT_BOX_UPDATE);
+        DeptJobBoxDto createDto = new DeptJobBoxDto();
+        createDto.setDeptTaskBoxNm("미지정 함");
+        createDto.setDeptId("   ");
+        createDto.setSortOrdr(1L);
+        when(deptJobBoxRepository.save(any(DeptJobBox.class))).thenAnswer(inv -> {
+            DeptJobBox saved = inv.getArgument(0);
+            org.springframework.test.util.ReflectionTestUtils.setField(saved, "deptTaskBoxSn", 10L);
+            return saved;
+        });
+
+        deptJobBoxService.createDeptJobBox("admin", createDto);
+
+        org.mockito.ArgumentCaptor<DeptJobBox> saved = org.mockito.ArgumentCaptor.forClass(DeptJobBox.class);
+        verify(deptJobBoxRepository).save(saved.capture());
+        assertNull(saved.getValue().getDeptId());
+
+        DeptJobBox existing = DeptJobBox.builder().deptTaskBoxSn(10L).deptTaskBoxNm("기존 함").deptId("DEPT1").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 0);
+        lockedBox(10L, existing);
+        DeptJobBoxDto updateDto = new DeptJobBoxDto();
+        updateDto.setDeptTaskBoxNm("변경 함");
+        updateDto.setDeptId("  ");
+        updateDto.setVersion(0);
+        deptJobBoxService.updateDeptJobBox(10L, "admin", updateDto);
+        assertNull(existing.getDeptId());
+    }
 }

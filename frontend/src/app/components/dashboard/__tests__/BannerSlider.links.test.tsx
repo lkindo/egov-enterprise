@@ -63,6 +63,14 @@ describe('홍보 배너 자세히 보기 링크', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
+  it('앞뒤 공백이 있는 http(s) 주소도 공백을 제거하고 새 창 링크로 그린다', async () => {
+    await renderWith('  https://www.example.go.kr/trimmed  ');
+
+    const link = screen.getByRole('link', { name: '안내 배너 자세히 보기 새창 열림' });
+    expect(link).toHaveAttribute('href', 'https://www.example.go.kr/trimmed');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
   it.each([
     ['javascript 스킴', 'javascript:alert(1)'],
     ['data 스킴', 'data:text/html,<script>alert(1)</script>'],

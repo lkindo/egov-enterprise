@@ -700,4 +700,87 @@ class WebSocketAuthorizationInterceptorTest {
         accessor.setUser(authentication);
         return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
     }
+
+    @Test
+    void broadcastCachePreloadsDestinationSubscribersInOneBatchAndIsolatesRevokedOrMissingUsers() throws Exception {
+        nuri.foundation.security.iam.CustomUserDetailsService batchService =
+                mock(nuri.foundation.security.iam.CustomUserDetailsService.class);
+        WebSocketAuthorizationInterceptor batchInterceptor = new WebSocketAuthorizationInterceptor(batchService);
+        CustomUserDetails u1 = CustomUserDetails.builder().esntlId("U1").enabled(true).lockAt("N")
+                .groups(List.of("CONTENT")).permissions(List.of("DASHBOARD_READ")).authorizationVersion("v1").build();
+        CustomUserDetails u2 = CustomUserDetails.builder().esntlId("U2").enabled(true).lockAt("N")
+                .groups(List.of("CONTENT")).permissions(List.of("DASHBOARD_READ")).authorizationVersion("v1").build();
+        CustomUserDetails u3 = CustomUserDetails.builder().esntlId("U3").enabled(true).lockAt("N")
+                .groups(List.of("CONTENT")).permissions(List.of("DASHBOARD_READ")).authorizationVersion("v1").build();
+        CustomUserDetails u4 = CustomUserDetails.builder().esntlId("U4").enabled(true).lockAt("N")
+                .groups(List.of("CONTENT")).permissions(List.of("DASHBOARD_READ")).authorizationVersion("v1").build();
+        CustomUserDetails u5 = CustomUserDetails.builder().esntlId("U5").enabled(true).lockAt("N")
+                .groups(List.of("CONTENT")).permissions(List.of("DASHBOARD_READ")).authorizationVersion("v1").build();
+
+        when(batchService.loadUserByUsername("U1")).thenReturn(u1);
+        when(batchService.loadUserByUsername("U2")).thenReturn(u2);
+        when(batchService.loadUserByUsername("U3")).thenReturn(u3);
+        when(batchService.loadUserByUsername("U4")).thenReturn(u4);
+        when(batchService.loadUserByUsername("U5")).thenReturn(u5);
+
+        List<WebSocketSession> transports = new ArrayList<>();
+        List<CustomUserDetails> users = List.of(u1, u2, u3, u4, u5);
+        for (int i = 0; i < users.size(); i++) {
+            String sid = "s-" + (i + 1);
+            CustomUserDetails u = users.get(i);
+            WebSocketSession transport = mock(WebSocketSession.class);
+            when(transport.getId()).thenReturn(sid);
+            batchInterceptor.trackTransport(transport);
+            transports.add(transport);
+
+            var connect = StompHeaderAccessor.create(StompCommand.CONNECT);
+            connect.setSessionId(sid);
+            connect.setUser(new UsernamePasswordAuthenticationToken(u, "", u.getAuthorities()));
+            batchInterceptor.preSend(MessageBuilder.createMessage(new byte[0], connect.getMessageHeaders()), channel);
+
+            var sub = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+            sub.setSessionId(sid);
+            sub.setSubscriptionId("dash-" + (i + 1));
+            sub.setDestination("/topic/dashboard/stats");
+            sub.setUser(new UsernamePasswordAuthenticationToken(u, "", u.getAuthorities()));
+            batchInterceptor.preSend(MessageBuilder.createMessage(new byte[0], sub.getMessageHeaders()), channel);
+        }
+        clearInvocations(batchService);
+
+        CustomUserDetails u2VersionChanged = CustomUserDetails.builder().esntlId("U2").enabled(true).lockAt("N")
+                .groups(List.of("CONTENT")).permissions(List.of("DASHBOARD_READ")).authorizationVersion("v2").build();
+        CustomUserDetails u3Disabled = CustomUserDetails.builder().esntlId("U3").enabled(false).lockAt("N")
+                .groups(List.of("CONTENT")).permissions(List.of("DASHBOARD_READ")).authorizationVersion("v1").build();
+        CustomUserDetails u4PasswordExpired = CustomUserDetails.builder().esntlId("U4").enabled(true).lockAt("N")
+                .groups(List.of("CONTENT")).permissions(List.of("DASHBOARD_READ")).authorizationVersion("v1")
+                .passwordChangeRequired(true).build();
+        // U5 is absent (deleted user)
+        java.util.Map<String, org.springframework.security.core.userdetails.UserDetails> batchResult = new java.util.HashMap<>();
+        batchResult.put("U1", u1);
+        batchResult.put("U2", u2VersionChanged);
+        batchResult.put("U3", u3Disabled);
+        batchResult.put("U4", u4PasswordExpired);
+        when(batchService.loadUsersByUsernames(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(batchResult);
+
+        List<Message<?>> delivered = new ArrayList<>();
+        batchInterceptor.runWithBroadcastCache("/topic/dashboard/stats", () -> {
+            for (int i = 0; i < users.size(); i++) {
+                var accessor = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+                accessor.setSessionId("s-" + (i + 1));
+                accessor.setSubscriptionId("dash-" + (i + 1));
+                accessor.setDestination("/topic/dashboard/stats");
+                delivered.add(batchInterceptor.outboundInterceptor().preSend(
+                        MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders()), channel));
+            }
+        });
+
+        verify(batchService, times(1)).loadUsersByUsernames(org.mockito.ArgumentMatchers.anyCollection());
+        verify(batchService, org.mockito.Mockito.never()).loadUserByUsername(org.mockito.ArgumentMatchers.anyString());
+        assertThat(delivered.get(0)).isNotNull();
+        assertThat(delivered.subList(1, 5)).containsOnlyNulls();
+        verify(transports.get(0), org.mockito.Mockito.never()).close(org.mockito.ArgumentMatchers.any());
+        for (int i = 1; i < 5; i++) {
+            verify(transports.get(i)).close(CloseStatus.POLICY_VIOLATION);
+        }
+    }
 }

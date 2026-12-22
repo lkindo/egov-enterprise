@@ -181,6 +181,35 @@ describe('useNotifications', () => {
       expect(subscribe).toHaveBeenCalledTimes(2);
     });
 
+    it('WS 재연결 시 폴링 주기를 초기화하지 않고 놓친 알림 보충 조회를 1회 수행한다', async () => {
+      const unsubscribe = vi.fn();
+      const subscribe = vi.fn(() => ({ unsubscribe }));
+      wsState = { client: { subscribe }, isConnected: true };
+      const { rerender } = renderHook(() => useNotifications());
+      await waitFor(() => expect(subscribe).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(client.getRaw).toHaveBeenCalledTimes(2));
+
+      wsState = { client: { subscribe }, isConnected: false };
+      rerender();
+      wsState = { client: { subscribe }, isConnected: true };
+      rerender();
+      await waitFor(() => expect(subscribe).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(client.getRaw).toHaveBeenCalledTimes(4));
+      expect(unsubscribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('미연결로 시작해 뒤늦게 첫 WS 연결이 열리면 놓친 알림 보충 조회를 1회 수행한다', async () => {
+      const subscribe = vi.fn(() => ({ unsubscribe: vi.fn() }));
+      wsState = { client: null, isConnected: false };
+      const { rerender } = renderHook(() => useNotifications());
+      await waitFor(() => expect(client.getRaw).toHaveBeenCalledTimes(2));
+
+      wsState = { client: { subscribe }, isConnected: true };
+      rerender();
+      await waitFor(() => expect(subscribe).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(client.getRaw).toHaveBeenCalledTimes(4));
+    });
+
     it('첫 조회가 끝나기 전에는 isLoading 이고, 끝나면 내린다', async () => {
       const list = deferred<unknown>();
       vi.mocked(client.getRaw).mockImplementation((url: string) =>

@@ -313,6 +313,7 @@ export function createComposerServer({ engine, publicDirectory = PUBLIC } = {}) 
           runs.add(run);
         }
       } else if (/^\/api\/jobs\/[0-9a-f-]{36}$/.test(path)) {
+        if (!launchSecretMatches(request.headers['x-composer-launch'], launchSecret)) throw new HttpError(403, 'LAUNCH_REQUIRED');
         const job = jobs.get(path.slice('/api/jobs/'.length));
         if (!job) throw new HttpError(404, 'NOT_FOUND');
         json(response, 200, { job: jobView(job) });

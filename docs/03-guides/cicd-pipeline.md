@@ -121,7 +121,7 @@ commit, 각 leaf의 XML census, 정확히 세 개의 비어 있지 않은 `.exec
 [게이트 원장](../../config/governance/gates.json)의 LINE·BRANCH 하한을 적용한다. 프로필에 없는 새 테스트나 stale 테스트, leaf 누락, 빈 실행 데이터는
 모두 실패한다. 로컬 `verify:migration`과 주간 workflow는 환경변수가 없으므로 기존 전체 테스트 경로를 유지한다.
 
-PIT 분류는 production/test Java뿐 아니라 `src/testFixtures/**`, `src/main/resources/**`, `src/test/resources/**`를 포함한다. 온라인 4모듈의 의존 관계는 한 범위로 유지하며 개별 Java 파일별 시험 선택은 하지 않는다. 이관 전용 소스·리소스·build 변경은 이관 build/PIT를 선택하고 온라인 build/PIT·frontend·schema·E2E를 선택하지 않는다. 공용 Gradle 입력과 양쪽 ID 생성 의미 계약(`IdGenerationUtil`, `Constants`, `StandardIdGenerator`)은 두 모듈을 선택한다. 미지 입력·빈 비교는 전수이며(미지 경로가 켜지 않는 `reusable-vendor` 는 예외다) 루트 `db_columns.json`도 기존 전수 fallback을 유지한다. 정확한 경계는 [분류기](../../scripts/ci-change-scope.mjs)와 [회귀 계약](../../scripts/ci-change-scope.test.mjs)이 소유한다.
+PIT 분류는 production/test Java뿐 아니라 `src/testFixtures/**`, `src/main/resources/**`, `src/test/resources/**`를 포함한다. 온라인 4모듈의 의존 관계는 한 범위로 유지하며 개별 Java 파일별 시험 선택은 하지 않는다. 이관 전용 소스·리소스·build 변경은 이관 build/PIT를 선택하고 온라인 build/PIT·frontend·schema·E2E를 선택하지 않는다. 공용 Gradle 입력과 양쪽 ID 생성 의미 계약(`IdGenerationUtil`, `Constants`, `StandardIdGenerator`)은 두 모듈을 선택한다. 미지 입력·빈 비교는 전수이며(미지 경로가 켜지 않는 `reusable-vendor` 는 예외다) 루트 `db_columns.json`은 온라인 PIT를 켜지 않고 이관 PIT를 유지한다. 정확한 경계는 [분류기](../../scripts/ci-change-scope.mjs)와 [회귀 계약](../../scripts/ci-change-scope.test.mjs)이 소유한다.
 
 생성기·도구 전용 경로(`config/modules/**`, `config/project-composer-menus.json`, `scripts/` 의 `project-composer*`·`reusable-*`·`generate-reusable-base-*`·`verify-reusable-*`·`verify-project-composer*`·`composer-modules*`·`domain-deletion-plan*`, `tools/project-composer/**`, operation 소비 원장 `config/governance/operation-consumer-census.json`, 로컬 이관 작업공간 `tools/migration-workspace/**`, 에이전트 하네스의 실행 전 가드 `scripts/agent-guard*`·스킬 안내 생성기 `scripts/agent-skill-adapters*`·훅 어댑터 `.claude/settings.json`·`.codex/hooks.json`·`.agents/hooks.json`)는 미분류 전수 대신 모든 시작 구성의 재사용 검증과 표에 적힌 축만 고른다(11단계 C11, 이관 작업공간 경로 가운데 엔진 `engine.mjs`·`store.mjs`·`inputs.mjs` 3파일은 backend·E2E·이관·이관 PIT도 고른다. 나머지 작업공간 파일은 축 없이 늘 도는 운영 계약과 CodeQL에서 본다. 에이전트 하네스 다섯 경로 가운데 가드·스킬 안내 생성기는 `scripts/` 를 읽는 하네스·생성기 시험 때문에 backend·schema·E2E 가 남고 이관·PIT 를 건너뛴다. 훅 어댑터는 읽는 시험이 늘 도는 운영 계약뿐이라 축이 없다(표 계약은 저장소 루트만 가리키는 상대 경로를 읽기로 세지 않고, `.claude/`·`.codex/`·`.agents/` 문자열은 읽기로 센다). 파이프·프로세스 분류 보조(`scripts/heavy-run-pipes.mjs`)는 `heavy-run-queue.mjs` 가 import 하는 실행 경로라 전수다). 축은 그 경로를 문자열로 가리키거나 디렉터리째 읽거나 실행하는 시험·조건부 CI 진입점이 도는 축이며, [표 계약](../../scripts/ci-change-scope-tool-paths.test.mjs)이 Java·프런트 시험 소스와 `ci.yml` 에서 다시 계산해 항목마다 정확히 같은지 본다. `scripts/` 는 하네스 두 개가 디렉터리째 읽어 backend 를, 기본 관리자 시드 스키마 검증과 생성기 화면 시험이 생성기를 실행해 schema·E2E 를 끄지 못한다 — 이 경로만 바꾼 변경이 건너뛰는 것은 이관·PIT·frontend 다. 생성기 화면(`tools/project-composer/**`)만 바꾼 변경은 재사용 검증과 E2E 축만 고른다. E2E 축은 생성기 화면 시험(`tools/project-composer/ui.test.mjs`, E2E 첫 샤드에서 돈다) 때문에 켜지지만, 켜지면 Playwright 전체 샤드가 돈다 — E2E 영향 선별이 이 경로를 화면 spec 에 잇지 못해 전수로 물러난다. 화면 시험만 가벼운 잡에서 돌려 E2E 축을 끄는 일은 후속이다. 소비 원장은 backend 가 남고 E2E·schema 는 꺼진다. 분류기 자신이 읽는 `scripts/composition-profiles.mjs` 와 표 밖 스크립트는 종전대로 전수다.
 
@@ -140,9 +140,7 @@ profile 과 순서를 같은 PR 에서 고친다. 각 job의 30/40분 안전 상
 재사용 여덟 job은 즉시 시작했지만 migration 3번 shard가 5분 20초 기다렸다. 다음
 [실행 36583969340](https://github.com/lkindo/egov-enterprise/actions/runs/36583969340)에서 `reusable-base`를
 다섯 개로 제한하자 migration 대기는 줄었지만 뒤로 밀린 `demo/single-module`이 7분 52초 걸려 전체가
-14분 42초가 됐다. 따라서 profile별 상한은 두지 않는다. 여섯 profile 전체와 `secret-scan`을
-`frontend-scope` 완료 뒤 시작해 초기 슬롯은 세 migration shard에 주고, frontend가 반납한 슬롯에서는
-profile을 함께 실행한다. reusable source는 `!cancelled()`와 분류 성공 검사를 써 취소에는 반응하면서
+14분 42초가 됐다. 따라서 profile별 상한은 두지 않는다. `secret-scan`은 분류 직후(`needs: [change-scope]`, `ci.yml:231`) 시작하고, 여섯 profile 전체는 `frontend-scope` 완료 뒤 시작해 초기 슬롯은 세 migration shard에 주고 frontend가 반납한 슬롯에서 profile을 함께 실행한다. reusable source는 `!cancelled()`와 분류 성공 검사를 써 취소에는 반응하면서
 frontend 실패·skip에서도 선택된 검증을 실행한다. `secret-scan`은 `always()`를 유지한다. 검사 모집단·
 required context·실패 판정은 바뀌지 않는다.
 

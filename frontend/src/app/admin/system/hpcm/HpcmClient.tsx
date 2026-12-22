@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
@@ -107,6 +107,7 @@ export default function HpcmClient({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
   // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 조회 권한(HELP_READ)만으로 들어온 사람은 종전에 눌러 본 뒤에야 403 을 만났다(표시 판정일 뿐, 서버 인가는 그대로다).
@@ -158,12 +159,14 @@ export default function HpcmClient({
     // totalPage 를 빠뜨리면 안 된다 — 없으면 아래 페이저가 `|| 1` 로 떨어져 42건이 있어도
     // "1페이지" 로 보이고, 2페이지로 가는 길이 서버 렌더 직후에만 사라진다.
     initialData: (page === 1 && pageSize === 10 && !keyword && !fetchError)
-      ? ({
+      ? {
           list: initialData.list,
+          page: 1,
+          size: pageSize,
           total: initialData.total ?? initialData.list.length,
           totalPage: initialData.totalPage
             ?? Math.max(1, Math.ceil((initialData.total ?? initialData.list.length) / pageSize)),
-        } as never)
+        }
       : undefined,
   });
 
@@ -222,7 +225,10 @@ export default function HpcmClient({
       }
       setIsModalOpen(false);
       form.reset();
-      await refetch();
+      await Promise.all([
+        refetch(),
+        queryClient.invalidateQueries({ queryKey: ['help', 'list'] }),
+      ]);
     } catch (error: unknown) {
       // 다른 관리자가 먼저 고쳤다(409). 목록을 다시 읽어, 창을 닫고 다시 열면 지금 버전으로 고칠 수 있게 한다. 입력은 창에 둔다.
       if (isConflictError(error)) void refetch();
@@ -256,7 +262,10 @@ export default function HpcmClient({
 
       await hpcmAdminService.deleteHpcm(item.hlpSn);
       toast(`'${item.hlpDfn}' 도움말을 삭제했습니다.`, 'success');
-      await refetch();
+      await Promise.all([
+        refetch(),
+        queryClient.invalidateQueries({ queryKey: ['help', 'list'] }),
+      ]);
     } catch (error: unknown) {
       toast(failureMessage(error, '도움말을 삭제하지 못했습니다.'), 'error');
     } finally {

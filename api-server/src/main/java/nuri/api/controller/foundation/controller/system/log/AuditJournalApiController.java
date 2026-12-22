@@ -91,7 +91,8 @@ public class AuditJournalApiController {
             @RequestParam(required = false) String toDate,
             @Parameter(description = "내보내기 사유(2~200자). 원장의 내보내기 기록에 함께 남는다.")
             @RequestParam String reason) {
-        List<AuditJournalEntry> rows = service.exportEntries(actorId, operation, fromDate, toDate, XlsxExport::assertWithinCap);
+        List<AuditJournalEntry> rows = service.exportEntries(
+                actorId, operation, fromDate, toDate, XlsxExport.MAX_EXPORT_ROWS, XlsxExport::assertWithinCap);
         return XlsxExport.attachment("audit-journal.xlsx", "audit-journal",
                 new String[]{"일련번호", "일시", "작업", "설명", "단계", "행위자 로그인 ID", "대상", "접속 IP", "응답 상태", "요청 ID"},
                 rows,
