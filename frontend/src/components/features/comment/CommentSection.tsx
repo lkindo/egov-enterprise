@@ -145,8 +145,11 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
   const commentCount = optimisticComments.length + (endReached ? 0 : remaining);
 
   const canRefresh = !unavailable && loaded.length > count;
+  const editingVisible = editingId !== null && optimisticComments.some(
+    row => row.ansSn === editingId && canManageComment(row, 'UPDATE'),
+  );
   const readMore = async (refresh = false) => {
-    if (!(refresh ? canRefresh && editingId === null : canReadMore) || cursor == null || readingRef.current || deletePendingRef.current ||
+    if (!(refresh ? canRefresh && !editingVisible : canReadMore) || cursor == null || readingRef.current || deletePendingRef.current ||
         editPendingRef.current || createPendingRef.current) return;
     const version = readVersion.current;
     readingRef.current = true;
@@ -494,6 +497,9 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
       {(canReadMore || canRefresh) && (
         <div className="space-y-2 text-center">
           {readFailed && <p role="alert" className="text-sm text-destructive-emphasis">댓글을 불러오지 못했습니다. 다시 시도해 주세요.</p>}
+          {canRefresh && editingVisible && (
+            <p className="text-sm text-muted-foreground">댓글 수정을 마치거나 취소한 뒤 추가 댓글을 다시 읽을 수 있습니다.</p>
+          )}
           <div className="flex flex-wrap justify-center gap-2">
             {canReadMore && (
               <Button type="button" variant="outline" disabled={hasWritePending} aria-busy={reading} onClick={() => void readMore()}>
@@ -501,8 +507,8 @@ function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsN
               </Button>
             )}
             {canRefresh && (
-              <Button type="button" variant="outline" disabled={hasWritePending || editingId !== null} aria-busy={reading} onClick={() => void readMore(true)}>
-                추가 댓글 다시 읽기
+              <Button type="button" variant="outline" disabled={hasWritePending || editingVisible} aria-busy={reading} onClick={() => void readMore(true)}>
+                {reading && !canReadMore ? '댓글을 불러오는 중…' : '추가 댓글 다시 읽기'}
               </Button>
             )}
           </div>

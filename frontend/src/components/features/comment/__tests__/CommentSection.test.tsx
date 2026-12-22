@@ -150,6 +150,25 @@ describe('CommentSection Component', () => {
   const next = { ...mockComments[0], ansSn: 105, ansCn: '다음 댓글' };
   const page = (list: CommentVO[]) => ({ list, size: 100, page: 1, total: list.length, totalPage: 1 });
 
+  it('편집하던 첫 쪽 댓글이 사라지면 추가 댓글을 다시 읽을 수 있다', async () => {
+    const later = { ...next, editable: false, deletable: false };
+    vi.mocked(commentService.getComments)
+      .mockResolvedValueOnce(page([later]))
+      .mockResolvedValueOnce(page([{ ...later, ansCn: '새 본문' }]));
+    const view = (ansSn: number) => <CommentSection pstSn={1} bbsId={mockBbsId}
+      initialComments={[{ ...mockComments[0], ansSn }]} totalComments={2} />;
+    const { rerender } = render(view(101));
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await screen.findByText('다음 댓글');
+    fireEvent.click(screen.getByTestId('comment-edit-button'));
+    const refresh = screen.getByRole('button', { name: '추가 댓글 다시 읽기' });
+    expect(refresh).toBeDisabled();
+    rerender(view(102));
+    expect(refresh).toBeEnabled();
+    fireEvent.click(refresh);
+    expect(await screen.findByText('새 본문')).toBeInTheDocument();
+  });
+
   it('추가 댓글 재조회는 실패하면 기존 목록을 보존하고 성공하면 늦게 저장된 행과 변경·삭제를 반영한다', async () => {
     const rows = Array.from({ length: 100 }, (_, i) => ({ ...next, ansSn: 105 + i, ansCn: `기존 ${i}` }));
     const read = vi.mocked(commentService.getComments)
