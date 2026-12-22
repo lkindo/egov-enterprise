@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { helpKeys } from '@/queries/help-keys';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
@@ -141,7 +142,7 @@ export default function HelpClient() {
     || debouncedQuery.size !== requestSize
     || debouncedQuery.keyword !== searchKeyword;
 
-  const listKey = (params: typeof debouncedQuery) => ['help', 'list', params] as const;
+  const listKey = (params: typeof debouncedQuery) => [...helpKeys.listRoot, params] as const;
   const listQuery = useQuery<PageResponse<FAQ> | PageResponse<QNA> | PageResponse<HelpGuide>>({
     queryKey: listKey(debouncedQuery),
     enabled: debouncedQuery !== null,
@@ -223,7 +224,7 @@ export default function HelpClient() {
       setAskOpen(false);
       // 방금 쓴 글이 목록에 보여야 등록됐다는 것을 사용자가 확인할 수 있다.
       setPage(1);
-      void queryClient.invalidateQueries({ queryKey: ['help', 'list'] });
+      void queryClient.invalidateQueries({ queryKey: helpKeys.listRoot });
     } catch (error: unknown) {
       /*
         구조적 필드 오류는 해당 입력으로 되돌리고, 그 밖의 실패는 토스트로 알린다.
