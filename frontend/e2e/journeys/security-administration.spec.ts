@@ -848,7 +848,7 @@ test.describe('권한 변경과 충돌 제어', () => {
             group: string | null;
             reason: string | null;
         };
-        test('구성원 추가·회수는 권한 초안을 흔들지 않고, 복제한 그룹은 원본 권한과 사유를 남긴다', async ({ page, playwright, baseURL }) => {
+        test('구성원 추가·회수는 권한 초안을 흔들지 않고, 복제한 그룹은 원본 권한과 사유를 남긴다', async ({ page, playwright, baseURL, consoleGuard }) => {
             if (!baseURL || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(baseURL).hostname)) {
                 throw new Error('Authorization fixtures require the isolated loopback E2E stack.');
             }
@@ -889,6 +889,15 @@ test.describe('권한 변경과 충돌 제어', () => {
                 await editor.getByRole('checkbox', { name: /\(ADMCODE_READ\)$/ }).check();
 
                 await editor.getByRole('tab', { name: /^구성원/ }).click();
+                // 추가 창은 열리자마자 전체 사용자 첫 20명의 그룹을 읽는다. 그 사이 병렬 시험이 자기 임시 사용자를 지우면 그 사람만 404 다.
+                // 이 시험의 사용자가 404 면 아래에서 고를 수 없어 실패하므로 결함을 가리지 않는다.
+                consoleGuard.expectErrors([{
+                    id: 'E2E-MEMBER-ADD-FOREIGN-USER-404',
+                    specScope: 'security-administration.spec.ts :: 구성원 추가·회수는 권한 초안을 흔들지 않고, 복제한 그룹은 원본 권한과 사유를 남긴다',
+                    channel: 'response', urlPattern: /\/authorization\/users\/USR_[0-9A-F]+\/groups$/, method: 'GET', status: 404,
+                    messagePattern: null, minOccurrences: 0, maxOccurrences: 20, expiresAt: '2027-06-30',
+                    reason: '병렬 시험이 지운 임시 사용자의 그룹 조회만 허용한다.',
+                }]);
                 await editor.getByRole('button', { name: '구성원 추가', exact: true }).click();
                 const addDialog = page.getByRole('dialog', { name: `'${groupName}' 구성원 추가`, exact: true });
                 await addDialog.getByRole('textbox', { name: '추가할 사용자 이름·로그인 ID', exact: true }).fill(loginId);

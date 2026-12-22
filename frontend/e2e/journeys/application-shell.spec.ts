@@ -304,6 +304,8 @@ test('로그인 후 업무 홈이 열리고 새로고침해도 업무 카드가 
         await expect(home).toBeVisible();
         await expect(card).toHaveAttribute('href', '/smart-toolkit/dept-job');
     } finally {
+        // 새로고침한 화면의 알림 조회가 진행 중일 때 계정을 지우면 그 조회가 403 을 받는다 — 화면을 먼저 내린다.
+        await page.goto('about:blank');
         await actor.dispose();
     }
 });
