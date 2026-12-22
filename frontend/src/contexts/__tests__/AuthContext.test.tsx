@@ -199,6 +199,8 @@ describe('AuthContext', () => {
       });
       expect(isSignedOut()).toBe(false);
       expect(task).toHaveBeenCalledTimes(1);
+      await expect(result.current.login({ id: 'pending', password: 'fixture' })).rejects.toThrow();
+      expect(authService.login).not.toHaveBeenCalled();
       await act(async () => { finish(); await Promise.all([first, second]); });
 
       expect(task).toHaveBeenCalledTimes(1);
@@ -208,6 +210,68 @@ describe('AuthContext', () => {
       release();
       markSignedIn();
     }
+  });
+
+  it('로그아웃 응답 대기 중에는 로그인을 보내지 않고 종료 후 새 시도만 허용한다', async () => {
+    const user = { id: 'next', name: 'Next', groups: [], permissions: [], authorizationVersion: 'v2' };
+    vi.mocked(authService.getCurrentUser).mockResolvedValue(user);
+    vi.mocked(authService.login).mockResolvedValue({ role: 'USER', groups: [], permissions: [], authorizationVersion: 'v2' });
+    let finish!: () => void;
+    vi.mocked(authService.logout).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve('confirmed'); }));
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.user).toEqual(user));
+    const attempt = () => result.current.login({ id: 'next', password: 'fixture' });
+    let leaving!: Promise<void>;
+    act(() => { leaving = result.current.logout(); });
+    await waitFor(() => expect(authService.logout).toHaveBeenCalledOnce());
+    await act(async () => { await expect(attempt()).rejects.toThrow(); });
+    expect(result.current.signingOut).toBe(true);
+    expect(authService.login).not.toHaveBeenCalled();
+    await act(async () => { finish(); await leaving; });
+    expect(result.current.signingOut).toBe(false);
+    await act(async () => { await attempt(); });
+    expect(authService.login).toHaveBeenCalledOnce();
+    expect(result.current.user).toEqual(user);
+  });
+
+  it('로그아웃 응답을 잃으면 재접속으로 이전 계정을 복원하지 않고 다른 탭의 새 로그인은 확인한다', async () => {
+    const user = { id: 'before', name: 'Before', groups: [], permissions: [], authorizationVersion: 'v1' };
+    vi.mocked(authService.getCurrentUser).mockResolvedValue(user);
+    vi.mocked(authService.logout).mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.user).toEqual(user));
+    await act(async () => { await result.current.logout(); });
+    vi.mocked(authService.getCurrentUser).mockClear();
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await result.current.checkAuth();
+    });
+    expect(result.current.user).toBeNull();
+    expect(authService.getCurrentUser).not.toHaveBeenCalled();
+    act(() => sessionBroadcast.handler?.({ type: 'signed-in' }));
+    await waitFor(() => expect(result.current.user).toEqual(user));
+    expect(authService.getCurrentUser).toHaveBeenCalledOnce();
+  });
+
+  it('로그아웃 요청 중 다른 탭의 로그인 신호가 오면 통신 실패 후에도 창 복귀로 새 계정을 확인한다', async () => {
+    const before = { id: 'first', name: 'First', groups: [], permissions: [], authorizationVersion: 'v1' };
+    const next = { ...before, id: 'next' };
+    vi.mocked(authService.getCurrentUser).mockResolvedValueOnce(before);
+    let fail!: () => void;
+    vi.mocked(authService.logout).mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new Error('offline')); }));
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.user).toEqual(before));
+    let leaving!: Promise<void>;
+    act(() => { leaving = result.current.logout(); });
+    await waitFor(() => expect(authService.logout).toHaveBeenCalledOnce());
+    let finish!: () => void;
+    vi.mocked(authService.getCurrentUser).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(next); }))
+      .mockResolvedValue(next);
+    act(() => sessionBroadcast.handler?.({ type: 'signed-in' }));
+    await act(async () => { fail(); await leaving; finish(); });
+    expect(result.current.user).toBeNull();
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(result.current.user).toEqual(next);
   });
 
   it('로그아웃 시 사용자 세션 정보가 비워져야 함', async () => {
@@ -325,7 +389,12 @@ describe('AuthContext', () => {
       await act(async () => { await Promise.resolve(); });
 
       expect(task).toHaveBeenCalledTimes(2);
-      await act(async () => { finish(); await Promise.all([first, second]); });
+      let finishFirst!: () => void;
+      vi.mocked(authService.logout).mockReturnValueOnce(new Promise(resolve => { finishFirst = () => resolve('confirmed'); }));
+      await act(async () => { finish(); await second; });
+      expect(result.current.signingOut).toBe(true);
+      await act(async () => { finishFirst(); await first; });
+      expect(result.current.signingOut).toBe(false);
     } finally {
       release();
       markSignedIn();

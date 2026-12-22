@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import nuri.business.domain.sms.SmsRepository;
 import nuri.foundation.core.job.DurableWork;
 import nuri.foundation.core.job.DurableWorkHandler;
+import nuri.foundation.core.job.DurableWorkPort;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -18,6 +19,7 @@ public class SmsDeliveryWorkHandler implements DurableWorkHandler {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final SmsRepository repository;
     private final SmsAsyncProcessor processor;
+    private final DurableWorkPort jobs;
 
     record Intent(long transmissionId, String senderEsntlId) {}
 
@@ -52,7 +54,11 @@ public class SmsDeliveryWorkHandler implements DurableWorkHandler {
     @Override public void onTerminal(DurableWork work, boolean succeeded) {
         if (succeeded) return;
         Intent intent = JSON.readValue(work.payload(), Intent.class);
-        processor.finishExhausted(intent.transmissionId(), intent.senderEsntlId());
+        // 수신자 상태와 FAILED가 확정되는 트랜잭션에서 알림 의도도 함께 저장한다.
+        if (processor.finishExhausted(intent.transmissionId())
+                && intent.senderEsntlId() != null && !intent.senderEsntlId().isBlank()) {
+            jobs.enqueue(SmsExhaustionNoticeWorkHandler.work(intent));
+        }
     }
 
     @Override public void onRetry(DurableWork work) {

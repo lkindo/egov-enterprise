@@ -150,6 +150,52 @@ describe('CommentSection Component', () => {
   const next = { ...mockComments[0], ansSn: 105, ansCn: '다음 댓글' };
   const page = (list: CommentVO[]) => ({ list, size: 100, page: 1, total: list.length, totalPage: 1 });
 
+  it('편집하던 첫 쪽 댓글이 사라지면 추가 댓글을 다시 읽을 수 있다', async () => {
+    const later = { ...next, editable: false, deletable: false };
+    vi.mocked(commentService.getComments)
+      .mockResolvedValueOnce(page([later]))
+      .mockResolvedValueOnce(page([{ ...later, ansCn: '새 본문' }]));
+    const view = (ansSn: number) => <CommentSection pstSn={1} bbsId={mockBbsId}
+      initialComments={[{ ...mockComments[0], ansSn }]} totalComments={2} />;
+    const { rerender } = render(view(101));
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await screen.findByText('다음 댓글');
+    fireEvent.click(screen.getByTestId('comment-edit-button'));
+    const refresh = screen.getByRole('button', { name: '추가 댓글 다시 읽기' });
+    expect(refresh).toBeDisabled();
+    rerender(view(102));
+    expect(refresh).toBeEnabled();
+    fireEvent.click(refresh);
+    expect(await screen.findByText('새 본문')).toBeInTheDocument();
+  });
+
+  it('추가 댓글 재조회는 실패하면 기존 목록을 보존하고 성공하면 늦게 저장된 행과 변경·삭제를 반영한다', async () => {
+    const rows = Array.from({ length: 100 }, (_, i) => ({ ...next, ansSn: 105 + i, ansCn: `기존 ${i}` }));
+    const read = vi.mocked(commentService.getComments)
+      .mockResolvedValueOnce(page(rows))
+      .mockResolvedValueOnce(page([{ ...next, ansSn: 205 }]))
+      .mockResolvedValueOnce(page(rows))
+      .mockRejectedValueOnce(new Error())
+      .mockResolvedValueOnce(page([{ ...next, ansSn: 103, ansCn: '늦게 저장' }, { ...next, ansCn: '최신 본문' }]));
+    render(<CommentSection pstSn={1} bbsId={mockBbsId} initialComments={mockComments} totalComments={102} />);
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await screen.findByText('기존 99');
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await screen.findByText('다음 댓글');
+    fireEvent.change(screen.getByLabelText('새 댓글 작성'), { target: { value: '작성 중' } });
+    const refresh = screen.getByRole('button', { name: '추가 댓글 다시 읽기' });
+    fireEvent.click(refresh);
+    await screen.findByRole('alert');
+    expect(screen.getByText('다음 댓글')).toBeInTheDocument();
+    fireEvent.click(refresh);
+    await screen.findByText('최신 본문');
+    expect(read.mock.calls.map(([query]) => query.afterAnsSn)).toEqual([101, 204, 101, 204, 101]);
+    expect(screen.queryByText('다음 댓글')).toBeNull();
+    expect(screen.getByText('늦게 저장')).toBeInTheDocument();
+    expect(screen.getByText('댓글 3개')).toBeInTheDocument();
+    expect(screen.getByLabelText('새 댓글 작성')).toHaveValue('작성 중');
+  });
+
   it('댓글 100개가 99개로 줄어도 작성 중인 초안은 보존한다', () => {
     const rows = Array.from({ length: 100 }, (_, i) => ({ ...next, ansSn: i + 1, editable: false, deletable: false }));
     const view = (list: CommentVO[]) => <CommentSection pstSn={1} bbsId={mockBbsId} initialComments={list} totalComments={list.length} />;
@@ -240,6 +286,24 @@ describe('CommentSection Component', () => {
     expect(screen.getByText('댓글 1개')).toBeInTheDocument();
     expect(screen.getByText(other.ansCn)).toBeInTheDocument();
     expect(screen.queryByTestId('comment-delete-button')).toBeNull();
+  });
+
+  it('같은 글의 첫 쪽 경계가 바뀌면 이전 경계에서 시작한 재조회 응답은 버린다', async () => {
+    let finish!: (result: ReturnType<typeof page>) => void;
+    vi.mocked(commentService.getComments)
+      .mockResolvedValueOnce(page([next]))
+      .mockReturnValueOnce(new Promise(done => { finish = done; }));
+    const view = (ansSn: number) => <CommentSection pstSn={1} bbsId={mockBbsId}
+      initialComments={[{ ...mockComments[0], ansSn }]} totalComments={2} />;
+    const { rerender } = render(view(101));
+    fireEvent.click(screen.getByRole('button', { name: '댓글 더 보기' }));
+    await screen.findByText('다음 댓글');
+    fireEvent.click(screen.getByRole('button', { name: '추가 댓글 다시 읽기' }));
+    rerender(view(102));
+    await act(async () => finish(page([{ ...next, ansCn: '이전 응답' }])));
+    expect(screen.queryByText('이전 응답')).toBeNull();
+    expect(screen.getByText('다음 댓글')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '추가 댓글 다시 읽기' })).toBeEnabled();
   });
 
   it('다른 게시글로 이동한 뒤 늦게 도착한 댓글은 섞이지 않는다', async () => {

@@ -149,7 +149,10 @@ export function adopterStatus(root) {
 
 function readDomainPackage(source) {
   check(source && lstatSync(source).isDirectory(), 'Specify --from with a Java package directory');
-  const inputs = readdirSync(source, { withFileTypes: true });
+  return parseDomainPackage(source, readdirSync(source, { withFileTypes: true }));
+}
+
+function parseDomainPackage(source, inputs) {
   check(inputs.length && inputs.every(file => file.isFile() && /^[A-Za-z_]\w*\.java$/u.test(file.name)),
     'Expected a single package of Java source files');
   const sources = inputs.map(({ name }) => {
@@ -163,8 +166,27 @@ function readDomainPackage(source) {
   return { pkg, sources };
 }
 
+// 명시한 소스 루트 아래의 디렉터리만 내려간다. 복사 전에 하위 패키지까지 선언과 경로가 일치해야 한다.
+function readDomainTree(directory, module, parts = []) {
+  check(lstatSync(directory).isDirectory(), 'Expected a Java source directory without links');
+  const entries = readdirSync(directory, { withFileTypes: true });
+  const files = entries.filter(entry => !entry.isDirectory());
+  const packages = [];
+  if (files.length) {
+    const parsed = parseDomainPackage(directory, files);
+    check(parsed.pkg === parts.join('.'), 'Java package must match its path under --from-tree');
+    packages.push({ module, ...parsed });
+  }
+  for (const entry of entries.filter(entry => entry.isDirectory())) {
+    check(/^[a-z]\w*$/u.test(entry.name), 'Invalid Java package directory');
+    packages.push(...readDomainTree(resolve(directory, entry.name), module, [...parts, entry.name]));
+  }
+  check(packages.length, 'Empty Java package directory');
+  return packages;
+}
+
 /** 여러 패키지를 한 번에 등록한다. 일부만 남으면 패키지 사이 참조가 끊어진다. */
-export function addIndependentDomain(root, source, reason, moduleSources = []) {
+export function addIndependentDomain(root, source, reason, moduleSources = [], trees = []) {
   check(upstreamRelinquished(root), 'Independent domains require upstream relinquishment');
   const packages = [source ?? []].flat().map(dir => ({ module: 'business-app', ...readDomainPackage(dir) }));
   for (const spec of moduleSources) {
@@ -172,7 +194,12 @@ export function addIndependentDomain(root, source, reason, moduleSources = []) {
     check(match, 'Expected --from-module business-app|business-core|api-server=DIR');
     packages.push({ module: match[1], ...readDomainPackage(match[2]) });
   }
-  check(packages.length, 'Specify --from or --from-module with a Java package directory');
+  for (const spec of trees) {
+    const match = /^(business-app|business-core|api-server)=(.+)$/u.exec(spec);
+    check(match, 'Expected --from-tree business-app|business-core|api-server=DIR');
+    packages.push(...readDomainTree(match[2], match[1]));
+  }
+  check(packages.length, 'Specify --from, --from-module or --from-tree with Java sources');
   check(new Set(packages.map(entry => entry.pkg)).size === packages.length,
     'Specify distinct Java packages');
   const created = [];
@@ -293,10 +320,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const [command, ...args] = process.argv.slice(2);
     const options = { root: ROOT };
-    const usage = 'Usage: init|register|verify|detach|extend-java|add-domain|status [add-domain: (--from DIR | --from-module MODULE=DIR)...] [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: (--move-from OLD_PATH)... | (--remove OLD_PATH)...]';
+    const usage = 'Usage: init|register|verify|detach|extend-java|add-domain|status [add-domain: (--from DIR | --from-module MODULE=DIR | --from-tree MODULE=DIR)...] [--root PATH] [--reason TEXT] [--owner NAME] [extend-java: (--move-from OLD_PATH)... | (--remove OLD_PATH)...]';
     for (let i = 0; i < args.length; i += 2) {
       const change = command === 'extend-java' && ['--move-from', '--remove'].includes(args[i]);
-      const source = command === 'add-domain' && ['--from', '--from-module'].includes(args[i]);
+      const source = command === 'add-domain' && ['--from', '--from-module', '--from-tree'].includes(args[i]);
       check((change || source || ['--root', '--reason', '--owner'].includes(args[i])) && args[i + 1], usage);
       if (source || change) (options[args[i].slice(2)] ??= []).push(args[i + 1]);
       else options[args[i].slice(2)] = args[i + 1];
@@ -305,7 +332,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (command === 'status') {
       console.log(JSON.stringify(adopterStatus(resolve(options.root))));
     } else if (command === 'add-domain') {
-      console.log(JSON.stringify(addIndependentDomain(resolve(options.root), options.from, options.reason, options['from-module'])));
+      console.log(JSON.stringify(addIndependentDomain(resolve(options.root), options.from, options.reason, options['from-module'], options['from-tree'])));
     } else if (command === 'extend-java') {
       console.log(JSON.stringify(extendIndependentJava(resolve(options.root), options.reason, options['move-from'], options.remove)));
     } else if (command === 'verify') {

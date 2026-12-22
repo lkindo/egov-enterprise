@@ -27,6 +27,7 @@ const TYPE_LABELS: Record<string, string> = {
   FILE_DELETE: '첨부 파일 삭제',
   MAIL_DELIVERY: '메일 발송',
   SMS_DELIVERY: '문자 발송',
+  SMS_EXHAUSTION_NOTICE: '문자 발송 중단 알림',
   SANCTION_EXTERNAL_NOTIFICATION: '결재 결과 문자·메일 요청',
 };
 
@@ -112,9 +113,12 @@ export default function DurableJobsClient() {
     if (!job.id || retryLockRef.current) return;
     retryLockRef.current = true;
     try {
+      const notice = job.type === 'SMS_DELIVERY'
+        ? ' 미시도 문자가 발송될 수 있습니다. 알림만 복구하려면 문자 발송 중단 알림 작업을 선택하세요.'
+        : job.type === 'SMS_EXHAUSTION_NOTICE' ? ' 알림만 처리하며 문자를 다시 보내지 않습니다.' : '';
       const ok = await confirm({
         title: '후속 작업 다시 처리',
-        message: `${TYPE_LABELS[job.type ?? ''] ?? job.type ?? '작업'} 작업(번호 ${job.id})을 처음부터 다시 시도합니다. 시도 횟수는 0으로 돌아갑니다.`,
+        message: `${TYPE_LABELS[job.type ?? ''] ?? job.type ?? '작업'} 작업(번호 ${job.id})을 처음부터 다시 시도합니다. 시도 횟수는 0으로 돌아갑니다.${notice}`,
         confirmText: '다시 처리',
       });
       if (!ok) return;

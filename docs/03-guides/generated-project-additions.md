@@ -101,7 +101,16 @@ node scripts/adopter-project.mjs add-domain --from-module business-core=../types
 node scripts/adopter-project.mjs verify
 ```
 
-각 모듈의 `src/main/java` 아래 패키지 경로가 비어 있어야 한다. 하위 폴더·다른 형식의 파일·심볼릭 링크가 섞인 입력, 다른 미등록 Java 변경은 거부한다. 복사 뒤 `extend-java`와 같은 등록 검사를 거치며 한 패키지라도 실패하면 이번 명령으로 복사한 모든 패키지의 파일을 걷는다. 생성된 소스와 하네스 두 파일을 함께 검토한다. API 경로·DB·메뉴·권한은 따로 등록해야 하며 이 명령으로 권한을 부여하거나 환경을 승인할 수 없다.
+준비한 소스가 이미 패키지별 하위 폴더로 나뉘어 있으면 `--from-tree 모듈=소스루트`를 쓴다. 예를 들어 `../orders/local/orders/Order.java`와 `../orders/local/orders/detail/Line.java`가 각각 `local.orders`와 `local.orders.detail`을 선언하면 다음 명령으로 함께 가져온다.
+
+```sh
+node scripts/adopter-project.mjs add-domain --from-tree business-core=../orders --reason "기관 주문과 주문 상세 자료형을 함께 추가한다"
+node scripts/adopter-project.mjs verify
+```
+
+`--from-tree`는 소스 루트 아래 경로와 패키지 선언이 일치해야 하며 빈 폴더를 거부한다. 자료형 소스만 모아 준비한다. `package-info.java`나 `module-info.java`처럼 파일명에 하이픈이 있는 파일, Java 외 파일, 심볼릭 링크가 포함되면 전체 등록을 중단한다. 모듈별로 반복하거나 `--from`·`--from-module`과 함께 쓸 수 있다. 단일 패키지를 받는 두 옵션은 하위 폴더를 허용하지 않는다.
+
+각 모듈의 `src/main/java` 아래 대상 패키지 경로가 비어 있어야 한다. 다른 형식의 파일·심볼릭 링크가 섞인 입력, 다른 미등록 Java 변경은 거부한다. 복사 뒤 `extend-java`와 같은 등록 검사를 거치며 한 패키지라도 실패하면 이번 명령으로 복사한 모든 패키지의 파일을 걷는다. 생성된 소스와 하네스 두 파일을 함께 검토한다. API 경로·DB·메뉴·권한은 따로 등록해야 하며 이 명령으로 권한을 부여하거나 환경을 승인할 수 없다.
 
 ### 별도 검토가 필요한 변경
 
