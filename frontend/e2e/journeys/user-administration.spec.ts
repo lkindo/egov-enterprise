@@ -141,9 +141,17 @@ test.describe('사용자와 권한 관리', () => {
                 console.log('>>> Step 6: Searching for created user');
                 await expect(page.locator('text=신규 사용자 등록')).not.toBeVisible({ timeout: 5000 });
                 const searchInput = page.locator('input[placeholder*="검색"], input[placeholder*="identity"]').first();
+                // 등록 직후의 전체 목록에 이미 새 사용자 행이 있어 아래 '상세 열기' 단추는 검색 응답 전에도 보인다. 첫 조회가
+                //   진행 중일 때 누른 새로고침은 그 조회에 합쳐져 재조회 요청이 나가지 않으므로, 검색어 응답을 받고 표의
+                //   조회 중 표지(aria-busy)가 걷힌 뒤에 새로고침을 누른다.
+                const searched = page.waitForResponse((r) => r.request().method() === 'GET'
+                    && new URL(r.url()).pathname === '/api/v1/admin/system/users'
+                    && new URL(r.url()).searchParams.get('searchKeyword') === testName, { timeout: 30000 });
                 await searchInput.fill(testName);
                 // 등록 창도 닫힐 때 '사용자 등록' 단추로 포커스를 되돌릴 수 있으므로 Enter 는 검색창에 포커스를 준 뒤 보낸다.
                 await searchInput.press('Enter');
+                expect((await searched).ok(), '사용자 검색이 성공해야 한다').toBeTruthy();
+                await expect(page.getByRole('table', { name: '사용자 목록' })).not.toHaveAttribute('aria-busy', 'true', { timeout: 15000 });
                 const createdUserAction = page.getByRole('button', {
                     name: `${testName} 상세 열기`,
                     exact: true,
