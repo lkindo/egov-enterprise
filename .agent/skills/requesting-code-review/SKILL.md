@@ -26,6 +26,7 @@ Dispatch code-reviewer subagent to catch issues before they cascade.
 
 **1. Get git SHAs:**
 ```bash
+git fetch --no-prune origin  # a stale origin/main pulls other work into the range
 BASE_SHA=$(git merge-base origin/main HEAD)
 HEAD_SHA=$(git rev-parse HEAD)
 ```
