@@ -90,7 +90,7 @@ function LoginContent() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [authStep, setAuthStep] = useState(0); // 0: Idle, 1: Connecting, 2: Finalizing
     const submittingRef = React.useRef(false);
-    const { login, logout, user, loading } = useAuth();
+    const { login, logout, user, loading, signingOut } = useAuth();
     const router = useRouter();
     const loginRootRef = React.useRef<HTMLDivElement>(null);
     const progressRef = React.useRef<HTMLDivElement>(null);
@@ -149,14 +149,14 @@ function LoginContent() {
     //   첫 전환이 안착하기 전에 refresh() 가 그 페이로드를 무효화해 "로그인 인증 중" 오버레이에 영구
     //   고착됐다(전환 3초 지연 시 40초+ 고착 / 200ms 지연 시 정상 — 대조 재현으로 확정).
     React.useEffect(() => {
-        if (!loading && user && !justLoggedIn.current) {
+        if (!loading && !signingOut && user && !justLoggedIn.current) {
             router.replace(redirectUrl);
         }
-    }, [user, loading, router, redirectUrl]);
+    }, [user, loading, signingOut, router, redirectUrl]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (submittingRef.current) return;
+        if (submittingRef.current || signingOut) return;
         setError('');
         const validated = validation.validate({ userId: id, password });
         if (!validated) return;
@@ -419,11 +419,12 @@ function LoginContent() {
                                     // 다크에서는 surface-inverse 가 카드(card)와 같은 값이라 단추 면이 사라진다 — 다크만 primary 면으로 둔다.
                                     className="w-full rounded-[var(--radius-hub-item)] bg-surface-inverse hover:bg-primary text-surface-inverse-foreground hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground font-bold text-xs tracking-tight transition-colors flex items-center justify-center gap-3"
                                     type="submit"
-                                    disabled={isSubmitting}
+                                    disabled={isSubmitting || signingOut}
                                 >
                                     <LogIn className="h-4 w-4" />
                                     {t('submit')}
                                 </Button>
+                                {signingOut && <p role="status" className="mt-2 text-sm">{t('signingOut')}</p>}
                             </div>
                         </CardFooter>
                     </form>}

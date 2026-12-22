@@ -53,6 +53,7 @@
     "submit": "Sign in",
     "loadingTitle": "Loading the sign-in page",
     "loadingStatus": "Loading…",
+    "signingOut": "You can sign in once sign-out is complete.",
     "userIdRequired": "Enter your user ID.",
     "passwordRequired": "Enter your password.",
     "errorFailure": "Sign-in failed. Check your user ID and password.",

@@ -15,9 +15,11 @@ const LOGIN_ERROR_COPY = '로그인에 실패했습니다. 아이디 또는 비�
 
 // Mock Modules
 const mockLogin = vi.fn();
+let signingOut = false;
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
     login: mockLogin,
+    signingOut,
     user: null,
     loading: false,
   }),
@@ -52,6 +54,7 @@ describe('LoginPage Component', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    signingOut = false;
     mockSearchParams.clear();
     mockSearchParams.set('redirect', '/admin/work-hub');
   });
@@ -59,6 +62,21 @@ describe('LoginPage Component', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     document.querySelector('[data-login-test-shell]')?.remove();
+  });
+
+  it('로그아웃이 끝날 때까지 단추와 폼 제출을 막고 입력은 유지한다', () => {
+    signingOut = true;
+    const { rerender } = render(<LoginPage />);
+    const id = screen.getByRole('textbox', { name: '아이디' });
+    fireEvent.change(id, { target: { value: 'next' } });
+    fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'fixture' } });
+    expect(screen.getByRole('button', { name: /로그인/ })).toBeDisabled();
+    fireEvent.submit(id.closest('form')!);
+    expect(mockLogin).not.toHaveBeenCalled();
+    signingOut = false;
+    rerender(<LoginPage />);
+    expect(screen.getByRole('button', { name: /로그인/ })).toBeEnabled();
+    expect(id).toHaveValue('next');
   });
 
   it('renders login page correctly', () => {

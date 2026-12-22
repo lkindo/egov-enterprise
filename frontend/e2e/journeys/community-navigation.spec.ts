@@ -378,8 +378,15 @@ test.describe('가입 처리와 검색', () => {
     await click(dialog, name + '변경 폐쇄');
     await waitForAction(page, api, () => click(confirmation(page), '폐쇄'), 'DELETE');
     await openScreen(page, '/cop/cmy/selectCommunityList');
-    await search(page.getByPlaceholder('커뮤니티 검색'), name);
-    await expect(row(page, name)).toHaveCount(0);
+    const field = page.getByPlaceholder('커뮤니티 검색');
+    await waitForHydration(field);
+    const matches = await readPage(page, /\/communities$/, () => search(field, name), 1, name);
+    expect(matches.total).toBe(0);
+    expect(matches.list).toEqual([]);
+    // 빈 결과 안내 행에도 검색어가 들어가므로 실제 상세 링크와 안내를 각각 확인한다.
+    const table = page.getByRole('table', { name: '커뮤니티 목록' });
+    await expect(table.getByTestId('empty-table-msg')).toContainText(name);
+    await expect(table.getByRole('link', { name: name + '변경 상세 보기', exact: true })).toHaveCount(0);
   });
 
   test('커뮤니티를 검색하고 가입 상태와 검색 해제를 확인한다', async ({ adminPage: page, adminRequest: adminApi }) => {

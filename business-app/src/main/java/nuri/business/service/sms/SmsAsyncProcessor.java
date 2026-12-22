@@ -30,7 +30,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -288,11 +287,9 @@ public class SmsAsyncProcessor {
                 .ifPresent(r -> r.updateResult(rsltCd, rsltMsg));
     }
 
-    record Exhausted(long transmission, String sender) {}
-
     /** The job lock fences stale workers. Recipient locks serialize with claims and result recording. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void finishExhausted(long transmission, String sender) {
+    public boolean finishExhausted(long transmission) {
         boundRecipientLockWait();
         boolean found = false;
         for (String phone : smsRecptnRepository.findRecipientNumbers(transmission)) {
@@ -308,7 +305,7 @@ public class SmsAsyncProcessor {
                         .ifPresent(state -> row.updateResult("P", state.interrupted(clock.millis()).encode()));
             }
         }
-        if (found && sender != null && !sender.isBlank()) eventPublisher.publishEvent(new Exhausted(transmission, sender));
+        return found;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -321,21 +318,9 @@ public class SmsAsyncProcessor {
         }
     }
 
-    // A missing inbox owner must not roll back FAILED and restart the exhausted delivery loop.
-    @TransactionalEventListener
-    public void afterExhaustion(Exhausted exhausted) {
-        try {
-            self.notifyExhausted(exhausted);
-        } catch (RuntimeException failure) {
-            meterRegistry.counter("sms.dispatch.exhaustion.notices.lost").increment();
-            log.warn("SMS exhaustion notice failed: transmission={}, errorType={}",
-                    exhausted.transmission(), failure.getClass().getSimpleName());
-        }
-    }
-
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void notifyExhausted(Exhausted exhausted) {
-        publishNotice("SMS_DELIVERY_EXHAUSTED:", exhausted.transmission(), exhausted.sender(), "문자 발송 처리 중단",
+    public void notifyExhausted(long transmission, String sender) {
+        publishNotice("SMS_DELIVERY_EXHAUSTED:", transmission, sender, "문자 발송 처리 중단",
                 "재시도 한도에 도달했습니다. 문자 관리에서 수신자별 결과를 확인해 주세요. "
                         + "결과가 미확정인 문자는 다시 보내지 마세요. 미시도 건은 관리자 재처리 여부를 먼저 확인해 주세요.");
     }

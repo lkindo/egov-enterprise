@@ -49,6 +49,7 @@ class SmsDeliveryStateIntegrationTest {
     @Autowired private SmsService service;
     @Autowired private nuri.business.domain.sms.SmsRepository messages;
     @Autowired private nuri.business.domain.system.job.DurableJobRepository jobs;
+    @Autowired private nuri.foundation.core.job.DurableWorkPort workPort;
     @Autowired private SmsRecptnRepository recipients;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager manager;
@@ -292,7 +293,7 @@ class SmsDeliveryStateIntegrationTest {
         ownedTransmissions.add(committed);
         assertThat(calls.get()).isZero(); // No process-local afterCommit callback is needed.
         var persisted = jobs.findByJobMngNo(deliveryKey(committed)).orElseThrow();
-        var handler = new nuri.business.service.sms.SmsDeliveryWorkHandler(messages, processor);
+        var handler = new nuri.business.service.sms.SmsDeliveryWorkHandler(messages, processor, workPort);
         // Replay the persisted intent using a fresh handler, without consuming unrelated fixtures.
         handler.execute(persisted.work());
         handler.execute(persisted.work());

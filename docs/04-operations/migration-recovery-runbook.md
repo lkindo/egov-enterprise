@@ -52,6 +52,8 @@ node scripts/heavy-run-queue.mjs run --kind gradle -- node scripts/run-gradle.mj
 node scripts/heavy-run-queue.mjs run --kind gradle -- node scripts/run-gradle.mjs :migration-tool:test --tests '*EtlCrashRecoveryPostgresIntegrationTest' --tests '*EtlPartialLoadRecoveryPostgresIntegrationTest' --tests '*EtlMySqlCrashRecoveryIntegrationTest' --tests '*EtlMariaDbCrashRecoveryIntegrationTest' --tests '*EtlOracleCrashRecoveryIntegrationTest' --tests '*EtlSqlServerCrashRecoveryIntegrationTest' --tests '*SourceAdapterCapabilityContractTest' --tests '*CubridSourceAdapterTest' --max-workers=2 --rerun
 ```
 
+2026-12-22에 같은 8개 클래스를 격리 DB와 합성 데이터로 재실행했다. PostgreSQL의 중단·부분 적재 복구 3건과 MariaDB·MySQL·Oracle Free·SQL Server의 중단 복구 각 1건, 어댑터 시험 11건이 모두 통과했다. JUnit 결과에 실패·오류·건너뜀은 없었다. 아래 CUBRID 실행은 18건과 별도다. 시험용 라이선스와 발급 호스트가 필요한 Tibero는 포함하지 않았다.
+
 ### 배포용 JAR과 원천 조회 범위
 
 2026-12-19에 일회용 DB와 합성 데이터로 아래 12개 클래스의 86건을 실행했다. 실패·건너뜀은 없었다.
@@ -80,7 +82,7 @@ CUBRID와 Tibero는 위 묶음에 없다. 이 결과는 도입 계정의 실제 
 node scripts/heavy-run-queue.mjs run --kind gradle -- node scripts/run-gradle.mjs :migration-tool:cubridRecoveryDrill -PcubridDrillDriver=/absolute/path/to/JDBC-11.3.1.0050-cubrid.jar
 ```
 
-2026-12-21에 위 [합성 복구 시험](../../migration-tool/src/test/java/nuri/migration/CubridRecoveryDrill.java)을 다시 실행해 `CUBRID recovery PASS`를 확인했다. 1,001행 모의 읽기에서는 쓰기가 없었다. 501번째 행의 제약 오류 후 첫 500행과 체크포인트만 남았다. 오류를 고친 뒤 같은 실행을 재개하고 한 번 더 실행했을 때 모두 1,001행의 본문이 일치했고 대상 변조도 탐지했다. 실제 기관 데이터나 전환 승인은 검증하지 않는다.
+2026-12-21과 2026-12-22에 위 [합성 복구 시험](../../migration-tool/src/test/java/nuri/migration/CubridRecoveryDrill.java)을 실행해 `CUBRID recovery PASS`를 확인했다. 1,001행 모의 읽기에서는 쓰기가 없었다. 501번째 행의 제약 오류 후 첫 500행과 체크포인트만 남았다. 오류를 고친 뒤 같은 실행을 재개하고 한 번 더 실행했을 때 모두 1,001행의 본문이 일치했고 대상 변조도 탐지했다. 실제 기관 데이터나 전환 승인은 검증하지 않는다.
 
 ## PostgreSQL 원천 사전 리허설
 
