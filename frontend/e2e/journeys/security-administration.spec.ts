@@ -866,6 +866,8 @@ test.describe('권한 변경과 충돌 제어', () => {
             let primaryFailure: unknown;
             const members = async (code: string) => data<{ list: UserChoice[]; total: number }>(
                 await request.get(`${AUTHORIZATION}/groups/${code}/members`, { headers: auth, params: { page: 1, size: 100 } }), '그룹 구성원 조회');
+            const choices = async (keyword: string) => (await data<{ list: UserChoice[] }>(
+                await request.get(`${AUTHORIZATION}/users`, { headers: auth, params: { keyword, page: 1, size: 100 } }), '배정 대상 사용자 조회')).list;
             try {
                 const createdGroup = await request.post(`${AUTHORIZATION}/groups`, { headers: auth, data: { code: groupCode, name: groupName, description: '구성원 일괄 변경 검증 전용' } });
                 if (createdGroup.ok())
@@ -877,6 +879,8 @@ test.describe('권한 변경과 충돌 제어', () => {
                 });
                 userCreated = createdUser.ok();
                 expect(createdUser.status(), '전용 사용자 생성').toBe(201);
+                const [own] = await choices(loginId);
+                expect(own?.userId, '전용 사용자 식별자 조회').toBe(loginId);
 
                 await page.goto('/admin/security/authority');
                 await page.getByRole('textbox', { name: '그룹 검색', exact: true }).fill(groupCode);
@@ -890,15 +894,23 @@ test.describe('권한 변경과 충돌 제어', () => {
 
                 await editor.getByRole('tab', { name: /^구성원/ }).click();
                 // 추가 창은 열리자마자 전체 사용자 첫 20명의 그룹을 읽는다. 그 사이 병렬 시험이 자기 임시 사용자를 지우면 그 사람만 404 다.
-                // 이 시험의 사용자가 404 면 아래에서 고를 수 없어 실패하므로 결함을 가리지 않는다.
+                // 이 시험의 사용자는 허용에서 빼고, 허용한 사람은 한 번씩만 404 였는지와 정말 지워졌는지를 끝에서 확인한다.
+                const foreignGroups = new RegExp(`^https?://[^/]+${AUTHORIZATION}/users/(?!${own.id}/)(USR_[0-9A-F]+)/groups$`);
+                const missing: string[] = [];
+                page.on('response', response => {
+                    const id = foreignGroups.exec(response.url())?.[1];
+                    if (id && response.status() === 404) missing.push(id);
+                });
                 consoleGuard.expectErrors([{
                     id: 'E2E-MEMBER-ADD-FOREIGN-USER-404',
                     specScope: 'security-administration.spec.ts :: 구성원 추가·회수는 권한 초안을 흔들지 않고, 복제한 그룹은 원본 권한과 사유를 남긴다',
-                    channel: 'response', urlPattern: /\/authorization\/users\/USR_[0-9A-F]+\/groups$/, method: 'GET', status: 404,
+                    channel: 'response', urlPattern: foreignGroups, method: 'GET', status: 404,
                     messagePattern: null, minOccurrences: 0, maxOccurrences: 20, expiresAt: '2027-06-30',
                     reason: '병렬 시험이 지운 임시 사용자의 그룹 조회만 허용한다.',
                 }]);
+                const firstChoices = page.waitForResponse(response => new URL(response.url()).pathname === `${AUTHORIZATION}/users` && response.request().method() === 'GET');
                 await editor.getByRole('button', { name: '구성원 추가', exact: true }).click();
+                const shown = (await (await firstChoices).json() as { data: { list: UserChoice[] } }).data.list;
                 const addDialog = page.getByRole('dialog', { name: `'${groupName}' 구성원 추가`, exact: true });
                 await addDialog.getByRole('textbox', { name: '추가할 사용자 이름·로그인 ID', exact: true }).fill(loginId);
                 await addDialog.getByRole('button', { name: '조회', exact: true }).click();
@@ -950,6 +962,12 @@ test.describe('권한 변경과 충돌 제어', () => {
                 const history = await data<{ list: Change[] }>(await request.get(`${AUTHORIZATION}/history`, { headers: auth, params: { groupCode: copyCode, page: 1, size: 20 } }), '복제 그룹 이력 조회');
                 expect(history.list.some(change => change.reason?.includes(groupCode)), '이력 사유에 복제 원본이 남는다').toBe(true);
                 await page.goto('/');
+                expect(new Set(missing).size, '같은 사용자의 그룹 조회가 되풀이해 404 였다').toBe(missing.length);
+                for (const id of missing) {
+                    const target = shown.find(choice => choice.id === id);
+                    expect(target, '첫 목록에 없던 사용자의 그룹 조회가 404 였다').toBeDefined();
+                    expect((await choices(target!.userId)).map(choice => choice.id), '지워지지 않은 사용자의 그룹 조회가 404 였다').not.toContain(id);
+                }
             }
             catch (error) {
                 primaryFailure = error;
