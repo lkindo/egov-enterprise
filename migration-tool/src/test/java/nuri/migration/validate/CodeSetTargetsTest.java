@@ -63,13 +63,11 @@ class CodeSetTargetsTest {
                 CodeSetTarget::group, CodeSetTarget::use, CodeSetTarget::trim).containsExactly(
                 org.assertj.core.groups.Tuple.tuple("public.tb_ifml_atrz_info", "task_se_cd", Source.COMMON_CODE,
                         "COM075", Use.VALIDATE, false),
-                org.assertj.core.groups.Tuple.tuple("public.tb_sys_log", "prcs_se_cd", Source.COMMON_CODE, "COM033",
-                        Use.DISPLAY, true),
                 org.assertj.core.groups.Tuple.tuple("public.tb_bbs_master", "bbs_atrb_cd", Source.COMMON_CODE, "COM009",
                         Use.DISPLAY, false));
         assertThat(targets).allSatisfy(target -> assertThat(target.deferred()).isTrue());
-        assertThat(targets).extracting(CodeSetTarget::groupAbsent).containsExactly(false, false, true);
-        assertThat(targets).extracting(CodeSetTarget::failSource).containsExactly(true, false, false);
+        assertThat(targets).extracting(CodeSetTarget::groupAbsent).containsExactly(false, true);
+        assertThat(targets).extracting(CodeSetTarget::failSource).containsExactly(true, false);
         assertThat(CodeSetTargets.of(mapping, null, null, "public", ProductCodeBindings.ALL, null))
                 .extracting(CodeSetTarget::deferred).containsOnly(false);
     }

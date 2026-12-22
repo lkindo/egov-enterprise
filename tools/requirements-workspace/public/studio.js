@@ -384,16 +384,16 @@ function consentOf(data) {
   return { consent: true, model: view.model, sensitivityAcknowledged: true };
 }
 /** Post an action from a dialog; a failure is shown in the dialog and the input stays. */
-async function submitAction(action, payload, message) {
-  view = await post('/api/action', { revision: view.revision, action, payload });
+async function submitAction(action, payload, message, revision = view.revision) {
+  view = await post('/api/action', { revision, action, payload });
   render(); schedule(); if (message) toast(message);
 }
 /**
  * Answers or closes a question together with the questions shown with it. The request names them, so if the group
  * changed since the dialog opened nothing is closed; the screen then shows the group as it is now.
  */
-async function decideQuestion(group, payload, message) {
-  try { await submitAction('studio.issue', { ...payload, group: group.map(entry => entry.id) }, message); }
+async function decideQuestion(group, payload, message, revision = view.revision) {
+  try { await submitAction('studio.issue', { ...payload, group: group.map(entry => entry.id) }, message, revision); }
   catch (error) {
     if (error.code !== 'STUDIO_GROUP_CHANGED') throw error;
     $('#dialog').close(); await reload(); toast(error.message);
@@ -684,19 +684,22 @@ async function handle(action, value, shown = {}) {
     case 'issue-adopt': await act('studio.issue', { id: value, choice: 'adopt' }, '새 문서의 내용을 반영했습니다.'); break;
     case 'issue-dismiss': { const issue = view.issues.find(entry => entry.id === value);
       if (!issue) break;
+      const capturedRevision = view.revision;
       const group = sameQuestions(issue);
       // Closing several questions at once cannot be undone, so it is confirmed first.
       if (group.length < 2) await act('studio.issue', { id: value, choice: 'dismiss', group: [value] }, '질문을 닫았습니다. 내용은 바뀌지 않았습니다.');
-      else openDialog('답 없이 닫기', `<p>${esc(issue.text)}</p><p>같은 것을 묻는 질문 <strong>${group.length}건</strong>(항목 ${new Set(group.map(entry => entry.itemId)).size}건)을 답 없이 함께 닫습니다. 항목의 내용은 바뀌지 않습니다.</p>${takenAlong(group, issue)}`, { submit: '모두 닫기', onSubmit: async () => decideQuestion(group, { id: value, choice: 'dismiss' }, `같은 질문 ${group.length}건을 닫았습니다.`) });
+      else openDialog('답 없이 닫기', `<p>${esc(issue.text)}</p><p>같은 것을 묻는 질문 <strong>${group.length}건</strong>(항목 ${new Set(group.map(entry => entry.itemId)).size}건)을 답 없이 함께 닫습니다. 항목의 내용은 바뀌지 않습니다.</p>${takenAlong(group, issue)}`, { submit: '모두 닫기', onSubmit: async () => decideQuestion(group, { id: value, choice: 'dismiss' }, `같은 질문 ${group.length}건을 닫았습니다.`, capturedRevision) });
       break; }
     case 'issue-answer': { const issue = view.issues.find(entry => entry.id === value);
       if (!issue) break;
+      const capturedRevision = view.revision;
       const group = sameQuestions(issue);
-      openDialog('질문에 답변', `<p>${esc(issue.text)}</p>${group.length > 1 ? `<p class="st-small">같은 것을 묻는 질문 ${group.length}건(항목 ${new Set(group.map(entry => entry.itemId)).size}건)에 함께 답합니다.</p>${takenAlong(group, issue)}` : ''}${field('note', '답변', '<textarea name="note" rows="3" required></textarea>', group.length > 1 ? '400자까지 입력할 수 있습니다. 답변은 질문이 붙은 각 항목에 기록됩니다.' : '400자까지 입력할 수 있습니다. 답변은 이 항목에 기록됩니다.')}`, { onSubmit: async data => decideQuestion(group, { id: value, note: String(data.get('note') ?? '') }, group.length > 1 ? `같은 질문 ${group.length}건에 답변을 기록했습니다.` : '답변을 기록했습니다.') }); break; }
+      openDialog('질문에 답변', `<p>${esc(issue.text)}</p>${group.length > 1 ? `<p class="st-small">같은 것을 묻는 질문 ${group.length}건(항목 ${new Set(group.map(entry => entry.itemId)).size}건)에 함께 답합니다.</p>${takenAlong(group, issue)}` : ''}${field('note', '답변', '<textarea name="note" rows="3" required></textarea>', group.length > 1 ? '400자까지 입력할 수 있습니다. 답변은 질문이 붙은 각 항목에 기록됩니다.' : '400자까지 입력할 수 있습니다. 답변은 이 항목에 기록됩니다.')}`, { onSubmit: async data => decideQuestion(group, { id: value, note: String(data.get('note') ?? '') }, group.length > 1 ? `같은 질문 ${group.length}건에 답변을 기록했습니다.` : '답변을 기록했습니다.', capturedRevision) }); break; }
     case 'issue-split': await act('studio.issue.split', { id: value }, '묶음에서 떼었습니다. 이 질문은 따로 답합니다.'); break;
     case 'more-questions': questionLimit += QUESTION_PAGE; render(); break;
-    case 'baseline': { const confirmed = requirements().filter(entry => entry.status === 'confirmed').length, drafts = requirements().filter(entry => entry.status === 'draft').length;
-      openDialog('기준선 만들기', `<p>지금 확정된 요구사항 <strong>${confirmed}건</strong>과 확정된 산출물 항목을 기준선으로 묶어 보관합니다. 초안 ${drafts}건은 들어가지 않고 계속 고도화할 수 있습니다.</p>${field('name', '기준선 이름', `<input type="text" name="name" value="${view.baselines.length ? '변경 반영' : '1차 요구사항 확정'}" required>`)}<p class="muted">기준선 뒤에도 문서를 넣을 수 있습니다. 기준선에 든 내용이 바뀌면 ‘이후 변경’으로 표시하고 다음 기준선에서 묶습니다.</p>`, { submit: '만들기', onSubmit: async data => submitAction('studio.baseline', { name: String(data.get('name') ?? '') }, '기준선을 만들었습니다.') }); break; }
+    case 'baseline': { const capturedRevision = view.revision;
+      const confirmed = requirements().filter(entry => entry.status === 'confirmed').length, drafts = requirements().filter(entry => entry.status === 'draft').length;
+      openDialog('기준선 만들기', `<p>지금 확정된 요구사항 <strong>${confirmed}건</strong>과 확정된 산출물 항목을 기준선으로 묶어 보관합니다. 초안 ${drafts}건은 들어가지 않고 계속 고도화할 수 있습니다.</p>${field('name', '기준선 이름', `<input type="text" name="name" value="${view.baselines.length ? '변경 반영' : '1차 요구사항 확정'}" required>`)}<p class="muted">기준선 뒤에도 문서를 넣을 수 있습니다. 기준선에 든 내용이 바뀌면 ‘이후 변경’으로 표시하고 다음 기준선에서 묶습니다.</p>`, { submit: '만들기', onSubmit: async data => submitAction('studio.baseline', { name: String(data.get('name') ?? '') }, '기준선을 만들었습니다.', capturedRevision) }); break; }
     case 'enable': await act('studio.enable', { type: value, enabled: true }, (view.pending.waiting[value] ?? 0) ? '켰습니다. ‘AI 분석 진행’을 누르면 표시해 둔 조각으로 초안을 만듭니다.' : '켰습니다. 관련 문서를 넣거나 직접 작성해 주세요.'); selected.type = value; render(); break;
     case 'handoff': case 'handoff-configure': case 'handoff-finish':
       try { await ({ handoff: handoffDialog, 'handoff-configure': configureHandoff, 'handoff-finish': finishHandoff })[action](value); }

@@ -225,7 +225,7 @@ public interface BoardRepository extends JpaRepository<Board, Long>, BoardReposi
 
         // [V2_12 결속] 사용자 삭제 시 게시글 저자를 시스템 계정으로 재귀속 — 콘텐츠 보존 정책
         // (fk_tb_bbs_item_tb_user_info NO ACTION 하에서 저자 행 삭제 전 필수)
-        @Modifying(clearAutomatically = true)
+        @Modifying(clearAutomatically = true, flushAutomatically = true)
         @Query("UPDATE Board b SET b.userId = :newUserId WHERE b.userId IN :userIds")
         int reassignAuthorByUserIdIn(@Param("userIds") List<String> userIds,
                         @Param("newUserId") String newUserId);

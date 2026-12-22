@@ -335,4 +335,14 @@ describe('SearchResultsContent 사용자 검색 계약', () => {
       expect(mocks.getHeadMenus).not.toHaveBeenCalled();
     });
   });
+
+  it('메뉴 바로가기 검색은 앞뒤 공백을 제거하고 대소문자를 구분하지 않는다', async () => {
+    mocks.getHeadMenus.mockResolvedValue([
+      { menuNo: 1, menuNm: 'FAQ 게시판', modernRoute: '/admin/community/faq' },
+    ]);
+
+    render(<SearchResultsContent initialResults={emptyResults} query="  faq " />);
+
+    expect(await screen.findByText('FAQ 게시판')).toBeInTheDocument();
+  });
 });

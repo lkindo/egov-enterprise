@@ -165,12 +165,15 @@ export default function SecurityGroupClient() {
   };
 
   const deleteMutation = useMutation({
-    mutationFn: (groupId: string) => groupAdminService.deleteGroup(groupId),
+    mutationFn: ({ groupId, version }: { groupId: string; version: number }) => groupAdminService.deleteGroup(groupId, version),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: GROUPS_QUERY_KEY });
       toast('분류 그룹을 삭제했습니다.', 'success');
     },
-    onError: () => toast('삭제 처리 중 시스템 예외가 발생했습니다.', 'error'),
+    onError: (deleteError: unknown) => {
+      queryClient.invalidateQueries({ queryKey: GROUPS_QUERY_KEY });
+      toast(extractErrorMessage(deleteError, '삭제 처리 중 시스템 예외가 발생했습니다.'), 'error');
+    },
     onSettled: () => {
       deletePendingRef.current = false;
       setDeletingGroupId(null);
@@ -209,6 +212,12 @@ export default function SecurityGroupClient() {
   /** 파괴적 액션은 native confirm 대신 useConfirm — 본문에 대상 그룹 명칭을 노출한다. */
   const handleDelete = async (group: GroupManage) => {
     if (deletePendingRef.current || submitPendingRef.current) return;
+    if (typeof group.version !== 'number') {
+      void queryClient.invalidateQueries({ queryKey: GROUPS_QUERY_KEY });
+      toast('그룹 버전 정보를 확인하지 못했습니다. 목록을 다시 불러온 뒤 시도해 주세요.', 'error');
+      return;
+    }
+    const version = group.version;
     deletePendingRef.current = true;
     setDeletingGroupId(group.groupId);
     try {
@@ -223,7 +232,7 @@ export default function SecurityGroupClient() {
         setDeletingGroupId(null);
         return;
       }
-      deleteMutation.mutate(group.groupId);
+      deleteMutation.mutate({ groupId: group.groupId, version });
     } catch {
       deletePendingRef.current = false;
       setDeletingGroupId(null);

@@ -57,12 +57,15 @@ test('code group owners match the capability that owns every production file rea
   const declared = [...Object.keys(CODE_GROUP_OWNERS), ...CORE_CODE_GROUPS].sort();
   assert.deepEqual([...readers.keys()].sort(), declared, '생산 코드가 읽는 그룹과 기능 선언(owns.commonCodeGroups)이 다르다');
   assert.deepEqual([...contributions.keys()].sort(), declared, '사용처 기여(CommonCodeUsageContributor)와 기능 선언이 다르다');
-  // 빈 스캔은 통과가 아니다 — core 그룹(COM033)과 표의 두 그룹(COM009·COM075)을 읽는다. 2026-10-10 실측은 네 그룹이었고
-  //   2026-10-16 게시판 목록이 COM004 를 걷어 셋이 됐다(유형 이름은 화면 상수가 정본이다).
-  assert.ok(readers.has('COM033') && readers.size >= 3, `읽힌 코드 그룹: ${[...readers.keys()].join(', ')}`);
-  assert.ok(contributions.has('COM033') && contributions.size >= 3, `사용처를 기여한 코드 그룹: ${[...contributions.keys()].join(', ')}`);
+  // 빈 스캔은 통과가 아니다 — 두 그룹(COM009·COM075)을 읽는다. COM004(게시판 유형)와 COM033(시스템 로그 처리 구분)은
+  //   미사용 조인을 걷어 생산 코드가 읽지 않는다.
+  assert.ok(readers.size >= 2 && readers.has('COM009') && readers.has('COM075'), `읽힌 코드 그룹: ${[...readers.keys()].join(', ')}`);
+  assert.ok(contributions.size >= 2 && contributions.has('COM009') && contributions.has('COM075'), `사용처를 기여한 코드 그룹: ${[...contributions.keys()].join(', ')}`);
   // 게시판 유형 이름은 공통코드에서 읽지 않는다 — 다시 읽으면 화면 상수와 정본이 둘이 된다(GAP-BOARD-002).
   assert.equal(readers.has('COM004'), false, `COM004 를 읽는 생산 Java: ${(readers.get('COM004') ?? []).map(file => file.path).join(', ')}`);
+  // 시스템 로그 처리 구분도 코드 값을 그대로 보이며 COM033 을 읽지 않는다.
+  assert.equal(readers.has('COM033'), false, `COM033 을 읽는 생산 Java: ${(readers.get('COM033') ?? []).map(file => file.path).join(', ')}`);
+  assert.equal(contributions.has('COM033'), false, `COM033 을 기여하는 생산 Java: ${(contributions.get('COM033') ?? []).map(file => file.path).join(', ')}`);
   // 표의 소유자는 실제 기능이다.
   for (const owner of Object.values(CODE_GROUP_OWNERS)) assert.ok(catalog.capabilities.some(capability => capability.id === owner), owner);
 });
@@ -112,8 +115,8 @@ test('the migration tool code bindings cover every production code group and onl
     assert.ok(groups.has(row.group), `${row.group} 를 읽는 생산 Java 가 없다`);
     assert.equal(tableOwner(row.table), CODE_GROUP_OWNERS[row.group] ?? 'core', `${row.table} 과 ${row.group} 의 소유 기능이 다르다`);
   }
-  // 빈 대조는 통과가 아니다 — core 표(tb_sys_log)의 바인딩은 어느 구성에도 있다.
-  assert.ok(checked >= 1 && rows.some(row => row.table === 'tb_sys_log'), `대조한 바인딩 ${checked}개`);
+  // 빈 대조는 통과가 아니다 — 결재·게시판 바인딩 네 건이 모두 대조된다.
+  assert.ok(checked >= 4 && rows.some(row => row.table === 'tb_ifml_atrz_info'), `대조한 바인딩 ${checked}개`);
 });
 
 test('the code binding reader refuses rows it cannot read and ignores commented rows', () => {

@@ -15,6 +15,7 @@ export function useBoardRegistDraft({
   form,
   secretRequired,
   selectedMediaFiles,
+  getSelectedMediaFiles,
   onRestoreFiles,
 }: {
   userKey: string | number | null | undefined;
@@ -25,6 +26,7 @@ export function useBoardRegistDraft({
   /** 게시판이 비밀글을 강제한다(비밀글 정책 REQUIRED) — 폼 값과 무관하게 비밀글로 저장되는 글이다. */
   secretRequired: boolean;
   selectedMediaFiles: File[];
+  getSelectedMediaFiles?: () => File[];
   onRestoreFiles: (files: File[]) => void;
 }) {
   const { toast } = useToast();
@@ -48,7 +50,7 @@ export function useBoardRegistDraft({
       // 보관하는 것은 화면이 약속한 열람 범위다 — 비밀글을 강제하는 게시판의 글은 폼 값이 공개여도 비밀글이다.
       secret: secretRequired || form.getValues('scrtYn') === 'Y',
     }),
-    getFiles: () => selectedMediaFiles,
+    getFiles: () => (getSelectedMediaFiles ? getSelectedMediaFiles() : selectedMediaFiles),
     onRestoreFiles,
     // 되살린 초안도 아직 저장하지 않은 입력으로 두어 미저장 보호가 감지하게 한다.
     onRestore: (data) => {

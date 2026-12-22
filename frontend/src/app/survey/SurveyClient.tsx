@@ -72,14 +72,15 @@ export default function SurveyClient() {
       className: 'text-right',
       accessor: (item: Survey) => (
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
             router.push(`/survey/${item.srvySn}`);
           }}
-          aria-label={`${item.srvyTtl || '설문'} 상세 이동`}
-          className="p-2 hover:bg-primary/10 text-primary rounded-lg transition-all"
+          aria-label={`${item.srvyTtl || `${item.srvySn}번 설문`} 상세 이동`}
+          className="p-2 hover:bg-primary/10 text-primary rounded-lg transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <ArrowRight size={18} />
+          <ArrowRight size={18} aria-hidden="true" />
         </button>
       )
     }

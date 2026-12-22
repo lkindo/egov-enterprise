@@ -27,6 +27,8 @@ interface UploaderBaseProps {
   onFilesChange?: (files: File[]) => void;
   disabled?: boolean;
   maxFiles?: number;
+  /** 선택 시점에 최신 첨부 한도를 동기적으로 계산할 때 쓴다(예: 본문 미디어 디바운스 중 남은 슬롯 확인). */
+  getMaxFiles?: () => number;
   maxSizeMB?: number;
   accept?: string;
   className?: string;
@@ -79,6 +81,7 @@ export function StandardFileUploader({
   isAutoUpload = false,
   disabled = false,
   maxFiles = 5,
+  getMaxFiles,
   // [2026-09-27 DIP B5 F9] 기본값을 서버(FileService)가 받는 확장자·파일당 크기로 둔다. 종전 기본값은 모든 형식이라,
   //   고른 파일이 저장할 때 415 로 거부되는 것을 사용자가 뒤늦게 알았다.
   maxSizeMB = SERVER_MAX_FILE_SIZE_MB,
@@ -154,9 +157,10 @@ export function StandardFileUploader({
     });
 
     // 개수 초과: 남은 슬롯을 넘기면 조용히 버리지 않고 사용자에게 알린 뒤 슬롯만큼만 추가한다.
-    const remainingSlots = maxFiles - fileStates.length;
+    const effectiveMaxFiles = getMaxFiles ? getMaxFiles() : maxFiles;
+    const remainingSlots = effectiveMaxFiles - fileStates.length;
     if (freshFiles.length > remainingSlots) {
-      toast.error(`최대 ${maxFiles}개까지 첨부할 수 있습니다.`);
+      toast.error(`최대 ${effectiveMaxFiles}개까지 첨부할 수 있습니다.`);
     }
 
     const newFileStates: FileState[] = freshFiles.map(file => {
@@ -176,7 +180,7 @@ export function StandardFileUploader({
       if (autoUpload) newFileStates.forEach(fs => { void performActualUpload(fs); });
       toast.success(`${newFileStates.length}개의 파일이 추가되었습니다.`);
     }
-  }, [disabled, fileStates, maxFiles, maxSizeMB, accept, onFilesChange, autoUpload, performActualUpload, toast]);
+  }, [disabled, fileStates, maxFiles, getMaxFiles, maxSizeMB, accept, onFilesChange, autoUpload, performActualUpload, toast]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (disabled) return;

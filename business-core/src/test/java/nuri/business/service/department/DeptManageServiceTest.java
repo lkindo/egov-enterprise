@@ -271,10 +271,12 @@ class DeptManageServiceTest {
     void rootHierarchyPreservesNameAndDefaultsOrder(String parent) {
         var entity = DeptManage.builder().ognzId("D").ognzNm("keep").build();
         givenHierarchy(List.of(entity));
-        given(deptManageRepository.findById("D")).willReturn(Optional.of(versioned(entity)));
+        given(deptManageRepository.findAllById(any())).willReturn(List.of(versioned(entity)));
         deptManageService.updateDeptHierarchy(List.of(DeptManageDto.builder().ognzId("D").upOgnzId(parent).ognzNm("forged").version(0).build()));
         assertEquals("keep", entity.getOgnzNm());
         assertEquals(0, entity.getSortOrdr());
+        verify(deptManageRepository, times(1)).findAllById(any());
+        verify(deptManageRepository, never()).findById(anyString());
     }
 
     @Test
@@ -311,7 +313,7 @@ class DeptManageServiceTest {
         givenHierarchy(hierarchy);
         var items = List.of(DeptManageDto.builder().ognzId("D").upOgnzId("A0").sortOrdr(3).version(0).build());
         if (depth == 50) {
-            given(deptManageRepository.findById("D")).willReturn(Optional.of(versioned(entity)));
+            given(deptManageRepository.findAllById(any())).willReturn(List.of(versioned(entity)));
             deptManageService.updateDeptHierarchy(items);
             assertEquals("A0", entity.getUpOgnzId());
             assertEquals(3, entity.getSortOrdr());
@@ -327,8 +329,7 @@ class DeptManageServiceTest {
         var parent = DeptManage.builder().ognzId("P").ognzNm("parent").build();
         var child = DeptManage.builder().ognzId("C").upOgnzId("P").ognzNm("child").build();
         givenHierarchy(List.of(parent, child));
-        given(deptManageRepository.findById("P")).willReturn(Optional.of(versioned(parent)));
-        given(deptManageRepository.findById("C")).willReturn(Optional.of(versioned(child)));
+        given(deptManageRepository.findAllById(any())).willReturn(List.of(versioned(parent), versioned(child)));
         var parentMove = DeptManageDto.builder().ognzId("P").upOgnzId("C").sortOrdr(2).version(0).build();
         var childMove = DeptManageDto.builder().ognzId("C").upOgnzId(null).sortOrdr(1).version(0).build();
 
@@ -338,6 +339,8 @@ class DeptManageServiceTest {
         assertNull(child.getUpOgnzId());
         assertEquals("parent", parent.getOgnzNm());
         assertEquals("child", child.getOgnzNm());
+        verify(deptManageRepository, times(1)).findAllById(any());
+        verify(deptManageRepository, never()).findById(anyString());
     }
 
     @Test
@@ -345,9 +348,8 @@ class DeptManageServiceTest {
         var moved = DeptManage.builder().ognzId("A").build();
         var renamedMeanwhile = DeptManage.builder().ognzId("B").build();
         givenHierarchy(List.of(moved, renamedMeanwhile, DeptManage.builder().ognzId("P").build()));
-        given(deptManageRepository.findById("A")).willReturn(Optional.of(versioned(moved)));
         org.springframework.test.util.ReflectionTestUtils.setField(renamedMeanwhile, "version", 1);
-        given(deptManageRepository.findById("B")).willReturn(Optional.of(renamedMeanwhile));
+        given(deptManageRepository.findAllById(any())).willReturn(List.of(versioned(moved), renamedMeanwhile));
         var stale = List.of(DeptManageDto.builder().ognzId("A").upOgnzId("P").sortOrdr(1).version(0).build(),
                 DeptManageDto.builder().ognzId("B").upOgnzId("P").sortOrdr(2).version(0).build());
 

@@ -107,5 +107,16 @@ describe('설문 조사 목록 — 쪽을 옮기는 동안의 갱신 표시', ()
     expect(await screen.findByText('둘째 쪽 설문')).toBeInTheDocument();
     expect(listTable()).not.toHaveAttribute('aria-busy');
     expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
+
+    const arrowButton = screen.getByRole('button', { name: '둘째 쪽 설문 상세 이동' });
+    expect(arrowButton).toHaveAttribute('type', 'button');
+    expect(arrowButton.querySelector('[data-testid="icon-arrowright"]')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('제목이 비어 있는 설문은 번호 기반 상세 이동 라벨을 사용한다', async () => {
+    mocks.getSurveys.mockResolvedValue(pageOf(1, ''));
+    renderList();
+
+    expect(await screen.findByRole('button', { name: '1번 설문 상세 이동' })).toHaveAttribute('type', 'button');
   });
 });

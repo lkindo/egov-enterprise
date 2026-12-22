@@ -263,11 +263,37 @@ class GroupManageServiceTest {
     @Test
     @DisplayName("그룹 삭제")
     void deleteGroup() {
-        // When
-        groupManageService.deleteGroup("G1");
+        GroupManage entity = versioned(GroupManage.builder().groupId("G1").groupNm("Group1").build());
+        given(groupManageRepository.findByIdForUpdate("G1")).willReturn(Optional.of(entity));
 
-        // Then
-        verify(groupManageRepository).deleteById("G1");
+        groupManageService.deleteGroup("G1", 0);
+
+        verify(userRepository).clearGroupIdByGroupIdIn(List.of("G1"));
+        verify(groupManageRepository).delete(entity);
+    }
+
+    @Test
+    @DisplayName("그룹 삭제 - 존재하지 않으면 404, 버전 누락은 400, 낡은 버전은 409 로 거부하고 참조를 풀지 않는다")
+    void deleteGroupValidatesExistenceAndVersion() {
+        given(groupManageRepository.findByIdForUpdate("MISSING")).willReturn(Optional.empty());
+        var notFound = assertThrows(nuri.foundation.core.exception.BusinessException.class,
+                () -> groupManageService.deleteGroup("MISSING", 0));
+        assertThat(notFound.getErrorCode()).isEqualTo(nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND);
+
+        GroupManage entity = GroupManage.builder().groupId("G1").groupNm("Group1").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 2);
+        given(groupManageRepository.findByIdForUpdate("G1")).willReturn(Optional.of(entity));
+
+        var missingVersion = assertThrows(nuri.foundation.core.exception.BusinessException.class,
+                () -> groupManageService.deleteGroup("G1", null));
+        assertThat(missingVersion.getErrorCode()).isEqualTo(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE);
+
+        var staleVersion = assertThrows(nuri.foundation.core.exception.BusinessException.class,
+                () -> groupManageService.deleteGroup("G1", 1));
+        assertThat(staleVersion.getErrorCode()).isEqualTo(nuri.foundation.core.exception.CommonErrorCode.CONCURRENT_MODIFICATION);
+
+        verify(userRepository, never()).clearGroupIdByGroupIdIn(any());
+        verify(groupManageRepository, never()).delete(any(GroupManage.class));
     }
 
     @Test

@@ -246,4 +246,17 @@ describe('StandardFileUploader', () => {
     expect(screen.queryByText('dropped.pdf')).not.toBeInTheDocument();
     expect(onFilesChange).toHaveBeenCalledTimes(1);
   });
+
+  it('getMaxFiles 콜백은 maxFiles prop 재렌더 없이 선택 시점의 최신 한도를 적용한다', () => {
+    let dynamicLimit = 2;
+    const onFilesChange = vi.fn();
+    render(<StandardFileUploader maxFiles={2} getMaxFiles={() => dynamicLimit} onFilesChange={onFilesChange} />);
+
+    dynamicLimit = 0;
+    fireEvent.change(input(), { target: { files: [file('blocked.pdf', 'application/pdf')] } });
+
+    expect(onFilesChange).not.toHaveBeenCalled();
+    expect(toastMocks.error).toHaveBeenCalledWith('최대 0개까지 첨부할 수 있습니다.');
+    expect(screen.queryByText('blocked.pdf')).not.toBeInTheDocument();
+  });
 });

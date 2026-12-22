@@ -313,21 +313,21 @@ describe('GroupAdminService — 보안 그룹 관리자 API 계약', () => {
   });
 
   describe('그룹 단건 삭제 (deleteGroup)', () => {
-    it('지정한 groupId 경로로만 DELETE 한다 — 컬렉션 경로로 떨어지면 다중 삭제가 실행된다', async () => {
+    it('지정한 groupId 경로와 version 쿼리로만 DELETE 한다 — 컬렉션 경로로 떨어지면 다중 삭제가 실행된다', async () => {
       // 백엔드는 컬렉션 DELETE 를 다중 삭제 엔드포인트로 열어 두었다. 경로 변수가 사라지면
       // 404 로 끝나는 것이 아니라 **실제로 실행되는 요청**이 되어 되돌릴 수 없다.
-      await groupAdminService.deleteGroup('GRP_0009');
+      await groupAdminService.deleteGroup('GRP_0009', 2);
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/GRP_0009`, undefined);
-      expect(client.delete).not.toHaveBeenCalledWith(BASE, undefined);
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/GRP_0009`, { params: { version: 2 } });
+      expect(client.delete).not.toHaveBeenCalledWith(BASE, expect.anything());
     });
 
     it('삭제 시 config(signal)가 유실되지 않는다', async () => {
       const { signal } = new AbortController();
 
-      await groupAdminService.deleteGroup('GRP_0009', { signal });
+      await groupAdminService.deleteGroup('GRP_0009', 0, { signal });
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/GRP_0009`, { signal });
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/GRP_0009`, { params: { version: 0 }, signal });
     });
 
     it('클라이언트는 삭제 가능 여부를 자체 판단하지 않는다 — 서버 오류를 그대로 전파한다', async () => {
@@ -335,7 +335,7 @@ describe('GroupAdminService — 보안 그룹 관리자 API 계약', () => {
       const conflict = new Error('그룹에 소속된 사용자가 존재합니다');
       client.delete.mockRejectedValueOnce(conflict);
 
-      await expect(groupAdminService.deleteGroup('GRP_0001')).rejects.toBe(conflict);
+      await expect(groupAdminService.deleteGroup('GRP_0001', 1)).rejects.toBe(conflict);
     });
   });
 
@@ -386,7 +386,7 @@ describe('GroupAdminService — 보안 그룹 관리자 API 계약', () => {
 
   describe('경로 격리', () => {
     it('단건 삭제와 다중 삭제는 서로 다른 경로를 쓴다 — 하나로 합쳐지면 삭제 범위가 뒤바뀐다', async () => {
-      await groupAdminService.deleteGroup('GRP_0001');
+      await groupAdminService.deleteGroup('GRP_0001', 0);
       await groupAdminService.deleteGroups(['GRP_0002', 'GRP_0003']);
 
       expect(client.delete.mock.calls.map((call) => call[0])).toEqual([
@@ -411,7 +411,7 @@ describe('GroupAdminService — 보안 그룹 관리자 API 계약', () => {
       await groupAdminService.getGroup('GRP_0001');
       await groupAdminService.createGroup({ groupNm: '신규그룹' });
       await groupAdminService.updateGroup('GRP_0001', { groupNm: '수정' });
-      await groupAdminService.deleteGroup('GRP_0002');
+      await groupAdminService.deleteGroup('GRP_0002', 0);
       await groupAdminService.deleteGroups(['GRP_0003']);
 
       const paths = [client.get, client.post, client.put, client.delete].flatMap((fn) =>

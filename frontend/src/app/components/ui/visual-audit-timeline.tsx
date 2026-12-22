@@ -61,11 +61,11 @@ export function VisualAuditTimeline({ logs, className, title = "시스템 로그
 
   const getActionIcon = (action?: string) => {
     switch (action) {
-      case 'CREATE': return <ShieldCheck size={16} />;
-      case 'DELETE': return <AlertCircle size={16} />;
-      case 'RESTORE': return <RotateCcw size={16} />;
-      case 'UPDATE': return <FileEdit size={16} />;
-      default: return <Clock size={16} />;
+      case 'CREATE': return <ShieldCheck size={16} aria-hidden="true" />;
+      case 'DELETE': return <AlertCircle size={16} aria-hidden="true" />;
+      case 'RESTORE': return <RotateCcw size={16} aria-hidden="true" />;
+      case 'UPDATE': return <FileEdit size={16} aria-hidden="true" />;
+      default: return <Clock size={16} aria-hidden="true" />;
     }
   };
 
@@ -76,7 +76,7 @@ export function VisualAuditTimeline({ logs, className, title = "시스템 로그
       <div className="flex flex-col md:flex-row items-center justify-end gap-3 pb-3 border-b border-border">
         <div className="flex items-center gap-3 w-full md:w-auto">
           <div className="relative flex-1 md:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} aria-hidden="true" />
             <input
               className="w-full h-[var(--control-h-sm)] bg-background border border-input rounded-md pl-9 pr-3 text-[length:var(--font-size-body)] font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden transition-colors"
               placeholder="검색"
@@ -99,6 +99,7 @@ export function VisualAuditTimeline({ logs, className, title = "시스템 로그
           // 펼칠 변경 내용이 있는 기록만 펼침 단추다. 내용 없는 기록에 단추·펼침 상태를 두면 눌러도 펼쳐지는 것이 없다.
           const expandable = Boolean(log.changes?.length);
           const expanded = expandable && expandedLog === log.id;
+          const detailId = `audit-log-detail-${log.id}`;
           const toggle = () => setExpandedLog(expanded ? null : log.id);
           const cardClassName = cn(
             "group rounded-md border transition-colors overflow-hidden",
@@ -108,7 +109,7 @@ export function VisualAuditTimeline({ logs, className, title = "시스템 로그
               <div className="px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <div className="w-8 h-8 rounded-md bg-muted flex items-center justify-center">
-                    <User size={16} className="text-muted-foreground" />
+                    <User size={16} className="text-muted-foreground" aria-hidden="true" />
                   </div>
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-3">
@@ -128,11 +129,11 @@ export function VisualAuditTimeline({ logs, className, title = "시스템 로그
                 <div className="flex items-center gap-4">
                   <div className="md:text-right">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                      <Clock size={12} /> {log.timestamp}
+                      <Clock size={12} aria-hidden="true" /> {log.timestamp}
                     </div>
                     <p className="text-xs font-bold text-foreground font-mono mt-1 opacity-100">{log.ipAddress}</p>
                   </div>
-                  {expandable ? (expanded ? <ChevronUp size={16} className="text-primary" /> : <ChevronDown size={16} className="text-muted-foreground" />) : null}
+                  {expandable ? (expanded ? <ChevronUp size={16} className="text-primary" aria-hidden="true" /> : <ChevronDown size={16} className="text-muted-foreground" aria-hidden="true" />) : null}
                 </div>
               </div>
           );
@@ -151,41 +152,42 @@ export function VisualAuditTimeline({ logs, className, title = "시스템 로그
 
             {/* Log Card */}
             {expandable ? (
-            <div
-              onClick={toggle}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  // Space 의 기본 동작(스크롤)이 둘레 스크롤 상자와 문서를 함께 움직이지 않게 막는다.
-                  e.preventDefault();
-                  toggle();
-                }
-              }}
-              role="button"
-              tabIndex={0}
-              aria-expanded={expanded}
-              className={cn(
-                cardClassName,
-                "cursor-pointer focus-visible:outline-hidden focus:ring-2 focus:ring-primary",
-                !expanded && "hover:bg-muted/40"
-              )}
-            >
-              {summary}
+            <div className={cardClassName}>
+              <button
+                type="button"
+                onClick={toggle}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    // Space 의 기본 동작(스크롤)이 둘레 스크롤 상자와 문서를 함께 움직이지 않게 막는다.
+                    e.preventDefault();
+                    toggle();
+                  }
+                }}
+                aria-expanded={expanded}
+                aria-controls={expanded ? detailId : undefined}
+                className={cn(
+                  "w-full text-left cursor-pointer focus-visible:outline-hidden focus:ring-2 focus:ring-primary",
+                  !expanded && "hover:bg-muted/40"
+                )}
+              >
+                {summary}
+              </button>
 
-              {/* Expanded Detail: Side-by-Side Diff */}
+              {/* Expanded Detail: Side-by-Side Diff (outside button so heading/diff text stay selectable and valid HTML) */}
               {expanded && (
-                <div className="px-4 pb-3 pt-3 border-t border-border bg-muted space-y-3">
+                <div id={detailId} className="px-4 pb-3 pt-3 border-t border-border bg-muted space-y-3">
                   <h4 className="text-xs font-bold text-primary mb-2 flex items-center gap-2">
-                    <FileEdit size={12} /> 변경 내용
+                    <FileEdit size={12} aria-hidden="true" /> 변경 내용
                   </h4>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {log.changes?.map((change, cIdx) => (
                       <div key={cIdx} className="space-y-2 p-3 rounded-md bg-card border border-border">
-                        <label className="text-[length:var(--font-size-body)] font-bold text-foreground">{change.field}</label>
+                        <p className="text-[length:var(--font-size-body)] font-bold text-foreground">{change.field}</p>
                         <div className="flex items-center gap-3">
                           <div className="flex-1 p-2 rounded-md bg-destructive/10 border border-destructive/20 text-[length:var(--font-size-body)] font-medium text-destructive-emphasis line-through">
                             {change.before}
                           </div>
-                          <ArrowRight size={14} className="text-muted-foreground" />
+                          <ArrowRight size={14} className="text-muted-foreground" aria-hidden="true" />
                           <div className="flex-1 p-2 rounded-md bg-success/10 border border-success/20 text-[length:var(--font-size-body)] font-bold text-success-emphasis">
                             {change.after}
                           </div>

@@ -1,12 +1,16 @@
 import { render, screen } from '@testing-library/react';
+import { useForm } from 'react-hook-form';
 import { describe, expect, it, vi } from 'vitest';
 import { expectNoAxeViolations } from '@/test-utils/axe';
 
 import { BoardMakerWizard } from '../BoardMakerWizard';
+import { BoardMakerStep3Summary } from '../BoardMakerStep3Summary';
+import type { BoardMakerFormValues } from '../board-maker-schema';
 
 // 다른 관리 화면으로 가는 길은 라우트와 같은 판정(canOpenPage)으로 보인다 — 목적지 권한을 가진 관리자로 렌더한다.
 // [2026-10-26 ADR-0043 결정 1] 마법사는 게시판만 만든다 — 게시판 만들기 권한만으로 연다.
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['BBS_MST_READ', 'BBS_MST_CREATE'], authorizationVersion: 'v1' } }) }));
+const authState = vi.hoisted(() => ({ permissions: ['BBS_MST_READ', 'BBS_MST_CREATE'] }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: authState.permissions, authorizationVersion: 'v1' } }) }));
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   // [2026-09-08 PD-CMTY-001] 마법사가 커뮤니티 귀속 후보를 조회한다.
@@ -54,5 +58,26 @@ describe('BoardMakerWizard 는 집행되지 않는 게시판 옵션을 묻지 �
     const { container } = render(<BoardMakerWizard />);
     expect(screen.getByText('게시판 명칭')).toBeInTheDocument();
     await expectNoAxeViolations(container);
+  });
+
+  it('3단계 요약의 새 창 링크는 접근 가능한 이름에 (새 창)을 포함한다', () => {
+    authState.permissions = ['BBS_MST_READ', 'BBS_MST_CREATE', 'AUTHRT_READ'];
+    try {
+      function SummaryHarness() {
+        const { watch } = useForm<BoardMakerFormValues>({
+          defaultValues: {
+            ansYn: 'Y', stsfdgYn: 'N', rcmdtnUseYn: 'N', rsvtPstgPsbltyYn: 'N',
+            upendFixPsbltyYn: 'N', prvtPstPlcyCd: 'NONE',
+          } as BoardMakerFormValues,
+        });
+        return <BoardMakerStep3Summary bbsTtl="테스트 게시판" bbsExpln="" purpose="notice"
+          selectedTemplate="TMPLT_BASIC" watch={watch} attachmentSummary="사용 안 함" />;
+      }
+      render(<SummaryHarness />);
+      const link = screen.getByRole('link', { name: /권한 정책 관리에서 그룹별 게시글 권한 확인하기/ });
+      expect(link).toHaveAccessibleName(/\(새 창\)/);
+    } finally {
+      authState.permissions = ['BBS_MST_READ', 'BBS_MST_CREATE'];
+    }
   });
 });

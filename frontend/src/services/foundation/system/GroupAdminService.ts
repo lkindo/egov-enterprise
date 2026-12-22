@@ -68,8 +68,8 @@ class GroupAdminService extends ApiService {
   }
 
   /** 그룹 삭제 */
-  async deleteGroup(groupId: string, config?: AxiosRequestConfig): Promise<void> {
-    return this.executeGenerated(deleteGroupOperation, { path: { groupId }, config });
+  async deleteGroup(groupId: string, version: number, config?: AxiosRequestConfig): Promise<void> {
+    return this.executeGenerated(deleteGroupOperation, { path: { groupId }, query: { version }, config });
   }
 
   /** 그룹 다중 삭제 */

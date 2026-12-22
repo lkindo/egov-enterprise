@@ -13,7 +13,7 @@ interface PagePayload<T> {
 
 interface CleanupUser { userId: string }
 interface CleanupMenu { menuNo: number; menuNm: string }
-interface CleanupGroup { groupId: string; groupNm?: string }
+interface CleanupGroup { groupId: string; groupNm?: string; version?: number }
 interface CleanupAuthority { code: string; version: string }
 
 function extractPage<T>(response: AxiosResponse<ApiEnvelope<PagePayload<T>>>): T[] {
@@ -457,9 +457,10 @@ export async function cleanup() {
         g.groupId?.startsWith('GROUP_E2E_') || g.groupNm?.startsWith('E2E Group')
       );
       for (const group of testGroups) {
+        if (typeof group.version !== 'number') throw new Error('Incomplete classification group response');
         process.stdout.write('  - Deleting test group... ');
         activeContext = { stage: 'cleanup', method: 'DELETE', pathCategory: 'group-item' };
-        await client.delete(`${API_BASE}/admin/system/groups/${group.groupId}`, { headers });
+        await client.delete(`${API_BASE}/admin/system/groups/${group.groupId}`, { headers, params: { version: group.version } });
         console.log('DONE');
       }
       console.log(`  => ${testGroups.length} group(s) cleaned.`);

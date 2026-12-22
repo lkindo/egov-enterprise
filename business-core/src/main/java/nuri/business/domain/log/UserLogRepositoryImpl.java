@@ -6,6 +6,9 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
 import jakarta.persistence.criteria.*;
 import lombok.RequiredArgsConstructor;
+import nuri.business.domain.user.entity.User;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.persistence.VendorSqlDialect;
 import nuri.foundation.core.persistence.VendorSqlDialect.UpsertColumn;
 import org.springframework.data.domain.Page;
@@ -70,17 +73,24 @@ public class UserLogRepositoryImpl implements UserLogRepositoryCustom {
 
     @Override
     public Page<UserLog> searchUserLogs(String searchWrd, String searchBgnDe, String searchEndDe, Pageable pageable) {
+        long offset = pageable.getOffset();
+        if (offset < 0 || offset > Integer.MAX_VALUE) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "조회 가능한 페이지 범위를 초과했습니다.");
+        }
+
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<UserLog> cq = cb.createQuery(UserLog.class);
         Root<UserLog> root = cq.from(UserLog.class);
 
-        // JOIN 으로 사용자 정보 조회 (N+1 방지)
-        Join<UserLog, Object> userJoin = root.join("vnUserMaster", JoinType.LEFT);
+        // FETCH JOIN 으로 사용자 정보 함께 조회 (N+1 방지)
+        Fetch<UserLog, User> userFetch = root.fetch("vnUserMaster", JoinType.LEFT);
 
         List<Predicate> predicates = new ArrayList<>();
 
         // 사용자명 검색 조건
         if (searchWrd != null && !searchWrd.isEmpty()) {
+            @SuppressWarnings("unchecked")
+            Join<UserLog, User> userJoin = (Join<UserLog, User>) userFetch;
             predicates.add(cb.like(userJoin.get("userNm"), "%" + searchWrd + "%"));
         }
 
@@ -93,12 +103,12 @@ public class UserLogRepositoryImpl implements UserLogRepositoryCustom {
         }
 
         cq.where(predicates.toArray(new Predicate[0]));
-        // 같은 날짜 안에서도 복합 기본키 순서를 고정해 목록의 페이지 경계가 흔들리지 않게 한다.
+        // pk_tb_user_log(ocrn_ymd, dmnd_user_id, mthd_nm, srvc_nm) 순서를 맞춰 페이지 경계를 고정한다.
         cq.orderBy(cb.desc(root.get("ocrnYmd")), cb.desc(root.get("dmndUserId")),
-                cb.desc(root.get("srvcNm")), cb.desc(root.get("mthdNm")));
+                cb.desc(root.get("mthdNm")), cb.desc(root.get("srvcNm")));
 
         TypedQuery<UserLog> query = entityManager.createQuery(cq);
-        query.setFirstResult((int) pageable.getOffset());
+        query.setFirstResult((int) offset);
         query.setMaxResults(pageable.getPageSize());
 
         List<UserLog> content = query.getResultList();
@@ -106,10 +116,10 @@ public class UserLogRepositoryImpl implements UserLogRepositoryCustom {
         // 카운트 쿼리
         CriteriaQuery<Long> countCq = cb.createQuery(Long.class);
         Root<UserLog> countRoot = countCq.from(UserLog.class);
-        Join<UserLog, Object> countUserJoin = countRoot.join("vnUserMaster", JoinType.LEFT);
 
         List<Predicate> countPredicates = new ArrayList<>();
         if (searchWrd != null && !searchWrd.isEmpty()) {
+            Join<UserLog, User> countUserJoin = countRoot.join("vnUserMaster", JoinType.LEFT);
             countPredicates.add(cb.like(countUserJoin.get("userNm"), "%" + searchWrd + "%"));
         }
         if (searchBgnDe != null && !searchBgnDe.isEmpty() && searchEndDe != null && !searchEndDe.isEmpty()) {

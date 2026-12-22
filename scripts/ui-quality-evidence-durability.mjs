@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { scenarioContractSourceHash } from './ui-quality-scenario-contract-hash.mjs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   assertArtifactSafe,
@@ -108,27 +108,42 @@ const R12_PRIVACY_POLICY = Object.freeze({
   redactionProcedureRef: 'docs/04-operations/ui-ux-baseline-protocol.md#9-privacy-redaction-and-artifact-handling',
 });
 const R12_PRIVACY_RULE_HASH = sha256Hex(canonicalJsonBytes(R12_PRIVACY_POLICY));
-const COMBINED_V2_MANIFEST = JSON.parse(fs.readFileSync(
-  new URL('../config/ui-quality-scenarios.json', import.meta.url),
-  'utf8',
-));
-const COMBINED_V2_PLAN = buildExecutionPlan(COMBINED_V2_MANIFEST);
-const COMBINED_V2_MANIFEST_HASH = executionScenarioManifestHash(COMBINED_V2_MANIFEST);
-const COMBINED_V2_PLAN_HASH = sha256Hex(Buffer.from(stableJson(COMBINED_V2_PLAN), 'utf8'));
-const COMBINED_V2_PROTOCOL_HASH = sha256Hex(fs.readFileSync(
-  new URL(`../${COMBINED_V2_PROTOCOL_PATH}`, import.meta.url),
-));
-const R12_PUBLISHED_SUMMARY = JSON.parse(fs.readFileSync(
-  new URL(`../config/ui-quality-baseline/summaries/sha256-${R12_PUBLISHED_DIGEST}.json`, import.meta.url),
-  'utf8',
-));
-const R12_AUTOMATED_PAYLOAD_DIGEST = sha256Hex(canonicalJsonBytes(R12_PUBLISHED_SUMMARY.automated));
-const COMBINED_V2_STATE_CASE_BY_ID = new Map(
-  COMBINED_V2_PLAN.stateCases.map((stateCase) => [stateCase.caseId, stateCase]),
-);
-const COMBINED_V2_PERFORMANCE_BY_ID = new Map(
-  COMBINED_V2_PLAN.performanceCases.map((performanceCase) => [performanceCase.renderCaseId, performanceCase]),
-);
+const DEFAULT_REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function combinedV2ContextFor(repoRoot = DEFAULT_REPO_ROOT) {
+  const root = path.resolve(repoRoot);
+  const manifest = JSON.parse(fs.readFileSync(
+    path.join(root, 'config', 'ui-quality-scenarios.json'),
+    'utf8',
+  ));
+  const plan = buildExecutionPlan(manifest);
+  const manifestHash = executionScenarioManifestHash(manifest);
+  const planHash = sha256Hex(Buffer.from(stableJson(plan), 'utf8'));
+  const protocolHash = sha256Hex(fs.readFileSync(
+    path.join(root, ...COMBINED_V2_PROTOCOL_PATH.split('/')),
+  ));
+  const r12PublishedSummary = JSON.parse(fs.readFileSync(
+    path.join(root, 'config', 'ui-quality-baseline', 'summaries', `sha256-${R12_PUBLISHED_DIGEST}.json`),
+    'utf8',
+  ));
+  const r12AutomatedPayloadDigest = sha256Hex(canonicalJsonBytes(r12PublishedSummary.automated));
+  const stateCaseById = new Map(
+    plan.stateCases.map((stateCase) => [stateCase.caseId, stateCase]),
+  );
+  const performanceById = new Map(
+    plan.performanceCases.map((performanceCase) => [performanceCase.renderCaseId, performanceCase]),
+  );
+  return {
+    manifest,
+    plan,
+    manifestHash,
+    planHash,
+    protocolHash,
+    r12AutomatedPayloadDigest,
+    stateCaseById,
+    performanceById,
+  };
+}
 const TOOLING_PATHS = Object.freeze({
   runnerHash: 'frontend/scripts/ui-quality-baseline-runner.mjs',
   coreHash: 'frontend/scripts/ui-quality-baseline-core.mjs',
@@ -758,7 +773,7 @@ export function assertCompactSummary(summary) {
   return summary;
 }
 
-function assertCombinedStateCases(automated) {
+function assertCombinedStateCases(automated, ctx = combinedV2ContextFor()) {
   if (!Array.isArray(automated.stateCases)
     || automated.stateCases.length !== 96
     || automated.stateCases.length !== automated.plannedStateCaseCount) {
@@ -795,7 +810,7 @@ function assertCombinedStateCases(automated) {
     if (!Object.hasOwn(R12_SCENARIO_STATE_COUNTS, stateCase.scenarioId)) {
       throw new Error(`${label}.scenarioId is not in the closed eight-scenario population`);
     }
-    const plannedStateCase = COMBINED_V2_STATE_CASE_BY_ID.get(stateCase.caseId);
+    const plannedStateCase = ctx.stateCaseById.get(stateCase.caseId);
     if (!plannedStateCase
       || plannedStateCase.scenarioId !== stateCase.scenarioId
       || plannedStateCase.requiredTaskEvidenceId !== stateCase.requiredTaskEvidenceId) {
@@ -919,22 +934,23 @@ function automatedEvidenceDigest(summary) {
   }));
 }
 
-export function getCombinedV2ExecutionContract() {
+export function getCombinedV2ExecutionContract({ repoRoot = DEFAULT_REPO_ROOT } = {}) {
+  const ctx = combinedV2ContextFor(repoRoot);
   return {
     baselineRunId: COMBINED_V2_BASELINE_RUN_ID,
-    executionScenarioManifestHash: COMBINED_V2_MANIFEST_HASH,
-    executionPlanHash: COMBINED_V2_PLAN_HASH,
-    protocolHash: COMBINED_V2_PROTOCOL_HASH,
-    stateCaseBindings: COMBINED_V2_PLAN.stateCases.map((stateCase) => ({
+    executionScenarioManifestHash: ctx.manifestHash,
+    executionPlanHash: ctx.planHash,
+    protocolHash: ctx.protocolHash,
+    stateCaseBindings: ctx.plan.stateCases.map((stateCase) => ({
       caseId: stateCase.caseId,
       scenarioId: stateCase.scenarioId,
       requiredTaskEvidenceId: stateCase.requiredTaskEvidenceId,
     })),
-    performanceCaseBindings: COMBINED_V2_PLAN.performanceCases.map((performanceCase) => ({
+    performanceCaseBindings: ctx.plan.performanceCases.map((performanceCase) => ({
       renderCaseId: performanceCase.renderCaseId,
       scenarioId: performanceCase.scenarioId,
     })),
-    scenarioStepIds: Object.fromEntries(COMBINED_V2_MANIFEST.scenarios.map((scenario) => [
+    scenarioStepIds: Object.fromEntries(ctx.manifest.scenarios.map((scenario) => [
       scenario.id,
       scenario.journeySteps.map(({ id }) => id).sort(),
     ])),
@@ -1011,7 +1027,7 @@ function assertCombinedSourceRun(summary) {
   }
 }
 
-function assertCombinedManualEvidence(summary) {
+function assertCombinedManualEvidence(summary, ctx = combinedV2ContextFor()) {
   const manual = summary.manual;
   assertExactKeys(manual, COMBINED_MANUAL_KEYS, 'summary.manual');
   if (manual.requiredEvidenceCount !== 48
@@ -1080,7 +1096,7 @@ function assertCombinedManualEvidence(summary) {
       }
     }
     assertExactKeys(observation.coverage, MANUAL_COVERAGE_KEYS, `${label}.coverage`);
-    const expectedStepIds = COMBINED_V2_MANIFEST.scenarios
+    const expectedStepIds = ctx.manifest.scenarios
       .find(({ id }) => id === observation.scenarioId)?.journeySteps
       .map(({ id }) => id).sort();
     if (!expectedStepIds || !Array.isArray(observation.coverage.stepIds)
@@ -1162,7 +1178,8 @@ function assertCombinedManualEvidence(summary) {
   }
 }
 
-export function assertCombinedCompactSummary(summary) {
+export function assertCombinedCompactSummary(summary, { repoRoot = DEFAULT_REPO_ROOT } = {}) {
+  const ctx = combinedV2ContextFor(repoRoot);
   assertExactKeys(summary, COMBINED_SUMMARY_KEYS, 'combined compact summary');
   if (summary.schemaVersion !== 2
     || summary.evidenceKind !== 'ui-quality-baseline-combined-summary'
@@ -1184,15 +1201,15 @@ export function assertCombinedCompactSummary(summary) {
   assertHex(provenance.protocolHash, HEX64, 'provenance.protocolHash');
   if (provenance.protocolHashStatus !== 'recorded'
     || provenance.protocolHashVerifiedAtFinish !== true
-    || provenance.protocolHash !== COMBINED_V2_PROTOCOL_HASH) {
+    || provenance.protocolHash !== ctx.protocolHash) {
     throw new Error('combined provenance requires a nonzero execution-recorded protocol hash verified at finish');
   }
   if (provenance.executionPlanHashStatus !== 'recomputed-from-run-snapshot'
     || provenance.toolingHashStatus !== 'resolved-from-clean-build-commit') {
     throw new Error('combined derived provenance must declare its bounded non-retrospective source');
   }
-  if (provenance.executionScenarioManifestHash !== COMBINED_V2_MANIFEST_HASH
-    || provenance.executionPlanHash !== COMBINED_V2_PLAN_HASH) {
+  if (provenance.executionScenarioManifestHash !== ctx.manifestHash
+    || provenance.executionPlanHash !== ctx.planHash) {
     throw new Error('combined provenance does not match the exact frozen r13 manifest and execution plan');
   }
   assertHex(provenance.buildSha, HEX40, 'provenance.buildSha');
@@ -1257,7 +1274,7 @@ export function assertCombinedCompactSummary(summary) {
 
   assertExactKeys(summary.automated, AUTOMATED_KEYS, 'summary.automated');
   const automated = summary.automated;
-  if (sha256Hex(canonicalJsonBytes(automated)) === R12_AUTOMATED_PAYLOAD_DIGEST) {
+  if (sha256Hex(canonicalJsonBytes(automated)) === ctx.r12AutomatedPayloadDigest) {
     throw new Error('historical r12 automated payload cannot seed r13 combined evidence');
   }
   for (const key of AUTOMATED_KEYS.filter((key) => key.endsWith('Count'))) {
@@ -1273,15 +1290,15 @@ export function assertCombinedCompactSummary(summary) {
     || automated.invalidPerformanceCaseCount !== 0) {
     throw new Error('combined automated evidence must preserve exact 96 state and 48 performance completion');
   }
-  if (sha256Hex(canonicalJsonBytes(automated)) === R12_AUTOMATED_PAYLOAD_DIGEST
+  if (sha256Hex(canonicalJsonBytes(automated)) === ctx.r12AutomatedPayloadDigest
     || inventory.automatedInventoryDigest === R12_SOURCE_INVENTORY.automatedInventoryDigest) {
     throw new Error('historical r12 automated evidence cannot be relabeled as the fresh r13 run');
   }
-  assertCombinedStateCases(automated);
+  assertCombinedStateCases(automated, ctx);
   assertPerformance(automated);
-  const expectedPerformanceIds = [...COMBINED_V2_PERFORMANCE_BY_ID.keys()].sort();
+  const expectedPerformanceIds = [...ctx.performanceById.keys()].sort();
   for (const [index, performance] of automated.performance.entries()) {
-    const planned = COMBINED_V2_PERFORMANCE_BY_ID.get(performance.renderCaseId);
+    const planned = ctx.performanceById.get(performance.renderCaseId);
     if (performance.renderCaseId !== expectedPerformanceIds[index]
       || !planned
       || planned.scenarioId !== performance.scenarioId) {
@@ -1332,7 +1349,7 @@ export function assertCombinedCompactSummary(summary) {
     throw new Error('combined redaction requires closed role-only approval and zero unsafe artifacts');
   }
 
-  assertCombinedManualEvidence(summary);
+  assertCombinedManualEvidence(summary, ctx);
   if (!Array.isArray(summary.limitations) || summary.limitations.length !== 0) {
     throw new Error('measured combined evidence cannot retain unresolved evidence limitations');
   }
@@ -1395,7 +1412,7 @@ function assertJsonArtifactEntryPopulation(entries, expectedCount, label) {
   return parsed;
 }
 
-function combinedAutomatedEvidencePaths() {
+function combinedAutomatedEvidencePaths(ctx = combinedV2ContextFor()) {
   const expected = new Set(['run-summary.json', 'run-progress.json']);
   for (const scenarioId of Object.keys(R12_SCENARIO_STATE_COUNTS)) {
     for (const relativePath of [
@@ -1406,20 +1423,20 @@ function combinedAutomatedEvidencePaths() {
       `${scenarioId}/baseline-result.json`,
     ]) expected.add(relativePath);
   }
-  for (const stateCase of COMBINED_V2_PLAN.stateCases) {
+  for (const stateCase of ctx.plan.stateCases) {
     expected.add(`checkpoints/${stateCase.caseId}.json`);
     expected.add(`${stateCase.scenarioId}/axe/${stateCase.caseId}.json`);
   }
-  for (const performance of COMBINED_V2_PLAN.performanceCases) {
+  for (const performance of ctx.plan.performanceCases) {
     expected.add(`${performance.scenarioId}/performance/${performance.renderCaseId}.json`);
   }
   if (expected.size !== 282) throw new Error('combined execution plan artifact population is invalid');
   return expected;
 }
 
-function assertCombinedAutomatedRawProjection(automated, artifactsByPath) {
+function assertCombinedAutomatedRawProjection(automated, artifactsByPath, ctx = combinedV2ContextFor()) {
   const compactStateById = new Map(automated.stateCases.map((stateCase) => [stateCase.caseId, stateCase]));
-  for (const planned of COMBINED_V2_PLAN.stateCases) {
+  for (const planned of ctx.plan.stateCases) {
     const checkpoint = artifactsByPath.get(`checkpoints/${planned.caseId}.json`);
     const axe = artifactsByPath.get(`${planned.scenarioId}/axe/${planned.caseId}.json`);
     if (!checkpoint || !axe || checkpoint.caseId !== planned.caseId || axe.caseId !== planned.caseId
@@ -1460,14 +1477,14 @@ function assertCombinedAutomatedRawProjection(automated, artifactsByPath) {
   const compactPerformanceById = new Map(
     automated.performance.map((performance) => [performance.renderCaseId, performance]),
   );
-  for (const planned of COMBINED_V2_PLAN.performanceCases) {
+  for (const planned of ctx.plan.performanceCases) {
     const observation = artifactsByPath.get(
       `${planned.scenarioId}/performance/${planned.renderCaseId}.json`,
     );
     if (!observation || observation.renderCaseId !== planned.renderCaseId
       || classifyPerformanceObservation(
         observation.conditionRuns,
-        COMBINED_V2_MANIFEST.repeatPolicy,
+        ctx.manifest.repeatPolicy,
       ).status !== 'lab-performance-observed'
       || observation.status !== 'lab-performance-observed'
       || observation.invalidReasonCode !== null
@@ -1491,14 +1508,14 @@ function assertCombinedAutomatedRawProjection(automated, artifactsByPath) {
   const snapshots = Object.keys(R12_SCENARIO_STATE_COUNTS).flatMap((scenarioId) => {
     const snapshot = artifactsByPath.get(`${scenarioId}/manifest-snapshot.json`);
     if (!snapshot || snapshot.scenarioId !== scenarioId
-      || snapshot.manifestHash !== COMBINED_V2_MANIFEST_HASH
-      || snapshot.executionPlanHash !== COMBINED_V2_PLAN_HASH
+      || snapshot.manifestHash !== ctx.manifestHash
+      || snapshot.executionPlanHash !== ctx.planHash
       || !Array.isArray(snapshot.cases)) {
       throw new Error('combined raw execution plan snapshot is missing or substituted');
     }
     return snapshot.cases;
   }).sort((left, right) => left.caseId.localeCompare(right.caseId));
-  const expectedStateCases = [...COMBINED_V2_PLAN.stateCases]
+  const expectedStateCases = [...ctx.plan.stateCases]
     .sort((left, right) => left.caseId.localeCompare(right.caseId));
   assertStableEqual(snapshots, expectedStateCases, 'combined raw execution plan snapshots');
 }
@@ -1514,7 +1531,9 @@ export function prepareCombinedAutomatedEvidence({
   runSummary,
   runProgress,
   environmentRecords,
+  repoRoot = DEFAULT_REPO_ROOT,
 } = {}) {
+  const ctx = combinedV2ContextFor(repoRoot);
   if (baselineRunId !== COMBINED_V2_BASELINE_RUN_ID) {
     throw new Error('combined automated evidence is reserved for the exact r13 run');
   }
@@ -1550,7 +1569,7 @@ export function prepareCombinedAutomatedEvidence({
   if (evidenceEntries.length !== 282) {
     throw new Error('runner-emitted seal must be the separate 283rd automated JSON artifact');
   }
-  const expectedPaths = [...combinedAutomatedEvidencePaths()].sort();
+  const expectedPaths = [...combinedAutomatedEvidencePaths(ctx)].sort();
   const observedPaths = evidenceEntries.map(({ relativePath }) => relativePath).sort();
   if (observedPaths.some((relativePath, index) => relativePath !== expectedPaths[index])) {
     throw new Error('sealed automated evidence has a missing, extra, or substituted artifact path');
@@ -1648,19 +1667,19 @@ export function prepareCombinedAutomatedEvidence({
   }
 
   assertExactKeys(automated, AUTOMATED_KEYS, 'combined automated evidence');
-  if (sha256Hex(canonicalJsonBytes(automated)) === R12_AUTOMATED_PAYLOAD_DIGEST) {
+  if (sha256Hex(canonicalJsonBytes(automated)) === ctx.r12AutomatedPayloadDigest) {
     throw new Error('historical r12 automated payload cannot seed r13 combined evidence');
   }
-  assertCombinedStateCases(automated);
+  assertCombinedStateCases(automated, ctx);
   assertPerformance(automated);
   assertCombinedScenarioBreakdown(automated);
   for (const performance of automated.performance) {
-    const planned = COMBINED_V2_PERFORMANCE_BY_ID.get(performance.renderCaseId);
+    const planned = ctx.performanceById.get(performance.renderCaseId);
     if (!planned || planned.scenarioId !== performance.scenarioId) {
       throw new Error('combined performance evidence is not in the exact r13 execution plan');
     }
   }
-  assertCombinedAutomatedRawProjection(automated, artifactsByPath);
+  assertCombinedAutomatedRawProjection(automated, artifactsByPath, ctx);
 
   const allArtifactBytes = [...automatedArtifactBytes, ...diagnosticArtifactBytes];
   const automatedInventoryDigest = aggregatePathBoundContentDigest(parsedAutomatedEntries);
@@ -1718,6 +1737,7 @@ export function buildCombinedCompactSummary({
   automatedEvidence,
   manualObservations,
   redaction,
+  repoRoot = DEFAULT_REPO_ROOT,
 } = {}) {
   assertExactKeys(
     automatedEvidence,
@@ -1769,12 +1789,12 @@ export function buildCombinedCompactSummary({
     status: 'collected',
     observations,
   };
-  return assertCombinedCompactSummary(summary);
+  return assertCombinedCompactSummary(summary, { repoRoot });
 }
 
-function assertPublishedSummary(summary) {
+function assertPublishedSummary(summary, { repoRoot = DEFAULT_REPO_ROOT } = {}) {
   if (summary?.schemaVersion === 1) return assertCompactSummary(summary);
-  if (summary?.schemaVersion === 2) return assertCombinedCompactSummary(summary);
+  if (summary?.schemaVersion === 2) return assertCombinedCompactSummary(summary, { repoRoot });
   throw new Error('published summary schema version is unsupported');
 }
 
@@ -1798,12 +1818,12 @@ export function approveR12CompactSummary(summary, { reviewerRole } = {}) {
   return assertCompactSummary(approved);
 }
 
-function assertEntry(entry, summary, index) {
+function assertEntry(entry, summary, index, { repoRoot = DEFAULT_REPO_ROOT } = {}) {
   assertExactKeys(entry, ENTRY_KEYS, 'baseline index entry');
   if (entry.schemaVersion !== summary?.schemaVersion || entry.status !== 'published') {
     throw new Error('entry status and schema version must match the immutable published summary');
   }
-  assertPublishedSummary(summary);
+  assertPublishedSummary(summary, { repoRoot });
   const digest = sha256Hex(canonicalJsonBytes(summary));
   if (entry.artifactDigest !== digest) throw new Error('entry artifact digest does not match canonical summary bytes');
   assertHex(entry.artifactDigest, HEX64, 'entry.artifactDigest');
@@ -1866,8 +1886,9 @@ export function buildPublishedIndexEntry({
   immutableObjectIdentity,
   createdAt,
   supersedes,
+  repoRoot = DEFAULT_REPO_ROOT,
 } = {}) {
-  assertPublishedSummary(summary);
+  assertPublishedSummary(summary, { repoRoot });
   if (summary.redaction.status !== 'approved') {
     throw new Error('published index entry requires an approved compact summary');
   }
@@ -1913,11 +1934,11 @@ export function buildPublishedIndexEntry({
     status: 'published',
     supersedes,
   };
-  assertEntry(entry, summary);
+  assertEntry(entry, summary, undefined, { repoRoot });
   return entry;
 }
 
-export function assertBaselineIndex(index, summariesByDigest = new Map()) {
+export function assertBaselineIndex(index, summariesByDigest = new Map(), { repoRoot = DEFAULT_REPO_ROOT } = {}) {
   assertExactKeys(index, INDEX_KEYS, 'baseline index');
   if (index.schemaVersion !== 1
     || index.decisionId !== 'PD-UIQ-001'
@@ -1937,7 +1958,7 @@ export function assertBaselineIndex(index, summariesByDigest = new Map()) {
   for (const [position, entry] of index.entries.entries()) {
     const summary = summariesByDigest.get(entry?.artifactDigest);
     if (!summary) throw new Error('index entry summary is missing');
-    assertEntry(entry, summary, index);
+    assertEntry(entry, summary, index, { repoRoot });
     if (digests.has(entry.artifactDigest) || identities.has(entry.immutableObjectIdentity)) {
       throw new Error('index digest and immutable identity must be unique');
     }
@@ -2000,12 +2021,13 @@ export function evaluateDurableEvidence({
   index,
   summariesByDigest = new Map(),
   trackedBlobIdentityByDigest = new Map(),
+  repoRoot = DEFAULT_REPO_ROOT,
 } = {}) {
   if (!index || index.currentDigest === null) {
     return { verified: false, reasonCode: 'durable-current-summary-not-published' };
   }
   try {
-    assertBaselineIndex(index, summariesByDigest);
+    assertBaselineIndex(index, summariesByDigest, { repoRoot });
   } catch {
     return { verified: false, reasonCode: 'durable-index-or-summary-invalid' };
   }
@@ -2245,7 +2267,7 @@ export function verifyDurableEvidenceFromRepository({ repoRoot = process.cwd() }
     const indexBytes = readRegularFile(indexPath);
     const index = assertCanonicalJsonBytes(indexBytes);
     if (index.currentDigest === null) {
-      assertBaselineIndex(index, new Map());
+      assertBaselineIndex(index, new Map(), { repoRoot: root });
       return { verified: false, reasonCode: 'durable-current-summary-not-published' };
     }
 
@@ -2292,7 +2314,7 @@ export function verifyDurableEvidenceFromRepository({ repoRoot = process.cwd() }
       summariesByDigest.set(entry.artifactDigest, summary);
       trackedBlobIdentityByDigest.set(entry.artifactDigest, `git-blob-sha1:${objectId}`);
     }
-    return evaluateDurableEvidence({ index, summariesByDigest, trackedBlobIdentityByDigest });
+    return evaluateDurableEvidence({ index, summariesByDigest, trackedBlobIdentityByDigest, repoRoot: root });
   } catch {
     return { verified: false, reasonCode: 'durable-repository-readback-invalid' };
   }

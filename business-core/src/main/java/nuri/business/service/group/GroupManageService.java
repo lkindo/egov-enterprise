@@ -112,12 +112,15 @@ public class GroupManageService {
     }
 
     @Transactional
-    public void deleteGroup(String groupId) {
+    public void deleteGroup(String groupId, Integer version) {
         SecurityUtil.assertPermission("CLASS_GRP_DELETE");
         Objects.requireNonNull(groupId);
+        GroupManage entity = groupManageRepository.findByIdForUpdate(groupId)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "그룹을 찾을 수 없습니다: " + groupId));
+        EntityVersions.assertCurrent(version, entity.getVersion());
         // [V2_14 결속] fk_tb_user_info_tb_authrt_group_info(NO ACTION) — 배정 사용자 참조 해제 후 삭제
         userRepository.clearGroupIdByGroupIdIn(List.of(groupId));
-        groupManageRepository.deleteById(groupId);
+        groupManageRepository.delete(entity);
     }
 
     @Transactional
