@@ -286,7 +286,7 @@ class DurableWorkIntegrationTest {
     }
 
     @Test
-    void expiredLeaseAtMaximumBudgetIsVisibleEvenWithoutFailureCounterTransition() {
+    void expiredLeaseAtMaximumBudgetIsVisibleInFailedGaugeAndCounter() {
         enqueue();
         var clock = new QueueClock();
         jdbc.update("UPDATE tb_sys_job SET prcs_stts_nm='RUNNING',rtry_nmtm=8,job_no='owned-expired-lease',job_prnmnt_dt=? WHERE job_mng_no=?",
@@ -296,12 +296,15 @@ class DurableWorkIntegrationTest {
         metrics.refresh();
         assertThat(prometheus.get(DurableWorkMetrics.OLDEST_DUE_AGE).tag("status", "RUNNING").gauge().value()).isGreaterThanOrEqualTo(1200);
         var registry = new StaticListableBeanFactory(Map.of("meterRegistry", prometheus)).getBeanProvider(MeterRegistry.class);
-        assertThat(new DurableWorkDispatcher(repository, List.of(delivery), manager, false, registry).dispatchOne()).isTrue();
+        var worker = new DurableWorkDispatcher(repository, List.of(delivery), manager, false, registry);
+        assertThat(worker.dispatchOne()).isTrue();
         assertThat(job().getPrcsSttsNm()).isEqualTo("FAILED");
         assertThat(delivery.calls.get()).isZero();
         metrics.refresh();
         assertThat(prometheus.get(DurableWorkMetrics.JOBS).tag("status", "FAILED").gauge().value()).isGreaterThanOrEqualTo(1);
-        assertThat(prometheus.scrape()).doesNotContain("nuri_durable_work_failed_total");
+        assertThat(prometheus.scrape()).contains("nuri_durable_work_failed_total{type=\"TEST_DELIVERY\"} 1.0");
+        assertThat(worker.dispatchOne()).isFalse();
+        assertThat(prometheus.scrape()).doesNotContain("nuri_durable_work_failed_total{type=\"TEST_DELIVERY\"} 2.0");
     }
 
     @Test
