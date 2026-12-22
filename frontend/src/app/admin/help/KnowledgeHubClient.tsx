@@ -108,7 +108,6 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
   const [sortBy, setSortBy] = useState<'latest' | 'views'>('latest');
   // [2026-10-01 결정 20] Q&A 탭에서만 '미해결만'(OPEN) 으로 좁힌다. 미해결 값은 V2_116 이 OPEN 하나로 맞췄다.
   const [unsolvedOnly, setUnsolvedOnly] = useState(false);
-  const [pagination, setPagination] = useState({ context: '', page: 1 });
 
   const resolveCategory = (): string => {
     // `?bbsId=` 진입은 그 게시판을 보여 주는 탭을 연다(탭 값보다 먼저 본다). 이 구성에 그 탭이 없으면 탭 값으로 간다.
@@ -126,6 +125,9 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
   const activeTab = tabs.find((tab) => tab.id === activeCategory) ?? SHELL_TABS[0];
   const qnaStatus = activeCategory === 'QNA' && unsolvedOnly ? 'OPEN' as const : undefined;
   const pageContext = JSON.stringify([activeCategory, searchQuery, sortBy, qnaStatus ?? '']);
+  const [pagination, setPagination] = useState({ context: pageContext, page: 1 });
+  // 조건을 되돌려도 이전 쪽이 되살아나지 않도록 적용된 조건이 바뀔 때 쪽 번호도 초기화한다.
+  if (pagination.context !== pageContext) setPagination({ context: pageContext, page: 1 });
   const page = pagination.context === pageContext ? pagination.page : 1;
 
   const selectCategory = (next: string) => {

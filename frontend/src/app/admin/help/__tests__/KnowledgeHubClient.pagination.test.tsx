@@ -56,6 +56,22 @@ describe('knowledge list server pagination', () => {
     // [DIP C9] 검색어는 조회 버튼이나 Enter 로 적용한다.
     fireEvent.click(screen.getByRole('button', { name: '조회' }));
     await waitFor(() => expect(mocks.getArticles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, searchWrd: '검색어', orderBy: 'views' })));
+    fireEvent.click(screen.getByRole('button', { name: '초기화' }));
+    await screen.findByRole('button', { name: 'views-페이지-1 상세 보기' });
+    expect(screen.queryByText('views-페이지-3')).not.toBeInTheDocument();
+  });
+
+  it('뒤쪽에서 조회순으로 바꿨다가 최신순으로 돌아와도 첫 쪽을 보인다', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><KnowledgeHubClient defaultTab="FAQ" /></QueryClientProvider>);
+    await screen.findByRole('button', { name: 'date-페이지-1 상세 보기' });
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    await screen.findByText('date-페이지-2');
+    fireEvent.click(screen.getByRole('button', { name: '조회순' }));
+    await screen.findByText('views-페이지-1');
+    fireEvent.click(screen.getByRole('button', { name: '최신순' }));
+    await screen.findByRole('button', { name: 'date-페이지-1 상세 보기' });
+    expect(screen.queryByText('date-페이지-2')).not.toBeInTheDocument();
   });
 
   it('🚨 검색 안내가 실제 범위(제목)를 말한다 — 서버는 제목만 찾는다 (DIP V9)', async () => {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Copy, Plus, Search } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
@@ -141,6 +142,12 @@ export default function SecurityHubClient() {
   }
 
   const refresh = () => invalidateAuthorizationQueries(queryClient);
+  const handleDeletedGroup = () => {
+    // 전체 갱신 전에 삭제한 그룹의 조회 구독을 끊고, 같은 코드로 새 그룹을 만들어도 옛 상세와 구성원이 보이지 않게 한다.
+    flushSync(() => setSelectedGroup((current) => current === selectedGroup ? '' : current));
+    queryClient.removeQueries({ queryKey: [...scope, 'group', selectedGroup], exact: true });
+    queryClient.removeQueries({ queryKey: [...scope, 'group-members', selectedGroup] });
+  };
   /** 쓰기 응답 스냅샷을 조회 캐시에 바로 쓴다 — 다시 읽기 전에도 편집기가 최신 기준선으로 본다. */
   const adoptSnapshot = (saved: AuthorizationGroupSnapshot) => { queryClient.setQueryData([...scope, 'group', saved.code], saved); };
   useEffect(() => {
@@ -229,7 +236,7 @@ export default function SecurityHubClient() {
             }} /></section>
             : selectedGroup && group.data && catalog.data && !group.isError && !catalog.isError ? <>{/* 키에 보는 사람의 권한 버전을 넣지 않는다 —
                 내 그룹을 저장하거나 나를 구성원으로 바꿔 버전이 바뀌어도 편집기를 다시 만들지 않아 저장하지 않은 다른 쪽 초안을 지킨다(A2). 버튼은 렌더마다
-                현재 권한으로 다시 판정한다. */}<AuthorizationGroupEditor key={`${user?.id}:${selectedGroup}`} snapshot={group.data} catalog={catalog.data} refreshing={group.isFetching || catalog.isFetching} onRefresh={refresh} onDeleted={() => setSelectedGroup((current) => current === selectedGroup ? '' : current)}
+                현재 권한으로 다시 판정한다. */}<AuthorizationGroupEditor key={`${user?.id}:${selectedGroup}`} snapshot={group.data} catalog={catalog.data} refreshing={group.isFetching || catalog.isFetching} onRefresh={refresh} onDeleted={handleDeletedGroup}
                 onSaved={adoptSnapshot} onCopy={canCopy ? () => setCopySource(selectedGroup) : undefined}
                 onEditMember={(member) => void navigate(() => { setChosenTab('users'); setSelectedUser(member); })}
                 focusRequest={menuFocus && menuFocus.group === selectedGroup ? menuFocus : null}
