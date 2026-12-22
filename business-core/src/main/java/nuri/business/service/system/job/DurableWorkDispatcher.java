@@ -123,7 +123,11 @@ public class DurableWorkDispatcher {
     public boolean dispatchOne() {
         Claim claim = claimAvailable();
         if (claim == null) return false;
-        if (claim.attempt() == null) return true;
+        if (claim.attempt() == null) {
+            // 커밋된 전이만 센다 — claimAvailable 트랜잭션이 롤백되면 여기 오지 않는다.
+            if (claim.exhausted()) recordExhausted(claim.work().type());
+            return true;
+        }
         try {
             return executeAndAcknowledge(claim);
         } finally {
@@ -144,8 +148,9 @@ public class DurableWorkDispatcher {
             Claim claim = transaction.execute(status -> repository.claimNext(now(), eligibleTypes).map(job -> {
                 DurableWork work = job.work();
                 String attempt = job.claim(now(), MAXIMUM_ATTEMPTS, LEASE_SECONDS);
+                boolean exhausted = attempt == null && "FAILED".equals(job.getPrcsSttsNm());
                 if (attempt == null) completePayload(job, work, false);
-                return new Claim(job.getJobSn(), attempt, work);
+                return new Claim(job.getJobSn(), attempt, work, exhausted);
             }).orElse(null));
             if (claim != null && claim.attempt() != null) {
                 runningCounts.merge(claim.work().type(), 1, Integer::sum);
@@ -240,5 +245,5 @@ public class DurableWorkDispatcher {
         return ServiceTime.now();
     }
 
-    private record Claim(BigInteger id, String attempt, DurableWork work) {}
+    private record Claim(BigInteger id, String attempt, DurableWork work, boolean exhausted) {}
 }

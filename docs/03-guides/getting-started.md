@@ -252,11 +252,12 @@ public class ProductApiController {
 
     @Operation(summary = "상품 등록")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.ProductApiController#createProduct')")
+    @ResponseStatus(HttpStatus.CREATED)
     @PostMapping
     public ResponseEntity<ApiResponse<String>> createProduct(
             @LoginUser CustomUserDetails userDetails,           // 로그인 주체 주입
             @Valid @RequestBody ProductDto dto) {
-        return ResponseEntity.ok(ApiResponse.success(
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(
                 productService.createProduct(userDetails.getEsntlId(), dto)));
     }
 }
@@ -265,6 +266,7 @@ public class ProductApiController {
 | 규약 | 실체 | 근거 |
 |---|---|---|
 | 응답은 **항상** `ResponseEntity<ApiResponse<T>>` | `nuri.foundation.core.response.ApiResponse` — `ApiResponse.success(data)` | BE 헌법 제6조 |
+| 생성(`POST`) 응답은 `201 Created` | `@ResponseStatus(HttpStatus.CREATED)` + `ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(...))` | BE 헌법 제6조 |
 | 페이징 응답은 `PageResponse.of(page)` 로 감싼다 | `nuri.foundation.core.response.PageResponse` | BE 헌법 제6조 |
 | Entity 를 반환하지 않는다 (DTO 전용) | `ArchitectureTest.controller_should_not_depend_on_entity`(ArchUnit) | BE 헌법 제3조 |
 | 비공개 읽기·쓰기에 명시적 인가 경계 필수 | `@PreAuthorize("@permissionPolicy.allowed(authentication, '정규클래스#메서드')")`와 원장의 정확한 기능 코드 | BE 헌법 제8조 1항 |
@@ -294,7 +296,8 @@ public class ProductService extends BaseAbstractService {
 
     @Transactional                              // 쓰기 메서드만 오버라이드
     public String createProduct(String userId, ProductDto dto) {
-        // 할당식 PK(@GeneratedValue 없음)는 서버가 채번한다. 접두사+길이 합이 컬럼 상한 이하여야 한다.
+        // 신규 @Entity 의 단일 PK 는 JPA 관리 생성(@GeneratedValue: SEQUENCE/IDENTITY/UUID)을 사용한다(DB 헌법 제5조 5항).
+        // IdGenerationUtil 은 이미 영속된 레거시 수동 문자열 PK(@GeneratedValue 없음)에서만 쓰며, 접두사+길이 합이 컬럼 상한 이하여야 한다.
         String id = IdGenerationUtil.generateUniqueId("PROD_", 15, productRepository::existsById);
         productRepository.save(Product.builder().productId(id) /* ... */ .build());
         return id;

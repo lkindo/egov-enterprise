@@ -50,7 +50,7 @@ npm run verify:adopter
 node scripts/adopter-project.mjs detach --owner "<책임자>" --reason "기관 업무 화면과 마이그레이션을 직접 개발한다"
 ```
 
-- 기관 승인 원장(`config/governance/adoption-review.json`)의 `upstreamInheritance` 가 `relinquished` 가 되고 기록 시각(UTC)·책임자·사유와 이 생성물 잠금의 digest(`lockSha256`)가 남는다. 다른 생성물의 원장을 옮겨 오면 digest 가 달라 해제로 읽히지 않는다. 이 파일을 커밋해 검토자가 보게 한다.
+- 기관 승인 원장(`config/governance/adoption-review.json`)의 `upstreamInheritance` 가 `relinquished` 가 되고 기록 시각(UTC)·책임자·사유와 이 생성물 잠금의 digest(`lockSha256`), 해제 시점 등록 파일(`adopter-project.json`)이 있으면 그 digest(`registrationSha256`, 없으면 `null`)가 남는다. 다른 생성물의 원장을 옮겨 오거나 해제 뒤 등록 파일을 바꾸면 digest 가 달라 거부된다. 이 파일을 커밋해 검토자가 보게 한다.
 - 그 뒤 생성 CI·pre-push(`node scripts/adopter-project.mjs verify`)는 원본 결속 검사(거버넌스·UI 거버넌스·진입점 계약 단계) 대신 일반 검증을 돈다: 컴파일·하네스·스키마(벤더 구성은 벤더 통합·차등)·프런트 lint·빌드(빌드가 타입 검사를 한다). CI 의 비밀 스캔·백엔드 시험·프런트 시험은 그대로다. 보고서는 `build/reports/reusable-base/independent.json`(`certificationEligible: false`)이다.
 - 실측(2026-12-07, core 생성물): 해제 뒤 기존 서비스·화면 수정과 새 마이그레이션을 더한 상태로 이 검증이 모두 통과했다.
 - 벤더 구성은 벤더 기준선(`V1_0__vendor_baseline.sql`)과 번역 입력을 고치면 해제 뒤에도 벤더 통합 단계가 멈춘다 — 스키마는 더 높은 번호의 마이그레이션으로 바꾼다.

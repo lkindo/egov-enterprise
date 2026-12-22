@@ -417,6 +417,40 @@ class DurableWorkDispatcherTest {
         assertThat(expiryCaptor.getValue()).isAfter(LocalDateTime.now().plusSeconds(100));
     }
 
+    @Test
+    void expiredLeaseReclaimExhaustionIncrementsFailedMetricAndDiscardsPayloadAndRespectsRollback() {
+        var prometheus = new io.micrometer.prometheusmetrics.PrometheusMeterRegistry(
+                io.micrometer.prometheusmetrics.PrometheusConfig.DEFAULT);
+        var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        beans.addBean("meterRegistry", prometheus);
+
+        when(handler.discardPayloadOnCompletion()).thenReturn(true);
+        DurableJob exhaustedOnReclaim = job(work, 1);
+        ReflectionTestUtils.setField(exhaustedOnReclaim, "rtryNmtm", BigInteger.valueOf(8));
+        when(repository.claimNext(any(), anyCollection())).thenReturn(Optional.of(exhaustedOnReclaim));
+
+        var metered = new DurableWorkDispatcher(repository, List.of(handler), manager, true,
+                beans.getBeanProvider(io.micrometer.core.instrument.MeterRegistry.class), Runnable::run, scheduler);
+        assertThat(metered.dispatchOne()).isTrue();
+
+        verify(handler, never()).execute(any());
+        assertThat(exhaustedOnReclaim.getPrcsSttsNm()).isEqualTo("FAILED");
+        assertThat(exhaustedOnReclaim.getJobNo()).isNull();
+        assertThat(exhaustedOnReclaim.getJobCn()).isEqualTo("{}");
+        verify(handler).onTerminal(work, false);
+        assertThat(prometheus.scrape())
+                .contains("nuri_durable_work_failed_total{type=\"TEST\"} 1.0");
+
+        // claim 트랜잭션 커밋이 롤백되면 카운터를 증가시키지 않는다.
+        DurableJob rollbackJob = job(work, 2);
+        ReflectionTestUtils.setField(rollbackJob, "rtryNmtm", BigInteger.valueOf(8));
+        when(repository.claimNext(any(), anyCollection())).thenReturn(Optional.of(rollbackJob));
+        doThrow(new IllegalStateException("commit failed")).when(manager).commit(any());
+        assertThatThrownBy(metered::dispatchOne).isInstanceOf(IllegalStateException.class);
+        assertThat(prometheus.scrape())
+                .contains("nuri_durable_work_failed_total{type=\"TEST\"} 1.0");
+    }
+
     private DurableJob readyJob() {
         DurableJob job = job(work, 1);
         when(repository.claimNext(any(), anyCollection())).thenReturn(Optional.of(job));

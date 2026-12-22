@@ -797,3 +797,83 @@ exit 98
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test('deploy.sh 이미지 pull 가드: 로컬 불변 @sha256 이미지가 있으면 pull 을 생략하고 없으면 pull 하며 비-digest 참조는 거부한다', () => {
+  const bashExe = process.platform === 'win32'
+    ? (existsSync('C:\\Program Files\\Git\\bin\\bash.exe') ? 'C:\\Program Files\\Git\\bin\\bash.exe' : 'bash')
+    : 'bash';
+  const source = readFileSync(new URL('./deploy.sh', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const startMarker = 'for v in API_IMAGE_REF FRONTEND_IMAGE_REF; do';
+  const startIdx = source.indexOf(startMarker);
+  const endIdx = source.indexOf('\ndone\n', startIdx);
+  assert.ok(startIdx >= 0 && endIdx > startIdx, '이미지 pull 루프를 추출할 수 있어야 한다');
+  const pullBlock = source.slice(startIdx, endIdx + '\ndone'.length);
+
+  const apiRef = `registry.example.com/egov-api@sha256:${'a'.repeat(64)}`;
+  const feRef = `registry.example.com/egov-frontend@sha256:${'b'.repeat(64)}`;
+  const work = mkdtempSync(join(tmpdir(), 'deploy-pull-skip-'));
+  try {
+    const binDir = join(work, 'bin');
+    mkdirSync(binDir);
+    const logFile = join(work, 'docker.log');
+    const fakeDocker = join(binDir, 'docker');
+    writeFileSync(
+      fakeDocker,
+      `#!/bin/sh
+echo "$*" >> "$DOCKER_LOG"
+case "$1 $2" in
+  "image inspect")
+    case " $LOCAL_IMAGES " in
+      *" $3 "*) exit 0 ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  "pull "*)
+    exit 0
+    ;;
+esac
+echo "UNEXPECTED_DOCKER:$*" >&2
+exit 98
+`,
+    );
+    chmodSync(fakeDocker, 0o755);
+
+    const runLoop = (extraEnv) => {
+      writeFileSync(logFile, '');
+      const script = ['set -euo pipefail', pullBlock].join('\n');
+      const result = spawnSync(bashExe, ['-c', script], {
+        env: {
+          ...process.env,
+          PATH: `${binDir}${delimiter}${process.env.PATH}`,
+          DOCKER_LOG: logFile,
+          API_IMAGE_REF: apiRef,
+          FRONTEND_IMAGE_REF: feRef,
+          LOCAL_IMAGES: '',
+          ...extraEnv,
+        },
+        encoding: 'utf8',
+      });
+      const calls = readFileSync(logFile, 'utf8').trim().split(/\r?\n/).filter(Boolean);
+      return { result, calls };
+    };
+
+    const bothLocal = runLoop({ LOCAL_IMAGES: `${apiRef} ${feRef}` });
+    assert.equal(bothLocal.result.status, 0, bothLocal.result.stderr);
+    assert.deepEqual(bothLocal.calls, [`image inspect ${apiRef}`, `image inspect ${feRef}`]);
+
+    const oneMissing = runLoop({ LOCAL_IMAGES: apiRef });
+    assert.equal(oneMissing.result.status, 0, oneMissing.result.stderr);
+    assert.deepEqual(oneMissing.calls, [
+      `image inspect ${apiRef}`,
+      `image inspect ${feRef}`,
+      `pull ${feRef}`,
+    ]);
+
+    const nonDigest = runLoop({ API_IMAGE_REF: 'registry.example.com/egov-api:latest' });
+    assert.equal(nonDigest.result.status, 1);
+    assert.match(nonDigest.result.stderr, /registry digest reference/);
+    assert.deepEqual(nonDigest.calls, []);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});

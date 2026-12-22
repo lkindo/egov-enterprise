@@ -298,7 +298,9 @@ for v in API_IMAGE_REF FRONTEND_IMAGE_REF; do
         echo "ERROR: $v 는 pull 가능한 registry digest reference여야 합니다." >&2
         exit 1
     fi
-    docker pull "$ref"
+    if ! docker image inspect "$ref" >/dev/null 2>&1; then
+        docker pull "$ref"
+    fi
 done
 
 API_RELEASE_REVISION=$(docker image inspect "$API_IMAGE_REF" \

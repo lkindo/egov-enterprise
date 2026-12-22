@@ -42,6 +42,7 @@ import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 /**
  * Claim commits before external POST. Its unknown outcome must never cause an automatic resend.
@@ -170,13 +171,22 @@ public class SmsAsyncProcessor {
     /** Bounded candidates and elapsed start budget; the current in-flight query also has an HTTP timeout. */
     @Async("taskExecutor")
     public CompletableFuture<Void> reconcilePending() {
+        reconcilePendingNow(() -> true);
+        return CompletableFuture.completedFuture(null);
+    }
+
+    /** Executes receipt reconciliation on the caller thread so cluster locks remain held until completion. */
+    public void reconcilePendingNow(BooleanSupplier shouldContinue) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         List<SmsRecptn> candidates = smsRecptnRepository.findPendingDeliveryReceipts(
                 SmsReceiptState.ACCEPTED_PATTERN, SmsReceiptState.CLAIMED_PATTERN,
                 PageRequest.of(0, 200));
         int queried = 0;
         for (SmsRecptn row : candidates) {
-            if (queried >= 50 || System.nanoTime() >= deadline) break;
+            if (queried >= 50 || System.nanoTime() >= deadline
+                    || Thread.currentThread().isInterrupted() || !shouldContinue.getAsBoolean()) {
+                break;
+            }
             try {
                 Optional<String> prepared = self.prepareReconciliation(row.getSmsTrsmSn(), row.getRcptnTelno());
                 if (prepared.isEmpty()) continue;
@@ -187,7 +197,6 @@ public class SmsAsyncProcessor {
                 meterRegistry.counter("sms.delivery.receipts.total", "result", "lookup_failed").increment();
             }
         }
-        return CompletableFuture.completedFuture(null);
     }
 
     /** Persists the read budget/next poll before GET so concurrent schedulers do not duplicate work. */

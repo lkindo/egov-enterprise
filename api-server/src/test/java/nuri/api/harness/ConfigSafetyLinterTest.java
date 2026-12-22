@@ -110,7 +110,8 @@ class ConfigSafetyLinterTest {
     private static final long MAX_POOL_SIZE = 50L;
     private static final long MAX_MULTIPART_FILE_BYTES = 10L * 1024 * 1024;
     private static final long MAX_MULTIPART_REQUEST_BYTES = 50L * 1024 * 1024;
-    private static final long MIN_API_STOP_GRACE_SECONDS = 200L;
+    private static final long MIN_API_STOP_GRACE_SECONDS = 305L;
+    private static final long MIN_DB_STOP_GRACE_SECONDS = 30L;
 
     // ---- 파싱 정규식 -----------------------------------------------------------------
     /** YAML 매핑 한 줄: 들여쓰기 + 키 + 값. 시퀀스({@code - item})·연속행은 매칭되지 않는다. */
@@ -126,6 +127,8 @@ class ConfigSafetyLinterTest {
     private static final Pattern COMPOSE_API_SERVICE = Pattern.compile("(?m)^\\s+api\\s*:\\s*$");
     private static final Pattern COMPOSE_API_BLOCK = Pattern.compile(
             "(?ms)^  api\\s*:\\s*\\R(.*?)(?=^  [A-Za-z0-9_.-]+\\s*:\\s*$|^volumes\\s*:\\s*$|^networks\\s*:\\s*$|\\z)");
+    private static final Pattern COMPOSE_DB_BLOCK = Pattern.compile(
+            "(?ms)^  db\\s*:\\s*\\R(.*?)(?=^  [A-Za-z0-9_.-]+\\s*:\\s*$|^volumes\\s*:\\s*$|^networks\\s*:\\s*$|\\z)");
     private static final Pattern COMPOSE_STOP_GRACE_SECONDS = Pattern.compile(
             "(?m)^\\s{4}stop_grace_period\\s*:\\s*\\\"?(\\d+)s\\\"?\\s*$");
     private static final String API_EXEC_ENTRYPOINT =
@@ -1225,18 +1228,60 @@ class ConfigSafetyLinterTest {
         Matcher apiBlock = COMPOSE_API_BLOCK.matcher(composeBaseSrc);
         if (!apiBlock.find()) {
             violations.add(COMPOSE_BASE + ": api 서비스 블록을 분리할 수 없어 stop_grace_period를 판정할 수 없습니다.");
-            return;
+        } else {
+            Matcher grace = COMPOSE_STOP_GRACE_SECONDS.matcher(apiBlock.group(1));
+            if (!grace.find()) {
+                violations.add(COMPOSE_BASE + ": api.stop_grace_period가 초 단위로 선언되지 않았습니다 —"
+                        + " Compose 기본 10초는 직렬 종료 예산보다 짧습니다.");
+            } else {
+                long seconds = Long.parseLong(grace.group(1));
+                if (seconds < MIN_API_STOP_GRACE_SECONDS) {
+                    violations.add(COMPOSE_BASE + ": api.stop_grace_period=" + seconds + "s가 최소 종료 예산 "
+                            + MIN_API_STOP_GRACE_SECONDS + "s보다 짧습니다 — accepted 비동기·HTTP 종료 작업이 유실될 수 있습니다.");
+                }
+            }
         }
-        Matcher grace = COMPOSE_STOP_GRACE_SECONDS.matcher(apiBlock.group(1));
-        if (!grace.find()) {
-            violations.add(COMPOSE_BASE + ": api.stop_grace_period가 초 단위로 선언되지 않았습니다 —"
-                    + " Compose 기본 10초는 세 executor의 종료 예산보다 짧습니다.");
-            return;
+
+        Matcher dbBlock = COMPOSE_DB_BLOCK.matcher(composeBaseSrc);
+        if (!dbBlock.find()) {
+            violations.add(COMPOSE_BASE + ": db 서비스 블록을 분리할 수 없어 stop_grace_period를 판정할 수 없습니다.");
+        } else {
+            Matcher dbGrace = COMPOSE_STOP_GRACE_SECONDS.matcher(dbBlock.group(1));
+            if (!dbGrace.find()) {
+                violations.add(COMPOSE_BASE + ": db.stop_grace_period가 초 단위로 선언되지 않았습니다 —"
+                        + " Compose 기본 10초는 PostgreSQL checkpoint flush 대기에 짧습니다.");
+            } else {
+                long dbSeconds = Long.parseLong(dbGrace.group(1));
+                if (dbSeconds < MIN_DB_STOP_GRACE_SECONDS) {
+                    violations.add(COMPOSE_BASE + ": db.stop_grace_period=" + dbSeconds + "s가 최소 종료 예산 "
+                            + MIN_DB_STOP_GRACE_SECONDS + "s보다 짧습니다 — PostgreSQL 정상 종료 전에 SIGKILL 될 수 있습니다.");
+                }
+            }
         }
-        long seconds = Long.parseLong(grace.group(1));
-        if (seconds < MIN_API_STOP_GRACE_SECONDS) {
-            violations.add(COMPOSE_BASE + ": api.stop_grace_period=" + seconds + "s가 최소 종료 예산 "
-                    + MIN_API_STOP_GRACE_SECONDS + "s보다 짧습니다 — accepted audit/notification/log 작업이 유실될 수 있습니다.");
+    }
+
+    @Test
+    @DisplayName("[H5] docker-compose api·db stop_grace_period 가 직렬 종료·DB flush 예산보다 짧거나 누락되면 red")
+    void composeStopGracePeriodRejectsUnderProvisionedFixtures() throws IOException {
+        Path root = resolveRepoRoot();
+        String composeBaseSrc = stripComments(HarnessSourceIndex.read(requireFile(root, COMPOSE_BASE)));
+        String apiDockerfileSrc = stripComments(HarnessSourceIndex.read(requireFile(root, API_DOCKERFILE)));
+        String asyncConfigSrc = stripComments(HarnessSourceIndex.read(requireFile(root, ASYNC_CONFIG)));
+
+        List<String> valid = new ArrayList<>();
+        auditApiShutdownDrain(composeBaseSrc, apiDockerfileSrc, asyncConfigSrc, valid);
+        assertTrue(valid.isEmpty(), valid.toString());
+
+        Map<String, String> broken = new LinkedHashMap<>();
+        broken.put("api 200s", composeBaseSrc.replace("stop_grace_period: 320s", "stop_grace_period: 200s"));
+        broken.put("db missing", composeBaseSrc.replace("    stop_grace_period: 60s\n", "")
+                .replace("    stop_grace_period: 60s\r\n", ""));
+        broken.put("db 10s", composeBaseSrc.replace("stop_grace_period: 60s", "stop_grace_period: 10s"));
+        for (Map.Entry<String, String> entry : broken.entrySet()) {
+            assertFalse(entry.getValue().equals(composeBaseSrc), entry.getKey() + " fixture did not mutate composeBaseSrc");
+            List<String> violations = new ArrayList<>();
+            auditApiShutdownDrain(entry.getValue(), apiDockerfileSrc, asyncConfigSrc, violations);
+            assertFalse(violations.isEmpty(), entry.getKey() + " should produce a violation");
         }
     }
 

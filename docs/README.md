@@ -145,7 +145,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 | [log-retention-policy.md](04-operations/log-retention-policy.md) | 로그 보존기간·개인정보 파기 정책 |
 | [log-duration-transition-proposal.md](04-operations/log-duration-transition-proposal.md) | 로그 밀리초 표준의 Expand·500행 Sync·Redirect 조건·복구 및 후속 Contract 적용 패킷 |
 | [numeric-column-transition-proposal.md](04-operations/numeric-column-transition-proposal.md) | 승인된 빈 표·정비창 한정 숫자 NUMERIC 전환의 적용·복구 패킷 |
-| [observability-baseline.md](04-operations/observability-baseline.md) | 요청·첨부 점검·영속 작업 상태 지표, 15개 경보와 실제 promtool 시간 흐름 검증 |
+| [observability-baseline.md](04-operations/observability-baseline.md) | 요청·첨부 점검·영속 작업 상태 지표, 18개 경보와 실제 promtool 시간 흐름 검증 |
 | [database-optimization-guide.md](04-operations/database-optimization-guide.md) | DB 최적화 |
 | [performance-optimization-guide.md](04-operations/performance-optimization-guide.md) | 성능 최적화 |
 | [load-test-guide.md](04-operations/load-test-guide.md) | k6 부하 테스트 |

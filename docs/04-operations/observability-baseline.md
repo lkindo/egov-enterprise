@@ -15,7 +15,7 @@
 | 사용자 활동 집계 | 적재 시 사용자가 없어 건너뛴 집계 키는 `audit.useractivity.user.missing`, 실제 저장 예외는 `audit.useractivity.persist.failure`로 구분한다. 두 카운터는 버퍼에서 꺼낸 키 수를 센다. | [UserActivityLogAggregator](../../business-core/src/main/java/nuri/business/service/log/UserActivityLogAggregator.java) |
 | 첨부 점검 상태 | `nuri_attachment_integrity_enabled`·`nuri_attachment_integrity_healthy_age_seconds`·`nuri_attachment_integrity_last_run_unhealthy`·`nuri_attachment_integrity_observation_healthy` — 점검 비활성화 상태에도 등록. 다중 인스턴스는 공유 진단 디렉터리로 `health.json` 을 동기화하며 `EgovAttachmentIntegrityNoHealthyRun` 경보는 `enabled == 1` · `observation_healthy == 1` 인스턴스에 대해 `min by (application)` 으로 판정 | [AttachmentIntegrityMetrics](../../business-core/src/main/java/nuri/business/service/file/AttachmentIntegrityMetrics.java), [상태 저장소](../../business-core/src/main/java/nuri/business/service/file/AttachmentIntegrityReportStore.java) |
 | 내구 작업 상태 | `nuri_durable_work_jobs{status=...}`·`nuri_durable_work_oldest_due_age_seconds{status=...}`·`nuri_durable_work_enabled`·`nuri_durable_work_observation_healthy`·`nuri_durable_work_observation_age_seconds` — 커밋된 작업을 읽기 전용으로 집계 | [DurableWorkMetrics](../../business-core/src/main/java/nuri/business/service/system/job/DurableWorkMetrics.java), [DurableJobRepository](../../business-core/src/main/java/nuri/business/domain/system/job/DurableJobRepository.java), [후속 작업 재처리](durable-work-recovery.md) |
-| 내구 작업 실패 카운터 | `nuri_durable_work_failed_total{type=...}` — 실행기가 재시도 예산 소진에 따른 FAILED 전이를 기록한 보조 신호. 재기동 전 누적 실패와 시도 예산이 이미 소진된 임대 회수는 상태 gauge로 확인 | [DurableWorkDispatcher](../../business-core/src/main/java/nuri/business/service/system/job/DurableWorkDispatcher.java) |
+| 내구 작업 실패 카운터 | `nuri_durable_work_failed_total{type=...}` — 실행기가 재시도 예산 소진(일반 실패·만료 임대 회수 포함)에 따른 FAILED 전이를 기록한 보조 신호. 재기동 전 누적 실패와 실행기 비활성 상태의 실패는 상태 gauge로 확인 | [DurableWorkDispatcher](../../business-core/src/main/java/nuri/business/service/system/job/DurableWorkDispatcher.java) |
 | OTLP 메트릭 push | 기본 꺼짐. `OTLP_METRICS_EXPORT_ENABLED=true` 와 `OTLP_METRICS_URL` 로 켠다(Boot 4 자체 기본값은 켜짐이라 설정으로 끈다) | [application.yml](../../api-server/src/main/resources/application.yml), [OtlpMetricsExportOptInTest](../../api-server/src/test/java/nuri/api/config/OtlpMetricsExportOptInTest.java) |
 | 경보 규칙 예시 | 429 지속·로그인 실패·첨부 점검 4건·내구 작업 3건 + 수집 대상 다운·부재 2건 + API 5xx·지연·Hikari 풀 타임아웃/대기 4건 + 비동기 실행기(감사·알림 거부, 처리하지 못한 예외) 3건(`critical` 4건·`warning` 14건), 총 18건 | [prometheus-alert-rules.yml](../../config/observability/prometheus-alert-rules.yml) |
 | Alertmanager 기본 템플릿 | 메일 수신처(`email-default`) + `critical`→증상 `warning`(풀 대기·지연) 및 풀 고갈→5xx 억제 규칙, 웹훅 주석 예시(`127.0.0.1:9093`, `obs-net` 전용). 기동할 때 `ALERT_SMTP_SMARTHOST`·`ALERT_EMAIL_FROM`·`ALERT_EMAIL_TO` 로 자리 표시(`*.invalid`)를 바꾼 사본을 읽으며, 셋 중 하나라도 비면 compose 단계에서 멈춘다 | [alertmanager.yml](../../config/observability/alertmanager.yml), [docker-compose.observability.yml](../../docker-compose.observability.yml) |
@@ -72,7 +72,7 @@ npm run verify:alerts
 `amtool check-config`를 차례로 실행한다. [합성 시계열](../../config/observability/prometheus-alert-rules.test.yml)은
 25개 테스트 그룹으로 임계값·지속 시간 전후의 침묵과 발화, 상태 해제, 복제본 집계, 첫 사건 때 생기는 카운터와 재기동 직후 같은 값으로 다시 생기는 카운터를 검사한다.
 
-2026-12-05 로컬 검증은 `SUCCESS: 15 rules found`와 22개 테스트 그룹 통과였다. Alertmanager 기본 템플릿
+2026-12-22 로컬 검증은 `SUCCESS: 18 rules found`와 25개 테스트 그룹 통과였다. Alertmanager 기본 템플릿
 ([alertmanager.yml](../../config/observability/alertmanager.yml))은 `critical` 이 울리는 동안 같은 application 의 증상 경고(`EgovDbConnectionPoolPendingHigh`·`EgovApiLatencyHigh`)만 억제하고, `EgovDbConnectionPoolTimeout`→`EgovApiServerErrorRateHigh` 억제를 포함하며 경보를 메일로 보낸다. 원인이 따로인 `warning`(요청 제한·로그인 실패·첨부 무결성·내구 작업·비동기 실행기)은 장애 중에도 억제하지 않는다 — 모든 `warning` 을 억제하면 5xx 장애 동안 로그인 실패 급증 같은 보안 신호가 조용해진다.
 관측 오버레이를 켤 때 메일 값 셋을 함께 준다 — 기동 명령은 아래 [선택형 관측 스택 오버레이](#선택형-관측-스택-오버레이)에 있다.
 Alertmanager 는 주소 형식을 첫 발송 때에야 보므로 기동 스크립트가 미리 본다: 값에는 영문·숫자와 `@ . _ + : , -` 만 쓰고,
@@ -135,7 +135,7 @@ GRAFANA_ADMIN_USER=admin GRAFANA_ADMIN_PASSWORD='<강한_비밀번호>' \
 내구 작업 집계는 기본 30초마다 수행하고, 스크레이프는 DB를 조회하지 않는다. 상태 라벨은
 `PENDING`·`RUNNING`·`RETRY`·`SUCCEEDED`·`FAILED` 다섯 개로 한정하며 작업 ID·업무 유형·본문을 넣지 않는다.
 실행기가 꺼져 있어도 상태 집계는 계속되므로 오래된 FAILED와 만료 임대가 남는다. 이미 시도 예산을 소진한
-RUNNING이 FAILED로 전환되어 전이 카운터가 오르지 않는 경로도 상태 gauge에 반영된다. DB 조회 실패 시 이전 값과
+RUNNING이 만료 임대 회수로 FAILED로 전환될 때도 전이 카운터와 상태 gauge에 함께 반영된다. DB 조회 실패 시 이전 값과
 마지막 정상 집계 시각을 보존하고 관측 실패를 함께 노출한다. 공유 DB의 복제본 값은 `max by (application)` 또는
 `max by (application, status)`로 집계하여 중복 합산하지 않는다.
 
