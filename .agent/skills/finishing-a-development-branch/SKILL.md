@@ -13,8 +13,6 @@ Complete the authorized workflow using current Git and CI evidence.
 
 **Core principle:** Verify scope → Verify checks → Complete the authorized workflow → Confirm branch cleanup.
 
-**Announce at start:** "I'm using the finishing-a-development-branch skill to complete this work."
-
 ## The Process
 
 ### Step 1: Verify Tests
@@ -61,23 +59,3 @@ In this repository, retain the assigned persistent worktree under [SOP §6.6](..
 ## Discard Is a Separate Action
 
 Discarding unmerged work is outside normal branch completion. Before any destructive discard, identify the exact branch, commits, worktree path and affected files, then obtain explicit authorization for those contents. Do not treat approval to delete a merged branch as permission to discard work.
-
-## Common Mistakes
-
-- Repeating an approval question already answered by the user or project standing approval.
-- Treating another operator's branch as part of this task because its name looks related.
-- Merging with failed or stale required CI.
-- Deleting a branch that acquired new commits after the merge.
-- Removing a worktree and its untracked evidence as an automatic side effect of branch deletion.
-- Treating PR-only or hold instructions as authorization to merge.
-
-## Integration
-
-**Called by:**
-
-- **subagent-driven-development** — After all tasks complete.
-- **executing-plans** — After all batches complete.
-
-**Pairs with:**
-
-- **using-git-worktrees** — Worktree isolation; cleanup remains subject to the scope above.

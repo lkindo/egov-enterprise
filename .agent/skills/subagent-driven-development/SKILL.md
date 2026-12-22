@@ -27,7 +27,7 @@ license: MIT — Complete terms in LICENSE.txt
 ## 템플릿
 
 - [implementer-prompt.md](implementer-prompt.md) — 구현을 맡길 때
-- [spec-reviewer-prompt.md](spec-reviewer-prompt.md) — 요구사항 준수 검토(프로토콜 §2.3 이 가리킨다)
+- [spec-reviewer-prompt.md](spec-reviewer-prompt.md) — 요구사항 준수 검토
 - [code-quality-reviewer-prompt.md](code-quality-reviewer-prompt.md) — 코드 품질 검토
 
 끝나면 [finishing-a-development-branch](../finishing-a-development-branch/SKILL.md)로 마무리한다.
