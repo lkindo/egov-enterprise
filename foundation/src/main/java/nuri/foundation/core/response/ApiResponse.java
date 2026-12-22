@@ -21,7 +21,8 @@ public record ApiResponse<T>(
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss")
         LocalDateTime timestamp,
         /**
-         * 필드 단위 검증 오류. 검증 실패가 아닌 응답에서는 {@code null} 이고 {@code NON_NULL} 이라 직렬화에서 빠진다.
+         * 필드 단위 오류. 입력 검증 실패와 요청 필드를 가리킨 업무 거부({@code BusinessException.forField})에만 있고, 그 밖의
+         * 응답에서는 {@code null} 이며 {@code NON_NULL} 이라 직렬화에서 빠진다.
          * {@code message} 에는 오류들을 이어 붙인 문장을 함께 두어 그것을 읽는 클라이언트를 깨지 않는다.
          */
         @JsonInclude(JsonInclude.Include.NON_NULL)

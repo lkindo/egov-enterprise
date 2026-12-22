@@ -3,6 +3,7 @@ package nuri.business.service.survey;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.business.domain.survey.*;
+import nuri.business.domain.survey.exception.PollErrorCode;
 import nuri.business.service.survey.dto.OnlinePollArticleDto;
 import nuri.business.service.survey.dto.OnlinePollManageDto;
 import org.junit.jupiter.api.DisplayName;
@@ -949,6 +950,7 @@ class OnlinePollServiceTest {
 
         assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1", 0))
                 .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", PollErrorCode.ALREADY_VOTED)
                 .hasMessage("이미 참여한 투표입니다.");
     }
 
@@ -972,6 +974,7 @@ class OnlinePollServiceTest {
 
         assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1", 0))
                 .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", PollErrorCode.ALREADY_VOTED)
                 .hasMessageContaining("이미 참여");
     }
 
@@ -993,6 +996,7 @@ class OnlinePollServiceTest {
 
         assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1", 0))
                 .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", PollErrorCode.ALREADY_VOTED)
                 .hasMessageContaining("이미 참여");
     }
 

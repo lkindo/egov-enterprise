@@ -107,6 +107,7 @@ class BoardPostingStatusTest {
         assertThatThrownBy(() -> BoardPolicySupport.assertFutureStartAllowed(closed, "20261024", TODAY))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_STATE)
+                .hasFieldOrPropertyWithValue("field", "pstBgngYmd")
                 .hasMessageContaining("이 게시판은 예약 게시를 받지 않습니다");
         assertThatCode(() -> BoardPolicySupport.assertFutureStartAllowed(closed, TODAY, TODAY)).doesNotThrowAnyException();
         assertThatCode(() -> BoardPolicySupport.assertFutureStartAllowed(closed, null, TODAY)).doesNotThrowAnyException();
@@ -126,6 +127,7 @@ class BoardPostingStatusTest {
         assertThatThrownBy(() -> BoardPolicySupport.assertStartDateChangeAllowed("20261001", "20261030", TODAY))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED)
+                .hasFieldOrPropertyWithValue("field", "pstBgngYmd")
                 .hasMessageContaining("게시가 시작된 글의 시작일은");
         assertThatThrownBy(() -> BoardPolicySupport.assertStartDateChangeAllowed(null, "20261020", TODAY))
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
@@ -142,12 +144,14 @@ class BoardPostingStatusTest {
     @DisplayName("기간 순서는 합친 값으로 보고, 운영 경로는 오늘보다 이른 종료일을 거부한다")
     void periodOrderAndOperatorEndDate() {
         assertThatThrownBy(() -> BoardPolicySupport.assertPeriodOrder("20261110", "20261101"))
-                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE)
+                .hasFieldOrPropertyWithValue("field", "pstEndYmd");
         assertThatCode(() -> BoardPolicySupport.assertPeriodOrder("20261101", "20261101")).doesNotThrowAnyException();
         assertThatCode(() -> BoardPolicySupport.assertPeriodOrder(null, "20261101")).doesNotThrowAnyException();
         assertThatCode(() -> BoardPolicySupport.assertPeriodOrder("20261101", "")).doesNotThrowAnyException();
         assertThatThrownBy(() -> BoardPolicySupport.assertEndNotPast("20261022", TODAY))
-                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE)
+                .hasFieldOrPropertyWithValue("field", "pstEndYmd");
         assertThatCode(() -> BoardPolicySupport.assertEndNotPast(TODAY, TODAY)).doesNotThrowAnyException();
     }
 
@@ -205,6 +209,7 @@ class BoardPostingStatusTest {
         assertThatThrownBy(() -> BoardPolicySupport.pinEndYmd(defaults, "20261022", TODAY))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE)
+                .hasFieldOrPropertyWithValue("field", "upendFixEndYmd")
                 .hasMessageContaining("고정 종료일은 오늘이나 그 뒤로");
     }
 

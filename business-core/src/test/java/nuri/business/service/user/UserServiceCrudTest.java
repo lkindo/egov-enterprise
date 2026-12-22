@@ -89,8 +89,6 @@ class UserServiceCrudTest {
         .userId("newUser")
         .pswd("Kx7#mPq2vL!")
         .userNm("신규사용자")
-        .pswdHint("hint")
-        .pswdCrans("answer")
         .build();
   }
 
@@ -103,7 +101,7 @@ class UserServiceCrudTest {
       when(passwordEncoder.encode(any())).thenReturn("encoded");
       when(userRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
 
-      String result = userService.registerUser(UserDto.builder().userId("user").pswd("Kx7#mPq2vL!").userNm("name").pswdHint("h").pswdCrans("c").role("USER").build());
+      String result = userService.registerUser(UserDto.builder().userId("user").pswd("Kx7#mPq2vL!").userNm("name").role("USER").build());
 
       assertThat(result).isEqualTo("user");
     }
@@ -191,7 +189,7 @@ class UserServiceCrudTest {
   @DisplayName("사용자 회원가입 실패 - null 값 포함")
   void signup_fail_withNullValues() {
       authorizeSignup();
-    UserSignupRequest nullRequest = UserSignupRequest.builder().userId(null).pswd("pw").userNm("name").pswdHint("h").pswdCrans("c").build();
+    UserSignupRequest nullRequest = UserSignupRequest.builder().userId(null).pswd("pw").userNm("name").build();
 
     assertThatThrownBy(() -> userService.signup(nullRequest))
         .isInstanceOf(IllegalArgumentException.class);

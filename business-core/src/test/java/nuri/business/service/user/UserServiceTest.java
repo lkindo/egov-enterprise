@@ -156,7 +156,7 @@ class UserServiceTest {
             given(userRepository.findByUserId("testuser")).willReturn(Optional.empty());
             given(passwordEncoder.encode(anyString())).willReturn("encodedPassword");
             
-            String userId = userService.registerUser(UserDto.builder().userId("testuser").pswd("Kx7#mPq2vL!").userNm("홍길동").pswdHint(null).pswdCrans(null).role("USER").build());
+            String userId = userService.registerUser(UserDto.builder().userId("testuser").pswd("Kx7#mPq2vL!").userNm("홍길동").role("USER").build());
 
             assertEquals("testuser", userId);
             verify(userRepository).saveAndFlush(any());
@@ -186,8 +186,7 @@ class UserServiceTest {
     /**
      * 🚨 [2026-08-11 회귀 방어] 등록이 입력값을 **버리지 않는지**.
      *
-     * <p>종전 registerUser 는 User.builder() 에 7개 필드만 넣었다
-     * (userId·pswd·userNm·esntlId·pswdHint·pswdCrans·role). 그래서 관리자가 등록 폼에 채운
+     * <p>종전 registerUser 는 User.builder() 에 계정 필드 일부만 넣었다. 그래서 관리자가 등록 폼에 채운
      * <b>이메일·연락처·소속 부서가 오류 없이 사라졌다</b> — 성공 토스트까지 뜬 채로.
      *
      * <p>⚠ 위 registerUserSuccessTest 가 이것을 잡지 못한 이유: {@code verify(userRepository).saveAndFlush(any())}
@@ -270,7 +269,7 @@ class UserServiceTest {
             given(userRepository.findByUserId("testuser")).willReturn(Optional.of(mock(User.class)));
             
             assertThrows(BusinessException.class, () ->
-                userService.registerUser(UserDto.builder().userId("testuser").pswd("Kx7#mPq2vL!").userNm("홍길동").pswdHint(null).pswdCrans(null).role("USER").build()));
+                userService.registerUser(UserDto.builder().userId("testuser").pswd("Kx7#mPq2vL!").userNm("홍길동").role("USER").build()));
         }
     }
 
@@ -978,7 +977,7 @@ class UserServiceTest {
                     nuri.business.support.AuthorizationTestPrincipal.authentication("fixture", "FIXTURE_ESNTL", "ROLE_USER"));
             
             assertThrows(BusinessException.class, () -> 
-                userService.registerUser(UserDto.builder().userId("testuser").pswd("Kx7#mPq2vL!").userNm("홍길동").pswdHint(null).pswdCrans(null).role("USER").build()));
+                userService.registerUser(UserDto.builder().userId("testuser").pswd("Kx7#mPq2vL!").userNm("홍길동").role("USER").build()));
         }
     }
 
@@ -1046,7 +1045,7 @@ class UserServiceTest {
             given(passwordEncoder.encode(anyString())).willReturn("encodedPassword");
             
             // roleName = ""
-            String userId = userService.registerUser(UserDto.builder().userId("testuser2").pswd("Kx7#mPq2vL!").userNm("홍길동").pswdHint(null).pswdCrans(null).role("").build());
+            String userId = userService.registerUser(UserDto.builder().userId("testuser2").pswd("Kx7#mPq2vL!").userNm("홍길동").role("").build());
 
             assertEquals("testuser2", userId);
             verify(userRepository).saveAndFlush(any());

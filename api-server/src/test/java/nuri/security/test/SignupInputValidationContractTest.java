@@ -60,7 +60,6 @@ class SignupInputValidationContractTest extends BaseSecurityTest {
     private static final String VALID_USER_ID = "testuser01";   // ^[a-zA-Z0-9]+$, 4~20자
     private static final String VALID_PSWD = "Kx7#mPq2vL!";     // 영문+숫자+특수, 8~20자, 서비스의 추측 판정도 통과
     private static final String VALID_USER_NM = "테스트사용자";   // ^[a-zA-Z0-9가-힣\s]{2,50}$
-    private static final String VALID_HINT = "hint";            // @Pattern 없음
 
     /*
      * 페이로드 길이는 의도적으로 각 필드의 @Size 범위 안에 둔다. 범위를 벗어나면 400 의 원인이
@@ -78,16 +77,14 @@ class SignupInputValidationContractTest extends BaseSecurityTest {
      * 단언(예: role 주입 거부)은 여기서 vacuous 하다 — 그 계약은
      * UserApiControllerIntegrationTest.signup_rejectsRoleInjection 이 별도로 검증한다.
      */
-    private static String signupBody(String userId, String pswd, String userNm, String pswdHint) {
+    private static String signupBody(String userId, String pswd, String userNm) {
         return """
                 {
                   "userId": "%s",
                   "pswd": "%s",
-                  "userNm": "%s",
-                  "pswdHint": "%s",
-                  "pswdCrans": "answer"
+                  "userNm": "%s"
                 }
-                """.formatted(userId, pswd, userNm, pswdHint);
+                """.formatted(userId, pswd, userNm);
     }
 
     /**
@@ -104,7 +101,7 @@ class SignupInputValidationContractTest extends BaseSecurityTest {
     void anonymousSignup_isRejected() throws Exception {
         mockMvc.perform(post("/api/v1/users/signup")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(signupBody(VALID_USER_ID, VALID_PSWD, VALID_USER_NM, VALID_HINT)))
+                        .content(signupBody(VALID_USER_ID, VALID_PSWD, VALID_USER_NM)))
                 .andExpect(status().isUnauthorized());
 
         verify(userService, never()).signup(any(UserSignupRequest.class));
@@ -117,7 +114,7 @@ class SignupInputValidationContractTest extends BaseSecurityTest {
                         .with(authentication(nuri.business.support.AuthorizationTestPrincipal.authentication(
                                 "user01", "USRCNFRM_00000000099", "USER")))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(signupBody(VALID_USER_ID, VALID_PSWD, VALID_USER_NM, VALID_HINT)))
+                        .content(signupBody(VALID_USER_ID, VALID_PSWD, VALID_USER_NM)))
                 .andExpect(status().isForbidden());
 
         verify(userService, never()).signup(any(UserSignupRequest.class));
@@ -132,7 +129,7 @@ class SignupInputValidationContractTest extends BaseSecurityTest {
         mockMvc.perform(post("/api/v1/users/signup")
                         .with(asUserAdministrator())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(signupBody(VALID_USER_ID, VALID_PSWD, VALID_USER_NM, VALID_HINT)))
+                        .content(signupBody(VALID_USER_ID, VALID_PSWD, VALID_USER_NM)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.userId").value(VALID_USER_ID));
@@ -146,7 +143,7 @@ class SignupInputValidationContractTest extends BaseSecurityTest {
         mockMvc.perform(post("/api/v1/users/signup")
                         .with(asUserAdministrator())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(signupBody(SQLI_COMMENT, VALID_PSWD, VALID_USER_NM, VALID_HINT)))
+                        .content(signupBody(SQLI_COMMENT, VALID_PSWD, VALID_USER_NM)))
                 .andExpect(status().isBadRequest())
                 // 400 만으로는 증거가 되지 않는다 — 어느 필드 때문인지까지 못 박는다.
                 .andExpect(jsonPath("$.errors", hasSize(1)))
@@ -161,7 +158,7 @@ class SignupInputValidationContractTest extends BaseSecurityTest {
         mockMvc.perform(post("/api/v1/users/signup")
                         .with(asUserAdministrator())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(signupBody(SQLI_TAUTOLOGY, VALID_PSWD, VALID_USER_NM, VALID_HINT)))
+                        .content(signupBody(SQLI_TAUTOLOGY, VALID_PSWD, VALID_USER_NM)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors", hasSize(1)))
                 .andExpect(jsonPath("$.errors[0].field").value("userId"));
@@ -175,7 +172,7 @@ class SignupInputValidationContractTest extends BaseSecurityTest {
         mockMvc.perform(post("/api/v1/users/signup")
                         .with(asUserAdministrator())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(signupBody(VALID_USER_ID, VALID_PSWD, XSS_SCRIPT_TAG, VALID_HINT)))
+                        .content(signupBody(VALID_USER_ID, VALID_PSWD, XSS_SCRIPT_TAG)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors", hasSize(1)))
                 .andExpect(jsonPath("$.errors[0].field").value("userNm"));

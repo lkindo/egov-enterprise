@@ -586,8 +586,8 @@ SELECT cols.*, st.term_name, st.domain_name, d.data_type AS dom_type, d.data_len
 | 139 | `pst_end_ymd` | 1 (tb_bbs_item) | varchar(8) | PST 게시물 + END 종료 + YMD 일자 | B(이름) | 연월일C8 — 대상 용어 도메인(VARCHAR(8)) | → PSTG_END_YMD 게시종료일자(기존). 같은 확인. 대안 A |
 | 140 | `pstinst_cd` | 1 (tb_user_info) | varchar(12) | PSTINST* 소속기관 + CD 코드 | B(이름+길이) | 코드C7 — 대상 용어 도메인(VARCHAR(7)) | → OGDP_INST_CD 소속기관코드(기존, 코드C7). 12 → 7 축소는 데이터 확인 필요. 대안 C |
 | 141 | `pswd` | 4 (tb_bbs_comment, tb_bbs_item) | varchar(256) | PSWD 비밀번호 | A | 암호화번호V256 — VARCHAR(256) 일치, 분류어 PSWD 사례 없음 | 용어명: **비밀번호**. 해시 저장(256). 기존 ~PSWD 용어는 번호V25 관례. 게시글·댓글·만족도의 pswd는 미사용(ADR-0011, GAP-BOARD-001) — 제거는 별도 승인. 확인 필요 |
-| 142 | `pswd_crans` | 1 (tb_user_info) | varchar(300) | PSWD 비밀번호 + CRANS 정답 | B(이름+길이) | 내용V4000 — 대상 용어 도메인(VARCHAR(4000)) | → PSWD_CRANS_CN 비밀번호정답내용(기존). 300 → 4000 확장. 대안 A(비밀번호정답, 명V300) |
-| 143 | `pswd_hint` | 1 (tb_user_info) | varchar(300) | PSWD 비밀번호 + HINT 힌트 | B(이름+길이) | 내용V4000 — 대상 용어 도메인(VARCHAR(4000)) | → PSWD_HINT_CN 비밀번호힌트내용(기존). 300 → 4000 확장. 대안 A(비밀번호힌트, 명V300) |
+| 142 | `pswd_crans` | 1 (tb_user_info) | varchar(300) | PSWD 비밀번호 + CRANS 정답 | B(이름+길이) | 내용V4000 — 대상 용어 도메인(VARCHAR(4000)) | → PSWD_CRANS_CN 비밀번호정답내용(기존). 300 → 4000 확장. 대안 A(비밀번호정답, 명V300). 앱은 이 컬럼을 읽고 쓰지 않는다 — 제거 여부([PD-DB-006](pending-decisions.md#데이터운영-결정))를 먼저 정한다 |
+| 143 | `pswd_hint` | 1 (tb_user_info) | varchar(300) | PSWD 비밀번호 + HINT 힌트 | B(이름+길이) | 내용V4000 — 대상 용어 도메인(VARCHAR(4000)) | → PSWD_HINT_CN 비밀번호힌트내용(기존). 300 → 4000 확장. 대안 A(비밀번호힌트, 명V300). 앱은 이 컬럼을 읽고 쓰지 않는다 — 제거 여부([PD-DB-006](pending-decisions.md#데이터운영-결정))를 먼저 정한다 |
 | 144 | `qna_cat_cd` | 1 (tb_bbs_item) | varchar(12) | QNA 질의응답 + CAT* 카테고리 + CD 코드 | A | 코드C12 — VARCHAR(12) 일치, 분류어 CD 기존 5건 | 용어명: **질의응답카테고리코드** |
 | 145 | `qna_stts_cd` | 1 (tb_bbs_item) | varchar(12) | QNA 질의응답 + STTS 상태 + CD 코드 | A | 코드C12 — VARCHAR(12) 일치, 분류어 CD 기존 5건 | 용어명: **질의응답상태코드** |
 | 146 | `qstn_sn` | 1 (tb_srvy_qstn) | bigint | QSTN 질문 + SN 일련번호 | A | 일련번호N19 — BIGINT(19) 일치, 분류어 SN 기존 50건 | 용어명: **질문일련번호** |

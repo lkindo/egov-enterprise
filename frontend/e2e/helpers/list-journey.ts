@@ -62,12 +62,17 @@ async function search(l: Locator, s: string) {
   await l.fill(s);
   await l.press('Enter');
 }
+/**
+ * 서버의 추측 방지 규칙(PasswordPolicy)은 비밀번호의 글자만 이어 흔한 낱말과 대조한다. 16진수의 글자(a~f)만으로는 우연히
+ * abcde 가 되어 거부되므로, 낱말 앞뒤 허용 글자 수를 넘기는 고정 글자를 뒤에 붙인다.
+ */
+const randomPassword = () => 'T9!a' + randomBytes(7).toString('hex') + 'Zk#m';
 async function createUser(adminApi: APIRequestContext, t: string) {
   const id = 'rv' + t;
   await writeData(adminApi, users, {
     userId: id,
     userNm: '실측' + t.slice(-6),
-    pswd: 'T9!a' + randomBytes(7).toString('hex'),
+    pswd: randomPassword(),
     role: 'USER',
   });
   const user = await readData(adminApi, users + '/' + id);
@@ -111,6 +116,7 @@ export {
   waitForAction,
   readAction,
   createUser,
+  randomPassword,
   openScreen,
   uniqueSuffix,
   readPage,

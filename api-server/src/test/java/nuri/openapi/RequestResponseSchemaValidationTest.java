@@ -79,9 +79,7 @@ class RequestResponseSchemaValidationTest extends BaseControllerTest {
                 {
                   "userId": "validUser123",
                   "pswd": "ValidPass123!",
-                  "userNm": "테스트사용자이름",
-                  "pswdHint": "password hint",
-                  "pswdCrans": "password answer"
+                  "userNm": "테스트사용자이름"
                 }
                 """;
 
@@ -124,8 +122,6 @@ class RequestResponseSchemaValidationTest extends BaseControllerTest {
                   "userId": 123,
                   "pswd": 456,
                   "userNm": true,
-                  "pswdHint": "hint",
-                  "pswdCrans": "answer",
                   "role": "USER"
                 }
                 """;
@@ -200,8 +196,6 @@ class RequestResponseSchemaValidationTest extends BaseControllerTest {
                   "userId": "invalid@user#id",
                   "pswd": "ValidPass123!",
                   "userNm": "테스트사용자이름",
-                  "pswdHint": "hint",
-                  "pswdCrans": "answer",
                   "role": "USER"
                 }
                 """;
@@ -223,8 +217,6 @@ class RequestResponseSchemaValidationTest extends BaseControllerTest {
                   "userId": "%s",
                   "pswd": "ValidPass123!",
                   "userNm": "테스트사용자이름",
-                  "pswdHint": "hint",
-                  "pswdCrans": "answer",
                   "role": "USER"
                 }
                 """.formatted(longUserId);
@@ -245,8 +237,6 @@ class RequestResponseSchemaValidationTest extends BaseControllerTest {
                   "userId": "validUser123",
                   "pswd": "123",
                   "userNm": "테스트사용자이름",
-                  "pswdHint": "hint",
-                  "pswdCrans": "answer",
                   "role": "USER"
                 }
                 """;

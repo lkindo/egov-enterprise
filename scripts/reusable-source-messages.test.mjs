@@ -64,7 +64,7 @@ function bundleResolution(root) {
   };
 }
 
-function projectedTree(profileName) {
+function projectedTree(profileName, extraDomains = []) {
   const output = mkdtempSync(join(tmpdir(), 'egov-message-prune-'));
   for (const path of ['config', 'api-server/src/main/java', 'api-server/src/test/java', 'business-app/src/main/java',
     'business-app/src/test/java', 'business-core/src/main/java', 'business-core/src/test/java',
@@ -75,7 +75,7 @@ function projectedTree(profileName) {
   // 생성기처럼 매니페스트 v2 의 기능 소유와 시작 구성의 기능 목록으로 투영한다(11단계 C3).
   const modules = loadComposerModules(ROOT);
   const preset = modules.files['presets.json'].presets.find(entry => entry.id === profileName);
-  return { output, java: pruneJava(output, composerOwnership(modules), { resolvedDomains: preset.domains }) };
+  return { output, java: pruneJava(output, composerOwnership(modules), { resolvedDomains: [...preset.domains, ...extraDomains] }) };
 }
 
 test('ErrorCode·Bean Validation·handler 정규식은 메시지 번들 계약의 원문과 같다', () => {
@@ -169,10 +169,10 @@ test('원본 번들은 세 해석 경로와 정확히 맞는다(고아 키·빠�
   assert.deepEqual(bundleResolution(ROOT), { orphans: [], missing: [] });
 });
 
-test('core 투영은 게시판·댓글 ErrorCode 의 키를 걷고, 계약 하한을 원본과 같은 여유 폭으로 내린다', () => {
+test('core 투영은 게시판·댓글·투표 ErrorCode 의 키를 걷고, 계약 하한을 원본과 같은 여유 폭으로 내린다', () => {
   const { output, java } = projectedTree('core');
   try {
-    assert.deepEqual(java.prunedMessageKeys, ['B001', 'B002', 'B003', 'B004', 'B005', 'B006', 'B007']);
+    assert.deepEqual(java.prunedMessageKeys, ['B001', 'B002', 'B003', 'B004', 'B005', 'B006', 'B007', 'PL001']);
     // ADR-0043 뒤 validation.pattern 은 게시판 DTO 만 참조한다 — 게시판이 빠지면 함께 걷는다(T2 2026-10-27~ 의 고아 키).
     assert.deepEqual(java.prunedValidationMessageKeys, ['validation.pattern']);
     assert.deepEqual(bundleResolution(output), { orphans: [], missing: [] }, '투영 뒤 번들이 계약의 세 해석 경로와 어긋난다');
@@ -200,8 +200,8 @@ test('core 투영은 게시판·댓글 ErrorCode 의 키를 걷고, 계약 하�
   } finally { rmSync(output, { recursive: true }); }
 });
 
-test('게시판이 남는 collaboration 투영은 메시지 키와 하한을 건드리지 않는다', () => {
-  const { output, java } = projectedTree('collaboration');
+test('ErrorCode 를 가진 기능이 모두 남는 투영은 메시지 키와 하한을 건드리지 않는다', () => {
+  const { output, java } = projectedTree('collaboration', ['survey']);
   try {
     assert.equal(java.prunedMessageKeys, undefined);
     assert.equal(java.prunedValidationMessageKeys, undefined);

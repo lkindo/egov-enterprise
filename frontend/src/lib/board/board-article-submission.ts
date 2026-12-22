@@ -1,6 +1,5 @@
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { QNA_BOARD_ID } from '@/config/board-ids';
-import { postingPeriodErrorField } from '@/lib/board/posting-period-error';
 
 export const BOARD_SAVE_ERROR = '게시글 저장 중 오류가 발생했습니다.';
 
@@ -56,11 +55,13 @@ export function describeBoardSaveFailure(error: unknown): BoardActionResponse {
   const response = (error as { response?: { status?: number; data?: { message?: unknown } } } | null)?.response;
   const status = response?.status;
   const serverMessage = typeof response?.data?.message === 'string' ? response.data.message.trim() : '';
-  // [2026-10-23 ADR-0040 결정 3·D-11] 게시 기간 규칙(예약 설정·공개 뒤 시작일 변경·기간 순서)의 거부는 서버가 필드 없이 사유만 준다 —
-  //   사유가 말하는 날짜 칸에 붙인다. 공개된 글의 시작일 변경은 권한 거부(403)지만 글 전체가 아니라 그 칸의 문제다.
-  const periodField = postingPeriodErrorField(serverMessage);
-  if (status === 403 && periodField) {
-    return { success: false, field: periodField, message: serverMessage };
+  // 서버가 필드를 가리킨 거부는 그 칸에 붙인다. 공개된 글의 시작일 변경은 권한 거부(403)지만 글 전체가 아니라 그 칸의 문제라
+  //   서버가 필드를 싣는다(ADR-0040 결정 3).
+  if (status === 400 || status === 403) {
+    const first = Object.entries(extractFieldErrors(error) ?? {})[0];
+    if (first) {
+      return { success: false, field: first[0], message: first[1] };
+    }
   }
   if (status === 403) {
     return { success: false, message: '이 게시판에 글을 쓰거나 이 글을 고칠 권한이 없습니다.' };
@@ -75,16 +76,6 @@ export function describeBoardSaveFailure(error: unknown): BoardActionResponse {
   }
   if (status === 415) {
     return { success: false, message: '보낼 수 없는 형식의 요청입니다. 첨부 파일 형식을 확인해 주세요.' };
-  }
-  if (status === 400) {
-    const fieldErrors = extractFieldErrors(error);
-    const first = fieldErrors ? Object.entries(fieldErrors)[0] : undefined;
-    if (first) {
-      return { success: false, field: first[0], message: first[1] };
-    }
-    if (periodField) {
-      return { success: false, field: periodField, message: serverMessage };
-    }
   }
   if (status !== undefined && status >= 400 && status < 500 && serverMessage) {
     return { success: false, message: serverMessage };

@@ -37,7 +37,6 @@ class UserTest {
                 .userNm("홍길동")
                 .pswd("pwd123")
                 .esntlId("ESNTL_01")
-                .pswdHint("hint")
                 .rrno("900101-1234567")
                 .role(Role.ADMIN)
                 .certDnVl("crtfc123")
@@ -67,7 +66,6 @@ class UserTest {
         assertEquals("GRP01", user.getGroupId());
         assertEquals("ORG01", user.getOgnzId());
         assertEquals("PST01", user.getPstinstCd());
-        assertEquals("hint", user.getPswdHint());
         assertEquals("900101-1234567", user.getRrno());
         assertEquals(Role.ADMIN, user.getRole());
         assertEquals("crtfc123", user.getCertDnVl());

@@ -80,8 +80,6 @@ class UserServiceBusinessLogicExceptionTest {
                                 .userId("newUser")
                                 .pswd("Kx7#mPq2vL!")
                                 .userNm("테스트사용자")
-                                .pswdHint("hint")
-                                .pswdCrans("answer")
                                 .build();
         }
 
@@ -147,7 +145,7 @@ class UserServiceBusinessLogicExceptionTest {
 
                         // When & Then
                         assertThatThrownBy(
-                                        () -> userService.registerUser(UserDto.builder().userId("newUser").pswd("Kx7#mPq2vL!").userNm("테스트사용자").pswdHint("hint").pswdCrans("answer").role("USER").build()))
+                                        () -> userService.registerUser(UserDto.builder().userId("newUser").pswd("Kx7#mPq2vL!").userNm("테스트사용자").role("USER").build()))
                                         .isInstanceOf(RuntimeException.class)
                                         .hasMessage("Database save failed");
                 }
@@ -216,7 +214,7 @@ class UserServiceBusinessLogicExceptionTest {
 
                         // When & Then
                         assertThatThrownBy(
-                                        () -> userService.registerUser(UserDto.builder().userId("newUser").pswd("Kx7#mPq2vL!").userNm("테스트사용자").pswdHint("hint").pswdCrans("answer").role("USER").build()))
+                                        () -> userService.registerUser(UserDto.builder().userId("newUser").pswd("Kx7#mPq2vL!").userNm("테스트사용자").role("USER").build()))
                                         .isInstanceOf(RuntimeException.class)
                                         .hasMessage("Password encoding failed");
                 }

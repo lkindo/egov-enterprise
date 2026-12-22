@@ -47,8 +47,6 @@ public class LoggingVerificationTest {
                   "userId": "duplicateUser",
                   "pswd": "password123!",
                   "userNm": "중복사용자",
-                  "pswdHint": "hint",
-                  "pswdCrans": "answer",
                   "role": "USER"
                 }
                 """;
@@ -74,8 +72,6 @@ public class LoggingVerificationTest {
                   "userId": "newUser",
                   "pswd": "password123!",
                   "userNm": "신규사용자",
-                  "pswdHint": "hint",
-                  "pswdCrans": "answer",
                   "role": "USER"
                 }
                 """;
