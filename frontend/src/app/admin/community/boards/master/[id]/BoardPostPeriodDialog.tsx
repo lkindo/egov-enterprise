@@ -14,7 +14,6 @@ import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { isConflictError } from '@/lib/query/list-query-defaults';
 import { fromDateInputValue, toDateInputValue, toDisplayYmd } from '@/lib/format-date';
-import { postingPeriodErrorField } from '@/lib/board/posting-period-error';
 import { boardAdminService } from '@/services/foundation/system/BoardAdminService';
 import { BoardPostPeriodRequestSchema } from '@/types/generated-zod';
 import type { BoardPost } from '@/types/business/board';
@@ -61,7 +60,7 @@ const storedYmd = (value?: string | null) => fromDateInputValue(toDateInputValue
  * 게시물 탭이 연다(표시 판정 — 서버가 최종 판정한다). 저장 전 지금 값과 바꿀 값을 나란히 보이고, 읽은 게시글 버전을 함께 보낸다.
  *
  * - 409(그 사이 다른 사람이 고침): 덮어쓰지 않았다고 알리고 목록을 다시 읽게 한다 — 입력은 남기고 대화상자는 열어 둔다.
- * - 400·403 의 게시 기간 사유(예약 설정·과거 종료일·순서): 그 날짜 칸에 붙인다. 그 밖의 사유는 대화상자 안 알림으로 보인다.
+ * - 400·403 의 게시 기간 사유(예약 설정·과거 종료일·순서): 서버가 가리킨 날짜 칸(`errors[].field`)에 붙인다. 그 밖의 사유는 대화상자 안 알림으로 보인다.
  */
 export function BoardPostPeriodDialog({ bbsId, post, reservationClosed, onClose, onSaved, onConflict }: {
   bbsId: string;
@@ -127,9 +126,7 @@ export function BoardPostPeriodDialog({ bbsId, post, reservationClosed, onClose,
       }
       const fieldErrors = extractFieldErrors(error);
       const message = extractErrorMessage(error, '게시 기간을 바꾸지 못했습니다.');
-      const periodField = postingPeriodErrorField(message);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
-      else if (periodField) validation.setFormErrors({ [periodField]: message });
       else setServerError(message);
     } finally {
       submitPendingRef.current = false;

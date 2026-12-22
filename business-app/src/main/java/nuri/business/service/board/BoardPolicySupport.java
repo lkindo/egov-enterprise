@@ -43,6 +43,11 @@ final class BoardPolicySupport {
     /** 게시 기간 판정의 시간대 — 서비스 전반과 같은 Asia/Seoul 이다. */
     static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
 
+    /** 날짜 사유가 가리키는 요청 필드 — 저장·일정·고정 요청 DTO 가 같은 이름을 쓴다. 화면은 이 이름으로 칸을 찾는다. */
+    private static final String START_FIELD = "pstBgngYmd";
+    private static final String END_FIELD = "pstEndYmd";
+    private static final String PIN_END_FIELD = "upendFixEndYmd";
+
     static BoardSearchCondition buildArticleSearchCondition(String bbsId, String searchCnd, String searchWrd,
             String orderBy, String startDate, String endDate, String qnaStatus, String qnaCategory,
             String dateBasis, String today) {
@@ -193,7 +198,8 @@ final class BoardPolicySupport {
     static void assertFutureStartAllowed(BoardMaster master, String start, String today) {
         if (postingNotStarted(start, today) && !"Y".equals(master.getRsvtPstgPsbltyYn())) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE,
-                    "이 게시판은 예약 게시를 받지 않습니다. 게시 시작일은 오늘이나 그 이전으로 정해 주세요.");
+                    "이 게시판은 예약 게시를 받지 않습니다. 게시 시작일은 오늘이나 그 이전으로 정해 주세요.")
+                    .forField(START_FIELD);
         }
     }
 
@@ -233,7 +239,8 @@ final class BoardPolicySupport {
         }
         if (!postingNotStarted(storedStart, today) && !SecurityUtil.hasPermission("BOARD_UPDATE_ALL")) {
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED,
-                    "게시가 시작된 글의 시작일은 게시글 전체 수정 권한이 있어야 바꿀 수 있습니다.");
+                    "게시가 시작된 글의 시작일은 게시글 전체 수정 권한이 있어야 바꿀 수 있습니다.")
+                    .forField(START_FIELD);
         }
     }
 
@@ -243,7 +250,8 @@ final class BoardPolicySupport {
      */
     static void assertPeriodOrder(String start, String end) {
         if (periodReversed(start, end)) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "종료일은 시작일보다 빠를 수 없습니다.");
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "종료일은 시작일보다 빠를 수 없습니다.")
+                    .forField(END_FIELD);
         }
     }
 
@@ -259,7 +267,8 @@ final class BoardPolicySupport {
     static void assertEndNotPast(String end, String today) {
         if (end != null && !end.isEmpty() && end.compareTo(today) < 0) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "게시 종료일은 오늘이나 그 뒤로 정해 주세요. 오늘보다 이른 날로 바로 내리기는 지원하지 않습니다.");
+                    "게시 종료일은 오늘이나 그 뒤로 정해 주세요. 오늘보다 이른 날로 바로 내리기는 지원하지 않습니다.")
+                    .forField(END_FIELD);
         }
     }
 
@@ -318,7 +327,8 @@ final class BoardPolicySupport {
                     .format(DateTimeFormatter.BASIC_ISO_DATE);
         }
         if (end.compareTo(today) < 0) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "고정 종료일은 오늘이나 그 뒤로 정해 주세요.");
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "고정 종료일은 오늘이나 그 뒤로 정해 주세요.")
+                    .forField(PIN_END_FIELD);
         }
         return end;
     }

@@ -4,8 +4,7 @@ package nuri.business.service.user.dto;
  * {@link UserDto} 의 Bean Validation 그룹.
  *
  * <p>비밀번호는 등록({@code POST /admin/system/users}, {@code UserService.registerUser} 가 받아 인코딩·저장)에서만
- * <b>필수</b>다. {@code UserService.updateUser} 는 <b>비밀번호를 읽지 않고</b> 비밀번호 관련 컬럼은 기존 엔티티 값을 그대로
- * 되쓰며({@code user.getPswdHint()}, {@code user.getPswdCrans()}), 비밀번호 변경은 전용 경로({@code PUT /users/me/password},
+ * <b>필수</b>다. {@code UserService.updateUser} 는 <b>비밀번호를 읽지 않으며</b>, 비밀번호 변경은 전용 경로({@code PUT /users/me/password},
  * {@code PATCH /admin/system/users/{userId}/password})의 책임이다.
  *
  * <p>그래서 비밀번호 제약을 {@link OnCreate} 그룹에 한정한다. 등록 엔드포인트만

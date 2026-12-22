@@ -199,21 +199,25 @@ describe('boardActions', () => {
       expect(createCall.data).not.toHaveProperty('version');
     });
 
-    // [2026-10-23 ADR-0040 결정 3·D-11] 게시 기간 규칙의 서버 사유는 필드 없이 온다 — 사유가 말하는 날짜 칸에 붙인다.
+    // 게시 기간 규칙(ADR-0040 결정 3)의 서버 사유는 가리키는 필드를 함께 싣는다 — 화면은 문구를 해석하지 않는다.
     it.each([
       [400, '이 게시판은 예약 게시를 받지 않습니다. 게시 시작일은 오늘이나 그 이전으로 정해 주세요.', 'pstBgngYmd'],
       [403, '게시가 시작된 글의 시작일은 게시글 전체 수정 권한이 있어야 바꿀 수 있습니다.', 'pstBgngYmd'],
       [400, '종료일은 시작일보다 빠를 수 없습니다.', 'pstEndYmd'],
-    ])('게시 기간 사유(%i)는 그 날짜 칸에 붙인다', async (status, message, field) => {
+    ])('게시 기간 사유(%i)는 서버가 가리킨 날짜 칸에 붙인다', async (status, message, field) => {
       const formData = new FormData();
       formData.append('pstSn', '100');
       formData.append('pstTtl', 'title');
       formData.append('pstCn', 'content');
       formData.append('bbsId', 'BBS_001');
       formData.append('version', '1');
-      (vi.mocked(client.requestRaw)).mockRejectedValue({ response: { status, data: { message } } });
+      (vi.mocked(client.requestRaw)).mockRejectedValue({ response: { status, data: { message, errors: [{ field, message }] } } });
 
       await expect(saveBoardArticle({}, formData)).resolves.toMatchObject({ success: false, field, message });
+
+      // 필드가 없으면 문구가 날짜를 말해도 칸을 고르지 않는다.
+      (vi.mocked(client.requestRaw)).mockRejectedValue({ response: { status, data: { message } } });
+      expect((await saveBoardArticle({}, formData)).field).toBeUndefined();
     });
 
     it('🚨 400 필드 오류는 어느 입력인지 함께 돌려준다 (DIP V9)', async () => {

@@ -30,9 +30,6 @@ export const postPinFormSchema = BoardPostPinRequestSchema.superRefine((value, c
 
 const labels = { upendFixYn: '상단 고정', upendFixEndYmd: '고정 종료일' };
 
-/** 서버의 고정 종료일 사유(오늘보다 이른 날)는 필드 없이 온다 — 그 칸에 붙인다. 다른 사유(상한·설정·답글)는 대화상자 알림이다. */
-const isPinEndDateReason = (message: string) => message.includes('고정 종료일');
-
 /**
  * 운영 화면 게시물 탭의 상단 고정 바꾸기(빠른 편집 한 건, 설계서 §5.4, D-12). 게시글 상단 고정 권한(BOARD_PIN)이 있고 지정 게시판이면 그
  * 편집 권한도 있을 때만 게시물 탭이 연다(표시 판정 — 서버가 최종 판정한다). 일정 바꾸기와 권한이 달라 저장도 따로 한다(H3).
@@ -93,8 +90,8 @@ export function BoardPostPinDialog({ bbsId, post, pinAllowed, defaultDays, onClo
     } catch (error: unknown) {
       const fieldErrors = extractFieldErrors(error);
       const message = extractErrorMessage(error, '상단 고정을 바꾸지 못했습니다. 아무것도 바뀌지 않았습니다.');
+      // 서버가 필드를 가리킨 사유(오늘보다 이른 고정 종료일)만 칸에 붙는다. 상한·설정·답글 사유는 대화상자 알림이다.
       if (fieldErrors) validation.setFormErrors(fieldErrors);
-      else if (isPinEndDateReason(message)) validation.setFormErrors({ upendFixEndYmd: message });
       else setServerError(message);
     } finally {
       submitPendingRef.current = false;

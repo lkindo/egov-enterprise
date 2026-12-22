@@ -104,9 +104,19 @@ describe('BoardPostPeriodDialog', () => {
     expect(end()).toHaveValue('2027-01-31');
   });
 
-  it('서버의 게시 기간 사유는 그 날짜 칸에 붙인다 — 화면은 오늘을 계산하지 않는다', async () => {
+  it('서버가 필드를 가리키지 않은 사유는 날짜를 말해도 칸에 붙이지 않고 알림으로 보인다', async () => {
+    mocks.updatePostPeriod.mockRejectedValueOnce({ response: { status: 400, data: { message: '종료일과 관계없는 전체 거부입니다.' } } });
+    renderDialog();
+    fireEvent.change(end(), { target: { value: '2027-01-31' } });
+    fireEvent.click(save());
+    expect(await screen.findByRole('alert')).toHaveTextContent('종료일과 관계없는 전체 거부입니다.');
+    expect(end()).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('서버의 게시 기간 사유는 서버가 가리킨 날짜 칸에 붙인다 — 화면은 오늘을 계산하지 않는다', async () => {
+    const reason = '이 게시판은 예약 게시를 받지 않습니다. 게시 시작일은 오늘이나 그 이전으로 정해 주세요.';
     mocks.updatePostPeriod.mockRejectedValueOnce({ response: { status: 400, data: {
-      message: '이 게시판은 예약 게시를 받지 않습니다. 게시 시작일은 오늘이나 그 이전으로 정해 주세요.',
+      message: reason, errors: [{ field: 'pstBgngYmd', message: reason }],
     } } });
     renderDialog({ ...POSTING, postingStatus: 'ENDED' }, true);
     expect(screen.getByText(/이 게시판은 예약 게시를 받지 않아 시작일을 오늘보다 뒤로 바꿀 수 없습니다/)).toBeInTheDocument();

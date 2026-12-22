@@ -33,15 +33,6 @@ public class UserSignupRequest {
     @Schema(description = "사용자 이름", example = "홍길동")
     private String userNm;
 
-
-    @Schema(description = "비밀번호 힌트")
-    @Size(max = 300)
-    private String pswdHint;
-
-    @Schema(description = "비밀번호 정답")
-    @Size(max = 300)
-    private String pswdCrans;
-
     // [보안] role 필드를 두지 않는다. 이 DTO 는 POST /api/v1/users/signup 의 요청 본문이다. 이 경로는
     //   USER_CREATE 권한자만 부를 수 있지만, 여기에 권한을 받으면 계정 등록 권한만으로
     //   요청 1건에 ROLE_ADMIN 을 발급하는 경로가 된다. 권한은 UserService.signup() 이 Role.USER 로 고정하고,

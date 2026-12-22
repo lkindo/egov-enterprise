@@ -37,9 +37,9 @@ public record UserDto(
 
     String esntlId,
 
-    // [보안] 비밀번호 계열 필드는 요청(write)으로만 수용하고 응답(read)에는 절대 직렬화하지 않는다.
+    // [보안] 비밀번호는 요청(write)으로만 수용하고 응답(read)에는 절대 직렬화하지 않는다.
     // UserDto 가 request/response 겸용이라 응답 쪽에 값이 담기더라도 WRITE_ONLY 로 응답 노출을 원천 차단한다
-    // (from() 은 이 세 필드를 싣지 않는다).
+    // (from() 은 이 필드를 싣지 않는다). 비밀번호 힌트·정답은 받지 않는다 — 읽는 기능이 없는 평문 인증 정보다.
     //
     // 아래 세 제약은 **등록 경로에만** 적용한다(UserValidationGroups.OnCreate). 비밀번호는 등록만 받는다 —
     //   UserService.updateUser 는 비밀번호를 읽지 않고, 비밀번호 변경은 전용 경로의 책임이다.
@@ -51,14 +51,6 @@ public record UserDto(
     @Pattern(regexp = PasswordPolicy.PATTERN, message = PasswordPolicy.PATTERN_MESSAGE, groups = UserValidationGroups.OnCreate.class)
     String pswd,
 
-    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
-    @Size(max = 300, message = "비밀번호 힌트는 최대 300 자입니다")
-    String pswdHint,
-
-    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
-    @Size(max = 100, message = "비밀번호 정답은 최대 100 자입니다")
-    String pswdCrans,
-    
     @Size(max = 50, message = "권한명은 최대 50 자입니다")
     String role,
 
@@ -198,8 +190,6 @@ public record UserDto(
             userNm,
             esntlId,
             null, // pswd
-            null, // pswdHint
-            null, // pswdCrans
             role,
             emplNo,
             null, // gndrCd

@@ -21,12 +21,15 @@ import { getPollStatus, POLL_STATUS_LABEL, isPollActive } from '@/lib/poll-statu
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { isConflictError } from '@/lib/query/list-query-defaults';
+import { summarizeError } from '@/lib/safe-error-log';
 import { pollListKeys, surveyKeys } from '@/queries/survey-keys';
 import { PagePagination } from '@/components/common/PagePagination';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 
+/** 이미 참여한 투표의 재제출을 거부하는 서버 코드(PollErrorCode.ALREADY_VOTED). */
+const POLL_ALREADY_VOTED = 'PL001';
 const PAGE_SIZE = 20;
 
 export default function OnlinePollParticipateClient() {
@@ -250,7 +253,7 @@ export default function OnlinePollParticipateClient() {
       const msg = (error && typeof error === 'object' && 'response' in error)
         ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || '투표 처리 중 오류가 발생했습니다.'
         : '투표 처리 중 오류가 발생했습니다.';
-      const alreadyVoted = msg.includes('이미 참여');
+      const alreadyVoted = summarizeError(error).code === POLL_ALREADY_VOTED;
       if (alreadyVoted) markVoted(selectedPoll.pollSn);
       if (selectionRequestId === selectionRequestRef.current) {
         toast.error(msg);

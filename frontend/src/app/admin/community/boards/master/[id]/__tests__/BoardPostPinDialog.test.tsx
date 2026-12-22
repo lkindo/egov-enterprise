@@ -104,7 +104,10 @@ describe('BoardPostPinDialog', () => {
   });
 
   it('서버의 고정 종료일 사유는 그 칸에 붙인다 — 화면은 오늘을 계산하지 않는다', async () => {
-    mocks.updatePostPin.mockRejectedValueOnce({ response: { status: 400, data: { message: '고정 종료일은 오늘이나 그 뒤로 정해 주세요.' } } });
+    mocks.updatePostPin.mockRejectedValueOnce({ response: { status: 400, data: {
+      message: '고정 종료일은 오늘이나 그 뒤로 정해 주세요.',
+      errors: [{ field: 'upendFixEndYmd', message: '고정 종료일은 오늘이나 그 뒤로 정해 주세요.' }],
+    } } });
     const { onClose } = renderDialog();
     fireEvent.click(pinSwitch());
     fireEvent.change(endDate(), { target: { value: '2020-01-01' } });

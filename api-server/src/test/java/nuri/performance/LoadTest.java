@@ -129,8 +129,6 @@ class LoadTest {
                 "userId": "loadTestUser%d",
                 "pswd": "Password123!",
                 "userNm": "부하테스트 사용자 %d",
-                "pswdHint": "hint",
-                "pswdCrans": "answer",
                 "role": "USER"
               }
               """.formatted(requestId, requestId);

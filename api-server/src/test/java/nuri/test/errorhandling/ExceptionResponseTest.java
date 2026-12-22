@@ -50,8 +50,6 @@ class ExceptionResponseTest {
                   "userId": "duplicateUser",
                   "pswd": "password123!",
                   "userNm": "중복사용자",
-                  "pswdHint": "hint",
-                  "pswdCrans": "answer",
                   "role": "USER"
                 }
                 """;

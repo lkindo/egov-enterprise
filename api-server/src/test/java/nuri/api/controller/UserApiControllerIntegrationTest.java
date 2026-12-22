@@ -39,9 +39,7 @@ class UserApiControllerIntegrationTest extends BaseControllerTest {
                 {
                   "userId": "newUser",
                   "pswd": "password123!",
-                  "userNm": "새로운사용자",
-                  "pswdHint": "hint",
-                  "pswdCrans": "answer"
+                  "userNm": "새로운사용자"
                 }
                 """;
 
@@ -72,8 +70,6 @@ class UserApiControllerIntegrationTest extends BaseControllerTest {
                   "userId": "attacker",
                   "pswd": "password123!",
                   "userNm": "공격자",
-                  "pswdHint": "hint",
-                  "pswdCrans": "answer",
                   "role": "ADMIN"
                 }
                 """;

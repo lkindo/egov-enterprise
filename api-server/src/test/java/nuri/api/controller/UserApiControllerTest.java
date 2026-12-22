@@ -69,8 +69,6 @@ public class UserApiControllerTest extends BaseControllerTest {
     private String toUserRequestJson(UserDto dto) throws Exception {
         tools.jackson.databind.node.ObjectNode node = objectMapper.valueToTree(dto);
         if (dto.pswd() != null) node.put("pswd", dto.pswd());
-        if (dto.pswdHint() != null) node.put("pswdHint", dto.pswdHint());
-        if (dto.pswdCrans() != null) node.put("pswdCrans", dto.pswdCrans());
         return objectMapper.writeValueAsString(node);
     }
 
@@ -162,8 +160,6 @@ public class UserApiControllerTest extends BaseControllerTest {
                 .userId("newUser")
                 .pswd("ValidPass123!")
                 .userNm("Name")
-                .pswdHint("hint")
-                .pswdCrans("ValidPass123!")
                 .build();
 
         UserResponse response = UserResponse.builder().userId("newUser").build();
@@ -176,24 +172,27 @@ public class UserApiControllerTest extends BaseControllerTest {
     }
 
     @Test
-    @DisplayName("회원가입: 비밀번호 힌트·정답이 컬럼(300자)을 넘으면 저장 전에 400 으로 거부한다")
-    void signupRejectsHintLongerThanColumn() throws Exception {
-        // 공개 API 다. 종전에는 제한이 없어 301자 힌트가 DB 오류(500)로 끝났다.
-        for (String field : List.of("pswdHint", "pswdCrans")) {
-            UserSignupRequest request = UserSignupRequest.builder()
-                    .userId("newUser")
-                    .pswd("ValidPass123!")
-                    .userNm("Name")
-                    .pswdHint("pswdHint".equals(field) ? "가".repeat(301) : "hint")
-                    .pswdCrans("pswdCrans".equals(field) ? "가".repeat(301) : "answer")
-                    .build();
+    @DisplayName("계정 생성 두 경로는 비밀번호 힌트·정답을 받지 않는다 — 조용히 버리지 않고 400 으로 거부한다")
+    void accountCreationRejectsPasswordHintAndAnswer() throws Exception {
+        // 같은 본문에서 힌트·정답만 뺀 요청은 통과한다 — 아래 400 의 원인은 그 필드다.
+        String accepted = "{\"userId\":\"newUser\",\"pswd\":\"ValidPass123!\",\"userNm\":\"Name\"}";
+        when(userService.signup(any(UserSignupRequest.class))).thenReturn(UserResponse.builder().userId("newUser").build());
+        when(userService.registerUser(any(UserDto.class))).thenReturn("newUser");
+        for (String path : List.of("/api/v1/users/signup", "/api/v1/admin/system/users")) {
+            mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(accepted))
+                    .andExpect(status().isCreated());
+        }
+        clearInvocations(userService);
 
-            mockMvc.perform(post("/api/v1/users/signup")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(objectMapper.writeValueAsString(request)))
-                    .andExpect(status().isBadRequest());
+        for (String path : List.of("/api/v1/users/signup", "/api/v1/admin/system/users")) {
+            for (String field : List.of("pswdHint", "pswdCrans")) {
+                mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+                        .content(accepted.replace("}", ",\"" + field + "\":\"value\"}")))
+                        .andExpect(status().isBadRequest());
+            }
         }
         verify(userService, never()).signup(any(UserSignupRequest.class));
+        verify(userService, never()).registerUser(any(UserDto.class));
     }
 
     @Test

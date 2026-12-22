@@ -7987,10 +7987,6 @@ export interface components {
              * @example 홍길동
              */
             userNm: string;
-            /** @description 비밀번호 힌트 */
-            pswdHint?: string;
-            /** @description 비밀번호 정답 */
-            pswdCrans?: string;
         };
         ApiResponseUserResponse: {
             success?: boolean;
@@ -8575,8 +8571,6 @@ export interface components {
             userNm: string;
             esntlId?: string;
             pswd: string;
-            pswdHint?: string;
-            pswdCrans?: string;
             role?: string;
             emplNo?: string;
             gndrCd?: string;

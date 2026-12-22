@@ -27,18 +27,15 @@ class UserDtoTest {
     }
 
     @Test
-    @DisplayName("from - 비밀번호 해시·힌트·힌트 정답은 응답 DTO 에 싣지 않는다")
+    @DisplayName("from - 비밀번호 해시는 응답 DTO 에 싣지 않는다")
     void testFrom_DoesNotCarryPasswordSecrets() {
         User user = User.builder().userId("user1").esntlId("esntl1").userNm("Hong")
-                .pswd("$2a$10$hash").pswdHint("first pet").pswdCrans("answer").role(Role.ADMIN).build();
+                .pswd("$2a$10$hash").role(Role.ADMIN).build();
         UserAuthority authority = UserAuthority.builder().scrtyDcsnTrgtId("esntl1").authrtId("ROLE_ADMIN").mbrTypeCd("USR").build();
 
         for (UserDto dto : new UserDto[] {UserDto.from(user), UserDto.from(user, authority)}) {
             assertNull(dto.pswd());
-            assertNull(dto.pswdHint());
-            assertNull(dto.pswdCrans());
             assertFalse(dto.toString().contains("$2a$10$hash"));
-            assertFalse(dto.toString().contains("answer"));
         }
     }
 
@@ -113,16 +110,12 @@ class UserDtoTest {
         UserDto dto = UserDto.builder()
                 .userId("user1").userNm("홍길동").esntlId("esntl1")
                 .pswd("$2a$10$SECRETHASHVALUE1234567890")
-                .pswdHint("첫 반려동물 이름")
-                .pswdCrans("바둑이")
                 .build();
 
         String json = JsonMapper.builder().configureForJackson2().build().writeValueAsString(dto);
 
         // 키 자체가 응답에 존재하지 않아야 한다
         assertFalse(json.contains("\"pswd\""), "응답 JSON 에 pswd 키가 노출됨: " + json);
-        assertFalse(json.contains("\"pswdHint\""), "응답 JSON 에 pswdHint 키가 노출됨");
-        assertFalse(json.contains("\"pswdCrans\""), "응답 JSON 에 pswdCrans 키가 노출됨");
         // 비밀번호 해시 값이 절대 실려나가지 않아야 한다
         assertFalse(json.contains("SECRETHASHVALUE"), "비밀번호 해시가 응답에 노출됨: " + json);
         // 정상 필드는 여전히 직렬화되어야 한다(회귀 방지)

@@ -92,6 +92,20 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         assertFalse(response.getBody().success());
         assertEquals("C007", response.getBody().code());
+        assertNull(response.getBody().errors(), "필드를 가리키지 않는 사유에는 errors 를 싣지 않는다");
+    }
+
+    @Test
+    @DisplayName("BusinessException 이 요청 필드를 가리키면 코드·상태·문구는 그대로 두고 errors 에 그 필드를 싣는다")
+    void businessExceptionFieldIsReported() {
+        BusinessException ex = new BusinessException(CommonErrorCode.ACCESS_DENIED, "시작일을 바꿀 수 없습니다.")
+                .forField("pstBgngYmd");
+        ResponseEntity<ApiResponse<Void>> response = handler.handleBusinessException(ex);
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+        assertEquals("C010", response.getBody().code());
+        assertEquals("시작일을 바꿀 수 없습니다.", response.getBody().message());
+        assertEquals(List.of(new nuri.foundation.core.response.FieldErrorItem("pstBgngYmd", "시작일을 바꿀 수 없습니다.")),
+                response.getBody().errors());
     }
 
     @Test

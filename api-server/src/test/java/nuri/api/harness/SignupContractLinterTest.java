@@ -72,9 +72,7 @@ class SignupContractLinterTest {
     private static final Set<String> ALLOWED_SIGNUP_FIELDS = new TreeSet<>(Arrays.asList(
             "userId",      // 로그인 ID
             "pswd",        // 비밀번호(서버에서 인코딩)
-            "userNm",      // 성명
-            "pswdHint",    // 비밀번호 힌트
-            "pswdCrans")); // 비밀번호 정답
+            "userNm"));    // 성명
 
     /** 권한/역할성 필드 이름 — 신규 필드가 이 패턴이면 단순 계약 확장이 아니라 특권 상승이다 */
     private static final Pattern PRIVILEGE_FIELD_NAME = Pattern.compile(
@@ -102,7 +100,7 @@ class SignupContractLinterTest {
                     + "([A-Za-z_$][\\w$.]*(?:\\s*<.*>)?(?:\\s*\\[\\s*\\])*)"
                     + "\\s+([A-Za-z_$][\\w$]*(?:\\s*,\\s*[A-Za-z_$][\\w$]*)*)$");
 
-    /** 스캔 붕괴 방지 하한 — 실측 5필드(2026-08-01). 파서가 죽으면 "위반 0" 이 되므로 하한을 건다. */
+    /** 스캔 붕괴 방지 하한 — 실측 3필드. 파서가 죽으면 "위반 0" 이 되므로 하한을 건다. */
     private static final int MIN_SIGNUP_FIELDS = 3;
 
     /** 스캔 붕괴 방지 하한 — 실측 signup() 본문 900자 이상(주석 제거 후). */

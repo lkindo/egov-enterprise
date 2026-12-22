@@ -137,7 +137,11 @@ public class GlobalExceptionHandler {
         } else if (errorCode == CommonErrorCode.TOO_MANY_REQUESTS) {
             builder.header(HttpHeaders.RETRY_AFTER, "60");
         }
-        return builder.body(ApiResponse.error(errorCode, resolveMessage(errorCode, e.getMessage())));
+        String message = resolveMessage(errorCode, e.getMessage());
+        // 필드를 가리키지 않는 사유의 errors 는 null 이라 응답에서 빠진다.
+        List<FieldErrorItem> fieldErrors = e.getField() == null
+                ? null : List.of(new FieldErrorItem(e.getField(), message));
+        return builder.body(ApiResponse.error(errorCode, message, fieldErrors));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -5,6 +5,7 @@ import nuri.business.domain.survey.OnlinePollManage;
 import nuri.business.domain.survey.OnlinePollManageRepository;
 import nuri.business.domain.survey.OnlinePollResult;
 import nuri.business.domain.survey.OnlinePollResultRepository;
+import nuri.business.domain.survey.exception.PollErrorCode;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.survey.dto.OnlinePollArticleDto;
 import nuri.business.service.survey.dto.OnlinePollArticleMapper;
@@ -402,7 +403,7 @@ public class OnlinePollService {
         }
 
         if (pollResultRepository.countByPollSnAndFrstRegisterId(pollSn, userId) > 0) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이미 참여한 투표입니다.");
+            throw new BusinessException(PollErrorCode.ALREADY_VOTED, "이미 참여한 투표입니다.");
         }
 
         OnlinePollResult result = OnlinePollResult.builder()
@@ -421,7 +422,7 @@ public class OnlinePollService {
             pollResultRepository.saveAndFlush(Objects.requireNonNull(result));
         } catch (DataIntegrityViolationException e) {
             if (isDuplicateVoteViolation(e)) {
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이미 참여한 투표입니다.");
+                throw new BusinessException(PollErrorCode.ALREADY_VOTED, "이미 참여한 투표입니다.");
             }
             throw e;
         }
