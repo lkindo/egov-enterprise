@@ -50,13 +50,45 @@ function subscribe(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-/** 유효 시간 안의 원문. 값을 비교해 바뀐 때만 다시 그리도록(useSyncExternalStore) 문자열을 그대로 돌려준다. */
+/**
+ * 지금 이 문서가 확정한 계정(로그인 ID·고유 식별자). 인계는 둔 계정을 함께 싣고, 받을 때 지금 계정과 같아야 받는다 — 앱을 벗어난 사이 다른
+ * 탭에서 계정이 바뀌고 1분 안에 받는 화면을 새로 연 문서는 그 전환을 지켜보지 못했어도 이전 계정이 고른 대상으로 조회하지 않는다. 지금
+ * 계정을 아직 모르면 어떤 인계도 받지 않고 기다린다(계정이 확정되면 다시 읽는다). 계정을 모를 때 둔 인계(계정이 실리지 않은 것)는 받지 않는다.
+ */
+let currentOwner: string | null = null;
+
+function ownerOf(user: { id: string; esntlId?: string } | null): string | null {
+  return user ? JSON.stringify([user.id, user.esntlId ?? null]) : null;
+}
+
+/**
+ * 지금 이 문서가 확정한 사용자를 알린다(AuthContext). 바뀌면 열린 화면이 인계를 다시 읽는다. 계정이 정해지면 그 계정이 받을 수 있는
+ * 인계만 남기고 지운다 — 다른 계정이나 계정 없이 둔 인계, 유효 시간이 지난 인계를 이 탭 저장소에 남기지 않는다.
+ */
+export function setHandoffOwner(user: { id: string; esntlId?: string } | null) {
+  const next = ownerOf(user);
+  if (next === currentOwner) return;
+  currentOwner = next;
+  if (user) purgeAllHandoffs(user);
+  else emit();
+}
+
+/** 유효 시간 안에 둔 인계의 계정. 유효 시간이 지났거나 계정이 실리지 않았거나 읽을 수 없으면 null 이다. */
+function freshOwner(raw: string | null): unknown {
+  if (!raw) return null;
+  try {
+    const { at, owner } = JSON.parse(raw) as { at?: unknown; owner?: unknown };
+    return typeof at === 'number' && Date.now() - at <= HANDOFF_TTL_MS ? owner ?? null : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 유효 시간 안의, 지금 계정이 둔 원문. 값을 비교해 바뀐 때만 다시 그리도록(useSyncExternalStore) 문자열을 그대로 돌려준다. */
 function readRaw(key: string): string | null {
   try {
     const raw = window.sessionStorage.getItem(key);
-    if (!raw) return null;
-    const at = (JSON.parse(raw) as { at?: unknown }).at;
-    return typeof at === 'number' && Date.now() - at <= HANDOFF_TTL_MS ? raw : null;
+    return currentOwner !== null && freshOwner(raw) === currentOwner ? raw : null;
   } catch {
     return null;
   }
@@ -69,7 +101,7 @@ function readRaw(key: string): string | null {
 function write(key: string, value: object): boolean {
   let stored = false;
   try {
-    window.sessionStorage.setItem(key, JSON.stringify({ ...value, at: Date.now() }));
+    window.sessionStorage.setItem(key, JSON.stringify({ ...value, at: Date.now(), ...(currentOwner === null ? {} : { owner: currentOwner }) }));
     stored = true;
   } catch {
     try { window.sessionStorage.removeItem(key); } catch { /* 저장소가 없으면 지울 것도 없다. */ }
@@ -294,16 +326,20 @@ export function useMenuFocusHandoff(): MenuFocusHandoff | null {
 }
 
 /**
- * 계정이 바뀌거나 사용자가 빠지면 이 탭에 남은 인계를 모두 지운다. 받는 화면은 대상 인계를 읽어도 지우지 않고 유효 시간 동안 다시 읽는다 —
- * 남겨 두면 계정 전환으로 다시 연 화면이 이전 계정이 고른 사람·화면·메뉴로 조회한다. 목록 조건 정리(purgeSessionListState)와 같은 때다.
+ * 계정이 바뀌거나 사용자가 빠지면 이 탭에 남은 인계를 지운다 — 받는 화면은 대상 인계를 읽어도 지우지 않고 유효 시간 동안 다시 읽는다.
+ * {@code keep} 이 있으면 그 계정이 유효 시간 안에 둔 인계(그 계정이 받을 수 있는 것)만 남긴다. 계정을 모르던 문서가 계정을 확정할 때
+ * 같은 계정이 둔 정상 인계를 잃지 않게 한다. 없으면(사용자가 빠지면) 모두 지운다. 목록 조건 정리(purgeSessionListState)와 같은 때다.
  */
-export function purgeAllHandoffs() {
+export function purgeAllHandoffs(keep: { id: string; esntlId?: string } | null = null) {
+  const keepOwner = ownerOf(keep);
   try {
     const storage = window.sessionStorage;
     const keys: string[] = [];
     for (let index = 0; index < storage.length; index += 1) {
       const key = storage.key(index);
-      if (key && (key.startsWith(PREFIX) || key.startsWith(SCREEN_PREFIX) || key === MENU_FOCUS_KEY)) keys.push(key);
+      if (!key || !(key.startsWith(PREFIX) || key.startsWith(SCREEN_PREFIX) || key === MENU_FOCUS_KEY)) continue;
+      if (keepOwner !== null && freshOwner(storage.getItem(key)) === keepOwner) continue;
+      keys.push(key);
     }
     for (const key of keys) storage.removeItem(key);
   } catch {

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setHandoffOwner } from '@/lib/navigation/target-handoff';
 import type { components } from '@/types/generated-api';
 import type { PageResponse } from '@/types/foundation/system';
 
@@ -46,6 +47,7 @@ const clientHarness = vi.hoisted(() => ({
   queryIsPlaceholderData: false,
   latestTableProps: undefined as unknown,
   latestQueryOptions: undefined as unknown,
+  queryKeys: [] as unknown[],
   latestExportProps: undefined as unknown,
   setPage: vi.fn(),
 }));
@@ -57,6 +59,10 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 // 기본은 반출 권한을 모두 가진 관리자다 — 권한을 줄이는 시험이 남긴 값이 다음 시험으로 새지 않게 시험마다 되돌린다.
 beforeEach(() => { authHarness.permissions = [...ALL_EXPORT_PERMISSIONS]; });
+
+// 인계는 계정이 확정된 문서만 받는다(target-handoff) — 이 파일은 AuthProvider 대신 useAuth 를 모의하므로 그 사용자를 인계의 계정으로 알린다.
+beforeEach(() => { setHandoffOwner({ id: 'admin' }); });
+afterEach(() => { setHandoffOwner(null); });
 
 const toastHarness = vi.hoisted(() => ({
   error: vi.fn(),
@@ -70,6 +76,7 @@ const downloadHarness = vi.hoisted(() => ({
 vi.mock('@tanstack/react-query', () => ({
   useQuery: (options: unknown) => {
     clientHarness.latestQueryOptions = options;
+    clientHarness.queryKeys.push((options as { queryKey?: unknown }).queryKey);
     return {
       data: clientHarness.queryData,
       error: clientHarness.queryIsError ? new Error('조회 실패') : null,
@@ -274,6 +281,28 @@ describe('dedicated system log clients generated-DTO contracts', () => {
       expect((clientHarness.latestQueryOptions as { queryKey: unknown[] }).queryKey).toContain('alice');
     } finally {
       clearTargetHandoff('login-log-user');
+    }
+  });
+
+  it('계정이 실리지 않은 옛 인계나 다른 계정이 둔 인계로는 그 로그인 ID 로 조회하지 않는다 — 계정을 확정하기 전에도 마찬가지다', () => {
+    const key = 'egov.target-handoff.v1:login-log-user';
+    const stored = (owner?: string) => JSON.stringify({ id: 'ESNTL_A', loginId: 'alice', name: '앨리스', at: Date.now(), ...(owner ? { owner } : {}) });
+    try {
+      clientHarness.queryData = pageOf(LOGIN_ROW);
+      clientHarness.queryKeys = [];
+      // 서버가 사용자를 주지 못해 계정을 아직 모르는 새 문서에, 계정이 실리지 않은 옛 인계가 남아 있다.
+      setHandoffOwner(null);
+      window.sessionStorage.setItem(key, stored());
+      const view = render(<SystemLogsLoginClient />);
+      act(() => setHandoffOwner({ id: 'admin' }));
+      // 다른 계정이 둔 인계.
+      window.sessionStorage.setItem(key, stored(JSON.stringify(['other', null])));
+      view.rerender(<SystemLogsLoginClient />);
+
+      expect(clientHarness.queryKeys.length).toBeGreaterThan(0);
+      expect(JSON.stringify(clientHarness.queryKeys)).not.toContain('alice');
+    } finally {
+      window.sessionStorage.removeItem(key);
     }
   });
 

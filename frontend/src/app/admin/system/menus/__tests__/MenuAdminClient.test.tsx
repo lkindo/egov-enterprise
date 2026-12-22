@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
-import { handOffMenuFocus, handOffScreen } from '@/lib/navigation/target-handoff';
+import { handOffMenuFocus, handOffScreen, setHandoffOwner } from '@/lib/navigation/target-handoff';
 import { UnsavedChangesProvider } from '@/contexts/UnsavedChangesContext';
 import { pageInProjection } from '@/test-utils/projection';
 import { menuKeys } from '@/queries/menu-keys';
@@ -174,6 +174,10 @@ beforeEach(() => {
   mocks.save.mockResolvedValue(structure(MENUS, 'v2'));
   mocks.reload.mockResolvedValue(structure(MENUS, 'v3'));
 });
+
+// 인계는 계정이 확정된 문서만 받는다(target-handoff) — 이 파일은 AuthProvider 대신 useAuth 를 모의하므로 그 사용자를 인계의 계정으로 알린다.
+beforeEach(() => { setHandoffOwner({ id: 'admin' }); });
+afterEach(() => { setHandoffOwner(null); });
 
 describe('보드 — 영역 탭·카드·줄과 선택', () => {
   it('첫 영역을 열고 섹션 카드의 줄·한 줄 카드·영역 머리를 보이며, 고르기 전에는 상세가 비어 있다', async () => {

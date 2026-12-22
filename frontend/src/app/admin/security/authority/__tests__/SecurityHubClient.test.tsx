@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setHandoffOwner } from '@/lib/navigation/target-handoff';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { authorizationKeys } from '@/queries/authorization-keys';
 import SecurityHubClient from '../SecurityHubClient';
@@ -1208,6 +1209,10 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(saveGroupGrants).not.toHaveBeenCalled();
   });
 });
+
+// 인계는 계정이 확정된 문서만 받는다(target-handoff) — 이 파일은 AuthProvider 대신 useAuth 를 모의하므로 그 사용자를 인계의 계정으로 알린다.
+beforeEach(() => { setHandoffOwner({ id: 'operator' }); });
+afterEach(() => { setHandoffOwner(null); });
 
 /**
  * [2026-10-01] 그룹 쪽에서 배정된 사용자를 보고, 사용자 상세에서 넘어온 대상으로 바로 연다(UI/UX 분석 15번).
