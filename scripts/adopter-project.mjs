@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, lstatSync, mkdirSync, readdirSync, openSync, readFileSync, renameSync, rmdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ADOPTION_REVIEW_PATH, UPSTREAM_INHERITED, assertRelinquishmentTarget, containedFile, generatedLockSha256,
-  upstreamInheritanceErrors, upstreamRelinquished } from './adoption-review.mjs';
+import { ADOPTION_REVIEW_PATH, UPSTREAM_INHERITED, adopterRegistrationSha256, assertRelinquishmentTarget, containedFile, generatedLockSha256,
+  readVerifiedRelinquishment, upstreamInheritanceErrors, upstreamRelinquished } from './adoption-review.mjs';
 import { createAdopterBaseline, deriveAdopterRevision, adopterHarnessProfile, readAdopterProject, independentJavaAdditions,
   ADOPTER_PROJECT_PATH, HARNESS_PROFILE_PATH, validateAdopterHarnessManifest, adopterContractChanged } from './reusable-adopter-project.mjs';
 import { buildAdopterContractArtifacts, isAdopterContractArtifact } from './adopter-api-contract.mjs';
@@ -120,7 +120,8 @@ export function detachFromUpstream(root, { owner, reason, now = new Date() } = {
     check(current.length === 0, `Invalid upstream inheritance record: ${current.join('; ')}`);
     check(inheritance.status === 'inherited', 'Upstream inheritance is already relinquished');
     const relinquished = { status: 'relinquished', relinquishedAt: now.toISOString().replace(/\.\d{3}Z$/u, 'Z'),
-      owner: owner.trim(), reason: reason.trim(), lockSha256: generatedLockSha256(root) };
+      owner: owner.trim(), reason: reason.trim(), lockSha256: generatedLockSha256(root),
+      registrationSha256: adopterRegistrationSha256(root) };
     const errors = upstreamInheritanceErrors(relinquished, { nowMs: now.getTime() });
     check(errors.length === 0, errors.join('; '));
     const updated = { ...review, upstreamInheritance: relinquished };
@@ -207,24 +208,51 @@ export function addIndependentDomain(root, source, reason, moduleSources = []) {
   }
 }
 
-/** 해제 뒤 기관이 추가한 Java의 등록·이동·삭제를 반영한다. 원본과 마지막 등록의 다른 하네스 수치·규칙은 재동결하지 않는다. */
+/** 해제 뒤 기관이 추가한 Java의 등록·이동·삭제를 반영한다. 재동결된 다른 매니페스트 항목은 유지하고, 미동결 drift·원본 프로필 변조는 거부한다. */
 export function extendIndependentJava(root, reason, moveFrom, remove, imported) {
-  check(upstreamRelinquished(root), 'Independent Java additions require upstream relinquishment');
+  const verified = readVerifiedRelinquishment(root);
+  check(verified.relinquished, 'Independent Java additions require upstream relinquishment');
   check(reason?.trim().length >= 10 && reason.length <= 1000, 'Specify --reason (10–1000 characters)');
-  const registration = existsSync(resolve(root, ADOPTER_PROJECT_PATH)) && read(root, ADOPTER_PROJECT_PATH);
-  const anchor = registration?.revision ? registration : read(root, 'reusable-base-lock.json').adopterBaseline;
+  const lock = JSON.parse(verified.lockText);
+  const lockBaseline = lock.adopterBaseline;
+  check(lockBaseline?.harnessProfileSha256, 'Missing original harness profile baseline');
+  const registration = verified.registrationText !== null ? JSON.parse(verified.registrationText) : null;
   const profile = read(root, HARNESS_PROFILE_PATH);
   const retained = profile.retained.filter(row => !Object.hasOwn(row, 'independentReason'));
   const original = { ...profile, retained, census: { ...profile.census, productionSources: retained.length } };
-  check(profile.census.productionSources === profile.retained.length && sha256(render(original)) === anchor?.harnessProfileSha256,
+  if (registration?.revision) {
+    // 등록 이력이 있어도 등록 파일의 해시만 신뢰하지 않고, 불변 생성 잠금에 묶인 원본 baseline 에서 보호 대상을 재구성한다.
+    check(registration.schemaVersion === 1 && registration.authority === 'adopter-project-registration',
+      'Invalid adopter project registration');
+    check(typeof registration.baseline?.profileText === 'string'
+      && sha256(normalized(registration.baseline.profileText)) === lockBaseline.harnessProfileSha256
+      && verified.lockSha256 === registration.baseline.lockSha256,
     'Existing harness profile differs from its baseline');
+    const baseProfile = JSON.parse(normalized(registration.baseline.profileText));
+    const added = registration.revision.addedSources;
+    const basePaths = new Set(baseProfile.retained.map(row => row.path));
+    check(Array.isArray(added) && added.every(row => row && typeof row.path === 'string'
+      && typeof row.type === 'string' && !basePaths.has(row.path)),
+    'Existing harness profile differs from its baseline');
+    const expectedRetained = [...baseProfile.retained, ...added.map(({ path, type }) => ({ path, type }))]
+      .sort((a, b) => a.path.localeCompare(b.path));
+    const sortedOriginalRetained = [...original.retained].sort((a, b) => a.path.localeCompare(b.path));
+    check(profile.census.productionSources === profile.retained.length
+      && JSON.stringify(sortedOriginalRetained) === JSON.stringify(expectedRetained)
+      && JSON.stringify(original.removed) === JSON.stringify(baseProfile.removed)
+      && sha256(render(original)) === registration.harnessProfileSha256,
+    'Existing harness profile differs from its baseline');
+  } else {
+    check(profile.census.productionSources === profile.retained.length
+      && sha256(render(original)) === lockBaseline.harnessProfileSha256,
+    'Existing harness profile differs from its baseline');
+  }
   const before = text(root, MANIFEST_PATH);
   const header = manifestHeader(before);
   const entries = computeHarnessBaselineEntries(root);
   check(renderHarnessBaselineManifest(entries, header) === before, 'Existing harness baseline drift');
   const key = `__registry.${HARNESS_PROFILE_PATH}`;
-  entries.set(key, anchor.harnessProfileSha256.slice(0, 12));
-  check(sha256(renderHarnessBaselineManifest(entries, header)) === anchor.harnessManifestSha256, 'Original harness baseline changed');
+  check(entries.has(key), 'Existing harness baseline missing profile entry');
   const addedSources = independentJavaAdditions(root, original, profile.retained, moveFrom, remove);
   if (imported) check(addedSources.length === imported.size && addedSources.every(row => imported.has(resolve(root, row.path))),
     'Cannot import a domain with unrelated or missing Java additions');

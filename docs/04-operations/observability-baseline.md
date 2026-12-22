@@ -72,7 +72,7 @@ npm run verify:alerts
 `amtool check-config`를 차례로 실행한다. [합성 시계열](../../config/observability/prometheus-alert-rules.test.yml)은
 25개 테스트 그룹으로 임계값·지속 시간 전후의 침묵과 발화, 상태 해제, 복제본 집계, 첫 사건 때 생기는 카운터와 재기동 직후 같은 값으로 다시 생기는 카운터를 검사한다.
 
-2026-12-05 로컬 검증은 `SUCCESS: 15 rules found`와 22개 테스트 그룹 통과였다. Alertmanager 기본 템플릿
+2026-12-22 로컬 검증은 `SUCCESS: 18 rules found`와 25개 테스트 그룹 통과였다. Alertmanager 기본 템플릿
 ([alertmanager.yml](../../config/observability/alertmanager.yml))은 `critical` 이 울리는 동안 같은 application 의 증상 경고(`EgovDbConnectionPoolPendingHigh`·`EgovApiLatencyHigh`)만 억제하고, `EgovDbConnectionPoolTimeout`→`EgovApiServerErrorRateHigh` 억제를 포함하며 경보를 메일로 보낸다. 원인이 따로인 `warning`(요청 제한·로그인 실패·첨부 무결성·내구 작업·비동기 실행기)은 장애 중에도 억제하지 않는다 — 모든 `warning` 을 억제하면 5xx 장애 동안 로그인 실패 급증 같은 보안 신호가 조용해진다.
 관측 오버레이를 켤 때 메일 값 셋을 함께 준다 — 기동 명령은 아래 [선택형 관측 스택 오버레이](#선택형-관측-스택-오버레이)에 있다.
 Alertmanager 는 주소 형식을 첫 발송 때에야 보므로 기동 스크립트가 미리 본다: 값에는 영문·숫자와 `@ . _ + : , -` 만 쓰고,

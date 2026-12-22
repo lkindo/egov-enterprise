@@ -149,7 +149,7 @@ core 잔존 라우트 계약을 검증한다.
 1. 번들 DB를 빈 PostgreSQL에 적용하고 `ADMIN_INITIAL_PASSWORD` 환경변수와 함께 api-server를 부팅한다
    (미설정이면 webmaster는 로그인 불가 상태로 남는다 — `AdminPasswordProvisioner`).
 2. `webmaster`로 로그인한다.
-3. `GET /api/v1/menus`가 200이고 **비어 있지 않은** 트리를 반환하는지 확인한다.
+3. `GET /api/v1/menus/head`(및 `GET /api/v1/menus/left?menuNo=0`)가 200이고 **비어 있지 않은** 트리를 반환하는지 확인한다.
 4. 관리자 토큰으로 `GET /api/v1/admin/system/users`가 200인지 확인한다
    (실제 기능 부여와 관리자 API 접근의 증거).
 

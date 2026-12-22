@@ -32,11 +32,71 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class LookupIndexAndRevisionHistoryMigrationIntegrationTest extends SharedPostgresMigrationTestSupport {
 
     private static final String INDEX_RESOURCE = "db/migration/V2_164__add_owner_lookup_indexes.sql";
+    private static final String V2173_INDEX_RESOURCE = "db/migration/V2_173__add_sms_mail_notification_lookup_indexes.sql";
     private static final String INDEXES = "SELECT indexname || ' ' || indexdef FROM pg_indexes WHERE schemaname = current_schema()"
             + " AND indexname IN ('ix_tb_schdl_info_schdl_pic_id', 'ix_tb_schdl_info_schdl_dept_id', 'ix_tb_schdl_info_schdl_se_cd',"
             + " 'ix_tb_rpt_info_user_id', 'ix_tb_note_rcptn_rcvr_id') ORDER BY indexname";
+    private static final String V2173_INDEXES = "SELECT indexname || ' ' || indexdef FROM pg_indexes WHERE schemaname = current_schema()"
+            + " AND indexname IN ('ix_tb_sms_rcptn_pending_reconcile', 'ix_tb_email_dsptch_manage_frst_rgtr_id',"
+            + " 'ix_tb_user_noti_rcvr_unread', 'ix_tb_user_noti_rcvr_crt_dt') ORDER BY indexname";
     private static final String REVISIONS = "SELECT plcy_type_cd || '/' || plcy_nm || '/' || plcy_cn || '/' || coalesce(rvsn_dt::text, '-') || '/'"
             + " || coalesce(frst_rgtr_id, '-') FROM tb_plcy_rvsn ORDER BY plcy_rvsn_sn";
+
+    @Test
+    @DisplayName("V2_173 SMS·메일·알림 조회 인덱스는 다른 정의면 멈추고 유효한 동일 인덱스는 건너뛴다")
+    void appliesV2173SmsMailNotificationLookupIndexes() throws Exception {
+        AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.172")));
+        String indexSql = new ClassPathResource(V2173_INDEX_RESOURCE).getContentAsString(StandardCharsets.UTF_8);
+
+        long preparedIndexOid;
+        try (var connection = openConnection(); var statement = connection.createStatement()) {
+            assertThat(texts(statement, V2173_INDEXES)).as("V2_173 전에는 네 인덱스가 없다").isEmpty();
+
+            // 부분 조건이 빠진 같은 이름 인덱스는 성공으로 건너뛰지 않고 멈춘다.
+            statement.execute("CREATE INDEX ix_tb_sms_rcptn_pending_reconcile ON tb_sms_rcptn (mdfcn_dt, sms_trsm_sn, rcptn_telno)");
+            assertThatThrownBy(() -> runRolledBack(connection, indexSql))
+                    .isInstanceOf(SQLException.class)
+                    .hasMessageContaining("ix_tb_sms_rcptn_pending_reconcile")
+                    .hasMessageContaining("정의가 다릅니다");
+            statement.execute("DROP INDEX ix_tb_sms_rcptn_pending_reconcile");
+
+            // 정렬 방향이 다른 같은 이름 인덱스도 거부한다.
+            statement.execute("CREATE INDEX ix_tb_email_dsptch_manage_frst_rgtr_id ON tb_email_dsptch_manage (frst_rgtr_id, eml_dsptch_sn)");
+            assertThatThrownBy(() -> runRolledBack(connection, indexSql))
+                    .isInstanceOf(SQLException.class)
+                    .hasMessageContaining("ix_tb_email_dsptch_manage_frst_rgtr_id")
+                    .hasMessageContaining("정의가 다릅니다");
+            statement.execute("DROP INDEX ix_tb_email_dsptch_manage_frst_rgtr_id");
+
+            // INVALID 상태의 같은 이름 인덱스는 성공으로 건너뛰지 않고 멈춘다.
+            statement.execute("CREATE INDEX ix_tb_user_noti_rcvr_unread ON tb_user_noti (rcvr_id) WHERE read_yn = 'N'");
+            statement.execute("UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'ix_tb_user_noti_rcvr_unread'::regclass");
+            assertThatThrownBy(() -> runRolledBack(connection, indexSql))
+                    .isInstanceOf(SQLException.class)
+                    .hasMessageContaining("ix_tb_user_noti_rcvr_unread")
+                    .hasMessageContaining("INVALID");
+            statement.execute("DROP INDEX ix_tb_user_noti_rcvr_unread");
+
+            // DBA 가 미리 만든 유효한 동일 인덱스는 재생성하지 않고 보존한다.
+            statement.execute("CREATE INDEX ix_tb_user_noti_rcvr_unread ON tb_user_noti (rcvr_id) WHERE read_yn = 'N'");
+            preparedIndexOid = Long.parseLong(text(statement, "SELECT 'ix_tb_user_noti_rcvr_unread'::regclass::oid::text"));
+        }
+
+        flyway(MigrationVersion.fromVersion("2.173")).migrate();
+        try (var connection = openConnection(); var statement = connection.createStatement()) {
+            assertThat(texts(statement, V2173_INDEXES)).containsExactly(
+                    "ix_tb_email_dsptch_manage_frst_rgtr_id CREATE INDEX ix_tb_email_dsptch_manage_frst_rgtr_id ON public.tb_email_dsptch_manage USING btree (frst_rgtr_id, eml_dsptch_sn DESC)",
+                    "ix_tb_sms_rcptn_pending_reconcile CREATE INDEX ix_tb_sms_rcptn_pending_reconcile ON public.tb_sms_rcptn USING btree (mdfcn_dt, sms_trsm_sn, rcptn_telno) WHERE ((rslt_cd)::text = 'P'::text)",
+                    "ix_tb_user_noti_rcvr_crt_dt CREATE INDEX ix_tb_user_noti_rcvr_crt_dt ON public.tb_user_noti USING btree (rcvr_id, crt_dt DESC, noti_sn DESC)",
+                    "ix_tb_user_noti_rcvr_unread CREATE INDEX ix_tb_user_noti_rcvr_unread ON public.tb_user_noti USING btree (rcvr_id) WHERE ((read_yn)::text = 'N'::text)");
+            assertThat(Long.parseLong(text(statement, "SELECT 'ix_tb_user_noti_rcvr_unread'::regclass::oid::text")))
+                    .as("미리 만든 같은 인덱스는 다시 만들지 않는다").isEqualTo(preparedIndexOid);
+            runRolledBack(connection, indexSql);
+            statement.execute("SET quote_all_identifiers = on");
+            runRolledBack(connection, indexSql);
+            statement.execute("RESET quote_all_identifiers");
+        }
+    }
 
     @Test
     @DisplayName("인덱스는 다른 정의면 멈추고 같으면 건너뛰며, 있던 정책은 첫 판으로 옮겨 고칠 수 없고, 비밀번호 이력은 사용자와 함께 지워진다")

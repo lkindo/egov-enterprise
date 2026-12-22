@@ -113,7 +113,7 @@ npm run test:migration-workspace
 node tools/migration-workspace/build-styles.mjs --check
 ```
 
-`npm run test:migration-workspace`는 `tools/migration-workspace/`의 `*.test.mjs`를 모두 찾아 실행한다. 같은 파일이 `npm run test:operational-contracts`에도 들어 있어 필수 CI(`secret-scan`)·pre-push·`npm run verify`에서 돌고, [gate registry](../../config/governance/gates.json)의 운영 계약 카탈로그가 그 안의 `skip`·`only`·`todo`를 막는다. 다루는 범위는 로컬 HTTP 경계(실행 비밀·Host/Origin·요청 토큰), 입력 준비와 업로드 잠금, 저장·재시작 복구, 실행 요청과 결과 불명 작업 확인, AI 문맥 정책·질문 검사·전송 기록, Codex 홈 격리 조건이다.
+`npm run test:migration-workspace`는 `tools/migration-workspace/`의 `*.test.mjs`를 모두 찾아 실행한다. 같은 파일이 `npm run test:operational-contracts`에도 들어 있어 필수 CI(`secret-scan`)·`npm run verify`에서 검증하며(작업 브랜치 푸시의 `pre-push`는 `DEC-OPS-434·438`에 따라 운영 계약을 PR 필수 CI에 위임하고 로컬 재확인 시 `npm run test:operational-contracts` 분할 또는 전체 명령을 사용한다), [gate registry](../../config/governance/gates.json)의 운영 계약 카탈로그가 그 안의 `skip`·`only`·`todo`를 막는다. 다루는 범위는 로컬 HTTP 경계(실행 비밀·Host/Origin·요청 토큰), 입력 준비와 업로드 잠금, 저장·재시작 복구, 실행 요청과 결과 불명 작업 확인, AI 문맥 정책·질문 검사·전송 기록, Codex 홈 격리 조건이다.
 
 [CLI 계약](../../tools/migration-workspace/cli-contract.test.mjs)은 JAR를 실행하지 않는 소스 대조 계약이다. 실행기를 가짜 자식 프로세스로 돌려 받은 인자를 Java CLI와 대조한다 — 명령별 옵션(`WorkflowCliOptions`), `--command`·`--mode` 값, adapter ID, object kind, `-D` 속성. 진단 코드는 `WorkflowFailureDiagnostic` 열거값과 정확히 같아야 하고(`CLI_FAILED`는 공통 기본값) 화면이 코드마다 안내를 가져야 하며, 산출물 형식 판·종류·필드 이름은 Java 상수와 같아야 한다.
 

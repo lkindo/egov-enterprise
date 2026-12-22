@@ -10,7 +10,7 @@ import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFile
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
-import { createPendingAdoptionReview, generatedLockSha256, upstreamInheritanceErrors, upstreamRelinquished, validateAdoptionReview } from './adoption-review.mjs';
+import { adopterRegistrationSha256, createPendingAdoptionReview, generatedLockSha256, upstreamInheritanceErrors, upstreamRelinquished, validateAdoptionReview } from './adoption-review.mjs';
 import { addIndependentDomain, adopterStatus, detachFromUpstream, extendIndependentJava, initializeAdopterProject, verifyCurrentProject } from './adopter-project.mjs';
 import { HARNESS_SCAN_ROOTS, MANIFEST_PATH, computeHarnessBaselineEntries, renderHarnessBaselineManifest } from './harness-baseline-manifest.mjs';
 import { HARNESS_PROFILE_PATH } from './reusable-adopter-project.mjs';
@@ -57,7 +57,7 @@ test('해제는 승인 원장에 한 번만 기록하고 잠금과 나머지 승
   const after = review(root);
   assert.deepEqual(after.upstreamInheritance,
     { status: 'relinquished', relinquishedAt: '2026-12-07T03:00:00Z', owner: '기관 담당자', reason: '기관 업무 화면을 직접 개발한다',
-      lockSha256: generatedLockSha256(root) });
+      lockSha256: generatedLockSha256(root), registrationSha256: null });
   assert.match(after.upstreamInheritance.lockSha256, /^[a-f0-9]{64}$/);
   assert.deepEqual({ ...after, upstreamInheritance: before.upstreamInheritance }, before, '환경 승인 칸은 바뀌지 않는다');
   assert.deepEqual(readFileSync(join(root, 'reusable-base-lock.json')), lockBefore, '잠금은 고치지 않는다');
@@ -204,7 +204,8 @@ test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례�
   add('Core');
   const initial = { retained: [{ path: java('Core'), type: 'local.Core' }], removed: [{ path: java('Removed'), type: 'local.Removed' }],
     census: { productionSources: 1, permissionCatalog: 2 } };
-  put(HARNESS_PROFILE_PATH, JSON.stringify(initial, null, 2) + '\n');
+  const initialProfileText = JSON.stringify(initial, null, 2) + '\n';
+  put(HARNESS_PROFILE_PATH, initialProfileText);
   const manifest = () => renderHarnessBaselineManifest(computeHarnessBaselineEntries(root));
   put(MANIFEST_PATH, manifest());
   const lock = 'reusable-base-lock.json';
@@ -285,8 +286,19 @@ test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례�
     census: { ...registered.census, productionSources: retained.length - 1 } };
   put(HARNESS_PROFILE_PATH, JSON.stringify(anchor, null, 2) + '\n');
   put(MANIFEST_PATH, manifest());
-  put('adopter-project.json', JSON.stringify({ revision: { addedSources: [retained.at(-1)] },
-    harnessProfileSha256: hash(HARNESS_PROFILE_PATH), harnessManifestSha256: hash(MANIFEST_PATH) }));
+  put('adopter-project.json', JSON.stringify({
+    schemaVersion: 1,
+    authority: 'adopter-project-registration',
+    baseline: { lockSha256: hash(lock), profileText: initialProfileText },
+    revision: { addedSources: [retained.at(-1)] },
+    harnessProfileSha256: hash(HARNESS_PROFILE_PATH), harnessManifestSha256: hash(MANIFEST_PATH),
+  }));
+  // 해제 전 등록이 있던 시나리오를 모사하므로 승인 원장에도 등록 파일 digest 를 결속한다.
+  const reviewWithReg = review(root);
+  put(REVIEW, JSON.stringify({
+    ...reviewWithReg,
+    upstreamInheritance: { ...reviewWithReg.upstreamInheritance, registrationSha256: adopterRegistrationSha256(root) },
+  }, null, 2) + '\n');
   put(HARNESS_PROFILE_PATH, JSON.stringify(registered, null, 2) + '\n');
   put(MANIFEST_PATH, manifest());
   rmSync(file(java('Registered')));
@@ -444,4 +456,272 @@ test('승계 기록은 일부만 채운 해제·앞날의 해제·잠금 digest 
   assert.ok(errors.includes('relinquishedAt must be an actual past UTC instant'), errors.join('\n'));
   // 이관 제품에는 결속 해제 경로가 없어 승계 칸이 없다.
   assert.equal(Object.hasOwn(createPendingAdoptionReview({ product: 'migration-tool', profile: null }), 'upstreamInheritance'), false);
+});
+
+test('결속 해제 뒤 다른 매니페스트 추적 파일을 정당 재동결해도 extend-java·add-domain 이 동작하고 미동결 drift·원본 프로필 변조는 거부한다', (t) => {
+  const root = generatedProject(t);
+  const file = path => join(root, path);
+  const get = path => readFileSync(file(path), 'utf8');
+  const put = (path, content) => {
+    mkdirSync(join(file(path), '..'), { recursive: true });
+    writeFileSync(file(path), content);
+  };
+  const hash = path => createHash('sha256').update(get(path)).digest('hex');
+  for (const path of HARNESS_SCAN_ROOTS) mkdirSync(file(path), { recursive: true });
+  for (const path of ['frontend/src/proxy.ts', 'frontend/next.config.ts', 'build.gradle', 'settings.gradle', 'package.json',
+    ...['foundation', 'business-core', 'business-app', 'api-server'].map(module => `${module}/build.gradle`)]) put(path, '');
+  const java = name => `business-app/src/main/java/local/${name}.java`;
+  put(java('Core'), 'package local; public record Core(String value) {}\n');
+  const waivers = 'config/governance/zdm-waivers.json';
+  put(waivers, JSON.stringify({ waivers: [] }, null, 2) + '\n');
+  const initial = { retained: [{ path: java('Core'), type: 'local.Core' }], removed: [],
+    census: { productionSources: 1, permissionCatalog: 2 } };
+  put(HARNESS_PROFILE_PATH, JSON.stringify(initial, null, 2) + '\n');
+  const manifest = () => renderHarnessBaselineManifest(computeHarnessBaselineEntries(root));
+  put(MANIFEST_PATH, manifest());
+  const lock = 'reusable-base-lock.json';
+  put(lock, JSON.stringify({ ...JSON.parse(get(lock)), adopterBaseline: {
+    harnessProfileSha256: hash(HARNESS_PROFILE_PATH), harnessManifestSha256: hash(MANIFEST_PATH) } }));
+  detachFromUpstream(root, { owner: '담당자', reason: '독립 운영 전환', now: NOW });
+
+  // 정당한 재동결: 다른 추적 파일(zdm-waivers.json)을 수정하고 매니페스트를 갱신한다.
+  put(waivers, JSON.stringify({ waivers: [{ id: 'ZDM-LOCAL-1' }] }, null, 2) + '\n');
+  const refrozenManifest = manifest();
+  put(MANIFEST_PATH, refrozenManifest);
+  const waiverKey = `__registry.${waivers}`;
+  const expectedWaiverHash = computeHarnessBaselineEntries(root).get(waiverKey);
+  assert.ok(expectedWaiverHash);
+
+  // extend-java 성공 및 재동결된 waiver 엔트리 보존.
+  put(java('LocalExt'), 'package local; public record LocalExt(String id) {}\n');
+  const ext = extendIndependentJava(root, '정당 재동결 뒤 독립 Java 자료형을 추가한다');
+  assert.equal(ext.addedSources.length, 1);
+  assert.equal(get(MANIFEST_PATH), manifest());
+  assert.equal(computeHarnessBaselineEntries(root).get(waiverKey), expectedWaiverHash);
+
+  // add-domain 성공 및 재동결된 waiver 엔트리 보존.
+  put('incoming/LocalModel.java', 'package local.domain; public record LocalModel(int code) {}\n');
+  const imp = addIndependentDomain(root, file('incoming'), '정당 재동결 뒤 독립 도메인 자료형을 추가한다');
+  assert.equal(imp.addedSources.length, 1);
+  assert.equal(get(MANIFEST_PATH), manifest());
+  assert.equal(computeHarnessBaselineEntries(root).get(waiverKey), expectedWaiverHash);
+
+  // 미동결 drift 는 여전히 차단되고 프로필·매니페스트를 바꾸지 않는다.
+  const savedBeforeDrift = [get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
+  put(waivers, JSON.stringify({ waivers: [{ id: 'ZDM-UNFROZEN' }] }, null, 2) + '\n');
+  put(java('DriftBlocked'), 'package local; public record DriftBlocked(String v) {}\n');
+  assert.throws(() => extendIndependentJava(root, '미동결 변경이 있는 상태에서 추가를 시도한다'), /Existing harness baseline drift/);
+  assert.deepEqual([get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)], savedBeforeDrift);
+  rmSync(file(java('DriftBlocked')));
+  put(waivers, JSON.stringify({ waivers: [{ id: 'ZDM-LOCAL-1' }] }, null, 2) + '\n');
+  put(MANIFEST_PATH, manifest());
+
+  // 매니페스트를 재동결하더라도 원본(비독립) retained 행 변조는 계속 차단된다.
+  const tampered = JSON.parse(get(HARNESS_PROFILE_PATH));
+  tampered.retained[0] = { path: java('Core'), type: 'local.TamperedCore' };
+  put(HARNESS_PROFILE_PATH, JSON.stringify(tampered, null, 2) + '\n');
+  put(MANIFEST_PATH, manifest());
+  put(java('TamperBlocked'), 'package local; public record TamperBlocked(String v) {}\n');
+  assert.throws(() => extendIndependentJava(root, '원본 retained 변조 후 추가를 시도한다'), /Existing harness profile differs from its baseline/);
+  rmSync(file(java('TamperBlocked')));
+
+  // 등록 파일이 없는 상태로 해제한 뒤 위조 등록 파일을 끼워 넣으면 거부된다.
+  put(HARNESS_PROFILE_PATH, JSON.stringify({ ...initial, retained: [...initial.retained], census: { ...initial.census } }, null, 2) + '\n');
+  put(MANIFEST_PATH, manifest());
+  put('adopter-project.json', JSON.stringify({ schemaVersion: 1, authority: 'adopter-project-registration' }));
+  assert.throws(() => upstreamRelinquished(root), /registration digest differs/);
+  rmSync(file('adopter-project.json'));
+
+  // 구형 5필드 원장은 등록 파일이 없을 때만 계속 호환된다.
+  const legacyReview = review(root);
+  const { registrationSha256: _ignoredReg, ...legacyFiveKeys } = legacyReview.upstreamInheritance;
+  put(REVIEW, JSON.stringify({ ...legacyReview, upstreamInheritance: legacyFiveKeys }, null, 2) + '\n');
+  assert.equal(upstreamRelinquished(root), true);
+
+  // 해제 전 등록이 있었던 프로젝트는 registrationSha256 이 승인 원장에 결속돼 등록 파일 재분류·삭제·위조를 모두 차단한다(B2).
+  assert.equal(upstreamInheritanceErrors({
+    status: 'relinquished', relinquishedAt: '2026-12-07T03:00:00Z', owner: '담당자', reason: '사유',
+    lockSha256: 'a'.repeat(64), registrationSha256: 'not-a-digest',
+  }, { nowMs: NOW.getTime() }).length > 0, true);
+
+  const regRoot = generatedProject(t);
+  const rf = path => join(regRoot, path);
+  const rg = path => readFileSync(rf(path), 'utf8');
+  const rp = (path, content) => {
+    mkdirSync(join(rf(path), '..'), { recursive: true });
+    writeFileSync(rf(path), content);
+  };
+  const rh = path => createHash('sha256').update(rg(path)).digest('hex');
+  for (const path of HARNESS_SCAN_ROOTS) mkdirSync(rf(path), { recursive: true });
+  for (const path of ['frontend/src/proxy.ts', 'frontend/next.config.ts', 'build.gradle', 'settings.gradle', 'package.json',
+    ...['foundation', 'business-core', 'business-app', 'api-server'].map(module => `${module}/build.gradle`)]) rp(path, '');
+  rp(java('Core'), 'package local; public record Core(String value) {}\n');
+  rp(java('Registered'), 'package local; public record Registered(String v) {}\n');
+  rp(waivers, JSON.stringify({ waivers: [] }, null, 2) + '\n');
+  const regInitText = JSON.stringify(initial, null, 2) + '\n';
+  rp(HARNESS_PROFILE_PATH, regInitText);
+  const regManifest = () => renderHarnessBaselineManifest(computeHarnessBaselineEntries(regRoot));
+  rp(MANIFEST_PATH, regManifest());
+  rp(lock, JSON.stringify({ ...JSON.parse(rg(lock)), adopterBaseline: {
+    harnessProfileSha256: rh(HARNESS_PROFILE_PATH), harnessManifestSha256: rh(MANIFEST_PATH) } }));
+  const regOriginal = { ...initial, retained: [...initial.retained, { path: java('Registered'), type: 'local.Registered' }],
+    census: { ...initial.census, productionSources: 2 } };
+  rp(HARNESS_PROFILE_PATH, JSON.stringify(regOriginal, null, 2) + '\n');
+  rp(MANIFEST_PATH, regManifest());
+  const regJson = {
+    schemaVersion: 1,
+    authority: 'adopter-project-registration',
+    baseline: { lockSha256: rh(lock), profileText: regInitText },
+    revision: { addedSources: [regOriginal.retained[1]] },
+    harnessProfileSha256: rh(HARNESS_PROFILE_PATH),
+    harnessManifestSha256: rh(MANIFEST_PATH),
+  };
+  rp('adopter-project.json', JSON.stringify(regJson, null, 2) + '\n');
+  detachFromUpstream(regRoot, { owner: '담당자', reason: '등록 후 독립 운영 전환', now: NOW });
+  assert.equal(review(regRoot).upstreamInheritance.registrationSha256, adopterRegistrationSha256(regRoot));
+
+  // 해제 뒤 다른 추적 파일 정당 재동결은 등록 프로젝트에서도 허용된다.
+  rp(waivers, JSON.stringify({ waivers: [{ id: 'ZDM-REG-1' }] }, null, 2) + '\n');
+  rp(MANIFEST_PATH, regManifest());
+  rp(java('AfterReg'), 'package local; public record AfterReg(String x) {}\n');
+  assert.equal(extendIndependentJava(regRoot, '등록 프로젝트 재동결 뒤 독립 Java 추가').addedSources.length, 1);
+
+  // Astra R2 반례: 해제 전 등록 파일을 addedSources 에서 빼고 independentReason 을 부여한 뒤 해시·매니페스트를 재동결해 --remove 시도.
+  const savedRegBytes = rg('adopter-project.json');
+  const savedProfBytes = rg(HARNESS_PROFILE_PATH);
+  const savedManBytes = rg(MANIFEST_PATH);
+  const savedReviewBytes = rg(REVIEW);
+  const reclassified = {
+    ...JSON.parse(savedProfBytes),
+    retained: [
+      initial.retained[0],
+      { ...regOriginal.retained[1], independentReason: '위조 재분류 사유입니다' },
+      { path: java('AfterReg'), type: 'local.AfterReg', independentReason: '등록 프로젝트 재동결 뒤 독립 Java 추가' },
+    ],
+  };
+  rp(HARNESS_PROFILE_PATH, JSON.stringify(reclassified, null, 2) + '\n');
+  rp(MANIFEST_PATH, regManifest());
+  // 독립 행을 제외한 프로필 해시를 맞춰 registrationSha256 검사만 순수하게 격리한다.
+  const strippedForged = {
+    ...reclassified,
+    retained: [initial.retained[0]],
+    census: { ...reclassified.census, productionSources: 1 },
+  };
+  const forgedReg = {
+    ...regJson,
+    revision: { addedSources: [] },
+    harnessProfileSha256: createHash('sha256').update(JSON.stringify(strippedForged, null, 2) + '\n').digest('hex'),
+    harnessManifestSha256: rh(MANIFEST_PATH),
+  };
+  rp('adopter-project.json', JSON.stringify(forgedReg, null, 2) + '\n');
+  rmSync(rf(java('Registered')));
+  assert.throws(() => extendIndependentJava(regRoot, '재분류한 등록 파일 삭제 시도', undefined, java('Registered')), /registration digest differs/);
+
+  // 등록 파일 자체를 삭제하거나 원장에서 registrationSha256 을 빼도 차단된다.
+  rmSync(rf('adopter-project.json'));
+  assert.throws(() => upstreamRelinquished(regRoot), /registration digest differs/);
+  rp('adopter-project.json', savedRegBytes);
+  const stripped = JSON.parse(savedReviewBytes);
+  delete stripped.upstreamInheritance.registrationSha256;
+  rp(REVIEW, JSON.stringify(stripped, null, 2) + '\n');
+  assert.throws(() => upstreamRelinquished(regRoot), /must record registrationSha256/);
+
+  // 원복 뒤 등록 파일의 baseline.profileText 변조도 여전히 거부된다(registrationSha256 이 같지 않거나 잠금 해시 불일치).
+  rp(HARNESS_PROFILE_PATH, savedProfBytes);
+  rp(MANIFEST_PATH, savedManBytes);
+  rp(REVIEW, savedReviewBytes);
+  assert.equal(upstreamRelinquished(regRoot), true);
+  rp('adopter-project.json', JSON.stringify({
+    ...regJson,
+    baseline: { lockSha256: rh(lock), profileText: JSON.stringify({ ...initial, retained: [{ path: java('Core'), type: 'local.TamperedCore' }] }, null, 2) + '\n' },
+  }, null, 2) + '\n');
+  assert.throws(() => extendIndependentJava(regRoot, 'baseline 스냅샷 변조 시도'), /registration digest differs/);
+});
+
+test('결속 해제 검증 뒤 등록 파일·잠금 파일이 바뀌거나 삭제돼도 동일 스냅샷만 사용한다 (B2 TOCTOU)', (t) => {
+  for (const scenario of ['missing-between-reads', 'different-between-reads']) {
+    const root = generatedProject(t);
+    const rf = path => join(root, path);
+    const rg = path => readFileSync(rf(path), 'utf8');
+    const rp = (path, content) => {
+      mkdirSync(join(rf(path), '..'), { recursive: true });
+      writeFileSync(rf(path), content);
+    };
+    const rh = path => createHash('sha256').update(rg(path)).digest('hex');
+    const java = name => `business-app/src/main/java/local/${name}.java`;
+    for (const path of HARNESS_SCAN_ROOTS) mkdirSync(rf(path), { recursive: true });
+    for (const path of ['frontend/src/proxy.ts', 'frontend/next.config.ts', 'build.gradle', 'settings.gradle', 'package.json',
+      ...['foundation', 'business-core', 'business-app', 'api-server'].map(module => `${module}/build.gradle`)]) rp(path, '');
+    rp(java('Core'), 'package local; public record Core(String value) {}\n');
+    rp(java('Registered'), 'package local; public record Registered(String v) {}\n');
+    const initial = { retained: [{ path: java('Core'), type: 'local.Core' }], removed: [],
+      census: { productionSources: 1, permissionCatalog: 2 } };
+    const initText = JSON.stringify(initial, null, 2) + '\n';
+    rp(HARNESS_PROFILE_PATH, initText);
+    const buildManifest = () => renderHarnessBaselineManifest(computeHarnessBaselineEntries(root));
+    rp(MANIFEST_PATH, buildManifest());
+    const lockPath = 'reusable-base-lock.json';
+    rp(lockPath, JSON.stringify({ ...JSON.parse(rg(lockPath)), adopterBaseline: {
+      harnessProfileSha256: rh(HARNESS_PROFILE_PATH), harnessManifestSha256: rh(MANIFEST_PATH) } }));
+    const regProfile = { ...initial, retained: [...initial.retained, { path: java('Registered'), type: 'local.Registered' }],
+      census: { ...initial.census, productionSources: 2 } };
+    rp(HARNESS_PROFILE_PATH, JSON.stringify(regProfile, null, 2) + '\n');
+    rp(MANIFEST_PATH, buildManifest());
+    const regJson = {
+      schemaVersion: 1,
+      authority: 'adopter-project-registration',
+      baseline: { lockSha256: rh(lockPath), profileText: initText },
+      revision: { addedSources: [regProfile.retained[1]] },
+      harnessProfileSha256: rh(HARNESS_PROFILE_PATH),
+      harnessManifestSha256: rh(MANIFEST_PATH),
+    };
+    rp('adopter-project.json', JSON.stringify(regJson, null, 2) + '\n');
+    detachFromUpstream(root, { owner: '담당자', reason: 'TOCTOU 검증', now: NOW });
+
+    const reclassified = {
+      ...regProfile,
+      retained: [
+        initial.retained[0],
+        { ...regProfile.retained[1], independentReason: '위조 재분류 사유입니다' },
+      ],
+    };
+    rp(HARNESS_PROFILE_PATH, JSON.stringify(reclassified, null, 2) + '\n');
+    rp(MANIFEST_PATH, buildManifest());
+    const forgedReg = {
+      ...regJson,
+      revision: { addedSources: [] },
+      harnessProfileSha256: createHash('sha256').update(JSON.stringify(initial, null, 2) + '\n').digest('hex'),
+      harnessManifestSha256: rh(MANIFEST_PATH),
+    };
+    rmSync(rf(java('Registered')));
+
+    const origRead = fs.readFileSync;
+    const regReal = fs.realpathSync(rf('adopter-project.json'));
+    const lockReal = fs.realpathSync(rf(lockPath));
+    let regReads = 0;
+    let lockReads = 0;
+    const spy = t.mock.method(fs, 'readFileSync', (target, ...args) => {
+      const out = origRead(target, ...args);
+      if (target === regReal) {
+        regReads += 1;
+        if (regReads === 1) {
+          if (scenario === 'missing-between-reads') rmSync(rf('adopter-project.json'));
+          else rp('adopter-project.json', JSON.stringify(forgedReg, null, 2) + '\n');
+        }
+      } else if (target === lockReal) {
+        lockReads += 1;
+      }
+      return out;
+    });
+    try {
+      syncBuiltinESMExports();
+      assert.throws(() => extendIndependentJava(root, 'TOCTOU 재분류 삭제 시도', undefined, java('Registered')),
+        /Existing harness profile differs from its baseline/, scenario);
+    } finally {
+      spy.mock.restore();
+      syncBuiltinESMExports();
+    }
+    assert.equal(regReads, 1, `${scenario}: adopter-project.json must be read once`);
+    assert.equal(lockReads, 1, `${scenario}: reusable-base-lock.json must be read once`);
+  }
 });

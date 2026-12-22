@@ -48,13 +48,28 @@ export function validateProductProfile(product, profile) {
   검사 대신 일반 검증을 돈다. 잠금·투영 해시는 고치지 않는다. 잠금 digest 는 같은 구성 이름(예: custom)의 다른 생성물에서 원장을
   옮겨 와도 해제로 읽히지 않게 한다. 온라인 제품만 둔다 — 이관 제품에는 결속 해제 경로가 없다.
 */
-export const UPSTREAM_INHERITED = Object.freeze({ status: 'inherited', relinquishedAt: null, owner: null, reason: null, lockSha256: null });
+export const UPSTREAM_INHERITED = Object.freeze({ status: 'inherited', relinquishedAt: null, owner: null, reason: null, lockSha256: null, registrationSha256: null });
 const SHA256_HEX = /^[a-f0-9]{64}$/u;
+
+function readOptionalLf(repoRoot, file) {
+  try {
+    return readFileSync(containedFile(repoRoot, file), 'utf8').replace(/\r\n/g, '\n');
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  }
+}
 
 /** 생성 잠금의 digest(줄 끝을 LF 로 맞춘 원문). 잠금이 없으면 null 이다. */
 export function generatedLockSha256(repoRoot) {
-  if (!existsSync(resolve(repoRoot, 'reusable-base-lock.json'))) return null;
-  return sha256(readFileSync(containedFile(repoRoot, 'reusable-base-lock.json'), 'utf8').replace(/\r\n/g, '\n'));
+  const content = readOptionalLf(repoRoot, 'reusable-base-lock.json');
+  return content === null ? null : sha256(content);
+}
+
+/** 등록 파일(adopter-project.json)의 digest(줄 끝을 LF 로 맞춘 원문). 등록 파일이 없으면 null 이다. */
+export function adopterRegistrationSha256(repoRoot) {
+  const content = readOptionalLf(repoRoot, 'adopter-project.json');
+  return content === null ? null : sha256(content);
 }
 
 export function createPendingAdoptionReview({ product = 'online', profile = 'demo' } = {}) {
@@ -67,14 +82,16 @@ export function createPendingAdoptionReview({ product = 'online', profile = 'dem
   };
 }
 
-/** 원본 승계 기록의 모양. 해제 기록은 지난 UTC 시각·책임자·사유·잠금 digest 를 모두 가져야 한다. */
+/** 원본 승계 기록의 모양. 해제 기록은 지난 UTC 시각·책임자·사유·잠금 digest 를 모두 가지며, 현재 형식은 해제 시점 등록 digest(registrationSha256, 없으면 null)도 함께 묶는다. */
 export function upstreamInheritanceErrors(value, { nowMs = Date.now() } = {}) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)
-    || Object.keys(value).sort().join(',') !== 'lockSha256,owner,reason,relinquishedAt,status') {
-    return ['upstreamInheritance requires only status, relinquishedAt, owner, reason and lockSha256'];
+  const keys = value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value).sort().join(',') : '';
+  const hasReg = keys === 'lockSha256,owner,reason,registrationSha256,relinquishedAt,status';
+  if (!hasReg && keys !== 'lockSha256,owner,reason,relinquishedAt,status') {
+    return ['upstreamInheritance requires only status, relinquishedAt, owner, reason, lockSha256 and optional registrationSha256'];
   }
   if (value.status === 'inherited') {
     return value.relinquishedAt === null && value.owner === null && value.reason === null && value.lockSha256 === null
+      && (!hasReg || value.registrationSha256 === null)
       ? [] : ['inherited upstreamInheritance cannot carry a relinquishment'];
   }
   if (value.status !== 'relinquished') return ['upstreamInheritance status must be inherited or relinquished'];
@@ -84,21 +101,63 @@ export function upstreamInheritanceErrors(value, { nowMs = Date.now() } = {}) {
   if (!nonempty(value.owner)) errors.push('relinquishment owner is required');
   if (!nonempty(value.reason)) errors.push('relinquishment reason is required');
   if (!SHA256_HEX.test(value.lockSha256 ?? '')) errors.push('relinquishment must record the generated lock digest');
+  if (hasReg && value.registrationSha256 !== null && !SHA256_HEX.test(value.registrationSha256 ?? '')) {
+    errors.push('relinquishment registrationSha256 must be null or a SHA-256 hex digest');
+  }
   return errors;
 }
 
 export const ADOPTION_REVIEW_PATH = 'config/governance/adoption-review.json';
 
 /** 해제 기록이 이 생성물의 온라인 원장인지 — 다른 제품·구성의 원장을 옮겨 와 해제로 읽히지 않게 한다. */
-function relinquishmentTargetErrors(repoRoot, review) {
+function relinquishmentTargetErrors(repoRoot, review, lock = undefined) {
   const errors = [];
   if (review.schemaVersion !== 1 || review.authority !== 'adopter-environment-review' || review.product !== 'online') {
     errors.push('relinquishment must be recorded in this project\'s online adoption review');
   }
-  const lockPath = resolve(repoRoot, 'reusable-base-lock.json');
-  const lock = existsSync(lockPath) ? JSON.parse(readFileSync(containedFile(repoRoot, 'reusable-base-lock.json'), 'utf8')) : null;
-  if (!lock || review.profile !== lock.profile) errors.push('relinquishment profile differs from the generated project lock');
+  const resolvedLock = lock !== undefined ? lock
+    : (() => {
+      const content = readOptionalLf(repoRoot, 'reusable-base-lock.json');
+      return content === null ? null : JSON.parse(content);
+    })();
+  if (!resolvedLock || review.profile !== resolvedLock.profile) errors.push('relinquishment profile differs from the generated project lock');
   return errors;
+}
+
+const NOT_RELINQUISHED = Object.freeze({
+  relinquished: false, lockText: null, lockSha256: null, registrationText: null, registrationSha256: null,
+});
+
+/**
+ * 해제 기록과 결속 파일(reusable-base-lock.json·adopter-project.json)을 각각 1회만 읽어 검증한 스냅샷을 돌려준다.
+ * 호출자가 검증 뒤 디스크를 다시 읽는 TOCTOU 틈새를 막기 위해 검증에 쓴 동일 문자열을 반환한다.
+ */
+export function readVerifiedRelinquishment(repoRoot) {
+  const reviewText = readOptionalLf(repoRoot, ADOPTION_REVIEW_PATH);
+  if (reviewText === null) return NOT_RELINQUISHED;
+  const review = JSON.parse(reviewText);
+  if (!Object.hasOwn(review, 'upstreamInheritance')) return NOT_RELINQUISHED;
+  const errors = upstreamInheritanceErrors(review.upstreamInheritance);
+  if (errors.length) throw new Error(`invalid upstream inheritance record: ${errors.join('; ')}`);
+  if (review.upstreamInheritance.status !== 'relinquished') return NOT_RELINQUISHED;
+  const lockText = readOptionalLf(repoRoot, 'reusable-base-lock.json');
+  const lock = lockText === null ? null : JSON.parse(lockText);
+  const lockSha256 = lockText === null ? null : sha256(lockText);
+  const target = relinquishmentTargetErrors(repoRoot, review, lock);
+  if (review.upstreamInheritance.lockSha256 !== lockSha256) {
+    target.push('relinquishment was recorded for a different generated project (lock digest differs)');
+  }
+  const registrationText = readOptionalLf(repoRoot, 'adopter-project.json');
+  const registrationSha256 = registrationText === null ? null : sha256(registrationText);
+  if (Object.hasOwn(review.upstreamInheritance, 'registrationSha256')) {
+    if (review.upstreamInheritance.registrationSha256 !== registrationSha256) {
+      target.push('relinquishment registration digest differs from adopter-project.json');
+    }
+  } else if (registrationSha256 !== null) {
+    target.push('relinquishment with adopter-project.json must record registrationSha256');
+  }
+  if (target.length) throw new Error(`invalid upstream inheritance record: ${target.join('; ')}`);
+  return { relinquished: true, lockText, lockSha256, registrationText, registrationSha256 };
 }
 
 /**
@@ -106,19 +165,7 @@ function relinquishmentTargetErrors(repoRoot, review) {
  * 해제 기록은 모양·대상(이 생성물의 온라인 원장)이 모두 맞아야 한다 — 틀린 기록으로 검증 범위를 조용히 고르지 않고 실패한다.
  */
 export function upstreamRelinquished(repoRoot) {
-  const path = resolve(repoRoot, ADOPTION_REVIEW_PATH);
-  if (!existsSync(path)) return false;
-  const review = JSON.parse(readFileSync(containedFile(repoRoot, ADOPTION_REVIEW_PATH), 'utf8'));
-  if (!Object.hasOwn(review, 'upstreamInheritance')) return false;
-  const errors = upstreamInheritanceErrors(review.upstreamInheritance);
-  if (errors.length) throw new Error(`invalid upstream inheritance record: ${errors.join('; ')}`);
-  if (review.upstreamInheritance.status !== 'relinquished') return false;
-  const target = relinquishmentTargetErrors(repoRoot, review);
-  if (review.upstreamInheritance.lockSha256 !== generatedLockSha256(repoRoot)) {
-    target.push('relinquishment was recorded for a different generated project (lock digest differs)');
-  }
-  if (target.length) throw new Error(`invalid upstream inheritance record: ${target.join('; ')}`);
-  return true;
+  return readVerifiedRelinquishment(repoRoot).relinquished;
 }
 
 /** 해제 명령이 쓸 원장의 대상 검사(생성물·온라인·구성 일치). 구형 원장도 여기서 받는다. */

@@ -184,6 +184,27 @@ class SmsAsyncProcessorTest {
         verify(sender, never()).send(any(), any(), any());
     }
 
+    @Test void reconcilePendingNowStopsWhenLeaseIsLostOrThreadIsInterrupted() {
+        SmsReceiptState state = SmsReceiptState.claim(NOW).submitted(SmsGatewayResult.accepted("request-2"), NOW);
+        SmsRecptn first = SmsRecptn.builder().smsTrsmSn(1L).rcptnTelno(PHONE).rsltCd("P").rsltMsg(state.encode()).build();
+        SmsRecptn second = SmsRecptn.builder().smsTrsmSn(2L).rcptnTelno(PHONE).rsltCd("P").rsltMsg(state.encode()).build();
+        when(recipients.findPendingDeliveryReceipts(anyString(), anyString(), any()))
+                .thenReturn(List.of(first, second));
+        var spy = spy(processor);
+        spy.setSelf(spy);
+
+        spy.reconcilePendingNow(() -> false);
+        verify(spy, never()).prepareReconciliation(anyLong(), anyString());
+
+        try {
+            Thread.currentThread().interrupt();
+            spy.reconcilePendingNow(() -> true);
+            verify(spy, never()).prepareReconciliation(anyLong(), anyString());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
     @Test void mismatchedReceiptNeverPromotesAnotherRequestIntoSuccess() {
         SmsReceiptState initial = SmsReceiptState.claim(NOW).submitted(SmsGatewayResult.accepted("request-1"), NOW);
         SmsRecptn row = row(1L, PHONE, "P", initial.encode());

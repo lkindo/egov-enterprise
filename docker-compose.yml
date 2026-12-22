@@ -3,6 +3,8 @@ services:
     image: postgres:17@sha256:a426e44bac0b759c95894d68e1a0ac03ecc20b619f498a91aae373bf06d8508d
     container_name: egov-postgres
     restart: always
+    # PostgreSQL fast shutdown + checkpoint flush budget.
+    stop_grace_period: 60s
     # ⚠ 호스트 루프백에만 바인딩한다 — docker-compose.prod.yml이 compose 병합 규칙상 ports를 이어붙이므로 커밋된 개발 비밀번호 DB가 운영 호스트 전체에 열리지 않게 base에서 닫는다.
     ports:
       - "127.0.0.1:5432:5432"
@@ -36,9 +38,9 @@ services:
       dockerfile: api-server/Dockerfile
     container_name: egov-api
     restart: on-failure
-    # audit/notification/log executors each drain accepted work for up to 60s during
-    # Spring shutdown. Keep the container alive for all three drains plus lifecycle overhead.
-    stop_grace_period: 200s
+    # HTTP graceful (30s) + audit/notification/log/task executors (4x60s)
+    # + durable-work (20s) + attachment-integrity (15s) = 305s worst-case serial drain.
+    stop_grace_period: 320s
     # 호스트 루프백에만 연다(공개 시 개발용 서명키로 임의 토큰 발급 가능; 브라우저는 같은 출처 Next 프록시 사용).
     # 운영 오버레이는 이 목록을 `!override`로 교체한다(API_HOST_BIND, 기본 루프백).
     ports:
