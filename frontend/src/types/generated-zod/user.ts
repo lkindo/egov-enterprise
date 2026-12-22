@@ -55,8 +55,6 @@ export const UserSignupRequestSchema = /*#__PURE__*/ (() => z.object({
   userId: z.string().min(4).max(20).regex(new RegExp("^[a-zA-Z0-9]+$")),
   pswd: z.string().min(8).max(64).regex(new RegExp("^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!-/:-@\\[-`{-~])[!-~]{8,64}$")),
   userNm: z.string().min(1).regex(new RegExp("^[a-zA-Z0-9가-힣\\s]{2,50}$")),
-  pswdHint: z.string().min(0).max(300).optional(),
-  pswdCrans: z.string().min(0).max(300).optional(),
 }))();
 export type UserSignupRequest = z.infer<typeof UserSignupRequestSchema>;
 
@@ -83,8 +81,6 @@ export const UserDtoSchema = /*#__PURE__*/ (() => z.object({
   userNm: z.string().min(1).regex(new RegExp("^[a-zA-Z0-9가-힣\\s]{2,50}$")),
   esntlId: z.string().optional(),
   pswd: z.string().min(8).max(64).regex(new RegExp("^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!-/:-@\\[-`{-~])[!-~]{8,64}$")),
-  pswdHint: z.string().min(0).max(300).optional(),
-  pswdCrans: z.string().min(0).max(100).optional(),
   role: z.string().min(0).max(50).optional(),
   emplNo: z.string().min(0).max(20).optional(),
   gndrCd: z.string().min(0).max(12).optional(),
@@ -311,16 +307,12 @@ export const UserSignupRequestRequestSchema = /*#__PURE__*/ (() => z.object({
   userId: z.string().min(4).max(20).regex(new RegExp("^[a-zA-Z0-9]+$")),
   pswd: z.string().min(8).max(64).regex(new RegExp("^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!-/:-@\\[-`{-~])[!-~]{8,64}$")),
   userNm: z.string().min(1).regex(new RegExp("^[a-zA-Z0-9가-힣\\s]{2,50}$")),
-  pswdHint: z.string().min(0).max(300).optional(),
-  pswdCrans: z.string().min(0).max(300).optional(),
 }))();
 
 export const UserSignupRequestResponseSchema = /*#__PURE__*/ (() => z.object({
   userId: z.string().min(4).max(20).regex(new RegExp("^[a-zA-Z0-9]+$")),
   pswd: z.string().min(8).max(64).regex(new RegExp("^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!-/:-@\\[-`{-~])[!-~]{8,64}$")),
   userNm: z.string().min(1).regex(new RegExp("^[a-zA-Z0-9가-힣\\s]{2,50}$")),
-  pswdHint: z.string().min(0).max(300).optional().nullable(),
-  pswdCrans: z.string().min(0).max(300).optional().nullable(),
 }))();
 
 export const ApiResponseUserResponseRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -360,8 +352,6 @@ export const UserDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   userNm: z.string().min(1).regex(new RegExp("^[a-zA-Z0-9가-힣\\s]{2,50}$")),
   esntlId: z.string().optional(),
   pswd: z.string().min(8).max(64).regex(new RegExp("^(?=.*[A-Za-z])(?=.*\\d)(?=.*[!-/:-@\\[-`{-~])[!-~]{8,64}$")),
-  pswdHint: z.string().min(0).max(300).optional(),
-  pswdCrans: z.string().min(0).max(100).optional(),
   role: z.string().min(0).max(50).optional(),
   emplNo: z.string().min(0).max(20).optional(),
   gndrCd: z.string().min(0).max(12).optional(),

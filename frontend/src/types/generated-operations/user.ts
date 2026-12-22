@@ -23,7 +23,7 @@ export const getMeOperation = /*#__PURE__*/ (() => {
   responseSchema: z.lazy(() => UserDtoResponseSchema),
   envelopeSchema: ApiResponseUserDtoResponseSchema,
   requestForbiddenPaths: [],
-  responseForbiddenPaths: [["pswd"],["pswdHint"],["pswdCrans"]],
+  responseForbiddenPaths: [["pswd"]],
   });
 })();
 
@@ -80,7 +80,7 @@ export const getUserOperation = /*#__PURE__*/ (() => {
   responseSchema: z.lazy(() => UserDtoResponseSchema),
   envelopeSchema: ApiResponseUserDtoResponseSchema,
   requestForbiddenPaths: [],
-  responseForbiddenPaths: [["pswd"],["pswdHint"],["pswdCrans"]],
+  responseForbiddenPaths: [["pswd"]],
   });
 })();
 

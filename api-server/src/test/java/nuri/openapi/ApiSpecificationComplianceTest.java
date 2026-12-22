@@ -58,8 +58,6 @@ class ApiSpecificationComplianceTest {
           "userId": "testUser123",
           "pswd": "Password123!",
           "userNm": "테스트사용자",
-          "pswdHint": "password hint",
-          "pswdCrans": "password answer",
           "role": "USER"
         }
         """;

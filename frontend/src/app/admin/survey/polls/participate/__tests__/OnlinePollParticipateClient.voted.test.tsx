@@ -393,14 +393,15 @@ describe('참여 뒤 집계 다시 읽기', () => {
 
   it('다른 창에서 이미 참여했으면 결과로 바꾸고 참여 전에 읽은 항목 대신 집계를 다시 읽는다', async () => {
     mocks.getPollItemList.mockResolvedValueOnce(hidden).mockResolvedValueOnce(revealed);
-    mocks.participatePoll.mockRejectedValue({ response: { status: 400, data: { message: '이미 참여한 투표입니다.' } } });
+    // 판정은 문구가 아니라 코드로 한다 — 문구를 바꿔도 결과 보기로 넘어간다.
+    mocks.participatePoll.mockRejectedValue({ response: { status: 400, data: { code: 'PL001', message: '한 번만 투표할 수 있습니다.' } } });
     await voteForAgreement();
 
     expect(await screen.findByText('4표')).toBeInTheDocument();
     expect(screen.getByText('참여 완료')).toBeInTheDocument();
     expect(screen.queryByText('집계 비공개')).toBeNull();
     expect(screen.queryByRole('button', { name: /투표 제출하기/ })).toBeNull();
-    expect(mocks.toastApi.error).toHaveBeenCalledWith('이미 참여한 투표입니다.');
+    expect(mocks.toastApi.error).toHaveBeenCalledWith('한 번만 투표할 수 있습니다.');
     expect(mocks.getPollItemList).toHaveBeenCalledTimes(2);
   });
 
@@ -465,7 +466,7 @@ describe('참여 뒤 집계 다시 읽기', () => {
     const rejection = deferred<void>();
     mocks.getPollItemList.mockResolvedValueOnce(hidden).mockResolvedValueOnce(hidden).mockResolvedValueOnce(revealed);
     mocks.participatePoll.mockReturnValueOnce(rejection.promise.then(() => {
-      throw { response: { status: 400, data: { message: '이미 참여한 투표입니다.' } } };
+      throw { response: { status: 400, data: { code: 'PL001', message: '이미 참여한 투표입니다.' } } };
     }));
     await voteForAgreement();
     await waitFor(() => expect(mocks.participatePoll).toHaveBeenCalledTimes(1));

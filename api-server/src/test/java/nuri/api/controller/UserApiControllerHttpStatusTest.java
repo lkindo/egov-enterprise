@@ -55,8 +55,6 @@ class UserApiControllerHttpStatusTest {
                   "userId": "newUser",
                   "pswd": "password123!",
                   "userNm": "New User",
-                  "pswdHint": "hint",
-                  "pswdCrans": "answer",
                   "role": "USER"
                 }
                 """;
@@ -79,8 +77,6 @@ class UserApiControllerHttpStatusTest {
                   "userId": "existingUser",
                   "pswd": "password123!",
                   "userNm": "Existing User",
-                  "pswdHint": "hint",
-                  "pswdCrans": "answer",
                   "role": "USER"
                 }
                 """;
@@ -106,8 +102,6 @@ class UserApiControllerHttpStatusTest {
                   "userId": "newUser",
                   "pswd": "password123!",
                   "userNm": "New User",
-                  "pswdHint": "hint",
-                  "pswdCrans": "answer",
                   "role": "USER"
                 }
                 """;

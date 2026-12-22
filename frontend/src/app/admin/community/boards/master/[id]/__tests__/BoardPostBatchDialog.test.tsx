@@ -68,6 +68,18 @@ describe('BoardPostBatchDialog', () => {
     expect(screen.getByLabelText(/새 게시 종료일/)).toHaveValue('2026-10-25');
   });
 
+  it('오늘보다 이른 종료일이라는 서버 사유는 종료일 칸에 붙이고 전체 알림으로 다시 보이지 않는다', async () => {
+    const reason = '게시 종료일은 오늘이나 그 뒤로 정해 주세요.';
+    mocks.updatePostPeriodsInBatch.mockRejectedValueOnce({ response: { status: 400, data: {
+      message: reason, errors: [{ field: 'pstEndYmd', message: reason }],
+    } } });
+    renderDialog();
+    fireEvent.change(screen.getByLabelText(/새 게시 종료일/), { target: { value: '2020-01-01' } });
+    fireEvent.click(submit());
+    await waitFor(() => expect(screen.getByLabelText(/새 게시 종료일/)).toHaveAttribute('aria-invalid', 'true'));
+    expect(document.querySelector('p[role="alert"]')).toBeNull();
+  });
+
   it('그 사이 다른 사람이 고쳤으면(409) 알리고 목록을 다시 읽게 한다', async () => {
     mocks.updatePostPeriodsInBatch.mockRejectedValueOnce({ response: { status: 409, data: { message: '충돌' } } });
     const { onConflict, onDone } = renderDialog();
@@ -134,7 +146,10 @@ describe('BoardPostBatchDialog', () => {
     });
 
     it('서버의 고정 종료일 사유는 그 칸에 붙인다 — 화면은 오늘을 계산하지 않는다', async () => {
-      mocks.updatePostPinsInBatch.mockRejectedValueOnce({ response: { status: 400, data: { message: '고정 종료일은 오늘이나 그 뒤로 정해 주세요.' } } });
+      mocks.updatePostPinsInBatch.mockRejectedValueOnce({ response: { status: 400, data: {
+        message: '고정 종료일은 오늘이나 그 뒤로 정해 주세요.',
+        errors: [{ field: 'upendFixEndYmd', message: '고정 종료일은 오늘이나 그 뒤로 정해 주세요.' }],
+      } } });
       renderDialog('PIN');
       fireEvent.change(screen.getByLabelText('고정 종료일'), { target: { value: '2020-01-01' } });
       fireEvent.click(pinSubmit());

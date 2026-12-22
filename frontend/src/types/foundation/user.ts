@@ -4,8 +4,6 @@ export interface UserManage {
   userId: string;
   userNm: string;
   pswd?: string;
-  pswdHint?: string;
-  pswdCrans?: string;
   emlAddr?: string; // 백엔드 UserDto에서 nullable이며, 누락은 미지정으로 보존한다.
   groupId?: string;
   userSttsCd?: string; // 목록 projection에는 없으며 상세 응답에서만 제공될 수 있다.

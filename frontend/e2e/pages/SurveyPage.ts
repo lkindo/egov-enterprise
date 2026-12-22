@@ -178,7 +178,7 @@ export class SurveyPage {
         if (!voteResult.ok) {
             console.log(`>>> Vote API response: ${voteResult.status} - ${voteResult.body}`);
             // If already voted, treat as success for idempotency
-            if (voteResult.body && voteResult.body.includes('이미 참여')) {
+            if (voteResult.body && voteResult.body.includes('"PL001"')) {
                 console.log(`>>> Already voted - treating as success`);
                 return;
             }

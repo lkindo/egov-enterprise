@@ -42,12 +42,6 @@ public class User extends BaseEntity implements Serializable {
     @NonNull
     private String pswd;
 
-    @Column(length = 300)
-    private String pswdHint;
-
-    @Column(length = 300)
-    private String pswdCrans;
-
     private LocalDateTime chgPswdLastDt;
 
     private Integer chgPwdCnt;
@@ -334,7 +328,7 @@ public class User extends BaseEntity implements Serializable {
     }
 
     private User(String esntlId, String userId, String userTypeCd, String userNm, String pswd,
-            String pswdHint, String pswdCrans, LocalDateTime chgPswdLastDt, Integer chgPwdCnt,
+            LocalDateTime chgPswdLastDt, Integer chgPwdCnt,
             String lckYn, Integer lckCnt, LocalDateTime lckLastPnttm, String otpSecret, String certDnVl,
             String rrno, String gndrCd, String brthYmd, String emlAddr, String mblTelno,
             String zip, String homeAddr, String daddr, String areaNo, String middleTelno, String endTelno,
@@ -346,8 +340,6 @@ public class User extends BaseEntity implements Serializable {
         this.userTypeCd = userTypeCd == null ? "EMP" : userTypeCd;
         this.userNm = userNm;
         this.pswd = pswd;
-        this.pswdHint = pswdHint;
-        this.pswdCrans = pswdCrans;
         this.chgPswdLastDt = chgPswdLastDt;
         this.chgPwdCnt = chgPwdCnt;
         this.lckYn = lckYn == null ? "N" : lckYn;
@@ -386,14 +378,14 @@ public class User extends BaseEntity implements Serializable {
 
     @Builder
     public static User create(String esntlId, String userId, String userTypeCd, String userNm, String pswd,
-            String pswdHint, String pswdCrans, LocalDateTime chgPswdLastDt, Integer chgPwdCnt,
+            LocalDateTime chgPswdLastDt, Integer chgPwdCnt,
             String lckYn, Integer lckCnt, LocalDateTime lckLastPnttm, String otpSecret, String certDnVl,
             String rrno, String gndrCd, String brthYmd, String emlAddr, String mblTelno,
             String zip, String homeAddr, String daddr, String areaNo, String middleTelno, String endTelno,
             String faxNo, String officeTelno, String groupId, String ognzId, String pstinstCd,
             String emplNo, String ofcpsNm, Role role, String bizrNo, String jurirNo,
             String cmpnyNm, String rprsvNm, String indutyCd, String entSeCd, String userSttsCd, String sbscrbYmd) {
-        return new User(esntlId, userId, userTypeCd, userNm, pswd, pswdHint, pswdCrans, chgPswdLastDt, chgPwdCnt,
+        return new User(esntlId, userId, userTypeCd, userNm, pswd, chgPswdLastDt, chgPwdCnt,
                 lckYn, lckCnt, lckLastPnttm, otpSecret, certDnVl, rrno, gndrCd, brthYmd, emlAddr, mblTelno,
                 zip, homeAddr, daddr, areaNo, middleTelno, endTelno, faxNo, officeTelno, groupId, ognzId, pstinstCd,
                 emplNo, ofcpsNm, role, bizrNo, jurirNo, cmpnyNm, rprsvNm, indutyCd, entSeCd, userSttsCd, sbscrbYmd);

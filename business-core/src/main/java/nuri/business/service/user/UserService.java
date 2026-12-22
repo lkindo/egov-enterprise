@@ -293,8 +293,6 @@ public class UserService extends BaseAbstractService {
                 String userId = required(dto.userId(), "사용자 ID 는 null 일 수 없습니다");
                 String pswd = required(dto.pswd(), "비밀번호 는 null 일 수 없습니다");
                 String userNm = required(dto.userNm(), "사용자 이름 은 null 일 수 없습니다");
-                String pswdHint = dto.pswdHint();
-                String pswdCrans = dto.pswdCrans();
                 String roleName = dto.role();
 
                 // 단독 호출이면 비밀번호 해시를 트랜잭션 밖에서 계산한다(DB 연결·전역 잠금 점유 최소화).
@@ -326,8 +324,6 @@ public class UserService extends BaseAbstractService {
                                         .userNm(userNm)
                                         .esntlId(esntlId)
                                         .sbscrbYmd(todaySignupYmd())
-                                        .pswdHint(pswdHint)
-                                        .pswdCrans(pswdCrans)
                                         .role(role)
                                         .emlAddr(dto.emlAddr())
                                         .mblTelno(dto.mblTelno())
@@ -673,8 +669,6 @@ public class UserService extends BaseAbstractService {
                                         .userNm(request.getUserNm())
                                         .esntlId(esntlId)
                                         .sbscrbYmd(todaySignupYmd())
-                                        .pswdHint(request.getPswdHint())
-                                        .pswdCrans(request.getPswdCrans())
                                         // 권한은 요청에서 받지 않고 USER 로 고정한다. 추가 그룹은 버전 검증된 배정 API 로 준다.
                                         .role(Role.USER)
                                         .build();

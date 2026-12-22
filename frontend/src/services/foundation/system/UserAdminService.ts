@@ -26,7 +26,7 @@ type UserProfileUpdate = components['schemas']['UserProfileUpdateRequest'];
 export type UserStatusCode = components['schemas']['BulkStatusRequest']['status'];
 type UserResponse = Omit<
   components['schemas']['UserDto'],
-  'pswd' | 'pswdHint' | 'pswdCrans'
+  'pswd'
 >;
 /** 관리자 사용자 목록의 한 행(2026-10-19) — 휴대전화·이메일은 가린 값이며 원문은 상세(UserDto)에서만 온다. */
 type UserListItemResponse = components['schemas']['UserListItemDto'];

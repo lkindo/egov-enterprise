@@ -147,8 +147,9 @@ describe('권한 그룹 구성원 탭', () => {
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명 회수' }));
     // 2페이지는 이제 비었다 — 앞 페이지(남은 마지막 페이지)로 돌아가 남은 20명을 보인다.
     expect(await screen.findByRole('checkbox', { name: '사용자 1 (login-1) 선택' })).toBeInTheDocument();
+    // 돌아온 첫 쪽은 캐시에 남은 회수 전 목록을 먼저 그린다 — 총수는 다시 읽은 뒤에 바뀐다.
+    expect(await screen.findByRole('heading', { name: '배정된 사용자 (20명)' })).toBeInTheDocument();
     expect(mocks.getGroupMembers).toHaveBeenLastCalledWith('CONTENT', 1, 20);
-    expect(screen.getByRole('heading', { name: '배정된 사용자 (20명)' })).toBeInTheDocument();
     expect(screen.queryByText('이 그룹에 배정된 사용자가 없습니다.')).not.toBeInTheDocument();
   });
 

@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { request as browserRequest } from '@playwright/test';
 import { anonymousCsrfRequestState } from '../fixtures/csrf';
 import {
@@ -18,6 +17,7 @@ import {
   waitForAction,
   readAction,
   createUser,
+  randomPassword,
   openScreen,
   uniqueSuffix,
   readPage,
@@ -434,7 +434,7 @@ test('관리자 초기화 후 합성 사용자가 새 비밀번호로 처음 로
     await expect(row(page, x.userNm)).toBeVisible();
     await click(row(page, x.userNm), /상세 열기/);
     await click(page, '비밀번호 초기화');
-    const newValue = 'G7!t' + randomBytes(8).toString('hex');
+    const newValue = randomPassword();
     await page.locator('#admin-password-reset-new').fill(newValue);
     await page.locator('#admin-password-reset-confirm').fill(newValue);
     await waitForAction(page, users + '/' + x.userId + '/password', () => click(dialog(page), '비밀번호 초기화'), 'PATCH');
