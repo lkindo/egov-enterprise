@@ -14,15 +14,6 @@ version: 1.1.0
 
 Verify that the rendered interface is usable, responsive, accessible, and consistent with the repository's frontend constitution and design tokens. DOM assertions and screenshots complement one another; neither alone proves full correctness.
 
-```mermaid
-graph TD
-    A[Resolve App URL and Test State] --> B[Run Available Browser Tool or Playwright]
-    B --> C[Capture Screenshots and DOM/A11y Evidence]
-    C --> D[Audit Layout, Tokens, Contrast, Focus, Motion]
-    D --> E[Identify & Fix Imperfections]
-    E --> F[Generate Visual Evidence Artifact]
-```
-
 ---
 
 ## 2. Real-Time Verification Flow
@@ -30,16 +21,8 @@ graph TD
 ### Phase 1: Environment Readiness
 Resolve the app URL and startup command from current project configuration. Do not kill unrelated processes or assume a port; inspect ownership. In this repository, interact only with the isolated stack that [verify-app](../verify-app/SKILL.md) brings up — `npm run dev` loads `.env` and can reach the shared DB, where interaction states would write data (AGENTS.md safety boundary). Reading an already-running page without changing data is fine; anything that submits, toggles or saves goes through verify-app.
 
-### Phase 2: Dispatching the Browser Subagent
+### Phase 2: Capture
 Use an available browser-capable tool or the repository's Playwright setup. Capture representative desktop, tablet, and mobile widths; test keyboard focus, zoom/reflow, light/dark themes, reduced motion, and relevant interaction states.
-
-```typescript
-// Conceptual Playwright-style flow; use the repository's actual fixtures and base URL.
-await page.goto('/login');
-await page.setViewportSize({ width: 375, height: 812 });
-await page.keyboard.press('Tab');
-await expect(page).toHaveScreenshot('login-mobile.png');
-```
 
 ### Phase 3: Visual Inspection Checklist
 Evaluate the rendered evidence against these core constraints:
@@ -58,32 +41,18 @@ Evaluate the rendered evidence against these core constraints:
 
 ---
 
-## 3. Visual Audit Report Template
+## 3. Report
 
 After completing the audit, return the report in the current task/PR evidence or an ignored test-artifact directory. Do not create a repository session journal; promote only durable, source-backed facts through the shared-memory rules in `AGENTS.md`.
 
-```markdown
-### 🎨 [VISUAL AUDIT REPORT] - [Page Name/URL] ###
-- **Target URL**: `<isolated stack base URL>/...`
-- **Audit Screen Recording**: `<ignored test-artifact directory, e.g. frontend/test-results/>/recording_name.webp`
-- **Visual Compliance Assessment**:
-  - [ ] **Tokens & hierarchy**: Existing design system and semantic structure preserved?
-  - [ ] **Contrast & focus**: Theme contrast and keyboard-visible focus verified?
-  - [ ] **Motion**: Interaction feedback and reduced-motion behavior verified?
-  - [ ] **Responsive parity**: Desktop vs Mobile layouts clean?
-- **Identified Imperfections**:
-  1. [Symptom / Element CSS] -> [Visual mismatch/regression]
-- **Correction Action**:
-  - [Provide CSS diff or component code fixes implemented]
-################################################
-```
+Report the audited URL and state, the evidence files (screenshots, trace), what you checked at each width and theme, each defect with its element and visible symptom, the fix, and what you did not check.
 
 ---
 
 ## 4. Common Anti-Patterns to Avoid
 
-* ❌ **Relying solely on "PASS" test runner logs**: A Playwright test might pass even if the primary login button is misaligned or has raw black-on-white fallback borders.
-* ❌ **Mouse-only review**: Hover screenshots do not prove keyboard, touch, or screen-reader usability.
-* ❌ **Preference-driven redesign**: Do not add gradients, glassmorphism, animation, fonts, or imagery unless the task and existing design system support them.
+* **Relying solely on "PASS" test runner logs**: A Playwright test might pass even if the primary login button is misaligned or has raw black-on-white fallback borders.
+* **Mouse-only review**: Hover screenshots do not prove keyboard, touch, or screen-reader usability.
+* **Preference-driven redesign**: Do not add gradients, glassmorphism, animation, fonts, or imagery unless the task and existing design system support them.
 
 ---

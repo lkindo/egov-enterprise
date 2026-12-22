@@ -1,6 +1,6 @@
 ---
 name: explain-diff
-description: Use when explaining git diffs, PR code changes, complex refactorings, or reviewing code changes with structured background, intuition, walkthroughs, and verification quizzes.
+description: 사용자가 diff·커밋·PR 의 변경을 설명해 달라고 할 때 쓴다 — 왜 바꿨고 동작이 어떻게 달라졌는지를 읽는 사람에 맞춰 설명한다. 결함을 찾는 검토에는 쓰지 않는다.
 ---
 
 <!-- npm run regen 이 만든 안내 파일이다(scripts/agent-skill-adapters.mjs). 고치려면 정본을 고친다. -->

@@ -8,6 +8,8 @@
 
 참고 자료는 [헌법 축약 전 인용본](https://github.com/lkindo/egov-enterprise/blob/0bea549bf74523b196d8be39e01c81d5d7345aef/docs/archived/constitution-compaction-2026-11-22.md)과 [종료된 결정의 분류표](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-index-historical.md)에서 확인한다.
 
+**절을 지울 때**: 번호만 보고 지우지 않는다. 절을 통독해, 그 절에만 있는 살아 있는 규칙·승인 범위·재검토 조건을 먼저 규범 문서·ADR·원장·런북으로 옮기고 그 번호를 인용하는 곳을 함께 고친다.
+
 ## DEC-OPS-005
 
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
