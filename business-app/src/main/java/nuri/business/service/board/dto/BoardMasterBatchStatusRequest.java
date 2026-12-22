@@ -14,8 +14,8 @@ import java.util.List;
  *
  * <p>필드명은 프론트엔드 전송 본문({@code {bbsIds, useYn}})과 동일하게 유지한다. (백엔드 헌법 제3조)</p>
  *
- * <p>[2026-10-26 ADR-0043, SET-12] 입력 계약 원장에 등재하면서 api-server 컨트롤러 패키지에서 게시판 DTO 패키지로 옮겼다 — 같은 DTO 의
- * 길이·필수 표적이 같은 기능(게시판) 소유여야 생성물에서 함께 남고 빠진다(input-contract-mirror-census-contract). 요청 형태는 그대로다.</p>
+ * <p>같은 DTO의 길이·필수 표적은 모두 게시판 기능에 속해야 생성물에서 함께 남고 빠진다.
+ * 이 소유 관계는 {@code scripts/census-ownership-contract.test.mjs}에서 검사한다(ADR-0043, SET-12).</p>
  */
 @Schema(description = "게시판 마스터 사용여부 일괄 변경 요청")
 public record BoardMasterBatchStatusRequest(

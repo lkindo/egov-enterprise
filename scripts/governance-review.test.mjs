@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { ADOPTION_CONTROLS, adoptionScope, createPendingAdoptionReview, sha256, validateAdoptionReview } from './adoption-review.mjs';
 import { buildGovernanceReview, collectReviewDates, reviewDeadline, REVIEW_SOURCES } from './governance-review.mjs';
+import { approvedStateItemSelectors, isUrlStateItemApproved } from './ui-url-state-census.mjs';
 import { parseWorkflowJobs } from './required-checks-contract.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -54,6 +55,17 @@ test('original date values stay visible: technical review reporting does not rea
   assert.equal(report.adoption.approvalEnvelopeValid, false);
   assert.ok(report.urlState.unapprovedItems > 0);
   assert.ok(report.urlState.opaqueRecords > 0);
+  const { unapprovedByClass, unapprovedItems, unapprovedRecords } = report.urlState;
+  assert.equal(Object.values(unapprovedByClass).reduce((sum, count) => sum + count, 0), unapprovedItems);
+  const census = JSON.parse(readFileSync(join(repoRoot, 'config/ui-url-state-census.json'), 'utf8'));
+  const overlay = JSON.parse(readFileSync(join(repoRoot, 'config/ui-url-state-approval.json'), 'utf8'));
+  const selectors = approvedStateItemSelectors(overlay, census);
+  const outside = census.records.flatMap(record => record.stateItems.filter(item => !isUrlStateItemApproved(record, item, selectors))
+    .map(item => ({ id: record.id, name: item.name })));
+  assert.equal(unapprovedRecords, new Set(outside.map(item => item.id)).size);
+  for (const { classId, selector } of overlay.classes) {
+    assert.equal(unapprovedByClass[classId] ?? 0, outside.filter(item => selector.stateItemNames.includes(item.name)).length, classId);
+  }
   assert.equal(report.urlState.environmentApprovalInherited, false);
   assert.deepEqual(new Set(report.maintenance.entries.map(({ source }) => source)), new Set(REVIEW_SOURCES.map(({ path }) => path)));
   const future = await buildGovernanceReview({ repoRoot, nowMs: repositoryNowMs + 10 * 365 * 86_400_000 });
@@ -296,9 +308,27 @@ test('real report execution is bound to required CI and a scheduled maintenance 
 
 test('review summary presents overdue work visibly without claiming technical or deployment certification', (t) => {
   const { root, write } = fixture(t);
-  write('report.json', JSON.stringify({ authority: 'governance-review-report-not-runtime-certification', errors: [], maintenance: { total: 5, overdue: 5, dueSoon: 0 } }));
-  const summary = execFileSync(process.execPath, ['scripts/governance-review-summary.mjs', join(root, 'report.json')], { cwd: repoRoot, encoding: 'utf8' });
+  const report = { product: 'online', authority: 'governance-review-report-not-runtime-certification', errors: [],
+    maintenance: { total: 7, overdue: 5, dueSoon: 1, entries: [
+      { source: 'config/ui-url-state-census.json', freshness: 'overdue' },
+      { source: 'config/ui-url-state-approval.json', freshness: 'due-soon' },
+      { source: 'config/ui-url-state-approval.json', freshness: 'scheduled' },
+      ...Array(4).fill({ source: 'config/ui-route-capabilities.json', freshness: 'overdue' }),
+    ] },
+    urlState: { applicability: 'online-source', unapprovedItems: 3, unapprovedRecords: 2, opaqueRecords: 4,
+      unapprovedByClass: { 'raw-evidence': 3 } } };
+  write('report.json', JSON.stringify(report));
+  const summarize = () => execFileSync(process.execPath, ['scripts/governance-review-summary.mjs', join(root, 'report.json')],
+    { cwd: repoRoot, encoding: 'utf8', stdio: 'pipe' });
+  const summary = summarize();
   assert.match(summary, /REVIEW REQUIRED/);
   assert.match(summary, /overdue: \*\*5\*\*/);
+  assert.match(summary, /URL schedules.*census records 1, approval classes 1/);
+  assert.match(summary, /3 unapproved items in 2 records.*4 opaque records/);
+  assert.doesNotMatch(summary, /raw-evidence/);
   assert.match(summary, /does not certify/);
+  write('report.json', JSON.stringify({ ...report, urlState: undefined }));
+  assert.throws(summarize, /invalid URL review scope/);
+  write('report.json', JSON.stringify({ ...report, product: 'migration-tool', urlState: { applicability: 'not-applicable' } }));
+  assert.doesNotMatch(summarize(), /URL schedules/);
 });

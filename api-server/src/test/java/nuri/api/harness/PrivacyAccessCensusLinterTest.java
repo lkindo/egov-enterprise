@@ -62,7 +62,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * 축소 프로필에서 사라졌다</b>(GAP-PACK-001 ④). 저장소에서는 원장 전체를 기대하고, 생성물에서는 생성기가 남긴
  * 타입의 항목만 기대한다 — 남김·지움은 생성기가 기록한 투영 계획({@link ReusableHarnessProfile#retainsType})으로 가린다.
  * 원장에 소유를 적지 않는다(11단계 C4 에서 pack 태그를 걷었다). 항목이 기능 소유대로 생성기의 실제 제거 계획에서 남고 빠지는지는
- * {@code scripts/privacy-access-census-contract.test.mjs} 가 시작 구성마다 대조한다. 원장은 메타 게이트가 해시로 동결한다.
+ * {@code scripts/census-ownership-contract.test.mjs} 가 시작 구성마다 대조한다. 원장은 메타 게이트가 해시로 동결한다.
  *
  * <p><b>지운 항목은 "클래스가 없다" 로만 인정한다.</b> 투영 계획이 지운 타입인데 클래스가 로드되면 기록과 트리가
  * 어긋난 것이고, 로드 중 링크 오류가 나면 판정할 수 없는 것이다 — 둘 다 조용히 건너뛰지 않고 red 다.

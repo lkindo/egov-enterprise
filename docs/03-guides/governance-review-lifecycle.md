@@ -31,6 +31,8 @@ npm run review:migration
 
 각 검토일은 해당 날짜를 포함한다. URL census·승인·route·화면 용어·KRDS는 UTC의 다음 날 00:00부터, UI quality는 Asia/Seoul의 다음 날 00:00부터 `overdue`다. 30일 이내 예정은 `due-soon`으로 구분한다. 형식 오류나 검토 모집단 소실은 보고 오류다.
 
+온라인 제품의 요약은 기한이 지났거나 30일 안에 도래하는 URL census 기록 수와 승인 부류 수를 따로 표시한다. 전체 원장의 미승인 항목 수(`unapprovedItems`)와 해당 기록 수(`unapprovedRecords`)는 한 기록에 여러 항목이 있으면 다르다. JSON의 `urlState.unapprovedByClass`는 항목을 이름으로 묶고 부류가 없으면 `unclassified`로 센다. 항목을 식별하지 못하고 상태가 없다는 근거도 없는 기록은 `opaqueRecords`로 따로 검토한다. 승인은 [기록 ID까지 대조](#6-코드정책이-바뀔-때)한다.
+
 보고의 `technicalValidation`은 `not-executed`이며 기술 테스트 실행을 대신하지 않는다. 기관 preflight의 `approvalEnvelopeValid`도 제출 원장의 정합 판정이다. `liveEnvironmentVerified: false`를 유지해 실제 환경 검증과 구분한다.
 
 기한이 지난 항목은 소유자가 관련 소스·정책·운영 환경과 근거를 다시 검토한다. 검토한 범위와 결과를 기록한 뒤에만 일정·근거를 갱신한다. 미검토 상태와 `unmeasured`는 그대로 둘 수 있으며, 그것이 안전·측정 완료 판정으로 승격되는 것은 아니다. 일괄 날짜 연장이나 hash 재계산은 승인 행위가 아니다.
