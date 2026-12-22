@@ -137,7 +137,7 @@ function hasExactMembers(actual, expected) {
     && expected.every((item) => actual.includes(item));
 }
 
-function validateExactKeys(value, required, allowed, label, errors) {
+function validateExactKeys(value, required, label, errors, optional = []) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     errors.push(`${label} must be an object`);
     return false;
@@ -147,7 +147,7 @@ function validateExactKeys(value, required, allowed, label, errors) {
     if (!actual.includes(key)) errors.push(`${label} is missing required key '${key}'`);
   }
   for (const key of actual) {
-    if (!allowed.includes(key)) errors.push(`${label} has unknown key '${key}'`);
+    if (!required.includes(key) && !optional.includes(key)) errors.push(`${label} has unknown key '${key}'`);
   }
   return true;
 }
@@ -248,13 +248,6 @@ function validateMeasuredDurableProjection(manifest, durability, errors) {
         'invalidPerformanceCaseCount', 'automatedFindingCount', 'manualFindingCount',
         'findingCount',
       ],
-      [
-        'scenarioId', 'status',
-        'plannedStateCaseCount', 'observedStateCaseCount', 'invalidStateCaseCount',
-        'plannedPerformanceCaseCount', 'observedPerformanceCaseCount',
-        'invalidPerformanceCaseCount', 'automatedFindingCount', 'manualFindingCount',
-        'findingCount',
-      ],
       label,
       errors,
     )) continue;
@@ -300,7 +293,7 @@ export function validateUiQuality(
   const expectedScenarios = new Map([...EXPECTED_SCENARIOS].filter(([id]) => expectedScenarioIds.includes(id)));
   const expectedMutationTasks = new Map([...EXPECTED_MUTATION_TASK_BY_SCENARIO_STEP].filter(([key]) => expectedScenarios.has(key.split('/')[0])));
   const checkSourcePath = (path, label, output) => validateSourcePath(path, label, output, sourceRoot);
-  if (!validateExactKeys(manifest, TOP_LEVEL_KEYS, TOP_LEVEL_KEYS, 'manifest', errors)) return errors;
+  if (!validateExactKeys(manifest, TOP_LEVEL_KEYS, 'manifest', errors)) return errors;
   const measuredDurability = manifest.scenarios?.some(({ currentBaseline }) => currentBaseline?.status === 'measured')
     ? durableEvidenceReader({ repoRoot: artifactBaseRoot })
     : null;
@@ -322,13 +315,7 @@ export function validateUiQuality(
   }
 
   const unknownPolicy = manifest.unknownPolicy;
-  if (validateExactKeys(
-    unknownPolicy,
-    ['allowedBoundedStatuses', 'maxReviewDays'],
-    ['allowedBoundedStatuses', 'maxReviewDays'],
-    'unknownPolicy',
-    errors,
-  )) {
+  if (validateExactKeys(unknownPolicy, ['allowedBoundedStatuses', 'maxReviewDays'], 'unknownPolicy', errors)) {
     if (!hasExactMembers(unknownPolicy.allowedBoundedStatuses, ['unverified', 'unmeasured', 'blocked-external'])) {
       errors.push('allowedBoundedStatuses must be exact; an unknown state cannot silently widen the vocabulary');
     }
@@ -337,20 +324,13 @@ export function validateUiQuality(
   const maxReviewDays = unknownPolicy?.maxReviewDays === 90 ? 90 : 90;
 
   const dimensions = manifest.dimensions;
-  if (validateExactKeys(
-    dimensions,
-    ['brandThemes', 'colorModes', 'viewports'],
-    ['brandThemes', 'colorModes', 'viewports'],
-    'dimensions',
-    errors,
-  )) {
+  if (validateExactKeys(dimensions, ['brandThemes', 'colorModes', 'viewports'], 'dimensions', errors)) {
     if (!Array.isArray(dimensions.brandThemes) || dimensions.brandThemes.length !== 1) {
       errors.push('dimensions.brandThemes must contain the one current, explicitly unverified baseline label');
     } else {
       const theme = dimensions.brandThemes[0];
       validateExactKeys(
         theme,
-        ['id', 'status', 'description', 'owner', 'reviewBy'],
         ['id', 'status', 'description', 'owner', 'reviewBy'],
         'dimensions.brandThemes[0]',
         errors,
@@ -373,13 +353,7 @@ export function validateUiQuality(
     } else {
       const ids = [];
       for (const [index, viewport] of dimensions.viewports.entries()) {
-        validateExactKeys(
-          viewport,
-          ['id', 'width', 'height'],
-          ['id', 'width', 'height'],
-          `dimensions.viewports[${index}]`,
-          errors,
-        );
+        validateExactKeys(viewport, ['id', 'width', 'height'], `dimensions.viewports[${index}]`, errors);
         ids.push(viewport.id);
         const expected = viewportContract.get(viewport.id);
         if (!expected || viewport.width !== expected[0] || viewport.height !== expected[1]) {
@@ -391,18 +365,11 @@ export function validateUiQuality(
   }
 
   const repeatPolicy = manifest.repeatPolicy;
-  if (validateExactKeys(
-    repeatPolicy,
-    ['cold', 'warm', 'summaryStatistics'],
-    ['cold', 'warm', 'summaryStatistics'],
-    'repeatPolicy',
-    errors,
-  )) {
+  if (validateExactKeys(repeatPolicy, ['cold', 'warm', 'summaryStatistics'], 'repeatPolicy', errors)) {
     for (const condition of ['cold', 'warm']) {
       const value = repeatPolicy[condition];
       validateExactKeys(
         value,
-        ['repetitions', 'browserContext', 'httpCache', 'precondition'],
         ['repetitions', 'browserContext', 'httpCache', 'precondition'],
         `repeatPolicy.${condition}`,
         errors,
@@ -417,7 +384,7 @@ export function validateUiQuality(
   }
 
   const metrics = manifest.metrics;
-  if (validateExactKeys(metrics, ['task', 'performance'], ['task', 'performance'], 'metrics', errors)) {
+  if (validateExactKeys(metrics, ['task', 'performance'], 'metrics', errors)) {
     for (const [kind, expected] of [
       ['task', EXPECTED_TASK_METRICS],
       ['performance', EXPECTED_PERFORMANCE_METRICS],
@@ -428,13 +395,7 @@ export function validateUiQuality(
       }
       const ids = [];
       for (const [index, metric] of metrics[kind].entries()) {
-        validateExactKeys(
-          metric,
-          ['id', 'unit', 'definition'],
-          ['id', 'unit', 'definition'],
-          `metrics.${kind}[${index}]`,
-          errors,
-        );
+        validateExactKeys(metric, ['id', 'unit', 'definition'], `metrics.${kind}[${index}]`, errors);
         ids.push(metric.id);
         if (typeof metric.definition !== 'string' || metric.definition.trim().length < 20) {
           errors.push(`metrics.${kind}[${index}].definition is not actionable`);
@@ -447,16 +408,9 @@ export function validateUiQuality(
   }
 
   const axe = manifest.automation?.axe;
-  validateExactKeys(
-    manifest.automation,
-    ['axe', 'limitations'],
-    ['axe', 'limitations'],
-    'automation',
-    errors,
-  );
+  validateExactKeys(manifest.automation, ['axe', 'limitations'], 'automation', errors);
   if (validateExactKeys(
     axe,
-    ['runner', 'deterministic', 'browserProject', 'locale', 'timezone', 'animations', 'runOnlyTags', 'requiredRules', 'disabledRules', 'readyContract'],
     ['runner', 'deterministic', 'browserProject', 'locale', 'timezone', 'animations', 'runOnlyTags', 'requiredRules', 'disabledRules', 'readyContract'],
     'automation.axe',
     errors,
@@ -485,13 +439,7 @@ export function validateUiQuality(
   } else {
     const ids = [];
     for (const [index, check] of manifest.manualChecks.entries()) {
-      validateExactKeys(
-        check,
-        ['id', 'required', 'wcag', 'procedureRef'],
-        ['id', 'required', 'wcag', 'procedureRef'],
-        `manualChecks[${index}]`,
-        errors,
-      );
+      validateExactKeys(check, ['id', 'required', 'wcag', 'procedureRef'], `manualChecks[${index}]`, errors);
       ids.push(check.id);
       if (check.required !== true) errors.push(`manual check '${check.id}' must be required`);
       if (!Array.isArray(check.wcag) || check.wcag.length === 0) {
@@ -510,7 +458,6 @@ export function validateUiQuality(
   const privacy = manifest.privacy;
   if (validateExactKeys(
     privacy,
-    ['syntheticDataOnly', 'rawTraceRepositoryStorage', 'forbiddenArtifactKeys', 'redactionProcedureRef'],
     ['syntheticDataOnly', 'rawTraceRepositoryStorage', 'forbiddenArtifactKeys', 'redactionProcedureRef'],
     'privacy',
     errors,
@@ -555,7 +502,6 @@ export function validateUiQuality(
       validateExactKeys(
         blocker,
         ['id', 'status', 'reason', 'owner', 'reviewBy'],
-        ['id', 'status', 'reason', 'owner', 'reviewBy'],
         `executionBlockers[${index}]`,
         errors,
       );
@@ -591,7 +537,6 @@ export function validateUiQuality(
     validateExactKeys(
       scenario,
       ['id', 'archetype', 'title', 'primaryTask', 'journeySteps', 'renderMatrix', 'taskMetricIds', 'performanceMetricIds', 'performanceTargetStepId', 'currentBaseline', 'sourceEvidence'],
-      ['id', 'archetype', 'title', 'primaryTask', 'journeySteps', 'renderMatrix', 'taskMetricIds', 'performanceMetricIds', 'performanceTargetStepId', 'currentBaseline', 'sourceEvidence'],
       label,
       errors,
     );
@@ -607,6 +552,9 @@ export function validateUiQuality(
       errors.push(`scenario '${scenario.id}' must define an actionable primaryTask`);
     }
 
+    // 측정 당시의 truth는 실행 입력이다. 현행 화면 등급은 결과 장부에서 원장과 대조한다.
+    const measured = scenario.currentBaseline?.status === 'measured';
+    const statuses = scenario.currentBaseline?.routeStatusByStep;
     const stepIds = new Set();
     const actualRoutes = new Set();
     if (!Array.isArray(scenario.journeySteps) || scenario.journeySteps.length === 0) {
@@ -617,9 +565,9 @@ export function validateUiQuality(
         validateExactKeys(
           step,
           ['id', 'route', 'source', 'role', 'state', 'truth'],
-          ['id', 'route', 'queryTemplate', 'source', 'role', 'state', 'truth', 'requiredTaskEvidenceId'],
           stepLabel,
           errors,
+          ['queryTemplate', 'requiredTaskEvidenceId'],
         );
         if (stepIds.has(step.id)) errors.push(`duplicate step id '${scenario.id}/${step.id}'`);
         stepIds.add(step.id);
@@ -653,13 +601,7 @@ export function validateUiQuality(
             mutationTaskLocationsById.set(declaredTaskEvidenceId, scenarioStepKey);
           }
         }
-        if (validateExactKeys(
-          step.state,
-          ['data', 'interaction', 'network'],
-          ['data', 'interaction', 'network'],
-          `${stepLabel}.state`,
-          errors,
-        )) {
+        if (validateExactKeys(step.state, ['data', 'interaction', 'network'], `${stepLabel}.state`, errors)) {
           for (const key of ['data', 'interaction', 'network']) {
             if (typeof step.state[key] !== 'string' || step.state[key].trim() === '') {
               errors.push(`${stepLabel}.state.${key} must be explicit`);
@@ -668,24 +610,20 @@ export function validateUiQuality(
         }
         checkSourcePath(step.source, `${stepLabel}.source`, errors);
         const truthEntry = routeIndex.get(step.route);
+        const currentStatus = measured ? statuses?.[step.id] : step.truth?.status;
         if (!truthEntry) {
           errors.push(`${stepLabel}.route is missing from the exact repository route population`);
         } else {
           if (truthEntry.source !== step.source) {
             errors.push(`${stepLabel}.source disagrees with route truth source '${truthEntry.source}'`);
           }
-          if (step.truth?.status !== truthEntry.status) {
-            errors.push(`${stepLabel}.truth.status is stale; route truth currently says '${truthEntry.status}'`);
+          if (currentStatus !== truthEntry.status) {
+            errors.push(`${stepLabel} current route status is stale; route truth currently says '${truthEntry.status}'`);
           }
         }
-        validateExactKeys(
-          step.truth,
-          ['status', 'owner', 'reviewBy'],
-          ['status', 'owner', 'reviewBy'],
-          `${stepLabel}.truth`,
-          errors,
-        );
-        if (!['live', 'partial', 'demo', 'unavailable', 'unverified'].includes(step.truth?.status)) {
+        validateExactKeys(step.truth, ['status', 'owner', 'reviewBy'], `${stepLabel}.truth`, errors);
+        const validStatuses = ['live', 'partial', 'demo', 'unavailable', 'unverified'];
+        if (!validStatuses.includes(step.truth?.status) || !validStatuses.includes(currentStatus)) {
           errors.push(`${stepLabel}.truth.status is unknown or unbounded`);
         }
         if (step.truth?.status === 'unverified') {
@@ -693,6 +631,7 @@ export function validateUiQuality(
         }
       }
     }
+    if (measured) validateExactKeys(statuses, [...stepIds], `${label}.currentBaseline.routeStatusByStep`, errors);
     if (expected && !hasExactMembers([...actualRoutes], expected.routes)) {
       errors.push(`scenario '${scenario.id}' route population must exactly be ${expected.routes.join(', ')}`);
     }
@@ -713,7 +652,6 @@ export function validateUiQuality(
     const renderMatrix = scenario.renderMatrix;
     if (validateExactKeys(
       renderMatrix,
-      ['brandThemes', 'colorModes', 'viewports'],
       ['brandThemes', 'colorModes', 'viewports'],
       `scenario '${scenario.id}' renderMatrix`,
       errors,
@@ -740,9 +678,9 @@ export function validateUiQuality(
     validateExactKeys(
       baseline,
       ['status', 'reason', 'artifactPath', 'owner', 'reviewBy'],
-      ['status', 'reason', 'artifactPath', 'owner', 'reviewBy'],
       `scenario '${scenario.id}' currentBaseline`,
       errors,
+      measured ? ['routeStatusByStep'] : [],
     );
     if (!['unmeasured', 'blocked-external', 'measured'].includes(baseline?.status)) {
       errors.push(`scenario '${scenario.id}' baseline status is unknown or unbounded`);
@@ -765,15 +703,10 @@ export function validateUiQuality(
       }
       artifactPaths.add(baseline.artifactPath);
     }
-    if (baseline?.status !== 'measured') {
-      validateBoundedReview(
-        baseline,
-        `scenario '${scenario.id}' currentBaseline`,
-        manifest.asOf,
-        maxReviewDays,
-        errors,
-      );
-    } else if (measuredDurability?.verified !== true) {
+    if (!measured || Object.values(statuses ?? {}).includes('unverified')) {
+      validateBoundedReview(baseline, `scenario '${scenario.id}' currentBaseline`, manifest.asOf, maxReviewDays, errors);
+    }
+    if (measured && measuredDurability?.verified !== true) {
       errors.push(
         `scenario '${scenario.id}' measured status requires a verified current combined durable summary (${measuredDurability?.reasonCode ?? 'durable-readback-unavailable'})`,
       );

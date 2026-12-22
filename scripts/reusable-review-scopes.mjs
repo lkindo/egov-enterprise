@@ -93,6 +93,7 @@ export function deriveProjectedReviewManifests({ outputRoot, upstream, contract,
     const scenario = structuredClone(original);
     for (const step of scenario.journeySteps) step.truth.status = routeIndex.get(step.route).status;
     if (scenario.currentBaseline.status === 'measured') {
+      delete scenario.currentBaseline.routeStatusByStep;
       scenario.currentBaseline.status = 'unmeasured';
       scenario.currentBaseline.reason = 'Upstream runtime measurements are historical evidence; this generated profile has not been measured in the adopter environment.';
       reviewScopes.uiQuality.resetBaselineIds.push(scenario.id);

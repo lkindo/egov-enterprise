@@ -409,6 +409,7 @@ export function readRequirementFile(root, path, { tracked, assertAllowed, label 
 export function uatScenarioSheet({ uiScenarios = {} }) {
   const rows = (uiScenarios.scenarios ?? []).flatMap((scenario) => {
     const steps = scenario.journeySteps ?? [];
+    const measured = scenario.currentBaseline?.status === 'measured';
     if (steps.length === 0) {
       return [{
         scenarioId: scenario.id, title: scenario.title, archetype: scenario.archetype, primaryTask: scenario.primaryTask,
@@ -421,8 +422,9 @@ export function uatScenarioSheet({ uiScenarios = {} }) {
       scenarioId: scenario.id, title: scenario.title, archetype: scenario.archetype, primaryTask: scenario.primaryTask,
       stepId: step.id, route: step.route, role: step.role,
       interaction: [step.state?.data, step.state?.interaction, step.state?.network].filter(Boolean).join(' · ') || BLANK_JOIN,
-      stepStatus: step.truth?.status ?? BLANK_JOIN, baselineStatus: scenario.currentBaseline?.status ?? BLANK_JOIN,
-      reviewBy: step.truth?.reviewBy ?? scenario.currentBaseline?.reviewBy ?? BLANK_JOIN,
+      stepStatus: (measured ? scenario.currentBaseline.routeStatusByStep?.[step.id] : step.truth?.status) ?? BLANK_JOIN,
+      baselineStatus: scenario.currentBaseline?.status ?? BLANK_JOIN,
+      reviewBy: (measured ? scenario.currentBaseline.reviewBy : step.truth?.reviewBy ?? scenario.currentBaseline?.reviewBy) ?? BLANK_JOIN,
       evidence: [...new Set([step.source, ...(scenario.sourceEvidence ?? [])].filter(Boolean))],
     }));
   });

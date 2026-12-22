@@ -213,7 +213,12 @@ test('executable axe specs keep color contrast enabled and a disabled-rule fixtu
 // 이 부정 사례들이 계속 발화하도록 고정물을 미측정 상태로 되돌린 뒤 변형한다.
 function validateUnmeasuredFixture(mutator) {
   return validateTemporaryFixture((fixture, fixtureRoot) => {
-    for (const scenario of fixture.scenarios) scenario.currentBaseline.status = 'unmeasured';
+    for (const { currentBaseline, journeySteps } of fixture.scenarios) {
+      if (currentBaseline.status !== 'measured') continue;
+      for (const step of journeySteps) step.truth.status = currentBaseline.routeStatusByStep[step.id];
+      delete currentBaseline.routeStatusByStep;
+      currentBaseline.status = 'unmeasured';
+    }
     fixture.executionBlockers = [{
       id: 'baseline-runtime-evidence',
       status: 'unmeasured',
@@ -309,6 +314,15 @@ test('temporary fixtures prove missing evidence paths and privacy-forbidden keys
   assert.match(leakedMeasuredArtifact, /verified current combined durable summary/);
 });
 
+// 생성 프로젝트는 미측정 상태로 배포된다. 측정을 모의할 때만 해당 프로젝트의 단계별 등급을 채운다.
+function useMeasuredFixture(fixture) {
+  for (const { currentBaseline, journeySteps } of fixture.scenarios) {
+    if (currentBaseline.status === 'measured') continue;
+    currentBaseline.routeStatusByStep = Object.fromEntries(journeySteps.map(({ id, truth }) => [id, truth.status]));
+    currentBaseline.status = 'measured';
+  }
+}
+
 function verifiedCombinedProjection(fixture) {
   const scenarioEvidence = fixture.scenarios
     .map((scenario) => ({
@@ -338,11 +352,30 @@ function verifiedCombinedProjection(fixture) {
 test('measured scenarios use the verified tracked combined projection without ignored raw files', () => {
   let projection;
   const errors = validateTemporaryFixture((fixture) => {
-    for (const scenario of fixture.scenarios) scenario.currentBaseline.status = 'measured';
+    useMeasuredFixture(fixture);
     projection = verifiedCombinedProjection(fixture);
   }, () => projection);
 
   assert.deepEqual(errors, []);
+});
+
+test('measured current route statuses must match every step and the live ledger', () => {
+  const fixture = readJson(manifestPath);
+  const truth = readJson(routeTruthPath);
+  useMeasuredFixture(fixture);
+  const { currentBaseline, journeySteps: [step] } = fixture.scenarios[0];
+  const statuses = currentBaseline.routeStatusByStep;
+  const errors = () => validateManifest(fixture, truth, repoRoot, () => verifiedCombinedProjection(fixture)).join('\n');
+  statuses[step.id] = statuses[step.id] === 'live' ? 'partial' : 'live';
+  assert.match(errors(), /current route status is stale/);
+  statuses[step.id] = 'unverified';
+  truth.routes.find(({ route }) => route === step.route).status = 'unverified';
+  currentBaseline.reviewBy = '2027-08-21';
+  assert.match(errors(), /currentBaseline.reviewBy is unbounded/);
+  delete statuses[step.id];
+  assert.match(errors(), /routeStatusByStep is missing required key/);
+  statuses.unexpected = 'live';
+  assert.match(errors(), /routeStatusByStep has unknown key/);
 });
 
 test('measured scenarios reject missing, duplicate, and substituted durable projections', () => {
@@ -353,7 +386,7 @@ test('measured scenarios reject missing, duplicate, and substituted durable proj
   ]) {
     let projection;
     const errors = validateTemporaryFixture((fixture) => {
-      for (const scenario of fixture.scenarios) scenario.currentBaseline.status = 'measured';
+      useMeasuredFixture(fixture);
       projection = verifiedCombinedProjection(fixture);
       mutateProjection(projection);
     }, () => projection).join('\n');
