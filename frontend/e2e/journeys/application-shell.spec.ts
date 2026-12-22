@@ -280,6 +280,7 @@ test.describe('세션과 전역 탐색', () => {
 test('로그인 후 업무 홈이 열리고 새로고침해도 업무 카드가 유지된다', async ({ page, request, baseURL, consoleGuard }) => {
     if (!baseURL) throw new Error('격리 실행 주소가 필요합니다.');
     const actor = await createVisualAdmin(request, baseURL);
+    const failures: unknown[] = [];
     try {
         consoleGuard.expectErrors([{
             id: 'E2E-HOME-BEFORE-LOGIN-ME-401',
@@ -303,7 +304,12 @@ test('로그인 후 업무 홈이 열리고 새로고침해도 업무 카드가 
         await page.reload();
         await expect(home).toBeVisible();
         await expect(card).toHaveAttribute('href', '/smart-toolkit/dept-job');
-    } finally {
-        await actor.dispose();
+    } catch (failure) {
+        failures.push(failure);
     }
+    // 새로고침한 화면의 알림 조회가 진행 중일 때 계정을 지우면 그 조회가 403 을 받는다 — 화면을 먼저 내린다.
+    try { await page.goto('about:blank'); } catch (failure) { failures.push(failure); }
+    try { await actor.dispose(); } catch (failure) { failures.push(failure); }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, '업무 홈 새로고침 시험과 전용 계정 정리가 함께 실패했다.');
 });
