@@ -78,9 +78,13 @@ vi.mock('next/dynamic', () => ({
   },
 }));
 vi.mock('@/app/components/ui/standard-file-uploader', () => ({
-  StandardFileUploader: ({ onFilesChange }: { onFilesChange: (files: File[]) => void }) => (
-    <input type="file" multiple aria-label="일반 첨부 선택"
-      onChange={(event) => onFilesChange(Array.from(event.target.files ?? []))} />
+  StandardFileUploader: ({ onFilesChange, maxFiles, getMaxFiles }: { onFilesChange: (files: File[]) => void; maxFiles?: number; getMaxFiles?: () => number }) => (
+    <input type="file" multiple aria-label="일반 첨부 선택" data-max-files={maxFiles}
+      onChange={(event) => {
+        const files = Array.from(event.target.files ?? []);
+        const effective = getMaxFiles ? getMaxFiles() : maxFiles;
+        onFilesChange(typeof effective === 'number' ? files.slice(0, Math.max(0, effective)) : files);
+      }} />
   ),
 }));
 
@@ -540,5 +544,63 @@ describe('BoardRegistClient 본문 미디어 저장', () => {
     expect(editor()).toHaveValue(content);
     await act(async () => finish({ success: true, redirect: '/boards' }));
     expect(mocks.saveBoardArticleWithFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('대기 미디어가 없으면 본문·제목 편집 중 getBoardMediaReferences(DOMPurify)를 반복 호출하지 않는다', async () => {
+    const boardMedia = await import('@/lib/attachments/board-media');
+    const spy = vi.spyOn(boardMedia, 'getBoardMediaReferences');
+    try {
+      renderSubject();
+      spy.mockClear();
+      fireEvent.change(screen.getByRole('textbox', { name: '게시글 제목' }), { target: { value: '제목1' } });
+      fireEvent.change(editor(), { target: { value: '<p>일반 본문 1</p>' } });
+      fireEvent.change(editor(), { target: { value: '<p>일반 본문 2</p>' } });
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('대기 미디어가 있을 때 연속 본문 입력 파싱을 디바운스로 합치고 저장 시에는 최신 본문을 즉시 검증한다', async () => {
+    const boardMedia = await import('@/lib/attachments/board-media');
+    vi.useFakeTimers();
+    const spy = vi.spyOn(boardMedia, 'getBoardMediaReferences');
+    try {
+      renderSubject();
+      addMedia([picture('디바운스.png')]);
+      const baseContent = editor().value;
+      spy.mockClear();
+
+      fireEvent.change(editor(), { target: { value: `${baseContent}<p>1</p>` } });
+      fireEvent.change(editor(), { target: { value: `${baseContent}<p>12</p>` } });
+      fireEvent.change(editor(), { target: { value: `${baseContent}<p>123</p>` } });
+      expect(spy).not.toHaveBeenCalled();
+
+      await act(async () => { vi.advanceTimersByTime(150); });
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('150ms 디바운스 중에도 일반 첨부 선택 시 getMaxFiles가 최신 본문 미디어 수를 동기적으로 반영한다', async () => {
+    mocks.meta.atchPsbltyFileQty = 1;
+    vi.useFakeTimers();
+    try {
+      renderSubject();
+      fillTitle();
+      addMedia([picture('슬롯점유.png')]);
+      // 150ms 디바운스가 아직 실행되지 않았어도 일반 첨부는 남은 슬롯 0으로 즉시 차단된다.
+      addAttachments([new File(['doc'], '초과첨부.txt', { type: 'text/plain' })]);
+      vi.useRealTimers();
+      submit();
+      await waitFor(() => expect(mocks.saveBoardArticleWithFiles).toHaveBeenCalledTimes(1));
+      const files = submittedMultipartData().getAll('files') as File[];
+      expect(files).toHaveLength(1);
+      expect(files[0]!.name).toBe(getBoardMediaReferences(editor().value)[0]!.name);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

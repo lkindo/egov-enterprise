@@ -22,8 +22,10 @@ import nuri.business.domain.auth.RefreshTokenRepository;
 import nuri.business.domain.auth.mfa.MfaCredential;
 import nuri.business.domain.auth.mfa.MfaCredentialRepository;
 import nuri.business.domain.deptjob.DeptJobRepository;
+import nuri.business.domain.group.GroupManageRepository;
 import nuri.business.domain.log.UserLogRepository;
 import nuri.business.domain.login.LoginPolicyRepository;
+import nuri.business.domain.menu.BkmkMenuRepository;
 import nuri.business.domain.user.entity.Role;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.exception.CurrentPasswordMismatchException;
@@ -123,6 +125,8 @@ public class UserService extends BaseAbstractService {
         private final UserLogRepository userLogRepository;
         private final DeptJobRepository deptJobRepository;
         private final DeptManageRepository deptManageRepository;
+        private final GroupManageRepository groupManageRepository;
+        private final BkmkMenuRepository bkmkMenuRepository;
         private final PasswordEncoder passwordEncoder;
         private final ApplicationEventPublisher eventPublisher;
         private final AuthorizationSnapshotService authorizationSnapshots;
@@ -138,6 +142,8 @@ public class UserService extends BaseAbstractService {
                         UserLogRepository userLogRepository,
                         DeptJobRepository deptJobRepository,
                         DeptManageRepository deptManageRepository,
+                        GroupManageRepository groupManageRepository,
+                        BkmkMenuRepository bkmkMenuRepository,
                         PasswordEncoder passwordEncoder,
                         ApplicationEventPublisher eventPublisher,
                         AuthorizationSnapshotService authorizationSnapshots,
@@ -146,9 +152,9 @@ public class UserService extends BaseAbstractService {
                         MfaCredentialRepository mfaCredentials,
                         LoginIdReuseGuard loginIdReuseGuard) {
                 this(userRepository, refreshTokenRepository, loginPolicyRepository, userAbsenceRepository,
-                                userLogRepository, deptJobRepository, deptManageRepository, passwordEncoder,
-                                eventPublisher, authorizationSnapshots, authorizationAdministration,
-                                sensitiveAudit, mfaCredentials, loginIdReuseGuard, null);
+                                userLogRepository, deptJobRepository, deptManageRepository, groupManageRepository,
+                                bkmkMenuRepository, passwordEncoder, eventPublisher, authorizationSnapshots,
+                                authorizationAdministration, sensitiveAudit, mfaCredentials, loginIdReuseGuard, null);
         }
 
         @Autowired
@@ -158,6 +164,8 @@ public class UserService extends BaseAbstractService {
                         UserLogRepository userLogRepository,
                         DeptJobRepository deptJobRepository,
                         DeptManageRepository deptManageRepository,
+                        GroupManageRepository groupManageRepository,
+                        BkmkMenuRepository bkmkMenuRepository,
                         PasswordEncoder passwordEncoder,
                         ApplicationEventPublisher eventPublisher,
                         AuthorizationSnapshotService authorizationSnapshots,
@@ -177,6 +185,10 @@ public class UserService extends BaseAbstractService {
                 this.deptJobRepository = required(deptJobRepository, "DeptJobRepository 는 null 일 수 없습니다");
                 this.deptManageRepository = required(deptManageRepository,
                                 "DeptManageRepository 는 null 일 수 없습니다");
+                this.groupManageRepository = required(groupManageRepository,
+                                "GroupManageRepository 는 null 일 수 없습니다");
+                this.bkmkMenuRepository = required(bkmkMenuRepository,
+                                "BkmkMenuRepository 는 null 일 수 없습니다");
                 this.passwordEncoder = required(passwordEncoder, "PasswordEncoder 는 null 일 수 없습니다");
                 this.eventPublisher = required(eventPublisher, "ApplicationEventPublisher 는 null 일 수 없습니다");
                 this.authorizationSnapshots = required(authorizationSnapshots);
@@ -303,6 +315,7 @@ public class UserService extends BaseAbstractService {
 
                         // 등록과 수정이 저장하는 사용자 속성 집합을 일치시켜 전달된 부서·이메일·연락처가 누락되지 않게 한다.
                         assertDepartmentExists(dto.ognzId());
+                        assertGroupExists(dto.groupId());
 
                         User user = User.builder()
                                         .userId(userId)
@@ -318,7 +331,7 @@ public class UserService extends BaseAbstractService {
                                         .ognzId(blankToNull(dto.ognzId()))
                                         .emplNo(dto.emplNo())
                                         .ofcpsNm(dto.ofcpsNm())
-                                        .groupId(dto.groupId())
+                                        .groupId(blankToNull(dto.groupId()))
                                         .pstinstCd(dto.pstinstCd())
                                         .officeTelno(dto.officeTelno())
                                         .areaNo(dto.areaNo())
@@ -363,6 +376,7 @@ public class UserService extends BaseAbstractService {
                 // 소속은 요청이 실제로 보냈고 기존과 다를 때만 검사한다 — 결과값을 검사하면 이미 고아 소속인 사용자가 이름조차
                 //   못 고친다(/users/me 는 소속을 받지 않는다).
                 boolean departmentChanged = assertDepartmentChange(userDto.ognzId(), user.getOgnzId());
+                assertGroupChange(userDto.groupId(), user.getGroupId());
 
                 user.updateProfile(User.ProfileChange.builder()
                                 .userNm(userDto.userNm())
@@ -378,7 +392,7 @@ public class UserService extends BaseAbstractService {
                                 .mblTelno(keepIfAbsent(userDto.mblTelno(), user.getMblTelno()))
                                 .emlAddr(keepIfAbsent(userDto.emlAddr(), user.getEmlAddr()))
                                 .ofcpsNm(keepIfAbsent(userDto.ofcpsNm(), user.getOfcpsNm()))
-                                .groupId(keepIfAbsent(userDto.groupId(), user.getGroupId()))
+                                .groupId(blankToNull(keepIfAbsent(userDto.groupId(), user.getGroupId())))
                                 .ognzId(blankToNull(keepIfAbsent(userDto.ognzId(), user.getOgnzId())))
                                 .pstinstCd(keepIfAbsent(userDto.pstinstCd(), user.getPstinstCd()))
                                 .build());
@@ -612,6 +626,8 @@ public class UserService extends BaseAbstractService {
                 userAbsenceRepository.clearDelegationsBySubstituteIds(esntlIds);
                 // 사용 통계 로그는 개인 단위라 파기한다(보존기간 정책은 접속기록에만 적용된다). FK 때문에 사용자보다 먼저 지운다.
                 userLogRepository.deleteByDmndUserIdIn(esntlIds);
+                // 메뉴 즐겨찾기에는 DB FK 가 없어 사용자 삭제 뒤 고아 행이 남지 않도록 같은 트랜잭션에서 정리한다.
+                bkmkMenuRepository.deleteByUserIdIn(esntlIds);
                 // 부서 업무는 부서 자산이라 지우지 않고 담당자만 공석으로 돌린다(V2_32 FK). 공석 업무의 인가는 등록자 기준이다
                 //   (DeptJobService.assertPicOrAdmin).
                 deptJobRepository.releasePicByPicIdIn(esntlIds);
@@ -859,6 +875,24 @@ public class UserService extends BaseAbstractService {
                         throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
                                         "부서를 찾을 수 없습니다: " + ognzId);
                 }
+        }
+
+        /** 분류 그룹이 실재하는지 먼저 확인해 FK 위반(409) 대신 그룹 없음(404)으로 답한다. 빈 값은 그룹 미지정이라 통과시킨다. */
+        private void assertGroupExists(String groupId) {
+                if (groupId == null || groupId.isBlank()) {
+                        return;
+                }
+                if (!groupManageRepository.existsById(groupId)) {
+                        throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
+                                        "그룹을 찾을 수 없습니다: " + groupId);
+                }
+        }
+
+        private void assertGroupChange(String requested, String current) {
+                if (requested == null || Objects.equals(blankToNull(requested), blankToNull(current))) {
+                        return;
+                }
+                assertGroupExists(requested);
         }
 
         /**

@@ -1,6 +1,5 @@
 package nuri.business.service.code;
 
-import nuri.business.service.log.SystemLogCommonCodeUsageContributor;
 import nuri.foundation.core.code.CommonCodeUsageContributor;
 import nuri.foundation.core.code.CommonCodeUsageContributor.Usage;
 import org.junit.jupiter.api.DisplayName;
@@ -8,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.support.RootBeanDefinition;
 
+import java.util.Collection;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,27 +51,23 @@ class CommonCodeUsageCatalogTest {
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("비어 있습니다");
     }
 
+    static class FixtureContributor implements CommonCodeUsageContributor {
+        @Override
+        public Collection<Usage> commonCodeUsages() {
+            return List.of(new Usage("COM075", "결재 업무 구분"));
+        }
+    }
+
     @Test
     @DisplayName("스프링은 등록된 기여 빈을 모두 모은다 — 기능이 빠진 구성에서는 그 기여도 없다")
     void springCollectsRegisteredContributors() {
         var factory = new DefaultListableBeanFactory();
-        factory.registerBeanDefinition("systemLog", new RootBeanDefinition(SystemLogCommonCodeUsageContributor.class));
+        factory.registerBeanDefinition("fixture", new RootBeanDefinition(FixtureContributor.class));
 
         var catalog = new CommonCodeUsageCatalog(factory.getBeanProvider(CommonCodeUsageContributor.class));
 
-        assertThat(catalog.usagesOf("COM033")).singleElement().asString().contains("시스템 로그");
+        assertThat(catalog.usagesOf("COM075")).singleElement().asString().contains("결재 업무 구분");
         assertThat(new CommonCodeUsageCatalog(new DefaultListableBeanFactory()
-                .getBeanProvider(CommonCodeUsageContributor.class)).usagesOf("COM033")).isEmpty();
-    }
-
-    @Test
-    @DisplayName("공통 기반의 시스템 로그 기여는 COM033 하나를 말하고, 이름을 고쳐도 화면이 바뀌지 않는다는 사실을 숨기지 않는다")
-    void systemLogContributionStatesItsRealEffect() {
-        assertThat(new SystemLogCommonCodeUsageContributor().commonCodeUsages())
-                .singleElement()
-                .satisfies(usage -> {
-                    assertThat(usage.groupId()).isEqualTo("COM033");
-                    assertThat(usage.description()).contains("화면은 바뀌지 않습니다");
-                });
+                .getBeanProvider(CommonCodeUsageContributor.class)).usagesOf("COM075")).isEmpty();
     }
 }

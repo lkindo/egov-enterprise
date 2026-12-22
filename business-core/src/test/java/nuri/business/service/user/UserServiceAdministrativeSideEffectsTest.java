@@ -47,6 +47,8 @@ class UserServiceAdministrativeSideEffectsTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private org.springframework.context.ApplicationEventPublisher eventPublisher;
     @Mock private nuri.business.domain.user.repository.DeptManageRepository deptManageRepository;
+    @Mock private nuri.business.domain.group.GroupManageRepository groupManageRepository;
+    @Mock private nuri.business.domain.menu.BkmkMenuRepository bkmkMenuRepository;
     @Mock private nuri.business.security.authorization.AuthorizationSnapshotService authorizationSnapshots;
     @Mock private nuri.business.service.auth.AuthorizationAdministrationService authorizationAdministration;
     @Mock private nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit;

@@ -54,6 +54,8 @@ class UserServiceAdditionalTest {
     private org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     @Mock private nuri.business.domain.user.repository.DeptManageRepository deptManageRepository;
+    @Mock private nuri.business.domain.group.GroupManageRepository groupManageRepository;
+    @Mock private nuri.business.domain.menu.BkmkMenuRepository bkmkMenuRepository;
     @Mock private nuri.business.security.authorization.AuthorizationSnapshotService authorizationSnapshots;
     @Mock private nuri.business.service.auth.AuthorizationAdministrationService authorizationAdministration;
     @Mock private nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit;
@@ -63,7 +65,8 @@ class UserServiceAdditionalTest {
     void setUp() {
         userService = new UserService(userRepository, refreshTokenRepository,
                 loginPolicyRepository, userAbsenceRepository,
-                userLogRepository, deptJobRepository, deptManageRepository, passwordEncoder, eventPublisher,
+                userLogRepository, deptJobRepository, deptManageRepository, groupManageRepository,
+                bkmkMenuRepository, passwordEncoder, eventPublisher,
                 authorizationSnapshots, authorizationAdministration, sensitiveAudit,
                 org.mockito.Mockito.mock(nuri.business.domain.auth.mfa.MfaCredentialRepository.class),
                 org.mockito.Mockito.mock(LoginIdReuseGuard.class));

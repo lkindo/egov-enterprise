@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { z } from 'zod';
+import { installAuthInterceptors } from '@/lib/api/client';
 
 // Get Base URL for Actuator (without /api/v1 prefix)
 const getActuatorBaseURL = () => {
@@ -18,6 +19,9 @@ const actuatorInstance = axios.create({
   withCredentials: true,
   timeout: 10000,
 });
+
+// 공용 단일 실행(single-flight) 401 재발급 인터셉터를 부착하되, 위젯 조회 실패는 호출부가 처리하므로 전역 토스트는 끈다.
+installAuthInterceptors(actuatorInstance, { suppressErrorToast: true });
 
 export interface HealthResponse {
   status: 'UP' | 'DOWN' | 'OUT_OF_SERVICE' | 'UNKNOWN';

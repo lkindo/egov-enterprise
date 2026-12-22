@@ -3,6 +3,7 @@ import nuri.foundation.core.exception.CommonErrorCode;
 
 import nuri.business.domain.common.BaseSearchDto;
 import nuri.business.domain.auth.MenuAuthorityProjection;
+import nuri.business.domain.menu.BkmkMenuRepository;
 import nuri.business.domain.menu.Menu;
 import nuri.business.domain.menu.MenuRepository;
 import nuri.business.domain.menu.NavigationGrantRepository;
@@ -51,6 +52,7 @@ public class MenuService {
     private static final Logger log = LoggerFactory.getLogger(MenuService.class);
 
     private final MenuRepository menuRepository;
+    private final BkmkMenuRepository bkmkMenuRepository;
     private final NavigationGrantRepository navigationGrantRepository;
     private final AuthorizationAdministrationService authorizationAdministrationService;
     private final SensitiveAuditPort sensitiveAudit;
@@ -263,6 +265,8 @@ public class MenuService {
                 }
             }
             authorizationAdministrationService.removeNavigationGrantsForMenus(plan.deletions());
+            // 즐겨찾기 표에는 메뉴 FK 가 없어 삭제 메뉴의 고아 행이 30건 상한을 차지하지 않도록 먼저 정리한다.
+            bkmkMenuRepository.deleteByMenuIdIn(plan.deletions());
             // 하위부터 지운다. MySQL·MariaDB 에는 지연 검사 FK 가 없어 자기 참조 FK 를 행마다 바로 보므로, 하위가 남은
             // 상위를 먼저 지우면 1451 로 멈춘다(실측). PostgreSQL 은 커밋 때 검사해 지우는 행과 결과가 같다.
             menuRepository.deleteAllById(plan.deletionsChildFirst());

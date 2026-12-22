@@ -127,11 +127,14 @@ public class DeptManageService {
         // 잠근 뒤 화면이 읽은 버전과 대조한다 — 행 잠금은 같은 순간의 저장만 줄 세우므로, 대조하지 않으면 화면을 연 뒤 다른 관리자가
         //   옮긴 부서 배치를 낡은 화면의 저장이 조용히 덮는다(409). 모든 항목을 대조한 뒤에야 바꾼다.
         Map<String, DeptManage> entities = new LinkedHashMap<>();
+        deptManageRepository.findAllById(changes.keySet())
+                .forEach(entity -> entities.put(entity.getOgnzId(), entity));
         for (DeptManageDto item : changes.values()) {
-            DeptManage entity = deptManageRepository.findById(item.getOgnzId())
-                    .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+            DeptManage entity = entities.get(item.getOgnzId());
+            if (entity == null) {
+                throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
+            }
             EntityVersions.assertCurrent(item.getVersion(), entity.getVersion());
-            entities.put(item.getOgnzId(), entity);
         }
         for (DeptManageDto item : changes.values()) {
             entities.get(item.getOgnzId()).updateHierarchy(blankToNull(item.getUpOgnzId()),

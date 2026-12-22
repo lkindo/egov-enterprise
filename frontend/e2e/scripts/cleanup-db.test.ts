@@ -194,4 +194,48 @@ describe('cleanup-db exit contract', () => {
     expect(getSpy.mock.invocationCallOrder[2]).toBeGreaterThan(getSpy.mock.invocationCallOrder[1]!);
     expect(deleteSpy).not.toHaveBeenCalled();
   });
+
+  it('분류 그룹 정리 삭제는 읽은 version 쿼리를 함께 보내고 version이 없으면 실패한다', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    vi.spyOn(axios, 'post').mockResolvedValue({ data: { data: { accessToken: 'synthetic-test-token' } }, headers: {} });
+    vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/admin/system/groups')) {
+        return { data: { data: { list: [{ groupId: 'GROUP_E2E_1', groupNm: 'E2E Group 1', version: 3 }] } }, headers: {} };
+      }
+      if (url.endsWith('/admin/authorization/groups')) return { data: { data: [] }, headers: {} };
+      if (url.endsWith('/users/me')) return { data: { data: {} }, headers: {} };
+      if (url.endsWith('/admin/system/menus/all')) return { data: { data: [] }, headers: {} };
+      return { data: { data: { list: [] } }, headers: {} };
+    });
+    const deleteSpy = vi.spyOn(axios, 'delete').mockResolvedValue({ data: { data: null } });
+
+    await cleanup();
+
+    expect(deleteSpy).toHaveBeenCalledWith(
+      expect.stringContaining('/admin/system/groups/GROUP_E2E_1'),
+      expect.objectContaining({ params: { version: 3 } }),
+    );
+  });
+
+  it('분류 그룹 정리 시 응답에 version이 없으면 삭제 요청 전에 실패한다', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    vi.spyOn(axios, 'post').mockResolvedValue({ data: { data: { accessToken: 'synthetic-test-token' } }, headers: {} });
+    vi.spyOn(axios, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/admin/system/groups')) {
+        return { data: { data: { list: [{ groupId: 'GROUP_E2E_1', groupNm: 'E2E Group 1' }] } }, headers: {} };
+      }
+      if (url.endsWith('/admin/authorization/groups')) return { data: { data: [] }, headers: {} };
+      if (url.endsWith('/users/me')) return { data: { data: {} }, headers: {} };
+      if (url.endsWith('/admin/system/menus/all')) return { data: { data: [] }, headers: {} };
+      return { data: { data: { list: [] } }, headers: {} };
+    });
+    const deleteSpy = vi.spyOn(axios, 'delete').mockResolvedValue({ data: { data: null } });
+
+    await expect(cleanup()).rejects.toThrow(/groups-collection/);
+    expect(deleteSpy).not.toHaveBeenCalled();
+  });
 });

@@ -903,7 +903,7 @@ export interface paths {
         post?: never;
         /**
          * 그룹 삭제
-         * @description 시스템 사용자 그룹 정보를 삭제합니다.
+         * @description 시스템 사용자 그룹 정보를 삭제합니다. 읽은 버전과 다르면 409 입니다.
          */
         delete: operations["deleteGroup"];
         options?: never;
@@ -20674,7 +20674,9 @@ export interface operations {
     };
     deleteGroup: {
         parameters: {
-            query?: never;
+            query: {
+                version: number;
+            };
             header?: never;
             path: {
                 groupId: string;
@@ -20721,6 +20723,15 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

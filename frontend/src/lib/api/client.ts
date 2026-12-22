@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { AUTH_BROWSER_REQUEST_TIMEOUT_MS } from '@/lib/auth/auth-request-policy';
-import type { AxiosError, AxiosRequestConfig } from 'axios';
+import type { AxiosError, AxiosInstance, AxiosRequestConfig } from 'axios';
 import { cache } from 'react';
 import { runOnSessionLost } from '@/lib/auth/before-sign-out';
 import { effectiveBrowserLocale } from '@/i18n/surfaces';
@@ -64,59 +64,6 @@ const axiosInstance = axios.create({
   xsrfHeaderName: 'X-XSRF-TOKEN',
   timeout: 15000,
 });
-
-// Request interceptor: Access Token 첨부
-axiosInstance.interceptors.request.use(
-  async (config) => {
-    // Keep an existing epoch on retries: an old mutation must never run as the next account.
-    assertCurrentAuthorizationRequest(config._authorizationEpoch);
-    // 로그아웃 뒤 화면에 남은 조회가 401·재발급으로 번지지 않게 한다(DIP B4).
-    assertRequestAllowedWhileSignedOut(config.url);
-    config._authorizationEpoch ??= getAuthorizationRequestEpoch();
-    let token = null;
-    
-    if (typeof window === 'undefined') {
-      // SSR 환경: next/headers의 cookies()를 사용하여 토큰 추출 (Next.js 15 대응)
-      // 서버 컴포넌트에서는 브라우저와 달리 쿠키가 자동으로 백엔드 API 서버로 전달되지 않으므로 헤더에 Bearer 토큰을 직접 동봉해 준다.
-      try {
-        const { cookies } = await import('next/headers');
-        const cookieStore = await cookies();
-        token = cookieStore.get('accessToken')?.value || null;
-      } catch {
-        // 빌드 타임이나 만료된 세션 시 cookies() 접근 불가 상황 대응
-        token = null;
-      }
-      // 서버 컴포넌트·서버 액션의 백엔드 호출도 사용자 IP 를 싣는다(ADR-0019). 싣지 않으면 모든 사용자의
-      // 서버 측 조회가 Next 주소 하나의 요청 제한 버킷을 같이 쓴다. 신뢰 앞단 프록시가 없으면 넘기지 않는다.
-      // 요청 범위 밖(빌드 타임)이면 headers() 가 실패하므로 토큰 처리와 분리해 조용히 건너뛴다.
-      try {
-        const { headers } = await import('next/headers');
-        for (const [name, value] of Object.entries(forwardedClientIpHeaders(await headers()))) {
-          if (!config.headers[name]) config.headers[name] = value;
-        }
-      } catch {
-        // 요청 범위 밖 — 넘길 사용자 IP 가 없다.
-      }
-    }
-    
-    // 브라우저 클라이언트 환경(typeof window !== 'undefined')에서는 
-    // 브라우저의 withCredentials: true 속성에 의해 accessToken HttpOnly 쿠키가 자동으로 Next.js Middleware로 전달되며,
-    // Next.js Middleware 가 이 쿠키를 낚아채 백엔드로 Authorization: Bearer <token> 헤더를 주입해 전송하므로 클라이언트 단에서는 헤더 주입이 면제됩니다.
-
-    if (token && !config.headers['Authorization']) {
-      config.headers['Authorization'] = `Bearer ${token}`;
-    }
-    // [2026-11-26 ADR-0063] 백엔드 오류 문구도 지금 화면의 로케일을 따른다(ko/en MessageSource, ADR-0002 가 유지한 계약) — 번역을 마치지
-    //   않은 화면은 영어를 골랐어도 한국어로 그리므로 한국어를 싣는다. 브라우저 요청만 싣는다(서버 렌더의 요청은 기본 한국어다). 헤더 이름은
-    //   대소문자를 가리지 않는다 — 호출부가 소문자로 이미 실었으면 덮지 않는다.
-    if (typeof window !== 'undefined' && !hasHeader(config.headers, 'Accept-Language')) {
-      config.headers['Accept-Language'] = effectiveBrowserLocale();
-    }
-
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
 
 interface QueueItem {
   resolve: (value: string | null) => void;
@@ -219,7 +166,64 @@ function describeRequestFailure(error: { code?: string; response?: unknown }): s
   return REQUEST_FAILURE_TEXT[requestFailureKind(error)];
 }
 
-axiosInstance.interceptors.response.use(
+export function installAuthInterceptors(
+  instance: AxiosInstance,
+  options: { suppressErrorToast?: boolean } = {},
+): void {
+  // Request interceptor: Access Token 첨부
+  instance.interceptors.request.use(
+  async (config) => {
+    // Keep an existing epoch on retries: an old mutation must never run as the next account.
+    assertCurrentAuthorizationRequest(config._authorizationEpoch);
+    // 로그아웃 뒤 화면에 남은 조회가 401·재발급으로 번지지 않게 한다(DIP B4).
+    assertRequestAllowedWhileSignedOut(config.url);
+    config._authorizationEpoch ??= getAuthorizationRequestEpoch();
+    let token = null;
+
+    if (typeof window === 'undefined') {
+      // SSR 환경: next/headers의 cookies()를 사용하여 토큰 추출 (Next.js 15 대응)
+      // 서버 컴포넌트에서는 브라우저와 달리 쿠키가 자동으로 백엔드 API 서버로 전달되지 않으므로 헤더에 Bearer 토큰을 직접 동봉해 준다.
+      try {
+        const { cookies } = await import('next/headers');
+        const cookieStore = await cookies();
+        token = cookieStore.get('accessToken')?.value || null;
+      } catch {
+        // 빌드 타임이나 만료된 세션 시 cookies() 접근 불가 상황 대응
+        token = null;
+      }
+      // 서버 컴포넌트·서버 액션의 백엔드 호출도 사용자 IP 를 싣는다(ADR-0019). 싣지 않으면 모든 사용자의
+      // 서버 측 조회가 Next 주소 하나의 요청 제한 버킷을 같이 쓴다. 신뢰 앞단 프록시가 없으면 넘기지 않는다.
+      // 요청 범위 밖(빌드 타임)이면 headers() 가 실패하므로 토큰 처리와 분리해 조용히 건너뛴다.
+      try {
+        const { headers } = await import('next/headers');
+        for (const [name, value] of Object.entries(forwardedClientIpHeaders(await headers()))) {
+          if (!config.headers[name]) config.headers[name] = value;
+        }
+      } catch {
+        // 요청 범위 밖 — 넘길 사용자 IP 가 없다.
+      }
+    }
+
+    // 브라우저 클라이언트 환경(typeof window !== 'undefined')에서는
+    // 브라우저의 withCredentials: true 속성에 의해 accessToken HttpOnly 쿠키가 자동으로 Next.js Middleware로 전달되며,
+    // Next.js Middleware 가 이 쿠키를 낚아채 백엔드로 Authorization: Bearer <token> 헤더를 주입해 전송하므로 클라이언트 단에서는 헤더 주입이 면제됩니다.
+
+    if (token && !config.headers['Authorization']) {
+      config.headers['Authorization'] = `Bearer ${token}`;
+    }
+    // [2026-11-26 ADR-0063] 백엔드 오류 문구도 지금 화면의 로케일을 따른다(ko/en MessageSource, ADR-0002 가 유지한 계약) — 번역을 마치지
+    //   않은 화면은 영어를 골랐어도 한국어로 그리므로 한국어를 싣는다. 브라우저 요청만 싣는다(서버 렌더의 요청은 기본 한국어다). 헤더 이름은
+    //   대소문자를 가리지 않는다 — 호출부가 소문자로 이미 실었으면 덮지 않는다.
+    if (typeof window !== 'undefined' && !hasHeader(config.headers, 'Accept-Language')) {
+      config.headers['Accept-Language'] = effectiveBrowserLocale();
+    }
+
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+  instance.interceptors.response.use(
   (response) => {
     assertCurrentAuthorizationRequest(response.config?._authorizationEpoch);
     return response;
@@ -251,7 +255,7 @@ axiosInstance.interceptors.response.use(
         })
         .then(() => {
           // 재갱신된 토큰은 HttpOnly 쿠키로 알아서 브라우저가 전송하므로, Authorization 헤더를 굳이 수동 첨부할 필요가 없습니다.
-          return axiosInstance(originalRequest);
+          return instance(originalRequest);
         })
         .catch((err) => Promise.reject(err));
       }
@@ -274,7 +278,7 @@ axiosInstance.interceptors.response.use(
         processQueue(null, 'reissued');
         isRetrying = false;
 
-        return axiosInstance(originalRequest);
+        return instance(originalRequest);
       } catch (reissueError: unknown) {
         let finalReissueError: Error;
         if (reissueError instanceof Error) {
@@ -340,7 +344,8 @@ axiosInstance.interceptors.response.use(
      * 기본값은 종전 그대로 토스트를 띄우는 쪽이라, 선언하지 않은 호출부의 동작은 바뀌지 않는다.
      */
     const suppressToast = Boolean(
-      (error.config as (AxiosRequestConfig & { suppressErrorToast?: boolean }) | undefined)?.suppressErrorToast,
+      options.suppressErrorToast
+      || (error.config as (AxiosRequestConfig & { suppressErrorToast?: boolean }) | undefined)?.suppressErrorToast,
     );
 
     if (typeof window !== 'undefined' && !suppressToast && !cancelled) {
@@ -363,7 +368,10 @@ axiosInstance.interceptors.response.use(
 
     return Promise.reject(finalError);
   }
-);
+  );
+}
+
+installAuthInterceptors(axiosInstance);
 
 /** 생성 operation 의 query 를 OpenAPI 기본 style=form·explode=true wire 형식으로 직렬화한다(배열은 같은 key 반복). */
 function serializeGeneratedFormExplodeQuery(params: unknown): string {

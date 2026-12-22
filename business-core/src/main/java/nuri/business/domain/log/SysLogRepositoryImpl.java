@@ -1,6 +1,5 @@
 package nuri.business.domain.log;
 
-import nuri.business.domain.code.QCommonCode;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.jpa.impl.JPAQuery;
 import com.querydsl.jpa.impl.JPAQueryFactory;
@@ -24,12 +23,8 @@ public class SysLogRepositoryImpl implements SysLogRepositoryCustom {
 
     @Override
     public Page<SysLog> searchSysLogs(String searchWrd, String searchBgnDe, String searchEndDe, Pageable pageable) {
-        QCommonCode commonCode = QCommonCode.commonCode;
-
         List<SysLog> content = queryFactory
                 .selectFrom(QSysLog.sysLog)
-                .leftJoin(commonCode).on(QSysLog.sysLog.prcsSeCd.trim().eq(commonCode.dtlCd)
-                        .and(commonCode.cdId.eq("COM033")))
                 .where(
                         isFailedRequest(),
                         searchWordLike(searchWrd),
@@ -42,8 +37,6 @@ public class SysLogRepositoryImpl implements SysLogRepositoryCustom {
         JPAQuery<Long> countQuery = queryFactory
                 .select(QSysLog.sysLog.count())
                 .from(QSysLog.sysLog)
-                .leftJoin(commonCode).on(QSysLog.sysLog.prcsSeCd.trim().eq(commonCode.dtlCd)
-                        .and(commonCode.cdId.eq("COM033")))
                 .where(
                         isFailedRequest(),
                         searchWordLike(searchWrd),
@@ -117,8 +110,7 @@ public class SysLogRepositoryImpl implements SysLogRepositoryCustom {
     /**
      * 검색어 술어.
      *
-     * <p>조인한 공통코드의 {@code dtlCdNm}(처리구분 코드명) 대신, 화면 안내·표 열('서비스 설명 · 요청ID')이
-     * 실제로 읽는 필드({@code srvcNm}·{@code dmndId})를 검색한다. 공통코드 조인은 '처리구분' 열 표시를 위해 남긴다.
+     * <p>화면 안내·표 열('서비스 설명 · 요청ID')이 실제로 읽는 필드({@code srvcNm}·{@code dmndId})를 검색한다.
      */
     private BooleanExpression searchWordLike(String searchWrd) {
         if (!StringUtils.hasText(searchWrd)) return null;

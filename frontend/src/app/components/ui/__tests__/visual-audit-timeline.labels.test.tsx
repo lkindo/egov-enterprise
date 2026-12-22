@@ -103,4 +103,22 @@ describe('VisualAuditTimeline 펼침', () => {
     expect(screen.queryByText(/최근 \d+건/)).toBeNull();
     expect(screen.getByRole('textbox', { name: '실패 요청 기록 검색' })).toBeInTheDocument();
   });
+
+  it('펼침 제어는 네이티브 button 이고 변경 내용 패널은 버튼 밖에 있어 클릭해도 접히지 않으며 비연결 label을 쓰지 않는다', () => {
+    const withChanges: AuditLog = { ...failedRequest('log-1', 'UserService.updateUser'), changes: [{ field: '이름', before: '가', after: '나' }] };
+    const { container } = render(<VisualAuditTimeline logs={[withChanges]} />);
+
+    const toggle = screen.getByRole('button');
+    expect(toggle.tagName).toBe('BUTTON');
+    expect(toggle).toHaveAttribute('type', 'button');
+    const detailId = toggle.getAttribute('aria-controls');
+    expect(detailId).toBeTruthy();
+    const detail = container.querySelector(`#${detailId}`);
+    expect(detail).not.toBeNull();
+    expect(toggle.contains(detail)).toBe(false);
+    expect(container.querySelector('label')).toBeNull();
+
+    fireEvent.click(screen.getByText('변경 내용'));
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
 });

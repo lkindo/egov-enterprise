@@ -21,6 +21,7 @@ export function BoardRegistAttachmentsSection({
   handleDeleteAttachment,
   uploadLimits,
   selectedMediaCount,
+  getMaxFiles,
   onNewFilesChange,
 }: {
   existingAtchFileSn: number | undefined;
@@ -32,6 +33,7 @@ export function BoardRegistAttachmentsSection({
   handleDeleteAttachment: (file: AttachmentItem) => Promise<void>;
   uploadLimits: ReturnType<typeof boardUploadLimits>;
   selectedMediaCount: number;
+  getMaxFiles?: () => number;
   onNewFilesChange: (files: File[]) => void;
 }) {
   return (
@@ -99,6 +101,7 @@ export function BoardRegistAttachmentsSection({
           <StandardFileUploader
             onFilesChange={onNewFilesChange}
             maxFiles={Math.max(0, uploadLimits.remaining - selectedMediaCount)}
+            getMaxFiles={getMaxFiles}
             maxSizeMB={uploadLimits.maxSizeMB}
             accept={BOARD_UPLOAD_ACCEPT}
           />

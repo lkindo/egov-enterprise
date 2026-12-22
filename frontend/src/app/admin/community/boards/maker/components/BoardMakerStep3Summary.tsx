@@ -117,7 +117,7 @@ export function BoardMakerStep3Summary({
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 text-sm font-bold text-primary hover:underline"
           >
-            권한 정책 관리에서 그룹별 게시글 권한 확인하기
+            권한 정책 관리에서 그룹별 게시글 권한 확인하기<span className="sr-only"> (새 창)</span>
             <ArrowUpRight size={16} aria-hidden="true" />
           </Link>
         )}

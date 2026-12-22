@@ -47,7 +47,7 @@ class MenuServiceCachingTest {
 
         @Bean
         MenuService menuService() {
-            return new MenuService(MENUS, GRANTS, mock(AuthorizationAdministrationService.class), mock(SensitiveAuditPort.class));
+            return new MenuService(MENUS, mock(nuri.business.domain.menu.BkmkMenuRepository.class), GRANTS, mock(AuthorizationAdministrationService.class), mock(SensitiveAuditPort.class));
         }
     }
 

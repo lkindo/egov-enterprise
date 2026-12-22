@@ -2,6 +2,8 @@ package nuri.business.domain.menu;
 
 import jakarta.persistence.EntityManager;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import nuri.foundation.core.persistence.VendorSqlDialect;
 import nuri.foundation.core.persistence.VendorSqlDialect.RowLock;
@@ -42,6 +44,21 @@ public class MenuRowLockRepositoryImpl implements MenuRowLockRepository {
                         row[2] == null ? null : ((Number) row[2]).intValue(), text(row[3]), text(row[4]),
                         text(row[5]), text(row[6])))
                 .toList();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public Optional<LockedMenu> findMenuForUpdate(Long menuSn) {
+        List<Object[]> rows = entityManager.createNativeQuery(vendorSql.selectForLock(
+                        "menu_sn, menu_nm, use_yn", "tb_menu_info", "WHERE menu_sn = :menuSn",
+                        RowLock.FOR_NO_KEY_UPDATE))
+                .setParameter("menuSn", Objects.requireNonNull(menuSn))
+                .getResultList();
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        Object[] row = rows.getFirst();
+        return Optional.of(new LockedMenu(toLong(row[0]), text(row[1]), text(row[2])));
     }
 
     @SuppressWarnings("unchecked")

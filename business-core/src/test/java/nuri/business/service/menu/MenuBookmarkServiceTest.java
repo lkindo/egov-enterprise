@@ -125,20 +125,47 @@ class MenuBookmarkServiceTest {
     @Test
     @DisplayName("볼 수 없는 메뉴는 즐겨찾기할 수 없다(404) — 메뉴 번호로 숨은 메뉴의 존재를 알리지 않는다")
     void cannotBookmarkInvisibleMenu() {
-        when(menuService.allowedMenuIdsForCurrentUser()).thenReturn(Set.of(10L));
-        when(menuRepository.findAllById(any())).thenReturn(List.of(menu(99, "관리자 전용", "Y")));
+        when(menuRepository.findMenuForUpdate(99L))
+                .thenReturn(java.util.Optional.of(new nuri.business.domain.menu.MenuRowLockRepository.LockedMenu(99L, "관리자 전용", "Y")));
+        when(authorizationSnapshotService.load(ME)).thenReturn(snapshot());
+        when(menuService.allowedMenuIdsForGroups(List.of("CURRENT_GROUP"))).thenReturn(Set.of(10L));
 
         assertThatThrownBy(() -> service.addBookmark(ME, 99L))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND);
+        var order = inOrder(menuRepository, userRepository, authorizationSnapshotService, menuService);
+        order.verify(menuRepository).findMenuForUpdate(99L);
+        order.verify(userRepository).findByEsntlIdForUpdate(ME);
+        order.verify(authorizationSnapshotService).load(ME);
+        order.verify(menuService).allowedMenuIdsForGroups(List.of("CURRENT_GROUP"));
+        verify(menuService, never()).allowedMenuIdsForCurrentUser();
+        verify(bkmkMenuRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("삭제됐거나 미사용인 메뉴는 잠금 뒤 즐겨찾기 추가를 404로 거부한다")
+    void cannotBookmarkDeletedOrDisabledMenu() {
+        when(menuRepository.findMenuForUpdate(88L)).thenReturn(java.util.Optional.empty());
+        assertThatThrownBy(() -> service.addBookmark(ME, 88L))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND);
+
+        when(menuRepository.findMenuForUpdate(77L))
+                .thenReturn(java.util.Optional.of(new nuri.business.domain.menu.MenuRowLockRepository.LockedMenu(77L, "꺼진 메뉴", "N")));
+        assertThatThrownBy(() -> service.addBookmark(ME, 77L))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND);
+        verifyNoInteractions(authorizationSnapshotService, menuService);
         verify(bkmkMenuRepository, never()).save(any());
     }
 
     @Test
     @DisplayName("본인 식별자로 저장하고, 이미 있으면 다시 저장하지 않는다")
     void addsForSelfAndIsIdempotent() {
-        when(menuService.allowedMenuIdsForCurrentUser()).thenReturn(Set.of(10L));
-        when(menuRepository.findAllById(any())).thenReturn(List.of(menu(10, "공지", "Y")));
+        when(menuRepository.findMenuForUpdate(10L))
+                .thenReturn(java.util.Optional.of(new nuri.business.domain.menu.MenuRowLockRepository.LockedMenu(10L, "공지", "Y")));
+        when(authorizationSnapshotService.load(ME)).thenReturn(snapshot());
+        when(menuService.allowedMenuIdsForGroups(List.of("CURRENT_GROUP"))).thenReturn(Set.of(10L));
         when(bkmkMenuRepository.existsById(new BkmkMenu.BkmkMenuId(10L, ME))).thenReturn(false);
         when(bkmkMenuRepository.countByIdUserId(ME)).thenReturn(0L);
 
@@ -152,19 +179,23 @@ class MenuBookmarkServiceTest {
         when(bkmkMenuRepository.existsById(new BkmkMenu.BkmkMenuId(10L, ME))).thenReturn(true);
         service.addBookmark(ME, 10L);
         verify(bkmkMenuRepository).save(any());
+        verify(menuService, never()).allowedMenuIdsForCurrentUser();
     }
 
     @Test
     @DisplayName("상한(30개)을 넘기면 409 로 거부한다")
     void rejectsBeyondLimit() {
-        when(menuService.allowedMenuIdsForCurrentUser()).thenReturn(Set.of(10L));
-        when(menuRepository.findAllById(any())).thenReturn(List.of(menu(10, "공지", "Y")));
+        when(menuRepository.findMenuForUpdate(10L))
+                .thenReturn(java.util.Optional.of(new nuri.business.domain.menu.MenuRowLockRepository.LockedMenu(10L, "공지", "Y")));
+        when(authorizationSnapshotService.load(ME)).thenReturn(snapshot());
+        when(menuService.allowedMenuIdsForGroups(List.of("CURRENT_GROUP"))).thenReturn(Set.of(10L));
         when(bkmkMenuRepository.existsById(new BkmkMenu.BkmkMenuId(10L, ME))).thenReturn(false);
         when(bkmkMenuRepository.countByIdUserId(ME)).thenReturn((long) MenuBookmarkService.MAX_BOOKMARKS);
 
         assertThatThrownBy(() -> service.addBookmark(ME, 10L))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(CommonErrorCode.RESOURCE_IN_USE);
+        verify(menuService, never()).allowedMenuIdsForCurrentUser();
         verify(bkmkMenuRepository, never()).save(any());
     }
 

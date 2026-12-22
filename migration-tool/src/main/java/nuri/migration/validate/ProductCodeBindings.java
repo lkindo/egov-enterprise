@@ -35,12 +35,12 @@ public final class ProductCodeBindings {
     // 결재 본표만 VALIDATE 다: 임시저장은 다시 상신할 때 검증하고, 이력은 이름만 보인다.
     // 게시판 유형(tb_bbs_master.bbs_type_cd)은 공통코드에 묶이지 않는다 — 앱이 COM004 를 읽지 않고 유형 이름은 화면
     // 상수가 정본이다. 그래서 이 표에 행이 없다.
+    // 시스템 로그 처리 구분(tb_sys_log.prcs_se_cd)도 미사용 COM033 조인을 걷어 공통코드에 묶이지 않는다 — 화면·내보내기가 코드 값을 그대로 보인다.
     public static final List<Binding> ALL = List.of(
             new Binding("tb_ifml_atrz_info", "task_se_cd", "COM075", Use.VALIDATE, false),
             new Binding("tb_ifml_atrz_tmpr_strg", "task_se_cd", "COM075", Use.DISPLAY, false),
             new Binding("tb_ifml_atrz_hstry", "task_se_cd", "COM075", Use.DISPLAY, false),
-            new Binding("tb_bbs_master", "bbs_atrb_cd", "COM009", Use.DISPLAY, false),
-            new Binding("tb_sys_log", "prcs_se_cd", "COM033", Use.DISPLAY, true));
+            new Binding("tb_bbs_master", "bbs_atrb_cd", "COM009", Use.DISPLAY, false));
 
     private ProductCodeBindings() {
     }

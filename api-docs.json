@@ -8530,7 +8530,7 @@
           "User Group Management"
         ],
         "summary": "그룹 삭제",
-        "description": "시스템 사용자 그룹 정보를 삭제합니다.",
+        "description": "시스템 사용자 그룹 정보를 삭제합니다. 읽은 버전과 다르면 409 입니다.",
         "operationId": "deleteGroup",
         "parameters": [
           {
@@ -8539,6 +8539,16 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
         ],
@@ -8585,6 +8595,16 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {

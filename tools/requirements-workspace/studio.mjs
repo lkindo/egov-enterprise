@@ -39,6 +39,11 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
     commit(store.read().revision, next => { next.metadata.studio ??= initialStudio(); result = mutate(next.metadata.studio, next); });
     return result;
   }
+  function updateAt(expectedRevision, mutate) {
+    let result;
+    commit(expectedRevision, next => { next.metadata.studio ??= initialStudio(); result = mutate(next.metadata.studio, next); });
+    return result;
+  }
   const current = () => { const snapshot = store.read(); return { studio: snapshotStudio(snapshot), backlog: snapshot.backlog }; };
 
   const activeModel = () => resolveAiConfig().model;
@@ -356,7 +361,7 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
     }
   }
 
-  function action(name, payload) {
+  function action(revision, name, payload) {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) fail('INVALID_REQUEST');
     switch (name) {
       case 'studio.run': {
@@ -388,7 +393,7 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
         exact(payload, ['type', 'enabled']);
         if (!ARTIFACT_IDS.includes(payload.type) || typeof payload.enabled !== 'boolean') fail('STUDIO_KIND_INVALID');
         // Turning a deliverable off hides it; its items and tags stay and return when it is turned on again.
-        update(studio => { studio.enabled = ARTIFACT_IDS.filter(id => id === payload.type ? payload.enabled : studio.enabled.includes(id)); });
+        updateAt(revision, studio => { studio.enabled = ARTIFACT_IDS.filter(id => id === payload.type ? payload.enabled : studio.enabled.includes(id)); });
         break;
       }
       case 'studio.item.save': {
@@ -415,24 +420,24 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
       case 'studio.proposal': {
         exact(payload, ['id', 'accept']);
         if (typeof payload.accept !== 'boolean') fail('INVALID_REQUEST');
-        update(studio => { decideProposal(studio, payload.id, payload.accept); }); break;
+        updateAt(revision, studio => { decideProposal(studio, payload.id, payload.accept); }); break;
       }
       case 'studio.issue': {
         exact(payload, ['id', 'choice', 'note', 'group']);
-        update(studio => { resolveIssue(studio, payload.id, payload); }); break;
+        updateAt(revision, studio => { resolveIssue(studio, payload.id, payload); }); break;
       }
       case 'studio.issue.split': {
         exact(payload, ['id']);
-        update(studio => { splitQuestion(studio, payload.id); }); break;
+        updateAt(revision, studio => { splitQuestion(studio, payload.id); }); break;
       }
       case 'studio.baseline': {
         exact(payload, ['name']);
-        const content = baselineContent(current().studio);
+        const snapshot = store.read();
+        if (snapshot.revision !== revision) fail('WORKSPACE_REVISION_CONFLICT');
+        const content = baselineContent(snapshotStudio(snapshot));
         if (!content.some(item => item.kind === REQUIREMENT_KIND)) fail('STUDIO_BASELINE_EMPTY');
         const ref = store.writeArchive('baseline', JSON.stringify({ version: 1, createdAt: now(), items: content }));
-        update(studio => {
-          // The archive must hold exactly what is being frozen.
-          if (JSON.stringify(baselineContent(studio)) !== JSON.stringify(content)) fail('WORKSPACE_REVISION_CONFLICT');
+        updateAt(revision, studio => {
           recordBaseline(studio, { name: payload.name, ref, now: now() });
         });
         break;

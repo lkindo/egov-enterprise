@@ -53,6 +53,9 @@ class MenuServiceTest {
     private MenuRepository menuRepository;
 
     @Mock
+    private nuri.business.domain.menu.BkmkMenuRepository bkmkMenuRepository;
+
+    @Mock
     private NavigationGrantRepository navigationGrantRepository;
 
     @Mock
@@ -759,14 +762,16 @@ class MenuServiceTest {
 
         menuService.saveMenuStructure(structureSave(version, List.of(), List.of(new MenuPlacement("5", "1", 2)),
                 List.of(), List.of(4L), List.of()));
-        var order = inOrder(menuRepository, authorizationAdministrationService);
+        var order = inOrder(menuRepository, authorizationAdministrationService, bkmkMenuRepository);
         order.verify(menuRepository).flush();
         order.verify(authorizationAdministrationService).removeNavigationGrantsForMenus(List.of(4L));
+        order.verify(bkmkMenuRepository).deleteByMenuIdIn(List.of(4L));
         order.verify(menuRepository).deleteAllById(List.of(4L));
         assertThat(structureMenus.get(5L).getUpMenuSn()).isEqualTo(1L);
 
         menuService.saveMenuStructure(structureSave(version, List.of(), List.of(), List.of(), List.of(5L, 4L), List.of()));
         verify(authorizationAdministrationService).removeNavigationGrantsForMenus(List.of(4L, 5L));
+        verify(bkmkMenuRepository).deleteByMenuIdIn(List.of(4L, 5L));
         verify(menuRepository).deleteAllById(List.of(5L, 4L));
     }
 
@@ -780,8 +785,9 @@ class MenuServiceTest {
         menuService.saveMenuStructure(structureSave(version, List.of(), List.of(), List.of(),
                 List.of(1L, 2L, 3L, 6L, 7L, 9L), List.of()));
 
-        var order = inOrder(authorizationAdministrationService, menuRepository);
+        var order = inOrder(authorizationAdministrationService, bkmkMenuRepository, menuRepository);
         order.verify(authorizationAdministrationService).removeNavigationGrantsForMenus(List.of(1L, 2L, 3L, 6L, 7L, 9L));
+        order.verify(bkmkMenuRepository).deleteByMenuIdIn(List.of(1L, 2L, 3L, 6L, 7L, 9L));
         order.verify(menuRepository).deleteAllById(List.of(3L, 6L, 2L, 7L, 1L, 9L));
         order.verify(menuRepository, atLeastOnce()).flush();
     }

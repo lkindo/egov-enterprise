@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useRouter } from 'next/navigation';
 /* reusable-base:help:start */
@@ -52,6 +52,14 @@ import { BoardRegistAttachmentsSection } from './BoardRegistAttachmentsSection';
 import { BoardRegistEventField, BoardRegistMainFields } from './BoardRegistMainFields';
 import { useBoardRegistDraft } from './useBoardRegistDraft';
 
+const EMPTY_MEDIA_FILES: File[] = [];
+
+function selectReferencedMediaFiles(pendingFiles: File[], html: string): File[] {
+  if (pendingFiles.length === 0 || !html.includes('data-board-file')) return EMPTY_MEDIA_FILES;
+  const referencedNames = new Set(getBoardMediaReferences(html).map((reference) => reference.name));
+  return pendingFiles.filter((file) => referencedNames.has(file.name));
+}
+
 export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClientProps) {
   const router = useRouter();
   const { toast } = useToast();
@@ -64,7 +72,11 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
   const [newFiles, setNewFiles] = useState<File[]>([]);
   const mediaScope = `${user?.esntlId ?? user?.id ?? ''}:${bbsId}:${activeRecordId ?? 'new'}:${getBoardDraftEpoch()}`;
   const [mediaCache, setMediaCache] = useState<{ scope: string; files: File[] }>({ scope: mediaScope, files: [] });
-  const pendingMediaFiles = mediaCache.scope === mediaScope ? mediaCache.files : [];
+  const pendingMediaFiles = mediaCache.scope === mediaScope ? mediaCache.files : EMPTY_MEDIA_FILES;
+  const pendingMediaFilesRef = useRef<File[]>(pendingMediaFiles);
+  useEffect(() => {
+    pendingMediaFilesRef.current = pendingMediaFiles;
+  }, [pendingMediaFiles]);
   const deleteFileFlight = useSingleFlight<string>();
   const existingAtchFileSn = initialData?.atchFileSn ?? undefined;
   const {
@@ -164,19 +176,31 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
   const postingStart = useWatch({ control: form.control, name: 'pstBgngYmd' }) ?? '';
   const postingEnd = useWatch({ control: form.control, name: 'pstEndYmd' }) ?? '';
   const periodHasError = Boolean(form.formState.errors.pstBgngYmd || form.formState.errors.pstEndYmd);
-  const referencedMediaNames = new Set(getBoardMediaReferences(currentContent).map((reference) => reference.name));
-  const selectedMediaFiles = pendingMediaFiles.filter((file) => referencedMediaNames.has(file.name));
+  const hasPendingMediaMarker = pendingMediaFiles.length > 0 && currentContent.includes('data-board-file');
+  const [mediaParseContent, setMediaParseContent] = useState(currentContent);
+  useEffect(() => {
+    if (!hasPendingMediaMarker) return;
+    const timer = window.setTimeout(() => setMediaParseContent(currentContent), 150);
+    return () => window.clearTimeout(timer);
+  }, [currentContent, hasPendingMediaMarker]);
+  const selectedMediaFiles = useMemo(() => {
+    if (!hasPendingMediaMarker) return EMPTY_MEDIA_FILES;
+    return selectReferencedMediaFiles(pendingMediaFiles, mediaParseContent);
+  }, [pendingMediaFiles, hasPendingMediaMarker, mediaParseContent]);
 
   const addMediaFiles = (files: File[]): BoardMediaReference[] => {
     if (!canWrite || isSubmitting || !uploadLimits.allowed || files.length === 0) return [];
+    const currentSelectedMedia = selectReferencedMediaFiles(pendingMediaFiles, form.getValues('pstCn') ?? '');
     const { error, additions } = validateBoardMediaSelection({
-      files, maxSizeMB: uploadLimits.maxSizeMB, remaining: uploadLimits.remaining, newFiles, selectedMediaFiles,
+      files, maxSizeMB: uploadLimits.maxSizeMB, remaining: uploadLimits.remaining, newFiles, selectedMediaFiles: currentSelectedMedia,
     });
     if (error) {
       toast(error, 'error');
       return [];
     }
-    setMediaCache({ scope: mediaScope, files: [...pendingMediaFiles, ...additions.map((item) => item.file)] });
+    const nextFiles = [...pendingMediaFiles, ...additions.map((item) => item.file)];
+    pendingMediaFilesRef.current = nextFiles;
+    setMediaCache({ scope: mediaScope, files: nextFiles });
     return additions.map((item) => item.reference);
   };
 
@@ -188,7 +212,11 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
     form,
     secretRequired: privatePostPolicy === 'REQUIRED',
     selectedMediaFiles,
-    onRestoreFiles: (files) => setMediaCache({ scope: mediaScope, files }),
+    getSelectedMediaFiles: () => selectReferencedMediaFiles(pendingMediaFilesRef.current, form.getValues('pstCn') ?? ''),
+    onRestoreFiles: (files) => {
+      pendingMediaFilesRef.current = files;
+      setMediaCache({ scope: mediaScope, files });
+    },
   });
 
   const onSubmit = async (values: BoardFormValues) => {
@@ -372,6 +400,7 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
               canDeleteAttachment={canDeleteAttachment}
               handleDeleteAttachment={handleDeleteAttachment}
               uploadLimits={uploadLimits} selectedMediaCount={selectedMediaFiles.length}
+              getMaxFiles={() => Math.max(0, uploadLimits.remaining - selectReferencedMediaFiles(pendingMediaFilesRef.current, form.getValues('pstCn') ?? '').length)}
               onNewFilesChange={setNewFiles}
             />
 

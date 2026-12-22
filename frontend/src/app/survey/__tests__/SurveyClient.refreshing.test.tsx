@@ -107,5 +107,9 @@ describe('설문 조사 목록 — 쪽을 옮기는 동안의 갱신 표시', ()
     expect(await screen.findByText('둘째 쪽 설문')).toBeInTheDocument();
     expect(listTable()).not.toHaveAttribute('aria-busy');
     expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
+
+    const arrowButton = screen.getByRole('button', { name: '둘째 쪽 설문 설문 상세 이동' });
+    expect(arrowButton).toHaveAttribute('type', 'button');
+    expect(arrowButton.querySelector('[data-testid="icon-arrowright"]')).toHaveAttribute('aria-hidden', 'true');
   });
 });
