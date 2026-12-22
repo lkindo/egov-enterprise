@@ -879,8 +879,8 @@ test.describe('권한 변경과 충돌 제어', () => {
                 });
                 userCreated = createdUser.ok();
                 expect(createdUser.status(), '전용 사용자 생성').toBe(201);
-                const [own] = await choices(loginId);
-                expect(own?.userId, '전용 사용자 식별자 조회').toBe(loginId);
+                const own = (await choices(loginId)).find(choice => choice.userId === loginId);
+                if (!own) throw new Error('전용 사용자가 배정 대상 목록에 없습니다.');
 
                 await page.goto('/admin/security/authority');
                 await page.getByRole('textbox', { name: '그룹 검색', exact: true }).fill(groupCode);
