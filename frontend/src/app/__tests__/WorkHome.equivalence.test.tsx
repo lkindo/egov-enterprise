@@ -21,9 +21,10 @@ import { NOTICE_BOARD_ID, TASK_BOARD_ID } from '@/config/board-ids';
  *
  * [2026-10-20] 사유와 함께 바꾼 기대값: 늘 '연결되지 않았다' 고만 말하던 활동 구역을 걷었고(활동 원천이 없다), 요약 카드 줄에
  * 메모 보고·일정·설문의 기여 카드와 core 의 부서 업무 카드를 더했다(처리 대기 모음). 기본 그룹은 네 조회 권한을 모두 가진다.
+ * '새 게시글 작성' 단추는 BOARD_CREATE 가 있어야 노출되므로 기본 그룹(ALL_PERMISSIONS)에 BOARD_CREATE 를 포함한다.
  */
 
-const ALL_PERMISSIONS = ['DASHBOARD_READ', 'NOTE_READ', 'APPROVAL_READ', 'BANNER_READ', 'POPUP_READ', 'BOARD_READ', 'NOTI_READ',
+const ALL_PERMISSIONS = ['DASHBOARD_READ', 'NOTE_READ', 'APPROVAL_READ', 'BANNER_READ', 'POPUP_READ', 'BOARD_READ', 'BOARD_CREATE', 'NOTI_READ',
   'MEMO_RPT_READ', 'SCHEDULE_READ', 'SURVEY_READ', 'DEPT_JOB_READ'] as const;
 
 const server = vi.hoisted(() => ({
