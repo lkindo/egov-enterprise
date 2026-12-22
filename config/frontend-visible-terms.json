@@ -619,7 +619,7 @@
         "frontend/src/app/admin/survey/manage/SurveyFormDialog.tsx"
       ],
       "evidenceLevel": "static-source-and-contract-test",
-      "status": "accepted-by-owner",
+      "status": "remediated-local",
       "owner": "content-design",
       "reviewBy": "2027-03-05",
       "findings": [
@@ -633,11 +633,9 @@
         },
         {
           "kind": "fixed-hidden-answer-model",
-          "evidence": "four satisfaction choices are generated without an editable question/answer model. The owner kept the fixed four-choice model because the form discloses it before registration; question-level surveys remain a separate product (DEC-OPS-099).",
-          "sourceEvidence": ["응답 선택지가 매우 만족·만족·보통·불만족으로 고정된 설문을 등록합니다."],
-          "status": "accepted-by-owner",
-          "decisionRef": "DEC-OPS-099",
-          "decidedAt": "2026-09-15",
+          "evidence": "등록 전 기본 선택지 네 개와 변경 가능 기간을 안내한다. 2026-12-22 승인 범위에 따라 등록 후 첫 응답 전까지 상세에서 선택지 추가·삭제·이름 변경을 허용한다. 문항별 설문지는 별도 기능이다.",
+          "removedSourceEvidence": ["응답 선택지가 매우 만족·만족·보통·불만족으로 고정된 설문을 등록합니다."],
+          "status": "remediated-local",
           "owner": "survey-domain-owner",
           "reviewBy": "2027-03-05"
         },

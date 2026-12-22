@@ -134,6 +134,8 @@ describe('여론조사 선택지', () => {
   });
 
   it('상세에서 응답 전 편집 범위를 안내하고 수정 창에 집계가 포함된 원본을 전달한다', () => {
+    expect(stripComments(read('admin/survey/manage/SurveyFormDialog.tsx')))
+      .toContain('기본 응답 선택지는 매우 만족·만족·보통·불만족입니다. 등록 후 첫 응답 전까지 상세 화면에서 변경할 수 있습니다.');
     expect(detail).toContain('첫 응답 전까지');
     expect(detail).toContain('pollArticles: editing.pollArticles');
   });
