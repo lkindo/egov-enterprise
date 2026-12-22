@@ -369,7 +369,7 @@ test.describe('게시판 운영과 게시 기간', () => {
     const b = new BoardMasterPage(page);
     await b.openPostsTab(id);
     const titles = [tag + '1', tag + '2'];
-    const endDate = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
+    const endDate = screenDate(60);
     await b.bulkChangeEnd(titles, endDate);
     for (const name of titles) await expect(row(page, name)).toContainText(endDate);
     for (const name of titles) await page.getByRole('checkbox', { name: name + ' 선택' }).check();

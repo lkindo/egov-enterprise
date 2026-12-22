@@ -1,3 +1,4 @@
+import { screenDate } from '../helpers/screen-date';
 import {
   button,
   visibleText,
@@ -252,9 +253,10 @@ test.describe('Public Engagement & Experience', () => {
         await page.goto('/admin/survey/hub?tab=manage');
         await page.getByRole('button', { name: '여론조사 등록' }).click();
         await dialog.locator('#pollNm').fill(name);
-        const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
-        await dialog.locator('#pollBgngYmd').fill(day(-2));
-        await dialog.locator('#pollEndYmd').fill(day(2));
+        const startDate = screenDate(-2);
+        const endDate = screenDate(2);
+        await dialog.locator('#pollBgngYmd').fill(startDate);
+        await dialog.locator('#pollEndYmd').fill(endDate);
         const created = sent('POST', polls);
         await dialog.getByRole('button', { name: '설문 등록', exact: true }).click();
         const response = await created;
@@ -318,7 +320,7 @@ test.describe('Public Engagement & Experience', () => {
             const current = await read();
             const locked = await adminRequest.put(api, { data: {
                 pollNm: name, version: current.version, pollKndCd: '001', pollDsuseYn: 'N',
-                pollBgngYmd: day(-2).replaceAll('-', ''), pollEndYmd: day(2).replaceAll('-', ''),
+                pollBgngYmd: startDate.replaceAll('-', ''), pollEndYmd: endDate.replaceAll('-', ''),
                 pollArticles: after.pollArticles.map(({ pollArtclSn, pollArtclNm }, i) =>
                     ({ pollArtclSn, pollArtclNm: i === 1 ? '변경 불가' : pollArtclNm })),
             } });

@@ -1,3 +1,4 @@
+import { screenDate } from '../helpers/screen-date';
 import { randomBytes } from 'node:crypto';
 import { expect,test } from '../fixtures/browser-test';
 import { waitForHydration } from '../fixtures/hydration';
@@ -104,7 +105,7 @@ test.describe('사용자와 권한 관리', () => {
                 await picker.fill(fixtures[1]!.userNm);
                 await picker.press('Enter');
                 await page.getByRole('button', { name: '사용자 선택: ' + fixtures[1]!.userNm }).click();
-                const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+                const today = screenDate();
                 await page.getByLabel('부재 시작일').fill(today);
                 await page.getByLabel('부재 종료일').fill(today);
                 const delegated = changed();

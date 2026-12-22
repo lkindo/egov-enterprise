@@ -188,16 +188,15 @@ test.describe('외부 인사와 보고 수신자', () => {
   test.beforeEach(async () => {
     await assertIsolatedTarget();
   });
-  const dateK = () => new Date(Date.now() + 32400000).toISOString().slice(0, 10).replaceAll('-', '');
   const hr = prefix + '/admin/operation/external-hr',
     memos = prefix + '/memo-reports';
   const event = (adminApi: APIRequestContext) =>
     writeData(adminApi, prefix + '/admin/operation/events', {
       evntNm: '인사행사' + uniqueSuffix(),
       evntCn: '합성행사',
-      bizYr: dateK().slice(0, 4),
-      evntBgngYmd: dateK(),
-      evntEndYmd: dateK(),
+      bizYr: screenYmd().slice(0, 4),
+      evntBgngYmd: screenYmd(),
+      evntEndYmd: screenYmd(),
       evntUseCnt: 1,
     });
 
@@ -262,7 +261,7 @@ test.describe('외부 인사와 보고 수신자', () => {
     const to = (await readData(participantApi, prefix + '/users/me')).esntlId,
       tag = '보고' + uniqueSuffix();
     for (let i = 0; i < 11; i++)
-      await writeData(adminApi, memos, { rptTtl: tag + i, rptCn: '점검', rptrId: to, memoRptYmd: dateK() });
+      await writeData(adminApi, memos, { rptTtl: tag + i, rptCn: '점검', rptrId: to, memoRptYmd: screenYmd() });
     await openScreen(page, '/admin/operation/memo-reports');
     const input = page.getByPlaceholder('보고 제목으로 검색');
     await tab(page, '수신함');
