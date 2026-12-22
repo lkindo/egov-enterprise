@@ -77,7 +77,7 @@ export default function SurveyClient() {
             e.stopPropagation();
             router.push(`/survey/${item.srvySn}`);
           }}
-          aria-label={`${item.srvyTtl || `${item.srvySn}번`} 설문 상세 이동`}
+          aria-label={`${item.srvyTtl || `${item.srvySn}번 설문`} 상세 이동`}
           className="p-2 hover:bg-primary/10 text-primary rounded-lg transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ArrowRight size={18} aria-hidden="true" />
