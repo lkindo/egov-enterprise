@@ -1,3 +1,18 @@
+import {
+  button,
+  visibleText,
+  labelled,
+  click,
+  readData,
+  writeData,
+  waitForAction,
+  openScreen,
+  uniqueSuffix,
+  prefix,
+  sys,
+} from '../helpers/list-journey';
+import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
+
 import { randomUUID } from 'node:crypto';
 import { expect,test } from '../fixtures/browser-test';
 import { SurveyPage } from '../pages/SurveyPage';
@@ -227,4 +242,177 @@ test.describe('Public Engagement & Experience', () => {
             }
         }
     });
+
+    test('여론조사를 등록하고 응답 전에 선택지를 고친 뒤 첫 응답과 집계가 보존되는지 확인한다', async ({ adminPage: page, adminRequest, userRequest }) => {
+        const name = `의견 수렴 ${randomUUID().slice(0, 8)}`;
+        const dialog = page.getByRole('dialog');
+        const polls = '/api/v1/polls';
+        const sent = (method: string, path: string) => page.waitForResponse(response =>
+            new URL(response.url()).pathname === path && response.request().method() === method, RESPONSE_WAIT);
+        await page.goto('/admin/survey/hub?tab=manage');
+        await page.getByRole('button', { name: '여론조사 등록' }).click();
+        await dialog.locator('#pollNm').fill(name);
+        const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+        await dialog.locator('#pollBgngYmd').fill(day(-2));
+        await dialog.locator('#pollEndYmd').fill(day(2));
+        const created = sent('POST', polls);
+        await dialog.getByRole('button', { name: '설문 등록', exact: true }).click();
+        const response = await created;
+        expect(response.status()).toBe(201);
+        const id = (await response.json()).data as number;
+        expect(id).toBeGreaterThan(0);
+        const api = `${polls}/${id}`;
+        type Article = { pollArtclSn: number; pollArtclNm: string; pollIemCo: number };
+        const read = async () => {
+            const detail = await adminRequest.get(api);
+            expect(detail.ok()).toBeTruthy();
+            return (await detail.json()).data as { pollNm: string; version: number; pollArticles: Article[] };
+        };
+        let removed = false;
+        try {
+            await expect(dialog).toBeHidden();
+            const search = page.getByPlaceholder('여론조사 제목으로 검색');
+            await search.fill(name + '없음');
+            await search.press('Enter');
+            await expect(page.getByText(/검색 결과가 없습니다/).first()).toBeVisible();
+            await search.fill(name);
+            await search.press('Enter');
+            const open = page.getByRole('button', { name: name + ' 여론조사 관리 열기' });
+            await expect(open).toBeVisible();
+            const refresh = sent('GET', polls);
+            await page.getByRole('button', { name: '여론조사 목록 새로고침' }).click();
+            expect((await (await refresh).json()).data).toMatchObject({ total: 1, list: [{ pollSn: id, pollNm: name }] });
+            await open.click();
+            await expect(page).toHaveURL(new RegExp('/survey/manage/' + id));
+            await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
+            const detail = sent('GET', api);
+            await page.reload();
+            expect((await (await detail).json()).data.pollNm).toBe(name);
+            const before = await read();
+            expect(before.pollArticles).toHaveLength(4);
+            const edit = page.getByTestId('poll-edit-button');
+            await edit.click();
+            await dialog.getByLabel('선택지 1', { exact: true }).fill('아주 좋음');
+            await dialog.getByRole('button', { name: '선택지 4 삭제' }).click();
+            await dialog.getByRole('button', { name: '선택지 추가' }).click();
+            await dialog.getByLabel('선택지 4', { exact: true }).fill('개선 필요');
+            const save = async () => {
+                const saved = sent('PUT', api);
+                await dialog.getByTestId('poll-submit-button').click();
+                expect((await saved).ok()).toBeTruthy();
+                await expect(dialog).toBeHidden();
+            };
+            await save();
+            await expect(page.getByText('아주 좋음', { exact: true })).toBeVisible();
+            const after = await read();
+            expect(after.pollArticles.map(a => a.pollArtclNm)).toEqual(['아주 좋음', '만족', '보통', '개선 필요']);
+            expect(after.pollArticles.slice(0, 3).map(a => a.pollArtclSn)).toEqual(before.pollArticles.slice(0, 3).map(a => a.pollArtclSn));
+            expect(after.pollArticles[3]!.pollArtclSn).not.toBe(before.pollArticles[3]!.pollArtclSn);
+            expect(after.version).toBeGreaterThan(before.version);
+
+            // 같은 편집본을 연 사이에 다른 참여자가 첫 응답을 보내면 득표가 없는 선택지도 고칠 수 없다.
+            await edit.click();
+            await expect(dialog.getByLabel('선택지 2', { exact: true })).toBeVisible();
+            const vote = await userRequest.post(`${api}/vote/${after.pollArticles[0]!.pollArtclSn}?version=${after.version}`);
+            expect(vote.ok()).toBeTruthy();
+            const current = await read();
+            const locked = await adminRequest.put(api, { data: {
+                pollNm: name, version: current.version, pollKndCd: '001', pollDsuseYn: 'N',
+                pollBgngYmd: day(-2).replaceAll('-', ''), pollEndYmd: day(2).replaceAll('-', ''),
+                pollArticles: after.pollArticles.map(({ pollArtclSn, pollArtclNm }, i) =>
+                    ({ pollArtclSn, pollArtclNm: i === 1 ? '변경 불가' : pollArtclNm })),
+            } });
+            expect(locked.status()).toBe(409);
+            expect((await locked.json()).code).toBe('C014');
+            await dialog.getByRole('button', { name: '취소', exact: true }).click();
+            await page.reload();
+            await expect(page.getByText('1표', { exact: true })).toBeVisible();
+            await edit.click();
+            await expect(dialog.getByLabel('선택지 2', { exact: true })).toHaveCount(0);
+            await dialog.locator('#pollNm').fill(name + ' 수정');
+            await save();
+            const saved = await read();
+            expect(saved.pollNm).toBe(name + ' 수정');
+            expect(saved.pollArticles).toEqual(after.pollArticles.map((article, i) => ({ ...article, pollIemCo: i === 0 ? 1 : 0 })));
+            const remove = page.getByRole('button', { name: '설문 삭제', exact: true });
+            await remove.click();
+            await dialog.getByRole('button', { name: '취소', exact: true }).click();
+            expect((await read()).pollNm).toBe(saved.pollNm);
+            await remove.click();
+            const deleted = sent('DELETE', api);
+            await dialog.getByRole('button', { name: '삭제', exact: true }).click();
+            expect((await deleted).ok()).toBeTruthy();
+            removed = true;
+            expect((await adminRequest.get(api)).status()).toBe(404);
+        } finally {
+            if (!removed) expect((await adminRequest.delete(api)).ok()).toBeTruthy();
+        }
+    });
+});
+
+test.describe('응답 통계와 설문 선택', () => {
+  test.beforeEach(async () => {
+    await assertIsolatedTarget();
+  });
+
+  test('설문 현황을 갱신하고 응답 전 비공개와 제출 후 항목별 통계를 비교한다', async ({
+    adminPage: page,
+    adminRequest: adminApi,
+  }) => {
+    const url = sys + '/surveys',
+      tag = 'SR' + uniqueSuffix(),
+      title = '응답' + tag,
+      q = '문항' + tag;
+    await writeData(adminApi, url + '/templates', { srvyTmpltTypeCd: tag, srvyTmpltExpln: '격리 설문' });
+    const tm = (await readData(adminApi, url + '/templates', { keyword: tag, page: 1, size: 10 })).list[0];
+    const survey = { srvyTtl: title, srvyTmpltSn: tm.srvyTmpltSn, srvyBgngYmd: '20000101', srvyEndYmd: '29991231' };
+    await writeData(adminApi, url, survey);
+    const query = await readData(adminApi, url, { page: 1, size: 10 }),
+      s = query.list.find((r: { srvyTtl: string }) => r.srvyTtl === title);
+    const id = s.srvySn,
+      api = url + '/' + id;
+    let v = s.version;
+    v = (await writeData(adminApi, api + '/questions', { qstnTypeCd: '1', qstnCn: q, maxChcCnt: 1, srvyVersion: v })).srvyVersion;
+    const question = (await readData(adminApi, api + '/questions'))[0];
+    for (const k of [1, 2])
+      v = (
+        await writeData(adminApi, url + '/questions/' + question.srvyQstnSn + '/items', {
+          artclSn: k,
+          artclCn: '답변' + k,
+          etcAnsYn: 'N',
+          srvyVersion: v,
+        })
+      ).srvyVersion;
+    await writeData(adminApi, api, { ...survey, rlsYn: 'Y', version: v }, 'PUT');
+    await openScreen(page, '/admin/survey/hub');
+    const summary = page.locator('details').filter({ hasText: '등록된 설문지' });
+    await summary.locator('summary').click();
+    await expect(summary).toContainText('총 사용자');
+    await expect(summary).toContainText(String(query.total));
+    await waitForAction(page, sys + '/statistics/summary', () => page.reload());
+    await summary.locator('summary').click();
+    await expect(summary).toContainText('등록된 설문지');
+
+    await openScreen(page, '/survey/' + id);
+    await expect(page.locator('main').last()).toContainText(title);
+    const section = page.locator('section[aria-labelledby="survey-stats-heading"]');
+    await expect(section).toContainText('응답한 뒤나 설문이 끝난 뒤');
+    await page.getByRole('radio', { name: /답변1/ }).check();
+    await waitForAction(page, prefix + '/surveys/' + id + '/responses', () => click(page, '응답 제출'), 'POST');
+    await expect(section).toContainText(/1 명 .100%/);
+    await expect(section).toContainText(/0 명 .0%/);
+    await expect(button(page, '결과를 엑셀로 내려받기')).toBeVisible();
+    await expect(visibleText(page, new RegExp(q)).last()).toBeVisible();
+
+    await openScreen(page, '/survey/stats');
+    const list = button(page, title);
+    await expect(list).toBeVisible();
+    const keyword = labelled(page, '설문 제목');
+    await keyword.fill(tag + 'X');
+    await expect(visibleText(page, '검색 결과가 없습니다.')).toBeVisible();
+    await keyword.fill(tag);
+    await list.click();
+    await expect(page).toHaveURL(new RegExp('srvySn=' + id));
+    await expect(visibleText(page, new RegExp(q)).last()).toBeVisible();
+  });
 });

@@ -441,14 +441,13 @@ class OnlinePollServiceTest {
         assertThat(poll.getPollArticles()).containsExactly(first, second, poll.getPollArticles().get(2));
         assertThat(poll.getPollArticles().get(2).getPollArtclSn()).isNull();
         assertThat(poll.getPollArticles().get(2).getPollManage()).isSameAs(poll);
-        org.mockito.Mockito.verifyNoInteractions(pollResultRepository);
+        org.mockito.Mockito.verify(pollResultRepository).existsByPollSn(1L);
     }
 
     @Test
     void updatePollRejectsDeletingOrRenamingTheVotedItemRegardlessOfItsPosition() {
         OnlinePollManage poll = editablePoll();
-        given(pollResultRepository.countByPollArtclSnIn(List.of(11L)))
-                .willReturn(List.<Object[]>of(new Object[]{11L, 2L}));
+        given(pollResultRepository.existsByPollSn(1L)).willReturn(true);
 
         for (List<OnlinePollArticleDto> incoming : List.of(
                 List.of(pollItem(12L, "둘째")),
@@ -459,6 +458,23 @@ class OnlinePollServiceTest {
             assertThat(poll.getPollArticles()).extracting(OnlinePollArticle::getPollArtclSn).containsExactly(11L, 12L);
             assertThat(poll.getPollArticles()).extracting(OnlinePollArticle::getPollArtclNm).containsExactly("첫째", "둘째");
         }
+    }
+
+    @Test
+    void firstResponseFreezesEvenUnselectedItemsAndAdditions() {
+        OnlinePollManage poll = editablePoll();
+        given(pollResultRepository.existsByPollSn(1L)).willReturn(true);
+        for (List<OnlinePollArticleDto> incoming : List.of(
+                List.of(pollItem(11L, "첫째"), pollItem(12L, "변경")),
+                List.of(pollItem(11L, "첫째")),
+                List.of(pollItem(11L, "첫째"), pollItem(12L, "둘째"), pollItem(null, "추가")))) {
+            assertThatThrownBy(() -> onlinePollService.updatePoll(pollUpdate(incoming)))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE);
+            assertThat(poll.getPollArticles()).extracting(OnlinePollArticle::getPollArtclNm).containsExactly("첫째", "둘째");
+        }
+        onlinePollService.updatePoll(pollUpdate(List.of(pollItem(11L, "첫째"), pollItem(12L, "둘째"))));
+        assertThat(poll.getPollNm()).isEqualTo("투표 수정");
     }
 
     @Test
@@ -592,8 +608,7 @@ class OnlinePollServiceTest {
             assertThat(entity.getPollArticles().get(1).getPollArtclNm()).isEqualTo("변경 2");
 
             // 2) 이미 득표가 있는 2번 항목(12L)을 줄이려 하면 RESOURCE_IN_USE 로 거부한다
-            given(pollResultRepository.countByPollArtclSnIn(List.of(12L)))
-                    .willReturn(List.<Object[]>of(new Object[]{12L, 3L}));
+            given(pollResultRepository.existsByPollSn(1L)).willReturn(true);
             OnlinePollManageDto shrinkDto = OnlinePollManageDto.builder()
                     .pollSn(1L)
                     .pollNm("투표 수정")

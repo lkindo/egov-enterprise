@@ -1,3 +1,17 @@
+import { downloaded } from '../helpers/journey-download';
+import {
+  visibleText,
+  click,
+  nextPage,
+  readData,
+  writeData,
+  readAction,
+  openScreen,
+  uniqueSuffix,
+  sys,
+} from '../helpers/list-journey';
+import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
+
 import { type APIRequestContext, type Download, type Locator, type Page } from '@playwright/test';
 import { expect,test } from '../fixtures/browser-test';
 import { trackApiRequests, waitForHydration } from '../fixtures/hydration';
@@ -304,3 +318,66 @@ async function createPost(adminRequest: APIRequestContext, label: string): Promi
     expect(Number.isSafeInteger(pstSn) && pstSn > 0).toBe(true);
     return pstSn;
 }
+
+test.describe('지표 조회와 파일', () => {
+  test.beforeEach(async () => {
+    await assertIsolatedTarget();
+  });
+
+  test('게시물 통계의 설문조사 분석 목록에서 합성 설문을 찾아 파일을 내려받는다', async ({
+    adminPage: page,
+    adminRequest: adminApi,
+  }) => {
+    const url = sys + '/surveys',
+      tag = 'SQ' + uniqueSuffix(),
+      title = '통계' + tag;
+    await writeData(adminApi, url + '/templates', { srvyTmpltTypeCd: tag, srvyTmpltExpln: '통계 설문' });
+    const tm = (await readData(adminApi, url + '/templates', { keyword: tag, page: 1, size: 10 })).list[0];
+    await writeData(adminApi, url, {
+      srvyTtl: title,
+      srvyTmpltSn: tm.srvyTmpltSn,
+      srvyBgngYmd: '20000101',
+      srvyEndYmd: '29991231',
+    });
+    await openScreen(page, '/admin/stats/board');
+    await click(page, /설문조사 분석/);
+    await expect(visibleText(page, title).first()).toBeVisible();
+    await downloaded(page, () => click(page, '엑셀 내보내기'));
+  });
+
+  test('성공 로그인 통계의 기간 합계와 표의 다음 쪽을 확인하고 갱신 후 파일을 내려받는다', async ({ adminPage: page }) => {
+    await openScreen(page, '/admin/stats/screen');
+    const body = page.locator('tbody').first(),
+      top = body.locator('tr').first();
+    await expect(top).toBeVisible();
+    await expect(page.locator('main svg text').first()).toBeVisible();
+    await expect(visibleText(page, '기간 합계').first()).toBeVisible();
+    const before = await top.innerText();
+    await nextPage(page);
+    await expect.poll(() => top.innerText()).not.toBe(before);
+    const api = sys + '/statistics/connect';
+    const summary = await readAction(page, api, () => click(page, '통계 새로고침'));
+    expect(summary).toBeTruthy();
+    await expect(top).toBeVisible();
+
+    await downloaded(page, () => click(page, '엑셀 내보내기'));
+  });
+
+  test('사용자 활동 통계의 기간 합계와 표의 다음 쪽을 확인하고 갱신 후 파일을 내려받는다', async ({ adminPage: page }) => {
+    await openScreen(page, '/admin/stats/user');
+    const body = page.locator('tbody').first(),
+      top = body.locator('tr').first();
+    await expect(top).toBeVisible();
+    await expect(page.locator('main svg text').first()).toBeVisible();
+    await expect(visibleText(page, '기간 합계').first()).toBeVisible();
+    const before = await top.innerText();
+    await nextPage(page);
+    await expect.poll(() => top.innerText()).not.toBe(before);
+    const api = sys + '/statistics/user';
+    const summary = await readAction(page, api, () => click(page, '통계 새로고침'));
+    expect(summary).toBeTruthy();
+    await expect(top).toBeVisible();
+
+    await downloaded(page, () => click(page, '엑셀 내보내기'));
+  });
+});

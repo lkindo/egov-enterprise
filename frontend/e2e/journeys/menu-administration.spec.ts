@@ -1,3 +1,26 @@
+import type { Page } from '@playwright/test';
+import { buildSpecScope } from '../fixtures/error-detector';
+import {
+  endpoint,
+  readAction,
+  button,
+  visibleText,
+  labelled,
+  dialog,
+  textbox,
+  click,
+  search,
+  nextPage,
+  readData,
+  writeData,
+  waitForAction,
+  openScreen,
+  uniqueSuffix,
+  sys,
+  auth,
+} from '../helpers/list-journey';
+import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
+
 import { expect,test } from '../fixtures/browser-test';
 import { OpsGovernancePage } from '../pages/OpsGovernancePage';
 test.describe('조직과 메뉴 설정', () => {
@@ -138,4 +161,214 @@ test.describe('계층 편집', () => {
             console.log('>>> Menu Tree UI: PASS');
         });
     });
+});
+
+test.describe('메뉴 변경과 화면 목록', () => {
+  test.beforeEach(async () => {
+    await assertIsolatedTarget();
+  });
+
+  test('트리에서 없는 메뉴를 검색한 뒤 초기화하고 다른 메뉴의 이름을 확인한다', async ({ adminPage: page }) => {
+    await openScreen(page, '/admin/system/menus');
+    const nodes = page.getByRole('button', { name: /메뉴 ID:/ });
+    const ct = await nodes.count();
+    expect(ct).toBeGreaterThan(1);
+    const field = labelled(page, '메뉴 검색');
+    await field.fill('절대미존재' + uniqueSuffix());
+    await expect(page.locator('[data-search-count]')).toContainText('일치 0개');
+    await field.fill('내 스크랩');
+    await expect(page.locator('[data-search-count]')).not.toContainText('일치 0개');
+    await field.fill('');
+    await expect.poll(() => nodes.count()).toBeGreaterThan(1);
+    await nodes.nth(1).click();
+    await expect(textbox(page, '메뉴 이름')).not.toHaveValue('');
+  });
+
+  test('메뉴 섹션의 이름과 그룹 노출과 정렬 순서를 저장하고 다시 읽은 뒤 삭제한다', async ({
+    adminPage: page,
+    adminRequest: request,
+  }) => {
+    const code = 'ROLE_X' + uniqueSuffix().toUpperCase(),
+      gn = '메뉴그룹' + uniqueSuffix(),
+      tag = '섹션' + uniqueSuffix(),
+      api = sys + '/menus/structure';
+    await writeData(request, auth + '/groups', { code, name: gn, description: '메뉴 시험용' });
+    await openScreen(page, '/admin/system/menus');
+    await labelled(page, '그룹 미리보기').selectOption(code);
+    await expect(visibleText(page, new RegExp(gn + ' 그룹 미리보기')).first()).toBeVisible();
+    await labelled(page, '그룹 미리보기').selectOption('');
+
+    const save = async () => {
+      await click(page, '변경 저장');
+      await waitForAction(page, api, () => click(dialog(page), '변경 저장'), 'PUT');
+      await expect(dialog(page)).toHaveCount(0);
+      await expect(button(page, '변경 저장')).toBeDisabled();
+    };
+
+    const present = async (key: string) => JSON.stringify(await readData(request, api)).includes(key);
+    const select = async (key: string) => {
+      await search(labelled(page, '메뉴 검색'), key);
+      await expect(textbox(page, '메뉴 이름')).toHaveValue(key);
+    };
+    await button(page, /섹션 추가/)
+      .first()
+      .click();
+    await textbox(page, '메뉴 이름').fill(tag);
+    expect(await present(tag)).toBe(false);
+    await save();
+    expect(await present(tag)).toBe(true);
+    await openScreen(page, '/admin/system/menus');
+    await select(tag);
+
+    const changed = tag + '편집';
+    await textbox(page, '메뉴 이름').fill(changed);
+    const checkbox = page.getByRole('checkbox', { name: new RegExp(gn + ' 메뉴 표시') });
+    await checkbox.check();
+    const before = await readData(request, auth + '/groups/' + code);
+    expect(before.grants).toHaveLength(0);
+    await save();
+    expect(await present(changed)).toBe(true);
+    const updated = await readData(request, auth + '/groups/' + code);
+    expect(updated.grants.some((g: { type: string }) => g.type === 'NAVIGATION')).toBe(true);
+    await openScreen(page, '/admin/system/menus');
+    await select(changed);
+    await expect(checkbox).toBeChecked();
+
+    const position = async () => {
+      const menus = (await readData(request, api)).menus as { menuNm: string; menuOrdr: number; upMenuSn: number }[];
+      const target = menus.find((t) => t.menuNm === changed)!;
+      return menus.filter((t) => t.upMenuSn === target.upMenuSn && t.menuOrdr < target.menuOrdr).length;
+    };
+    const loc = await position();
+    expect(loc).toBeGreaterThan(0);
+    await click(page, '한 칸 위로');
+    await expect(button(page, '변경 저장')).toBeEnabled();
+    await save();
+    expect(await position()).toBe(loc - 1);
+    await openScreen(page, '/admin/system/menus');
+    await select(changed);
+    await expect(button(page, '한 칸 아래로')).toBeEnabled();
+
+    await checkbox.uncheck();
+    await save();
+    await select(changed);
+    await click(page, '메뉴 삭제');
+    await save();
+    expect(await present(changed)).toBe(false);
+  });
+
+  test('관리자 권한에 배정한 메뉴 트리를 다시 불러온다', async ({ adminPage: page }) => {
+    await openScreen(page, '/admin/system/menus/by-authority');
+    await labelled(page, '권한 그룹').first().click();
+    await waitForAction(page, /\/authorities\/ROLE_ADMIN\/menus$/, () =>
+      page.getByRole('option', { name: /\(ROLE_ADMIN\)$/ }).click(),
+    );
+    await expect(visibleText(page, '관리 센터').first()).toBeVisible();
+    await waitForAction(page, /\/authorities\/ROLE_ADMIN\/menus$/, () => click(page, '권한 목록과 메뉴 트리 새로고침'));
+    await expect(visibleText(page, '관리 센터').first()).toBeVisible();
+  });
+
+  test('화면 목록에서 쪽 크기와 경로 정렬을 바꾸고 다음 쪽을 확인한다', async ({ adminPage: page }) => {
+    await openScreen(page, '/admin/system/programs');
+    await click(page, /^전체 \d+/);
+    await labelled(page, '페이지당 항목 수').last().click();
+    await page.getByRole('option', { name: /^10개/ }).first().click();
+    const body = page.locator('tbody:visible').first(),
+      r = body.getByRole('row');
+    const top = async () => r.first().innerText();
+    const first = await top();
+    expect(await r.count()).toBeGreaterThan(2);
+    await nextPage(page);
+    await expect.poll(top).not.toBe(first);
+    const routes = () => body.locator('tr td:nth-child(2)').allTextContents();
+    const before = await routes();
+    expect(before.length).toBe(10);
+    await click(page, '경로');
+    const sortedPaths = await routes();
+    await click(page, '경로');
+    await expect.poll(routes).toEqual([...sortedPaths].reverse());
+    expect(sortedPaths).not.toEqual([...sortedPaths].reverse());
+    expect([...before].sort()).toEqual([...sortedPaths].sort());
+  });
+
+  test('화면 검색어를 지우면 전체 목록이 다시 나타난다', async ({ adminPage: page }) => {
+    await openScreen(page, '/admin/system/programs');
+    const r = page.locator('tbody:visible').first().getByRole('row');
+    await click(page, /^동적 경로/);
+    await expect(r.first()).toContainText('[');
+    await click(page, /^전체 \d+/);
+    await search(page.getByPlaceholder('화면 이름 또는 경로로 검색'), '/admin/security/login-policy');
+    await expect(r).toHaveCount(1);
+    await expect(r.first()).toContainText('/admin/security/login-policy');
+  });
+
+  test('메뉴에 없는 화면에서 메뉴 관리로 이동한다', async ({ adminPage: page }) => {
+    await openScreen(page, '/admin/system/programs');
+    await click(page, /^메뉴에 없는 화면/);
+    await button(page, /메뉴에 추가:/)
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/admin\/system\/menus/);
+  });
+});
+
+test('두 관리자의 메뉴 저장이 충돌하면 초안을 유지하고 최신 섹션을 다시 불러온다', async ({
+  actorPage,
+  adminPage: otherPage,
+  adminRequest: adminApi,
+}, info) => {
+  await assertIsolatedTarget();
+  const { page, guard } = await actorPage({ storageState: 'playwright/.auth/admin.json' });
+  const api = sys + '/menus/structure',
+    tag = '확정' + uniqueSuffix(),
+    draft = '초안' + uniqueSuffix();
+  guard.expectErrors([
+    {
+      id: 'E2E-MENU-CONFLICT',
+      specScope: buildSpecScope(info.file, info.title),
+      channel: 'response',
+      urlPattern: /\/admin\/system\/menus\/structure(?:\?|$)/,
+      messagePattern: null,
+      method: 'PUT',
+      status: 409,
+      minOccurrences: 1,
+      maxOccurrences: 1,
+      reason: '메뉴 두 세션에서 각기 새 섹션을 저장하여 낡은 버전의 충돌과 다시 불러오기를 확인한다.',
+      expiresAt: '2027-06-30',
+    },
+  ]);
+  const add = async (z: Page, label: string) => {
+    await button(z, /섹션 추가/)
+      .first()
+      .click();
+    await textbox(z, '메뉴 이름').fill(label);
+    await click(z, '변경 저장');
+  };
+  await openScreen(page, '/admin/system/menus');
+  await openScreen(otherPage, '/admin/system/menus');
+  await add(page, draft);
+  await add(otherPage, tag);
+  await waitForAction(otherPage, api, () => click(dialog(otherPage), '변경 저장'), 'PUT');
+  await expect(dialog(otherPage)).toHaveCount(0);
+  const [conflict] = await Promise.all([
+    page.waitForResponse((r) => endpoint(r) === api && r.request().method() === 'PUT'),
+    click(dialog(page), '변경 저장'),
+  ]);
+  expect(conflict.status()).toBe(409);
+  await expect(textbox(page, '메뉴 이름')).toHaveValue(draft);
+  const state = await readAction(page, api, () => click(page, '다시 불러오기'));
+  expect(JSON.stringify(state)).toContain(tag);
+  expect(JSON.stringify(state)).not.toContain(draft);
+  await expect(button(page, '다시 불러오기')).toHaveCount(0);
+  await expect(button(page, '변경 저장')).toBeDisabled();
+  await search(labelled(page, '메뉴 검색'), tag);
+  await expect(textbox(page, '메뉴 이름')).toHaveValue(tag);
+  const final = JSON.stringify(await readData(adminApi, api));
+  expect(final).toContain(tag);
+  expect(final).not.toContain(draft);
+
+  await click(page, '메뉴 삭제');
+  await click(page, '변경 저장');
+  await waitForAction(page, api, () => click(dialog(page), '변경 저장'), 'PUT');
+  expect(JSON.stringify(await readData(adminApi, api))).not.toContain(tag);
 });

@@ -214,18 +214,6 @@ export default function SurveyManageDetailClient() {
                                 </div>
                             </dl>
 
-                            {/*
-                              [2026-08-28] 응답 선택지 노출.
-                              서버는 상세 응답에 pollArticles 를 담아 보내는데 프런트 타입에 선언이 없어
-                              화면이 존재를 몰랐다 — 관리자는 자기가 만든 설문의 선택지를 어디에서도 볼 수
-                              없었다. 등록 화면이 4개를 고정하므로 실제로 무엇이 저장됐는지는 더욱 중요하다.
-
-                              여기서 고칠 수는 없다: updatePoll 은 항목을 pollArtclSn 으로 맞추고 응답이 모인
-                              항목을 지우거나 이름을 바꾸는 요청을 409 로 거절한다(2026-10-18). 응답 선택지의
-                              뜻은 응답이 모인 뒤 바꾸지 않는다. 항목 단건 수정 경로도 없다
-                              (어느 컨트롤러도 노출하지 않던 OnlinePollService.updatePollItem 은 2026-10-07 걷었다).
-                              그래서 편집 컨트롤을 두지 않고, 못 고친다는 사실을 그대로 적는다.
-                            */}
                             <div className="space-y-3">
                                 <h2 className="text-sm font-bold text-muted-foreground ml-1">응답 선택지</h2>
                                 {(poll?.pollArticles?.length ?? 0) === 0 ? (
@@ -253,7 +241,7 @@ export default function SurveyManageDetailClient() {
                                     </ul>
                                 )}
                                 <p className="px-1 text-xs text-muted-foreground">
-                                    선택지는 설문을 만들 때 정해지며 이 화면에서는 바꿀 수 없습니다.
+                                    첫 응답 전까지 수정 창에서 선택지를 변경할 수 있습니다. 응답이 있거나 집계를 확인할 수 없으면 선택지가 잠깁니다.
                                 </p>
                             </div>
 
@@ -308,6 +296,7 @@ export default function SurveyManageDetailClient() {
                         beginDate: parseStorageYmd(editing.pollBgngYmd) ?? undefined,
                         endDate: parseStorageYmd(editing.pollEndYmd) ?? undefined,
                         version: editing.version,
+                        pollArticles: editing.pollArticles,
                     }}
                     onClose={() => setEditing(undefined)}
                     onConflict={() => { void refetch(); }}

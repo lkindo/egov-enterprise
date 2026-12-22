@@ -307,8 +307,8 @@ test('current unresolved product evidence is explicit and does not claim G1 read
   const boardMutations = boardDetail.capabilities.find(
     ({ id }) => id === 'board.detail-owner-mutations',
   );
-  assert.equal(boardDetail?.status, 'partial');
-  assert.equal(boardRead?.candidateStatus, 'live');
+  assert.equal(boardDetail?.status, 'live');
+  assert.equal(boardRead?.evidenceLevel, 'E4');
   assert.equal(boardRead?.actorScope, 'AUTHENTICATED');
   assert.equal(boardRead?.dataSource, 'authenticated-boards+comments-api');
   assert.ok(
@@ -316,8 +316,8 @@ test('current unresolved product evidence is explicit and does not claim G1 read
       'frontend/src/app/admin/community/boards/detail/__tests__/BoardDetailServer.test.ts',
     ),
   );
-  assert.equal(boardMutations?.status, 'partial');
-  assert.equal(boardMutations?.candidateStatus, 'live');
+  assert.equal(boardMutations?.status, 'live');
+  assert.equal(boardMutations?.evidenceLevel, 'E4');
   assert.equal(boardMutations?.actorScope, 'owner|ADMIN|SYSTEM');
   assert.deepEqual(boardMutations?.actions, ['delete', 'edit']);
 
@@ -809,7 +809,7 @@ test('a redirect alias follows its destination page and fails when it drifts', (
   };
   assert.match(mutate((alias) => { alias.visibleLabel = '다른 이름'; }),
     /\/admin\/security\/role: redirect alias visibleLabel must follow its destination/);
-  assert.match(mutate((alias) => { alias.capabilities[0].evidenceLevel = 'E4'; }),
+  assert.match(mutate((alias) => { alias.capabilities[0].evidenceLevel = 'E3'; }),
     /\/admin\/security\/role: redirect alias evidenceLevel must follow its destination/);
   assert.match(mutate((alias) => { alias.capabilities[0].actions = ['view-list']; alias.supportedActions = ['view-list']; }),
     /\/admin\/security\/role: redirect alias actions must follow its destination/);
@@ -981,11 +981,11 @@ test('frozen capabilities with E4 or absent evidence reset to route-capability-r
     !validateRouteCapabilities(projectedValid, projectedRepository).errors.some((error) => error.startsWith('route /search')),
   );
 
-  // ③ E3 이하이고 모든 증거 파일이 있는 동결 화면(/admin/user/absences)은 생성물 투영에서도 임의로 검토 행으로 되돌릴 수 없다.
-  const tamperedAbsences = structuredClone(projectedValid);
-  makeReviewReset(tamperedAbsences.routes.find(({ route }) => route === '/admin/user/absences'));
+  // ③ E3 이하이고 모든 증거 파일이 있는 동결 화면(/admin/survey/polls/manage)은 생성물 투영에서도 임의로 검토 행으로 되돌릴 수 없다.
+  const tamperedPolls = structuredClone(projectedValid);
+  makeReviewReset(tamperedPolls.routes.find(({ route }) => route === '/admin/survey/polls/manage'));
   assert.match(
-    validateRouteCapabilities(tamperedAbsences, projectedRepository).errors.join('\n'),
-    /route \/admin\/user\/absences: capability ids must match the frozen capability expectation/,
+    validateRouteCapabilities(tamperedPolls, projectedRepository).errors.join('\n'),
+    /route \/admin\/survey\/polls\/manage: capability ids must match the frozen capability expectation/,
   );
 });

@@ -74,7 +74,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "dismiss",
@@ -110,8 +110,7 @@
       "capabilities": [
         {
           "id": "home.work-summary",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "dashboard-api+approvals-api+memo-reports-api+schedules-api+surveys-api+dept-jobs-api",
           "actions": [
             "view-list"
@@ -121,12 +120,36 @@
           "visibleLabel": "업무게시판 최근 글·최근 공지사항·결재 대기·읽지 않은 받은 보고·오늘 일정·참여할 설문·내 담당 업무",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-20",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/application-shell.spec.ts",
+              "test": "업무 홈 처리 대기 카드가 값을 보이고 각 업무 화면으로 잇는다",
+              "actions": [
+                "view-list"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/application-shell.spec.ts",
+              "test": "업무 홈 업무게시판 최근 글에 방금 쓴 글이 보인다",
+              "actions": [
+                "view-list"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/application-shell.spec.ts",
+              "test": "업무 홈 읽지 않은 받은 보고 카드가 방금 받은 보고를 센다",
+              "actions": [
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/main/DashboardApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/main/DashboardApiControllerTest.java",
+            "frontend/e2e/journeys/application-shell.spec.ts",
             "frontend/src/app/UnifiedDashboardClient.tsx",
             "frontend/src/app/__tests__/UnifiedDashboardClient.shell.test.tsx",
             "frontend/src/app/__tests__/WorkHome.equivalence.test.tsx",
@@ -149,8 +172,7 @@
         },
         {
           "id": "home.realtime-status",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "dashboard-stats-websocket",
           "actions": [
             "view-stats"
@@ -160,14 +182,24 @@
           "visibleLabel": "실시간 상태",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-20",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/application-shell.spec.ts",
+              "test": "업무 홈 실시간 상태가 서버가 방송한 통계를 보인다",
+              "actions": [
+                "view-stats"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/websocket/DashboardStatsEventListener.java",
             "api-server/src/main/java/nuri/config/websocket/WebSocketAuthorizationInterceptor.java",
             "api-server/src/test/java/nuri/config/websocket/WebSocketAuthorizationInterceptorTest.java",
             "business-app/src/main/java/nuri/business/service/dashboard/RealTimeDashboardService.java",
+            "frontend/e2e/journeys/application-shell.spec.ts",
             "frontend/src/app/page.tsx",
             "frontend/src/components/features/dashboard/RealTimeDashboard.tsx",
             "frontend/src/components/features/dashboard/RealTimeHomeSection.tsx",
@@ -232,7 +264,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "refresh",
@@ -310,8 +342,7 @@
         },
         {
           "id": "admin.recent-failed-requests",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "system-logs-api",
           "actions": [
             "refresh",
@@ -322,12 +353,23 @@
           "visibleLabel": "최근 실패 요청",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-20",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/system-observability.spec.ts",
+              "test": "관리 현황의 최근 실패 요청과 운영 신호의 관측 시각을 대조한다",
+              "actions": [
+                "refresh",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/log/SystemLogApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/log/SystemLogApiControllerTest.java",
+            "frontend/e2e/journeys/system-observability.spec.ts",
             "frontend/src/app/admin/AdminDashboardClient.tsx",
             "frontend/src/app/admin/__tests__/AdminDashboardClient.test.tsx",
             "frontend/src/app/admin/page.tsx",
@@ -337,8 +379,7 @@
         },
         {
           "id": "admin.operational-signals",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-operational-signals-api",
           "actions": [
             "refresh",
@@ -349,15 +390,26 @@
           "visibleLabel": "운영 신호",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-20",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/system-observability.spec.ts",
+              "test": "관리 현황의 최근 실패 요청과 운영 신호의 관측 시각을 대조한다",
+              "actions": [
+                "refresh",
+                "view-stats"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/dashboard/AdminDashboardApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/dashboard/AdminDashboardApiControllerTest.java",
             "api-server/src/test/java/nuri/security/RbacAuthorizationMatrixTest.java",
             "business-core/src/main/java/nuri/business/service/system/signal/OperationalSignalService.java",
             "business-core/src/test/java/nuri/business/service/system/signal/OperationalSignalServiceTest.java",
+            "frontend/e2e/journeys/system-observability.spec.ts",
             "frontend/src/app/admin/AdminDashboardClient.tsx",
             "frontend/src/app/admin/__tests__/AdminDashboardClient.test.tsx",
             "frontend/src/app/admin/page.tsx",
@@ -1639,7 +1691,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "approve",
@@ -1679,7 +1731,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "approve",
@@ -1700,8 +1752,8 @@
           "visibleLabel": "위키",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/src/app/admin/community/page.tsx"
@@ -1806,7 +1858,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "boards-api",
       "supportedActions": [
         "filter",
@@ -1836,8 +1888,7 @@
       "capabilities": [
         {
           "id": "board.post-list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "boards-api",
           "actions": [
             "filter",
@@ -1850,12 +1901,25 @@
           "visibleLabel": "게시판 선택·게시글 검색",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-articles.spec.ts",
+              "test": "게시판을 선택하고 게시글을 검색한 뒤 같은 조건으로 새로고침한다",
+              "actions": [
+                "filter",
+                "refresh",
+                "search",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/board/BoardApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/board/BoardApiControllerTest.java",
+            "frontend/e2e/journeys/board-articles.spec.ts",
             "frontend/src/app/admin/community/board/CommunityBoardClient.tsx",
             "frontend/src/app/admin/community/board/page.tsx",
             "frontend/src/hooks/api/use-board-options.ts",
@@ -1881,7 +1945,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "approve",
@@ -1921,7 +1985,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "approve",
@@ -1942,8 +2006,8 @@
           "visibleLabel": "위키",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/src/app/admin/community/boards/page.tsx"
@@ -1967,7 +2031,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "create",
@@ -2001,7 +2065,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "create",
@@ -2015,8 +2079,8 @@
           "visibleLabel": "새 게시글 작성",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/src/app/admin/community/boards/[id]/page.tsx"
@@ -2040,7 +2104,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "delete",
@@ -2070,8 +2134,7 @@
       "capabilities": [
         {
           "id": "board.detail-read",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "authenticated-boards+comments-api",
           "actions": [
             "view-article",
@@ -2082,10 +2145,27 @@
           "visibleLabel": "게시글 상세·댓글",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-08-21",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-articles.spec.ts",
+              "test": "CRUD Flow for Q&A Template",
+              "actions": [
+                "view-article"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/board-articles.spec.ts",
+              "test": "댓글: 작성 → 수정 → 삭제가 화면과 서버 양쪽에 반영된다",
+              "actions": [
+                "view-comments"
+              ]
+            }
+          ],
           "evidence": [
+            "frontend/e2e/journeys/board-articles.spec.ts",
             "frontend/src/app/admin/community/boards/detail/BoardDetailServer.ts",
             "frontend/src/app/admin/community/boards/detail/__tests__/BoardDetailServer.test.ts",
             "frontend/src/app/admin/community/boards/detail/page.tsx"
@@ -2093,8 +2173,7 @@
         },
         {
           "id": "board.detail-owner-mutations",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "boards-mutation-api",
           "actions": [
             "delete",
@@ -2104,17 +2183,28 @@
           "actorScope": "owner|ADMIN|SYSTEM",
           "visibleLabel": "게시글 수정·삭제",
           "primaryTask": false,
-          "evidenceLevel": "E3",
+          "evidenceLevel": "E4",
+          "decisionSafe": false,
+          "lastVerifiedAt": "2026-12-22",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-articles.spec.ts",
+              "test": "CRUD Flow for Q&A Template",
+              "actions": [
+                "delete",
+                "edit"
+              ]
+            }
+          ],
           "evidence": [
             "business-app/src/main/java/nuri/business/service/board/BoardService.java",
             "business-app/src/test/java/nuri/business/service/board/BoardServiceTest.java",
+            "frontend/e2e/journeys/board-articles.spec.ts",
             "frontend/src/app/admin/community/boards/detail/BoardDetailClient.tsx",
             "frontend/src/app/admin/community/boards/detail/__tests__/board-detail-authorization.test.ts",
             "frontend/src/app/admin/community/boards/detail/page.tsx"
-          ],
-          "decisionSafe": false,
-          "lastVerifiedAt": "2026-08-21",
-          "owner": "product/UX + domain owner"
+          ]
         }
       ],
       "evidence": [
@@ -2134,7 +2224,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "create",
@@ -2205,8 +2295,7 @@
         },
         {
           "id": "board.article-attachments",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "files-api",
           "actions": [
             "delete",
@@ -2217,14 +2306,25 @@
           "visibleLabel": "첨부파일",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-articles.spec.ts",
+              "test": "지운 파일을 바로 다시 고를 수 있고, 나눠 고른 파일이 차례로 붙는다",
+              "actions": [
+                "delete",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/file/FileApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/file/FileApiControllerTest.java",
             "business-core/src/main/java/nuri/business/service/file/FileAccessPolicy.java",
             "business-core/src/test/java/nuri/business/service/file/FileAccessPolicyTest.java",
+            "frontend/e2e/journeys/board-articles.spec.ts",
             "frontend/src/app/admin/community/boards/insert-board-article/BoardRegistClient.tsx",
             "frontend/src/app/admin/community/boards/insert-board-article/__tests__/BoardRegistClient.attachment.test.tsx",
             "frontend/src/app/admin/community/boards/insert-board-article/page.tsx",
@@ -2355,7 +2455,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "board-masters-api",
       "supportedActions": [
         "bulk-activate",
@@ -2386,14 +2486,13 @@
       "owner": "product/UX + domain owner",
       "capabilities": [
         {
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "unsupportedVisibleActions": [],
           "actorScope": "ADMIN|SYSTEM",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-23",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "id": "board.master-list",
           "dataSource": "board-masters-api",
@@ -2404,9 +2503,22 @@
             "view-list"
           ],
           "visibleLabel": "게시판 관리 목록",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-masters.spec.ts",
+              "test": "게시판 검색과 목록 갱신 후 선택한 게시판만 일괄 변경한다",
+              "actions": [
+                "filter",
+                "navigate",
+                "search",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/admin/content/board/BoardMasterApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/admin/content/board/BoardMasterApiControllerTest.java",
+            "frontend/e2e/journeys/board-masters.spec.ts",
             "frontend/src/app/admin/community/boards/master/BoardMasterListClient.tsx",
             "frontend/src/app/admin/community/boards/master/__tests__/BoardMasterListClient.test.tsx",
             "frontend/src/app/admin/community/boards/master/page.tsx",
@@ -2415,14 +2527,13 @@
           ]
         },
         {
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "unsupportedVisibleActions": [],
           "actorScope": "ADMIN|SYSTEM",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-23",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "id": "board.master-bulk",
           "dataSource": "board-masters-api",
@@ -2431,8 +2542,19 @@
             "bulk-deactivate"
           ],
           "visibleLabel": "사용으로 바꾸기·사용 안 함으로 바꾸기",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-masters.spec.ts",
+              "test": "게시판 검색과 목록 갱신 후 선택한 게시판만 일괄 변경한다",
+              "actions": [
+                "bulk-activate",
+                "bulk-deactivate"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/admin/content/board/BoardMasterApiController.java",
+            "frontend/e2e/journeys/board-masters.spec.ts",
             "frontend/src/app/admin/community/boards/master/BoardMasterListClient.tsx",
             "frontend/src/app/admin/community/boards/master/__tests__/BoardMasterListClient.test.tsx",
             "frontend/src/app/admin/community/boards/master/page.tsx"
@@ -2457,7 +2579,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "bulk-change-end",
@@ -2498,14 +2620,13 @@
       "owner": "product/UX + domain owner",
       "capabilities": [
         {
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "unsupportedVisibleActions": [],
           "actorScope": "ADMIN|SYSTEM",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-23",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "id": "board.operations-settings",
           "dataSource": "board-masters-api",
@@ -2515,8 +2636,26 @@
             "view-detail"
           ],
           "visibleLabel": "설정",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-masters.spec.ts",
+              "test": "합성 게시판의 영구 삭제를 취소하고 최종 삭제를 확인한다",
+              "actions": [
+                "delete"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/board-masters.spec.ts",
+              "test": "게시판 설정 충돌 시 최신 값과 내 입력을 다시 비교한 뒤 저장한다",
+              "actions": [
+                "edit",
+                "view-detail"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/admin/content/board/BoardMasterApiController.java",
+            "frontend/e2e/journeys/board-masters.spec.ts",
             "frontend/src/app/admin/community/boards/master/[id]/BoardChangeHistoryDialog.tsx",
             "frontend/src/app/admin/community/boards/master/[id]/BoardOperationsClient.tsx",
             "frontend/src/app/admin/community/boards/master/[id]/BoardSettingsTab.tsx",
@@ -2525,14 +2664,13 @@
           ]
         },
         {
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "unsupportedVisibleActions": [],
           "actorScope": "ADMIN|SYSTEM",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-23",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "id": "board.operations-posts",
           "dataSource": "boards-api",
@@ -2545,8 +2683,23 @@
             "view-status"
           ],
           "visibleLabel": "게시물",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-masters.spec.ts",
+              "test": "운영 화면의 다음 쪽과 게시 상태 필터에서 선택한 게시물을 연다",
+              "actions": [
+                "filter",
+                "paginate",
+                "search",
+                "select-detail",
+                "view-list",
+                "view-status"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/board/BoardApiController.java",
+            "frontend/e2e/journeys/board-masters.spec.ts",
             "frontend/src/app/admin/community/boards/components/PostingStatusBadge.tsx",
             "frontend/src/app/admin/community/boards/master/[id]/BoardPostsTab.tsx",
             "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardPostsTab.test.tsx",
@@ -2555,14 +2708,13 @@
           ]
         },
         {
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "unsupportedVisibleActions": [],
           "actorScope": "ADMIN|SYSTEM",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-23",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "id": "board.operations-post-period",
           "dataSource": "board-masters-api",
@@ -2572,8 +2724,26 @@
             "edit"
           ],
           "visibleLabel": "일정 바꾸기·종료일 바꾸기·종료일 해제하기",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-masters.spec.ts",
+              "test": "운영 화면 게시물 탭 — 예약 글 조회·일정 바꾸기로 공개·종료일 일괄 바꾸기·상단 고정 기본 상태",
+              "actions": [
+                "bulk-change-end",
+                "edit"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/board-masters.spec.ts",
+              "test": "두 게시물에 종료일을 지정했다가 해제하고 상세에서 대조한다",
+              "actions": [
+                "bulk-clear-end"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/admin/content/board/BoardMasterApiController.java",
+            "frontend/e2e/journeys/board-masters.spec.ts",
             "frontend/src/app/admin/community/boards/master/[id]/BoardPostBatchDialog.tsx",
             "frontend/src/app/admin/community/boards/master/[id]/BoardPostPeriodDialog.tsx",
             "frontend/src/app/admin/community/boards/master/[id]/BoardPostsTab.tsx",
@@ -2584,14 +2754,13 @@
           ]
         },
         {
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "unsupportedVisibleActions": [],
           "actorScope": "ADMIN|SYSTEM",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-23",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "id": "board.operations-post-pin",
           "dataSource": "board-masters-api",
@@ -2602,8 +2771,21 @@
             "unpin"
           ],
           "visibleLabel": "상단 고정 바꾸기·상단 고정하기·고정 해제하기",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-masters.spec.ts",
+              "test": "상단 고정 권한으로 한 글과 여러 글을 고정하고 해제한 결과를 원본과 비교한다",
+              "actions": [
+                "bulk-pin",
+                "bulk-unpin",
+                "pin",
+                "unpin"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/admin/content/board/BoardMasterApiController.java",
+            "frontend/e2e/journeys/board-masters.spec.ts",
             "frontend/src/app/admin/community/boards/master/[id]/BoardPostBatchDialog.tsx",
             "frontend/src/app/admin/community/boards/master/[id]/BoardPostPinDialog.tsx",
             "frontend/src/app/admin/community/boards/master/[id]/BoardPostsTab.tsx",
@@ -2614,14 +2796,13 @@
           ]
         },
         {
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "unsupportedVisibleActions": [],
           "actorScope": "ADMIN|SYSTEM",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-23",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "id": "board.operations-access",
           "dataSource": "board-masters+menus+communities-api",
@@ -2630,7 +2811,18 @@
             "view-status"
           ],
           "visibleLabel": "메뉴·접근",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-masters.spec.ts",
+              "test": "게시판 접근 상태와 메뉴 설정으로 이어지는 경로를 확인한다",
+              "actions": [
+                "navigate",
+                "view-status"
+              ]
+            }
+          ],
           "evidence": [
+            "frontend/e2e/journeys/board-masters.spec.ts",
             "frontend/src/app/admin/community/boards/master/[id]/BoardAccessTab.tsx",
             "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardAccessTab.test.tsx",
             "frontend/src/app/admin/community/boards/master/[id]/page.tsx",
@@ -2657,7 +2849,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "boards-api",
       "supportedActions": [
         "filter",
@@ -2689,8 +2881,7 @@
       "capabilities": [
         {
           "id": "board.post-list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "boards-api",
           "actions": [
             "filter",
@@ -2703,12 +2894,25 @@
           "visibleLabel": "게시글 목록·검색 필터",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-articles.spec.ts",
+              "test": "게시글 제목과 기간으로 검색하고 정렬을 바꿔 대상 글을 확인한다",
+              "actions": [
+                "filter",
+                "search",
+                "sort",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/board/BoardApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/board/BoardApiControllerTest.java",
+            "frontend/e2e/journeys/board-articles.spec.ts",
             "frontend/src/app/admin/community/boards/select-board-list/BoardListClient.tsx",
             "frontend/src/app/admin/community/boards/select-board-list/BoardListServer.ts",
             "frontend/src/app/admin/community/boards/select-board-list/__tests__/BoardListServer.generated-contract.test.ts",
@@ -2720,8 +2924,7 @@
         },
         {
           "id": "board.post-like",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "boards-api",
           "actions": [
             "like",
@@ -2732,11 +2935,22 @@
           "visibleLabel": "추천",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-23",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-articles.spec.ts",
+              "test": "게시글 추천 버튼을 누르면 표시된 추천 수가 바뀐다",
+              "actions": [
+                "like",
+                "unlike"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/board/BoardApiController.java",
+            "frontend/e2e/journeys/board-articles.spec.ts",
             "frontend/src/app/actions/__tests__/boardActions.test.ts",
             "frontend/src/app/actions/boardActions.ts",
             "frontend/src/app/admin/community/boards/detail/BoardDetailClient.tsx",
@@ -2767,7 +2981,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "create",
@@ -2801,7 +3015,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "create",
@@ -2815,8 +3029,8 @@
           "visibleLabel": "새 게시글 작성",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/src/app/admin/community/boards/write/page.tsx"
@@ -2841,7 +3055,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "templates-api",
       "supportedActions": [
         "create",
@@ -2906,8 +3120,7 @@
         },
         {
           "id": "template.manage",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "templates-api",
           "actions": [
             "create",
@@ -2919,12 +3132,24 @@
           "visibleLabel": "신규 템플릿 등록·수정·삭제",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-masters.spec.ts",
+              "test": "게시판 템플릿을 등록하고 저장된 이름을 수정한 뒤 삭제한다",
+              "actions": [
+                "create",
+                "delete",
+                "edit"
+              ]
+            }
+          ],
           "evidence": [
             "business-app/src/main/java/nuri/business/service/template/TmplatInfoService.java",
             "business-app/src/test/java/nuri/business/service/template/TmplatInfoServiceTest.java",
+            "frontend/e2e/journeys/board-masters.spec.ts",
             "frontend/src/app/admin/community/templates/TemplateAdminClient.tsx",
             "frontend/src/app/admin/community/templates/__tests__/TemplateAdminClient.test.tsx",
             "frontend/src/app/admin/community/templates/page.tsx"
@@ -2948,7 +3173,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "approve",
@@ -2987,8 +3212,7 @@
       "capabilities": [
         {
           "id": "knowledge.article-list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "boards-api",
           "actions": [
             "filter",
@@ -3002,12 +3226,26 @@
           "visibleLabel": "위키 문서 목록",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "위키 목록에서 쪽 이동과 검색 초기화와 분류 전환 후 이용 현황을 대조한다",
+              "actions": [
+                "filter",
+                "refresh",
+                "search",
+                "sort",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/board/BoardApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/board/BoardApiControllerTest.java",
+            "frontend/e2e/journeys/help-content.spec.ts",
             "frontend/src/app/admin/help/KnowledgeHubClient.tsx",
             "frontend/src/app/admin/help/__tests__/KnowledgeHubClient.pagination.test.tsx",
             "frontend/src/app/admin/help/page.tsx",
@@ -3017,8 +3255,7 @@
         },
         {
           "id": "knowledge.insights",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "boards-api",
           "actions": [
             "view-list",
@@ -3029,11 +3266,22 @@
           "visibleLabel": "인기 문서·최근 활동·게시판 이용 현황",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "위키 목록에서 쪽 이동과 검색 초기화와 분류 전환 후 이용 현황을 대조한다",
+              "actions": [
+                "view-list",
+                "view-stats"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/board/BoardApiController.java",
+            "frontend/e2e/journeys/help-content.spec.ts",
             "frontend/src/app/admin/help/KnowledgeHubClient.tsx",
             "frontend/src/app/admin/help/page.tsx",
             "frontend/src/services/business/knowledge/__tests__/knowledgeService.test.ts",
@@ -3042,8 +3290,7 @@
         },
         {
           "id": "community.manage",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-communities-api",
           "actions": [
             "approve",
@@ -3059,12 +3306,28 @@
           "visibleLabel": "커뮤니티 관리",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/community-navigation.spec.ts",
+              "test": "모임을 등록하고 가입 신청 반려와 재신청 승인 뒤 탈퇴와 폐쇄를 확인한다",
+              "actions": [
+                "approve",
+                "close",
+                "create",
+                "edit",
+                "reject",
+                "view-list",
+                "withdraw"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/admin/content/community/CommunityApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/admin/content/community/CommunityApiControllerTest.java",
+            "frontend/e2e/journeys/community-navigation.spec.ts",
             "frontend/src/app/admin/help/KnowledgeHubClient.tsx",
             "frontend/src/app/admin/help/page.tsx",
             "frontend/src/components/business/community/CommunityManageDialog.tsx",
@@ -3095,7 +3358,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "open-create-form",
@@ -3130,8 +3393,7 @@
       "capabilities": [
         {
           "id": "knowledge.document-list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "boards-api",
           "actions": [
             "open-create-form",
@@ -3148,12 +3410,29 @@
           "visibleLabel": "자주 묻는 질문",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "자주 묻는 질문 목록에서 쪽 이동과 검색 초기화와 분류 전환 후 이용 현황을 대조한다",
+              "actions": [
+                "open-create-form",
+                "paginate",
+                "refresh",
+                "search",
+                "sort",
+                "tab-filter",
+                "view-detail",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/board/BoardApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/board/BoardApiControllerTest.java",
+            "frontend/e2e/journeys/help-content.spec.ts",
             "frontend/src/app/admin/help/KnowledgeHubClient.tsx",
             "frontend/src/app/admin/help/__tests__/KnowledgeHubClient.pagination.test.tsx",
             "frontend/src/app/admin/help/faq/page.tsx",
@@ -3163,8 +3442,7 @@
         },
         {
           "id": "knowledge.popular-recent",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "boards-api",
           "actions": [
             "view-detail",
@@ -3175,11 +3453,22 @@
           "visibleLabel": "인기 문서 · 최근 활동",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "자주 묻는 질문 목록에서 쪽 이동과 검색 초기화와 분류 전환 후 이용 현황을 대조한다",
+              "actions": [
+                "view-detail",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/board/BoardApiController.java",
+            "frontend/e2e/journeys/help-content.spec.ts",
             "frontend/src/app/admin/help/KnowledgeHubClient.tsx",
             "frontend/src/app/admin/help/faq/page.tsx",
             "frontend/src/services/business/knowledge/__tests__/knowledgeService.test.ts",
@@ -3188,8 +3477,7 @@
         },
         {
           "id": "knowledge.board-stats",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "board-stats-api",
           "actions": [
             "view-summary"
@@ -3199,12 +3487,22 @@
           "visibleLabel": "게시판 이용 현황",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "자주 묻는 질문 목록에서 쪽 이동과 검색 초기화와 분류 전환 후 이용 현황을 대조한다",
+              "actions": [
+                "view-summary"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/board/BoardApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/board/BoardApiControllerTest.java",
+            "frontend/e2e/journeys/help-content.spec.ts",
             "frontend/src/app/admin/help/KnowledgeHubClient.tsx",
             "frontend/src/app/admin/help/__tests__/KnowledgeHubClient.accessibility.test.tsx",
             "frontend/src/app/admin/help/faq/page.tsx",
@@ -3229,7 +3527,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "open-create-form",
@@ -3264,8 +3562,7 @@
       "capabilities": [
         {
           "id": "knowledge.document-list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "boards-api",
           "actions": [
             "open-create-form",
@@ -3282,12 +3579,29 @@
           "visibleLabel": "질의응답",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "질의응답 목록에서 쪽 이동과 검색 초기화와 분류 전환 후 이용 현황을 대조한다",
+              "actions": [
+                "open-create-form",
+                "paginate",
+                "refresh",
+                "search",
+                "sort",
+                "tab-filter",
+                "view-detail",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/board/BoardApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/board/BoardApiControllerTest.java",
+            "frontend/e2e/journeys/help-content.spec.ts",
             "frontend/src/app/admin/help/KnowledgeHubClient.tsx",
             "frontend/src/app/admin/help/__tests__/KnowledgeHubClient.pagination.test.tsx",
             "frontend/src/app/admin/help/qna/page.tsx",
@@ -3297,8 +3611,7 @@
         },
         {
           "id": "knowledge.popular-recent",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "boards-api",
           "actions": [
             "view-detail",
@@ -3309,11 +3622,22 @@
           "visibleLabel": "인기 문서 · 최근 활동",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "질의응답 목록에서 쪽 이동과 검색 초기화와 분류 전환 후 이용 현황을 대조한다",
+              "actions": [
+                "view-detail",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/board/BoardApiController.java",
+            "frontend/e2e/journeys/help-content.spec.ts",
             "frontend/src/app/admin/help/KnowledgeHubClient.tsx",
             "frontend/src/app/admin/help/qna/page.tsx",
             "frontend/src/services/business/knowledge/__tests__/knowledgeService.test.ts",
@@ -3322,8 +3646,7 @@
         },
         {
           "id": "knowledge.board-stats",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "board-stats-api",
           "actions": [
             "view-summary"
@@ -3333,12 +3656,22 @@
           "visibleLabel": "게시판 이용 현황",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "질의응답 목록에서 쪽 이동과 검색 초기화와 분류 전환 후 이용 현황을 대조한다",
+              "actions": [
+                "view-summary"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/board/BoardApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/board/BoardApiControllerTest.java",
+            "frontend/e2e/journeys/help-content.spec.ts",
             "frontend/src/app/admin/help/KnowledgeHubClient.tsx",
             "frontend/src/app/admin/help/__tests__/KnowledgeHubClient.accessibility.test.tsx",
             "frontend/src/app/admin/help/qna/page.tsx",
@@ -3508,7 +3841,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "export",
@@ -3552,7 +3885,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "export",
@@ -3569,8 +3902,8 @@
           "visibleLabel": "시스템 로그(감사 보기)",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/next.config.ts",
@@ -3596,7 +3929,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "approve-application",
@@ -3627,8 +3960,7 @@
       "capabilities": [
         {
           "id": "event.list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-operation-events-api",
           "actions": [
             "paginate",
@@ -3640,13 +3972,31 @@
           "visibleLabel": "행사 목록",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/event-administration.spec.ts",
+              "test": "행사 검색 결과의 두 번째 쪽에서 다른 제목을 검색하면 첫 쪽 한 건으로 돌아온다",
+              "actions": [
+                "paginate"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/event-administration.spec.ts",
+              "test": "Event Operations: Full Event Lifecycle",
+              "actions": [
+                "search",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/operation/EventApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/operation/EventApiControllerTest.java",
             "business-app/src/test/java/nuri/business/service/event/EventInfoServiceTest.java",
+            "frontend/e2e/journeys/event-administration.spec.ts",
             "frontend/src/app/admin/operation/events/EventManagementClient.tsx",
             "frontend/src/app/admin/operation/events/__tests__/EventEdit.test.tsx",
             "frontend/src/app/admin/operation/events/page.tsx",
@@ -3656,8 +4006,7 @@
         },
         {
           "id": "event.mutations",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-operation-events-api",
           "actions": [
             "create",
@@ -3669,12 +4018,24 @@
           "visibleLabel": "행사 등록 · 수정 · 삭제",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/event-administration.spec.ts",
+              "test": "Event Operations: Full Event Lifecycle",
+              "actions": [
+                "create",
+                "delete",
+                "edit"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/operation/EventApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/operation/EventApiControllerTest.java",
+            "frontend/e2e/journeys/event-administration.spec.ts",
             "frontend/src/app/admin/operation/events/EventManagementClient.tsx",
             "frontend/src/app/admin/operation/events/__tests__/EventCreateSubmit.test.tsx",
             "frontend/src/app/admin/operation/events/__tests__/EventEdit.test.tsx",
@@ -3721,8 +4082,7 @@
         },
         {
           "id": "event.application-rejection",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-event-applications-api",
           "actions": [
             "reject-application"
@@ -3732,13 +4092,30 @@
           "visibleLabel": "행사 신청 반려",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-12",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/event-administration.spec.ts",
+              "test": "승인한 신청을 반려한 뒤 이전 버전으로는 다시 승인할 수 없다",
+              "actions": [
+                "reject-application"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/event-administration.spec.ts",
+              "test": "승인 대기 신청을 반려하면 신청자 화면과 알림에 결과가 반영된다",
+              "actions": [
+                "reject-application"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/operation/EventApplicationAdminApiController.java",
             "business-app/src/main/java/nuri/business/service/event/EventApplicationService.java",
             "business-app/src/test/java/nuri/business/service/event/EventApplicationServiceTest.java",
+            "frontend/e2e/journeys/event-administration.spec.ts",
             "frontend/src/app/admin/operation/events/EventApplicationsPanel.tsx",
             "frontend/src/app/admin/operation/events/EventManagementClient.tsx",
             "frontend/src/app/admin/operation/events/__tests__/EventApplicationsPanel.test.tsx",
@@ -3764,7 +4141,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-operation-external-hr-api",
       "supportedActions": [
         "create",
@@ -3793,8 +4170,7 @@
       "capabilities": [
         {
           "id": "external-hr.list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-operation-external-hr-api",
           "actions": [
             "paginate",
@@ -3807,12 +4183,32 @@
           "visibleLabel": "외부 인사 목록",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/work-reports.spec.ts",
+              "test": "행사 외부 인사를 검색하고 다음 쪽의 이름과 등록 정보를 대조한다",
+              "actions": [
+                "paginate",
+                "refresh"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/operations-navigation.spec.ts",
+              "test": "외부 인사 목록을 검색하고 등록 버튼을 표시한다",
+              "actions": [
+                "search",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/operation/ExternalHrApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/operation/ExternalHrApiControllerTest.java",
+            "frontend/e2e/journeys/operations-navigation.spec.ts",
+            "frontend/e2e/journeys/work-reports.spec.ts",
             "frontend/src/app/admin/operation/external-hr/ExternalHrClient.tsx",
             "frontend/src/app/admin/operation/external-hr/__tests__/ExternalHrEventColumn.test.tsx",
             "frontend/src/app/admin/operation/external-hr/page.tsx",
@@ -3821,8 +4217,7 @@
         },
         {
           "id": "external-hr.mutations",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-operation-external-hr-api",
           "actions": [
             "create",
@@ -3834,12 +4229,24 @@
           "visibleLabel": "인사 등록 · 수정 · 삭제",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/work-reports.spec.ts",
+              "test": "외부 인사 등록과 수정 뒤 해당 행사에서 삭제한다",
+              "actions": [
+                "create",
+                "delete",
+                "edit"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/operation/ExternalHrApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/operation/ExternalHrApiControllerTest.java",
+            "frontend/e2e/journeys/work-reports.spec.ts",
             "frontend/src/app/admin/operation/external-hr/ExternalHrClient.tsx",
             "frontend/src/app/admin/operation/external-hr/__tests__/ExternalHrClient.form-validation.test.tsx",
             "frontend/src/app/admin/operation/external-hr/__tests__/ExternalHrClient.row-actions.test.tsx",
@@ -3866,7 +4273,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "memo-reports-api",
       "supportedActions": [
         "create",
@@ -3899,8 +4306,7 @@
       "capabilities": [
         {
           "id": "memo-report.list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "memo-reports-api",
           "actions": [
             "paginate",
@@ -3913,12 +4319,31 @@
           "visibleLabel": "메모 보고 구분(수신함·발신함·전체)",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/work-reports.spec.ts",
+              "test": "보고 제목으로 보고함을 좁히고 받은 보고와 보낸 보고를 구분한다",
+              "actions": [
+                "paginate"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/work-reports.spec.ts",
+              "test": "메모 보고의 발신함과 수신함 및 관리자 전체 탭의 조회 범위를 대조한다",
+              "actions": [
+                "search",
+                "tab-filter",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/memoreport/MemoReportApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/memoreport/MemoReportApiControllerTest.java",
+            "frontend/e2e/journeys/work-reports.spec.ts",
             "frontend/src/app/admin/operation/memo-reports/MemoReportManagementClient.tsx",
             "frontend/src/app/admin/operation/memo-reports/__tests__/MemoReportDetail.test.tsx",
             "frontend/src/app/admin/operation/memo-reports/page.tsx",
@@ -3927,8 +4352,7 @@
         },
         {
           "id": "memo-report.compose",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "memo-reports-api",
           "actions": [
             "create"
@@ -3938,11 +4362,21 @@
           "visibleLabel": "보고 작성",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/work-reports.spec.ts",
+              "test": "선택한 수신자가 보고 수정 후에도 유지되고 삭제 후 목록에서 사라진다",
+              "actions": [
+                "create"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/memoreport/MemoReportApiController.java",
+            "frontend/e2e/journeys/work-reports.spec.ts",
             "frontend/src/app/admin/operation/memo-reports/MemoReportManagementClient.tsx",
             "frontend/src/app/admin/operation/memo-reports/__tests__/MemoReportDetail.test.tsx",
             "frontend/src/app/admin/operation/memo-reports/page.tsx"
@@ -3985,8 +4419,7 @@
         },
         {
           "id": "memo-report.owner-mutations",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "memo-reports-api",
           "actions": [
             "delete",
@@ -3997,12 +4430,23 @@
           "visibleLabel": "보고 수정 · 삭제",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/work-reports.spec.ts",
+              "test": "선택한 수신자가 보고 수정 후에도 유지되고 삭제 후 목록에서 사라진다",
+              "actions": [
+                "delete",
+                "edit"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/memoreport/MemoReportApiController.java",
             "business-app/src/main/java/nuri/business/service/memoreport/MemoReportService.java",
+            "frontend/e2e/journeys/work-reports.spec.ts",
             "frontend/src/app/admin/operation/memo-reports/MemoReportManagementClient.tsx",
             "frontend/src/app/admin/operation/memo-reports/__tests__/MemoReportDetail.test.tsx",
             "frontend/src/app/admin/operation/memo-reports/page.tsx"
@@ -4279,7 +4723,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "export",
@@ -4323,7 +4767,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "export",
@@ -4340,8 +4784,8 @@
           "visibleLabel": "시스템 로그(감사 보기)",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/next.config.ts",
@@ -4367,7 +4811,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-authorization-api",
       "supportedActions": [
         "assign",
@@ -4411,8 +4855,7 @@
       "capabilities": [
         {
           "id": "authorization.group-grants",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-authorization-api",
           "actions": [
             "create",
@@ -4430,12 +4873,43 @@
           "visibleLabel": "그룹 · 기능권한",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-05",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/security-administration.spec.ts",
+              "test": "권한 그룹·사용자 분류 그룹 등록과 퇴역 롤 경로 이동",
+              "actions": [
+                "create"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/authorization.spec.ts",
+              "test": "권한 그룹 검색과 삭제 후 목록 갱신은 삭제한 그룹을 다시 조회하지 않는다",
+              "actions": [
+                "delete",
+                "filter",
+                "preview"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/security-administration.spec.ts",
+              "test": "그룹 합집합·부분/완전 회수·403·오래된 버전 409와 검색 중 전체 선택 보존",
+              "actions": [
+                "edit",
+                "save",
+                "search",
+                "view-detail",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/AuthorizationApiController.java",
             "business-core/src/test/java/nuri/business/service/auth/AuthorizationAdministrationServiceTest.java",
+            "frontend/e2e/journeys/authorization.spec.ts",
+            "frontend/e2e/journeys/security-administration.spec.ts",
             "frontend/src/app/admin/security/authority/SecurityHubClient.tsx",
             "frontend/src/app/admin/security/authority/__tests__/ScreenPermissionTable.test.tsx",
             "frontend/src/app/admin/security/authority/__tests__/SecurityHubClient.test.tsx",
@@ -4457,8 +4931,7 @@
         },
         {
           "id": "authorization.user-memberships",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-authorization-api",
           "actions": [
             "paginate",
@@ -4472,11 +4945,25 @@
           "visibleLabel": "사용자 배정",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-02",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/authorization.spec.ts",
+              "test": "사용자 배정과 구성원 목록의 다음 쪽에서 동일한 권한 변경과 이력을 확인한다",
+              "actions": [
+                "paginate",
+                "preview",
+                "save",
+                "search",
+                "view-detail"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/AuthorizationApiController.java",
+            "frontend/e2e/journeys/authorization.spec.ts",
             "frontend/src/app/admin/security/authority/SecurityHubClient.tsx",
             "frontend/src/app/admin/security/authority/__tests__/SecurityHubClient.test.tsx",
             "frontend/src/app/admin/security/authority/components/AuthorizationMembershipEditor.tsx",
@@ -4486,8 +4973,7 @@
         },
         {
           "id": "authorization.history",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-authorization-api",
           "actions": [
             "filter",
@@ -4499,11 +4985,23 @@
           "visibleLabel": "변경 이력",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-02",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/authorization.spec.ts",
+              "test": "사용자 배정과 구성원 목록의 다음 쪽에서 동일한 권한 변경과 이력을 확인한다",
+              "actions": [
+                "filter",
+                "paginate",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/AuthorizationApiController.java",
+            "frontend/e2e/journeys/authorization.spec.ts",
             "frontend/src/app/admin/security/authority/__tests__/SecurityHubClient.test.tsx",
             "frontend/src/app/admin/security/authority/components/AuthorizationHistory.tsx",
             "frontend/src/app/admin/security/authority/components/GroupChangeHistory.tsx",
@@ -4512,8 +5010,7 @@
         },
         {
           "id": "authorization.group-members",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-authorization-api",
           "actions": [
             "assign",
@@ -4527,11 +5024,32 @@
           "visibleLabel": "구성원",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-02",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/security-administration.spec.ts",
+              "test": "구성원 추가·회수는 권한 초안을 흔들지 않고, 복제한 그룹은 원본 권한과 사유를 남긴다",
+              "actions": [
+                "assign",
+                "revoke",
+                "view-list"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/authorization.spec.ts",
+              "test": "사용자 배정과 구성원 목록의 다음 쪽에서 동일한 권한 변경과 이력을 확인한다",
+              "actions": [
+                "paginate",
+                "search"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/AuthorizationApiController.java",
+            "frontend/e2e/journeys/authorization.spec.ts",
+            "frontend/e2e/journeys/security-administration.spec.ts",
             "frontend/src/app/admin/security/authority/__tests__/AuthorizationGroupMembers.test.tsx",
             "frontend/src/app/admin/security/authority/__tests__/GroupMemberAddDialog.test.tsx",
             "frontend/src/app/admin/security/authority/components/AuthorizationGroupMembers.tsx",
@@ -4573,8 +5091,7 @@
         },
         {
           "id": "authorization.permission-bundles",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-authorization-api",
           "actions": [
             "assign",
@@ -4585,11 +5102,22 @@
           "visibleLabel": "권한 묶음 적용",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-02",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/security-administration.spec.ts",
+              "test": "묶음을 더해 저장하면 기능권한과 상위 메뉴까지의 메뉴 표시가 저장되고, 비교가 그 그룹의 편집기로 옮긴다",
+              "actions": [
+                "assign",
+                "preview"
+              ]
+            }
+          ],
           "evidence": [
             "config/governance/permission-bundles.json",
+            "frontend/e2e/journeys/security-administration.spec.ts",
             "frontend/src/app/admin/security/authority/__tests__/PermissionBundleDialog.test.tsx",
             "frontend/src/app/admin/security/authority/__tests__/permission-bundle-model.test.ts",
             "frontend/src/app/admin/security/authority/components/AuthorizationGroupEditor.tsx",
@@ -4600,8 +5128,7 @@
         },
         {
           "id": "authorization.group-comparison",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-authorization-api",
           "actions": [
             "filter",
@@ -4612,11 +5139,22 @@
           "visibleLabel": "그룹 비교",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-02",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/authorization.spec.ts",
+              "test": "두 그룹의 기능별 권한을 비교하고 차이만 표시한다",
+              "actions": [
+                "filter",
+                "view-detail"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/AuthorizationApiController.java",
+            "frontend/e2e/journeys/authorization.spec.ts",
             "frontend/src/app/admin/security/authority/SecurityHubClient.tsx",
             "frontend/src/app/admin/security/authority/__tests__/SecurityHubClient.bundle-compare.test.tsx",
             "frontend/src/app/admin/security/authority/__tests__/group-comparison-model.test.ts",
@@ -4643,7 +5181,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-authorization-api",
       "supportedActions": [
         "assign",
@@ -4720,8 +5258,7 @@
         },
         {
           "id": "authorization.department-roster",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-authorization-api",
           "actions": [
             "refresh",
@@ -4734,11 +5271,24 @@
           "visibleLabel": "부서",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/authorization.spec.ts",
+              "test": "부서 검색으로 명부를 선택하고 새로 조회한 부서와 버전이 일치한다",
+              "actions": [
+                "refresh",
+                "search",
+                "view-detail",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/AuthorizationApiController.java",
+            "frontend/e2e/journeys/authorization.spec.ts",
             "frontend/src/app/admin/security/dept-authority/SecurityDeptAuthorityClient.tsx",
             "frontend/src/app/admin/security/dept-authority/__tests__/SecurityDeptAuthorityClient.contract.test.tsx",
             "frontend/src/app/admin/security/dept-authority/page.tsx"
@@ -4763,7 +5313,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-groups-api",
       "supportedActions": [
         "bulk-delete",
@@ -4803,8 +5353,7 @@
       "capabilities": [
         {
           "id": "class-group.list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-groups-api",
           "actions": [
             "paginate",
@@ -4817,12 +5366,25 @@
           "visibleLabel": "사용자 분류 그룹 목록",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/authorization.spec.ts",
+              "test": "사용자 분류 그룹의 마지막 쪽에서 수정과 삭제 후 두 그룹만 선택해 삭제한다",
+              "actions": [
+                "paginate",
+                "refresh",
+                "search",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/GroupApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/GroupApiControllerTest.java",
+            "frontend/e2e/journeys/authorization.spec.ts",
             "frontend/src/app/admin/security/group/SecurityGroupClient.tsx",
             "frontend/src/app/admin/security/group/__tests__/SecurityGroupClient.test.tsx",
             "frontend/src/app/admin/security/group/page.tsx",
@@ -4831,8 +5393,7 @@
         },
         {
           "id": "class-group.mutations",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-groups-api",
           "actions": [
             "bulk-delete",
@@ -4845,12 +5406,32 @@
           "visibleLabel": "분류 그룹 등록 · 수정 · 삭제",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/authorization.spec.ts",
+              "test": "사용자 분류 그룹의 마지막 쪽에서 수정과 삭제 후 두 그룹만 선택해 삭제한다",
+              "actions": [
+                "bulk-delete",
+                "delete",
+                "edit"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/security-administration.spec.ts",
+              "test": "권한 그룹·사용자 분류 그룹 등록과 퇴역 롤 경로 이동",
+              "actions": [
+                "create"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/GroupApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/GroupApiControllerTest.java",
+            "frontend/e2e/journeys/authorization.spec.ts",
+            "frontend/e2e/journeys/security-administration.spec.ts",
             "frontend/src/app/admin/security/group/SecurityGroupClient.tsx",
             "frontend/src/app/admin/security/group/__tests__/SecurityGroupClient.test.tsx",
             "frontend/src/app/admin/security/group/page.tsx",
@@ -4876,7 +5457,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-login-policies-api",
       "supportedActions": [
         "create",
@@ -4916,8 +5497,7 @@
       "capabilities": [
         {
           "id": "login-policy.list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-login-policies-api",
           "actions": [
             "paginate",
@@ -4931,12 +5511,26 @@
           "visibleLabel": "로그인 정책 목록(전체 사용자)",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/authorization.spec.ts",
+              "test": "사용자 ID로 로그인 정책을 설정하고 수정과 해제 뒤 목록 두 번째 쪽을 확인한다",
+              "actions": [
+                "paginate",
+                "refresh",
+                "reset",
+                "search",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/login/LoginPolicyApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/login/LoginPolicyApiControllerTest.java",
+            "frontend/e2e/journeys/authorization.spec.ts",
             "frontend/src/app/admin/security/login-policy/LoginPolicyAdminClient.tsx",
             "frontend/src/app/admin/security/login-policy/__tests__/LoginPolicyAdminClient.behavior.test.tsx",
             "frontend/src/app/admin/security/login-policy/page.tsx",
@@ -4945,8 +5539,7 @@
         },
         {
           "id": "login-policy.mutations",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-login-policies-api",
           "actions": [
             "create",
@@ -4958,12 +5551,24 @@
           "visibleLabel": "로그인 정책 수정 · 해제",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/authorization.spec.ts",
+              "test": "사용자 ID로 로그인 정책을 설정하고 수정과 해제 뒤 목록 두 번째 쪽을 확인한다",
+              "actions": [
+                "create",
+                "delete",
+                "edit"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/login/LoginPolicyApiController.java",
             "business-core/src/test/java/nuri/business/service/login/LoginPolicyManageServiceTest.java",
+            "frontend/e2e/journeys/authorization.spec.ts",
             "frontend/src/app/admin/security/login-policy/LoginPolicyAdminClient.tsx",
             "frontend/src/app/admin/security/login-policy/__tests__/LoginPolicyAdminClient.behavior.test.tsx",
             "frontend/src/app/admin/security/login-policy/page.tsx",
@@ -4989,7 +5594,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-authorization-api",
       "supportedActions": [
         "assign",
@@ -5036,7 +5641,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "admin-authorization-api",
           "actions": [
             "assign",
@@ -5057,8 +5662,8 @@
           "visibleLabel": "권한 그룹 관리",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/src/app/admin/security/role/page.tsx"
@@ -5083,7 +5688,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-statistics-api",
       "supportedActions": [
         "export",
@@ -5121,8 +5726,7 @@
       "capabilities": [
         {
           "id": "stats.connect-trend",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-statistics-api",
           "actions": [
             "export",
@@ -5136,9 +5740,22 @@
           "visibleLabel": "일자별 접속 통계",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/statistics.spec.ts",
+              "test": "접속 통계 차트를 새로고침하고 CSV를 내려받는다",
+              "actions": [
+                "export",
+                "paginate",
+                "refresh",
+                "view-chart",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/stats/StatisticsApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/stats/StatisticsApiControllerTest.java",
@@ -5204,7 +5821,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "export",
@@ -5236,8 +5853,7 @@
       "capabilities": [
         {
           "id": "stats.content-trend",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-statistics-api",
           "actions": [
             "export",
@@ -5251,9 +5867,22 @@
           "visibleLabel": "콘텐츠 지표 분석",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-20",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/statistics.spec.ts",
+              "test": "콘텐츠 지표에서 방금 쓴 글이 오늘 등록 건수에 잡히고 쪽·차트·내보내기·새로고침이 같은 계열을 따른다",
+              "actions": [
+                "export",
+                "paginate",
+                "refresh",
+                "view-chart",
+                "view-summary"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/stats/StatisticsApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/stats/StatisticsApiControllerTest.java",
@@ -5269,8 +5898,7 @@
         },
         {
           "id": "stats.survey-list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-surveys-api",
           "actions": [
             "export",
@@ -5281,11 +5909,22 @@
           "visibleLabel": "설문조사 분석",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/statistics.spec.ts",
+              "test": "게시물 통계의 설문조사 분석 목록에서 합성 설문을 찾아 파일을 내려받는다",
+              "actions": [
+                "export",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyApiController.java",
+            "frontend/e2e/journeys/statistics.spec.ts",
             "frontend/src/app/admin/stats/IntelligenceHubClient.tsx",
             "frontend/src/app/admin/stats/board/page.tsx",
             "frontend/src/app/admin/survey/components/StatsHubSurveyTab.tsx",
@@ -5313,7 +5952,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-statistics-connect-api",
       "supportedActions": [
         "export",
@@ -5350,8 +5989,7 @@
       "capabilities": [
         {
           "id": "stats.system-activity",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-statistics-connect-api",
           "actions": [
             "export",
@@ -5365,13 +6003,33 @@
           "visibleLabel": "시스템 활성 지표",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-20",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/statistics.spec.ts",
+              "test": "기간을 바꾸면 성공 로그인·사용자 활동의 표와 차트가 그 기간으로 바뀌고 기록이 없는 날은 0 이다",
+              "actions": [
+                "export",
+                "paginate",
+                "view-chart",
+                "view-summary"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/statistics.spec.ts",
+              "test": "성공 로그인 통계의 기간 합계와 표의 다음 쪽을 확인하고 갱신 후 파일을 내려받는다",
+              "actions": [
+                "refresh"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/stats/StatisticsApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/stats/StatisticsApiControllerTest.java",
             "business-core/src/main/java/nuri/business/service/stats/ReportStatsService.java",
+            "frontend/e2e/journeys/statistics.spec.ts",
             "frontend/src/app/admin/stats/IntelligenceHubClient.tsx",
             "frontend/src/app/admin/stats/screen/page.tsx",
             "frontend/src/services/foundation/system/StatsAdminService.ts"
@@ -5396,7 +6054,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-statistics-user-api",
       "supportedActions": [
         "export",
@@ -5433,8 +6091,7 @@
       "capabilities": [
         {
           "id": "stats.user-activity",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-statistics-user-api",
           "actions": [
             "export",
@@ -5448,15 +6105,35 @@
           "visibleLabel": "사용자 통계 분석",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-20",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/statistics.spec.ts",
+              "test": "기간을 바꾸면 성공 로그인·사용자 활동의 표와 차트가 그 기간으로 바뀌고 기록이 없는 날은 0 이다",
+              "actions": [
+                "export",
+                "paginate",
+                "view-chart"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/statistics.spec.ts",
+              "test": "사용자 활동 통계의 기간 합계와 표의 다음 쪽을 확인하고 갱신 후 파일을 내려받는다",
+              "actions": [
+                "refresh",
+                "view-summary"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/stats/StatisticsApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/stats/StatisticsApiControllerTest.java",
             "api-server/src/test/java/nuri/api/schema/UserActivityUpsertIntegrationTest.java",
             "business-core/src/main/java/nuri/business/service/log/UserActivityLogAggregator.java",
             "business-core/src/main/java/nuri/business/service/stats/ReportStatsService.java",
+            "frontend/e2e/journeys/statistics.spec.ts",
             "frontend/src/app/admin/stats/IntelligenceHubClient.tsx",
             "frontend/src/app/admin/stats/user/page.tsx",
             "frontend/src/services/foundation/system/StatsAdminService.ts"
@@ -5481,7 +6158,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "create",
@@ -5518,7 +6195,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "create",
@@ -5535,8 +6212,8 @@
           "visibleLabel": "여론조사 관리",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/src/app/admin/survey/page.tsx"
@@ -5561,7 +6238,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "create",
@@ -5595,8 +6272,7 @@
       "capabilities": [
         {
           "id": "survey.poll-management",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "polls-api",
           "actions": [
             "create",
@@ -5609,12 +6285,25 @@
           "visibleLabel": "여론조사 관리",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/online-polls.spec.ts",
+              "test": "여론조사를 등록하고 응답 전에 선택지를 고친 뒤 첫 응답과 집계가 보존되는지 확인한다",
+              "actions": [
+                "create",
+                "refresh",
+                "search",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/poll/PollApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/poll/PollApiControllerTest.java",
+            "frontend/e2e/journeys/online-polls.spec.ts",
             "frontend/src/app/admin/survey/hub/SurveyHubClient.tsx",
             "frontend/src/app/admin/survey/hub/page.tsx",
             "frontend/src/app/admin/survey/manage/SurveyFormDialog.tsx",
@@ -5625,8 +6314,7 @@
         },
         {
           "id": "survey.questionnaire-template-management",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-surveys-api",
           "actions": [
             "create",
@@ -5640,12 +6328,26 @@
           "visibleLabel": "설문지·문항 · 템플릿",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/public-navigation.spec.ts",
+              "test": "설문 템플릿: 화면에서 추가·상세 열기·수정·삭제가 서버에 반영된다",
+              "actions": [
+                "create",
+                "delete",
+                "edit",
+                "view-detail",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyApiControllerTest.java",
+            "frontend/e2e/journeys/public-navigation.spec.ts",
             "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
             "frontend/src/app/admin/survey/components/SurveyTemplatesPanel.tsx",
             "frontend/src/app/admin/survey/components/__tests__/SurveyQuestionsPanel.test.tsx",
@@ -5691,8 +6393,7 @@
         },
         {
           "id": "survey.usage-summary",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-surveys-api+admin-statistics-summary-api",
           "actions": [
             "refresh",
@@ -5703,12 +6404,23 @@
           "visibleLabel": "설문지 및 서비스 이용 현황",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/online-polls.spec.ts",
+              "test": "설문 현황을 갱신하고 응답 전 비공개와 제출 후 항목별 통계를 비교한다",
+              "actions": [
+                "refresh",
+                "view-summary"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyApiControllerTest.java",
             "business-core/src/test/java/nuri/business/service/stats/ReportStatsServiceTest.java",
+            "frontend/e2e/journeys/online-polls.spec.ts",
             "frontend/src/app/admin/survey/hub/SurveyHubClient.tsx",
             "frontend/src/app/admin/survey/hub/page.tsx",
             "frontend/src/services/foundation/system/StatsAdminService.ts",
@@ -5734,7 +6446,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "create",
@@ -5772,7 +6484,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "create",
@@ -5789,8 +6501,8 @@
           "visibleLabel": "여론조사 관리",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/next.config.ts",
@@ -5816,7 +6528,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "create",
@@ -5854,7 +6566,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "create",
@@ -5871,8 +6583,8 @@
           "visibleLabel": "여론조사 관리",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/next.config.ts",
@@ -5898,11 +6610,12 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "delete",
         "edit",
+        "edit-choices",
         "refresh",
         "view-detail"
       ],
@@ -5928,8 +6641,7 @@
       "capabilities": [
         {
           "id": "poll.detail-read",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "polls-api",
           "actions": [
             "refresh",
@@ -5940,12 +6652,23 @@
           "visibleLabel": "설문 상세 · 응답 선택지",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-08",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/online-polls.spec.ts",
+              "test": "여론조사를 등록하고 응답 전에 선택지를 고친 뒤 첫 응답과 집계가 보존되는지 확인한다",
+              "actions": [
+                "refresh",
+                "view-detail"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/poll/PollApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/poll/PollApiControllerTest.java",
+            "frontend/e2e/journeys/online-polls.spec.ts",
             "frontend/src/app/admin/survey/manage/[id]/SurveyManageDetailClient.tsx",
             "frontend/src/app/admin/survey/manage/[id]/page.tsx",
             "frontend/src/app/admin/survey/manage/__tests__/SurveyManageDetailActions.test.tsx",
@@ -5954,8 +6677,7 @@
         },
         {
           "id": "poll.edit-delete",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "polls-mutation-api",
           "actions": [
             "delete",
@@ -5966,13 +6688,24 @@
           "visibleLabel": "수정 · 설문 삭제",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/online-polls.spec.ts",
+              "test": "여론조사를 등록하고 응답 전에 선택지를 고친 뒤 첫 응답과 집계가 보존되는지 확인한다",
+              "actions": [
+                "delete",
+                "edit"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/poll/PollApiController.java",
             "business-app/src/main/java/nuri/business/service/survey/OnlinePollService.java",
             "business-app/src/test/java/nuri/business/service/survey/OnlinePollServiceTest.java",
+            "frontend/e2e/journeys/online-polls.spec.ts",
             "frontend/src/app/admin/survey/manage/SurveyFormDialog.tsx",
             "frontend/src/app/admin/survey/manage/[id]/SurveyManageDetailClient.tsx",
             "frontend/src/app/admin/survey/manage/[id]/page.tsx",
@@ -5982,20 +6715,36 @@
         },
         {
           "id": "poll.choice-edit",
-          "status": "unavailable",
-          "dataSource": "none",
-          "actions": [],
+          "status": "live",
+          "dataSource": "polls-mutation-api",
+          "actions": [
+            "edit-choices"
+          ],
           "unsupportedVisibleActions": [],
           "actorScope": "ADMIN|SYSTEM",
-          "visibleLabel": "응답 선택지 변경(이 화면에서는 바꿀 수 없음)",
+          "visibleLabel": "첫 응답 전 선택지 추가·삭제·이름 변경",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E1",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/online-polls.spec.ts",
+              "test": "여론조사를 등록하고 응답 전에 선택지를 고친 뒤 첫 응답과 집계가 보존되는지 확인한다",
+              "actions": [
+                "edit-choices"
+              ]
+            }
+          ],
           "evidence": [
+            "business-app/src/main/java/nuri/business/service/survey/OnlinePollService.java",
+            "business-app/src/test/java/nuri/business/service/survey/OnlinePollServiceTest.java",
+            "frontend/e2e/journeys/online-polls.spec.ts",
+            "frontend/src/app/admin/survey/manage/SurveyFormDialog.tsx",
             "frontend/src/app/admin/survey/manage/[id]/SurveyManageDetailClient.tsx",
-            "frontend/src/app/admin/survey/manage/[id]/page.tsx"
+            "frontend/src/app/admin/survey/manage/[id]/page.tsx",
+            "frontend/src/app/admin/survey/manage/__tests__/SurveyFormDialog.edit.test.tsx"
           ]
         }
       ],
@@ -6017,7 +6766,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "create",
@@ -6054,7 +6803,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "create",
@@ -6071,8 +6820,8 @@
           "visibleLabel": "여론조사 관리",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/src/app/admin/survey/manage/create/page.tsx"
@@ -6360,7 +7109,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "create",
@@ -6398,7 +7147,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "create",
@@ -6415,8 +7164,8 @@
           "visibleLabel": "여론조사 관리",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/next.config.ts",
@@ -6442,7 +7191,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "create",
@@ -6480,7 +7229,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "create",
@@ -6497,8 +7246,8 @@
           "visibleLabel": "여론조사 관리",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/next.config.ts",
@@ -6524,7 +7273,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "create",
@@ -6562,7 +7311,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "create",
@@ -6579,8 +7328,8 @@
           "visibleLabel": "여론조사 관리",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/next.config.ts",
@@ -6606,7 +7355,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "export",
@@ -6650,7 +7399,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "export",
@@ -6667,8 +7416,8 @@
           "visibleLabel": "시스템 로그(감사 보기)",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/next.config.ts",
@@ -6841,7 +7590,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-administ-codes-api",
       "supportedActions": [
         "create",
@@ -6879,8 +7628,7 @@
       "capabilities": [
         {
           "id": "code.administ-list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-administ-codes-api",
           "actions": [
             "refresh",
@@ -6892,12 +7640,24 @@
           "visibleLabel": "행정 구역 코드 관리",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/common-codes.spec.ts",
+              "test": "행정 구역 전용 화면에서 등록과 검색과 수정과 삭제를 저장 결과와 대조한다",
+              "actions": [
+                "refresh",
+                "search",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/code/AdministCodeApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/code/AdministCodeApiControllerTest.java",
+            "frontend/e2e/journeys/common-codes.spec.ts",
             "frontend/src/app/admin/system/codes/administ/AdministCodeClient.tsx",
             "frontend/src/app/admin/system/codes/administ/page.tsx",
             "frontend/src/services/foundation/system/CodeAdminService.ts"
@@ -6905,8 +7665,7 @@
         },
         {
           "id": "code.administ-mutations",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-administ-codes-api",
           "actions": [
             "create",
@@ -6918,13 +7677,25 @@
           "visibleLabel": "신규 등록 · 수정 · 삭제",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/common-codes.spec.ts",
+              "test": "행정 구역 전용 화면에서 등록과 검색과 수정과 삭제를 저장 결과와 대조한다",
+              "actions": [
+                "create",
+                "delete",
+                "edit"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/code/AdministCodeApiController.java",
             "business-core/src/main/java/nuri/business/service/code/AdministCodeService.java",
             "business-core/src/test/java/nuri/business/service/code/AdministCodeServiceTest.java",
+            "frontend/e2e/journeys/common-codes.spec.ts",
             "frontend/src/app/admin/system/codes/administ/AdministCodeClient.tsx",
             "frontend/src/app/admin/system/codes/administ/__tests__/AdministCodeClient.rowActions.test.tsx",
             "frontend/src/app/admin/system/codes/administ/page.tsx"
@@ -6949,7 +7720,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "export",
@@ -6985,8 +7756,7 @@
       "capabilities": [
         {
           "id": "code.institution-list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-institution-codes-api",
           "actions": [
             "export",
@@ -6998,12 +7768,24 @@
           "visibleLabel": "기관 목록",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/common-codes.spec.ts",
+              "test": "기관 코드 전용 화면과 공통코드 탭에서 원장과 수신 이력을 조회하고 선택한 이력만 처리한다",
+              "actions": [
+                "export",
+                "search",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/code/InstitutionCodeApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/code/InstitutionCodeApiControllerTest.java",
+            "frontend/e2e/journeys/common-codes.spec.ts",
             "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
             "frontend/src/app/admin/system/codes/institution/page.tsx",
             "frontend/src/services/foundation/system/CodeAdminService.ts"
@@ -7011,8 +7793,7 @@
         },
         {
           "id": "code.institution-receptions",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-institution-code-receptions-api",
           "actions": [
             "export",
@@ -7025,14 +7806,27 @@
           "visibleLabel": "수신 이력",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/common-codes.spec.ts",
+              "test": "기관 코드 전용 화면과 공통코드 탭에서 원장과 수신 이력을 조회하고 선택한 이력만 처리한다",
+              "actions": [
+                "export",
+                "mark-processed",
+                "search",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/code/InstitutionCodeApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/code/InstitutionCodeApiControllerTest.java",
             "business-core/src/main/java/nuri/business/service/code/InstitutionCodeService.java",
             "business-core/src/test/java/nuri/business/service/code/InstitutionCodeServiceTest.java",
+            "frontend/e2e/journeys/common-codes.spec.ts",
             "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
             "frontend/src/app/admin/system/codes/institution/__tests__/InstitutionCodeClient.test.tsx",
             "frontend/src/app/admin/system/codes/institution/page.tsx"
@@ -7057,7 +7851,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-comments-api",
       "supportedActions": [
         "delete",
@@ -7088,8 +7882,7 @@
       "capabilities": [
         {
           "id": "comment.admin-list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-comments-api",
           "actions": [
             "export",
@@ -7102,12 +7895,25 @@
           "visibleLabel": "댓글 및 평가 관리",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-articles.spec.ts",
+              "test": "글에 등록한 댓글을 관리 화면에서 내려받고 삭제 결과를 확인한다",
+              "actions": [
+                "export",
+                "refresh",
+                "view-detail",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/admin/CommentApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/admin/CommentApiControllerTest.java",
+            "frontend/e2e/journeys/board-articles.spec.ts",
             "frontend/src/app/admin/system/comments/CommentModerationClient.tsx",
             "frontend/src/app/admin/system/comments/__tests__/CommentModerationClient.test.tsx",
             "frontend/src/app/admin/system/comments/page.tsx",
@@ -7117,8 +7923,7 @@
         },
         {
           "id": "comment.admin-delete",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-comments-api",
           "actions": [
             "delete"
@@ -7128,12 +7933,22 @@
           "visibleLabel": "댓글 삭제",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/board-articles.spec.ts",
+              "test": "글에 등록한 댓글을 관리 화면에서 내려받고 삭제 결과를 확인한다",
+              "actions": [
+                "delete"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/admin/CommentApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/admin/CommentApiControllerTest.java",
+            "frontend/e2e/journeys/board-articles.spec.ts",
             "frontend/src/app/admin/system/comments/CommentModerationClient.tsx",
             "frontend/src/app/admin/system/comments/__tests__/CommentModerationClient.test.tsx",
             "frontend/src/app/admin/system/comments/page.tsx"
@@ -7158,7 +7973,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "create",
@@ -7200,8 +8015,7 @@
       "capabilities": [
         {
           "id": "code.standard-hierarchy",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-common-codes-api",
           "actions": [
             "create",
@@ -7216,12 +8030,33 @@
           "visibleLabel": "코드 분류 및 그룹",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/common-codes.spec.ts",
+              "test": "새 분류를 등록하고 코드로 찾은 그룹의 변경 결과를 확인한다",
+              "actions": [
+                "create",
+                "edit",
+                "search",
+                "view-list"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/common-codes.spec.ts",
+              "test": "그룹을 다른 분류로 옮긴 뒤 다시 조회해 소속을 확인한다",
+              "actions": [
+                "reorder",
+                "save"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/code/CommonCodeApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/code/CommonCodeApiControllerTest.java",
+            "frontend/e2e/journeys/common-codes.spec.ts",
             "frontend/src/app/actions/__tests__/codeActions.test.ts",
             "frontend/src/app/actions/codeActions.ts",
             "frontend/src/app/admin/system/common-code/CommonCodeClient.tsx",
@@ -7316,8 +8151,7 @@
         },
         {
           "id": "code.institution-tab",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-institution-codes-api",
           "actions": [
             "export",
@@ -7330,11 +8164,24 @@
           "visibleLabel": "기관 코드",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/common-codes.spec.ts",
+              "test": "기관 코드 전용 화면과 공통코드 탭에서 원장과 수신 이력을 조회하고 선택한 이력만 처리한다",
+              "actions": [
+                "export",
+                "mark-processed",
+                "search",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/code/InstitutionCodeApiController.java",
+            "frontend/e2e/journeys/common-codes.spec.ts",
             "frontend/src/app/admin/system/codes/institution/InstitutionCodeClient.tsx",
             "frontend/src/app/admin/system/codes/institution/__tests__/InstitutionCodeClient.test.tsx",
             "frontend/src/app/admin/system/common-code/CommonCodeHubClient.tsx",
@@ -7360,7 +8207,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "create",
@@ -7403,7 +8250,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "create",
@@ -7422,8 +8269,8 @@
           "visibleLabel": "코드 관리",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/src/app/admin/system/common-code/codes/page.tsx"
@@ -7448,7 +8295,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "assign",
@@ -7518,8 +8365,7 @@
         },
         {
           "id": "cms.page-editing",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "cms-content-pages-api",
           "actions": [
             "create",
@@ -7533,12 +8379,38 @@
           "visibleLabel": "페이지 작성 · 초안 저장",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-22",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "콘텐츠 페이지 작성·게시 → 일반 사용자가 주소로 읽고, 게시를 멈추면 없는 페이지다",
+              "actions": [
+                "create",
+                "edit",
+                "save"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "콘텐츠 초안을 미리 보고 게시한 뒤 페이지 목록의 마지막 쪽에서 게시본을 연다",
+              "actions": [
+                "preview"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "콘텐츠 파일 블록에 합성 파일을 첨부하고 파일명을 확인한다",
+              "actions": [
+                "upload"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/cms/CmsPageAdminApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/cms/CmsPageAdminApiControllerTest.java",
+            "frontend/e2e/journeys/help-content.spec.ts",
             "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
             "frontend/src/app/admin/system/content-pages/SectionEditor.tsx",
             "frontend/src/app/admin/system/content-pages/__tests__/ContentPagesClient.test.tsx"
@@ -7546,8 +8418,7 @@
         },
         {
           "id": "cms.page-publication",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "cms-content-pages-api",
           "actions": [
             "navigate",
@@ -7559,20 +8430,37 @@
           "visibleLabel": "게시 · 게시 중지 · 이력 · 메뉴에 추가",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-22",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "콘텐츠 초안을 미리 보고 게시한 뒤 페이지 목록의 마지막 쪽에서 게시본을 연다",
+              "actions": [
+                "navigate"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "콘텐츠 페이지 작성·게시 → 일반 사용자가 주소로 읽고, 게시를 멈추면 없는 페이지다",
+              "actions": [
+                "submit",
+                "view-detail"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/cms/CmsPageAdminApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/cms/CmsPageAdminApiControllerTest.java",
+            "frontend/e2e/journeys/help-content.spec.ts",
             "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
             "frontend/src/app/admin/system/content-pages/__tests__/ContentPagesClient.test.tsx"
           ]
         },
         {
           "id": "cms.home-intro",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "cms-home-api",
           "actions": [
             "assign"
@@ -7582,11 +8470,21 @@
           "visibleLabel": "업무 홈 소개 지정",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-22",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "콘텐츠 페이지 작성·게시 → 일반 사용자가 주소로 읽고, 게시를 멈추면 없는 페이지다",
+              "actions": [
+                "assign"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/cms/CmsHomeAdminApiController.java",
+            "frontend/e2e/journeys/help-content.spec.ts",
             "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
             "frontend/src/components/cms/CmsHomeIntro.tsx"
           ]
@@ -7609,7 +8507,7 @@
         "UNVERIFIED"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-durable-jobs-api",
       "supportedActions": [
         "paginate",
@@ -7644,8 +8542,7 @@
       "capabilities": [
         {
           "id": "durable-job.list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-durable-jobs-api",
           "actions": [
             "paginate",
@@ -7656,12 +8553,23 @@
           "visibleLabel": "후속 작업 목록",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-01",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/system-observability.spec.ts",
+              "test": "후속 작업을 다음 쪽까지 읽고 실패한 작업만 조회한다",
+              "actions": [
+                "paginate",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/job/DurableJobApiController.java",
             "business-core/src/main/java/nuri/business/service/system/job/DurableJobAdministrationService.java",
+            "frontend/e2e/journeys/system-observability.spec.ts",
             "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
             "frontend/src/app/admin/system/durable-jobs/__tests__/DurableJobsClient.test.tsx",
             "frontend/src/app/admin/system/durable-jobs/page.tsx",
@@ -7670,8 +8578,7 @@
         },
         {
           "id": "durable-job.retry",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-durable-jobs-api",
           "actions": [
             "retry"
@@ -7681,12 +8588,22 @@
           "visibleLabel": "다시 처리",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-01",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/system-observability.spec.ts",
+              "test": "실패한 작업 한 건만 다시 처리하고 성공 여부와 감사 기록을 확인한다",
+              "actions": [
+                "retry"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/job/DurableJobApiController.java",
             "business-core/src/main/java/nuri/business/service/system/job/DurableJobAdministrationService.java",
+            "frontend/e2e/journeys/system-observability.spec.ts",
             "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
             "frontend/src/app/admin/system/durable-jobs/__tests__/DurableJobsClient.test.tsx",
             "frontend/src/app/admin/system/durable-jobs/page.tsx",
@@ -7839,7 +8756,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "add-reference",
@@ -7887,7 +8804,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "add-reference",
@@ -7915,8 +8832,8 @@
           "visibleLabel": "결재 허브",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/src/app/admin/system/ism/page.tsx"
@@ -8029,7 +8946,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "refresh",
@@ -8112,8 +9029,7 @@
         },
         {
           "id": "logs.user-activity",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-user-logs-api",
           "actions": [
             "search",
@@ -8125,13 +9041,25 @@
           "visibleLabel": "사용자 활동",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/system-observability.spec.ts",
+              "test": "통합 로그에서 사용자 활동을 검색하고 초기화해 상세를 연다",
+              "actions": [
+                "search",
+                "view-detail",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/log/UserLogApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/log/UserLogApiControllerTest.java",
             "business-core/src/main/java/nuri/business/service/log/UserActivityLogAggregator.java",
+            "frontend/e2e/journeys/system-observability.spec.ts",
             "frontend/src/app/admin/system/logs/LogDashboardClient.tsx",
             "frontend/src/app/admin/system/logs/__tests__/LogDashboardClient.test.tsx",
             "frontend/src/app/admin/system/logs/page.tsx"
@@ -8289,7 +9217,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "download",
@@ -8327,8 +9255,7 @@
       "capabilities": [
         {
           "id": "logs.login-list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-login-logs-api",
           "actions": [
             "export",
@@ -8342,12 +9269,26 @@
           "visibleLabel": "로그인 로그",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/audit-log.spec.ts",
+              "test": "로그인 기록의 검색 조건을 초기화하고 기간 내 검색 결과를 내려받아 모든 행과 대조한다",
+              "actions": [
+                "export",
+                "filter",
+                "search",
+                "sort",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/log/LoginLogApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/log/LoginLogApiControllerTest.java",
+            "frontend/e2e/journeys/audit-log.spec.ts",
             "frontend/src/app/admin/system/logs/__tests__/log-clients.contract.test.tsx",
             "frontend/src/app/admin/system/logs/login/SystemLogsLoginClient.tsx",
             "frontend/src/app/admin/system/logs/login/page.tsx",
@@ -8356,8 +9297,7 @@
         },
         {
           "id": "logs.login-full-export",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-login-logs-export-api",
           "actions": [
             "download"
@@ -8367,12 +9307,22 @@
           "visibleLabel": "전체 결과 엑셀 다운로드",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/audit-log.spec.ts",
+              "test": "로그인 기록의 검색 조건을 초기화하고 기간 내 검색 결과를 내려받아 모든 행과 대조한다",
+              "actions": [
+                "download"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/log/LoginLogApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/log/LoginLogApiControllerTest.java",
+            "frontend/e2e/journeys/audit-log.spec.ts",
             "frontend/src/app/admin/system/logs/__tests__/log-clients.contract.test.tsx",
             "frontend/src/app/admin/system/logs/login/SystemLogsLoginClient.tsx",
             "frontend/src/app/admin/system/logs/login/page.tsx"
@@ -8396,7 +9346,7 @@
         "ADMIN"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-privacy-logs-api",
       "supportedActions": [
         "export",
@@ -8432,8 +9382,7 @@
       "capabilities": [
         {
           "id": "privacy-log.list-search",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-privacy-logs-api",
           "actions": [
             "filter",
@@ -8445,13 +9394,25 @@
           "visibleLabel": "개인정보 접근 로그 목록",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/audit-log.spec.ts",
+              "test": "개인정보 조회 기록의 검색 조건을 초기화하고 기간 내 검색 결과를 내려받아 모든 행과 대조한다",
+              "actions": [
+                "filter",
+                "search",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/log/PrivacyLogApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/log/PrivacyLogApiControllerTest.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/log/PrivacyLogSystemRoleExclusionTest.java",
+            "frontend/e2e/journeys/audit-log.spec.ts",
             "frontend/src/app/admin/system/logs/__tests__/log-clients.contract.test.tsx",
             "frontend/src/app/admin/system/logs/privacy/SystemLogsPrivacyClient.tsx",
             "frontend/src/app/admin/system/logs/privacy/page.tsx",
@@ -8460,8 +9421,7 @@
         },
         {
           "id": "privacy-log.full-export",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-privacy-logs-api",
           "actions": [
             "export"
@@ -8471,12 +9431,22 @@
           "visibleLabel": "전체 결과 엑셀 다운로드",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/audit-log.spec.ts",
+              "test": "개인정보 조회 기록의 검색 조건을 초기화하고 기간 내 검색 결과를 내려받아 모든 행과 대조한다",
+              "actions": [
+                "export"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/log/PrivacyLogApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/log/LogExportEndpointsTest.java",
+            "frontend/e2e/journeys/audit-log.spec.ts",
             "frontend/src/app/admin/system/logs/__tests__/log-clients.contract.test.tsx",
             "frontend/src/app/admin/system/logs/privacy/SystemLogsPrivacyClient.tsx",
             "frontend/src/app/admin/system/logs/privacy/page.tsx",
@@ -8626,7 +9596,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-user-logs-api",
       "supportedActions": [
         "export",
@@ -8662,8 +9632,7 @@
       "capabilities": [
         {
           "id": "user-log.list-search",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-user-logs-api",
           "actions": [
             "filter",
@@ -8675,12 +9644,24 @@
           "visibleLabel": "사용자 로그 목록",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/audit-log.spec.ts",
+              "test": "사용자 활동 기록의 검색 조건을 초기화하고 기간 내 검색 결과를 내려받아 모든 행과 대조한다",
+              "actions": [
+                "filter",
+                "search",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/log/UserLogApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/log/UserLogApiControllerTest.java",
+            "frontend/e2e/journeys/audit-log.spec.ts",
             "frontend/src/app/admin/system/logs/__tests__/SystemLogsUserClient.resilience.test.tsx",
             "frontend/src/app/admin/system/logs/__tests__/log-clients.contract.test.tsx",
             "frontend/src/app/admin/system/logs/user/SystemLogsUserClient.tsx",
@@ -8690,8 +9671,7 @@
         },
         {
           "id": "user-log.full-export",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-user-logs-api",
           "actions": [
             "export"
@@ -8701,11 +9681,21 @@
           "visibleLabel": "전체 결과 엑셀 다운로드",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/audit-log.spec.ts",
+              "test": "사용자 활동 기록의 검색 조건을 초기화하고 기간 내 검색 결과를 내려받아 모든 행과 대조한다",
+              "actions": [
+                "export"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/log/LogExportEndpointsTest.java",
+            "frontend/e2e/journeys/audit-log.spec.ts",
             "frontend/src/app/admin/system/logs/__tests__/log-clients.contract.test.tsx",
             "frontend/src/app/admin/system/logs/user/SystemLogsUserClient.tsx",
             "frontend/src/app/admin/system/logs/user/page.tsx"
@@ -8730,7 +9720,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-web-logs-api",
       "supportedActions": [
         "export",
@@ -8766,8 +9756,7 @@
       "capabilities": [
         {
           "id": "web-log.list-search",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-web-logs-api",
           "actions": [
             "filter",
@@ -8779,12 +9768,24 @@
           "visibleLabel": "웹 로그 목록",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/audit-log.spec.ts",
+              "test": "웹 요청 기록의 검색 조건을 초기화하고 기간 내 검색 결과를 내려받아 모든 행과 대조한다",
+              "actions": [
+                "filter",
+                "search",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/log/WebLogApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/log/WebLogApiControllerTest.java",
+            "frontend/e2e/journeys/audit-log.spec.ts",
             "frontend/src/app/admin/system/logs/__tests__/log-clients.contract.test.tsx",
             "frontend/src/app/admin/system/logs/web/SystemLogsWebClient.tsx",
             "frontend/src/app/admin/system/logs/web/page.tsx",
@@ -8794,8 +9795,7 @@
         },
         {
           "id": "web-log.full-export",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-web-logs-api",
           "actions": [
             "export"
@@ -8805,11 +9805,21 @@
           "visibleLabel": "전체 결과 엑셀 다운로드",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/audit-log.spec.ts",
+              "test": "웹 요청 기록의 검색 조건을 초기화하고 기간 내 검색 결과를 내려받아 모든 행과 대조한다",
+              "actions": [
+                "export"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/log/LogExportEndpointsTest.java",
+            "frontend/e2e/journeys/audit-log.spec.ts",
             "frontend/src/app/admin/system/logs/__tests__/log-clients.contract.test.tsx",
             "frontend/src/app/admin/system/logs/web/SystemLogsWebClient.tsx",
             "frontend/src/app/admin/system/logs/web/page.tsx"
@@ -8834,7 +9844,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "assign",
@@ -8877,8 +9887,7 @@
       "capabilities": [
         {
           "id": "menu.tree-management",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-menus-api",
           "actions": [
             "create",
@@ -8895,12 +9904,41 @@
           "visibleLabel": "메뉴 구조 · 메뉴 상세",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-02",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/menu-administration.spec.ts",
+              "test": "메뉴 섹션의 이름과 그룹 노출과 정렬 순서를 저장하고 다시 읽은 뒤 삭제한다",
+              "actions": [
+                "create",
+                "delete",
+                "edit",
+                "preview"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/menu-administration.spec.ts",
+              "test": "두 관리자의 메뉴 저장이 충돌하면 초안을 유지하고 최신 섹션을 다시 불러온다",
+              "actions": [
+                "refresh"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/menu-administration.spec.ts",
+              "test": "트리에서 없는 메뉴를 검색한 뒤 초기화하고 다른 메뉴의 이름을 확인한다",
+              "actions": [
+                "search",
+                "view-detail",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/MenuApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/MenuApiControllerTest.java",
+            "frontend/e2e/journeys/menu-administration.spec.ts",
             "frontend/src/app/admin/system/menus/MenuAdminClient.tsx",
             "frontend/src/app/admin/system/menus/MenuBoard.tsx",
             "frontend/src/app/admin/system/menus/MenuInspector.tsx",
@@ -8920,8 +9958,7 @@
         },
         {
           "id": "menu.structure-reorder",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-menus-api",
           "actions": [
             "reorder",
@@ -8932,13 +9969,24 @@
           "visibleLabel": "변경 저장",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-02",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/menu-administration.spec.ts",
+              "test": "메뉴 섹션의 이름과 그룹 노출과 정렬 순서를 저장하고 다시 읽은 뒤 삭제한다",
+              "actions": [
+                "reorder",
+                "save"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/MenuApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/MenuApiControllerTest.java",
             "business-core/src/main/java/nuri/business/service/menu/MenuStructurePlan.java",
+            "frontend/e2e/journeys/menu-administration.spec.ts",
             "frontend/src/app/admin/system/menus/MenuAdminClient.tsx",
             "frontend/src/app/admin/system/menus/MenuChangeList.tsx",
             "frontend/src/app/admin/system/menus/MenuMoveDialog.tsx",
@@ -8953,8 +10001,7 @@
         },
         {
           "id": "menu.group-visibility",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-authorization-api",
           "actions": [
             "assign",
@@ -8965,12 +10012,23 @@
           "visibleLabel": "보이는 그룹",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-02",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/menu-administration.spec.ts",
+              "test": "메뉴 섹션의 이름과 그룹 노출과 정렬 순서를 저장하고 다시 읽은 뒤 삭제한다",
+              "actions": [
+                "assign",
+                "save"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/AuthorizationApiController.java",
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/MenuApiController.java",
+            "frontend/e2e/journeys/menu-administration.spec.ts",
             "frontend/src/app/admin/system/menus/MenuGroupVisibility.tsx",
             "frontend/src/app/admin/system/menus/MenuInspector.tsx",
             "frontend/src/app/admin/system/menus/__tests__/MenuAdminClient.test.tsx",
@@ -8998,7 +10056,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-authority-menus-api",
       "supportedActions": [
         "filter",
@@ -9033,8 +10091,7 @@
       "capabilities": [
         {
           "id": "menu-authority.assigned-menu-view",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-authority-menus-api",
           "actions": [
             "filter",
@@ -9046,12 +10103,30 @@
           "visibleLabel": "권한 그룹 · 메뉴 계층",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/menu-administration.spec.ts",
+              "test": "관리자 그룹을 선택하면 그 그룹에 배정된 메뉴 트리를 표시한다",
+              "actions": [
+                "filter",
+                "view-list"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/menu-administration.spec.ts",
+              "test": "관리자 권한에 배정한 메뉴 트리를 다시 불러온다",
+              "actions": [
+                "refresh"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/AuthorApiController.java",
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/MenuApiController.java",
+            "frontend/e2e/journeys/menu-administration.spec.ts",
             "frontend/src/app/admin/system/menus/by-authority/MenuByAuthorityClient.tsx",
             "frontend/src/app/admin/system/menus/by-authority/__tests__/buildMenuTree.test.ts",
             "frontend/src/app/admin/system/menus/by-authority/page.tsx",
@@ -9078,7 +10153,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "export",
@@ -9122,7 +10197,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "mixed",
           "actions": [
             "export",
@@ -9139,8 +10214,8 @@
           "visibleLabel": "시스템 로그(감사 보기)",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/src/app/admin/system/monitoring/page.tsx"
@@ -9165,7 +10240,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "export",
@@ -9206,8 +10281,7 @@
       "capabilities": [
         {
           "id": "monitoring.log-review",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-system-and-login-logs-api",
           "actions": [
             "export",
@@ -9222,12 +10296,27 @@
           "visibleLabel": "보안 감사 로그 · 시스템 로그 · 접속 이력",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/system-observability.spec.ts",
+              "test": "실패 요청의 기간과 검색 조건을 바꾸고 상세와 리포트 스냅샷을 확인한다",
+              "actions": [
+                "export",
+                "filter",
+                "refresh",
+                "search",
+                "view-detail",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/log/LoginLogApiController.java",
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/log/SystemLogApiController.java",
+            "frontend/e2e/journeys/system-observability.spec.ts",
             "frontend/src/app/admin/system/monitoring/MonitoringHubClient.tsx",
             "frontend/src/app/admin/system/monitoring/__tests__/MonitoringHubClient.test.tsx",
             "frontend/src/app/admin/system/monitoring/hub/page.tsx",
@@ -9237,8 +10326,7 @@
         },
         {
           "id": "monitoring.runtime-status",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "actuator-and-file-integrity-api",
           "actions": [
             "refresh",
@@ -9250,11 +10338,35 @@
           "visibleLabel": "가동 상태 · 첨부 정합성",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/system-observability.spec.ts",
+              "test": "가동 상태를 갱신해 CPU와 메모리 사용률을 확인한다",
+              "actions": [
+                "refresh"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/system-observability.spec.ts",
+              "test": "가동 상태에서 점검을 실행한 뒤 다시 실행할 수 있다",
+              "actions": [
+                "scan"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/system-observability.spec.ts",
+              "test": "모니터링 제목과 CPU·메모리 지표를 표시한다",
+              "actions": [
+                "view-status"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/file/AttachmentIntegrityApiController.java",
+            "frontend/e2e/journeys/system-observability.spec.ts",
             "frontend/src/app/admin/system/monitoring/MonitoringHubClient.tsx",
             "frontend/src/app/admin/system/monitoring/__tests__/MonitoringHubClient.test.tsx",
             "frontend/src/app/admin/system/monitoring/hub/page.tsx",
@@ -9371,7 +10483,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-menus-api",
       "supportedActions": [
         "filter",
@@ -9407,8 +10519,7 @@
       "capabilities": [
         {
           "id": "program.screen-list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-menus-api",
           "actions": [
             "filter",
@@ -9423,11 +10534,38 @@
           "visibleLabel": "화면 목록",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-05",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/menu-administration.spec.ts",
+              "test": "화면 검색어를 지우면 전체 목록이 다시 나타난다",
+              "actions": [
+                "filter",
+                "search"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/menu-administration.spec.ts",
+              "test": "메뉴에 없는 화면에서 메뉴 관리로 이동한다",
+              "actions": [
+                "navigate"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/menu-administration.spec.ts",
+              "test": "화면 목록에서 쪽 크기와 경로 정렬을 바꾸고 다음 쪽을 확인한다",
+              "actions": [
+                "paginate",
+                "sort",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/MenuApiController.java",
+            "frontend/e2e/journeys/menu-administration.spec.ts",
             "frontend/src/app/admin/system/programs/ProgramAdminClient.tsx",
             "frontend/src/app/admin/system/programs/ScreenListParts.tsx",
             "frontend/src/app/admin/system/programs/__tests__/ProgramAdminClient.test.tsx",
@@ -9460,10 +10598,11 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "assign-delegate",
+        "filter-absent",
         "mark-absent",
         "mark-returned",
         "search-users",
@@ -9497,7 +10636,7 @@
       "capabilities": [
         {
           "id": "absence-management",
-          "status": "partial",
+          "status": "live",
           "dataSource": "admin-user-absences-api",
           "actions": [
             "assign-delegate",
@@ -9508,40 +10647,67 @@
           "actorScope": "ADMIN|SYSTEM",
           "visibleLabel": "부재 상태 관리",
           "primaryTask": true,
-          "evidenceLevel": "E3",
+          "evidenceLevel": "E4",
+          "decisionSafe": false,
+          "lastVerifiedAt": "2026-12-22",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/user-administration.spec.ts",
+              "test": "부재 관리 화면은 현재 페이지의 사용자만 조회한다",
+              "actions": [
+                "assign-delegate",
+                "mark-absent",
+                "mark-returned"
+              ]
+            }
+          ],
           "evidence": [
             "business-core/src/main/java/nuri/business/service/system/user/impl/UserAbsenceServiceImpl.java",
+            "frontend/e2e/journeys/user-administration.spec.ts",
             "frontend/src/app/admin/user/AbsenceDelegationDialog.tsx",
             "frontend/src/app/admin/user/UserOrgHubClient.tsx",
             "frontend/src/app/admin/user/__tests__/AbsenceDelegationDialog.test.tsx",
             "frontend/src/app/admin/user/__tests__/UserOrgHubClient.absence.test.tsx",
             "frontend/src/services/foundation/system/UserAbsenceAdminService.ts"
-          ],
-          "decisionSafe": false,
-          "lastVerifiedAt": "2026-11-12",
-          "owner": "product/UX + domain owner",
-          "candidateStatus": "live"
+          ]
         },
         {
           "id": "absence.user-list-proxy",
-          "status": "partial",
+          "status": "live",
           "dataSource": "admin-users-api",
           "actions": [
+            "filter-absent",
             "search-users",
             "view-users"
           ],
           "unsupportedVisibleActions": [],
           "actorScope": "ADMIN|SYSTEM",
-          "visibleLabel": "전체 사용자 목록(부재자 아님)",
+          "visibleLabel": "전체 사용자·부재자 검색",
           "primaryTask": false,
-          "evidenceLevel": "E2",
+          "evidenceLevel": "E4",
+          "decisionSafe": false,
+          "lastVerifiedAt": "2026-12-22",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/user-administration.spec.ts",
+              "test": "부재 관리 화면은 현재 페이지의 사용자만 조회한다",
+              "actions": [
+                "filter-absent",
+                "search-users",
+                "view-users"
+              ]
+            }
+          ],
           "evidence": [
+            "business-core/src/main/java/nuri/business/domain/user/repository/UserRepositoryImpl.java",
+            "business-core/src/test/java/nuri/business/domain/user/repository/UserRepositoryTest.java",
+            "business-core/src/test/java/nuri/business/service/user/UserServiceTest.java",
+            "frontend/e2e/journeys/user-administration.spec.ts",
             "frontend/src/app/admin/user/UserOrgHubClient.tsx",
             "frontend/src/app/admin/user/absences/page.tsx"
-          ],
-          "decisionSafe": false,
-          "lastVerifiedAt": "2026-08-21",
-          "owner": "product/UX + domain owner"
+          ]
         }
       ],
       "evidence": [
@@ -9703,7 +10869,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "page-permission-filtered-links",
       "supportedActions": [
         "navigate"
@@ -9736,7 +10902,7 @@
       "capabilities": [
         {
           "id": "org-policy.navigation-panel",
-          "status": "partial",
+          "status": "live",
           "dataSource": "page-permission-filtered-links",
           "actions": [
             "navigate"
@@ -9746,10 +10912,20 @@
           "visibleLabel": "조직 정책",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E2",
-          "lastVerifiedAt": "2026-11-08",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/user-administration.spec.ts",
+              "test": "조직 정책에서 세 전용 화면을 열고 해당 목록을 서버에서 읽는다",
+              "actions": [
+                "navigate"
+              ]
+            }
+          ],
           "evidence": [
+            "frontend/e2e/journeys/user-administration.spec.ts",
             "frontend/src/app/admin/user/UserOrgHubClient.tsx",
             "frontend/src/app/admin/user/UserOrgHubParts.tsx",
             "frontend/src/app/admin/user/indvdl-info-policy/page.tsx"
@@ -9774,7 +10950,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "page-permission-filtered-links",
       "supportedActions": [
         "navigate"
@@ -9809,7 +10985,7 @@
       "capabilities": [
         {
           "id": "redirect-destination",
-          "status": "partial",
+          "status": "live",
           "dataSource": "page-permission-filtered-links",
           "actions": [
             "navigate"
@@ -9819,8 +10995,8 @@
           "visibleLabel": "조직 정책",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E2",
-          "lastVerifiedAt": "2026-11-10",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
           "evidence": [
             "frontend/next.config.ts",
@@ -9846,7 +11022,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "admin-users-api",
       "supportedActions": [
         "bulk-delete",
@@ -9941,8 +11117,7 @@
         },
         {
           "id": "user.password-reset",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-users-api",
           "actions": [
             "reset-password"
@@ -9952,11 +11127,21 @@
           "visibleLabel": "비밀번호 초기화",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/authorization.spec.ts",
+              "test": "관리자 초기화 후 합성 사용자가 새 비밀번호로 처음 로그인한다",
+              "actions": [
+                "reset-password"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/UserApiController.java",
+            "frontend/e2e/journeys/authorization.spec.ts",
             "frontend/src/app/admin/user/UserOrgHubClient.tsx",
             "frontend/src/app/admin/user/__tests__/UserOrgHubClient.crud.test.tsx",
             "frontend/src/app/admin/user/manage/page.tsx",
@@ -9965,8 +11150,7 @@
         },
         {
           "id": "user.bulk-operations",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "admin-users-api",
           "actions": [
             "bulk-delete",
@@ -9978,11 +11162,23 @@
           "visibleLabel": "상태 변경 · 부서 이동 · 일괄 삭제",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/authorization.spec.ts",
+              "test": "선택한 두 사용자만 부서 이동과 상태 변경과 일괄 삭제에 반영한다",
+              "actions": [
+                "bulk-delete",
+                "bulk-move",
+                "bulk-update-status"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/UserApiController.java",
+            "frontend/e2e/journeys/authorization.spec.ts",
             "frontend/src/app/actions/userActions.ts",
             "frontend/src/app/admin/user/UserOrgHubClient.tsx",
             "frontend/src/app/admin/user/__tests__/UserOrgHubClient.crud.test.tsx",
@@ -10132,7 +11328,7 @@
         "SYSTEM"
       ],
       "surface": "admin-console",
-      "status": "partial",
+      "status": "live",
       "dataSource": "help-manuals-api",
       "supportedActions": [
         "create",
@@ -10162,8 +11358,7 @@
       "capabilities": [
         {
           "id": "manual.management",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "help-manuals-api",
           "actions": [
             "create",
@@ -10178,12 +11373,33 @@
           "visibleLabel": "온라인 매뉴얼 목록",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "온라인 매뉴얼을 등록하고 제목으로 검색한다",
+              "actions": [
+                "create",
+                "search",
+                "view-list"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "온라인 매뉴얼을 검색하고 갱신 후 제목을 바꾼 다음 삭제한다",
+              "actions": [
+                "delete",
+                "edit",
+                "refresh"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/help/HelpApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/help/HelpApiControllerTest.java",
+            "frontend/e2e/journeys/help-content.spec.ts",
             "frontend/src/app/admin/uss/olh/online-manual/ManualAdminClient.tsx",
             "frontend/src/app/admin/uss/olh/online-manual/__tests__/ManualAdminClient.test.tsx",
             "frontend/src/app/admin/uss/olh/online-manual/page.tsx",
@@ -10208,7 +11424,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "create",
@@ -10247,8 +11463,7 @@
       "capabilities": [
         {
           "id": "work-hub.dept-job",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "dept-jobs-api",
           "actions": [
             "create",
@@ -10263,11 +11478,26 @@
           "visibleLabel": "업무 관리",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/department-work.spec.ts",
+              "test": "업무 허브에서 부서 업무 등록과 범위 검색을 거쳐 상세를 열고 삭제한다",
+              "actions": [
+                "create",
+                "delete",
+                "filter",
+                "search",
+                "view-detail",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/smarttoolkit/DeptJobApiController.java",
+            "frontend/e2e/journeys/department-work.spec.ts",
             "frontend/src/app/admin/work-hub/__tests__/WorkHub.equivalence.test.tsx",
             "frontend/src/app/admin/work-hub/page.tsx",
             "frontend/src/components/business/deptJob/DeptJobListSection.tsx",
@@ -10277,8 +11507,7 @@
         },
         {
           "id": "work-hub.job-box-management",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "dept-job-boxes-api",
           "actions": [
             "create",
@@ -10291,11 +11520,24 @@
           "visibleLabel": "업무함 관리",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/department-work.spec.ts",
+              "test": "업무 허브에서 부서 지정 업무함을 만들고 수정과 삭제 결과를 확인한다",
+              "actions": [
+                "create",
+                "delete",
+                "edit",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/smarttoolkit/DeptJobApiController.java",
+            "frontend/e2e/journeys/department-work.spec.ts",
             "frontend/src/app/admin/work-hub/page.tsx",
             "frontend/src/components/business/deptJob/DeptJobBoxManageDialog.tsx",
             "frontend/src/components/business/deptJob/DeptJobListSection.tsx",
@@ -10321,7 +11563,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "mixed",
       "supportedActions": [
         "add-reference",
@@ -10366,8 +11608,7 @@
       "capabilities": [
         {
           "id": "approvals.pending-history",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "approvals-api",
           "actions": [
             "add-reference",
@@ -10391,7 +11632,76 @@
           "actorScope": "AUTHENTICATED",
           "visibleLabel": "결재 기안·목록·승인·반려",
           "primaryTask": true,
-          "evidenceLevel": "E3",
+          "evidenceLevel": "E4",
+          "decisionSafe": false,
+          "lastVerifiedAt": "2026-12-22",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/approvals.spec.ts",
+              "test": "Workflow: 참조자로 지정된 사람은 참조된 결재 탭에서 읽기만 하고 최종 결과 뒤에도 읽는다",
+              "actions": [
+                "add-reference"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/approvals.spec.ts",
+              "test": "결재자를 다른 사용자로 변경하고 문서를 다시 열어 확인한다",
+              "actions": [
+                "change-approver"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/approvals.spec.ts",
+              "test": "Workflow: 결재를 올리고 승인해 세 탭을 완주한다",
+              "actions": [
+                "confirm",
+                "create",
+                "list",
+                "reject",
+                "resubmit",
+                "select-detail"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/approvals.spec.ts",
+              "test": "결재함에서 최근 문서를 새로 조회하고 제목으로 찾는다",
+              "actions": [
+                "filter",
+                "refresh",
+                "search"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/approvals.spec.ts",
+              "test": "현재 결재자에게 재알림을 보낸 뒤 문서를 다시 열어 중복 전송 제한을 확인한다",
+              "actions": [
+                "re-notify"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/approvals.spec.ts",
+              "test": "결재를 회수한 뒤 다시 열어 재상신 가능 상태를 확인한다",
+              "actions": [
+                "recall"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/approvals.spec.ts",
+              "test": "Workflow: 기안을 임시저장하고 닫았다가 이어 써서 상신한다",
+              "actions": [
+                "save-draft"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/approvals.spec.ts",
+              "test": "보완 요청과 답변이 결재자와 기안자의 문서에 남는다",
+              "actions": [
+                "supplement-answer",
+                "supplement-request"
+              ]
+            }
+          ],
           "evidence": [
             "frontend/e2e/journeys/approvals.spec.ts",
             "frontend/src/app/approvals/ApprovalDraftDialog.tsx",
@@ -10399,10 +11709,7 @@
             "frontend/src/app/approvals/__tests__/ApprovalHubClient.actions.test.tsx",
             "frontend/src/app/approvals/page.tsx",
             "frontend/src/services/business/user/approval/ApprovalUserService.ts"
-          ],
-          "decisionSafe": false,
-          "lastVerifiedAt": "2026-12-05",
-          "owner": "product/UX + domain owner"
+          ]
         },
         {
           "id": "approvals.attachments-substitute",
@@ -10743,7 +12050,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "communities-api",
       "supportedActions": [
         "filter",
@@ -10772,8 +12079,7 @@
       "capabilities": [
         {
           "id": "community.list-search",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "communities-api",
           "actions": [
             "filter",
@@ -10787,12 +12093,26 @@
           "visibleLabel": "커뮤니티 목록",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/community-navigation.spec.ts",
+              "test": "커뮤니티를 검색하고 가입 상태와 검색 해제를 확인한다",
+              "actions": [
+                "filter",
+                "navigate",
+                "refresh",
+                "search",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/community/CommunityUserApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/community/CommunityUserApiControllerTest.java",
+            "frontend/e2e/journeys/community-navigation.spec.ts",
             "frontend/src/app/cop/__tests__/cmy.test.tsx",
             "frontend/src/app/cop/cmy/selectCommunityList/CommunityHubClient.tsx",
             "frontend/src/app/cop/cmy/selectCommunityList/page.tsx",
@@ -11130,7 +12450,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "public-policies-api",
       "supportedActions": [
         "view-detail"
@@ -11153,8 +12473,7 @@
       "capabilities": [
         {
           "id": "policy.document-read",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "public-policies-api",
           "actions": [
             "view-detail"
@@ -11164,12 +12483,22 @@
           "visibleLabel": "약관 및 정책",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-11-28",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "개인정보 처리방침에서 제목과 본문을 읽는다",
+              "actions": [
+                "view-detail"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/policy/PublicPolicyApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/policy/PublicPolicyApiControllerTest.java",
+            "frontend/e2e/journeys/help-content.spec.ts",
             "frontend/src/app/help/policies/[type]/page.tsx",
             "frontend/src/app/help/policies/__tests__/policy-view-honesty.test.ts",
             "frontend/src/services/business/user/help/HelpUserService.ts",
@@ -11194,7 +12523,7 @@
         "ANONYMOUS"
       ],
       "surface": "authentication",
-      "status": "partial",
+      "status": "live",
       "dataSource": "auth-login-api",
       "supportedActions": [
         "login"
@@ -11227,8 +12556,7 @@
       "capabilities": [
         {
           "id": "auth.login",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "auth-login-api",
           "actions": [
             "login"
@@ -11238,12 +12566,22 @@
           "visibleLabel": "로그인",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/application-shell.spec.ts",
+              "test": "로그인 후 업무 홈이 열리고 새로고침해도 업무 카드가 유지된다",
+              "actions": [
+                "login"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/auth/AuthApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/auth/AuthApiControllerTest.java",
+            "frontend/e2e/journeys/application-shell.spec.ts",
             "frontend/src/app/api/auth/__tests__/auth-routes.test.ts",
             "frontend/src/app/api/auth/login/route.ts",
             "frontend/src/app/login/LoginClient.tsx",
@@ -11430,7 +12768,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "cms-published-pages-api",
       "supportedActions": [
         "keyword-search",
@@ -11458,8 +12796,7 @@
       "capabilities": [
         {
           "id": "cms.published-page-list",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "cms-published-pages-api",
           "actions": [
             "keyword-search",
@@ -11472,11 +12809,24 @@
           "visibleLabel": "게시된 안내 페이지 목록",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-10-26",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/help-content.spec.ts",
+              "test": "콘텐츠 초안을 미리 보고 게시한 뒤 페이지 목록의 마지막 쪽에서 게시본을 연다",
+              "actions": [
+                "keyword-search",
+                "list",
+                "navigate",
+                "paginate"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/cms/CmsPageApiController.java",
+            "frontend/e2e/journeys/help-content.spec.ts",
             "frontend/src/app/pages/PublishedPagesClient.tsx",
             "frontend/src/app/pages/__tests__/PublishedPagesClient.test.tsx",
             "frontend/src/app/pages/page.tsx",
@@ -12051,7 +13401,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "dept-jobs-api",
       "supportedActions": [
         "create",
@@ -12085,8 +13435,7 @@
       "capabilities": [
         {
           "id": "dept-job.create",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "dept-jobs-api",
           "actions": [
             "create",
@@ -12097,12 +13446,29 @@
           "visibleLabel": "부서 업무 등록",
           "primaryTask": true,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/department-work.spec.ts",
+              "test": "부서 업무 등록 후 서버 채번 id 의 상세 화면에 착지한다",
+              "actions": [
+                "create"
+              ]
+            },
+            {
+              "spec": "frontend/e2e/journeys/department-work.spec.ts",
+              "test": "담당자 검색 결과가 검색어에 맞는 후보로 좁혀진다",
+              "actions": [
+                "search-users"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/business/smarttoolkit/DeptJobApiController.java",
             "api-server/src/test/java/nuri/api/controller/business/smarttoolkit/DeptJobApiControllerTest.java",
+            "frontend/e2e/journeys/department-work.spec.ts",
             "frontend/src/app/smart-toolkit/dept-job/create/DeptJobCreateClient.tsx",
             "frontend/src/app/smart-toolkit/dept-job/create/DeptJobCreateClient.validation.test.tsx",
             "frontend/src/app/smart-toolkit/dept-job/create/page.tsx",
@@ -12659,7 +14025,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "surveys-api",
       "supportedActions": [
         "submit",
@@ -12725,8 +14091,7 @@
         },
         {
           "id": "survey.result-stats",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "surveys-api",
           "actions": [
             "view-stats"
@@ -12736,12 +14101,22 @@
           "visibleLabel": "결과 통계",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/online-polls.spec.ts",
+              "test": "설문 현황을 갱신하고 응답 전 비공개와 제출 후 항목별 통계를 비교한다",
+              "actions": [
+                "view-stats"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveySubmissionApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/service/survey/SurveySubmissionApiControllerTest.java",
+            "frontend/e2e/journeys/online-polls.spec.ts",
             "frontend/src/app/survey/[id]/page.tsx",
             "frontend/src/app/survey/components/SurveyStatsPanel.tsx",
             "frontend/src/lib/api/__tests__/survey.generated-contract.test.ts",
@@ -12966,7 +14341,7 @@
         "AUTHENTICATED"
       ],
       "surface": "authenticated-workspace",
-      "status": "partial",
+      "status": "live",
       "dataSource": "surveys-api",
       "supportedActions": [
         "search",
@@ -13032,8 +14407,7 @@
         },
         {
           "id": "survey.stats-selection",
-          "status": "partial",
-          "candidateStatus": "live",
+          "status": "live",
           "dataSource": "surveys-api",
           "actions": [
             "search",
@@ -13045,12 +14419,24 @@
           "visibleLabel": "설문지 선택",
           "primaryTask": false,
           "decisionSafe": false,
-          "evidenceLevel": "E3",
-          "lastVerifiedAt": "2026-09-25",
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-22",
           "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/online-polls.spec.ts",
+              "test": "설문 현황을 갱신하고 응답 전 비공개와 제출 후 항목별 통계를 비교한다",
+              "actions": [
+                "search",
+                "select-detail",
+                "view-list"
+              ]
+            }
+          ],
           "evidence": [
             "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyApiController.java",
             "api-server/src/test/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyApiControllerTest.java",
+            "frontend/e2e/journeys/online-polls.spec.ts",
             "frontend/src/app/survey/stats/SurveyStatsClient.selection.test.tsx",
             "frontend/src/app/survey/stats/SurveyStatsClient.tsx",
             "frontend/src/app/survey/stats/page.tsx",

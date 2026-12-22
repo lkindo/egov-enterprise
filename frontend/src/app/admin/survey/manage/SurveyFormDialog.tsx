@@ -19,7 +19,7 @@ import { FormErrorSummary } from '@/components/ui/form';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { createPoll, pollUserService } from '@/services/business/user/poll/PollUserService';
-import type { OnlinePollManageVO } from '@/types/business/poll';
+import type { OnlinePollManageVO, OnlinePollItemVO } from '@/types/business/poll';
 import { fromDateInputValue } from '@/lib/format-date';
 import { pollFormSchema } from './poll-form-validation';
 import { useAuth } from '@/contexts/AuthContext';
@@ -44,18 +44,18 @@ export interface SurveyFormInitialValues {
   beginDate?: Date;
   endDate?: Date;
   version?: number;
+  pollArticles?: OnlinePollItemVO[];
+}
+
+/** 집계가 가려졌거나 항목 번호가 누락된 응답으로 기존 항목을 덮어쓰지 않는다. */
+function initialChoices(items?: OnlinePollItemVO[]) {
+  if (!items?.length || !items.every(item => item.pollIemCo === 0 && item.pollArtclSn != null)) return [];
+  return items.map(({ pollArtclSn, pollArtclNm }) => ({ key: String(pollArtclSn), pollArtclSn, pollArtclNm }));
 }
 
 /**
- * 설문(온라인 투표) 등록·수정 모달 — 업무 화면 문법 §A3-1 의 기본 그릇.
- *
- * <p>종전에는 등록이 `/admin/survey/manage/create` 전용 페이지였고, 수정은 상세 라우트의 인라인 폼이었다.
- * 등록 화면은 입력 4개(설문명·시작일·종료일·유형)뿐이고 응답 선택지는 소스에 고정돼 있어 리치 텍스트·첨부·
- * 마법사·공유 URL·대형 구조물 어느 조건도 충족하지 않았다. 목록의 조회 상태(page·pageSize·검색어)는
- * `useState` 이고 URL 에 실리지 않으므로 라우트를 떠나면 전손된다.
- *
- * <p>상세 라우트는 **남긴다** — 항목별 득표('응답 선택지')라는 열람 표면이 있기 때문이다(§A3-1: 한 라우트가
- * 열람과 입력을 겸하면 열람을 라우트에 남기고 입력 컨트롤만 모달로 올린다).
+ * 등록과 수정은 목록의 검색·쪽 상태를 보존하는 모달에서 처리한다(업무 화면 문법 §A3-1).
+ * 항목별 득표를 읽는 상세 화면은 독립된 라우트로 유지한다.
  */
 export function SurveyFormDialog({
   isOpen,
@@ -105,6 +105,17 @@ export function SurveyFormDialog({
     const badInput = input.validity.badInput;
     setPartialDates((prev) => (prev[key] === badInput ? prev : { ...prev, [key]: badInput }));
   };
+  const [choices, setChoices] = useState(() => initialChoices(isEdit && !kindFixed && canSave ? initialValues?.pollArticles : undefined));
+  const nextChoice = useRef(0);
+  const choicesChanged = choices.length > 0 && (choices.length !== initialValues?.pollArticles?.length
+    || choices.some(({ pollArtclSn, pollArtclNm }, i) => {
+      const original = initialValues?.pollArticles?.[i];
+      return pollArtclSn !== original?.pollArtclSn || pollArtclNm !== original?.pollArtclNm;
+    }));
+  const names = choices.map(choice => choice.pollArtclNm.trim());
+  const choiceError = !choicesChanged ? '' : names.length < 2 ? '선택지를 두 개 이상 입력해 주세요.'
+    : names.some(name => !name) ? '빈 선택지를 채우거나 삭제해 주세요.'
+    : new Set(names).size !== names.length ? '선택지 이름이 중복됩니다.' : '';
   const [isSaving, setIsSaving] = useState(false);
   const savingRef = useRef(false);
   const validation = useManualFormValidation(pollFormSchema, { labels: pollValidationLabels });
@@ -115,7 +126,8 @@ export function SurveyFormDialog({
     || beginDate !== initialBeginDate
     || endDate !== initialEndDate
     || partialDates.begin
-    || partialDates.end;
+    || partialDates.end
+    || choicesChanged;
 
   const closeAndReset = () => {
     validation.setFormErrors({}, false);
@@ -136,7 +148,7 @@ export function SurveyFormDialog({
       pollBgngYmd: fromDateInputValue(beginDate),
       pollEndYmd: fromDateInputValue(endDate),
     });
-    if (!validated) return;
+    if (!validated || choiceError) return;
 
     savingRef.current = true;
     setIsSaving(true);
@@ -150,11 +162,15 @@ export function SurveyFormDialog({
           // 이름을 고쳤다고 유형이 바뀌면 안 된다.
           ...(kindFixed ? { pollKndCd: initialValues?.pollKndCd ?? undefined } : {}),
           pollSn,
+          ...(choicesChanged ? { pollArticles: choices.map(({ pollArtclSn, pollArtclNm }) => ({
+            ...(pollArtclSn != null ? { pollArtclSn } : {}),
+            pollArtclNm: pollArtclNm.trim(),
+          })) } : {}),
           ...(initialValues?.version !== undefined ? { version: initialValues.version } : {}),
         });
         success('설문 정보를 저장했습니다.');
       } else {
-        // 응답 선택지는 등록 시점에 고정 4종으로 만든다(종전 전용 페이지와 같은 값).
+        // 등록은 기본 선택지로 시작한다.
         const payload = {
           ...formData,
           ...validated,
@@ -334,14 +350,40 @@ export function SurveyFormDialog({
           </div>
         ) : null}
 
-        {/*
-          등록 시점에 선택지가 무엇으로 굳는지 **미리** 말한다. 나중에 바꿀 수 없기 때문이다 —
-          updatePoll 은 항목을 pollArtclSn 으로 맞추고, 응답이 모인 항목을 지우거나 이름을 바꾸는 요청은
-          409 로 거절한다(2026-10-18, 그 전에는 위치로 맞춰 다른 항목의 결과가 옮겨 갈 수 있었다).
-        */}
-        {isEdit ? null : (
+        {choices.length > 0 && (
+          <fieldset className="space-y-3" disabled={isSaving || !canSave}>
+            <legend className="font-semibold">응답 선택지</legend>
+            <p className="text-sm text-muted-foreground">첫 응답 전까지 수정할 수 있습니다. 기존 선택지는 하나 이상 남겨 주세요.</p>
+            {choices.map((choice, index) => (
+              <div key={choice.key} className="flex items-center gap-2">
+                <Label htmlFor={`choice-${choice.key}`} className="shrink-0">선택지 {index + 1}</Label>
+                <Input
+                  id={`choice-${choice.key}`}
+                  value={choice.pollArtclNm}
+                  maxLength={100}
+                  required
+                  onChange={event => {
+                    const pollArtclNm = event.target.value;
+                    setChoices(prev => prev.map(item => item.key === choice.key ? { ...item, pollArtclNm } : item));
+                  }}
+                />
+                <Button type="button" variant="outline" aria-label={`선택지 ${index + 1} 삭제`}
+                  disabled={choices.length <= 2 || !choices.some(item => item !== choice && item.pollArtclSn != null)}
+                  onClick={() => setChoices(prev => prev.filter(item => item.key !== choice.key))}>
+                  삭제
+                </Button>
+              </div>
+            ))}
+            <Button type="button" variant="outline" onClick={() => {
+              const key = `new-${nextChoice.current++}`;
+              setChoices(prev => [...prev, { key, pollArtclSn: undefined, pollArtclNm: '' }]);
+            }}>선택지 추가</Button>
+            {choiceError && <p role="alert" className="text-sm text-destructive-emphasis">{choiceError}</p>}
+          </fieldset>
+        )}
+        {!isEdit && (
           <p className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
-            응답 선택지가 매우 만족·만족·보통·불만족으로 고정된 설문을 등록합니다.
+            기본 응답 선택지는 매우 만족·만족·보통·불만족입니다. 등록 후 첫 응답 전까지 상세 화면에서 변경할 수 있습니다.
           </p>
         )}
 

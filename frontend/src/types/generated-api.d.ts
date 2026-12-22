@@ -2346,7 +2346,7 @@ export interface paths {
         };
         /**
          * 사용자 목록 조회
-         * @description 전체 사용자 목록을 페이징하여 조회합니다. 계정 상태(userSttsCd: P 정상·A 승인 대기·D 비활성)·소속 부서(ognzId, 직속만)·로그인 잠금(lckYn: Y·N)으로 좁힐 수 있고, 어휘 밖 값은 400 입니다. 휴대전화(mblTelno)·이메일(emlAddr)은 가린 값이며 원문은 사용자 상세 조회에서만 나옵니다. 정렬은 sortBy(userId 로그인 ID·userNm 이름·crtDt 등록일시, 인덱스가 받치는 열만)와 sortDir(asc·desc)로 목록 전체에 걸리며, 비우면 로그인 ID 오름차순이고 그 밖의 값은 400 입니다.
+         * @description 전체 사용자 목록을 페이징하여 조회합니다. 계정 상태(userSttsCd: P 정상·A 승인 대기·D 비활성)·소속 부서(ognzId, 직속만)·로그인 잠금(lckYn: Y·N)으로 좁힐 수 있고, 부재자만 조회하려면 absentOnly=true 와 부재 조회 권한(ABSENCE_READ)이 필요합니다. 어휘 밖 값은 400 입니다. 휴대전화(mblTelno)·이메일(emlAddr)은 가린 값이며 원문은 사용자 상세 조회에서만 나옵니다. 정렬은 sortBy(userId 로그인 ID·userNm 이름·crtDt 등록일시, 인덱스가 받치는 열만)와 sortDir(asc·desc)로 목록 전체에 걸리며, 비우면 로그인 ID 오름차순이고 그 밖의 값은 400 입니다.
          */
         get: operations["getUsers"];
         put?: never;
@@ -6403,7 +6403,7 @@ export interface components {
         OnlinePollArticleDto: {
             /**
              * Format: int64
-             * @description 설문 항목 일련번호. 수정 요청에서는 기존 항목을 이 값으로 식별하고, 요청에 없는 기존 항목은 삭제한다. 응답이 모인 항목의 삭제·이름 변경은 거절한다.
+             * @description 설문 항목 일련번호. 수정 요청에서는 기존 항목을 이 값으로 식별하고, 요청에 없는 기존 항목은 삭제한다. 첫 응답 이후에는 설문 전체에서 항목 추가·삭제·이름 변경을 거절한다.
              */
             pollArtclSn?: number;
             /**
@@ -28197,6 +28197,7 @@ export interface operations {
                 userSttsCd?: string;
                 ognzId?: string;
                 lckYn?: string;
+                absentOnly?: boolean;
                 sortBy?: string;
                 sortDir?: string;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */

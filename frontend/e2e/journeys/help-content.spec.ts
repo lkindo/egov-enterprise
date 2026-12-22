@@ -1,3 +1,25 @@
+import {
+  button,
+  visibleText,
+  labelled,
+  dialog,
+  textbox,
+  tab,
+  click,
+  row,
+  search,
+  nextPage,
+  readData,
+  writeData,
+  waitForAction,
+  openScreen,
+  uniqueSuffix,
+  prefix,
+  sys,
+} from '../helpers/list-journey';
+import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
+import type { Page, APIRequestContext } from '@playwright/test';
+
 import { expect,test } from '../fixtures/browser-test';
 import { trackApiRequests, waitForHydration } from '../fixtures/hydration';
 import { KnowledgePage } from '../pages/KnowledgePage';
@@ -363,7 +385,7 @@ test.describe('콘텐츠 페이지', () => {
     // [2026-10-22] ADR-0039 — 관리자가 만든 안내 페이지를 게시하면 로그인한 사용자 누구나 /pages/<주소> 로 읽고, 게시를 멈추면 없는 페이지가 된다.
     //   업무 홈 소개 지정은 여기서 하지 않는다 — 지정한 동안 모든 사용자의 업무 홈 맨 위가 바뀌어 같은 실행의 업무 홈 단언·시각 회귀를 흔든다.
     //   그 동작은 단위 시험(ContentPageEditor·UnifiedDashboardClient)이 맡는다.
-    test('콘텐츠 페이지 작성·게시 → 일반 사용자가 주소로 읽고, 게시를 멈추면 없는 페이지다', async ({ adminPage, userPage }) => {
+    test('콘텐츠 페이지 작성·게시 → 일반 사용자가 주소로 읽고, 게시를 멈추면 없는 페이지다', async ({ adminPage, userPage, adminRequest, userRequest }) => {
         const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`;
         const title = `E2E 콘텐츠 ${stamp}`;
         const slug = `e2e-cms-${stamp}`;
@@ -395,6 +417,47 @@ test.describe('콘텐츠 페이지', () => {
             await dialog.getByRole('button', { name: '게시', exact: true }).click();
             await expect(dialog).toBeHidden();
             await expect(adminPage.getByText('지금 사용자에게 보이는 게시본 v1')).toBeVisible();
+        });
+        await test.step('업무 홈 소개에 게시본을 지정하고 해제한 결과를 사용자 홈에서 확인한다', async () => {
+          await assertIsolatedTarget();
+          const home = '/api/v1/admin/system/content-home';
+          const assigned = async () => {
+            const res = await adminRequest.get(home);
+            expect(res.ok()).toBe(true);
+            return (await res.json()).data.contsSn ?? null;
+          };
+          expect(await assigned()).toBeNull();
+          const set = async (on: boolean) => {
+            await adminPage.getByRole('button', { name: on ? '업무 홈 소개로 보이기' : '업무 홈 소개에서 내리기', exact: true }).click();
+            const dialog = adminPage.getByRole('dialog');
+            const [r] = await Promise.all([
+              adminPage.waitForResponse((r) => new URL(r.url()).pathname === home && r.request().method() === 'PUT'),
+              dialog.getByRole('button', { name: on ? '업무 홈에 보이기' : '내리기', exact: true }).click(),
+            ]);
+            expect(r.ok()).toBe(true);
+            await expect(dialog).toBeHidden();
+          };
+          const intro = userPage.getByTestId('cms-home-intro');
+          await set(true);
+          try {
+            expect(await assigned()).not.toBeNull();
+            await userPage.goto('/');
+            await expect(intro).toContainText(title);
+            await expect(intro).toContainText('E2E 안내 본문 ' + stamp);
+            await userPage.reload();
+            await expect(intro).toContainText(title);
+          } finally {
+            await set(false);
+          }
+          expect(await assigned()).toBeNull();
+          const res = await userRequest.get('/api/v1/content-home');
+          const landing = await userPage.reload();
+          expect(landing?.ok()).toBe(true);
+          await expect(userPage.getByRole('main').first()).toBeVisible();
+          await expect(userPage.getByText(title, { exact: true })).toHaveCount(0);
+          expect(res.ok()).toBe(true);
+          expect((await res.json()).data.page ?? null).toBeNull();
+          await expect(intro).toHaveCount(0);
         });
         // 아래에서 관리 화면을 새로 고치기 전에, 그 화면이 보낸 /api 요청이 끝나기를 기다린다(끊긴 요청은 오류 감시가 결함으로 본다).
         const adminRequests = trackApiRequests(adminPage);
@@ -511,4 +574,234 @@ test.describe('레거시 진입 경로', () => {
             })).toBeVisible();
         });
     });
+});
+
+test.describe('지식 분류와 안내 페이지', () => {
+  test.beforeEach(async () => {
+    await assertIsolatedTarget();
+  });
+  const boards = prefix + '/boards';
+  const post = (adminApi: APIRequestContext, bbsId: string, pstTtl: string) =>
+    writeData(adminApi, boards + '/posts', { bbsId, pstTtl, pstCn: '<p>브라우저 점검</p>' });
+  const faqBoard = 'BBSMSTR_AAAAAAAAAAAA';
+  const bbs = 'BBSMSTR_DDDDDDDDDDDD';
+  async function verifyKnowledge(page: Page, adminApi: APIRequestContext, id: string, location: string, kind: string) {
+    const tag = '지식' + uniqueSuffix();
+    for (let i = 0; i < 21; i++) await post(adminApi, id, tag + String(i).padStart(2, '0'));
+    await openScreen(page, location);
+    const list = page.locator('tbody').first(),
+      keyword = page.getByPlaceholder('제목 검색...');
+    await expect(list).toContainText(tag + '20');
+    await nextPage(page);
+    await expect(list).toContainText(tag + '00');
+    const refreshed = await waitForAction(page, boards + '/' + id, () => click(page, '지식 문서 목록 새로고침'));
+    expect(new URL(refreshed.url()).searchParams.get('page')).toBe('2');
+    await expect(list).toContainText(tag + '00');
+    await click(page, '조회순');
+    await expect(list.locator('tr')).toHaveCount(20);
+    await click(page, '최신순');
+    await expect(list).toContainText(tag + '20');
+    await expect(list.locator('tr')).toHaveCount(20);
+    await nextPage(page);
+    await expect(list).toContainText(tag + '00');
+    if (kind === '질의응답') {
+      await click(page, '미해결만');
+      await expect(button(page, '미해결만')).toHaveAttribute('aria-pressed', 'true');
+      await click(page, '미해결만');
+      await expect(list).toContainText(tag + '20');
+      await nextPage(page);
+      await expect(list).toContainText(tag + '00');
+    }
+    const to = kind === '위키' ? '자주 묻는 질문' : '위키',
+      back = kind;
+    await tab(page, new RegExp(to));
+    await expect(page.getByRole('tab', { name: new RegExp(to) })).toHaveAttribute('aria-selected', 'true');
+    await tab(page, new RegExp(back));
+    await expect(list).toContainText(tag + '20');
+    await nextPage(page);
+    await expect(list).toContainText(tag + '00');
+
+    await search(keyword, tag + '20');
+    await expect(list.locator('tr')).toHaveCount(1);
+    await expect(list).toContainText(tag + '20');
+    await waitForAction(page, boards + '/' + id, () => click(page, '지식 문서 목록 새로고침'));
+    await expect(list).toContainText(tag + '20');
+    await click(page, '초기화');
+    await expect(keyword).toHaveValue('');
+    await expect(list.locator('tr')).toHaveCount(20);
+    await expect(list).toContainText(tag + '20');
+    await click(page, '조회순');
+    await expect(button(page, '조회순')).toHaveAttribute('aria-pressed', 'true');
+    await expect(list).toContainText(tag);
+
+    const line = page.locator('summary').filter({ hasText: '게시판 이용 현황' });
+    await line.click();
+    await expect(line.locator('..')).toContainText('이 게시판에 등록된 글');
+    await expect(line.locator('..')).toContainText(/\d+/);
+
+    await expect(page.locator('main').last().locator('li').filter({ hasText: tag }).first()).toBeVisible();
+
+    if (kind === '위키') return;
+    const title = '카테고리' + uniqueSuffix(),
+      sn = await post(adminApi, id, title);
+    const other = kind === '질의응답' ? '/admin/help/faq' : '/admin/help/qna';
+    await openScreen(page, other);
+    await tab(page, new RegExp(kind));
+    await expect(page.locator('tbody').first()).toContainText(title);
+    await click(page, title + ' 상세 보기');
+    await expect(page).toHaveURL(new RegExp('pstSn=' + sn));
+    await expect(page.locator('main').last()).toContainText(title);
+
+    await openScreen(page, location);
+    await page
+      .getByRole('button')
+      .filter({ has: page.getByTestId('hot-article-rank') })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/pstSn=/);
+
+    await openScreen(page, location);
+    await page.getByRole('link', { name: '글쓰기' }).click();
+    await expect(page).toHaveURL(/insert-board-article/);
+    await expect(page.locator('input[name=pstTtl]')).toBeVisible();
+  }
+
+  test('위키 목록에서 쪽 이동과 검색 초기화와 분류 전환 후 이용 현황을 대조한다', async ({
+    adminPage: page,
+    adminRequest: adminApi,
+  }) => {
+    await verifyKnowledge(page, adminApi, 'BBSMSTR_EEEEEEEEEEEE', '/admin/help', '위키');
+  });
+
+  test('자주 묻는 질문 목록에서 쪽 이동과 검색 초기화와 분류 전환 후 이용 현황을 대조한다', async ({
+    adminPage: page,
+    adminRequest: adminApi,
+  }) => {
+    await verifyKnowledge(page, adminApi, faqBoard, '/admin/help/faq', '자주 묻는 질문');
+  });
+
+  test('질의응답 목록에서 쪽 이동과 검색 초기화와 분류 전환 후 이용 현황을 대조한다', async ({
+    adminPage: page,
+    adminRequest: adminApi,
+  }) => {
+    await verifyKnowledge(page, adminApi, bbs, '/admin/help/qna', '질의응답');
+  });
+
+  test('온라인 매뉴얼을 검색하고 갱신 후 제목을 바꾼 다음 삭제한다', async ({ adminPage: page }) => {
+    const tag = '매뉴얼' + uniqueSuffix(),
+      s = new SupportPage(page);
+    await openScreen(page, '/admin/uss/olh/online-manual');
+    await s.createManual(tag, '시험용 설명');
+    await s.searchManual(tag);
+    await expect(row(page, tag)).toBeVisible();
+    await waitForAction(page, /manuals/, () => click(page, '매뉴얼 목록 새로고침'));
+    await expect(row(page, tag)).toBeVisible();
+    await s.updateManual(tag, tag + '수정');
+    await expect(row(page, tag + '수정')).toBeVisible();
+    await click(page, tag + '수정 삭제');
+    await waitForAction(page, /manuals/, () => click(dialog(page), '삭제'), 'DELETE');
+    await openScreen(page, '/admin/uss/olh/online-manual');
+    await s.searchManual(tag);
+    await expect(button(page, tag + '수정 삭제')).toHaveCount(0);
+  });
+
+  test('개인정보 처리방침에서 제목과 본문을 읽는다', async ({ adminPage: page }) => {
+    await openScreen(page, '/help/policies/PRIVACY');
+    await expect(page.getByRole('heading', { name: /개인정보 처리/ }).first()).toBeVisible();
+    const text = await page.locator('main').last().innerText();
+    expect(text.length).toBeGreaterThan(90);
+    expect(text).not.toMatch(/불러오지 못|찾을 수 없/);
+  });
+  const cms = sys + '/content-pages';
+
+  test('콘텐츠 초안을 미리 보고 게시한 뒤 페이지 목록의 마지막 쪽에서 게시본을 연다', async ({
+    adminPage: page,
+    adminRequest: adminApi,
+  }) => {
+    const key = uniqueSuffix(),
+      title = '안내' + key,
+      slug = 'rv-' + key;
+    await openScreen(page, '/admin/system/content-pages');
+    await click(page, '새 페이지');
+    const d = dialog(page);
+    await textbox(d, /페이지 제목/).fill(title);
+    await textbox(d, /주소/).fill(slug);
+    await d.getByRole('radio', { name: '업무 안내' }).check();
+    await click(d, '초안 만들기');
+    await expect(d).toHaveCount(0);
+    const body = textbox(page, '안내 1단 본문');
+    await body.click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('Screen audit ' + key);
+    await textbox(page, /요약/).fill('표본' + key);
+    await click(page, '미리보기');
+    await expect(d).toContainText('Screen audit ' + key);
+    await page.keyboard.press('Escape');
+    await expect(d).toHaveCount(0);
+
+    const saved = await waitForAction(page, /\/content-pages\/\d+\/draft$/, () => click(page, '초안 저장'), 'PUT');
+    const draft = saved.request().postDataJSON();
+    await expect(visibleText(page, '저장하지 않은 변경')).toHaveCount(0);
+    await click(page, '게시하기');
+    await textbox(d, /변경 설명/).fill('첫 게시');
+    await click(d, '게시');
+    await expect(d).toHaveCount(0);
+    const [opened] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: '게시본 열기' }).click()]);
+    await expect(opened).toHaveURL(new RegExp('/pages/' + slug + '$'));
+    await expect(opened.getByRole('article')).toContainText(title);
+    await opened.close();
+
+    for (let i = 0; i < 10; i++) {
+      const c = await writeData(adminApi, cms, {
+        contsTtl: title + '-' + i,
+        contsPathNm: slug + '-' + i,
+        contsExpln: '합성 안내',
+        document: draft.document,
+      });
+      const id = c.contsSn ?? c;
+      const detail = await readData(adminApi, cms + '/' + id);
+      await writeData(adminApi, cms + '/' + id + '/publish', { version: detail.version, rvsnRsn: '시험 게시' });
+    }
+    await openScreen(page, '/pages');
+    const field = labelled(page, '제목·요약');
+    await expect(visibleText(page, title + '-9').first()).toBeVisible();
+    await search(field, title + 'zzz');
+    await expect(page.getByTestId('published-pages-empty')).toContainText(title + 'zzz');
+    await expect(page.getByRole('link', { name: new RegExp(title) })).toHaveCount(0);
+    await search(field, title);
+    await expect(visibleText(page, title + '-9').first()).toBeVisible();
+    await nextPage(page);
+    await expect(visibleText(page, title).first()).toBeVisible();
+    await visibleText(page, title).first().click();
+    await expect(page).toHaveURL(new RegExp('/pages/' + slug + '$'));
+    await expect(page.getByRole('article')).toContainText('Screen audit ' + key);
+  });
+
+  test('콘텐츠 파일 블록에 합성 파일을 첨부하고 파일명을 확인한다', async ({ adminPage: page }) => {
+    const key = uniqueSuffix();
+    await openScreen(page, '/admin/system/content-pages');
+    await click(page, '새 페이지');
+    const d = dialog(page);
+    await textbox(d, /페이지 제목/).fill('파일' + key);
+    await textbox(d, /주소/).fill('file-' + key);
+    await click(d, '초안 만들기');
+    await expect(d).toHaveCount(0);
+    const combo = page
+      .locator('select')
+      .filter({ has: page.locator('option[value=files]') })
+      .first();
+    await combo.selectOption('files');
+    if (await button(page, /바꾸기|내용 지우기/).count())
+      await button(page, /바꾸기|내용 지우기/)
+        .last()
+        .click();
+    const path = page.locator('input[type=file][aria-label*="내려받기"]').first();
+    await waitForAction(
+      page,
+      /files|upload|attachments/,
+      () => path.setInputFiles({ name: 'proof.txt', mimeType: 'text/plain', buffer: Buffer.from('synthetic audit') }),
+      'POST',
+    );
+    await expect(page.locator('input[value="proof"]').first()).toBeVisible();
+  });
 });

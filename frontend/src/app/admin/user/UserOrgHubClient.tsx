@@ -6,6 +6,7 @@ import { Activity, Network, UserMinus } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { Checkbox } from '@/components/ui/checkbox';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { MasterDetailLayout } from '@/app/components/patterns/master-detail-page';
 import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
@@ -92,12 +93,14 @@ function useUserOrgPermissions() {
     canCreateDept: canPermission(currentUser, 'DEPT_CREATE'),
     canUpdateDept: canPermission(currentUser, 'DEPT_UPDATE'),
     canDeleteDept: canPermission(currentUser, 'DEPT_DELETE'),
+    canReadAbsence: canPermission(currentUser, 'ABSENCE_READ'),
     canUpdateAbsence: canPermission(currentUser, 'ABSENCE_UPDATE'),
   };
 }
 
 /** 페이지당 건수 census 와 queryKey 결속을 위해 표가 있는 이 파일에서 사용자 조회 훅을 유지한다. */
-function useUserOrgUsers({ activeTab, searchKeyword, userPage, userPageSize, initialUsers }: {
+function useUserOrgUsers({ activeTab, searchKeyword, userPage, userPageSize, initialUsers, absentOnly }: {
+  absentOnly: boolean;
   activeTab: UserOrgTab; searchKeyword: string; userPage: number; userPageSize: number;
   initialUsers: Awaited<UserOrgPrefetch['usersPromise']>;
 }) {
@@ -105,12 +108,13 @@ function useUserOrgUsers({ activeTab, searchKeyword, userPage, userPageSize, ini
   const [userSort, setUserSort] = useState<ServerSortState>({});
   const appliedUserFilters = activeTab === 'USERS' ? userFilters : EMPTY_USER_FILTERS;
   const appliedUserSort = activeTab === 'USERS' ? userSort : {};
-  const hasUserFilter = Boolean(appliedUserFilters.userSttsCd || appliedUserFilters.ognzId || appliedUserFilters.lckYn);
+  const hasUserFilter = Boolean(absentOnly || appliedUserFilters.userSttsCd || appliedUserFilters.ognzId || appliedUserFilters.lckYn);
   const usersEnabled = activeTab === 'USERS' || activeTab === 'ABSENCES';
   const { data: usersData, isPending: usersPending, isError: isUsersError, error: usersError, refetch: refetchUsers, isPlaceholderData: isUsersPlaceholderData, isFetching: isUsersFetching } = useQuery({
-    queryKey: [...userOrgKeys.users.all, searchKeyword, userPage, userPageSize, appliedUserFilters, appliedUserSort] as const,
+    queryKey: [...userOrgKeys.users.all, searchKeyword, userPage, userPageSize, appliedUserFilters, appliedUserSort, absentOnly] as const,
     queryFn: () => userAdminService.getUserList({
       page: userPage, size: userPageSize, searchKeyword,
+      ...(absentOnly ? { absentOnly } : {}),
       ...(appliedUserFilters.userSttsCd ? { userSttsCd: appliedUserFilters.userSttsCd } : {}),
       ...(appliedUserFilters.ognzId ? { ognzId: appliedUserFilters.ognzId } : {}),
       ...(appliedUserFilters.lckYn ? { lckYn: appliedUserFilters.lckYn } : {}),
@@ -171,7 +175,7 @@ export default function UserOrgHubClient({
   const {
     canOpenLoginLog, canAssignAuthority, canAuditAuthority, canRecoverMfa,
     canCreateUser, canUpdateUser, canResetPassword, canChangeUserStatus, canMoveUserDept, canDeleteUser,
-    canCreateDept, canUpdateDept, canDeleteDept, canUpdateAbsence,
+    canCreateDept, canUpdateDept, canDeleteDept, canReadAbsence, canUpdateAbsence,
   } = useUserOrgPermissions();
   const [activeWriteOperation, setActiveWriteOperation] = useState<UserOrgWriteOperation | null>(null);
   const actionRequestRef = useRef<UserOrgWriteOperation | null>(null);
@@ -188,6 +192,7 @@ export default function UserOrgHubClient({
     setActiveWriteOperation(null);
   };
 
+  const [filterAbsent, setFilterAbsent] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [selectedItemId, setSelectedItemId] = useState<string | number | null>(null);
   const { isPending, activeTab, router, userPage, userPageSize, goToPage, handleTabChange, handlePageSizeChange } = useUserOrgNavigation({ defaultTab, setSelectedItemId });
@@ -197,9 +202,21 @@ export default function UserOrgHubClient({
   const [isUserFormDirty, setIsUserFormDirty] = useState(false);
   const requestCloseUserModal = useDirtyCloseGuard(isUserFormDirty, dialogs.handleCloseUserModal);
 
+  const canFilterAbsent = activeTab === 'ABSENCES' && canReadAbsence;
+  const absentOnly = canFilterAbsent && filterAbsent;
+  const applyAbsenceFilter = (checked: boolean) => {
+    setFilterAbsent(checked);
+    setSelectedItemId(null);
+    if (userPage !== 1) goToPage(1);
+  };
   const { userFilters, setUserFilters, userSort, setUserSort, hasUserFilter, usersData, isUsersLoading, isUsersPlaceholderData, isUsersFetching, isUsersError, usersError, refetchUsers, users } = useUserOrgUsers({
-    activeTab, searchKeyword, userPage, userPageSize, initialUsers,
+    activeTab, searchKeyword, userPage, userPageSize, initialUsers, absentOnly,
   });
+  // 마지막 행을 복귀시키면 현재 쪽이 사라질 수 있다.
+  const lastPage = usersData?.totalPage || 1;
+  useEffect(() => {
+    if (absentOnly && usersData && !isUsersPlaceholderData && !isUsersFetching && userPage > lastPage) goToPage(lastPage);
+  }, [absentOnly, usersData, isUsersPlaceholderData, isUsersFetching, userPage, lastPage, goToPage]);
   const userFilterId = useId();
   const applyUserFilter = (patch: Partial<UserListFilters>) => { setUserFilters((prev) => ({ ...prev, ...patch })); if (userPage !== 1) goToPage(1); };
 
@@ -452,6 +469,7 @@ export default function UserOrgHubClient({
 
   const activeFilterChips: ActiveFilterChip[] = [];
   if (!isPolicies) {
+    if (absentOnly) activeFilterChips.push({ id: 'absent', label: '부재자만 보기', onClear: () => applyAbsenceFilter(false) });
     const trimmedKeyword = searchKeyword.trim();
     if (trimmedKeyword) {
       activeFilterChips.push({
@@ -507,9 +525,14 @@ export default function UserOrgHubClient({
             placeholder="검색어를 입력하세요..."
             value={searchKeyword}
             onSearch={(next) => { setSearchKeyword(next); if (isDeptTab) setSelectedItemId(null); if (userPage !== 1) goToPage(1); }}
-            onReset={() => { setSearchKeyword(''); if (isDeptTab) setSelectedItemId(null); else setUserFilters(EMPTY_USER_FILTERS); if (userPage !== 1) goToPage(1); }}
+            onReset={() => { setSearchKeyword(''); if (activeTab === 'ABSENCES') setFilterAbsent(false); if (isDeptTab) setSelectedItemId(null); else setUserFilters(EMPTY_USER_FILTERS); if (userPage !== 1) goToPage(1); }}
           >
-            {/* 부재 탭은 부재를 판정하려고 전체 사용자를 보므로 조건을 두지 않는다. */}
+            {canFilterAbsent && (
+              <label className="flex cursor-pointer items-center gap-2">
+                <Checkbox checked={absentOnly} onCheckedChange={(value) => applyAbsenceFilter(value === true)} />
+                부재자만 보기
+              </label>
+            )}
             {activeTab === 'USERS' && (
               <UserListFilterFields
                 userFilterId={userFilterId}
@@ -533,6 +556,7 @@ export default function UserOrgHubClient({
           >
             <div ref={masterPaneRef} tabIndex={-1} className={cn('flex min-w-0 flex-col gap-3 focus-visible:outline-hidden', isDeptTab && 'h-full')}>
               <UserOrgAbsenceBanner
+                absentOnly={absentOnly}
                 activeTab={activeTab} delegationTarget={delegationTarget} delegation={delegation}
                 delegateName={delegationId ? users.find(candidate => candidate.esntlId === delegationId)?.userNm ?? undefined : undefined}
                 onCloseDelegation={() => setDelegationTarget(null)} isAbsencesError={isAbsencesError} absencesError={absencesError}

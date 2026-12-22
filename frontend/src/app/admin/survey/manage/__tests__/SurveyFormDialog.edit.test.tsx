@@ -88,6 +88,40 @@ beforeEach(() => {
 });
 
 describe('설문 수정 모달 — 전체 치환 왕복', () => {
+  const choices = [
+    { pollSn: 7, pollArtclSn: 71, pollArtclNm: '첫째', pollIemCo: 0 },
+    { pollSn: 7, pollArtclSn: 72, pollArtclNm: '둘째', pollIemCo: 0 },
+  ];
+
+  it('첫 응답 전에는 항목 번호를 보존하고 이름만 보내며 집계는 보내지 않는다', async () => {
+    renderEdit({ ...RETIRED, pollArticles: choices });
+    fireEvent.change(screen.getByLabelText('선택지 2'), { target: { value: '둘째 수정' } });
+    fireEvent.click(screen.getByTestId('poll-submit-button'));
+    await waitFor(() => expect(mocks.updatePoll).toHaveBeenCalledTimes(1));
+    expect(mocks.updatePoll.mock.calls[0]![0]).toMatchObject({ pollSn: 7, version: 3 });
+    expect(mocks.updatePoll.mock.calls[0]![0].pollArticles).toEqual([
+      { pollArtclSn: 71, pollArtclNm: '첫째' },
+      { pollArtclSn: 72, pollArtclNm: '둘째 수정' },
+    ]);
+  });
+
+  it.each([1, null, undefined])('득표가 있거나 확인할 수 없으면 선택지를 잠근다 (%s)', async (pollIemCo) => {
+    renderEdit({ ...RETIRED, pollArticles: [{ ...choices[0]!, pollIemCo }, choices[1]!] });
+    expect(screen.queryByLabelText('선택지 2')).toBeNull();
+    fireEvent.click(screen.getByTestId('poll-submit-button'));
+    await waitFor(() => expect(mocks.updatePoll).toHaveBeenCalledTimes(1));
+    expect(mocks.updatePoll.mock.calls[0]![0]).not.toHaveProperty('pollArticles');
+  });
+
+  it('빈 이름이나 중복 이름은 저장하지 않는다', () => {
+    renderEdit({ ...RETIRED, pollArticles: choices });
+    for (const value of [' ', ' 첫째 ']) {
+      fireEvent.change(screen.getByLabelText('선택지 2'), { target: { value } });
+      fireEvent.click(screen.getByTestId('poll-submit-button'));
+      expect(mocks.updatePoll).not.toHaveBeenCalled();
+    }
+  });
+
   it('설문명만 고쳐도 폐기 상태가 그대로 실려 간다 — 조용히 다시 열리면 안 된다', async () => {
     renderEdit();
 

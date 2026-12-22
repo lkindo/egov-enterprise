@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { type APIRequestContext, type Locator } from '@playwright/test';
 import { expect,test } from '../fixtures/browser-test';
+import { createVisualAdmin } from '../fixtures/visual-admin';
 import { trackApiRequests } from '../fixtures/hydration';
 import { screenYmd } from '../helpers/screen-date';
 import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
@@ -274,4 +275,35 @@ test.describe('세션과 전역 탐색', () => {
             }
         });
     });
+});
+
+test('로그인 후 업무 홈이 열리고 새로고침해도 업무 카드가 유지된다', async ({ page, request, baseURL, consoleGuard }) => {
+    if (!baseURL) throw new Error('격리 실행 주소가 필요합니다.');
+    const actor = await createVisualAdmin(request, baseURL);
+    try {
+        consoleGuard.expectErrors([{
+            id: 'E2E-HOME-BEFORE-LOGIN-ME-401',
+            specScope: 'application-shell.spec.ts :: 로그인 후 업무 홈이 열리고 새로고침해도 업무 카드가 유지된다',
+            channel: 'response', urlPattern: /\/api\/v1\/auth\/me(?:\?|$)/, method: 'GET', status: 401,
+            messagePattern: null, maxOccurrences: 1, expiresAt: '2027-06-30',
+            reason: '로그인 화면에서 최초 한 번 비로그인 상태를 확인한다.',
+        }]);
+        await page.goto('/login');
+        await page.getByRole('textbox', { name: '아이디', exact: true }).fill(actor.userId);
+        await actor.fillPassword(page.getByLabel('비밀번호', { exact: true }));
+        const loggedIn = page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/login'
+            && response.request().method() === 'POST');
+        await page.locator('button[type="submit"]').click();
+        expect((await loggedIn).status()).toBe(200);
+        await expect(page).toHaveURL(url => url.pathname === '/');
+        const home = page.getByRole('heading', { name: '업무 홈', level: 1 });
+        await expect(home).toBeVisible();
+        const card = page.getByRole('link', { name: /^내 담당 업무/ });
+        await expect(card).toBeVisible();
+        await page.reload();
+        await expect(home).toBeVisible();
+        await expect(card).toHaveAttribute('href', '/smart-toolkit/dept-job');
+    } finally {
+        await actor.dispose();
+    }
 });

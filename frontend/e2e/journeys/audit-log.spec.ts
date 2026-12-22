@@ -1,3 +1,7 @@
+import { readFile } from 'node:fs/promises';
+import { dialog, click, search, readData, readPage, openScreen, uniqueSuffix } from '../helpers/list-journey';
+import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
+
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
@@ -349,4 +353,140 @@ test.describe('관측 여정 — 행동이 남긴 기록을 찾는다', () => {
             await expect(ledger.getByRole('row').filter({ hasText: `사유: ${reason}` }).first()).toBeVisible({ timeout: 20_000 });
         });
     });
+});
+
+test.describe('목록과 전체 반출 파일 대조', () => {
+  test.beforeEach(async () => {
+    await assertIsolatedTarget();
+  });
+  type ActivityLog = 'login' | 'privacy' | 'user' | 'web';
+  const views = {
+    login: ['로그인 ID, 접속 IP 검색', 'loginId', 1, '로그인 일련번호'],
+    privacy: ['조회 대상 정보로 검색', 'inqInfo', 4, '개인정보 로그 일련번호'],
+    user: ['요청자명으로 검색', 'userNm', 2, '발생일자'],
+    web: ['URL, IP 검색', 'url', 1, '웹 로그 일련번호'],
+  } as const;
+
+  async function checkActivityLog(page: Page, api: APIRequestContext, kind: ActivityLog) {
+    const [placeholder, field, column, header] = views[kind];
+    const endpoint = '/api/v1/admin/system/logs/' + kind;
+    const me = await readData(api, '/api/v1/users/me');
+    await readData(api, '/api/v1/admin/system/users/' + me.userId);
+    if (kind === 'user') {
+      // 사용자 활동은 1분 주기로 적재된다. 첫 적재 전의 빈 목록도 정상 응답이다.
+      test.slow();
+      await expect.poll(async () => (await readData(api, endpoint, { page: 1, size: 10 })).total, {
+        timeout: 80_000,
+        intervals: [1_000, 3_000, 5_000],
+      }).toBeGreaterThan(0);
+    }
+    await openScreen(page, '/admin/system/logs/' + kind);
+    const body = page.locator('tbody tr').first();
+    await expect(body.locator('td').nth(1)).toBeVisible();
+    const input = page.getByPlaceholder(placeholder);
+    const missing = 'missing' + uniqueSuffix();
+    const empty = await readPage(page, endpoint, () => search(input, missing), 1, missing);
+    expect(empty.total).toBe(0);
+    await expect(body.locator('td').nth(1)).toHaveCount(0);
+    await click(page, '초기화');
+    await expect(input).toHaveValue('');
+    await click(page, '최근 1주');
+    await expect(page.locator('input[type=date]').first()).not.toHaveValue('');
+    await click(page, '조회');
+    await expect(body.locator('td').nth(1)).toBeVisible();
+
+    if (kind === 'login') {
+      const [sorted] = await Promise.all([
+        page.waitForResponse((r) => {
+          const target = new URL(r.url());
+          return target.pathname === endpoint && target.searchParams.get('sortBy') === 'crtDt';
+        }),
+        click(page, /발생시점|목록 전체를 정렬합니다/),
+      ]);
+      expect(sorted.ok()).toBe(true);
+      const sortedPage = (await sorted.json()).data;
+      expect(sortedPage.total).toBeGreaterThan(0);
+      const [current] = await Promise.all([page.waitForEvent('download'), click(page, '현재 페이지 엑셀 내보내기')]);
+      try {
+        // 현재 쪽은 화면의 CSV이고 아래 전체 결과는 서버에서 만든 XLSX다.
+        expect(await current.failure()).toBeNull();
+        expect(current.suggestedFilename()).toMatch(/\.csv$/);
+        const [headers, ...records] = (await readFile(await current.path(), 'utf8')).trim().split(/\r?\n/);
+        expect(headers).toContain('"로그인 일련번호"');
+        expect(records).toHaveLength(sortedPage.list.length);
+        expect(records.every((line, i) => line.startsWith('"' + sortedPage.list[i].lgnSn + '",'))).toBe(true);
+      } finally {
+        await current.delete();
+      }
+    }
+    const list = await readData(api, endpoint, { page: 1, size: 20 });
+    const sample = list.list.find((entry: Record<string, string>) => entry[field]?.trim());
+    expect(Boolean(sample)).toBe(true);
+    const keyword = String(sample[field]).trim().slice(0, 40);
+    const [loaded] = await Promise.all([
+      page.waitForResponse((r) => {
+        const url = new URL(r.url());
+        return url.pathname === endpoint && url.searchParams.get('searchKeyword') === keyword;
+      }),
+      search(input, keyword),
+    ]);
+    expect(loaded.ok()).toBeTruthy();
+    const query = new URL(loaded.url()).searchParams;
+    expect(query.get('searchKeyword') === keyword).toBe(true);
+    for (const key of ['searchKeywordFrom', 'searchKeywordTo']) expect(query.get(key)).toMatch(/^\d{8}$/);
+    const result = (await loaded.json()).data;
+    expect(result.total).toBeGreaterThan(0);
+    await expect(body.locator('td').nth(1)).toBeVisible();
+    const reason = '격리 시험 검색 범위 일치 확인';
+    await click(page, '전체 결과 엑셀 다운로드');
+    await page.getByLabel('내보내기 사유').fill(reason);
+    const [file] = await Promise.all([page.waitForEvent('download'), click(dialog(page), '내보내기')]);
+    try {
+      const target = new URL(file.url());
+      expect(target.pathname).toBe(endpoint + '/export.xlsx');
+      expect(target.searchParams.get('reason')).toBe(reason);
+      for (const key of ['searchKeyword', 'searchKeywordFrom', 'searchKeywordTo']) {
+        expect(target.searchParams.get(key) === query.get(key), key + ' 조건이 보존된다').toBe(true);
+      }
+      const rows = await downloadedXlsxRows(file, page, kind + '-logs');
+      expect(rows[0]?.[0]).toBe(header);
+      const records = rows.slice(1);
+      expect(records.length).toBeGreaterThanOrEqual(result.list.length);
+      expect(
+        records.every((row) => row[column]?.toLowerCase().includes(keyword.toLowerCase())),
+        '선택한 범위 밖의 행은 없다',
+      ).toBe(true);
+      const cells = new Set(records.map((row) => row[column]));
+      expect(
+        result.list.every((record: Record<string, string>) => cells.has(record[field])),
+        '화면에서 읽은 값이 파일에 있다',
+      ).toBe(true);
+    } finally {
+      await file.delete();
+    }
+  }
+  test('로그인 기록의 검색 조건을 초기화하고 기간 내 검색 결과를 내려받아 모든 행과 대조한다', async ({
+    adminPage,
+    adminRequest,
+  }) => {
+    await checkActivityLog(adminPage, adminRequest, 'login');
+  });
+  test('개인정보 조회 기록의 검색 조건을 초기화하고 기간 내 검색 결과를 내려받아 모든 행과 대조한다', async ({
+    adminPage,
+    adminRequest,
+  }) => {
+    await checkActivityLog(adminPage, adminRequest, 'privacy');
+  });
+  test('사용자 활동 기록의 검색 조건을 초기화하고 기간 내 검색 결과를 내려받아 모든 행과 대조한다', async ({
+    adminPage,
+    adminRequest,
+  }) => {
+    await checkActivityLog(adminPage, adminRequest, 'user');
+  });
+  test('웹 요청 기록의 검색 조건을 초기화하고 기간 내 검색 결과를 내려받아 모든 행과 대조한다', async ({
+    adminPage,
+    adminRequest,
+  }) => {
+    await checkActivityLog(adminPage, adminRequest, 'web');
+  });
 });

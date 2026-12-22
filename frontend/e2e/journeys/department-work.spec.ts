@@ -1,3 +1,6 @@
+import type { Page, APIRequestContext } from '@playwright/test';
+import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
+import { visibleText, createUser, openScreen, uniqueSuffix } from '../helpers/list-journey';
 import { randomUUID } from 'node:crypto';
 import { expect,test } from '../fixtures/browser-test';
 import { DeptJobPage } from '../pages/DeptJobPage';
@@ -19,6 +22,13 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
         auth = { Authorization: `Bearer ${getAdminBearerToken()}` };
     });
     test('업무함 관리: 부서 전량 조회 → 부서 지정 등록 → 수정 → 삭제', async ({ page, request }) => {
+        await verifyBoxes(page, request, false);
+    });
+    test('업무 허브에서 부서 지정 업무함을 만들고 수정과 삭제 결과를 확인한다', async ({ page, request }) => {
+        await assertIsolatedTarget();
+        await verifyBoxes(page, request, true);
+    });
+    async function verifyBoxes(page: Page, request: APIRequestContext, fromHub: boolean) {
         const suffix = Date.now();
         const departmentName = `${PREFIX}BoxDept_${suffix}`;
         const boxName = `${PREFIX}Box_${suffix}`;
@@ -36,7 +46,8 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
             departmentId = (await departmentCreate.json()).data as string;
             expect(departmentId).toMatch(/^ORGNZT_/);
             const deptJobPage = new DeptJobPage(page);
-            await deptJobPage.gotoJobList();
+            if (fromHub) await openScreen(page, '/admin/work-hub');
+            else await deptJobPage.gotoJobList();
             // 응답 상태를 waiter 조건에 넣지 않는다. 500도 즉시 받아 실패 원인을 드러낸다.
             const [treeResponse, boxesResponse] = await Promise.all([
                 page.waitForResponse((response) => new URL(response.url()).pathname === `${DEPT_API}/tree`
@@ -122,7 +133,7 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
                 }
             }
         }
-    });
+    }
     test('부서 업무 목록은 업무함(box)이 아니라 부서 업무(DeptJob)를 보여준다', async ({ page, request }) => {
         // 🚨 8b2b656a1 의 핵심 결함. 목록이 getDeptJobBoxes 를 조회하던 시절에는
         //    아래에서 만든 업무가 목록에 **영원히** 나타나지 않았다.
@@ -235,6 +246,13 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
         }
     });
     test('부서 업무 목록: 화면 등록·조회 범위 전환·상세 이동·행 삭제', async ({ page, request }) => {
+        await verifyJobs(page, request, false);
+    });
+    test('업무 허브에서 부서 업무 등록과 범위 검색을 거쳐 상세를 열고 삭제한다', async ({ page, request }) => {
+        await assertIsolatedTarget();
+        await verifyJobs(page, request, true);
+    });
+    async function verifyJobs(page: Page, request: APIRequestContext, fromHub: boolean) {
         const suffix = `${Date.now()}`;
         const marker = randomUUID().replaceAll('-', '').slice(0, 10);
         // 다른 사람에게 배정한 업무는 '내 업무'에 없고 '부서 전체'에만 있다 — 그 담당자를 이 시험이 만든 합성 사용자로 둔다.
@@ -266,7 +284,8 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
             assignedSn = (await assigned.json()).data as number;
 
             // 목록 화면의 '업무 등록' 대화상자로 담당자 미지정(=등록자 본인) 업무를 만든다. 목록에 머문다.
-            await deptJobPage.gotoJobList();
+            if (fromHub) await openScreen(page, '/admin/work-hub');
+            else await deptJobPage.gotoJobList();
             await page.getByRole('button', { name: '업무 등록', exact: true }).click();
             const createDialog = page.getByRole('dialog', { name: '부서 업무 등록', exact: true });
             await createDialog.locator('input[name="deptTaskNm"]').fill(createdName);
@@ -317,7 +336,8 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
             // 목록으로 돌아오면 이 탭이 기억한 조회 조건(검색어·조회 범위)이 마운트 뒤에 복원된다. 복원과 겹쳐 검색어를 입력하면
             // 입력이 복원값 뒤에 이어 붙어 두 번 겹친 검색어로 조회된다(2026-11-10 격리 E2E). 복원이 끝난 검색어를 확인하고
             // 그 조건의 목록을 그대로 쓴다.
-            await deptJobPage.gotoJobList();
+            if (fromHub) await openScreen(page, '/admin/work-hub');
+            else await deptJobPage.gotoJobList();
             await expect(deptJobPage.searchInput, '목록으로 돌아오면 이 탭의 검색어가 복원되어야 한다').toHaveValue(createdName, { timeout: 20000 });
             await expect(createdRow).toBeVisible({ timeout: 20000 });
             await createdRow.getByTestId('job-delete').click();
@@ -351,5 +371,16 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
                 }
             }
         }
-    });
+    }
+});
+
+test('담당자 검색 결과가 검색어에 맞는 후보로 좁혀진다', async ({ adminPage: page, adminRequest: adminApi }) => {
+  await assertIsolatedTarget();
+  const y = await createUser(adminApi, uniqueSuffix());
+  await openScreen(page, '/smart-toolkit/dept-job/create');
+  const f = page.getByPlaceholder('담당자 이름을 2자 이상 입력하세요');
+  await f.fill(y.userNm);
+  await expect(visibleText(page, y.userNm).first()).toBeVisible();
+  await f.fill(y.userNm + 'xx');
+  await expect(visibleText(page, y.userNm)).toHaveCount(0);
 });

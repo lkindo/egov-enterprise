@@ -113,6 +113,7 @@ export function UserOrgAbsenceBanner({
   isAbsencesError,
   absencesError,
   isLoading,
+  absentOnly,
   absentCount,
   onRetry,
 }: {
@@ -124,6 +125,7 @@ export function UserOrgAbsenceBanner({
   isAbsencesError: boolean;
   absencesError: unknown;
   isLoading: boolean;
+  absentOnly: boolean;
   absentCount: number;
   onRetry: () => void;
 }) {
@@ -142,6 +144,7 @@ export function UserOrgAbsenceBanner({
           isError={isAbsencesError}
           error={absencesError}
           isLoading={isLoading}
+          absentOnly={absentOnly}
           absentCount={absentCount}
           onRetry={onRetry}
         />

@@ -1,3 +1,21 @@
+import {
+  button,
+  labelled,
+  dialog as confirmation,
+  textbox,
+  click,
+  row,
+  search,
+  readData,
+  writeData,
+  waitForAction, readPage,
+  readAction,
+  openScreen,
+  uniqueSuffix,
+  prefix,
+} from '../helpers/list-journey';
+import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
+
 import { expect,test } from '../fixtures/browser-test';
 import { CommunityPage } from '../pages/CommunityPage';
 import { randomUUID } from 'node:crypto';
@@ -308,4 +326,89 @@ test.describe('Board & Community (Business Flow)', () => {
             });
         }
     });
+});
+
+test.describe('가입 처리와 검색', () => {
+  test.beforeEach(async () => {
+    await assertIsolatedTarget();
+  });
+  const communities = prefix + '/admin/content/community';
+
+  test('모임을 등록하고 가입 신청 반려와 재신청 승인 뒤 탈퇴와 폐쇄를 확인한다', async ({
+    adminPage: page,
+    userRequest: participantApi,
+  }) => {
+    const name = '모임' + uniqueSuffix(),
+      who = await readData(participantApi, prefix + '/users/me');
+    await openScreen(page, '/admin/help' + '?tab=COMMUNITY');
+    await click(page, '커뮤니티 관리');
+    const dialog = page.getByRole('dialog', { name: '커뮤니티 관리', exact: true });
+    const form = dialog.locator('form').filter({ has: textbox(page, /커뮤니티 이름/) });
+    await textbox(dialog, /커뮤니티 이름/).fill(name);
+    await form.locator('textarea').fill('합성 모임');
+    const c = await readAction(page, communities, () => click(dialog, '커뮤니티 등록'), 'POST');
+    const cid = c.cmntySn,
+      api = communities + '/' + cid;
+    await expect(labelled(dialog, '커뮤니티 목록')).toContainText(name);
+    await click(dialog, name + ' 수정');
+    await textbox(dialog, /커뮤니티 이름/).fill(name + '변경');
+    await waitForAction(page, api, () => click(dialog, '수정 저장'), 'PUT');
+    await expect(labelled(dialog, '커뮤니티 목록')).toContainText(name + '변경');
+
+    const join = async () => {
+      await writeData(participantApi, prefix + '/communities/' + cid + '/join', {});
+      await openScreen(page, '/admin/help' + '?tab=COMMUNITY');
+      await click(page, '커뮤니티 관리');
+      await click(dialog, new RegExp(name + '변경 회원 관리.*가입 신청 1건'));
+    };
+    await join();
+    await click(dialog, who.userNm + ' 가입 반려');
+    await click(confirmation(page), '반려');
+    await expect(button(dialog, who.userNm + ' 가입 승인')).toHaveCount(0);
+
+    await join();
+    await click(dialog, who.userNm + ' 가입 승인');
+    await expect(button(dialog, who.userNm + ' 가입 승인')).toHaveCount(0);
+    await click(dialog, '회원');
+    await click(dialog, who.userNm + ' 탈퇴 처리');
+    await click(confirmation(page), '탈퇴 처리');
+    await expect(button(dialog, who.userNm + ' 탈퇴 처리')).toHaveCount(0);
+
+    await click(dialog, '커뮤니티 목록으로');
+    await click(dialog, name + '변경 폐쇄');
+    await waitForAction(page, api, () => click(confirmation(page), '폐쇄'), 'DELETE');
+    await openScreen(page, '/cop/cmy/selectCommunityList');
+    await search(page.getByPlaceholder('커뮤니티 검색'), name);
+    await expect(row(page, name)).toHaveCount(0);
+  });
+
+  test('커뮤니티를 검색하고 가입 상태와 검색 해제를 확인한다', async ({ adminPage: page, adminRequest: adminApi }) => {
+    const api = prefix + '/admin/content/community',
+      name = '공간' + uniqueSuffix(),
+      other = '비교' + uniqueSuffix();
+    const make = (cmntyNm: string) => writeData(adminApi, api, { cmntyNm, cmntyIntroCn: '일회용 합성 공간', useYn: 'Y' });
+    await make(other);
+    const sn = (await make(name)).cmntySn;
+    expect(sn).toBeGreaterThan(0);
+    await openScreen(page, '/cop/cmy/selectCommunityList');
+    await expect(row(page, name)).toBeVisible();
+    await expect(row(page, other)).toBeVisible();
+    const field = page.getByPlaceholder('커뮤니티 검색');
+    const matches = await readPage(page, /\/communities$/, () => search(field, name), 1, name);
+    expect(matches.total).toBe(1);
+    await expect(row(page, other)).toHaveCount(0);
+    await expect(row(page, name)).toBeVisible();
+    const refreshed = await readPage(page, /\/communities$/, () => click(page, '커뮤니티 목록 새로고침'), 1, name);
+    expect(refreshed.total).toBe(1);
+    await expect(row(page, name)).toBeVisible();
+    await click(page, '내 가입 커뮤니티');
+    await expect(button(page, '내 가입 커뮤니티')).toHaveAttribute('aria-pressed', 'true');
+    await click(page, '전체 목록');
+    await expect(row(page, name)).toBeVisible();
+    await row(page, name)
+      .getByRole('link', { name: name + ' 상세 보기' })
+      .click();
+    await expect(page).toHaveURL(new RegExp('/selectCommunityDetail/' + sn + '$'));
+    await expect(page.locator('main').last()).toContainText(name);
+  });
 });
