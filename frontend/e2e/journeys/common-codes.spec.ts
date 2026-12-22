@@ -389,10 +389,11 @@ test.describe('코드 분류와 그룹', () => {
     const handle = button(page, new RegExp(group + '.*소속 분류 이동 핸들')),
       save = button(page, '그룹 소속 저장');
     await expect(save).toBeDisabled();
-    await handle.scrollIntoViewIfNeeded();
     await handle.focus();
+    // 목록 가장자리에서 끌면 자동 스크롤로 포인터 아래의 분류가 달라진다.
+    await handle.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
     const destination = button(page, new RegExp(to + '.*선택'));
-    await destination.scrollIntoViewIfNeeded();
+    await expect(destination).toBeInViewport();
     const fromBox = await handle.boundingBox(),
       toBox = await destination.boundingBox();
     expect(fromBox).toBeTruthy();
@@ -404,6 +405,7 @@ test.describe('코드 분류와 그룹', () => {
     await page.mouse.move(startX + 12, startY, { steps: 4 });
     await expect(handle.first()).toHaveAttribute('aria-pressed', 'true');
     await page.mouse.move(startX, toBox!.y + toBox!.height / 2, { steps: 20 });
+    await expect(page.getByRole('status').filter({ hasText: new RegExp(to + '.*이동할 위치') })).toHaveCount(1);
     await page.mouse.up();
     await expect(handle).toHaveAccessibleName(new RegExp(to));
     await expect(save).toBeEnabled();
