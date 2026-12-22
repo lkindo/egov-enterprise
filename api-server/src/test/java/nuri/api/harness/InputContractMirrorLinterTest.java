@@ -77,7 +77,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * 모두 생성기의 투영 계획({@link ReusableHarnessProfile#retainsType})에서 남은 항목만 검사한다. 지운 항목은
  * <b>참조 타입 중 하나가 {@code ClassNotFoundException} 일 때만</b> 부재로 인정한다 — 전부 로드되면 투영 기록과 트리가 어긋난 것이고,
  * 링크 오류는 판정할 수 없는 것이라 둘 다 red 다. 표적 하한(원장의 {@code expected})은 프로필과 무관하게 원장 <b>전체</b>에 적용한다.
- * 항목이 기능 소유대로 생성기의 실제 제거 계획에서 남고 빠지는지는 {@code scripts/input-contract-mirror-census-contract.test.mjs} 가
+ * 항목이 기능 소유대로 생성기의 실제 제거 계획에서 남고 빠지는지는 {@code scripts/census-ownership-contract.test.mjs} 가
  * 시작 구성마다 대조한다.
  *
  * <p>이 파일이 직접 참조하는 도메인 타입은 모든 프로필에 남는 business-core 권한·사용자 DTO 뿐이다.
@@ -1435,7 +1435,7 @@ class InputContractMirrorLinterTest {
                         + " 이 길이 binding DTO 집합=" + new TreeSet<>(lengthDtos) + " 과 다릅니다.");
             }
             // 같은 DTO 의 길이·필수·응답 전용 표적이 어느 구성에서나 함께 남고 빠지는지(소유 기능 집합이 같은지)는 원장에 소유를 적지 않으므로
-            // scripts/input-contract-mirror-census-contract.test.mjs 가 소스에서 계산해 본다(종전의 '같은 pack' 규칙).
+            // scripts/census-ownership-contract.test.mjs 가 소스에서 계산해 본다.
 
             // 응답 전용 필수 필드는 필수 binding 검사 안에서만 소비된다 — 짝이 없는 DTO 는 받아 두고 영영 검사하지 않게 된다.
             List<FieldsSpec> responseFields = fieldsSpecs(root, "requiredResponseFields");
