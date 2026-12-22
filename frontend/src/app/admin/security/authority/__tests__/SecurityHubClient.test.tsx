@@ -572,9 +572,14 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(submit).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByRole('button', { name: '그룹 정보 저장' })).toBeDisabled();
     expect(updateGroup).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: /설문 담당.*SURVEY/ }));
+    expect(mocks.getGroup).not.toHaveBeenCalledWith('SURVEY');
+    expect(screen.getByRole('button', { name: /콘텐츠 담당.*CONTENT/ })).toHaveAttribute('aria-pressed', 'true');
     act(() => rejectWrite(new Error('사용자가 배정되어 있습니다.')));
     await waitFor(() => expect(submit).not.toBeDisabled());
     expect(mocks.toast).toHaveBeenCalledWith('사용자가 배정되어 있습니다.', 'error');
+    expect(screen.getByRole('button', { name: /콘텐츠 담당.*CONTENT/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('region', { name: '콘텐츠 담당 권한 설정' })).toBeVisible();
   });
 
   it('사용자 그룹 저장은 중복 요청을 차단하고 실패 시 선택을 보존한다', async () => {
@@ -1497,11 +1502,25 @@ describe('SecurityHub: 한 화면 작업대', () => {
   });
 
   it('자동 선택은 처음 한 번뿐이다 — 고른 그룹을 지운 뒤에는 다시 고르지 않는다', async () => {
-    await openGroup('기본 정보');
+    const { client } = await openGroup('구성원');
+    const scope = authorizationKeys.scope('operator', mocks.version);
+    const detail = [...scope, 'group', 'CONTENT'];
+    const members = [...scope, 'group-members', 'CONTENT'];
+    expect(client.getQueryData(detail)).toBeDefined();
+    await waitFor(() => expect(client.getQueryData([...members, 1])).toBeDefined());
+    await openTab('기본 정보');
+    mocks.getGroup.mockClear();
+    mocks.getGroupMembers.mockClear();
+    mocks.getGroups.mockResolvedValue(groups.filter((group) => group.code !== 'CONTENT'));
     await userEvent.click(screen.getByRole('button', { name: '그룹 삭제' }));
     await waitFor(() => expect(deleteGroup).toHaveBeenCalledWith('CONTENT', 'v1'));
     expect(await screen.findByText('설정할 권한 그룹을 선택하세요.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /콘텐츠 담당.*CONTENT/ })).not.toBeInTheDocument());
     expect(screen.queryByRole('region', { name: /권한 설정$/ })).not.toBeInTheDocument();
+    expect(mocks.getGroup).not.toHaveBeenCalled();
+    expect(mocks.getGroupMembers).not.toHaveBeenCalled();
+    expect(client.getQueryState(detail)).toBeUndefined();
+    expect(client.getQueriesData({ queryKey: members })).toHaveLength(0);
   });
 
   it('고른 그룹을 읽지 못하면 고르라는 안내 대신 새로 조회로 다시 시도하라고 말하고, 선택은 그대로 둔다', async () => {
