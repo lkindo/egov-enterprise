@@ -92,7 +92,7 @@ routes:
 
 ## 7. 처리 결과 및 후속 업무
 
-- 재시도가 소진되면 `SMS_DELIVERY_EXHAUSTED:` 알림이 발행되며, `DWORK_RETRY` 명시 권한자가 `/admin/system/durable-jobs`에서 미전송(`F`+`UNSENT`) 행에 한해 재처리할 수 있습니다.
+- 재시도가 소진되면 발신자에게 보낼 **문자 발송 중단 알림**이 별도 작업으로 접수됩니다. 알림만 실패했다면 해당 알림 작업을 재처리하세요. `DWORK_RETRY` 명시 권한자가 `/admin/system/durable-jobs`에서 **문자 발송** 작업을 재처리하면 미전송(`F`+`UNSENT`) 행에 한해 발송을 다시 시도합니다.
 - 수동 삭제 UI/API는 제공되지 않습니다.
 
 ## 8. 문제 해결 및 알려진 한계

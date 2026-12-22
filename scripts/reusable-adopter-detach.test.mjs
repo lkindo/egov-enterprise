@@ -425,6 +425,24 @@ test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례�
   assert.deepEqual(movedId.addedSources.map(({ path, type }) => [path, type]), [[targetId, 'local.model.RequestId']]);
   assert.equal(movedId.certificationEligible, false);
   assert.equal(movedId.environmentApproved, false);
+  const tree = 'tree-input';
+  const importTree = () => JSON.parse(execFileSync(process.execPath,
+    [cli, 'add-domain', '--root', root, '--from-tree', 'business-core=' + file(tree),
+      '--reason', importArgs.at(-1)], { encoding: 'utf8', stdio: 'pipe' }));
+  put(tree + '/local/orders/Order.java', 'package local.orders; public record Order(int id) {}');
+  put(tree + '/local/orders/detail/Line.java', 'package local.other; public record Line(int count) {}');
+  const destination = 'business-core/src/main/java/local/orders';
+  assert.throws(importTree, /package must match/i);
+  assert.equal(existsSync(file(destination)), false);
+  put(tree + '/local/orders/detail/Line.java', 'package local.orders.detail; public record Line(int count) {}');
+  put(tree + '/local/orders/detail/notes.txt', 'not Java');
+  assert.throws(importTree, /Java source files/);
+  rmSync(file(tree + '/local/orders/detail/notes.txt'));
+  const imported = importTree();
+  assert.deepEqual(imported.addedSources.map(row => row.path).sort(),
+    [destination + '/Order.java', destination + '/detail/Line.java']);
+  assert.equal(imported.environmentApproved, false);
+  assert.throws(importTree, /already exists/);
   assert.equal(get(REVIEW), reviewBefore);
   assert.equal(get(lock), original);
   assert.equal(get(MANIFEST_PATH), manifest());

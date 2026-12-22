@@ -5,6 +5,7 @@ import nuri.business.domain.sms.SmsRecptn;
 import nuri.business.domain.sms.SmsRecptnId;
 import nuri.business.domain.sms.SmsRecptnRepository;
 import nuri.foundation.core.event.NotificationRequestedEvent;
+import nuri.foundation.core.job.DurableWorkPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,7 +35,7 @@ class SmsAsyncProcessorTest {
     private static final long NOW = 1_800_000_000_000L;
 
     @Test void exhaustedDeliverySeparatesUnsentFromUnconfirmedAndDoesNotPostEither() {
-        var handler = new SmsDeliveryWorkHandler(null, processor);
+        var handler = new SmsDeliveryWorkHandler(null, processor, mock(DurableWorkPort.class));
         var work = SmsDeliveryWorkHandler.work(1L, "SENDER-1");
         SmsRecptn unsent = row(1L, PHONE, "P", null);
         SmsRecptn claimed = row(1L, "01000000002", "P", SmsReceiptState.claim(NOW - 120_000).encode());
@@ -71,8 +72,12 @@ class SmsAsyncProcessorTest {
 
     @Test void missingNoticeOwnerDoesNotRestartExhaustedJob() {
         doThrow(new IllegalStateException()).when(events).publishEvent(any(NotificationRequestedEvent.class));
-        processor.afterExhaustion(new SmsAsyncProcessor.Exhausted(1L, "SENDER-1"));
+        var handler = new SmsExhaustionNoticeWorkHandler(processor, meters);
+        var work = SmsExhaustionNoticeWorkHandler.work(new SmsDeliveryWorkHandler.Intent(1L, "SENDER-1"));
+        assertThatThrownBy(() -> handler.execute(work)).isInstanceOf(IllegalStateException.class);
         verify(events).publishEvent(any(NotificationRequestedEvent.class));
+        assertThat(meters.find("sms.dispatch.exhaustion.notices.lost").counter()).isNull();
+        handler.onTerminal(work, false);
         assertThat(meters.counter("sms.dispatch.exhaustion.notices.lost").count()).isOne();
         verifyNoInteractions(sender);
     }

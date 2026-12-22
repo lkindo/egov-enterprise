@@ -104,7 +104,7 @@
 
 ### 5.2 알려진 한계 — 점수에는 반영하되 새 발견으로 세지 않는다
 
-- [known-gaps.md](../../.agent/memory/known-gaps.md) 의 활성 항목(예: 한 설문 제출의 행 잠금 직렬화, 이관 원천 6종 미검증, 기관코드 앱 쓰기 경로 없음, 생성 프로젝트의 추가분 자동 등록이 기존 소스 수정을 받지 않음, `style-src 'unsafe-inline'`). §5.3 의 결정에 해당하는 항목은 빼고 본다.
+- [known-gaps.md](../../.agent/memory/known-gaps.md)의 활성 항목에는 [설문 집중 제출 시 대기 초과](../04-operations/deployment-topology-boundary.md#인증을-포함한-단일-api-노드-http-실측), 이관 원천 6종의 전환 자격 미검증, 기관코드 앱 쓰기 경로 부재, 생성 프로젝트의 도메인 일괄 생성 한계, `style-src 'unsafe-inline'` 등이 있다. §5.3의 결정에 해당하는 항목은 빼고 본다.
 - 다중 API 노드 경계(대시보드 접속 수는 노드별, 요청 한도 기본 저장소는 메모리 등) — [배포 토폴로지 경계](../04-operations/deployment-topology-boundary.md).
 - 아래는 known-gaps 밖의 한계다. 고치는 변경에서 지운다.
 
