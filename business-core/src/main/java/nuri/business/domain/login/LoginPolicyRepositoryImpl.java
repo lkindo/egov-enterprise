@@ -1,6 +1,7 @@
 package nuri.business.domain.login;
 
 import com.querydsl.core.types.Projections;
+import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +23,9 @@ public class LoginPolicyRepositoryImpl implements LoginPolicyRepositoryCustom {
 
     @Override
     public Page<LoginPolicySearchResult> searchLoginPolicies(String searchKeyword, Pageable pageable) {
+        BooleanExpression matchesKeyword = StringUtils.hasText(searchKeyword)
+                ? user.userId.contains(searchKeyword).or(user.userNm.contains(searchKeyword))
+                : null;
         List<LoginPolicySearchResult> results = queryFactory
                 .select(Projections.fields(LoginPolicySearchResult.class,
                         user.userId,
@@ -37,7 +41,7 @@ public class LoginPolicyRepositoryImpl implements LoginPolicyRepositoryCustom {
                                 .as("regYn")))
                 .from(user)
                 .leftJoin(loginPolicy).on(user.userId.eq(loginPolicy.userId))
-                .where(userNmLike(searchKeyword))
+                .where(matchesKeyword)
                 .offset(pageable.getOffset())
                 .limit(pageable.getPageSize())
                 .orderBy(user.userId.asc())
@@ -47,13 +51,9 @@ public class LoginPolicyRepositoryImpl implements LoginPolicyRepositoryCustom {
                 .select(user.count())
                 .from(user)
                 .leftJoin(loginPolicy).on(user.userId.eq(loginPolicy.userId))
-                .where(userNmLike(searchKeyword))
+                .where(matchesKeyword)
                 .fetchOne();
 
         return new PageImpl<>(Objects.requireNonNull(results), pageable, total != null ? total : 0L);
-    }
-
-    private com.querydsl.core.types.dsl.BooleanExpression userNmLike(String searchKeyword) {
-        return StringUtils.hasText(searchKeyword) ? user.userNm.contains(searchKeyword) : null;
     }
 }

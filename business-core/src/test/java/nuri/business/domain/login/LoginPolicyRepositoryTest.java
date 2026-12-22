@@ -10,6 +10,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -115,5 +116,33 @@ class LoginPolicyRepositoryTest extends PersistenceTestSupport {
         // 정책이 없는 사용자는 버전도 없다(등록은 버전을 보지 않는다).
         assertThat(result.getContent()).filteredOn(r -> r.getUserId().equals("tester02"))
                 .singleElement().extracting(LoginPolicySearchResult::getVersion).isNull();
+    }
+
+    @Test
+    @DisplayName("로그인 정책 검색은 ID 또는 성명에 일치하는 사용자만 한 번씩 세고 페이지를 나눈다")
+    void searchByIdOrNameAcrossPages() {
+        saveUser("a_match", "첫 사용자");
+        saveUser("b_other", "match 사용자");
+        saveUser("c_match", "match 사용자");
+        saveUser("d_other", "제외 대상");
+
+        Page<LoginPolicySearchResult> first = loginPolicyRepository.searchLoginPolicies("match", PageRequest.of(0, 2));
+        Page<LoginPolicySearchResult> second = loginPolicyRepository.searchLoginPolicies("match", PageRequest.of(1, 2));
+
+        assertThat(first.getContent()).extracting(LoginPolicySearchResult::getUserId)
+                .containsExactly("a_match", "b_other");
+        assertThat(first.getTotalElements()).isEqualTo(3);
+        assertThat(second.getContent()).extracting(LoginPolicySearchResult::getUserId)
+                .containsExactly("c_match");
+        assertThat(second.getTotalElements()).isEqualTo(3);
+    }
+
+    private void saveUser(String id, String name) {
+        userRepository.save(User.builder()
+                .userId(id)
+                .userNm(name)
+                .esntlId("USR_" + id)
+                .pswd(UUID.randomUUID().toString())
+                .build());
     }
 }
