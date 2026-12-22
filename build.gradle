@@ -4,8 +4,8 @@ buildscript {
             // Build plugins have their own classpath; application BOM overrides do not protect it.
             // Dependency-Check 12.2.2 / Boot buildpack support resolve vulnerable HttpComponents.
             // Keep compatible patch floors until upstream plugins supply these versions.
-            classpath('org.apache.httpcomponents.client5:httpclient5:5.6.6')
-            classpath('org.apache.httpcomponents.client5:httpclient5-cache:5.6.6')
+            classpath('org.apache.httpcomponents.client5:httpclient5:5.7')
+            classpath('org.apache.httpcomponents.client5:httpclient5-cache:5.7')
             classpath('org.apache.httpcomponents.core5:httpcore5:5.5.1')
             classpath('org.apache.httpcomponents.core5:httpcore5-h2:5.5.1')
             // tools.jackson 3.x 하한: GHSA-6rrf-47c2-6jh9·GHSA-wvjw-39xc-4jxc(databind)·GHSA-qfgh-52x5-cx93(core, databind 가
