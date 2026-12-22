@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { assertIsolatedTarget, assertOwnedDatabase } from '../../../scripts/e2e-isolation.mjs';
+import { assertCiProject, assertIsolatedTarget, assertOwnedDatabase } from '../../../scripts/e2e-isolation.mjs';
 import { expect } from '../fixtures/browser-test';
 
 const institutionRows = `
@@ -11,7 +11,7 @@ const jobRows = `
   ORDER BY job_mng_no;`;
 
 // 새 기관 원장과 한도를 소진한 작업은 화면에서 만들 수 없다.
-// 일회용 실행기 소유의 메모리 DB에만 고정된 표본을 추가하고 이미 있는 행은 변경하지 않는다.
+// 격리 실행기 소유의 일회용 PostgreSQL에만 고정된 표본을 추가하고 이미 있는 행은 변경하지 않는다.
 export async function isolatedSample(action: 'seed-institutions' | 'institutions' | 'seed-jobs' | 'jobs' | 'audit-count') {
   const runtime = await assertIsolatedTarget();
   const { runId, databaseId } = runtime;
@@ -30,8 +30,20 @@ export async function isolatedSample(action: 'seed-institutions' | 'institutions
     }
   };
   const [box] = JSON.parse(docker(['inspect', databaseId]));
-  assertOwnedDatabase(box, runtime);
-  if (box.Name !== '/egov-e2e-' + runId || box.HostConfig.AutoRemove !== true) throw Error('일회용 DB가 아닙니다.');
+  if (box.Id !== databaseId || !box.State.Running) throw Error('격리 실행기의 DB가 아닙니다.');
+  const labels = box.Config.Labels ?? {};
+  if (labels['com.docker.compose.project']) {
+    // assertIsolatedTarget의 제어 채널은 매번 assertOwnedComposeRuntime으로 DB·API·볼륨·망을 대조한다.
+    // 일회용 볼륨을 쓰는 CI는 현재 실행과 재시도 번호에 속한 db 서비스만 허용한다.
+    const project = assertCiProject({ ...process.env, COMPOSE_PROJECT_NAME: labels['com.docker.compose.project'] });
+    const [mount] = box.Mounts;
+    if (labels['com.docker.compose.service'] !== 'db' || box.Mounts.length !== 1 ||
+        mount.Type !== 'volume' || mount.Name !== project + '-database' ||
+        mount.Destination !== '/var/lib/postgresql/data') throw Error('CI 전용 DB 볼륨이 아닙니다.');
+  } else {
+    assertOwnedDatabase(box, runtime);
+    if (box.Name !== '/egov-e2e-' + runId || box.HostConfig.AutoRemove !== true) throw Error('일회용 DB가 아닙니다.');
+  }
   const query = (sql: string) =>
     docker(['exec', '-i', databaseId, 'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', 'egov', '-d', 'authz_e2e'], sql);
   expect(

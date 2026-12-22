@@ -79,15 +79,13 @@ test.describe('계정과 권한의 변경 결과', () => {
     baseURL,
   }) => {
     const extra = [];
-    const count = await admin.get('/api/v1/admin/system/login-policies', { params: { page: 1, size: 10 } });
-    expect(count.ok()).toBeTruthy();
-    const total = (await count.json()).data.total;
     const subject = await createVisualAdmin(admin, baseURL!, { group: 'ROLE_USER' });
     const api = '/api/v1/admin/system/login-policies';
     const target = api + '/' + subject.userId;
     let added = false;
     try {
-      for (let i = total; i < 10; i++) extra.push(await createVisualAdmin(admin, baseURL!, { group: 'ROLE_USER' }));
+      // 다른 워커가 만든 사용자는 시험 도중 삭제될 수 있다. 두 쪽 분량을 이 시험의 계정만으로 보장한다.
+      for (let i = 0; i < 10; i++) extra.push(await createVisualAdmin(admin, baseURL!, { group: 'ROLE_USER' }));
       const denied = await user.get(api, { params: { page: 1, size: 10, searchKeyword: subject.userId } });
       expect(denied.status()).toBe(403);
       expect((await denied.json()).code).toBe('C010');
@@ -162,12 +160,7 @@ test.describe('계정과 권한의 변경 결과', () => {
       await expect(release).toHaveCount(0);
       await page.getByRole('button', { name: '초기화', exact: true }).click();
       await expect(page.getByRole('button', { name: /로그인 정책 수정$/ })).toHaveCount(10);
-      const second = page.waitForResponse((response) => {
-        const current = new URL(response.url());
-        return current.pathname === api && current.searchParams.get('page') === '2';
-      });
-      await page.getByRole('button', { name: /^다음 페이지/ }).click();
-      const result = (await (await second).json()).data;
+      const result = await readPage(page, api, () => page.getByRole('button', { name: /^다음 페이지/ }).click(), 2);
       expect(result.page).toBe(2);
       expect(result.list.length).toBeGreaterThan(0);
       for (const entry of result.list) await expect(page.getByText(entry.userId, { exact: true }).first()).toBeVisible();
