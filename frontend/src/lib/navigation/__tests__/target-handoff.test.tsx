@@ -1,9 +1,9 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  HANDOFF_TTL_MS, clearMenuFocusHandoff, clearScreenHandoff, clearTargetHandoff, handOffMenuFocus, handOffScreen,
-  handOffTarget, isHandOffMenuRoute, isHandOffReturnRoute, isHandOffScreenRoute, purgeAllHandoffs, useMenuFocusHandoff,
-  setHandoffOwner, useScreenHandoff, useTargetHandoff,
+  HANDOFF_TTL_MS, clearFeatureHandoff, clearMenuFocusHandoff, clearScreenHandoff, clearTargetHandoff, handOffFeature,
+  handOffMenuFocus, handOffScreen, handOffTarget, isHandOffMenuRoute, isHandOffReturnRoute, isHandOffScreenRoute,
+  purgeAllHandoffs, useFeatureHandoff, useMenuFocusHandoff, setHandoffOwner, useScreenHandoff, useTargetHandoff,
 } from '../target-handoff';
 
 function MenuFocusProbe() {
@@ -14,6 +14,11 @@ function MenuFocusProbe() {
 function ScreenReturnProbe() {
   const screen = useScreenHandoff();
   return <p>{screen ? `${screen.route} 돌아갈 곳:${screen.returnTo ? `${screen.returnTo.label}@${screen.returnTo.route}` : '없음'}` : '화면 없음'}</p>;
+}
+
+function FeatureProbe() {
+  const raw = useFeatureHandoff('cms-editor');
+  return <p>{raw ? `기능:${(JSON.parse(raw) as { contsPathNm: string }).contsPathNm}` : '기능 없음'}</p>;
 }
 
 function Probe() {
@@ -43,16 +48,28 @@ describe('대상 인계(target-handoff)', () => {
     handOffTarget('authority-user', { id: 'E1', loginId: 'kim', name: '김' });
     expect(handOffScreen({ route: '/admin/system/programs', label: '프로그램' })).toBe(true);
     expect(handOffMenuFocus({ menuSn: 3 })).toBe(true);
-    render(<><Probe /><ScreenProbe /><MenuFocusProbe /></>);
+    expect(handOffFeature('cms-editor', { contsPathNm: 'guide' })).toBe(true);
+    render(<><Probe /><ScreenProbe /><MenuFocusProbe /><FeatureProbe /></>);
     expect(screen.getByText('김:kim')).toBeInTheDocument();
     expect(screen.getByText('프로그램:/admin/system/programs')).toBeInTheDocument();
     expect(screen.getByText('메뉴:3')).toBeInTheDocument();
+    expect(screen.getByText('기능:guide')).toBeInTheDocument();
 
     // 로그인 ID 가 같아도 고유 식별자가 다르면 다른 계정이다(계정 전환 판정과 같다).
     act(() => setHandoffOwner({ id: 'alice', esntlId: 'E-other' }));
     expect(screen.getByText('없음')).toBeInTheDocument();
     expect(screen.getByText('화면 없음')).toBeInTheDocument();
     expect(screen.getByText('메뉴 없음')).toBeInTheDocument();
+    expect(screen.getByText('기능 없음')).toBeInTheDocument();
+    expect(storedKeys()).toEqual([]);
+  });
+
+  it('기능 인계는 받은 화면이 지우면 사라진다', () => {
+    expect(handOffFeature('cms-editor', { contsPathNm: 'guide' })).toBe(true);
+    render(<FeatureProbe />);
+    expect(screen.getByText('기능:guide')).toBeInTheDocument();
+    act(() => clearFeatureHandoff('cms-editor'));
+    expect(screen.getByText('기능 없음')).toBeInTheDocument();
     expect(storedKeys()).toEqual([]);
   });
 
@@ -101,10 +118,14 @@ describe('대상 인계(target-handoff)', () => {
       stored({ id: 'E2', loginId: 'lee', name: '이' }, ['alice', 'E-alice'], Date.now() - HANDOFF_TTL_MS - 1));
     window.sessionStorage.setItem('egov.menu-focus-handoff.v1:menu-focus', stored({ menuSn: 3 }, ['bob', 'E-bob']));
     window.sessionStorage.setItem('egov.screen-handoff.v1:menu-add-screen', stored({ route: '/admin/system/programs', label: '프로그램' }, null));
+    window.sessionStorage.setItem('egov.feature-handoff.v1:cms-editor', stored({ contsPathNm: 'guide' }, ['bob', 'E-bob']));
+    window.sessionStorage.setItem('egov.feature-handoff.v1:other', stored({ value: 1 }, ['alice', 'E-alice']));
     window.sessionStorage.setItem('egov.list-session.v1:help-center', 'keep');
 
     setHandoffOwner({ id: 'alice', esntlId: 'E-alice' });
-    expect(storedKeys()).toEqual(['egov.list-session.v1:help-center', 'egov.target-handoff.v1:authority-user']);
+    expect(storedKeys()).toEqual([
+      'egov.feature-handoff.v1:other', 'egov.list-session.v1:help-center', 'egov.target-handoff.v1:authority-user',
+    ]);
     purgeAllHandoffs(null);
     expect(storedKeys()).toEqual(['egov.list-session.v1:help-center']);
   });

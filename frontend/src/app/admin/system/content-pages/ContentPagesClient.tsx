@@ -28,7 +28,8 @@ import {
   type CmsDocument,
   type CmsTemplate,
 } from '@/lib/cms/document';
-import { takeContentPageHandoff } from '@/lib/cms/editor-handoff';
+import { clearContentPageHandoff, useContentPageHandoff } from '@/lib/cms/editor-handoff';
+import { useHandoffOwner } from '@/lib/navigation/target-handoff';
 import { findCmsPageMenuLinks } from '@/lib/cms/page-menu-links';
 import { cmsService, type CmsPageSummary } from '@/services/business/cms/CmsService';
 import { cmsKeys, cmsQueryOptions, type CmsPageListParams } from '@/queries/cms-query-options';
@@ -74,7 +75,7 @@ interface Selection {
  * 콘텐츠 페이지 관리(ADR-0039·ADR-0042) — A2 마스터-디테일. 왼쪽은 페이지 목록(최근 수정 순), 오른쪽은 고른 페이지의 초안 편집이다.
  * 페이지와 메뉴는 따로 저장한다: 게시한 뒤 '메뉴에 추가' 로 기존 메뉴 관리에 주소를 넘긴다. 게시 중인데 일반 사용자 그룹에 보이는
  * 활성 메뉴가 없는 페이지는 목록이 '메뉴 연결 없음' 으로 알린다(메뉴·그룹을 확인할 수 없으면 알리지 않는다 — 연결 없음으로 추정하지
- * 않는다). 열람 화면의 '이 페이지 편집' 이 넘긴 주소(editor-handoff)는 열릴 때 한 번 받아 그 페이지를 고른다.
+ * 않는다). 열람 화면의 '이 페이지 편집' 이 넘긴 주소(editor-handoff)는 지금 계정이 둔 것만 한 번 받아 그 페이지를 고른다.
  */
 export default function ContentPagesClient() {
   const { user } = useAuth();
@@ -133,19 +134,32 @@ export default function ContentPagesClient() {
   }, [listData, menuSource, groupSource]);
 
   /*
-   * 열람 화면에서 넘어온 편집(editor-handoff). 열릴 때 한 번 꺼내 그 주소로 찾고, 찾은 행을 고른다. 꺼내면 저장소에서 지워지므로
-   * 개발 모드의 이중 실행에도 같은 값을 쓰도록 ref 에 둔다. 사용자가 그사이 다른 페이지를 골랐으면 그 선택을 덮지 않는다.
+   * 열람 화면에서 넘어온 편집(editor-handoff). 지금 계정이 둔 인계가 읽히면 곧바로 저장소에서 꺼내 그때의 계정과 함께 쥐고, 그 주소로
+   * 찾아 찾은 행을 고른다. 계정을 확정하기 전에는 읽히지 않다가 확정되면 읽힌다 — 새로 연 문서도 같은 계정의 인계를 잃지 않는다. 꺼낸
+   * 뒤에는 저장소에 남지 않으므로 찾는 중에 화면을 떠나도 다음에 연 화면이 다시 고르지 않고, 찾는 중에 유효 시간이 지나도 버리지 않는다.
+   * 찾는 사이 계정이 바뀌면 쥔 인계를 버리고 결과를 적용하지 않는다. 효과가 다시 돌면 같은 조회(fetchQuery 가 겹친 요청을 합친다)를
+   * 다시 걸고 앞 실행의 결과는 버린다(개발 모드의 이중 실행 포함). 사용자가 그사이 다른 페이지를 골랐으면 그 선택을 덮지 않는다.
    */
-  const handoffRef = React.useRef<string | null | undefined>(undefined);
+  const handoffPath = useContentPageHandoff();
+  const handoffOwner = useHandoffOwner();
+  const receivedHandoffRef = React.useRef<{ path: string; owner: string } | null>(null);
   React.useEffect(() => {
-    if (handoffRef.current === undefined) handoffRef.current = takeContentPageHandoff();
-    const path = handoffRef.current;
-    if (!path) return;
+    if (handoffPath && handoffOwner && !receivedHandoffRef.current) {
+      receivedHandoffRef.current = { path: handoffPath, owner: handoffOwner };
+      clearContentPageHandoff();
+    }
+    const received = receivedHandoffRef.current;
+    if (!received) return;
+    if (received.owner !== handoffOwner) {
+      receivedHandoffRef.current = null;
+      return;
+    }
+    const { path } = received;
     let active = true;
     const handoffParams: CmsPageListParams = { keyword: path, status: 'ACTIVE', page: 1, size: PAGE_SIZE };
     const apply = (found: CmsPageSummary | undefined) => {
       if (!active) return;
-      handoffRef.current = null;
+      receivedHandoffRef.current = null;
       setKeywordInput(path);
       setParams(handoffParams);
       if (found?.contsSn) {
@@ -159,7 +173,7 @@ export default function ContentPagesClient() {
       () => apply(undefined),
     );
     return () => { active = false; };
-  }, [queryClient]);
+  }, [queryClient, handoffPath, handoffOwner]);
 
   // 지금 보이는 목록이 이번 조건의 결과일 때만 빈 상태를 말한다(앞 조건의 결과를 임시로 보이는 동안에는 말하지 않는다).
   const settled = list.isSuccess && !list.isPlaceholderData;

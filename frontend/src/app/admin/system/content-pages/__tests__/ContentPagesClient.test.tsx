@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ContentPagesClient from '../ContentPagesClient';
 import { templateDocument } from '@/lib/cms/document';
 import { handOffContentPage } from '@/lib/cms/editor-handoff';
+import { setHandoffOwner } from '@/lib/navigation/target-handoff';
 import type { GroupSource, MenuSource } from '@/lib/navigation/route-menu-links';
 
 const mocks = vi.hoisted(() => ({
@@ -91,6 +92,9 @@ const row = (overrides: Record<string, unknown> = {}) => ({
 const pageOf = (list: unknown[], total = list.length, totalPage = Math.max(1, Math.ceil(total / 20))) =>
   ({ list, total, page: 1, totalPage });
 const lastListParams = () => mocks.getPages.mock.calls.at(-1)?.[0];
+const OPERATOR = { id: 'operator', esntlId: 'E-operator' };
+const EDITOR_HANDOFF_KEY = 'egov.feature-handoff.v1:cms-editor';
+const keywordSearched = () => mocks.getPages.mock.calls.some(([params]) => params?.keyword === 'service-guide');
 
 function renderScreen() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -120,7 +124,11 @@ beforeEach(() => {
   mocks.getHome.mockResolvedValue({ contsSn: null, version: 0 });
   mocks.getPage.mockResolvedValue(detail());
   mocks.confirm.mockResolvedValue(true);
+  // 인계는 계정이 확정된 문서만 받는다(AuthContext 가 알린다) — 모의 AuthContext 대신 한 계정으로 둔다.
+  setHandoffOwner(OPERATOR);
 });
+
+afterEach(() => { setHandoffOwner(null); });
 
 describe('콘텐츠 페이지 관리(ADR-0039)', () => {
   it('바꾸기 전에는 저장할 수 없고, 저장은 읽은 버전과 정규화한 문서를 보낸다', async () => {
@@ -494,6 +502,93 @@ describe('콘텐츠 페이지 목록(ADR-0042)', () => {
     expect(screen.getByRole('textbox', { name: '제목 또는 주소' })).toHaveValue('service-guide');
     expect(screen.getByRole('button', { name: /이용 안내/ })).toHaveAttribute('aria-current', 'true');
     expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it('다른 계정이 둔 편집 인계는 고르지 않는다 — 계정 전환을 지켜보지 못한 문서도 이전 계정이 고른 페이지를 열지 않는다', async () => {
+    // 로그인 ID 가 같아도 고유 식별자가 다르면 다른 계정이다.
+    window.sessionStorage.setItem(EDITOR_HANDOFF_KEY,
+      JSON.stringify({ contsPathNm: 'service-guide', at: Date.now(), owner: JSON.stringify(['operator', 'E-other']) }));
+    renderScreen();
+
+    expect(await screen.findByRole('button', { name: /이용 안내/ })).not.toHaveAttribute('aria-current');
+    expect(keywordSearched()).toBe(false);
+    expect(screen.getByRole('textbox', { name: '제목 또는 주소' })).toHaveValue('');
+    expect(screen.getByText('페이지를 고르세요')).toBeInTheDocument();
+  });
+
+  it('계정을 확정하기 전에는 편집 인계를 받지 않고, 확정한 계정이 둔 것이면 그때 받는다', async () => {
+    // 같은 계정이 둔 인계가 있는 탭에서 계정을 아직 확정하지 않은 문서를 흉내 낸다.
+    setHandoffOwner(null);
+    window.sessionStorage.setItem(EDITOR_HANDOFF_KEY,
+      JSON.stringify({ contsPathNm: 'service-guide', at: Date.now(), owner: JSON.stringify(['operator', 'E-operator']) }));
+    renderScreen();
+    await screen.findByRole('button', { name: /이용 안내/ });
+    expect(keywordSearched()).toBe(false);
+
+    act(() => setHandoffOwner(OPERATOR));
+    expect(await screen.findByRole('textbox', { name: /페이지 제목/ })).toHaveValue('이용 안내');
+    expect(screen.getByRole('textbox', { name: '제목 또는 주소' })).toHaveValue('service-guide');
+    expect(window.sessionStorage.getItem(EDITOR_HANDOFF_KEY)).toBeNull();
+  });
+
+  it('인계한 페이지를 찾는 중에 화면을 떠나면 인계가 남지 않아, 다시 연 화면이 그 페이지를 고르지 않는다', async () => {
+    let resolveSearch: (value: unknown) => void = () => {};
+    mocks.getPages.mockImplementation((params: { keyword?: string }) => (params?.keyword === 'service-guide'
+      ? new Promise((resolve) => { resolveSearch = resolve; })
+      : Promise.resolve(pageOf([row()]))));
+    handOffContentPage('service-guide');
+    const first = renderScreen();
+    await waitFor(() => expect(keywordSearched()).toBe(true));
+    first.unmount();
+    expect(window.sessionStorage.getItem(EDITOR_HANDOFF_KEY)).toBeNull();
+    await act(async () => { resolveSearch(pageOf([row()])); });
+
+    mocks.getPages.mockReset();
+    mocks.getPages.mockResolvedValue(pageOf([row()]));
+    renderScreen();
+    expect(await screen.findByRole('button', { name: /이용 안내/ })).not.toHaveAttribute('aria-current');
+    expect(keywordSearched()).toBe(false);
+    expect(screen.getByRole('textbox', { name: '제목 또는 주소' })).toHaveValue('');
+  });
+
+  it('꺼낸 인계는 찾는 중에 유효 시간이 지나도 결과를 적용한다', async () => {
+    let resolveSearch: (value: unknown) => void = () => {};
+    mocks.getPages.mockImplementation((params: { keyword?: string }) => (params?.keyword === 'service-guide'
+      ? new Promise((resolve) => { resolveSearch = resolve; })
+      : Promise.resolve(pageOf([row()]))));
+    handOffContentPage('service-guide');
+    renderScreen();
+    await waitFor(() => expect(keywordSearched()).toBe(true));
+
+    const later = Date.now() + 61_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    try {
+      // 유효 시간이 지난 뒤 다시 그리게 한다(검색창 입력).
+      fireEvent.change(screen.getByRole('textbox', { name: '제목 또는 주소' }), { target: { value: 'x' } });
+      await act(async () => { resolveSearch(pageOf([row()])); });
+      expect(await screen.findByRole('textbox', { name: /페이지 제목/ })).toHaveValue('이용 안내');
+      expect(screen.getByRole('button', { name: /이용 안내/ })).toHaveAttribute('aria-current', 'true');
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('인계한 페이지를 찾는 사이 계정이 바뀌면 그 결과를 적용하지 않는다', async () => {
+    let resolveSearch: (value: unknown) => void = () => {};
+    mocks.getPages.mockImplementation((params: { keyword?: string }) => (params?.keyword === 'service-guide'
+      ? new Promise((resolve) => { resolveSearch = resolve; })
+      : Promise.resolve(pageOf([row()]))));
+    handOffContentPage('service-guide');
+    renderScreen();
+    await waitFor(() => expect(keywordSearched()).toBe(true));
+
+    act(() => setHandoffOwner({ id: 'bob', esntlId: 'E-bob' }));
+    expect(window.sessionStorage.getItem(EDITOR_HANDOFF_KEY)).toBeNull();
+    await act(async () => { resolveSearch(pageOf([row()])); });
+
+    expect(await screen.findByRole('button', { name: /이용 안내/ })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('textbox', { name: '제목 또는 주소' })).toHaveValue('');
+    expect(screen.getByText('페이지를 고르세요')).toBeInTheDocument();
   });
 
   it('편집기가 페이지를 지우면 고른 페이지를 비우고 목록을 다시 읽는다', async () => {

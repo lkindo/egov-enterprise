@@ -325,6 +325,38 @@ export function useMenuFocusHandoff(): MenuFocusHandoff | null {
   return useMemo(() => parseMenuFocus(raw), [raw]);
 }
 
+// ─── 기능 인계 ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * 기능이 소유한 화면 사이 인계(예: 콘텐츠 페이지의 '이 페이지 편집' → 콘텐츠 페이지 관리). 저장할 값과 형식 검사는 그 기능이 갖고, 둔
+ * 계정 대조·유효 시간(1분)·계정 전환 때의 정리는 이 모듈의 다른 인계와 같다. 이 모듈은 기능 이름을 모른다 — 기능이 빠진 구성에서도
+ * 그대로 남는다.
+ */
+const FEATURE_PREFIX = 'egov.feature-handoff.v1:';
+
+/** 기능 인계를 둔다. 저장했으면 true 다 — 저장소를 쓸 수 없으면 false 이고 같은 이름의 이전 인계도 지운다. */
+export function handOffFeature(name: string, value: object): boolean {
+  return write(FEATURE_PREFIX + name, value);
+}
+
+/** 받은 화면이 기능 인계를 적용했으면 지운다. */
+export function clearFeatureHandoff(name: string) {
+  remove([FEATURE_PREFIX + name]);
+}
+
+/** 지금 계정이 유효 시간 안에 둔 기능 인계의 원문(JSON). 서버 렌더·하이드레이션 중과 계정을 확정하기 전에는 null 이다. */
+export function useFeatureHandoff(name: string): string | null {
+  return useSyncExternalStore(subscribe, () => readRaw(FEATURE_PREFIX + name), () => null);
+}
+
+/**
+ * 지금 이 문서가 확정한 계정의 비교용 값(형식은 정하지 않는다). 서버 렌더·하이드레이션 중과 계정을 확정하기 전에는 null 이다. 인계를 꺼내
+ * 쥔 화면이 결과를 적용하기 전에 그사이 계정이 바뀌었는지 보는 데 쓴다.
+ */
+export function useHandoffOwner(): string | null {
+  return useSyncExternalStore(subscribe, () => currentOwner, () => null);
+}
+
 /**
  * 계정이 바뀌거나 사용자가 빠지면 이 탭에 남은 인계를 지운다 — 받는 화면은 대상 인계를 읽어도 지우지 않고 유효 시간 동안 다시 읽는다.
  * {@code keep} 이 있으면 그 계정이 유효 시간 안에 둔 인계(그 계정이 받을 수 있는 것)만 남긴다. 계정을 모르던 문서가 계정을 확정할 때
@@ -337,7 +369,7 @@ export function purgeAllHandoffs(keep: { id: string; esntlId?: string } | null =
     const keys: string[] = [];
     for (let index = 0; index < storage.length; index += 1) {
       const key = storage.key(index);
-      if (!key || !(key.startsWith(PREFIX) || key.startsWith(SCREEN_PREFIX) || key === MENU_FOCUS_KEY)) continue;
+      if (!key || !(key.startsWith(PREFIX) || key.startsWith(SCREEN_PREFIX) || key.startsWith(FEATURE_PREFIX) || key === MENU_FOCUS_KEY)) continue;
       if (keepOwner !== null && freshOwner(storage.getItem(key)) === keepOwner) continue;
       keys.push(key);
     }
