@@ -11,8 +11,12 @@ import { anonymousCsrfRequestState } from './csrf';
  * 대신 이 일회용 주체를 쓴다 — `group: 'ROLE_USER'` 이면 관리자 배정 없이 일반 사용자로 둔다.
  */
 export async function createVisualAdmin(request: APIRequestContext, baseURL: string,
-    options: { group?: 'ROLE_ADMIN' | 'ROLE_USER' } = {}) {
+    options: { group?: 'ROLE_ADMIN' | 'ROLE_USER' | `E2E_RV_${number}` } = {}) {
     const group = options.group ?? 'ROLE_ADMIN';
+    if (group !== 'ROLE_ADMIN' && group !== 'ROLE_USER') {
+        await assertIsolatedTarget();
+        expect(group).toMatch(/^E2E_RV_[0-9]{9}$/);
+    }
     const target = await assertIsolatedTarget();
     if (new URL(baseURL).origin !== new URL(target.webUrl).origin) {
         throw new Error('Visual admin fixture target does not match the owned E2E stack.');
@@ -50,15 +54,15 @@ export async function createVisualAdmin(request: APIRequestContext, baseURL: str
         expect(snapshot.complete).toBe(true);
         expect(snapshot.version).toMatch(/^[a-f0-9]{64}$/);
         expect(snapshot.groups).toEqual(['ROLE_USER']);
-        if (group === 'ROLE_ADMIN') {
+        if (group !== 'ROLE_USER') {
             const assigned = await request.put(membershipUrl, {
                 headers: adminHeaders,
-                data: { groups: ['ROLE_ADMIN'], version: snapshot.version, complete: true },
+                data: { groups: [group], version: snapshot.version, complete: true },
             });
             expect(assigned.status(), '시각 검증 전용 사용자에게 관리자 그룹 명시 배정').toBe(200);
             const confirmed = await request.get(membershipUrl, { headers: adminHeaders });
             expect(confirmed.status(), '시각 검증 전용 관리자 배정 재조회').toBe(200);
-            expect((await confirmed.json()).data.groups).toEqual(['ROLE_ADMIN']);
+            expect((await confirmed.json()).data.groups).toEqual([group]);
         }
 
         // BFF cookies must not replace the administrator session used by fixture cleanup.

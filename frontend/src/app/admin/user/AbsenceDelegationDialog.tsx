@@ -68,7 +68,10 @@ export function AbsenceDelegationDialog({ target, delegateName, onClose }: {
       await userAbsenceAdminService.updateDelegation(input.userId, {
         sbtAprvrId: input.sbtAprvrId, absnBgngYmd: input.absnBgngYmd, absnEndYmd: input.absnEndYmd,
       });
-      await queryClient.invalidateQueries({ queryKey: userOrgKeys.absences.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: userOrgKeys.absences.all }),
+        queryClient.invalidateQueries({ queryKey: userOrgKeys.users.all }),
+      ]);
     },
   });
 

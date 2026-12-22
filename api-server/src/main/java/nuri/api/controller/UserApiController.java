@@ -128,6 +128,7 @@ public class UserApiController {
 
     @Operation(summary = "사용자 목록 조회", description = "전체 사용자 목록을 페이징하여 조회합니다. "
             + "계정 상태(userSttsCd: P 정상·A 승인 대기·D 비활성)·소속 부서(ognzId, 직속만)·로그인 잠금(lckYn: Y·N)으로 좁힐 수 있고, "
+            + "부재자만 조회하려면 absentOnly=true 와 부재 조회 권한(ABSENCE_READ)이 필요합니다. "
             + "어휘 밖 값은 400 입니다. 휴대전화(mblTelno)·이메일(emlAddr)은 가린 값이며 원문은 사용자 상세 조회에서만 나옵니다. "
             + "정렬은 sortBy(userId 로그인 ID·userNm 이름·crtDt 등록일시, 인덱스가 받치는 열만)와 sortDir(asc·desc)로 목록 전체에 "
             + "걸리며, 비우면 로그인 ID 오름차순이고 그 밖의 값은 400 입니다.")
@@ -140,13 +141,14 @@ public class UserApiController {
             @RequestParam(required = false) String userSttsCd,
             @RequestParam(required = false) String ognzId,
             @RequestParam(required = false) String lckYn,
+            @RequestParam(defaultValue = "false") boolean absentOnly,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDir,
             @PageableDefault(size = 10) @nuri.api.support.UnsortedPageable Pageable pageable) {
         // 서버 정렬은 허용 목록의 고정 속성만 받는다 — 임의 sort 를 저장소로 넘기지 않는다(GAP-UI-001).
         org.springframework.data.domain.Sort sort = USER_LIST_SORT.resolve(sortBy, sortDir);
         Page<UserDto> result = userService.getPagedUserList(searchKeyword,
-                UserListFilter.of(userSttsCd, ognzId, lckYn),
+                UserListFilter.of(userSttsCd, ognzId, lckYn, absentOnly),
                 org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort));
         // 입력 규칙이 없는 목록 전용 응답으로 옮긴다 — 가린 이메일이 UserDto 의 이메일 형식 규칙에 걸리지 않게(UserListItemDto).
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(result.map(nuri.business.service.user.dto.UserListItemDto::from))));

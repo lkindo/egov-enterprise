@@ -1037,6 +1037,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["DEPT_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"ABSENCE_READ","action":"READ","source":"display"},
       {"code":"ABSENCE_UPDATE","action":"UPDATE","source":"write"},
       {"code":"AUTHRT_AUDIT","action":"AUDIT","source":"display"},
       {"code":"AUTHRT_READ","action":"READ","source":"display"},
@@ -1062,6 +1063,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["LOGIN_POL_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"ABSENCE_READ","action":"READ","source":"display"},
       {"code":"ABSENCE_UPDATE","action":"UPDATE","source":"write"},
       {"code":"AUTHRT_AUDIT","action":"AUDIT","source":"display"},
       {"code":"AUTHRT_READ","action":"READ","source":"display"},
@@ -1087,6 +1089,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["USER_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"ABSENCE_READ","action":"READ","source":"display"},
       {"code":"ABSENCE_UPDATE","action":"UPDATE","source":"write"},
       {"code":"AUTHRT_AUDIT","action":"AUDIT","source":"display"},
       {"code":"AUTHRT_READ","action":"READ","source":"display"},

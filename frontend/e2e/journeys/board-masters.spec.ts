@@ -1,3 +1,24 @@
+import { createOperator } from '../helpers/screen-operator';
+import {
+  button,
+  visibleText,
+  dialog,
+  tab,
+  click,
+  row,
+  search,
+  nextPage,
+  readData,
+  writeData,
+  waitForAction,
+  openScreen,
+  uniqueSuffix,
+  prefix,
+  sys,
+} from '../helpers/list-journey';
+import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
+import type { APIRequestContext } from '@playwright/test';
+
 import { expect,test } from '../fixtures/browser-test';
 import { BoardMasterPage } from '../pages/BoardMasterPage';
 import { screenDate } from '../helpers/screen-date';
@@ -253,4 +274,203 @@ test.describe('Board Master Management (Admin Flow)', () => {
             console.log('>>> Next button correctly disabled for empty name');
         }
     });
+});
+
+test.describe('게시판 운영과 게시 기간', () => {
+  test.beforeEach(async () => {
+    await assertIsolatedTarget();
+  });
+  const boards = prefix + '/boards',
+    masters = sys + '/board-masters';
+  const makeBoard = (adminApi: APIRequestContext, bbsTtl: string) =>
+    writeData(adminApi, masters, {
+      bbsTtl,
+      bbsExpln: '합성 게시판',
+      bbsTypeCd: 'BBST02',
+      bbsAtrbCd: 'BBSA01',
+      tmpltId: 'TMPLT_LIST',
+      fileAtchPsbltyYn: 'Y',
+      atchPsbltyFileQty: 3,
+      atchPsbltyFileSz: 0,
+      useYn: 'Y',
+      rsvtPstgPsbltyYn: 'Y',
+      upendFixPsbltyYn: 'Y',
+      upendFixUplmtNocs: 5,
+      upendFixBscDayCnt: 30,
+    }) as Promise<string>;
+  const post = (adminApi: APIRequestContext, bbsId: string, pstTtl: string) =>
+    writeData(adminApi, boards + '/posts', { bbsId, pstTtl, pstCn: '<p>브라우저 점검</p>' });
+
+  test('게시판 검색과 목록 갱신 후 선택한 게시판만 일괄 변경한다', async ({ adminPage: page, adminRequest: adminApi }) => {
+    const tag = '마스터' + uniqueSuffix(),
+      name = tag + '활성',
+      other = tag + '보존',
+      id = await makeBoard(adminApi, name),
+      keep = await makeBoard(adminApi, other);
+    const b = new BoardMasterPage(page);
+    await openScreen(page, '/admin/community/boards/master');
+    const res = await b.search(tag);
+    expect(res.total).toBe(2);
+    const record = async (key: string) => (await readData(adminApi, masters + '/' + key)).useYn;
+    await b.deactivateFromList(name);
+    await expect.poll(() => record(id)).toBe('N');
+    expect(await record(keep)).toBe('Y');
+
+    await openScreen(page, '/admin/community/boards/master');
+    await b.search(name);
+    await page.locator('#board-master-use-filter').selectOption('N');
+    await click(page, '조회');
+    await expect(row(page, name)).toBeVisible();
+    await row(page, name).getByRole('checkbox').check();
+    await button(page, /사용으로 바꾸기/)
+      .first()
+      .click();
+    await click(dialog(page), '사용으로 바꾸기');
+    await expect.poll(() => record(id)).toBe('Y');
+    expect(await record(keep)).toBe('Y');
+
+    await openScreen(page, '/admin/community/boards/master');
+    await b.search(name);
+    await click(row(page, name), /이용 화면 열기/);
+    await expect(page).toHaveURL(new RegExp(id));
+  });
+
+  test('운영 화면의 다음 쪽과 게시 상태 필터에서 선택한 게시물을 연다', async ({ adminPage: page, adminRequest: adminApi }) => {
+    const name = '운영' + uniqueSuffix(),
+      id = await makeBoard(adminApi, name),
+      tag = '원고' + uniqueSuffix();
+    for (let i = 0; i < 21; i++) await post(adminApi, id, tag + String(i).padStart(2, '0'));
+    const b = new BoardMasterPage(page);
+    await b.openPostsTab(id);
+    await expect(row(page, tag + '20')).toBeVisible();
+    await expect(row(page, tag + '20')).toContainText('게시 중');
+    const cnt = await row(page, tag).count();
+    expect(cnt).toBeGreaterThan(0);
+    await nextPage(page);
+    await expect(row(page, tag + '20')).toHaveCount(0);
+    await b.filterPostsByStatus('예약');
+    await expect(visibleText(page, '조건에 맞는 글이 없습니다.')).toBeVisible();
+    await b.filterPostsByStatus('전체');
+    await expect(row(page, tag + '20')).toBeVisible();
+    await search(page.getByPlaceholder('제목 검색'), tag + '20');
+    await expect(row(page, tag)).toHaveCount(1);
+
+    await click(page, tag + '20 글 상세 열기');
+    await expect(page.locator('main').last()).toContainText(tag + '20');
+    await expect(page).toHaveURL(/pstSn=/);
+  });
+
+  test('두 게시물에 종료일을 지정했다가 해제하고 상세에서 대조한다', async ({ adminPage: page, adminRequest: adminApi }) => {
+    const name = '종료' + uniqueSuffix(),
+      id = await makeBoard(adminApi, name),
+      tag = '일정' + uniqueSuffix();
+    const one = await post(adminApi, id, tag + '1'),
+      two = await post(adminApi, id, tag + '2');
+    const b = new BoardMasterPage(page);
+    await b.openPostsTab(id);
+    const titles = [tag + '1', tag + '2'];
+    const endDate = screenDate(60);
+    await b.bulkChangeEnd(titles, endDate);
+    for (const name of titles) await expect(row(page, name)).toContainText(endDate);
+    for (const name of titles) await page.getByRole('checkbox', { name: name + ' 선택' }).check();
+    await click(page, '종료일 해제하기');
+    await click(dialog(page), '종료일 해제하기');
+    for (const name of titles) await expect(row(page, name)).not.toContainText(endDate);
+    for (const sn of [one, two]) expect((await readData(adminApi, boards + '/' + id + '/posts/' + sn)).pstEndYmd || '').toBe('');
+  });
+
+  test('합성 게시판의 영구 삭제를 취소하고 최종 삭제를 확인한다', async ({ adminPage: page, adminRequest: adminApi }) => {
+    const name = '빈게시판' + uniqueSuffix(),
+      id = await makeBoard(adminApi, name);
+    await writeData(adminApi, masters + '/batch/status', { bbsIds: [id], useYn: 'N' });
+    expect((await readData(adminApi, masters + '/' + id)).useYn).toBe('N');
+    await openScreen(page, '/admin/community/boards/master' + '/' + id);
+    await click(page, '게시판 영구 삭제');
+    await expect(dialog(page)).toContainText(name);
+    await click(dialog(page), '취소');
+    await expect(dialog(page)).toHaveCount(0);
+    expect((await readData(adminApi, masters + '/' + id)).useYn).toBe('N');
+    await click(page, '게시판 영구 삭제');
+    await expect(dialog(page)).toContainText(name);
+    const inp = dialog(page).getByRole('textbox');
+    if (await inp.count()) await inp.first().fill(name);
+    await waitForAction(page, masters + '/' + id + '/physical', () => click(dialog(page), /영구 삭제/), 'DELETE');
+    expect((await adminApi.get(masters + '/' + id)).status()).toBe(404);
+  });
+
+  test('게시판 접근 상태와 메뉴 설정으로 이어지는 경로를 확인한다', async ({ adminPage: page, adminRequest: adminApi }) => {
+    const name = '진입' + uniqueSuffix(),
+      id = await makeBoard(adminApi, name);
+    const b = new BoardMasterPage(page);
+    await b.openPostsTab(id);
+    await tab(page, '메뉴·접근');
+    await expect(page.locator('main').last()).toContainText('이 게시판을 가리키는 메뉴가 없습니다');
+    await expect(button(page, '메뉴에 붙이기').first()).toBeVisible();
+    await button(page, '메뉴에 붙이기').first().click();
+    await expect(page).toHaveURL(/\/admin\/system\/menus/);
+    await expect(dialog(page)).toContainText(name);
+    await expect(dialog(page)).toContainText(id);
+  });
+
+  test('게시판 템플릿을 등록하고 저장된 이름을 수정한 뒤 삭제한다', async ({ adminPage: page, adminRequest: adminApi }) => {
+    const tag = 'RV_' + uniqueSuffix().toUpperCase(),
+      name = '구성' + uniqueSuffix(),
+      api = sys + '/templates',
+      d = dialog(page);
+    await openScreen(page, '/admin/community/templates');
+    await click(page, '신규 템플릿 등록');
+    await d.getByPlaceholder('예: TMPLT_NOTICE').fill(tag);
+    await d.getByPlaceholder('템플릿 명...').fill(name);
+    await d.getByPlaceholder('/src/templates/...').fill('/e2e/metadata-only');
+    await waitForAction(page, api, () => click(d, '템플릿 등록'), 'POST');
+    await click(page, name + ' 수정');
+    await d.getByPlaceholder('템플릿 명...').fill(name + '변경');
+    await waitForAction(page, api + '/' + tag, () => click(d, '템플릿 저장'), 'PUT');
+    await expect(row(page, tag)).toContainText(name + '변경');
+    await click(page, name + '변경 삭제');
+    await waitForAction(page, api + '/' + tag, () => click(d, '삭제'), 'DELETE');
+    await expect(row(page, tag)).toHaveCount(0);
+    expect(JSON.stringify(await readData(adminApi, api))).not.toContain(tag);
+  });
+
+  test('상단 고정 권한으로 한 글과 여러 글을 고정하고 해제한 결과를 원본과 비교한다', async ({
+    adminRequest: adminApi,
+    actorPage,
+    baseURL,
+  }) => {
+    const actor = await createOperator(adminApi, baseURL!, '/admin/community/boards/master');
+    try {
+      const page = (await actorPage({ storageState: actor.storageState })).page;
+      const id = await makeBoard(adminApi, '고정' + uniqueSuffix()),
+        tag = '글' + uniqueSuffix(),
+        one = await post(adminApi, id, tag + 1),
+        two = await post(adminApi, id, tag + 2);
+      const b = new BoardMasterPage(page);
+      await b.openPostsTab(id);
+      const state = async (sn: number) => {
+        const found = await readData(adminApi, boards + '/' + id, { pinned: 'true', page: 1, size: 10 });
+        return found.list.some((r: { pstSn: number }) => r.pstSn === sn) ? 'Y' : 'N';
+      };
+      for (const pinned of ['Y', 'N']) {
+        await click(page, tag + '1 상단 고정 바꾸기');
+        await dialog(page).locator('#post-pin-switch').click();
+        await waitForAction(page, /\/pin$/, () => click(dialog(page), '상단 고정 저장'), 'PATCH');
+        await expect(dialog(page)).toHaveCount(0);
+        expect(await state(one)).toBe(pinned);
+        expect(await state(two)).toBe('N');
+      }
+
+      for (const pinned of ['Y', 'N']) {
+        for (const k of [1, 2]) await page.getByRole('checkbox', { name: tag + k + ' 선택' }).check();
+        const label = pinned === 'Y' ? '상단 고정하기' : '고정 해제하기';
+        await click(page, label);
+        await waitForAction(page, /posts\/batch\/pin$/, () => click(dialog(page), new RegExp(label + '$')), 'POST');
+        await expect(dialog(page)).toHaveCount(0);
+        expect(await state(one)).toBe(pinned);
+        expect(await state(two)).toBe(pinned);
+      }
+    } finally {
+      await actor.dispose();
+    }
+  });
 });

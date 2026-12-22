@@ -61,6 +61,9 @@ export class BoardMasterPage {
     await expect(templateCard).toHaveCount(1, { timeout: 25000 });
     await templateCard.click();
     await expect(templateCard).toHaveAttribute('aria-pressed', 'true');
+    const preview = this.page.getByRole('region', { name: '게시판 레이아웃 미리보기' });
+    await expect(preview).toContainText('예시 데이터');
+    if (templateName === 'Enterprise List') await expect(preview.getByRole('table', { name: '게시글 목록 예시' })).toBeVisible();
 
     await expect(this.nextButton).toBeEnabled({ timeout: 10000 });
     console.log('>>> Clicking Next button after template selection');

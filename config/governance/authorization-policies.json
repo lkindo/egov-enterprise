@@ -3621,6 +3621,18 @@
       ]
     },
     {
+      "target": "UserService#getPagedUserList",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "ABSENCE_READ"
+        }
+      ]
+    },
+    {
       "target": "UserService#signup",
       "policy": "ADMIN_OR_SYSTEM",
       "mechanisms": [

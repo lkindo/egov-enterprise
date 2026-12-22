@@ -16,7 +16,7 @@ class UserListFilterTest {
     @DisplayName("빈 값은 조건이 없고, 값은 앞뒤 공백을 걷는다")
     void blanksMeanNoCondition() {
         assertThat(UserListFilter.of(" ", "", null)).isEqualTo(UserListFilter.NONE);
-        assertThat(UserListFilter.of(" P ", " ORG_A ", " Y ")).isEqualTo(new UserListFilter("P", "ORG_A", "Y"));
+        assertThat(UserListFilter.of(" P ", " ORG_A ", " Y ")).isEqualTo(new UserListFilter("P", "ORG_A", "Y", false));
     }
 
     @Test

@@ -68,15 +68,19 @@ const KNOWN_ROUTE_CAPABILITIES = {
     //   대조하지 않아 그 드리프트가 보이지 않았다 — 아래 프런트 라우트 검증이 이제 양방향으로 본다.
   ],
   '/approvals': [
-    {
-      // [2026-09-05] 기안 다이얼로그(POST /approvals)·처리한 결재 탭(GET /approvals/processed)·새로고침이
-      // 실제 API 로 배선됐다. 종전 unsupported 였던 archive-filter 는 '내가 처리한 결재' 탭이 대신한다.
-      // 'server-search' 를 지원하지 않는다는 판정은 2026-09-26 에 제목·요청일 기간·문서
-      //   상태 조건을 서버 조회로 넣은 뒤에도 남아 있었다 — 그 조건은 search·filter 로 옮긴다. 같은 화면의
-      //   'approvals.visualization-metrics'(워크플로우·무결성 지표, demo)도 걷는다 — 결재 허브에 지표 화면이 없어 아무것도 가리키지 않았다.
-      id: 'approvals.pending-history', status: 'partial', candidateStatus: 'live', dataSource: 'approvals-api', actions: ['add-reference', 'change-approver', 'confirm', 'create', 'filter', 'list', 're-notify', 'recall', 'refresh', 'reject', 'resubmit', 'save-draft', 'search', 'select-detail', 'supplement-answer', 'supplement-request'],
+    { id: 'approvals.pending-history', status: 'live', dataSource: 'approvals-api', actions: ['add-reference', 'change-approver', 'confirm', 'create', 'filter', 'list', 're-notify', 'recall', 'refresh', 'reject', 'resubmit', 'save-draft', 'search', 'select-detail', 'supplement-answer', 'supplement-request'],
       unsupportedVisibleActions: [], actorScope: 'AUTHENTICATED', visibleLabel: '결재 기안·목록·승인·반려', primaryTask: true,
-      evidenceLevel: 'E3', evidence: ['frontend/src/app/approvals/ApprovalHubClient.tsx', 'frontend/src/app/approvals/ApprovalDraftDialog.tsx', 'frontend/src/app/approvals/__tests__/ApprovalHubClient.actions.test.tsx', 'frontend/src/services/business/user/approval/ApprovalUserService.ts', 'frontend/e2e/journeys/approvals.spec.ts'],
+      evidenceLevel: 'E4', evidence: ['frontend/e2e/journeys/approvals.spec.ts', 'frontend/src/app/approvals/ApprovalDraftDialog.tsx', 'frontend/src/app/approvals/ApprovalHubClient.tsx', 'frontend/src/app/approvals/__tests__/ApprovalHubClient.actions.test.tsx', 'frontend/src/app/approvals/page.tsx', 'frontend/src/services/business/user/approval/ApprovalUserService.ts'],
+      roundtrips: [
+        { spec: 'frontend/e2e/journeys/approvals.spec.ts', test: 'Workflow: 참조자로 지정된 사람은 참조된 결재 탭에서 읽기만 하고 최종 결과 뒤에도 읽는다', actions: ['add-reference'] },
+        { spec: 'frontend/e2e/journeys/approvals.spec.ts', test: '결재자를 다른 사용자로 변경하고 문서를 다시 열어 확인한다', actions: ['change-approver'] },
+        { spec: 'frontend/e2e/journeys/approvals.spec.ts', test: 'Workflow: 결재를 올리고 승인해 세 탭을 완주한다', actions: ['confirm', 'create', 'list', 'reject', 'resubmit', 'select-detail'] },
+        { spec: 'frontend/e2e/journeys/approvals.spec.ts', test: '결재함에서 최근 문서를 새로 조회하고 제목으로 찾는다', actions: ['filter', 'refresh', 'search'] },
+        { spec: 'frontend/e2e/journeys/approvals.spec.ts', test: '현재 결재자에게 재알림을 보낸 뒤 문서를 다시 열어 중복 전송 제한을 확인한다', actions: ['re-notify'] },
+        { spec: 'frontend/e2e/journeys/approvals.spec.ts', test: '결재를 회수한 뒤 다시 열어 재상신 가능 상태를 확인한다', actions: ['recall'] },
+        { spec: 'frontend/e2e/journeys/approvals.spec.ts', test: 'Workflow: 기안을 임시저장하고 닫았다가 이어 써서 상신한다', actions: ['save-draft'] },
+        { spec: 'frontend/e2e/journeys/approvals.spec.ts', test: '보완 요청과 답변이 결재자와 기안자의 문서에 남는다', actions: ['supplement-answer', 'supplement-request'] },
+      ],
     },
     {
       // [V2_151] 결재 첨부(기안 때 올리고 결재선·참조자·유효 대리결재자가 내려받는다)와 부재 대리결재(차례인 결재자가 부재
@@ -116,31 +120,27 @@ const KNOWN_ROUTE_CAPABILITIES = {
     },
   ],
   '/admin/user/absences': [
-    {
-      // [2026-09-23] 이 기능은 이미 배선됐는데 원장은 2026-08-21 판정(미연동)에 머물러 있었다.
-      //   live 는 E4(UI→서버 왕복 산출물)가 있어야 하므로 알림 발송과 같게 partial + candidateStatus live 로 둔다.
-      id: 'absence-management', status: 'partial', candidateStatus: 'live', dataSource: 'admin-user-absences-api',
-      // [V2_151] 부재 기간과 대리결재자 지정(대리결재 지정 창)을 더한다 — 지정 규칙은 서버가 판정한다(UserAbsenceServiceImpl).
-      actions: ['mark-absent', 'mark-returned', 'assign-delegate'],
-      unsupportedVisibleActions: [], actorScope: 'ADMIN|SYSTEM', visibleLabel: '부재 상태 관리', primaryTask: true,
-      evidenceLevel: 'E3', evidence: ['business-core/src/main/java/nuri/business/service/system/user/impl/UserAbsenceServiceImpl.java', 'frontend/src/app/admin/user/UserOrgHubClient.tsx', 'frontend/src/app/admin/user/__tests__/UserOrgHubClient.absence.test.tsx', 'frontend/src/services/foundation/system/UserAbsenceAdminService.ts', 'frontend/src/app/admin/user/AbsenceDelegationDialog.tsx', 'frontend/src/app/admin/user/__tests__/AbsenceDelegationDialog.test.tsx'],
+    { id: 'absence-management', status: 'live', dataSource: 'admin-user-absences-api', actions: ['assign-delegate', 'mark-absent', 'mark-returned'],
+      unsupportedVisibleActions: [], actorScope: 'ADMIN|SYSTEM', visibleLabel: '부재 상태 관리', primaryTask: true, evidenceLevel: 'E4',
+      evidence: ['business-core/src/main/java/nuri/business/service/system/user/impl/UserAbsenceServiceImpl.java', 'frontend/e2e/journeys/user-administration.spec.ts', 'frontend/src/app/admin/user/AbsenceDelegationDialog.tsx', 'frontend/src/app/admin/user/UserOrgHubClient.tsx', 'frontend/src/app/admin/user/__tests__/AbsenceDelegationDialog.test.tsx', 'frontend/src/app/admin/user/__tests__/UserOrgHubClient.absence.test.tsx', 'frontend/src/services/foundation/system/UserAbsenceAdminService.ts'],
+      roundtrips: [{ spec: 'frontend/e2e/journeys/user-administration.spec.ts', test: '부재 관리 화면은 현재 페이지의 사용자만 조회한다', actions: ['assign-delegate', 'mark-absent', 'mark-returned'] }],
     },
-    {
-      id: 'absence.user-list-proxy', status: 'partial', dataSource: 'admin-users-api', actions: ['view-users', 'search-users'],
-      unsupportedVisibleActions: [], actorScope: 'ADMIN|SYSTEM', visibleLabel: '전체 사용자 목록(부재자 아님)', primaryTask: false,
-      evidenceLevel: 'E2', evidence: ['frontend/src/app/admin/user/absences/page.tsx', 'frontend/src/app/admin/user/UserOrgHubClient.tsx'],
+    { id: 'absence.user-list-proxy', status: 'live', dataSource: 'admin-users-api', actions: ['filter-absent', 'search-users', 'view-users'],
+      unsupportedVisibleActions: [], actorScope: 'ADMIN|SYSTEM', visibleLabel: '전체 사용자·부재자 검색', primaryTask: false, evidenceLevel: 'E4',
+      evidence: ['business-core/src/main/java/nuri/business/domain/user/repository/UserRepositoryImpl.java', 'business-core/src/test/java/nuri/business/domain/user/repository/UserRepositoryTest.java', 'business-core/src/test/java/nuri/business/service/user/UserServiceTest.java', 'frontend/e2e/journeys/user-administration.spec.ts', 'frontend/src/app/admin/user/UserOrgHubClient.tsx', 'frontend/src/app/admin/user/absences/page.tsx'],
+      roundtrips: [{ spec: 'frontend/e2e/journeys/user-administration.spec.ts', test: '부재 관리 화면은 현재 페이지의 사용자만 조회한다', actions: ['filter-absent', 'search-users', 'view-users'] }],
     },
   ],
   '/admin/community/boards/detail': [
-    {
-      id: 'board.detail-read', status: 'partial', candidateStatus: 'live', dataSource: 'authenticated-boards+comments-api', actions: ['view-article', 'view-comments'],
-      unsupportedVisibleActions: [], actorScope: 'AUTHENTICATED', visibleLabel: '게시글 상세·댓글', primaryTask: true,
-      evidenceLevel: 'E3', evidence: ['frontend/src/app/admin/community/boards/detail/BoardDetailServer.ts', 'frontend/src/app/admin/community/boards/detail/__tests__/BoardDetailServer.test.ts'],
+    { id: 'board.detail-read', status: 'live', dataSource: 'authenticated-boards+comments-api', actions: ['view-article', 'view-comments'],
+      unsupportedVisibleActions: [], actorScope: 'AUTHENTICATED', visibleLabel: '게시글 상세·댓글', primaryTask: true, evidenceLevel: 'E4',
+      evidence: ['frontend/e2e/journeys/board-articles.spec.ts', 'frontend/src/app/admin/community/boards/detail/BoardDetailServer.ts', 'frontend/src/app/admin/community/boards/detail/__tests__/BoardDetailServer.test.ts', 'frontend/src/app/admin/community/boards/detail/page.tsx'],
+      roundtrips: [{ spec: 'frontend/e2e/journeys/board-articles.spec.ts', test: 'CRUD Flow for Q&A Template', actions: ['view-article'] }, { spec: 'frontend/e2e/journeys/board-articles.spec.ts', test: '댓글: 작성 → 수정 → 삭제가 화면과 서버 양쪽에 반영된다', actions: ['view-comments'] }],
     },
-    {
-      id: 'board.detail-owner-mutations', status: 'partial', candidateStatus: 'live', dataSource: 'boards-mutation-api', actions: ['edit', 'delete'],
-      unsupportedVisibleActions: [], actorScope: 'owner|ADMIN|SYSTEM', visibleLabel: '게시글 수정·삭제', primaryTask: false,
-      evidenceLevel: 'E3', evidence: ['frontend/src/app/admin/community/boards/detail/BoardDetailClient.tsx', 'frontend/src/app/admin/community/boards/detail/__tests__/board-detail-authorization.test.ts', 'business-app/src/main/java/nuri/business/service/board/BoardService.java', 'business-app/src/test/java/nuri/business/service/board/BoardServiceTest.java'],
+    { id: 'board.detail-owner-mutations', status: 'live', dataSource: 'boards-mutation-api', actions: ['delete', 'edit'],
+      unsupportedVisibleActions: [], actorScope: 'owner|ADMIN|SYSTEM', visibleLabel: '게시글 수정·삭제', primaryTask: false, evidenceLevel: 'E4',
+      evidence: ['business-app/src/main/java/nuri/business/service/board/BoardService.java', 'business-app/src/test/java/nuri/business/service/board/BoardServiceTest.java', 'frontend/e2e/journeys/board-articles.spec.ts', 'frontend/src/app/admin/community/boards/detail/BoardDetailClient.tsx', 'frontend/src/app/admin/community/boards/detail/__tests__/board-detail-authorization.test.ts', 'frontend/src/app/admin/community/boards/detail/page.tsx'],
+      roundtrips: [{ spec: 'frontend/e2e/journeys/board-articles.spec.ts', test: 'CRUD Flow for Q&A Template', actions: ['delete', 'edit'] }],
     },
   ],
   '/search': [

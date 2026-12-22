@@ -62,6 +62,7 @@ export interface UserSearchParams {
   sortDir?: 'asc' | 'desc';
   /** 로그인 잠금(Y 잠김·N 잠기지 않음). */
   lckYn?: string;
+  absentOnly?: boolean;
 }
 
 export interface UserDto {

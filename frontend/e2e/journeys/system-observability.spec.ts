@@ -1,3 +1,29 @@
+import { isolatedSample } from '../helpers/isolated-sample';
+import { downloaded } from '../helpers/journey-download';
+import { createOperator } from '../helpers/screen-operator';
+import {
+  button,
+  visibleText,
+  labelled,
+  dialog,
+  tab,
+  click,
+  search,
+  nextPage,
+  readData,
+  writeData,
+  waitForAction,
+  readAction,
+  readPage,
+  openScreen,
+  uniqueSuffix,
+  prefix,
+  sys,
+  users,
+  endpoint,
+} from '../helpers/list-journey';
+import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
+
 import { randomBytes } from 'node:crypto';
 import { type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { expect,test } from '../fixtures/browser-test';
@@ -190,3 +216,186 @@ function logsLoaded(page: Page, kind: 'system' | 'login' | 'web', keyword: strin
             && response.ok();
     });
 }
+
+test.describe('운영 신호와 활동 기록', () => {
+  test.beforeEach(async () => {
+    await assertIsolatedTarget();
+  });
+
+  test('통합 로그에서 사용자 활동을 검색하고 초기화해 상세를 연다', async ({ adminPage: page, adminRequest: adminApi }) => {
+    await readData(adminApi, prefix + '/users/me');
+    await openScreen(page, '/admin/system/logs');
+    await tab(page, '사용자 활동');
+    const fld = page.getByPlaceholder('검색어를 입력하세요');
+    await expect(button(page, /상세 열기/).first()).toBeVisible();
+    await search(fld, 'rv' + uniqueSuffix());
+    await expect(button(page, /상세 열기/)).toHaveCount(0);
+    await click(page, '초기화');
+    await button(page, /상세 열기/)
+      .first()
+      .click();
+    await expect(dialog(page)).toContainText('로그 상세 정보');
+  });
+
+  test('실패 요청의 기간과 검색 조건을 바꾸고 상세와 리포트 스냅샷을 확인한다', async ({
+    adminPage: page,
+    adminRequest: adminApi,
+    userRequest: participantApi,
+  }) => {
+    const tag = 'rv' + uniqueSuffix();
+    expect((await participantApi.get(users + '/' + tag)).status()).toBe(403);
+    await readData(adminApi, prefix + '/users/me');
+    await openScreen(page, '/admin/system/monitoring/hub');
+    const f = page.getByPlaceholder('서비스명, 요청ID 검색');
+    await expect(button(page, /상세 열기/).first()).toBeVisible();
+    await search(f, '없는검색어' + uniqueSuffix());
+    await expect(button(page, /상세 열기/)).toHaveCount(0);
+    await click(page, '초기화');
+    await click(page, '최근 1주');
+    await click(page, '조회');
+    await expect(button(page, /상세 열기/).first()).toBeVisible();
+    await waitForAction(page, /logs\/system|monitoring\/.*log/, () => click(page, '현재 탭 새로고침'));
+    await button(page, /상세 열기/)
+      .first()
+      .click();
+    await expect(labelled(page, '선택 항목 상세')).toContainText('식별자');
+    await click(page, '닫기');
+
+    await click(page, '리포트 스냅샷');
+    await downloaded(page, () => click(dialog(page), /엑셀 내보내기/));
+  });
+
+  test('가동 상태를 갱신해 CPU와 메모리 사용률을 확인한다', async ({ adminPage: page }) => {
+    await openScreen(page, '/admin/system/monitoring/hub');
+    await tab(page, '가동 상태');
+    await expect(page.getByRole('img', { name: /CPU 사용률/ })).toBeVisible();
+    await click(page, '현재 탭 새로고침');
+    await expect(page.getByRole('img', { name: /메모리 사용률/ })).toBeVisible();
+  });
+
+  test('가동 상태에서 점검을 실행한 뒤 다시 실행할 수 있다', async ({ adminPage: page }) => {
+    await openScreen(page, '/admin/system/monitoring/hub');
+    await tab(page, '가동 상태');
+    await waitForAction(page, /integrity/, () => click(page, '점검 실행'));
+    await expect(button(page, '점검 실행')).toBeEnabled();
+  });
+
+  test('관리 현황의 최근 실패 요청과 운영 신호의 관측 시각을 대조한다', async ({
+    adminPage: page,
+    adminRequest: adminApi,
+    userRequest: participantApi,
+  }) => {
+    const id = 'rv' + uniqueSuffix();
+    expect((await participantApi.get(users + '/' + id)).status()).toBe(403);
+    await readData(adminApi, prefix + '/users/me');
+    await openScreen(page, '/admin');
+    await expect(page.locator('#admin-operational-signals')).toContainText('운영 신호');
+    const [res, lg] = await Promise.all([
+      readAction(page, /operational-signals$/, () => click(page, '관리 현황 새로고침')),
+      page.waitForResponse((r) => endpoint(r).endsWith('/logs/system'), { timeout: 8000 }),
+    ]);
+    expect(lg.ok()).toBeTruthy();
+    expect((await lg.json()).data.total).toBeGreaterThan(0);
+    expect(res.signals.length).toBeGreaterThan(0);
+    await expect(page.locator('section[aria-labelledby="admin-operational-signals"] time')).toBeVisible();
+    await expect(page.locator('section[aria-labelledby="admin-operational-signals"] time')).toHaveAttribute(
+      'datetime',
+      res.observedAt,
+    );
+    await expect(visibleText(page, '최근 실패 요청')).toBeVisible();
+    await expect(
+      page
+        .getByPlaceholder(/실패 요청 기록 검색/)
+        .or(labelled(page, '실패 요청 기록 검색'))
+        .first(),
+    ).toBeVisible();
+    await expect(page.locator('main').last()).not.toContainText('표시할 실패 요청 기록이 없습니다.');
+  });
+
+  test('후속 작업을 다음 쪽까지 읽고 실패한 작업만 조회한다', async ({
+    adminRequest: adminApi,
+    actorPage,
+    baseURL,
+    userRequest: participantApi,
+  }) => {
+    const actor = await createOperator(adminApi, baseURL!, '/admin/system/durable-jobs');
+    try {
+      const page = (await actorPage({ storageState: actor.storageState })).page;
+      const api = sys + '/durable-jobs';
+      const approver = await readData(participantApi, prefix + '/users/me');
+      const app = prefix + '/approvals';
+      const code = 'D' + uniqueSuffix().toUpperCase();
+      await writeData(adminApi, sys + '/codes/detail', {
+        cdId: 'COM075',
+        dtlCd: code,
+        dtlCdNm: '점검' + code,
+        dtlCdExpln: '격리',
+        useYn: 'Y',
+      });
+      for (let j = 0; j < 22; j++)
+        await writeData(adminApi, app, {
+          taskSeCd: code,
+          docTtl: '후속작업' + uniqueSuffix(),
+          stages: [{ kind: 'APPROVAL', approverIds: [approver.esntlId] }],
+        });
+      await openScreen(page, '/admin/system/durable-jobs');
+      const tr = page.locator('tbody tr');
+      await expect(tr).toHaveCount(20);
+      const current = await readPage(page, api, () => click(page, '목록 새로고침'), 1);
+      expect(current.total).toBeGreaterThan(20);
+      await expect(tr).toHaveCount(current.list.length);
+      const second = await readPage(page, api, () => nextPage(page), 2);
+      expect(second.list[0].id).not.toBe(current.list[0].id);
+      await expect(tr).toHaveCount(second.list.length);
+      await expect(tr.first().locator('td').first()).toHaveText(String(second.list[0].id));
+      await expect(page).toHaveURL(/page=2/);
+      const failed = await readPage(page, api, () => labelled(page, '처리 상태').selectOption('FAILED'), 1, 'FAILED');
+      expect(failed.list.every((x: { status: string }) => x.status === 'FAILED')).toBeTruthy();
+      await expect(button(page, '다시 처리')).toHaveCount(failed.list.filter((x: { retryable: boolean }) => x.retryable).length);
+    } finally {
+      await actor.dispose();
+    }
+  });
+});
+
+test('실패한 작업 한 건만 다시 처리하고 성공 여부와 감사 기록을 확인한다', async ({ adminRequest, actorPage, baseURL }) => {
+  const route = '/admin/system/durable-jobs';
+  const actor = await createOperator(adminRequest, baseURL!, route);
+  try {
+    const page = (await actorPage({ storageState: actor.storageState })).page;
+
+    const api = sys + '/durable-jobs',
+      before = await isolatedSample('seed-jobs'),
+      audits = Number(await isolatedSample('audit-count'));
+    const [id, control] = before.split('\n').map((x) => x.split(':')[0]!);
+    expect(before).toBe(id + ':FAILED:8\n' + control + ':FAILED:8');
+    await openScreen(page, route);
+    const failed = await readAction(page, api, () => labelled(page, '처리 상태').selectOption('FAILED'));
+    const item = failed.list.find((t: { id: string }) => t.id === id);
+    expect(item.retryable).toBe(true);
+    expect(item.attempts).toBe(8);
+    const record = page
+      .locator('tbody tr')
+      .filter({ has: page.locator('td:first-child').filter({ hasText: new RegExp('^' + id + '$') }) });
+    await expect(record).toHaveCount(1);
+    await click(record, '다시 처리');
+    await expect(dialog(page)).toContainText('번호 ' + id);
+    await click(dialog(page), '취소');
+    expect(await isolatedSample('jobs')).toBe(before);
+    await click(record, '다시 처리');
+    await waitForAction(page, api + '/' + id + '/retry', () => click(dialog(page), '다시 처리'), 'POST');
+    await expect(record).toHaveCount(0);
+    await expect
+      .poll(() => isolatedSample('jobs'), { timeout: 17000, intervals: [500, 1200, 2200] })
+      .toBe(id + ':SUCCEEDED:1\n' + control + ':FAILED:8');
+    expect(Number(await isolatedSample('audit-count'))).toBe(audits + 1);
+    const success = await readAction(page, api, () => labelled(page, '처리 상태').selectOption('SUCCEEDED'));
+    const done = success.list.find((t: { id: string }) => t.id === id);
+    expect(done.attempts).toBe(1);
+    expect(done.retryable).toBe(false);
+    await expect(record).toHaveCount(1);
+    await expect(button(record, '다시 처리')).toHaveCount(0);
+  } finally {
+    await actor.dispose();
+  }
+});

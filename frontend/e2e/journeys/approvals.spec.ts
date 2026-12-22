@@ -1,3 +1,25 @@
+import {
+  button,
+  visibleText,
+  labelled,
+  dialog,
+  textbox,
+  tab,
+  click,
+  search,
+  ready,
+  readData,
+  writeData,
+  waitForAction, readPage,
+  createUser,
+  openScreen,
+  uniqueSuffix,
+  prefix,
+  sys,
+} from '../helpers/list-journey';
+import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
+import type { Page, APIRequestContext } from '@playwright/test';
+
 import fs from 'fs';
 import path from 'path';
 import { expect, test as baseTest } from '../fixtures/browser-test';
@@ -531,4 +553,123 @@ test.describe('Enterprise Workflow & Productivity', () => {
             }
         }
     });
+});
+
+test.describe('결재함 상태 전환', () => {
+  test.beforeEach(async () => {
+    await assertIsolatedTarget();
+  });
+  const app = prefix + '/approvals';
+  const submit = async (adminApi: APIRequestContext, participantApi: APIRequestContext) => {
+    const code = 'T' + uniqueSuffix().toUpperCase(),
+      title = '점검' + uniqueSuffix();
+    const approver = await readData(participantApi, prefix + '/users/me');
+    await writeData(adminApi, sys + '/codes/detail', {
+      cdId: 'COM075',
+      dtlCd: code,
+      dtlCdNm: '검토' + code,
+      dtlCdExpln: '검토',
+      useYn: 'Y',
+    });
+    const id = await writeData(adminApi, app, {
+      taskSeCd: code,
+      docTtl: title,
+      stages: [{ kind: 'APPROVAL', approverIds: [approver.esntlId] }],
+    });
+    expect(Number.isInteger(id)).toBe(true);
+    return { id, title, approver, detail: app + '/' + id };
+  };
+  async function mine(page: Page, title: string) {
+    await openScreen(page, '/approvals');
+    await tab(page, '내가 올린 결재');
+    await click(page, new RegExp(title + '.*상세 열기'));
+  }
+
+  test('결재함에서 최근 문서를 새로 조회하고 제목으로 찾는다', async ({
+    adminPage: page,
+    adminRequest: adminApi,
+    userRequest: participantApi,
+  }) => {
+    const { title } = await submit(adminApi, participantApi);
+    await openScreen(page, '/approvals');
+    await tab(page, '내가 올린 결재');
+    await expect(button(page, new RegExp(title))).toBeVisible();
+    await click(page, '최근 1일');
+    await waitForAction(page, app + '/my', () => click(page, '결재함 목록 새로고침'));
+    const field = page.getByPlaceholder('결재 문서 제목 또는 번호');
+    const missing = title + '없는';
+    expect((await readPage(page, app + '/my', () => search(field, missing), 1, missing)).total).toBe(0);
+    await expect(button(page, new RegExp(title))).toHaveCount(0);
+    expect((await readPage(page, app + '/my', () => search(field, title), 1, title)).total).toBe(1);
+    await expect(button(page, new RegExp(title))).toBeVisible();
+  });
+
+  test('결재자를 다른 사용자로 변경하고 문서를 다시 열어 확인한다', async ({
+    adminPage: page,
+    adminRequest: adminApi,
+    userRequest: participantApi,
+  }) => {
+    const { title, detail, approver } = await submit(adminApi, participantApi);
+    const y = await createUser(adminApi, uniqueSuffix());
+    await mine(page, title);
+    await click(page, approver.userNm + ' 결재자 바꾸기');
+    await search(labelled(page, '사용자 검색어 입력'), y.userNm);
+    await click(page, '사용자 선택: ' + y.userNm);
+    await waitForAction(page, detail + '/approvers', () => click(dialog(page), '결재자 바꾸기'), 'PUT');
+    await mine(page, title);
+    await expect(button(page, y.userNm + ' 결재자 바꾸기')).toBeVisible();
+  });
+
+  test('보완 요청과 답변이 결재자와 기안자의 문서에 남는다', async ({
+    adminPage: page,
+    adminRequest: adminApi,
+    userRequest: participantApi,
+    userPage: participantPage,
+  }) => {
+    const { title, detail } = await submit(adminApi, participantApi);
+    const msg = '확인사항' + uniqueSuffix(),
+      ans = '보완' + uniqueSuffix();
+    await openScreen(participantPage, '/approvals');
+    await click(participantPage, new RegExp(title + '.*상세 열기'));
+    await textbox(participantPage, /결재 의견/).fill(msg);
+    await waitForAction(participantPage, detail + '/supplement-requests', () => click(participantPage, '보완 요청'), 'POST');
+    await mine(page, title);
+    await expect(visibleText(page, msg).first()).toBeVisible();
+
+    await labelled(page, '보완 답변 (필수)').fill(ans);
+    await waitForAction(page, detail + '/supplement-answers', () => click(page, '보완 답변 보내기'), 'POST');
+    await openScreen(participantPage, '/approvals');
+    await click(participantPage, new RegExp(title + '.*상세 열기'));
+    await expect(visibleText(participantPage, ans).first()).toBeVisible();
+  });
+
+  test('현재 결재자에게 재알림을 보낸 뒤 문서를 다시 열어 중복 전송 제한을 확인한다', async ({
+    adminPage: page,
+    adminRequest: adminApi,
+    userRequest: participantApi,
+  }) => {
+    const { title, detail } = await submit(adminApi, participantApi);
+    await mine(page, title);
+    await ready(page);
+    const manage = page.getByRole('region', { name: '결재 진행 관리', exact: true });
+    await expect(manage).toHaveCount(1);
+    await waitForAction(page, detail + '/reminders', () => button(manage, '차례인 결재자에게 재알림').click(), 'POST');
+    await expect(button(page, '오늘 재알림함')).toBeVisible();
+    await mine(page, title);
+    await expect(button(page, '오늘 재알림함')).toBeVisible();
+  });
+
+  test('결재를 회수한 뒤 다시 열어 재상신 가능 상태를 확인한다', async ({
+    adminPage: page,
+    adminRequest: adminApi,
+    userRequest: participantApi,
+  }) => {
+    const { title, detail } = await submit(adminApi, participantApi);
+    await mine(page, title);
+    await ready(page);
+    await click(page, '결재 회수');
+    await waitForAction(page, detail, () => click(dialog(page), '결재 회수'), 'DELETE');
+    await mine(page, title);
+    await expect(button(page, '수정 후 재상신')).toBeVisible();
+  });
 });

@@ -92,6 +92,21 @@ class UserServiceTest {
     }
 
     @Test
+    void userReadAloneCannotInferAbsencesFromListOrCount() {
+        var reader = nuri.foundation.security.service.CustomUserDetails.builder()
+                .userId("reader").esntlId("USR_READER").enabled(true).lockAt("N")
+                .groups(List.of("ROLE_USER")).permissions(List.of("USER_READ")).authorizationVersion("v1").build();
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        reader, null, reader.getAuthorities()));
+        var filter = UserListFilter.of(null, null, null, true);
+        var failure = assertThrows(BusinessException.class, () ->
+                userService.getPagedUserList(null, filter, org.springframework.data.domain.PageRequest.of(0, 10)));
+        assertEquals(nuri.foundation.core.exception.CommonErrorCode.ACCESS_DENIED, failure.getErrorCode());
+        verifyNoInteractions(userRepository, authorizationSnapshots);
+    }
+
+    @Test
     @DisplayName("사용자 목록 페이지의 권한 snapshot을 일괄 조회한다")
     void getPagedUserListLoadsAuthorization() {
         UserDto user = UserDto.builder()

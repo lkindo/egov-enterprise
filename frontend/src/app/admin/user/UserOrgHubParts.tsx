@@ -232,23 +232,19 @@ export function BulkSelectionSummary({ users }: { users: UserManage[] }) {
   );
 }
 
-/**
- * 부재 탭 목록 위의 안내.
- *
- * [2026-09-07] 종전 문구는 "부재 정보는 아직 연동되지 않았습니다" 였다. 이제 연동됐으므로
- * 그 고지를 걷되, 남은 사실 두 가지는 계속 말한다 — 목록은 전체 사용자이고(부재자 필터가 아니다),
- * 조회가 실패하면 전원 정상으로 위장하지 않는다.
- */
+/** 조회에 실패한 경우 부재 상태를 정상으로 간주하지 않는다. */
 export function AbsenceStatusNotice({
   isError,
   error,
   isLoading,
+  absentOnly,
   absentCount,
   onRetry,
 }: {
   isError: boolean;
   error: unknown;
   isLoading: boolean;
+  absentOnly: boolean;
   absentCount: number;
   onRetry: () => void;
 }) {
@@ -272,7 +268,9 @@ export function AbsenceStatusNotice({
     <div role="note" className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-left">
       <Info size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
       <p className="text-[length:var(--font-size-body)] text-muted-foreground">
-        아래 목록은 <strong className="font-semibold text-foreground">전체 사용자</strong>이며, 각 행의 부재 여부를 함께 표시합니다.
+        {absentOnly ? '부재로 표시된 사용자만 조회합니다.' : (
+          <>아래 목록은 <strong className="font-semibold text-foreground">전체 사용자</strong>이며, 각 행의 부재 여부를 함께 표시합니다.</>
+        )}
         {isLoading
           ? ' 부재 상태를 불러오는 중입니다.'
           : ` 현재 페이지에서 부재로 표시된 사용자는 ${absentCount}명입니다.`}

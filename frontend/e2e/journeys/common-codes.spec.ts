@@ -1,3 +1,10 @@
+import { isolatedSample } from '../helpers/isolated-sample';
+import { readFile } from 'node:fs/promises';
+import { createOperator } from '../helpers/screen-operator';
+import { button, labelled, dialog, click, tab, row, endpoint, search, waitForAction, readData, writeData, openScreen, uniqueSuffix, sys } from '../helpers/list-journey';
+import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
+
+import type { APIRequestContext } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import type { Page, Response } from '@playwright/test';
 import { expect,test } from '../fixtures/browser-test';
@@ -203,6 +210,13 @@ test.describe('공통코드 변경 이력과 사용처', () => {
 test.describe('행정 구역 코드 관리', () => {
     test.use({ storageState: 'playwright/.auth/admin.json' });
     test('행정 구역 코드를 화면에서 등록·조회·새로고침·수정·삭제한다', async ({ page, adminRequest }) => {
+        await verifyAdministrativeCode(page, adminRequest, false);
+    });
+    test('행정 구역 전용 화면에서 등록과 검색과 수정과 삭제를 저장 결과와 대조한다', async ({ page, adminRequest }) => {
+        await assertIsolatedTarget();
+        await verifyAdministrativeCode(page, adminRequest, true);
+    });
+    async function verifyAdministrativeCode(page: Page, adminRequest: APIRequestContext, standalone: boolean) {
         const ADMINIST = '/api/v1/admin/system/codes/administ';
         const suffix = randomBytes(4).toString('hex').toUpperCase();
         const stamp = Date.now().toString().slice(-8);
@@ -222,13 +236,18 @@ test.describe('행정 구역 코드 관리', () => {
         expect(other.status(), '비교용 행정 구역 코드 등록').toBe(201);
         owned.add(otherCode);
         try {
-            await page.goto('/admin/system/common-code');
-            await expect(page.getByRole('heading', { level: 1, name: '코드 관리', exact: true })).toBeVisible({ timeout: 20_000 });
-            const administTab = page.getByRole('tab', { name: '행정 표준', exact: true });
-            await waitForHydration(administTab);
-            await administTab.click();
-            await expect(administTab).toHaveAttribute('aria-selected', 'true');
-            await expect(page.getByRole('heading', { level: 2, name: '행정 구역 코드 관리', exact: true })).toBeVisible({ timeout: 20_000 });
+            if (standalone) {
+                await page.goto('/admin/system/codes/administ');
+                await expect(page.getByRole('heading', { name: '행정 구역 코드 관리', exact: true })).toBeVisible();
+            } else {
+                await page.goto('/admin/system/common-code');
+                await expect(page.getByRole('heading', { level: 1, name: '코드 관리', exact: true })).toBeVisible({ timeout: 20_000 });
+                const administTab = page.getByRole('tab', { name: '행정 표준', exact: true });
+                await waitForHydration(administTab);
+                await administTab.click();
+                await expect(administTab).toHaveAttribute('aria-selected', 'true');
+                await expect(page.getByRole('heading', { level: 2, name: '행정 구역 코드 관리', exact: true })).toBeVisible({ timeout: 20_000 });
+            }
 
             await test.step('행정 구역 코드를 등록한다', async () => {
                 await page.getByRole('button', { name: '신규 등록', exact: true }).click();
@@ -309,5 +328,176 @@ test.describe('행정 구역 코드 관리', () => {
             }
             expect(cleanup, '여정 전용 행정 구역 코드 정리').toEqual([...owned].map(owner => [owner, 200]));
         }
-    });
+    }
+});
+
+test.describe('코드 분류와 그룹', () => {
+  test.beforeEach(async () => {
+    await assertIsolatedTarget();
+  });
+
+  test('새 분류를 등록하고 코드로 찾은 그룹의 변경 결과를 확인한다', async ({ adminPage: page, adminRequest: adminApi }) => {
+    const k = uniqueSuffix().toUpperCase(),
+      cid = 'ZRV' + k + 'A',
+      target = 'ZRV' + k + 'B',
+      g = 'GRV' + k,
+      group = '합성그룹' + k,
+      from = '검증가' + k,
+      to = '검증나' + k;
+    const api = sys + '/codes',
+      one = api + '/cmmn/' + g;
+    await writeData(adminApi, api + '/cl', { clsfCd: cid, clsfCdNm: from, clsfCdExpln: '일회용 원본', useYn: 'Y' });
+    await writeData(adminApi, api + '/cmmn', { cdId: g, cdIdNm: group, cdIdExpln: '일회용 합성 그룹', clsfCd: cid, useYn: 'Y' });
+    await openScreen(page, '/admin/system/common-code');
+    await click(page, '분류 등록');
+    const d = dialog(page);
+    await d.locator('input[name=clsfCd]').fill(target);
+    await d.locator('input[name=clsfCdNm]').fill(to);
+    await click(d, '저장');
+    await expect(d).toHaveCount(0);
+    await openScreen(page, '/admin/system/common-code');
+    await expect(button(page, new RegExp(to + '.*선택'))).toBeVisible();
+
+    const input = labelled(page, '분류·그룹명 또는 코드로 검색');
+    await input.fill(g);
+    await click(page, new RegExp(group + '.*선택'));
+    await click(page, '그룹 수정');
+    await d.locator('input[name=cdIdNm]').fill(group + '변경');
+    await click(d, '저장');
+    await expect(d).toHaveCount(0);
+    await expect.poll(async () => (await readData(adminApi, one)).cdIdNm).toBe(group + '변경');
+  });
+
+  test('그룹을 다른 분류로 옮긴 뒤 다시 조회해 소속을 확인한다', async ({ adminPage: page, adminRequest: adminApi }) => {
+    const k = uniqueSuffix().toUpperCase(),
+      cid = 'ZRV' + k + 'A',
+      target = 'ZRV' + k + 'B',
+      g = 'GRV' + k,
+      group = '그룹' + k,
+      from = '이동가' + k,
+      to = '이동나' + k;
+    const api = sys + '/codes',
+      one = api + '/cmmn/' + g;
+    for (const [clsfCd, clsfCdNm] of [
+      [cid, from],
+      [target, to],
+    ])
+      await writeData(adminApi, api + '/cl', { clsfCd, clsfCdNm, clsfCdExpln: '일회용 분류', useYn: 'Y' });
+    await writeData(adminApi, api + '/cmmn', { cdId: g, cdIdNm: group, cdIdExpln: '일회용 합성 그룹', clsfCd: cid, useYn: 'Y' });
+    await openScreen(page, '/admin/system/common-code');
+    await click(page, new RegExp(group + '.*선택'));
+    const handle = button(page, new RegExp(group + '.*소속 분류 이동 핸들')),
+      save = button(page, '그룹 소속 저장');
+    await expect(save).toBeDisabled();
+    await handle.focus();
+    // 목록 가장자리에서 끌면 자동 스크롤로 포인터 아래의 분류가 달라진다.
+    await handle.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const destination = button(page, new RegExp(to + '.*선택'));
+    await expect(destination).toBeInViewport();
+    const fromBox = await handle.boundingBox(),
+      toBox = await destination.boundingBox();
+    expect(fromBox).toBeTruthy();
+    expect(toBox).toBeTruthy();
+    const startX = fromBox!.x + fromBox!.width / 2,
+      startY = fromBox!.y + fromBox!.height / 2;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + 12, startY, { steps: 4 });
+    await expect(handle.first()).toHaveAttribute('aria-pressed', 'true');
+    await page.mouse.move(startX, toBox!.y + toBox!.height / 2, { steps: 20 });
+    await expect(page.getByRole('status').filter({ hasText: new RegExp(to + '.*이동할 위치') })).toHaveCount(1);
+    await page.mouse.up();
+    await expect(handle).toHaveAccessibleName(new RegExp(to));
+    await expect(save).toBeEnabled();
+    expect((await readData(adminApi, one)).clsfCd).toBe(cid);
+    await save.click();
+    await expect(save).toBeDisabled();
+    await expect.poll(async () => (await readData(adminApi, one)).clsfCd).toBe(target);
+    await openScreen(page, '/admin/system/common-code');
+    await expect(handle).toHaveAccessibleName(new RegExp(to));
+  });
+});
+
+test('기관 코드 전용 화면과 공통코드 탭에서 원장과 수신 이력을 조회하고 선택한 이력만 처리한다', async ({
+  adminRequest,
+  baseURL,
+  actorPage,
+}) => {
+  test.slow();
+  expect(await isolatedSample('seed-institutions')).toBe('E2E0044:0\nE2E0045:0\nE2E0046:0');
+  for (const numberId of [44, 45]) {
+    const route = numberId === 44 ? '/admin/system/codes/institution' : '/admin/system/common-code';
+    const actor = await createOperator(adminRequest, baseURL!, route);
+    try {
+      const page = (await actorPage({ storageState: actor.storageState })).page;
+
+      const initial = await isolatedSample('institutions'),
+        api = sys + '/codes/institution',
+        target = 'E2E00' + numberId;
+      expect(initial).toContain(target + ':0');
+      const origin = await readData(adminRequest, api, { page: 1, size: 20 });
+      expect(origin.total).toBe(3);
+      await openScreen(page, route);
+      if (numberId === 45) await tab(page, '기관 코드');
+      const input = page.getByPlaceholder('기관명 또는 코드를 입력하세요');
+      const find = async (mode: string, keyword: string) => {
+        const [result] = await Promise.all([
+          page.waitForResponse(
+            (r) => endpoint(r) === api + mode && new URL(r.url()).searchParams.get('searchKeyword') === keyword,
+            { timeout: 8500 },
+          ),
+          search(input, keyword),
+        ]);
+        expect(result.ok()).toBeTruthy();
+        const payload = (await result.json()).data;
+        expect(payload.total).toBe(1);
+        expect(payload.list[0].instCd).toBe(target);
+        await expect(row(page, keyword)).toHaveCount(1);
+        await expect(page.locator('tbody:visible').last().locator('tr')).toHaveCount(1);
+        await expect(row(page, keyword)).toContainText(target);
+        const [file] = await Promise.all([page.waitForEvent('download'), click(page, '현재 페이지 엑셀 내보내기')]);
+        expect(await file.failure()).toBeNull();
+        const csv = await readFile(await file.path(), 'utf8');
+        await file.delete();
+        expect(csv).toContain('기관코드');
+        expect(csv).toContain(keyword);
+        expect(csv).toContain(target);
+        expect(csv).not.toContain('E2E0046');
+        return payload.list[0];
+      };
+      await find('', '점검원장' + numberId);
+      await tab(page, '수신 이력');
+      const label = '점검수신' + numberId;
+      const before = await find('/receptions', label);
+      expect(before.procSe).toBe('0');
+      expect(Number(before.jobSn)).toBe(numberId);
+
+      const record = row(page, label),
+        process = button(record, /처리 완료로 표시/);
+      await process.click();
+      await expect(dialog(page)).toContainText('작업 번호 ' + numberId);
+      await click(dialog(page), '취소');
+      expect(await isolatedSample('institutions')).toBe(initial);
+      await process.click();
+      const response = await waitForAction(
+        page,
+        api + '/receptions/process',
+        () => click(dialog(page), '처리 완료로 표시'),
+        'POST',
+      );
+      const body = response.request().postDataJSON();
+      expect(body.instCd).toBe(target);
+      expect(Number(body.jobSn)).toBe(numberId);
+      expect(body.ocrnYmd).toBe('20261220');
+      await expect(process).toHaveCount(0);
+      await expect(record).toContainText('완료');
+      expect(await isolatedSample('institutions')).toBe(initial.replace(target + ':0', target + ':1'));
+      const after = await readData(adminRequest, api + '/receptions', { page: 1, size: 20, searchKeyword: label });
+      expect(after.total).toBe(1);
+      expect(after.list[0].procSe).toBe('1');
+      expect((await readData(adminRequest, api, { page: 1, size: 20 })).list).toEqual(origin.list);
+    } finally {
+      await actor.dispose();
+    }
+  }
 });

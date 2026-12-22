@@ -5,7 +5,7 @@
  *   1) 사용자 탭은 계정 상태·소속 부서·로그인 잠금 열을 보이고, 서버가 싣는 값을 그대로 말한다.
  *   2) 세 조건은 서버 쿼리 이름 그대로 나가며, 조건이 바뀌면 1페이지(page 0)로 돌아가고 초기화는 조건을 모두 푼다.
  *   3) 조건 결과가 없으면 '데이터 없음' 이 아니라 '조건에 맞는 사용자가 없습니다' 다(G15).
- *   4) 부재 탭은 전체 사용자를 판정하므로 조건이 없다.
+ *   4) 부재 탭에는 사용자 탭의 상태·잠금 조건을 두지 않는다.
  *   5) 부서 상세는 직속 소속 인원 수와 앞 20명의 이름을 보이고, 나머지는 '외 N명' 으로 말한다.
  */
 import { Suspense } from 'react';
@@ -14,6 +14,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import UserOrgHubClient from '../UserOrgHubClient';
+import { OrgPolicyPanel } from '../UserOrgHubParts';
 import { userAdminService } from '@/services/foundation/system/UserAdminService';
 import { userAbsenceAdminService } from '@/services/foundation/system/UserAbsenceAdminService';
 
@@ -23,7 +24,8 @@ const { mockToast, mockConfirm } = vi.hoisted(() => ({
 }));
 
 // 다른 관리 화면으로 가는 길은 라우트와 같은 판정(canOpenPage)으로 보인다 — 목적지 권한을 가진 관리자로 렌더한다.
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['AUTHRT_READ', 'LOGIN_POL_READ', 'POLICY_READ', 'USER_CREATE', 'USER_UPDATE', 'USER_PASSWORD', 'USER_STATUS', 'USER_DEPT', 'USER_DELETE', 'DEPT_CREATE', 'DEPT_UPDATE', 'DEPT_DELETE', 'ABSENCE_UPDATE'], authorizationVersion: 'v1' } }) }));
+const policyView = vi.hoisted(() => ({ permissions: undefined as string[] | undefined }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: policyView.permissions ?? ['AUTHRT_READ', 'LOGIN_POL_READ', 'POLICY_READ', 'USER_CREATE', 'USER_UPDATE', 'USER_PASSWORD', 'USER_STATUS', 'USER_DEPT', 'USER_DELETE', 'DEPT_CREATE', 'DEPT_UPDATE', 'DEPT_DELETE', 'ABSENCE_UPDATE'], authorizationVersion: 'v1' } }) }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => '/admin/user/manage',
@@ -180,6 +182,23 @@ describe('UserOrgHubClient — 사용자 목록 조건·열·부서 소속 인�
     vi.mocked(userAbsenceAdminService.getAbsences).mockResolvedValue([] as any);
   });
 
+  it('조직 정책은 열 수 있는 화면만 안내하고 권한이 없으면 빈 상태를 보인다', async () => {
+    policyView.permissions = ['LOGIN_POL_READ'];
+    try {
+      const onNavigate = vi.fn();
+      const { rerender } = render(<OrgPolicyPanel onNavigate={onNavigate} />);
+      expect(screen.getAllByRole('button')).toHaveLength(1);
+      await userEvent.click(screen.getByRole('button', { name: /로그인 정책 관리/ }));
+      expect(onNavigate).toHaveBeenCalledWith('/admin/security/login-policy');
+      policyView.permissions = [];
+      rerender(<OrgPolicyPanel onNavigate={onNavigate} />);
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('열 수 있는 정책 화면이 없습니다');
+    } finally {
+      policyView.permissions = undefined;
+    }
+  });
+
   it('사용자 탭은 계정 상태·부서·잠금 열을 서버 값대로 보인다', async () => {
     renderHub();
 
@@ -250,10 +269,11 @@ describe('UserOrgHubClient — 사용자 목록 조건·열·부서 소속 인�
     expect(screen.queryByText('데이터가 존재하지 않습니다.')).toBeNull();
   });
 
-  it('부재 탭은 전체 사용자를 판정하므로 조건을 두지 않는다', async () => {
+  it('부재 탭에는 사용자 탭의 상태·잠금 조건과 권한 없는 부재 필터를 두지 않는다', async () => {
     renderHub('ABSENCES');
     await screen.findByText('김대기');
 
+    expect(screen.queryByRole('checkbox', { name: '부재자만 보기' })).toBeNull();
     expect(screen.queryByLabelText('계정 상태')).toBeNull();
     expect(screen.queryByLabelText('로그인 잠금')).toBeNull();
   });

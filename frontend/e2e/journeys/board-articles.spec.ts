@@ -1,3 +1,22 @@
+import { downloaded } from '../helpers/journey-download';
+import {
+  button,
+  visibleText,
+  labelled,
+  dialog,
+  click,
+  row,
+  search,
+  writeData,
+  waitForAction, readPage,
+  openScreen,
+  uniqueSuffix,
+  prefix,
+  sys,
+} from '../helpers/list-journey';
+import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
+import type { APIRequestContext } from '@playwright/test';
+
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -212,12 +231,13 @@ test.describe('게시판과 커뮤니티', () => {
         //   그 판단 없이 이 한 줄만 두면 "병렬로 돌고 있다"는 착각만 남는다.
         test.use({ storageState: 'playwright/.auth/admin.json' });
         test.describe('Article Lifecycle Management', () => {
-            const templates = [
-                { id: 'BBSMSTR_AAAAAAAAAAAA', name: 'General List' },
-                { id: 'BBSMSTR_DDDDDDDDDDDD', name: 'Q&A Template' },
-            ];
-            for (const template of templates) {
-                test(`CRUD Flow for ${template.name}`, async ({ page, adminRequest }) => {
+            test('CRUD Flow for General List', async ({ page, adminRequest }) => {
+                await runPostFlow(page, adminRequest, { id: 'BBSMSTR_AAAAAAAAAAAA', name: 'General List' });
+            });
+            test('CRUD Flow for Q&A Template', async ({ page, adminRequest }) => {
+                await runPostFlow(page, adminRequest, { id: 'BBSMSTR_DDDDDDDDDDDD', name: 'Q&A Template' });
+            });
+            async function runPostFlow(page: Page, adminRequest: APIRequestContext, template: { id: string; name: string }) {
                     test.slow();
                     console.log(`\n>>> Starting CRUD Flow for: ${template.name}`);
                     page.on('dialog', async (dialog) => {
@@ -389,7 +409,6 @@ test.describe('게시판과 커뮤니티', () => {
                         await expect(updatedArticle).toBeHidden({ timeout: 5000 });
                     }).toPass({ timeout: 30000, intervals: [1000, 2000, 5000] });
                     console.log('>>> Successfully deleted.');
-                });
             }
         });
         test('본문 이미지·영상·표는 저장과 재수정 후 실제 첨부로 표시된다', async ({ page, adminRequest }) => {
@@ -923,4 +942,101 @@ test.describe('화면 품질', () => {
             });
         });
     });
+});
+
+test.describe('게시판 필터와 댓글 관리', () => {
+  test.beforeEach(async () => {
+    await assertIsolatedTarget();
+  });
+  const bbs = 'BBSMSTR_DDDDDDDDDDDD';
+  const boards = prefix + '/boards',
+    masters = sys + '/board-masters';
+  const makeBoard = (adminApi: APIRequestContext, bbsTtl: string) =>
+    writeData(adminApi, masters, {
+      bbsTtl,
+      bbsExpln: '합성 게시판',
+      bbsTypeCd: 'BBST02',
+      bbsAtrbCd: 'BBSA01',
+      tmpltId: 'TMPLT_LIST',
+      fileAtchPsbltyYn: 'Y',
+      atchPsbltyFileQty: 3,
+      atchPsbltyFileSz: 0,
+      useYn: 'Y',
+      rsvtPstgPsbltyYn: 'Y',
+      upendFixPsbltyYn: 'Y',
+      upendFixUplmtNocs: 5,
+      upendFixBscDayCnt: 30,
+    }) as Promise<string>;
+  const post = (adminApi: APIRequestContext, bbsId: string, pstTtl: string) =>
+    writeData(adminApi, boards + '/posts', { bbsId, pstTtl, pstCn: '<p>브라우저 점검</p>' });
+  const faqBoard = 'BBSMSTR_AAAAAAAAAAAA';
+
+  test('게시판을 선택하고 게시글을 검색한 뒤 같은 조건으로 새로고침한다', async ({ adminPage: page, adminRequest: adminApi }) => {
+    const name = '검증' + uniqueSuffix(),
+      id = await makeBoard(adminApi, name),
+      tag = '집계' + uniqueSuffix();
+    await post(adminApi, id, tag);
+    await post(adminApi, id, '비대상' + uniqueSuffix());
+    await openScreen(page, '/admin/community/board');
+    await labelled(page, '게시판 선택').selectOption(id);
+    await click(page, '조회');
+    await expect(visibleText(page, tag).first()).toBeVisible();
+    const field = page.getByPlaceholder('제목으로 게시글 검색');
+    const found = await readPage(page, boards + '/' + id, () => search(field, tag), 1, tag);
+    expect(found.total).toBe(1);
+    await expect(visibleText(page, /^비대상/)).toHaveCount(0);
+    await expect(visibleText(page, tag).first()).toBeVisible();
+    const refreshed = await readPage(page, boards + '/' + id, () => click(page, '목록 새로고침'), 1, tag);
+    expect(refreshed.total).toBe(1);
+    await expect(visibleText(page, tag).first()).toBeVisible();
+  });
+
+  test('게시글 제목과 기간으로 검색하고 정렬을 바꿔 대상 글을 확인한다', async ({ adminPage: page, adminRequest: adminApi }) => {
+    const tag = '글목록' + uniqueSuffix();
+    await post(adminApi, bbs, tag);
+    await post(adminApi, bbs, '기타' + uniqueSuffix());
+    await openScreen(page, '/admin/community/boards/select-board-list?bbsId=BBSMSTR_DDDDDDDDDDDD');
+    await expect(visibleText(page, tag).first()).toBeVisible();
+    const input = labelled(page, '검색어 입력');
+    await search(input, tag);
+    await expect(visibleText(page, tag).first()).toBeVisible();
+    await expect(visibleText(page, /^기타/)).toHaveCount(0);
+    const order = labelled(page, '정렬 방식 선택').first();
+    if ((await order.evaluate((e) => e.tagName)) === 'SELECT') await order.selectOption({ label: '조회수순' });
+    else {
+      await order.click();
+      await page.getByRole('option', { name: '조회수순' }).click();
+    }
+    await expect(visibleText(page, tag).first()).toBeVisible();
+    await click(page, '기간 선택');
+    await button(page, /^1 일 /)
+      .first()
+      .click();
+    await page.keyboard.press('Escape');
+    await expect(button(page, '기간 선택')).toContainText(/\d{4}-\d{2}-01/);
+    await click(page, '조회');
+    await expect(visibleText(page, tag).first()).toBeVisible();
+  });
+
+  test('글에 등록한 댓글을 관리 화면에서 내려받고 삭제 결과를 확인한다', async ({ adminPage: page, adminRequest: adminApi }) => {
+    const tag = '댓글' + uniqueSuffix(),
+      title = '문서' + uniqueSuffix(),
+      id = await post(adminApi, faqBoard, title);
+    await openScreen(page, '/admin/community/boards/detail' + '?bbsId=' + faqBoard + '&pstSn=' + id);
+    await page.locator('textarea[name="ansCn"]').fill(tag);
+    await click(page, /댓글 등록/);
+    await expect(visibleText(page, tag).first()).toBeVisible();
+    await openScreen(page, '/admin/system/comments');
+    await expect(row(page, tag)).toBeVisible();
+    await waitForAction(page, /\/comments$/, () => click(page, '목록 새로고침'));
+    await expect(row(page, tag)).toBeVisible();
+    await downloaded(page, () => click(page, '현재 페이지 엑셀 내보내기'));
+
+    await click(row(page, tag), /상세 열기/);
+    await expect(visibleText(page, '선택한 댓글 상세').first()).toBeVisible();
+    await click(page, '댓글 삭제');
+    await waitForAction(page, /comments/, () => click(dialog(page), '삭제'), 'DELETE');
+    await openScreen(page, '/admin/system/comments');
+    await expect(row(page, tag)).toHaveCount(0);
+  });
 });

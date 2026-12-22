@@ -29,7 +29,7 @@ const { mockToast, mockConfirm } = vi.hoisted(() => ({
 }));
 
 // 다른 관리 화면으로 가는 길은 라우트와 같은 판정(canOpenPage)으로 보인다 — 목적지 권한을 가진 관리자로 렌더한다.
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['AUTHRT_READ', 'LOGIN_POL_READ', 'POLICY_READ', 'USER_CREATE', 'USER_UPDATE', 'USER_PASSWORD', 'USER_STATUS', 'USER_DEPT', 'USER_DELETE', 'DEPT_CREATE', 'DEPT_UPDATE', 'DEPT_DELETE', 'ABSENCE_UPDATE'], authorizationVersion: 'v1' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['AUTHRT_READ', 'LOGIN_POL_READ', 'POLICY_READ', 'USER_CREATE', 'USER_UPDATE', 'USER_PASSWORD', 'USER_STATUS', 'USER_DEPT', 'USER_DELETE', 'DEPT_CREATE', 'DEPT_UPDATE', 'DEPT_DELETE', 'ABSENCE_READ', 'ABSENCE_UPDATE'], authorizationVersion: 'v1' } }) }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => '/admin/user/absences',
@@ -195,6 +195,23 @@ describe('UserOrgHubClient 부재 관리 배선', () => {
       { userId: 'E-RETURNED', userAbsnYn: 'N' },
     ] as never);
     vi.mocked(userAbsenceAdminService.updateAbsence).mockResolvedValue(undefined as never);
+  });
+
+  it('부재자 필터를 서버에 보내고 해제하면 전체 사용자로 돌아간다', async () => {
+    const user = userEvent.setup();
+    renderAbsenceTab();
+    await waitForRows();
+    const toggle = screen.getByRole('checkbox', { name: '부재자만 보기' });
+    await user.click(toggle);
+    await waitFor(() => expect(userAdminService.getUserList).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, absentOnly: true }),
+    ));
+    expect(screen.queryByText('전체 사용자')).not.toBeInTheDocument();
+    await user.click(toggle);
+    await waitFor(() => expect(userAdminService.getUserList).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ absentOnly: true }),
+    ));
+    expect(screen.getByText('전체 사용자')).toBeInTheDocument();
   });
 
   it('표에 있는 사용자 ID만 부재 상태 요청에 보낸다', async () => {

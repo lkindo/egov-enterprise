@@ -1,3 +1,26 @@
+import {
+  visibleText,
+  labelled,
+  dialog,
+  textbox,
+  tab,
+  click,
+  row,
+  search,
+  nextPage,
+  readData,
+  writeData,
+  waitForAction,
+  readAction,
+  createUser,
+  openScreen,
+  uniqueSuffix,
+  readPage,
+  prefix,
+} from '../helpers/list-journey';
+import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
+import type { APIRequestContext } from '@playwright/test';
+
 import { expect,test } from '../fixtures/browser-test';
 import { trackApiRequests } from '../fixtures/hydration';
 import { screenYmd } from '../helpers/screen-date';
@@ -159,4 +182,180 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
             }
         });
     });
+});
+
+test.describe('외부 인사와 보고 수신자', () => {
+  test.beforeEach(async () => {
+    await assertIsolatedTarget();
+  });
+  const hr = prefix + '/admin/operation/external-hr',
+    memos = prefix + '/memo-reports';
+  const event = (adminApi: APIRequestContext) =>
+    writeData(adminApi, prefix + '/admin/operation/events', {
+      evntNm: '인사행사' + uniqueSuffix(),
+      evntCn: '합성행사',
+      bizYr: screenYmd().slice(0, 4),
+      evntBgngYmd: screenYmd(),
+      evntEndYmd: screenYmd(),
+      evntUseCnt: 1,
+    });
+
+  test('행사 외부 인사를 검색하고 다음 쪽의 이름과 등록 정보를 대조한다', async ({ adminPage: page, adminRequest: adminApi }) => {
+    const id = await event(adminApi),
+      tag = 'hr' + uniqueSuffix();
+    for (let i = 0; i < 11; i++) await writeData(adminApi, hr, { evntSn: id, otsdHrId: tag + i, otsdHrNm: tag + i });
+    await openScreen(page, '/admin/operation/external-hr');
+    const input = page.getByPlaceholder('인사 성명으로 검색');
+    await search(input, tag);
+    await expect(page.locator('tbody tr')).toHaveCount(10);
+    const res = await readPage(page, hr, () => nextPage(page));
+    expect(res.total).toBe(11);
+    await expect(page.locator('tbody tr')).toHaveCount(1);
+    const after = await readAction(page, hr, () => click(page, '외부 인사 목록 새로고침'));
+    expect(after.list[0].otsdHrId).toBe(res.list[0].otsdHrId);
+    await expect(page.locator('tbody')).toContainText(after.list[0].otsdHrNm);
+  });
+
+  test('외부 인사 등록과 수정 뒤 해당 행사에서 삭제한다', async ({ adminPage: page, adminRequest: adminApi }) => {
+    const id = await event(adminApi),
+      tag = 'hr' + uniqueSuffix(),
+      name = '검토' + uniqueSuffix(),
+      api = hr + '/' + id + '/' + tag;
+    await openScreen(page, '/admin/operation/external-hr');
+    await click(page, '인사 등록');
+    const d = dialog(page);
+    await d.locator('select').first().selectOption(String(id));
+    for (const [field, value] of Object.entries({
+      otsdHrId: tag,
+      otsdHrNm: name,
+      ogdpInstNm: '시험기관',
+      areaNo: '000',
+      mdTelno: '0000',
+      endTelno: '0000',
+      emlAddr: tag + '@example.invalid',
+      brdtYmd: '19900101',
+    }))
+      await d.locator('[name="' + field + '"]').fill(value);
+    await waitForAction(page, hr, () => click(d, '최종 등록'), 'POST');
+    expect((await readData(adminApi, api)).otsdHrNm).toBe(name);
+    await expect(d).toHaveCount(0);
+    await search(page.getByPlaceholder('인사 성명으로 검색'), name);
+    await click(row(page, name), /수정$/);
+    await d.locator('[name="otsdHrNm"]').fill(name + '수정');
+    await waitForAction(page, api, () => click(d, '수정 저장'), 'PUT');
+    expect((await readData(adminApi, api)).otsdHrNm).toBe(name + '수정');
+    await expect(d).toHaveCount(0);
+    await search(page.getByPlaceholder('인사 성명으로 검색'), name + '수정');
+    await click(row(page, name + '수정'), /삭제$/);
+    await waitForAction(page, api, () => click(d, '삭제'), 'DELETE');
+    await expect(page.locator('td[data-label="성명"]')).toHaveCount(0);
+    await expect(visibleText(page, /검색 결과가 없습니다/).first()).toBeVisible();
+    expect((await adminApi.get(api)).status()).toBe(404);
+  });
+
+  test('보고 제목으로 보고함을 좁히고 받은 보고와 보낸 보고를 구분한다', async ({
+    adminPage: page,
+    adminRequest: adminApi,
+    userRequest: participantApi,
+  }) => {
+    const to = (await readData(participantApi, prefix + '/users/me')).esntlId,
+      tag = '보고' + uniqueSuffix();
+    for (let i = 0; i < 11; i++)
+      await writeData(adminApi, memos, { rptTtl: tag + i, rptCn: '점검', rptrId: to, memoRptYmd: screenYmd() });
+    await openScreen(page, '/admin/operation/memo-reports');
+    const input = page.getByPlaceholder('보고 제목으로 검색');
+    await tab(page, '수신함');
+    const received = await readPage(page, /\/memo-reports\/received$/, () => search(input, tag), 1, tag);
+    expect(received.total).toBe(0);
+    await tab(page, '발신함');
+    const sent = await readPage(page, /\/memo-reports\/my$/, () => search(input, tag), 1, tag);
+    expect(sent.total).toBe(11);
+    await expect(page.locator('tbody tr')).toHaveCount(10);
+    const last = await readPage(page, /\/memo-reports\/my$/, () => nextPage(page));
+    expect(last.total).toBe(11);
+    await expect(page.locator('tbody tr')).toHaveCount(1);
+    await expect(page.locator('tbody')).toContainText(last.list[0].rptTtl);
+  });
+
+  test('선택한 수신자가 보고 수정 후에도 유지되고 삭제 후 목록에서 사라진다', async ({
+    adminPage: page,
+    adminRequest: adminApi,
+  }) => {
+    const to = await createUser(adminApi, uniqueSuffix()),
+      title = '작성' + uniqueSuffix(),
+      d = dialog(page);
+    await openScreen(page, '/admin/operation/memo-reports');
+    await click(page, '보고 작성');
+    await d.getByPlaceholder('보고 제목').fill(title);
+    await click(d, '받는 사람 선택');
+    await search(labelled(page, '사용자 검색어 입력'), to.userNm);
+    await click(page, '사용자 선택: ' + to.userNm);
+    await d.locator('textarea').first().fill('본문');
+    const id = await readAction(page, memos, () => click(d, '보고 등록'), 'POST');
+    const api = memos + '/' + id;
+    expect((await readData(adminApi, api)).rptrId).toBe(to.esntlId);
+    await openScreen(page, '/admin/operation/memo-reports');
+    await tab(page, '발신함');
+    await search(page.getByPlaceholder('보고 제목으로 검색'), title);
+    await click(page, title + ' 보고 열기');
+    await click(d, '수정');
+    await textbox(d, '제목 (필수)').fill(title + '수정');
+    await waitForAction(page, api, () => click(d, '저장'), 'PUT');
+    expect(await readData(adminApi, api)).toMatchObject({ rptrId: to.esntlId, rptTtl: title + '수정', rptrInqDt: null });
+    await click(d, '삭제');
+    await waitForAction(page, api, () => click(dialog(page), '삭제'), 'DELETE');
+    expect((await adminApi.get(api)).status()).toBe(404);
+  });
+});
+
+test('메모 보고의 발신함과 수신함 및 관리자 전체 탭의 조회 범위를 대조한다', async ({
+  adminPage: p,
+  userPage: u,
+  adminRequest: a,
+  userRequest: b,
+}) => {
+  await assertIsolatedTarget();
+  const api = prefix + '/memo-reports',
+    tag = 'E2E 메모확인' + uniqueSuffix();
+  const recipient = (await readData(b, prefix + '/users/me')).esntlId;
+  expect(recipient).toBeTruthy();
+  const title = tag + 'abcde';
+  const id = await writeData(a, api, { rptTtl: title, rptCn: '탭 전환 검증', rptrId: recipient, memoRptYmd: screenYmd() });
+  expect(typeof id).toBe('number');
+  for (const page of [p, u]) {
+    await page.goto('/admin/operation/memo-reports');
+    const tabs = page.getByRole('tablist', { name: '메모 보고 구분' });
+    await expect(tabs).toBeVisible();
+    await expect(tabs.getByRole('tab', { name: '전체', exact: true })).toHaveCount(page === p ? 1 : 0);
+    const checkTab = async (label: string, part: string, keyword: string, include: boolean) => {
+      const tab = tabs.getByRole('tab', { name: label, exact: true });
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      const input = page.getByPlaceholder('보고 제목으로 검색');
+      await input.fill(keyword);
+      const [res] = await Promise.all([
+        page.waitForResponse(
+          (r) => new URL(r.url()).pathname === api + part && new URL(r.url()).searchParams.get('searchKeyword') === keyword,
+          { timeout: 9000 },
+        ),
+        input.press('Enter'),
+      ]);
+      expect(res.ok()).toBe(true);
+      const all = (await res.json()).data;
+      expect(all.total).toBe(include ? 1 : 0);
+      expect(all.list.map((x: { rptTtl: string }) => x.rptTtl)).toEqual(include ? [title] : []);
+      const row = page.getByRole('row').filter({ hasText: title });
+      await expect(row).toHaveCount(include ? 1 : 0);
+      await expect(page.getByRole('row').filter({ has: page.getByRole('button', { name: /보고 열기$/ }) })).toHaveCount(all.total);
+      await expect(tabs.getByRole('tab', { selected: true })).toHaveCount(1);
+    };
+    await checkTab('발신함', '/my', tag, page === p);
+    await checkTab('수신함', '/received', tag + 'a', page === u);
+    if (page === p) {
+      await checkTab('전체', '', tag + 'ab', true);
+      await checkTab('수신함', '/received', tag + 'abc', false);
+    }
+    await checkTab('발신함', '/my', tag + 'abcd', page === p);
+    await expect(tabs.getByRole('tab', { name: '전체', exact: true })).toHaveCount(page === p ? 1 : 0);
+  }
 });

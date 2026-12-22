@@ -71,7 +71,10 @@ export function useUserOrgWriteActions({
     try {
       await userAbsenceAdminService.updateAbsence(esntlId, next);
       toast(next === ABSENT ? `${user.userNm ?? user.userId}님을 부재로 표시했습니다.` : `${user.userNm ?? user.userId}님을 복귀 처리했습니다.`, 'success');
-      queryClient.invalidateQueries({ queryKey: userOrgKeys.absences.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: userOrgKeys.absences.all }),
+        queryClient.invalidateQueries({ queryKey: userOrgKeys.users.all }),
+      ]);
     } catch (error) { toast(failureMessage(error, '부재 상태를 변경하지 못했습니다.'), 'error'); }
     finally { absencePendingRef.current = false; setAbsencePendingId(null); }
   };

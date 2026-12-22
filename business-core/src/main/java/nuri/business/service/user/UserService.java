@@ -200,7 +200,10 @@ public class UserService extends BaseAbstractService {
         }
 
         public Page<UserDto> getPagedUserList(String searchKeyword, UserListFilter filter, @NonNull Pageable pageable) {
-                var page=userRepository.getPagedUserList(searchKeyword, filter == null ? UserListFilter.NONE : filter,
+                UserListFilter criteria = filter == null ? UserListFilter.NONE : filter;
+                // 행을 반환하지 않아도 건수만으로 부재 여부를 알 수 있다.
+                if (criteria.absentOnly()) SecurityUtil.assertPermission("ABSENCE_READ");
+                var page=userRepository.getPagedUserList(searchKeyword, criteria,
                         required(pageable, "Pageable 은 null 일 수 없습니다"));
                 var snapshots=authorizationSnapshots.loadAll(page.getContent().stream().map(UserDto::esntlId).toList());
                 return page.map(user -> user.withAuthorization(snapshots.get(user.esntlId())));

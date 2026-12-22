@@ -111,7 +111,11 @@ describe('여론조사 상세 — 폐기와 삭제', () => {
 
     expect(await screen.findByText('매우 만족')).toBeInTheDocument();
     expect(screen.getByText('3표')).toBeInTheDocument();
-    expect(screen.getByText('이 화면에서는 바꿀 수 없습니다', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('응답이 있거나 집계를 확인할 수 없으면 선택지가 잠깁니다', { exact: false })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('poll-edit-button'));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.queryByLabelText('선택지 1')).toBeNull();
+    expect(screen.queryByRole('button', { name: '선택지 추가' })).toBeNull();
   });
 
   /*

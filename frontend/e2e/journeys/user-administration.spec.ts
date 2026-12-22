@@ -1,3 +1,4 @@
+import { screenDate } from '../helpers/screen-date';
 import { randomBytes } from 'node:crypto';
 import { expect,test } from '../fixtures/browser-test';
 import { waitForHydration } from '../fixtures/hydration';
@@ -64,6 +65,60 @@ test.describe('사용자와 권한 관리', () => {
                     .map(record => ({ userId: record.userId, userAbsnYn: record.userAbsnYn }));
                 expect(records, `검색한 사용자의 부재 기록만 돌아오고 목록 밖 부재자(${otherId})의 기록은 빠져야 한다`)
                     .toEqual([{ userId: targetId, userAbsnYn: 'Y' }]);
+
+                const name = fixtures[0]!.userNm;
+                const row = page.getByRole('row').filter({ has: page.getByText(name, { exact: true }) });
+                const filter = page.getByRole('checkbox', { name: '부재자만 보기' });
+                const filteredList = () => page.waitForResponse(response => {
+                    const url = new URL(response.url());
+                    return response.request().method() === 'GET' && url.pathname === '/api/v1/admin/system/users'
+                        && url.searchParams.get('absentOnly') === 'true' && url.searchParams.get('searchKeyword') === name;
+                });
+                const filtered = filteredList();
+                await filter.check();
+                expect((await (await filtered).json()).data).toMatchObject({ total: 1, list: [{ esntlId: targetId }] });
+                const changed = () => page.waitForResponse(response => response.request().method() === 'PUT'
+                    && new URL(response.url()).pathname === `/api/v1/admin/system/user-absences/${targetId}`);
+                const returned = filteredList();
+                await row.getByRole('button', { name: /복귀 처리$/ }).click();
+                expect((await (await returned).json()).data).toMatchObject({ total: 0, list: [] });
+                await expect(row).toHaveCount(0);
+                await expect(page.getByText(/검색 결과가 없습니다/).first()).toBeVisible();
+                await filter.uncheck();
+                const setAbsent = changed();
+                await row.getByRole('button', { name: /부재 처리$/ }).click();
+                expect((await setAbsent).ok()).toBeTruthy();
+                await row.getByRole('button', { name: /복귀 처리$/ }).click();
+                await expect(row.getByRole('button', { name: /부재 처리$/ })).toBeVisible();
+
+                // 첫 검색에서 제외한 다른 부재자를 먼저 복귀시켜 대리결재 기간이 겹치지 않게 한다.
+                await search.fill(fixtures[1]!.userNm);
+                await search.press('Enter');
+                const other = page.getByRole('row').filter({ has: page.getByText(fixtures[1]!.userNm, { exact: true }) });
+                await other.getByRole('button', { name: /복귀 처리$/ }).click();
+                await expect(other.getByRole('button', { name: /부재 처리$/ })).toBeVisible();
+                await search.fill(name);
+                await search.press('Enter');
+                await row.getByRole('button', { name: /대리결재 지정$/ }).click();
+                await page.getByRole('button', { name: '대리결재자 고르기' }).click();
+                const picker = page.getByLabel('사용자 검색어 입력');
+                await picker.fill(fixtures[1]!.userNm);
+                await picker.press('Enter');
+                await page.getByRole('button', { name: '사용자 선택: ' + fixtures[1]!.userNm }).click();
+                const today = screenDate();
+                await page.getByLabel('부재 시작일').fill(today);
+                await page.getByLabel('부재 종료일').fill(today);
+                const delegated = changed();
+                await page.getByRole('dialog').getByRole('button', { name: '저장', exact: true }).click();
+                expect((await delegated).ok()).toBeTruthy();
+                await expect(row.getByRole('button', { name: /복귀 처리$/ })).toBeVisible();
+                const detail = await request.get(`/api/v1/admin/system/user-absences/${targetId}`, { headers: auth });
+                expect((await detail.json()).data).toMatchObject({ userAbsnYn: 'Y', sbtAprvrId: otherId });
+                await page.reload();
+                await search.fill(name);
+                await search.press('Enter');
+                await filter.check();
+                await expect(row.getByRole('button', { name: /복귀 처리$/ })).toBeVisible();
             }
             finally {
                 for (const userId of created) {
@@ -294,4 +349,24 @@ test.describe('인증 경계', () => {
             await expect(page.getByText(/검색 결과가 없습니다|데이터가 존재하지 않습니다/).first()).toBeVisible({ timeout: 15000 });
         });
     });
+});
+
+test('조직 정책에서 세 전용 화면을 열고 해당 목록을 서버에서 읽는다', async ({ adminPage: page }) => {
+    const links = [
+        ['로그인 정책 관리', '/admin/security/login-policy', '로그인 보안 정책 관리', '/api/v1/admin/system/login-policies'],
+        ['개인정보처리방침 · 이용약관', '/admin/system/policies', '시스템 정책 관리', '/api/v1/admin/system/policies'],
+        ['권한 그룹 관리', '/admin/security/authority', '권한 그룹 관리', '/api/v1/admin/authorization/groups'],
+    ] as const;
+    for (const [label, destination, title, api] of links) {
+        await page.goto('/admin/user/indvdl-info-policy');
+        const go = page.getByRole('button', { name: new RegExp('^' + label) });
+        await go.focus();
+        await expect(go).toBeFocused();
+        const list = page.waitForResponse(response => new URL(response.url()).pathname === api
+            && response.request().method() === 'GET');
+        await go.press('Enter');
+        await expect(page).toHaveURL(url => url.pathname === destination);
+        expect((await list).status()).toBe(200);
+        await expect(page.getByRole('heading', { name: title, exact: true }).first()).toBeVisible();
+    }
 });

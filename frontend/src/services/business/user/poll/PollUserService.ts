@@ -48,7 +48,9 @@ export class PollUserService extends ApiService {
   }
 
   /** 설문 수정 */
-  async updatePoll(poll: Partial<OnlinePollManageVO>, config?: AxiosRequestConfig): Promise<void> {
+  async updatePoll(poll: Partial<OnlinePollManageVO> & {
+    pollArticles?: Pick<OnlinePollItemVO, 'pollArtclSn' | 'pollArtclNm'>[];
+  }, config?: AxiosRequestConfig): Promise<void> {
     if (!poll.pollSn) throw new Error('pollSn is required for update');
     return this.executeGenerated(updatePollOperation, {
       path: { pollSn: poll.pollSn },

@@ -211,6 +211,15 @@ test('script tests take the nearest enclosing describe as their suite', () => {
   assert.deepEqual(rows.map((row) => [row.suite, row.name, row.line]), [['목록', '빈 목록을 말한다', 2], ['목록', '값 %s', 3], [null, '밖의 시험', 5]]);
 });
 
+test('uatScenarioSheet reports the current route status without rewriting measured step inputs', () => {
+  const journeySteps = [{ id: 'login', truth: { status: 'partial', reviewBy: '2026-12-07' } }];
+  const currentBaseline = { status: 'measured', reviewBy: '2027-02-06', routeStatusByStep: { login: 'live' } };
+  const sheet = uatScenarioSheet({ uiScenarios: { scenarios: [{ journeySteps, currentBaseline }] } });
+  assert.equal(sheet.rows[0].stepStatus, 'live');
+  assert.equal(sheet.rows[0].reviewBy, currentBaseline.reviewBy);
+  assert.equal(journeySteps[0].truth.status, 'partial');
+});
+
 test('uatScenarioSheet expands journey steps and keeps unmeasured or empty scenarios visible', () => {
   const sheet = uatScenarioSheet({
     uiScenarios: {

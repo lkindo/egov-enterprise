@@ -3,6 +3,7 @@ package nuri.business.domain.user.repository;
 
 import nuri.business.domain.user.entity.Role;
 import nuri.business.domain.user.entity.User;
+import nuri.business.domain.user.entity.UserAbsence;
 import nuri.business.support.PersistenceTestSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -69,6 +70,24 @@ class UserRepositoryTest extends PersistenceTestSupport {
         Optional<User> found = userRepository.findByEsntlId("USR_000000000001");
         assertThat(found).isPresent();
         assertThat(found.get().getUserId()).isEqualTo("testUser");
+    }
+
+    @Test
+    void absenceFilterUsesInternalIdsBeforePagingAndCounting() {
+        for (int i = 1; i <= 4; i++) {
+            userRepository.save(User.builder().userId("member" + i).esntlId("USR_MEMBER_" + i)
+                    .userNm("담당자" + i).pswd("p").role(Role.USER).build());
+        }
+        em.persist(UserAbsence.create("USR_MEMBER_1", "N"));
+        em.persist(UserAbsence.create("USR_MEMBER_3", "Y"));
+        em.persist(UserAbsence.create("USR_MEMBER_4", "Y"));
+        em.persist(UserAbsence.create(testUser.getEsntlId(), "Y"));
+
+        var filter = UserListFilter.of(null, null, null, true);
+        var second = userRepository.getPagedUserList("member", filter, PageRequest.of(1, 1));
+        assertThat(second.getTotalElements()).isEqualTo(2);
+        assertThat(second.getContent()).extracting(row -> row.userId()).containsExactly("member4");
+        assertThat(userRepository.getPagedUserList(null, filter, PageRequest.of(0, 10)).getTotalElements()).isEqualTo(3);
     }
 
     @Test

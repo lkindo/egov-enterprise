@@ -251,12 +251,14 @@ public class OnlinePollService {
             }
             if (id != null) names.put(id, pollArticleName(item));
         }
-        List<Long> changedIds = existing.stream()
-                .filter(item -> !retained.contains(item.getPollArtclSn())
-                        || !Objects.equals(item.getPollArtclNm(), names.get(item.getPollArtclSn())))
-                .map(OnlinePollArticle::getPollArtclSn).toList();
-        if (!changedIds.isEmpty() && !pollResultRepository.countByPollArtclSnIn(changedIds).isEmpty()) {
-            throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE, "이미 투표 결과가 존재하는 항목은 삭제하거나 내용을 변경할 수 없습니다.");
+        boolean changed = incoming.size() != existing.size() || existing.stream()
+                .anyMatch(item -> !retained.contains(item.getPollArtclSn())
+                        || !Objects.equals(item.getPollArtclNm(), names.get(item.getPollArtclSn())));
+        if (!changed) return;
+        // vote 도 같은 설문 행에 공유 잠금을 건다. 배타 잠금 안에서 첫 응답을 확인해야
+        // 표가 없는 선택지를 바꾸거나 새 항목을 추가해도 동일한 응답 조건이 유지된다.
+        if (pollResultRepository.existsByPollSn(poll.getPollSn())) {
+            throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE, "이미 응답이 있는 설문의 선택지는 추가·삭제하거나 변경할 수 없습니다.");
         }
         existing.removeIf(item -> !retained.contains(item.getPollArtclSn()));
         for (OnlinePollArticleDto item : incoming) {

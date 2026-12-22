@@ -229,15 +229,15 @@ public class UserApiControllerTest extends BaseControllerTest {
     }
 
     @Test
-    @DisplayName("관리자: 사용자 목록 조건(상태·부서·잠금)을 서비스로 넘기고, 어휘 밖 값은 400 이다")
+    @DisplayName("관리자: 사용자 목록 조건(상태·부서·잠금·부재)을 서비스로 넘기고, 어휘 밖 값은 400 이다")
     void getUsersPassesListFilters() throws Exception {
         when(userService.getPagedUserList(any(), any(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
 
         mockMvc.perform(get("/api/v1/admin/system/users")
-                        .param("userSttsCd", "A").param("ognzId", "ORG_B").param("lckYn", "Y"))
+                        .param("userSttsCd", "A").param("ognzId", "ORG_B").param("lckYn", "Y").param("absentOnly", "true"))
                 .andExpect(status().isOk());
         verify(userService).getPagedUserList(any(),
-                eq(new nuri.business.domain.user.repository.UserListFilter("A", "ORG_B", "Y")), any(Pageable.class));
+                eq(new nuri.business.domain.user.repository.UserListFilter("A", "ORG_B", "Y", true)), any(Pageable.class));
 
         mockMvc.perform(get("/api/v1/admin/system/users").param("userSttsCd", "Z"))
                 .andExpect(status().isBadRequest());

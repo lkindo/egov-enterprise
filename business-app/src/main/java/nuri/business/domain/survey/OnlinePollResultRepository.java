@@ -10,6 +10,8 @@ import java.util.List;
  * 온라인설문 결과 Repository
  */
 public interface OnlinePollResultRepository extends JpaRepository<OnlinePollResult, Long> {
+    boolean existsByPollSn(Long pollSn);
+
     /** 항목별 투표수 배치 집계 — N+1 제거용. 반환: [pollArtclSn, count]. */
     @Query("SELECT r.pollArtclSn, COUNT(r) FROM OnlinePollResult r WHERE r.pollArtclSn IN :artclSns GROUP BY r.pollArtclSn")
     List<Object[]> countByPollArtclSnIn(@Param("artclSns") java.util.Collection<Long> artclSns);
