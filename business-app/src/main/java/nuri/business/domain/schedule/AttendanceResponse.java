@@ -15,4 +15,9 @@ public final class AttendanceResponse {
 
     private AttendanceResponse() {
     }
+
+    /** 다른 회차의 답이 지금 회차의 답을 따라가는가. 아직 답하지 않았거나 같은 답일 때다 — 회차마다 다르게 한 답은 지킨다. */
+    public static boolean follows(String response, String current) {
+        return WAIT.equals(response) || response.equals(current);
+    }
 }

@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.IntStream;
 import java.util.stream.StreamSupport;
 import nuri.business.domain.schedule.Schedule;
@@ -104,8 +105,9 @@ class ScheduleParticipationTest {
 
     private List<ScheduleAttendee> givenAttendees(String... ids) {
         List<ScheduleAttendee> rows = List.of(ids).stream().map(id -> ScheduleAttendee.invite(1L, id)).toList();
-        when(attendees.findAttendeeIds(1L)).thenReturn(List.of(ids));
-        lenient().when(attendees.findBySchedule(1L)).thenReturn(rows);
+        lenient().when(attendees.findAttendeeIds(1L)).thenReturn(List.of(ids));
+        lenient().when(attendees.findAttendeeIdsIn(List.of(1L))).thenReturn(List.of(ids));
+        lenient().when(attendees.findBySchedules(Set.of(1L))).thenReturn(rows);
         return rows;
     }
 
@@ -367,12 +369,12 @@ class ScheduleParticipationTest {
         update(request().atchFileSn(9L).attendeeIds(List.of("C", "B", "A")));
 
         InOrder order = inOrder(attachments, users, schedules, attendees);
-        order.verify(attachments).lockMastersInOrder(null, 9L);
+        order.verify(attachments).lockMastersInOrder(9L);
         order.verify(users).findByEsntlIdForUpdate("A");
         order.verify(users).findByEsntlIdForUpdate("B");
         order.verify(users).findByEsntlIdForUpdate("C");
         order.verify(schedules).refreshForUpdate(schedule);
-        order.verify(attendees).findBySchedule(1L);
+        order.verify(attendees).findBySchedules(Set.of(1L));
     }
 
     @Test

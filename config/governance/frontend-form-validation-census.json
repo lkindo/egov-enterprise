@@ -8,8 +8,8 @@
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 27,
-    "secondaryActionBoundaries": 108,
-    "candidateCount": 216
+    "secondaryActionBoundaries": 109,
+    "candidateCount": 217
   },
   "entries": [
     {
@@ -551,7 +551,8 @@
           "component": "ScheduleCreateForm",
           "handler": "handleUpdateSchedule",
           "writeSinks": [
-            "updateDeptSchedule"
+            "updateDeptSchedule",
+            "updateFollowingDeptSchedules"
           ]
         }
       ],
@@ -4244,6 +4245,27 @@
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
         "frontend/src/components/features/satisfaction/__tests__/SatisfactionSection.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/components/business/schedule/ScheduleEditor.tsx#ScheduleDeleteDialog.handleDelete[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/components/business/schedule/ScheduleEditor.tsx",
+      "owner": "ScheduleDeleteDialog",
+      "handler": "handleDelete",
+      "writeSinks": [
+        "deleteDeptSchedule",
+        "deleteFollowingDeptSchedules"
+      ],
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/business/schedule/__tests__/ScheduleDialogs.test.tsx"
       ]
     }
   ],

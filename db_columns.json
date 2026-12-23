@@ -3844,6 +3844,10 @@
     "column_name": "noti_prnmnt_dt"
   },
   {
+    "table_name": "tb_schdl_info",
+    "column_name": "rept_schdl_sn"
+  },
+  {
     "table_name": "tb_sms_info",
     "column_name": "crt_dt"
   },

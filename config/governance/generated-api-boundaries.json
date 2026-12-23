@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 446,
-    "generatedDescriptorCount": 446
+    "openApiOperationCount": 449,
+    "generatedDescriptorCount": 449
   },
   "target": {
     "generatedPercent": 100,
@@ -28,12 +28,12 @@
     ]
   },
   "summary": {
-    "total": 428,
-    "eligible": 404,
+    "total": 431,
+    "eligible": 407,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 404,
+      "generated": 407,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "5e6748afd675e2f077a1ddf7c48d8bd0214f4905da49c3142d8c09f3752dc21a",
+  "inventoryHash": "1b74ae16cceb18faab6e6733a612340f3a5607be8593b81357824d575efcf4c2",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -1648,6 +1648,54 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "be4939e32cf23df41d93"
+    },
+    {
+      "file": "frontend/src/services/business/schedule/deptScheduleService.ts",
+      "owner": "DeptScheduleService.updateFollowingDeptSchedules",
+      "ordinal": 1,
+      "enclosingMethod": "updateFollowingDeptSchedules",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "put",
+      "target": "/api/v1/schedules/{schdlSn}/following",
+      "operationId": "updateFollowingSchedules",
+      "descriptorName": "updateFollowingSchedulesOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "87724c32635413ecd08d"
+    },
+    {
+      "file": "frontend/src/services/business/schedule/deptScheduleService.ts",
+      "owner": "DeptScheduleService.deleteFollowingDeptSchedules",
+      "ordinal": 1,
+      "enclosingMethod": "deleteFollowingDeptSchedules",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "delete",
+      "target": "/api/v1/schedules/{schdlSn}/following",
+      "operationId": "deleteFollowingSchedules",
+      "descriptorName": "deleteFollowingSchedulesOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "e9eae06a4cc96ca10cc5"
+    },
+    {
+      "file": "frontend/src/services/business/schedule/deptScheduleService.ts",
+      "owner": "DeptScheduleService.respondFollowingDeptScheduleAttendance",
+      "ordinal": 1,
+      "enclosingMethod": "respondFollowingDeptScheduleAttendance",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "patch",
+      "target": "/api/v1/schedules/{schdlSn}/attendance/following",
+      "operationId": "respondFollowingAttendance",
+      "descriptorName": "respondFollowingAttendanceOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "067a5ecc17b65b3fbcd5"
     },
     {
       "file": "frontend/src/services/business/schedule/deptScheduleService.ts",

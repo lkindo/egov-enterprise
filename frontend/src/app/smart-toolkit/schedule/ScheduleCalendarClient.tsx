@@ -12,7 +12,7 @@ import { Calendar } from '@/components/ui/calendar';
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { MyAttendanceBadge, ScheduleDetail, ScheduleWhen, useScheduleDetail } from '@/components/business/schedule/ScheduleDetail';
 import { ScheduleCreateDialog } from '@/components/business/schedule/ScheduleCreateDialog';
-import { ScheduleEditDialog, useScheduleEditor } from '@/components/business/schedule/ScheduleEditor';
+import { ScheduleDeleteDialog, ScheduleEditDialog, useScheduleEditor } from '@/components/business/schedule/ScheduleEditor';
 import { SCHEDULE_SCOPE_LABEL } from '@/components/business/schedule/schedule-time';
 import { useWorkHubTabStrip } from '@/components/business/work-hub/work-hub-tabs';
 import { getDeptScheduleMonthList } from '@/services/business/schedule/deptScheduleService';
@@ -87,7 +87,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   const editor = useScheduleEditor({ onChanged: refresh });
   // 등록 창을 열 때의 시작일. 조회한 내용이 없는 창이라 권한이 바뀌어도 닫지 않는다.
   const [createYmd, setCreateYmd] = useState<string | null>(null);
-  const isBusy = editor.pendingAction !== null || editor.editing !== null || createYmd !== null;
+  const isBusy = editor.pendingAction !== null || editor.editing !== null || editor.removing !== null || createYmd !== null;
 
   // 월별 조회는 하이픈 없는 yyyyMM만 받는다.
   const yearMonth = formatYmCompact(currentDate);
@@ -151,6 +151,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
             <Badge variant="outline" className="text-xs">{SCHEDULE_SCOPE_LABEL[item.schdlSeCd]}</Badge>
           )}
           <span className="break-keep font-bold tracking-tight">{item.schdlNm || '(제목 없음)'}</span>
+          {item.repeated && <Badge variant="outline" className="text-xs">반복</Badge>}
           <MyAttendanceBadge schedule={item} />
           {!!item.attendeeCount && <span className="text-xs text-muted-foreground">참석자 {item.attendeeCount}명</span>}
         </div>
@@ -343,6 +344,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       </StandardModal>
 
       <ScheduleEditDialog editor={editor} canShareCompanyWide={canShareCompanyWide} />
+      <ScheduleDeleteDialog editor={editor} />
       <ScheduleCreateDialog
         defaultYmd={createYmd}
         canShareCompanyWide={canShareCompanyWide}

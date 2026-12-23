@@ -63,6 +63,9 @@ public class Schedule extends BaseEntity implements Serializable {
      */
     private LocalDateTime notiPrnmntDt;
 
+    /** 같은 반복의 첫 회차 번호(V2_177). 첫 회차도 자기 번호를 가지며, 한 번짜리 일정은 비어 있다. 첫 회차가 지워져도 남는다. */
+    private Long reptSchdlSn;
+
     @Transient
     private String schdlIpAddr;
 
@@ -139,6 +142,11 @@ public class Schedule extends BaseEntity implements Serializable {
     public void changeReminder(String bfhdNotiSeCd, LocalDateTime notiPrnmntDt) {
         this.bfhdNotiSeCd = bfhdNotiSeCd;
         this.notiPrnmntDt = notiPrnmntDt;
+    }
+
+    /** 반복의 회차로 묶는다. 등록할 때 한 번만 부른다. */
+    public void joinRepeat(Long firstSchdlSn) {
+        this.reptSchdlSn = firstSchdlSn;
     }
 
     /** 참석자만 바뀐 저장도 버전을 올린다. 올리지 않으면 동시에 고친 두 사람 중 나중 저장이 앞의 참석자 변경을 덮는다. */

@@ -17,11 +17,17 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -175,6 +181,31 @@ class AttachmentAssignmentPolicyTest {
 
         verify(fileService).discardUnreferencedAttachment(101L);
         verify(fileService).discardUnreferencedAttachment(202L);
+    }
+
+    @Test
+    @DisplayName("한 저장이 첨부 여러 묶음을 놓으면 후보를 모두 파일 서비스에 넘기고, 파일 서비스가 없으면 저장만 실행한다")
+    void preparesEveryDiscardCandidate() {
+        FileService fileService = mock(FileService.class);
+        when(fileService.isStandaloneTransaction()).thenReturn(true);
+        List<Long> prepared = new ArrayList<>();
+        doAnswer(call -> {
+            Supplier<Collection<Long>> candidates = call.getArgument(0);
+            prepared.addAll(candidates.get());
+            call.<Runnable>getArgument(1).run();
+            return null;
+        }).when(fileService).runWithPreparedDiscard(any(), any());
+        AttachmentAssignmentPolicy withService = new AttachmentAssignmentPolicy(
+                fileMasterRepository,
+                new FileAccessPolicy((atchFileSn, loginId, esntlId) -> AttachmentReferenceResolver.Grants.none()),
+                fileService);
+        List<String> saved = new ArrayList<>();
+
+        withService.runWithPreparedDiscards(() -> List.of(101L, 202L), () -> saved.add("with"));
+        policy(AttachmentReferenceResolver.Grants.none()).runWithPreparedDiscards(() -> List.of(303L), () -> saved.add("without"));
+
+        assertThat(prepared).containsExactly(101L, 202L);
+        assertThat(saved).containsExactly("with", "without");
     }
 
     @Test

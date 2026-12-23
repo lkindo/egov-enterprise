@@ -239,7 +239,7 @@ export const PERMISSION_CODES = [
   "BOARD_PIN"
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
-export const PERMISSION_CATALOG_VERSION = "90c7ad4a490bc9e6b4996c80a7175e2e073736c0488bb546b30bf1a45ee42d0b";
+export const PERMISSION_CATALOG_VERSION = "9e9317f6cb698d1db4d438d2cab040a8edc7ff203de3d7525cd1714d28d0a3a1";
 export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]>> = {
   "/": [],
   "/admin": [

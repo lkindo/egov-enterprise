@@ -174,6 +174,65 @@ describe('일정 입력 창의 시각과 미리 알림', () => {
   });
 });
 
+describe('일정 입력 창의 반복', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.notifies = true;
+    mocks.submit.mockResolvedValue(undefined);
+  });
+  const unit = () => screen.getByRole('combobox', { name: '반복' });
+  const weekday = (label: string) => screen.getByRole('button', { name: `${label}요일` });
+
+  it('고르지 않으면 규칙을 보내지 않고, 매주를 고르면 요일과 끝내는 날을 정해 몇 건이 생기는지 보인다', async () => {
+    renderForm({ defaultYmd: '20261228' });
+    expect(screen.queryByLabelText(/반복을 끝내는 날/)).not.toBeInTheDocument();
+
+    fireEvent.change(unit(), { target: { value: 'WEEK' } });
+
+    expect(weekday('월')).toHaveAttribute('aria-pressed', 'true');
+    expect(weekday('월')).toBeDisabled();
+    fireEvent.click(weekday('수'));
+    fireEvent.change(screen.getByRole('combobox', { name: '반복 간격' }), { target: { value: '2' } });
+    fireEvent.change(field(/반복을 끝내는 날/), { target: { value: '2027-01-15' } });
+    expect(screen.getByText(/일정 4건을 등록합니다: 2026-12-28 \(월\) ~ 2027-01-13 \(수\)/)).toBeVisible();
+
+    fireEvent.change(name(), { target: { value: '회의' } });
+    const sent = await submitted();
+    expect(sent.repeat).toEqual({ unit: 'WEEK', every: 2, days: ['MONDAY', 'WEDNESDAY'], lastYmd: '20270115' });
+    expect(Object.keys(sent).filter((key) => key.startsWith('repeat'))).toEqual(['repeat']);
+  });
+
+  it('시작일을 옮기면 그 요일로 다시 세고, 매월은 그 날이 없는 달을 건너뛴다고 알린다', async () => {
+    renderForm({ defaultYmd: '20261228' });
+    fireEvent.change(unit(), { target: { value: 'MONTH' } });
+    expect(screen.queryByRole('button', { name: '월요일' })).not.toBeInTheDocument();
+    fireEvent.change(field(/^시작일/), { target: { value: '2026-12-31' } });
+    expect(screen.getByText(/31일이 없는 달은 건너뜁니다/)).toBeVisible();
+    fireEvent.change(field(/반복을 끝내는 날/), { target: { value: '2027-03-31' } });
+    expect(screen.getByText(/일정 3건을 등록합니다/)).toBeVisible();
+
+    fireEvent.change(name(), { target: { value: '회의' } });
+    expect((await submitted()).repeat).toEqual({ unit: 'MONTH', every: 1, lastYmd: '20270331' });
+  });
+
+  it('저장할 수 없는 반복은 이유를 끝내는 날에 보이고 보내지 않는다', async () => {
+    renderForm({ defaultYmd: '20261228' });
+    fireEvent.change(name(), { target: { value: '회의' } });
+    fireEvent.change(unit(), { target: { value: 'DAY' } });
+    fireEvent.change(field(/반복을 끝내는 날/), { target: { value: '2027-06-30' } });
+
+    fireEvent.submit(name().closest('form')!);
+
+    expect(await screen.findAllByText(/반복은 한 번에 100회까지 등록할 수 있습니다/)).not.toHaveLength(0);
+    expect(mocks.submit).not.toHaveBeenCalled();
+  });
+
+  it('수정 창에서는 반복을 묻지 않는다', () => {
+    renderForm({ mode: 'edit', initialData: { schdlNm: '회의', schdlBgngYmd: '20261228', schdlEndYmd: '20261228' } });
+    expect(screen.queryByRole('combobox', { name: '반복' })).not.toBeInTheDocument();
+  });
+});
+
 describe('일정 입력 창의 참석자', () => {
   beforeEach(() => {
     vi.clearAllMocks();

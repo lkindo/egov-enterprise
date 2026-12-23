@@ -1305,6 +1305,210 @@
         }
       }
     },
+    "/api/v1/schedules/{schdlSn}/following": {
+      "put": {
+        "tags": [
+          "Schedule"
+        ],
+        "summary": "이후 일정 함께 수정",
+        "description": "일정과 같은 반복의 이후 회차를 함께 수정합니다. 상세 조회가 준 회차 가운데 내용이 같은 것만 보냅니다. 시작일을 옮기면 이후 회차도 같은 날수만큼 옮깁니다. 하나라도 읽은 버전과 다르면 409 로 전부 거절합니다.",
+        "operationId": "updateFollowingSchedules",
+        "parameters": [
+          {
+            "name": "schdlSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleFollowingUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다르거나 내용이 다른 회차가 있음 (code: C013)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Schedule"
+        ],
+        "summary": "이후 일정 함께 삭제",
+        "description": "일정과 같은 반복의 이후 회차를 함께 삭제합니다. 상세 조회가 준 회차를 보냅니다. 하나라도 읽은 버전과 다르면 409 로 전부 거절합니다.",
+        "operationId": "deleteFollowingSchedules",
+        "parameters": [
+          {
+            "name": "schdlSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleFollowingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다른 회차가 있음 (code: C013)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/polls/{pollSn}": {
       "get": {
         "tags": [
@@ -25118,6 +25322,109 @@
         }
       }
     },
+    "/api/v1/schedules/{schdlSn}/attendance/following": {
+      "patch": {
+        "tags": [
+          "Schedule"
+        ],
+        "summary": "이후 일정에도 참석 응답",
+        "description": "일정과 같은 반복의 이후 회차에 본인의 같은 답을 함께 저장합니다. 상세 조회가 준 회차를 보냅니다. 하나라도 읽은 버전과 다르거나 답이 바뀌었으면 409 로 전부 거절합니다.",
+        "operationId": "respondFollowingAttendance",
+        "parameters": [
+          {
+            "name": "schdlSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleFollowingAttendanceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다르거나 답이 바뀐 회차가 있음 (code: C013)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/memo-reports/{memoRptSn}/instr-cn": {
       "patch": {
         "tags": [
@@ -40303,6 +40610,32 @@
             "minItems": 0,
             "writeOnly": true
           },
+          "repeat": {
+            "$ref": "#/components/schemas/ScheduleRepeatDto",
+            "description": "반복 규칙. 등록에서만 받으며 회차마다 일정을 만든다. 수정에 실으면 400 이다.",
+            "writeOnly": true
+          },
+          "repeated": {
+            "type": "boolean",
+            "description": "반복에 속한 일정인가",
+            "readOnly": true
+          },
+          "following": {
+            "type": "array",
+            "description": "함께 고치거나 지울 수 있는 이후 회차(상세 조회에서 그 권한이 있는 사람에게만 싣는다)",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleFollowingDto"
+            },
+            "readOnly": true
+          },
+          "followingInvitations": {
+            "type": "array",
+            "description": "지금 일정과 같은 답을 함께 할 수 있는 이후 회차(상세 조회에서 참석자에게만 싣는다)",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleFollowingDto"
+            },
+            "readOnly": true
+          },
           "attendees": {
             "type": "array",
             "description": "참석자(상세 조회에만 싣는다)",
@@ -40399,6 +40732,124 @@
         },
         "required": [
           "schdlNm"
+        ]
+      },
+      "ScheduleFollowingDto": {
+        "type": "object",
+        "properties": {
+          "schdlSn": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "schdlBgngYmd": {
+            "type": "string",
+            "description": "시작일(yyyyMMdd)"
+          },
+          "schdlBgngHm": {
+            "type": "string",
+            "description": "시작 시각(HHmm). 종일이면 비어 있다"
+          },
+          "sameContents": {
+            "type": "boolean",
+            "description": "날짜를 뺀 내용이 지금 일정과 똑같은가. 함께 고치기는 똑같은 회차에만 한다"
+          }
+        }
+      },
+      "ScheduleRepeatDto": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "type": "string",
+            "description": "되풀이하는 단위",
+            "enum": [
+              "DAY",
+              "WEEK",
+              "MONTH"
+            ],
+            "minLength": 1,
+            "pattern": "^(?:DAY|WEEK|MONTH)(?![\\s\\S])"
+          },
+          "every": {
+            "type": "integer",
+            "format": "int32",
+            "description": "몇 일·몇 주·몇 개월마다인가",
+            "maximum": 12,
+            "minimum": 1
+          },
+          "days": {
+            "type": "array",
+            "description": "매주일 때 되풀이하는 요일. 시작일의 요일이 들어 있어야 한다",
+            "items": {
+              "type": "string",
+              "enum": [
+                "MONDAY",
+                "TUESDAY",
+                "WEDNESDAY",
+                "THURSDAY",
+                "FRIDAY",
+                "SATURDAY",
+                "SUNDAY"
+              ]
+            },
+            "maxItems": 7,
+            "minItems": 0
+          },
+          "lastYmd": {
+            "type": "string",
+            "description": "마지막 날(yyyyMMdd). 시작일부터 1년 안이다",
+            "maxLength": 8,
+            "minLength": 0,
+            "pattern": "^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])"
+          }
+        },
+        "required": [
+          "every",
+          "lastYmd",
+          "unit"
+        ]
+      },
+      "ScheduleFollowingUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "schedule": {
+            "$ref": "#/components/schemas/ScheduleDto"
+          },
+          "following": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleOccurrenceDto"
+            },
+            "maxItems": 99,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "following",
+          "schedule"
+        ]
+      },
+      "ScheduleOccurrenceDto": {
+        "type": "object",
+        "properties": {
+          "schdlSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "일정 번호"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "읽은 버전",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "schdlSn",
+          "version"
         ]
       },
       "OnlinePollArticleDto": {
@@ -46939,6 +47390,39 @@
         },
         "required": [
           "atndRspnsCd",
+          "version"
+        ]
+      },
+      "ScheduleFollowingAttendanceRequest": {
+        "type": "object",
+        "properties": {
+          "atndRspnsCd": {
+            "type": "string",
+            "enum": [
+              "ACCEPT",
+              "DECLINE"
+            ],
+            "minLength": 1,
+            "pattern": "^(?:ACCEPT|DECLINE)$"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "지금 일정의 읽은 버전(낙관적 잠금)",
+            "minimum": 0
+          },
+          "following": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleOccurrenceDto"
+            },
+            "maxItems": 99,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "atndRspnsCd",
+          "following",
           "version"
         ]
       },
@@ -59142,6 +59626,29 @@
           "size",
           "total",
           "totalPage"
+        ]
+      },
+      "ScheduleFollowingRequest": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "지금 일정의 읽은 버전(낙관적 잠금)",
+            "minimum": 0
+          },
+          "following": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleOccurrenceDto"
+            },
+            "maxItems": 99,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "following",
+          "version"
         ]
       }
     },

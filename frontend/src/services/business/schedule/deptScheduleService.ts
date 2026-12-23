@@ -1,17 +1,23 @@
 import { ApiService } from '@/services/core/ApiService';
 import { PageResponse } from '@/types/foundation/system';
-import { DeptSchedule, ScheduleSearchParams } from '@/types/business/schedule';
+import { DeptSchedule, FollowingSchedule, ScheduleSearchParams } from '@/types/business/schedule';
 import type { GeneratedOperationRequest } from '@/types/generated-operations';
 import {
   createScheduleOperation,
+  deleteFollowingSchedulesOperation,
   deleteScheduleOperation,
   getDeptScheduleListOperation,
   getMonthlyScheduleOperation,
   getScheduleByDateRangeOperation,
   getScheduleOperation,
   respondAttendanceOperation,
+  respondFollowingAttendanceOperation,
+  updateFollowingSchedulesOperation,
   updateScheduleOperation,
 } from '@/types/generated-operations';
+
+/** 함께 바꿀 회차는 번호와 버전만 보낸다. */
+const chosen = (following: readonly FollowingSchedule[]) => following.map(({ schdlSn, version }) => ({ schdlSn, version }));
 
 /**
  * 부서 일정 관리 서비스
@@ -91,6 +97,42 @@ class DeptScheduleService extends ApiService {
   }
 
   /**
+   * 지금 일정과 고른 이후 회차를 함께 수정한다. 하나라도 그 사이 바뀌었으면 서버가 409 로 전부 거부한다.
+   * @param following 상세 조회가 준 회차 가운데 내용이 같은 것(번호와 버전)
+   */
+  public async updateFollowingDeptSchedules(
+    schdlSn: number,
+    schedule: GeneratedOperationRequest<'updateFollowingSchedules'>['schedule'],
+    following: readonly FollowingSchedule[],
+  ): Promise<void> {
+    return this.executeGenerated(updateFollowingSchedulesOperation, {
+      path: { schdlSn },
+      body: { schedule, following: chosen(following) },
+    });
+  }
+
+  /** 지금 일정과 고른 이후 회차를 함께 지운다. */
+  public async deleteFollowingDeptSchedules(schdlSn: number, version: number, following: readonly FollowingSchedule[]): Promise<void> {
+    return this.executeGenerated(deleteFollowingSchedulesOperation, {
+      path: { schdlSn },
+      body: { version, following: chosen(following) },
+    });
+  }
+
+  /** 지금 일정과 고른 이후 회차에 본인의 같은 답을 한다. */
+  public async respondFollowingDeptScheduleAttendance(
+    schdlSn: number,
+    atndRspnsCd: 'ACCEPT' | 'DECLINE',
+    version: number,
+    following: readonly FollowingSchedule[],
+  ): Promise<void> {
+    return this.executeGenerated(respondFollowingAttendanceOperation, {
+      path: { schdlSn },
+      body: { atndRspnsCd, version, following: chosen(following) },
+    });
+  }
+
+  /**
    * 참석자 본인의 참석·불참 응답
    * @param schdlSn 일정 일련번호
    * @param atndRspnsCd ACCEPT 참석 · DECLINE 불참
@@ -123,5 +165,8 @@ export const getDeptScheduleMonthList = deptScheduleService.getDeptScheduleMonth
 export const getDeptSchedule = deptScheduleService.getDeptSchedule.bind(deptScheduleService);
 export const createDeptSchedule = deptScheduleService.createDeptSchedule.bind(deptScheduleService);
 export const updateDeptSchedule = deptScheduleService.updateDeptSchedule.bind(deptScheduleService);
+export const updateFollowingDeptSchedules = deptScheduleService.updateFollowingDeptSchedules.bind(deptScheduleService);
+export const deleteFollowingDeptSchedules = deptScheduleService.deleteFollowingDeptSchedules.bind(deptScheduleService);
+export const respondFollowingDeptScheduleAttendance = deptScheduleService.respondFollowingDeptScheduleAttendance.bind(deptScheduleService);
 export const respondDeptScheduleAttendance = deptScheduleService.respondDeptScheduleAttendance.bind(deptScheduleService);
 export const deleteDeptSchedule = deptScheduleService.deleteDeptSchedule.bind(deptScheduleService);

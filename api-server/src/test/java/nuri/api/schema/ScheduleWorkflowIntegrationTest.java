@@ -9,6 +9,9 @@ import nuri.business.service.schedule.ScheduleReminderScheduler;
 import nuri.business.service.schedule.ScheduleService;
 import nuri.business.service.schedule.dto.ScheduleAttendeeDto;
 import nuri.business.service.schedule.dto.ScheduleDto;
+import nuri.business.service.schedule.dto.ScheduleFollowingDto;
+import nuri.business.service.schedule.dto.ScheduleOccurrenceDto;
+import nuri.business.service.schedule.dto.ScheduleRepeatDto;
 import nuri.business.service.user.event.UserDeletionEvent;
 import nuri.foundation.core.event.NotificationRequestedEvent;
 import nuri.foundation.core.exception.BusinessException;
@@ -113,6 +116,7 @@ class ScheduleWorkflowIntegrationTest {
                 """), guest, other, registrar);
         jdbc.update("DELETE FROM tb_user_noti WHERE rcvr_id IN (?, ?, ?)", guest, other, registrar);
         jdbc.update("DELETE FROM tb_schdl_info WHERE frst_rgtr_id=?", login(registrar));
+        jdbc.update("DELETE FROM tb_file_master WHERE frst_rgtr_id=?", login(registrar));
         jdbc.update("DELETE FROM tb_authrt_user_map WHERE authrt_cd=?", fixture);
         jdbc.update("DELETE FROM tb_authrt_grnt_map WHERE authrt_cd=?", fixture);
         jdbc.update("DELETE FROM tb_authrt_info WHERE authrt_cd=?", fixture);
@@ -367,6 +371,121 @@ class ScheduleWorkflowIntegrationTest {
         assertThat(attendeeCount(sn)).isOne();
         assertThat(notifications()).extracting(row -> row.toList().get(0), row -> row.toList().get(1))
                 .contains(tuple(other, "일정의 장소가 바뀌었습니다"));
+    }
+
+    @Test
+    @DisplayName("반복을 등록해 이후를 함께 고치면 따로 고친 회차는 남고, 함께 지우면 그 회차까지 지운다")
+    void repeatedSchedulesChangeTogether() {
+        Long first = weekly(4);
+        signIn(registrar);
+        List<ScheduleFollowingDto> following = service.getSchedule(first).getFollowing();
+        assertThat(following).extracting(ScheduleFollowingDto::schdlBgngYmd, ScheduleFollowingDto::sameContents).containsExactly(
+                tuple(tomorrow.plusWeeks(1).format(YMD), true), tuple(tomorrow.plusWeeks(2).format(YMD), true),
+                tuple(tomorrow.plusWeeks(3).format(YMD), true));
+        Long second = following.getFirst().schdlSn();
+        service.updateSchedule(second, login(registrar), repeatForm(1).schdlPlcNm("소회의실").version(0).build());
+
+        ScheduleDto opened = service.getSchedule(first);
+        assertThat(opened.getFollowing()).extracting(ScheduleFollowingDto::sameContents).containsExactly(false, true, true);
+        clearNotifications();
+        LocalDate moved = tomorrow.plusDays(1);
+        service.updateFollowing(first, login(registrar), repeatForm(0).schdlBgngYmd(moved.format(YMD)).schdlEndYmd(moved.format(YMD)).schdlBgngHm("1600").schdlEndHm("1700")
+                .version(opened.getVersion()).build(), chosen(opened, true));
+
+        assertThat(service.getMonthlySchedule(login(registrar), moved.format(DateTimeFormatter.ofPattern("yyyyMM")))).isNotEmpty();
+        assertThat(jdbc.queryForList("SELECT schdl_bgng_ymd || schdl_bgng_hm || coalesce(schdl_plc_nm, '') FROM tb_schdl_info WHERE rept_schdl_sn=? ORDER BY schdl_sn",
+                String.class, first)).containsExactly(moved.format(YMD) + "1600", tomorrow.plusWeeks(1).format(YMD) + "1400소회의실",
+                moved.plusWeeks(2).format(YMD) + "1600", moved.plusWeeks(3).format(YMD) + "1600");
+        assertThat(notifications()).extracting(row -> row.toList().get(0), row -> row.toList().get(1))
+                .containsExactly(tuple(guest, "일정의 날짜나 시각이 바뀌었습니다"));
+
+        ScheduleDto changed = service.getSchedule(first);
+        service.deleteFollowing(first, changed.getVersion(), chosen(changed, false));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_schdl_info WHERE rept_schdl_sn=?", Long.class, first)).isZero();
+    }
+
+    @Test
+    @DisplayName("함께 고치기가 기다리는 사이 한 회차가 바뀌면 409 이고 어느 회차도 바뀌지 않는다")
+    void changingTogetherIsAllOrNothing() throws Exception {
+        Long first = weekly(3);
+        signIn(registrar);
+        ScheduleDto opened = service.getSchedule(first);
+        Long last = opened.getFollowing().getLast().schdlSn();
+
+        RuntimeException outcome = whileOtherTransactionHolds(() -> {
+            signIn(registrar);
+            service.updateSchedule(last, login(registrar), repeatForm(2).schdlPlcNm("소회의실").version(0).build());
+            schedules.flush();
+        }, "tb_user_info", () -> {
+            signIn(registrar);
+            service.updateFollowing(first, login(registrar), repeatForm(0).schdlNm("바뀌면 안 됨").version(opened.getVersion()).build(), chosen(opened, true));
+        });
+
+        assertThat(outcome).isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        assertThat(jdbc.queryForList("SELECT DISTINCT schdl_nm FROM tb_schdl_info WHERE rept_schdl_sn=?", String.class, first)).containsExactly("주간 회의");
+    }
+
+    @Test
+    @DisplayName("이후 회차에 함께 답하는 사이 계정이 지워져도 서로 기다리다 멈추지 않는다")
+    void answeringTogetherAndAccountDeletionDoNotDeadlock() throws Exception {
+        Long first = weekly(4);
+        signIn(guest);
+        ScheduleDto opened = service.getSchedule(first);
+        assertThat(opened.getFollowing()).as("초대받은 사람에게는 다른 회차가 있다는 것을 알리지 않는다").isNull();
+        assertThat(opened.getFollowingInvitations()).hasSize(3);
+
+        RuntimeException outcome = whileOtherTransactionHolds(() -> users.lockForDeletion(guest), () -> deleteAccount(guest), "tb_user_info", () -> {
+            signIn(guest);
+            attendance.respondFollowing(first, "DECLINE", opened.getVersion(), opened.getFollowingInvitations().stream()
+                    .map(row -> new ScheduleOccurrenceDto(row.schdlSn(), row.version())).toList());
+        });
+
+        assertThat(outcome).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_schdl_atd a JOIN tb_schdl_info s ON s.schdl_sn=a.schdl_sn WHERE s.rept_schdl_sn=?",
+                Long.class, first)).isZero();
+    }
+
+    @Test
+    @DisplayName("이후를 함께 지우면 앞 회차가 쓰는 첨부는 남고 아무도 쓰지 않게 된 첨부만 없어진다")
+    void deletingTogetherKeepsAttachmentsStillInUse() {
+        signIn(registrar);
+        long shared = attachment();
+        long own = attachment();
+        Long first = service.createSchedule(login(registrar), repeatForm(0).atchFileSn(shared)
+                .repeat(new ScheduleRepeatDto("WEEK", 1, List.of(tomorrow.getDayOfWeek()), tomorrow.plusWeeks(2).format(YMD))).build());
+        List<ScheduleFollowingDto> following = service.getSchedule(first).getFollowing();
+        service.updateSchedule(following.getLast().schdlSn(), login(registrar), repeatForm(2).atchFileSn(own).version(0).build());
+
+        Long second = following.getFirst().schdlSn();
+        ScheduleDto opened = service.getSchedule(second);
+        service.deleteFollowing(second, opened.getVersion(), chosen(opened, false));
+
+        assertThat(jdbc.queryForList("SELECT schdl_sn FROM tb_schdl_info WHERE rept_schdl_sn=?", Long.class, first)).containsExactly(first);
+        assertThat(jdbc.queryForList("SELECT atch_file_sn FROM tb_file_master WHERE atch_file_sn IN (?, ?)", Long.class, shared, own))
+                .containsExactly(shared);
+    }
+
+    /** 등록자가 올린 빈 묶음. */
+    private long attachment() {
+        return VendorTestSql.insertKey(jdbc, "INSERT INTO tb_file_master (use_yn, frst_rgtr_id) VALUES ('Y', ?)", "atch_file_sn", login(registrar));
+    }
+
+    /** 내일부터 매주 되풀이하는 회의. 참석자는 guest 다. */
+    private Long weekly(int times) {
+        signIn(registrar);
+        return service.createSchedule(login(registrar), repeatForm(0)
+                .repeat(new ScheduleRepeatDto("WEEK", 1, List.of(tomorrow.getDayOfWeek()), tomorrow.plusWeeks(times - 1L).format(YMD))).build());
+    }
+
+    private ScheduleDto.ScheduleDtoBuilder repeatForm(int week) {
+        String day = tomorrow.plusWeeks(week).format(YMD);
+        return meeting("주간 회의").schdlBgngYmd(day).schdlEndYmd(day).attendeeIds(List.of(guest));
+    }
+
+    private static List<ScheduleOccurrenceDto> chosen(ScheduleDto opened, boolean onlySame) {
+        return opened.getFollowing().stream().filter(row -> !onlySame || row.sameContents())
+                .map(row -> new ScheduleOccurrenceDto(row.schdlSn(), row.version())).toList();
     }
 
     private ScheduleDto.ScheduleDtoBuilder meeting(String name) {

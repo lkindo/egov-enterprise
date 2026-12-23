@@ -3,6 +3,7 @@ package nuri.api.controller.business.smarttoolkit;
 import nuri.business.service.schedule.ScheduleAttendanceService;
 import nuri.business.service.schedule.ScheduleService;
 import nuri.business.service.schedule.dto.ScheduleDto;
+import nuri.business.service.schedule.dto.ScheduleOccurrenceDto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,6 +24,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -268,6 +270,58 @@ class ScheduleApiControllerTest extends ControllerTestSupport {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(scheduleAttendanceService);
+    }
+
+    @Test
+    @DisplayName("이후 일정 함께 수정·삭제·응답은 고른 회차와 버전을 서비스에 전달한다")
+    void followingOperations_ForwardChosenOccurrences() throws Exception {
+        setMockUser("USER_01");
+        List<ScheduleOccurrenceDto> chosen = List.of(new ScheduleOccurrenceDto(2L, 0), new ScheduleOccurrenceDto(3L, 4));
+        String following = "\"following\":[{\"schdlSn\":2,\"version\":0},{\"schdlSn\":3,\"version\":4}]";
+
+        mockMvc.perform(put("/api/v1/schedules/1/following").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"schedule\":{\"schdlNm\":\"회의\",\"schdlBgngYmd\":\"20261020\",\"version\":5}," + following + "}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/v1/schedules/1/following").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":5," + following + "}")).andExpect(status().isOk());
+        mockMvc.perform(patch("/api/v1/schedules/1/attendance/following").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"atndRspnsCd\":\"ACCEPT\",\"version\":5," + following + "}")).andExpect(status().isOk());
+
+        ArgumentCaptor<ScheduleDto> sent = ArgumentCaptor.forClass(ScheduleDto.class);
+        verify(egovScheduleService).updateFollowing(eq(1L), eq("USER_01"), sent.capture(), eq(chosen));
+        assertThat(sent.getValue().getVersion()).isEqualTo(5);
+        verify(egovScheduleService).deleteFollowing(1L, 5, chosen);
+        verify(scheduleAttendanceService).respondFollowing(1L, "ACCEPT", 5, chosen);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[]", "[null]", "[{\"version\":0}]", "[{\"schdlSn\":2}]", "[{\"schdlSn\":2,\"version\":-1}]"})
+    @DisplayName("이후 일정 함께 바꾸기는 빈 목록과 번호·버전이 빠진 회차를 서비스 호출 전에 400 으로 거부한다")
+    void followingOperations_RejectIncompleteOccurrences(String following) throws Exception {
+        setMockUser("USER_01");
+        mockMvc.perform(put("/api/v1/schedules/1/following").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"schedule\":{\"schdlNm\":\"회의\",\"schdlBgngYmd\":\"20261020\",\"version\":5},\"following\":" + following + "}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(delete("/api/v1/schedules/1/following").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":5,\"following\":" + following + "}")).andExpect(status().isBadRequest());
+        mockMvc.perform(patch("/api/v1/schedules/1/attendance/following").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"atndRspnsCd\":\"ACCEPT\",\"version\":5,\"following\":" + following + "}")).andExpect(status().isBadRequest());
+
+        verifyNoInteractions(egovScheduleService, scheduleAttendanceService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"unit\":\"YEAR\",\"every\":1,\"lastYmd\":\"20270101\"}", "{\"unit\":\"DAY\",\"every\":13,\"lastYmd\":\"20270101\"}",
+            "{\"unit\":\"DAY\",\"every\":0,\"lastYmd\":\"20270101\"}", "{\"unit\":\"DAY\",\"every\":1}",
+            "{\"unit\":\"DAY\",\"every\":1,\"lastYmd\":\"20270230\"}", "{\"unit\":\"WEEK\",\"every\":1,\"days\":[null],\"lastYmd\":\"20270101\"}",
+            "{\"unit\":\"WEEK\",\"every\":1,\"days\":[\"월\"],\"lastYmd\":\"20270101\"}"})
+    @DisplayName("일정 등록은 잘못된 반복 규칙을 서비스 호출 전에 400 으로 거부한다")
+    void createSchedule_RejectsInvalidRepeat(String repeat) throws Exception {
+        setMockUser("USER_01");
+        mockMvc.perform(post("/api/v1/schedules").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"schdlNm\":\"회의\",\"schdlBgngYmd\":\"20261020\",\"repeat\":" + repeat + "}")).andExpect(status().isBadRequest());
+        verifyNoInteractions(egovScheduleService);
     }
 
     @Test

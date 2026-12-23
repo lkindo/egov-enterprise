@@ -331,6 +331,123 @@ test.describe('캘린더 조작', () => {
                 }
             }
         });
+        test('반복 일정: 한 번에 등록하고, 따로 고친 회차를 빼고 이후 회차를 함께 고친 뒤 모두 지운다', async ({ page, adminRequest, actorPage, baseURL, playwright }) => {
+            const name = `${PREFIX}Weekly_${Date.now()}`;
+            const memberRequest = await playwright.request.newContext({ baseURL, ...anonymousCsrfRequestState(baseURL) });
+            const member = await createVisualAdmin(memberRequest, baseURL!, { group: 'ROLE_USER' });
+            const { page: memberPage } = await actorPage({ storageState: member.storageState });
+            let occurrences: number[] = [];
+            const read = async (schdlSn: number) => (await (await adminRequest.get(`${SCHEDULE_API}/${schdlSn}`)).json()).data;
+            const times = async () => Promise.all(occurrences.map(async (schdlSn) => (await read(schdlSn)).schdlBgngHm));
+            const answers = async () => Promise.all(occurrences.map(async (schdlSn) => (await read(schdlSn)).attendees[0].atndRspnsCd));
+            const openEdit = async (schdlSn: number) => {
+                await page.goto(`/smart-toolkit/schedule/${schdlSn}`);
+                const edit = page.getByRole('button', { name: '수정', exact: true });
+                await waitForHydration(edit);
+                await edit.click();
+                return page.getByRole('dialog', { name: '일정 수정', exact: true });
+            };
+            const saved = async (action: Promise<void>, path: string, method: string) => {
+                const [response] = await Promise.all([
+                    page.waitForResponse((candidate) => new URL(candidate.url()).pathname === path
+                        && candidate.request().method() === method, RESPONSE_WAIT),
+                    action,
+                ]);
+                return response;
+            };
+            try {
+                // 등록 — 내일부터 매주, 네 번. 저장하기 전에 몇 건이 생기는지 보인다.
+                await page.goto('/smart-toolkit/schedule');
+                const openCreate = page.getByRole('button', { name: '일정 등록', exact: true });
+                await waitForHydration(openCreate);
+                await openCreate.click();
+                const createDialog = page.getByRole('dialog', { name: '일정 등록', exact: true });
+                await createDialog.locator('input[name="schdlNm"]').fill(name);
+                await createDialog.getByRole('checkbox', { name: '종일', exact: true }).click();
+                await createDialog.getByLabel(/^시작일/).fill(screenDate(1));
+                await createDialog.getByLabel(/^종료일/).fill(screenDate(1));
+                await createDialog.getByLabel(/^시작 시각/).fill('14:00');
+                await createDialog.getByLabel(/^종료 시각/).fill('15:00');
+                await createDialog.getByLabel('반복', { exact: true }).selectOption('WEEK');
+                await createDialog.getByLabel(/^반복을 끝내는 날/).fill(screenDate(24));
+                await expect(createDialog.getByText(/^일정 4건을 등록합니다/)).toBeVisible();
+                await createDialog.getByRole('button', { name: '참석자 추가', exact: true }).click();
+                const picker = page.getByRole('dialog', { name: '참석자 검색', exact: true });
+                await picker.getByRole('textbox', { name: '사용자 검색어 입력' }).fill('최고관리자');
+                await picker.getByRole('button', { name: '검색', exact: true }).click();
+                await picker.getByRole('button').filter({ has: page.getByText(`고유 ID: ${member.esntlId}`, { exact: true }) }).click();
+                const created = await saved(createDialog.getByRole('button', { name: '일정 등록', exact: true }).click(), SCHEDULE_API, 'POST');
+                expect(created.status(), '반복 일정 등록이 성공해야 한다').toBe(201);
+                const first = (await created.json()).data as number;
+                occurrences = [first];
+                const following = (await read(first)).following as { schdlSn: number; schdlBgngYmd: string }[];
+                occurrences = [first, ...following.map((row) => row.schdlSn)];
+                expect(following.map((row) => row.schdlBgngYmd)).toEqual([screenYmd(8), screenYmd(15), screenYmd(22)]);
+
+                // 참석자 — 초대 알림은 한 건이고, 한 번의 답을 네 회차에 옮긴다.
+                await memberPage.goto('/admin/notifications');
+                const invitation = memberPage.getByRole('button', { name: '일정에 초대되었습니다 열기' });
+                await waitForHydration(invitation.first());
+                await expect(invitation).toHaveCount(1);
+                await invitation.click();
+                await expect(memberPage).toHaveURL(new RegExp(`/smart-toolkit/schedule/${first}$`), { timeout: 30000 });
+                await memberPage.getByRole('checkbox', { name: '이후 일정 3건에도 같은 답', exact: true }).click();
+                const [answered] = await Promise.all([
+                    memberPage.waitForResponse((candidate) => new URL(candidate.url()).pathname === `${SCHEDULE_API}/${first}/attendance/following`
+                        && candidate.request().method() === 'PATCH', RESPONSE_WAIT),
+                    memberPage.getByRole('group', { name: '내 참석 여부', exact: true }).getByRole('button', { name: '참석', exact: true }).click(),
+                ]);
+                expect(answered.status()).toBe(200);
+                expect(await answers()).toEqual(['ACCEPT', 'ACCEPT', 'ACCEPT', 'ACCEPT']);
+
+                // 셋째 회차만 장소를 바꾼다. 따로 고르지 않으면 그 일정만 바뀐다.
+                const third = await openEdit(occurrences[2]!);
+                await third.getByLabel(/^장소/).fill('별관 회의실');
+                const single = await saved(third.getByRole('button', { name: '일정 수정', exact: true }).click(), `${SCHEDULE_API}/${occurrences[2]}`, 'PUT');
+                expect(single.status()).toBe(200);
+                expect((await read(occurrences[1]!)).schdlPlcNm ?? '').toBe('');
+
+                // 둘째 회차부터 시각을 늦춘다. 장소를 따로 고친 셋째는 그대로 두고, 시각이 바뀐 회차만 답을 다시 받는다.
+                const second = await openEdit(occurrences[1]!);
+                await second.getByRole('radio', { name: '내용이 같은 이후 일정 1건도 함께', exact: true }).check();
+                await expect(second.getByText(/내용이 다른 1건은 바꾸지 않습니다/)).toBeVisible();
+                await second.getByLabel(/^시작 시각/).fill('16:00');
+                const together = await saved(second.getByRole('button', { name: '일정 수정', exact: true }).click(), `${SCHEDULE_API}/${occurrences[1]}/following`, 'PUT');
+                expect(together.status(), '이후 회차를 함께 고치는 저장이 성공해야 한다').toBe(200);
+                expect(await times()).toEqual(['1400', '1600', '1400', '1600']);
+                expect(await answers()).toEqual(['ACCEPT', 'WAIT', 'ACCEPT', 'WAIT']);
+
+                // 첫 회차에서 이후까지 모두 지운다. 내용이 달라진 회차도 목록에 보이고 함께 지워진다.
+                await page.goto(`/smart-toolkit/schedule/${first}`);
+                const remove = page.getByRole('button', { name: '일정 삭제', exact: true });
+                await waitForHydration(remove);
+                await remove.click();
+                const confirmation = page.getByRole('dialog', { name: '반복 일정 삭제', exact: true });
+                await confirmation.getByRole('radio', { name: '이후 일정 3건도 함께', exact: true }).check();
+                await expect(confirmation.getByRole('list', { name: '함께 삭제할 일정', exact: true }).getByRole('listitem')).toHaveCount(3);
+                const removed = await saved(confirmation.getByRole('button', { name: '4건 삭제', exact: true }).click(), `${SCHEDULE_API}/${first}/following`, 'DELETE');
+                expect(removed.status(), '이후 회차까지 함께 지우는 저장이 성공해야 한다').toBe(200);
+                for (const schdlSn of occurrences) {
+                    expect((await adminRequest.get(`${SCHEDULE_API}/${schdlSn}`)).status()).toBe(404);
+                }
+                occurrences = [];
+                await expect(page).toHaveURL(/\/smart-toolkit\/schedule$/, { timeout: 30000 });
+            }
+            finally {
+                try {
+                    await page.goto('about:blank');
+                    await memberPage.goto('about:blank');
+                    for (const schdlSn of occurrences) {
+                        const cleanup = await deleteOwnedVersionedFixture(adminRequest, `${SCHEDULE_API}/${schdlSn}`);
+                        expect(cleanup.status(), '이 시험이 만든 일정을 정리한다').toBe(200);
+                    }
+                }
+                finally {
+                    try { await member.dispose(); }
+                    finally { await memberRequest.dispose(); }
+                }
+            }
+        });
         test('부서 일정: 검색·등록·수정·삭제가 서버에 반영된다', async ({ page, request }) => {
             const unique = `${Date.now()}`;
             const today = screenYmd();

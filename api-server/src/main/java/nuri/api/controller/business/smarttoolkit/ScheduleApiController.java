@@ -3,15 +3,20 @@ package nuri.api.controller.business.smarttoolkit;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import nuri.api.support.ConflictResponse;
 import nuri.api.support.PageRequests;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.domain.schedule.AttendanceResponse;
+import nuri.business.domain.schedule.ScheduleRepeat;
 import nuri.business.service.schedule.ScheduleAttendanceService;
 import nuri.business.service.schedule.ScheduleService;
 import nuri.business.service.schedule.dto.ScheduleDto;
+import nuri.business.service.schedule.dto.ScheduleOccurrenceDto;
 import nuri.business.security.util.SecurityUtil;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
@@ -33,6 +38,9 @@ import java.util.List;
 @RequestMapping("/api/v1/schedules")
 @RequiredArgsConstructor
 public class ScheduleApiController {
+
+    /** 지금 일정을 뺀 이후 회차의 수. */
+    private static final int MAX_FOLLOWING = ScheduleRepeat.MAX_OCCURRENCES - 1;
 
     private final ScheduleService egovScheduleService;
     private final ScheduleAttendanceService scheduleAttendanceService;
@@ -114,6 +122,39 @@ public class ScheduleApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
+    @Operation(summary = "이후 일정 함께 수정", description = "일정과 같은 반복의 이후 회차를 함께 수정합니다. 상세 조회가 준 회차 가운데 내용이 같은 것만 보냅니다. "
+            + "시작일을 옮기면 이후 회차도 같은 날수만큼 옮깁니다. 하나라도 읽은 버전과 다르면 409 로 전부 거절합니다.")
+    @ConflictResponse("읽은 버전과 다르거나 내용이 다른 회차가 있음 (code: C013)")
+    @PutMapping("/{schdlSn}/following")
+    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#updateFollowingSchedules')")
+    public ResponseEntity<ApiResponse<Void>> updateFollowingSchedules(
+            @PathVariable Long schdlSn, @Valid @RequestBody ScheduleFollowingUpdateRequest request) {
+        egovScheduleService.updateFollowing(schdlSn, currentLoginId(), request.schedule(), request.following());
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    @Operation(summary = "이후 일정 함께 삭제", description = "일정과 같은 반복의 이후 회차를 함께 삭제합니다. 상세 조회가 준 회차를 보냅니다. "
+            + "하나라도 읽은 버전과 다르면 409 로 전부 거절합니다.")
+    @ConflictResponse("읽은 버전과 다른 회차가 있음 (code: C013)")
+    @DeleteMapping("/{schdlSn}/following")
+    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#deleteFollowingSchedules')")
+    public ResponseEntity<ApiResponse<Void>> deleteFollowingSchedules(
+            @PathVariable Long schdlSn, @Valid @RequestBody ScheduleFollowingRequest request) {
+        egovScheduleService.deleteFollowing(schdlSn, request.version(), request.following());
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    @Operation(summary = "이후 일정에도 참석 응답", description = "일정과 같은 반복의 이후 회차에 본인의 같은 답을 함께 저장합니다. 상세 조회가 준 회차를 보냅니다. "
+            + "하나라도 읽은 버전과 다르거나 답이 바뀌었으면 409 로 전부 거절합니다.")
+    @ConflictResponse("읽은 버전과 다르거나 답이 바뀐 회차가 있음 (code: C013)")
+    @PatchMapping("/{schdlSn}/attendance/following")
+    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#respondFollowingAttendance')")
+    public ResponseEntity<ApiResponse<Void>> respondFollowingAttendance(
+            @PathVariable Long schdlSn, @Valid @RequestBody ScheduleFollowingAttendanceRequest request) {
+        scheduleAttendanceService.respondFollowing(schdlSn, request.atndRspnsCd(), request.version(), request.following());
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
     @Operation(summary = "참석 응답", description = "참석자 본인의 참석·불참을 저장합니다. 다시 답할 수 있습니다. "
             + "읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다. 일정의 버전은 바뀌지 않습니다.")
     @ConflictResponse("읽은 버전과 다름 (code: C013)")
@@ -160,5 +201,45 @@ public class ScheduleApiController {
             @Min(0)
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "읽은 버전(낙관적 잠금). 다르면 409 다")
             Integer version) {
+    }
+
+    /** 함께 고칠 내용과 이후 회차. 지금 일정의 버전은 내용에 들어 있다. */
+    public record ScheduleFollowingUpdateRequest(
+            @NotNull
+            @Valid
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            ScheduleDto schedule,
+            @NotEmpty
+            @Size(max = MAX_FOLLOWING)
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            List<@NotNull @Valid ScheduleOccurrenceDto> following) {
+    }
+
+    /** 함께 지울 이후 회차와 지금 일정의 버전. */
+    public record ScheduleFollowingRequest(
+            // 누락 버전은 서비스가 인가 판정 뒤 거부하므로 @NotNull 을 붙이지 않는다.
+            @Min(0)
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "지금 일정의 읽은 버전(낙관적 잠금)")
+            Integer version,
+            @NotEmpty
+            @Size(max = MAX_FOLLOWING)
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            List<@NotNull @Valid ScheduleOccurrenceDto> following) {
+    }
+
+    /** 함께 답할 이후 회차와 본인의 답. */
+    public record ScheduleFollowingAttendanceRequest(
+            @NotBlank
+            @Pattern(regexp = AttendanceResponse.PATTERN, message = "참석 응답은 ACCEPT, DECLINE 중 하나를 입력해 주세요.")
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"ACCEPT", "DECLINE"})
+            String atndRspnsCd,
+            // 누락 버전은 서비스가 인가 판정 뒤 거부하므로 @NotNull 을 붙이지 않는다.
+            @Min(0)
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "지금 일정의 읽은 버전(낙관적 잠금)")
+            Integer version,
+            @NotEmpty
+            @Size(max = MAX_FOLLOWING)
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            List<@NotNull @Valid ScheduleOccurrenceDto> following) {
     }
 }

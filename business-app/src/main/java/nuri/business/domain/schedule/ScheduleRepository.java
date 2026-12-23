@@ -1,10 +1,13 @@
 package nuri.business.domain.schedule;
 
+import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,6 +20,28 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, Sched
     /** 표시 순서 — 시작일, 같은 날은 종일 일정 먼저, 시작 시각, 등록 순. DB 에 맡기면 화면을 열 때마다 순서가 달라질 수 있다. */
     String DISPLAY_ORDER = "ORDER BY s.schdlBgngYmd ASC, CASE WHEN s.schdlBgngHm IS NULL THEN 0 ELSE 1 END ASC, "
             + "s.schdlBgngHm ASC, s.schdlSn ASC";
+
+    /** 같은 반복의 회차. 회차는 날짜 순으로 등록하므로 번호 순이 처음의 순서다. */
+    List<Schedule> findByReptSchdlSnAndSchdlSnGreaterThanEqualOrderBySchdlSnAsc(Long reptSchdlSn, Long schdlSn);
+
+    /** 함께 바꿀 회차를 번호 순으로 잠그며 읽는다. 같은 트랜잭션에서 먼저 읽어 둔 회차가 없어야 지금 값이 온다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<Schedule> findBySchdlSnInOrderBySchdlSnAsc(Collection<Long> schdlSns);
+
+    /** 회차의 번호와 버전. 잠그기 전에는 이것만 읽는다 — 엔티티로 읽으면 잠근 뒤에도 옛 값이 남는다. */
+    record Occurrence(Long schdlSn, Integer version, Long reptSchdlSn) {
+        public static Occurrence of(Schedule schedule) {
+            return new Occurrence(schedule.getSchdlSn(), schedule.getVersion(), schedule.getReptSchdlSn());
+        }
+    }
+
+    @Query("SELECT new nuri.business.domain.schedule.ScheduleRepository$Occurrence(s.schdlSn, s.version, s.reptSchdlSn) "
+            + "FROM Schedule s WHERE s.schdlSn IN :schdlSns")
+    List<Occurrence> findOccurrences(@Param("schdlSns") Collection<Long> schdlSns);
+
+    /** 잠그기 전에 첨부 번호만 읽는다. */
+    @Query("SELECT DISTINCT s.atchFileSn FROM Schedule s WHERE s.schdlSn IN :schdlSns AND s.atchFileSn IS NOT NULL")
+    List<Long> findAttachmentsOf(@Param("schdlSns") Collection<Long> schdlSns);
 
     /** 미리 알림을 보낼 일정. 등록자는 감사 열의 로그인 ID 다. */
     record ReminderCandidate(Long schdlSn, LocalDateTime notiPrnmntDt, String frstRgtrId) {
