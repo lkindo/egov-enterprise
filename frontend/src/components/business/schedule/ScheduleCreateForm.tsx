@@ -20,7 +20,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { ScheduleDtoSchema } from '@/types/generated-zod';
-import { isStorageYmd } from '@/lib/format-date';
+import { isStorageTime, isStorageYmd, toDisplayTime } from '@/lib/format-date';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
@@ -38,11 +38,9 @@ import {
   defaultTimes,
   endAfterMovingStart,
   fromTimeInput,
-  isStorageTime,
   reminderAfterToggle,
   reminderOptions,
   reminderPassed,
-  toDisplayTime,
   type SchedulePeriodInput,
 } from './schedule-time';
 

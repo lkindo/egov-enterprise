@@ -3,10 +3,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'use-intl';
 import { useAuth } from '@/contexts/AuthContext';
-import { todayStorageYmd } from '@/lib/format-date';
+import { toDisplayTime, todayStorageYmd } from '@/lib/format-date';
 import { getDeptScheduleMonthList } from '@/services/business/schedule/deptScheduleService';
 import type { DeptSchedule } from '@/types/business/schedule';
-import { toDisplayTime } from '@/components/business/schedule/schedule-time';
 import { HomeSummaryCard, useSummaryValue } from './HomeSummaryCard';
 import { scheduleHomeKey } from '@/app/smart-toolkit/schedule/schedule-query-keys';
 

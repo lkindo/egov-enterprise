@@ -6,8 +6,8 @@ import {
   reminderAfterToggle,
   reminderPassed,
   scheduleWhenLines,
-  toDisplayTime,
 } from '../schedule-time';
+import { toDisplayTime } from '@/lib/format-date';
 
 describe('일정의 날짜·시각 규칙', () => {
   it.each([

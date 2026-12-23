@@ -1,6 +1,6 @@
 import { formatYmdDashWeekday } from '@/lib/date-format';
 import { seoulDateTimeParts } from '@/lib/date/today-ymd';
-import { isStorageYmd, parseStorageYmd } from '@/lib/format-date';
+import { isStorageTime, isStorageYmd, parseStorageYmd, toDisplayTime } from '@/lib/format-date';
 
 /** 일정 화면들이 함께 쓰는 날짜·시각 규칙. 시각은 저장 형식 'HHmm' 이고 비면 종일이다. */
 
@@ -11,17 +11,6 @@ interface ScheduleTimes {
   schdlEndYmd?: string | null;
   schdlBgngHm?: string | null;
   schdlEndHm?: string | null;
-}
-
-const STORAGE_TIME = /^(?:[01]\d|2[0-3])[0-5]\d$/;
-
-export function isStorageTime(value: string | null | undefined): value is string {
-  return !!value && STORAGE_TIME.test(value);
-}
-
-/** 저장 형식 'HHmm' → `<input type="time">` 과 화면 표시의 'HH:mm'. */
-export function toDisplayTime(value: string | null | undefined): string {
-  return isStorageTime(value) ? `${value.slice(0, 2)}:${value.slice(2)}` : '';
 }
 
 /** `<input type="time">` 의 'HH:mm'(초가 붙는 브라우저도 있다) → 저장 형식 'HHmm'. */
