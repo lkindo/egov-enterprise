@@ -1,0 +1,89 @@
+'use client';
+
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
+import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
+import { ReservationDetailDialog } from '@/components/business/reservation/ReservationDetailDialog';
+import { ReservationNav } from '@/components/business/reservation/ReservationNav';
+import { periodText, resourceTypeLabel } from '@/components/business/reservation/reservation-time';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { reservationKeys, reservationService, type Reservation } from '@/services/business/reservation/reservationService';
+
+const PAGE_SIZE = 20;
+const RANGES = [{ past: false, label: '앞으로' }, { past: true, label: '지난 예약' }] as const;
+
+/** 내 예약. 취소된 예약도 언제 왜 취소됐는지 볼 수 있게 남긴다. */
+export default function MyReservationsClient() {
+  const [past, setPast] = useState(false);
+  const [page, setPage] = useState(1);
+  const [openSn, setOpenSn] = useState<number | null>(null);
+  const keyForPage = (next: number) => reservationKeys.mine(past, next);
+  const mine = useQuery({
+    queryKey: keyForPage(page),
+    queryFn: () => reservationService.getMine({ past, page, size: PAGE_SIZE }),
+    throwOnError: false,
+  });
+  const recovering = useQueryPageClamp({ query: mine, page, size: PAGE_SIZE, keyForPage, onPageChange: setPage });
+  const total = mine.data?.total ?? 0;
+
+  const columns: Column<Reservation>[] = [
+    { header: '일시', accessor: (item) => <span className="tabular-nums">{periodText(item.rsvtBgngDt, item.rsvtEndDt)}</span> },
+    {
+      header: '회의실·차량',
+      accessor: (item) => (
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-foreground">{item.rsrcNm}</span>
+          <span className="text-xs text-muted-foreground">{resourceTypeLabel(item.rsrcSeCd)}</span>
+        </span>
+      ),
+    },
+    { header: '사용 목적', accessor: (item) => item.rsvtNm },
+    { header: '상태', className: 'w-24', accessor: (item) => (item.rsvtRtrcnDt ? <Badge variant="outline">취소됨</Badge> : past ? '끝남' : item.started ? '사용 중' : '예약됨') },
+    {
+      header: '관리',
+      className: 'w-28 text-right',
+      accessor: (item) => (
+        <Button type="button" variant="ghost" size="sm" onClick={() => setOpenSn(item.rsvtSn)}>
+          <span className="sr-only">{`${item.rsrcNm} ${periodText(item.rsvtBgngDt, item.rsvtEndDt)}`}</span> 상세
+        </Button>
+      ),
+    },
+  ];
+
+  return (
+    <WorkListPage
+      title="내 예약"
+      description="예약한 회의실과 차량을 확인하고 바꾸거나 취소합니다."
+      breadcrumbItems={[{ label: '나의 업무' }, { label: '회의실·차량 예약', href: '/reservations' }, { label: '내 예약' }]}
+      totalCount={mine.data === undefined ? undefined : total}
+      actions={<ReservationNav current="/reservations/mine" />}
+      toolbarActions={(
+        <div role="group" aria-label="기간" className={SEGMENT_LIST_CLASS}>
+          {RANGES.map((range) => (
+            <button key={range.label} type="button" aria-pressed={past === range.past} className={segmentItemClass(past === range.past)}
+              onClick={() => { setPast(range.past); setPage(1); }}>
+              {range.label}
+            </button>
+          ))}
+        </div>
+      )}
+    >
+      <StandardDataTable
+        accessibleLabel="내 예약 목록"
+        columns={columns}
+        data={mine.data?.list ?? []}
+        keyField="rsvtSn"
+        loading={mine.isPending || recovering}
+        error={mine.isError ? mine.error : null}
+        onRetry={() => { void mine.refetch(); }}
+        emptyMessage={past ? '지난 예약이 없습니다.' : '앞으로의 예약이 없습니다.'}
+        pagination={{ currentPage: page, totalPages: Math.ceil(total / PAGE_SIZE), onPageChange: setPage }}
+      />
+      {openSn !== null && <ReservationDetailDialog key={openSn} rsvtSn={openSn} onClose={() => setOpenSn(null)} />}
+    </WorkListPage>
+  );
+}

@@ -17,6 +17,7 @@ const access = {
     'BOARD_UPDATE_ALL',
   ],
   '/admin/system/durable-jobs': ['DWORK_READ', 'DWORK_RETRY'],
+  '/reservations': ['RSVT_READ', 'RSVT_UPDATE', 'RSVT_READ_ALL', 'RSVT_UPDATE_ALL'],
 } as const;
 
 export async function createOperator(api: APIRequestContext, baseURL: string, route: keyof typeof access) {

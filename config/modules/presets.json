@@ -24,6 +24,10 @@
             "reason": "일정 HTTP 저장과 월별 조회를 실제 PostgreSQL에서 검증한다. 일정 기능이 없으면 ScheduleRepository와 tb_schdl_info가 없어 검사 대상이 없다."
           },
           {
+            "file": "api-server/src/test/java/nuri/api/schema/ReservationConcurrencyIntegrationTest.java",
+            "reason": "같은 시간의 동시 예약, 자원의 사용 중지, 계정 삭제와 겹친 취소를 실제 PostgreSQL 잠금으로 검증한다. 예약 기능이 없으면 tb_rsrc_info·tb_rsvt_info가 없어 검사 대상이 없다."
+          },
+          {
             "file": "api-server/src/test/java/nuri/api/schema/ScheduleWorkflowIntegrationTest.java",
             "reason": "참석자 응답·미리 알림이 남기는 실제 알림 행과 동시 처리의 잠금을 검증한다. 일정 기능이 없으면 tb_schdl_atd가, 알림 기능이 없으면 tb_user_noti가 없어 이 통합 시험은 성립하지 않는다. 일정 단위 시험은 일정 기능과 함께 유지한다."
           },
@@ -289,6 +293,10 @@
             "reason": "일정 HTTP 저장과 월별 조회를 실제 PostgreSQL에서 검증한다. 일정 기능이 없으면 ScheduleRepository와 tb_schdl_info가 없어 검사 대상이 없다."
           },
           {
+            "file": "api-server/src/test/java/nuri/api/schema/ReservationConcurrencyIntegrationTest.java",
+            "reason": "같은 시간의 동시 예약, 자원의 사용 중지, 계정 삭제와 겹친 취소를 실제 PostgreSQL 잠금으로 검증한다. 예약 기능이 없으면 tb_rsrc_info·tb_rsvt_info가 없어 검사 대상이 없다."
+          },
+          {
             "file": "api-server/src/test/java/nuri/api/schema/ScheduleWorkflowIntegrationTest.java",
             "reason": "참석자 응답·미리 알림이 남기는 실제 알림 행과 동시 처리의 잠금을 검증한다. 일정 기능이 없으면 tb_schdl_atd가, 알림 기능이 없으면 tb_user_noti가 없어 이 통합 시험은 성립하지 않는다. 일정 단위 시험은 일정 기능과 함께 유지한다."
           },
@@ -465,6 +473,7 @@
         "notification",
         "promotion",
         "report",
+        "reservation",
         "reward",
         "schedule",
         "scrap",
@@ -526,6 +535,10 @@
           {
             "file": "api-server/src/test/java/nuri/api/schema/ScheduleCalendarQueryIntegrationTest.java",
             "reason": "일정 HTTP 저장과 월별 조회를 실제 PostgreSQL에서 검증한다. 일정 기능이 없으면 ScheduleRepository와 tb_schdl_info가 없어 검사 대상이 없다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/ReservationConcurrencyIntegrationTest.java",
+            "reason": "같은 시간의 동시 예약, 자원의 사용 중지, 계정 삭제와 겹친 취소를 실제 PostgreSQL 잠금으로 검증한다. 예약 기능이 없으면 tb_rsrc_info·tb_rsvt_info가 없어 검사 대상이 없다."
           },
           {
             "file": "api-server/src/test/java/nuri/api/schema/ScheduleWorkflowIntegrationTest.java",
@@ -774,6 +787,10 @@
           {
             "file": "api-server/src/test/java/nuri/api/schema/ScheduleCalendarQueryIntegrationTest.java",
             "reason": "일정 HTTP 저장과 월별 조회를 실제 PostgreSQL에서 검증한다. 일정 기능이 없으면 ScheduleRepository와 tb_schdl_info가 없어 검사 대상이 없다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/ReservationConcurrencyIntegrationTest.java",
+            "reason": "같은 시간의 동시 예약, 자원의 사용 중지, 계정 삭제와 겹친 취소를 실제 PostgreSQL 잠금으로 검증한다. 예약 기능이 없으면 tb_rsrc_info·tb_rsvt_info가 없어 검사 대상이 없다."
           },
           {
             "file": "api-server/src/test/java/nuri/api/schema/ScheduleWorkflowIntegrationTest.java",

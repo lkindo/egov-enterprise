@@ -144,6 +144,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reservations/{rsvtSn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 예약 상세 조회
+         * @description 예약자이거나 전체 조회 권한이 있어야 합니다. 아니면 없는 예약과 같은 404 입니다.
+         */
+        get: operations["getReservation"];
+        /**
+         * 예약 변경
+         * @description 예약자이거나 변경 대행 권한이 있어야 합니다. 이미 시작한 예약은 종료 일시와 사용 목적만 바꿀 수 있습니다.
+         */
+        put: operations["updateReservation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/polls/{pollSn}": {
         parameters: {
             query?: never;
@@ -1206,6 +1230,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/operation/resources/{rsrcSn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 예약 자원 수정
+         * @description 사용 안 함으로 바꾸면 새 예약만 막습니다. 이미 있는 예약은 그대로 남습니다.
+         */
+        put: operations["updateReservationResource"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/operation/external-hr/{evntSn}/{otsdHrId}": {
         parameters: {
             query?: never;
@@ -1524,6 +1568,26 @@ export interface paths {
          * @description 새로운 일정을 등록합니다.
          */
         post: operations["createSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reservations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 예약
+         * @description 자원을 정한 시간 동안 예약합니다. 저장되면 확정입니다. 시작은 넣고 종료는 넣지 않으므로 앞 예약이 끝나는 시각에 바로 시작할 수 있습니다.
+         */
+        post: operations["createReservation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3146,6 +3210,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/operation/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 예약 자원 목록
+         * @description 구분과 이름 순입니다. 이름의 일부로 찾을 수 있습니다.
+         */
+        get: operations["getReservationResources"];
+        put?: never;
+        /** 예약 자원 등록 */
+        post: operations["createReservationResource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/system/files": {
         parameters: {
             query?: never;
@@ -3415,6 +3500,26 @@ export interface paths {
          * @description 일정과 같은 반복의 이후 회차에 본인의 같은 답을 함께 저장합니다. 상세 조회가 준 회차를 보냅니다. 하나라도 읽은 버전과 다르거나 답이 바뀌었으면 409 로 전부 거절합니다.
          */
         patch: operations["respondFollowingAttendance"];
+        trace?: never;
+    };
+    "/api/v1/reservations/{rsvtSn}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 예약 취소
+         * @description 끝나지 않은 예약을 취소합니다. 다른 사람의 예약을 취소할 때는 사유가 필요하고, 예약자에게 알림이 갑니다.
+         */
+        patch: operations["cancelReservation"];
         trace?: never;
     };
     "/api/v1/memo-reports/{memoRptSn}/instr-cn": {
@@ -3833,6 +3938,46 @@ export interface paths {
          * @description 로그인 사용자와 같은 부서의 일정 목록을 페이징하여 조회합니다. schdlNm 으로 부분일치 검색할 수 있습니다.
          */
         get: operations["getDeptScheduleList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reservations/timetable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 예약 시간표 조회
+         * @description 하루 동안의 자원별 예약입니다. 남의 예약은 시간만 싣고, 예약자와 사용 목적은 전체 조회 권한이 있을 때만 싣습니다.
+         */
+        get: operations["getReservationTimetable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reservations/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 내 예약 목록
+         * @description past=false 는 끝나지 않은 예약을 이른 순으로, past=true 는 끝난 예약을 최근 순으로 돌려줍니다. 취소한 예약도 들어 있습니다.
+         */
+        get: operations["getMyReservations"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6627,6 +6772,31 @@ export interface components {
              */
             version: number;
         };
+        /** @description 예약·예약 변경 요청 */
+        ReservationRequest: {
+            /**
+             * Format: int64
+             * @description 자원일련번호
+             */
+            rsrcSn: number;
+            /** @description 예약명(사용 목적). 예약자와 관리자에게만 보인다 */
+            rsvtNm: string;
+            /**
+             * Format: date-time
+             * @description 예약시작일시(한국 시각, 분 단위)
+             */
+            rsvtBgngDt: string;
+            /**
+             * Format: date-time
+             * @description 예약종료일시(한국 시각, 분 단위). 이 시각은 예약에 들어가지 않는다
+             */
+            rsvtEndDt: string;
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전. 변경할 때 필수
+             */
+            version?: number;
+        };
         /** @description 온라인 설문 항목 DTO (표준화) */
         OnlinePollArticleDto: {
             /**
@@ -7850,6 +8020,35 @@ export interface components {
             /** Format: date-time */
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 예약 자원 등록·수정 요청 */
+        ReservationResourceRequest: {
+            /**
+             * @description 자원구분코드
+             * @enum {string}
+             */
+            rsrcSeCd: "ROOM" | "VHCL";
+            /** @description 자원명 */
+            rsrcNm: string;
+            /** @description 자원위치명 */
+            rsrcPstnNm?: string;
+            /**
+             * Format: int32
+             * @description 수용인원수
+             */
+            actcNope?: number;
+            /** @description 자원설명 */
+            rsrcExpln?: string;
+            /**
+             * @description 사용여부
+             * @enum {string}
+             */
+            useYn: "Y" | "N";
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전. 수정할 때 필수
+             */
+            version?: number;
         };
         ExternalHrDto: {
             /** Format: int64 */
@@ -9233,6 +9432,16 @@ export interface components {
             myAtndRspnsCd: "WAIT" | "ACCEPT" | "DECLINE";
             following: components["schemas"]["ScheduleInvitationDto"][];
         };
+        /** @description 예약 취소 요청 */
+        ReservationCancelRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전
+             */
+            version: number;
+            /** @description 취소사유. 남의 예약을 취소할 때 필수 */
+            rtrcnRsn?: string;
+        };
         /** @description 메모보고 지시사항 요청 */
         MemoInstructionRequest: {
             /** @description 지시사항 */
@@ -9534,6 +9743,178 @@ export interface components {
             /** Format: date-time */
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        ApiResponseReservationDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["ReservationDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 예약 상세 */
+        ReservationDto: {
+            /**
+             * Format: int64
+             * @description 예약일련번호
+             */
+            rsvtSn?: number;
+            /**
+             * Format: int32
+             * @description 버전
+             */
+            version?: number;
+            /**
+             * Format: int64
+             * @description 자원일련번호
+             */
+            rsrcSn?: number;
+            /** @description 자원명 */
+            rsrcNm?: string;
+            /**
+             * @description 자원구분코드
+             * @enum {string}
+             */
+            rsrcSeCd?: "ROOM" | "VHCL";
+            /** @description 자원위치명 */
+            rsrcPstnNm?: string;
+            /** @description 예약자명 */
+            bkrNm?: string;
+            /** @description 예약명(사용 목적) */
+            rsvtNm?: string;
+            /**
+             * Format: date-time
+             * @description 예약시작일시
+             */
+            rsvtBgngDt?: string;
+            /**
+             * Format: date-time
+             * @description 예약종료일시
+             */
+            rsvtEndDt?: string;
+            /**
+             * Format: date-time
+             * @description 예약취소일시. 비어 있으면 살아 있는 예약
+             */
+            rsvtRtrcnDt?: string;
+            /** @description 취소사유 */
+            rtrcnRsn?: string;
+            /** @description 내 예약인가 */
+            mine?: boolean;
+            /** @description 이미 시작했는가. 시작한 예약은 종료 일시와 사용 목적만 바꾼다 */
+            started?: boolean;
+            /** @description 지금 바꾸거나 취소할 수 있는가 */
+            changeable?: boolean;
+        };
+        ApiResponseReservationTimetableDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["ReservationTimetableDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 시간표의 예약 하나 */
+        ReservationTimetableBooking: {
+            /**
+             * Format: int64
+             * @description 예약일련번호. 상세를 열 수 없는 예약이면 비어 있다
+             */
+            rsvtSn?: number;
+            /**
+             * Format: date-time
+             * @description 예약시작일시
+             */
+            rsvtBgngDt?: string;
+            /**
+             * Format: date-time
+             * @description 예약종료일시
+             */
+            rsvtEndDt?: string;
+            /** @description 예약자명. 내 예약이거나 전체 조회 권한이 있을 때만 싣는다 */
+            bkrNm?: string;
+            /** @description 예약자의 부서명. 싣는 조건은 예약자명과 같다 */
+            deptNm?: string;
+            /** @description 예약명(사용 목적). 싣는 조건은 예약자명과 같다 */
+            rsvtNm?: string;
+            /** @description 내 예약인가 */
+            mine?: boolean;
+        };
+        /** @description 하루의 예약 시간표 */
+        ReservationTimetableDto: {
+            /** @description 조회한 날짜(yyyyMMdd) */
+            ymd?: string;
+            /** @description 자원과 그날의 예약 */
+            rows?: components["schemas"]["ReservationTimetableRow"][];
+        };
+        /** @description 자원 하나와 그날의 예약 */
+        ReservationTimetableRow: {
+            /**
+             * Format: int64
+             * @description 자원일련번호
+             */
+            rsrcSn?: number;
+            /**
+             * @description 자원구분코드
+             * @enum {string}
+             */
+            rsrcSeCd?: "ROOM" | "VHCL";
+            /** @description 자원명 */
+            rsrcNm?: string;
+            /** @description 자원위치명 */
+            rsrcPstnNm?: string;
+            /**
+             * Format: int32
+             * @description 수용인원수
+             */
+            actcNope?: number;
+            /** @description 자원설명 */
+            rsrcExpln?: string;
+            /** @description 새 예약을 받는가 */
+            usable?: boolean;
+            /** @description 그날의 살아 있는 예약, 시작 순 */
+            bookings?: components["schemas"]["ReservationTimetableBooking"][];
+        };
+        ApiResponsePageResponseReservationDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PageResponseReservationDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        PageResponseReservationDto: {
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["ReservationDto"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
         };
         ApiResponsePopupPublicResponse: {
             success?: boolean;
@@ -13822,6 +14203,75 @@ export interface components {
              */
             totalPage: number;
         };
+        ApiResponsePageResponseReservationResourceDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PageResponseReservationResourceDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        PageResponseReservationResourceDto: {
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["ReservationResourceDto"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
+        };
+        /** @description 예약 자원 */
+        ReservationResourceDto: {
+            /**
+             * Format: int64
+             * @description 자원일련번호
+             */
+            rsrcSn?: number;
+            /**
+             * Format: int32
+             * @description 버전
+             */
+            version?: number;
+            /**
+             * @description 자원구분코드
+             * @enum {string}
+             */
+            rsrcSeCd?: "ROOM" | "VHCL";
+            /** @description 자원명 */
+            rsrcNm?: string;
+            /** @description 자원위치명 */
+            rsrcPstnNm?: string;
+            /**
+             * Format: int32
+             * @description 수용인원수
+             */
+            actcNope?: number;
+            /** @description 자원설명 */
+            rsrcExpln?: string;
+            /**
+             * @description 사용여부
+             * @enum {string}
+             */
+            useYn?: "Y" | "N";
+        };
         ApiResponseListFileDto: {
             success?: boolean;
             /** Format: int32 */
@@ -15424,6 +15874,153 @@ export interface operations {
                 };
             };
             /** @description 읽은 버전과 다른 회차가 있음 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rsvtSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReservationDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    updateReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rsvtSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReservationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 그 시간에 다른 예약이 있거나 이미 끝났거나 취소된 예약임 (code: C014) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23196,6 +23793,86 @@ export interface operations {
             };
         };
     };
+    updateReservationResource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rsrcSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReservationResourceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     getExternalHr: {
         parameters: {
             query?: never;
@@ -25278,6 +25955,75 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    createReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReservationRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLong"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 그 시간에 다른 예약이 있거나 예약을 받지 않는 자원임 (code: C014) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -32653,6 +33399,128 @@ export interface operations {
             };
         };
     };
+    getReservationResources: {
+        parameters: {
+            query?: {
+                rsrcNm?: string;
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseReservationResourceDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    createReservationResource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReservationResourceRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLong"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     uploadFiles_1: {
         parameters: {
             query?: never;
@@ -33800,6 +34668,86 @@ export interface operations {
                 };
             };
             /** @description 읽은 버전과 다르거나 답이 바뀐 회차가 있음 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    cancelReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rsvtSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReservationCancelRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 이미 끝났거나 취소된 예약임 (code: C014) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -35353,6 +36301,127 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponsePageResponseScheduleDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getReservationTimetable: {
+        parameters: {
+            query: {
+                /** @description 조회할 날짜(yyyyMMdd, 한국 날짜) */
+                ymd: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReservationTimetableDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getMyReservations: {
+        parameters: {
+            query?: {
+                past?: boolean;
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseReservationDto"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */

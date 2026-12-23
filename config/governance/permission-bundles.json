@@ -25,6 +25,7 @@
         "NOTI_ACK", "NOTI_CREATE", "NOTI_DELETE", "NOTI_READ",
         "POLL_READ", "POLL_VOTE",
         "POPUP_READ",
+        "RSVT_CREATE", "RSVT_READ", "RSVT_UPDATE",
         "SATISFY_CREATE", "SATISFY_DELETE", "SATISFY_READ", "SATISFY_UPDATE",
         "SCHEDULE_CREATE", "SCHEDULE_DELETE", "SCHEDULE_READ", "SCHEDULE_UPDATE",
         "SCRAP_CREATE", "SCRAP_DELETE", "SCRAP_READ", "SCRAP_UPDATE",
@@ -191,6 +192,15 @@
       "protected": true,
       "permissions": [
         "MFA_RECOVER", "USER_PASSWORD", "USER_READ", "USER_STATUS"
+      ]
+    },
+    {
+      "id": "reservation-operations",
+      "name": "회의실·차량 예약 운영",
+      "description": "예약 담당자에게 회의실·차량의 등록과 수정, 다른 사람의 예약 조회와 변경·취소를 맡깁니다.",
+      "protected": false,
+      "permissions": [
+        "RSRC_CREATE", "RSRC_READ", "RSRC_UPDATE", "RSVT_READ", "RSVT_READ_ALL", "RSVT_UPDATE", "RSVT_UPDATE_ALL"
       ]
     }
   ],

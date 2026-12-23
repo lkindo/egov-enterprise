@@ -1,0 +1,59 @@
+import { executeGeneratedOperation } from '@/lib/api/generated-api-client';
+import type { components } from '@/types/generated-api';
+import {
+  cancelReservationOperation,
+  createReservationOperation,
+  createReservationResourceOperation,
+  getMyReservationsOperation,
+  getReservationOperation,
+  getReservationResourcesOperation,
+  getReservationTimetableOperation,
+  updateReservationOperation,
+  updateReservationResourceOperation,
+} from '@/types/generated-operations';
+
+/**
+ * 회의실·차량 예약(ADR-0072). 예약자는 서버가 로그인한 사람으로 고정한다. 겹침·자원의 사용 여부·이미 시작했는지는 서버가 자원 행을
+ * 잠근 뒤 판정해 이유와 함께 거절한다.
+ */
+type Schemas = components['schemas'];
+export type Reservation = Required<Pick<Schemas['ReservationDto'], 'rsvtSn' | 'version' | 'rsrcSn' | 'rsvtBgngDt' | 'rsvtEndDt'>> & Schemas['ReservationDto'];
+export type ReservationInput = Schemas['ReservationRequest'];
+export type ReservationResource = Required<Pick<Schemas['ReservationResourceDto'], 'rsrcSn' | 'version' | 'rsrcSeCd' | 'rsrcNm' | 'useYn'>> & Schemas['ReservationResourceDto'];
+export type ReservationResourceInput = Schemas['ReservationResourceRequest'];
+export type TimetableBooking = Required<Pick<Schemas['ReservationTimetableBooking'], 'rsvtBgngDt' | 'rsvtEndDt'>> & Schemas['ReservationTimetableBooking'];
+export type TimetableRow = Required<Pick<Schemas['ReservationTimetableRow'], 'rsrcSn' | 'rsrcSeCd' | 'rsrcNm'>>
+  & Omit<Schemas['ReservationTimetableRow'], 'bookings'> & { bookings: TimetableBooking[] };
+
+interface Page<T> {
+  list: T[];
+  total: number;
+}
+
+export const reservationService = {
+  getTimetable: async (ymd: string) =>
+    executeGeneratedOperation(getReservationTimetableOperation, { query: { ymd } }) as Promise<{ ymd: string; rows: TimetableRow[] }>,
+  getMine: async (params: { past: boolean; page: number; size: number }) =>
+    executeGeneratedOperation(getMyReservationsOperation, { query: params }) as Promise<Page<Reservation>>,
+  get: async (rsvtSn: number) =>
+    executeGeneratedOperation(getReservationOperation, { path: { rsvtSn } }) as Promise<Reservation>,
+  create: async (body: ReservationInput) => executeGeneratedOperation(createReservationOperation, { body }),
+  update: async (rsvtSn: number, body: ReservationInput) =>
+    executeGeneratedOperation(updateReservationOperation, { path: { rsvtSn }, body }),
+  cancel: async (rsvtSn: number, version: number, rtrcnRsn?: string) =>
+    executeGeneratedOperation(cancelReservationOperation, { path: { rsvtSn }, body: { version, ...(rtrcnRsn ? { rtrcnRsn } : {}) } }),
+  getResources: async (params: { rsrcNm?: string; page: number; size: number }) =>
+    executeGeneratedOperation(getReservationResourcesOperation, { query: params }) as Promise<Page<ReservationResource>>,
+  createResource: async (body: ReservationResourceInput) => executeGeneratedOperation(createReservationResourceOperation, { body }),
+  updateResource: async (rsrcSn: number, body: ReservationResourceInput) =>
+    executeGeneratedOperation(updateReservationResourceOperation, { path: { rsrcSn }, body }),
+};
+
+/** 예약을 바꾸면 시간표와 내 예약, 상세가 함께 낡는다. */
+export const reservationKeys = {
+  root: ['reservations'] as const,
+  timetable: (ymd: string) => ['reservations', 'timetable', ymd] as const,
+  mine: (past: boolean, page: number) => ['reservations', 'mine', past, page] as const,
+  detail: (rsvtSn: number) => ['reservations', 'detail', rsvtSn] as const,
+  resources: ['reservations', 'resources'] as const,
+};

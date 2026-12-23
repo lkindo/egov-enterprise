@@ -2139,6 +2139,50 @@
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.EventApplicationAdminApiController#rejectEventApplication')",
       "routeGate": "OPERATION_PERMISSION",
       "guardRef": "EventApplicationService#decide"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/reservations",
+      "handler": "nuri.api.controller.business.reservation.ReservationApiController#createReservation",
+      "policy": "AUTHENTICATED",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.reservation.ReservationApiController#createReservation')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/reservations/{rsvtSn}",
+      "handler": "nuri.api.controller.business.reservation.ReservationApiController#updateReservation",
+      "policy": "OWNER_OR_ADMIN",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.reservation.ReservationApiController#updateReservation')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "ReservationService#assertVisible"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/reservations/{rsvtSn}/cancel",
+      "handler": "nuri.api.controller.business.reservation.ReservationApiController#cancelReservation",
+      "policy": "OWNER_OR_ADMIN",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.reservation.ReservationApiController#cancelReservation')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "ReservationService#assertVisible"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/operation/resources",
+      "handler": "nuri.api.controller.business.reservation.ReservationResourceAdminApiController#createReservationResource",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.reservation.ReservationResourceAdminApiController#createReservationResource')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "ReservationResourceService#createResource"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/operation/resources/{rsrcSn}",
+      "handler": "nuri.api.controller.business.reservation.ReservationResourceAdminApiController#updateReservationResource",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.reservation.ReservationResourceAdminApiController#updateReservationResource')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "ReservationResourceService#updateResource"
     }
   ],
   "serviceGuardPolicies": [
@@ -4824,6 +4868,42 @@
           "permission": "SCHEDULE_DELETE_ALL"
         }
       ]
+    },
+    {
+      "target": "ReservationResourceService#getResources",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "RSRC_READ"
+        }
+      ]
+    },
+    {
+      "target": "ReservationResourceService#createResource",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "RSRC_CREATE"
+        }
+      ]
+    },
+    {
+      "target": "ReservationResourceService#updateResource",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "RSRC_UPDATE"
+        }
+      ]
     }
   ],
   "manualGuardPolicies": [
@@ -6131,6 +6211,20 @@
       "forbiddenTokens": [
         "SecurityUtil.hasPermission(\"FILE_READ_ALL\")",
         ".orElse(\"anonymous\")"
+      ]
+    },
+    {
+      "target": "ReservationService#assertVisible",
+      "source": "business-app/src/main/java/nuri/business/service/reservation/ReservationService.java",
+      "policy": "OWNER_OR_ADMIN",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "!bookerId.equals(currentUser())",
+        "!allowedForOthers",
+        "throw missing()"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole("
       ]
     }
   ],
@@ -9389,6 +9483,69 @@
       "handler": "nuri.api.controller.business.operation.EventApplicationAdminApiController#rejectEventApplication",
       "access": "PERMISSION",
       "permission": "EVENT_UPDATE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/reservations/timetable",
+      "handler": "nuri.api.controller.business.reservation.ReservationApiController#getReservationTimetable",
+      "access": "PERMISSION",
+      "permission": "RSVT_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/reservations/mine",
+      "handler": "nuri.api.controller.business.reservation.ReservationApiController#getMyReservations",
+      "access": "PERMISSION",
+      "permission": "RSVT_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/reservations/{rsvtSn}",
+      "handler": "nuri.api.controller.business.reservation.ReservationApiController#getReservation",
+      "access": "PERMISSION",
+      "permission": "RSVT_READ"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/reservations",
+      "handler": "nuri.api.controller.business.reservation.ReservationApiController#createReservation",
+      "access": "PERMISSION",
+      "permission": "RSVT_CREATE"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/reservations/{rsvtSn}",
+      "handler": "nuri.api.controller.business.reservation.ReservationApiController#updateReservation",
+      "access": "PERMISSION",
+      "permission": "RSVT_UPDATE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/reservations/{rsvtSn}/cancel",
+      "handler": "nuri.api.controller.business.reservation.ReservationApiController#cancelReservation",
+      "access": "PERMISSION",
+      "permission": "RSVT_UPDATE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/operation/resources",
+      "handler": "nuri.api.controller.business.reservation.ReservationResourceAdminApiController#getReservationResources",
+      "access": "PERMISSION",
+      "permission": "RSRC_READ"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/operation/resources",
+      "handler": "nuri.api.controller.business.reservation.ReservationResourceAdminApiController#createReservationResource",
+      "access": "PERMISSION",
+      "permission": "RSRC_CREATE"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/operation/resources/{rsrcSn}",
+      "handler": "nuri.api.controller.business.reservation.ReservationResourceAdminApiController#updateReservationResource",
+      "access": "PERMISSION",
+      "permission": "RSRC_UPDATE"
     }
   ]
 }

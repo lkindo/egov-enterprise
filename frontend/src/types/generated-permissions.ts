@@ -236,10 +236,18 @@ export const PERMISSION_CODES = [
   "FAQ_EDIT",
   "MFA_RECOVER",
   "NOTICE_EDIT",
-  "BOARD_PIN"
+  "BOARD_PIN",
+  "RSVT_CREATE",
+  "RSVT_READ",
+  "RSVT_READ_ALL",
+  "RSVT_UPDATE",
+  "RSVT_UPDATE_ALL",
+  "RSRC_CREATE",
+  "RSRC_READ",
+  "RSRC_UPDATE"
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
-export const PERMISSION_CATALOG_VERSION = "9e9317f6cb698d1db4d438d2cab040a8edc7ff203de3d7525cd1714d28d0a3a1";
+export const PERMISSION_CATALOG_VERSION = "d08ea7418651ccab0098ae678ebd08950f793aad944b2dcab493a148c07f3d7f";
 export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]>> = {
   "/": [],
   "/admin": [
@@ -297,6 +305,9 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   ],
   "/admin/operation/memo-reports": [
     "MEMO_RPT_READ"
+  ],
+  "/admin/operation/resources": [
+    "RSRC_READ"
   ],
   "/admin/operation/rewards": [
     "REWARD_READ"
@@ -498,6 +509,12 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   "/note": [],
   "/pages": [],
   "/pages/[slug]": [],
+  "/reservations": [
+    "RSVT_READ"
+  ],
+  "/reservations/mine": [
+    "RSVT_READ"
+  ],
   "/search": [],
   "/smart-toolkit/dept-job": [],
   "/smart-toolkit/dept-job/[id]": [],

@@ -5,7 +5,7 @@
     "description": "설계서 §7 의 대표 E2E. node scripts/run-isolated-e2e.mjs --representative 가 이 목록을 그대로 돌린다. 정리·클렌징·전체 메뉴 계약이 전제하므로 requiredDomains 가 preset 의 기능 목록과 같고 layout 의 생성물에서만 시작한다.",
     "preset": "demo",
     "layout": "multi-module",
-    "requiredDomains": ["addressbook", "board", "cms", "comment", "community", "dashboard", "event", "help", "informalsanction", "mail", "memoreport", "note", "notification", "promotion", "report", "reward", "schedule", "scrap", "showcase", "sms", "survey", "template"],
+    "requiredDomains": ["addressbook", "board", "cms", "comment", "community", "dashboard", "event", "help", "informalsanction", "mail", "memoreport", "note", "notification", "promotion", "report", "reservation", "reward", "schedule", "scrap", "showcase", "sms", "survey", "template"],
     "specs": [
       { "spec": "e2e/contracts/authentication.spec.ts", "category": "로그인" },
       { "spec": "e2e/journeys/authentication.spec.ts", "category": "로그인" },
@@ -592,6 +592,11 @@
       "test": "ReprtStatsBigintMigrationIntegrationTest.java",
       "category": "replacement",
       "reason": "V2 체인이나 PostgreSQL 카탈로그를 직접 단언한다. 벤더 프로젝트는 기준선에서 시작하므로 벤더 대조 시험으로 대체한다"
+    },
+    {
+      "test": "ReservationConcurrencyIntegrationTest.java",
+      "category": "fixture-port",
+      "reason": "벤더 공통 시나리오다. 벤더마다 다른 픽스처와 세션 관측은 VendorTestSql 이 맡는다"
     },
     {
       "test": "RetiredPostPasswordClearMigrationIntegrationTest.java",

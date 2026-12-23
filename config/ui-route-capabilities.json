@@ -4462,6 +4462,86 @@
       "unverifiedFields": []
     },
     {
+      "route": "/admin/operation/resources",
+      "source": "frontend/src/app/admin/operation/resources/page.tsx",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
+      "roles": [
+        "ADMIN",
+        "SYSTEM"
+      ],
+      "surface": "admin-console",
+      "status": "live",
+      "dataSource": "reservations-api",
+      "supportedActions": [
+        "create",
+        "edit",
+        "view-list"
+      ],
+      "profileOwners": [
+        "demo"
+      ],
+      "directProjectionProfiles": [
+        "demo"
+      ],
+      "journeys": [],
+      "visibleLabel": "예약 자원 관리",
+      "menuExposure": "visible",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "reservation.resources",
+          "status": "live",
+          "dataSource": "reservations-api",
+          "actions": [
+            "create",
+            "edit",
+            "view-list"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "ADMIN|SYSTEM",
+          "visibleLabel": "예약 자원 등록·수정·조회",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-24",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/reservations.spec.ts",
+              "test": "관리자가 등록한 회의실을 예약하고, 겹친 시간은 거절되며, 담당자의 취소 사유가 예약자에게 전해진다",
+              "actions": [
+                "create",
+                "edit",
+                "view-list"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/reservation/ReservationResourceAdminApiController.java",
+            "api-server/src/test/java/nuri/api/controller/business/reservation/ReservationApiControllerTest.java",
+            "business-app/src/main/java/nuri/business/service/reservation/ReservationResourceService.java",
+            "business-app/src/test/java/nuri/business/service/reservation/ReservationResourceServiceTest.java",
+            "frontend/e2e/journeys/reservations.spec.ts",
+            "frontend/src/app/admin/operation/resources/ReservationResourcesClient.tsx",
+            "frontend/src/app/admin/operation/resources/page.tsx"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/admin/operation/resources/page.tsx",
+        "frontend/src/proxy.ts"
+      ],
+      "unverifiedFields": []
+    },
+    {
       "route": "/admin/operation/rewards",
       "source": "frontend/src/app/admin/operation/rewards/page.tsx",
       "sourceShellAccess": "admin-system",
@@ -12915,6 +12995,230 @@
         "frontend/src/proxy.ts"
       ],
       "unverifiedFields": []
+    },
+    {
+      "route": "/reservations",
+      "source": "frontend/src/app/reservations/page.tsx",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
+      "roles": [
+        "USER",
+        "ADMIN",
+        "SYSTEM"
+      ],
+      "surface": "admin-console",
+      "status": "live",
+      "dataSource": "reservations-api",
+      "supportedActions": [
+        "cancel",
+        "create",
+        "edit",
+        "view-detail",
+        "view-list"
+      ],
+      "profileOwners": [
+        "demo"
+      ],
+      "directProjectionProfiles": [
+        "demo"
+      ],
+      "journeys": [],
+      "visibleLabel": "회의실·차량 예약",
+      "menuExposure": "visible",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "reservation.timetable",
+          "status": "live",
+          "dataSource": "reservations-api",
+          "actions": [
+            "view-list"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "ADMIN|SYSTEM|USER",
+          "visibleLabel": "회의실·차량 시간표",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-24",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/reservations.spec.ts",
+              "test": "관리자가 등록한 회의실을 예약하고, 겹친 시간은 거절되며, 담당자의 취소 사유가 예약자에게 전해진다",
+              "actions": [
+                "view-list"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/reservation/ReservationApiController.java",
+            "business-app/src/main/java/nuri/business/service/reservation/ReservationService.java",
+            "business-app/src/test/java/nuri/business/service/reservation/ReservationServiceTest.java",
+            "frontend/e2e/journeys/reservations.spec.ts",
+            "frontend/src/app/reservations/ReservationTimetableClient.tsx",
+            "frontend/src/app/reservations/page.tsx"
+          ]
+        },
+        {
+          "id": "reservation.create",
+          "status": "live",
+          "dataSource": "reservations-api",
+          "actions": [
+            "create"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "ADMIN|SYSTEM|USER",
+          "visibleLabel": "예약하기",
+          "primaryTask": false,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-24",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/reservations.spec.ts",
+              "test": "관리자가 등록한 회의실을 예약하고, 겹친 시간은 거절되며, 담당자의 취소 사유가 예약자에게 전해진다",
+              "actions": [
+                "create"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/reservation/ReservationApiController.java",
+            "api-server/src/test/java/nuri/api/controller/business/reservation/ReservationApiControllerTest.java",
+            "business-app/src/main/java/nuri/business/service/reservation/ReservationService.java",
+            "frontend/e2e/journeys/reservations.spec.ts",
+            "frontend/src/app/reservations/page.tsx",
+            "frontend/src/components/business/reservation/ReservationFormDialog.tsx"
+          ]
+        },
+        {
+          "id": "reservation.manage",
+          "status": "live",
+          "dataSource": "reservations-api",
+          "actions": [
+            "cancel",
+            "edit",
+            "view-detail"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "owner|OPERATOR",
+          "visibleLabel": "예약 상세·변경·취소",
+          "primaryTask": false,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-24",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/reservations.spec.ts",
+              "test": "관리자가 등록한 회의실을 예약하고, 겹친 시간은 거절되며, 담당자의 취소 사유가 예약자에게 전해진다",
+              "actions": [
+                "cancel",
+                "edit",
+                "view-detail"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/reservation/ReservationApiController.java",
+            "business-app/src/main/java/nuri/business/service/reservation/ReservationService.java",
+            "frontend/e2e/journeys/reservations.spec.ts",
+            "frontend/src/app/reservations/page.tsx",
+            "frontend/src/components/business/reservation/ReservationDetailDialog.tsx",
+            "frontend/src/components/business/reservation/ReservationFormDialog.tsx"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/reservations/page.tsx",
+        "frontend/src/proxy.ts"
+      ]
+    },
+    {
+      "route": "/reservations/mine",
+      "source": "frontend/src/app/reservations/mine/page.tsx",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
+      "roles": [
+        "USER",
+        "ADMIN",
+        "SYSTEM"
+      ],
+      "surface": "admin-console",
+      "status": "live",
+      "dataSource": "reservations-api",
+      "supportedActions": [
+        "view-detail",
+        "view-list"
+      ],
+      "profileOwners": [
+        "demo"
+      ],
+      "directProjectionProfiles": [
+        "demo"
+      ],
+      "journeys": [],
+      "visibleLabel": "내 예약",
+      "menuExposure": "not-menued",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "reservation.mine",
+          "status": "live",
+          "dataSource": "reservations-api",
+          "actions": [
+            "view-detail",
+            "view-list"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "ADMIN|SYSTEM|USER",
+          "visibleLabel": "내 예약 조회",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-24",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/reservations.spec.ts",
+              "test": "관리자가 등록한 회의실을 예약하고, 겹친 시간은 거절되며, 담당자의 취소 사유가 예약자에게 전해진다",
+              "actions": [
+                "view-detail",
+                "view-list"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/reservation/ReservationApiController.java",
+            "business-app/src/main/java/nuri/business/service/reservation/ReservationService.java",
+            "business-app/src/test/java/nuri/business/service/reservation/ReservationServiceTest.java",
+            "frontend/e2e/journeys/reservations.spec.ts",
+            "frontend/src/app/reservations/mine/MyReservationsClient.tsx",
+            "frontend/src/app/reservations/mine/page.tsx",
+            "frontend/src/components/business/reservation/ReservationDetailDialog.tsx"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/reservations/mine/page.tsx",
+        "frontend/src/proxy.ts"
+      ]
     },
     {
       "route": "/search",
