@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
@@ -42,8 +42,6 @@ type ResourceFormValues = z.infer<typeof resourceFormSchema>;
 function ResourceFormDialog({ resource, onClose }: { resource?: ReservationResource; onClose: () => void }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const submitLock = useRef(false);
-  const [pending, setPending] = useState(false);
   const defaultValues = useMemo<ResourceFormValues>(() => ({
     rsrcSeCd: resource?.rsrcSeCd === 'VHCL' ? 'VHCL' : 'ROOM',
     rsrcNm: resource?.rsrcNm ?? '',
@@ -53,12 +51,10 @@ function ResourceFormDialog({ resource, onClose }: { resource?: ReservationResou
     useYn: resource?.useYn === 'N' ? 'N' : 'Y',
   }), [resource]);
   const form = useAppForm(resourceFormSchema, { defaultValues }, { labels: LABELS });
+  const pending = form.formState.isSubmitting;
   const requestClose = useDirtyCloseGuard(form.formState.isDirty, onClose);
 
   const handleSubmit = async (values: ResourceFormValues) => {
-    if (submitLock.current) return;
-    submitLock.current = true;
-    setPending(true);
     try {
       if (resource) await reservationService.updateResource(resource.rsrcSn, { ...values, version: resource.version });
       else await reservationService.createResource(values);
@@ -68,8 +64,6 @@ function ResourceFormDialog({ resource, onClose }: { resource?: ReservationResou
       if (!form.applyServerErrors(error)) toast(failureMessage(error, '저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');
     } finally {
       void queryClient.invalidateQueries({ queryKey: reservationKeys.root });
-      submitLock.current = false;
-      setPending(false);
     }
   };
 
@@ -91,7 +85,7 @@ function ResourceFormDialog({ resource, onClose }: { resource?: ReservationResou
     >
       <Form {...form}>
         <form id="reservation-resource-form" noValidate onSubmit={(event) => { void form.handleSubmit(handleSubmit)(event); }}>
-          <fieldset disabled={pending} className="min-w-0 space-y-[var(--form-gap)] text-left">
+          <div className="space-y-[var(--form-gap)] text-left">
             <FormErrorSummary labels={LABELS} onNavigate={form.focusError} />
             <FormField control={form.control} name="rsrcSeCd" required render={({ field }) => (
               <FormItem>
@@ -155,7 +149,7 @@ function ResourceFormDialog({ resource, onClose }: { resource?: ReservationResou
                 <FormMessage />
               </FormItem>
             )} />
-          </fieldset>
+          </div>
         </form>
       </Form>
     </StandardModal>

@@ -480,7 +480,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["RSRC_READ"],"mode":"ANY"},
     "permissions": [
-      {"code":"RSRC_CREATE","action":"CREATE","source":"display"},
+      {"code":"RSRC_CREATE","action":"CREATE","source":"write"},
       {"code":"RSRC_READ","action":"READ","source":"entry"},
       {"code":"RSRC_UPDATE","action":"UPDATE","source":"write"}
     ]
@@ -1328,7 +1328,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "entry": {"permissions":["RSVT_READ"],"mode":"ANY"},
     "permissions": [
       {"code":"RSRC_READ","action":"READ","source":"display"},
-      {"code":"RSVT_CREATE","action":"CREATE","source":"display"},
+      {"code":"RSVT_CREATE","action":"CREATE","source":"write"},
       {"code":"RSVT_READ","action":"READ","source":"entry"},
       {"code":"RSVT_UPDATE","action":"UPDATE","source":"write"}
     ]
@@ -1342,6 +1342,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["RSVT_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"RSVT_CREATE","action":"CREATE","source":"write"},
       {"code":"RSVT_READ","action":"READ","source":"entry"},
       {"code":"RSVT_UPDATE","action":"UPDATE","source":"write"}
     ]

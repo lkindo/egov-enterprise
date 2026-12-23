@@ -29,22 +29,34 @@ interface Page<T> {
   list: T[];
   total: number;
 }
+interface MyReservationSearch {
+  past: boolean;
+  page: number;
+  size: number;
+}
+interface ResourceSearch {
+  rsrcNm?: string;
+  page: number;
+  size: number;
+}
 
 export const reservationService = {
   getTimetable: async (ymd: string) =>
     executeGeneratedOperation(getReservationTimetableOperation, { query: { ymd } }) as Promise<{ ymd: string; rows: TimetableRow[] }>,
-  getMine: async (params: { past: boolean; page: number; size: number }) =>
+  getMine: async (params: MyReservationSearch) =>
     executeGeneratedOperation(getMyReservationsOperation, { query: params }) as Promise<Page<Reservation>>,
   get: async (rsvtSn: number) =>
     executeGeneratedOperation(getReservationOperation, { path: { rsvtSn } }) as Promise<Reservation>,
-  create: async (body: ReservationInput) => executeGeneratedOperation(createReservationOperation, { body }),
+  create: async (body: ReservationInput) =>
+    executeGeneratedOperation(createReservationOperation, { body }),
   update: async (rsvtSn: number, body: ReservationInput) =>
     executeGeneratedOperation(updateReservationOperation, { path: { rsvtSn }, body }),
   cancel: async (rsvtSn: number, version: number, rtrcnRsn?: string) =>
     executeGeneratedOperation(cancelReservationOperation, { path: { rsvtSn }, body: { version, ...(rtrcnRsn ? { rtrcnRsn } : {}) } }),
-  getResources: async (params: { rsrcNm?: string; page: number; size: number }) =>
+  getResources: async (params: ResourceSearch) =>
     executeGeneratedOperation(getReservationResourcesOperation, { query: params }) as Promise<Page<ReservationResource>>,
-  createResource: async (body: ReservationResourceInput) => executeGeneratedOperation(createReservationResourceOperation, { body }),
+  createResource: async (body: ReservationResourceInput) =>
+    executeGeneratedOperation(createReservationResourceOperation, { body }),
   updateResource: async (rsrcSn: number, body: ReservationResourceInput) =>
     executeGeneratedOperation(updateReservationResourceOperation, { path: { rsrcSn }, body }),
 };

@@ -346,6 +346,7 @@ test('selective integrations are declared exactly and every evidence line points
     'memoreport -> notification via event:NotificationRequestedEvent',
     'note -> notification via event:NotificationRequestedEvent',
     'report -> memoreport via port:WorkReportLinks',
+    'reservation -> notification via event:NotificationRequestedEvent',
     'schedule -> notification via event:NotificationRequestedEvent',
     'sms -> addressbook via port:RecipientAddressBookSource',
     'sms -> notification via event:NotificationRequestedEvent',

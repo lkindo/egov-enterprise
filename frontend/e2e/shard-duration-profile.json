@@ -130,6 +130,7 @@
     "journeys/organization-policy.spec.ts": 2481,
     "journeys/portal-promotions.spec.ts": 9717,
     "journeys/public-navigation.spec.ts": 7611,
+    "journeys/reservations.spec.ts": 20000,
     "journeys/rewards.spec.ts": 9520,
     "journeys/schedules.spec.ts": 6683,
     "journeys/scraps.spec.ts": 19799,

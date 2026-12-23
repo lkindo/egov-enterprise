@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { StandardModal } from '@/app/components/ui/standard-modal';
@@ -9,8 +9,10 @@ import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormDescription, FormErrorSummary, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useAuth } from '@/contexts/AuthContext';
 import { useAppForm } from '@/hooks/useAppForm';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
+import { canPermission } from '@/lib/auth/permissions';
 import { failureMessage } from '@/lib/safe-error-log';
 import { reservationKeys, reservationService, type Reservation } from '@/services/business/reservation/reservationService';
 import { ReservationRequestSchema } from '@/types/generated-zod';
@@ -50,9 +52,9 @@ interface ReservationFormDialogProps {
 /** 예약과 예약 변경. 이미 시작한 예약은 종료와 사용 목적만 바꾼다. */
 export function ReservationFormDialog({ reservation, initial, onClose }: ReservationFormDialogProps) {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const canSave = canPermission(user, reservation ? 'RSVT_UPDATE' : 'RSVT_CREATE');
   const queryClient = useQueryClient();
-  const submitLock = useRef(false);
-  const [pending, setPending] = useState(false);
   const defaultValues = useMemo<ReservationFormValues>(() => (reservation
     ? {
         rsrcSn: reservation.rsrcSn,
@@ -79,12 +81,10 @@ export function ReservationFormDialog({ reservation, initial, onClose }: Reserva
   const taken = (chosen?.bookings ?? []).filter((booking) => booking.rsvtSn == null || booking.rsvtSn !== reservation?.rsvtSn)
     .map((booking) => dayShare(beginDate, booking.rsvtBgngDt, booking.rsvtEndDt));
 
+  const pending = form.formState.isSubmitting;
   const requestClose = useDirtyCloseGuard(form.formState.isDirty, onClose);
 
   const handleSubmit = async (values: ReservationFormValues) => {
-    if (submitLock.current) return;
-    submitLock.current = true;
-    setPending(true);
     const body = {
       rsrcSn: values.rsrcSn,
       rsvtNm: values.rsvtNm,
@@ -101,8 +101,6 @@ export function ReservationFormDialog({ reservation, initial, onClose }: Reserva
     } finally {
       // 겹쳐서 거절됐을 때도 다시 읽어, 그 사이 찬 시간이 아래 안내와 시간표에 보이게 한다.
       void queryClient.invalidateQueries({ queryKey: reservationKeys.root });
-      submitLock.current = false;
-      setPending(false);
     }
   };
 
@@ -133,7 +131,7 @@ export function ReservationFormDialog({ reservation, initial, onClose }: Reserva
       footer={(
         <>
           <Button type="button" variant="ghost" disabled={pending} onClick={requestClose}>취소</Button>
-          <Button type="submit" form="reservation-form" disabled={pending} aria-busy={pending || undefined}>
+          <Button type="submit" form="reservation-form" disabled={pending || !canSave} aria-busy={pending || undefined}>
             {pending ? '저장 중…' : reservation ? '변경 저장' : '예약하기'}
           </Button>
         </>
@@ -141,7 +139,7 @@ export function ReservationFormDialog({ reservation, initial, onClose }: Reserva
     >
       <Form {...form}>
         <form id="reservation-form" noValidate onSubmit={(event) => { void form.handleSubmit(handleSubmit)(event); }}>
-          <fieldset disabled={pending} className="min-w-0 space-y-[var(--form-gap)] text-left">
+          <div className="space-y-[var(--form-gap)] text-left">
             <FormErrorSummary labels={LABELS} onNavigate={form.focusError} />
             {started && <p className="text-xs text-muted-foreground">이미 시작한 예약입니다. 종료와 사용 목적만 바꿀 수 있습니다.</p>}
             <FormField
@@ -191,7 +189,7 @@ export function ReservationFormDialog({ reservation, initial, onClose }: Reserva
                 </FormItem>
               )}
             />
-          </fieldset>
+          </div>
         </form>
       </Form>
     </StandardModal>

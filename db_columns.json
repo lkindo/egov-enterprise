@@ -3656,6 +3656,106 @@
     "column_name": "rptp_sn"
   },
   {
+    "table_name": "tb_rsrc_info",
+    "column_name": "rsrc_sn"
+  },
+  {
+    "table_name": "tb_rsrc_info",
+    "column_name": "rsrc_se_cd"
+  },
+  {
+    "table_name": "tb_rsrc_info",
+    "column_name": "rsrc_nm"
+  },
+  {
+    "table_name": "tb_rsrc_info",
+    "column_name": "rsrc_pstn_nm"
+  },
+  {
+    "table_name": "tb_rsrc_info",
+    "column_name": "actc_nope"
+  },
+  {
+    "table_name": "tb_rsrc_info",
+    "column_name": "rsrc_expln"
+  },
+  {
+    "table_name": "tb_rsrc_info",
+    "column_name": "use_yn"
+  },
+  {
+    "table_name": "tb_rsrc_info",
+    "column_name": "version"
+  },
+  {
+    "table_name": "tb_rsrc_info",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_rsrc_info",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_rsrc_info",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_rsrc_info",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_rsvt_info",
+    "column_name": "rsvt_sn"
+  },
+  {
+    "table_name": "tb_rsvt_info",
+    "column_name": "rsrc_sn"
+  },
+  {
+    "table_name": "tb_rsvt_info",
+    "column_name": "bkr_id"
+  },
+  {
+    "table_name": "tb_rsvt_info",
+    "column_name": "rsvt_nm"
+  },
+  {
+    "table_name": "tb_rsvt_info",
+    "column_name": "rsvt_bgng_dt"
+  },
+  {
+    "table_name": "tb_rsvt_info",
+    "column_name": "rsvt_end_dt"
+  },
+  {
+    "table_name": "tb_rsvt_info",
+    "column_name": "rsvt_rtrcn_dt"
+  },
+  {
+    "table_name": "tb_rsvt_info",
+    "column_name": "rtrcn_rsn"
+  },
+  {
+    "table_name": "tb_rsvt_info",
+    "column_name": "version"
+  },
+  {
+    "table_name": "tb_rsvt_info",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_rsvt_info",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_rsvt_info",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_rsvt_info",
+    "column_name": "mdfcn_dt"
+  },
+  {
     "table_name": "tb_rward_manage",
     "column_name": "confm_yn"
   },

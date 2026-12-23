@@ -110,10 +110,11 @@ test.describe('회의실·차량 예약', () => {
       await row(operatorPage).getByRole('button', { name: /^10:00~12:00 최고관리자.* · 분기 점검 회의$/ }).click();
       const detail = operatorPage.getByRole('dialog', { name: '회의실 예약', exact: true });
       await detail.getByRole('button', { name: '예약 취소', exact: true }).click();
-      await detail.getByLabel(/^취소 사유/).fill('냉방 공사');
+      const cancelling = operatorPage.getByRole('dialog', { name: '예약 취소', exact: true });
+      await cancelling.getByLabel(/^취소 사유/).fill('냉방 공사');
       const [cancelled] = await Promise.all([
         operatorPage.waitForResponse((response) => new URL(response.url()).pathname === `${RESERVATION_API}/${rsvtSn}/cancel`, RESPONSE_WAIT),
-        detail.getByRole('button', { name: '예약 취소', exact: true }).click(),
+        cancelling.getByRole('button', { name: '예약 취소', exact: true }).click(),
       ]);
       expect(cancelled.status(), '담당자의 취소가 성공해야 한다').toBe(200);
       await expect(row(operatorPage).getByText('이날 예약이 없습니다.', { exact: true })).toBeVisible();

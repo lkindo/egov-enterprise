@@ -29,13 +29,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "c90b1bc589068fa02b4aa077e4510e0a6f7626a68bf5e5887d335813a81bb0c7"
+    "inventoryHash": "bb7303eab1baa66c9e050a15d4b6c4e56eb2c53f6d0265f4b0ad3d7d653c6878"
   },
   "summary": {
-    "records": 522,
-    "syntaxOccurrences": 618,
-    "ambiguousRecords": 472,
-    "unverifiedRecords": 522,
+    "records": 523,
+    "syntaxOccurrences": 619,
+    "ambiguousRecords": 473,
+    "unverifiedRecords": 523,
     "exactPopulations": {
       "filesystemRoutes": 118,
       "dynamicRoutePatterns": 13,
@@ -45,7 +45,7 @@
     "byKind": {
       "config-redirect": 11,
       "dynamic-segment": 13,
-      "form-producer": 73,
+      "form-producer": 74,
       "navigation-producer": 251,
       "page-redirect": 15,
       "query-builder": 30,
@@ -55,7 +55,7 @@
       "url-observer": 4
     },
     "bySurface": {
-      "navigation": 514,
+      "navigation": 515,
       "request-telemetry": 8
     }
   },
@@ -20245,6 +20245,45 @@
       },
       "evidence": {
         "source": "frontend/src/components/business/report/ReportCreateForm.tsx",
+        "detector": "jsx-form",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-6CF4C629172579",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "intercepted-submit",
+      "source": "frontend/src/components/business/reservation/ReservationCancelDialog.tsx",
+      "producerFile": "frontend/src/components/business/reservation/ReservationCancelDialog.tsx",
+      "consumerFile": null,
+      "routePattern": "unresolved",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form submission is intercepted before native navigation (react-hook-form-handle-submit); no URL state is emitted.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved",
+        "route-context-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "unverified",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/components/business/reservation/ReservationCancelDialog.tsx",
         "detector": "jsx-form",
         "occurrenceCount": 1
       }

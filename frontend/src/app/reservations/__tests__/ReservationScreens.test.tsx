@@ -1,0 +1,128 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactElement } from 'react';
+import type * as ReservationServiceModule from '@/services/business/reservation/reservationService';
+import MyReservationsClient from '../mine/MyReservationsClient';
+import ReservationTimetableClient from '../ReservationTimetableClient';
+
+const mocks = vi.hoisted(() => ({ permissions: ['RSVT_READ'], get: vi.fn(), getTimetable: vi.fn(), getMine: vi.fn(), toast: vi.fn(), confirm: vi.fn() }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'member', authorizationVersion: '1', permissions: mocks.permissions } }),
+  useOptionalAuth: () => ({ user: { id: 'member', authorizationVersion: '1', permissions: mocks.permissions } }),
+}));
+vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
+vi.mock('@/services/business/reservation/reservationService', async (load) => ({
+  ...await load<typeof ReservationServiceModule>(),
+  reservationService: { get: mocks.get, getTimetable: mocks.getTimetable, getMine: mocks.getMine },
+}));
+
+const ROOM = { rsrcSn: 1, rsrcSeCd: 'ROOM', rsrcNm: '대회의실', rsrcPstnNm: '본관 3층', actcNope: 20, usable: true, bookings: [
+  { rsvtSn: 31, mine: true, rsvtNm: '주간 회의', rsvtBgngDt: '2026-12-24T09:00:00', rsvtEndDt: '2026-12-24T10:00:00' },
+  { mine: false, rsvtBgngDt: '2026-12-24T11:00:00', rsvtEndDt: '2026-12-25T01:00:00' },
+] };
+const CAR = { rsrcSn: 2, rsrcSeCd: 'VHCL', rsrcNm: '업무용 차량', usable: false, bookings: [] };
+const DETAIL = { rsvtSn: 31, version: 0, rsrcSn: 1, rsrcSeCd: 'ROOM', rsrcNm: '대회의실', rsvtNm: '주간 회의',
+  rsvtBgngDt: '2026-12-24T09:00:00', rsvtEndDt: '2026-12-24T10:00:00', mine: true, started: false, changeable: true };
+
+const show = (ui: ReactElement) => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>,
+);
+const row = (name: string) => screen.findByRole('listitem', { name });
+
+describe('시간표', () => {
+  beforeEach(() => {
+    for (const mock of Object.values(mocks)) if (vi.isMockFunction(mock)) mock.mockReset();
+    mocks.permissions = ['RSVT_READ'];
+    mocks.getTimetable.mockResolvedValue({ ymd: '20261224', rows: [ROOM, CAR] });
+    mocks.get.mockResolvedValue(DETAIL);
+  });
+
+  it('내 예약은 열 수 있고, 볼 수 없는 예약은 그날 몫의 시간만 글자로 보인다', async () => {
+    show(<ReservationTimetableClient todayYmd="20261224" />);
+    const room = within(await row('대회의실'));
+
+    expect(room.getByText('11:00~24:00').closest('li')).toHaveTextContent('11:00~24:00 예약됨');
+    expect(room.getAllByRole('button')).toHaveLength(1);
+    fireEvent.click(room.getByRole('button', { name: '09:00~10:00 내 예약 · 주간 회의' }));
+    expect(await screen.findByRole('dialog', { name: '회의실 예약' })).toBeInTheDocument();
+    expect(mocks.get).toHaveBeenCalledWith(31);
+  });
+
+  it('예약 담당자에게 실려 온 남의 예약은 누가 무엇에 쓰는지 보인다', async () => {
+    mocks.getTimetable.mockResolvedValue({ ymd: '20261224', rows: [{ ...ROOM, bookings: [
+      { rsvtSn: 40, mine: false, bkrNm: '박담당', deptNm: '총무과', rsvtNm: '면접', rsvtBgngDt: '2026-12-24T13:00:00', rsvtEndDt: '2026-12-24T14:00:00' },
+    ] }] });
+    show(<ReservationTimetableClient todayYmd="20261224" />);
+
+    expect(await screen.findByRole('button', { name: '13:00~14:00 박담당 · 총무과 · 면접' })).toBeInTheDocument();
+  });
+
+  it('예약 단추는 등록 권한이 있을 때 예약을 받는 자원에만 있고, 고른 자원으로 창을 연다', async () => {
+    const first = show(<ReservationTimetableClient todayYmd="20261224" />);
+    await row('대회의실');
+    expect(screen.queryByRole('button', { name: /예약$/ })).not.toBeInTheDocument();
+    first.unmount();
+
+    mocks.permissions = ['RSVT_READ', 'RSVT_CREATE'];
+    show(<ReservationTimetableClient todayYmd="20261224" />);
+    expect(within(await row('업무용 차량')).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(await row('업무용 차량')).getByText('예약 안 받음')).toBeInTheDocument();
+    fireEvent.click(within(await row('대회의실')).getByRole('button', { name: '대회의실 예약' }));
+    expect(await within(await screen.findByRole('dialog', { name: '예약' })).findByLabelText(/^회의실·차량/)).toHaveValue('1');
+  });
+
+  it('날짜를 옮기면 그날을 읽고, 구분으로 좁힌다', async () => {
+    show(<ReservationTimetableClient todayYmd="20261224" />);
+    await row('대회의실');
+    fireEvent.click(screen.getByRole('button', { name: '차량' }));
+    expect(screen.queryByRole('listitem', { name: '대회의실' })).not.toBeInTheDocument();
+    expect(await row('업무용 차량')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '다음 날' }));
+    await waitFor(() => expect(mocks.getTimetable).toHaveBeenLastCalledWith('20261225'));
+    expect(screen.getByRole('heading', { name: '2026-12-25 (금)' })).toBeInTheDocument();
+  });
+
+  it('자원이 없으면 등록할 수 있는 사람에게만 관리 화면을 알려 준다', async () => {
+    mocks.getTimetable.mockResolvedValue({ ymd: '20261224', rows: [] });
+    const first = show(<ReservationTimetableClient todayYmd="20261224" />);
+    expect(await screen.findByText(/아직 등록되지 않았습니다/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '예약 자원 관리' })).not.toBeInTheDocument();
+    first.unmount();
+
+    mocks.permissions = ['RSVT_READ', 'RSRC_READ'];
+    show(<ReservationTimetableClient todayYmd="20261224" />);
+    expect(await screen.findByRole('link', { name: '예약 자원 관리' })).toHaveAttribute('href', '/admin/operation/resources');
+  });
+});
+
+describe('내 예약', () => {
+  beforeEach(() => {
+    for (const mock of Object.values(mocks)) if (vi.isMockFunction(mock)) mock.mockReset();
+    mocks.getMine.mockImplementation(async ({ past }: { past: boolean }) => (past
+      ? { list: [{ ...DETAIL, rsvtSn: 7, rsvtNm: '취소한 회의', changeable: false, rsvtRtrcnDt: '2026-12-01T10:00:00' }], total: 1 }
+      : { list: [{ ...DETAIL, started: true }], total: 1 }));
+    mocks.get.mockResolvedValue(DETAIL);
+  });
+
+  it('앞으로의 예약과 지난 예약을 나누어 읽고, 취소된 예약도 남아 있다', async () => {
+    show(<MyReservationsClient />);
+    expect(await screen.findByText('주간 회의')).toBeInTheDocument();
+    expect(screen.getByText('사용 중')).toBeInTheDocument();
+    expect(mocks.getMine).toHaveBeenLastCalledWith({ past: false, page: 1, size: 20 });
+
+    fireEvent.click(screen.getByRole('button', { name: '지난 예약' }));
+    expect(await screen.findByText('취소한 회의')).toBeInTheDocument();
+    expect(screen.getByText('취소됨')).toBeInTheDocument();
+    expect(mocks.getMine).toHaveBeenLastCalledWith({ past: true, page: 1, size: 20 });
+  });
+
+  it('상세를 누르면 그 예약을 다시 읽어 연다', async () => {
+    show(<MyReservationsClient />);
+    fireEvent.click(await screen.findByRole('button', { name: /대회의실 .* 상세$/ }));
+    expect(await screen.findByRole('dialog', { name: '회의실 예약' })).toBeInTheDocument();
+    expect(mocks.get).toHaveBeenCalledWith(31);
+  });
+});
