@@ -3,6 +3,7 @@ package nuri.api.schema;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import nuri.business.domain.deptjob.DeptJobRepository;
+import nuri.business.domain.notification.NotificationRepository;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.service.deptjob.DeptJobCommentService;
 import nuri.business.service.deptjob.DeptJobDeadlineReminderScheduler;
@@ -80,6 +81,7 @@ class DeptJobWorkflowIntegrationTest {
     @Autowired private DeptJobCommentService comments;
     @Autowired private DeptJobRepository jobs;
     @Autowired private UserRepository users;
+    @Autowired private NotificationRepository userNotifications;
     @Autowired private ApplicationEventPublisher events;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private DistributedSchedulerLock schedulerLock;
@@ -529,8 +531,9 @@ class DeptJobWorkflowIntegrationTest {
     }
 
     private List<Tuple> notifications() {
-        return jdbc.query("SELECT rcvr_id, noti_ttl_nm, noti_cn FROM tb_user_noti WHERE rcvr_id IN (?, ?, ?) ORDER BY noti_sn",
-                (row, index) -> tuple(row.getString(1), row.getString(2), row.getString(3)), assignee, other, registrar);
+        return userNotifications.findAll(Sort.by("notiSn")).stream()
+                .filter(row -> List.of(assignee, other, registrar).contains(row.getRcvrId()))
+                .map(row -> tuple(row.getRcvrId(), row.getNotiTtlNm(), row.getNotiCn())).toList();
     }
 
     private Long commentCount() {
