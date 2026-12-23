@@ -212,7 +212,9 @@ class GoldenSignalMetricsTest {
                     .contains("audit_log_executor_rejected_total{application=\"egov-enterprise\"} 1.0")
                     .contains("notification_dispatch_executor_rejected_total{application=\"egov-enterprise\"} 1.0")
                     .contains("async_uncaught_exceptions_total{application=\"egov-enterprise\",class=\"AsyncProbe\",method=\"run\"} 1.0")
-                    .contains("process_start_time_seconds{application=\"egov-enterprise\"}");
+                    .contains("process_start_time_seconds{application=\"egov-enterprise\"}")
+                    .contains("disk_free_bytes{application=\"egov-enterprise\",path=")
+                    .contains("disk_total_bytes{application=\"egov-enterprise\",path=");
         });
     }
 

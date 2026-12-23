@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -90,6 +90,20 @@ test('호스트 CA 파일 검사: 실디렉터리·읽기 가능 파일이면 �
       DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/missing.pem',
     }).length > 0);
 
+    // 비루트 컨테이너 계정·심볼릭 링크·권한 조합은 공통 fakeFs 헬퍼로 생성해 모든 경계 검증을 유지한다.
+    const makeFs = (overrides = {}) => ({
+      statSync: (p) => ({ isDirectory: () => p === caDir, isFile: () => p !== caDir }),
+      accessSync: () => {},
+      constants: { R_OK: 4 },
+      realpathSync: (p) => p,
+      ...overrides,
+    });
+    const scriptPath = fileURLToPath(new URL('./managed-db-env-check.mjs', import.meta.url));
+    const runCli = (args, envPatch = {}) => spawnSync(process.execPath, [scriptPath, ...args], {
+      env: { ...process.env, ...env, ...envPatch },
+      encoding: 'utf8',
+    });
+
     try {
       const linkCert = join(caDir, 'link.pem');
       symlinkSync('../outside.pem', linkCert);
@@ -98,318 +112,140 @@ test('호스트 CA 파일 검사: 실디렉터리·읽기 가능 파일이면 �
     } catch (err) {
       // Windows 비관리자 환경 등에서 심볼릭 링크 생성 권한(EPERM)이 없으면 realpathSync 목으로 탈출 탐지를 검증한다.
       if (err?.code !== 'EPERM') throw err;
-      const fakeFs = {
-        statSync: () => ({ isDirectory: () => true, isFile: () => true }),
-        accessSync: () => {},
-        constants: { R_OK: 4 },
-        realpathSync: (p) => (p === caDir ? '/etc/egov/ca' : '/etc/outside.pem'),
-      };
-      const problems = evaluateManagedDbCaFiles(env, fakeFs);
-      assert.ok(problems.some((p) => p.includes('바깥')));
+      assert.ok(evaluateManagedDbCaFiles(env, makeFs({ realpathSync: (p) => (p === caDir ? '/etc/egov/ca' : '/etc/outside.pem') })).some((p) => p.includes('바깥')));
     }
 
     // 같은 디렉터리 내부를 가리키더라도 절대 심볼릭 링크(최종 파일 및 상대 링크가 거치는 중간 디렉터리)는 거부하고, 내부 상대 심볼릭 링크는 허용한다.
     try {
       const absInsideLink = join(caDir, 'abs-inside.pem');
       symlinkSync(certPath, absInsideLink);
-      assert.ok(evaluateManagedDbCaFiles({
-        ...env,
-        DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/abs-inside.pem',
-      }).some((p) => p.includes('절대 심볼릭 링크')));
+      assert.ok(evaluateManagedDbCaFiles({ ...env, DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/abs-inside.pem' }).some((p) => p.includes('절대 심볼릭 링크')));
 
       const archiveReal = join(caDir, 'archive-real');
       mkdirSync(archiveReal);
       writeFileSync(join(archiveReal, 'root.pem'), 'dummy-root-cert');
       chmodSync(archiveReal, 0o755);
       chmodSync(join(archiveReal, 'root.pem'), 0o644);
-      const archiveLink = join(caDir, 'archive-abs');
-      symlinkSync(archiveReal, archiveLink);
-      const relViaAbsDir = join(caDir, 'via-abs-dir.pem');
-      symlinkSync('archive-abs/root.pem', relViaAbsDir);
-      assert.ok(evaluateManagedDbCaFiles({
-        ...env,
-        DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/via-abs-dir.pem',
-      }).some((p) => p.includes('절대 심볼릭 링크')));
+      symlinkSync(archiveReal, join(caDir, 'archive-abs'));
+      symlinkSync('archive-abs/root.pem', join(caDir, 'via-abs-dir.pem'));
+      assert.ok(evaluateManagedDbCaFiles({ ...env, DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/via-abs-dir.pem' }).some((p) => p.includes('절대 심볼릭 링크')));
 
-      const relInsideLink = join(caDir, 'rel-inside.pem');
-      symlinkSync('archive-real/root.pem', relInsideLink);
-      assert.deepEqual(evaluateManagedDbCaFiles({
-        ...env,
-        DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/rel-inside.pem',
-      }), []);
+      symlinkSync('archive-real/root.pem', join(caDir, 'rel-inside.pem'));
+      assert.deepEqual(evaluateManagedDbCaFiles({ ...env, DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/rel-inside.pem' }), []);
 
-      // 부모 디렉터리(..)를 나갔다 다시 들어오는 링크는 컨테이너 마운트(/app/certs/db) 바깥을 거치므로 거부하고,
-      // CA 루트 안의 하위 디렉터리에서 .. 로 올라오는 내부 상대 링크는 허용한다(CLI 엔트리포인트까지 함께 검증).
-      const bounceLink = join(caDir, 'bounce.pem');
-      symlinkSync('../ca/ca.pem', bounceLink);
-      assert.ok(evaluateManagedDbCaFiles({
-        ...env,
-        DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/bounce.pem',
-      }).some((p) => p.includes('바깥')));
+      symlinkSync('../ca/ca.pem', join(caDir, 'bounce.pem'));
+      assert.ok(evaluateManagedDbCaFiles({ ...env, DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/bounce.pem' }).some((p) => p.includes('바깥')));
 
       const subDir = join(caDir, 'sub');
       mkdirSync(subDir);
       chmodSync(subDir, 0o755);
-      const subRelLink = join(subDir, 'rel-up.pem');
-      symlinkSync('../ca.pem', subRelLink);
-      assert.deepEqual(evaluateManagedDbCaFiles({
-        ...env,
-        DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/sub/rel-up.pem',
-      }), []);
+      symlinkSync('../ca.pem', join(subDir, 'rel-up.pem'));
+      const relUpUrl = 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/sub/rel-up.pem';
+      assert.deepEqual(evaluateManagedDbCaFiles({ ...env, DB_URL: relUpUrl }), []);
 
-      const cliPath = fileURLToPath(new URL('./managed-db-env-check.mjs', import.meta.url));
-      const relUpCli = execFileSync(process.execPath, [cliPath, '--check-ca-files'], {
-        env: {
-          ...process.env,
-          ...env,
-          DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/sub/rel-up.pem',
-        },
-        encoding: 'utf8',
-      });
-      assert.match(relUpCli, /통과/);
-      const bounceCli = spawnSync(process.execPath, [cliPath, '--check-ca-files'], {
-        env: {
-          ...process.env,
-          ...env,
-          DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/bounce.pem',
-        },
-        encoding: 'utf8',
-      });
-      assert.equal(bounceCli.status, 1);
+      const relUpCli = runCli(['--check-ca-files'], { DB_URL: relUpUrl });
+      assert.equal(relUpCli.status, 0, relUpCli.stderr);
+      assert.match(relUpCli.stdout, /통과/);
+      assert.equal(runCli(['--check-ca-files'], { DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/bounce.pem' }).status, 1);
     } catch (err) {
       if (err?.code !== 'EPERM') throw err;
-      const absInsideFs = {
-        statSync: (p) => ({ isDirectory: () => p === caDir, isFile: () => p !== caDir }),
-        lstatSync: (p) => ({ isSymbolicLink: () => p === certPath }),
-        readlinkSync: () => '/host/etc/egov/db-ca/real-ca.pem',
-        accessSync: () => {},
-        constants: { R_OK: 4 },
-        realpathSync: (p) => p,
-      };
-      assert.ok(evaluateManagedDbCaFiles(env, absInsideFs).some((p) => p.includes('절대 심볼릭 링크')));
-
       const nestedArchiveDir = join(caDir, 'archive');
       const nestedRootPem = join(nestedArchiveDir, 'root.pem');
-      const viaAbsDirFs = {
+      const subDirPath = join(caDir, 'sub');
+      const subRelPath = join(subDirPath, 'rel-up.pem');
+      assert.ok(evaluateManagedDbCaFiles(env, makeFs({
+        lstatSync: (p) => ({ isSymbolicLink: () => p === certPath }),
+        readlinkSync: () => '/host/etc/egov/db-ca/real-ca.pem',
+      })).some((p) => p.includes('절대 심볼릭 링크')));
+      assert.ok(evaluateManagedDbCaFiles(env, makeFs({
         statSync: (p) => ({ isDirectory: () => p === caDir || p === nestedArchiveDir, isFile: () => p === certPath || p === nestedRootPem }),
         lstatSync: (p) => ({ isSymbolicLink: () => p === certPath || p === nestedArchiveDir }),
         readlinkSync: (p) => (p === certPath ? 'archive/root.pem' : '/host/etc/egov/db-ca/archive-real'),
-        accessSync: () => {},
-        constants: { R_OK: 4 },
         realpathSync: (p) => (p === caDir ? caDir : nestedRootPem),
-      };
-      assert.ok(evaluateManagedDbCaFiles(env, viaAbsDirFs).some((p) => p.includes('절대 심볼릭 링크')));
-
-      const relInsideFs = {
+      })).some((p) => p.includes('절대 심볼릭 링크')));
+      assert.deepEqual(evaluateManagedDbCaFiles(env, makeFs({
         statSync: (p) => ({ isDirectory: () => p === caDir || p === nestedArchiveDir, isFile: () => p === certPath || p === nestedRootPem }),
         lstatSync: (p) => ({ isSymbolicLink: () => p === certPath }),
         readlinkSync: () => 'archive/root.pem',
-        accessSync: () => {},
-        constants: { R_OK: 4 },
         realpathSync: (p) => (p === certPath ? nestedRootPem : p),
-      };
-      assert.deepEqual(evaluateManagedDbCaFiles(env, relInsideFs), []);
-
-      const parentBounceFs = {
+      })), []);
+      assert.ok(evaluateManagedDbCaFiles(env, makeFs({
         statSync: (p) => ({ isDirectory: () => p === caDir, isFile: () => p === certPath }),
         lstatSync: (p) => ({ isSymbolicLink: () => p === certPath }),
         readlinkSync: () => '../ca/ca.pem',
-        accessSync: () => {},
-        constants: { R_OK: 4 },
-        realpathSync: (p) => p,
-      };
-      assert.ok(evaluateManagedDbCaFiles(env, parentBounceFs).some((p) => p.includes('바깥')));
-
-      const subDirPath = join(caDir, 'sub');
-      const subRelPath = join(subDirPath, 'rel-up.pem');
-      const subRelFs = {
-        statSync: (p) => ({ isDirectory: () => p === caDir || p === subDirPath, isFile: () => p === subRelPath || p === certPath, mode: 0o40755 }),
-        lstatSync: (p) => ({ isSymbolicLink: () => p === subRelPath, mode: 0o40755 }),
-        readlinkSync: () => '../ca.pem',
-        accessSync: () => {},
-        constants: { R_OK: 4 },
-        realpathSync: (p) => (p === subRelPath ? certPath : p),
-      };
+      })).some((p) => p.includes('바깥')));
       assert.deepEqual(evaluateManagedDbCaFiles({
         ...env,
         DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/sub/rel-up.pem',
-      }, subRelFs), []);
+      }, makeFs({
+        statSync: (p) => ({ isDirectory: () => p === caDir || p === subDirPath, isFile: () => p === subRelPath || p === certPath, mode: 0o40755 }),
+        lstatSync: (p) => ({ isSymbolicLink: () => p === subRelPath, mode: 0o40755 }),
+        readlinkSync: () => '../ca.pem',
+        realpathSync: (p) => (p === subRelPath ? certPath : p),
+      })), []);
     }
 
-    // 중간 하위 디렉터리(archive)에 o+x 탐색 권한이 없으면(0700) 거부한다.
     const nestedDir = join(caDir, 'archive');
     const nestedCert = join(nestedDir, 'root.pem');
-    const unsearchableSubdirFs = {
+    assert.ok(evaluateManagedDbCaFiles(env, makeFs({
       statSync: (p) => ({ isDirectory: () => p === caDir || p === nestedDir, isFile: () => p === certPath || p === nestedCert, mode: p === nestedDir ? 0o40700 : (p === caDir ? 0o40755 : 0o100644) }),
       lstatSync: (p) => ({ isSymbolicLink: () => p === certPath, mode: p === nestedDir ? 0o40700 : 0o100644 }),
       readlinkSync: () => 'archive/root.pem',
-      accessSync: () => {},
-      constants: { R_OK: 4 },
       realpathSync: (p) => (p === certPath ? nestedCert : p),
-    };
-    assert.ok(evaluateManagedDbCaFiles(env, unsearchableSubdirFs).some((p) => p.includes('탐색 권한')));
+    })).some((p) => p.includes('탐색 권한')));
 
-    // 비루트 컨테이너 계정(spring)이 읽지 못하는 디렉터리(0700)·파일(0600) 권한은 거부한다.
-    const unsearchableDirFs = {
+    assert.ok(evaluateManagedDbCaFiles(env, makeFs({
       statSync: (p) => ({ isDirectory: () => p === caDir, isFile: () => p !== caDir, mode: p === caDir ? 0o40700 : 0o100644 }),
-      accessSync: () => {},
-      constants: { R_OK: 4 },
-      realpathSync: (p) => p,
-    };
-    assert.ok(evaluateManagedDbCaFiles(env, unsearchableDirFs).some((p) => p.includes('탐색 권한')));
-
-    const unreadableCertFs = {
+    })).some((p) => p.includes('탐색 권한')));
+    assert.ok(evaluateManagedDbCaFiles(env, makeFs({
       statSync: (p) => ({ isDirectory: () => p === caDir, isFile: () => p !== caDir, mode: p === caDir ? 0o40755 : 0o100600 }),
-      accessSync: () => {},
-      constants: { R_OK: 4 },
-      realpathSync: (p) => p,
-    };
-    assert.ok(evaluateManagedDbCaFiles(env, unreadableCertFs).some((p) => p.includes('읽기 권한')));
+    })).some((p) => p.includes('읽기 권한')));
 
-    // 컨테이너 실행 UID/GID 기준 정확 판정:
-    // - spring(100:101) 소유의 0750/0640 은 호스트 실행자 accessSync 실패와 무관하게 통과한다.
-    // - spring 소유 0004(uid=100, mode=0100004) 는 host other(r) 여도 컨테이너 소유자 읽기 비트가 없으므로 거부한다.
-    // - spring 그룹(gid=101) 0750/0640 은 통과하고, 소유·그룹 모두 다른 0705/0604 는 non-world-readable 이면 거부한다.
-    const springOwned0750Fs = {
-      statSync: (p) => ({
-        isDirectory: () => p === caDir,
-        isFile: () => p !== caDir,
-        mode: p === caDir ? 0o40750 : 0o100640,
-        uid: 100,
-        gid: 101,
-      }),
-      accessSync: () => { throw new Error('EACCES for host deployer'); },
-      constants: { R_OK: 4 },
-      realpathSync: (p) => p,
-    };
+    // 컨테이너 실행 UID/GID 기준 정확 판정(spring 100:101, group-only, non-owner).
+    const permFs = (dirMode, fileMode, uid, gid, accessSync = () => {}) => makeFs({
+      statSync: (p) => ({ isDirectory: () => p === caDir, isFile: () => p !== caDir, mode: p === caDir ? dirMode : fileMode, uid, gid }),
+      accessSync,
+    });
+    const hostDenied = () => { throw new Error('EACCES for host deployer'); };
+    const springOwned0750Fs = permFs(0o40750, 0o100640, 100, 101, hostDenied);
     assert.deepEqual(evaluateManagedDbCaFiles(env, springOwned0750Fs, { containerUid: 100, containerGid: 101 }), []);
     assert.ok(evaluateManagedDbCaFiles(env, springOwned0750Fs, { containerUid: 200, containerGid: 200 }).length >= 2);
     assert.deepEqual(evaluateManagedDbCaFiles(env, springOwned0750Fs, { deferRuntimeUid: true }), []);
 
-    const springOwned0004Fs = {
-      statSync: (p) => ({
-        isDirectory: () => p === caDir,
-        isFile: () => p !== caDir,
-        mode: p === caDir ? 0o40755 : 0o100004,
-        uid: 100,
-        gid: 101,
-      }),
-      accessSync: () => {},
-      constants: { R_OK: 4 },
-      realpathSync: (p) => p,
-    };
+    const springOwned0004Fs = permFs(0o40755, 0o100004, 100, 101);
     assert.ok(evaluateManagedDbCaFiles(env, springOwned0004Fs, { containerUid: 100, containerGid: 101 }).some((p) => p.includes('읽기 권한')));
     assert.ok(evaluateManagedDbCaFiles(env, springOwned0004Fs).some((p) => p.includes('읽기 권한')));
+    assert.deepEqual(evaluateManagedDbCaFiles(env, permFs(0o40750, 0o100640, 0, 101, hostDenied), { containerUid: 100, containerGid: 101 }), []);
+    assert.ok(evaluateManagedDbCaFiles(env, permFs(0o40705, 0o100640, 0, 101, hostDenied), { containerUid: 100, containerGid: 101 }).some((p) => p.includes('탐색 권한')));
 
-    const groupOwned0750Fs = {
-      statSync: (p) => ({
-        isDirectory: () => p === caDir,
-        isFile: () => p !== caDir,
-        mode: p === caDir ? 0o40750 : 0o100640,
-        uid: 0,
-        gid: 101,
-      }),
-      accessSync: () => { throw new Error('EACCES'); },
-      constants: { R_OK: 4 },
-      realpathSync: (p) => p,
-    };
-    assert.deepEqual(evaluateManagedDbCaFiles(env, groupOwned0750Fs, { containerUid: 100, containerGid: 101 }), []);
-
-    const groupNoExec0705Fs = {
-      statSync: (p) => ({
-        isDirectory: () => p === caDir,
-        isFile: () => p !== caDir,
-        mode: p === caDir ? 0o40705 : 0o100640,
-        uid: 0,
-        gid: 101,
-      }),
-      accessSync: () => { throw new Error('EACCES'); },
-      constants: { R_OK: 4 },
-      realpathSync: (p) => p,
-    };
-    assert.ok(evaluateManagedDbCaFiles(env, groupNoExec0705Fs, { containerUid: 100, containerGid: 101 }).some((p) => p.includes('탐색 권한')));
-
-    // CLI 엔트리포인트(--check-ca-files, 안전 하위 경로, 이탈 경로 및 미지원 인자 거부) — 공백·비ASCII 경로에서도 fileURLToPath 로 안전하게 실행한다.
+    // CLI 엔트리포인트(--check-ca-files, --print-sslrootcert, 안전 하위 경로, 이탈 경로 및 미지원 인자 거부).
     const nestedDirCli = join(caDir, 'nested');
     mkdirSync(nestedDirCli);
     chmodSync(nestedDirCli, 0o755);
-    const nestedCertCli = join(nestedDirCli, 'ca.pem');
-    writeFileSync(nestedCertCli, 'nested-cert');
-    chmodSync(nestedCertCli, 0o644);
+    writeFileSync(join(nestedDirCli, 'ca.pem'), 'nested-cert');
+    chmodSync(join(nestedDirCli, 'ca.pem'), 0o644);
 
-    const scriptPath = fileURLToPath(new URL('./managed-db-env-check.mjs', import.meta.url));
-    const okOut = execFileSync(process.execPath, [scriptPath, '--check-ca-files'], {
-      env: { ...process.env, ...env },
-      encoding: 'utf8',
-    });
-    assert.match(okOut, /통과/);
-
-    const deferCliOut = execFileSync(process.execPath, [scriptPath, '--check-ca-files', '--defer-runtime-uid'], {
-      env: { ...process.env, ...env },
-      encoding: 'utf8',
-    });
-    assert.match(deferCliOut, /통과/);
-
-    const uidGidCliOut = execFileSync(process.execPath, [scriptPath, '--check-ca-files', '--container-uid', '100', '--container-gid', '101'], {
-      env: { ...process.env, ...env },
-      encoding: 'utf8',
-    });
-    assert.match(uidGidCliOut, /통과/);
-
-    const onlyUidCli = spawnSync(process.execPath, [scriptPath, '--check-ca-files', '--container-uid', '100'], {
-      env: { ...process.env, ...env },
-      encoding: 'utf8',
-    });
-    assert.equal(onlyUidCli.status, 1);
-
-    const badUidCli = spawnSync(process.execPath, [scriptPath, '--check-ca-files', '--container-uid', 'spring', '--container-gid', '101'], {
-      env: { ...process.env, ...env },
-      encoding: 'utf8',
-    });
-    assert.equal(badUidCli.status, 1);
-
-    const printCertOut = execFileSync(process.execPath, [scriptPath, '--print-sslrootcert'], {
-      env: { ...process.env, ...env },
-      encoding: 'utf8',
-    });
-    assert.equal(printCertOut.trim(), '/app/certs/db/ca.pem');
-    const badPrintCert = spawnSync(process.execPath, [scriptPath, '--print-sslrootcert'], {
-      env: { ...process.env, ...env, DB_URL: 'jdbc:postgresql://localhost/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem' },
-      encoding: 'utf8',
-    });
-    assert.equal(badPrintCert.status, 1);
-
-    const nestedOkOut = execFileSync(process.execPath, [scriptPath, '--check-ca-files'], {
-      env: {
-        ...process.env,
-        ...env,
-        DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/nested/ca.pem',
-      },
-      encoding: 'utf8',
-    });
-    assert.match(nestedOkOut, /통과/);
-
-    const escapeCli = spawnSync(process.execPath, [scriptPath, '--check-ca-files'], {
-      env: {
-        ...process.env,
-        ...env,
-        DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/../../etc/passwd',
-      },
-      encoding: 'utf8',
-    });
-    assert.equal(escapeCli.status, 1);
-
-    const badCa = spawnSync(process.execPath, [scriptPath, '--check-ca-files'], {
-      env: { ...process.env, ...env, DB_SSL_CA_DIR: join(work, 'no-such-dir') },
-      encoding: 'utf8',
-    });
-    assert.equal(badCa.status, 1);
-
-    const badArg = spawnSync(process.execPath, [scriptPath, '--unknown-flag'], {
-      env: { ...process.env, ...env },
-      encoding: 'utf8',
-    });
-    assert.equal(badArg.status, 1);
+    for (const [args, envPatch, match] of [
+      [['--check-ca-files'], {}, /통과/],
+      [['--check-ca-files', '--defer-runtime-uid'], {}, /통과/],
+      [['--check-ca-files', '--container-uid', '100', '--container-gid', '101'], {}, /통과/],
+      [['--check-ca-files'], { DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/nested/ca.pem' }, /통과/],
+      [['--print-sslrootcert'], {}, /^\/app\/certs\/db\/ca\.pem\s*$/],
+    ]) {
+      const res = runCli(args, envPatch);
+      assert.equal(res.status, 0, `${args.join(' ')}: ${res.stderr}`);
+      assert.match(res.stdout, match);
+    }
+    for (const [args, envPatch] of [
+      [['--check-ca-files', '--container-uid', '100'], {}],
+      [['--check-ca-files', '--container-uid', 'spring', '--container-gid', '101'], {}],
+      [['--print-sslrootcert'], { DB_URL: 'jdbc:postgresql://localhost/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/ca.pem' }],
+      [['--check-ca-files'], { DB_URL: 'jdbc:postgresql://pg.managed.example.com:5432/egovdb?sslmode=verify-full&sslrootcert=/app/certs/db/../../etc/passwd' }],
+      [['--check-ca-files'], { DB_SSL_CA_DIR: join(work, 'no-such-dir') }],
+      [['--unknown-flag'], {}],
+    ]) {
+      assert.equal(runCli(args, envPatch).status, 1, args.join(' '));
+    }
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

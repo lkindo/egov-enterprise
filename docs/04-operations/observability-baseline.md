@@ -17,9 +17,9 @@
 | 내구 작업 상태 | `nuri_durable_work_jobs{status=...}`·`nuri_durable_work_oldest_due_age_seconds{status=...}`·`nuri_durable_work_enabled`·`nuri_durable_work_observation_healthy`·`nuri_durable_work_observation_age_seconds` — 커밋된 작업을 읽기 전용으로 집계 | [DurableWorkMetrics](../../business-core/src/main/java/nuri/business/service/system/job/DurableWorkMetrics.java), [DurableJobRepository](../../business-core/src/main/java/nuri/business/domain/system/job/DurableJobRepository.java), [후속 작업 재처리](durable-work-recovery.md) |
 | 내구 작업 실패 카운터 | `nuri_durable_work_failed_total{type=...}` — 실행기가 재시도 예산 소진(일반 실패·만료 임대 회수 포함)에 따른 FAILED 전이를 기록한 보조 신호. 재기동 전 누적 실패와 실행기 비활성 상태의 실패는 상태 gauge로 확인 | [DurableWorkDispatcher](../../business-core/src/main/java/nuri/business/service/system/job/DurableWorkDispatcher.java) |
 | OTLP 메트릭 push | 기본 꺼짐. `OTLP_METRICS_EXPORT_ENABLED=true` 와 `OTLP_METRICS_URL` 로 켠다(Boot 4 자체 기본값은 켜짐이라 설정으로 끈다) | [application.yml](../../api-server/src/main/resources/application.yml), [OtlpMetricsExportOptInTest](../../api-server/src/test/java/nuri/api/config/OtlpMetricsExportOptInTest.java) |
-| 경보 규칙 예시 | 429 지속·로그인 실패·첨부 점검 4건·내구 작업 3건 + 수집 대상 다운·부재 2건 + API 5xx·지연·Hikari 풀 타임아웃/대기 4건 + 비동기 실행기(감사·알림 거부, 처리하지 못한 예외) 3건(`critical` 4건·`warning` 14건), 총 18건 | [prometheus-alert-rules.yml](../../config/observability/prometheus-alert-rules.yml) |
-| Alertmanager 기본 템플릿 | 메일 수신처(`email-default`) + `critical`→증상 `warning`(풀 대기·지연) 및 풀 고갈→5xx 억제 규칙, 웹훅 주석 예시(`127.0.0.1:9093`, `obs-net` 전용). 기동할 때 `ALERT_SMTP_SMARTHOST`·`ALERT_EMAIL_FROM`·`ALERT_EMAIL_TO` 로 자리 표시(`*.invalid`)를 바꾼 사본을 읽으며, 셋 중 하나라도 비면 compose 단계에서 멈춘다 | [alertmanager.yml](../../config/observability/alertmanager.yml), [docker-compose.observability.yml](../../docker-compose.observability.yml) |
-| Grafana 기본 대시보드 | Golden Signals 대시보드 JSON 1종(API up·5xx 비율/RPS·p95 지연·HikariCP 활성/대기/타임아웃·429/로그인 401·`tb_sys_job` 상태/적체/실패) 자동 프로비저닝 | [egov-golden-signals.json](../../config/observability/grafana/dashboards/egov-golden-signals.json), [dashboards.yml](../../config/observability/grafana/provisioning/dashboards/dashboards.yml) |
+| 경보 규칙 예시 | 429 지속·로그인 실패·첨부 점검 4건·내구 작업 3건 + 수집 대상 다운·부재 2건 + 진입점 프로브(`edge`·`frontend`) 2건 + 디스크 여유 공간 1건 + API 5xx·지연·Hikari 풀 타임아웃/대기 4건 + 비동기 실행기(감사·알림 거부, 처리하지 못한 예외) 3건(`critical` 6건·`warning` 15건), 총 21건 | [prometheus-alert-rules.yml](../../config/observability/prometheus-alert-rules.yml) |
+| Alertmanager 기본 템플릿 | 메일 수신처(`email-default`) + `critical`→증상 `warning`(풀 대기·지연) 및 풀 고갈→5xx 억제 규칙, 웹훅 주석 예시(`127.0.0.1:9093`, `obs-net` 전용). 기동할 때 `ALERT_SMTP_SMARTHOST`·`ALERT_EMAIL_FROM`·`ALERT_EMAIL_TO` 로 자리 표시(`*.invalid`)를 바꾼 사본을 읽으며, 셋 중 하나라도 비면 compose 단계에서 멈춘다. SMTP 인증은 `ALERT_SMTP_AUTH_USERNAME`·`ALERT_SMTP_AUTH_PASSWORD_FILE` 을 둘 다 지정할 때만 켠다 | [alertmanager.yml](../../config/observability/alertmanager.yml), [docker-compose.observability.yml](../../docker-compose.observability.yml) |
+| Grafana 기본 대시보드 | Golden Signals 대시보드 JSON 1종(API up·5xx 비율/RPS·p95 지연·HikariCP 활성/대기/타임아웃·429/로그인 401·`tb_sys_job` 상태/적체/실패·edge/frontend 프로브·디스크 여유 비율) 자동 프로비저닝 | [egov-golden-signals.json](../../config/observability/grafana/dashboards/egov-golden-signals.json), [dashboards.yml](../../config/observability/grafana/provisioning/dashboards/dashboards.yml) |
 
 ⚠ 요청 제한 필터는 HTTP 관측 필터보다 먼저 응답을 끝낸다. 그래서 **429 는 `http_server_requests` 에 나타나지 않는다.**
 429 추세는 반드시 전용 카운터로 본다.
@@ -78,7 +78,17 @@ npm run verify:alerts
 Alertmanager 는 주소 형식을 첫 발송 때에야 보므로 기동 스크립트가 미리 본다: 값에는 영문·숫자와 `@ . _ + : , -` 만 쓰고,
 보내는 주소는 하나, 받는 주소는 쉼표로 이은 메일 주소, SMTP 서버는 `host:port` 다. 587·25 는 STARTTLS 로, 465 는 처음부터 TLS 로 붙는다.
 
-SMTP 인증(`smtp_auth_username`·`smtp_auth_password_file`)·TLS 없는 내부 중계·웹훅 전환은 템플릿 머리주석을 따라 기관이 고친다
+SMTP 인증은 별도 overlay 로 비밀 파일을 읽기 전용 마운트(`uid 65534` 읽기 가능)한 뒤 `ALERT_SMTP_AUTH_USERNAME` 과 `ALERT_SMTP_AUTH_PASSWORD_FILE`(컨테이너 안 절대 경로)을 둘 다 줄 때만 기동 스크립트가 `/tmp/alertmanager.yml` 에 주입한다(한쪽만 주거나 파일·문자 검사가 실패하면 기동을 멈추며, `Alertmanager` 가 멈추면 `depends_on` 으로 Prometheus 도 함께 멈춘다).
+
+```yaml
+# 서버 overlay 예시 — alertmanager SMTP 인증
+services:
+  alertmanager:
+    volumes:
+      - /etc/egov-service/alertmanager-smtp-password:/run/secrets/alertmanager_smtp_password:ro
+```
+
+`OBSERVABILITY_SUBNET` 을 바꿀 때는 `OBSERVABILITY_API_IP`(기본 `172.29.0.10`)와 `OBSERVABILITY_BLACKBOX_IP`(기본 `172.29.0.11`)도 같은 서브넷 안의 `ip_range` 밖 주소로 함께 맞춘다. TLS 없는 내부 중계·웹훅 전환은 템플릿 머리주석을 따라 기관이 고친다
 (웹훅만 쓰면 오버레이의 메일 필수값·기동 스크립트와, 두 라우트가 메일 수신처를 가리키는지 보는 [경보 계약](../../scripts/observability-alert-rules-contract.mjs)의 수신처 증거도 웹훅 `url_file` 기준으로 함께 고친다). 템플릿이나 메일 값을 바꾸면 `/-/reload` 가 아니라 컨테이너를
 다시 만든다(`... up -d --force-recreate alertmanager`) — 기동 때 만든 사본을 읽기 때문이다. 실제 전달은 시험 경보 한 건으로
 확인한다(`amtool alert add` 또는 임계값을 잠시 낮춘 규칙).
@@ -96,6 +106,9 @@ SMTP 인증(`smtp_auth_username`·`smtp_auth_password_file`)·TLS 없는 내부 
 | `EgovDurableWorkObservationFailed` | 집계 실패 또는 마지막 정상 집계 후 90초 초과 상태가 5분 지속 (`warning`) | DB 연결·읽기 권한·집계 제한 시간과 갱신 실행 경로. 이전 정상 집계 값은 유지한다 |
 | `EgovApiTargetDown` | 수집 대상(`up{job="egov-api"}`)의 스크레이프 실패가 2분 지속 (`critical`) | api 프로세스·컨테이너 상태와 관리 포트(`MANAGEMENT_PORT`·`MANAGEMENT_ADDRESS`) 도달 여부. 이 상태에서는 아래 경보가 발화하지 않는다 |
 | `EgovApiTargetAbsent` | `job="egov-api"` 수집 대상이 하나도 없는 상태가 5분 지속 (`critical`) | 스크레이프 설정의 `job_name` 과 대상 목록 |
+| `EgovEdgeTargetDown` | `blackbox-exporter` 의 `http://edge:8080/__edge/health` 프로브 또는 스크레이프 실패가 2분 지속 (`critical`) | `edge` 컨테이너 상태와 `obs-net`(`172.29.0.11:9115`) 프로브 경로 |
+| `EgovFrontendTargetDown` | `blackbox-exporter` 의 `http://frontend:3000/login` 프로브 또는 스크레이프 실패가 2분 지속 (`critical`) | `frontend` 컨테이너 상태와 프로브 응답 상태 |
+| `EgovDiskSpaceLow` | `disk_free_bytes / disk_total_bytes` 최소 비율이 15% 미만으로 10분 지속 (`warning`) | API 작업 경로(`.`)가 속한 볼륨 사용량과 보존 정리 스케줄러 상태(별도 첨부 볼륨은 `management.metrics.system.diskspace.paths` 추가 필요) |
 | `EgovApiServerErrorRateHigh` | HTTP 5xx(`outcome="SERVER_ERROR"`) 비율 5% 초과 AND 분당 5건 이상이 5분 지속 (`critical`) | api 오류 로그·DB 연결·최근 배포 및 503 풀 고갈 경보 동반 여부 |
 | `EgovDbConnectionPoolTimeout` | HikariCP 풀(`egov-hikaricp`) 획득 시간 초과가 5분 평균 분당 1건 이상 3분 지속 (`critical`) | 장기 트랜잭션·잠금 경합·`DB_POOL_MAX_SIZE` 와 외부 I/O의 DB 연결 점유 |
 | `EgovDbConnectionPoolPendingHigh` | 단일 복제본 최대 HikariCP 대기 스레드가 5개 이상 5분 지속 (`warning`) | 슬로우 쿼리·배경 실행자와 요청 풀 경합. `503` 타임아웃 전 조기 경보 |
@@ -165,7 +178,5 @@ required CI의 [`secret-scan`](../../.github/workflows/ci.yml)은 Node 운영 �
 
 - 로그 수집·보존 스택과 보존 기간: [PD-OPS-001](pending-decisions.md), [로그 보존 정책](log-retention-policy.md)
 - 외부 경보 수신 채널 자격·라우팅 확정(webhook/Slack/PagerDuty), 기관별 업무 대시보드, 온콜 책임
-- API 밖 구성 요소의 수집·경보: Prometheus 는 API 관리 포트 하나만 수집한다. 사용자 진입점인 Next(frontend)·edge, DB, 호스트 디스크는
-  수집도 경보도 없다 — Next·edge 가 멈춰도 `up{job="egov-api"}` 는 1 이라 경보가 울리지 않는다. 기관이 외부 가용성 감시(진입 URL 점검)와
-  DB·호스트 exporter 를 더한다
+- API 밖 구성 요소 중 내부 진입점(`edge`·`frontend`) 프로브와 API 볼륨 디스크 여유 비율은 관측 오버레이의 `blackbox-exporter`(`obs-net` `172.29.0.11:9115` 전용 바인딩) 및 Boot `DiskSpaceMetricsBinder` 로 포함한다. 외부 DNS·인증서·DB 서버 자체 메트릭과 호스트 수준 exporter(CPU·메모리·다중 마운트)는 도입 기관이 더한다
 - 운영 규모에서 정한 임계값: [기관 채택 통제 `operational-assurance`](../03-guides/governance-review-lifecycle.md#3-온라인-제품의-기관-도입)

@@ -448,12 +448,11 @@ export const GENERATOR_TOOL_PATHS = Object.freeze([
   { path: 'tools/project-composer/', axes: ['e2e'] },
   // 로컬 이관 작업공간(ADR-0041). 시험은 핵심 운영 계약(secret-scan :core)에서, 코드는 SAST 에서 본다.
   // 실제 packaged workspace 시험의 엔진 3파일은 이관 축, 생성 Groovy의 경로를 따라가는 보수적 reader는 backend/e2e도 고른다.
-  // backend/e2e의 정적 참조를 엔진 바이트의 직접 실행 증거로 해석하지 않는다. 나머지 UI/server/AI 는
-  // 기존 운영 계약·SAST·재사용 검증 경계를 유지한다. 파일 접두가 같은 다른 이름까지 새 축에 포함하지 않는다.
+  // 나머지 UI/server/AI 는 e2e 0번 샤드의 로컬 작업공간 브라우저 시험(browser/ui.test.mjs)·운영 계약·SAST·재사용 검증이 본다.
   { path: 'tools/migration-workspace/engine.mjs', exact: true, axes: ['backend', 'e2e', 'migration', 'mutationMigrationTool'] },
   { path: 'tools/migration-workspace/store.mjs', exact: true, axes: ['backend', 'e2e', 'migration', 'mutationMigrationTool'] },
   { path: 'tools/migration-workspace/inputs.mjs', exact: true, axes: ['backend', 'e2e', 'migration', 'mutationMigrationTool'] },
-  { path: 'tools/migration-workspace/', axes: [] },
+  { path: 'tools/migration-workspace/', axes: ['e2e'] },
   // 요구분석 작업공간은 독립 Node 실행기다. 운영 계약·SAST·재사용 검증이 해당 소스를 확인한다.
   { path: 'tools/requirements-workspace/', axes: [] },
   // 에이전트 하네스 — 실행 전 가드·스킬 안내 생성기와 세 도구의 훅 어댑터. 시험은 늘 도는 운영

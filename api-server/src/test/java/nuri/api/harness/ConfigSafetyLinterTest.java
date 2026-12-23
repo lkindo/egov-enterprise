@@ -1758,7 +1758,7 @@ class ConfigSafetyLinterTest {
             return violations;
         }
         Long apiIpValue = apiObsIp == null ? null : ipv4(apiObsIp);
-        if (apiIpValue == null || !inRange(apiIpValue, obsNet) || apiIpValue == obsGateway
+        if (apiIpValue == null || !inRange(apiIpValue, obsNet) || apiIpValue.equals(obsGateway)
                 || apiIpValue == obsNet[0] || apiIpValue == obsNet[1] || inRange(apiIpValue, obsRange)) {
             violations.add(COMPOSE_OBSERVABILITY + ": api obs-net 고정 주소(" + apiObsIp
                     + ")가 obs-net 서브넷 밖이거나 게이트웨이·동적 할당 구간과 겹칩니다.");
@@ -1770,6 +1770,32 @@ class ConfigSafetyLinterTest {
                 violations.add(COMPOSE_OBSERVABILITY + ": obs-net 서브넷(" + obsSubnetMatch.group(1).trim()
                         + ")이 egov-net(" + egovSubnetMatch.group(1).trim() + ")과 겹칩니다.");
             }
+        }
+
+        String blackboxBlock = composeServiceBlock(composeObsSrc, "blackbox-exporter");
+        if (blackboxBlock == null) {
+            violations.add(COMPOSE_OBSERVABILITY + ": 'blackbox-exporter' 서비스 블록이 없습니다.");
+            return violations;
+        }
+        Matcher bbListen = Pattern.compile("--web\\.listen-address=\\$\\{OBSERVABILITY_BLACKBOX_IP:-([0-9.]+)}:9115").matcher(blackboxBlock);
+        String bbIp = bbListen.find() ? bbListen.group(1).trim() : null;
+        if (bbIp == null || blackboxBlock.contains("0.0.0.0") || blackboxBlock.contains("::")) {
+            violations.add(COMPOSE_OBSERVABILITY + ": blackbox-exporter 는 ${OBSERVABILITY_BLACKBOX_IP:-<ipv4>}:9115 에만 바인딩해야 합니다.");
+        }
+        Matcher bbNetIp = Pattern.compile("(?m)^\\s*ipv4_address\\s*:\\s*\"?\\$\\{OBSERVABILITY_BLACKBOX_IP:-([0-9.]+)}\"?\\s*$").matcher(blackboxBlock);
+        String bbObsIp = bbNetIp.find() ? bbNetIp.group(1).trim() : null;
+        if (bbObsIp == null || (bbIp != null && !bbIp.equals(bbObsIp))) {
+            violations.add(COMPOSE_OBSERVABILITY + ": blackbox-exporter listen 주소와 obs-net 고정 주소가 일치하지 않습니다.");
+        } else {
+            Long bbVal = ipv4(bbObsIp);
+            if (bbVal == null || !inRange(bbVal, obsNet) || bbVal.equals(obsGateway) || bbVal == obsNet[0] || bbVal == obsNet[1]
+                    || inRange(bbVal, obsRange) || (apiIpValue != null && bbVal.equals(apiIpValue))) {
+                violations.add(COMPOSE_OBSERVABILITY + ": blackbox-exporter obs-net 고정 주소(" + bbObsIp + ")가 유효 구간 밖이거나 api/게이트웨이/동적 구간과 겹칩니다.");
+            }
+        }
+        Matcher bbHc = Pattern.compile("http://\\$\\{OBSERVABILITY_BLACKBOX_IP:-([0-9.]+)}:9115/-/healthy").matcher(blackboxBlock);
+        if (!bbHc.find() || (bbObsIp != null && !bbObsIp.equals(bbHc.group(1).trim()))) {
+            violations.add(COMPOSE_OBSERVABILITY + ": blackbox-exporter healthcheck 대상 IP가 obs-net 고정 주소와 다릅니다.");
         }
         return violations;
     }
@@ -1859,6 +1885,13 @@ class ConfigSafetyLinterTest {
                         .replace("172.29.0.10", "172.28.0.11")));
         broken.put("obs-net ip_range 누락", observabilityManagementIsolationViolations(
                 baseSrc, obsSrc.replaceFirst("(?m)^\\s*ip_range\\s*:.*\n", "")));
+        broken.put("blackbox 0.0.0.0 바인딩", observabilityManagementIsolationViolations(
+                baseSrc, obsSrc.replace("--web.listen-address=${OBSERVABILITY_BLACKBOX_IP:-172.29.0.11}:9115",
+                        "--web.listen-address=0.0.0.0:9115")));
+        broken.put("blackbox·api IP 충돌", observabilityManagementIsolationViolations(
+                baseSrc, obsSrc.replace("172.29.0.11", "172.29.0.10")));
+        broken.put("blackbox·게이트웨이 IP 충돌", observabilityManagementIsolationViolations(
+                baseSrc, obsSrc.replace("172.29.0.11", "172.29.0.1")));
 
         broken.forEach((name, violations) -> assertFalse(violations.isEmpty(), name));
     }

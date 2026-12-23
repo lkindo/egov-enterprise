@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 export const PATHS = Object.freeze({
   rules: 'config/observability/prometheus-alert-rules.yml',
   scrapeConfig: 'config/observability/prometheus.yml',
+  blackboxConfig: 'config/observability/blackbox.yml',
   alertmanager: 'config/observability/alertmanager.yml',
   observabilityCompose: 'docker-compose.observability.yml',
   grafanaDatasource: 'config/observability/grafana/provisioning/datasources/prometheus.yml',
@@ -57,11 +58,16 @@ export const REQUIRED_ALERTS = Object.freeze(['EgovRateLimitRejectionsSustained'
   'EgovAttachmentIntegrityObservationFailed', 'EgovDurableWorkFailed', 'EgovDurableWorkDueBacklog',
   'EgovDurableWorkObservationFailed', 'EgovApiServerErrorRateHigh', 'EgovDbConnectionPoolTimeout',
   'EgovDbConnectionPoolPendingHigh', 'EgovApiLatencyHigh', 'EgovApiTargetDown', 'EgovApiTargetAbsent',
+  'EgovEdgeTargetDown', 'EgovFrontendTargetDown', 'EgovDiskSpaceLow',
   'EgovAuditLogTasksRejected', 'EgovNotificationTasksRejected', 'EgovAsyncUncaughtExceptions']);
 
 const APPLICATION_TAG_EVIDENCE = [PATHS.applicationYml, 'application: ${spring.application.name'];
 // job 이름은 값 전체가 같아야 한다 — 앞부분만 같은 이름(egov-api-prod)이면 규칙의 job="egov-api" 가 대상을 잃는다.
-const SCRAPE_JOB_EVIDENCE = [PATHS.scrapeConfig, /^\s*-?\s*job_name\s*:\s*["']?egov-api["']?(?:\s+#.*)?\s*$/m];
+const scrapeJobEvidence = (name) => [PATHS.scrapeConfig, new RegExp(`^\\s*-?\\s*job_name\\s*:\\s*["']?${name}["']?(?:\\s+#.*)?\\s*$`, 'm')];
+const SCRAPE_JOB_EVIDENCE = scrapeJobEvidence('egov-api');
+const EDGE_PROBE_JOB_EVIDENCE = scrapeJobEvidence('egov-edge-probe');
+const FRONTEND_PROBE_JOB_EVIDENCE = scrapeJobEvidence('egov-frontend-probe');
+const BLACKBOX_IMAGE = 'prom/blackbox-exporter@sha256:92e05d5fe0df01d3980518dc42f07b778a8997048b57392ebc7f7391ebd7bb06';
 const applicationGauge = (...evidence) => ({
   labels: ['application'], evidence: [APPLICATION_TAG_EVIDENCE, ...evidence], labelValues: {},
 });
@@ -87,7 +93,42 @@ export const METRIC_BINDINGS = Object.freeze({
   up: {
     labels: ['job', 'instance'],
     evidence: [SCRAPE_JOB_EVIDENCE],
-    labelValues: { job: { 'egov-api': SCRAPE_JOB_EVIDENCE } },
+    labelValues: { job: {
+      'egov-api': SCRAPE_JOB_EVIDENCE,
+      'egov-edge-probe': EDGE_PROBE_JOB_EVIDENCE,
+      'egov-frontend-probe': FRONTEND_PROBE_JOB_EVIDENCE,
+    } },
+  },
+  probe_success: {
+    labels: ['job', 'instance'],
+    evidence: [
+      [PATHS.blackboxConfig, 'http_2xx:'],
+      [PATHS.observabilityCompose, BLACKBOX_IMAGE],
+      EDGE_PROBE_JOB_EVIDENCE,
+      FRONTEND_PROBE_JOB_EVIDENCE,
+    ],
+    labelValues: { job: {
+      'egov-edge-probe': EDGE_PROBE_JOB_EVIDENCE,
+      'egov-frontend-probe': FRONTEND_PROBE_JOB_EVIDENCE,
+    } },
+  },
+  disk_free_bytes: {
+    labels: ['application', 'path'],
+    evidence: [
+      APPLICATION_TAG_EVIDENCE,
+      [PATHS.goldenSignalMetricsTest, 'SystemMetricsAutoConfiguration.class'],
+      [PATHS.goldenSignalMetricsTest, 'disk_free_bytes{application=\\"egov-enterprise\\",path='],
+    ],
+    labelValues: {},
+  },
+  disk_total_bytes: {
+    labels: ['application', 'path'],
+    evidence: [
+      APPLICATION_TAG_EVIDENCE,
+      [PATHS.goldenSignalMetricsTest, 'SystemMetricsAutoConfiguration.class'],
+      [PATHS.goldenSignalMetricsTest, 'disk_total_bytes{application=\\"egov-enterprise\\",path='],
+    ],
+    labelValues: {},
   },
   security_ratelimit_rejected_total: {
     labels: ['application', 'bucket'],
@@ -413,11 +454,17 @@ export function evaluateAlertRules(files) {
     [PATHS.promtoolRunner, "'check', 'rules', '/rules/prometheus-alert-rules.yml'"],
     [PATHS.promtoolRunner, "'test', 'rules', '/rules/prometheus-alert-rules.test.yml'"],
     [PATHS.promtoolRunner, "'check-config', '/rules/alertmanager.yml'"],
+    [PATHS.promtoolRunner, BLACKBOX_IMAGE],
+    [PATHS.promtoolRunner, "'--config.check', '--config.file=/rules/blackbox.yml'"],
     [PATHS.scrapeConfig, 'alertmanager:9093'],
     [PATHS.alertmanager, /^ {2}receiver: email-default\r?$[\s\S]*^ {8}- severity = "critical"\r?\n {6}receiver: email-default\r?$[\s\S]*^ {2}- name: email-default\r?\n {4}email_configs:\s+- to: 'alert-recipient@alert-recipient\.invalid'\r?$/m], [PATHS.observabilityCompose, 'ALERT_EMAIL_TO:?'],
     [PATHS.alertmanager, 'inhibit_rules:'],
     [PATHS.observabilityCompose, 'prom/alertmanager@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba'],
+    [PATHS.observabilityCompose, BLACKBOX_IMAGE],
     [PATHS.observabilityCompose, 'ALERTMANAGER_HOST_BIND:-127.0.0.1'],
+    [PATHS.observabilityCompose, 'ALERT_SMTP_AUTH_USERNAME 과 ALERT_SMTP_AUTH_PASSWORD_FILE 은 함께 설정해야 합니다'],
+    [PATHS.observabilityCompose, 'ALERT_SMTP_AUTH_PASSWORD_FILE 은 읽을 수 있는 비어 있지 않은 일반 파일이어야 합니다'],
+    [PATHS.observabilityCompose, 'smtp_require_tls 줄을 찾지 못해 SMTP 인증을 주입하지 못했습니다'],
     [PATHS.observabilityCompose, '/var/lib/grafana/dashboards:ro'],
     [PATHS.grafanaDatasource, 'uid: prometheus'],
     [PATHS.grafanaDashboardProvider, '/var/lib/grafana/dashboards'],

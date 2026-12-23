@@ -106,7 +106,7 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
    [crypto-key-rotation.md](crypto-key-rotation.md)(§2 `ALGORITHM_KEY`, §7.1 주민번호 키링, §8 JWT)와
    [mfa-operations.md](mfa-operations.md) 를 따른다. 단일 서버에서 정할 값은 다음과 같다.
    - `COMPOSE_PROJECT_NAME` — 같은 서버의 다른 compose 프로젝트와 볼륨·네트워크 이름이 겹치지 않게 정한다.
-   - `DB_URL=jdbc:postgresql://db:5432/egovdb` (번들 DB), `DB_USERNAME`·`DB_PASSWORD` — 번들 DB 는 첫 기동 때 이 계정으로 만들어진다.
+   - `DB_URL=jdbc:postgresql://db:5432/egovdb` (번들 DB), `DB_USERNAME`·`DB_PASSWORD` — 번들 DB 는 첫 기동 때 이 계정으로 만들어진다. 외부 관리형 PostgreSQL 은 `DEPLOY_DB_MODE=managed` 로 두며, 수신기는 번들 DB 덤프·반복 실패 덤프 상한을 건너뛰고 `docker-compose.managed-db.yml` 을 `DEPLOY_COMPOSE_OVERLAY` 앞에 겹친다(백업·복원은 공급자 절차, 잘못된 값은 기동 전 거부).
    - `CORS_ORIGIN_1=https://<접속 주소>`
    - `MAIL_HOST` — SMTP 가 없으면 `127.0.0.1`. 기동은 되지만 메일은 나가지 않는다.
    - `FILE_UPLOAD_ALLOW_UNSCANNED` — 검사기 없는 이미지면 `true`([upload-malware-scanning.md](upload-malware-scanning.md)).

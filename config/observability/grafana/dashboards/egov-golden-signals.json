@@ -398,6 +398,60 @@
         }
       ],
       "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "0": { "color": "red", "index": 1, "text": "DOWN" },
+                "1": { "color": "green", "index": 0, "text": "UP" }
+              },
+              "type": "value"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 6, "x": 12, "y": 24 },
+      "id": 10,
+      "title": "Edge & Frontend Probe Health",
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "min(probe_success{job=\"egov-edge-probe\"})",
+          "legendFormat": "edge",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "min(probe_success{job=\"egov-frontend-probe\"})",
+          "legendFormat": "frontend",
+          "refId": "B"
+        }
+      ],
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "percent", "min": 0, "max": 100 },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 6, "x": 18, "y": 24 },
+      "id": 11,
+      "title": "API Disk Free Ratio (%)",
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "min by (application) (disk_free_bytes{} / clamp_min(disk_total_bytes{}, 1)) * 100",
+          "legendFormat": "{{application}} free %",
+          "refId": "A"
+        }
+      ],
+      "type": "timeseries"
     }
   ],
   "refresh": "30s",

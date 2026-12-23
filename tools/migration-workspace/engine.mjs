@@ -16,6 +16,9 @@ const VENDORS = {
   mariadb: { port: 3306, driver: 'org.mariadb.jdbc.Driver', adapter: 'mariadb-catalog' },
   sqlserver: { port: 1433, driver: 'com.microsoft.sqlserver.jdbc.SQLServerDriver', adapter: 'sqlserver-catalog' },
 };
+// PostgreSQL catalog adapter covers these 24 schema-scoped object kinds without PARTIAL findings.
+// PARTITION, GRANT, JOB always emit PARTIAL findings in PostgreSqlSourceAdapter and remain opt-in outside default discovery.
+const POSTGRES_OBJECT_KINDS = 'TABLE,COLUMN,PRIMARY_KEY,UNIQUE_KEY,FOREIGN_KEY,CHECK_CONSTRAINT,DEFAULT_CONSTRAINT,INDEX,SEQUENCE,IDENTITY,VIEW,MATERIALIZED_VIEW,ROUTINE,FUNCTION,PROCEDURE,TRIGGER,TYPE,DOMAIN,ENUM,COLLATION,EXTENSION,POLICY,COMMENT,EXTERNAL_OBJECT';
 const OPERATIONS = new Set(['discover', 'profile', 'app-scan', 'term-suggest', 'mapping-generate', 'plan', 'validate', 'dry-run', 'commit']);
 const LOADS = new Set(['dry-run', 'commit']);
 const IMPORTS = new Set(['skeleton', 'ledger', 'confirmed-ledger', 'review', 'standard-columns']);
@@ -524,7 +527,7 @@ export function createEngine({ store, jarPath, javaPath, gitPath, spawnImpl = sp
     const source = async (drivers = true) => {
       const profile = state.profiles.source;
       if (!profile) fail('PROFILE_REQUIRED', '원천 프로필을 준비하세요.');
-      add('source-adapter', VENDORS[profile.vendor].adapter); add('schemas', profile.schema); add('object-kinds', 'TABLE,COLUMN,PRIMARY_KEY');
+      add('source-adapter', VENDORS[profile.vendor].adapter); add('schemas', profile.schema); add('object-kinds', profile.vendor === 'postgresql' ? POSTGRES_OBJECT_KINDS : 'TABLE,COLUMN,PRIMARY_KEY');
       if (drivers && profile.vendor !== 'postgresql') {
         if (!profile.driverJar) fail('DRIVER_REQUIRED', '선택한 DB의 로컬 JDBC JAR가 필요합니다.');
         add('source-driver-jar', await regularPath(profile.driverJar)); add('source-driver-class', profile.driverClass);

@@ -284,6 +284,13 @@ file:
       path-style: ${FILE_STORAGE_S3_PATH_STYLE:true}
 
 server:
+  tomcat:
+    # 가상 스레드 활성화 상태에서도 동시 소켓·대기 큐·유휴 keep-alive 상한을 명시해 파일 디스크립터·메모리 포화를 막는다.
+    max-connections: 4096
+    accept-count: 100
+    connection-timeout: 20s
+    keep-alive-timeout: 20s
+    max-keep-alive-requests: 100
   servlet:
     encoding:
       charset: UTF-8

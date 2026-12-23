@@ -56,29 +56,14 @@ const GIT_LOCAL_ENVIRONMENT_KEYS = [
   'GIT_SHALLOW_FILE', 'GIT_COMMON_DIR',
 ];
 
-function runGit(root, args) {
+function gitEnv() {
   const environment = { ...process.env };
   for (const key of GIT_LOCAL_ENVIRONMENT_KEYS) delete environment[key];
-  return execFileSync('git', args, {
-    cwd: root,
-    encoding: 'utf8',
-    env: environment,
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim();
+  return environment;
 }
 
-function runGitBuffer(root, args) {
-  const environment = { ...process.env };
-  for (const key of GIT_LOCAL_ENVIRONMENT_KEYS) delete environment[key];
-  return execFileSync('git', args, {
-    cwd: root,
-    encoding: 'buffer',
-    env: environment,
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-}
+const runGit = (root, args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', env: gitEnv(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const runGitBuffer = (root, args) => execFileSync('git', args, { cwd: root, encoding: 'buffer', env: gitEnv(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
 
 function writeCanonicalIndex(root, value) {
   const target = join(root, 'config', 'ui-quality-baseline-index.json');
@@ -1557,176 +1542,104 @@ test('combined v2 seal commits the exact raw-derived automated projection', () =
 });
 
 test('combined v2 rejects substituted plans, relocated task evidence, and relabeled r12 automation', () => {
-  const substitutedState = sampleCombinedSummary();
-  substitutedState.automated.stateCases[0].caseId = `uiq-${'f'.repeat(20)}`;
-  assert.throws(() => assertCombinedCompactSummary(substitutedState), /exact r13 execution plan/u);
-
-  const relocatedTask = sampleCombinedSummary();
-  const taskCases = relocatedTask.automated.stateCases.filter(
-    ({ requiredTaskEvidenceId }) => requiredTaskEvidenceId !== null,
-  );
-  [taskCases[0].requiredTaskEvidenceId, taskCases[1].requiredTaskEvidenceId] = [
-    taskCases[1].requiredTaskEvidenceId,
-    taskCases[0].requiredTaskEvidenceId,
-  ];
-  assert.throws(() => assertCombinedCompactSummary(relocatedTask), /exact r13 execution plan/u);
-
-  const wrongPlanHash = sampleCombinedSummary();
-  wrongPlanHash.provenance.executionPlanHash = 'f'.repeat(64);
-  assert.throws(() => assertCombinedCompactSummary(wrongPlanHash), /frozen r13 manifest and execution plan/u);
-
-  const relabeledR12 = sampleCombinedSummary();
-  relabeledR12.automated = assertCanonicalJsonBytes(readFileSync(new URL(
-    `../config/ui-quality-baseline/summaries/sha256-${R12_PUBLISHED_DIGEST}.json`,
-    import.meta.url,
+  const r12Automated = assertCanonicalJsonBytes(readFileSync(new URL(
+    `../config/ui-quality-baseline/summaries/sha256-${R12_PUBLISHED_DIGEST}.json`, import.meta.url,
   ))).automated;
-  assert.throws(() => assertCombinedCompactSummary(relabeledR12), /historical r12 automated payload/u);
-
-  const relabeledAttempt = sampleCombinedSummary();
-  relabeledAttempt.baselineRunId = 'r999';
-  assert.throws(() => assertCombinedCompactSummary(relabeledAttempt), /exact new r13|identity/u);
+  for (const [mutate, pattern] of [
+    [c => { c.automated.stateCases[0].caseId = `uiq-${'f'.repeat(20)}`; }, /exact r13 execution plan/u],
+    [c => {
+      const t = c.automated.stateCases.filter(({ requiredTaskEvidenceId }) => requiredTaskEvidenceId !== null);
+      [t[0].requiredTaskEvidenceId, t[1].requiredTaskEvidenceId] = [t[1].requiredTaskEvidenceId, t[0].requiredTaskEvidenceId];
+    }, /exact r13 execution plan/u],
+    [c => { c.provenance.executionPlanHash = 'f'.repeat(64); }, /frozen r13 manifest and execution plan/u],
+    [c => { c.automated = r12Automated; }, /historical r12 automated payload/u],
+    [c => { c.baselineRunId = 'r999'; }, /exact new r13|identity/u],
+  ]) {
+    const mutated = sampleCombinedSummary(); mutate(mutated);
+    assert.throws(() => assertCombinedCompactSummary(mutated), pattern);
+  }
 });
 
 test('combined v2 rejects 47/48, extra, and duplicate manual scenario/check populations', () => {
-  const missing = sampleCombinedSummary();
-  missing.manual.observations.pop();
-  missing.manual.completedEvidenceCount = 47;
-  recomputeManualDigest(missing);
-  assert.throws(() => assertCombinedCompactSummary(missing), /exact 48|8x6|manual population/u);
-
-  const extra = sampleCombinedSummary();
-  extra.manual.observations.push(structuredClone(extra.manual.observations[0]));
-  extra.manual.completedEvidenceCount = 49;
-  recomputeManualDigest(extra);
-  assert.throws(() => assertCombinedCompactSummary(extra), /exact 48|8x6|manual population/u);
-
-  const duplicate = sampleCombinedSummary();
-  duplicate.manual.observations.at(-1).scenarioId = duplicate.manual.observations[0].scenarioId;
-  duplicate.manual.observations.at(-1).checkId = duplicate.manual.observations[0].checkId;
-  duplicate.manual.observations.at(-1).environment = duplicate.manual.observations[0].environment;
-  recomputeManualDigest(duplicate);
-  assert.throws(() => assertCombinedCompactSummary(duplicate), /unique scenarioId.*checkId|8x6/u);
+  for (const [mutate, pattern] of [
+    [c => { c.manual.observations.pop(); c.manual.completedEvidenceCount = 47; }, /exact 48|8x6|manual population/u],
+    [c => { c.manual.observations.push(structuredClone(c.manual.observations[0])); c.manual.completedEvidenceCount = 49; }, /exact 48|8x6|manual population/u],
+    [c => {
+      const [first, last] = [c.manual.observations[0], c.manual.observations.at(-1)];
+      Object.assign(last, { scenarioId: first.scenarioId, checkId: first.checkId, environment: first.environment });
+    }, /unique scenarioId.*checkId|8x6/u],
+  ]) {
+    const mutated = sampleCombinedSummary(); mutate(mutated); recomputeManualDigest(mutated);
+    assert.throws(() => assertCombinedCompactSummary(mutated), pattern);
+  }
 });
 
 test('combined v2 rejects mixed provenance, wrong binding digests, and incomplete manual statuses', () => {
-  const mixed = sampleCombinedSummary();
-  mixed.manual.observations[0].protocolHash = 'e'.repeat(64);
-  recomputeManualDigest(mixed);
-  assert.throws(() => assertCombinedCompactSummary(mixed), /protocol.*same|mixed provenance/u);
-
-  for (const verificationField of [
-    'protocolHashVerifiedAtStart',
-    'protocolHashVerifiedAtFinish',
-  ]) {
-    const unverifiedSession = sampleCombinedSummary();
-    unverifiedSession.manual.observations[0][verificationField] = false;
-    recomputeManualDigest(unverifiedSession);
-    assert.throws(
-      () => assertCombinedCompactSummary(unverifiedSession),
-      /protocol hash must use the same automated provenance/u,
-    );
-  }
-
-  const wrongAutomatedDigest = sampleCombinedSummary();
-  wrongAutomatedDigest.manual.automatedEvidenceDigest = 'f'.repeat(64);
-  assert.throws(() => assertCombinedCompactSummary(wrongAutomatedDigest), /automated evidence digest/u);
-
-  const wrongManualDigest = sampleCombinedSummary();
-  wrongManualDigest.manual.evidenceDigest = 'f'.repeat(64);
-  assert.throws(() => assertCombinedCompactSummary(wrongManualDigest), /manual evidence digest/u);
-
-  const wrongObservationDigest = sampleCombinedSummary();
-  wrongObservationDigest.manual.observations[0].evidenceDigest = 'f'.repeat(64);
-  wrongObservationDigest.manual.evidenceDigest = sha256Hex(canonicalJsonBytes(
-    wrongObservationDigest.manual.observations,
-  ));
-  assert.throws(() => assertCombinedCompactSummary(wrongObservationDigest), /evidenceDigest.*bound/u);
-
-  for (const status of ['blocked', 'not-run', 'invalid']) {
-    const incomplete = sampleCombinedSummary();
-    incomplete.manual.observations[0].status = status;
-    recomputeManualDigest(incomplete);
-    assert.throws(
-      () => assertCombinedCompactSummary(incomplete),
+  const cases = [
+    [c => { c.manual.observations[0].protocolHash = 'e'.repeat(64); recomputeManualDigest(c); }, /protocol.*same|mixed provenance/u],
+    ...['protocolHashVerifiedAtStart', 'protocolHashVerifiedAtFinish'].map(field => [
+      c => { c.manual.observations[0][field] = false; recomputeManualDigest(c); }, /protocol hash must use the same automated provenance/u,
+    ]),
+    [c => { c.manual.automatedEvidenceDigest = 'f'.repeat(64); }, /automated evidence digest/u],
+    [c => { c.manual.evidenceDigest = 'f'.repeat(64); }, /manual evidence digest/u],
+    [c => {
+      c.manual.observations[0].evidenceDigest = 'f'.repeat(64);
+      c.manual.evidenceDigest = sha256Hex(canonicalJsonBytes(c.manual.observations));
+    }, /evidenceDigest.*bound/u],
+    ...['blocked', 'not-run', 'invalid'].map(status => [
+      c => { c.manual.observations[0].status = status; recomputeManualDigest(c); },
       /manual.*status|pass.*fail|complete/u,
       `${status} must never count as completed manual evidence`,
-    );
+    ]),
+  ];
+  for (const [mutate, pattern, message] of cases) {
+    const mutated = sampleCombinedSummary(); mutate(mutated);
+    assert.throws(() => assertCombinedCompactSummary(mutated), pattern, message);
   }
 });
 
 test('combined v2 closes environment, reviewer-role, redaction, and privacy-safe field vocabularies', () => {
-  const invalidEnvironment = sampleCombinedSummary();
-  invalidEnvironment.manual.observations[0].environment = 'simulation';
-  recomputeManualDigest(invalidEnvironment);
-  assert.throws(() => assertCombinedCompactSummary(invalidEnvironment), /environment/u);
-
-  const namedReviewer = sampleCombinedSummary();
-  namedReviewer.manual.observations[0].reviewerRole = 'named-person';
-  recomputeManualDigest(namedReviewer);
-  assert.throws(() => assertCombinedCompactSummary(namedReviewer), /reviewer role/u);
-
-  const pendingRedaction = sampleCombinedSummary();
-  pendingRedaction.manual.observations[0].redaction.status = 'pending';
-  recomputeManualDigest(pendingRedaction);
-  assert.throws(() => assertCombinedCompactSummary(pendingRedaction), /redaction/u);
-
-  for (const forbiddenField of [
-    'rawPath', 'url', 'locator', 'dom', 'request', 'response',
-    'authorization', 'ipAddress', 'reviewerName',
-  ]) {
-    const unsafe = sampleCombinedSummary();
-    unsafe.manual.observations[0][forbiddenField] = 'forbidden';
-    recomputeManualDigest(unsafe);
-    assert.throws(
-      () => assertCombinedCompactSummary(unsafe),
+  const cases = [
+    [c => { c.manual.observations[0].environment = 'simulation'; }, /environment/u],
+    [c => { c.manual.observations[0].reviewerRole = 'named-person'; }, /reviewer role/u],
+    [c => { c.manual.observations[0].redaction.status = 'pending'; }, /redaction/u],
+    ...['rawPath', 'url', 'locator', 'dom', 'request', 'response', 'authorization', 'ipAddress', 'reviewerName'].map(field => [
+      c => { c.manual.observations[0][field] = 'forbidden'; },
       /closed key set|forbidden|privacy/u,
-      `${forbiddenField} must not enter durable evidence`,
-    );
+      `${field} must not enter durable evidence`,
+    ]),
+  ];
+  for (const [mutate, pattern, message] of cases) {
+    const mutated = sampleCombinedSummary(); mutate(mutated); recomputeManualDigest(mutated);
+    assert.throws(() => assertCombinedCompactSummary(mutated), pattern, message);
   }
 });
 
 test('combined v2 cannot retrofit r12 protocol provenance or supersede any digest except published r12', () => {
-  const retrospective = sampleCombinedSummary();
-  retrospective.baselineRunId = 'r12';
+  const retrospective = sampleCombinedSummary(); retrospective.baselineRunId = 'r12';
   assert.throws(() => assertCombinedCompactSummary(retrospective), /new run|r12|identity/u);
-
   const forgedR12 = sampleSummary();
-  forgedR12.provenance.protocolHash = 'c'.repeat(64);
-  forgedR12.provenance.protocolHashStatus = 'recorded';
+  Object.assign(forgedR12.provenance, { protocolHash: 'c'.repeat(64), protocolHashStatus: 'recorded' });
   assert.throws(() => assertCompactSummary(forgedR12), /not execution-captured|must remain null/u);
-
   assert.throws(() => buildPublishedIndexEntry({
-    summary: sampleCombinedSummary(),
-    immutableObjectIdentity: `git-blob-sha1:${'c'.repeat(40)}`,
-    createdAt: '2026-08-22T02:00:00.000Z',
-    supersedes: 'f'.repeat(64),
+    summary: sampleCombinedSummary(), immutableObjectIdentity: `git-blob-sha1:${'c'.repeat(40)}`,
+    createdAt: '2026-08-22T02:00:00.000Z', supersedes: 'f'.repeat(64),
   }), /exact published r12|supersede/u);
 });
 
 test('a human role attestation produces one approved historical summary and exact index entry', () => {
   const pending = sampleSummary();
-  const approved = approveR12CompactSummary(pending, {
-    reviewerRole: 'repository-governance',
-  });
+  const approved = approveR12CompactSummary(pending, { reviewerRole: 'repository-governance' });
   assert.equal(approved.redaction.status, 'approved');
   assert.equal(approved.redaction.humanReviewCompletedCount, 8);
   assert.equal(approved.redaction.humanReviewPendingCount, 0);
   assert.deepEqual(approved.redaction.approvedByRoles, ['repository-governance']);
   assert.doesNotMatch(approved.limitations.join(','), /human-redaction-review-pending/u);
-  assert.deepEqual(approved.promotion, {
-    status: 'partial-automated-evidence',
-    eligible: false,
-    blockerCodes: ['manual-at-evidence'],
-  });
+  assert.deepEqual(approved.promotion, { status: 'partial-automated-evidence', eligible: false, blockerCodes: ['manual-at-evidence'] });
   assertCompactSummary(approved);
 
   const createdAt = '2026-08-21T12:00:00.000Z';
-  const entry = buildPublishedIndexEntry({
-    summary: approved,
-    immutableObjectIdentity: `git-blob-sha1:${HEX40}`,
-    createdAt,
-    supersedes: null,
-  });
+  const entry = buildPublishedIndexEntry({ summary: approved, immutableObjectIdentity: `git-blob-sha1:${HEX40}`, createdAt, supersedes: null });
   assert.equal(entry.artifactDigest, sha256Hex(canonicalJsonBytes(approved)));
   assert.equal(entry.createdAt, createdAt);
   assert.equal(entry.retentionExpiry, '2036-08-18T12:00:00.000Z');
@@ -1736,15 +1649,8 @@ test('a human role attestation produces one approved historical summary and exac
   assert.equal(entry.supersedes, null);
 
   assert.throws(() => approveR12CompactSummary(pending, { reviewerRole: 'unknown-role' }), /reviewer role/u);
-  assert.throws(() => approveR12CompactSummary(approved, {
-    reviewerRole: 'repository-governance',
-  }), /pending summary/u);
-  assert.throws(() => buildPublishedIndexEntry({
-    summary: pending,
-    immutableObjectIdentity: `git-blob-sha1:${HEX40}`,
-    createdAt,
-    supersedes: null,
-  }), /approved/u);
+  assert.throws(() => approveR12CompactSummary(approved, { reviewerRole: 'repository-governance' }), /pending summary/u);
+  assert.throws(() => buildPublishedIndexEntry({ summary: pending, immutableObjectIdentity: `git-blob-sha1:${HEX40}`, createdAt, supersedes: null }), /approved/u);
 });
 
 test('Git attributes force canonical LF for tracked summary and index paths', () => {
