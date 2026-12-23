@@ -93,6 +93,21 @@ describe('일정 상세 화면', () => {
     expect(mocks.remove).not.toHaveBeenCalled();
   });
 
+  it('보고 있던 일정이 그 사이 옮겨졌으면 지우는 창을 열지 않고 바뀐 날짜를 보인다', async () => {
+    const following = [{ schdlSn: 8, version: 0, schdlBgngYmd: '20261231', sameContents: true }];
+    mocks.get.mockResolvedValue({ ...SCHEDULE, repeated: true, following });
+    renderPage();
+    const remove = await screen.findByRole('button', { name: '일정 삭제' });
+    mocks.get.mockResolvedValue({ ...SCHEDULE, version: 5, schdlBgngYmd: '20270110', schdlEndYmd: '20270110', repeated: true, following });
+
+    fireEvent.click(remove);
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('그 사이 일정이 바뀌었습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요.', 'error'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByText(/2027-01-10/)).toBeVisible();
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
   it('삭제가 실패하면 이유를 알리고 화면에 남으며, 처리하는 동안 다시 누를 수 없다', async () => {
     let rejectRemove!: (reason: unknown) => void;
     mocks.remove.mockReturnValueOnce(new Promise<void>((_, reject) => { rejectRemove = reject; }));

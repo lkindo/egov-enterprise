@@ -204,7 +204,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
   const canUploadAttachments = canPermission(user, 'FILE_UPLOAD');
   // 알림 기능이 없는 구성에서는 미리 알림을 묻지 않는다 — 골라도 아무에게도 가지 않는다.
   const canNotify = hasDeliveryChannel('notification');
-  const [allDay, beginYmd, beginHm, reminder, attendeeIds] = form.watch(['allDay', 'schdlBgngYmd', 'schdlBgngHm', 'bfhdNotiSeCd', 'attendeeIds']);
+  const [allDay, beginYmd, beginHm, reminder, attendeeIds, repeatUnit] = form.watch(['allDay', 'schdlBgngYmd', 'schdlBgngHm', 'bfhdNotiSeCd', 'attendeeIds', 'repeatUnit']);
   const attendees = attendeeIds ?? [];
   const [isPickerOpen, setPickerOpen] = useState(false);
   /** 참석자의 이름. 폼은 식별자만 보내므로 화면에 보일 이름은 따로 둔다. */
@@ -561,7 +561,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
                 </FormControl>
                 <FormDescription className="text-xs">
                   {reminderPassed(reminder ?? '', beginYmd ?? '', beginHm ?? '', allDay)
-                    ? '알림 시각이 지나 보내지 않습니다.'
+                    ? repeatUnit ? '첫 일정은 알림 시각이 지나 보내지 않고, 이후 일정에는 보냅니다.' : '알림 시각이 지나 보내지 않습니다.'
                     : '등록자와 불참하지 않은 참석자가 받습니다.'}
                 </FormDescription>
                 <FormMessage className="text-xs font-bold text-destructive-emphasis mt-1 ml-1" />

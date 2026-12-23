@@ -16,6 +16,7 @@ import nuri.business.service.user.NotificationReceivers.LockedUsers;
 import nuri.business.service.schedule.dto.ScheduleAttendeeDto;
 import nuri.business.service.schedule.dto.ScheduleDto;
 import nuri.business.service.schedule.dto.ScheduleFollowingDto;
+import nuri.business.service.schedule.dto.ScheduleInvitationDto;
 import nuri.business.service.schedule.dto.ScheduleMapper;
 import nuri.business.service.schedule.dto.ScheduleOccurrenceDto;
 import nuri.business.service.schedule.dto.ScheduleRepeatDto;
@@ -224,7 +225,7 @@ public class ScheduleService {
         ScheduleContents mine = contentsOf.apply(entity);
         String me = SecurityUtil.getCurrentEsntlId().orElse(null);
         List<ScheduleFollowingDto> following = new ArrayList<>();
-        List<ScheduleFollowingDto> invitations = new ArrayList<>();
+        List<ScheduleInvitationDto> invitations = new ArrayList<>();
         for (Schedule row : rows) {
             if (row.getSchdlSn().equals(entity.getSchdlSn())) {
                 continue;
@@ -233,10 +234,10 @@ public class ScheduleService {
             ScheduleFollowingDto item = new ScheduleFollowingDto(row.getSchdlSn(), row.getVersion(), row.getSchdlBgngYmd(),
                     row.getSchdlBgngHm(), contents.equals(mine));
             following.add(item);
-            boolean answersAlike = people.getOrDefault(row.getSchdlSn(), List.of()).stream().anyMatch(person -> person.esntlId().equals(me)
-                    && AttendanceResponse.follows(person.atndRspnsCd(), dto.getMyAtndRspnsCd()));
-            if (dto.getMyAtndRspnsCd() != null && answersAlike && contents.sameTimes(mine)) {
-                invitations.add(item);
+            if (dto.getMyAtndRspnsCd() != null && contents.sameTimes(mine)) {
+                people.getOrDefault(row.getSchdlSn(), List.of()).stream()
+                        .filter(person -> person.esntlId().equals(me) && AttendanceResponse.follows(person.atndRspnsCd(), dto.getMyAtndRspnsCd()))
+                        .forEach(person -> invitations.add(new ScheduleInvitationDto(item.schdlSn(), item.version(), item.schdlBgngYmd(), person.atndRspnsCd())));
             }
         }
         if (changes) {
@@ -320,26 +321,36 @@ public class ScheduleService {
         List<Schedule> rows = scheduleRepository.findBySchdlSnInOrderBySchdlSnAsc(
                 following.stream().map(ScheduleOccurrenceDto::schdlSn).toList());
         ScheduleFollowing.assertAsSeen(opened, following, rows.stream().map(ScheduleRepository.Occurrence::of).toList());
+        ScheduleFollowing.assertNotEnded(rows, ServiceTime.now());
         return rows;
     }
 
     /** 잠그기 전에 먼저 본다. 남의 일정 번호를 섞어 보내 그 행과 참석자를 잠그게 하지 못한다. */
-    private void assertFollowingAsSeen(Schedule opened, List<ScheduleOccurrenceDto> following) {
-        if (!following.isEmpty()) {
-            ScheduleFollowing.assertAsSeen(opened, following, scheduleRepository.findOccurrences(
-                    following.stream().map(ScheduleOccurrenceDto::schdlSn).toList()));
+    private List<ScheduleRepository.Occurrence> readFollowing(Schedule opened, List<ScheduleOccurrenceDto> following) {
+        if (following.isEmpty()) {
+            return List.of();
         }
+        List<ScheduleRepository.Occurrence> rows = scheduleRepository.findOccurrences(
+                following.stream().map(ScheduleOccurrenceDto::schdlSn).toList());
+        ScheduleFollowing.assertAsSeen(opened, following, rows);
+        return rows;
+    }
+
+    /** 이후 회차의 공유 범위까지 먼저 판정한다. 첨부를 준비하거나 사람을 세는 일보다 앞서야 거부 이유가 바뀌지 않는다. */
+    private void assertFollowingDeletable(Schedule opened, List<ScheduleOccurrenceDto> following) {
+        readFollowing(opened, following).forEach(row -> assertCompanyWideDelete(row.schdlSeCd()));
     }
 
     private static List<Long> numbersOf(Long schdlSn, List<ScheduleOccurrenceDto> following) {
         return Stream.concat(Stream.of(schdlSn), following.stream().map(ScheduleOccurrenceDto::schdlSn)).toList();
     }
 
-    /** 반복의 회차 날짜. 반복이 아니면 시작일 하나다. */
-    private static List<LocalDate> datesOf(ScheduleRepeatDto requested, LocalDate first) {
+    /** 반복의 회차마다 저장할 값. 반복이 아니면 하나다. */
+    private static List<ScheduleDraft> occurrencesOf(ScheduleRepeatDto requested, ScheduleDraft draft) {
         if (requested == null) {
-            return List.of(first);
+            return List.of(draft);
         }
+        LocalDate first = draft.beginDate();
         ScheduleRepeat repeat = new ScheduleRepeat(ScheduleRepeat.Unit.valueOf(requested.unit()), requested.every(),
                 requested.days() == null ? Set.of() : Set.copyOf(requested.days()),
                 LocalDate.parse(requested.lastYmd(), DateTimeFormatter.BASIC_ISO_DATE));
@@ -356,14 +367,13 @@ public class ScheduleService {
         if (dates.size() > ScheduleRepeat.MAX_OCCURRENCES) {
             throw ScheduleDraft.invalid("반복은 한 번에 " + ScheduleRepeat.MAX_OCCURRENCES + "회까지 등록할 수 있습니다. 끝내는 날을 당겨 주세요.");
         }
-        return dates;
+        return dates.stream().map(date -> draft.movedBy(ChronoUnit.DAYS.between(first, date))).toList();
     }
 
     /** 일정을 등록하고 번호를 돌려준다. 반복이면 회차마다 등록하고 첫 회차의 번호를 돌려준다. */
     @Transactional
     public Long createSchedule(String userId, ScheduleDto dto) {
-        ScheduleDraft draft = ScheduleDraft.of(dto, null);
-        List<LocalDate> dates = datesOf(dto.getRepeat(), draft.beginDate());
+        List<ScheduleDraft> occurrences = occurrencesOf(dto.getRepeat(), ScheduleDraft.of(dto, null));
         List<String> requested = ScheduleAttendees.requested(dto.getAttendeeIds(),
                 SecurityUtil.getCurrentEsntlId().orElse(null));
         List<String> invited = requested == null ? List.of() : requested;
@@ -373,15 +383,14 @@ public class ScheduleService {
         String deptId = resolveDeptId(userId);
         ScheduleNotices notices = new ScheduleNotices();
         Long first = null;
-        for (LocalDate date : dates) {
-            Schedule entity = newSchedule(userId, deptId, dto,
-                    dates.size() == 1 ? draft : draft.movedBy(ChronoUnit.DAYS.between(draft.beginDate(), date)), now);
+        for (ScheduleDraft occurrence : occurrences) {
+            Schedule entity = newSchedule(userId, deptId, dto, occurrence, now);
             entity.joinRepeat(first);
             // frstRgtrId 는 표준 Auditing(@CreatedBy)이 설정하므로 빌더에서 제외
             Schedule saved = scheduleRepository.save(entity);
             if (first == null) {
                 first = saved.getSchdlSn();
-                if (dates.size() > 1) {
+                if (occurrences.size() > 1) {
                     saved.joinRepeat(first);
                 }
             }
@@ -445,7 +454,7 @@ public class ScheduleService {
             authorize.accept(entity);
             // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
             EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
-            assertFollowingAsSeen(entity, following);
+            readFollowing(entity, following);
             if (dto.getRepeat() != null) {
                 throw ScheduleDraft.invalid("반복은 등록할 때만 정할 수 있습니다.");
             }
@@ -561,7 +570,7 @@ public class ScheduleService {
             authorize.accept(entity);
             // 권한 판정 뒤에 버전을 검사해 무권한 호출자에게 400/409 로 버전 요구를 흘리지 않는다.
             EntityVersions.assertCurrent(version, entity.getVersion());
-            assertFollowingAsSeen(entity, following);
+            assertFollowingDeletable(entity, following);
 
             ScheduleAttendees.Editors editors = attendees.editors(entity, SecurityUtil.getCurrentEsntlId().orElse(null));
             List<Long> atchFileSns = attachmentsOf(entity, following);
@@ -592,6 +601,7 @@ public class ScheduleService {
         runWithPreparedDiscards(() -> {
             Schedule existing = findSchedule(schdlSn);
             authorize.accept(existing);
+            assertFollowingDeletable(existing, following);
             return attachmentsOf(existing, following);
         }, action);
     }

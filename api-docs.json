@@ -40632,7 +40632,7 @@
             "type": "array",
             "description": "지금 일정과 같은 답을 함께 할 수 있는 이후 회차(상세 조회에서 참석자에게만 싣는다)",
             "items": {
-              "$ref": "#/components/schemas/ScheduleFollowingDto"
+              "$ref": "#/components/schemas/ScheduleInvitationDto"
             },
             "readOnly": true
           },
@@ -40759,6 +40759,41 @@
           }
         }
       },
+      "ScheduleInvitationDto": {
+        "type": "object",
+        "properties": {
+          "schdlSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "일정 번호"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "읽은 버전",
+            "minimum": 0
+          },
+          "schdlBgngYmd": {
+            "type": "string",
+            "description": "시작일(yyyyMMdd). 요청에서는 보지 않는다"
+          },
+          "atndRspnsCd": {
+            "type": "string",
+            "description": "읽은 내 답",
+            "enum": [
+              "WAIT",
+              "ACCEPT",
+              "DECLINE"
+            ],
+            "minLength": 1
+          }
+        },
+        "required": [
+          "atndRspnsCd",
+          "schdlSn",
+          "version"
+        ]
+      },
       "ScheduleRepeatDto": {
         "type": "object",
         "properties": {
@@ -40824,7 +40859,7 @@
               "$ref": "#/components/schemas/ScheduleOccurrenceDto"
             },
             "maxItems": 99,
-            "minItems": 0
+            "minItems": 1
           }
         },
         "required": [
@@ -47411,18 +47446,29 @@
             "description": "지금 일정의 읽은 버전(낙관적 잠금)",
             "minimum": 0
           },
+          "myAtndRspnsCd": {
+            "type": "string",
+            "description": "지금 일정에서 읽은 내 답. 그 사이 바뀌었으면 409 다",
+            "enum": [
+              "WAIT",
+              "ACCEPT",
+              "DECLINE"
+            ],
+            "minLength": 1
+          },
           "following": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ScheduleOccurrenceDto"
+              "$ref": "#/components/schemas/ScheduleInvitationDto"
             },
             "maxItems": 99,
-            "minItems": 0
+            "minItems": 1
           }
         },
         "required": [
           "atndRspnsCd",
           "following",
+          "myAtndRspnsCd",
           "version"
         ]
       },
@@ -59643,7 +59689,7 @@
               "$ref": "#/components/schemas/ScheduleOccurrenceDto"
             },
             "maxItems": 99,
-            "minItems": 0
+            "minItems": 1
           }
         },
         "required": [

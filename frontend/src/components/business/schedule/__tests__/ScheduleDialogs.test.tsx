@@ -115,11 +115,12 @@ describe('일정 등록·수정 창', () => {
     mocks.deleteFollowing.mockReturnValueOnce(new Promise<void>((_, reject) => { rejectDelete = reject; }));
     const editor = { removing: { ...EDITING, following: [ALIKE, DIFFERENT] }, closeRemove: vi.fn(), onChanged: vi.fn(), onDeleted: vi.fn().mockResolvedValue(undefined) };
     render(<ScheduleDeleteDialog editor={editor} />);
-    expect(screen.queryByRole('list', { name: '함께 삭제할 일정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: '삭제할 일정' })).not.toBeInTheDocument();
+    expect(screen.getByText(/'회의' 2026-12-24 \(목\) 종일 일정을 삭제합니다/), '이 일정만 지울 때도 언제인지 보인다').toBeVisible();
 
     fireEvent.click(screen.getByRole('radio', { name: '이후 일정 2건도 함께' }));
-    expect(within(screen.getByRole('list', { name: '함께 삭제할 일정' })).getAllByRole('listitem').map((item) => item.textContent))
-      .toEqual(['2026-12-31 (목) 14:00', '2027-01-07 (목) 종일 · 내용이 다름']);
+    expect(within(screen.getByRole('list', { name: '삭제할 일정' })).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual(['2026-12-24 (목) 종일', '2026-12-31 (목) 14:00', '2027-01-07 (목) 종일 · 내용이 다름']);
     const remove = screen.getByRole('button', { name: '3건 삭제' });
     act(() => { fireEvent.click(remove); fireEvent.click(remove); });
 
@@ -137,6 +138,27 @@ describe('일정 등록·수정 창', () => {
     fireEvent.click(screen.getByRole('button', { name: '삭제' }));
     await waitFor(() => expect(editor.onDeleted).toHaveBeenCalledTimes(1));
     expect(mocks.deleteDeptSchedule).toHaveBeenCalledWith(7, 4);
+  });
+
+  it.each([
+    ['수정', ScheduleEditDialog, 'editing'], ['삭제', ScheduleDeleteDialog, 'removing'],
+  ] as const)('%s 창이 저절로 닫혔다가 다른 일정으로 열리면 이 일정만으로 시작한다', (_, Dialog, slot) => {
+    const editor = { editing: null, removing: null, departmentOnly: false, closeEdit: vi.fn(), closeRemove: vi.fn(), onChanged: vi.fn(), onDeleted: vi.fn() };
+    const first = { ...EDITING, following: [ALIKE] };
+    const { rerender } = render(<Dialog editor={{ ...editor, [slot]: first }} />);
+    fireEvent.click(screen.getAllByRole('radio')[1]!);
+    expect(screen.getAllByRole('radio')[1]).toBeChecked();
+
+    rerender(<Dialog editor={editor} />);
+    rerender(<Dialog editor={{ ...editor, [slot]: { ...first, schdlSn: 70 } }} />);
+
+    expect(screen.getByRole('radio', { name: '이 일정만' })).toBeChecked();
+  });
+
+  it('함께 바꾸는 선택지는 무엇이 바뀌는지를 설명으로 읽어 준다', () => {
+    const editor = { editing: { ...EDITING, following: [ALIKE, DIFFERENT] }, departmentOnly: false, closeEdit: vi.fn(), onChanged: vi.fn() };
+    render(<ScheduleEditDialog editor={editor} />);
+    expect(screen.getByRole('radio', { name: '내용이 같은 이후 일정 1건도 함께' })).toHaveAccessibleDescription(/내용이 다른 1건은 바꾸지 않습니다/);
   });
 
   it('ScheduleDeleteDialog 는 보여 준 회차가 그 사이 바뀌었으면 닫고 다시 읽게 한다', async () => {

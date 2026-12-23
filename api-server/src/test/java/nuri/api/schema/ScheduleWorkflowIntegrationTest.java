@@ -437,8 +437,7 @@ class ScheduleWorkflowIntegrationTest {
 
         RuntimeException outcome = whileOtherTransactionHolds(() -> users.lockForDeletion(guest), () -> deleteAccount(guest), "tb_user_info", () -> {
             signIn(guest);
-            attendance.respondFollowing(first, "DECLINE", opened.getVersion(), opened.getFollowingInvitations().stream()
-                    .map(row -> new ScheduleOccurrenceDto(row.schdlSn(), row.version())).toList());
+            attendance.respondFollowing(first, "DECLINE", opened.getVersion(), opened.getMyAtndRspnsCd(), opened.getFollowingInvitations());
         });
 
         assertThat(outcome).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);

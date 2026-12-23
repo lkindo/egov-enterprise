@@ -61,8 +61,13 @@ record ScheduleDraft(String scope, String name, String beginYmd, String endYmd, 
 
     /** 날짜만 옮긴 같은 내용. 반복의 다른 회차에 쓴다. */
     ScheduleDraft movedBy(long days) {
-        String movedBegin = period.beginDate().plusDays(days).format(YMD);
-        String movedEnd = endYmd == null ? null : period.endDate().plusDays(days).format(YMD);
+        LocalDate begin = period.beginDate().plusDays(days);
+        LocalDate end = period.endDate().plusDays(days);
+        if (begin.getYear() < 1 || end.getYear() > 9999) {
+            throw invalid("저장할 수 있는 날짜를 벗어난 일정이 있습니다. 날짜를 확인해 주세요.");
+        }
+        String movedBegin = begin.format(YMD);
+        String movedEnd = endYmd == null ? null : end.format(YMD);
         return new ScheduleDraft(scope, name, movedBegin, movedEnd, beginHm, endHm,
                 SchedulePeriod.of(movedBegin, beginHm, movedEnd, endHm), reminderCode);
     }

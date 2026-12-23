@@ -1,5 +1,6 @@
 package nuri.business.service.schedule;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,8 +28,20 @@ final class ScheduleFollowing {
                 opened.getReptSchdlSn().equals(row.reptSchdlSn()) && row.schdlSn() > opened.getSchdlSn()
                         && Objects.equals(versions.get(row.schdlSn()), row.version()));
         if (!asSeen) {
-            throw changed("이후 일정이 그 사이 바뀌었습니다. 저장하지 않았으니 다시 불러온 뒤 확인해 주세요.");
+            throw changed();
         }
+    }
+
+    /** 화면을 연 뒤 끝난 회차는 기록이라 함께 바꾸지 않는다. 잠근 뒤의 시각으로 본다. */
+    static void assertNotEnded(List<Schedule> rows, LocalDateTime now) {
+        if (rows.stream().anyMatch(row -> ScheduleAttendees.endedAt(row.period(), now))) {
+            throw changed();
+        }
+    }
+
+    /** 무엇이 달라졌는지는 말하지 않는다. 볼 수 없는 회차의 번호를 넣어 보며 있는지나 언제인지 알아내지 못하게 한다. */
+    static BusinessException changed() {
+        return changed("이후 일정이 그 사이 바뀌었습니다. 저장하지 않았으니 다시 불러온 뒤 확인해 주세요.");
     }
 
     static BusinessException changed(String message) {

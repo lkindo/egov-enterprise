@@ -95,7 +95,7 @@ public class ScheduleDto {
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     @io.swagger.v3.oas.annotations.media.Schema(description = "지금 일정과 같은 답을 함께 할 수 있는 이후 회차(상세 조회에서 참석자에게만 싣는다)",
             accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.READ_ONLY)
-    private List<ScheduleFollowingDto> followingInvitations;
+    private List<ScheduleInvitationDto> followingInvitations;
 
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     @io.swagger.v3.oas.annotations.media.Schema(description = "참석자(상세 조회에만 싣는다)",

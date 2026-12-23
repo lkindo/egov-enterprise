@@ -105,6 +105,12 @@ export function useScheduleEditor({ departmentOnly = false, onChanged, onDeleted
           await onChanged();
           return;
         }
+        if (schedule.version !== item.version) {
+          // 목록에서 본 날짜와 다를 수 있다. 지금 값으로 창을 열면 보지 않은 일정을 지우게 된다.
+          toast('그 사이 일정이 바뀌었습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요.', 'error');
+          await onChanged();
+          return;
+        }
         if (schedule.following?.length) {
           setRemoving(schedule);
           return;
@@ -163,6 +169,7 @@ interface TogetherChoiceProps {
 /** 이 일정만 바꿀지 이후 회차도 함께 바꿀지 고른다. */
 function TogetherChoice({ legend, together, onChange, disabled, label, hint }: TogetherChoiceProps) {
   const name = useId();
+  const hintId = `${name}-hint`;
   return (
     <fieldset disabled={disabled} className="space-y-2 rounded-lg border border-border bg-muted/40 px-4 py-3 text-left">
       <legend className="px-1 text-xs font-bold tracking-tight text-foreground">{legend}</legend>
@@ -172,13 +179,14 @@ function TogetherChoice({ legend, together, onChange, disabled, label, hint }: T
             type="radio"
             name={name}
             aria-label={option.text}
+            aria-describedby={option.help ? hintId : undefined}
             className="mt-0.5 h-4 w-4 accent-primary"
             checked={together === option.value}
             onChange={() => onChange(option.value)}
           />
           <span className="text-xs">
             <span className="block font-bold tracking-tight text-foreground">{option.text}</span>
-            {option.help && <span className="block text-muted-foreground">{option.help}</span>}
+            {option.help && <span id={hintId} className="block text-muted-foreground">{option.help}</span>}
           </span>
         </label>
       ))}
@@ -196,7 +204,9 @@ interface ScheduleEditDialogProps {
 /** 일정 수정 창. {@link useScheduleEditor} 가 다시 읽은 상세로 연다. */
 export function ScheduleEditDialog({ editor, canShareCompanyWide }: ScheduleEditDialogProps) {
   const { editing, departmentOnly, onChanged, closeEdit } = editor;
-  const [together, setTogether] = useState(false);
+  // 고른 것을 연 일정에 묶는다. 창이 어떻게 닫혔든 다음 일정은 '이 일정만'으로 시작한다.
+  const [chosenFor, setChosenFor] = useState<DeptSchedule | null>(null);
+  const together = editing !== null && chosenFor === editing;
   // 내용이 다른 회차에 새 내용을 쓰면 따로 적어 둔 것이 사라지고 볼 수 없던 사람에게 열린다. 서버도 같은 내용만 받는다.
   const alike = editing?.following?.filter((row) => row.sameContents) ?? [];
   const different = (editing?.following?.length ?? 0) - alike.length;
@@ -207,7 +217,6 @@ export function ScheduleEditDialog({ editor, canShareCompanyWide }: ScheduleEdit
   const [editState, setEditState] = useState(CLEAN);
   const close = () => {
     setEditState(CLEAN);
-    setTogether(false);
     closeEdit();
   };
   const requestClose = useDirtyCloseGuard(editState.dirty, close);
@@ -244,7 +253,7 @@ export function ScheduleEditDialog({ editor, canShareCompanyWide }: ScheduleEdit
         <TogetherChoice
           legend="수정할 일정"
           together={together}
-          onChange={setTogether}
+          onChange={(next) => setChosenFor(next ? editing : null)}
           disabled={pending || editState.pending}
           label={`내용이 같은 이후 일정 ${alike.length}건도 함께`}
           hint={`${summarizeDates(alike.map((row) => row.schdlBgngYmd))}. 시작일을 옮기면 같은 날수만큼 옮깁니다.${different > 0 ? ` 내용이 다른 ${different}건은 바꾸지 않습니다.` : ''}`}
@@ -270,18 +279,18 @@ interface ScheduleDeleteDialogProps {
   editor: Pick<ReturnType<typeof useScheduleEditor>, 'removing' | 'onChanged' | 'onDeleted' | 'closeRemove'>;
 }
 
+const whenOf = (schedule: Pick<DeptSchedule, 'schdlBgngYmd' | 'schdlBgngHm'> | null) =>
+  `${displayDate(schedule?.schdlBgngYmd ?? '')} ${toDisplayTime(schedule?.schdlBgngHm) || '종일'}`;
+
 /** 반복 일정을 지우는 창. 이후 회차도 함께 지울지 고르고, 지울 날짜를 모두 보인다. */
 export function ScheduleDeleteDialog({ editor }: ScheduleDeleteDialogProps) {
   const { removing, onChanged, onDeleted, closeRemove } = editor;
   const { toast } = useToast();
   const pendingRef = useRef(false);
   const [pendingAction, setPendingAction] = useState(false);
-  const [together, setTogether] = useState(false);
+  const [chosenFor, setChosenFor] = useState<DeptSchedule | null>(null);
+  const together = removing !== null && chosenFor === removing;
   const following = removing?.following ?? [];
-  const close = () => {
-    setTogether(false);
-    closeRemove();
-  };
 
   const handleDelete = async () => {
     if (pendingRef.current || !removing || typeof removing.version !== 'number') return;
@@ -291,13 +300,13 @@ export function ScheduleDeleteDialog({ editor }: ScheduleDeleteDialogProps) {
       if (together) await deleteFollowingDeptSchedules(removing.schdlSn, removing.version, following);
       else await deleteDeptSchedule(removing.schdlSn, removing.version);
       toast(together ? `일정 ${following.length + 1}건이 삭제되었습니다.` : '일정이 삭제되었습니다.', 'success');
-      close();
+      closeRemove();
       await onDeleted();
     } catch (error) {
       toast(failureMessage(error, '일정 삭제 중 오류가 발생했습니다.'), 'error');
       // 그 사이 바뀐 회차가 있으면 보여 준 날짜가 낡았다. 창을 닫고 다시 읽어 처음부터 고르게 한다.
       if (isConflictError(error)) {
-        close();
+        closeRemove();
         await onChanged();
       }
     } finally {
@@ -309,13 +318,13 @@ export function ScheduleDeleteDialog({ editor }: ScheduleDeleteDialogProps) {
   return (
     <StandardModal
       isOpen={removing !== null}
-      onClose={close}
+      onClose={closeRemove}
       closeDisabled={pendingAction}
       title="반복 일정 삭제"
       maxWidth="md"
       footer={(
         <>
-          <Button type="button" variant="ghost" disabled={pendingAction} onClick={close}>취소</Button>
+          <Button type="button" variant="ghost" disabled={pendingAction} onClick={closeRemove}>취소</Button>
           <Button type="button" variant="destructive" disabled={pendingAction} aria-busy={pendingAction || undefined} onClick={() => { void handleDelete(); }}>
             {pendingAction ? '삭제 중…' : together ? `${following.length + 1}건 삭제` : '삭제'}
           </Button>
@@ -323,20 +332,21 @@ export function ScheduleDeleteDialog({ editor }: ScheduleDeleteDialogProps) {
       )}
     >
       <div className="space-y-4 text-sm">
-        <p>{`'${removing?.schdlNm || '제목 없음'}' 일정을 삭제합니다. 삭제한 일정은 복구할 수 없으며, 함께 보던 부서원과 참석자의 달력에서도 사라집니다.`}</p>
+        <p>{`'${removing?.schdlNm || '제목 없음'}' ${whenOf(removing)} 일정을 삭제합니다. 삭제한 일정은 복구할 수 없으며, 함께 보던 부서원과 참석자의 달력에서도 사라집니다.`}</p>
         <TogetherChoice
           legend="삭제할 일정"
           together={together}
-          onChange={setTogether}
+          onChange={(next) => setChosenFor(next ? removing : null)}
           disabled={pendingAction}
           label={`이후 일정 ${following.length}건도 함께`}
           hint="장소나 시각을 따로 고친 일정도 함께 지웁니다. 이미 끝난 일정은 남깁니다."
         />
         {together && (
-          <ul aria-label="함께 삭제할 일정" tabIndex={0} className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-border px-4 py-2 text-xs text-foreground">
+          <ul aria-label="삭제할 일정" tabIndex={0} className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-border px-4 py-2 text-xs text-foreground">
+            <li>{whenOf(removing)}</li>
             {following.map((row) => (
               <li key={row.schdlSn}>
-                {displayDate(row.schdlBgngYmd)} {toDisplayTime(row.schdlBgngHm) || '종일'}
+                {whenOf(row)}
                 {!row.sameContents && <span className="text-muted-foreground"> · 내용이 다름</span>}
               </li>
             ))}

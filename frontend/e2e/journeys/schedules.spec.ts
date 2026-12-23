@@ -424,7 +424,7 @@ test.describe('캘린더 조작', () => {
                 await remove.click();
                 const confirmation = page.getByRole('dialog', { name: '반복 일정 삭제', exact: true });
                 await confirmation.getByRole('radio', { name: '이후 일정 3건도 함께', exact: true }).check();
-                await expect(confirmation.getByRole('list', { name: '함께 삭제할 일정', exact: true }).getByRole('listitem')).toHaveCount(3);
+                await expect(confirmation.getByRole('list', { name: '삭제할 일정', exact: true }).getByRole('listitem')).toHaveCount(4);
                 const removed = await saved(confirmation.getByRole('button', { name: '4건 삭제', exact: true }).click(), `${SCHEDULE_API}/${first}/following`, 'DELETE');
                 expect(removed.status(), '이후 회차까지 함께 지우는 저장이 성공해야 한다').toBe(200);
                 for (const schdlSn of occurrences) {

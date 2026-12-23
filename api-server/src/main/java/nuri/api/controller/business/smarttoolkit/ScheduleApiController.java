@@ -16,6 +16,7 @@ import nuri.business.domain.schedule.ScheduleRepeat;
 import nuri.business.service.schedule.ScheduleAttendanceService;
 import nuri.business.service.schedule.ScheduleService;
 import nuri.business.service.schedule.dto.ScheduleDto;
+import nuri.business.service.schedule.dto.ScheduleInvitationDto;
 import nuri.business.service.schedule.dto.ScheduleOccurrenceDto;
 import nuri.business.security.util.SecurityUtil;
 import nuri.foundation.core.exception.BusinessException;
@@ -151,7 +152,7 @@ public class ScheduleApiController {
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#respondFollowingAttendance')")
     public ResponseEntity<ApiResponse<Void>> respondFollowingAttendance(
             @PathVariable Long schdlSn, @Valid @RequestBody ScheduleFollowingAttendanceRequest request) {
-        scheduleAttendanceService.respondFollowing(schdlSn, request.atndRspnsCd(), request.version(), request.following());
+        scheduleAttendanceService.respondFollowing(schdlSn, request.atndRspnsCd(), request.version(), request.myAtndRspnsCd(), request.following());
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
@@ -210,7 +211,7 @@ public class ScheduleApiController {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             ScheduleDto schedule,
             @NotEmpty
-            @Size(max = MAX_FOLLOWING)
+            @Size(min = 1, max = MAX_FOLLOWING)
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             List<@NotNull @Valid ScheduleOccurrenceDto> following) {
     }
@@ -222,7 +223,7 @@ public class ScheduleApiController {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "지금 일정의 읽은 버전(낙관적 잠금)")
             Integer version,
             @NotEmpty
-            @Size(max = MAX_FOLLOWING)
+            @Size(min = 1, max = MAX_FOLLOWING)
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             List<@NotNull @Valid ScheduleOccurrenceDto> following) {
     }
@@ -237,9 +238,13 @@ public class ScheduleApiController {
             @Min(0)
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "지금 일정의 읽은 버전(낙관적 잠금)")
             Integer version,
+            @NotBlank
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"WAIT", "ACCEPT", "DECLINE"},
+                    description = "지금 일정에서 읽은 내 답. 그 사이 바뀌었으면 409 다")
+            String myAtndRspnsCd,
             @NotEmpty
-            @Size(max = MAX_FOLLOWING)
+            @Size(min = 1, max = MAX_FOLLOWING)
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            List<@NotNull @Valid ScheduleOccurrenceDto> following) {
+            List<@NotNull @Valid ScheduleInvitationDto> following) {
     }
 }

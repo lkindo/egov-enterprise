@@ -28,14 +28,14 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, Sched
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<Schedule> findBySchdlSnInOrderBySchdlSnAsc(Collection<Long> schdlSns);
 
-    /** 회차의 번호와 버전. 잠그기 전에는 이것만 읽는다 — 엔티티로 읽으면 잠근 뒤에도 옛 값이 남는다. */
-    record Occurrence(Long schdlSn, Integer version, Long reptSchdlSn) {
+    /** 회차의 번호와 버전, 공유 범위. 잠그기 전에는 이것만 읽는다 — 엔티티로 읽으면 잠근 뒤에도 옛 값이 남는다. */
+    record Occurrence(Long schdlSn, Integer version, Long reptSchdlSn, String schdlSeCd) {
         public static Occurrence of(Schedule schedule) {
-            return new Occurrence(schedule.getSchdlSn(), schedule.getVersion(), schedule.getReptSchdlSn());
+            return new Occurrence(schedule.getSchdlSn(), schedule.getVersion(), schedule.getReptSchdlSn(), schedule.getSchdlSeCd());
         }
     }
 
-    @Query("SELECT new nuri.business.domain.schedule.ScheduleRepository$Occurrence(s.schdlSn, s.version, s.reptSchdlSn) "
+    @Query("SELECT new nuri.business.domain.schedule.ScheduleRepository$Occurrence(s.schdlSn, s.version, s.reptSchdlSn, s.schdlSeCd) "
             + "FROM Schedule s WHERE s.schdlSn IN :schdlSns")
     List<Occurrence> findOccurrences(@Param("schdlSns") Collection<Long> schdlSns);
 

@@ -37,6 +37,7 @@ import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.service.file.AttachmentAssignmentPolicy;
 import nuri.business.service.schedule.dto.ScheduleDto;
 import nuri.business.service.schedule.dto.ScheduleFollowingDto;
+import nuri.business.service.schedule.dto.ScheduleInvitationDto;
 import nuri.business.service.schedule.dto.ScheduleMapper;
 import nuri.business.service.schedule.dto.ScheduleMapperImpl;
 import nuri.business.service.schedule.dto.ScheduleOccurrenceDto;
@@ -163,6 +164,16 @@ class ScheduleRepeatServiceTest {
         return Arrays.stream(numbers).mapToObj(sn -> new ScheduleOccurrenceDto(sn, 3)).toList();
     }
 
+    /** 참석자가 상세에서 읽은 회차와 그때의 내 답. */
+    private static List<ScheduleInvitationDto> seen(String answer, long... numbers) {
+        return Arrays.stream(numbers).mapToObj(sn -> new ScheduleInvitationDto(sn, 3, null, answer)).toList();
+    }
+
+    private void ended(long sn) {
+        ReflectionTestUtils.setField(rows.get(sn), "schdlBgngYmd", "20200106");
+        ReflectionTestUtils.setField(rows.get(sn), "schdlEndYmd", "20200106");
+    }
+
     private List<Tuple> notices() {
         return events.stream().map(NotificationRequestedEvent.class::cast)
                 .map(event -> tuple(event.receiverEsntlId(), event.title(), event.content(), event.linkUrl())).toList();
@@ -225,6 +236,13 @@ class ScheduleRepeatServiceTest {
         verify(schedules, never()).save(any());
     }
 
+    @Test
+    @DisplayName("회차를 옮긴 날짜가 저장할 수 있는 해를 넘으면 400 이다")
+    void rejectsDatesBeyondTheLastYear() {
+        var form = form().schdlBgngYmd("99981231").schdlEndYmd("99991231").repeat(new ScheduleRepeatDto("DAY", 1, null, "99990101")).build();
+        assertCode(() -> service.createSchedule("owner", form), CommonErrorCode.INVALID_INPUT_VALUE);
+    }
+
     // ---- 함께 고치기
 
     @Test
@@ -276,7 +294,7 @@ class ScheduleRepeatServiceTest {
 
     @ParameterizedTest
     @CsvSource({"이름, CONCURRENT_MODIFICATION", "부서, CONCURRENT_MODIFICATION", "참석자, CONCURRENT_MODIFICATION", "버전, CONCURRENT_MODIFICATION",
-            "다른 반복, CONCURRENT_MODIFICATION", "앞 회차, CONCURRENT_MODIFICATION", "없는 회차, CONCURRENT_MODIFICATION"})
+            "끝난 회차, CONCURRENT_MODIFICATION", "다른 반복, CONCURRENT_MODIFICATION", "앞 회차, CONCURRENT_MODIFICATION", "없는 회차, CONCURRENT_MODIFICATION"})
     @DisplayName("내용이나 버전이 다르거나, 같은 반복의 뒤 회차가 아니면 하나도 바꾸지 않는다")
     void rejectsAnythingNotAsSeen(String what, CommonErrorCode code) {
         long opened = 2;
@@ -286,6 +304,7 @@ class ScheduleRepeatServiceTest {
             case "부서" -> rows.get(4L).shareWithDepartment("D2");
             case "참석자" -> given(4, "A");
             case "버전" -> ReflectionTestUtils.setField(rows.get(4L), "version", 4);
+            case "끝난 회차" -> ended(4);
             case "다른 반복" -> rows.get(4L).joinRepeat(9L);
             case "앞 회차" -> chosen = pick(1, 3);
             default -> chosen = pick(3, 5);
@@ -328,6 +347,28 @@ class ScheduleRepeatServiceTest {
                 tuple("A", "일정이 취소되었습니다", "주간 회의" + at(1, "14:00~15:00") + " 외 1회", "/smart-toolkit/schedule"),
                 tuple("B", "일정이 취소되었습니다", "주간 회의" + at(1, "14:00~15:00") + " 외 1회", "/smart-toolkit/schedule"),
                 tuple("C", "일정이 취소되었습니다", "주간 회의" + at(2, "14:00~15:00"), "/smart-toolkit/schedule"));
+    }
+
+    @Test
+    @DisplayName("화면을 연 뒤 끝난 회차가 있으면 함께 지우지 않는다")
+    void keepsWhatEndedAfterTheScreenOpened() {
+        ended(4);
+
+        assertCode(() -> service.deleteFollowing(1L, 3, pick(2, 4)), CommonErrorCode.CONCURRENT_MODIFICATION);
+
+        verify(schedules, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("전사 회차가 섞였는데 대행 권한이 없으면 첨부를 준비하거나 사람을 세기 전에 403 이다")
+    void refusesCompanyWideBeforeAnythingElse() {
+        LongStream.rangeClosed(2, 4).forEach(sn -> given(sn, LongStream.range(0, 120).mapToObj(n -> sn + "-" + n).toArray(String[]::new)));
+        ReflectionTestUtils.setField(rows.get(4L), "schdlSeCd", "3");
+
+        assertCode(() -> service.deleteFollowing(1L, 3, pick(2, 3, 4)), CommonErrorCode.ACCESS_DENIED);
+
+        verify(schedules, never()).findAttachmentsOf(anyCollection());
+        verify(schedules, never()).refreshForUpdate(any());
     }
 
     @Test
@@ -377,8 +418,7 @@ class ScheduleRepeatServiceTest {
     @DisplayName("상세의 이후 회차는 등록자에게만 모두 싣고, 내용이 같은지와 끝난 회차를 가린다")
     void detailListsFollowingForTheRegistrar() {
         ReflectionTestUtils.setField(rows.get(3L), "schdlPlcNm", "소회의실");
-        ReflectionTestUtils.setField(rows.get(4L), "schdlBgngYmd", "20200106");
-        ReflectionTestUtils.setField(rows.get(4L), "schdlEndYmd", "20200106");
+        ended(4);
 
         ScheduleDto detail = service.getSchedule(1L);
 
@@ -398,7 +438,7 @@ class ScheduleRepeatServiceTest {
         ScheduleDto detail = service.getSchedule(1L);
 
         assertThat(detail.getFollowing()).as("다른 회차가 있다는 것을 알리지 않는다").isNull();
-        assertThat(detail.getFollowingInvitations()).extracting(ScheduleFollowingDto::schdlSn).containsExactly(4L);
+        assertThat(detail.getFollowingInvitations()).containsExactly(new ScheduleInvitationDto(4L, 3, day(3), "WAIT"));
 
         invited.get(4L).getFirst().respond("DECLINE", ServiceTime.now());
         assertThat(service.getSchedule(1L).getFollowingInvitations()).as("다르게 답한 회차는 옮기지 않는다").isEmpty();
@@ -412,7 +452,7 @@ class ScheduleRepeatServiceTest {
         signIn("a", "A", "USER");
         invited.get(1L).getFirst().respond("DECLINE", ServiceTime.now());
 
-        attendance.respondFollowing(1L, "DECLINE", 3, pick(2, 4));
+        attendance.respondFollowing(1L, "DECLINE", 3, "DECLINE", seen("WAIT", 2, 4));
 
         assertThat(invited.values()).extracting(row -> row.getFirst().getAtndRspnsCd()).containsExactly("DECLINE", "DECLINE", "WAIT", "DECLINE");
         assertThat(notices()).containsExactly(
@@ -425,17 +465,31 @@ class ScheduleRepeatServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"시각", "버전", "다른 답", "참석자 아님"})
-    @DisplayName("그 사이 시각이나 답이 바뀐 회차가 있으면 409 다")
+    @CsvSource({"시각", "버전", "다른 답", "끝난 회차", "다른 창의 답", "참석자 아님", "없는 회차"})
+    @DisplayName("그 사이 시각이나 답이 바뀐 회차가 있으면 같은 말로 거절하고, 초대받지 않은 회차는 잠그지도 않는다")
     void rejectsChangedInvitations(String what) {
         signIn("a", "A", "USER");
         switch (what) {
             case "시각" -> rows.get(2L).changeTimes("1600", "1700");
             case "버전" -> ReflectionTestUtils.setField(rows.get(2L), "version", 4);
             case "다른 답" -> invited.get(2L).getFirst().respond("DECLINE", ServiceTime.now());
-            default -> given(2, "B");
+            case "끝난 회차" -> ended(2);
+            case "다른 창의 답" -> List.of(1L, 2L).forEach(sn -> invited.get(sn).getFirst().respond("ACCEPT", ServiceTime.now()));
+            case "참석자 아님" -> given(2, "B");
+            default -> rows.remove(2L);
         }
-        assertCode(() -> attendance.respondFollowing(1L, "ACCEPT", 3, pick(2)), CommonErrorCode.CONCURRENT_MODIFICATION);
+        if (what.equals("없는 회차")) invited.remove(2L);
+        List<String> before = invited.values().stream().map(row -> row.getFirst().getAtndRspnsCd()).toList();
+
+        assertThatThrownBy(() -> attendance.respondFollowing(1L, "DECLINE", 3, "WAIT", seen("WAIT", 2))).isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION)
+                .hasMessage("이후 일정이 그 사이 바뀌었습니다. 저장하지 않았으니 다시 불러온 뒤 확인해 주세요.");
+
+        assertThat(invited.values()).extracting(row -> row.getFirst().getAtndRspnsCd()).isEqualTo(before);
         assertThat(events).isEmpty();
+        if (what.endsWith("아님") || what.startsWith("없는")) {
+            verify(schedules, never()).refreshForUpdate(any());
+            verify(schedules, never()).findBySchdlSnInOrderBySchdlSnAsc(anyCollection());
+        }
     }
 }

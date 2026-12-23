@@ -3,6 +3,7 @@ package nuri.api.controller.business.smarttoolkit;
 import nuri.business.service.schedule.ScheduleAttendanceService;
 import nuri.business.service.schedule.ScheduleService;
 import nuri.business.service.schedule.dto.ScheduleDto;
+import nuri.business.service.schedule.dto.ScheduleInvitationDto;
 import nuri.business.service.schedule.dto.ScheduleOccurrenceDto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -285,13 +286,14 @@ class ScheduleApiControllerTest extends ControllerTestSupport {
         mockMvc.perform(delete("/api/v1/schedules/1/following").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":5," + following + "}")).andExpect(status().isOk());
         mockMvc.perform(patch("/api/v1/schedules/1/attendance/following").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"atndRspnsCd\":\"ACCEPT\",\"version\":5," + following + "}")).andExpect(status().isOk());
+                .content("{\"atndRspnsCd\":\"ACCEPT\",\"version\":5,\"myAtndRspnsCd\":\"WAIT\",\"following\":[{\"schdlSn\":2,\"version\":0,\"atndRspnsCd\":\"WAIT\"}]}"))
+                .andExpect(status().isOk());
 
         ArgumentCaptor<ScheduleDto> sent = ArgumentCaptor.forClass(ScheduleDto.class);
         verify(egovScheduleService).updateFollowing(eq(1L), eq("USER_01"), sent.capture(), eq(chosen));
         assertThat(sent.getValue().getVersion()).isEqualTo(5);
         verify(egovScheduleService).deleteFollowing(1L, 5, chosen);
-        verify(scheduleAttendanceService).respondFollowing(1L, "ACCEPT", 5, chosen);
+        verify(scheduleAttendanceService).respondFollowing(1L, "ACCEPT", 5, "WAIT", List.of(new ScheduleInvitationDto(2L, 0, null, "WAIT")));
     }
 
     @ParameterizedTest
@@ -305,7 +307,7 @@ class ScheduleApiControllerTest extends ControllerTestSupport {
         mockMvc.perform(delete("/api/v1/schedules/1/following").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":5,\"following\":" + following + "}")).andExpect(status().isBadRequest());
         mockMvc.perform(patch("/api/v1/schedules/1/attendance/following").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"atndRspnsCd\":\"ACCEPT\",\"version\":5,\"following\":" + following + "}")).andExpect(status().isBadRequest());
+                .content("{\"atndRspnsCd\":\"ACCEPT\",\"version\":5,\"myAtndRspnsCd\":\"WAIT\",\"following\":" + following + "}")).andExpect(status().isBadRequest());
 
         verifyNoInteractions(egovScheduleService, scheduleAttendanceService);
     }

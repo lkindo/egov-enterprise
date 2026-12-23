@@ -6528,7 +6528,7 @@ export interface components {
             /** @description 함께 고치거나 지울 수 있는 이후 회차(상세 조회에서 그 권한이 있는 사람에게만 싣는다) */
             readonly following?: components["schemas"]["ScheduleFollowingDto"][];
             /** @description 지금 일정과 같은 답을 함께 할 수 있는 이후 회차(상세 조회에서 참석자에게만 싣는다) */
-            readonly followingInvitations?: components["schemas"]["ScheduleFollowingDto"][];
+            readonly followingInvitations?: components["schemas"]["ScheduleInvitationDto"][];
             /** @description 참석자(상세 조회에만 싣는다) */
             readonly attendees?: components["schemas"]["ScheduleAttendeeDto"][];
             /**
@@ -6575,6 +6575,25 @@ export interface components {
             schdlBgngHm?: string;
             /** @description 날짜를 뺀 내용이 지금 일정과 똑같은가. 함께 고치기는 똑같은 회차에만 한다 */
             sameContents?: boolean;
+        };
+        ScheduleInvitationDto: {
+            /**
+             * Format: int64
+             * @description 일정 번호
+             */
+            schdlSn: number;
+            /**
+             * Format: int32
+             * @description 읽은 버전
+             */
+            version: number;
+            /** @description 시작일(yyyyMMdd). 요청에서는 보지 않는다 */
+            schdlBgngYmd?: string;
+            /**
+             * @description 읽은 내 답
+             * @enum {string}
+             */
+            atndRspnsCd: "WAIT" | "ACCEPT" | "DECLINE";
         };
         ScheduleRepeatDto: {
             /**
@@ -9207,7 +9226,12 @@ export interface components {
              * @description 지금 일정의 읽은 버전(낙관적 잠금)
              */
             version: number;
-            following: components["schemas"]["ScheduleOccurrenceDto"][];
+            /**
+             * @description 지금 일정에서 읽은 내 답. 그 사이 바뀌었으면 409 다
+             * @enum {string}
+             */
+            myAtndRspnsCd: "WAIT" | "ACCEPT" | "DECLINE";
+            following: components["schemas"]["ScheduleInvitationDto"][];
         };
         /** @description 메모보고 지시사항 요청 */
         MemoInstructionRequest: {

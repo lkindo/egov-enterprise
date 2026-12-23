@@ -30,7 +30,7 @@ export const ScheduleDtoSchema = /*#__PURE__*/ (() => z.object({
   repeat: z.lazy(() => ScheduleRepeatDtoSchema).optional(),
   repeated: z.boolean().optional(),
   following: z.array(z.lazy(() => ScheduleFollowingDtoSchema)).optional(),
-  followingInvitations: z.array(z.lazy(() => ScheduleFollowingDtoSchema)).optional(),
+  followingInvitations: z.array(z.lazy(() => ScheduleInvitationDtoSchema)).optional(),
   attendees: z.array(z.lazy(() => ScheduleAttendeeDtoSchema)).optional(),
   attendeeCount: z.number().int().optional(),
   myAtndRspnsCd: z.string().optional(),
@@ -61,6 +61,14 @@ export const ScheduleFollowingDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type ScheduleFollowingDto = z.infer<typeof ScheduleFollowingDtoSchema>;
 
+export const ScheduleInvitationDtoSchema = /*#__PURE__*/ (() => z.object({
+  schdlSn: z.number().int(),
+  version: z.number().int().min(0),
+  schdlBgngYmd: z.string().optional(),
+  atndRspnsCd: z.enum(["WAIT","ACCEPT","DECLINE"]),
+}))();
+export type ScheduleInvitationDto = z.infer<typeof ScheduleInvitationDtoSchema>;
+
 export const ScheduleRepeatDtoSchema = /*#__PURE__*/ (() => z.object({
   unit: z.enum(["DAY","WEEK","MONTH"]),
   every: z.number().int().min(1).max(12),
@@ -71,7 +79,7 @@ export type ScheduleRepeatDto = z.infer<typeof ScheduleRepeatDtoSchema>;
 
 export const ScheduleFollowingUpdateRequestSchema = /*#__PURE__*/ (() => z.object({
   schedule: z.lazy(() => ScheduleDtoSchema),
-  following: z.array(z.lazy(() => ScheduleOccurrenceDtoSchema)).min(0).max(99),
+  following: z.array(z.lazy(() => ScheduleOccurrenceDtoSchema)).min(1).max(99),
 }))();
 export type ScheduleFollowingUpdateRequest = z.infer<typeof ScheduleFollowingUpdateRequestSchema>;
 
@@ -90,7 +98,8 @@ export type ScheduleAttendanceRequest = z.infer<typeof ScheduleAttendanceRequest
 export const ScheduleFollowingAttendanceRequestSchema = /*#__PURE__*/ (() => z.object({
   atndRspnsCd: z.enum(["ACCEPT","DECLINE"]),
   version: z.number().int().min(0),
-  following: z.array(z.lazy(() => ScheduleOccurrenceDtoSchema)).min(0).max(99),
+  myAtndRspnsCd: z.enum(["WAIT","ACCEPT","DECLINE"]),
+  following: z.array(z.lazy(() => ScheduleInvitationDtoSchema)).min(1).max(99),
 }))();
 export type ScheduleFollowingAttendanceRequest = z.infer<typeof ScheduleFollowingAttendanceRequestSchema>;
 
@@ -138,7 +147,7 @@ export type ApiResponseListScheduleDto = z.infer<typeof ApiResponseListScheduleD
 
 export const ScheduleFollowingRequestSchema = /*#__PURE__*/ (() => z.object({
   version: z.number().int().min(0),
-  following: z.array(z.lazy(() => ScheduleOccurrenceDtoSchema)).min(0).max(99),
+  following: z.array(z.lazy(() => ScheduleOccurrenceDtoSchema)).min(1).max(99),
 }))();
 export type ScheduleFollowingRequest = z.infer<typeof ScheduleFollowingRequestSchema>;
 
@@ -190,7 +199,7 @@ export const ScheduleDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   bfhdNotiSeCd: z.string().min(0).max(12).regex(new RegExp("^(?:|MIN10|MIN30|HOUR1|DAY1|DAY0)(?![\\s\\S])")).optional().nullable(),
   repeated: z.boolean().optional().nullable(),
   following: z.array(z.lazy(() => ScheduleFollowingDtoResponseSchema)).optional().nullable(),
-  followingInvitations: z.array(z.lazy(() => ScheduleFollowingDtoResponseSchema)).optional().nullable(),
+  followingInvitations: z.array(z.lazy(() => ScheduleInvitationDtoResponseSchema)).optional().nullable(),
   attendees: z.array(z.lazy(() => ScheduleAttendeeDtoResponseSchema)).optional().nullable(),
   attendeeCount: z.number().int().optional().nullable(),
   myAtndRspnsCd: z.string().optional().nullable(),
@@ -227,6 +236,20 @@ export const ScheduleFollowingDtoResponseSchema = /*#__PURE__*/ (() => z.object(
   sameContents: z.boolean().optional().nullable(),
 }))();
 
+export const ScheduleInvitationDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  schdlSn: z.number().int(),
+  version: z.number().int().min(0),
+  schdlBgngYmd: z.string().optional(),
+  atndRspnsCd: z.enum(["WAIT","ACCEPT","DECLINE"]),
+}))();
+
+export const ScheduleInvitationDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  schdlSn: z.number().int(),
+  version: z.number().int().min(0),
+  schdlBgngYmd: z.string().optional().nullable(),
+  atndRspnsCd: z.enum(["WAIT","ACCEPT","DECLINE"]),
+}))();
+
 export const ScheduleRepeatDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   unit: z.enum(["DAY","WEEK","MONTH"]),
   every: z.number().int().min(1).max(12),
@@ -243,12 +266,12 @@ export const ScheduleRepeatDtoResponseSchema = /*#__PURE__*/ (() => z.object({
 
 export const ScheduleFollowingUpdateRequestRequestSchema = /*#__PURE__*/ (() => z.object({
   schedule: z.lazy(() => ScheduleDtoRequestSchema.strict()),
-  following: z.array(z.lazy(() => ScheduleOccurrenceDtoRequestSchema.strict())).min(0).max(99),
+  following: z.array(z.lazy(() => ScheduleOccurrenceDtoRequestSchema.strict())).min(1).max(99),
 }))();
 
 export const ScheduleFollowingUpdateRequestResponseSchema = /*#__PURE__*/ (() => z.object({
   schedule: z.lazy(() => ScheduleDtoResponseSchema),
-  following: z.array(z.lazy(() => ScheduleOccurrenceDtoResponseSchema)).min(0).max(99),
+  following: z.array(z.lazy(() => ScheduleOccurrenceDtoResponseSchema)).min(1).max(99),
 }))();
 
 export const ScheduleOccurrenceDtoRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -274,13 +297,15 @@ export const ScheduleAttendanceRequestResponseSchema = /*#__PURE__*/ (() => z.ob
 export const ScheduleFollowingAttendanceRequestRequestSchema = /*#__PURE__*/ (() => z.object({
   atndRspnsCd: z.enum(["ACCEPT","DECLINE"]),
   version: z.number().int().min(0),
-  following: z.array(z.lazy(() => ScheduleOccurrenceDtoRequestSchema.strict())).min(0).max(99),
+  myAtndRspnsCd: z.enum(["WAIT","ACCEPT","DECLINE"]),
+  following: z.array(z.lazy(() => ScheduleInvitationDtoRequestSchema.strict())).min(1).max(99),
 }))();
 
 export const ScheduleFollowingAttendanceRequestResponseSchema = /*#__PURE__*/ (() => z.object({
   atndRspnsCd: z.enum(["ACCEPT","DECLINE"]),
   version: z.number().int().min(0),
-  following: z.array(z.lazy(() => ScheduleOccurrenceDtoResponseSchema)).min(0).max(99),
+  myAtndRspnsCd: z.enum(["WAIT","ACCEPT","DECLINE"]),
+  following: z.array(z.lazy(() => ScheduleInvitationDtoResponseSchema)).min(1).max(99),
 }))();
 
 export const ApiResponsePageResponseScheduleDtoRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -361,10 +386,10 @@ export const ApiResponseListScheduleDtoResponseSchema = /*#__PURE__*/ (() => z.o
 
 export const ScheduleFollowingRequestRequestSchema = /*#__PURE__*/ (() => z.object({
   version: z.number().int().min(0),
-  following: z.array(z.lazy(() => ScheduleOccurrenceDtoRequestSchema.strict())).min(0).max(99),
+  following: z.array(z.lazy(() => ScheduleOccurrenceDtoRequestSchema.strict())).min(1).max(99),
 }))();
 
 export const ScheduleFollowingRequestResponseSchema = /*#__PURE__*/ (() => z.object({
   version: z.number().int().min(0),
-  following: z.array(z.lazy(() => ScheduleOccurrenceDtoResponseSchema)).min(0).max(99),
+  following: z.array(z.lazy(() => ScheduleOccurrenceDtoResponseSchema)).min(1).max(99),
 }))();

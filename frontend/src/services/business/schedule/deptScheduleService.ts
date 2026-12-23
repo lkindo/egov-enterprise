@@ -1,6 +1,6 @@
 import { ApiService } from '@/services/core/ApiService';
 import { PageResponse } from '@/types/foundation/system';
-import { DeptSchedule, FollowingSchedule, ScheduleSearchParams } from '@/types/business/schedule';
+import { DeptSchedule, FollowingInvitation, FollowingSchedule, ScheduleSearchParams } from '@/types/business/schedule';
 import type { GeneratedOperationRequest } from '@/types/generated-operations';
 import {
   createScheduleOperation,
@@ -119,16 +119,17 @@ class DeptScheduleService extends ApiService {
     });
   }
 
-  /** 지금 일정과 고른 이후 회차에 본인의 같은 답을 한다. */
+  /** 지금 일정과 고른 이후 회차에 본인의 같은 답을 한다. 화면이 읽은 답도 보내, 다른 창에서 방금 한 답을 덮지 않는다. */
   public async respondFollowingDeptScheduleAttendance(
     schdlSn: number,
     atndRspnsCd: 'ACCEPT' | 'DECLINE',
     version: number,
-    following: readonly FollowingSchedule[],
+    myAtndRspnsCd: FollowingInvitation['atndRspnsCd'],
+    following: readonly FollowingInvitation[],
   ): Promise<void> {
     return this.executeGenerated(respondFollowingAttendanceOperation, {
       path: { schdlSn },
-      body: { atndRspnsCd, version, following: chosen(following) },
+      body: { atndRspnsCd, version, myAtndRspnsCd, following: following.map((row) => ({ schdlSn: row.schdlSn, version: row.version, atndRspnsCd: row.atndRspnsCd })) },
     });
   }
 

@@ -12,11 +12,11 @@ import { invalidateSchedules, scheduleDetailKey } from '@/app/smart-toolkit/sche
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { hasDeliveryChannel } from '@/lib/delivery-channels';
-import { getHttpStatus } from '@/lib/query/list-query-defaults';
+import { getHttpStatus, isConflictError } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
 import { getDeptSchedule, respondDeptScheduleAttendance, respondFollowingDeptScheduleAttendance } from '@/services/business/schedule/deptScheduleService';
-import type { DeptSchedule } from '@/types/business/schedule';
-import { summarizeDates } from './schedule-repeat';
+import type { DeptSchedule, FollowingInvitation } from '@/types/business/schedule';
+import { displayDate, summarizeDates } from './schedule-repeat';
 import { SCHEDULE_SCOPE_LABEL, attendanceLabel, isAllDay, reminderLabel, scheduleWhenLines } from './schedule-time';
 
 /** 일정의 일시 두 줄. 목록과 상세가 같은 표기를 쓴다. */
@@ -95,11 +95,13 @@ function AttendanceResponseControl({ schedule, stale }: { schedule: DeptSchedule
   const labelId = useId();
   const pendingRef = useRef(false);
   const [pending, setPending] = useState(false);
-  const [together, setTogether] = useState(false);
   const togetherId = useId();
   // 이미 다르게 답해 둔 회차와 시각이 다른 회차는 서버가 싣지 않는다.
   const others = schedule.followingInvitations ?? [];
-  const appliesToOthers = together && others.length > 0;
+  // 고른 것은 그때 보인 회차에만 쓴다. 다시 읽어 회차가 달라지면 새로 고르게 한다.
+  const offered = JSON.stringify(others.map((row) => [row.schdlSn, row.version, row.atndRspnsCd]));
+  const [chosenFor, setChosenFor] = useState<string | null>(null);
+  const appliesToOthers = others.length > 0 && chosenFor === offered;
 
   const handleRespond = async (response: (typeof RESPONSES)[number]) => {
     if (pendingRef.current || (schedule.myAtndRspnsCd === response.value && !appliesToOthers)) return;
@@ -111,14 +113,16 @@ function AttendanceResponseControl({ schedule, stale }: { schedule: DeptSchedule
     setPending(true);
     try {
       if (appliesToOthers) {
-        await respondFollowingDeptScheduleAttendance(schedule.schdlSn, response.value, schedule.version, others);
+        await respondFollowingDeptScheduleAttendance(
+          schedule.schdlSn, response.value, schedule.version, (schedule.myAtndRspnsCd ?? 'WAIT') as FollowingInvitation['atndRspnsCd'], others);
         toast(`이후 일정 ${others.length}건까지 '${response.label}'으로 답했습니다.`, 'success');
       } else {
         await respondDeptScheduleAttendance(schedule.schdlSn, response.value, schedule.version);
         toast(`'${response.label}'으로 답했습니다.`, 'success');
       }
-      setTogether(false);
+      setChosenFor(null);
     } catch (error) {
+      if (isConflictError(error)) setChosenFor(null);
       toast(failureMessage(error, '참석 여부를 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');
     } finally {
       // 실패해도 다시 읽는다 — 그 사이 일시가 바뀌었으면(409) 새 일시를 보고 답해야 한다.
@@ -155,10 +159,21 @@ function AttendanceResponseControl({ schedule, stale }: { schedule: DeptSchedule
       {others.length > 0 && (
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Checkbox id={togetherId} checked={together} disabled={pending || stale} onCheckedChange={(checked) => setTogether(checked === true)} />
+            <Checkbox
+              id={togetherId}
+              checked={appliesToOthers}
+              disabled={pending || stale}
+              aria-describedby={`${togetherId}-dates`}
+              onCheckedChange={(checked) => setChosenFor(checked === true ? offered : null)}
+            />
             <label htmlFor={togetherId} className="text-xs text-foreground">이후 일정 {others.length}건에도 같은 답</label>
           </div>
-          <p className="text-xs text-muted-foreground">{summarizeDates(others.map((row) => row.schdlBgngYmd))}</p>
+          <p id={`${togetherId}-dates`} className="text-xs text-muted-foreground">{summarizeDates(others.map((row) => row.schdlBgngYmd))}</p>
+          {appliesToOthers && others.length > 3 && (
+            <ul aria-label="함께 답할 일정" tabIndex={0} className="max-h-32 space-y-1 overflow-y-auto rounded-md border border-border px-4 py-2 text-xs text-foreground">
+              {others.map((row) => <li key={row.schdlSn}>{displayDate(row.schdlBgngYmd)}</li>)}
+            </ul>
+          )}
         </div>
       )}
     </div>

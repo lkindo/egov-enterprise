@@ -135,6 +135,13 @@ describe('일정 입력 창의 시각과 미리 알림', () => {
     expect(screen.queryByText('알림 시각이 지나 보내지 않습니다.')).not.toBeInTheDocument();
   });
 
+  it('반복이면 알림 시각이 지난 첫 일정에만 보내지 않는다고 알린다', () => {
+    renderForm({ mode: 'create', initialData: { schdlBgngYmd: '20261224', schdlEndYmd: '20261224', schdlBgngHm: '1340', schdlEndHm: '1500', bfhdNotiSeCd: 'MIN30' } });
+    fireEvent.change(screen.getByRole('combobox', { name: '반복' }), { target: { value: 'WEEK' } });
+
+    expect(screen.getByText('첫 일정은 알림 시각이 지나 보내지 않고, 이후 일정에는 보냅니다.')).toBeVisible();
+  });
+
   it('알림 기능이 없는 구성에서는 미리 알림을 묻지도 고르지도 않는다', async () => {
     mocks.notifies = false;
     renderForm();
