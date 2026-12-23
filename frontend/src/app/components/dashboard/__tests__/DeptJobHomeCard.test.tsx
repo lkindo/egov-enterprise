@@ -5,7 +5,7 @@ import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 
 /**
  * [2026-10-20] 업무 홈의 '내 담당 업무' 카드(core). 셸이 부서 업무 목록 API 의 권한(DEPT_JOB_READ)이 있을 때만 그린다
- * (UnifiedDashboardClient.shell.test 가 그 판정을 본다). 이 시험은 카드가 부서 업무 화면의 기본 목록(scope=mine)과 같은 조회를 부르고
+ * (UnifiedDashboardClient.shell.test 가 그 판정을 본다). 이 시험은 카드가 부서 업무 화면의 기본 목록(scope=mine, status=open)과 같은 조회를 부르고
  * 그 전체 건수를 말하는지, 셀 수 없으면 0건이 아닌지를 본다.
  */
 const api = vi.hoisted(() => ({ getDeptJobList: vi.fn() }));
@@ -32,7 +32,7 @@ describe('업무 홈 내 담당 업무 카드(core)', () => {
     const link = await screen.findByRole('link', { name: /^내 담당 업무/ });
     await waitFor(() => expect(link).toHaveTextContent('내 담당 업무7건'));
     expect(link).toHaveAttribute('href', '/smart-toolkit/dept-job');
-    expect(api.getDeptJobList).toHaveBeenCalledWith({ page: 1, size: 2, scope: 'mine' });
+    expect(api.getDeptJobList).toHaveBeenCalledWith({ page: 1, size: 2, scope: 'mine', status: 'open' });
     const items = within(screen.getByRole('list', { name: '내 담당 업무 최근 항목' })).getAllByRole('listitem');
     expect(items.map(item => item.textContent)).toEqual(['예산 정리', '이름 없는 업무']);
   });

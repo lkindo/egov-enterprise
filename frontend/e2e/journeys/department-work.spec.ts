@@ -1,6 +1,7 @@
 import type { Page, APIRequestContext } from '@playwright/test';
 import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
 import { visibleText, createUser, openScreen, uniqueSuffix } from '../helpers/list-journey';
+import { screenDate, screenYmd } from '../helpers/screen-date';
 import { randomUUID } from 'node:crypto';
 import { expect,test } from '../fixtures/browser-test';
 import { DeptJobPage } from '../pages/DeptJobPage';
@@ -239,6 +240,85 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
                 await page.goto('about:blank');
             } finally {
                 if (!deleted) {
+                    const cleanup = await request.delete(`${JOB_API}/${deptTaskSn}`, { headers: auth });
+                    expect(cleanup.status(), '이 시험이 만든 업무를 정리한다').toBe(200);
+                }
+            }
+        }
+    });
+    test('마감일을 정한 업무를 목록에서 완료하고 상세에서 되돌린 뒤 댓글을 쓰고 지운다', async ({ page, request }) => {
+        await assertIsolatedTarget();
+        const name = `${PREFIX}Status_${uniqueSuffix()}`;
+        const comment = `${name} 확인했습니다.`;
+        const deptJobPage = new DeptJobPage(page);
+        const patchStatus = () => page.waitForResponse((response) => /\/dept-jobs\/\d+\/status$/.test(new URL(response.url()).pathname)
+            && response.request().method() === 'PATCH', RESPONSE_WAIT);
+        let deptTaskSn = 0;
+        try {
+            await deptJobPage.gotoJobList();
+            await page.getByRole('button', { name: '업무 등록', exact: true }).click();
+            const createDialog = page.getByRole('dialog', { name: '부서 업무 등록', exact: true });
+            await createDialog.locator('input[name="deptTaskNm"]').fill(name);
+            // 어제로 정한다 — 시험 도중 한국 날짜가 바뀌어도 '기한 지남'은 그대로다.
+            await createDialog.getByLabel('마감일', { exact: true }).fill(screenDate(-1));
+            const [created] = await Promise.all([
+                page.waitForResponse((response) => new URL(response.url()).pathname === JOB_API
+                    && response.request().method() === 'POST', RESPONSE_WAIT),
+                createDialog.getByRole('button', { name: '업무 등록', exact: true }).click(),
+            ]);
+            expect(created.status(), '마감일을 정한 업무 등록이 성공해야 한다').toBe(201);
+            deptTaskSn = (await created.json()).data as number;
+            await expect(createDialog).toBeHidden();
+
+            // 목록 — 새 업무는 '할 일'이고 지난 마감일이 드러난다. 완료하면 미완료 목록에서 빠져 완료 목록으로 옮겨 간다.
+            await deptJobPage.search(name);
+            const row = deptJobPage.row(name);
+            await expect(row).toBeVisible({ timeout: 20000 });
+            await expect(row).toContainText('할 일');
+            await expect(row).toContainText('기한 지남');
+            const [completed] = await Promise.all([
+                patchStatus(),
+                row.getByRole('button', { name: `${name} 완료`, exact: true }).click(),
+            ]);
+            expect(completed.status(), '목록의 완료 단추가 상태를 저장해야 한다').toBe(200);
+            await expect(deptJobPage.emptyMessage, '완료한 업무는 미완료 목록에서 빠져야 한다').toBeVisible({ timeout: 20000 });
+            await page.getByRole('group', { name: '상태', exact: true }).getByRole('button', { name: '완료', exact: true }).click();
+            await expect(row.getByRole('button', { name: `${name} 완료 취소`, exact: true })).toBeVisible({ timeout: 20000 });
+            await expect(row, '끝낸 업무에는 기한 경고를 남기지 않는다').not.toContainText('기한 지남');
+
+            // 상세 — 완료일시가 보이고, 상태를 되돌리면 사라진다.
+            await row.getByRole('button', { name: `${name} 상세 보기`, exact: true }).click();
+            await expect(page).toHaveURL(new RegExp(`/smart-toolkit/dept-job/${deptTaskSn}$`), { timeout: 30000 });
+            await expect(page.getByText('완료일시', { exact: true })).toBeVisible({ timeout: 30000 });
+            const status = page.getByRole('group', { name: '상태 바꾸기', exact: true });
+            const [reopened] = await Promise.all([
+                patchStatus(),
+                status.getByRole('button', { name: '할 일', exact: true }).click(),
+            ]);
+            expect(reopened.status(), '상세의 상태 단추가 상태를 저장해야 한다').toBe(200);
+            await expect(status.getByRole('button', { name: '할 일', exact: true })).toHaveAttribute('aria-pressed', 'true');
+            await expect(page.getByText('완료일시', { exact: true })).toHaveCount(0);
+            const stored = await request.get(`${JOB_API}/${deptTaskSn}`, { headers: auth });
+            expect((await stored.json()).data).toMatchObject({
+                deptTaskSttsCd: 'TODO', ddlnYmd: screenYmd(-1), cmptnDt: null,
+            });
+
+            // 댓글 — 업무를 읽는 화면에서 바로 쓰고 지운다.
+            const comments = page.getByRole('region', { name: '댓글', exact: true });
+            await comments.getByRole('textbox', { name: /댓글 내용/ }).fill(comment);
+            await comments.getByRole('button', { name: '댓글 등록', exact: true }).click();
+            const item = comments.getByRole('listitem').filter({ hasText: comment });
+            await expect(item, '등록한 댓글이 목록에 보여야 한다').toBeVisible({ timeout: 20000 });
+            await item.getByRole('button', { name: '댓글 삭제', exact: true }).click();
+            await page.getByRole('dialog', { name: '댓글 삭제', exact: true })
+                .getByRole('button', { name: '삭제', exact: true }).click();
+            await expect(comments.getByText('등록된 댓글이 없습니다.', { exact: true })).toBeVisible({ timeout: 20000 });
+        }
+        finally {
+            try {
+                await page.goto('about:blank');
+            } finally {
+                if (deptTaskSn) {
                     const cleanup = await request.delete(`${JOB_API}/${deptTaskSn}`, { headers: auth });
                     expect(cleanup.status(), '이 시험이 만든 업무를 정리한다').toBe(200);
                 }

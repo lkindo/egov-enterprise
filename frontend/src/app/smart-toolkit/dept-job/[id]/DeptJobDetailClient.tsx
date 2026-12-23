@@ -16,9 +16,16 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { deptJobUserService } from '@/services/business/user/deptJob/DeptJobUserService';
 import { DeptJobForm, DeptJobFormValues, PRIORITY_LABEL } from '@/components/business/deptJob/DeptJobForm';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
+import { DEPT_JOB_STATUS_OPTIONS, DeptJobDeadline, DeptJobStatusBadge } from '@/components/business/deptJob/dept-job-status';
+import { DeptJobCommentSection } from '@/components/business/deptJob/DeptJobCommentSection';
+import type { DeptJobStatusCode } from '@/types/business/deptJob';
+import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { UserPicker } from '@/app/components/ui/user-picker';
 import { AttachmentFileList } from '@/app/components/ui/attachment-file-list';
+import { useAuth } from '@/contexts/AuthContext';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
+import { canPermission } from '@/lib/auth/permissions';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { getHttpStatus, isConflictError } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
@@ -45,6 +52,9 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
     });
     const queryClient = useQueryClient();
     const confirm = useConfirm();
+    const { user } = useAuth();
+    // 수정·상태 변경·댓글이 함께 쓰는 기능 권한. 어느 업무에 쓸 수 있는지는 서버 힌트(editable·commentable)가 정한다.
+    const canUpdate = canPermission(user, 'DEPT_JOB_UPDATE');
     const [isEditing, setEditing] = React.useState(false);
     /*
       [2026-10-18] 수정을 시작할 때 읽은 버전. 저장은 이 값을 보내 서버가 그 사이 다른 사람의 수정(담당자 재지정 포함)을
@@ -53,7 +63,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
     */
     const [editVersion, setEditVersion] = React.useState<number | undefined>(undefined);
     const actionPendingRef = React.useRef(false);
-    const [activeAction, setActiveAction] = React.useState<'update' | 'delete' | 'reassign' | null>(null);
+    const [activeAction, setActiveAction] = React.useState<'update' | 'delete' | 'reassign' | 'status' | null>(null);
     const [isReassignOpen, setReassignOpen] = React.useState(false);
     // 선택창을 열 때 본 버전으로 재지정한다. 선택 중 백그라운드 조회가 갱신되어도 바꾸지 않는다.
     const [reassignVersion, setReassignVersion] = React.useState<number | undefined>(undefined);
@@ -166,6 +176,26 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
         }
     };
 
+    const handleChangeStatus = async (next: DeptJobStatusCode) => {
+        if (actionPendingRef.current || !job || job.deptTaskSttsCd === next) return;
+        actionPendingRef.current = true;
+        setActiveAction('status');
+        try {
+            if (job.version == null) throw new Error('업무 정보를 다시 불러옵니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.');
+            await deptJobUserService.changeDeptJobStatus(deptTaskSn, next, job.version);
+            const label = DEPT_JOB_STATUS_OPTIONS.find((option) => option.value === next)?.label;
+            toast.success(`업무를 '${label}' 상태로 바꿨습니다.`);
+            void queryClient.invalidateQueries({ queryKey: deptJobKeys.jobsRoot });
+        } catch (error) {
+            toast.error(extractErrorMessage(error, '상태를 바꾸지 못했습니다. 권한이 없거나 이미 삭제된 업무일 수 있습니다.'));
+        } finally {
+            // 실패해도 다시 읽는다 — 다른 사람이 먼저 고쳤으면(409) 화면에 있는 버전으로는 다시 눌러도 거부된다.
+            await queryClient.invalidateQueries({ queryKey: deptJobKeys.detail(deptTaskSn) });
+            actionPendingRef.current = false;
+            setActiveAction(null);
+        }
+    };
+
     const handleDelete = async () => {
         if (actionPendingRef.current) return;
         actionPendingRef.current = true;
@@ -173,7 +203,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
         try {
             const ok = await confirm({
                 title: '업무 삭제',
-                message: `'${job?.deptTaskNm || '제목 없음'}' 업무를 삭제하시겠습니까? 삭제한 업무는 되돌릴 수 없습니다.`,
+                message: `'${job?.deptTaskNm || '제목 없음'}' 업무를 삭제하시겠습니까? 댓글도 함께 지워지며, 삭제한 업무는 되돌릴 수 없습니다.`,
                 variant: 'destructive',
                 confirmText: '삭제',
             });
@@ -261,6 +291,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
                             {job.deptTaskNm}
                         </h1>
                         <div className="flex flex-wrap items-center gap-2">
+                            <DeptJobStatusBadge code={job.deptTaskSttsCd} />
                             <Badge variant="secondary" className="font-bold gap-1">
                                 <Flag size={12} />
                                 {PRIORITY_LABEL[job.prrtyRnk ?? ''] ?? '우선순위 미지정'}
@@ -293,7 +324,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
                                 담당자 바꾸기
                             </Button>
                             )}
-                            {job.editable && (
+                            {canUpdate && job.editable && (
                             <Button variant="outline" size="sm" onClick={() => { setEditVersion(job.version ?? undefined); setEditing(true); }} disabled={activeAction !== null} className="font-bold gap-1">
                                 <Pencil size={14} />
                                 수정
@@ -329,6 +360,44 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
                         />
                     ) : (
                         <div className="space-y-6">
+                            <section className="flex flex-wrap gap-x-10 gap-y-4">
+                                {/* 상태는 담당자(공석이면 등록자)와 전체 수정 권한자만 바꾼다 — 맡긴 등록자에게는 위 표지만 보인다. */}
+                                {canUpdate && job.editable && (
+                                    <div className="space-y-1.5">
+                                        <p id="dept-job-status-label" className="text-xs font-bold tracking-tight text-muted-foreground">상태 바꾸기</p>
+                                        <div
+                                            role="group"
+                                            aria-labelledby="dept-job-status-label"
+                                            aria-busy={activeAction === 'status' || undefined}
+                                            className={SEGMENT_LIST_CLASS}
+                                        >
+                                            {DEPT_JOB_STATUS_OPTIONS.map((option) => (
+                                                <button
+                                                    key={option.value}
+                                                    type="button"
+                                                    aria-pressed={job.deptTaskSttsCd === option.value}
+                                                    disabled={activeAction !== null}
+                                                    onClick={() => { void handleChangeStatus(option.value); }}
+                                                    className={segmentItemClass(job.deptTaskSttsCd === option.value)}
+                                                >
+                                                    {option.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                                <div className="space-y-1.5">
+                                    <p className="text-xs font-bold tracking-tight text-muted-foreground">마감일</p>
+                                    <DeptJobDeadline job={job} />
+                                </div>
+                                {job.deptTaskSttsCd === 'DONE' && (
+                                    <div className="space-y-1.5">
+                                        <p className="text-xs font-bold tracking-tight text-muted-foreground">완료일시</p>
+                                        <p className="text-xs font-bold tracking-tight">{toSeoulDisplayDateTime(job.cmptnDt).slice(0, 16)}</p>
+                                    </div>
+                                )}
+                            </section>
+
                             <section className="space-y-2">
                                 <h2 className="text-xs font-bold uppercase tracking-tight text-muted-foreground">업무 내용</h2>
                                 <p className="text-sm leading-relaxed whitespace-pre-wrap text-foreground">
@@ -352,6 +421,8 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
                     )}
                 </CardContent>
             </Card>
+
+            <DeptJobCommentSection deptTaskSn={deptTaskSn} commentable={canUpdate && job.commentable === true} />
 
             <Button variant="ghost" onClick={returnToList} className="font-bold gap-2">
                 <ArrowLeft size={16} />

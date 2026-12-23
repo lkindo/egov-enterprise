@@ -35,6 +35,11 @@ vi.mock('next/link', () => ({
   default: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }));
 
+vi.mock('@/contexts/AuthContext', () => {
+  const auth = () => ({ user: { permissions: ['DEPT_JOB_UPDATE'], authorizationVersion: 'v1' } });
+  return { useAuth: auth, useOptionalAuth: auth };
+});
+
 const confirmMock = vi.fn().mockResolvedValue(true);
 vi.mock('@/app/components/ui/confirm-modal', () => ({
   useConfirm: () => confirmMock,

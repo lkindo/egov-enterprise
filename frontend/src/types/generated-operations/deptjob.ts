@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseLongResponseSchema, ApiResponseVoidResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseDeptJobBoxDtoResponseSchema, ApiResponseDeptJobDtoResponseSchema, ApiResponsePageResponseDeptJobBoxDtoResponseSchema, ApiResponsePageResponseDeptJobDtoResponseSchema, DeptJobAssigneeRequestRequestSchema, DeptJobBoxDtoRequestSchema, DeptJobBoxDtoResponseSchema, DeptJobDtoResponseSchema, DeptJobSaveRequestRequestSchema, PageResponseDeptJobBoxDtoResponseSchema, PageResponseDeptJobDtoResponseSchema } from '../generated-zod/deptjob';
+import { ApiResponseDeptJobBoxDtoResponseSchema, ApiResponseDeptJobDtoResponseSchema, ApiResponsePageResponseDeptJobBoxDtoResponseSchema, ApiResponsePageResponseDeptJobCommentDtoResponseSchema, ApiResponsePageResponseDeptJobDtoResponseSchema, DeptJobAssigneeRequestRequestSchema, DeptJobBoxDtoRequestSchema, DeptJobBoxDtoResponseSchema, DeptJobCommentRequestRequestSchema, DeptJobDtoResponseSchema, DeptJobSaveRequestRequestSchema, DeptJobStatusRequestRequestSchema, PageResponseDeptJobBoxDtoResponseSchema, PageResponseDeptJobCommentDtoResponseSchema, PageResponseDeptJobDtoResponseSchema } from '../generated-zod/deptjob';
 
 export const getDeptJobOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -132,7 +132,7 @@ export const getDeptJobListOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: null,
-  querySchema: z.object({ "deptId": z.string().optional(), "deptTaskBoxSn": z.number().int().optional(), "searchCondition": z.string().optional(), "searchWrd": z.string().optional(), "scope": z.string().optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
+  querySchema: z.object({ "deptId": z.string().optional(), "deptTaskBoxSn": z.number().int().optional(), "searchCondition": z.string().optional(), "searchWrd": z.string().optional(), "scope": z.string().optional(), "status": z.enum(["open","done","all"]).optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
   requestSchema: null,
   responseSchema: z.lazy(() => PageResponseDeptJobDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponseDeptJobDtoResponseSchema,
@@ -153,6 +153,44 @@ export const createDeptJobOperation = /*#__PURE__*/ (() => {
   pathSchema: null,
   querySchema: null,
   requestSchema: DeptJobSaveRequestRequestSchema.strict(),
+  responseSchema: z.number().int(),
+  envelopeSchema: ApiResponseLongResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const getDeptJobCommentsOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "getDeptJobComments",
+  method: "get",
+  path: "/api/v1/dept-jobs/{deptTaskSn}/comments",
+  requestKind: "none",
+  responseKind: "json",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: z.object({ "deptTaskSn": z.number().int() }).strict(),
+  querySchema: z.object({ "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
+  requestSchema: null,
+  responseSchema: z.lazy(() => PageResponseDeptJobCommentDtoResponseSchema),
+  envelopeSchema: ApiResponsePageResponseDeptJobCommentDtoResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const createDeptJobCommentOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "createDeptJobComment",
+  method: "post",
+  path: "/api/v1/dept-jobs/{deptTaskSn}/comments",
+  requestKind: "json",
+  responseKind: "json",
+  requestRequired: true,
+  multipartParts: null,
+  pathSchema: z.object({ "deptTaskSn": z.number().int() }).strict(),
+  querySchema: null,
+  requestSchema: DeptJobCommentRequestRequestSchema.strict(),
   responseSchema: z.number().int(),
   envelopeSchema: ApiResponseLongResponseSchema,
   requestForbiddenPaths: [],
@@ -198,6 +236,25 @@ export const createDeptJobBoxOperation = /*#__PURE__*/ (() => {
   });
 })();
 
+export const changeDeptJobStatusOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "changeDeptJobStatus",
+  method: "patch",
+  path: "/api/v1/dept-jobs/{deptTaskSn}/status",
+  requestKind: "json",
+  responseKind: "void",
+  requestRequired: true,
+  multipartParts: null,
+  pathSchema: z.object({ "deptTaskSn": z.number().int() }).strict(),
+  querySchema: null,
+  requestSchema: DeptJobStatusRequestRequestSchema.strict(),
+  responseSchema: null,
+  envelopeSchema: ApiResponseVoidResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
 export const reassignDeptJobOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
   id: "reassignDeptJob",
@@ -210,6 +267,25 @@ export const reassignDeptJobOperation = /*#__PURE__*/ (() => {
   pathSchema: z.object({ "deptTaskSn": z.number().int() }).strict(),
   querySchema: null,
   requestSchema: DeptJobAssigneeRequestRequestSchema.strict(),
+  responseSchema: null,
+  envelopeSchema: ApiResponseVoidResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const deleteDeptJobCommentOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "deleteDeptJobComment",
+  method: "delete",
+  path: "/api/v1/dept-jobs/{deptTaskSn}/comments/{deptTaskCmntSn}",
+  requestKind: "none",
+  responseKind: "void",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: z.object({ "deptTaskSn": z.number().int(), "deptTaskCmntSn": z.number().int() }).strict(),
+  querySchema: null,
+  requestSchema: null,
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
   requestForbiddenPaths: [],

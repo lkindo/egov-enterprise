@@ -474,6 +474,17 @@ SELECT count(*) AS otp_credentials FROM tb_auth_otp_cert;
 그래서 24개월보다 오래된 레거시 로그를 온라인 표에 넣으면 앱 기동 뒤 첫 04:00 에 지워진다. 오래된 로그는 외부 보관으로 두거나 보존 개월을
 올리는 결정을 기동 전에 한다([로그 보존 정책](../04-operations/log-retention-policy.md)). 알림 보존은 기본으로 꺼져 있다.
 
+업무 마감 알림도 **기본으로 켜져 있다**(매일 09~12시, [DeptJobDeadlineReminderScheduler](../../business-core/src/main/java/nuri/business/service/deptjob/DeptJobDeadlineReminderScheduler.java)).
+레거시 업무를 `tb_dept_task_info` 로 옮기면 마감이 오늘·내일인 미완료 업무의 담당자에게 기동 뒤 첫 실행이 알린다. 알리지 않으려면
+`DEPT_JOB_DEADLINE_REMINDER_ENABLED=false` 로 기동하고 확인이 끝난 뒤 켠다. 업무 상태는 아래처럼 옮긴다.
+
+| 레거시 상태 | `dept_task_stts_cd` | 함께 옮기는 값 |
+|---|---|---|
+| 미착수·접수 | `TODO` | `ddln_ymd`(8자리, 없으면 NULL) |
+| 진행·처리 중·보류 | `DOING` | 위와 같다. 보류 상태는 없으므로 구분이 필요하면 내용에 적는다 |
+| 완료·종결 | `DONE` | `cmptn_dt`(모르면 NULL. 완료가 아닌 행에 넣으면 제약이 거부한다) |
+| 상태를 모름 | `TODO` | 완료로 추정하지 않는다 |
+
 ```sql
 -- Q-J1 후속 작업 원장. 이관 직후 레거시 유형이 없어야 한다.
 SELECT job_se_nm, prcs_stts_nm, count(*) AS jobs

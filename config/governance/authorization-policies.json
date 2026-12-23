@@ -1098,6 +1098,33 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/dept-jobs/{deptTaskSn}/comments",
+      "handler": "nuri.api.controller.business.smarttoolkit.DeptJobApiController#createDeptJobComment",
+      "policy": "PARTICIPANT_OR_ADMIN",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#createDeptJobComment')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DeptJobService#assertCanViewDeptJob"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/dept-jobs/{deptTaskSn}/comments/{deptTaskCmntSn}",
+      "handler": "nuri.api.controller.business.smarttoolkit.DeptJobApiController#deleteDeptJobComment",
+      "policy": "OWNER_OR_ADMIN",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#deleteDeptJobComment')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DeptJobCommentService#deleteComment"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/dept-jobs/{deptTaskSn}/status",
+      "handler": "nuri.api.controller.business.smarttoolkit.DeptJobApiController#changeDeptJobStatus",
+      "policy": "OWNER_OR_ADMIN",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#changeDeptJobStatus')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "DeptJobService#assertPicOrAdmin"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/files",
       "handler": "nuri.api.controller.business.file.FileApiController#uploadFiles",
       "policy": "AUTHENTICATED",
@@ -2500,6 +2527,48 @@
       ]
     },
     {
+      "target": "DeptJobCommentService#assertCanWrite",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DEPT_JOB_READ"
+        },
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DEPT_JOB_UPDATE"
+        }
+      ]
+    },
+    {
+      "target": "DeptJobCommentService#deleteComment",
+      "policy": "OWNER_OR_ADMIN",
+      "mechanisms": [
+        {
+          "helper": "assertOwnerOrPermissionByEsntlId",
+          "count": 1,
+          "identityAxis": "ESNTL_ID",
+          "permission": "DEPT_JOB_DELETE_ALL"
+        }
+      ]
+    },
+    {
+      "target": "DeptJobCommentService#getComments",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "DEPT_JOB_READ"
+        }
+      ]
+    },
+    {
       "target": "DeptJobService#assertPicOrAdmin",
       "policy": "OWNER_OR_ADMIN",
       "mechanisms": [
@@ -2522,6 +2591,9 @@
           ],
           "deleteDeptJob": [
             "DEPT_JOB_DELETE_ALL"
+          ],
+          "changeDeptJobStatus": [
+            "DEPT_JOB_UPDATE_ALL"
           ]
         }
       }
@@ -4819,6 +4891,19 @@
         ".orElse(\"SYSTEM\")",
         "SecurityUtil.hasPermission("
       ]
+    },
+    {
+      "target": "DeptJobCommentService#createComment",
+      "source": "business-core/src/main/java/nuri/business/service/deptjob/DeptJobCommentService.java",
+      "policy": "PARTICIPANT_OR_ADMIN",
+      "denyReferences": 2,
+      "requiredTokens": [
+        "assertCanWrite();",
+        "deptJobService.findViewable(deptTaskSn)",
+        "SecurityUtil.getCurrentEsntlId()",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED);"
+      ],
+      "forbiddenTokens": []
     },
     {
       "target": "DeptJobService#currentEsntlIdOrDeny",
@@ -7651,6 +7736,34 @@
       "method": "PATCH",
       "path": "/api/v1/dept-jobs/{deptTaskSn}/assignee",
       "handler": "nuri.api.controller.business.smarttoolkit.DeptJobApiController#reassignDeptJob",
+      "access": "PERMISSION",
+      "permission": "DEPT_JOB_UPDATE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/dept-jobs/{deptTaskSn}/comments",
+      "handler": "nuri.api.controller.business.smarttoolkit.DeptJobApiController#getDeptJobComments",
+      "access": "PERMISSION",
+      "permission": "DEPT_JOB_READ"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/dept-jobs/{deptTaskSn}/comments",
+      "handler": "nuri.api.controller.business.smarttoolkit.DeptJobApiController#createDeptJobComment",
+      "access": "PERMISSION",
+      "permission": "DEPT_JOB_UPDATE"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/dept-jobs/{deptTaskSn}/comments/{deptTaskCmntSn}",
+      "handler": "nuri.api.controller.business.smarttoolkit.DeptJobApiController#deleteDeptJobComment",
+      "access": "PERMISSION",
+      "permission": "DEPT_JOB_UPDATE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/dept-jobs/{deptTaskSn}/status",
+      "handler": "nuri.api.controller.business.smarttoolkit.DeptJobApiController#changeDeptJobStatus",
       "access": "PERMISSION",
       "permission": "DEPT_JOB_UPDATE"
     },

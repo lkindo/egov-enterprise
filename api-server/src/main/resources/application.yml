@@ -172,6 +172,13 @@ nuri:
       cron: "0 30 4 * * *"      # 매일 04:30 (Asia/Seoul) — 로그 파기(04:00) 뒤
       read-months: ${NOTIFICATION_RETENTION_READ_MONTHS:6}
 
+  # 마감이 오늘·내일인 미완료 업무를 담당자에게 알린다(DeptJobDeadlineReminderScheduler). 업무마다 하루 한 번이며 뒤 시각의 실행은 앞 실행 때
+  #   서버가 멈춰 있던 날을 채운다. 알림 기능이 없는 구성에서는 켜져 있어도 아무에게도 가지 않는다.
+  dept-job:
+    deadline-reminder:
+      enabled: ${DEPT_JOB_DEADLINE_REMINDER_ENABLED:true}
+      cron: "0 0 9-12 * * *"   # 매일 09~12시 정각 (Asia/Seoul)
+
   log:
     # 로그 보존정책(LogRetentionScheduler, docs/04-operations/log-retention-policy.md).
     # 법정 최저(12개월) 미만(months < 12)이면 전량파기 방지를 위해 삭제를 건너뛴다.

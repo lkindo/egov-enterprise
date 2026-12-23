@@ -15472,6 +15472,20 @@
             }
           },
           {
+            "name": "status",
+            "in": "query",
+            "description": "상태 구분. open(미완료, 마감 빠른 순)·done(완료, 최근 완료 순)·all(전체, 최근 등록 순). 생략하면 all 과 같고 다른 값은 400 입니다.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "done",
+                "all"
+              ]
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "description": "1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
@@ -15598,6 +15612,203 @@
           },
           "403": {
             "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dept-jobs/{deptTaskSn}/comments": {
+      "get": {
+        "tags": [
+          "DeptJob"
+        ],
+        "summary": "부서 업무 댓글 조회",
+        "description": "업무를 볼 수 있는 사람이 댓글을 최근에 쓴 것부터 조회합니다.",
+        "operationId": "getDeptJobComments",
+        "parameters": [
+          {
+            "name": "deptTaskSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageResponseDeptJobCommentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "DeptJob"
+        ],
+        "summary": "부서 업무 댓글 등록",
+        "description": "업무를 볼 수 있고 업무 수정 기능 권한이 있는 사람이 댓글을 씁니다. 등록자와 담당자 가운데 쓴 사람이 아닌 쪽에 알립니다.",
+        "operationId": "createDeptJobComment",
+        "parameters": [
+          {
+            "name": "deptTaskSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeptJobCommentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseLong"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
             "content": {
               "application/json": {
                 "schema": {
@@ -24828,6 +25039,99 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/MemoInstructionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dept-jobs/{deptTaskSn}/status": {
+      "patch": {
+        "tags": [
+          "DeptJob"
+        ],
+        "summary": "부서 업무 상태 변경",
+        "description": "할 일·진행 중·완료를 바꿉니다. 담당자(공석이면 등록자)와 전체 수정 권한자가 할 수 있습니다. 완료하면 완료일시를 남기고 다른 상태로 바꾸면 비웁니다.",
+        "operationId": "changeDeptJobStatus",
+        "parameters": [
+          {
+            "name": "deptTaskSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeptJobStatusRequest"
               }
             }
           },
@@ -38780,6 +39084,98 @@
         }
       }
     },
+    "/api/v1/dept-jobs/{deptTaskSn}/comments/{deptTaskCmntSn}": {
+      "delete": {
+        "tags": [
+          "DeptJob"
+        ],
+        "summary": "부서 업무 댓글 삭제",
+        "description": "쓴 사람 본인과 전체 삭제 권한자만 지울 수 있습니다.",
+        "operationId": "deleteDeptJobComment",
+        "parameters": [
+          {
+            "name": "deptTaskSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "deptTaskCmntSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/communities/{cmntySn}/operator/members/{userId}": {
       "delete": {
         "tags": [
@@ -40278,6 +40674,14 @@
           "atchFileSn": {
             "type": "integer",
             "format": "int64"
+          },
+          "ddlnYmd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "마감일(yyyyMMdd). 수정할 때 null·생략은 지금 값을 유지하고 빈 문자열은 마감일을 지웁니다.",
+            "pattern": "^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])"
           },
           "version": {
             "type": "integer",
@@ -44424,6 +44828,19 @@
           }
         }
       },
+      "DeptJobCommentRequest": {
+        "type": "object",
+        "properties": {
+          "cmntCn": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "cmntCn"
+        ]
+      },
       "ApiResponseTokenResponse": {
         "type": "object",
         "properties": {
@@ -46346,6 +46763,30 @@
         "required": [
           "drctnMttr",
           "instructionReadToken"
+        ]
+      },
+      "DeptJobStatusRequest": {
+        "type": "object",
+        "properties": {
+          "deptTaskSttsCd": {
+            "type": "string",
+            "enum": [
+              "TODO",
+              "DOING",
+              "DONE"
+            ],
+            "minLength": 1,
+            "pattern": "^(?:TODO|DOING|DONE)$"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "deptTaskSttsCd",
+          "version"
         ]
       },
       "DeptJobAssigneeRequest": {
@@ -49072,6 +49513,42 @@
             "type": "integer",
             "format": "int64"
           },
+          "deptTaskSttsCd": {
+            "type": "string",
+            "description": "상태. TODO(할 일)·DOING(진행 중)·DONE(완료)",
+            "enum": [
+              "TODO",
+              "DOING",
+              "DONE"
+            ],
+            "readOnly": true
+          },
+          "ddlnYmd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "마감일(yyyyMMdd). 없으면 null 입니다.",
+            "maxLength": 8,
+            "minLength": 0
+          },
+          "cmptnDt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "완료일시. 완료 상태일 때만 있습니다.",
+            "readOnly": true
+          },
+          "dueState": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "미완료 업무의 기한 판정(한국 날짜). OVERDUE(지남)·TODAY(오늘)·TOMORROW(내일), 그 밖에는 null 입니다.",
+            "readOnly": true
+          },
           "frstRgtrId": {
             "type": [
               "string",
@@ -49115,6 +49592,11 @@
           "reassignable": {
             "type": "boolean",
             "description": "현재 사용자가 담당자를 다시 지정할 수 있는지(서버 판정)",
+            "readOnly": true
+          },
+          "commentable": {
+            "type": "boolean",
+            "description": "현재 사용자가 댓글을 쓸 수 있는지(서버 판정)",
             "readOnly": true
           },
           "version": {
@@ -49194,6 +49676,110 @@
             }
           }
         }
+      },
+      "ApiResponsePageResponseDeptJobCommentDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PageResponseDeptJobCommentDto"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "DeptJobCommentDto": {
+        "type": "object",
+        "description": "부서 업무 댓글",
+        "properties": {
+          "deptTaskCmntSn": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cmntCn": {
+            "type": "string"
+          },
+          "userNm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "쓴 사람의 이름. 계정이 삭제됐으면 null 입니다."
+          },
+          "crtDt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletable": {
+            "type": "boolean",
+            "description": "현재 사용자가 지울 수 있는지(서버 판정)"
+          }
+        },
+        "required": [
+          "cmntCn",
+          "crtDt",
+          "deletable",
+          "deptTaskCmntSn"
+        ]
+      },
+      "PageResponseDeptJobCommentDto": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "description": "현재 페이지의 항목",
+            "items": {
+              "$ref": "#/components/schemas/DeptJobCommentDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "전체 건수"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "현재 페이지 번호(1부터, 요청의 page 와 같다)"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "페이지당 건수"
+          },
+          "totalPage": {
+            "type": "integer",
+            "format": "int32",
+            "description": "전체 페이지 수"
+          }
+        },
+        "required": [
+          "list",
+          "page",
+          "size",
+          "total",
+          "totalPage"
+        ]
       },
       "ApiResponsePageResponseDeptJobBoxDto": {
         "type": "object",

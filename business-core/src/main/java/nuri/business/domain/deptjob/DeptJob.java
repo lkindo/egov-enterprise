@@ -3,6 +3,7 @@ package nuri.business.domain.deptjob;
 import nuri.foundation.domain.common.BaseEntity;
 import nuri.foundation.domain.common.IntegralStringConverter;
 import jakarta.persistence.*;
+import java.time.LocalDateTime;
 import lombok.*;
 
 @Entity
@@ -47,9 +48,29 @@ public class DeptJob extends BaseEntity {
         foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private nuri.business.domain.file.FileMaster fileMaster;
 
+    /** 상태({@link DeptJobStatus}). 새 업무는 할 일로 시작하고 {@link #changeStatus} 로만 바꾼다. */
+    @Column(name = "dept_task_stts_cd", nullable = false, length = 12)
+    private String deptTaskSttsCd = DeptJobStatus.TODO;
+
+    /** 마감일(yyyyMMdd). 없으면 마감이 없는 업무다. */
+    @Column(name = "ddln_ymd", length = 8)
+    private String ddlnYmd;
+
+    /** 완료 상태로 바꾼 시각. 완료 상태일 때만 가지며, 옮겨 온 완료 업무는 모를 수 있어 비어 있기도 하다. */
+    @Column(name = "cmptn_dt")
+    private LocalDateTime cmptnDt;
+
+    /**
+     * 마감 알림을 마지막으로 보낸 시각. 엔티티 저장은 이 열을 쓰지 않는다 — 쓰기는 예약 실행의 한 문장
+     * ({@link DeptJobRepository#markReminded})뿐이다. 그래서 알림을 보내도 버전이 오르지 않아 열어 둔 수정 화면의 저장이
+     * 409 가 되지 않고, 업무 저장이 표시를 지워 같은 날 다시 보내는 일도 없다.
+     */
+    @Column(name = "noti_dt", insertable = false, updatable = false)
+    private LocalDateTime notiDt;
+
     // 팩토리 create() 전용 private 생성자 (own 필드 설정)
     private DeptJob(Long deptTaskSn, Long deptTaskBoxSn, String deptTaskNm, String deptTaskCn,
-            String picId, String prrtyRnk, Long atchFileSn) {
+            String picId, String prrtyRnk, Long atchFileSn, String ddlnYmd) {
         this.deptTaskSn = deptTaskSn;
         this.deptTaskBoxSn = deptTaskBoxSn;
         this.deptTaskNm = deptTaskNm;
@@ -57,12 +78,13 @@ public class DeptJob extends BaseEntity {
         this.picId = picId;
         this.prrtyRnk = prrtyRnk;
         this.atchFileSn = atchFileSn;
+        this.ddlnYmd = ddlnYmd;
     }
 
     @Builder
     public static DeptJob create(Long deptTaskSn, Long deptTaskBoxSn, String deptTaskNm, String deptTaskCn,
-            String picId, String prrtyRnk, Long atchFileSn) {
-        return new DeptJob(deptTaskSn, deptTaskBoxSn, deptTaskNm, deptTaskCn, picId, prrtyRnk, atchFileSn);
+            String picId, String prrtyRnk, Long atchFileSn, String ddlnYmd) {
+        return new DeptJob(deptTaskSn, deptTaskBoxSn, deptTaskNm, deptTaskCn, picId, prrtyRnk, atchFileSn, ddlnYmd);
     }
 
     public void update(Long deptTaskBoxSn, String deptTaskNm, String deptTaskCn, String picId, String prrtyRnk,
@@ -78,6 +100,21 @@ public class DeptJob extends BaseEntity {
     /** 담당자만 바꾼다(2026-10-01 결정 22). 내용·첨부는 건드리지 않는다 — 재지정하는 등록자에게는 수정 권한이 없다. */
     public void reassign(String picId) {
         this.picId = picId;
+    }
+
+    /** 상태를 바꾸고 완료일시를 맞춘다 — 완료가 되면 {@code now} 를 남기고 그 밖의 상태가 되면 비운다. */
+    public void changeStatus(String statusCode, LocalDateTime now) {
+        this.deptTaskSttsCd = statusCode;
+        this.cmptnDt = DeptJobStatus.DONE.equals(statusCode) ? now : null;
+    }
+
+    /** 마감일을 바꾼다. null 이면 지운다. */
+    public void changeDeadline(String ddlnYmd) {
+        this.ddlnYmd = ddlnYmd;
+    }
+
+    public boolean isDone() {
+        return DeptJobStatus.DONE.equals(deptTaskSttsCd);
     }
 
     // ----- [Legacy Getter/Setter & Builder Aliases] -----

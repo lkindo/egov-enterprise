@@ -10,9 +10,9 @@
 export const deptJobKeys = {
   /** 업무 목록 뿌리 — 업무·업무함을 바꾼 뒤 전체를 무효화하는 접두. */
   jobsRoot: ['work-jobs'] as const,
-  /** 업무 목록 한 쪽(검색어·쪽·조회 범위·쪽당 건수). */
-  jobs: (searchKeyword: string, page: number, scope: string, pageUnit: number) =>
-    [...deptJobKeys.jobsRoot, searchKeyword, page, scope, pageUnit] as const,
+  /** 업무 목록 한 쪽(검색어·쪽·조회 범위·쪽당 건수·상태 구분). */
+  jobs: (searchKeyword: string, page: number, scope: string, pageUnit: number, status: string) =>
+    [...deptJobKeys.jobsRoot, searchKeyword, page, scope, pageUnit, status] as const,
   /** 업무함 뿌리 — 업무함을 바꾼 뒤 관리 목록·선택지 전체를 무효화한다. */
   boxesRoot: ['dept-job-boxes'] as const,
   /** 배정 가능 업무함 선택지 목록 접두. */
@@ -23,4 +23,8 @@ export const deptJobKeys = {
   boxesManage: (page: number) => [...deptJobKeys.boxesRoot, 'manage', page] as const,
   /** 부서 업무 단건 상세 조회 키. */
   detail: (deptTaskSn: number) => ['dept-job', deptTaskSn] as const,
+  /** 업무 한 건의 댓글 뿌리 — 댓글을 쓰거나 지운 뒤 모든 쪽을 무효화한다. */
+  commentsRoot: (deptTaskSn: number) => ['dept-job-comments', deptTaskSn] as const,
+  /** 업무 한 건의 댓글 한 쪽. */
+  comments: (deptTaskSn: number, page: number) => [...deptJobKeys.commentsRoot(deptTaskSn), page] as const,
 };

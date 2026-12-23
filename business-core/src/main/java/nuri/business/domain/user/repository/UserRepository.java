@@ -14,6 +14,10 @@ public interface UserRepository extends JpaRepository<User, String>, UserReposit
     Optional<User> findByEsntlId(String esntlId);
     Optional<User> findByUserId(String userId);
 
+    /** 로그인 ID 를 사용자 내부 번호로 바꾼다. 이어서 잠글 행을 영속성 컨텍스트에 먼저 올리지 않으려고 값만 읽는다. */
+    @Query("SELECT u.esntlId FROM User u WHERE u.userId = :userId")
+    Optional<String> findEsntlIdByUserId(@Param("userId") String userId);
+
     /** 로그인 잠금 값이 그 값인 계정 수 — 관리자 홈의 운영 신호가 'Y' 를 센다(사용자 목록의 로그인 잠금 조건과 같은 값). */
     long countByLckYn(String lckYn);
 

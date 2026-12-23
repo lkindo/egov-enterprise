@@ -499,19 +499,19 @@ describe('없는 것을 있다고 말하지 않는다', () => {
       'business-core/src/main/java/nuri/business/domain/deptjob/DeptJob.java',
     );
     // 실제로 있는 축 — 이 단언이 계약의 입력이다.
-    for (const field of ['picId', 'prrtyRnk', 'deptTaskBoxSn']) {
-      expect(entity, `DeptJob 에서 ${field} 를 찾지 못했다 — 계약이 vacuous 하다`).toContain(field);
+    for (const field of ['deptTaskSttsCd', 'ddlnYmd', 'picId']) {
+      expect(entity, `DeptJob 에서 ${field} 를 찾지 못했다 — 안내가 말하는 필드가 도메인에 없다`).toContain(field);
     }
-    // 없는 축. 컬럼이 생기면(Flyway) 이 단언을 뒤집고 문구를 되살려라.
-    expect(entity).not.toMatch(/dueDt|deadline|sttsCd/);
 
-    // [2026-09-12] 문구의 소유자가 워크허브에서 core 소유 섹션으로 옮겨갔다
-    // (`DeptJobListSection` — 재사용 base 프로필 cascade 제거 정합). 단언은 그대로다.
+    // 문구의 소유자는 core 가 소유하는 섹션이다(재사용 base 프로필에서 워크허브가 빠져도 남는다).
     const screen = codeOfRepo(
       'frontend/src/components/business/deptJob/DeptJobListSection.tsx',
     );
-    expect(screen).not.toContain('담당·기한·처리 상태');
-    expect(screen).toContain('담당자·우선순위·업무함');
+    expect(screen).toContain('부서 업무의 상태·마감일·담당자를 조회합니다.');
+    // 안내가 말하는 셋은 목록 열로도 보인다.
+    for (const header of ['상태', '마감일', '담당자']) {
+      expect(screen, `부서 업무 목록에 ${header} 열이 없다`).toContain(`header: '${header}'`);
+    }
   });
 
   it('업무 보고 범위를 실제 스코프보다 넓게 말하지 않는다', () => {

@@ -12,8 +12,8 @@ import { HomeSummaryCard, useSummaryValue } from './HomeSummaryCard';
  * 나의 업무 탭 줄의 core 탭(업무 관리)과 같은 방식이다. 셸은 이 카드가 부르는 부서 업무 목록 API 의 권한(DEPT_JOB_READ)이 있을 때만
  * 그린다.
  *
- * 원천은 부서 업무 화면(/smart-toolkit/dept-job)의 기본 목록과 같은 조회(scope=mine — 내가 담당자인 업무)이고, 값은 그 전체 건수다.
- * 부서 업무에는 진행·완료 상태가 없어 '처리할' 업무를 따로 가르지 않는다. 첫 쪽의 두 건(서버 순서)의 이름을 덧붙인다.
+ * 원천은 부서 업무 화면(/smart-toolkit/dept-job)의 기본 목록과 같은 조회(scope=mine — 내가 담당자인 업무, status=open — 끝나지 않은 업무)이고,
+ * 값은 그 전체 건수다. 완료한 업무는 세지 않는다. 마감이 빠른 두 건의 이름을 덧붙인다(순서는 서버가 정한다).
  */
 const MAX_ITEMS = 2;
 
@@ -22,9 +22,9 @@ export function DeptJobHomeCard() {
   const { user } = useAuth();
   const jobs = useQuery({
     queryKey: [...homeKeys.all, 'dept-jobs-mine', user?.id] as const,
-    queryFn: () => deptJobUserService.getDeptJobList({ page: 1, size: MAX_ITEMS, scope: 'mine' }),
+    queryFn: () => deptJobUserService.getDeptJobList({ page: 1, size: MAX_ITEMS, scope: 'mine', status: 'open' }),
     retry: false,
-    // 홈에 들어올 때마다 다시 센다 — 담당 업무는 부서 업무 화면의 등록·수정·삭제와 다른 사람의 담당 지정으로 바뀌고, 그쪽은 이 키를 무효화하지 않는다.
+    // 홈에 들어올 때마다 다시 센다 — 담당 업무는 부서 업무 화면의 등록·수정·완료·삭제와 다른 사람의 담당 지정으로 바뀌고, 그쪽은 이 키를 무효화하지 않는다.
     staleTime: 0,
     // 홈 카드의 보조 조회다 — 첫 5xx 도 오류 경계로 올리지 않고 카드 안에서 '조회 실패'로 말한다.
     throwOnError: false,

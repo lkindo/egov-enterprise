@@ -13,6 +13,7 @@ export const DeptJobSaveRequestSchema = /*#__PURE__*/ (() => z.object({
   picId: z.string().min(0).max(20).optional(),
   prrtyRnk: z.string().min(0).max(12).regex(new RegExp("^(?:1|2|3)$")).optional().nullable(),
   atchFileSn: z.number().int().optional(),
+  ddlnYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional().nullable(),
   version: z.number().int().min(0).optional(),
 }))();
 export type DeptJobSaveRequest = z.infer<typeof DeptJobSaveRequestSchema>;
@@ -30,6 +31,17 @@ export const DeptJobBoxDtoSchema = /*#__PURE__*/ (() => z.object({
   version: z.number().int().min(0).optional(),
 }))();
 export type DeptJobBoxDto = z.infer<typeof DeptJobBoxDtoSchema>;
+
+export const DeptJobCommentRequestSchema = /*#__PURE__*/ (() => z.object({
+  cmntCn: z.string().min(0).max(4000),
+}))();
+export type DeptJobCommentRequest = z.infer<typeof DeptJobCommentRequestSchema>;
+
+export const DeptJobStatusRequestSchema = /*#__PURE__*/ (() => z.object({
+  deptTaskSttsCd: z.enum(["TODO","DOING","DONE"]),
+  version: z.number().int().min(0),
+}))();
+export type DeptJobStatusRequest = z.infer<typeof DeptJobStatusRequestSchema>;
 
 export const DeptJobAssigneeRequestSchema = /*#__PURE__*/ (() => z.object({
   picId: z.string().min(0).max(20),
@@ -60,6 +72,10 @@ export const DeptJobDtoSchema = /*#__PURE__*/ (() => z.object({
   picNm: z.string().optional().nullable(),
   prrtyRnk: z.string().min(0).max(12).optional(),
   atchFileSn: z.number().int().optional(),
+  deptTaskSttsCd: z.enum(["TODO","DOING","DONE"]).optional(),
+  ddlnYmd: z.string().min(0).max(8).optional().nullable(),
+  cmptnDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  dueState: z.string().optional().nullable(),
   frstRgtrId: z.string().optional().nullable(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   lastMdfrId: z.string().optional().nullable(),
@@ -67,6 +83,7 @@ export const DeptJobDtoSchema = /*#__PURE__*/ (() => z.object({
   editable: z.boolean().optional(),
   deletable: z.boolean().optional(),
   reassignable: z.boolean().optional(),
+  commentable: z.boolean().optional(),
   version: z.number().int().min(0).optional(),
 }))();
 export type DeptJobDto = z.infer<typeof DeptJobDtoSchema>;
@@ -90,6 +107,35 @@ export const ApiResponseDeptJobDtoSchema = /*#__PURE__*/ (() => z.object({
   errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
 }))();
 export type ApiResponseDeptJobDto = z.infer<typeof ApiResponseDeptJobDtoSchema>;
+
+export const ApiResponsePageResponseDeptJobCommentDtoSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => PageResponseDeptJobCommentDtoSchema).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponsePageResponseDeptJobCommentDto = z.infer<typeof ApiResponsePageResponseDeptJobCommentDtoSchema>;
+
+export const DeptJobCommentDtoSchema = /*#__PURE__*/ (() => z.object({
+  deptTaskCmntSn: z.number().int(),
+  cmntCn: z.string(),
+  userNm: z.string().optional().nullable(),
+  crtDt: z.iso.datetime({ offset: true, local: true }),
+  deletable: z.boolean(),
+}))();
+export type DeptJobCommentDto = z.infer<typeof DeptJobCommentDtoSchema>;
+
+export const PageResponseDeptJobCommentDtoSchema = /*#__PURE__*/ (() => z.object({
+  list: z.array(z.lazy(() => DeptJobCommentDtoSchema)),
+  total: z.number().int(),
+  page: z.number().int(),
+  size: z.number().int(),
+  totalPage: z.number().int(),
+}))();
+export type PageResponseDeptJobCommentDto = z.infer<typeof PageResponseDeptJobCommentDtoSchema>;
 
 export const ApiResponsePageResponseDeptJobBoxDtoSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
@@ -129,6 +175,7 @@ export const DeptJobSaveRequestRequestSchema = /*#__PURE__*/ (() => z.object({
   picId: z.string().min(0).max(20).optional(),
   prrtyRnk: z.string().min(0).max(12).regex(new RegExp("^(?:1|2|3)$")).optional().nullable(),
   atchFileSn: z.number().int().optional(),
+  ddlnYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional().nullable(),
   version: z.number().int().min(0).optional(),
 }))();
 
@@ -139,6 +186,7 @@ export const DeptJobSaveRequestResponseSchema = /*#__PURE__*/ (() => z.object({
   picId: z.string().min(0).max(20).optional().nullable(),
   prrtyRnk: z.string().min(0).max(12).regex(new RegExp("^(?:1|2|3)$")).optional().nullable(),
   atchFileSn: z.number().int().optional().nullable(),
+  ddlnYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional().nullable(),
   version: z.number().int().min(0).optional().nullable(),
 }))();
 
@@ -160,6 +208,24 @@ export const DeptJobBoxDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   lastMdfrId: z.string().optional().nullable(),
   mdfcnDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   version: z.number().int().min(0).optional().nullable(),
+}))();
+
+export const DeptJobCommentRequestRequestSchema = /*#__PURE__*/ (() => z.object({
+  cmntCn: z.string().min(0).max(4000),
+}))();
+
+export const DeptJobCommentRequestResponseSchema = /*#__PURE__*/ (() => z.object({
+  cmntCn: z.string().min(0).max(4000),
+}))();
+
+export const DeptJobStatusRequestRequestSchema = /*#__PURE__*/ (() => z.object({
+  deptTaskSttsCd: z.enum(["TODO","DOING","DONE"]),
+  version: z.number().int().min(0),
+}))();
+
+export const DeptJobStatusRequestResponseSchema = /*#__PURE__*/ (() => z.object({
+  deptTaskSttsCd: z.enum(["TODO","DOING","DONE"]),
+  version: z.number().int().min(0),
 }))();
 
 export const DeptJobAssigneeRequestRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -199,6 +265,7 @@ export const DeptJobDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   picId: z.string().min(0).max(20).optional(),
   prrtyRnk: z.string().min(0).max(12).optional(),
   atchFileSn: z.number().int().optional(),
+  ddlnYmd: z.string().min(0).max(8).optional().nullable(),
   version: z.number().int().min(0).optional(),
 }))();
 
@@ -214,6 +281,10 @@ export const DeptJobDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   picNm: z.string().optional().nullable(),
   prrtyRnk: z.string().min(0).max(12).optional().nullable(),
   atchFileSn: z.number().int().optional().nullable(),
+  deptTaskSttsCd: z.enum(["TODO","DOING","DONE"]).optional().nullable(),
+  ddlnYmd: z.string().min(0).max(8).optional().nullable(),
+  cmptnDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  dueState: z.string().optional().nullable(),
   frstRgtrId: z.string().optional().nullable(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   lastMdfrId: z.string().optional().nullable(),
@@ -221,6 +292,7 @@ export const DeptJobDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   editable: z.boolean().optional().nullable(),
   deletable: z.boolean().optional().nullable(),
   reassignable: z.boolean().optional().nullable(),
+  commentable: z.boolean().optional().nullable(),
   version: z.number().int().min(0).optional().nullable(),
 }))();
 
@@ -258,6 +330,58 @@ export const ApiResponseDeptJobDtoResponseSchema = /*#__PURE__*/ (() => z.object
   data: z.lazy(() => DeptJobDtoResponseSchema).optional().nullable(),
   timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const ApiResponsePageResponseDeptJobCommentDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => PageResponseDeptJobCommentDtoRequestSchema.strict()).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponsePageResponseDeptJobCommentDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.lazy(() => PageResponseDeptJobCommentDtoResponseSchema).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const DeptJobCommentDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  deptTaskCmntSn: z.number().int(),
+  cmntCn: z.string(),
+  userNm: z.string().optional().nullable(),
+  crtDt: z.iso.datetime({ offset: true, local: true }),
+  deletable: z.boolean(),
+}))();
+
+export const DeptJobCommentDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  deptTaskCmntSn: z.number().int(),
+  cmntCn: z.string(),
+  userNm: z.string().optional().nullable(),
+  crtDt: z.iso.datetime({ offset: true, local: true }),
+  deletable: z.boolean(),
+}))();
+
+export const PageResponseDeptJobCommentDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  list: z.array(z.lazy(() => DeptJobCommentDtoRequestSchema.strict())),
+  total: z.number().int(),
+  page: z.number().int(),
+  size: z.number().int(),
+  totalPage: z.number().int(),
+}))();
+
+export const PageResponseDeptJobCommentDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  list: z.array(z.lazy(() => DeptJobCommentDtoResponseSchema)),
+  total: z.number().int(),
+  page: z.number().int(),
+  size: z.number().int(),
+  totalPage: z.number().int(),
 }))();
 
 export const ApiResponsePageResponseDeptJobBoxDtoRequestSchema = /*#__PURE__*/ (() => z.object({

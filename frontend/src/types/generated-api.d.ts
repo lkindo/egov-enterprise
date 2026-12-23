@@ -1815,6 +1815,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dept-jobs/{deptTaskSn}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 부서 업무 댓글 조회
+         * @description 업무를 볼 수 있는 사람이 댓글을 최근에 쓴 것부터 조회합니다.
+         */
+        get: operations["getDeptJobComments"];
+        put?: never;
+        /**
+         * 부서 업무 댓글 등록
+         * @description 업무를 볼 수 있고 업무 수정 기능 권한이 있는 사람이 댓글을 씁니다. 등록자와 담당자 가운데 쓴 사람이 아닌 쪽에 알립니다.
+         */
+        post: operations["createDeptJobComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dept-jobs/boxes": {
         parameters: {
             query?: never;
@@ -3347,6 +3371,26 @@ export interface paths {
          * @description 메모보고에 대한 지시사항을 업데이트합니다.
          */
         patch: operations["updateDrctMatter"];
+        trace?: never;
+    };
+    "/api/v1/dept-jobs/{deptTaskSn}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 부서 업무 상태 변경
+         * @description 할 일·진행 중·완료를 바꿉니다. 담당자(공석이면 등록자)와 전체 수정 권한자가 할 수 있습니다. 완료하면 완료일시를 남기고 다른 상태로 바꾸면 비웁니다.
+         */
+        patch: operations["changeDeptJobStatus"];
         trace?: never;
     };
     "/api/v1/dept-jobs/{deptTaskSn}/assignee": {
@@ -6140,6 +6184,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dept-jobs/{deptTaskSn}/comments/{deptTaskCmntSn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 부서 업무 댓글 삭제
+         * @description 쓴 사람 본인과 전체 삭제 권한자만 지울 수 있습니다.
+         */
+        delete: operations["deleteDeptJobComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/communities/{cmntySn}/operator/members/{userId}": {
         parameters: {
             query?: never;
@@ -6601,6 +6665,8 @@ export interface components {
             prrtyRnk?: string | null;
             /** Format: int64 */
             atchFileSn?: number;
+            /** @description 마감일(yyyyMMdd). 수정할 때 null·생략은 지금 값을 유지하고 빈 문자열은 마감일을 지웁니다. */
+            ddlnYmd?: string | null;
             /**
              * Format: int32
              * @description 조회한 수정 버전. 수정 시 서비스에서 필수로 대조하며 등록에서는 무시합니다.
@@ -8304,6 +8370,9 @@ export interface components {
              */
             version?: number;
         };
+        DeptJobCommentRequest: {
+            cmntCn: string;
+        };
         ApiResponseTokenResponse: {
             success?: boolean;
             /** Format: int32 */
@@ -8982,6 +9051,12 @@ export interface components {
             drctnMttr: string;
             /** @description 상세에서 확인한 본문·첨부의 내용 비교 토큰 */
             instructionReadToken: string;
+        };
+        DeptJobStatusRequest: {
+            /** @enum {string} */
+            deptTaskSttsCd: "TODO" | "DOING" | "DONE";
+            /** Format: int32 */
+            version: number;
         };
         DeptJobAssigneeRequest: {
             picId: string;
@@ -10160,6 +10235,20 @@ export interface components {
             prrtyRnk?: string;
             /** Format: int64 */
             atchFileSn?: number;
+            /**
+             * @description 상태. TODO(할 일)·DOING(진행 중)·DONE(완료)
+             * @enum {string}
+             */
+            readonly deptTaskSttsCd?: "TODO" | "DOING" | "DONE";
+            /** @description 마감일(yyyyMMdd). 없으면 null 입니다. */
+            ddlnYmd?: string | null;
+            /**
+             * Format: date-time
+             * @description 완료일시. 완료 상태일 때만 있습니다.
+             */
+            readonly cmptnDt?: string | null;
+            /** @description 미완료 업무의 기한 판정(한국 날짜). OVERDUE(지남)·TODAY(오늘)·TOMORROW(내일), 그 밖에는 null 입니다. */
+            readonly dueState?: string | null;
             readonly frstRgtrId?: string | null;
             /** Format: date-time */
             readonly crtDt?: string | null;
@@ -10172,6 +10261,8 @@ export interface components {
             readonly deletable?: boolean;
             /** @description 현재 사용자가 담당자를 다시 지정할 수 있는지(서버 판정) */
             readonly reassignable?: boolean;
+            /** @description 현재 사용자가 댓글을 쓸 수 있는지(서버 판정) */
+            readonly commentable?: boolean;
             /**
              * Format: int32
              * @description 낙관적 잠금 버전(V2_133). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다.
@@ -10212,6 +10303,53 @@ export interface components {
             /** Format: date-time */
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        ApiResponsePageResponseDeptJobCommentDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PageResponseDeptJobCommentDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 부서 업무 댓글 */
+        DeptJobCommentDto: {
+            /** Format: int64 */
+            deptTaskCmntSn: number;
+            cmntCn: string;
+            /** @description 쓴 사람의 이름. 계정이 삭제됐으면 null 입니다. */
+            userNm?: string | null;
+            /** Format: date-time */
+            crtDt: string;
+            /** @description 현재 사용자가 지울 수 있는지(서버 판정) */
+            deletable: boolean;
+        };
+        PageResponseDeptJobCommentDto: {
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["DeptJobCommentDto"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
         };
         ApiResponsePageResponseDeptJobBoxDto: {
             success?: boolean;
@@ -26036,6 +26174,8 @@ export interface operations {
                 searchCondition?: string;
                 searchWrd?: string;
                 scope?: string;
+                /** @description 상태 구분. open(미완료, 마감 빠른 순)·done(완료, 최근 완료 순)·all(전체, 최근 등록 순). 생략하면 all 과 같고 다른 값은 400 입니다. */
+                status?: "open" | "done" | "all";
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
@@ -26136,6 +26276,149 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getDeptJobComments: {
+        parameters: {
+            query?: {
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                deptTaskSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseDeptJobCommentDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    createDeptJobComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deptTaskSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeptJobCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLong"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33032,6 +33315,77 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MemoInstructionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    changeDeptJobStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deptTaskSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeptJobStatusRequest"];
             };
         };
         responses: {
@@ -42936,6 +43290,74 @@ export interface operations {
             };
             /** @description 행사 시작일이 지남 (code: C014), 이미 취소·반려된 신청임 (code: C013) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    deleteDeptJobComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deptTaskSn: number;
+                deptTaskCmntSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

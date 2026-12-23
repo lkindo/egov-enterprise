@@ -31,6 +31,7 @@
       "tb_com_clsf_cd",
       "tb_com_dtl_cd",
       "tb_dept_job_bx",
+      "tb_dept_task_cmnt",
       "tb_dept_task_info",
       "tb_file_detail",
       "tb_file_master",
@@ -65,14 +66,14 @@
     "commonCodeGroups": []
   },
   "databaseSnapshot": {
-    "source": "isolated PostgreSQL 17/public; repository migrations through V2_166 and explicit authorization Contract; physical inventory measured by raw composer migration replay (not OCI deployment state); MFA sequences are standalone, auth-site-setting, durable-work, user-rate-limit, sensitive-audit, approval-process, approval-temporary-draft, approval-saved-line, cms content, board change-history, event-application, policy-revision and password-change-history sequences are table-owned",
-    "checkedAt": "2026-12-07T08:00:00.000Z",
-    "physicalTableCountExcludingFlyway": 103,
-    "physicalSequenceCount": 67,
+    "source": "isolated PostgreSQL 17/public; repository migrations through V2_175 and explicit authorization Contract; physical inventory measured by raw composer migration replay (not OCI deployment state); MFA sequences are standalone, auth-site-setting, durable-work, user-rate-limit, sensitive-audit, approval-process, approval-temporary-draft, approval-saved-line, cms content, board change-history, event-application, policy-revision, password-change-history and department-task-comment sequences are table-owned",
+    "checkedAt": "2026-12-23T08:00:00.000Z",
+    "physicalTableCountExcludingFlyway": 104,
+    "physicalSequenceCount": 68,
     "physicalStandaloneSequenceCount": 6,
     "metaRows": {
       "meta_standard_words": 3388,
-      "meta_standard_terms": 13349,
+      "meta_standard_terms": 13351,
       "meta_standard_domains": 133
     }
   },
@@ -104,7 +105,7 @@
     {
       "to": "notification",
       "via": "event:NotificationRequestedEvent",
-      "reason": "알림 기능이 없으면 부서 업무의 담당자를 지정하거나 바꿔도 새 담당자에게 업무 배정 알림이 가지 않습니다. 대리결재 지정 창도 원결재자에게 알린다고 안내하지 않습니다.",
+      "reason": "알림 기능이 없으면 부서 업무의 배정·완료·마감일 변경·댓글과 마감 하루 전·당일 알림이 아무에게도 가지 않습니다. 대리결재 지정 창도 원결재자에게 알린다고 안내하지 않습니다.",
       "contributions": [
         "frontend/src/extensions/notification/delivery-channels.ts"
       ]

@@ -40,13 +40,16 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -100,6 +103,8 @@ class DeptJobServiceTest {
                 .build();
         // [2026-10-18 V2_133] 수정은 화면이 읽은 버전을 대조한다. 저장된 행처럼 버전 0 으로 둔다.
         org.springframework.test.util.ReflectionTestUtils.setField(deptJob, "version", 0);
+        lenient().when(userRepository.findActiveEsntlIdsHoldingPermissionAmong(eq("DEPT_JOB_READ"), anyCollection()))
+                .thenAnswer(invocation -> List.copyOf(invocation.<Collection<String>>getArgument(1)));
     }
 
     @AfterEach
@@ -181,7 +186,7 @@ class DeptJobServiceTest {
                 .thenReturn(new PageImpl<>(List.of(deptJob, second, third), PageRequest.of(0, 10), 3));
         mockToDtoDependencies();
 
-        Page<DeptJobDto> result = deptJobService.getDeptJobList(null, null, null, null, false, PageRequest.of(0, 10));
+        Page<DeptJobDto> result = deptJobService.getDeptJobList(null, null, null, null, false, DeptJobListStatus.ALL, PageRequest.of(0, 10));
 
         assertEquals(3, result.getContent().size());
         result.getContent().forEach(dto -> {
@@ -204,8 +209,8 @@ class DeptJobServiceTest {
         org.mockito.ArgumentCaptor<org.springframework.data.domain.Pageable> captor =
                 org.mockito.ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
 
-        deptJobService.getDeptJobList(null, 1L, null, null, false, PageRequest.of(2, 10));
-        deptJobService.getDeptJobList(null, 1L, null, null, false, PageRequest.of(0, 10, org.springframework.data.domain.Sort.by("deptTaskNm")));
+        deptJobService.getDeptJobList(null, 1L, null, null, false, DeptJobListStatus.ALL, PageRequest.of(2, 10));
+        deptJobService.getDeptJobList(null, 1L, null, null, false, DeptJobListStatus.ALL, PageRequest.of(0, 10, org.springframework.data.domain.Sort.by("deptTaskNm")));
 
         verify(deptJobRepository, times(2)).findAll(any(Predicate.class), captor.capture());
         assertEquals(PageRequest.of(2, 10, org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "deptTaskSn")),
@@ -221,7 +226,7 @@ class DeptJobServiceTest {
         when(deptJobRepository.findAll(any(Predicate.class), any(PageRequest.class))).thenReturn(page);
         mockToDtoDependencies();
 
-        Page<DeptJobDto> result = deptJobService.getDeptJobList(null, 1L, "0", "keyword", false, PageRequest.of(0, 10));
+        Page<DeptJobDto> result = deptJobService.getDeptJobList(null, 1L, "0", "keyword", false, DeptJobListStatus.ALL, PageRequest.of(0, 10));
 
         assertEquals(1, result.getTotalElements());
     }
@@ -235,7 +240,7 @@ class DeptJobServiceTest {
         when(deptJobRepository.findAll(any(Predicate.class), any(PageRequest.class))).thenReturn(page);
         mockToDtoDependencies();
 
-        Page<DeptJobDto> result = deptJobService.getDeptJobList("DEPT1", null, "1", "keyword", false, PageRequest.of(0, 10));
+        Page<DeptJobDto> result = deptJobService.getDeptJobList("DEPT1", null, "1", "keyword", false, DeptJobListStatus.ALL, PageRequest.of(0, 10));
 
         assertEquals(1, result.getTotalElements());
     }
@@ -245,7 +250,7 @@ class DeptJobServiceTest {
     void getDeptJobList_withDeptIdNoBoxesAndCondition2() {
         authenticateAsAdmin();
         when(deptJobBoxRepository.findByDeptId("DEPT2")).thenReturn(Collections.emptyList());
-        Page<DeptJobDto> result = deptJobService.getDeptJobList("DEPT2", null, "2", "keyword", false, PageRequest.of(0, 10));
+        Page<DeptJobDto> result = deptJobService.getDeptJobList("DEPT2", null, "2", "keyword", false, DeptJobListStatus.ALL, PageRequest.of(0, 10));
 
         assertEquals(0, result.getTotalElements());
         verify(deptJobRepository, never()).findAll(any(Predicate.class), any(PageRequest.class));
@@ -258,7 +263,7 @@ class DeptJobServiceTest {
         // 소유 스코프가 이름만 남는다. fail-closed 여야 한다.
         try (var mocked = mockStatic(nuri.business.security.util.SecurityUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             Page<DeptJobDto> result = deptJobService.getDeptJobList(
-                    null, null, "0", null, true, PageRequest.of(0, 10));
+                    null, null, "0", null, true, DeptJobListStatus.ALL, PageRequest.of(0, 10));
 
             assertEquals(0, result.getTotalElements());
         }
@@ -311,7 +316,7 @@ class DeptJobServiceTest {
         when(deptJobRepository.findAll(any(Predicate.class), any(PageRequest.class)))
                 .thenReturn(new PageImpl<>(Collections.emptyList(), PageRequest.of(0, 10), 0));
 
-        deptJobService.getDeptJobList(null, null, null, null, false, PageRequest.of(0, 10));
+        deptJobService.getDeptJobList(null, null, null, null, false, DeptJobListStatus.ALL, PageRequest.of(0, 10));
 
         ArgumentCaptor<Predicate> captor = ArgumentCaptor.forClass(Predicate.class);
         verify(deptJobRepository).findAll(captor.capture(), any(PageRequest.class));
@@ -332,8 +337,8 @@ class DeptJobServiceTest {
                 .thenReturn(new PageImpl<>(Collections.emptyList(), PageRequest.of(0, 10), 0));
         String registeredByMe = "|| deptJob.frstRgtrId = member";
 
-        deptJobService.getDeptJobList(null, null, null, null, false, PageRequest.of(0, 10));
-        deptJobService.getDeptJobList(null, null, null, null, true, PageRequest.of(0, 10));
+        deptJobService.getDeptJobList(null, null, null, null, false, DeptJobListStatus.ALL, PageRequest.of(0, 10));
+        deptJobService.getDeptJobList(null, null, null, null, true, DeptJobListStatus.ALL, PageRequest.of(0, 10));
 
         ArgumentCaptor<Predicate> captor = ArgumentCaptor.forClass(Predicate.class);
         verify(deptJobRepository, org.mockito.Mockito.times(2)).findAll(captor.capture(), any(PageRequest.class));
@@ -353,7 +358,7 @@ class DeptJobServiceTest {
         when(deptJobRepository.findAll(any(Predicate.class), any(PageRequest.class)))
                 .thenReturn(new PageImpl<>(Collections.emptyList(), PageRequest.of(0, 10), 0));
 
-        deptJobService.getDeptJobList(null, null, null, null, false, PageRequest.of(0, 10));
+        deptJobService.getDeptJobList(null, null, null, null, false, DeptJobListStatus.ALL, PageRequest.of(0, 10));
 
         ArgumentCaptor<Predicate> captor = ArgumentCaptor.forClass(Predicate.class);
         verify(deptJobRepository).findAll(captor.capture(), any(PageRequest.class));
@@ -366,7 +371,7 @@ class DeptJobServiceTest {
     @Test
     @DisplayName("신원이 없으면 '부서 전체' 도 빈 결과다 (DIP I5)")
     void getDeptJobList_deptScopeFailsClosedWithoutIdentity() {
-        Page<DeptJobDto> result = deptJobService.getDeptJobList(null, null, null, null, false, PageRequest.of(0, 10));
+        Page<DeptJobDto> result = deptJobService.getDeptJobList(null, null, null, null, false, DeptJobListStatus.ALL, PageRequest.of(0, 10));
 
         assertTrue(result.isEmpty());
         verify(deptJobRepository, never()).findAll(any(Predicate.class), any(PageRequest.class));
@@ -1141,7 +1146,7 @@ class DeptJobServiceTest {
         authenticateAsAdmin();
         Page<DeptJob> page = new PageImpl<>(Collections.emptyList(), PageRequest.of(0, 10), 0);
         when(deptJobRepository.findAll(any(Predicate.class), any(PageRequest.class))).thenReturn(page);
-        deptJobService.getDeptJobList(deptId, boxSn, cond, keyword, false, PageRequest.of(0, 10));
+        deptJobService.getDeptJobList(deptId, boxSn, cond, keyword, false, DeptJobListStatus.ALL, PageRequest.of(0, 10));
         ArgumentCaptor<Predicate> captor = ArgumentCaptor.forClass(Predicate.class);
         verify(deptJobRepository).findAll(captor.capture(), any(PageRequest.class));
         return captor.getValue();
@@ -1204,7 +1209,7 @@ class DeptJobServiceTest {
         authenticateAsAdmin();
         when(deptJobBoxRepository.findByDeptId("DEPT2")).thenReturn(Collections.emptyList());
         Page<DeptJobDto> result = deptJobService.getDeptJobList(
-                "DEPT2", null, null, null, false, PageRequest.of(0, 10));
+                "DEPT2", null, null, null, false, DeptJobListStatus.ALL, PageRequest.of(0, 10));
 
         assertTrue(result.isEmpty(), "박스 0건이면 빈 페이지로 닫아야 한다");
         verify(deptJobRepository, never()).findAll(any(Predicate.class), any(PageRequest.class));
@@ -1647,5 +1652,361 @@ class DeptJobServiceTest {
                 DeptJobDto.builder().deptTaskNm("TOCTOU 첨부삭제").atchFileSn(202L).build()));
         assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND, deletedFile.getErrorCode());
         verify(deptJobRepository, never()).save(any());
+    }
+
+    // ─── 상태·마감일 ───
+
+    private static final java.time.format.DateTimeFormatter YMD = java.time.format.DateTimeFormatter.BASIC_ISO_DATE;
+
+    /** 등록자 로그인 ID 를 그 사람의 내부 번호로 바꿔 주는 계정. */
+    private void givenRegistrar(String loginId, String esntlId) {
+        org.springframework.test.util.ReflectionTestUtils.setField(deptJob, "frstRgtrId", loginId);
+        lenient().when(userRepository.findEsntlIdByUserId(loginId)).thenReturn(Optional.of(esntlId));
+    }
+
+    private List<nuri.foundation.core.event.NotificationRequestedEvent> notices() {
+        ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, atLeast(0)).publishEvent(events.capture());
+        return events.getAllValues().stream()
+                .map(nuri.foundation.core.event.NotificationRequestedEvent.class::cast).toList();
+    }
+
+    private DeptJobDto unchangedRequest() {
+        DeptJobDto dto = new DeptJobDto();
+        dto.setDeptTaskBoxSn(1L);
+        dto.setDeptTaskNm("Test Job");
+        dto.setDeptTaskCn("Content");
+        dto.setPrrtyRnk("1");
+        dto.setAtchFileSn(101L);
+        dto.setVersion(0);
+        return dto;
+    }
+
+    @Test
+    @DisplayName("담당자가 완료하면 완료일시를 남기고 등록자에게 알리며, 되돌리면 완료일시를 비우고 다시 알린다")
+    void changeStatus_completesAndReopens() {
+        authenticateAs("user1", "USER1");
+        givenRegistrar("registrar", "ESNTL_REGISTRAR");
+        givenActiveAssignee("ESNTL_REGISTRAR");
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+
+        deptJobService.changeDeptJobStatus(1L, "DONE", 0);
+        assertEquals("DONE", deptJob.getDeptTaskSttsCd());
+        assertNotNull(deptJob.getCmptnDt());
+
+        deptJobService.changeDeptJobStatus(1L, "DOING", 0);
+        assertEquals("DOING", deptJob.getDeptTaskSttsCd());
+        assertNull(deptJob.getCmptnDt());
+
+        org.assertj.core.api.Assertions.assertThat(notices())
+                .extracting(event -> event.receiverEsntlId() + "|" + event.title())
+                .containsExactly("ESNTL_REGISTRAR|업무가 완료되었습니다", "ESNTL_REGISTRAR|업무 완료가 취소되었습니다");
+    }
+
+    @Test
+    @DisplayName("할 일과 진행 중 사이의 변경, 같은 상태로의 변경은 알리지 않는다")
+    void changeStatus_quietTransitions() {
+        authenticateAs("user1", "USER1");
+        givenRegistrar("registrar", "ESNTL_REGISTRAR");
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+
+        deptJobService.changeDeptJobStatus(1L, "DOING", 0);
+        deptJobService.changeDeptJobStatus(1L, "DOING", 0);
+        assertEquals("DOING", deptJob.getDeptTaskSttsCd());
+        deptJobService.changeDeptJobStatus(1L, "TODO", 0);
+
+        assertEquals("TODO", deptJob.getDeptTaskSttsCd());
+        assertNull(deptJob.getCmptnDt());
+        verifyNoInteractions(userRepository, eventPublisher);
+    }
+
+    @Test
+    @DisplayName("이미 완료한 업무를 다시 완료하면 처음 완료일시를 그대로 둔다")
+    void changeStatus_sameDoneKeepsCompletedAt() {
+        authenticateAs("user1", "USER1");
+        java.time.LocalDateTime completedAt = java.time.LocalDateTime.of(2026, 12, 1, 9, 0);
+        deptJob.changeStatus("DONE", completedAt);
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+
+        deptJobService.changeDeptJobStatus(1L, "DONE", 0);
+
+        assertEquals(completedAt, deptJob.getCmptnDt());
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    @DisplayName("전체 수정 권한자가 완료하면 등록자와 담당자 모두에게 알리고, 사용 중이 아닌 계정과 없는 등록자는 뺀다")
+    void changeStatus_adminNotifiesBothActivePeople() {
+        authenticateAsAdmin();
+        givenRegistrar("registrar", "ESNTL_REGISTRAR");
+        givenActiveAssignee("USER1");
+        when(userRepository.findByEsntlIdForUpdate("ESNTL_REGISTRAR")).thenReturn(Optional.of(User.builder()
+                .userId("registrar").pswd("x").esntlId("ESNTL_REGISTRAR").userNm("등록자").userSttsCd("P").build()));
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+
+        deptJobService.changeDeptJobStatus(1L, "DONE", 0);
+        org.assertj.core.api.Assertions.assertThat(notices())
+                .extracting(nuri.foundation.core.event.NotificationRequestedEvent::receiverEsntlId)
+                .containsExactlyInAnyOrder("ESNTL_REGISTRAR", "USER1");
+        // 계정 삭제와 같은 순서(내부 번호 오름차순)로 잠근 뒤 바꾼다.
+        InOrder order = inOrder(userRepository);
+        order.verify(userRepository).findByEsntlIdForUpdate("ESNTL_REGISTRAR");
+        order.verify(userRepository).findByEsntlIdForUpdate("USER1");
+
+        clearInvocations(eventPublisher);
+        when(userRepository.findByEsntlIdForUpdate("ESNTL_REGISTRAR")).thenReturn(Optional.of(User.builder()
+                .userId("registrar").pswd("x").esntlId("ESNTL_REGISTRAR").userNm("등록자").userSttsCd("D").build()));
+        when(userRepository.findByEsntlIdForUpdate("USER1")).thenReturn(Optional.empty());
+        deptJobService.changeDeptJobStatus(1L, "TODO", 0);
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    @DisplayName("등록자가 곧 담당자면 한 번만 알리고, 스스로 완료하면 알리지 않는다")
+    void changeStatus_samePersonOnceAndNeverSelf() {
+        givenRegistrar("user1", "USER1");
+        givenActiveAssignee("USER1");
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+
+        authenticateAsAdmin();
+        deptJobService.changeDeptJobStatus(1L, "DONE", 0);
+        assertEquals(1, notices().size());
+
+        clearInvocations(eventPublisher);
+        authenticateAs("user1", "USER1");
+        deptJobService.changeDeptJobStatus(1L, "TODO", 0);
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    @DisplayName("담당자가 비어 있으면 등록자가 상태를 바꾼다")
+    void changeStatus_registrarOfVacantJob() {
+        authenticateAs("registrar", "ESNTL_REGISTRAR");
+        givenRegistrar("registrar", "ESNTL_REGISTRAR");
+        deptJob.reassign(null);
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+
+        deptJobService.changeDeptJobStatus(1L, "DONE", 0);
+
+        assertTrue(deptJob.isDone());
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"registrar", "colleague"})
+    @DisplayName("남에게 맡긴 등록자와 같은 부서 사람은 업무를 열 수 있어도 상태는 바꿀 수 없다")
+    void changeStatus_deniedForRegistrarAndColleague(String loginId) {
+        String esntlId = "ESNTL_" + loginId.toUpperCase();
+        authenticateAs(loginId, esntlId);
+        org.springframework.test.util.ReflectionTestUtils.setField(deptJob, "frstRgtrId", "registrar");
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+        if ("colleague".equals(loginId)) {
+            givenMemberOf(esntlId, "DEPT1");
+            when(deptJobBoxRepository.findById(1L)).thenReturn(Optional.of(deptJobBox));
+        }
+        mockToDtoDependencies();
+        assertEquals(1L, deptJobService.getDeptJob(1L).getDeptTaskSn());
+
+        // 버전이 틀려도 인가를 먼저 본다.
+        for (int version : new int[] {0, 9}) {
+            assertEquals(CommonErrorCode.ACCESS_DENIED, assertThrows(BusinessException.class,
+                    () -> deptJobService.changeDeptJobStatus(1L, "DONE", version)).getErrorCode());
+        }
+        assertEquals("TODO", deptJob.getDeptTaskSttsCd());
+    }
+
+    @Test
+    @DisplayName("업무 조회 권한을 회수한 등록자에게는 완료와 마감일 변경을 알리지 않는다")
+    void receiverWithoutReadPermissionIsNotNotified() {
+        authenticateAs("user1", "USER1");
+        givenRegistrar("registrar", "ESNTL_REGISTRAR");
+        givenActiveAssignee("ESNTL_REGISTRAR");
+        when(userRepository.findActiveEsntlIdsHoldingPermissionAmong(eq("DEPT_JOB_READ"), anyCollection()))
+                .thenReturn(List.of());
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+        DeptJobDto deadline = unchangedRequest();
+        deadline.setDdlnYmd("20270105");
+
+        deptJobService.updateDeptJob(1L, deadline);
+        deptJobService.changeDeptJobStatus(1L, "DONE", 0);
+
+        assertEquals("20270105", deptJob.getDdlnYmd());
+        assertTrue(deptJob.isDone());
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    @DisplayName("옛 버전은 409, 빠진 버전과 모르는 상태는 400 이고 아무것도 바꾸지 않는다")
+    void changeStatus_rejectsStaleVersionAndUnknownCode() {
+        authenticateAs("user1", "USER1");
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+
+        assertEquals(CommonErrorCode.CONCURRENT_MODIFICATION, assertThrows(BusinessException.class,
+                () -> deptJobService.changeDeptJobStatus(1L, "DONE", 9)).getErrorCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE, assertThrows(BusinessException.class,
+                () -> deptJobService.changeDeptJobStatus(1L, "DONE", null)).getErrorCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE, assertThrows(BusinessException.class,
+                () -> deptJobService.changeDeptJobStatus(1L, "HOLD", 0)).getErrorCode());
+        assertEquals("TODO", deptJob.getDeptTaskSttsCd());
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    @DisplayName("마감일은 보내지 않으면 유지하고 빈 문자열이면 지우며, 바뀔 때만 등록자에게 알린다")
+    void updateDeptJob_deadlineKeepClearAndSet() {
+        authenticateAs("user1", "USER1");
+        givenRegistrar("registrar", "ESNTL_REGISTRAR");
+        givenActiveAssignee("ESNTL_REGISTRAR");
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+
+        DeptJobDto set = unchangedRequest();
+        set.setDdlnYmd("20270105");
+        deptJobService.updateDeptJob(1L, set);
+        assertEquals("20270105", deptJob.getDdlnYmd());
+
+        deptJobService.updateDeptJob(1L, unchangedRequest());
+        assertEquals("20270105", deptJob.getDdlnYmd());
+
+        DeptJobDto clear = unchangedRequest();
+        clear.setDdlnYmd("");
+        deptJobService.updateDeptJob(1L, clear);
+        assertNull(deptJob.getDdlnYmd());
+
+        org.assertj.core.api.Assertions.assertThat(notices())
+                .extracting(event -> event.receiverEsntlId() + "|" + event.title() + "|" + event.content())
+                .containsExactly("ESNTL_REGISTRAR|업무 마감일이 변경되었습니다|Test Job (마감일 2027-01-05)",
+                        "ESNTL_REGISTRAR|업무 마감일이 삭제되었습니다|Test Job");
+    }
+
+    @Test
+    @DisplayName("수정 요청에 실린 상태는 저장하지 않는다")
+    void updateDeptJob_ignoresStatus() {
+        authenticateAs("user1", "USER1");
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+        DeptJobDto dto = unchangedRequest();
+        dto.setDeptTaskSttsCd("DONE");
+
+        deptJobService.updateDeptJob(1L, dto);
+
+        assertEquals("TODO", deptJob.getDeptTaskSttsCd());
+    }
+
+    @Test
+    @DisplayName("담당자와 마감일을 함께 바꾸면 새 담당자는 배정 알림만, 이전 담당자는 담당자 변경 알림만, 등록자는 마감일 알림을 받는다")
+    void updateDeptJob_deadlineAndAssigneeTogether() {
+        authenticateAsAdmin();
+        givenRegistrar("registrar", "ESNTL_REGISTRAR");
+        givenActiveAssignee("ESNTL_REGISTRAR");
+        givenActiveAssignee("USER1");
+        givenActiveAssignee("USER2");
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+        DeptJobDto dto = unchangedRequest();
+        dto.setPicId("USER2");
+        dto.setDdlnYmd("20270105");
+
+        deptJobService.updateDeptJob(1L, dto);
+
+        org.assertj.core.api.Assertions.assertThat(notices())
+                .extracting(event -> event.receiverEsntlId() + "|" + event.title())
+                .containsExactlyInAnyOrder("USER2|업무가 배정되었습니다", "USER1|담당자가 변경되었습니다",
+                        "ESNTL_REGISTRAR|업무 마감일이 변경되었습니다");
+    }
+
+    @Test
+    @DisplayName("등록자가 새 담당자가 되면 마감일이 함께 바뀌어도 배정 알림 한 건만 받는다")
+    void updateDeptJob_registrarBecomesAssignee() {
+        authenticateAsAdmin();
+        givenRegistrar("registrar", "ESNTL_REGISTRAR");
+        givenActiveAssignee("ESNTL_REGISTRAR");
+        givenActiveAssignee("USER1");
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+        DeptJobDto dto = unchangedRequest();
+        dto.setPicId("ESNTL_REGISTRAR");
+        dto.setDdlnYmd("20270105");
+
+        deptJobService.updateDeptJob(1L, dto);
+
+        org.assertj.core.api.Assertions.assertThat(notices())
+                .extracting(event -> event.receiverEsntlId() + "|" + event.title())
+                .containsExactlyInAnyOrder("ESNTL_REGISTRAR|업무가 배정되었습니다", "USER1|담당자가 변경되었습니다");
+    }
+
+    @Test
+    @DisplayName("없는 날짜는 저장하지 않는다")
+    void updateDeptJob_rejectsImpossibleDeadline() {
+        authenticateAs("user1", "USER1");
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+        DeptJobDto dto = unchangedRequest();
+        dto.setDeptTaskNm("바뀌면 안 되는 제목");
+        dto.setDdlnYmd("20270229");
+
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE, assertThrows(BusinessException.class,
+                () -> deptJobService.updateDeptJob(1L, dto)).getErrorCode());
+        assertEquals("Test Job", deptJob.getDeptTaskNm());
+    }
+
+    @Test
+    @DisplayName("등록은 마감일을 저장하고 할 일로 시작한다")
+    void createDeptJob_storesDeadline() {
+        authenticateAs("user1", "USER1");
+        givenActiveAssignee("USER1");
+        when(deptJobRepository.save(any(DeptJob.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        DeptJobDto dto = new DeptJobDto();
+        dto.setDeptTaskNm("새 업무");
+        dto.setDdlnYmd("20270105");
+        dto.setDeptTaskSttsCd("DONE");
+
+        deptJobService.createDeptJob(dto);
+
+        ArgumentCaptor<DeptJob> saved = ArgumentCaptor.forClass(DeptJob.class);
+        verify(deptJobRepository).save(saved.capture());
+        assertEquals("20270105", saved.getValue().getDdlnYmd());
+        assertEquals("TODO", saved.getValue().getDeptTaskSttsCd());
+        assertNull(saved.getValue().getCmptnDt());
+    }
+
+    @Test
+    @DisplayName("상세는 상태·마감일·기한 판정과 댓글 등록 가능 여부를 내려준다")
+    void getDeptJob_carriesStatusDeadlineAndDueState() {
+        authenticateAs("user1", "USER1");
+        String today = java.time.LocalDate.now(nuri.foundation.core.util.ServiceTime.clock()).format(YMD);
+        deptJob.changeDeadline(today);
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+        mockToDtoDependencies();
+
+        DeptJobDto open = deptJobService.getDeptJob(1L);
+        assertEquals("TODO", open.getDeptTaskSttsCd());
+        assertEquals(today, open.getDdlnYmd());
+        assertEquals("TODAY", open.getDueState());
+        assertEquals(Boolean.TRUE, open.getCommentable());
+
+        deptJob.changeStatus("DONE", java.time.LocalDateTime.of(2026, 12, 23, 9, 0));
+        DeptJobDto done = deptJobService.getDeptJob(1L);
+        assertNull(done.getDueState());
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 23, 9, 0), done.getCmptnDt());
+    }
+
+    @Test
+    @DisplayName("목록은 상태 구분마다 조건과 순서를 정하고 마지막 기준은 늘 업무 번호다")
+    void getDeptJobList_statusConditionAndOrder() {
+        authenticateAsAdmin();
+        when(deptJobRepository.findAll(any(Predicate.class), any(PageRequest.class)))
+                .thenAnswer(invocation -> new PageImpl<>(List.of(), invocation.getArgument(1), 0));
+
+        for (DeptJobListStatus status : DeptJobListStatus.values()) {
+            deptJobService.getDeptJobList(null, null, null, null, false, status, PageRequest.of(0, 10));
+        }
+
+        ArgumentCaptor<Predicate> conditions = ArgumentCaptor.forClass(Predicate.class);
+        ArgumentCaptor<PageRequest> pages = ArgumentCaptor.forClass(PageRequest.class);
+        verify(deptJobRepository, times(3)).findAll(conditions.capture(), pages.capture());
+        // 전체는 조건이 비어 있다(관리자이고 검색어·업무함을 주지 않았다).
+        org.assertj.core.api.Assertions.assertThat(conditions.getAllValues()).extracting(condition ->
+                        condition instanceof com.querydsl.core.BooleanBuilder builder && !builder.hasValue()
+                                ? "없음" : condition.toString())
+                .containsExactly("없음", "deptJob.deptTaskSttsCd != DONE", "deptJob.deptTaskSttsCd = DONE");
+        org.assertj.core.api.Assertions.assertThat(pages.getAllValues()).extracting(page -> page.getSort().toString())
+                .containsExactly("deptTaskSn: DESC", "ddlnYmd: ASC, NULLS_LAST,deptTaskSn: DESC",
+                        "cmptnDt: DESC, NULLS_LAST,deptTaskSn: DESC");
     }
 }
