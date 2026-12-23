@@ -1,17 +1,19 @@
 'use client';
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { canPermission } from '@/lib/auth/permissions';
-import { getHttpStatus, isConflictError } from '@/lib/query/list-query-defaults';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
-import { deleteDeptSchedule, getDeptSchedule, updateDeptSchedule } from '@/services/business/schedule/deptScheduleService';
+import { deleteDeptSchedule, updateDeptSchedule } from '@/services/business/schedule/deptScheduleService';
 import type { DeptSchedule } from '@/types/business/schedule';
 import { ScheduleCreateForm, type ScheduleFormValues } from './ScheduleCreateForm';
+import { scheduleDetailQuery } from './ScheduleDetail';
 
 interface ScheduleEditorOptions {
   /** 부서 일정 화면이면 부서 공유 일정만 고친다. */
@@ -31,6 +33,7 @@ interface ScheduleEditorOptions {
 export function useScheduleEditor({ departmentOnly = false, onChanged, onDeleted = onChanged }: ScheduleEditorOptions) {
   const { toast } = useToast();
   const confirm = useConfirm();
+  const queryClient = useQueryClient();
   const { user } = useAuth();
   const canUpdate = canPermission(user, 'SCHEDULE_UPDATE');
   const canDelete = canPermission(user, 'SCHEDULE_DELETE');
@@ -61,13 +64,13 @@ export function useScheduleEditor({ departmentOnly = false, onChanged, onDeleted
     const openedBy = viewerRef.current;
     const stillHere = () => openedBy !== null && viewerRef.current === openedBy;
     try {
-      const schedule = await getDeptSchedule(item.schdlSn);
+      const { schedule, refusal } = await queryClient.fetchQuery(scheduleDetailQuery(item.schdlSn));
       if (!stillHere()) return;
-      const scopeChanged = departmentOnly && schedule.schdlSeCd !== '1';
-      if (scopeChanged || !schedule.editable) {
-        toast(scopeChanged
+      const scopeChanged = departmentOnly && schedule?.schdlSeCd !== '1';
+      if (!schedule || scopeChanged || !schedule.editable) {
+        toast(refusal ?? (scopeChanged
           ? '부서 공유가 아닌 일정으로 바뀌어 여기에서 고칠 수 없습니다. 목록을 새로 불러왔습니다.'
-          : '이 일정을 고칠 권한이 없습니다. 목록을 새로 불러왔습니다.', 'error');
+          : '이 일정을 고칠 권한이 없습니다. 목록을 새로 불러왔습니다.'), 'error');
         await onChanged();
         return;
       }
@@ -75,7 +78,6 @@ export function useScheduleEditor({ departmentOnly = false, onChanged, onDeleted
     } catch (error) {
       if (!stillHere()) return;
       toast(failureMessage(error, '일정을 불러오지 못해 수정 창을 열지 않았습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');
-      if ([403, 404].includes(getHttpStatus(error))) await onChanged();
     } finally {
       pendingRef.current = false;
       setPendingAction(null);

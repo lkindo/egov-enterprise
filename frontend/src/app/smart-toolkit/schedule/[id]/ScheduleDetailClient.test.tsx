@@ -93,11 +93,17 @@ describe('일정 상세 화면', () => {
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
-  it('보는 사이 볼 수 없게 되면 전에 읽은 일정명과 수정·삭제도 거둔다', async () => {
+  it.each([403, 503])('수정을 열다 볼 수 없게 된 것을 알면 뒤이은 읽기가 %s 여도 전에 읽은 일정명과 수정·삭제를 거둔다', async (next) => {
+    const failure = (status: number) => Object.assign(new Error('x'), { isAxiosError: true, response: { status } });
     renderPage();
     const edit = await screen.findByRole('button', { name: '수정' });
-    mocks.get.mockRejectedValue(Object.assign(new Error('x'), { isAxiosError: true, response: { status: 403 } }));
+    mocks.get.mockRejectedValueOnce(failure(403)).mockRejectedValue(failure(next));
     fireEvent.click(edit);
+
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(3));
+    // 마지막 읽기의 결과가 화면에 그려진 뒤에 본다.
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0); }); });
+    expect(mocks.toast).toHaveBeenCalledWith('이 일정을 볼 권한이 없습니다.', 'error');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('이 일정을 볼 권한이 없습니다.');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('일정 상세');

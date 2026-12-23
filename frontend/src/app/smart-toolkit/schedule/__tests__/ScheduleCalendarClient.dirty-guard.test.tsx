@@ -35,7 +35,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries }),
+  useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries, fetchQuery: ({ queryFn }: { queryFn: () => unknown }) => queryFn() }),
   useQuery: () => ({
     data: mocks.scheduleLoading || mocks.schedulePaused ? undefined : mocks.scheduleRows,
     isLoading: mocks.scheduleLoading,

@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ScheduleCalendarClient from '../ScheduleCalendarClient';
+import { SCHEDULE_LIST_ROOT } from '../schedule-query-keys';
 
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
@@ -36,11 +37,12 @@ vi.mock('@/services/business/schedule/deptScheduleService', () => ({
 
 function renderCalendar() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  render(
     <QueryClientProvider client={client}>
       <ScheduleCalendarClient initialYmd="20260901" />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 describe('ScheduleCalendarClient 조회 권한 가드', () => {
@@ -83,6 +85,25 @@ describe('ScheduleCalendarClient 조회 권한 가드', () => {
     const dialog = within(await screen.findByRole('dialog', { name: '일정 상세 정보' }));
     expect(dialog.getByRole('alert')).toHaveTextContent('이 일정을 볼 권한이 없습니다.');
     expect(dialog.queryByText('비밀 일정')).not.toBeInTheDocument();
+    expect(dialog.queryByRole('button', { name: '일정 수정' })).not.toBeInTheDocument();
+  });
+
+  it('상세를 읽은 뒤 목록이 더 새로워졌으면 창의 제목과 수정 단추는 목록을 따른다', async () => {
+    mocks.permissions = ['SCHEDULE_READ', 'SCHEDULE_UPDATE'];
+    const row = { schdlSn: 1, version: 1, schdlNm: '옛 이름', schdlBgngYmd: '20260909', schdlEndYmd: '20260909', editable: true };
+    mocks.getDeptScheduleMonthList.mockResolvedValue([row]);
+    mocks.getDeptSchedule.mockResolvedValueOnce(row);
+    const client = renderCalendar();
+    fireEvent.click(await screen.findByRole('button', { name: '옛 이름 일정 상세 보기' }));
+    const opened = within(await screen.findByRole('dialog', { name: '옛 이름' }));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    fireEvent.click(opened.getAllByRole('button', { name: '닫기' }).at(-1)!);
+
+    mocks.getDeptScheduleMonthList.mockResolvedValue([{ ...row, version: 2, schdlNm: '새 이름', editable: false }]);
+    await act(() => client.invalidateQueries({ queryKey: SCHEDULE_LIST_ROOT }));
+    fireEvent.click(await screen.findByRole('button', { name: '새 이름 일정 상세 보기' }));
+
+    const dialog = within(await screen.findByRole('dialog', { name: '새 이름' }));
     expect(dialog.queryByRole('button', { name: '일정 수정' })).not.toBeInTheDocument();
   });
 

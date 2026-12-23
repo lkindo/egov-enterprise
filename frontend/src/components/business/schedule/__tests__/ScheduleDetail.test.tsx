@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeptSchedule } from '@/types/business/schedule';
@@ -26,10 +26,16 @@ const SCHEDULE: DeptSchedule = {
 };
 const httpError = (status: number) => Object.assign(new Error('Request failed'), { isAxiosError: true, response: { status } });
 
-function renderDetail(preview?: DeptSchedule) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><ScheduleDetail schdlSn={7} preview={preview} /></QueryClientProvider>);
+function renderDetail(preview?: DeptSchedule, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+  const view = render(<QueryClientProvider client={client}><ScheduleDetail schdlSn={7} preview={preview} /></QueryClientProvider>);
+  return { ...view, client };
 }
+
+/** 다시 읽고 그 결과가 화면에 그려질 때까지 기다린다. 조회 결과는 다음 틱에 전해져, 바로 단언하면 앞의 화면을 본다. */
+const reread = (client: QueryClient) => act(async () => {
+  await client.invalidateQueries();
+  await new Promise((resolve) => { setTimeout(resolve, 0); });
+});
 
 describe('일정 상세', () => {
   beforeEach(() => {
@@ -117,17 +123,54 @@ describe('일정 상세', () => {
     expect(screen.queryAllByRole('button', { name: '다시 불러오기' })).toHaveLength(retryable ? 1 : 0);
   });
 
-  it('목록에서 연 창은 상세를 잠시 못 읽어도 읽은 행을 보이고, 볼 수 없게 됐으면 행도 보이지 않는다', async () => {
-    const row = { ...SCHEDULE, attendees: undefined };
+  it.each([2, 0])('목록에서 연 창(참석자 %s명)은 상세를 잠시 못 읽어도 읽은 행을 보이고, 최신이 아님과 다시 불러올 길을 알린다', async (attendeeCount) => {
     mocks.getDeptSchedule.mockRejectedValue(httpError(503));
-    const { unmount } = renderDetail(row);
-    expect(await screen.findByRole('alert')).toHaveTextContent('참석자를 불러오지 못했습니다.');
+    renderDetail({ ...SCHEDULE, attendees: undefined, attendeeCount });
+    expect(await screen.findByRole('alert')).toHaveTextContent('최신 일정을 불러오지 못해 전에 읽은 내용을 보이고 있습니다.');
+    expect(screen.getByRole('button', { name: '다시 불러오기' })).toBeEnabled();
     expect(screen.getByText('안건')).toBeVisible();
-    unmount();
+    expect(screen.queryAllByText('참석자를 불러오지 못했습니다.')).toHaveLength(attendeeCount > 0 ? 1 : 0);
+  });
 
+  it('볼 수 없게 됐으면 목록에서 읽은 행도 보이지 않는다', async () => {
     mocks.getDeptSchedule.mockRejectedValue(httpError(403));
-    renderDetail(row);
+    renderDetail({ ...SCHEDULE, attendees: undefined });
     expect(await screen.findByRole('alert')).toHaveTextContent('이 일정을 볼 권한이 없습니다.');
     expect(screen.queryByText('안건')).not.toBeInTheDocument();
+  });
+
+  it('볼 수 없다는 답을 받은 뒤에는 다시 읽기가 일시적으로 실패해도 전에 읽은 내용을 되살리지 않는다', async () => {
+    const { client } = renderDetail();
+    expect(await screen.findByText('안건')).toBeVisible();
+
+    mocks.getDeptSchedule.mockRejectedValue(httpError(403));
+    await reread(client);
+    expect(await screen.findByRole('alert')).toHaveTextContent('이 일정을 볼 권한이 없습니다.');
+    mocks.getDeptSchedule.mockRejectedValue(httpError(503));
+    await reread(client);
+
+    expect(mocks.getDeptSchedule).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole('alert')).toHaveTextContent('이 일정을 볼 권한이 없습니다.');
+    expect(screen.queryByText('안건')).not.toBeInTheDocument();
+
+    mocks.getDeptSchedule.mockResolvedValue(SCHEDULE);
+    await reread(client);
+    expect(await screen.findByText('안건')).toBeVisible();
+  });
+
+  it('캐시에 남은 상세가 목록보다 오래됐으면 다시 읽는 동안 목록의 내용을 보인다', async () => {
+    const { client, unmount } = renderDetail();
+    expect(await screen.findByText('안건')).toBeVisible();
+    unmount();
+
+    let resolveDetail!: (value: DeptSchedule) => void;
+    mocks.getDeptSchedule.mockReturnValue(new Promise<DeptSchedule>((resolve) => { resolveDetail = resolve; }));
+    renderDetail({ ...SCHEDULE, version: 5, schdlCn: '고친 안건', attendees: undefined }, client);
+
+    expect(screen.getByText('고친 안건')).toBeVisible();
+    expect(screen.queryByText('안건')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '참석' })).not.toBeInTheDocument();
+    await act(async () => resolveDetail({ ...SCHEDULE, version: 5, schdlCn: '고친 안건' }));
+    expect(await screen.findByRole('button', { name: '참석' })).toBeEnabled();
   });
 });

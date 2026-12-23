@@ -153,7 +153,7 @@ class ScheduleWorkflowIntegrationTest {
         Map<String, Object> before = stored(sn);
 
         signIn(guest);
-        assertThatThrownBy(() -> service.updateSchedule(sn, login(guest), meeting("가로챈 회의").version(0).build()))
+        assertThatThrownBy(() -> service.updateSchedule(sn, login(guest), meeting("가로챈 회의").version(0).attendeeIds(List.of(guest)).build()))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
         assertThatThrownBy(() -> service.deleteSchedule(sn, login(guest), 0))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);

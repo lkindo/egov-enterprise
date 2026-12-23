@@ -245,10 +245,11 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
       form.setValue('schdlBgngHm', times.begin, options);
       form.setValue('schdlEndHm', times.end, options);
     }
-    // 알림 기능이 없는 구성에서는 새로 골라 두지 않는다. 전에 저장한 값이 새 짝에 없으면 비운다 — 그대로 보내면 서버가 거부하는데 고칠 칸이 없다.
-    const code = form.getValues('bfhdNotiSeCd') ?? '';
-    const nextCode = reminderAfterToggle(code, nextAllDay);
-    form.setValue('bfhdNotiSeCd', canNotify || nextCode === code ? nextCode : '', options);
+    // 알림 기능이 없는 구성은 미리 알림을 묻지 않는다. 저장돼 있던 값을 지키되, 새 짝에 없는 값이면 비운다 — 그대로 보내면 서버가
+    // 거부하는데 고칠 칸이 없다.
+    const saved = initialData?.bfhdNotiSeCd ?? '';
+    const kept = reminderOptions(nextAllDay).some((option) => option.value === saved) ? saved : '';
+    form.setValue('bfhdNotiSeCd', canNotify ? reminderAfterToggle(form.getValues('bfhdNotiSeCd') ?? '', nextAllDay) : kept, options);
     form.setValue('allDay', nextAllDay, options);
   };
 

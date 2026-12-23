@@ -159,6 +159,19 @@ describe('일정 입력 창의 시각과 미리 알림', () => {
 
     expect(await submitted()).toMatchObject({ schdlBgngHm: '', bfhdNotiSeCd: sent });
   });
+
+  it('알림 기능이 없는 구성에서 종일을 켰다 끄면 저장돼 있던 미리 알림을 그대로 보낸다', async () => {
+    mocks.notifies = false;
+    renderForm({
+      mode: 'edit',
+      initialData: { schdlNm: '회의', schdlBgngYmd: '20261230', schdlEndYmd: '20261230', schdlBgngHm: '0930', schdlEndHm: '1000', bfhdNotiSeCd: 'MIN10' },
+    });
+
+    fireEvent.click(allDay());
+    fireEvent.click(allDay());
+
+    expect(await submitted()).toMatchObject({ schdlBgngHm: '0930', schdlEndHm: '1000', bfhdNotiSeCd: 'MIN10' });
+  });
 });
 
 describe('일정 입력 창의 참석자', () => {

@@ -82,8 +82,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   // 전사 일정은 일정 수정 대행 권한 보유자만 만들고 고친다. 표시 판정일 뿐이고 서버가 막는다.
   const canShareCompanyWide = canPermission(user, 'SCHEDULE_UPDATE_ALL');
   // 상세 창의 제목과 수정 단추도 다시 읽은 상세를 따른다 — 볼 수 없게 된 일정의 이름을 목록 행으로 계속 보이지 않는다.
-  const { schedule: readDetail, unavailable: detailUnavailable } = useScheduleDetail(detailSchedule?.schdlSn ?? null);
-  const shownDetail = detailUnavailable ? null : readDetail ?? detailSchedule;
+  const { schedule: shownDetail } = useScheduleDetail(detailSchedule?.schdlSn ?? null, detailSchedule);
   const refresh = () => invalidateSchedules(queryClient);
   const editor = useScheduleEditor({ onChanged: refresh });
   // 등록 창을 열 때의 시작일. 조회한 내용이 없는 창이라 권한이 바뀌어도 닫지 않는다.
