@@ -20,6 +20,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -388,23 +389,24 @@ public class MailService {
         List<String> esntlIds = collectUserRecipientIds(recipients);
         Map<String, UserContactService.UserContact> contacts = resolveUserContacts(esntlIds);
 
-        // 주소 → 이력 표시값·수신자 식별자. 같은 주소는 먼저 나온 수신자로 한 번만 보낸다.
+        // 소문자 주소 → 이력 표시값·수신자 식별자. 같은 주소는 대소문자 무관하게 먼저 나온 수신자로 한 번만 보낸다.
         LinkedHashMap<String, ResolvedRecipient> byAddress = new LinkedHashMap<>();
         for (MailRecipientDto recipient : recipients) {
             if (hasText(recipient.getEsntlId())) {
                 UserContactService.UserContact contact = contacts.get(recipient.getEsntlId().trim());
+                String address = contact.emlAddr().trim();
                 // 사용자 수신자의 이력 표시값은 이름이다 — 해석된 주소는 저장·응답하지 않는다.
                 // 재발송이 현재 주소를 다시 찾을 수 있도록 식별자를 남긴다(주소는 남기지 않는다).
-                byAddress.putIfAbsent(contact.emlAddr(), new ResolvedRecipient(contact.emlAddr(),
+                byAddress.putIfAbsent(address.toLowerCase(Locale.ROOT), new ResolvedRecipient(address,
                         displayNameOf(contact.userNm()), contact.esntlId()));
             } else {
                 String address = recipient.getEmlAddr().trim();
-                byAddress.putIfAbsent(address, new ResolvedRecipient(address, address, null));
+                byAddress.putIfAbsent(address.toLowerCase(Locale.ROOT), new ResolvedRecipient(address, address, null));
             }
         }
         if (hasText(dto.getRecptnPerson())) {
             String address = dto.getRecptnPerson().trim();
-            byAddress.putIfAbsent(address, new ResolvedRecipient(address, address, null));
+            byAddress.putIfAbsent(address.toLowerCase(Locale.ROOT), new ResolvedRecipient(address, address, null));
         }
         if (byAddress.isEmpty()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "수신자를 한 명 이상 지정해 주세요.");

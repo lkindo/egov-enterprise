@@ -1,15 +1,26 @@
 package nuri.business.security.iam;
 
 import lombok.RequiredArgsConstructor;
+import nuri.business.domain.auth.mfa.MfaCredential;
+import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.authorization.AuthorizationSnapshotService;
 import nuri.business.security.authorization.ProtectedPermissions;
 import nuri.foundation.security.iam.UserAuthPort;
 import nuri.foundation.security.service.CustomUserDetails;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
@@ -29,6 +40,56 @@ public class JpaUserAuthAdapter implements UserAuthPort {
         if (user == null) return null;
         var snapshot = snapshots.load(user.getEsntlId());
         var mfa = mfaCredentials.findBySubject(user.getEsntlId()).orElse(null);
+        return buildUserDetails(user, snapshot, mfa, mfaSitePolicy::enabled);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, UserDetails> loadUsersByUsernames(Collection<String> usernames) {
+        if (usernames == null || usernames.isEmpty()) {
+            return Map.of();
+        }
+        LinkedHashSet<String> uniqueIds = new LinkedHashSet<>();
+        for (String username : usernames) {
+            if (username != null) {
+                uniqueIds.add(username);
+            }
+        }
+        if (uniqueIds.isEmpty()) {
+            return Map.of();
+        }
+        List<User> users = userRepository.findByEsntlIdIn(uniqueIds);
+        if (users.isEmpty()) {
+            return Map.of();
+        }
+        List<String> foundIds = users.stream().map(User::getEsntlId).toList();
+        Map<String, AuthorizationSnapshotService.Snapshot> snapshotMap = snapshots.loadAll(foundIds);
+        Map<String, MfaCredential> mfaMap = mfaCredentials.findBySubjectIn(foundIds).stream()
+                .collect(Collectors.toMap(MfaCredential::getSubject, Function.identity(), (first, second) -> first));
+        Boolean[] siteMfaCache = new Boolean[1];
+        BooleanSupplier siteMfaEnabled = () -> {
+            if (siteMfaCache[0] == null) {
+                siteMfaCache[0] = mfaSitePolicy.enabled();
+            }
+            return siteMfaCache[0];
+        };
+        Map<String, UserDetails> result = new LinkedHashMap<>();
+        for (User user : users) {
+            AuthorizationSnapshotService.Snapshot snapshot = snapshotMap.get(user.getEsntlId());
+            if (snapshot == null) {
+                continue;
+            }
+            result.put(user.getEsntlId(),
+                    buildUserDetails(user, snapshot, mfaMap.get(user.getEsntlId()), siteMfaEnabled));
+        }
+        return result;
+    }
+
+    private CustomUserDetails buildUserDetails(
+            User user,
+            AuthorizationSnapshotService.Snapshot snapshot,
+            @Nullable MfaCredential mfa,
+            BooleanSupplier siteMfaEnabled) {
         boolean protectedAccount = snapshot.permissions().stream()
                 .anyMatch(ProtectedPermissions.CODES::contains);
         return CustomUserDetails.builder()
@@ -47,13 +108,13 @@ public class JpaUserAuthAdapter implements UserAuthPort {
                 // 사이트 정책은 필수 대상일 때만 읽는다. 꺼져 있으면 비밀번호만으로 받은 세션이 통과하고, 다시 켜면 그 세션은
                 //   여기서 필수로 판정돼 인증 필터가 거부한다 — 켠 뒤 따로 세션을 지우지 않아도 다시 로그인하게 된다.
                 .mfaRequired(((mfa != null && (mfa.isActive() || mfa.requiresEnrollment()))
-                        || (mfaSettings.requireProtected() && protectedAccount)) && mfaSitePolicy.enabled())
+                        || (mfaSettings.requireProtected() && protectedAccount)) && siteMfaEnabled.getAsBoolean())
                 // 임시 비밀번호이거나 로그인 정책의 사용 기간이 지났다(기본 꺼짐) — 바꾸기 전까지 변경 밖의 API 를 거부한다.
                 .passwordChangeRequired(passwordExpiry.changeRequired(user))
                 // 저장 시각은 LocalDateTime.now()(JVM 기본 시간대)이므로 같은 기준으로 되돌린다.
                 .credentialsChangedAt(user.getChgPswdLastDt() == null ? null
                         : user.getChgPswdLastDt().atZone(java.time.ZoneId.systemDefault()).toInstant())
-                // [2026-10-18] 로그아웃 시각도 같은 기준(JVM 기본 시간대의 LocalDateTime.now())으로 되돌린다.
+                // 로그아웃 시각도 같은 기준(JVM 기본 시간대의 LocalDateTime.now())으로 되돌린다.
                 .lastLogoutAt(user.getLastLgtDt() == null ? null
                         : user.getLastLgtDt().atZone(java.time.ZoneId.systemDefault()).toInstant())
                 // [V2_153] 세션차수 — 토큰이 담은 차수와 다르면 인증 필터가 거부한다.

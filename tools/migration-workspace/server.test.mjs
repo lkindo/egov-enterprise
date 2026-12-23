@@ -353,3 +353,29 @@ test('POST /api/protection keeps encryption keys in session memory and passes th
   assert.equal(workspaceOnDisk.includes('http-aria-secret-99'), false);
   assert.equal(workspaceOnDisk.includes(rawKey), false);
 });
+
+test('AI mutation routes reject PUT requests without invoking handlers', async t => {
+  let called = false;
+  const { app, headers } = await fixture(t, {
+    aiFactory: () => ({
+      status: async () => ({ configured: false }),
+      configure: async () => { called = true; return {}; },
+      preview: async () => { called = true; return {}; },
+      approveReadPlan: async () => { called = true; return {}; },
+      ask: async () => { called = true; return {}; },
+      apply: async () => { called = true; return {}; },
+      chat: async () => { called = true; return {}; },
+      resetChat: async () => { called = true; return {}; },
+      login: async () => { called = true; return {}; },
+      cancelLogin: async () => { called = true; return {}; },
+      logout: async () => { called = true; return {}; },
+      testConnection: async () => { called = true; return {}; },
+      close: async () => {},
+    }),
+  });
+  for (const route of ['/api/ai/login', '/api/ai/login-cancel', '/api/ai/logout', '/api/ai/test', '/api/ai/config', '/api/ai/preview', '/api/ai/read-plan', '/api/ai/ask', '/api/ai/apply']) {
+    const res = await fetch(`${app.url}${route}`, { method: 'PUT', headers, body: JSON.stringify({}) });
+    assert.equal(res.status, 404, route);
+  }
+  assert.equal(called, false);
+});

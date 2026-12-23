@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { helpKeys } from '@/queries/help-keys';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
@@ -74,6 +75,7 @@ export default function ManualAdminClient({
   /** 서버 프리페치 결과. 실패 시 null 이며, 그때는 클라이언트 쿼리가 실패를 그대로 노출한다. */
   initialManuals: PageResponse<ManualDto> | null
 }) {
+  const queryClient = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
   const router = useRouter();
@@ -193,6 +195,7 @@ export default function ManualAdminClient({
       }
       setIsFormOpen(false);
       refetch();
+      void queryClient.invalidateQueries({ queryKey: helpKeys.listRoot });
     } catch (err) {
       // 다른 관리자가 먼저 고쳤다(409). 목록을 다시 읽어, 창을 닫고 다시 열면 지금 버전으로 고칠 수 있게 한다. 입력은 창에 둔다.
       if (isConflictError(err)) void refetch();
@@ -224,6 +227,7 @@ export default function ManualAdminClient({
       await manualAdminService.deleteManual(manualId);
       toast(`'${manual.onlnMnlNm}' 매뉴얼을 삭제했습니다.`, 'success');
       refetch();
+      void queryClient.invalidateQueries({ queryKey: helpKeys.listRoot });
     } catch (err) {
       toast(failureMessage(err, '삭제에 실패했습니다.'), 'error');
     } finally {
@@ -478,7 +482,7 @@ export default function ManualAdminClient({
                   type="button"
                   variant="outline"
                   disabled={isWritePending}
-                  onClick={() => handleFormOpenChange(false)}
+                  onClick={() => unsavedGuard.requestClose()}
                   className="px-10 rounded-lg border-2 border-border font-bold text-xs tracking-[0.2em] hover:bg-muted hover:text-foreground transition-all flex-1"
                 >
                   취소

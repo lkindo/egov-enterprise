@@ -38,6 +38,7 @@ import com.querydsl.core.types.Predicate;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class SensitiveAuditQueryService {
+    public static final int DEFAULT_MAX_EXPORT_ROWS = 100_000;
     private static final int MAX_PAGE_SIZE = 100;
 
     private final SensitiveAuditLogRepository repository;
@@ -54,17 +55,24 @@ public class SensitiveAuditQueryService {
 
     /**
      * 목록과 같은 조건의 전체 행(내보내기). 조건 해석·검증은 목록과 한 곳이다 — 둘이 갈라지면 화면에서 좁힌 조건과
-     * 다른 파일을 받는다. 행 수를 먼저 세어 {@code withinCap} 이 상한을 판정한 뒤에만 전량을 읽는다(상한 초과 요청이 힙에 전량을
-     * 올리지 않게 한다 — 로그 내보내기와 같은 규칙). 권한은 목록과 같은 {@code ADT_LOG_READ} 다(내보내기용 권한을 새로 두지 않는다).
+     * 다른 파일을 받는다. 행 수를 먼저 세어 {@code withinCap} 이 상한을 판정한 뒤, {@code maxRows + 1} 건까지만
+     * 페이지 조회로 읽어 TOCTOU 증가분도 힙 고갈 없이 {@code withinCap} 으로 거부한다.
      */
     public List<AuditJournalEntry> exportEntries(String actorId, String operation, String fromDate, String toDate,
-                                                 IntConsumer withinCap) {
+                                                 int maxRows, IntConsumer withinCap) {
         SecurityUtil.assertPermission("ADT_LOG_READ");
+        if (maxRows < 0) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
+        }
+        IntConsumer capCheck = Objects.requireNonNull(withinCap, "withinCap");
         Predicate where = condition(actorId, operation, fromDate, toDate);
         long total = repository.count(where);
-        Objects.requireNonNull(withinCap, "withinCap").accept((int) Math.min(total, Integer.MAX_VALUE));
-        List<AuditJournalEntry> rows = new ArrayList<>();
-        repository.findAll(where, NEWEST_FIRST).forEach(row -> rows.add(toEntry(row)));
+        capCheck.accept((int) Math.min(total, Integer.MAX_VALUE));
+        int readLimit = maxRows == Integer.MAX_VALUE ? Integer.MAX_VALUE : maxRows + 1;
+        List<SensitiveAuditLog> slice = repository.findAll(where, PageRequest.of(0, readLimit, NEWEST_FIRST)).getContent();
+        capCheck.accept(slice.size());
+        List<AuditJournalEntry> rows = new ArrayList<>(slice.size());
+        slice.forEach(row -> rows.add(toEntry(row)));
         return rows;
     }
 

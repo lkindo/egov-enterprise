@@ -62,6 +62,7 @@ export function useNotifications() {
   const latestRequestRef = useRef(0);
   const lifecycleGenerationRef = useRef(0);
   const ownerIdRef = useRef<string | null>(userId);
+  const wsDisconnectedRef = useRef(false);
 
   const replaceNotifications = useCallback((next: Notification[]) => {
     const visible = deduplicateNotifications(next)
@@ -224,6 +225,7 @@ export function useNotifications() {
     recentNotificationIdsRef.current.clear();
     visibleWindowSizeRef.current = DEFAULT_NOTIFICATION_WINDOW_SIZE;
     errorNotifiedRef.current = false;
+    wsDisconnectedRef.current = false;
     replaceNotifications([]);
     replaceUnreadCount(0);
     setError(null);
@@ -267,24 +269,11 @@ export function useNotifications() {
     return pending.wasUnread;
   };
 
+  // REST 초기 조회·폴링·탭 가시성·센터 변경 이벤트는 WS 재연결과 분리한다.
   useEffect(() => {
     const generation = ++lifecycleGenerationRef.current;
     latestRequestRef.current += 1;
     if (!userId) return;
-
-    let userSub: { unsubscribe: () => void } | null = null;
-    if (wsClient && isConnected) {
-      // Spring user destination은 Principal에 바인딩된다. 경로에 user.id를 넣지 않는다.
-      try {
-        userSub = wsClient.subscribe('/user/queue/notifications', message => {
-          if (generation === lifecycleGenerationRef.current && ownerIdRef.current === userId) {
-            handleNewNotification(message);
-          }
-        });
-      } catch {
-        userSub = null;
-      }
-    }
 
     queueMicrotask(() => {
       if (generation === lifecycleGenerationRef.current && ownerIdRef.current === userId) {
@@ -311,18 +300,50 @@ export function useNotifications() {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibility);
       unsubscribeCenter();
+      if (generation === lifecycleGenerationRef.current) {
+        lifecycleGenerationRef.current += 1;
+        latestRequestRef.current += 1;
+      }
+    };
+  }, [fetchNotifications, userId]);
+
+  useEffect(() => {
+    if (!userId || !wsClient || !isConnected) {
+      if (userId) wsDisconnectedRef.current = true;
+      return;
+    }
+    const generation = lifecycleGenerationRef.current;
+    const isReconnect = wsDisconnectedRef.current;
+    wsDisconnectedRef.current = false;
+    let userSub: { unsubscribe: () => void } | null = null;
+    // Spring user destination은 Principal에 바인딩된다. 경로에 user.id를 넣지 않는다.
+    try {
+      userSub = wsClient.subscribe('/user/queue/notifications', message => {
+        if (generation === lifecycleGenerationRef.current && ownerIdRef.current === userId) {
+          handleNewNotification(message);
+        }
+      });
+      if (isReconnect) {
+        // 끊긴 동안 놓친 알림만 단발성으로 보충하고 60초 폴링 주기는 초기화하지 않는다.
+        queueMicrotask(() => {
+          if (generation === lifecycleGenerationRef.current && ownerIdRef.current === userId) {
+            void fetchNotifications();
+          }
+        });
+      }
+    } catch {
+      userSub = null;
+      wsDisconnectedRef.current = true;
+    }
+
+    return () => {
       try {
         userSub?.unsubscribe();
       } catch {
-        // 이미 끊어진 broker에서 unsubscribe가 실패해도 lifecycle 폐기는 반드시 수행한다.
-      } finally {
-        if (generation === lifecycleGenerationRef.current) {
-          lifecycleGenerationRef.current += 1;
-          latestRequestRef.current += 1;
-        }
+        // 이미 끊어진 broker에서 unsubscribe가 실패해도 정리 흐름을 막지 않는다.
       }
     };
-  }, [fetchNotifications, wsClient, isConnected, userId, handleNewNotification]);
+  }, [wsClient, isConnected, userId, handleNewNotification, fetchNotifications]);
 
   const markAsRead = async (id: number) => {
     if (!userId || ownerIdRef.current !== userId) return;

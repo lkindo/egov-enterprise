@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
@@ -84,6 +84,7 @@ export function useBannerAssetsPanel({
   initialTotal: initialBannerTotal,
   coordination,
 }: PromotionAssetPanelProps<Banner>): PromotionAssetPanel {
+  const queryClient = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
   // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다. 이 화면은 조회 권한(BANNER_ADMIN_READ)만으로 들어올 수 있어,
@@ -202,7 +203,7 @@ export function useBannerAssetsPanel({
 
       if (res.success) {
         toast(res.message, 'success');
-        if (canReadBannersRef.current) void refetchBanners();
+        if (canReadBannersRef.current) void queryClient.invalidateQueries({ queryKey: ['admin-banners'] });
       } else {
         toast(res.message, 'error');
       }
@@ -241,10 +242,10 @@ export function useBannerAssetsPanel({
       if (res.success) {
         toast(res.message, 'success');
         setIsOpen(false);
-        if (canReadBannersRef.current) void refetchBanners();
+        if (canReadBannersRef.current) void queryClient.invalidateQueries({ queryKey: ['admin-banners'] });
       } else {
         // 다른 사람이 먼저 고쳤다(409) — 서버 사유를 보이고 목록을 다시 읽는다. 입력한 내용은 창에 남긴다.
-        if (res.conflict && canReadBannersRef.current) void refetchBanners();
+        if (res.conflict && canReadBannersRef.current) void queryClient.invalidateQueries({ queryKey: ['admin-banners'] });
         if (!bannerForm.applyServerErrors(res)) toast(res.message, 'error');
       }
     } catch (error) {

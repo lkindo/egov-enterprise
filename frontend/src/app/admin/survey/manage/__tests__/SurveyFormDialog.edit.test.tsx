@@ -120,6 +120,15 @@ describe('설문 수정 모달 — 전체 치환 왕복', () => {
       fireEvent.click(screen.getByTestId('poll-submit-button'));
       expect(mocks.updatePoll).not.toHaveBeenCalled();
     }
+    expect(screen.getByRole('alert')).toHaveTextContent('선택지 이름이 중복됩니다.');
+  });
+
+  it('선택지 추가 직후에는 즉시 오류 알림을 띄우지 않고 blur 또는 제출 시 표시한다', () => {
+    renderEdit({ ...RETIRED, pollArticles: choices });
+    fireEvent.click(screen.getByRole('button', { name: '선택지 추가' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.blur(screen.getByLabelText('선택지 3'));
+    expect(screen.getByRole('alert')).toHaveTextContent('빈 선택지를 채우거나 삭제해 주세요.');
   });
 
   it('설문명만 고쳐도 폐기 상태가 그대로 실려 간다 — 조용히 다시 열리면 안 된다', async () => {

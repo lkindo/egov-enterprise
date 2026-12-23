@@ -116,7 +116,8 @@ class AuditJournalApiControllerTest {
         AuditJournalEntry entry = new AuditJournalEntry("7", "req-7", "SUCCEEDED", "AuditJournalApiController#exportAuditJournal",
                 "auditor", LocalDateTime.of(2026, 10, 20, 9, 30), null, "10.0.0.9",
                 "민감 작업 감사 원장 내보내기 — 사유: 월간 점검", 200);
-        when(service.exportEntries(eq("auditor"), isNull(), eq("2026-10-01"), eq("2026-10-20"), any())).thenReturn(List.of(entry));
+        when(service.exportEntries(eq("auditor"), isNull(), eq("2026-10-01"), eq("2026-10-20"),
+                eq(XlsxExport.MAX_EXPORT_ROWS), any())).thenReturn(List.of(entry));
 
         MvcResult started = mvc.perform(get("/api/v1/admin/system/logs/audit/export.xlsx")
                         .param("actorId", "auditor").param("fromDate", "2026-10-01").param("toDate", "2026-10-20")
@@ -143,10 +144,10 @@ class AuditJournalApiControllerTest {
     @DisplayName("상한은 로그 내보내기와 같은 행 상한이다 — 넘으면 파일을 만들기 전에 400 이다")
     void exportUsesTheSharedRowCap() throws Exception {
         doAnswer(invocation -> {
-            IntConsumer withinCap = invocation.getArgument(4);
+            IntConsumer withinCap = invocation.getArgument(5);
             withinCap.accept(XlsxExport.MAX_EXPORT_ROWS + 1);
             return List.of();
-        }).when(service).exportEntries(any(), any(), any(), any(), any());
+        }).when(service).exportEntries(any(), any(), any(), any(), eq(XlsxExport.MAX_EXPORT_ROWS), any());
 
         mvc.perform(get("/api/v1/admin/system/logs/audit/export.xlsx").param("reason", "월간 점검"))
                 .andExpect(request().asyncNotStarted())
@@ -156,7 +157,8 @@ class AuditJournalApiControllerTest {
     @Test
     @DisplayName("잘못된 조건은 서비스가 거부한 대로 400 이다")
     void exportRejectsInvalidConditions() throws Exception {
-        when(service.exportEntries(any(), any(), eq("2026-10-01"), isNull(), any()))
+        when(service.exportEntries(any(), any(), eq("2026-10-01"), isNull(),
+                eq(XlsxExport.MAX_EXPORT_ROWS), any()))
                 .thenThrow(new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "조회 기간은 시작일과 종료일을 함께 입력하세요."));
 
         mvc.perform(get("/api/v1/admin/system/logs/audit/export.xlsx").param("fromDate", "2026-10-01").param("reason", "월간 점검"))

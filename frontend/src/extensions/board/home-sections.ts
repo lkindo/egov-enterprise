@@ -17,7 +17,7 @@ export default defineContributions('home-sections', [
     order: 10,
     Component: BoardNewPostAction,
     prefetch: [{ query: boardHomeQuery, failure: 'boundary' }],
-    visibleWhen: { permissions: ['DASHBOARD_READ', 'BOARD_READ'] },
+    visibleWhen: { permissions: ['DASHBOARD_READ', 'BOARD_READ', 'BOARD_CREATE'] },
   },
   {
     id: 'board-task-total',

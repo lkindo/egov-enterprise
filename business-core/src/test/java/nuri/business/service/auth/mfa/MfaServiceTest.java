@@ -1083,6 +1083,7 @@ class MfaServiceTest {
         assertThat(changed.enabled()).isTrue();
         assertThat(siteRow.isUsed()).isTrue();
         assertThat(credentialRows.get(SUBJECT).isActive()).isFalse();
+        assertThat(credentialRows.get(SUBJECT).failures()).isZero();
         verify(administration, times(2)).lockAndAuthorize("LOGIN_POL_UPDATE");
         verify(administration, never()).lockAndAuthorize("AUTHRT_GRANT");
         verify(administration, never()).lockAndAuthorize("AUTHRT_ASSIGN");
@@ -1105,6 +1106,19 @@ class MfaServiceTest {
 
         assertThat(siteRow.isUsed()).isFalse();
         verifyNoInteractions(audit);
+    }
+
+    @Test
+    void turningTheSiteSwitchOnPreservesFailuresOnAnActiveCredential() {
+        siteRow = AuthSiteSetting.create(AuthSiteSetting.MFA, false);
+        MfaCredential credential = activeCredential(user);
+        credential.recordFailure(ServiceTime.toLocal(now));
+        assertThat(credential.failures()).isEqualTo(1);
+
+        service.changeSitePolicy(true, "password-fixture", null);
+
+        assertThat(siteRow.isUsed()).isTrue();
+        assertThat(credential.failures()).isEqualTo(1);
     }
 
     @Test

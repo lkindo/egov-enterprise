@@ -63,14 +63,16 @@ class CommunityRepositoryTest extends PersistenceTestSupport {
     }
 
     @Test
-    @DisplayName("승인 회원(P)이면서 운영 중(useYn='Y')인 커뮤니티 ID 만 접근 가능 목록으로 조회한다")
+    @DisplayName("승인 회원(P)이면서 운영 중(useYn='Y')·정식 등록(regSeCd='REGC01')인 커뮤니티 ID 만 접근 가능 목록으로 조회한다")
     void findAccessibleCommunityIdsFiltersApprovedAndActiveCommunities() {
         Community activeApproved = communityRepository.saveAndFlush(Community.builder()
-                .cmntyNm("활성 승인").useYn("Y").build());
+                .cmntyNm("활성 승인").regSeCd("REGC01").useYn("Y").build());
         Community activePending = communityRepository.saveAndFlush(Community.builder()
-                .cmntyNm("활성 대기").useYn("Y").build());
+                .cmntyNm("활성 대기").regSeCd("REGC01").useYn("Y").build());
+        Community nonRegistered = communityRepository.saveAndFlush(Community.builder()
+                .cmntyNm("미정식 승인").regSeCd("REGC02").useYn("Y").build());
         Community closedApproved = communityRepository.saveAndFlush(Community.builder()
-                .cmntyNm("폐쇄 승인").useYn("N").build());
+                .cmntyNm("폐쇄 승인").regSeCd("REGC01").useYn("N").build());
 
         communityUserRepository.save(CommunityUser.builder()
                 .id(new CommunityUserId(activeApproved.getCmntySn(), "viewer-1"))
@@ -78,6 +80,9 @@ class CommunityRepositoryTest extends PersistenceTestSupport {
         communityUserRepository.save(CommunityUser.builder()
                 .id(new CommunityUserId(activePending.getCmntySn(), "viewer-1"))
                 .mngrYn("N").joinYmd("20261116").useYn("Y").mbrSttsCd("A").build());
+        communityUserRepository.save(CommunityUser.builder()
+                .id(new CommunityUserId(nonRegistered.getCmntySn(), "viewer-1"))
+                .mngrYn("N").joinYmd("20261116").useYn("Y").mbrSttsCd("P").build());
         communityUserRepository.saveAndFlush(CommunityUser.builder()
                 .id(new CommunityUserId(closedApproved.getCmntySn(), "viewer-1"))
                 .mngrYn("N").joinYmd("20261116").useYn("Y").mbrSttsCd("P").build());

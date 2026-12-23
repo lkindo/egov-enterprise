@@ -689,6 +689,9 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
       if (status === 409 && resubmission) {
         setNeedsReview(true);
         setServerError('문서가 다른 곳에서 변경되었습니다. 입력은 유지됩니다. 최신 문서를 확인한 뒤 다시 상신해 주세요.');
+        if (resubmission.ifmlAtrzSn !== undefined) {
+          void queryClient.invalidateQueries({ queryKey: approvalKeys.detail(resubmission.ifmlAtrzSn) });
+        }
       } else if (status === 409 && code === 'C013' && temporaryDraft) {
         setTemporaryConflict(true);
         setServerError('이어 쓴 임시저장이 이미 상신되었거나 다른 곳에서 바뀌었습니다. 입력은 유지됩니다. 결재함에서 상신 여부를 확인한 뒤, 최신 임시저장을 불러오거나 연결을 끊고 새 문서로 상신해 주세요.');
@@ -702,7 +705,10 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     if (resubmission?.ifmlAtrzSn === undefined || refreshing) return;
     setRefreshing(true);
     try {
-      const latest = await queryClient.fetchQuery(approvalQueryOptions.detail(resubmission.ifmlAtrzSn));
+      const latest = await queryClient.fetchQuery({
+        ...approvalQueryOptions.detail(resubmission.ifmlAtrzSn),
+        staleTime: 0,
+      });
       setLatestDocument(latest);
       if (!latest.canResubmit) {
         setServerError('최신 상태에서는 재상신할 수 없습니다. 입력은 유지됩니다. 결재함에서 처리 상태를 확인해 주세요.');

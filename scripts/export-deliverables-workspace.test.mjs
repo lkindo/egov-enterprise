@@ -41,6 +41,7 @@ import {
   initRequirementsWorkspace,
   loadRepositoryContextSnapshot,
   matchRequirementsToContext,
+  normalizeCsvCell,
   renderWorkspaceReport,
   scanBacklogForPiiAndSecrets,
   validateBacklogPack,
@@ -1359,5 +1360,22 @@ test('UAT import rejects stale uatBaseDecisionHash overwriting newer decisions u
     assert.equal(overwritten.acceptanceCriteria[0].uatBuildRef, 'BUILD-001');
   } finally {
     rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+test('normalizeCsvCell strips formula-escape apostrophe only before formula characters and CLI rejects flag-as-value', () => {
+  assert.equal(normalizeCsvCell("'=SUM(A1)"), '=SUM(A1)');
+  assert.equal(normalizeCsvCell("'+123"), '+123');
+  assert.equal(normalizeCsvCell("'-1"), '-1');
+  assert.equal(normalizeCsvCell("'@cmd"), '@cmd');
+  assert.equal(normalizeCsvCell("'정상텍스트"), "'정상텍스트");
+  assert.equal(normalizeCsvCell("'O'Brien"), "'O'Brien");
+
+  const scriptPath = join(REPO_ROOT, 'scripts', 'export-deliverables-workspace.mjs');
+  for (const flag of ['--file', '--selection']) {
+    assert.throws(
+      () => execFileSync(process.execPath, [scriptPath, 'import', flag, '--workspace', tmpdir()], { encoding: 'utf8', stdio: 'pipe' }),
+      error => String(error.stderr).includes(`${flag} requires`),
+    );
   }
 });

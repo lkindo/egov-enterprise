@@ -110,7 +110,7 @@ export default function SecurityGroupClient() {
     onError: (error) => {
       const fieldErrors = extractFieldErrors(error);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
-      else toast('그룹 생성 중 시스템 예외가 발생했습니다.', 'error');
+      else toast(extractErrorMessage(error, '그룹 생성 중 시스템 예외가 발생했습니다.'), 'error');
     },
     onSettled: () => { submitPendingRef.current = false; },
   });

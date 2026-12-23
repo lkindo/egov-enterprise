@@ -80,6 +80,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": [
       {"code":"APPROVAL_READ","action":"READ","source":"display"},
       {"code":"BANNER_READ","action":"READ","source":"display"},
+      {"code":"BOARD_CREATE","action":"CREATE","source":"display"},
       {"code":"BOARD_READ","action":"READ","source":"display"},
       {"code":"DASHBOARD_READ","action":"READ","source":"display"},
       {"code":"DEPT_JOB_READ","action":"READ","source":"display"},
@@ -1439,7 +1440,9 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":[],"mode":"ANY"},
     "permissions": [
-      {"code":"SURVEY_SUBMIT","action":"SUBMIT","source":"write"}
+      {"code":"SURVEY_READ_ALL","action":"READ_ALL","source":"display"},
+      {"code":"SURVEY_SUBMIT","action":"SUBMIT","source":"write"},
+      {"code":"SURVEY_UPDATE_ALL","action":"UPDATE_ALL","source":"display"}
     ]
   },
   {

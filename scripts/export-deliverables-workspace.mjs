@@ -2698,8 +2698,8 @@ async function writeReviewSheets(root, workspaceDir, options) {
   return { reqCsvPath, storiesCsvPath, requirementRows: reqSheet.rows.length, storyRows: storiesSheet.rows.length };
 }
 
-function normalizeCsvCell(val) {
-  const trimmed = String(val ?? '').trim().replace(/^'/u, '');
+export function normalizeCsvCell(val) {
+  const trimmed = String(val ?? '').trim().replace(/^'(?=[=+\-@\t\r])/u, '');
   return trimmed === '' || trimmed === BLANK ? '' : trimmed;
 }
 
@@ -3414,7 +3414,7 @@ function parseCliArgs(argv) {
       if (!out) throw new Error('--out requires a file path');
     } else if (arg === '--file') {
       file = argv[++i];
-      if (!file) throw new Error('--file requires a file path');
+      if (!file || file.startsWith('--')) throw new Error('--file requires a file path');
     } else if (arg === '--query') {
       query = argv[++i];
       if (!query) throw new Error('--query requires a search string');
@@ -3426,7 +3426,7 @@ function parseCliArgs(argv) {
       if (!batch) throw new Error('--batch requires a batch name');
     } else if (arg === '--selection') {
       selection = argv[++i];
-      if (!selection) throw new Error('--selection requires a JSON file path or comma-separated module list');
+      if (!selection || selection.startsWith('--')) throw new Error('--selection requires a JSON file path or comma-separated module list');
     } else if (arg === '--build-ref') {
       buildRef = argv[++i];
       if (!buildRef) throw new Error('--build-ref requires a build reference');

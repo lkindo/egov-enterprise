@@ -9,6 +9,8 @@ public interface FileDetailRepository extends JpaRepository<FileDetail, java.uti
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "fileMaster")
     java.util.Optional<FileDetail> findOneById(java.util.UUID id);
 
+    List<FileDetail> findByIdGreaterThanOrderByIdAsc(java.util.UUID lastId, org.springframework.data.domain.Pageable pageable);
+
     interface UsageRow {
         Long getMasterId();
         String getUploaderId();

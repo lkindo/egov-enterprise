@@ -165,7 +165,11 @@ public class MfaService {
             if (credential == null || (!enabled && !credential.isActive())) throw new MfaRejectedException();
             assertNotLocked(credential);
             verifyPassword(user, credential, password, preverified);
-            if (!enabled) verifyTotp(user, credential, null, code);
+            if (enabled) {
+                if (!credential.isActive()) credential.clearFailures();
+            } else {
+                verifyTotp(user, credential, null, code);
+            }
             sitePolicy.change(enabled);
             sensitiveAudit.recordMutation(enabled ? "MFA_SITE_ENABLE" : "MFA_SITE_DISABLE", AuthSiteSetting.MFA);
             return sitePolicy();

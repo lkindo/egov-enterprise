@@ -47,7 +47,7 @@ public class DashboardStatsEventListener {
             //   두 오버로드에 모두 맞는다. payload 를 Object 로 올려 목적지 오버로드를 고른다.
             Runnable broadcast = () -> messagingTemplate.convertAndSend("/topic/dashboard/stats", (Object) stats);
             if (authorizationInterceptor != null) {
-                authorizationInterceptor.runWithBroadcastCache(broadcast);
+                authorizationInterceptor.runWithBroadcastCache("/topic/dashboard/stats", broadcast);
             } else {
                 broadcast.run();
             }

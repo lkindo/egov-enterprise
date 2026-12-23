@@ -64,6 +64,12 @@ describe('화면별 권한 표 모델 — 실제 화면 목록과의 정합', ()
       for (const code of registered([...bulk, ...cellOnly])) expect(row.codes.other, `${route} 칸 ${code}`).toContain(code);
       for (const code of registered(bulk)) expect(row.bulkCodes.other, `${route} 일괄 ${code}`).toContain(code);
       for (const code of cellOnly) expect(row.bulkCodes.other, `${route} 일괄 ${code}`).not.toContain(code);
+      // 게시판이 빠진 생성물에서는 권한 코드 타입에 BOARD_CREATE 가 없다 — 리터럴 비교가 투영 tsc 에서 깨지지 않게 넓힌다.
+      const boardCreate: string = 'BOARD_CREATE';
+      if (route === '/' && operationCodes.includes(boardCreate)) {
+        expect(row.codes.create, '/ 등록 칸 BOARD_CREATE').toContain(boardCreate);
+        expect(row.bulkCodes.create, '/ 등록 일괄 BOARD_CREATE').toContain(boardCreate);
+      }
     }
     // [2026-10-20] 통계 요약(/admin/stats)의 설문 탭 표시 권한은 셸 디렉터리에 있어서가 아니라 그 라우트가 통계 셸(내비게이션)을
     //   그리기 때문에 붙는다 — 표시 출처로 붙고 진입 권한이 되지는 않는다. 요약 화면은 셸이 import 하지 않아 요약 칸의

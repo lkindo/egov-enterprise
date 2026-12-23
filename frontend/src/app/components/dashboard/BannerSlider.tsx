@@ -27,9 +27,9 @@ type BannerLink = { kind: 'internal' | 'external'; href: string };
  */
 function bannerLink(linkUrl?: string | null): BannerLink | null {
   if (!linkUrl) return null;
-  if (/^https?:\/\//i.test(linkUrl)) return { kind: 'external', href: linkUrl };
-  const path = linkUrl.trim();
-  return SITE_PATH.test(path) ? { kind: 'internal', href: path } : null;
+  const trimmed = linkUrl.trim();
+  if (/^https?:\/\//i.test(trimmed)) return { kind: 'external', href: trimmed };
+  return SITE_PATH.test(trimmed) ? { kind: 'internal', href: trimmed } : null;
 }
 
 export function BannerSlider() {

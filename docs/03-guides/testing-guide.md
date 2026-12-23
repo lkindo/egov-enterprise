@@ -208,7 +208,7 @@ pnpm -C frontend run ui-quality:baseline
 node scripts/run-isolated-e2e.mjs -- --project=full-suite e2e/journeys/application-shell.spec.ts e2e/quality/error-recovery.spec.ts
 ```
 
-manifest의 현재 baseline 상태는 `unmeasured`이며 Playwright 성능값이나 사용자 연구 결과를 뜻하지 않는다. 기본 산출물 경로는 git ignored이므로 runner 결과만으로 `measured`로 승격할 수 없고, 프로토콜의 내구성 조건을 먼저 충족해야 한다. `UI_BASELINE_DIAGNOSTIC_LIMIT`으로 만든 제한 실행은 runner 진단일 뿐 baseline 증거가 아니다. 자동 axe는 고정된 Chromium·locale·timezone에서 실행하고 `color-contrast` rule을 비활성화할 수 없다. 자동 검사는 키보드 작업 완수, NVDA 발화 의미, zoom/reflow, forced-colors, reduced-motion을 증명하지 않으므로 프로토콜의 수동 검사를 별도 artifact로 남긴다. 기존 E2E source는 기능 preflight 증거일 뿐 이 baseline의 task metric·cold/warm 성능·전체 state×render matrix를 대신하지 않는다.
+manifest의 현재 8/8 시나리오 baseline 상태는 `measured`(`r13`, `2026-12-15`, [`ui-quality-baseline-index.json`](../../config/ui-quality-baseline-index.json))다. 기본 산출물 경로는 git ignored이므로 로컬 runner 결과만으로 상태를 바꿀 수 없고, 프로토콜의 내구성 조건을 먼저 충족해야 한다. `UI_BASELINE_DIAGNOSTIC_LIMIT`으로 만든 제한 실행은 runner 진단일 뿐 baseline 증거가 아니다. 자동 axe는 고정된 Chromium·locale·timezone에서 실행하고 `color-contrast` rule을 비활성화할 수 없다. 자동 검사는 키보드 작업 완수, NVDA 발화 의미, zoom/reflow, forced-colors, reduced-motion을 증명하지 않으므로 프로토콜의 수동 검사를 별도 artifact로 남긴다. 기존 E2E source는 기능 preflight 증거일 뿐 이 baseline의 task metric·cold/warm 성능·전체 state×render matrix를 대신하지 않는다.
 
 ---
 

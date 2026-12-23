@@ -1027,7 +1027,7 @@ test('the source slot predicates are attributed item by item to the screens that
   const collaboration = '/admin/collaboration, /admin/collaboration/scraps';
   assert.deepEqual(rows, [
     'addressbook/recipient-picker-sources.ts address-book ADBK_READ → /admin/collaboration/mail-send, /admin/uss/ion/sms',
-    'board/home-sections.ts board-new-post BOARD_READ·DASHBOARD_READ → /',
+    'board/home-sections.ts board-new-post BOARD_CREATE·BOARD_READ·DASHBOARD_READ → /',
     'board/home-sections.ts board-task-total BOARD_READ·DASHBOARD_READ → /',
     'board/home-sections.ts board-notice-total BOARD_READ·DASHBOARD_READ → /',
     'board/home-sections.ts board-lists BOARD_READ·DASHBOARD_READ → /',

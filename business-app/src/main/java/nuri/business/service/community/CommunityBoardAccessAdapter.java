@@ -30,7 +30,7 @@ public class CommunityBoardAccessAdapter implements CommunityBoardAccessPort {
             return false;
         }
         if (!communityRepository.findById(cmntySn)
-                .map(community -> "Y".equals(community.getUseYn()))
+                .map(community -> "Y".equals(community.getUseYn()) && "REGC01".equals(community.getRegSeCd()))
                 .orElse(false)) {
             return false;
         }

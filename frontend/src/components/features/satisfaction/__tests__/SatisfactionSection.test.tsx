@@ -143,6 +143,16 @@ describe('SatisfactionSection', () => {
     expect(screen.queryByRole('button', { name: '만족도 등록' })).not.toBeInTheDocument();
   });
 
+  it('일반 삭제도 확인 대화상자를 거치며 취소하면 삭제하지 않는다', async () => {
+    testState.permissions = ['SATISFY_DELETE'];
+    testState.confirm.mockResolvedValueOnce(false);
+    mocked.list.mockResolvedValue(firstPage([{ dgstfnSn: 7, dgstfnScr: 4, dgstfnCn: '내 평가', useYn: 'Y' }]));
+    renderWidget();
+    fireEvent.click(await screen.findByRole('button', { name: /만족도 삭제/ }));
+    await waitFor(() => expect(testState.confirm).toHaveBeenCalledOnce());
+    expect(mocked.remove).not.toHaveBeenCalled();
+  });
+
   it('게시글 경로(bbsId/pstSn)를 서비스에 그대로 전달한다', async () => {
     renderWidget();
 
@@ -489,10 +499,9 @@ describe('SatisfactionSection', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: /비공개 평가자의 만족도 삭제/ }));
 
+    await waitFor(() => expect(testState.confirm).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mocked.remove).toHaveBeenCalledWith('BBS_01', 1, 7));
     expect(mocked.moderate).not.toHaveBeenCalled();
-    // 자기 것을 지우는 흐름이라 확인 대화를 끼우지 않는다(종전 동작 보존).
-    expect(testState.confirm).not.toHaveBeenCalled();
   });
 
   it('관리자의 삭제는 대리 삭제 경로로 나가고 대상을 밝힌 확인을 거친다', async () => {

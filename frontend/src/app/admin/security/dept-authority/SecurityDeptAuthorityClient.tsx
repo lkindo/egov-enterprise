@@ -36,7 +36,9 @@ export default function SecurityDeptAuthorityClient() {
   const roster = useQuery({ queryKey: [...scope, 'department-memberships', selectedDepartment], queryFn: () => authorizationAdminService.getDepartmentMemberships(selectedDepartment), enabled: canRead && !!selectedDepartment, retry: false });
   const error = departments.error || groups.error || roster.error;
   const keyword = filter.trim();
-  const shownDepartments = (departments.data ?? []).filter((department) => `${department.name} ${department.id}`.includes(keyword));
+  const normalizedKeyword = keyword.toLowerCase();
+  const shownDepartments = (departments.data ?? []).filter((department) =>
+    `${department.name} ${department.id}`.toLowerCase().includes(normalizedKeyword));
   const refresh = () => invalidateAuthorizationQueries(queryClient);
   const reloadRoster = (departmentId: string) => queryClient.invalidateQueries({ queryKey: [...scope, 'department-memberships', departmentId], exact: true });
   return (

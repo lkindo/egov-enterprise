@@ -3,6 +3,7 @@ package nuri.business.domain;
 import nuri.business.domain.auth.RefreshTokenRepository;
 import nuri.business.domain.deptjob.DeptJobRepository;
 import nuri.business.domain.log.UserLogRepository;
+import nuri.business.domain.user.repository.UserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.Modifying;
@@ -24,7 +25,8 @@ class CoreBulkModifyingContractTest {
                 RefreshTokenRepository.class.getMethod("deleteAllByEsntlIdIn", List.class),
                 RefreshTokenRepository.class.getMethod("deleteIfCurrent", String.class, String.class),
                 DeptJobRepository.class.getMethod("releasePicByPicIdIn", List.class),
-                UserLogRepository.class.getMethod("deleteByDmndUserIdIn", List.class)
+                UserLogRepository.class.getMethod("deleteByDmndUserIdIn", List.class),
+                UserRepository.class.getMethod("clearGroupIdByGroupIdIn", List.class)
         );
         for (Method method : targets) {
             Modifying modifying = method.getAnnotation(Modifying.class);

@@ -1,5 +1,7 @@
 package nuri.foundation.security.iam;
 
+import java.util.Collection;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -23,5 +25,13 @@ public class CustomUserDetailsService implements UserDetailsService {
             throw new UsernameNotFoundException("User not found: " + username);
         }
         return userDetails;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, UserDetails> loadUsersByUsernames(Collection<String> usernames) {
+        if (usernames == null || usernames.isEmpty()) {
+            return Map.of();
+        }
+        return userAuthPort.loadUsersByUsernames(usernames);
     }
 }

@@ -4,6 +4,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import nuri.business.domain.common.BaseSearchDto;
@@ -35,6 +36,7 @@ public class GroupManageService {
      */
     private static final Sort LIST_ORDER = Sort.by(Sort.Direction.ASC, "groupId");
     private static final DateTimeFormatter GROUP_CRT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final Pattern SAFE_GROUP_ID = Pattern.compile("^[A-Za-z0-9_-]{1,20}$");
 
     private final GroupManageRepository groupManageRepository;
     private final UserRepository userRepository;
@@ -74,8 +76,14 @@ public class GroupManageService {
     public String insertGroup(GroupManageDto dto) {
         SecurityUtil.assertPermission("CLASS_GRP_CREATE");
         String groupId = dto.getGroupId();
-        if (groupId == null || groupId.isEmpty()) {
+        if (groupId == null || groupId.isBlank()) {
             groupId = IdGenerationUtil.generateId("GROUP_", 10);
+        } else {
+            groupId = groupId.trim();
+            if (!SAFE_GROUP_ID.matcher(groupId).matches()) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                        "그룹 ID는 영문, 숫자, 하이픈(-), 밑줄(_) 1~20자로 입력해 주세요.");
+            }
         }
         if (groupManageRepository.existsById(groupId)) {
             throw new BusinessException(CommonErrorCode.DUPLICATE_RESOURCE, "이미 등록된 그룹 ID 입니다: " + groupId);
@@ -134,9 +142,18 @@ public class GroupManageService {
         if (ids.isEmpty()) {
             return;
         }
+        if (ids.stream().anyMatch(id -> id == null || id.isBlank())) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "삭제할 그룹 ID가 비어 있습니다.");
+        }
+        List<String> normalized = ids.stream().map(String::trim).distinct().sorted().toList();
+        List<GroupManage> locked = groupManageRepository.findAllByGroupIdInOrderByGroupIdAscForUpdate(normalized);
+        if (locked.isEmpty()) {
+            return;
+        }
+        List<String> existingIds = locked.stream().map(GroupManage::getGroupId).toList();
         // [V2_14 결속] 위 deleteGroup 과 동일 사유의 참조 해제
-        userRepository.clearGroupIdByGroupIdIn(ids);
-        groupManageRepository.deleteAllById(ids);
+        userRepository.clearGroupIdByGroupIdIn(existingIds);
+        groupManageRepository.deleteAllById(existingIds);
     }
 
     private GroupManageDto toDto(GroupManage entity) {

@@ -68,6 +68,7 @@ describe('설문 허브: 수치와 목록이 서로 다른 표라는 사실이 �
     expect(manage).toContain('여론조사 등록');
     // 등록이 만드는 것이 네 단계 만족도 조사라는 사실은 허브 설명이 계속 말해야 한다.
     expect(hub).toContain('네 단계 만족도 응답');
+    expect(hub).not.toContain('고정되며');
     expect(hub).toContain('href="/survey/stats"');
     expect(hub).toContain('여론조사 관리');
     // 같은 화면에서 poll 축을 다시 '설문'으로 부르면 구분이 무너진다.

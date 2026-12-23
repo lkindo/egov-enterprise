@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
 import { popupPostingState, POPUP_POSTING_LABEL } from '@/lib/popup-status';
 import { isStorageYmd } from '@/lib/format-date';
@@ -155,6 +157,7 @@ export function usePopupAssetsPanel({
   initialTotal: initialPopupTotal,
   coordination,
 }: PromotionAssetPanelProps<Popup>): PromotionAssetPanel & { scheduledOnPage: number | null } {
+  const queryClient = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
   // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다(표시 판정일 뿐이며 서버 인가는 그대로 집행된다, H3).
@@ -171,6 +174,7 @@ export function usePopupAssetsPanel({
 
   const todayYmd = useTodayStorageYmd();
   const [isModalOpen, setIsOpen] = useState(false);
+  const [keyword, setKeyword] = useState('');
   const [editingItem, setEditingItem] = useState<Popup | null>(null);
   const { canUploadFile, formFiles, setFormFiles, uploadSelection } = useAssetUpload();
   /*
@@ -248,9 +252,9 @@ export function usePopupAssetsPanel({
 
   /* 배너/팝업 컨트롤러는 모두 page(1부터)·size 만 읽는다(ADR-0036). */
   const { data: popupPageData, isPending: isPopupsLoading, error: popupError, refetch: refetchPopups, isPlaceholderData, isFetching } = useQuery({
-    queryKey: ['admin-popups', popupPage, pageSize],
+    queryKey: ['admin-popups', popupPage, pageSize, keyword],
     enabled: canReadPopups,
-    queryFn: () => popupAdminService.getPopupList({ page: popupPage, size: pageSize }),
+    queryFn: () => popupAdminService.getPopupList({ page: popupPage, size: pageSize, ...(keyword ? { searchWrd: keyword } : {}) }),
     /*
      * 활성 탭의 조회는 이 화면의 주 목록이라 최초 5xx 를 전역 규칙대로 오류 경계로 올린다. 비활성 탭의 조회는 툴바 요약의
      * 건수만 채우고 실패는 그 요약이 '조회 실패'로 알리므로 올리지 않는다. undefined 를 넘기면 전역 기본값을 덮어 조건부로만 지정한다.
@@ -262,9 +266,9 @@ export function usePopupAssetsPanel({
    * [P1-1] 조회 실패 시에는 SSR 초기값으로 되돌아가 "데이터가 있는 척" 하지 않는다.
    * 실패는 StandardDataTable 의 error/onRetry 로 화면에 드러낸다. SSR 초기값은 1쪽이라 다른 쪽을 조회하는 동안에는 쓰지 않는다.
    */
-  const popups: Popup[] = popupPageData?.list ?? (popupError || popupPage !== 1 ? [] : initialPopups);
+  const popups: Popup[] = popupPageData?.list ?? (popupError || popupPage !== 1 || keyword !== '' ? [] : initialPopups);
   /** 지표는 현재 페이지 길이가 아니라 서버가 내려준 전체 건수(total)를 쓴다. 첫 응답 전에는 서버 렌더의 총계이고, 그것도 없으면 모른다. */
-  const popupTotal = popupPageData?.total ?? (popupError ? undefined : initialPopupTotal ?? undefined);
+  const popupTotal = popupPageData?.total ?? (popupError || keyword !== '' ? undefined : initialPopupTotal ?? undefined);
 
   const openModal = (item: Popup | null) => {
     setEditingItem(item);
@@ -304,7 +308,7 @@ export function usePopupAssetsPanel({
 
       if (res.success) {
         toast(res.message, 'success');
-        if (canReadPopupsRef.current) void refetchPopups();
+        if (canReadPopupsRef.current) void queryClient.invalidateQueries({ queryKey: ['admin-popups'] });
       } else {
         toast(res.message, 'error');
       }
@@ -355,10 +359,10 @@ export function usePopupAssetsPanel({
         toast(res.message, 'success');
         releasePreviewObjectUrl();
         setIsOpen(false);
-        if (canReadPopupsRef.current) void refetchPopups();
+        if (canReadPopupsRef.current) void queryClient.invalidateQueries({ queryKey: ['admin-popups'] });
       } else {
         // 다른 사람이 먼저 고쳤다(409) — 서버 사유를 보이고 목록을 다시 읽는다. 입력한 내용은 창에 남긴다.
-        if (res.conflict && canReadPopupsRef.current) void refetchPopups();
+        if (res.conflict && canReadPopupsRef.current) void queryClient.invalidateQueries({ queryKey: ['admin-popups'] });
         if (!popupForm.applyServerErrors(res)) toast(res.message, 'error');
       }
     } catch (error) {
@@ -480,7 +484,7 @@ export function usePopupAssetsPanel({
       error={popupError}
       onRetry={() => { if (canReadPopups) void refetchPopups(); }}
       keyField="popupSn"
-      emptyMessage="등록된 팝업이 없습니다."
+      emptyMessage={emptyResultMessage(keyword, '등록된 팝업이 없습니다.')}
       pagination={{
         currentPage: page,
         totalPages: popupPageData?.totalPage || 1,
@@ -758,11 +762,21 @@ export function usePopupAssetsPanel({
     ? popups.filter((item) => popupPostingState(item, todayYmd) === 'scheduled').length
     : null;
 
+  const filter = canReadPopups ? (
+    <KeywordFilter
+      label="팝업 제목"
+      placeholder="팝업 제목을 입력하세요"
+      value={keyword}
+      onSearch={(next) => { setKeyword(next); onPageChange(1); }}
+    />
+  ) : undefined;
+
   return {
     canRead: canReadPopups,
     total: canReadPopups ? popupTotal : undefined,
     error: canReadPopups ? popupError : null,
     createButton,
+    filter,
     table,
     modal,
     scheduledOnPage,

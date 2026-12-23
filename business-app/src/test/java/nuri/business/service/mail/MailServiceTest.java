@@ -815,6 +815,25 @@ class MailServiceTest {
                 SentMailDto.builder().sj("제목").emailCn("본문").recptnPerson("b@example.com").build());
         verify(durableWork).enqueue(any());
     }
+
+    @Test
+    @DisplayName("같은 이메일 주소는 대소문자가 달라도 한 번만 발송한다")
+    void sendMail_deduplicatesRecipientsCaseInsensitively() {
+        asUser("sender-dedup");
+        given(sentMailRepository.save(any(SentMail.class)))
+                .willReturn(SentMail.builder().emlDsptchSn(41L).build());
+
+        mailService.sendMail("sender-dedup", SentMailDto.builder()
+                .sj("제목").emailCn("본문")
+                .recipients(List.of(
+                        MailRecipientDto.builder().emlAddr("User@Example.COM").build(),
+                        MailRecipientDto.builder().emlAddr("user@example.com").build()))
+                .recptnPerson("USER@example.com")
+                .build());
+
+        verify(sentMailRepository, times(1)).save(any(SentMail.class));
+        verify(durableWork, times(1)).enqueue(any());
+    }
     private static String encrypted(String address) {
         return java.util.Base64.getEncoder().encodeToString(address.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }

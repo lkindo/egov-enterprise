@@ -52,7 +52,7 @@ const HUB_PARAM_KEYS = ['tab'] as const;
 
 const TAB_TITLE: Record<SurveyTab, string> = { manage: '여론조사 관리', questions: '설문지·문항 관리', templates: '설문 템플릿 관리', stats: '여론조사 통계' };
 const TAB_DESCRIPTION: Record<SurveyTab, string> = {
-  manage: '여론조사를 조회하고 등록합니다. 여기서 등록하는 조사는 네 단계 만족도 응답으로 고정되며, 문항을 직접 구성하려면 설문지·문항 관리를 이용하세요.',
+  manage: '여론조사를 조회하고 등록합니다. 기본 응답은 네 단계 만족도 응답이며 등록 후 첫 응답 전까지 상세 화면에서 변경할 수 있습니다. 문항을 직접 구성하려면 설문지·문항 관리를 이용하세요.',
   questions: '템플릿을 선택해 설문지를 만든 뒤 문항과 선택 항목을 구성합니다.',
   templates: '문항형 설문지에서 사용할 템플릿을 관리합니다.',
   stats: '여론조사 응답 수와 기간별 상태를 확인합니다. 문항형 설문 결과는 아래 진행 순서의 결과 확인에서 조회하세요.',

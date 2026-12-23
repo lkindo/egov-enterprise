@@ -359,6 +359,7 @@ test.describe('응답 통계와 설문 선택', () => {
 
   test('설문 현황을 갱신하고 응답 전 비공개와 제출 후 항목별 통계를 비교한다', async ({
     adminPage: page,
+    userPage,
     adminRequest: adminApi,
   }) => {
     const url = sys + '/surveys',
@@ -395,16 +396,23 @@ test.describe('응답 통계와 설문 선택', () => {
     await summary.locator('summary').click();
     await expect(summary).toContainText('등록된 설문지');
 
+    // 관리자는 전체 열람·수정 권한으로 진행 중에도 응답 전 통계를 바로 볼 수 있다.
     await openScreen(page, '/survey/' + id);
     await expect(page.locator('main').last()).toContainText(title);
-    const section = page.locator('section[aria-labelledby="survey-stats-heading"]');
-    await expect(section).toContainText('응답한 뒤나 설문이 끝난 뒤');
-    await page.getByRole('radio', { name: /답변1/ }).check();
-    await waitForAction(page, prefix + '/surveys/' + id + '/responses', () => click(page, '응답 제출'), 'POST');
-    await expect(section).toContainText(/1 명 .100%/);
-    await expect(section).toContainText(/0 명 .0%/);
-    await expect(button(page, '결과를 엑셀로 내려받기')).toBeVisible();
-    await expect(visibleText(page, new RegExp(q)).last()).toBeVisible();
+    const adminSection = page.locator('section[aria-labelledby="survey-stats-heading"]');
+    await expect(adminSection).toContainText(/0 명 .0%/);
+
+    // 일반 사용자는 응답 전에 결과가 숨겨지고, 제출 후 항목별 통계를 볼 수 있다.
+    await openScreen(userPage, '/survey/' + id);
+    await expect(userPage.locator('main').last()).toContainText(title);
+    const userSection = userPage.locator('section[aria-labelledby="survey-stats-heading"]');
+    await expect(userSection).toContainText('응답한 뒤나 설문이 끝난 뒤');
+    await userPage.getByRole('radio', { name: /답변1/ }).check();
+    await waitForAction(userPage, prefix + '/surveys/' + id + '/responses', () => click(userPage, '응답 제출'), 'POST');
+    await expect(userSection).toContainText(/1 명 .100%/);
+    await expect(userSection).toContainText(/0 명 .0%/);
+    await expect(button(userPage, '결과를 엑셀로 내려받기')).toBeVisible();
+    await expect(visibleText(userPage, new RegExp(q)).last()).toBeVisible();
 
     await openScreen(page, '/survey/stats');
     const list = button(page, title);

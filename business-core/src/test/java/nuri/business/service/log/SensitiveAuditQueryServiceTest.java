@@ -105,25 +105,44 @@ class SensitiveAuditQueryServiceTest {
     void exportCountsBeforeReadingWithTheListCondition() {
         signIn("ADT_LOG_READ");
         given(repository.count(any(Predicate.class))).willReturn(2L);
-        given(repository.findAll(any(Predicate.class), any(org.springframework.data.domain.Sort.class)))
-                .willReturn(List.of(row("{\"version\":1,\"description\":\"민감 작업\"}")));
+        given(repository.findAll(any(Predicate.class), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(row("{\"version\":1,\"description\":\"민감 작업\"}"))));
         var judged = new java.util.ArrayList<Integer>();
 
-        var rows = service.exportEntries("admin", "ADMIN_PASSWORD_RESET", "2026-10-01", "2026-10-01", judged::add);
+        var rows = service.exportEntries("admin", "ADMIN_PASSWORD_RESET", "2026-10-01", "2026-10-01",
+                SensitiveAuditQueryService.DEFAULT_MAX_EXPORT_ROWS, judged::add);
 
-        assertThat(judged).containsExactly(2);
+        assertThat(judged).containsExactly(2, 1);
         assertThat(rows).singleElement().satisfies(entry -> {
             assertThat(entry.operation()).isEqualTo("ADMIN_PASSWORD_RESET");
             assertThat(entry.description()).isEqualTo("민감 작업");
         });
-        // 목록과 같은 조건 — 행위자·작업 이름·기간이 모두 실린 술어로 세고 읽는다.
+        // 목록과 같은 조건 — 행위자·작업 이름·기간이 모두 실린 술어로 세고 페이지 상한으로 읽는다.
         var counted = org.mockito.ArgumentCaptor.forClass(Predicate.class);
         org.mockito.Mockito.verify(repository).count(counted.capture());
         assertThat(counted.getValue().toString()).contains("frstRgtrId").contains("jobNm").contains("adtDt");
-        var sort = org.mockito.ArgumentCaptor.forClass(org.springframework.data.domain.Sort.class);
-        org.mockito.Mockito.verify(repository).findAll(any(Predicate.class), sort.capture());
-        assertThat(sort.getValue().getOrderFor("logSn")).isNotNull()
+        var pageable = org.mockito.ArgumentCaptor.forClass(Pageable.class);
+        org.mockito.Mockito.verify(repository).findAll(any(Predicate.class), pageable.capture());
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(SensitiveAuditQueryService.DEFAULT_MAX_EXPORT_ROWS + 1);
+        assertThat(pageable.getValue().getSort().getOrderFor("logSn")).isNotNull()
                 .satisfies(order -> assertThat(order.isDescending()).isTrue());
+    }
+
+    @Test
+    @DisplayName("내보내기 TOCTOU - count 가 상한 이하라도 조회 시점에 상한을 초과하면 페이지 상한+1 만 읽고 거부한다")
+    void exportRejectsToctouGrowthAfterInitialCount() {
+        signIn("ADT_LOG_READ");
+        given(repository.count(any(Predicate.class))).willReturn(2L);
+        given(repository.findAll(any(Predicate.class), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(
+                        row("{\"version\":1}"), row("{\"version\":1}"), row("{\"version\":1}"))));
+
+        assertThatThrownBy(() -> service.exportEntries(null, null, null, null, 2, total -> {
+            if (total > 2) throw new BusinessException(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE);
+        })).isInstanceOf(BusinessException.class);
+        var pageable = org.mockito.ArgumentCaptor.forClass(Pageable.class);
+        org.mockito.Mockito.verify(repository).findAll(any(Predicate.class), pageable.capture());
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(3);
     }
 
     @Test
@@ -132,25 +151,29 @@ class SensitiveAuditQueryServiceTest {
         signIn("ADT_LOG_READ");
         given(repository.count(any(Predicate.class))).willReturn(100_001L);
 
-        assertThatThrownBy(() -> service.exportEntries(null, null, null, null, total -> {
+        assertThatThrownBy(() -> service.exportEntries(null, null, null, null,
+                SensitiveAuditQueryService.DEFAULT_MAX_EXPORT_ROWS, total -> {
             if (total > 100_000) throw new BusinessException(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE);
         })).isInstanceOf(BusinessException.class);
         org.mockito.Mockito.verify(repository, org.mockito.Mockito.never())
-                .findAll(any(Predicate.class), any(org.springframework.data.domain.Sort.class));
+                .findAll(any(Predicate.class), any(Pageable.class));
     }
 
     @Test
     @DisplayName("[2026-10-20] 내보내기·작업 종류도 ADT_LOG_READ 하나다 — 다른 로그 권한으로 넓어지지 않고, 잘못된 조건은 목록과 같이 400 이다")
     void exportAndOperationsShareTheDedicatedPermission() {
         signIn("SYS_LOG_READ", "PRIVACY_EXPORT");
-        assertThatThrownBy(() -> service.exportEntries(null, null, null, null, total -> { })).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.exportEntries(null, null, null, null,
+                SensitiveAuditQueryService.DEFAULT_MAX_EXPORT_ROWS, total -> { })).isInstanceOf(BusinessException.class);
         assertThatThrownBy(service::operations).isInstanceOf(BusinessException.class);
         verifyNoInteractions(repository);
 
         signIn("ADT_LOG_READ");
-        assertThatThrownBy(() -> service.exportEntries(null, null, "2026-10-01", null, total -> { }))
+        assertThatThrownBy(() -> service.exportEntries(null, null, "2026-10-01", null,
+                SensitiveAuditQueryService.DEFAULT_MAX_EXPORT_ROWS, total -> { }))
                 .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.exportEntries("a".repeat(21), null, null, null, total -> { }))
+        assertThatThrownBy(() -> service.exportEntries("a".repeat(21), null, null, null,
+                SensitiveAuditQueryService.DEFAULT_MAX_EXPORT_ROWS, total -> { }))
                 .isInstanceOf(BusinessException.class);
         verifyNoInteractions(repository);
     }

@@ -12,6 +12,8 @@ import org.springframework.data.repository.query.Param;
 public interface MfaCredentialRepository extends JpaRepository<MfaCredential, Long>, MfaCredentialRepositoryCustom {
     Optional<MfaCredential> findBySubject(String subject);
 
+    List<MfaCredential> findBySubjectIn(Collection<String> subjects);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT c FROM MfaCredential c WHERE c.subject = :subject")
     Optional<MfaCredential> findBySubjectForUpdate(@Param("subject") String subject);

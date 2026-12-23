@@ -116,6 +116,16 @@ describe('설문 응답 제출', () => {
     // 종전에는 제목 자리에 일련번호만 있었다.
     expect(await screen.findByText('서비스 만족도 조사')).toBeInTheDocument();
     expect(screen.getByText('진행중')).toBeInTheDocument();
+    expect(screen.queryByTestId('survey-stats-panel')).toBeNull();
+  });
+
+  it('진행 중인 설문이라도 SURVEY_READ_ALL 또는 SURVEY_UPDATE_ALL 권한자는 결과 통계를 볼 수 있다', async () => {
+    for (const perm of ['SURVEY_READ_ALL', 'SURVEY_UPDATE_ALL']) {
+      mocks.permissions = ['SURVEY_READ', perm];
+      const view = renderClient();
+      expect(await screen.findByTestId('survey-stats-panel')).toBeInTheDocument();
+      view.unmount();
+    }
   });
 
   // 항목 내용은 비어 있을 수 있다 — 이름 없는 칸으로 그리면 무엇을 골랐는지 모르는 응답이 집계된다.

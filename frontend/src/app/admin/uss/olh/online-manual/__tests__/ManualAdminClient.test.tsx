@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   pagination: undefined as { onPageSizeChange: (size: number) => void } | undefined,
   searchParams: new URLSearchParams(),
   refetch: vi.fn(),
+  invalidateQueries: vi.fn(),
   replace: vi.fn(),
   toast: vi.fn(),
   updateManual: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries }),
   useQuery: (options: { queryKey: unknown[]; initialData?: unknown }) => {
     mocks.listQueryOptions = options;
     return {

@@ -12,6 +12,7 @@ import { isCompleteInstructionSnapshot } from './memo-report-model';
 interface UserIdentity {
   id?: string | null;
   esntlId?: string | null;
+  permissions?: readonly string[];
   authorizationVersion?: string | null;
 }
 
@@ -69,9 +70,12 @@ export function useMemoReportDetailSession({
   }, [setLatestError]);
 
   const attachmentInstructionRestriction = useCallback((report: MemoReportInfo | undefined): string | null => {
+    const subject = user
+      ? { permissions: user.permissions, authorizationVersion: user.authorizationVersion ?? undefined }
+      : null;
     if (!report || report.atchFileSn == null || report.attachments !== null
-      || !user?.esntlId || user.esntlId !== report.rptrId || !canPermission(user as never, 'MEMO_RPT_INSTRUCT')) return null;
-    return !canPermission(user as never, 'FILE_READ') && !canPermission(user as never, 'FILE_READ_ALL')
+      || !user?.esntlId || user.esntlId !== report.rptrId || !canPermission(subject, 'MEMO_RPT_INSTRUCT')) return null;
+    return !canPermission(subject, 'FILE_READ') && !canPermission(subject, 'FILE_READ_ALL')
       ? '첨부 목록 열람 권한이 없어 지시를 저장할 수 없습니다. 권한 담당자에게 문의해 주세요.'
       : '첨부를 열람할 수 없어 지시를 저장할 수 없습니다. 보고 작성자나 권한 담당자에게 문의해 주세요.';
   }, [user]);

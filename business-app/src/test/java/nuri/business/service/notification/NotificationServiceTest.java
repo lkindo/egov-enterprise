@@ -260,9 +260,9 @@ class NotificationServiceTest {
     @DisplayName("관리자 발송은 해석된 수신자마다 알림 행을 만들고 건수를 돌려준다")
     void dispatchToUsers_createsOnePerRecipient() {
         authenticateAs("admin_actor", "ADMIN");
-        when(userContactService.resolve(List.of("U1", "U2"))).thenReturn(List.of(
-                new UserContactService.UserContact("U1", "홍길동", null, null),
-                new UserContactService.UserContact("U2", "김철수", null, null)));
+        when(userContactService.resolve(List.of("U2", "U1"))).thenReturn(List.of(
+                new UserContactService.UserContact("U2", "김철수", null, null),
+                new UserContactService.UserContact("U1", "홍길동", null, null)));
         when(notificationRepository.save(any(Notification.class))).thenAnswer(invocation -> {
             Notification entity = invocation.getArgument(0);
             return Notification.builder()
@@ -274,7 +274,7 @@ class NotificationServiceTest {
                     .build();
         });
 
-        int created = notificationService.dispatchToUsers(dispatchRequest("U1", "U2"));
+        int created = notificationService.dispatchToUsers(dispatchRequest("U2", "U1"));
 
         assertEquals(2, created);
         org.mockito.ArgumentCaptor<Notification> captor = org.mockito.ArgumentCaptor.forClass(Notification.class);

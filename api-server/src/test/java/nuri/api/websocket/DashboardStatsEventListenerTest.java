@@ -45,14 +45,14 @@ class DashboardStatsEventListenerTest {
         var messaging = mock(SimpMessageSendingOperations.class);
         var interceptor = mock(WebSocketAuthorizationInterceptor.class);
         doAnswer(invocation -> {
-            ((Runnable) invocation.getArgument(0)).run();
+            ((Runnable) invocation.getArgument(1)).run();
             return null;
-        }).when(interceptor).runWithBroadcastCache(any(Runnable.class));
+        }).when(interceptor).runWithBroadcastCache(eq("/topic/dashboard/stats"), any(Runnable.class));
 
         var listener = new DashboardStatsEventListener(messaging, interceptor);
         listener.handleDashboardStatsUpdated(new DashboardStatsUpdatedEvent(2, 1, 0, true, false));
 
-        verify(interceptor).runWithBroadcastCache(any(Runnable.class));
+        verify(interceptor).runWithBroadcastCache(eq("/topic/dashboard/stats"), any(Runnable.class));
         verify(messaging).convertAndSend(eq("/topic/dashboard/stats"), any(Object.class));
     }
 }
