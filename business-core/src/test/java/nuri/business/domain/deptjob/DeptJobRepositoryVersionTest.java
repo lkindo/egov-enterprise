@@ -124,6 +124,8 @@ class DeptJobRepositoryVersionTest {
 
         DeptJob vacant = deptJobRepository.saveAndFlush(
                 DeptJob.builder().deptTaskNm("공석").ddlnYmd("20261231").build());
+        assertThat(mark(vacant, null, "20270101", START.plusHours(9)))
+                .as("내일 마감으로 고른 뒤 오늘로 당긴 공석 업무").isZero();
         assertThat(mark(vacant, null, START.plusHours(9))).isOne();
 
         assertThat(mark(job, "ESNTL_A", "20261231", START.plusHours(9)))

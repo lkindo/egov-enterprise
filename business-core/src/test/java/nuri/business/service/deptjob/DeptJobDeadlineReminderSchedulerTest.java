@@ -91,7 +91,7 @@ class DeptJobDeadlineReminderSchedulerTest {
     @Test
     @DisplayName("받는 사람을 잠그고 표시한 뒤, 표시 뒤에 읽은 업무명과 마감일로 오늘·내일을 가려 알린다")
     void locksMarksThenPublishesCurrentContent() {
-        givenCandidates(candidate(1L), candidate(2L));
+        givenCandidates(candidate(1L), new ReminderCandidate(2L, "PIC", "registrar", "20270101"));
         givenJob(1L, "오늘 일", "20261231");
         givenJob(2L, "내일 일", "20270101");
 

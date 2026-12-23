@@ -58,10 +58,13 @@ export function DeptJobCommentSection({ deptTaskSn, commentable }: { deptTaskSn:
   const recovering = useQueryPageClamp({
     query, page, size: PAGE_SIZE, keyForPage: (target) => deptJobKeys.comments(deptTaskSn, target), onPageChange: setPage,
   });
-  // 담당에서 빠졌거나 업무가 지워졌다. 전에 읽은 댓글을 남겨 두지 않고 업무도 다시 판정받는다.
+  // 담당에서 빠졌거나 업무가 지워졌다. 전에 읽은 댓글을 남겨 두지 않고 업무도 다시 판정받는다. 다른 쪽의 캐시도 지운다 —
+  // 남겨 두면 다시 시도하는 동안 앞 쪽의 댓글이 자리표시로 되살아난다.
   const accessLost = isError && [403, 404].includes(getHttpStatus(error));
   useEffect(() => {
-    if (accessLost) void queryClient.invalidateQueries({ queryKey: deptJobKeys.detail(deptTaskSn) });
+    if (!accessLost) return;
+    queryClient.removeQueries({ queryKey: deptJobKeys.commentsRoot(deptTaskSn), type: 'inactive' });
+    void queryClient.invalidateQueries({ queryKey: deptJobKeys.detail(deptTaskSn) });
   }, [accessLost, deptTaskSn, queryClient]);
   const comments = data?.list ?? [];
   const busy = saving || deleteFlight.pending;

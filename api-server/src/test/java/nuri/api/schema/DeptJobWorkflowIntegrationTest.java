@@ -285,7 +285,7 @@ class DeptJobWorkflowIntegrationTest {
 
     @Test
     @DisplayName("담당자 계정을 지우는 중에 도는 마감 알림은 기다렸다가 건너뛰고, 다음 실행이 등록자에게 보낸다")
-    void reminderWaitsForAccountDeletionAndThenFallsBackToTheRegistrar() throws Exception {
+    void reminderWaitsForAccountDeletionAndThenFallsBackToTheRegistrar(CapturedOutput output) throws Exception {
         long due = insertTask("담당자 삭제", assignee, ymd(LocalDate.now(ServiceTime.clock())), "TODO", null);
 
         RuntimeException outcome = whileOtherTransactionHolds(
@@ -293,6 +293,7 @@ class DeptJobWorkflowIntegrationTest {
                 "tb_user_info", () -> scheduler(events).remindDeadlines());
 
         assertThat(outcome).isNull();
+        assertThat(output).as("실패해서 보내지 않은 것이 아니다").doesNotContain("마감 알림 저장 실패");
         assertThat(storedTask(due)).containsEntry("pic_id", null).containsEntry("noti_dt", null);
         assertThat(notifications()).isEmpty();
 

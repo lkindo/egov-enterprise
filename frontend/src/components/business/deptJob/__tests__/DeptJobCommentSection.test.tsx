@@ -20,6 +20,7 @@ vi.mock('@/services/business/user/deptJob/DeptJobUserService', () => ({
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { deptJobKeys } from '@/queries/dept-job-keys';
 import { DeptJobCommentSection } from '../DeptJobCommentSection';
 
@@ -28,8 +29,8 @@ const comment = (overrides: Record<string, unknown> = {}) => ({
 });
 const pageOf = (list: unknown[], total = list.length) => ({ list, total, page: 1, size: 20, totalPage: Math.ceil(total / 20) });
 let client: QueryClient;
-const setup = (commentable = true) => {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const setup = (commentable = true, queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => {
+  client = queryClient;
   render(
     <QueryClientProvider client={client}>
       <DeptJobCommentSection deptTaskSn={7} commentable={commentable} />
@@ -169,6 +170,20 @@ describe('업무 댓글', () => {
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(screen.queryByText('등록된 댓글이 없습니다.')).toBeNull();
     expect(invalidate).toHaveBeenCalledExactlyOnceWith({ queryKey: deptJobKeys.detail(7) });
+  });
+
+  it('다른 쪽에서 막힌 뒤 다시 시도하는 동안에도 앞 쪽의 댓글을 되살리지 않는다', async () => {
+    mocks.getDeptJobComments.mockResolvedValueOnce(pageOf([comment()], 21));
+    const user = setup(true, createAppQueryClient());
+    await screen.findByText('자료를 보냈습니다.');
+    mocks.getDeptJobComments.mockRejectedValueOnce({ response: { status: 404 } });
+    await user.click(screen.getByText('2'));
+    const retry = await screen.findByRole('button', { name: /다시 시도/ });
+    mocks.getDeptJobComments.mockReturnValueOnce(new Promise(() => {}));
+    await user.click(retry);
+
+    expect(await screen.findByText('댓글을 불러오는 중입니다…')).toBeVisible();
+    expect(screen.queryByText('자료를 보냈습니다.')).toBeNull();
   });
 
   it('다시 읽기가 잠깐 실패하면 읽어 둔 댓글과 쓰던 글을 남기고 최신이 아니라고 알린다', async () => {
