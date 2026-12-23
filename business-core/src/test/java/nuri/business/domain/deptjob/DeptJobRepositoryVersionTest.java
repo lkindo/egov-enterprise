@@ -11,11 +11,13 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,6 +45,7 @@ class DeptJobRepositoryVersionTest {
 
     @Autowired private DeptJobRepository deptJobRepository;
     @Autowired private DeptJobBoxRepository deptJobBoxRepository;
+    @Autowired private DeptJobCommentRepository deptJobCommentRepository;
     @Autowired private nuri.business.domain.user.repository.UserRepository userRepository;
     @Autowired private EntityManager entityManager;
 
@@ -72,6 +75,107 @@ class DeptJobRepositoryVersionTest {
         assertThat(afterRelease.getPicId()).isNull();
         assertThat(afterRelease.getVersion()).as("담당자가 바뀐 업무의 옛 화면 저장은 409 가 되어야 한다").isOne();
         assertThat(deptJobRepository.findById(kept.getDeptTaskSn()).orElseThrow().getVersion()).isZero();
+    }
+
+    private static final LocalDateTime START = LocalDateTime.of(2026, 12, 31, 0, 0);
+
+    private int mark(DeptJob job, String picId, LocalDateTime now) {
+        return deptJobRepository.markReminded(job.getDeptTaskSn(), picId, "20261231", "20270101", START, now);
+    }
+
+    private DeptJob reload(DeptJob job) {
+        entityManager.clear();
+        return deptJobRepository.findById(job.getDeptTaskSn()).orElseThrow();
+    }
+
+    @Test
+    @DisplayName("마감 알림 표시는 하루에 한 번만 되고 버전·수정일시를 올리지 않으며, 업무 저장이 표시를 지우지 않는다")
+    void reminderMarkIsOncePerDayAndInvisibleToEditors() {
+        DeptJob job = deptJobRepository.saveAndFlush(
+                DeptJob.builder().deptTaskNm("점검").picId("ESNTL_A").ddlnYmd("20261231").build());
+        LocalDateTime modifiedAt = reload(job).getMdfcnDt();
+
+        assertThat(mark(job, "ESNTL_A", START.plusHours(9))).isOne();
+        assertThat(mark(job, "ESNTL_A", START.plusHours(10))).isZero();
+
+        DeptJob marked = reload(job);
+        assertThat(marked.getNotiDt()).isEqualTo(START.plusHours(9));
+        assertThat(marked.getVersion()).as("알림이 간 뒤에도 열어 둔 수정 화면의 저장이 통과해야 한다").isZero();
+        assertThat(marked.getMdfcnDt()).isEqualTo(modifiedAt);
+
+        marked.update(null, "점검(수정)", null, "ESNTL_A", null, null);
+        deptJobRepository.flush();
+        assertThat(reload(job).getNotiDt()).isEqualTo(START.plusHours(9));
+    }
+
+    @Test
+    @DisplayName("완료·다른 마감일·다른 담당자·공석 여부가 다르면 표시하지 않고, 전날 표시한 업무는 다시 표시한다")
+    void reminderMarkRechecksEveryCondition() {
+        DeptJob job = deptJobRepository.saveAndFlush(
+                DeptJob.builder().deptTaskNm("점검").picId("ESNTL_A").ddlnYmd("20270101").build());
+        assertThat(mark(job, "ESNTL_B", START.plusHours(9))).isZero();
+        assertThat(mark(job, null, START.plusHours(9))).isZero();
+
+        DeptJob vacant = deptJobRepository.saveAndFlush(
+                DeptJob.builder().deptTaskNm("공석").ddlnYmd("20261231").build());
+        assertThat(mark(vacant, null, START.plusHours(9))).isOne();
+
+        DeptJob later = deptJobRepository.saveAndFlush(
+                DeptJob.builder().deptTaskNm("모레").picId("ESNTL_A").ddlnYmd("20270102").build());
+        assertThat(mark(later, "ESNTL_A", START.plusHours(9))).isZero();
+
+        assertThat(mark(job, "ESNTL_A", START.minusHours(3))).isOne();
+        assertThat(mark(job, "ESNTL_A", START.plusHours(9))).as("하루 전 알림을 받은 업무도 당일에 다시 받는다").isOne();
+
+        DeptJob done = deptJobRepository.saveAndFlush(
+                DeptJob.builder().deptTaskNm("완료").picId("ESNTL_A").ddlnYmd("20261231").build());
+        done.changeStatus(DeptJobStatus.DONE, START);
+        deptJobRepository.flush();
+        assertThat(mark(done, "ESNTL_A", START.plusHours(9))).isZero();
+    }
+
+    @Test
+    @DisplayName("마감 알림 후보는 오늘·내일 마감인 미완료 업무만 번호 순으로 이어 읽는다")
+    void reminderCandidatesAreFilteredAndPaged() {
+        DeptJob today = deptJobRepository.save(DeptJob.builder().deptTaskNm("오늘").picId("ESNTL_A").ddlnYmd("20261231").build());
+        DeptJob tomorrow = deptJobRepository.save(DeptJob.builder().deptTaskNm("내일").ddlnYmd("20270101").build());
+        deptJobRepository.save(DeptJob.builder().deptTaskNm("어제").picId("ESNTL_A").ddlnYmd("20261230").build());
+        deptJobRepository.save(DeptJob.builder().deptTaskNm("마감 없음").picId("ESNTL_A").build());
+        DeptJob done = deptJobRepository.save(DeptJob.builder().deptTaskNm("완료").picId("ESNTL_A").ddlnYmd("20261231").build());
+        done.changeStatus(DeptJobStatus.DONE, START);
+        DeptJob sent = deptJobRepository.saveAndFlush(
+                DeptJob.builder().deptTaskNm("보냄").picId("ESNTL_A").ddlnYmd("20261231").build());
+        mark(sent, "ESNTL_A", START.plusHours(9));
+
+        var first = deptJobRepository.findReminderCandidates("20261231", "20270101", START, 0L, Limit.of(1));
+        assertThat(first).extracting(DeptJobRepository.ReminderCandidate::deptTaskSn).containsExactly(today.getDeptTaskSn());
+        var rest = deptJobRepository.findReminderCandidates("20261231", "20270101", START, today.getDeptTaskSn(), Limit.of(10));
+        assertThat(rest).extracting(DeptJobRepository.ReminderCandidate::deptTaskSn).containsExactly(tomorrow.getDeptTaskSn());
+        assertThat(rest.getFirst().picId()).isNull();
+        assertThat(rest.getFirst().frstRgtrId()).isEqualTo("SYSTEM");
+    }
+
+    @Test
+    @DisplayName("댓글은 최근 것부터 읽고, 계정을 지울 때 그 사람이 쓴 댓글만 쓴 사람을 비우며 고친 사람과 시각을 남긴다")
+    void commentsAreNewestFirstAndReleasedByAuthor() {
+        DeptJob job = deptJobRepository.saveAndFlush(DeptJob.builder().deptTaskNm("점검").picId("ESNTL_A").build());
+        Long sn = job.getDeptTaskSn();
+        DeptJobComment first = deptJobCommentRepository.saveAndFlush(DeptJobComment.create(sn, "먼저", "ESNTL_GONE"));
+        DeptJobComment second = deptJobCommentRepository.saveAndFlush(DeptJobComment.create(sn, "나중", "ESNTL_STAY"));
+
+        assertThat(deptJobCommentRepository.findByDeptTaskSnOrderByDeptTaskCmntSnDesc(sn, PageRequest.of(0, 20)).getContent())
+                .extracting(DeptJobComment::getCmntCn).containsExactly("나중", "먼저");
+        assertThat(deptJobCommentRepository.findByDeptTaskCmntSnAndDeptTaskSn(first.getDeptTaskCmntSn(), sn + 1)).isEmpty();
+        assertThat(deptJobCommentRepository.releaseAuthorByEsntlIdIn(List.of("ESNTL_GONE"), "admin", START)).isOne();
+
+        DeptJobComment released = deptJobCommentRepository.findById(first.getDeptTaskCmntSn()).orElseThrow();
+        assertThat(released.getUserInsdIdntfr()).isNull();
+        assertThat(released.getCmntCn()).isEqualTo("먼저");
+        assertThat(released.getLastMdfrId()).isEqualTo("admin");
+        assertThat(released.getMdfcnDt()).isEqualTo(START);
+        assertThat(deptJobCommentRepository.findById(second.getDeptTaskCmntSn()).orElseThrow().getUserInsdIdntfr())
+                .isEqualTo("ESNTL_STAY");
+        assertThat(reload(job).getVersion()).as("댓글을 달아도 업무의 버전은 오르지 않는다").isZero();
     }
 
     @Test

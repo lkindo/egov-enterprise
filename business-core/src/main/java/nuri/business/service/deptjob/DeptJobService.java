@@ -2,8 +2,11 @@ package nuri.business.service.deptjob;
 
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.jpa.JPAExpressions;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -16,12 +19,14 @@ import nuri.business.domain.deptjob.DeptJob;
 import nuri.business.domain.deptjob.DeptJobBox;
 import nuri.business.domain.deptjob.DeptJobBoxRepository;
 import nuri.business.domain.deptjob.DeptJobRepository;
+import nuri.business.domain.deptjob.DeptJobStatus;
 import nuri.business.domain.deptjob.QDeptJob;
 import nuri.business.domain.organization.OrganizationManageRepository;
 import nuri.business.domain.user.entity.QUser;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
+import nuri.business.service.deptjob.DeptJobPeople.LockedUsers;
 import nuri.business.service.deptjob.dto.DeptJobDto;
 import nuri.business.service.deptjob.dto.DeptJobMapper;
 import nuri.business.service.deptjob.dto.DeptJobSaveRequest;
@@ -29,12 +34,13 @@ import nuri.business.service.file.AttachmentAssignmentPolicy;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.ServiceTime;
+import nuri.foundation.core.validation.Ymd;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +49,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DeptJobService extends BaseAbstractService {
     private static final Pattern PRIORITY_PATTERN =
             Pattern.compile(DeptJobSaveRequest.PRIORITY_PATTERN);
+    private static final Pattern STATUS_PATTERN = Pattern.compile(DeptJobStatus.PATTERN);
 
     private final DeptJobRepository deptJobRepository;
     private final DeptJobBoxRepository deptJobBoxRepository;
@@ -50,8 +57,7 @@ public class DeptJobService extends BaseAbstractService {
     private final OrganizationManageRepository organizationManageRepository;
     private final DeptJobMapper deptJobMapper;
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
-    /** 담당자로 지정된 사람에게 알린다(커밋 뒤). */
-    private final ApplicationEventPublisher eventPublisher;
+    private final DeptJobPeople people;
 
     public DeptJobService(DeptJobRepository deptJobRepository,
             DeptJobBoxRepository deptJobBoxRepository,
@@ -68,7 +74,8 @@ public class DeptJobService extends BaseAbstractService {
         this.deptJobMapper = required(deptJobMapper, "DeptJobMapper 는 null 일 수 없습니다");
         this.attachmentAssignmentPolicy = required(attachmentAssignmentPolicy,
                 "AttachmentAssignmentPolicy 는 null 일 수 없습니다");
-        this.eventPublisher = required(eventPublisher, "ApplicationEventPublisher 는 null 일 수 없습니다");
+        this.people = new DeptJobPeople(this.userRepository,
+                required(eventPublisher, "ApplicationEventPublisher 는 null 일 수 없습니다"));
     }
 
     /** 새로 담당자가 된 사람에게 알린다. 스스로 맡은 업무는 알리지 않는다. */
@@ -76,10 +83,7 @@ public class DeptJobService extends BaseAbstractService {
         if (assigneeEsntlId == null || assigneeEsntlId.isBlank() || assigneeEsntlId.equals(actorEsntlId)) {
             return;
         }
-        String name = deptJob.getDeptTaskNm() != null && !deptJob.getDeptTaskNm().isBlank() ? deptJob.getDeptTaskNm() : "(업무명 없음)";
-        String link = "/smart-toolkit/dept-job/" + deptJob.getDeptTaskSn();
-        eventPublisher.publishEvent(
-                new nuri.foundation.core.event.NotificationRequestedEvent(assigneeEsntlId, "업무가 배정되었습니다", name, link));
+        people.notify(assigneeEsntlId, deptJob, "업무가 배정되었습니다", null);
     }
 
     /**
@@ -90,9 +94,7 @@ public class DeptJobService extends BaseAbstractService {
         if (previousEsntlId == null || previousEsntlId.isBlank() || previousEsntlId.equals(actorEsntlId)) {
             return;
         }
-        String name = deptJob.getDeptTaskNm() != null && !deptJob.getDeptTaskNm().isBlank() ? deptJob.getDeptTaskNm() : "(업무명 없음)";
-        eventPublisher.publishEvent(new nuri.foundation.core.event.NotificationRequestedEvent(previousEsntlId,
-                "담당자가 변경되었습니다", name, "/smart-toolkit/dept-job/" + deptJob.getDeptTaskSn()));
+        people.notify(previousEsntlId, deptJob, "담당자가 변경되었습니다", null);
     }
 
     /**
@@ -115,7 +117,7 @@ public class DeptJobService extends BaseAbstractService {
      * (쓰기 인가의 폴백 규칙과 동일하다 — {@link #assertPicOrAdmin} 참조.)</p>
      */
     public Page<DeptJobDto> getDeptJobList(String deptId, Long deptTaskBoxSn, String searchCondition, String keyword,
-            boolean mineOnly, Pageable pageable) {
+            boolean mineOnly, DeptJobListStatus status, Pageable pageable) {
         QDeptJob deptJob = QDeptJob.deptJob;
         BooleanBuilder builder = new BooleanBuilder();
 
@@ -163,6 +165,8 @@ public class DeptJobService extends BaseAbstractService {
             }
         }
 
+        builder.and(status.condition(deptJob));
+
         if (keyword != null && !keyword.isEmpty()) {
             if ("0".equals(searchCondition)) { // 부서업무명
                 builder.and(deptJob.deptTaskNm.contains(keyword));
@@ -177,9 +181,9 @@ public class DeptJobService extends BaseAbstractService {
         }
         Pageable requested = required(pageable, "pageable 는 null 일 수 없습니다");
         // 정렬 없는 페이지 조회는 DB 가 순서를 보장하지 않아 페이지 사이에 같은 업무가 겹치거나 빠질 수 있다.
-        //   요청이 정렬을 주지 않으면 최신순(일련번호 역순)으로 둔다.
+        //   요청이 정렬을 주지 않으면 상태 구분이 정한 순서로 둔다.
         Pageable ordered = requested.getSort().isSorted() ? requested
-                : PageRequest.of(requested.getPageNumber(), requested.getPageSize(), Sort.by(Sort.Direction.DESC, "deptTaskSn"));
+                : PageRequest.of(requested.getPageNumber(), requested.getPageSize(), status.sort());
         // 업무함·부서·담당자 이름은 페이지 단위로 한 번에 읽는다(행마다 조회하면 N+1).
         Page<DeptJob> page = deptJobRepository.findAll(builder, ordered);
         return new PageImpl<>(toDtos(page.getContent()), page.getPageable(),
@@ -192,9 +196,14 @@ public class DeptJobService extends BaseAbstractService {
     }
 
     public DeptJobDto getDeptJob(Long deptTaskSn) {
+        return toDto(findViewable(deptTaskSn));
+    }
+
+    /** 현재 사용자가 볼 수 있는 업무. 없으면 404, 볼 수 없으면 403 이다. 댓글도 같은 범위를 쓴다. */
+    DeptJob findViewable(Long deptTaskSn) {
         DeptJob deptJob = findDeptJob(deptTaskSn);
         assertCanViewDeptJob(deptJob);
-        return toDto(deptJob);
+        return deptJob;
     }
 
     /**
@@ -252,10 +261,37 @@ public class DeptJobService extends BaseAbstractService {
             return;
         }
         String previousPicId = deptJob.getPicId();
-        LockedUsers lockedUsers = lockUsersInOrder(previousPicId, picId);
+        LockedUsers lockedUsers = people.lockInOrder(Arrays.asList(previousPicId, picId));
         assertActiveAssignee(picId, lockedUsers);
         deptJob.reassign(picId);
         notifyAssigneeChange(previousPicId, picId, deptJob);
+    }
+
+    /**
+     * 상태를 바꾼다. 내용을 고칠 수 있는 사람만 할 수 있다 — 남에게 맡긴 등록자는 담당자만 바꿀 수 있고 상태는 바꾸지 못한다.
+     * 완료하거나 완료를 취소하면 등록자와 담당자 가운데 바꾼 사람이 아닌 쪽에 알린다.
+     */
+    @Transactional
+    public void changeDeptJobStatus(Long deptTaskSn, String statusCode, Integer expectedVersion) {
+        DeptJob deptJob = findDeptJob(deptTaskSn);
+        assertPicOrAdmin(deptJob, "DEPT_JOB_UPDATE_ALL");
+        EntityVersions.assertCurrent(expectedVersion, deptJob.getVersion());
+        if (statusCode == null || !STATUS_PATTERN.matcher(statusCode).matches()) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "상태는 할 일, 진행 중, 완료 중 하나를 골라 주세요.");
+        }
+        if (statusCode.equals(deptJob.getDeptTaskSttsCd())) {
+            return;
+        }
+        boolean completing = DeptJobStatus.DONE.equals(statusCode);
+        boolean completionChanged = completing || deptJob.isDone();
+        Set<String> receivers = completionChanged
+                ? people.counterparts(deptJob.getFrstRgtrId(), deptJob.getPicId(),
+                        SecurityUtil.getCurrentEsntlId().orElse(null))
+                : Set.of();
+        LockedUsers lockedUsers = people.lockInOrder(receivers);
+        deptJob.changeStatus(statusCode, ServiceTime.now());
+        people.notifyActive(receivers, lockedUsers, deptJob,
+                completing ? "업무가 완료되었습니다" : "업무 완료가 취소되었습니다", null);
     }
 
     private void notifyAssigneeChange(String previousPicId, String nextPicId, DeptJob deptJob) {
@@ -299,28 +335,6 @@ public class DeptJobService extends BaseAbstractService {
                 .filter(ognzId -> !ognzId.isBlank());
     }
 
-    private record LockedUsers(
-            Map<String, Optional<User>> byEsntlId) {
-        static final LockedUsers EMPTY = new LockedUsers(Map.of());
-    }
-
-    /**
-     * 여러 사용자 행을 잠글 때 일괄 사용자 삭제(UserService#cleanupDependentsAndDelete)와
-     * 같은 esntlId 오름차순으로 확보해 상호 잠금 순환(교착)을 막는다.
-     */
-    private LockedUsers lockUsersInOrder(String... esntlIds) {
-        List<String> orderedIds = Arrays.stream(esntlIds)
-                .filter(id -> id != null && !id.isBlank())
-                .distinct()
-                .sorted()
-                .toList();
-        Map<String, Optional<User>> locked = new HashMap<>();
-        for (String id : orderedIds) {
-            locked.put(id, userRepository.findByEsntlIdForUpdate(id));
-        }
-        return new LockedUsers(locked);
-    }
-
     @Transactional
     public Long createDeptJob(DeptJobDto dto) {
         String creatorEsntlId = currentEsntlIdOrDeny();
@@ -340,7 +354,7 @@ public class DeptJobService extends BaseAbstractService {
             // 첨부 추가·교체와 동일한 FileMaster → DeptJobBox → User → DeptJob 잠금 순서를 지킨다.
             attachmentAssignmentPolicy.lockMastersInOrder(dto.getAtchFileSn());
         }
-        LockedUsers lockedUsers = assertJobBoxAssignable(dto.getDeptTaskBoxSn(), picId);
+        LockedUsers lockedUsers = assertJobBoxAssignable(dto.getDeptTaskBoxSn(), List.of(picId));
         assertLockedAttachmentIsAssignable(dto.getAtchFileSn());
         assertActiveAssignee(picId, lockedUsers);
 
@@ -351,6 +365,7 @@ public class DeptJobService extends BaseAbstractService {
                 .picId(picId)
                 .prrtyRnk(dto.getPrrtyRnk())
                 .atchFileSn(dto.getAtchFileSn())
+                .ddlnYmd(resolveDeadline(dto.getDdlnYmd(), null))
                 .build();
         DeptJob saved = deptJobRepository.save(deptJob);
         notifyAssignee(picId, creatorEsntlId, saved);
@@ -385,6 +400,8 @@ public class DeptJobService extends BaseAbstractService {
                     : deptJob.getPicId();
             String previousPicId = deptJob.getPicId();
             boolean assigneeChanged = !Objects.equals(previousPicId, picId);
+            String ddlnYmd = resolveDeadline(dto.getDdlnYmd(), deptJob.getDdlnYmd());
+            boolean deadlineChanged = !Objects.equals(deptJob.getDdlnYmd(), ddlnYmd);
             boolean boxChanged = !Objects.equals(dto.getDeptTaskBoxSn(), deptJob.getDeptTaskBoxSn());
             // 쓰기 잠금 획득 전 저비용 비잠금 선검사로 존재·권한 위반을 먼저 차단하고, 잠금 아래에서 TOCTOU 를 재검증한다.
             if (boxChanged) {
@@ -397,10 +414,23 @@ public class DeptJobService extends BaseAbstractService {
                 // 두 업무의 역방향 첨부 교체(A→B, B→A) 및 첨부 추가와 동일한 FileMaster(ID 오름차순) → DeptJobBox → User → DeptJob 순서를 지킨다.
                 attachmentAssignmentPolicy.lockMastersInOrder(previousAtchFileSn, nextAtchFileSn);
             }
+            Set<String> deadlineReceivers = new LinkedHashSet<>();
+            if (deadlineChanged) {
+                deadlineReceivers.addAll(people.counterparts(deptJob.getFrstRgtrId(), assigneeChanged ? null : picId,
+                        SecurityUtil.getCurrentEsntlId().orElse(null)));
+            }
+            if (assigneeChanged) {
+                // 담당자도 함께 바뀌면 새 담당자는 배정 알림만 받는다.
+                deadlineReceivers.remove(picId);
+            }
+            List<String> usersToLock = new ArrayList<>(deadlineReceivers);
+            if (assigneeChanged) {
+                usersToLock.add(previousPicId);
+                usersToLock.add(picId);
+            }
             LockedUsers lockedUsers = boxChanged
-                    ? assertJobBoxAssignable(dto.getDeptTaskBoxSn(),
-                            assigneeChanged ? new String[] { previousPicId, picId } : new String[0])
-                    : (assigneeChanged ? lockUsersInOrder(previousPicId, picId) : LockedUsers.EMPTY);
+                    ? assertJobBoxAssignable(dto.getDeptTaskBoxSn(), usersToLock)
+                    : people.lockInOrder(usersToLock);
 
             if (attachmentChanged && dto.getAtchFileSn() != null) {
                 assertLockedAttachmentIsAssignable(dto.getAtchFileSn());
@@ -417,6 +447,7 @@ public class DeptJobService extends BaseAbstractService {
                     picId,
                     dto.getPrrtyRnk(),
                     dto.getAtchFileSn());
+            deptJob.changeDeadline(ddlnYmd);
             if (releasingPreviousAttachment) {
                 deptJobRepository.flush();
                 attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
@@ -424,6 +455,9 @@ public class DeptJobService extends BaseAbstractService {
             if (!Objects.equals(previousPicId, picId)) {
                 notifyAssigneeChange(previousPicId, picId, deptJob);
             }
+            people.notifyActive(deadlineReceivers, lockedUsers, deptJob,
+                    ddlnYmd == null ? "업무 마감일이 삭제되었습니다" : "업무 마감일이 변경되었습니다",
+                    ddlnYmd == null ? null : DeptJobPeople.deadlineText(ddlnYmd));
         };
         if (AttachmentAssignmentPolicy.supportsOutsideTransactionDiscard(attachmentAssignmentPolicy)) {
             attachmentAssignmentPolicy.runWithPreparedDiscard(() -> {
@@ -468,6 +502,18 @@ public class DeptJobService extends BaseAbstractService {
         action.run();
     }
 
+    /**
+     * 요청이 뜻하는 마감일 — 보내지 않으면(null) 지금 값을 유지하고, 빈 문자열이면 지우고, 날짜면 그 날짜로 바꾼다.
+     * 유지로 보는 이유: 마감일을 모르는 옛 화면의 저장도 버전이 맞으면 통과하므로, 비움으로 보면 마감일이 조용히 사라진다.
+     */
+    private static String resolveDeadline(String requested, String current) {
+        if (requested == null) {
+            return current;
+        }
+        String ymd = Ymd.compact(requested);
+        return ymd.isEmpty() ? null : ymd;
+    }
+
     private static void validatePriority(String priority) {
         if (priority != null && !PRIORITY_PATTERN.matcher(priority).matches()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, DeptJobSaveRequest.PRIORITY_MESSAGE);
@@ -505,22 +551,21 @@ public class DeptJobService extends BaseAbstractService {
      * <p>업무함(DeptJobBox) → 관련 사용자 행(등록·수정자 및 새 담당자를 esntlId 오름차순) 순으로 비관적 잠금을 잡아,
      * 동시 부서 이동 TOCTOU 와 일괄 사용자 삭제(UserService#cleanupDependentsAndDelete)와의 교착을 함께 막는다.</p>
      */
-    private LockedUsers assertJobBoxAssignable(Long boxSn, String... extraUserIdsToLock) {
+    private LockedUsers assertJobBoxAssignable(Long boxSn, List<String> extraUserIdsToLock) {
         if (boxSn == null) {
-            return lockUsersInOrder(extraUserIdsToLock);
+            return people.lockInOrder(extraUserIdsToLock);
         }
         DeptJobBox box = deptJobBoxRepository.findByIdForUpdate(boxSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다."));
         if (isDeptJobAdmin()) {
-            return lockUsersInOrder(extraUserIdsToLock);
+            return people.lockInOrder(extraUserIdsToLock);
         }
         String actorEsntlId = SecurityUtil.getCurrentEsntlId().filter(id -> !id.isBlank()).orElse(null);
-        String[] allIds = new String[extraUserIdsToLock.length + 1];
-        allIds[0] = actorEsntlId;
-        System.arraycopy(extraUserIdsToLock, 0, allIds, 1, extraUserIdsToLock.length);
-        LockedUsers lockedUsers = lockUsersInOrder(allIds);
+        List<String> allIds = new ArrayList<>(extraUserIdsToLock);
+        allIds.add(actorEsntlId);
+        LockedUsers lockedUsers = people.lockInOrder(allIds);
         String myDept = actorEsntlId == null ? null
-                : lockedUsers.byEsntlId().getOrDefault(actorEsntlId, Optional.empty())
+                : lockedUsers.find(actorEsntlId)
                         .map(User::getOgnzId)
                         .filter(ognzId -> !ognzId.isBlank())
                         .orElse(null);
@@ -651,6 +696,9 @@ public class DeptJobService extends BaseAbstractService {
         DeptJobDto dto = deptJobMapper.toDto(entity);
         dto.setEditable(canWrite(entity, "DEPT_JOB_UPDATE", "DEPT_JOB_UPDATE_ALL"));
         dto.setDeletable(canWrite(entity, "DEPT_JOB_DELETE", "DEPT_JOB_DELETE_ALL"));
+        // 업무를 볼 수 있어 이 응답을 받은 사람이므로 기능 권한만 본다(등록은 DeptJobCommentService 가 다시 판정한다).
+        dto.setCommentable(SecurityUtil.hasPermission("DEPT_JOB_READ") && SecurityUtil.hasPermission("DEPT_JOB_UPDATE"));
+        dto.setDueState(DeptJobDueState.of(entity.isDone(), entity.getDdlnYmd(), LocalDate.now(ServiceTime.clock())));
         dto.setReassignable(SecurityUtil.hasPermission("DEPT_JOB_UPDATE")
                 && (isDeptJobAdmin() || isAssignee(entity) || isRegistrar(entity)));
 

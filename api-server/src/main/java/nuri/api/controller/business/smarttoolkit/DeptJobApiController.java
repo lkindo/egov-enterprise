@@ -1,19 +1,25 @@
 package nuri.api.controller.business.smarttoolkit;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import nuri.api.support.PageRequests;
 import nuri.api.support.UnsortedPageable;
+import nuri.business.domain.deptjob.DeptJobStatus;
 import nuri.business.security.annotation.LoginUser;
 import nuri.business.service.deptjob.DeptJobBoxService;
+import nuri.business.service.deptjob.DeptJobCommentService;
+import nuri.business.service.deptjob.DeptJobListStatus;
 import nuri.business.service.deptjob.DeptJobService;
 import nuri.business.service.deptjob.dto.DeptJobBoxDto;
+import nuri.business.service.deptjob.dto.DeptJobCommentDto;
 import nuri.business.service.deptjob.dto.DeptJobDto;
 import nuri.business.service.deptjob.dto.DeptJobSaveRequest;
 import nuri.foundation.core.response.ApiResponse;
@@ -36,6 +42,7 @@ public class DeptJobApiController {
 
     private final DeptJobBoxService egovDeptJobBoxService;
     private final DeptJobService deptJobService;
+    private final DeptJobCommentService deptJobCommentService;
 
     @Operation(summary = "부서 업무함 목록 조회",
             description = "부서 업무함 목록을 페이징하여 조회합니다. 일반 사용자는 본인 소속 부서의 업무함만 조회되며, assignableOnly=true 는 실제 업무 배정 가능 범위(전체 수정 권한자 외 본인 부서)만 반환합니다.")
@@ -125,6 +132,9 @@ public class DeptJobApiController {
             //   기본값을 mine 으로 두는 것이 이 파라미터의 핵심이다. 미지정 시 전체가 나오면
             //   토글을 달아도 실제 기본 노출은 전체라 스코프가 이름만 남는다.
             @RequestParam(defaultValue = "mine") String scope,
+            @Parameter(description = "상태 구분. open(미완료, 마감 빠른 순)·done(완료, 최근 완료 순)·all(전체, 최근 등록 순). 생략하면 all 과 같고 다른 값은 400 입니다.",
+                    schema = @Schema(allowableValues = {"open", "done", "all"}))
+            @RequestParam(required = false) String status,
             @PageableDefault(size = 10) @UnsortedPageable Pageable requestedPage) {
 
         // DeptJobService 는 searchCondition 이 "0"(업무명)/"1"(내용)/"2"(담당자) 중 하나일 때만
@@ -138,7 +148,7 @@ public class DeptJobApiController {
 
         PageRequest pageable = PageRequests.unsorted(requestedPage);
         Page<DeptJobDto> pageResult = deptJobService.getDeptJobList(
-                deptId, deptTaskBoxSn, condition, searchWrd, mineOnly, pageable);
+                deptId, deptTaskBoxSn, condition, searchWrd, mineOnly, DeptJobListStatus.from(status), pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(pageResult)));
     }
 
@@ -192,11 +202,74 @@ public class DeptJobApiController {
             Integer version) {
     }
 
+    @Operation(summary = "부서 업무 상태 변경",
+            description = "할 일·진행 중·완료를 바꿉니다. 담당자(공석이면 등록자)와 전체 수정 권한자가 할 수 있습니다. 완료하면 완료일시를 남기고 다른 상태로 바꾸면 비웁니다.")
+    @PatchMapping("/{deptTaskSn}/status")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#changeDeptJobStatus')")
+    public ResponseEntity<ApiResponse<Void>> changeDeptJobStatus(
+            @PathVariable Long deptTaskSn,
+            @Valid @RequestBody DeptJobStatusRequest request) {
+        deptJobService.changeDeptJobStatus(deptTaskSn, request.deptTaskSttsCd(), request.version());
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    /** 상태 변경 요청 — 바꿀 상태와 화면이 읽은 버전을 받는다. */
+    public record DeptJobStatusRequest(
+            @NotBlank
+            @Pattern(regexp = DeptJobStatus.PATTERN, message = "상태는 TODO, DOING, DONE 중 하나를 입력해 주세요.")
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"TODO", "DOING", "DONE"})
+            String deptTaskSttsCd,
+            // 누락 버전은 서비스가 인가 판정 뒤 거부하므로 @NotNull을 붙이지 않는다.
+            @Min(0)
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            Integer version) {
+    }
+
     @Operation(summary = "부서 업무 삭제", description = "부서 업무를 삭제합니다. 담당자 본인 또는 관리자만 가능합니다.")
     @DeleteMapping("/{deptTaskSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#deleteDeptJob')")
     public ResponseEntity<ApiResponse<Void>> deleteDeptJob(@PathVariable Long deptTaskSn) {
         deptJobService.deleteDeptJob(deptTaskSn);
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    @Operation(summary = "부서 업무 댓글 조회", description = "업무를 볼 수 있는 사람이 댓글을 최근에 쓴 것부터 조회합니다.")
+    @GetMapping("/{deptTaskSn}/comments")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#getDeptJobComments')")
+    public ResponseEntity<ApiResponse<PageResponse<DeptJobCommentDto>>> getDeptJobComments(
+            @PathVariable Long deptTaskSn,
+            @PageableDefault(size = 20) @UnsortedPageable Pageable requestedPage) {
+        return ResponseEntity.ok(ApiResponse.success(PageResponse.of(
+                deptJobCommentService.getComments(deptTaskSn, PageRequests.unsorted(requestedPage)))));
+    }
+
+    @Operation(summary = "부서 업무 댓글 등록",
+            description = "업무를 볼 수 있고 업무 수정 기능 권한이 있는 사람이 댓글을 씁니다. 등록자와 담당자 가운데 쓴 사람이 아닌 쪽에 알립니다.")
+    @PostMapping("/{deptTaskSn}/comments")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#createDeptJobComment')")
+    public ResponseEntity<ApiResponse<Long>> createDeptJobComment(
+            @PathVariable Long deptTaskSn,
+            @Valid @RequestBody DeptJobCommentRequest request) {
+        Long newSn = deptJobCommentService.createComment(deptTaskSn, request.cmntCn());
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(newSn));
+    }
+
+    /** 댓글 등록 요청. 쓴 사람은 서버가 인증 주체로 정한다. */
+    public record DeptJobCommentRequest(
+            @NotBlank
+            @Size(max = DeptJobCommentService.MAX_LENGTH)
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            String cmntCn) {
+    }
+
+    @Operation(summary = "부서 업무 댓글 삭제", description = "쓴 사람 본인과 전체 삭제 권한자만 지울 수 있습니다.")
+    @DeleteMapping("/{deptTaskSn}/comments/{deptTaskCmntSn}")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#deleteDeptJobComment')")
+    public ResponseEntity<ApiResponse<Void>> deleteDeptJobComment(
+            @PathVariable Long deptTaskSn,
+            @PathVariable Long deptTaskCmntSn) {
+        deptJobCommentService.deleteComment(deptTaskSn, deptTaskCmntSn);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

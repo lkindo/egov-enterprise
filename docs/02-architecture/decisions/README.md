@@ -75,3 +75,4 @@
 | [ADR-0066](ADR-0066-adopter-detach-and-upstream-upgrade.md) | 생성 프로젝트의 원본 결속 해제(승인 원장에 승계 포기 기록, CI 는 일반 검증, 해시 덮어쓰기 없음)와 원본 업그레이드 방향(재생성 또는 이행 노트, 비교 도구·자동 키트 보류) | Accepted |
 | [ADR-0067](ADR-0067-attachment-read-permissions.md) | 첨부 열람에 필요한 업무 조회 권한과 파일 관리자 범위 | Accepted |
 | [ADR-0068](ADR-0068-backend-coverage-thresholds.md) | 백엔드 전체·온라인·이관 JaCoCo 하한과 게이트 원장 | Accepted |
+| [ADR-0069](ADR-0069-department-task-status-deadline-and-comments.md) | 부서 업무의 세 상태·마감일·업무 자체 댓글과 하루 한 번의 마감 알림, 등록자는 상태를 바꾸지 못하고 변경 이력은 두지 않는다 | Accepted |

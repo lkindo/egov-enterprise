@@ -40,6 +40,21 @@ public class DeptJobDto {
     @Size(max = 12)
     private String prrtyRnk;
     private Long atchFileSn;
+    @Schema(description = "상태. TODO(할 일)·DOING(진행 중)·DONE(완료)", allowableValues = {"TODO", "DOING", "DONE"},
+            accessMode = Schema.AccessMode.READ_ONLY)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String deptTaskSttsCd;
+    @Schema(description = "마감일(yyyyMMdd). 없으면 null 입니다.", nullable = true, types = {"string", "null"})
+    @Size(max = 8)
+    private String ddlnYmd;
+    @Schema(description = "완료일시. 완료 상태일 때만 있습니다.", nullable = true, types = {"string", "null"},
+            format = "date-time", accessMode = Schema.AccessMode.READ_ONLY)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private LocalDateTime cmptnDt;
+    @Schema(description = "미완료 업무의 기한 판정(한국 날짜). OVERDUE(지남)·TODAY(오늘)·TOMORROW(내일), 그 밖에는 null 입니다.",
+            nullable = true, types = {"string", "null"}, accessMode = Schema.AccessMode.READ_ONLY)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String dueState;
     @Schema(nullable = true, types = {"string", "null"}, accessMode = Schema.AccessMode.READ_ONLY)
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private String frstRgtrId;
@@ -71,6 +86,10 @@ public class DeptJobDto {
     @Schema(description = "현재 사용자가 담당자를 다시 지정할 수 있는지(서버 판정)", accessMode = Schema.AccessMode.READ_ONLY)
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Boolean reassignable;
+
+    @Schema(description = "현재 사용자가 댓글을 쓸 수 있는지(서버 판정)", accessMode = Schema.AccessMode.READ_ONLY)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Boolean commentable;
 
     @Schema(description = "낙관적 잠금 버전(V2_133). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다.")
     @Min(0)

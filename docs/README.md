@@ -67,7 +67,6 @@ DB 전환 승인: [ADR-0046](02-architecture/decisions/ADR-0046-empty-numeric-tr
 | [legacy-migration-tool-design.md](02-architecture/legacy-migration-tool-design.md) | 다중 source→PostgreSQL 승인형 offline 이관 도구 설계·운영 경계 |
 | [pitest-mutation-testing.md](02-architecture/pitest-mutation-testing.md) | PITest Mutation Testing 연동 설계(스코프별 전체 재계산) |
 | [board-management-expansion-design.md](02-architecture/board-management-expansion-design.md) | 게시판 운영 관리 확장 설계(확정, 구현 완료) — 운영 화면·사용 안 함 게시판·예약·정렬·상단 고정·설정·메뉴 연결 판정, 배치별 계약·검증, 후속 설계 선행 조건(ADR-0040) |
-| [dept-task-workflow-design.md](02-architecture/dept-task-workflow-design.md) | 업무 관리 보강 설계(2026-12-23 승인, 구현 전) — 상태·마감일·댓글·마감 알림의 권한·DB 변경·검증 기준 |
 
 ### 02-architecture 참조 보존 tombstone
 
@@ -81,6 +80,7 @@ DB 전환 승인: [ADR-0046](02-architecture/decisions/ADR-0046-empty-numeric-tr
 ### 02-architecture/decisions — ADR
 
 백엔드 전체·온라인·이관 커버리지 하한과 검증 범위는 [ADR-0068](02-architecture/decisions/ADR-0068-backend-coverage-thresholds.md)을 따른다.
+부서 업무의 상태·마감일·댓글·마감 알림은 [ADR-0069](02-architecture/decisions/ADR-0069-department-task-status-deadline-and-comments.md)를 따른다.
 
 ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decisions/README.md)가 정본이며, 저장소 전역 활성 운영 결정과 `Do-Not-Break` 체크리스트는 [공용 결정 인덱스](../.agent/memory/decisions.md)에 있다. 운영 결정 번호(DEC)는 규칙·경계에 새로 만들지 않고 번호가 필요한 사용자 승인에만 쓰며([AGENTS.md](../AGENTS.md#documentation-and-memory)), 아직 규범 문서로 옮기지 않은 결정의 원문은 [운영 결정 보관 원문](archived/operational-decisions-history.md)에 남아 있다.
 

@@ -1,8 +1,11 @@
 package nuri.api.controller.business.smarttoolkit;
 
 import nuri.business.service.deptjob.DeptJobBoxService;
+import nuri.business.service.deptjob.DeptJobCommentService;
+import nuri.business.service.deptjob.DeptJobListStatus;
 import nuri.business.service.deptjob.DeptJobService;
 import nuri.business.service.deptjob.dto.DeptJobBoxDto;
+import nuri.business.service.deptjob.dto.DeptJobCommentDto;
 import nuri.business.service.deptjob.dto.DeptJobDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
@@ -42,6 +45,9 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
 
     @MockitoBean
     private DeptJobService deptJobService;
+
+    @MockitoBean
+    private DeptJobCommentService deptJobCommentService;
 
     @Test
     @DisplayName("부서 업무함 목록 조회 성공")
@@ -202,7 +208,7 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
     @WithMockCustomUser
     void getDeptJobList_Success() throws Exception {
         Page<DeptJobDto> page = new PageImpl<>(List.of(DeptJobDto.builder().deptTaskSn(1L).build()));
-        given(deptJobService.getDeptJobList(any(), any(), any(), any(), anyBoolean(), any(Pageable.class)))
+        given(deptJobService.getDeptJobList(any(), any(), any(), any(), anyBoolean(), any(DeptJobListStatus.class), any(Pageable.class)))
                 .willReturn(page);
 
         mockMvc.perform(get("/api/v1/dept-jobs"))
@@ -216,7 +222,7 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
         // 기본값이 전체로 새면 토글을 달아도 실제 노출은 부서 전체가 된다.
         // eq(true) 로만 스텁했으므로, 컨트롤러가 false 를 넘기면 스텁이 매칭되지 않아 실패한다.
         Page<DeptJobDto> page = new PageImpl<>(List.of(DeptJobDto.builder().deptTaskSn(1L).build()));
-        given(deptJobService.getDeptJobList(any(), any(), any(), any(), eq(true), any(Pageable.class)))
+        given(deptJobService.getDeptJobList(any(), any(), any(), any(), eq(true), any(DeptJobListStatus.class), any(Pageable.class)))
                 .willReturn(page);
 
         mockMvc.perform(get("/api/v1/dept-jobs"))
@@ -229,12 +235,147 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
     @WithMockCustomUser
     void getDeptJobList_deptScopeWidens() throws Exception {
         Page<DeptJobDto> page = new PageImpl<>(List.of(DeptJobDto.builder().deptTaskSn(1L).build()));
-        given(deptJobService.getDeptJobList(any(), any(), any(), any(), eq(false), any(Pageable.class)))
+        given(deptJobService.getDeptJobList(any(), any(), any(), any(), eq(false), any(DeptJobListStatus.class), any(Pageable.class)))
                 .willReturn(page);
 
         mockMvc.perform(get("/api/v1/dept-jobs").param("scope", "dept"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.list[0].deptTaskSn").value(1));
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(value = {"NULL,ALL", "all,ALL", "open,OPEN", "done,DONE"}, nullValues = "NULL")
+    @DisplayName("status 는 목록 구분으로 바꿔 전달하고 생략하면 전체다")
+    @WithMockCustomUser
+    void getDeptJobList_forwardsStatus(String status, DeptJobListStatus expected) throws Exception {
+        given(deptJobService.getDeptJobList(any(), any(), any(), any(), eq(true), eq(expected), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(DeptJobDto.builder().deptTaskSn(1L).build())));
+
+        var request = get("/api/v1/dept-jobs");
+        mockMvc.perform(status == null ? request : request.param("status", status))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.list[0].deptTaskSn").value(1));
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"opne", "OPEN", ""})
+    @DisplayName("모르는 status 는 전체로 넓히지 않고 400 으로 거부한다")
+    @WithMockCustomUser
+    void getDeptJobList_rejectsUnknownStatus(String status) throws Exception {
+        mockMvc.perform(get("/api/v1/dept-jobs").param("status", status)).andExpect(status().isBadRequest());
+
+        verifyNoInteractions(deptJobService);
+    }
+
+    @Test
+    @DisplayName("상태 변경은 상태와 버전을 서비스에 전달한다")
+    @WithMockCustomUser(username = "worker", esntlId = "USR_WORKER")
+    void changeDeptJobStatus_Success() throws Exception {
+        mockMvc.perform(patch("/api/v1/dept-jobs/1/status")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"deptTaskSttsCd":"DONE","version":0}
+                                """))
+                .andExpect(status().isOk());
+
+        verify(deptJobService).changeDeptJobStatus(1L, "DONE", 0);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "{\"deptTaskSttsCd\":\"HOLD\",\"version\":0}", "{\"deptTaskSttsCd\":\"done\",\"version\":0}",
+            "{\"deptTaskSttsCd\":\"DONE\\n\",\"version\":0}", "{\"version\":0}", "{\"deptTaskSttsCd\":\"DONE\",\"version\":-1}"})
+    @DisplayName("상태 변경은 세 코드 밖의 값·빠진 상태·음수 버전을 서비스 호출 전에 400 으로 거부한다")
+    @WithMockCustomUser(username = "worker", esntlId = "USR_WORKER")
+    void changeDeptJobStatus_invalidBody_BadRequest(String body) throws Exception {
+        mockMvc.perform(patch("/api/v1/dept-jobs/1/status")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(deptJobService);
+    }
+
+    @Test
+    @DisplayName("수정 요청은 마감일을 전달하고 본문의 상태는 받지 않는다")
+    @WithMockCustomUser(username = "worker", esntlId = "USR_WORKER")
+    void updateDeptJob_forwardsDeadlineAndIgnoresStatus() throws Exception {
+        mockMvc.perform(put("/api/v1/dept-jobs/1")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"deptTaskNm":"업무","ddlnYmd":"20280229","deptTaskSttsCd":"DONE","version":0}
+                                """))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<DeptJobDto> sent = ArgumentCaptor.forClass(DeptJobDto.class);
+        verify(deptJobService).updateDeptJob(eq(1L), sent.capture());
+        org.assertj.core.api.Assertions.assertThat(sent.getValue().getDdlnYmd()).isEqualTo("20280229");
+        assertNull(sent.getValue().getDeptTaskSttsCd());
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"20270229", "2027-02-28", "2027", " "})
+    @DisplayName("없는 날짜나 8자리가 아닌 마감일은 서비스 호출 전에 400 으로 거부한다")
+    @WithMockCustomUser(username = "worker", esntlId = "USR_WORKER")
+    void updateDeptJob_invalidDeadline_BadRequest(String deadline) throws Exception {
+        mockMvc.perform(put("/api/v1/dept-jobs/1")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"deptTaskNm\":\"업무\",\"version\":0,\"ddlnYmd\":\"" + deadline + "\"}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(deptJobService);
+    }
+
+    @Test
+    @DisplayName("댓글은 20건씩 읽고 쓴 사람의 로그인 ID·내부 번호를 응답에 싣지 않는다")
+    @WithMockCustomUser
+    void getDeptJobComments_Success() throws Exception {
+        given(deptJobCommentService.getComments(eq(1L), argThat(page -> page.getPageSize() == 20 && page.getSort().isUnsorted())))
+                .willReturn(new PageImpl<>(List.of(new DeptJobCommentDto(7L, "확인했습니다", null,
+                        java.time.LocalDateTime.of(2026, 12, 23, 9, 0), false))));
+
+        mockMvc.perform(get("/api/v1/dept-jobs/1/comments"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.list[0].deptTaskCmntSn").value(7))
+                .andExpect(jsonPath("$.data.list[0].userNm").doesNotExist())
+                .andExpect(jsonPath("$.data.list[0].userInsdIdntfr").doesNotExist())
+                .andExpect(jsonPath("$.data.list[0].frstRgtrId").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("댓글 등록은 새 번호를 201 로 돌려주고 삭제는 두 번호를 함께 전달한다")
+    @WithMockCustomUser
+    void deptJobComment_createAndDelete() throws Exception {
+        given(deptJobCommentService.createComment(1L, "확인했습니다")).willReturn(7L);
+
+        mockMvc.perform(post("/api/v1/dept-jobs/1/comments")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cmntCn\":\"확인했습니다\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data").value(7));
+        mockMvc.perform(delete("/api/v1/dept-jobs/1/comments/7").with(csrf())).andExpect(status().isOk());
+
+        verify(deptJobCommentService).deleteComment(1L, 7L);
+    }
+
+    @Test
+    @DisplayName("공백뿐이거나 4,000자를 넘는 댓글은 서비스 호출 전에 400 으로 거부한다")
+    @WithMockCustomUser
+    void createDeptJobComment_invalidBody_BadRequest() throws Exception {
+        for (String content : List.of("", " \\n ", "가".repeat(4001))) {
+            mockMvc.perform(post("/api/v1/dept-jobs/1/comments")
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"cmntCn\":\"" + content + "\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+
+        verifyNoInteractions(deptJobCommentService);
     }
 
     // ROLE_USER fixture resolves DEPT_JOB_UPDATE from the permission catalog, as this PATCH requires.

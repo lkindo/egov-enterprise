@@ -40,6 +40,10 @@
         "alsoRequires": []
       },
       {
+        "file": "api-server/src/test/java/nuri/api/schema/DeptJobWorkflowIntegrationTest.java",
+        "alsoRequires": []
+      },
+      {
         "file": "api-server/src/test/java/nuri/api/schema/NotificationDurabilityIntegrationTest.java",
         "alsoRequires": []
       }

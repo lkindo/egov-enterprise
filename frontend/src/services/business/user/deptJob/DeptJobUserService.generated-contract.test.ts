@@ -178,6 +178,38 @@ describe('DeptJobUserService generated contract', () => {
     });
   });
 
+  it('목록의 상태 구분과 상태 변경·댓글 요청을 서버 계약대로 보낸다', async () => {
+    const comment = { deptTaskCmntSn: 9, cmntCn: '확인했습니다.', userNm: null, crtDt: '2026-12-23T10:00:00', deletable: true };
+    client.getRaw
+      .mockResolvedValueOnce(successEnvelope({ list: [], total: 0, page: 1, size: 10, totalPage: 0 }))
+      .mockResolvedValueOnce(successEnvelope({ list: [comment], total: 1, page: 2, size: 20, totalPage: 2 }));
+    client.requestRaw
+      .mockResolvedValueOnce(successEnvelope(null))
+      .mockResolvedValueOnce(successEnvelope(9))
+      .mockResolvedValueOnce(successEnvelope(null));
+
+    await deptJobUserService.getDeptJobList({ status: 'open' });
+    await expect(deptJobUserService.getDeptJobComments(5, { page: 2, size: 20 })).resolves.toMatchObject({ list: [comment], total: 1 });
+    await expect(deptJobUserService.changeDeptJobStatus(5, 'DONE', 4)).resolves.toBeUndefined();
+    await expect(deptJobUserService.createDeptJobComment(5, '확인했습니다.')).resolves.toBe(9);
+    await expect(deptJobUserService.deleteDeptJobComment(5, 9)).resolves.toBeUndefined();
+
+    expect(client.getRaw).toHaveBeenNthCalledWith(1, 'dept-jobs', { params: { page: 1, size: 10, scope: 'mine', status: 'open' } });
+    expect(client.getRaw).toHaveBeenNthCalledWith(2, 'dept-jobs/5/comments', { params: { page: 2, size: 20 } });
+    expect(client.requestRaw).toHaveBeenNthCalledWith(1, {
+      url: 'dept-jobs/5/status', method: 'patch', data: { deptTaskSttsCd: 'DONE', version: 4 },
+    });
+    expect(client.requestRaw).toHaveBeenNthCalledWith(2, {
+      url: 'dept-jobs/5/comments', method: 'post', data: { cmntCn: '확인했습니다.' },
+    });
+    expect(client.requestRaw).toHaveBeenNthCalledWith(3, { url: 'dept-jobs/5/comments/9', method: 'delete' });
+
+    await expect(deptJobUserService.changeDeptJobStatus(5, 'HOLD' as never, 4)).rejects.toThrow();
+    await expect(deptJobUserService.getDeptJobList({ status: 'opne' as never })).rejects.toThrow();
+    expect(client.requestRaw).toHaveBeenCalledTimes(3);
+    expect(client.getRaw).toHaveBeenCalledTimes(2);
+  });
+
   it('요청·응답 스키마의 방향별 exact key와 서버 소유 필드 차단을 고정한다', async () => {
     const boxReadOnlyFields = [
       'deptTaskBoxSn',
@@ -202,6 +234,11 @@ describe('DeptJobUserService generated contract', () => {
       'deletable',
       // 등록자의 담당자 재지정 힌트(결정 22) — 서버가 판정한다.
       'reassignable',
+      // 상태는 전용 경로로만 바꾼다. 완료일시·기한 판정·댓글 가능 여부는 서버가 정한다.
+      'deptTaskSttsCd',
+      'cmptnDt',
+      'dueState',
+      'commentable',
     ] as const;
     type BoxReadOnlyInput = Extract<keyof DeptJobBoxInput, (typeof boxReadOnlyFields)[number]>;
     type JobReadOnlyInput = Extract<keyof DeptJobInput, (typeof jobReadOnlyFields)[number]>;
@@ -224,7 +261,7 @@ describe('DeptJobUserService generated contract', () => {
     ]);
     // [2026-10-18 V2_133] version 은 요청·응답 양방향이다 — 수정 요청이 읽은 버전을 그대로 돌려보낸다.
     expect(Object.keys(DeptJobSaveRequestRequestSchema.shape)).toStrictEqual([
-      'deptTaskBoxSn', 'deptTaskNm', 'deptTaskCn', 'picId', 'prrtyRnk', 'atchFileSn', 'version',
+      'deptTaskBoxSn', 'deptTaskNm', 'deptTaskCn', 'picId', 'prrtyRnk', 'atchFileSn', 'ddlnYmd', 'version',
     ]);
     expect(Object.keys(DeptJobBoxDtoResponseSchema.shape)).toStrictEqual([
       'deptTaskBoxSn', 'deptTaskBoxNm', 'deptId', 'deptNm', 'sortOrdr',
@@ -233,7 +270,8 @@ describe('DeptJobUserService generated contract', () => {
     expect(Object.keys(DeptJobDtoResponseSchema.shape)).toStrictEqual([
       'deptTaskSn', 'deptTaskBoxSn', 'deptTaskBoxNm', 'deptId', 'deptNm',
       'deptTaskNm', 'deptTaskCn', 'picId', 'picNm', 'prrtyRnk', 'atchFileSn',
-      'frstRgtrId', 'crtDt', 'lastMdfrId', 'mdfcnDt', 'editable', 'deletable', 'reassignable', 'version',
+      'deptTaskSttsCd', 'ddlnYmd', 'cmptnDt', 'dueState',
+      'frstRgtrId', 'crtDt', 'lastMdfrId', 'mdfcnDt', 'editable', 'deletable', 'reassignable', 'commentable', 'version',
     ]);
 
     for (const field of boxReadOnlyFields) {

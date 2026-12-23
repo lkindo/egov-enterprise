@@ -1636,6 +1636,38 @@
     "column_name": "version"
   },
   {
+    "table_name": "tb_dept_task_cmnt",
+    "column_name": "dept_task_cmnt_sn"
+  },
+  {
+    "table_name": "tb_dept_task_cmnt",
+    "column_name": "dept_task_sn"
+  },
+  {
+    "table_name": "tb_dept_task_cmnt",
+    "column_name": "cmnt_cn"
+  },
+  {
+    "table_name": "tb_dept_task_cmnt",
+    "column_name": "user_insd_idntfr"
+  },
+  {
+    "table_name": "tb_dept_task_cmnt",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_dept_task_cmnt",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_dept_task_cmnt",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_dept_task_cmnt",
+    "column_name": "mdfcn_dt"
+  },
+  {
     "table_name": "tb_dept_task_info",
     "column_name": "prrty_rnk"
   },
@@ -1682,6 +1714,22 @@
   {
     "table_name": "tb_dept_task_info",
     "column_name": "version"
+  },
+  {
+    "table_name": "tb_dept_task_info",
+    "column_name": "dept_task_stts_cd"
+  },
+  {
+    "table_name": "tb_dept_task_info",
+    "column_name": "ddln_ymd"
+  },
+  {
+    "table_name": "tb_dept_task_info",
+    "column_name": "cmptn_dt"
+  },
+  {
+    "table_name": "tb_dept_task_info",
+    "column_name": "noti_dt"
   },
   {
     "table_name": "tb_dgstfn_info",

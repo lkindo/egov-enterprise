@@ -21,6 +21,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.routerPush }) }));
+vi.mock('@/contexts/AuthContext', () => {
+  const auth = () => ({ user: { permissions: ['DEPT_JOB_UPDATE'], authorizationVersion: 'v1' } });
+  return { useAuth: auth, useOptionalAuth: auth };
+});
 // 실제 Provider 를 렌더하지 않고 guard 콜백만 가로챈다 — 이 화면이 '지금 이동해도 되는가'로
 // 무엇을 보고하는지가 계약의 대상이다.
 vi.mock('@/contexts/UnsavedChangesContext', () => ({
@@ -206,6 +210,7 @@ describe('DeptJobDetailClient server validation ownership', () => {
       picId: undefined,
       prrtyRnk: '2',
       atchFileSn: undefined,
+      ddlnYmd: '',
     }));
     const submitted = mocks.updateDeptJob.mock.calls[0]?.[1];
     expect(DeptJobSaveRequestRequestSchema.strict().safeParse(submitted).success).toBe(true);

@@ -38,6 +38,7 @@ import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { useQuery } from '@tanstack/react-query';
 import { deptJobKeys } from '@/queries/dept-job-keys';
 import { cn } from '@/lib/utils';
+import { fromDateInputValue, toDateInputValue } from '@/lib/format-date';
 
 function attachmentFilesKey(files: File[]): string {
     return files.map((file) => `${file.name}:${file.size}:${file.lastModified}`).join('|');
@@ -52,6 +53,7 @@ function attachmentFilesKey(files: File[]): string {
  * 등록과 수정이 같은 필드를 다루므로 한 컴포넌트로 합치고 mode 로만 구분한다.
  */
 const PRIORITY_ERROR = '우선순위는 높음·보통·낮음 중 하나를 선택하세요.';
+const DEADLINE_ERROR = '마감일은 실제로 있는 날짜로 입력해 주세요.';
 const isValidPriority = (value: unknown): value is string => typeof value === 'string'
     && DeptJobSaveRequestRequestSchema.shape.prrtyRnk.safeParse(value).success;
 
@@ -76,6 +78,11 @@ export const deptJobFormSchema = DeptJobSaveRequestRequestSchema.extend({
     picId: DeptJobSaveRequestRequestSchema.shape.picId
         .nullable()
         .transform(v => v === null ? undefined : v),
+    // 폼은 날짜 칸 값(yyyy-MM-dd)을 그대로 들고 제출할 때만 저장 형식(yyyyMMdd)으로 바꾼다 — 입력 도중에 바꾸면 React 가
+    // 채우던 칸을 덮어쓴다. 빈 문자열은 '마감일을 지운다'는 뜻이다(서버는 생략을 '유지'로 읽는다).
+    ddlnYmd: z.string()
+        .refine(v => v === '' || fromDateInputValue(v) !== '', DEADLINE_ERROR)
+        .transform(fromDateInputValue),
 });
 
 export type DeptJobFormValues = z.output<typeof deptJobFormSchema>;
@@ -140,8 +147,10 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
             // 빈 문자열이 그대로 저장되므로 축을 맞춘다).
             picId: initialData?.picId ?? undefined,
             atchFileSn: initialData?.atchFileSn ?? undefined,
+            ddlnYmd: toDateInputValue(initialData?.ddlnYmd),
         },
     });
+    const deadlineInputRef = React.useRef<HTMLInputElement | null>(null);
 
     // 업무함 선택지 — 서버(DeptJobBoxService)가 일반 사용자는 본인 소속 부서만, 전체 수정 권한자(DEPT_JOB_UPDATE_ALL)는 전체를 반환한다.
     const [boxSearch, setBoxSearch] = React.useState('');
@@ -286,6 +295,12 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
     }, [isDirty, isSavePending, onEditStateChange]);
 
     const handleSubmit = async (values: DeptJobFormFieldValues) => {
+        // 일부 구간만 채운 날짜 칸은 value 가 빈 문자열이라, 그대로 보내면 마감일이 말없이 지워진다.
+        if (deadlineInputRef.current?.validity.badInput) {
+            form.setError('ddlnYmd', { type: 'manual', message: DEADLINE_ERROR });
+            void form.focusError('ddlnYmd');
+            return;
+        }
         try {
             let nextAtchFileSn = clearedExisting ? undefined : values.atchFileSn;
             if (canUploadAttachments && pendingFiles.length > 0) {
@@ -341,6 +356,7 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
                     labels={{
                         deptTaskNm: '업무명',
                         prrtyRnk: '우선 순위',
+                        ddlnYmd: '마감일',
                         deptTaskBoxSn: '업무함',
                         picId: '담당자',
                         deptTaskCn: '업무 내용',
@@ -401,6 +417,46 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
                                     {' '}저장된 값: {JSON.stringify(initialData.prrtyRnk)}
                                 </FormDescription>
                             )}
+                            <FormMessage className="text-xs font-bold text-destructive-emphasis mt-1 ml-1" />
+                        </FormItem>
+                    )}
+                />
+
+                <FormField
+                    control={form.control}
+                    name="ddlnYmd"
+                    render={({ field, fieldState }) => (
+                        <FormItem>
+                            <FormLabel className="text-xs font-bold text-foreground uppercase tracking-tight ml-1">마감일</FormLabel>
+                            <div className="flex items-center gap-2">
+                                <FormControl>
+                                    <Input
+                                        {...field}
+                                        ref={(element) => {
+                                            field.ref(element);
+                                            deadlineInputRef.current = element;
+                                        }}
+                                        type="date"
+                                        max="9999-12-31"
+                                        className={cn('max-w-xs rounded-lg text-sm font-bold tracking-tight', fieldState.error && 'border-destructive-emphasis')}
+                                    />
+                                </FormControl>
+                                {field.value !== '' && (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        aria-label="마감일 지우기"
+                                        className="shrink-0 font-bold"
+                                        onClick={() => {
+                                            field.onChange('');
+                                            deadlineInputRef.current?.focus();
+                                        }}
+                                    >
+                                        지우기
+                                    </Button>
+                                )}
+                            </div>
                             <FormMessage className="text-xs font-bold text-destructive-emphasis mt-1 ml-1" />
                         </FormItem>
                     )}

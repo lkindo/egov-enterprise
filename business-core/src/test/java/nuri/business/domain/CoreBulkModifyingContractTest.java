@@ -1,6 +1,7 @@
 package nuri.business.domain;
 
 import nuri.business.domain.auth.RefreshTokenRepository;
+import nuri.business.domain.deptjob.DeptJobCommentRepository;
 import nuri.business.domain.deptjob.DeptJobRepository;
 import nuri.business.domain.log.UserLogRepository;
 import nuri.business.domain.user.repository.UserRepository;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.Modifying;
 
 import java.lang.reflect.Method;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,6 +27,12 @@ class CoreBulkModifyingContractTest {
                 RefreshTokenRepository.class.getMethod("deleteAllByEsntlIdIn", List.class),
                 RefreshTokenRepository.class.getMethod("deleteIfCurrent", String.class, String.class),
                 DeptJobRepository.class.getMethod("releasePicByPicIdIn", List.class),
+                DeptJobRepository.class.getMethod("markRemindedForAssignee", Long.class, String.class, String.class,
+                        String.class, LocalDateTime.class, LocalDateTime.class),
+                DeptJobRepository.class.getMethod("markRemindedWithoutAssignee", Long.class, String.class, String.class,
+                        LocalDateTime.class, LocalDateTime.class),
+                DeptJobCommentRepository.class.getMethod("releaseAuthorByEsntlIdIn", List.class, String.class,
+                        LocalDateTime.class),
                 UserLogRepository.class.getMethod("deleteByDmndUserIdIn", List.class),
                 UserRepository.class.getMethod("clearGroupIdByGroupIdIn", List.class)
         );

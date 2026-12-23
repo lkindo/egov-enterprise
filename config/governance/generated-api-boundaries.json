@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 441,
-    "generatedDescriptorCount": 441
+    "openApiOperationCount": 445,
+    "generatedDescriptorCount": 445
   },
   "target": {
     "generatedPercent": 100,
@@ -28,12 +28,12 @@
     ]
   },
   "summary": {
-    "total": 423,
-    "eligible": 399,
+    "total": 427,
+    "eligible": 403,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 399,
+      "generated": 403,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "b7f7f57fee78d7849a47cf36d616f100ac5bd84d8179d5eeb258f02a17cdee31",
+  "inventoryHash": "c0335b473c387749c37d7bac73c8dc5eb280161a0d0fa13275204808acb94c83",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -2592,6 +2592,70 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "61432973c19144ea2171"
+    },
+    {
+      "file": "frontend/src/services/business/user/deptJob/DeptJobUserService.ts",
+      "owner": "DeptJobUserService.changeDeptJobStatus",
+      "ordinal": 1,
+      "enclosingMethod": "changeDeptJobStatus",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "patch",
+      "target": "/api/v1/dept-jobs/{deptTaskSn}/status",
+      "operationId": "changeDeptJobStatus",
+      "descriptorName": "changeDeptJobStatusOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "b516e988bb41a6d9fc2c"
+    },
+    {
+      "file": "frontend/src/services/business/user/deptJob/DeptJobUserService.ts",
+      "owner": "DeptJobUserService.getDeptJobComments",
+      "ordinal": 1,
+      "enclosingMethod": "getDeptJobComments",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "get",
+      "target": "/api/v1/dept-jobs/{deptTaskSn}/comments",
+      "operationId": "getDeptJobComments",
+      "descriptorName": "getDeptJobCommentsOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "6d23644d81ac181a01a1"
+    },
+    {
+      "file": "frontend/src/services/business/user/deptJob/DeptJobUserService.ts",
+      "owner": "DeptJobUserService.createDeptJobComment",
+      "ordinal": 1,
+      "enclosingMethod": "createDeptJobComment",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "post",
+      "target": "/api/v1/dept-jobs/{deptTaskSn}/comments",
+      "operationId": "createDeptJobComment",
+      "descriptorName": "createDeptJobCommentOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "ae5b8e7a10e8493fd259"
+    },
+    {
+      "file": "frontend/src/services/business/user/deptJob/DeptJobUserService.ts",
+      "owner": "DeptJobUserService.deleteDeptJobComment",
+      "ordinal": 1,
+      "enclosingMethod": "deleteDeptJobComment",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "delete",
+      "target": "/api/v1/dept-jobs/{deptTaskSn}/comments/{deptTaskCmntSn}",
+      "operationId": "deleteDeptJobComment",
+      "descriptorName": "deleteDeptJobCommentOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "34b4ac20a5c0598d8f49"
     },
     {
       "file": "frontend/src/services/business/user/help/HelpUserService.ts",

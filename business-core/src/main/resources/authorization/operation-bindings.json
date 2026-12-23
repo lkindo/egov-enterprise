@@ -1714,6 +1714,34 @@
     "permission": "DEPT_JOB_UPDATE"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/dept-jobs/{deptTaskSn}/comments",
+    "handler": "nuri.api.controller.business.smarttoolkit.DeptJobApiController#getDeptJobComments",
+    "access": "PERMISSION",
+    "permission": "DEPT_JOB_READ"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/dept-jobs/{deptTaskSn}/comments",
+    "handler": "nuri.api.controller.business.smarttoolkit.DeptJobApiController#createDeptJobComment",
+    "access": "PERMISSION",
+    "permission": "DEPT_JOB_UPDATE"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/dept-jobs/{deptTaskSn}/comments/{deptTaskCmntSn}",
+    "handler": "nuri.api.controller.business.smarttoolkit.DeptJobApiController#deleteDeptJobComment",
+    "access": "PERMISSION",
+    "permission": "DEPT_JOB_UPDATE"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/dept-jobs/{deptTaskSn}/status",
+    "handler": "nuri.api.controller.business.smarttoolkit.DeptJobApiController#changeDeptJobStatus",
+    "access": "PERMISSION",
+    "permission": "DEPT_JOB_UPDATE"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/files",
     "handler": "nuri.api.controller.business.file.FileApiController#uploadFiles",

@@ -1,7 +1,9 @@
 package nuri.business.domain.deptjob;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -34,4 +36,55 @@ public interface DeptJobRepository extends JpaRepository<DeptJob, Long>, Queryds
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE DeptJob d SET d.picId = null, d.version = d.version + 1 WHERE d.picId IN :esntlIds")
     int releasePicByPicIdIn(@Param("esntlIds") List<String> esntlIds);
+
+    /** 마감 알림 후보 한 건. 받는 사람을 잠그기 전에 엔티티를 올리지 않으려고 필요한 값만 읽는다. */
+    record ReminderCandidate(Long deptTaskSn, String picId, String frstRgtrId) {
+    }
+
+    /**
+     * 마감일이 {@code today}·{@code tomorrow} 인 미완료 업무 가운데 {@code startOfToday} 뒤로 알림을 보낸 적 없는 것을
+     * 번호 순으로 이어 읽는다. 여기서 고른 뒤 상태가 바뀔 수 있으므로 보낼지는 {@link #markReminded} 가 다시 정한다.
+     */
+    @Query("""
+            SELECT new nuri.business.domain.deptjob.DeptJobRepository$ReminderCandidate(d.deptTaskSn, d.picId, d.frstRgtrId)
+            FROM DeptJob d
+            WHERE d.deptTaskSttsCd <> 'DONE' AND d.ddlnYmd IN (:today, :tomorrow)
+              AND (d.notiDt IS NULL OR d.notiDt < :startOfToday) AND d.deptTaskSn > :afterSn
+            ORDER BY d.deptTaskSn
+            """)
+    List<ReminderCandidate> findReminderCandidates(@Param("today") String today, @Param("tomorrow") String tomorrow,
+            @Param("startOfToday") LocalDateTime startOfToday, @Param("afterSn") Long afterSn, Limit limit);
+
+    /**
+     * 마감 알림을 보낸 것으로 표시한다. 미완료·마감일·담당자가 후보를 고를 때와 같고 오늘 표시한 적이 없을 때만 바뀐다 —
+     * 0 이면 보내지 않는다. 버전과 수정일시는 올리지 않는다(사유는 {@link DeptJob} 의 {@code notiDt}).
+     *
+     * @param picId 후보의 담당자. 공석이면 null 이다. 형 없는 null 바인딩을 피하려고 문장을 나눈다.
+     */
+    default int markReminded(Long deptTaskSn, String picId, String today, String tomorrow,
+            LocalDateTime startOfToday, LocalDateTime now) {
+        return picId == null
+                ? markRemindedWithoutAssignee(deptTaskSn, today, tomorrow, startOfToday, now)
+                : markRemindedForAssignee(deptTaskSn, picId, today, tomorrow, startOfToday, now);
+    }
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE DeptJob d SET d.notiDt = :now
+            WHERE d.deptTaskSn = :deptTaskSn AND d.picId = :picId AND d.deptTaskSttsCd <> 'DONE'
+              AND d.ddlnYmd IN (:today, :tomorrow) AND (d.notiDt IS NULL OR d.notiDt < :startOfToday)
+            """)
+    int markRemindedForAssignee(@Param("deptTaskSn") Long deptTaskSn, @Param("picId") String picId,
+            @Param("today") String today, @Param("tomorrow") String tomorrow,
+            @Param("startOfToday") LocalDateTime startOfToday, @Param("now") LocalDateTime now);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE DeptJob d SET d.notiDt = :now
+            WHERE d.deptTaskSn = :deptTaskSn AND d.picId IS NULL AND d.deptTaskSttsCd <> 'DONE'
+              AND d.ddlnYmd IN (:today, :tomorrow) AND (d.notiDt IS NULL OR d.notiDt < :startOfToday)
+            """)
+    int markRemindedWithoutAssignee(@Param("deptTaskSn") Long deptTaskSn,
+            @Param("today") String today, @Param("tomorrow") String tomorrow,
+            @Param("startOfToday") LocalDateTime startOfToday, @Param("now") LocalDateTime now);
 }

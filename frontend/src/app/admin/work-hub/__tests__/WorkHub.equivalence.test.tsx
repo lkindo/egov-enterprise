@@ -96,7 +96,7 @@ describe.each(ROUTES)('$route 동등성', (route) => {
     expect(route.route === '/admin/work-hub' ? workHubMetadata.title : deptJobMetadata.title).toBe(route.title);
     await renderScreen(route);
     expect(screen.getByRole('heading', { level: 1, name: '업무 관리' })).toBeInTheDocument();
-    expect(screen.getByText('부서 업무의 담당자·우선순위·업무함을 조회합니다.')).toBeInTheDocument();
+    expect(screen.getByText('부서 업무의 상태·마감일·담당자를 조회합니다.')).toBeInTheDocument();
     expect(crumbs()).toEqual(['홈', '나의 업무', '업무 관리']);
     expect(await screen.findByText('예산 집행 점검')).toBeInTheDocument();
   });

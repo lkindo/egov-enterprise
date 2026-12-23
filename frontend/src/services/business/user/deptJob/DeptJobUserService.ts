@@ -3,17 +3,24 @@ import { PageResponse } from '@/types/foundation/system';
 import {
   type DeptJobBoxInput,
   type DeptJobBxVO,
+  type DeptJobCommentVO,
   type DeptJobInput,
+  type DeptJobListStatus,
+  type DeptJobStatusCode,
   type DeptJobVO,
 } from '@/types/business/deptJob';
 import { AxiosRequestConfig } from 'axios';
 import {
+  changeDeptJobStatusOperation,
   createDeptJobBoxOperation,
+  createDeptJobCommentOperation,
   createDeptJobOperation,
   deleteDeptJobBoxOperation,
+  deleteDeptJobCommentOperation,
   deleteDeptJobOperation,
   getDeptJobBoxListOperation,
   getDeptJobBoxOperation,
+  getDeptJobCommentsOperation,
   getDeptJobListOperation,
   getDeptJobOperation,
   reassignDeptJobOperation,
@@ -126,6 +133,8 @@ class DeptJobUserService extends ApiService {
        * (서버 기본값이 바뀌어도 화면 토글 상태가 그대로 반영되게).
        */
       scope?: 'mine' | 'dept';
+      /** 상태 구분. 생략하면 서버가 전체를 최근 등록 순으로 준다. */
+      status?: DeptJobListStatus;
     },
     config?: AxiosRequestConfig
   ): Promise<PageResponse<DeptJobVO>> {
@@ -135,6 +144,7 @@ class DeptJobUserService extends ApiService {
         page: params.page ?? 1,
         size: params.size ?? 10,
         scope: params.scope ?? 'mine',
+        ...(params.status ? { status: params.status } : {}),
         ...(params.searchWrd ? { searchWrd: params.searchWrd } : {}),
         ...(params.searchCondition ? { searchCondition: params.searchCondition } : {}),
         ...(params.deptTaskBoxSn ? { deptTaskBoxSn: params.deptTaskBoxSn } : {}),
@@ -194,6 +204,48 @@ class DeptJobUserService extends ApiService {
     return this.executeGenerated(reassignDeptJobOperation, {
       path: { deptTaskSn },
       body: { picId, version },
+      config,
+    });
+  }
+
+  /** 상태만 바꾼다. 업무 수정(PUT)은 상태를 받지 않는다. */
+  async changeDeptJobStatus(
+    deptTaskSn: number,
+    deptTaskSttsCd: DeptJobStatusCode,
+    version: number,
+    config?: AxiosRequestConfig,
+  ): Promise<void> {
+    return this.executeGenerated(changeDeptJobStatusOperation, {
+      path: { deptTaskSn },
+      body: { deptTaskSttsCd, version },
+      config,
+    });
+  }
+
+  /** 업무 댓글 한 쪽(최근에 쓴 것부터). */
+  async getDeptJobComments(
+    deptTaskSn: number,
+    params: { page: number; size: number },
+    config?: AxiosRequestConfig,
+  ): Promise<PageResponse<DeptJobCommentVO>> {
+    return this.executeGenerated(getDeptJobCommentsOperation, {
+      path: { deptTaskSn },
+      query: { page: params.page, size: params.size },
+      config,
+    });
+  }
+
+  async createDeptJobComment(deptTaskSn: number, cmntCn: string, config?: AxiosRequestConfig): Promise<number> {
+    return this.executeGenerated(createDeptJobCommentOperation, {
+      path: { deptTaskSn },
+      body: { cmntCn },
+      config,
+    });
+  }
+
+  async deleteDeptJobComment(deptTaskSn: number, deptTaskCmntSn: number, config?: AxiosRequestConfig): Promise<void> {
+    return this.executeGenerated(deleteDeptJobCommentOperation, {
+      path: { deptTaskSn, deptTaskCmntSn },
       config,
     });
   }

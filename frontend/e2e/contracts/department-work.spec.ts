@@ -1,5 +1,6 @@
 import { expect,test } from '../fixtures/api-test';
 import { getAdminBearerToken } from '../utils/admin-token';
+import { screenYmd } from '../helpers/screen-date';
 const JOB_API = '/api/v1/dept-jobs';
 /** 이 스펙이 만든 자원만 지우기 위한 접두사. 다른 tier·cleanup 정책과 겹치지 않는 고유값을 쓴다. */
 const PREFIX = 'E2E25_';
@@ -71,6 +72,54 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
             expect(delRes.ok(), '부서 업무 삭제가 성공해야 한다').toBeTruthy();
             const goneRes = await request.get(`${JOB_API}/${deptTaskSn}`, { headers: auth });
             expect(goneRes.status(), '삭제한 업무의 상세는 404 여야 한다').toBe(404);
+        }
+    });
+    test('부서 업무: 상태·마감일·댓글이 저장되고 조회에 드러난다', async ({ request }) => {
+        const name = `${PREFIX}Flow_${Date.now()}`;
+        // 어제로 정한다 — 시험 도중 한국 날짜가 바뀌어도 '기한 지남'은 그대로다.
+        const createRes = await request.post(JOB_API, { headers: auth, data: { deptTaskNm: name, ddlnYmd: screenYmd(-1) } });
+        expect(createRes.status()).toBe(201);
+        const deptTaskSn = (await createRes.json()).data as number;
+        const url = `${JOB_API}/${deptTaskSn}`;
+        const read = async () => (await (await request.get(url, { headers: auth })).json()).data;
+        const listed = async (status: string) => {
+            const res = await request.get(JOB_API, { headers: auth, params: { searchWrd: name, status, page: 1, size: 10 } });
+            expect(res.status()).toBe(200);
+            return ((await res.json()).data.list as Array<{ deptTaskSn: number }>).map((job) => job.deptTaskSn);
+        };
+        try {
+            const created = await read();
+            expect(created).toMatchObject({ deptTaskSttsCd: 'TODO', ddlnYmd: screenYmd(-1), dueState: 'OVERDUE' });
+            expect(await listed('open')).toEqual([deptTaskSn]);
+            expect(await listed('done')).toEqual([]);
+
+            const done = { deptTaskSttsCd: 'DONE', version: created.version };
+            expect((await request.patch(`${url}/status`, { headers: auth, data: done })).status()).toBe(200);
+            expect((await request.patch(`${url}/status`, { headers: auth, data: { ...done, deptTaskSttsCd: 'TODO' } })).status(),
+                '옛 버전으로 보낸 상태 변경은 409 여야 한다').toBe(409);
+            const completed = await read();
+            expect(completed).toMatchObject({ deptTaskSttsCd: 'DONE', dueState: null });
+            expect(completed.cmptnDt, '완료한 시각이 남아야 한다').toBeTruthy();
+            expect(await listed('open')).toEqual([]);
+            expect(await listed('done')).toEqual([deptTaskSn]);
+            expect((await request.patch(`${url}/status`, { headers: auth, data: { deptTaskSttsCd: 'CLOSED', version: completed.version } })).status(),
+                '정해지지 않은 상태는 400 이어야 한다').toBe(400);
+            expect((await request.get(JOB_API, { headers: auth, params: { status: 'closed' } })).status(),
+                '정해지지 않은 상태 구분은 400 이어야 한다').toBe(400);
+            expect((await request.put(url, { headers: auth, data: { deptTaskNm: name, ddlnYmd: '20260231', version: completed.version } })).status(),
+                '없는 날짜는 400 이어야 한다').toBe(400);
+
+            const commentRes = await request.post(`${url}/comments`, { headers: auth, data: { cmntCn: '확인했습니다.' } });
+            expect(commentRes.status()).toBe(201);
+            const deptTaskCmntSn = (await commentRes.json()).data as number;
+            const comments = (await (await request.get(`${url}/comments`, { headers: auth })).json()).data;
+            expect(comments.list).toEqual([expect.objectContaining({ deptTaskCmntSn, cmntCn: '확인했습니다.', deletable: true })]);
+            expect((await read()).version, '댓글은 업무의 버전을 바꾸지 않는다').toBe(completed.version);
+            expect((await request.delete(`${url}/comments/${deptTaskCmntSn}`, { headers: auth })).status()).toBe(200);
+            expect((await (await request.get(`${url}/comments`, { headers: auth })).json()).data.total).toBe(0);
+        }
+        finally {
+            expect((await request.delete(url, { headers: auth })).status(), '이 시험이 만든 업무를 정리한다').toBe(200);
         }
     });
 });

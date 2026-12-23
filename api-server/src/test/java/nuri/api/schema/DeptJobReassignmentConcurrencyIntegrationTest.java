@@ -129,10 +129,10 @@ class DeptJobReassignmentConcurrencyIntegrationTest {
 
         var page = org.springframework.data.domain.PageRequest.of(0, 10);
         for (String keyword : List.of(displayName, actorLogin, actor)) {
-            assertThat(service.getDeptJobList(null, null, "2", keyword, true, page).getContent())
+            assertThat(service.getDeptJobList(null, null, "2", keyword, true, nuri.business.service.deptjob.DeptJobListStatus.ALL, page).getContent())
                     .extracting(DeptJobDto::getDeptTaskSn).containsExactly(task);
         }
-        assertThat(service.getDeptJobList(null, null, "2", winner, true, page)).isEmpty();
+        assertThat(service.getDeptJobList(null, null, "2", winner, true, nuri.business.service.deptjob.DeptJobListStatus.ALL, page)).isEmpty();
     }
 
     @Test

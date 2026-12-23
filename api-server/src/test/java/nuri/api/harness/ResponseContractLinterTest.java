@@ -331,6 +331,7 @@ class ResponseContractLinterTest {
             CONTROLLER_PREFIX + "business/report/WorkReportApiController.java#createWorkReport",
             CONTROLLER_PREFIX + "business/smarttoolkit/DeptJobApiController.java#createDeptJobBox",
             CONTROLLER_PREFIX + "business/smarttoolkit/DeptJobApiController.java#createDeptJob",
+            CONTROLLER_PREFIX + "business/smarttoolkit/DeptJobApiController.java#createDeptJobComment",
             CONTROLLER_PREFIX + "business/smarttoolkit/ScheduleApiController.java#createSchedule",
             CONTROLLER_PREFIX + "business/smarttoolkit/ScrapApiController.java#createScrap",
             CONTROLLER_PREFIX + "business/sms/SmsApiController.java#sendSms",

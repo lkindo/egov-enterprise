@@ -81,6 +81,7 @@ const integrityGates = [
   ['api-server/src/test/java/nuri/api/schema/CommunityTemplateIntegrityIntegrationTest.java', ['community', 'template']],
   ['api-server/src/test/java/nuri/api/schema/EventApprovalIntegrityIntegrationTest.java', 'event'],
   ['api-server/src/test/java/nuri/api/schema/DeptJobReassignmentConcurrencyIntegrationTest.java', 'notification'],
+  ['api-server/src/test/java/nuri/api/schema/DeptJobWorkflowIntegrationTest.java', 'notification'],
   ['api-server/src/test/java/nuri/api/schema/NotificationDurabilityIntegrationTest.java', 'notification'],
   ['api-server/src/test/java/nuri/api/schema/ScheduleCalendarQueryIntegrationTest.java', 'schedule'],
   ['api-server/src/test/java/nuri/api/schema/TemplateCreationIntegrityIntegrationTest.java', 'template'],

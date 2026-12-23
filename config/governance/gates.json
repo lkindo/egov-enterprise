@@ -843,6 +843,14 @@
           "source": "api-server/src/test/java/nuri/api/schema/DeptJobReassignmentConcurrencyIntegrationTest.java"
         },
         {
+          "id": "DB-DEPT-JOB-WORKFLOW",
+          "source": "api-server/src/test/java/nuri/api/schema/DeptJobWorkflowIntegrationTest.java"
+        },
+        {
+          "id": "DB-DEPT-TASK-WORKFLOW-MIGRATION",
+          "source": "api-server/src/test/java/nuri/api/schema/DeptTaskWorkflowMigrationIntegrationTest.java"
+        },
+        {
           "id": "DB-EMPTY-NUMERIC-COLUMNS-MIGRATION",
           "source": "api-server/src/test/java/nuri/api/schema/EmptyNumericColumnsMigrationIntegrationTest.java"
         },

@@ -54,3 +54,7 @@ nuri:
       requests-per-minute: ${RATE_LIMIT_REQUESTS_PER_MINUTE:10000}
       login-requests-per-minute: ${RATE_LIMIT_LOGIN_REQUESTS_PER_MINUTE:2000}
       denied-requests-per-minute: ${RATE_LIMIT_DENIED_REQUESTS_PER_MINUTE:2000}
+  # 마감 알림은 오전 9~12시 정각에만 돈다. 시험 결과가 실행한 시각에 따라 달라지지 않게 끈다.
+  dept-job:
+    deadline-reminder:
+      enabled: false
