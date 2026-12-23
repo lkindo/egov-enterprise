@@ -67,6 +67,7 @@ DB 전환 승인: [ADR-0046](02-architecture/decisions/ADR-0046-empty-numeric-tr
 | [legacy-migration-tool-design.md](02-architecture/legacy-migration-tool-design.md) | 다중 source→PostgreSQL 승인형 offline 이관 도구 설계·운영 경계 |
 | [pitest-mutation-testing.md](02-architecture/pitest-mutation-testing.md) | PITest Mutation Testing 연동 설계(스코프별 전체 재계산) |
 | [board-management-expansion-design.md](02-architecture/board-management-expansion-design.md) | 게시판 운영 관리 확장 설계(확정, 구현 완료) — 운영 화면·사용 안 함 게시판·예약·정렬·상단 고정·설정·메뉴 연결 판정, 배치별 계약·검증, 후속 설계 선행 조건(ADR-0040) |
+| [dept-task-workflow-design.md](02-architecture/dept-task-workflow-design.md) | 업무 관리 보강 설계안(승인 전) — 상태·마감일·댓글·마감 알림의 권한·DB 변경·검증 기준과 승인 항목 |
 
 ### 02-architecture 참조 보존 tombstone
 
