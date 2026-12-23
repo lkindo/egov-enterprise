@@ -1392,6 +1392,23 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     ]
   },
   {
+    "route": "/smart-toolkit/schedule/[id]",
+    "label": "일정 상세",
+    "labelSource": "route-ledger",
+    "shellAccess": "authenticated",
+    "dynamic": true,
+    "demo": false,
+    "entry": {"permissions":[],"mode":"ANY"},
+    "permissions": [
+      {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
+      {"code":"FILE_READ","action":"READ","source":"display"},
+      {"code":"FILE_UPLOAD","action":"UPLOAD","source":"write"},
+      {"code":"SCHEDULE_DELETE","action":"DELETE","source":"write"},
+      {"code":"SCHEDULE_READ","action":"READ","source":"display"},
+      {"code":"SCHEDULE_UPDATE","action":"UPDATE","source":"write"}
+    ]
+  },
+  {
     "route": "/smart-toolkit/schedule/dept",
     "label": "부서 일정 관리",
     "labelSource": "route-ledger",
@@ -1400,6 +1417,9 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":[],"mode":"ANY"},
     "permissions": [
+      {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
+      {"code":"FILE_READ","action":"READ","source":"display"},
+      {"code":"FILE_UPLOAD","action":"UPLOAD","source":"write"},
       {"code":"SCHEDULE_CREATE","action":"CREATE","source":"write"},
       {"code":"SCHEDULE_DELETE","action":"DELETE","source":"write"},
       {"code":"SCHEDULE_READ","action":"READ","source":"display"},
@@ -1620,6 +1640,7 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "/smart-toolkit/dept-job/[id]",
       "/smart-toolkit/dept-job/create",
       "/smart-toolkit/schedule",
+      "/smart-toolkit/schedule/[id]",
       "/smart-toolkit/schedule/dept",
       "/smart-toolkit/work-report",
       "/survey/[id]"
@@ -1864,6 +1885,8 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "/smart-toolkit/dept-job/[id]",
       "/smart-toolkit/dept-job/create",
       "/smart-toolkit/schedule",
+      "/smart-toolkit/schedule/[id]",
+      "/smart-toolkit/schedule/dept",
       "/smart-toolkit/work-report"
     ]
   },
@@ -1891,6 +1914,8 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "/smart-toolkit/dept-job/[id]",
       "/smart-toolkit/dept-job/create",
       "/smart-toolkit/schedule",
+      "/smart-toolkit/schedule/[id]",
+      "/smart-toolkit/schedule/dept",
       "/smart-toolkit/work-report"
     ]
   },
@@ -1916,6 +1941,8 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "/smart-toolkit/dept-job/[id]",
       "/smart-toolkit/dept-job/create",
       "/smart-toolkit/schedule",
+      "/smart-toolkit/schedule/[id]",
+      "/smart-toolkit/schedule/dept",
       "/smart-toolkit/work-report"
     ]
   },
@@ -2041,6 +2068,7 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "/smart-toolkit/dept-job",
       "/smart-toolkit/dept-job/[id]",
       "/smart-toolkit/schedule",
+      "/smart-toolkit/schedule/[id]",
       "/smart-toolkit/schedule/dept",
       "/smart-toolkit/work-report"
     ]

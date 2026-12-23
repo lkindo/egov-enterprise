@@ -2232,6 +2232,13 @@
     "permission": "SCHEDULE_UPDATE"
   },
   {
+    "method": "PATCH",
+    "path": "/api/v1/schedules/{schdlSn}/attendance",
+    "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#respondAttendance",
+    "access": "PERMISSION",
+    "permission": "SCHEDULE_UPDATE"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/scraps",
     "handler": "nuri.api.controller.business.smarttoolkit.ScrapApiController#getMyScrapList",

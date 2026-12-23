@@ -58,3 +58,7 @@ nuri:
   dept-job:
     deadline-reminder:
       enabled: false
+  # 미리 알림은 1분마다 돈다. 시험이 만든 일정에 알림이 끼어들지 않게 끈다.
+  schedule:
+    reminder:
+      enabled: false

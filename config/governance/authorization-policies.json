@@ -9,7 +9,7 @@
       "Static service checks prove required guard statements remain in the registered method, not full Java control-flow reachability.",
       "EXTERNAL Actuator/SockJS declarations are bound to source/runtime policy and HTTP authentication wiring; this is not a full framework transport census or live DB measurement.",
       "Historical ADMIN policy labels preserve the resource-policy taxonomy. Current access requires exact operation permissions; group names and display role fields do not confer privileges. Existing owner, participant and privacy restrictions remain additional requirements.",
-      "ScheduleService#getSchedule keeps its exact owner/SCHEDULE_READ_ALL fallback helper; before that fallback, an authenticated principal may read a shared (schdlSeCd=1) schedule in the department resolved by the server. Private/other-department reads and all writes retain the registered ownership checks. Schedule attachment references use the same read conditions; when those conditions deny access, another shared reference or FILE_READ_ALL cannot override that denial. The existing uploader exemption and PERSONAL-reference precedence remain, and schedule read permissions do not grant attachment deletion rights."
+      "ScheduleService#getSchedule keeps its exact owner/SCHEDULE_READ_ALL fallback helper; before that fallback, an authenticated principal may read a shared (schdlSeCd=1) schedule in the department resolved by the server, a company-wide schedule, or a schedule that lists the principal as an attendee. Private/other-department reads and all writes retain the registered ownership checks. Schedule attachment references use the same read conditions; when those conditions deny access, another shared reference or FILE_READ_ALL cannot override that denial. The existing uploader exemption and PERSONAL-reference precedence remain, and schedule read permissions do not grant attachment deletion rights."
     ]
   },
   "policyDefinitions": {
@@ -1379,6 +1379,15 @@
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#updateSchedule')",
       "routeGate": "OPERATION_PERMISSION",
       "guardRef": "ScheduleService#updateSchedule"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/schedules/{schdlSn}/attendance",
+      "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#respondAttendance",
+      "policy": "PARTICIPANT_OR_ADMIN",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#respondAttendance')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "ScheduleAttendanceService#respond"
     },
     {
       "method": "POST",
@@ -3125,6 +3134,18 @@
           "count": 1,
           "identityAxis": "PERMISSION",
           "permission": "SATISFY_MODERATE"
+        }
+      ]
+    },
+    {
+      "target": "ScheduleAttendanceService#respond",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "SCHEDULE_READ"
         }
       ]
     },
@@ -4904,6 +4925,21 @@
         "throw new BusinessException(CommonErrorCode.ACCESS_DENIED);"
       ],
       "forbiddenTokens": []
+    },
+    {
+      "target": "ScheduleAttendanceService#respond",
+      "source": "business-app/src/main/java/nuri/business/service/schedule/ScheduleAttendanceService.java",
+      "policy": "PARTICIPANT_OR_ADMIN",
+      "denyReferences": 2,
+      "requiredTokens": [
+        "SecurityUtil.getCurrentEsntlId()",
+        "scheduleRepository.refreshForUpdate(schedule)",
+        "attendeeRepository.findById(new ScheduleAttendeeId(schdlSn, esntlId))",
+        ".orElseThrow(() -> new BusinessException(CommonErrorCode.ACCESS_DENIED))"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasPermission("
+      ]
     },
     {
       "target": "DeptJobService#currentEsntlIdOrDeny",
@@ -8254,6 +8290,13 @@
       "method": "PUT",
       "path": "/api/v1/schedules/{schdlSn}",
       "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#updateSchedule",
+      "access": "PERMISSION",
+      "permission": "SCHEDULE_UPDATE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/schedules/{schdlSn}/attendance",
+      "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#respondAttendance",
       "access": "PERMISSION",
       "permission": "SCHEDULE_UPDATE"
     },

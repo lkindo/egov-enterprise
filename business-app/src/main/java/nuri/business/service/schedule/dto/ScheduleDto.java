@@ -1,11 +1,14 @@
 package nuri.business.service.schedule.dto;
 
+import nuri.business.domain.schedule.SchedulePeriod;
+import nuri.business.domain.schedule.ScheduleReminder;
 import nuri.foundation.core.validation.Ymd;
 import nuri.foundation.core.validation.YmdRange;
 
 import jakarta.validation.constraints.*;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -46,6 +49,45 @@ public class ScheduleDto {
     @Size(max = 8)
     @Pattern(regexp = Ymd.OPTIONAL_PATTERN, message = "날짜는 유효한 yyyyMMdd 형식이어야 합니다.")
     private String schdlEndYmd;
+
+    /**
+     * 시작·종료 시각(HHmm). 둘 다 없으면 종일이다. 수정에서 생략하거나 null 이면 지금 시각을 유지하고 빈 문자열이면 종일로 바꾼다 —
+     * 시각을 모르는 옛 화면의 저장도 버전이 맞으면 통과하므로, 비움으로 보면 시각이 조용히 사라진다.
+     */
+    @Size(max = 4)
+    @Pattern(regexp = SchedulePeriod.TIME_PATTERN, message = "시각은 HHmm 형식이어야 합니다.")
+    private String schdlBgngHm;
+    @Size(max = 4)
+    @Pattern(regexp = SchedulePeriod.TIME_PATTERN, message = "시각은 HHmm 형식이어야 합니다.")
+    private String schdlEndHm;
+
+    /** 미리 알림을 보낼 때. 수정에서 생략하거나 null 이면 유지하고 빈 문자열이면 보내지 않는다. */
+    @Size(max = 12)
+    @Pattern(regexp = ScheduleReminder.PATTERN, message = "미리 알림을 확인해 주세요.")
+    private String bfhdNotiSeCd;
+
+    /** 참석자의 사용자 고유 ID(esntlId). 수정에서 생략하거나 null 이면 유지하고 빈 목록이면 모두 뺀다. */
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    @io.swagger.v3.oas.annotations.media.Schema(description = "참석자의 사용자 고유 ID(최대 50명). 수정에서 생략하면 유지하고 빈 목록이면 모두 뺀다. "
+            + "참석자가 있는 일정을 개인 일정으로 저장할 때는 생략할 수 없다.",
+            accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.WRITE_ONLY)
+    @Size(max = 50)
+    private List<@NotBlank @Size(max = 20) String> attendeeIds;
+
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    @io.swagger.v3.oas.annotations.media.Schema(description = "참석자(상세 조회에만 싣는다)",
+            accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.READ_ONLY)
+    private List<ScheduleAttendeeDto> attendees;
+
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    @io.swagger.v3.oas.annotations.media.Schema(description = "참석자 수",
+            accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.READ_ONLY)
+    private Integer attendeeCount;
+
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    @io.swagger.v3.oas.annotations.media.Schema(description = "내 참석 응답(WAIT 미응답·ACCEPT 참석·DECLINE 불참). 참석자가 아니면 null",
+            accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.READ_ONLY)
+    private String myAtndRspnsCd;
 
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     @io.swagger.v3.oas.annotations.media.Schema(accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.READ_ONLY)

@@ -49,6 +49,12 @@ class ScheduleServiceTest {
     @Mock
     private AttachmentAssignmentPolicy attachmentAssignmentPolicy;
 
+    @Mock
+    private nuri.business.domain.schedule.ScheduleAttendeeRepository attendeeRepository;
+
+    @Mock
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
+
     @InjectMocks
     private ScheduleService scheduleService;
 

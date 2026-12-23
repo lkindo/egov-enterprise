@@ -23,6 +23,7 @@ const LIKE_PATTERNS = Object.freeze({
   '^[0-9]{8}$': target => `(${units(target)} = 16 AND ${digitsOnly(target)})`,
   '^[0-9]{1,11}$': target => `(${units(target)} BETWEEN 2 AND 22 AND ${digitsOnly(target)})`,
   '^[a-z0-9]+(-[a-z0-9]+)*$': target => `(${units(target)} > 0 AND ${target} NOT LIKE N'%[^a-z0-9-]%' AND ${target} NOT LIKE N'-%' AND ${target} NOT LIKE N'%-' AND ${target} NOT LIKE N'%--%')`,
+  '^([01][0-9]|2[0-3])[0-5][0-9]$': target => `(${units(target)} = 8 AND (${target} LIKE N'[01][0-9][0-5][0-9]' OR ${target} LIKE N'2[0-3][0-5][0-9]'))`,
   '^([01][0-9]|2[0-3])[0-5][0-9][0-5][0-9]$': target => `(${units(target)} = 12 AND (${target} LIKE N'[01][0-9][0-5][0-9][0-5][0-9]' OR ${target} LIKE N'2[0-3][0-5][0-9][0-5][0-9]'))`,
 });
 

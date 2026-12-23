@@ -2,7 +2,9 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ScheduleCreateDialog } from '../ScheduleCreateDialog';
 import { ScheduleCreateForm } from '../ScheduleCreateForm';
+import { ScheduleEditDialog } from '../ScheduleEditor';
 import ScheduleCalendarClient from '@/app/smart-toolkit/schedule/ScheduleCalendarClient';
 
 const mocks = vi.hoisted(() => ({
@@ -46,8 +48,8 @@ vi.mock('@/app/components/patterns/work-list-page', () => ({
   ),
 }));
 vi.mock('@/app/components/ui/standard-modal', () => ({
-  StandardModal: ({ isOpen, children, title }: { isOpen: boolean; children: React.ReactNode; title: string }) =>
-    isOpen ? <div role="dialog" aria-label={title}>{children}</div> : null,
+  StandardModal: ({ isOpen, children, title, closeDisabled }: { isOpen: boolean; children: React.ReactNode; title: string; closeDisabled?: boolean }) =>
+    isOpen ? <div role="dialog" aria-label={title}><button type="button" disabled={closeDisabled}>창 닫기</button>{children}</div> : null,
 }));
 
 function renderWithQuery(ui: React.ReactElement) {
@@ -112,6 +114,33 @@ describe('Schedule attachments', () => {
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
     expect(mocks.uploadFiles).toHaveBeenCalledTimes(1);
     expect(onSubmit.mock.calls[1]![0]).toMatchObject({ atchFileSn: 91 });
+  });
+
+  it.each([
+    ['일정 등록', <ScheduleCreateDialog key="create" defaultYmd="20261116" onClose={vi.fn()} onCreated={vi.fn()} />],
+    ['일정 수정', (
+      <ScheduleEditDialog
+        key="edit"
+        editor={{
+          editing: { schdlSn: 10, version: 0, schdlNm: '분기 보고', schdlSeCd: '2', schdlDeptId: 'D1', schdlCn: '', schdlBgngYmd: '20261116', schdlEndYmd: '20261116' },
+          departmentOnly: false, onChanged: vi.fn(), closeEdit: vi.fn(),
+        }}
+      />
+    )],
+  ])('%s 창은 첨부를 올리는 동안 닫을 수 없다', async (save, dialog) => {
+    let rejectUpload!: (reason: unknown) => void;
+    mocks.uploadFiles.mockReturnValueOnce(new Promise<number>((_, reject) => { rejectUpload = reject; }));
+    renderWithQuery(dialog);
+    fireEvent.change(screen.getByLabelText(/일정명/), { target: { value: '주간 회의' } });
+    fireEvent.change(screen.getByLabelText('파일 첨부 선택'), { target: { files: [new File(['data'], 'meeting.pdf', { type: 'application/pdf' })] } });
+    expect(screen.getByRole('button', { name: '창 닫기' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: save }));
+
+    await waitFor(() => expect(mocks.uploadFiles).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: '창 닫기' })).toBeDisabled();
+    rejectUpload(new Error('올리지 못했습니다.'));
+    await waitFor(() => expect(screen.getByRole('button', { name: '창 닫기' })).toBeEnabled());
   });
 
   it('수정 모드에서 기존 첨부 제거를 선택하면 atchFileSn 없이 저장한다', async () => {

@@ -31,7 +31,7 @@ test('the plan explains degraded integrations by missing feature and lists permi
   // 메일·일정만 고르면 알림과 주소록이 빠진다. 제목의 조사는 서버가 맞춘다('을(를)' 을 화면에 보내지 않는다).
   assert.deepEqual(plan.degradationNotes.map(group => group.heading), ['알림을 고르지 않아 줄어드는 동작', '주소록을 고르지 않아 줄어드는 동작']);
   assert.deepEqual(plan.degradationNotes.flatMap(group => group.reasons.map(row => `${row.from}>${group.to}`)),
-    ['core>notification', 'mail>notification', 'mail>addressbook']);
+    ['core>notification', 'mail>notification', 'schedule>notification', 'mail>addressbook']);
   assert.ok(plan.degradationNotes.every(group => !/을\(를\)/.test(group.heading)));
   assert.deepEqual(plan.blockers, [], 'degradation never blocks generation');
   assert.deepEqual(plan.unassignedPermissions.map(row => `${row.code}:${row.owner}`), ['ADT_LOG_READ:core', 'DWORK_READ:core', 'DWORK_RETRY:core', 'MFA_RECOVER:core']);

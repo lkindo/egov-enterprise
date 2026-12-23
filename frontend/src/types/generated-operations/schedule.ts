@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseLongResponseSchema, ApiResponseVoidResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseListScheduleDtoResponseSchema, ApiResponsePageResponseScheduleDtoResponseSchema, ApiResponseScheduleDtoResponseSchema, PageResponseScheduleDtoResponseSchema, ScheduleDtoRequestSchema, ScheduleDtoResponseSchema } from '../generated-zod/schedule';
+import { ApiResponseListScheduleDtoResponseSchema, ApiResponsePageResponseScheduleDtoResponseSchema, ApiResponseScheduleDtoResponseSchema, PageResponseScheduleDtoResponseSchema, ScheduleAttendanceRequestRequestSchema, ScheduleDtoRequestSchema, ScheduleDtoResponseSchema } from '../generated-zod/schedule';
 
 export const getScheduleOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -23,7 +23,7 @@ export const getScheduleOperation = /*#__PURE__*/ (() => {
   responseSchema: z.lazy(() => ScheduleDtoResponseSchema),
   envelopeSchema: ApiResponseScheduleDtoResponseSchema,
   requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
+  responseForbiddenPaths: [["attendeeIds"]],
   });
 })();
 
@@ -41,7 +41,7 @@ export const updateScheduleOperation = /*#__PURE__*/ (() => {
   requestSchema: ScheduleDtoRequestSchema.strict(),
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
-  requestForbiddenPaths: [["schdlSn"],["schdlIpAddr"],["schdlPicId"],["authorNm"],["frstRgtrId"],["crtDt"],["lastMdfrId"],["mdfcnDt"],["schdlDeptId"],["editable"],["deletable"]],
+  requestForbiddenPaths: [["schdlSn"],["attendees"],["attendeeCount"],["myAtndRspnsCd"],["schdlIpAddr"],["schdlPicId"],["authorNm"],["frstRgtrId"],["crtDt"],["lastMdfrId"],["mdfcnDt"],["schdlDeptId"],["editable"],["deletable"]],
   responseForbiddenPaths: [],
   });
 })();
@@ -80,7 +80,7 @@ export const getScheduleListOperation = /*#__PURE__*/ (() => {
   responseSchema: z.lazy(() => PageResponseScheduleDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponseScheduleDtoResponseSchema,
   requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
+  responseForbiddenPaths: [["list","*","attendeeIds"]],
   });
 })();
 
@@ -98,7 +98,26 @@ export const createScheduleOperation = /*#__PURE__*/ (() => {
   requestSchema: ScheduleDtoRequestSchema.strict(),
   responseSchema: z.number().int(),
   envelopeSchema: ApiResponseLongResponseSchema,
-  requestForbiddenPaths: [["schdlSn"],["schdlIpAddr"],["schdlPicId"],["authorNm"],["frstRgtrId"],["crtDt"],["lastMdfrId"],["mdfcnDt"],["schdlDeptId"],["editable"],["deletable"]],
+  requestForbiddenPaths: [["schdlSn"],["attendees"],["attendeeCount"],["myAtndRspnsCd"],["schdlIpAddr"],["schdlPicId"],["authorNm"],["frstRgtrId"],["crtDt"],["lastMdfrId"],["mdfcnDt"],["schdlDeptId"],["editable"],["deletable"]],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const respondAttendanceOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "respondAttendance",
+  method: "patch",
+  path: "/api/v1/schedules/{schdlSn}/attendance",
+  requestKind: "json",
+  responseKind: "void",
+  requestRequired: true,
+  multipartParts: null,
+  pathSchema: z.object({ "schdlSn": z.number().int() }).strict(),
+  querySchema: null,
+  requestSchema: ScheduleAttendanceRequestRequestSchema.strict(),
+  responseSchema: null,
+  envelopeSchema: ApiResponseVoidResponseSchema,
+  requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });
 })();
@@ -118,7 +137,7 @@ export const getScheduleByDateRangeOperation = /*#__PURE__*/ (() => {
   responseSchema: z.array(z.lazy(() => ScheduleDtoResponseSchema)),
   envelopeSchema: ApiResponseListScheduleDtoResponseSchema,
   requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
+  responseForbiddenPaths: [["*","attendeeIds"]],
   });
 })();
 
@@ -137,7 +156,7 @@ export const getMonthlyScheduleOperation = /*#__PURE__*/ (() => {
   responseSchema: z.array(z.lazy(() => ScheduleDtoResponseSchema)),
   envelopeSchema: ApiResponseListScheduleDtoResponseSchema,
   requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
+  responseForbiddenPaths: [["*","attendeeIds"]],
   });
 })();
 
@@ -156,6 +175,6 @@ export const getDeptScheduleListOperation = /*#__PURE__*/ (() => {
   responseSchema: z.lazy(() => PageResponseScheduleDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponseScheduleDtoResponseSchema,
   requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
+  responseForbiddenPaths: [["list","*","attendeeIds"]],
   });
 })();

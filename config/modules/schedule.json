@@ -14,6 +14,7 @@
   "owns": {
     "tables": [
       "tb_diary_info",
+      "tb_schdl_atd",
       "tb_schdl_info"
     ],
     "sequences": [],
@@ -39,6 +40,12 @@
       {
         "file": "api-server/src/test/java/nuri/api/schema/ScheduleCalendarQueryIntegrationTest.java",
         "alsoRequires": []
+      },
+      {
+        "file": "api-server/src/test/java/nuri/api/schema/ScheduleWorkflowIntegrationTest.java",
+        "alsoRequires": [
+          "notification"
+        ]
       }
     ],
     "rbacMatrix": null,
@@ -48,7 +55,16 @@
   "dependsOn": [],
   "foreignKeys": [],
   "requires": [],
-  "integrates": [],
+  "integrates": [
+    {
+      "to": "notification",
+      "via": "event:NotificationRequestedEvent",
+      "reason": "알림 기능이 없으면 참석자 지정·일정 변경·취소·불참 알림과 미리 알림이 아무에게도 가지 않습니다. 일정 화면은 미리 알림을 묻지 않으며, 참석 응답과 바뀐 내용은 일정 화면에서 확인합니다.",
+      "contributions": [
+        "frontend/src/extensions/notification/delivery-channels.ts"
+      ]
+    }
+  ],
   "registrationOnly": {
     "events": [],
     "contributions": [

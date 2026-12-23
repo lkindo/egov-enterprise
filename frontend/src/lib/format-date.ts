@@ -55,6 +55,18 @@ export function todayStorageYmd(now: Date = new Date()): string {
   return getTodayYmd(now);
 }
 
+/** 저장 포맷의 시각: 4자리 숫자 'HHmm' */
+const STORAGE_TIME = /^(?:[01]\d|2[0-3])[0-5]\d$/;
+
+export function isStorageTime(value: string | null | undefined): value is string {
+  return !!value && STORAGE_TIME.test(value);
+}
+
+/** 저장 형식 'HHmm' → `<input type="time">` 과 화면 표시의 'HH:mm'. */
+export function toDisplayTime(value: string | null | undefined): string {
+  return isStorageTime(value) ? `${value.slice(0, 2)}:${value.slice(2)}` : '';
+}
+
 /**
  * 저장 포맷 'yyyyMMdd' → Date(로컬 자정). 손상/미상 값이면 null.
  * 문자열 비교로 충분한 곳에서는 굳이 Date 로 되돌리지 않는다(§ isPollActive 참고).

@@ -383,6 +383,7 @@ export { authzCreateGroupOperation } from './generated-operations/authorization'
 export { authzCopyGroupOperation } from './generated-operations/authorization';
 export { getAddressBooksOperation } from './generated-operations/addressbook';
 export { createAddressBookOperation } from './generated-operations/addressbook';
+export { respondAttendanceOperation } from './generated-operations/schedule';
 export { updateDrctMatterOperation } from './generated-operations/memoreport';
 export { changeDeptJobStatusOperation } from './generated-operations/deptjob';
 export { reassignDeptJobOperation } from './generated-operations/deptjob';

@@ -78,6 +78,20 @@ describe('오늘 일정 카드의 내용', () => {
     expect(items).toEqual(['주간 회의', '출장']);
   });
 
+  it('불참한다고 답한 일정은 빼고, 오늘 시작하는 일정에만 시각을 붙인다', async () => {
+    api.getDeptScheduleMonthList.mockResolvedValue([
+      { schdlSn: 1, schdlNm: '어제부터 하는 점검', schdlBgngYmd: '20261019', schdlEndYmd: '20261020', schdlBgngHm: '2200', schdlEndHm: '0200' },
+      { schdlSn: 2, schdlNm: '안 가는 회의', schdlBgngYmd: '20261020', schdlEndYmd: '20261020', schdlBgngHm: '0800', schdlEndHm: '0900', myAtndRspnsCd: 'DECLINE' },
+      { schdlSn: 3, schdlNm: '주간 회의', schdlBgngYmd: '20261020', schdlEndYmd: '20261020', schdlBgngHm: '0930', schdlEndHm: '1000', myAtndRspnsCd: 'WAIT' },
+    ]);
+    renderCard();
+
+    const link = await screen.findByRole('link', { name: /^오늘 일정/ });
+    await waitFor(() => expect(link).toHaveTextContent('오늘 일정2건'));
+    const items = within(screen.getByRole('list', { name: '오늘 일정 최근 항목' })).getAllByRole('listitem').map(item => item.textContent);
+    expect(items).toEqual(['어제부터 하는 점검', '09:30 주간 회의']);
+  });
+
   it('오늘 일정이 없으면 0건이고 항목 목록을 두지 않는다', async () => {
     api.getDeptScheduleMonthList.mockResolvedValue([]);
     renderCard();

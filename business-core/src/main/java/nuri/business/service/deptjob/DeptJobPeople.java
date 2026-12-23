@@ -1,16 +1,15 @@
 package nuri.business.service.deptjob;
 
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import nuri.business.domain.deptjob.DeptJob;
-import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.service.user.NotificationReceivers;
+import nuri.business.service.user.NotificationReceivers.LockedUsers;
 import nuri.foundation.core.event.NotificationRequestedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -22,54 +21,22 @@ import org.springframework.context.ApplicationEventPublisher;
  */
 final class DeptJobPeople {
 
-    private static final String ACTIVE = "P";
     private static final String READ_PERMISSION = "DEPT_JOB_READ";
 
-    private final UserRepository userRepository;
+    private final NotificationReceivers receivers;
     private final ApplicationEventPublisher eventPublisher;
 
     DeptJobPeople(UserRepository userRepository, ApplicationEventPublisher eventPublisher) {
-        this.userRepository = Objects.requireNonNull(userRepository, "userRepository");
+        this.receivers = new NotificationReceivers(userRepository);
         this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher");
     }
 
-    record LockedUsers(Map<String, Optional<User>> byEsntlId) {
-        static final LockedUsers EMPTY = new LockedUsers(Map.of());
-
-        Optional<User> find(String esntlId) {
-            return byEsntlId.getOrDefault(esntlId, Optional.empty());
-        }
-
-        boolean isActive(String esntlId) {
-            return find(esntlId).filter(user -> ACTIVE.equals(user.getUserSttsCd())).isPresent();
-        }
-    }
-
-    /**
-     * 여러 사용자 행을 잠글 때 일괄 사용자 삭제(UserService#cleanupDependentsAndDelete)와
-     * 같은 esntlId 오름차순으로 확보해 상호 잠금 순환(교착)을 막는다.
-     */
     LockedUsers lockInOrder(Collection<String> esntlIds) {
-        List<String> orderedIds = esntlIds.stream()
-                .filter(id -> id != null && !id.isBlank())
-                .distinct()
-                .sorted()
-                .toList();
-        if (orderedIds.isEmpty()) {
-            return LockedUsers.EMPTY;
-        }
-        Map<String, Optional<User>> locked = new HashMap<>();
-        for (String id : orderedIds) {
-            locked.put(id, userRepository.findByEsntlIdForUpdate(id));
-        }
-        return new LockedUsers(locked);
+        return receivers.lockInOrder(esntlIds);
     }
 
-    /** 등록자의 내부 번호. 등록자는 감사 열의 로그인 ID 로만 남으므로 계정을 찾아 바꾼다. 계정이 없으면 비어 있다. */
     Optional<String> registrarEsntlId(String registrarLoginId) {
-        return registrarLoginId == null || registrarLoginId.isBlank()
-                ? Optional.empty()
-                : userRepository.findEsntlIdByUserId(registrarLoginId);
+        return receivers.esntlIdOf(registrarLoginId);
     }
 
     /** 등록자와 담당자 가운데 {@code actorEsntlId} 가 아닌 사람. 한 사람이 둘 다면 한 번만 나온다. */
@@ -87,18 +54,13 @@ final class DeptJobPeople {
      * 잠근 사람 가운데 업무 소식을 받을 수 있는 사람 — 사용 중이고 업무를 조회할 기능 권한이 있다. 권한을 회수한 사람에게 업무명이
      * 알림으로 계속 가지 않게 한다.
      */
-    List<String> notifiable(Collection<String> receivers, LockedUsers lockedUsers) {
-        List<String> active = receivers.stream().filter(lockedUsers::isActive).toList();
-        if (active.isEmpty()) {
-            return active;
-        }
-        Set<String> readers = Set.copyOf(userRepository.findActiveEsntlIdsHoldingPermissionAmong(READ_PERMISSION, active));
-        return active.stream().filter(readers::contains).toList();
+    List<String> notifiable(Collection<String> candidates, LockedUsers lockedUsers) {
+        return receivers.notifiable(candidates, lockedUsers, READ_PERMISSION);
     }
 
     /** 잠근 사람 가운데 업무 소식을 받을 수 있는 사람에게만 알린다. */
-    void notifyReaders(Collection<String> receivers, LockedUsers lockedUsers, DeptJob deptJob, String title, String detail) {
-        notifiable(receivers, lockedUsers).forEach(receiver -> notify(receiver, deptJob, title, detail));
+    void notifyReaders(Collection<String> candidates, LockedUsers lockedUsers, DeptJob deptJob, String title, String detail) {
+        notifiable(candidates, lockedUsers).forEach(receiver -> notify(receiver, deptJob, title, detail));
     }
 
     /** 업무 화면으로 가는 알림을 요청한다. 발행하는 트랜잭션이 취소되면 알림도 남지 않는다. */

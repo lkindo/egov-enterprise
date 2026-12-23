@@ -58,7 +58,7 @@ public enum AttachmentSource {
     /** 배너 이미지. resolver가 반영 여부로 공유를 판정한다 — 반영 전 이미지는 등록자와 관리 조회 권한자만 연다. */
     BANNER("tb_bnr_info", Sensitivity.SHARED, null, "frst_rgtr_id = ?", null),
 
-    /** 일정. resolver가 작성자·SCHEDULE_READ_ALL·같은 부서의 공유 일정 조건으로 열람을 판정한다. */
+    /** 일정. resolver가 작성자·SCHEDULE_READ_ALL·같은 부서의 공유 일정·참석자 조건으로 열람을 판정한다. */
     SCHEDULE("tb_schdl_info", Sensitivity.SHARED, null, "frst_rgtr_id = ?", null),
 
     /**

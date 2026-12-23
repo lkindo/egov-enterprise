@@ -2,10 +2,14 @@ package nuri.api.controller.business.smarttoolkit;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import nuri.api.support.ConflictResponse;
 import nuri.api.support.PageRequests;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
+import nuri.business.domain.schedule.AttendanceResponse;
+import nuri.business.service.schedule.ScheduleAttendanceService;
 import nuri.business.service.schedule.ScheduleService;
 import nuri.business.service.schedule.dto.ScheduleDto;
 import nuri.business.security.util.SecurityUtil;
@@ -13,6 +17,7 @@ import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -30,6 +35,7 @@ import java.util.List;
 public class ScheduleApiController {
 
     private final ScheduleService egovScheduleService;
+    private final ScheduleAttendanceService scheduleAttendanceService;
 
     @Operation(summary = "일정 목록 조회", description = "사용자가 담당자인 일정 목록을 페이징하여 조회합니다.")
     @GetMapping
@@ -69,7 +75,7 @@ public class ScheduleApiController {
         return ResponseEntity.ok(ApiResponse.success(schedules));
     }
 
-    @Operation(summary = "기간별 일정 조회", description = "특정 기간 내 조회 가능한 일정(본인·소속 부서 공유·전사) 목록을 조회합니다.")
+    @Operation(summary = "기간별 일정 조회", description = "특정 기간 내 조회 가능한 일정(본인·소속 부서 공유·전사·내가 참석자) 목록을 조회합니다.")
     @GetMapping("/range")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#getScheduleByDateRange')")
     public ResponseEntity<ApiResponse<List<ScheduleDto>>> getScheduleByDateRange(
@@ -108,6 +114,17 @@ public class ScheduleApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
+    @Operation(summary = "참석 응답", description = "참석자 본인의 참석·불참을 저장합니다. 다시 답할 수 있습니다. "
+            + "읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다. 일정의 버전은 바뀌지 않습니다.")
+    @ConflictResponse("읽은 버전과 다름 (code: C013)")
+    @PatchMapping("/{schdlSn}/attendance")
+    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#respondAttendance')")
+    public ResponseEntity<ApiResponse<Void>> respondAttendance(
+            @PathVariable Long schdlSn, @Valid @RequestBody ScheduleAttendanceRequest request) {
+        scheduleAttendanceService.respond(schdlSn, request.atndRspnsCd(), request.version());
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
     @Operation(summary = "일정 삭제", description = "일정을 삭제합니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다.")
     @ConflictResponse("읽은 버전과 다름 (code: C013)")
     @DeleteMapping("/{schdlSn}")
@@ -131,5 +148,17 @@ public class ScheduleApiController {
     private String currentLoginId() {
         return SecurityUtil.getCurrentLoginId().orElseThrow(
                 () -> new BusinessException(CommonErrorCode.UNAUTHORIZED, "로그인이 필요합니다."));
+    }
+
+    /** 참석 응답 요청 — 본인의 답과 화면이 읽은 버전을 받는다. */
+    public record ScheduleAttendanceRequest(
+            @NotBlank
+            @Pattern(regexp = AttendanceResponse.PATTERN, message = "참석 응답은 ACCEPT, DECLINE 중 하나를 입력해 주세요.")
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"ACCEPT", "DECLINE"})
+            String atndRspnsCd,
+            // 누락 버전은 서비스가 인가 판정 뒤 거부하므로 @NotNull 을 붙이지 않는다.
+            @Min(0)
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "읽은 버전(낙관적 잠금). 다르면 409 다")
+            Integer version) {
     }
 }

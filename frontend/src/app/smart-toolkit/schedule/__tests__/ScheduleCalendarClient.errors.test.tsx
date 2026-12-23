@@ -34,7 +34,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries }),
+  useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries, fetchQuery: ({ queryFn }: { queryFn: () => unknown }) => queryFn() }),
   useQuery: () => ({
     data: mocks.scheduleRows,
     isLoading: false,
@@ -81,12 +81,13 @@ vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.to
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/services/business/schedule/deptScheduleService', () => ({
   getDeptScheduleMonthList: vi.fn(),
+  getDeptSchedule: async (schdlSn: number) => mocks.scheduleRows.find((row) => row.schdlSn === schdlSn),
   createDeptSchedule: mocks.createSchedule,
   updateDeptSchedule: mocks.updateSchedule,
   deleteDeptSchedule: mocks.deleteSchedule,
 }));
 vi.mock('@/contexts/AuthContext', () => {
-  const auth = () => ({ user: { role: 'ROLE_USER', permissions: ['SCHEDULE_READ'] as string[], authorizationVersion: 'v1' } });
+  const auth = () => ({ user: { role: 'ROLE_USER', permissions: ['SCHEDULE_READ', 'SCHEDULE_UPDATE', 'SCHEDULE_DELETE'] as string[], authorizationVersion: 'v1' } });
   return { useAuth: auth, useOptionalAuth: auth };
 });
 
@@ -123,7 +124,7 @@ describe('ScheduleCalendarClient composed write contract', () => {
 
     render(<ScheduleCalendarClient initialYmd="20260901" />);
     await user.click(screen.getByRole('button', { name: '기존 일정 일정 수정' }));
-    const dialog = screen.getByRole('dialog', { name: '일정 수정' });
+    const dialog = await screen.findByRole('dialog', { name: '일정 수정' });
     const scheduleName = within(dialog).getByRole('textbox', { name: /일정명/ });
     await user.clear(scheduleName);
     await user.type(scheduleName, '보존할 수정 일정');

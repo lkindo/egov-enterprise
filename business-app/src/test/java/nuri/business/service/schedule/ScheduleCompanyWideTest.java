@@ -50,7 +50,9 @@ class ScheduleCompanyWideTest {
                 .schdlSn(invocation.<Schedule>getArgument(0).getSchdlSn()).build());
         UserRepository users = mock(UserRepository.class);
         when(users.findByUserId(anyString())).thenReturn(Optional.empty());
-        service = new ScheduleService(repository, mapper, users, mock(AttachmentAssignmentPolicy.class));
+        service = new ScheduleService(repository, mapper, users, mock(AttachmentAssignmentPolicy.class),
+                mock(nuri.business.domain.schedule.ScheduleAttendeeRepository.class),
+                mock(org.springframework.context.ApplicationEventPublisher.class));
         security = mockStatic(SecurityUtil.class, CALLS_REAL_METHODS);
         security.when(SecurityUtil::getCurrentLoginId).thenReturn(Optional.of("viewer"));
         permissions("SCHEDULE_CREATE", "SCHEDULE_UPDATE", "SCHEDULE_DELETE");

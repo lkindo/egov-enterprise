@@ -504,13 +504,34 @@
       ]
     },
     {
-      "file": "schedule/attachment/ScheduleAttachmentSourceContributor.java",
+      "file": "schedule/ScheduleAttendanceService.java",
       "owner": "schedule",
-      "target": "file",
+      "target": "user",
       "module": "business-core",
       "types": [
-        "nuri.business.service.file.AttachmentSource",
-        "nuri.business.service.file.AttachmentSourceContributor"
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
+      "file": "schedule/ScheduleAttendees.java",
+      "owner": "schedule",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.entity.User",
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
+      "file": "schedule/ScheduleReminderScheduler.java",
+      "owner": "schedule",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
       ]
     },
     {
@@ -528,7 +549,27 @@
       "target": "user",
       "module": "business-core",
       "types": [
-        "nuri.business.domain.user.repository.UserRepository"
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
+      "file": "schedule/attachment/ScheduleAttachmentSourceContributor.java",
+      "owner": "schedule",
+      "target": "file",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.file.AttachmentSource",
+        "nuri.business.service.file.AttachmentSourceContributor"
+      ]
+    },
+    {
+      "file": "schedule/listener/ScheduleUserDeletionListener.java",
+      "owner": "schedule",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.user.event.UserDeletionEvent"
       ]
     },
     {

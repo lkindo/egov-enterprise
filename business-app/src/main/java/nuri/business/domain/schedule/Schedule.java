@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.io.Serializable;
+import java.time.LocalDateTime;
 
 /**
  * 일정 엔티티 (tb_schdl_info)
@@ -44,6 +45,23 @@ public class Schedule extends BaseEntity implements Serializable {
 
     @Column(length = 8)
     private String schdlEndYmd;
+
+    /** 시작·종료 시각(HHmm). 둘 다 비면 종일이고, {@link #changeTimes} 로만 바꾼다. */
+    @Column(length = 4)
+    private String schdlBgngHm;
+
+    @Column(length = 4)
+    private String schdlEndHm;
+
+    /** 미리 알림을 보낼 때({@link ScheduleReminder}). 비면 보내지 않는다. */
+    @Column(length = 12)
+    private String bfhdNotiSeCd;
+
+    /**
+     * 미리 알림을 보낼 시각. 보내면 예약 실행이 비우므로 값이 있으면 아직 보내지 않은 것이다. 일정을 고치는 쪽은 행을 잠그며 다시 읽은
+     * 뒤({@link ScheduleRepositoryCustom#refreshForUpdate})에만 저장한다 — 잠그기 전에 읽은 값을 쓰면 보낸 알림을 되살린다.
+     */
+    private LocalDateTime notiPrnmntDt;
 
     @Transient
     private String schdlIpAddr;
@@ -104,6 +122,28 @@ public class Schedule extends BaseEntity implements Serializable {
         this.reptSeCd = reptSeCd;
         this.schdlPicId = schdlPicId;
         this.atchFileSn = atchFileSn;
+    }
+
+    /** 일정의 기간. 시작일을 알 수 없는 옛 일정은 null 이다. */
+    public SchedulePeriod period() {
+        return SchedulePeriod.of(schdlBgngYmd, schdlBgngHm, schdlEndYmd, schdlEndHm);
+    }
+
+    /** 시작·종료 시각을 정한다. 둘 다 null 이면 종일이다. */
+    public void changeTimes(String schdlBgngHm, String schdlEndHm) {
+        this.schdlBgngHm = schdlBgngHm;
+        this.schdlEndHm = schdlEndHm;
+    }
+
+    /** 미리 알림을 보낼 때와 다음에 보낼 시각을 정한다. 보낼 시각이 null 이면 보내지 않는다. */
+    public void changeReminder(String bfhdNotiSeCd, LocalDateTime notiPrnmntDt) {
+        this.bfhdNotiSeCd = bfhdNotiSeCd;
+        this.notiPrnmntDt = notiPrnmntDt;
+    }
+
+    /** 참석자만 바뀐 저장도 버전을 올린다. 올리지 않으면 동시에 고친 두 사람 중 나중 저장이 앞의 참석자 변경을 덮는다. */
+    public void markAttendeesChanged(LocalDateTime at) {
+        setMdfcnDt(at);
     }
 
     /** 공유 대상 부서를 정한다. 소유자의 부서로만 부른다 — 수정자의 부서가 아니다. */

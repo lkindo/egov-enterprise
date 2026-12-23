@@ -218,7 +218,7 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
 
     private SourceHit query(AttachmentSource source, Long atchFileSn, String loginId, String esntlId) {
         if (source == AttachmentSource.BOARD) return queryBoard(atchFileSn, loginId, esntlId);
-        if (source == AttachmentSource.SCHEDULE) return querySchedule(atchFileSn, loginId);
+        if (source == AttachmentSource.SCHEDULE) return querySchedule(atchFileSn, loginId, esntlId);
         if (source == AttachmentSource.CMS_PAGE) return queryCmsPage(atchFileSn);
         if (source == AttachmentSource.DEPT_TASK) return queryDeptTask(atchFileSn, loginId, esntlId);
         if (source == AttachmentSource.POPUP) return queryPopup(atchFileSn, loginId);
@@ -344,16 +344,18 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
     /**
      * ScheduleService#getSchedule와 같은 열람 조건. core가 선택 기능의 엔티티에 의존하지 않도록
      * 등록된 참조원만 SQL로 읽고, 본문/첨부의 일치는 ScheduleAttachmentAccessTest로 대조한다.
-     * 같은 부서와 전체 열람 권한은 공유 근거이며 소유(삭제) 근거로 승격하지 않는다.
+     * 같은 부서·전체 열람 권한·참석자는 공유 근거이며 소유(삭제) 근거로 승격하지 않는다.
      */
-    private SourceHit querySchedule(Long fileId, String loginId) {
+    private SourceHit querySchedule(Long fileId, String loginId, String esntlId) {
         var references = jdbcTemplate.query("""
-                SELECT s.frst_rgtr_id, s.schdl_se_cd, s.schdl_dept_id, u.ognz_id
+                SELECT s.frst_rgtr_id, s.schdl_se_cd, s.schdl_dept_id, u.ognz_id, a.user_insd_idntfr
                   FROM tb_schdl_info s LEFT JOIN tb_user_info u ON u.user_id = ?
+                  LEFT JOIN tb_schdl_atd a ON a.schdl_sn = s.schdl_sn AND a.user_insd_idntfr = ?
                  WHERE s.atch_file_sn = ?
                 """, (rs, rowNum) -> new ScheduleReference(rs.getString("frst_rgtr_id"),
-                    rs.getString("schdl_se_cd"), rs.getString("schdl_dept_id"), rs.getString("ognz_id")),
-                loginId, fileId);
+                    rs.getString("schdl_se_cd"), rs.getString("schdl_dept_id"), rs.getString("ognz_id"),
+                    rs.getString("user_insd_idntfr") != null),
+                loginId, esntlId, fileId);
         boolean readAll = SecurityUtil.hasPermission("SCHEDULE_READ_ALL");
         boolean shared = false, owner = false;
         for (var reference : references) {
@@ -364,6 +366,8 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
                     && "1".equals(reference.sharing()) && department.equals(reference.department()));
             // [V2_152] 전사 일정은 로그인 사용자 모두에게 공유된다(ScheduleService#getSchedule 과 같다).
             shared |= loginId != null && !loginId.isBlank() && "3".equals(reference.sharing());
+            // 참석자는 개인 일정이라도 본문을 보므로 첨부도 연다.
+            shared |= reference.attends();
             owner |= loginId != null && loginId.equals(reference.registrar());
         }
         return new SourceHit(!references.isEmpty(), shared, owner, false);
@@ -395,7 +399,8 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
         return new SourceHit(true, shared, false, false);
     }
 
-    private record ScheduleReference(String registrar, String sharing, String department, String userDepartment) {}
+    private record ScheduleReference(String registrar, String sharing, String department, String userDepartment,
+            boolean attends) {}
 
     private record DeptTaskReference(String registrar, String assignee, String boxDepartment, String userDepartment) {}
 

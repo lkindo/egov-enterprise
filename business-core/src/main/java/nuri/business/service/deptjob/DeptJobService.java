@@ -26,7 +26,7 @@ import nuri.business.domain.user.entity.QUser;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
-import nuri.business.service.deptjob.DeptJobPeople.LockedUsers;
+import nuri.business.service.user.NotificationReceivers.LockedUsers;
 import nuri.business.service.deptjob.dto.DeptJobDto;
 import nuri.business.service.deptjob.dto.DeptJobMapper;
 import nuri.business.service.deptjob.dto.DeptJobSaveRequest;
