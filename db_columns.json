@@ -3724,6 +3724,38 @@
     "column_name": "version"
   },
   {
+    "table_name": "tb_schdl_atd",
+    "column_name": "schdl_sn"
+  },
+  {
+    "table_name": "tb_schdl_atd",
+    "column_name": "user_insd_idntfr"
+  },
+  {
+    "table_name": "tb_schdl_atd",
+    "column_name": "atnd_rspns_cd"
+  },
+  {
+    "table_name": "tb_schdl_atd",
+    "column_name": "rspns_dt"
+  },
+  {
+    "table_name": "tb_schdl_atd",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_schdl_atd",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_schdl_atd",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_schdl_atd",
+    "column_name": "mdfcn_dt"
+  },
+  {
     "table_name": "tb_schdl_info",
     "column_name": "rept_se_cd"
   },
@@ -3794,6 +3826,22 @@
   {
     "table_name": "tb_schdl_info",
     "column_name": "version"
+  },
+  {
+    "table_name": "tb_schdl_info",
+    "column_name": "schdl_bgng_hm"
+  },
+  {
+    "table_name": "tb_schdl_info",
+    "column_name": "schdl_end_hm"
+  },
+  {
+    "table_name": "tb_schdl_info",
+    "column_name": "bfhd_noti_se_cd"
+  },
+  {
+    "table_name": "tb_schdl_info",
+    "column_name": "noti_prnmnt_dt"
   },
   {
     "table_name": "tb_sms_info",

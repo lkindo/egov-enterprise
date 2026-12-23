@@ -29,24 +29,24 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "750acff395f89f04ee1573f82706ce75b945db4007b5aeaf2b8293041256def0"
+    "inventoryHash": "fb29b50b3a27a2eb301d73a373ff535d71eb134c760ea404fdfa8b0fc82df455"
   },
   "summary": {
-    "records": 512,
-    "syntaxOccurrences": 608,
-    "ambiguousRecords": 462,
-    "unverifiedRecords": 512,
+    "records": 515,
+    "syntaxOccurrences": 611,
+    "ambiguousRecords": 465,
+    "unverifiedRecords": 515,
     "exactPopulations": {
-      "filesystemRoutes": 114,
-      "dynamicRoutePatterns": 12,
+      "filesystemRoutes": 115,
+      "dynamicRoutePatterns": 13,
       "configRedirects": 11,
       "pageRedirects": 15
     },
     "byKind": {
       "config-redirect": 11,
-      "dynamic-segment": 12,
+      "dynamic-segment": 13,
       "form-producer": 71,
-      "navigation-producer": 244,
+      "navigation-producer": 246,
       "page-redirect": 15,
       "query-builder": 30,
       "query-consumer": 63,
@@ -55,7 +55,7 @@
       "url-observer": 4
     },
     "bySurface": {
-      "navigation": 504,
+      "navigation": 507,
       "request-telemetry": 8
     }
   },
@@ -18783,6 +18783,137 @@
       },
       "evidence": {
         "source": "frontend/src/app/smart-toolkit/dept-job/create/DeptJobCreateClient.tsx",
+        "detector": "router-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-23660273011348",
+      "surface": "navigation",
+      "kind": "dynamic-segment",
+      "operation": "consume-path-segment",
+      "source": "frontend/src/app/smart-toolkit/schedule/[id]/page.tsx",
+      "producerFile": null,
+      "consumerFile": "frontend/src/app/smart-toolkit/schedule/[id]/page.tsx",
+      "routePattern": "/smart-toolkit/schedule/[id]",
+      "targetCandidate": "/smart-toolkit/schedule/[id]",
+      "stateItems": [
+        {
+          "name": "[id]",
+          "dataClass": "unverified",
+          "recommendation": "deny",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": [
+            "record-locator-name-signal"
+          ]
+        }
+      ],
+      "currentBehavior": "Filesystem route accepts one or more dynamic path segments; locator semantics are not inferred from the segment name.",
+      "riskSignals": [
+        "double-encoded-segment",
+        "record-locator-unverified",
+        "slash-or-traversal-injection"
+      ],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/smart-toolkit/schedule/[id]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/smart-toolkit/schedule/[id]/page.tsx",
+        "detector": "filesystem-route-parser",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-4F364BF9011F6F",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/smart-toolkit/schedule/[id]/ScheduleDetailClient.tsx",
+      "producerFile": "frontend/src/app/smart-toolkit/schedule/[id]/ScheduleDetailClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/smart-toolkit/schedule/[id]",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/smart-toolkit/schedule/[id]/ScheduleDetailClient.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-01EE0D1D67EC6A",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "router.push",
+      "source": "frontend/src/app/smart-toolkit/schedule/[id]/ScheduleDetailClient.tsx",
+      "producerFile": "frontend/src/app/smart-toolkit/schedule/[id]/ScheduleDetailClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/smart-toolkit/schedule/[id]",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/smart-toolkit/schedule/[id]/ScheduleDetailClient.tsx",
         "detector": "router-navigation",
         "occurrenceCount": 1
       }

@@ -3353,6 +3353,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/schedules/{schdlSn}/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 참석 응답
+         * @description 참석자 본인의 참석·불참을 저장합니다. 다시 답할 수 있습니다. 읽은 버전(version)이 현재 값과 다르면 409 로 거절합니다. 일정의 버전은 바뀌지 않습니다.
+         */
+        patch: operations["respondAttendance"];
+        trace?: never;
+    };
     "/api/v1/memo-reports/{memoRptSn}/instr-cn": {
         parameters: {
             query?: never;
@@ -3726,7 +3746,7 @@ export interface paths {
         };
         /**
          * 기간별 일정 조회
-         * @description 특정 기간 내 조회 가능한 일정(본인·소속 부서 공유·전사) 목록을 조회합니다.
+         * @description 특정 기간 내 조회 가능한 일정(본인·소속 부서 공유·전사·내가 참석자) 목록을 조회합니다.
          */
         get: operations["getScheduleByDateRange"];
         put?: never;
@@ -6428,6 +6448,21 @@ export interface components {
             crtDt?: string;
             readonly targetAvailable?: boolean | null;
         };
+        ScheduleAttendeeDto: {
+            /** @description 사용자 고유 ID */
+            esntlId?: string;
+            /** @description 이름 */
+            userNm?: string;
+            /** @description 소속 부서명 */
+            deptNm?: string;
+            /** @description 참석 응답(WAIT 미응답·ACCEPT 참석·DECLINE 불참) */
+            atndRspnsCd?: string;
+            /**
+             * Format: date-time
+             * @description 답한 시각
+             */
+            rspnsDt?: string;
+        };
         ScheduleDto: {
             /** Format: int64 */
             readonly schdlSn?: number;
@@ -6437,6 +6472,20 @@ export interface components {
             reptSeCd?: string;
             schdlBgngYmd?: string;
             schdlEndYmd?: string;
+            schdlBgngHm?: string;
+            schdlEndHm?: string;
+            bfhdNotiSeCd?: string;
+            /** @description 참석자의 사용자 고유 ID(최대 50명). 수정에서 생략하면 유지하고 빈 목록이면 모두 뺀다. 참석자가 있는 일정을 개인 일정으로 저장할 때는 생략할 수 없다. */
+            attendeeIds?: string[];
+            /** @description 참석자(상세 조회에만 싣는다) */
+            readonly attendees?: components["schemas"]["ScheduleAttendeeDto"][];
+            /**
+             * Format: int32
+             * @description 참석자 수
+             */
+            readonly attendeeCount?: number;
+            /** @description 내 참석 응답(WAIT 미응답·ACCEPT 참석·DECLINE 불참). 참석자가 아니면 null */
+            readonly myAtndRspnsCd?: string;
             readonly schdlIpAddr?: string;
             readonly schdlPicId?: string;
             /** Format: int64 */
@@ -9044,6 +9093,15 @@ export interface components {
             name: string;
             description?: string | null;
             sourceVersion: string;
+        };
+        ScheduleAttendanceRequest: {
+            /** @enum {string} */
+            atndRspnsCd: "ACCEPT" | "DECLINE";
+            /**
+             * Format: int32
+             * @description 읽은 버전(낙관적 잠금). 필수이며 다르면 409 다
+             */
+            version?: number;
         };
         /** @description 메모보고 지시사항 요청 */
         MemoInstructionRequest: {
@@ -33285,6 +33343,86 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    respondAttendance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schdlSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleAttendanceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

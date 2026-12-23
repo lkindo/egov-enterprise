@@ -8,22 +8,21 @@ const mocks = vi.hoisted(() => ({
   cancel: vi.fn(),
   submit: vi.fn(),
   toast: vi.fn(),
-  // [V2_152] 전사 일정 표시 판정. 기본은 인증 공급자가 없는 화면(공유 범위 체크 하나)이다.
-  permissions: null as string[] | null,
 }));
 
-vi.mock('@/contexts/AuthContext', () => ({
-  useOptionalAuth: () => (mocks.permissions ? { user: { permissions: mocks.permissions, authorizationVersion: 'v1' } } : null),
-}));
+vi.mock('@/contexts/AuthContext', () => ({ useOptionalAuth: () => null }));
 
+// 알림이 빠진 생성물에서도 같은 화면을 본다.
+vi.mock('@/lib/delivery-channels', () => ({ hasDeliveryChannel: () => true }));
 vi.mock('@/app/components/ui/toast', () => ({
   useToast: () => ({ toast: mocks.toast }),
 }));
 
-function renderForm(defaultYmd = '20260901') {
+function renderForm(defaultYmd = '20260901', canShareCompanyWide = false) {
   return render(
     <ScheduleCreateForm
       defaultYmd={defaultYmd}
+      canShareCompanyWide={canShareCompanyWide}
       onSubmit={mocks.submit}
       onCancel={mocks.cancel}
     />,
@@ -47,18 +46,15 @@ describe('ScheduleCreateForm validation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.submit.mockResolvedValue(undefined);
-    mocks.permissions = null;
   });
 
-  it('[V2_152] 전사 일정 공유는 일정 수정 대행 권한이 있을 때만 보이고, 고르면 공유 범위 3 으로 보낸다', async () => {
+  it('전사 일정 공유는 화면이 허용할 때만 보이고, 고르면 공유 범위 3 으로 보낸다', async () => {
     const user = userEvent.setup();
-    mocks.permissions = ['SCHEDULE_CREATE'];
     const first = renderForm();
     expect(screen.queryByRole('radio', { name: '전사 일정으로 공유' })).not.toBeInTheDocument();
     first.unmount();
 
-    mocks.permissions = ['SCHEDULE_CREATE', 'SCHEDULE_UPDATE_ALL'];
-    renderForm();
+    renderForm('20260901', true);
     const fields = getFormFields();
     await user.type(fields.name, '전사 체육대회');
     await user.click(screen.getByRole('radio', { name: '전사 일정으로 공유' }));
@@ -92,6 +88,20 @@ describe('ScheduleCreateForm validation', () => {
     expect(mocks.submit).not.toHaveBeenCalled();
     expect(await screen.findAllByText(/최대 300자/)).not.toHaveLength(0);
     await waitFor(() => expect(fields.name).toHaveFocus());
+  });
+
+  it('내용·장소 max+1을 write sink로 보내지 않는다', async () => {
+    renderForm();
+    const fields = getFormFields();
+    fireEvent.change(fields.name, { target: { value: '정상 일정' } });
+    fireEvent.change(fields.content, { target: { value: '내'.repeat(4001) } });
+    fireEvent.change(fields.place, { target: { value: '장'.repeat(101) } });
+
+    fireEvent.submit(fields.form);
+
+    expect(await screen.findAllByText(/최대 4000자/)).not.toHaveLength(0);
+    expect(screen.getAllByText(/최대 100자/)).not.toHaveLength(0);
+    expect(mocks.submit).not.toHaveBeenCalled();
   });
 
   it('실재하지 않는 YYYYMMDD를 write sink로 보내지 않고 시작일로 이동한다', async () => {
@@ -331,8 +341,8 @@ describe('ScheduleCreateForm 수정 모드 전체 치환 왕복', () => {
       fields.form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select'),
     );
 
-    // 폼이 실제로 묻는 것은 7개뿐이다: 일정명·시작일·종료일·장소·내용·공유 범위 라디오 2개(개인/부서).
-    expect(controls).toHaveLength(7);
+    // 종일 일정의 폼이 실제로 묻는 것은 8개뿐이다: 일정명·시작일·종료일·장소·내용·미리 알림·공유 범위 라디오 2개(개인/부서).
+    expect(controls).toHaveLength(8);
     // 세 코드는 이름으로도 값으로도 화면에 없다 — 사용자 정정 경로가 존재하지 않는다는 대조군이다.
     for (const hidden of ['schdlKndCd', 'schdlImprtCd', 'reptSeCd']) {
       expect(controls.some((control) => control.getAttribute('name') === hidden)).toBe(false);

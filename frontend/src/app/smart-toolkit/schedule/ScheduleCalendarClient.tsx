@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -10,33 +10,23 @@ import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calendar } from '@/components/ui/calendar';
 import { StandardModal } from '@/app/components/ui/standard-modal';
-import { AttachmentFileList } from '@/app/components/ui/attachment-file-list';
-import { ScheduleCreateForm, type ScheduleFormValues } from '@/components/business/schedule/ScheduleCreateForm';
+import { MyAttendanceBadge, ScheduleDetail, ScheduleWhen } from '@/components/business/schedule/ScheduleDetail';
+import { ScheduleCreateDialog } from '@/components/business/schedule/ScheduleCreateDialog';
+import { ScheduleEditDialog, useScheduleEditor } from '@/components/business/schedule/ScheduleEditor';
+import { SCHEDULE_SCOPE_LABEL } from '@/components/business/schedule/schedule-time';
 import { useWorkHubTabStrip } from '@/components/business/work-hub/work-hub-tabs';
-// sonner 직접 호출은 문자열 정규화 페일세이프가 없어 객체가 들어오면 '[object Object]' 가 노출된다.
-import { useToast } from '@/app/components/ui/toast';
-import { getDeptScheduleMonthList, createDeptSchedule, updateDeptSchedule, deleteDeptSchedule } from '@/services/business/schedule/deptScheduleService';
-import { useConfirm } from '@/app/components/ui/confirm-modal';
-import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
+import { getDeptScheduleMonthList } from '@/services/business/schedule/deptScheduleService';
 import type { DeptSchedule } from '@/types/business/schedule';
 import {
   formatKoreanMonthDayWeekday,
   formatKoreanYearMonth,
   formatYmCompact,
   formatYmdCompact,
-  formatYmdDashWeekday,
 } from '@/lib/date-format';
 import { scheduleSpanDates } from '@/lib/date/schedule-span';
-import { failureMessage } from '@/lib/safe-error-log';
-import { isConflictError } from '@/lib/query/list-query-defaults';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { SCHEDULE_LIST_ROOT, invalidateSchedules } from './schedule-query-keys';
-
-function formatScheduleYmd(ymd?: string): string {
-  const parsed = ymd ? parseYmd(ymd) : null;
-  return parsed ? formatYmdDashWeekday(parsed) : '-';
-}
 
 /**
  * 일정 화면(/smart-toolkit/schedule, 업무 허브 분해 W1).
@@ -51,9 +41,8 @@ interface ScheduleCalendarClientProps {
 }
 
 const ROUTE = '/smart-toolkit/schedule';
-const SCOPE_LABEL: Record<string, string> = { '1': '부서', '2': '개인', '3': '전사' };
 
-/** 일정 날짜 컬럼(schdlBgngYmd/schdlEndYmd)은 varchar(8) 'yyyyMMdd' 다. 시각 정보는 스키마에 없다. */
+/** 일정 날짜 컬럼(schdlBgngYmd/schdlEndYmd)은 varchar(8) 'yyyyMMdd' 다. */
 function parseYmd(ymd?: string | null): Date | null {
   if (!ymd || ymd.length < 8) return null;
   const y = Number(ymd.slice(0, 4));
@@ -71,7 +60,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   const tabs = useWorkHubTabStrip(ROUTE);
   const { user, loading: permissionPending } = useAuth();
   const canReadSchedules = canPermission(user, 'SCHEDULE_READ');
-  // [2026-11-24] 등록 단추는 등록 기능 권한으로 보인다. 수정·삭제는 서버 힌트(editable·deletable)가 기능 권한까지 본다.
+  // 등록 단추는 등록 기능 권한으로 보인다. 수정·삭제는 서버가 준 값(editable·deletable)과 기능 권한을 함께 본다(useScheduleEditor).
   const canCreateSchedule = canPermission(user, 'SCHEDULE_CREATE');
   const authKey = `${user?.id ?? ''}:${user?.authorizationVersion ?? ''}:${canReadSchedules ? '1' : '0'}`;
   const [prevAuthKey, setPrevAuthKey] = useState(authKey);
@@ -84,41 +73,19 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   const [currentDate, setCurrentDate] = useState(initialDate);
   // 캘린더에서 선택한 날짜(미선택 시 그 달 전체 일정을 목록에 보여준다).
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
-  // 일정 등록/수정 다이얼로그. 종전에는 '새 업무 생성' 버튼에 onClick 이 없어 등록 경로가 아예 없었고,
-  // 등록이 열린 뒤에도 수정·삭제 수단이 없어 한번 만든 일정을 고치거나 지울 수 없었다.
-  const [isScheduleModalOpen, setScheduleModalOpen] = useState(false);
-  const [editingSchedule, setEditingSchedule] = useState<DeptSchedule | null>(null);
-  // 폼의 미저장 여부. 닫기 가드가 이 값만 본다 — 저장 중 차단은 StandardModal 의
-  // closeDisabled 가 따로 소유하므로 여기서 pending 을 다시 판정하지 않는다.
-  const [scheduleDirty, setScheduleDirty] = useState(false);
   const [detailSchedule, setDetailSchedule] = useState<DeptSchedule | null>(null);
   if (prevAuthKey !== authKey) {
     setPrevAuthKey(authKey);
-    // 조회 권한 회수·사용자/버전 변경 시 조회 기반 상세·수정 창을 즉시 닫고 독립적인 신규 등록 창은 유지한다.
+    // 조회 권한 회수·사용자/버전 변경 시 조회해서 연 상세 창을 즉시 닫는다. 수정 창은 useScheduleEditor 가 닫는다.
     setDetailSchedule(null);
-    if (editingSchedule !== null) {
-      setEditingSchedule(null);
-      setScheduleModalOpen(false);
-      setScheduleDirty(false);
-    }
   }
-  // 진행 중인 동작의 종류와 대상 행을 함께 들고 행별 aria-busy 를 정확히 찍는다.
-  const scheduleActionPendingRef = React.useRef(false);
-  const [scheduleAction, setScheduleAction] = useState<{ type: 'save' | 'delete'; id?: number } | null>(null);
-  const confirm = useConfirm();
-  const { toast } = useToast();
-
-  // 모달 닫기. 성공 저장은 이 함수를 직접 부르고(이미 저장했으므로 물어볼 것이 없다),
-  // 사용자의 닫기 요청은 아래 가드를 거친다.
-  const closeScheduleModal = React.useCallback(() => {
-    setScheduleModalOpen(false);
-    setEditingSchedule(null);
-    setScheduleDirty(false);
-  }, []);
-  // 미저장 입력을 들고 닫으려 하면 확인을 받는다 — 전용 페이지(DeptJobCreateClient)가 라우터
-  // 가드로 받는 것과 같은 보호를, 같은 문구로 모달에도 준다.
-  const requestCloseSchedule = useDirtyCloseGuard(scheduleDirty, closeScheduleModal);
-  const handleScheduleEditState = React.useCallback((s: { dirty: boolean }) => setScheduleDirty(s.dirty), []);
+  // 전사 일정은 일정 수정 대행 권한 보유자만 만들고 고친다. 표시 판정일 뿐이고 서버가 막는다.
+  const canShareCompanyWide = canPermission(user, 'SCHEDULE_UPDATE_ALL');
+  const refresh = () => invalidateSchedules(queryClient);
+  const editor = useScheduleEditor({ onChanged: refresh });
+  // 등록 창을 열 때의 시작일. 조회한 내용이 없는 창이라 권한이 바뀌어도 닫지 않는다.
+  const [createYmd, setCreateYmd] = useState<string | null>(null);
+  const isBusy = editor.pendingAction !== null || editor.editing !== null || createYmd !== null;
 
   // 월별 조회는 하이픈 없는 yyyyMM만 받는다.
   const yearMonth = formatYmCompact(currentDate);
@@ -157,7 +124,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
     setSelectedDate(date);
   };
 
-  /** 선택한 날짜의 일정(미선택이면 그 달 전체). 일정은 일 단위라 시작일 기준으로 매칭한다. */
+  /** 선택한 날짜의 일정(미선택이면 그 달 전체). 여러 날 일정은 걸치는 날마다 나온다. */
   const visibleSchedules = useMemo(() => {
     if (!selectedDate) return schedules;
     const key = formatYmdCompact(selectedDate);
@@ -168,91 +135,22 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
     });
   }, [schedules, selectedDate]);
 
-  /**
-   * 일정 등록. 캘린더에서 날짜를 선택했으면 그 날짜가 기본값이 된다.
-   * 담당자(schdlPicId)·부서(schdlDeptId)·PK 는 서버가 인증 주체 기준으로 채우므로 보내지 않는다.
-   */
-  const handleSubmitSchedule = async (values: ScheduleFormValues) => {
-    if (scheduleActionPendingRef.current) return;
-    scheduleActionPendingRef.current = true;
-    setScheduleAction({ type: 'save', id: editingSchedule?.schdlSn });
-    try {
-      if (editingSchedule?.schdlSn) {
-        // [2026-10-18] 창을 열 때 읽은 버전을 함께 보낸다 — 다른 사람이 먼저 고쳤으면 서버가 409 로 거부해 덮어쓰지 않는다.
-        await updateDeptSchedule(editingSchedule.schdlSn,
-          { ...values, version: editingSchedule.version } as Parameters<typeof updateDeptSchedule>[1]);
-        toast('일정이 수정되었습니다.', 'success');
-      } else {
-        await createDeptSchedule(values as Parameters<typeof createDeptSchedule>[0]);
-        toast('일정이 등록되었습니다.', 'success');
-      }
-      // 저장에 성공했으므로 가드를 거치지 않고 곧장 닫는다(물어볼 미저장 변경이 없다).
-      closeScheduleModal();
-      // 저장 오류는 ScheduleCreateForm이 필드 귀속/일반 안내를 단독 처리한다.
-      // 성공한 경우에만 현재 보고 있는 달의 일정을 다시 불러온다.
-      await invalidateSchedules(queryClient);
-    } catch (error) {
-      // 다른 사람이 먼저 고쳤다(409) — 달력을 다시 읽어 다음 수정이 최신 버전으로 열리게 한다. 안내는 폼이 서버 사유로 보인다.
-      if (isConflictError(error)) void invalidateSchedules(queryClient);
-      throw error;
-    } finally {
-      scheduleActionPendingRef.current = false;
-      setScheduleAction(null);
-    }
-  };
-
-  /** 일정 삭제. 서버는 소유자/관리자만 허용하므로 권한 오류 메시지를 그대로 노출한다. */
-  const handleDeleteSchedule = async (item: DeptSchedule) => {
-    if (!item.schdlSn || scheduleActionPendingRef.current) return;
-    if (typeof item.version !== 'number') {
-      toast('일정 버전 정보를 확인할 수 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.', 'error');
-      await invalidateSchedules(queryClient);
-      return;
-    }
-    scheduleActionPendingRef.current = true;
-    setScheduleAction({ type: 'delete', id: item.schdlSn });
-    try {
-      const ok = await confirm({
-        title: '일정 삭제',
-        message: `'${item.schdlNm || '제목 없음'}' 일정을 삭제합니다. 삭제한 일정은 복구할 수 없으며, 부서 공유 일정은 부서원 달력에서도 사라집니다.`,
-        variant: 'destructive',
-        confirmText: '삭제',
-      });
-      if (!ok) return;
-      await deleteDeptSchedule(item.schdlSn, item.version);
-      toast('일정이 삭제되었습니다.', 'success');
-      await invalidateSchedules(queryClient);
-    } catch (error) {
-      if (isConflictError(error)) {
-        await invalidateSchedules(queryClient);
-      }
-      toast(failureMessage(error, '일정 삭제 중 오류가 발생했습니다.'), 'error');
-    } finally {
-      scheduleActionPendingRef.current = false;
-      setScheduleAction(null);
-    }
-  };
-
   const scheduleColumns: Column<DeptSchedule>[] = [
     {
-      header: '일자',
-      accessor: (item) => (
-        <span className="whitespace-nowrap font-mono text-xs font-bold text-muted-foreground">
-          {/* [2026-09-08] 'MM.dd (E)' → 'yyyy-MM-dd (E)'. 연도를 감추면 지난 해 일정이
-              올해 것으로 읽힌다 — 표기 통일과 함께 그 모호함도 없앤다. */}
-          {formatScheduleYmd(item.schdlBgngYmd)}
-        </span>
-      ),
-      className: 'w-36 whitespace-nowrap',
+      header: '일시',
+      accessor: (item) => <span className="font-bold text-muted-foreground"><ScheduleWhen schedule={item} /></span>,
+      className: 'w-44 whitespace-nowrap',
     },
     {
       header: '일정명',
       accessor: (item) => (
         <div className="flex flex-wrap items-center gap-1.5">
-          {item.schdlSeCd && SCOPE_LABEL[item.schdlSeCd] && (
-            <Badge variant="outline" className="text-xs">{SCOPE_LABEL[item.schdlSeCd]}</Badge>
+          {item.schdlSeCd && SCHEDULE_SCOPE_LABEL[item.schdlSeCd] && (
+            <Badge variant="outline" className="text-xs">{SCHEDULE_SCOPE_LABEL[item.schdlSeCd]}</Badge>
           )}
           <span className="break-keep font-bold tracking-tight">{item.schdlNm || '(제목 없음)'}</span>
+          <MyAttendanceBadge schedule={item} />
+          {!!item.attendeeCount && <span className="text-xs text-muted-foreground">참석자 {item.attendeeCount}명</span>}
         </div>
       ),
     },
@@ -268,38 +166,38 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
     },
     {
       header: '관리',
-      // [2026-09-26 DIP B4 P5] 부서 일정은 같은 부서 사람에게 보이지만 고칠 수 있는 사람은 등록자·관리자뿐이다 — 서버 힌트로만 그린다.
+      // 부서 일정과 참석하는 일정은 볼 수 있어도 고칠 수 있는 사람은 등록자·관리자뿐이다.
       accessor: (item) => (
         <div className="flex justify-end gap-1">
-          {item.editable && (
+          {editor.canEdit(item) && (
           <Button
             variant="ghost"
             size="sm"
             data-testid="schedule-edit"
             aria-label={`${item.schdlNm || '제목 없음'} 일정 수정`}
-            disabled={scheduleAction !== null}
+            aria-busy={editor.pendingAction?.type === 'open' && editor.pendingAction.id === item.schdlSn || undefined}
+            disabled={isBusy}
             className="px-3"
             onClick={(e) => {
               e.stopPropagation();
-              setEditingSchedule(item);
-              setScheduleModalOpen(true);
+              void editor.openEdit(item);
             }}
           >
             수정
           </Button>
           )}
-          {item.deletable && (
+          {editor.canRemove(item) && (
           <Button
             variant="ghost"
             size="sm"
             data-testid="schedule-delete"
-            aria-label={`${item.schdlNm || '제목 없음'} 일정 ${scheduleAction?.type === 'delete' && scheduleAction.id === item.schdlSn ? '삭제 중' : '삭제'}`}
-            aria-busy={scheduleAction?.type === 'delete' && scheduleAction.id === item.schdlSn || undefined}
-            disabled={scheduleAction !== null}
+            aria-label={`${item.schdlNm || '제목 없음'} 일정 ${editor.pendingAction?.type === 'delete' && editor.pendingAction.id === item.schdlSn ? '삭제 중' : '삭제'}`}
+            aria-busy={editor.pendingAction?.type === 'delete' && editor.pendingAction.id === item.schdlSn || undefined}
+            disabled={isBusy}
             className="px-3 text-destructive-emphasis hover:bg-destructive hover:text-destructive-foreground"
             onClick={(e) => {
               e.stopPropagation();
-              void handleDeleteSchedule(item);
+              void editor.handleRemove(item);
             }}
           >
             삭제
@@ -331,8 +229,8 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
           {canCreateSchedule && (
             <Button
               size="sm"
-              disabled={scheduleAction !== null}
-              onClick={() => setScheduleModalOpen(true)}
+              disabled={isBusy}
+              onClick={() => setCreateYmd(formatYmdCompact(selectedDate ?? currentDate))}
             >
               <Plus size={16} aria-hidden="true" /> 일정 등록
             </Button>
@@ -424,14 +322,12 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
               <Button type="button" variant="ghost" onClick={() => setDetailSchedule(null)}>
                 닫기
               </Button>
-              {detailSchedule.editable && (
+              {editor.canEdit(detailSchedule) && (
                 <Button
                   type="button"
                   onClick={() => {
-                    const target = detailSchedule;
                     setDetailSchedule(null);
-                    setEditingSchedule(target);
-                    setScheduleModalOpen(true);
+                    void editor.openEdit(detailSchedule);
                   }}
                 >
                   일정 수정
@@ -441,62 +337,16 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
           )
         }
       >
-        {detailSchedule && (
-          <div className="space-y-4 text-sm">
-            <div className="grid gap-3 sm:grid-cols-2 border-b border-border pb-3">
-              <div>
-                <span className="text-xs font-bold text-muted-foreground">기간</span>
-                <p className="mt-0.5 font-mono text-xs text-foreground">
-                  {formatScheduleYmd(detailSchedule.schdlBgngYmd)}
-                  {detailSchedule.schdlEndYmd && detailSchedule.schdlEndYmd !== detailSchedule.schdlBgngYmd
-                    ? ` ~ ${formatScheduleYmd(detailSchedule.schdlEndYmd)}`
-                    : ''}
-                </p>
-              </div>
-              <div>
-                <span className="text-xs font-bold text-muted-foreground">장소</span>
-                <p className="mt-0.5 text-foreground">{detailSchedule.schdlPlcNm || '-'}</p>
-              </div>
-              <div>
-                <span className="text-xs font-bold text-muted-foreground">공유 범위</span>
-                <p className="mt-0.5 text-foreground">{(detailSchedule.schdlSeCd && SCOPE_LABEL[detailSchedule.schdlSeCd]) || '-'}</p>
-              </div>
-              <div>
-                <span className="text-xs font-bold text-muted-foreground">작성자</span>
-                <p className="mt-0.5 text-foreground">{detailSchedule.authorNm || '-'}</p>
-              </div>
-            </div>
-            <div>
-              <span className="text-xs font-bold text-muted-foreground">내용</span>
-              <p className="mt-1 whitespace-pre-wrap leading-relaxed text-foreground">
-                {detailSchedule.schdlCn?.trim() || '등록된 내용이 없습니다.'}
-              </p>
-            </div>
-            <AttachmentFileList atchFileSn={detailSchedule.atchFileSn} />
-          </div>
-        )}
+        {detailSchedule && <ScheduleDetail schdlSn={detailSchedule.schdlSn} preview={detailSchedule} />}
       </StandardModal>
 
-      {/* 일정 등록 다이얼로그 — 캘린더에서 선택한 날짜가 기본값이 된다. */}
-      <StandardModal
-        isOpen={isScheduleModalOpen}
-        onClose={requestCloseSchedule}
-        closeDisabled={scheduleAction?.type === 'save'}
-        title={editingSchedule ? '일정 수정' : '일정 등록'}
-        maxWidth="lg"
-      >
-        <ScheduleCreateForm
-          // key 로 모드 전환 시 폼을 새로 마운트해 기본값이 확실히 반영되게 한다.
-          key={editingSchedule?.schdlSn ?? 'new'}
-          mode={editingSchedule ? 'edit' : 'create'}
-          initialData={editingSchedule ?? undefined}
-          defaultYmd={formatYmdCompact(selectedDate ?? currentDate)}
-          onSubmit={handleSubmitSchedule}
-          onCancel={requestCloseSchedule}
-          onEditStateChange={handleScheduleEditState}
-          isPending={scheduleAction?.type === 'save'}
-        />
-      </StandardModal>
+      <ScheduleEditDialog editor={editor} canShareCompanyWide={canShareCompanyWide} />
+      <ScheduleCreateDialog
+        defaultYmd={createYmd}
+        canShareCompanyWide={canShareCompanyWide}
+        onClose={() => setCreateYmd(null)}
+        onCreated={refresh}
+      />
     </>
   );
 }

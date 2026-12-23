@@ -1,0 +1,103 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import ScheduleDetailClient from './ScheduleDetailClient';
+
+const mocks = vi.hoisted(() => ({
+  push: vi.fn(), confirm: vi.fn(), toast: vi.fn(), get: vi.fn(), update: vi.fn(), remove: vi.fn(), permissions: [] as string[],
+}));
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, back: vi.fn() }) }));
+vi.mock('@/contexts/AuthContext', () => {
+  const auth = () => ({ user: { id: 'me', permissions: mocks.permissions, authorizationVersion: 'v1' } });
+  return { useAuth: auth, useOptionalAuth: auth };
+});
+vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
+vi.mock('@/services/business/schedule/deptScheduleService', () => ({
+  getDeptSchedule: mocks.get,
+  updateDeptSchedule: mocks.update,
+  deleteDeptSchedule: mocks.remove,
+  createDeptSchedule: vi.fn(),
+  respondDeptScheduleAttendance: vi.fn(),
+}));
+
+const SCHEDULE = {
+  schdlSn: 7, version: 4, schdlSeCd: '2', schdlNm: '분기 회의', schdlBgngYmd: '20261224', schdlEndYmd: '20261224', editable: true, deletable: true,
+};
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}><ScheduleDetailClient schdlSn={7} /></QueryClientProvider>);
+}
+
+describe('일정 상세 화면', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.permissions = ['SCHEDULE_READ', 'SCHEDULE_UPDATE', 'SCHEDULE_DELETE'];
+    mocks.get.mockResolvedValue(SCHEDULE);
+    mocks.update.mockResolvedValue(undefined);
+    mocks.remove.mockResolvedValue(undefined);
+    mocks.confirm.mockResolvedValue(true);
+  });
+
+  it.each([
+    ['일정을 고칠 수 없는 사람', { editable: false, deletable: false }, ['SCHEDULE_READ', 'SCHEDULE_UPDATE', 'SCHEDULE_DELETE']],
+    ['기능 권한이 회수된 사람', {}, ['SCHEDULE_READ']],
+  ])('%s에게는 수정·삭제를 보이지 않는다', async (_label, changed, permissions) => {
+    mocks.permissions = permissions;
+    mocks.get.mockResolvedValue({ ...SCHEDULE, ...changed });
+    renderPage();
+    expect(await screen.findByRole('heading', { level: 1, name: '분기 회의' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: '수정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '일정 삭제' })).not.toBeInTheDocument();
+  });
+
+  it('수정은 그때 다시 읽은 버전으로 저장한다', async () => {
+    renderPage();
+    const edit = await screen.findByRole('button', { name: '수정' });
+    mocks.get.mockResolvedValue({ ...SCHEDULE, version: 5 });
+    fireEvent.click(edit);
+
+    fireEvent.change(await screen.findByRole('textbox', { name: /일정명/ }), { target: { value: '고친 회의' } });
+    fireEvent.click(screen.getByRole('button', { name: '일정 수정' }));
+
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(7, expect.objectContaining({ schdlNm: '고친 회의', version: 5 })));
+  });
+
+  it('지우면 지운 일정을 다시 읽지 않고 달력으로 간다', async () => {
+    renderPage();
+    const remove = await screen.findByRole('button', { name: '일정 삭제' });
+    expect(mocks.get).toHaveBeenCalledTimes(1);
+    await act(async () => { fireEvent.click(remove); });
+
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/smart-toolkit/schedule'));
+    expect(mocks.remove).toHaveBeenCalledWith(7, 4);
+    expect(mocks.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('삭제가 실패하면 이유를 알리고 화면에 남으며, 처리하는 동안 다시 누를 수 없다', async () => {
+    let rejectRemove!: (reason: unknown) => void;
+    mocks.remove.mockReturnValueOnce(new Promise<void>((_, reject) => { rejectRemove = reject; }));
+    renderPage();
+    const removeButton = await screen.findByRole('button', { name: '일정 삭제' });
+    act(() => { fireEvent.click(removeButton); fireEvent.click(removeButton); });
+
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalledTimes(1));
+    expect(removeButton).toBeDisabled();
+    expect(removeButton).toHaveAttribute('aria-busy', 'true');
+    rejectRemove(new Error('일정 삭제 서버 오류'));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('일정 삭제 서버 오류', 'error'));
+    expect(removeButton).toBeEnabled();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it('볼 수 없는 일정은 이유를 말하고 목록으로 돌아갈 수 있다', async () => {
+    mocks.get.mockRejectedValue(Object.assign(new Error('x'), { isAxiosError: true, response: { status: 403 } }));
+    renderPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent('이 일정을 볼 권한이 없습니다.');
+    fireEvent.click(screen.getByRole('button', { name: '목록으로' }));
+    expect(mocks.push).toHaveBeenCalledWith('/smart-toolkit/schedule');
+  });
+});

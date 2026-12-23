@@ -16,12 +16,13 @@ function render(ui: React.ReactElement) {
 
 const harness = vi.hoisted(() => ({
   getDeptScheduleList: vi.fn(),
+  getDeptSchedule: vi.fn(),
   createDeptSchedule: vi.fn(),
   updateDeptSchedule: vi.fn(),
   deleteDeptSchedule: vi.fn(),
   confirm: vi.fn(),
-  toastError: vi.fn(),
-  permissions: ['SCHEDULE_READ', 'SCHEDULE_CREATE'] as string[],
+  toast: vi.fn(),
+  permissions: [] as string[],
   version: 'v1',
 }));
 
@@ -33,6 +34,7 @@ vi.mock('@/contexts/AuthContext', () => {
 
 vi.mock('@/services/business/schedule/deptScheduleService', () => ({
   getDeptScheduleList: harness.getDeptScheduleList,
+  getDeptSchedule: harness.getDeptSchedule,
   createDeptSchedule: harness.createDeptSchedule,
   updateDeptSchedule: harness.updateDeptSchedule,
   deleteDeptSchedule: harness.deleteDeptSchedule,
@@ -41,7 +43,7 @@ vi.mock('@/services/business/schedule/deptScheduleService', () => ({
 // 네이티브 confirm → useConfirm 모달(모듈 mock).
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => harness.confirm }));
 vi.mock('@/app/components/ui/toast', () => ({
-  useToast: () => ({ toast: vi.fn(), error: harness.toastError, success: vi.fn() }),
+  useToast: () => ({ toast: harness.toast }),
 }));
 
 import { parseGeneratedOperationRequest } from '@/lib/api/generated-operation';
@@ -49,15 +51,22 @@ import { updateScheduleOperation } from '@/types/generated-operations';
 
 import ScheduleDeptClient from '../ScheduleDeptClient';
 
+/** 수정 창은 상세를 다시 읽어 연다. 기본은 목록에 있는 그 행이 그대로 온다. */
+const detailFromList = async (schdlSn: number) => {
+  const { list } = await harness.getDeptScheduleList.mock.results.at(-1)!.value as { list: { schdlSn: number }[] };
+  return list.find((row) => row.schdlSn === schdlSn);
+};
+
 describe('ScheduleDeptClient 조회 실패 정직성', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     harness.getDeptScheduleList.mockResolvedValue({ list: [] });
+    harness.getDeptSchedule.mockImplementation(detailFromList);
     harness.createDeptSchedule.mockResolvedValue(undefined);
     harness.confirm.mockResolvedValue(true);
     harness.deleteDeptSchedule.mockResolvedValue(undefined);
     harness.updateDeptSchedule.mockResolvedValue(undefined);
-    harness.permissions = ['SCHEDULE_READ', 'SCHEDULE_CREATE'];
+    harness.permissions = ['SCHEDULE_READ', 'SCHEDULE_CREATE', 'SCHEDULE_UPDATE', 'SCHEDULE_DELETE'];
     harness.version = 'v1';
   });
 
@@ -250,73 +259,6 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     );
   });
 
-  it('필수 일정명이 없으면 create 없이 첫 입력으로 이동하고 오류를 연결한다', async () => {
-    render(<ScheduleDeptClient />);
-    await screen.findByText('등록된 부서 일정이 존재하지 않습니다.');
-    await userEvent.click(screen.getByRole('button', { name: /일정 등록/ }));
-
-    await userEvent.click(screen.getByRole('button', { name: '저장' }));
-
-    const title = within(screen.getByRole('dialog')).getByRole('textbox', { name: /일정명/ });
-    expect(harness.createDeptSchedule).not.toHaveBeenCalled();
-    expect(await screen.findByText('일정명을 입력해 주세요.')).toBeInTheDocument();
-    expect(title).toHaveAttribute('aria-invalid', 'true');
-    expect(title).toHaveAttribute('aria-errormessage', 'schdlNm-error');
-    await waitFor(() => expect(title).toHaveFocus());
-  });
-
-  it('일정명·내용·장소 길이와 시작일 범위를 검증해 잘못된 update를 차단한다', async () => {
-    harness.getDeptScheduleList.mockResolvedValue({
-      list: [{
-        schdlSn: 7, editable: true, deletable: true,
-        schdlNm: '기존 일정',
-        schdlCn: '',
-        schdlBgngYmd: '20260825',
-        schdlEndYmd: '20260826',
-        schdlPlcNm: '',
-        schdlDeptId: 'D1',
-        schdlSeCd: '1',
-      }],
-    });
-    render(<ScheduleDeptClient />);
-    await screen.findByText('기존 일정');
-    await userEvent.click(screen.getByRole('button', { name: '기존 일정 수정' }));
-    const dialog = within(screen.getByRole('dialog'));
-    const title = dialog.getByRole('textbox', { name: /일정명/ });
-    fireEvent.change(title, { target: { value: '일'.repeat(301) } });
-    fireEvent.change(dialog.getByRole('textbox', { name: /내용/ }), { target: { value: '내'.repeat(4001) } });
-    fireEvent.change(dialog.getByRole('textbox', { name: /장소/ }), { target: { value: '장'.repeat(101) } });
-    fireEvent.change(dialog.getByLabelText(/시작일/), { target: { value: '2026-08-28' } });
-    fireEvent.change(dialog.getByLabelText(/종료일/), { target: { value: '2026-08-27' } });
-
-    await userEvent.click(screen.getByRole('button', { name: '저장' }));
-
-    expect(harness.updateDeptSchedule).not.toHaveBeenCalled();
-    expect(await screen.findByText('일정명: 최대 300자까지 입력할 수 있습니다.')).toBeInTheDocument();
-    expect(screen.getByText('내용: 최대 4000자까지 입력할 수 있습니다.')).toBeInTheDocument();
-    expect(screen.getByText('장소: 최대 100자까지 입력할 수 있습니다.')).toBeInTheDocument();
-    expect(screen.getByText('시작일은 종료일보다 빠르거나 같아야 합니다.')).toBeInTheDocument();
-    await waitFor(() => expect(title).toHaveFocus());
-  });
-
-  it('서버 필드 오류를 입력란으로 되돌리고 값과 dialog를 유지한다', async () => {
-    harness.createDeptSchedule.mockRejectedValueOnce({
-      response: { data: { errors: [{ field: 'schdlNm', message: '이미 등록된 일정명입니다.' }] } },
-    });
-    render(<ScheduleDeptClient />);
-    await screen.findByText('등록된 부서 일정이 존재하지 않습니다.');
-    await userEvent.click(screen.getByRole('button', { name: /일정 등록/ }));
-    const title = within(screen.getByRole('dialog')).getByRole('textbox', { name: /일정명/ });
-    fireEvent.change(title, { target: { value: '보존할 일정' } });
-
-    await userEvent.click(screen.getByRole('button', { name: '저장' }));
-
-    expect(await screen.findByText('이미 등록된 일정명입니다.')).toBeInTheDocument();
-    expect(title).toHaveValue('보존할 일정');
-    await waitFor(() => expect(title).toHaveFocus());
-    expect(harness.toastError).not.toHaveBeenCalledWith('저장 중 오류가 발생했습니다.');
-  });
-
   // [2026-10-20] schdlImprtCd 는 일정 중요도(COM019)이지 공개 범위가 아니다. 이 화면은 중요도를 묻지 않으므로 새 일정에 값을
   //   지어 싣지 않는다 — 종전에는 늘 'A' 를 실었다. 공개 범위는 schdlSeCd('1' 부서)가 말한다.
   it('새 부서 일정에 묻지 않은 중요도 코드를 지어 싣지 않는다', async () => {
@@ -326,13 +268,24 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     await screen.findByText('등록된 부서 일정이 존재하지 않습니다.');
     await userEvent.click(screen.getByRole('button', { name: /일정 등록/ }));
     fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox', { name: /일정명/ }), { target: { value: '부서 회의' } });
-    await userEvent.click(screen.getByRole('button', { name: '저장' }));
+    await userEvent.click(screen.getByRole('button', { name: '일정 등록' }));
 
     await waitFor(() => expect(harness.createDeptSchedule).toHaveBeenCalledTimes(1));
     const [body] = harness.createDeptSchedule.mock.calls[0] as [Record<string, unknown>];
-    expect(body).toMatchObject({ schdlNm: '부서 회의', schdlSeCd: '1' });
+    // 새 일정은 종일로 열리고, 종일은 두 시각을 빈 값으로 보낸다.
+    expect(body).toMatchObject({ schdlNm: '부서 회의', schdlSeCd: '1', schdlBgngHm: '', schdlEndHm: '', attendeeIds: [] });
     expect(body.schdlImprtCd).toBeUndefined();
     for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  it('공유 범위를 부서로 고정하고 고르지 못하게 한다', async () => {
+    render(<ScheduleDeptClient />);
+    await screen.findByText('등록된 부서 일정이 존재하지 않습니다.');
+    await userEvent.click(screen.getByRole('button', { name: /일정 등록/ }));
+
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.queryByRole('radio')).not.toBeInTheDocument();
+    expect(dialog.getByText('부서 일정으로 저장합니다. 같은 부서원에게도 표시됩니다.')).toBeVisible();
   });
 
   it('저장 중 연속 클릭을 동기적으로 차단한다', async () => {
@@ -346,12 +299,12 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox', { name: /일정명/ }), {
       target: { value: '정상 일정' },
     });
-    const save = screen.getByRole('button', { name: '저장' });
+    const save = screen.getByRole('button', { name: '일정 등록' });
 
     fireEvent.click(save);
     fireEvent.click(save);
 
-    expect(harness.createDeptSchedule).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(harness.createDeptSchedule).toHaveBeenCalledTimes(1));
     expect(save).toBeDisabled();
     expect(save).toHaveAttribute('aria-busy', 'true');
     expect(save).toHaveAccessibleName('저장 중…');
@@ -395,7 +348,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
 
     rejectDelete(new Error('삭제 서버 오류'));
 
-    await waitFor(() => expect(harness.toastError).toHaveBeenCalledWith('삭제 서버 오류'));
+    await waitFor(() => expect(harness.toast).toHaveBeenCalledWith('삭제 서버 오류', 'error'));
     expect(screen.getByText('보존할 일정')).toBeInTheDocument();
     expect(remove).not.toBeDisabled();
   });
@@ -457,17 +410,15 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     fireEvent.click(screen.getByRole('button', { name: /일정 등록/ }));
     const title = within(screen.getByRole('dialog')).getByRole('textbox', { name: /일정명/ });
     fireEvent.change(title, { target: { value: '보존할 신규 일정' } });
-    const save = screen.getByRole('button', { name: '저장' });
+    const save = screen.getByRole('button', { name: '일정 등록' });
     const cancel = screen.getByRole('button', { name: '취소' });
-    const remove = screen.getByRole('button', { name: '기존 일정 삭제' });
+    const remove = screen.getByRole('button', { name: '기존 일정 삭제', hidden: true });
 
-    act(() => {
-      fireEvent.click(save);
-      fireEvent.click(cancel);
-      fireEvent.click(remove);
-    });
-
+    fireEvent.click(save);
     await waitFor(() => expect(harness.createDeptSchedule).toHaveBeenCalledTimes(1));
+    fireEvent.click(cancel);
+    fireEvent.click(remove);
+
     expect(cancel).toBeDisabled();
     expect(remove).toBeDisabled();
     expect(harness.deleteDeptSchedule).not.toHaveBeenCalled();
@@ -515,7 +466,7 @@ const SERVER_SHAPED_ROW = {
   schdlKndCd: '02',
   schdlImprtCd: 'B',
   reptSeCd: '1',
-  // 아래 8개가 updateScheduleOperation.requestForbiddenPaths — 서버 소유이며 요청에 실리면 안 된다.
+  // 아래는 updateScheduleOperation.requestForbiddenPaths 를 모두 담는다 — 서버 소유이며 요청에 실리면 안 된다.
   schdlPicId: 'picuser01',
   authorNm: '작성자',
   schdlDeptId: 'DEPT001',
@@ -524,6 +475,10 @@ const SERVER_SHAPED_ROW = {
   crtDt: '2026-08-20T09:30:00Z',
   lastMdfrId: 'editor01',
   mdfcnDt: '2026-08-21T10:00:00Z',
+  attendees: [{ esntlId: 'USR_A', userNm: '김참석', deptNm: '기획부', atndRspnsCd: 'ACCEPT' }],
+  attendeeCount: 1,
+  myAtndRspnsCd: 'ACCEPT',
+  version: 5,
 };
 
 /** 생성 계약이 선언한 금지 경로의 최상위 키. 하드코딩하면 계약 변경을 놓친다. */
@@ -532,9 +487,10 @@ const FORBIDDEN_REQUEST_KEYS = updateScheduleOperation.requestForbiddenPaths.map
 describe('ScheduleDeptClient 수정 본문 계약', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    harness.permissions = ['SCHEDULE_READ'];
+    harness.permissions = ['SCHEDULE_READ', 'SCHEDULE_UPDATE'];
     harness.version = 'v1';
     harness.getDeptScheduleList.mockResolvedValue({ list: [SERVER_SHAPED_ROW] });
+    harness.getDeptSchedule.mockImplementation(detailFromList);
     harness.createDeptSchedule.mockResolvedValue(undefined);
     harness.updateDeptSchedule.mockResolvedValue(undefined);
     harness.deleteDeptSchedule.mockResolvedValue(undefined);
@@ -546,11 +502,11 @@ describe('ScheduleDeptClient 수정 본문 계약', () => {
     render(<ScheduleDeptClient />);
     await screen.findByText('부서 정기 회의');
     await userEvent.click(screen.getByRole('button', { name: '부서 정기 회의 수정' }));
-    fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox', { name: /일정명/ }), {
+    fireEvent.change(within(await screen.findByRole('dialog')).getByRole('textbox', { name: /일정명/ }), {
       target: { value: '부서 정기 회의(수정)' },
     });
 
-    await userEvent.click(screen.getByRole('button', { name: '저장' }));
+    await userEvent.click(screen.getByRole('button', { name: '일정 수정' }));
 
     await waitFor(() => expect(harness.updateDeptSchedule).toHaveBeenCalledTimes(1));
     return harness.updateDeptSchedule.mock.calls[0] as [number, Record<string, unknown>];
@@ -571,6 +527,46 @@ describe('ScheduleDeptClient 수정 본문 계약', () => {
     expect(Object.keys(body).filter((key) => FORBIDDEN_REQUEST_KEYS.includes(key))).toEqual([]);
     // 모킹이 건너뛴 진짜 방어선을 직접 태운다 — 실제 클라이언트가 요청 전에 걸던 검사다.
     expect(() => parseGeneratedOperationRequest(updateScheduleOperation, body)).not.toThrow();
+  });
+
+  it('상세를 다시 읽어 열고 그 버전과 참석자로 저장한다', async () => {
+    harness.getDeptSchedule.mockResolvedValue({
+      ...SERVER_SHAPED_ROW, version: 9, schdlBgngHm: '0930', schdlEndHm: '1000', bfhdNotiSeCd: 'MIN10',
+      attendees: [...SERVER_SHAPED_ROW.attendees, { esntlId: 'USR_B', userNm: '이참석', atndRspnsCd: 'WAIT' }],
+    });
+
+    const [, body] = await editAndSave();
+
+    expect(harness.getDeptSchedule).toHaveBeenCalledWith(42);
+    expect(body).toMatchObject({
+      version: 9, schdlBgngHm: '0930', schdlEndHm: '1000', bfhdNotiSeCd: 'MIN10', attendeeIds: ['USR_A', 'USR_B'],
+    });
+  });
+
+  // 다른 탭에서 개인 일정으로 바꾼 것을 부서로 고정된 창에서 저장하면 그 내용이 다시 부서에 공개된다.
+  it.each([
+    ['부서 공유가 아니게 된', { schdlSeCd: '2' }, '부서 공유가 아닌 일정으로 바뀌어 여기에서 고칠 수 없습니다. 목록을 새로 불러왔습니다.'],
+    ['고칠 수 없게 된', { editable: false }, '이 일정을 고칠 권한이 없습니다. 목록을 새로 불러왔습니다.'],
+  ])('%s 일정은 수정 창을 열지 않고 목록을 다시 읽는다', async (_label, changed, message) => {
+    harness.getDeptSchedule.mockResolvedValue({ ...SERVER_SHAPED_ROW, ...changed });
+    render(<ScheduleDeptClient />);
+    await screen.findByText('부서 정기 회의');
+    await userEvent.click(screen.getByRole('button', { name: '부서 정기 회의 수정' }));
+
+    await waitFor(() => expect(harness.toast).toHaveBeenCalledWith(message, 'error'));
+    await waitFor(() => expect(harness.getDeptScheduleList).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('상세를 읽지 못하면 수정 창을 열지 않고 이유를 알린다', async () => {
+    harness.getDeptSchedule.mockRejectedValue(Object.assign(new Error('Request failed'), { isAxiosError: true, response: { status: 503 } }));
+    render(<ScheduleDeptClient />);
+    await screen.findByText('부서 정기 회의');
+    await userEvent.click(screen.getByRole('button', { name: '부서 정기 회의 수정' }));
+
+    await waitFor(() => expect(harness.toast).toHaveBeenCalledWith('일정을 불러오지 못해 수정 창을 열지 않았습니다. 잠시 뒤 다시 시도해 주세요.', 'error'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '부서 정기 회의 수정' })).toBeEnabled();
   });
 
   // 종료일은 서버에서 비어 있을 수 있는데 이 폼에서는 필수다 — 빈 칸으로 열면 이름만 고쳐도 저장이 막힌다.
@@ -633,7 +629,7 @@ describe('ScheduleDeptClient 수정 본문 계약', () => {
     const view = render(<ScheduleDeptClient />);
     await screen.findByText('부서 정기 회의');
     await userEvent.click(screen.getByRole('button', { name: '부서 정기 회의 수정' }));
-    expect(await within(screen.getByRole('dialog')).findByRole('textbox', { name: /일정명/ })).toHaveValue('부서 정기 회의');
+    expect(within(await screen.findByRole('dialog')).getByRole('textbox', { name: /일정명/ })).toHaveValue('부서 정기 회의');
 
     harness.permissions = [];
     harness.version = 'v2';

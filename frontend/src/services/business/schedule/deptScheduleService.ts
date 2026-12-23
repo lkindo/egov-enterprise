@@ -9,6 +9,7 @@ import {
   getMonthlyScheduleOperation,
   getScheduleByDateRangeOperation,
   getScheduleOperation,
+  respondAttendanceOperation,
   updateScheduleOperation,
 } from '@/types/generated-operations';
 
@@ -90,6 +91,19 @@ class DeptScheduleService extends ApiService {
   }
 
   /**
+   * 참석자 본인의 참석·불참 응답
+   * @param schdlSn 일정 일련번호
+   * @param atndRspnsCd ACCEPT 참석 · DECLINE 불참
+   * @param version 읽은 버전. 그 사이 일정이 바뀌었으면 서버가 409 로 거부한다.
+   */
+  public async respondDeptScheduleAttendance(schdlSn: number, atndRspnsCd: 'ACCEPT' | 'DECLINE', version: number): Promise<void> {
+    return this.executeGenerated(respondAttendanceOperation, {
+      path: { schdlSn },
+      body: { atndRspnsCd, version },
+    });
+  }
+
+  /**
    * 일정 삭제
    * @param schdlSn 일정 일련번호
    * @param version 읽은 버전(낙관적 잠금)
@@ -106,6 +120,8 @@ export const deptScheduleService = new DeptScheduleService();
 
 export const getDeptScheduleList = deptScheduleService.getDeptScheduleList.bind(deptScheduleService);
 export const getDeptScheduleMonthList = deptScheduleService.getDeptScheduleMonthList.bind(deptScheduleService);
+export const getDeptSchedule = deptScheduleService.getDeptSchedule.bind(deptScheduleService);
 export const createDeptSchedule = deptScheduleService.createDeptSchedule.bind(deptScheduleService);
 export const updateDeptSchedule = deptScheduleService.updateDeptSchedule.bind(deptScheduleService);
+export const respondDeptScheduleAttendance = deptScheduleService.respondDeptScheduleAttendance.bind(deptScheduleService);
 export const deleteDeptSchedule = deptScheduleService.deleteDeptSchedule.bind(deptScheduleService);

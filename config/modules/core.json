@@ -66,14 +66,14 @@
     "commonCodeGroups": []
   },
   "databaseSnapshot": {
-    "source": "isolated PostgreSQL 17/public; repository migrations through V2_175 and explicit authorization Contract; physical inventory measured by raw composer migration replay (not OCI deployment state); MFA sequences are standalone, auth-site-setting, durable-work, user-rate-limit, sensitive-audit, approval-process, approval-temporary-draft, approval-saved-line, cms content, board change-history, event-application, policy-revision, password-change-history and department-task-comment sequences are table-owned",
+    "source": "isolated PostgreSQL 17/public; repository migrations through V2_176 and explicit authorization Contract; physical inventory measured by raw composer migration replay (not OCI deployment state); MFA sequences are standalone, auth-site-setting, durable-work, user-rate-limit, sensitive-audit, approval-process, approval-temporary-draft, approval-saved-line, cms content, board change-history, event-application, policy-revision, password-change-history and department-task-comment sequences are table-owned",
     "checkedAt": "2026-12-23T08:00:00.000Z",
-    "physicalTableCountExcludingFlyway": 104,
+    "physicalTableCountExcludingFlyway": 105,
     "physicalSequenceCount": 68,
     "physicalStandaloneSequenceCount": 6,
     "metaRows": {
       "meta_standard_words": 3388,
-      "meta_standard_terms": 13351,
+      "meta_standard_terms": 13354,
       "meta_standard_domains": 133
     }
   },

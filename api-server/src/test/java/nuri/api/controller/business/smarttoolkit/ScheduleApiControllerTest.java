@@ -1,9 +1,13 @@
 package nuri.api.controller.business.smarttoolkit;
 
+import nuri.business.service.schedule.ScheduleAttendanceService;
 import nuri.business.service.schedule.ScheduleService;
 import nuri.business.service.schedule.dto.ScheduleDto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -14,9 +18,15 @@ import org.springframework.http.MediaType;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import nuri.business.support.ControllerTestSupport;
 
@@ -27,6 +37,9 @@ class ScheduleApiControllerTest extends ControllerTestSupport {
 
     @MockitoBean
     private ScheduleService egovScheduleService;
+
+    @MockitoBean
+    private ScheduleAttendanceService scheduleAttendanceService;
 
     @Test
     @DisplayName("일정 목록 조회 성공")
@@ -228,6 +241,72 @@ class ScheduleApiControllerTest extends ControllerTestSupport {
 
         org.mockito.Mockito.verify(egovScheduleService).deleteSchedule(1L, "USER_01", null);
         org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    @DisplayName("참석 응답은 답과 읽은 버전을 서비스에 전달한다")
+    void respondAttendance_Success() throws Exception {
+        mockMvc.perform(patch("/api/v1/schedules/1/attendance")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"atndRspnsCd\":\"DECLINE\",\"version\":3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(scheduleAttendanceService).respond(1L, "DECLINE", 3);
+        verifyNoInteractions(egovScheduleService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"atndRspnsCd\":\"WAIT\",\"version\":0}", "{\"atndRspnsCd\":\"accept\",\"version\":0}",
+            "{\"atndRspnsCd\":\"ACCEPT\\n\",\"version\":0}", "{\"version\":0}", "{\"atndRspnsCd\":\"ACCEPT\",\"version\":-1}"})
+    @DisplayName("참석 응답은 참석·불참 밖의 값과 빠진 답, 음수 버전을 서비스 호출 전에 400 으로 거부한다")
+    void respondAttendance_RejectsInvalidBody(String body) throws Exception {
+        mockMvc.perform(patch("/api/v1/schedules/1/attendance")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(scheduleAttendanceService);
+    }
+
+    @Test
+    @DisplayName("일정 등록은 시각·미리 알림·참석자를 전달하고 조회 전용 값은 받지 않는다")
+    void createSchedule_ForwardsTimesReminderAndAttendees() throws Exception {
+        setMockUser("USER_01");
+        given(egovScheduleService.createSchedule(eq("USER_01"), any(ScheduleDto.class))).willReturn(4L);
+
+        mockMvc.perform(post("/api/v1/schedules")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"schdlNm":"회의","schdlBgngYmd":"20261020","schdlBgngHm":"0930","schdlEndHm":"1000",
+                         "bfhdNotiSeCd":"MIN10","attendeeIds":["USR_A"],"myAtndRspnsCd":"ACCEPT","attendeeCount":9}
+                        """))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<ScheduleDto> sent = ArgumentCaptor.forClass(ScheduleDto.class);
+        verify(egovScheduleService).createSchedule(eq("USER_01"), sent.capture());
+        assertThat(sent.getValue()).extracting(ScheduleDto::getSchdlBgngHm, ScheduleDto::getSchdlEndHm, ScheduleDto::getBfhdNotiSeCd)
+                .containsExactly("0930", "1000", "MIN10");
+        assertThat(sent.getValue().getAttendeeIds()).containsExactly("USR_A");
+        assertThat(sent.getValue().getMyAtndRspnsCd()).isNull();
+        assertThat(sent.getValue().getAttendeeCount()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "\"schdlBgngHm\":\"2400\",\"schdlEndHm\":\"2430\"", "\"schdlBgngHm\":\"9:30\",\"schdlEndHm\":\"1000\"",
+            "\"bfhdNotiSeCd\":\"MIN5\"", "\"attendeeIds\":[\"\"]", "\"attendeeIds\":[null]"})
+    @DisplayName("일정 수정은 잘못된 시각·미리 알림·빈 참석자를 서비스 호출 전에 400 으로 거부한다")
+    void updateSchedule_RejectsInvalidTimesReminderAndAttendees(String fields) throws Exception {
+        setMockUser("USER_01");
+
+        mockMvc.perform(put("/api/v1/schedules/1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"schdlNm\":\"회의\",\"schdlBgngYmd\":\"20261020\",\"version\":0," + fields + "}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(egovScheduleService);
     }
 
     private void setMockUser(String userId) {

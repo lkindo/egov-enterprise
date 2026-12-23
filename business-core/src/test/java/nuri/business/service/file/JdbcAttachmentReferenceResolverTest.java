@@ -153,7 +153,7 @@ class JdbcAttachmentReferenceResolverTest {
         assertThat(jdbc.paramsFor(AttachmentSource.BOARD))
                 .as("순서가 어긋나면 남의 식별자로 소유권을 판정하게 된다")
                 .containsExactly(ATCH_FILE_SN);
-        assertThat(jdbc.paramsFor(AttachmentSource.SCHEDULE)).containsExactly(LOGIN_ID, ATCH_FILE_SN);
+        assertThat(jdbc.paramsFor(AttachmentSource.SCHEDULE)).containsExactly(LOGIN_ID, ESNTL_ID, ATCH_FILE_SN);
 
         // NOTE: esntlId 2개(발신·수신 EXISTS) + atchFileSn. 등록자 축은 사본을 지워도 남아 쓰지 않는다.
         assertThat(jdbc.paramsFor(AttachmentSource.NOTE))
@@ -430,7 +430,7 @@ class JdbcAttachmentReferenceResolverTest {
         assertThat(jdbc.sqlFor(AttachmentSource.DEPT_TASK)).contains("WHERE t.atch_file_sn = ?");
         assertThat(jdbc.sqlFor(AttachmentSource.BANNER)).contains("WHERE atch_file_sn = ?");
         assertThat(jdbc.sqlFor(AttachmentSource.SCHEDULE))
-                .contains("u.user_id = ?", "WHERE s.atch_file_sn = ?");
+                .contains("u.user_id = ?", "a.user_insd_idntfr = ?", "WHERE s.atch_file_sn = ?");
         assertThat(jdbc.sqlFor(AttachmentSource.CMS_PAGE)).contains("WHERE f.atch_file_sn = ?");
         assertThat(jdbc.sqlFor(AttachmentSource.APPROVAL)).contains("WHERE s.atch_file_sn = ?");
         assertThat(jdbc.sqlFor(AttachmentSource.APPROVAL_REVISION)).contains("WHERE h.atch_file_sn = ?");

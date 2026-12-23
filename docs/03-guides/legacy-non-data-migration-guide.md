@@ -485,6 +485,10 @@ SELECT count(*) AS otp_credentials FROM tb_auth_otp_cert;
 | 완료·종결 | `DONE` | `cmptn_dt`(모르면 NULL. 완료가 아닌 행에 넣으면 제약이 거부한다) |
 | 상태를 모름 | `TODO` | 완료로 추정하지 않는다 |
 
+일정을 `tb_schdl_info` 로 옮길 때 레거시의 시각은 `schdl_bgng_hm`·`schdl_end_hm`(네 자리)에 넣는다. 한쪽만 있거나 종료가 시작보다 늦지 않으면
+제약이 거부하므로 둘 다 비워 종일로 둔다. `noti_prnmnt_dt` 는 비운다 — 값을 넣으면 [미리 알림](../../business-app/src/main/java/nuri/business/service/schedule/ScheduleReminderScheduler.java)이
+기동 뒤 첫 실행에서 아직 시작하지 않은 일정의 등록자와 참석자에게 간다.
+
 ```sql
 -- Q-J1 후속 작업 원장. 이관 직후 레거시 유형이 없어야 한다.
 SELECT job_se_nm, prcs_stts_nm, count(*) AS jobs

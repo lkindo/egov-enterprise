@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 445,
-    "generatedDescriptorCount": 445
+    "openApiOperationCount": 446,
+    "generatedDescriptorCount": 446
   },
   "target": {
     "generatedPercent": 100,
@@ -28,12 +28,12 @@
     ]
   },
   "summary": {
-    "total": 427,
-    "eligible": 403,
+    "total": 428,
+    "eligible": 404,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 403,
+      "generated": 404,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "c0335b473c387749c37d7bac73c8dc5eb280161a0d0fa13275204808acb94c83",
+  "inventoryHash": "5e6748afd675e2f077a1ddf7c48d8bd0214f4905da49c3142d8c09f3752dc21a",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -1648,6 +1648,22 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "be4939e32cf23df41d93"
+    },
+    {
+      "file": "frontend/src/services/business/schedule/deptScheduleService.ts",
+      "owner": "DeptScheduleService.respondDeptScheduleAttendance",
+      "ordinal": 1,
+      "enclosingMethod": "respondDeptScheduleAttendance",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "patch",
+      "target": "/api/v1/schedules/{schdlSn}/attendance",
+      "operationId": "respondAttendance",
+      "descriptorName": "respondAttendanceOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "28347c00b35568f35941"
     },
     {
       "file": "frontend/src/services/business/schedule/deptScheduleService.ts",

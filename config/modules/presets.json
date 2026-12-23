@@ -24,6 +24,10 @@
             "reason": "일정 HTTP 저장과 월별 조회를 실제 PostgreSQL에서 검증한다. 일정 기능이 없으면 ScheduleRepository와 tb_schdl_info가 없어 검사 대상이 없다."
           },
           {
+            "file": "api-server/src/test/java/nuri/api/schema/ScheduleWorkflowIntegrationTest.java",
+            "reason": "참석자 응답·미리 알림이 남기는 실제 알림 행과 동시 처리의 잠금을 검증한다. 일정 기능이 없으면 tb_schdl_atd가, 알림 기능이 없으면 tb_user_noti가 없어 이 통합 시험은 성립하지 않는다. 일정 단위 시험은 일정 기능과 함께 유지한다."
+          },
+          {
             "file": "api-server/src/test/java/nuri/api/schema/MemoReportRecipientIntegrityIntegrationTest.java",
             "reason": "기존 AssignmentRecipientIntegrityIntegrationTest의 메모 6검사를 도메인별로 분리했다. memoreport가 없는 core에서는 메모 검사만 제외하며 기존 쪽지·담당자 검사의 선택 범위는 유지한다."
           },
@@ -285,6 +289,10 @@
             "reason": "일정 HTTP 저장과 월별 조회를 실제 PostgreSQL에서 검증한다. 일정 기능이 없으면 ScheduleRepository와 tb_schdl_info가 없어 검사 대상이 없다."
           },
           {
+            "file": "api-server/src/test/java/nuri/api/schema/ScheduleWorkflowIntegrationTest.java",
+            "reason": "참석자 응답·미리 알림이 남기는 실제 알림 행과 동시 처리의 잠금을 검증한다. 일정 기능이 없으면 tb_schdl_atd가, 알림 기능이 없으면 tb_user_noti가 없어 이 통합 시험은 성립하지 않는다. 일정 단위 시험은 일정 기능과 함께 유지한다."
+          },
+          {
             "file": "api-server/src/test/java/nuri/api/schema/MemoReportRecipientIntegrityIntegrationTest.java",
             "reason": "기존 AssignmentRecipientIntegrityIntegrationTest의 메모 6검사를 도메인별로 분리했다. memoreport가 없는 collaboration에서는 메모 검사만 제외하고 쪽지·담당자 기존 14검사를 보존한다."
           },
@@ -518,6 +526,10 @@
           {
             "file": "api-server/src/test/java/nuri/api/schema/ScheduleCalendarQueryIntegrationTest.java",
             "reason": "일정 HTTP 저장과 월별 조회를 실제 PostgreSQL에서 검증한다. 일정 기능이 없으면 ScheduleRepository와 tb_schdl_info가 없어 검사 대상이 없다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/ScheduleWorkflowIntegrationTest.java",
+            "reason": "참석자 응답·미리 알림이 남기는 실제 알림 행과 동시 처리의 잠금을 검증한다. 일정 기능이 없으면 tb_schdl_atd가, 알림 기능이 없으면 tb_user_noti가 없어 이 통합 시험은 성립하지 않는다. 일정 단위 시험은 일정 기능과 함께 유지한다."
           },
           {
             "file": "api-server/src/test/java/nuri/api/schema/AddressBookSnapshotConcurrencyIntegrationTest.java",
@@ -762,6 +774,10 @@
           {
             "file": "api-server/src/test/java/nuri/api/schema/ScheduleCalendarQueryIntegrationTest.java",
             "reason": "일정 HTTP 저장과 월별 조회를 실제 PostgreSQL에서 검증한다. 일정 기능이 없으면 ScheduleRepository와 tb_schdl_info가 없어 검사 대상이 없다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/ScheduleWorkflowIntegrationTest.java",
+            "reason": "참석자 응답·미리 알림이 남기는 실제 알림 행과 동시 처리의 잠금을 검증한다. 일정 기능이 없으면 tb_schdl_atd가, 알림 기능이 없으면 tb_user_noti가 없어 이 통합 시험은 성립하지 않는다. 일정 단위 시험은 일정 기능과 함께 유지한다."
           },
           {
             "file": "api-server/src/test/java/nuri/api/schema/AddressBookSnapshotConcurrencyIntegrationTest.java",

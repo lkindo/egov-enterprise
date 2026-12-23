@@ -12,7 +12,7 @@ import {
   ExternalHrDtoRequestSchema,
 } from '@/types/generated-zod';
 import { pollFormSchema } from '@/app/admin/survey/manage/poll-form-validation';
-import { deptScheduleFormSchema } from '@/app/smart-toolkit/schedule/dept/schedule-form-validation';
+import { scheduleFormSchema } from '@/components/business/schedule/ScheduleCreateForm';
 
 const optionalDates = [
   ScheduleDtoRequestSchema.shape.schdlBgngYmd,
@@ -72,10 +72,10 @@ describe('generated calendar input contracts', () => {
     expect(OnlinePollManageRequestSchema.safeParse({ ...valid, pollEndYmd: '20260931' }).success).toBe(false);
   });
 
-  it('keeps generated date checks in the department schedule form', () => {
-    const valid = { schdlSeCd: '1', schdlNm: '일정', schdlCn: '', schdlPlcNm: '', schdlBgngYmd: '20260910', schdlEndYmd: '20260911' };
-    expect(deptScheduleFormSchema.safeParse(valid).success).toBe(true);
-    expect(deptScheduleFormSchema.safeParse({ ...valid, schdlEndYmd: '20260931' }).success).toBe(false);
-    expect(deptScheduleFormSchema.safeParse({ ...valid, schdlEndYmd: '20260909' }).success).toBe(false);
+  it('keeps generated date checks in the schedule form', () => {
+    const valid = { schdlSeCd: '1', schdlNm: '일정', allDay: true, schdlCn: '', schdlPlcNm: '', schdlBgngYmd: '20260910', schdlEndYmd: '20260911' };
+    expect(scheduleFormSchema.safeParse(valid).success).toBe(true);
+    expect(scheduleFormSchema.safeParse({ ...valid, schdlEndYmd: '20260931' }).success).toBe(false);
+    expect(scheduleFormSchema.safeParse({ ...valid, schdlEndYmd: '20260909' }).success).toBe(false);
   });
 });

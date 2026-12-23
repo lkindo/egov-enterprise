@@ -2,6 +2,8 @@ package nuri.business.service.schedule;
 
 import nuri.business.domain.file.FileMaster;
 import nuri.business.domain.schedule.Schedule;
+import nuri.business.domain.schedule.ScheduleAttendeeId;
+import nuri.business.domain.schedule.ScheduleAttendeeRepository;
 import nuri.business.domain.schedule.ScheduleRepository;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
@@ -22,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
@@ -61,6 +64,7 @@ class ScheduleAttachmentAccessTest {
                     frst_rgtr_id VARCHAR(20), schdl_se_cd VARCHAR(12), schdl_dept_id VARCHAR(20))
                 """);
         jdbc.execute("CREATE TABLE tb_user_info (user_id VARCHAR(20) PRIMARY KEY, ognz_id VARCHAR(20))");
+        jdbc.execute("CREATE TABLE tb_schdl_atd (schdl_sn BIGINT, user_insd_idntfr VARCHAR(20), PRIMARY KEY (schdl_sn, user_insd_idntfr))");
 
         // 서비스도 JDBC resolver와 같은 행을 읽는다. SecurityUtil과 권한 판정은 모킹하지 않는다.
         var repository = mock(ScheduleRepository.class);
@@ -83,7 +87,14 @@ class ScheduleAttachmentAccessTest {
         var mapper = mock(ScheduleMapper.class);
         when(mapper.toDto(any(Schedule.class))).thenAnswer(invocation ->
                 ScheduleDto.builder().schdlSn(invocation.<Schedule>getArgument(0).getSchdlSn()).build());
-        schedules = new ScheduleService(repository, mapper, users, mock(AttachmentAssignmentPolicy.class));
+        var attendees = mock(ScheduleAttendeeRepository.class);
+        when(attendees.existsById(any())).thenAnswer(invocation -> {
+            ScheduleAttendeeId id = invocation.getArgument(0);
+            return jdbc.queryForObject("SELECT count(*) FROM tb_schdl_atd WHERE schdl_sn = ? AND user_insd_idntfr = ?",
+                    Integer.class, id.getSchdlSn(), id.getUserInsdIdntfr()) > 0;
+        });
+        schedules = new ScheduleService(repository, mapper, users, mock(AttachmentAssignmentPolicy.class), attendees,
+                mock(ApplicationEventPublisher.class));
 
         AttachmentSourceContributor source = () -> List.of(AttachmentSource.SCHEDULE);
         files = new FileAccessPolicy(new JdbcAttachmentReferenceResolver(jdbc, List.of(source)));
@@ -169,6 +180,30 @@ class ScheduleAttachmentAccessTest {
         assertBodyAccess(1L, false);
         assertBodyAccess(2L, readableReference);
         assertFileAccess(readableReference);
+    }
+
+    /** 참석자가 되면 개인 일정도 보지만, 참석자라는 이유로 첨부를 지우거나 다른 곳에 붙일 수는 없다. */
+    @Test
+    void attendeeReadsPrivateScheduleAndItsAttachmentOnlyWhileInvited() {
+        addUser("viewer", "DEPT2");
+        addSchedule(1L, "owner", "2", "DEPT1");
+        authenticate("viewer", "internal-view", List.of("SCHEDULE_READ"));
+        assertBodyAccess(1L, false);
+        assertFileAccess(false);
+
+        jdbc.update("INSERT INTO tb_schdl_atd VALUES (1, 'internal-view')");
+        assertBodyAccess(1L, true);
+        assertFileAccess(true);
+        assertThatThrownBy(() -> files.assertDeletable(file)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> files.assertAttachable(file)).isInstanceOf(BusinessException.class);
+
+        // 로그인 ID 로 넣은 행은 근거가 아니고, 일정 조회 권한이 없으면 참석자라도 첨부를 열지 못한다.
+        jdbc.update("UPDATE tb_schdl_atd SET user_insd_idntfr = 'viewer'");
+        assertBodyAccess(1L, false);
+        assertFileAccess(false);
+        jdbc.update("UPDATE tb_schdl_atd SET user_insd_idntfr = 'internal-view'");
+        authenticate("viewer", "internal-view", List.of());
+        assertFileAccess(false);
     }
 
     @Test

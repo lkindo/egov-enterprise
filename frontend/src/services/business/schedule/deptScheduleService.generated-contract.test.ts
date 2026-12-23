@@ -80,6 +80,22 @@ describe('deptScheduleService generated contract', () => {
     });
   });
 
+  it('참석 응답은 답과 읽은 버전을 PATCH 로 보내고, 미응답으로는 보내지 않는다', async () => {
+    client.requestRaw.mockResolvedValueOnce(successEnvelope(null));
+    await deptScheduleService.respondDeptScheduleAttendance(7, 'DECLINE', 3);
+    expect(client.requestRaw).toHaveBeenCalledWith({
+      url: 'schedules/7/attendance',
+      method: 'patch',
+      data: { atndRspnsCd: 'DECLINE', version: 3 },
+    });
+
+    client.requestRaw.mockClear();
+    await expect(deptScheduleService.respondDeptScheduleAttendance(7, 'WAIT' as never, 3)).rejects.toThrow(
+      '생성 API 요청이 OpenAPI 계약과 일치하지 않습니다.',
+    );
+    expect(client.requestRaw).not.toHaveBeenCalled();
+  });
+
   it('ScheduleDto와 다른 응답은 경계에서 거부한다', async () => {
     client.getRaw.mockResolvedValueOnce(successEnvelope({ schdlNm: 42 }));
 
@@ -105,7 +121,7 @@ describe('deptScheduleService generated contract', () => {
     expect(client.requestRaw).not.toHaveBeenCalled();
   });
 
-  it.each(['schdlSn', 'schdlPicId', 'schdlDeptId', 'schdlIpAddr', 'frstRgtrId', 'crtDt', 'lastMdfrId', 'mdfcnDt'])(
+  it.each(['schdlSn', 'attendees', 'attendeeCount', 'myAtndRspnsCd', 'schdlPicId', 'schdlDeptId', 'schdlIpAddr', 'frstRgtrId', 'crtDt', 'lastMdfrId', 'mdfcnDt'])(
     '서버 소유 필드 %s는 등록과 수정 요청에서 거부한다', async (field) => {
       const forged = { ...scheduleInput, [field]: 'forged' };
       await expect(deptScheduleService.createDeptSchedule(forged)).rejects.toThrow('허용되지 않은 필드');

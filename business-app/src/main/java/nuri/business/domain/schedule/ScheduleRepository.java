@@ -1,19 +1,46 @@
 package nuri.business.domain.schedule;
 
+import java.time.LocalDateTime;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import java.util.List;
 
 @Repository
-public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
+public interface ScheduleRepository extends JpaRepository<Schedule, Long>, ScheduleRepositoryCustom {
+
+    /** 표시 순서 — 시작일, 같은 날은 종일 일정 먼저, 시작 시각, 등록 순. DB 에 맡기면 화면을 열 때마다 순서가 달라질 수 있다. */
+    String DISPLAY_ORDER = "ORDER BY s.schdlBgngYmd ASC, CASE WHEN s.schdlBgngHm IS NULL THEN 0 ELSE 1 END ASC, "
+            + "s.schdlBgngHm ASC, s.schdlSn ASC";
+
+    /** 미리 알림을 보낼 일정. 등록자는 감사 열의 로그인 ID 다. */
+    record ReminderCandidate(Long schdlSn, LocalDateTime notiPrnmntDt, String frstRgtrId) {
+    }
+
+    @Query("SELECT new nuri.business.domain.schedule.ScheduleRepository$ReminderCandidate(s.schdlSn, s.notiPrnmntDt, s.frstRgtrId) "
+            + "FROM Schedule s WHERE s.notiPrnmntDt <= :now AND s.schdlSn > :afterSn ORDER BY s.schdlSn ASC")
+    List<ReminderCandidate> findReminderCandidates(@Param("now") LocalDateTime now, @Param("afterSn") Long afterSn,
+                                                   Limit limit);
+
+    boolean existsByNotiPrnmntDtLessThanEqual(LocalDateTime now);
+
+    /**
+     * 보낼 시각이 읽은 값 그대로일 때만 비운다. 0 이면 그 사이 다른 실행이 보냈거나 일정이 바뀐 것이라 보내지 않는다.
+     * 버전과 수정일시는 올리지 않는다 — 열어 둔 수정 화면의 저장이 409 가 되지 않게 한다.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Schedule s SET s.notiPrnmntDt = NULL WHERE s.schdlSn = :schdlSn AND s.notiPrnmntDt = :notiPrnmntDt")
+    int clearReminder(@Param("schdlSn") Long schdlSn, @Param("notiPrnmntDt") LocalDateTime notiPrnmntDt);
+
     // [개인 축] 내가 담당자인 일정. 담당자는 반드시 맞아야 한다(비면 아무것도 돌려주지 않는다). 검색어(schdlNm 부분일치)는 비어 있으면 무시한다.
     @Query("SELECT s FROM Schedule s WHERE (:schdlSeCd IS NULL OR s.schdlSeCd = :schdlSeCd) AND s.schdlPicId = :userId "
             + "AND (:searchWrd IS NULL OR :searchWrd = '' OR LOWER(s.schdlNm) LIKE LOWER(CONCAT('%', :searchWrd, '%')) ESCAPE '!') "
-            + "ORDER BY s.schdlBgngYmd ASC, s.schdlSn ASC")
+            + DISPLAY_ORDER)
     Page<Schedule> searchSchedules(@Param("schdlSeCd") String schdlSeCd, @Param("userId") String userId,
                                    @Param("searchWrd") String searchWrd, Pageable pageable);
 
@@ -22,24 +49,26 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
     //   화면명(부서 일정 관리)·스키마(schdlSeCd '1'=부서, schdlDeptId)와 동작이 어긋나 있던 것을 바로잡는다.
     @Query("SELECT s FROM Schedule s WHERE (:schdlSeCd IS NULL OR s.schdlSeCd = :schdlSeCd) AND s.schdlDeptId = :deptId "
             + "AND (:searchWrd IS NULL OR :searchWrd = '' OR LOWER(s.schdlNm) LIKE LOWER(CONCAT('%', :searchWrd, '%')) ESCAPE '!') "
-            + "ORDER BY s.schdlBgngYmd ASC, s.schdlSn ASC")
+            + DISPLAY_ORDER)
     Page<Schedule> searchDeptSchedules(@Param("schdlSeCd") String schdlSeCd, @Param("deptId") String deptId,
                                        @Param("searchWrd") String searchWrd, Pageable pageable);
 
     // 기간 겹침(overlap) 조건: bgng <= 구간끝 AND end(NULL·기존 빈 문자열이면 bgng) >= 구간시작.
     // '시작 또는 종료가 구간 안'만 보던 기존 조건은 구간을 완전히 감싸는 장기 일정을 누락했다.
-    // [범위] 캘린더는 '내 일정 + 우리 부서 일정 + 전사 일정'을 함께 보여준다. 내가 담당자인 건, 부서 구분('1')이며
-    //   내 부서인 건, 전사 구분('3')인 건을 합집합으로 조회한다.
-    @Query("SELECT s FROM Schedule s WHERE (s.schdlPicId = :userId OR (s.schdlSeCd = '1' AND s.schdlDeptId = :deptId) OR s.schdlSeCd = '3') "
+    // [범위] 캘린더는 '내 일정 + 우리 부서 일정 + 전사 일정 + 내가 참석자인 일정'을 함께 보여준다. 한 조건으로 거르므로 여러
+    //   근거에 걸리는 일정도 한 번만 나온다. 담당자는 로그인 ID, 참석자는 esntlId 라 사용자 행으로 잇는다.
+    @Query("SELECT s FROM Schedule s WHERE (s.schdlPicId = :userId OR (s.schdlSeCd = '1' AND s.schdlDeptId = :deptId) OR s.schdlSeCd = '3' "
+            + "OR EXISTS (SELECT 1 FROM ScheduleAttendee a, User u WHERE a.id.schdlSn = s.schdlSn "
+            + "  AND a.id.userInsdIdntfr = u.esntlId AND u.userId = :userId)) "
             + "AND s.schdlBgngYmd <= CONCAT(:yearMonth, '31') AND COALESCE(NULLIF(s.schdlEndYmd, ''), s.schdlBgngYmd) >= CONCAT(:yearMonth, '01') "
-            // [2026-09-26 DIP C7] 같은 날 일정의 표시 순서를 DB 에 맡기지 않는다 — 시작일, 등록 순.
-            + "ORDER BY s.schdlBgngYmd ASC, s.schdlSn ASC")
+            + DISPLAY_ORDER)
     List<Schedule> findMonthlySchedules(@Param("userId") String userId, @Param("deptId") String deptId,
                                         @Param("yearMonth") String yearMonth);
 
-    // 기간 겹침 + 캘린더 3단계 공개 범위(내 일정 + 현재 소속 부서 공유 '1' + 전사 '3', findMonthlySchedules 와 동일).
+    // 기간 겹침 + 캘린더 공개 범위(내 일정 + 현재 소속 부서 공유 '1' + 전사 '3' + 내가 참석자, findMonthlySchedules 와 동일).
     // 단일 SQL 스냅샷에서 사용자 소속(u.ognzId)을 함께 읽고 Java 의 String.isBlank() 로 공백·미배정 폴백(:defaultDeptId)을 판정한다.
-    @Query("SELECT s, u.ognzId FROM Schedule s LEFT JOIN User u ON (:userId IS NOT NULL AND u.userId = :userId) "
+    @Query("SELECT s, u.ognzId, CASE WHEN EXISTS (SELECT 1 FROM ScheduleAttendee a WHERE a.id.schdlSn = s.schdlSn "
+            + "AND a.id.userInsdIdntfr = u.esntlId) THEN TRUE ELSE FALSE END FROM Schedule s LEFT JOIN User u ON (:userId IS NOT NULL AND u.userId = :userId) "
             + "WHERE ("
             + "(:userId IS NOT NULL AND s.schdlPicId = :userId) "
             + "OR (s.schdlSeCd = '1' AND ("
@@ -55,9 +84,10 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
             + "  )) "
             + "  OR (u.ognzId IS NOT NULL AND NULLIF(u.ognzId, '') IS NOT NULL AND s.schdlDeptId = u.ognzId)"
             + ")) "
-            + "OR s.schdlSeCd = '3') "
+            + "OR s.schdlSeCd = '3' "
+            + "OR EXISTS (SELECT 1 FROM ScheduleAttendee a WHERE a.id.schdlSn = s.schdlSn AND a.id.userInsdIdntfr = u.esntlId)) "
             + "AND s.schdlBgngYmd <= :endDate AND COALESCE(NULLIF(s.schdlEndYmd, ''), s.schdlBgngYmd) >= :startDate "
-            + "ORDER BY s.schdlBgngYmd ASC, s.schdlSn ASC")
+            + DISPLAY_ORDER)
     List<Object[]> findVisibleScheduleSnapshotsByDateRange(@Param("userId") String userId,
                                                            @Param("defaultDeptId") String defaultDeptId,
                                                            @Param("startDate") String startDate,
@@ -72,7 +102,7 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
                     if (normalizedUserId != null && normalizedUserId.equals(s.getSchdlPicId())) {
                         return true;
                     }
-                    if ("3".equals(s.getSchdlSeCd())) {
+                    if ("3".equals(s.getSchdlSeCd()) || Boolean.TRUE.equals(row[2])) {
                         return true;
                     }
                     if (!"1".equals(s.getSchdlSeCd())) {
@@ -89,6 +119,6 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
     }
 
     @Query("SELECT s FROM Schedule s WHERE (:schdlSeCd IS NULL OR s.schdlSeCd = :schdlSeCd) AND s.schdlPicId = :ownerId AND s.schdlBgngYmd <= :endDate AND COALESCE(NULLIF(s.schdlEndYmd, ''), s.schdlBgngYmd) >= :startDate "
-            + "ORDER BY s.schdlBgngYmd ASC, s.schdlSn ASC")
+            + DISPLAY_ORDER)
     List<Schedule> findSchedulesByDateRange(@Param("schdlSeCd") String schdlSeCd, @Param("ownerId") String ownerId, @Param("startDate") String startDate, @Param("endDate") String endDate);
 }

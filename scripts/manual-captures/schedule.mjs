@@ -52,6 +52,8 @@ async function seedScheduleData(apiUrl, credentials) {
       schdlNm: '부서 주간 회의',
       schdlBgngYmd: kstYmd(0),
       schdlEndYmd: kstYmd(0),
+      schdlBgngHm: '1000',
+      schdlEndHm: '1100',
       schdlPlcNm: '대회의실',
       schdlCn: '분기 추진 현황 공유 및 안건 검토',
       schdlSeCd: '1',

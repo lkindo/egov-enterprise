@@ -178,6 +178,11 @@ nuri:
     deadline-reminder:
       enabled: ${DEPT_JOB_DEADLINE_REMINDER_ENABLED:true}
       cron: "0 0 9-12 * * *"   # 매일 09~12시 정각 (Asia/Seoul)
+  # 등록자가 고른 때에 일정을 미리 알린다(ScheduleReminderScheduler). 일정마다 한 번이며, 서버가 멈춰 있었으면 시작 전까지 늦게라도 보낸다.
+  schedule:
+    reminder:
+      enabled: ${SCHEDULE_REMINDER_ENABLED:true}
+      cron: "0 * * * * *"   # 1분마다 (Asia/Seoul)
 
   log:
     # 로그 보존정책(LogRetentionScheduler, docs/04-operations/log-retention-policy.md).

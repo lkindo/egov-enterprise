@@ -1,12 +1,30 @@
+export interface ScheduleAttendee {
+  esntlId?: string;
+  userNm?: string;
+  deptNm?: string;
+  /** WAIT 미응답 · ACCEPT 참석 · DECLINE 불참 */
+  atndRspnsCd?: string;
+  rspnsDt?: string;
+}
+
 interface Schedule {
   schdlSn: number;
   schdlSeCd: string; // 1 (부서) 2 (개인)
   schdlDeptId?: string;
   schdlKndCd?: string;
-  // ⚠ 물리 컬럼은 varchar(8), DTO 는 @Size(max = 8) — 'yyyyMMdd' 다. 시각 정보는 스키마에 없다.
-  //   (종전 주석 'yyyyMMddHHmm' 은 오기였고, 실제로 16자를 보내던 등록 화면은 400 을 받고 있었다.)
+  // ⚠ 물리 컬럼은 varchar(8), DTO 는 @Size(max = 8) — 'yyyyMMdd' 다. 시각을 붙여 보내면 400 이다.
   schdlBgngYmd: string; // yyyyMMdd
   schdlEndYmd: string;  // yyyyMMdd
+  /** 시작·종료 시각(HHmm). 둘 다 없으면 종일이다. */
+  schdlBgngHm?: string;
+  schdlEndHm?: string;
+  /** 미리 알림을 보낼 때(MIN10·MIN30·HOUR1·DAY1·DAY0). 없으면 보내지 않는다. */
+  bfhdNotiSeCd?: string;
+  /** 참석자. 상세 조회에만 실린다. */
+  attendees?: ScheduleAttendee[];
+  attendeeCount?: number;
+  /** 내 참석 응답. 참석자가 아니면 없다. */
+  myAtndRspnsCd?: string;
   schdlNm: string;
   schdlCn: string;
   schdlPlcNm?: string;

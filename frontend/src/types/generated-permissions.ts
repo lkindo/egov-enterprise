@@ -239,7 +239,7 @@ export const PERMISSION_CODES = [
   "BOARD_PIN"
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
-export const PERMISSION_CATALOG_VERSION = "a24e29d039146421cc5ceecb38872f7b5069780b78404e872aef6fe1b92b8403";
+export const PERMISSION_CATALOG_VERSION = "90c7ad4a490bc9e6b4996c80a7175e2e073736c0488bb546b30bf1a45ee42d0b";
 export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]>> = {
   "/": [],
   "/admin": [
@@ -503,6 +503,7 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   "/smart-toolkit/dept-job/[id]": [],
   "/smart-toolkit/dept-job/create": [],
   "/smart-toolkit/schedule": [],
+  "/smart-toolkit/schedule/[id]": [],
   "/smart-toolkit/schedule/dept": [],
   "/smart-toolkit/work-report": [],
   "/survey": [],

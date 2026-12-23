@@ -12,6 +12,7 @@ import nuri.business.domain.deptjob.DeptJobComment;
 import nuri.business.domain.deptjob.DeptJobCommentRepository;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
+import nuri.business.service.user.NotificationReceivers.LockedUsers;
 import nuri.business.service.deptjob.dto.DeptJobCommentDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
@@ -89,7 +90,7 @@ public class DeptJobCommentService extends BaseAbstractService {
         // 쓴 사람의 외래키 검사도 그 계정의 행을 기다린다. 받는 사람만 먼저 잠그면 계정 삭제와 서로 기다릴 수 있어 함께 잠근다.
         Set<String> usersToLock = new HashSet<>(receivers);
         usersToLock.add(author);
-        DeptJobPeople.LockedUsers lockedUsers = people.lockInOrder(usersToLock);
+        LockedUsers lockedUsers = people.lockInOrder(usersToLock);
         if (lockedUsers.find(author).isEmpty()) {
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
         }

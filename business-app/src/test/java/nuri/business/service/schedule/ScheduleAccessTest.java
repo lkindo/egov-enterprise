@@ -34,6 +34,8 @@ class ScheduleAccessTest {
     @Mock ScheduleMapper mapper;
     @Mock UserRepository users;
     @Mock AttachmentAssignmentPolicy attachments;
+    @Mock nuri.business.domain.schedule.ScheduleAttendeeRepository attendees;
+    @Mock org.springframework.context.ApplicationEventPublisher events;
     @InjectMocks ScheduleService service;
 
     @AfterEach void clearAuthentication() { SecurityContextHolder.clearContext(); }

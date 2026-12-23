@@ -1,7 +1,10 @@
 import { expect,test } from '../fixtures/browser-test';
 import { waitForHydration } from '../fixtures/hydration';
+import { anonymousCsrfRequestState } from '../fixtures/csrf';
+import { createVisualAdmin } from '../fixtures/visual-admin';
 import { getAdminBearerToken } from '../utils/admin-token';
-import { screenYmd } from '../helpers/screen-date';
+import { screenDate, screenYmd } from '../helpers/screen-date';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 /**
  * 화면 동작이 부른 응답을 기다리는 상한. 요청이 나가지 않으면 시험 제한 시간까지 매달리지 않고 실패해,
  * finally 의 정리가 살아 있는 컨텍스트에서 돈다(2026-11-10 격리 E2E 에서 180초 매달린 뒤 정리가 끊겼다).
@@ -217,6 +220,117 @@ test.describe('캘린더 조작', () => {
                 }
             }
         });
+        test('일정 상세: 참석자가 알림에서 열어 답하고 등록자가 수정·삭제한다', async ({ page, adminRequest, actorPage, baseURL, playwright }) => {
+            const name = `${PREFIX}Attend_${Date.now()}`;
+            const day = screenYmd(1);
+            const memberRequest = await playwright.request.newContext({ baseURL, ...anonymousCsrfRequestState(baseURL) });
+            const member = await createVisualAdmin(memberRequest, baseURL!, { group: 'ROLE_USER' });
+            const { page: memberPage } = await actorPage({ storageState: member.storageState });
+            let schdlSn = 0;
+            let deleted = false;
+            const attendance = (target: typeof page) => target.getByRole('group', { name: '내 참석 여부', exact: true });
+            const answer = async (label: '참석' | '불참') => {
+                const [response] = await Promise.all([
+                    memberPage.waitForResponse((candidate) => new URL(candidate.url()).pathname === `${SCHEDULE_API}/${schdlSn}/attendance`
+                        && candidate.request().method() === 'PATCH', RESPONSE_WAIT),
+                    attendance(memberPage).getByRole('button', { name: label, exact: true }).click(),
+                ]);
+                expect(response.status(), `${label} 응답이 저장돼야 한다`).toBe(200);
+                await expect(attendance(memberPage).getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true');
+            };
+            try {
+                // 등록 — 내일 14:00~15:00 개인 일정에 참석자를 한 명 넣는다.
+                await page.goto('/smart-toolkit/schedule');
+                const openCreate = page.getByRole('button', { name: '일정 등록', exact: true });
+                await waitForHydration(openCreate);
+                await openCreate.click();
+                const createDialog = page.getByRole('dialog', { name: '일정 등록', exact: true });
+                await createDialog.locator('input[name="schdlNm"]').fill(name);
+                await createDialog.getByRole('checkbox', { name: '종일', exact: true }).click();
+                await createDialog.getByLabel(/^시작일/).fill(screenDate(1));
+                await createDialog.getByLabel(/^종료일/).fill(screenDate(1));
+                await createDialog.getByLabel(/^시작 시각/).fill('14:00');
+                await createDialog.getByLabel(/^종료 시각/).fill('15:00');
+                await createDialog.getByRole('button', { name: '참석자 추가', exact: true }).click();
+                const picker = page.getByRole('dialog', { name: '참석자 검색', exact: true });
+                await picker.getByRole('textbox', { name: '사용자 검색어 입력' }).fill('최고관리자');
+                await picker.getByRole('button', { name: '검색', exact: true }).click();
+                await picker.getByRole('button').filter({ has: page.getByText(`고유 ID: ${member.esntlId}`, { exact: true }) }).click();
+                await expect(createDialog.getByRole('group', { name: '참석자 (1명)', exact: true })).toBeVisible();
+                const [created] = await Promise.all([
+                    page.waitForResponse((response) => new URL(response.url()).pathname === SCHEDULE_API
+                        && response.request().method() === 'POST', RESPONSE_WAIT),
+                    createDialog.getByRole('button', { name: '일정 등록', exact: true }).click(),
+                ]);
+                expect(created.status(), '참석자가 있는 일정 등록이 성공해야 한다').toBe(201);
+                schdlSn = (await created.json()).data as number;
+                await expect(createDialog).toBeHidden();
+                const stored = async () => (await (await adminRequest.get(`${SCHEDULE_API}/${schdlSn}`)).json()).data;
+                expect(await stored()).toMatchObject({
+                    schdlSeCd: '2', schdlBgngYmd: day, schdlBgngHm: '1400', schdlEndHm: '1500', bfhdNotiSeCd: 'MIN30',
+                    attendees: [{ esntlId: member.esntlId, atndRspnsCd: 'WAIT' }],
+                });
+
+                // 참석자 — 초대 알림이 상세 화면을 열고, 거기서 답한다. 남의 개인 일정이지만 참석자라 보이고 고치지는 못한다.
+                await memberPage.goto('/admin/notifications');
+                const openInvitation = memberPage.getByRole('button', { name: '일정에 초대되었습니다 열기' });
+                await waitForHydration(openInvitation);
+                await openInvitation.click();
+                await expect(memberPage).toHaveURL(new RegExp(`/smart-toolkit/schedule/${schdlSn}$`), { timeout: 30000 });
+                await expect(memberPage.getByRole('heading', { level: 1, name, exact: true })).toBeVisible({ timeout: 30000 });
+                await expect(memberPage.getByText('14:00 ~ 15:00', { exact: true })).toBeVisible();
+                await expect(memberPage.getByRole('button', { name: '수정', exact: true })).toHaveCount(0);
+                await answer('불참');
+                await answer('참석');
+                expect((await stored()).attendees[0].atndRspnsCd).toBe('ACCEPT');
+
+                // 등록자 — 상세 화면에서 시각을 늦추면 종료도 길이만큼 옮겨지고, 참석자의 답은 다시 미응답이 된다.
+                await page.goto(`/smart-toolkit/schedule/${schdlSn}`);
+                const people = page.getByRole('list', { name: '참석자 목록', exact: true });
+                await expect(people.getByRole('listitem')).toContainText('참석', { timeout: 30000 });
+                const openEdit = page.getByRole('button', { name: '수정', exact: true });
+                await waitForHydration(openEdit);
+                await openEdit.click();
+                const editDialog = page.getByRole('dialog', { name: '일정 수정', exact: true });
+                await editDialog.getByLabel(/^시작 시각/).fill('16:00');
+                await expect(editDialog.getByLabel(/^종료 시각/)).toHaveValue('17:00');
+                const [updated] = await Promise.all([
+                    page.waitForResponse((response) => new URL(response.url()).pathname === `${SCHEDULE_API}/${schdlSn}`
+                        && response.request().method() === 'PUT', RESPONSE_WAIT),
+                    editDialog.getByRole('button', { name: '일정 수정', exact: true }).click(),
+                ]);
+                expect(updated.status(), '상세 화면의 수정이 저장돼야 한다').toBe(200);
+                await expect(page.getByText('16:00 ~ 17:00', { exact: true })).toBeVisible();
+                await expect(people.getByRole('listitem')).toContainText('미응답');
+
+                // 삭제하면 달력으로 돌아가고, 참석자가 다시 열면 없는 일정이라고 알린다.
+                await page.getByRole('button', { name: '일정 삭제', exact: true }).click();
+                const [removed] = await Promise.all([
+                    page.waitForResponse((response) => new URL(response.url()).pathname === `${SCHEDULE_API}/${schdlSn}`
+                        && response.request().method() === 'DELETE', RESPONSE_WAIT),
+                    page.getByRole('dialog', { name: '일정 삭제', exact: true }).getByRole('button', { name: '삭제', exact: true }).click(),
+                ]);
+                expect(removed.status(), '상세 화면의 삭제가 저장돼야 한다').toBe(200);
+                deleted = true;
+                await expect(page).toHaveURL(/\/smart-toolkit\/schedule$/, { timeout: 30000 });
+                const gone = await memberRequest.get(`${SCHEDULE_API}/${schdlSn}`, { headers: member.authorization });
+                expect(gone.status()).toBe(404);
+            }
+            finally {
+                try {
+                    await page.goto('about:blank');
+                    await memberPage.goto('about:blank');
+                    if (schdlSn && !deleted) {
+                        const cleanup = await deleteOwnedVersionedFixture(adminRequest, `${SCHEDULE_API}/${schdlSn}`);
+                        expect(cleanup.status(), '이 시험이 만든 일정을 정리한다').toBe(200);
+                    }
+                }
+                finally {
+                    try { await member.dispose(); }
+                    finally { await memberRequest.dispose(); }
+                }
+            }
+        });
         test('부서 일정: 검색·등록·수정·삭제가 서버에 반영된다', async ({ page, request }) => {
             const unique = `${Date.now()}`;
             const today = screenYmd();
@@ -255,7 +369,7 @@ test.describe('캘린더 조작', () => {
                 await waitForHydration(search);
 
                 await searchFor(listed);
-                const period = `${today.slice(0, 4)}.${today.slice(4, 6)}.${today.slice(6)}`;
+                const period = `${today.slice(0, 4)}-${today.slice(4, 6)}-${today.slice(6)}`;
                 await expect(row(listed), '서버가 준 부서 일정과 기간이 표에 보여야 한다').toContainText(period);
                 await expect(row(listed), '시작일과 종료일이 같은 하루 일정은 ~ 없이 하루만 보여야 한다').not.toContainText('~');
                 await searchFor(`${listed}_없음`);
@@ -265,11 +379,11 @@ test.describe('캘린더 조작', () => {
                 // 등록
                 await page.getByRole('button', { name: '일정 등록', exact: true }).click();
                 const createDialog = page.getByRole('dialog', { name: '일정 등록', exact: true });
-                await createDialog.locator('#schdlNm').fill(created);
+                await createDialog.locator('input[name="schdlNm"]').fill(created);
                 const [createResponse] = await Promise.all([
                     page.waitForResponse((response) => new URL(response.url()).pathname === SCHEDULE_API
                         && response.request().method() === 'POST', RESPONSE_WAIT),
-                    createDialog.getByRole('button', { name: '저장', exact: true }).click(),
+                    createDialog.getByRole('button', { name: '일정 등록', exact: true }).click(),
                 ]);
                 expect(createResponse.status(), '화면에서 부서 일정 등록이 성공해야 한다').toBe(201);
                 createdSn = (await createResponse.json()).data as number;
@@ -284,12 +398,12 @@ test.describe('캘린더 조작', () => {
                 // 수정
                 await row(created).getByRole('button', { name: `${created} 수정`, exact: true }).click();
                 const editDialog = page.getByRole('dialog', { name: '일정 수정', exact: true });
-                await expect(editDialog.locator('#schdlNm')).toHaveValue(created);
-                await editDialog.locator('#schdlNm').fill(edited);
+                await expect(editDialog.locator('input[name="schdlNm"]')).toHaveValue(created);
+                await editDialog.locator('input[name="schdlNm"]').fill(edited);
                 const [updateResponse] = await Promise.all([
                     page.waitForResponse((response) => new URL(response.url()).pathname === `${SCHEDULE_API}/${createdSn}`
                         && response.request().method() === 'PUT', RESPONSE_WAIT),
-                    editDialog.getByRole('button', { name: '저장', exact: true }).click(),
+                    editDialog.getByRole('button', { name: '일정 수정', exact: true }).click(),
                 ]);
                 expect(updateResponse.status(), '화면에서 부서 일정 수정이 성공해야 한다').toBe(200);
                 await expect(editDialog).toBeHidden();

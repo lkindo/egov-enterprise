@@ -77,6 +77,8 @@ services:
       NOTIFICATION_RETENTION_READ_MONTHS:
       # 업무 마감 알림(전날·당일 09~12시, 업무마다 하루 한 번). 기본 활성이며 알림 기능이 없는 구성에서는 아무에게도 가지 않는다.
       DEPT_JOB_DEADLINE_REMINDER_ENABLED: ${DEPT_JOB_DEADLINE_REMINDER_ENABLED:-true}
+      # 일정 미리 알림(등록자가 고른 때에 한 번). 기본 활성이며 알림 기능이 없는 구성에서는 아무에게도 가지 않는다.
+      SCHEDULE_REMINDER_ENABLED: ${SCHEDULE_REMINDER_ENABLED:-true}
       # SMS 발송 이력 보존·파기 — 기본 비활성, 개월 수 미지정 시 앱 기본값(6개월) 적용.
       SMS_RETENTION_ENABLED: ${SMS_RETENTION_ENABLED:-false}
       SMS_RETENTION_MONTHS:
