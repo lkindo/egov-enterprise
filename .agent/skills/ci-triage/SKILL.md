@@ -55,9 +55,10 @@ description: PR·main CI 나 정기 워크플로가 붉을 때 쓴다 — 기반
 
 ## 4. 정기 워크플로를 지킨다
 
-PR 이 없는 정기 실행(ZAP·이관 도구·재사용 nightly·NVD·릴리스)은 붉어도 아무도 보지 않는다. 작업을 마무리할 때
-`gh run list --workflow <파일> --limit 3` 으로 최근 결과를 보고, **두 번 연속 실패**면 실패 단계와 로그를 위 표로 가른 뒤
-사용자에게 보고한다. 원인이 저장소 밖(키 만료·외부 서비스)이면 고치지 말고 필요한 조치만 알린다.
+작업을 마무리할 때 예약 실행은 `npm run ci:flaky-report -- --scheduled-only`로, 예약이 없는 릴리스는
+`gh run list --workflow release.yml --status completed --limit 3`으로 따로 확인한다. 두 번 연속 실패하면 실패 단계·로그를 대조해 사용자에게 보고한다.
+예약 실행의 연속 실패는 [SOP §6.2](../../../docs/03-guides/orchestration-protocol.md#62-검증은-한-커밋에-한-번)에 따라 추적한다.
+저장소 밖의 원인은 필요한 조치만 알린다. [CI 가이드](../../../docs/03-guides/cicd-pipeline.md)에서 실행 요약과 상세 진단의 범위를 확인한다.
 
 ## 하지 않는 것
 
