@@ -20,7 +20,6 @@ import nuri.business.service.schedule.dto.ScheduleOccurrenceDto;
 import nuri.business.service.user.NotificationReceivers.LockedUsers;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
-import nuri.foundation.core.exception.ErrorCode;
 import nuri.foundation.core.util.EntityVersions;
 import nuri.foundation.core.util.ServiceTime;
 import org.springframework.context.ApplicationEventPublisher;
@@ -34,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ScheduleAttendanceService {
 
     /** 화면이 본 것과 달라졌다는 뜻의 거절. 함께 답할 때는 무엇이 달라졌는지 가려 말하지 않는다. */
-    private static final Set<ErrorCode> CHANGED_MEANWHILE = Set.of(CommonErrorCode.ACCESS_DENIED, CommonErrorCode.RESOURCE_NOT_FOUND,
+    private static final Set<CommonErrorCode> CHANGED_MEANWHILE = Set.of(CommonErrorCode.ACCESS_DENIED, CommonErrorCode.RESOURCE_NOT_FOUND,
             CommonErrorCode.CONCURRENT_MODIFICATION);
 
     private final ScheduleRepository scheduleRepository;
