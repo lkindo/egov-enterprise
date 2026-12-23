@@ -44,12 +44,32 @@ function makeZip(entries) {
 const results = (tests) => ({ suites: [{ title: 'root', suites: [{ title: 'nested', specs: [{ file: 'quality/a.spec.ts', line: 7, title: 'a', tests }] }] }] });
 
 test('options are bounded and reject unknown or unsafe values', () => {
-  assert.deepEqual(parseOptions([]), { runs: 40, branch: null, event: null, maxCalls: 200, json: false, scheduledOnly: false });
+  assert.deepEqual(parseOptions([]), { runs: 40, branch: null, event: null, maxCalls: 200, json: false, scheduledOnly: false, summaryOnly: false });
   assert.deepEqual(parseOptions(['--runs', '5', '--branch', 'main', '--event', 'push', '--json']).runs, 5);
   assert.equal(parseOptions(['--scheduled-only']).scheduledOnly, true);
   for (const argv of [['--runs', '0'], ['--runs', '101'], ['--runs', '1e3'], ['--branch', 'a;b'], ['--event', 'schedule'], ['--max-calls', '1001'], ['--what'], ['--runs']]) {
     assert.throws(() => parseOptions(argv), UsageError, argv.join(' '));
   }
+});
+
+test('summary-only separates PR, main and Dependabot outcomes with one listing and no job or artifact requests', () => {
+  const pr = { event: 'pull_request', status: 'completed', run_attempt: 1, conclusion: 'success' };
+  const runs = [pr, { ...pr, run_attempt: 2 }, { ...pr, conclusion: 'cancelled' }, { ...pr, status: 'queued', conclusion: null },
+    { ...pr, conclusion: 'timed_out' }, { ...pr, event: 'push', head_branch: 'main', conclusion: 'failure' },
+    { ...pr, head_branch: 'dependabot/npm_and_yarn/x' }, { ...pr, event: 'workflow_dispatch', conclusion: 'skipped' }];
+  const gh = createGh({ maxCalls: 1, exec: args => {
+    assert.equal(args.at(-1), 'repos/o/r/actions/workflows/ci.yml/runs?per_page=8');
+    return JSON.stringify({ workflow_runs: runs });
+  } });
+  const options = parseOptions(['--summary-only', '--runs', '8']);
+  const report = collectReport({ gh, slug: 'o/r', options, scheduledWorkflows: ['weekly.yml'] });
+  assert.deepEqual(report.runSummary.PR, { firstSuccess: 1, rerunSuccess: 1, failed: 1, cancelled: 1, pending: 1, other: 0 });
+  assert.equal(report.runSummary.main.failed, 1);
+  assert.equal(report.runSummary.Dependabot.firstSuccess, 1);
+  assert.equal(report.runSummary.other.other, 1);
+  assert.ok(renderText(report).includes('| PR | 1 | 1 | 1 | 1 | 1 | 0 |'));
+  assert.throws(() => collectReport({ gh: { call: () => ({}) }, slug: 'o/r', options }), /CI 실행 목록/);
+  assert.throws(() => parseOptions(['--scheduled-only', '--summary-only']), UsageError);
 });
 
 test('classification rules name real ci.yml steps, and a renamed step is red', () => {

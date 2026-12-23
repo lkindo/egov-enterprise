@@ -82,7 +82,7 @@ describe('MFA challenge workflow', () => {
     expect(screen.queryByLabelText('인증앱 등록 키')).not.toBeInTheDocument();
     expect(onComplete).not.toHaveBeenCalled();
     // 누른 단추가 사라진 뒤에도 초점이 이 단계의 제목에 남는다.
-    expect(screen.getByRole('heading', { name: '복구 코드를 안전한 곳에 보관해 주세요' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: '복구 코드를 안전한 곳에 보관해 주세요' })).toHaveFocus());
     // 보관을 확인하기 전에는 다음으로 넘어갈 수 없다.
     expect(screen.getByRole('button', { name: '보관을 확인하면 계속할 수 있습니다' })).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox', { name: /안전한 곳에 보관했습니다/ }));
