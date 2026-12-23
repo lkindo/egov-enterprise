@@ -98,10 +98,15 @@ function AttendanceResponseControl({ schedule, stale }: { schedule: DeptSchedule
   const togetherId = useId();
   // 이미 다르게 답해 둔 회차와 시각이 다른 회차는 서버가 싣지 않는다.
   const others = schedule.followingInvitations ?? [];
-  // 고른 것은 그때 보인 회차에만 쓴다. 다시 읽어 회차가 달라지면 새로 고르게 한다.
-  const offered = JSON.stringify(others.map((row) => [row.schdlSn, row.version, row.atndRspnsCd]));
-  const [chosenFor, setChosenFor] = useState<string | null>(null);
-  const appliesToOthers = others.length > 0 && chosenFor === offered;
+  // 고른 것은 그때 보인 일정과 회차에만 쓴다. 다시 읽어 하나라도 달라지면 풀고 새로 고르게 한다.
+  const offered = JSON.stringify([schedule.schdlSn, schedule.version, schedule.myAtndRspnsCd, ...others.map((row) => [row.schdlSn, row.version, row.atndRspnsCd])]);
+  const [previousOffer, setPreviousOffer] = useState(offered);
+  const [together, setTogether] = useState(false);
+  if (previousOffer !== offered) {
+    setPreviousOffer(offered);
+    setTogether(false);
+  }
+  const appliesToOthers = together && others.length > 0;
 
   const handleRespond = async (response: (typeof RESPONSES)[number]) => {
     if (pendingRef.current || (schedule.myAtndRspnsCd === response.value && !appliesToOthers)) return;
@@ -120,9 +125,9 @@ function AttendanceResponseControl({ schedule, stale }: { schedule: DeptSchedule
         await respondDeptScheduleAttendance(schedule.schdlSn, response.value, schedule.version);
         toast(`'${response.label}'으로 답했습니다.`, 'success');
       }
-      setChosenFor(null);
+      setTogether(false);
     } catch (error) {
-      if (isConflictError(error)) setChosenFor(null);
+      if (isConflictError(error)) setTogether(false);
       toast(failureMessage(error, '참석 여부를 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');
     } finally {
       // 실패해도 다시 읽는다 — 그 사이 일시가 바뀌었으면(409) 새 일시를 보고 답해야 한다.
@@ -164,7 +169,7 @@ function AttendanceResponseControl({ schedule, stale }: { schedule: DeptSchedule
               checked={appliesToOthers}
               disabled={pending || stale}
               aria-describedby={`${togetherId}-dates`}
-              onCheckedChange={(checked) => setChosenFor(checked === true ? offered : null)}
+              onCheckedChange={(checked) => setTogether(checked === true)}
             />
             <label htmlFor={togetherId} className="text-xs text-foreground">이후 일정 {others.length}건에도 같은 답</label>
           </div>

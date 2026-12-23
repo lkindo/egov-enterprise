@@ -123,7 +123,8 @@ export function useScheduleEditor({ departmentOnly = false, onChanged, onDeleted
       }
       const ok = await confirm({
         title: '일정 삭제',
-        message: `'${item.schdlNm || '제목 없음'}' 일정을 삭제합니다. 삭제한 일정은 복구할 수 없으며, 함께 보던 부서원과 참석자의 달력에서도 사라집니다.`,
+        // 반복의 다른 회차와 헷갈리지 않게 언제인지 함께 적는다.
+        message: `'${item.schdlNm || '제목 없음'}' ${item.repeated ? `${whenOf(item)} ` : ''}일정을 삭제합니다. 삭제한 일정은 복구할 수 없으며, 함께 보던 부서원과 참석자의 달력에서도 사라집니다.`,
         variant: 'destructive',
         confirmText: '삭제',
       });

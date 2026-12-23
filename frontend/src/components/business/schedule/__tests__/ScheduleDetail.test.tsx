@@ -112,6 +112,26 @@ describe('일정 상세', () => {
     expect(mocks.respondFollowing).toHaveBeenCalledTimes(1);
   });
 
+  it('다시 읽어 회차가 달라졌다가 처음으로 돌아와도 고른 것이 되살아나지 않는다', async () => {
+    const invitation = (schdlSn: number) => ({ schdlSn, version: 0, schdlBgngYmd: '20261231', atndRspnsCd: 'WAIT' });
+    const answers = [[invitation(8), invitation(9)], [invitation(8)], [invitation(8), invitation(9)]];
+    const read = (index: number) => ({ ...SCHEDULE, repeated: true, followingInvitations: answers[index] });
+    mocks.getDeptSchedule.mockResolvedValue(read(0));
+    renderDetail();
+    fireEvent.click(await screen.findByRole('checkbox', { name: '이후 일정 2건에도 같은 답' }));
+    mocks.respondFollowing.mockRejectedValue(httpError(500));
+
+    for (const index of [1, 2]) {
+      mocks.getDeptSchedule.mockResolvedValue(read(index));
+      if (index === 2) mocks.respond.mockRejectedValue(httpError(500));
+      fireEvent.click(screen.getByRole('button', { name: '참석' }));
+      await screen.findByRole('checkbox', { name: `이후 일정 ${answers[index]!.length}건에도 같은 답` });
+      await waitFor(() => expect(screen.getByRole('button', { name: '참석' })).toBeEnabled());
+    }
+
+    expect(screen.getByRole('checkbox', { name: '이후 일정 2건에도 같은 답' })).not.toBeChecked();
+  });
+
   it('함께 바꿀 수 있는 사람에게는 이후 회차의 날짜를 보인다', async () => {
     mocks.getDeptSchedule.mockResolvedValue({ ...SCHEDULE, repeated: true, following: [
       { schdlSn: 8, version: 0, schdlBgngYmd: '20261231', schdlBgngHm: '1400', sameContents: true },

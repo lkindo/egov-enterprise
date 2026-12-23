@@ -306,8 +306,10 @@ class ScheduleApiControllerTest extends ControllerTestSupport {
                 .andExpect(status().isBadRequest());
         mockMvc.perform(delete("/api/v1/schedules/1/following").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"version\":5,\"following\":" + following + "}")).andExpect(status().isBadRequest());
+        // 내 답은 갖춰, 번호와 버전을 보는지가 드러나게 한다.
         mockMvc.perform(patch("/api/v1/schedules/1/attendance/following").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"atndRspnsCd\":\"ACCEPT\",\"version\":5,\"myAtndRspnsCd\":\"WAIT\",\"following\":" + following + "}")).andExpect(status().isBadRequest());
+                .content("{\"atndRspnsCd\":\"ACCEPT\",\"version\":5,\"myAtndRspnsCd\":\"WAIT\",\"following\":"
+                        + following.replace("}", ",\"atndRspnsCd\":\"WAIT\"}") + "}")).andExpect(status().isBadRequest());
 
         verifyNoInteractions(egovScheduleService, scheduleAttendanceService);
     }

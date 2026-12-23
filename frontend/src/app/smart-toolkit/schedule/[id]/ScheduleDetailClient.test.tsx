@@ -108,6 +108,14 @@ describe('일정 상세 화면', () => {
     expect(mocks.remove).not.toHaveBeenCalled();
   });
 
+  it('뒤에 남은 회차가 없는 반복 일정은 언제인지 적어 확인을 받는다', async () => {
+    mocks.get.mockResolvedValue({ ...SCHEDULE, repeated: true, following: [] });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: '일정 삭제' }));
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/2026-12-24 \(목\)/) })));
+  });
+
   it('삭제가 실패하면 이유를 알리고 화면에 남으며, 처리하는 동안 다시 누를 수 없다', async () => {
     let rejectRemove!: (reason: unknown) => void;
     mocks.remove.mockReturnValueOnce(new Promise<void>((_, reject) => { rejectRemove = reject; }));

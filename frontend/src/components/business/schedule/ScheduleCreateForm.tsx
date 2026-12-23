@@ -561,7 +561,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
                 </FormControl>
                 <FormDescription className="text-xs">
                   {reminderPassed(reminder ?? '', beginYmd ?? '', beginHm ?? '', allDay)
-                    ? repeatUnit ? '첫 일정은 알림 시각이 지나 보내지 않고, 이후 일정에는 보냅니다.' : '알림 시각이 지나 보내지 않습니다.'
+                    ? repeatUnit ? '알림 시각이 지난 일정에는 보내지 않습니다.' : '알림 시각이 지나 보내지 않습니다.'
                     : '등록자와 불참하지 않은 참석자가 받습니다.'}
                 </FormDescription>
                 <FormMessage className="text-xs font-bold text-destructive-emphasis mt-1 ml-1" />

@@ -7,15 +7,18 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -25,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.LongStream;
 import nuri.business.domain.schedule.Schedule;
 import nuri.business.domain.schedule.ScheduleAttendee;
@@ -464,14 +468,36 @@ class ScheduleRepeatServiceTest {
         order.verify(schedules).findBySchdlSnInOrderBySchdlSnAsc(List.of(2L, 4L));
     }
 
+    @Test
+    @DisplayName("일정을 기다리는 사이 끝난 회차에는 답하지 않는다")
+    void doesNotAnswerWhatEndedWhileWaiting() {
+        signIn("a", "A", "USER");
+        AtomicReference<LocalDateTime> now = new AtomicReference<>(ServiceTime.now());
+        when(schedules.findBySchdlSnInOrderBySchdlSnAsc(anyCollection())).thenAnswer(call -> {
+            now.set(monday.plusWeeks(1).atTime(15, 1));
+            return List.of(rows.get(2L));
+        });
+        try (var time = mockStatic(ServiceTime.class, CALLS_REAL_METHODS)) {
+            time.when(ServiceTime::now).thenAnswer(call -> now.get());
+            assertCode(() -> attendance.respondFollowing(1L, "DECLINE", 3, "WAIT", seen("WAIT", 2)), CommonErrorCode.CONCURRENT_MODIFICATION);
+        }
+        assertThat(invited.get(2L).getFirst().getAtndRspnsCd()).isEqualTo("WAIT");
+        assertThat(events).isEmpty();
+    }
+
     @ParameterizedTest
-    @CsvSource({"시각", "버전", "다른 답", "끝난 회차", "다른 창의 답", "참석자 아님", "없는 회차"})
+    @CsvSource({"시각", "버전", "지금 일정의 버전", "다른 답", "다르게 답해 둔 회차", "끝난 회차", "다른 창의 답", "참석자 아님", "없는 회차",
+            "지금 일정의 참석자 아님", "앞 회차"})
     @DisplayName("그 사이 시각이나 답이 바뀐 회차가 있으면 같은 말로 거절하고, 초대받지 않은 회차는 잠그지도 않는다")
     void rejectsChangedInvitations(String what) {
         signIn("a", "A", "USER");
         switch (what) {
             case "시각" -> rows.get(2L).changeTimes("1600", "1700");
             case "버전" -> ReflectionTestUtils.setField(rows.get(2L), "version", 4);
+            case "지금 일정의 버전" -> ReflectionTestUtils.setField(rows.get(1L), "version", 4);
+            case "지금 일정의 참석자 아님" -> given(1, "B");
+            case "앞 회차" -> { }
+            case "다르게 답해 둔 회차" -> invited.get(2L).getFirst().respond("ACCEPT", ServiceTime.now());
             case "다른 답" -> invited.get(2L).getFirst().respond("DECLINE", ServiceTime.now());
             case "끝난 회차" -> ended(2);
             case "다른 창의 답" -> List.of(1L, 2L).forEach(sn -> invited.get(sn).getFirst().respond("ACCEPT", ServiceTime.now()));
@@ -481,13 +507,15 @@ class ScheduleRepeatServiceTest {
         if (what.equals("없는 회차")) invited.remove(2L);
         List<String> before = invited.values().stream().map(row -> row.getFirst().getAtndRspnsCd()).toList();
 
-        assertThatThrownBy(() -> attendance.respondFollowing(1L, "DECLINE", 3, "WAIT", seen("WAIT", 2))).isInstanceOf(BusinessException.class)
+        // 다르게 답해 둔 회차는 화면이 보내지 않지만, 실제 답을 그대로 실어 보내도 옮기지 않아야 한다.
+        List<ScheduleInvitationDto> sent = seen(what.startsWith("다르게") ? "ACCEPT" : "WAIT", what.equals("앞 회차") ? 1 : 2);
+        assertThatThrownBy(() -> attendance.respondFollowing(what.equals("앞 회차") ? 2L : 1L, "DECLINE", 3, "WAIT", sent)).isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION)
                 .hasMessage("이후 일정이 그 사이 바뀌었습니다. 저장하지 않았으니 다시 불러온 뒤 확인해 주세요.");
 
         assertThat(invited.values()).extracting(row -> row.getFirst().getAtndRspnsCd()).isEqualTo(before);
         assertThat(events).isEmpty();
-        if (what.endsWith("아님") || what.startsWith("없는")) {
+        if (what.endsWith("아님") || what.startsWith("없는") || what.startsWith("앞")) {
             verify(schedules, never()).refreshForUpdate(any());
             verify(schedules, never()).findBySchdlSnInOrderBySchdlSnAsc(anyCollection());
         }
