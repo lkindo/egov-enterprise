@@ -626,8 +626,11 @@ pnpm -C frontend exec playwright install --with-deps chromium
 
 ### 재실행으로 가려진 실패 보기 (`npm run ci:flaky-report`)
 
-- **용도**: 'Java CI with Gradle' 최근 실행의 모든 시도에서 실패한 잡의 원인별 빈도(인프라·시험·미분류, 재실행으로 회복한 수)와, 실패한 E2E 샤드의 flaky·실패 시험별 빈도를 본다. 재실행·새 push 가 숨긴 반복 flaky(예: 2026-10 React #418)를 찾는 데 쓴다.
-- **옵션**: `--runs`(1~100 — 실행 목록 API 한 쪽의 상한, 기본 40)·`--branch`·`--event push|pull_request`·`--max-calls`·`--json`·`--scheduled-only`(예약 워크플로 표만).
+- **빠른 현황**은 `npm run ci:flaky-report -- --summary-only --runs 100`으로 본다. 실행 목록 한 쪽만 조회하고 잡·로그·산출물·예약 워크플로 조회를 생략한다. `--scheduled-only`와 함께 쓸 수 없다. 상세 보고서에도 같은 표가 있다.
+- **실행 단위**로 PR, main push, Dependabot, 그 외 실행을 나눈다. 같은 PR의 새 push는 별도 실행이다. 첫 시도 성공과 재실행 후 성공은 최종 성공한 실행의 시도 번호로 구분하며, 실패에는 시간 초과·기동 실패도 포함한다. 취소·진행 중·기타는 따로 둔다. 첫 시도 성공률을 볼 때 분모는 두 성공 열과 실패 열의 합이다. 재실행 성공만으로 원인을 확정하지 않는다.
+- 재실행이 취소됐거나 진행 중이면 첫 시도 실패가 이 분모에서 빠질 수 있다. 첫 시도에서 발생한 실패는 상세 보고서로 확인한다.
+- **원인 확인**은 `--summary-only`를 빼고 `--event pull_request` 또는 `--event push --branch main`으로 범위를 좁힌다. 실패한 첫 단계와 후속 실행의 같은 단계가 회복됐는지 대조한다. 한 실행의 여러 잡이 실패할 수 있어 실패 잡 수와 실패 실행 수는 다르다.
+- **옵션**: `--runs`(1~100 — 실행 목록 API 한 쪽의 상한, 기본 40)·`--branch`·`--event push|pull_request`·`--max-calls`·`--json`·`--summary-only`(실행 요약만)·`--scheduled-only`(예약 워크플로 표만).
 - **분류**: 처음 멈춘 스텝이 취소면 `cancelled`(원인 아님)로 따로 센다. 샤드 결과를 모으는 스텝(`Require every migration test shard to succeed`)은 파생이라 세지 않는다. Gradle·Maven 의존성 해석이 4xx·5xx(429 포함)로 멈췄으면 그 스텝의 잡 로그 구간을 읽어 `infra:dependency-resolution` 으로 바꾼다. Dependabot 이 연 실행의 실패는 별도 표로 센다. E2E 시험 표에는 flaky·실패 시험과 전역 오류(globalSetup·워커)가 들어간다.
 - **러너 대기**: 잡 시작 − max(잡 생성, `needs` 잡 완료)를 잡별 표본·중앙값·최댓값으로 낸다. `needs` 는 ci.yml 에서 읽는다. 매트릭스 `max-parallel`(PIT 슬롯 등)로 기다린 시간도 들어가므로 그 잡의 큰 값은 러너 부족이 아니라 슬롯 대기일 수 있다.
 - **예약 워크플로 표**: `on.schedule` 을 선언한 워크플로마다 예약 실행만 보고 마지막 결론·시각·연속 비성공(실패·시간 초과·기동 실패·취소) 수를 낸다. 2회 이상 연속이면 green 까지 known-gaps 행으로 추적한다([오케스트레이션 프로토콜 §6.2](orchestration-protocol.md#62-검증은-한-커밋에-한-번)). 주간 [거버넌스 검토 워크플로](../../.github/workflows/governance-review.yml)가 같은 표를 요약에 싣는다(그 잡에만 `actions: read`).
