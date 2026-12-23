@@ -40,13 +40,16 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -100,6 +103,8 @@ class DeptJobServiceTest {
                 .build();
         // [2026-10-18 V2_133] 수정은 화면이 읽은 버전을 대조한다. 저장된 행처럼 버전 0 으로 둔다.
         org.springframework.test.util.ReflectionTestUtils.setField(deptJob, "version", 0);
+        lenient().when(userRepository.findActiveEsntlIdsHoldingPermissionAmong(eq("DEPT_JOB_READ"), anyCollection()))
+                .thenAnswer(invocation -> List.copyOf(invocation.<Collection<String>>getArgument(1)));
     }
 
     @AfterEach
@@ -1789,18 +1794,45 @@ class DeptJobServiceTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"registrar", "colleague"})
-    @DisplayName("남에게 맡긴 등록자와 같은 부서 사람은 상태를 바꿀 수 없다")
+    @DisplayName("남에게 맡긴 등록자와 같은 부서 사람은 업무를 열 수 있어도 상태는 바꿀 수 없다")
     void changeStatus_deniedForRegistrarAndColleague(String loginId) {
-        authenticateAs(loginId, "ESNTL_" + loginId.toUpperCase());
+        String esntlId = "ESNTL_" + loginId.toUpperCase();
+        authenticateAs(loginId, esntlId);
         org.springframework.test.util.ReflectionTestUtils.setField(deptJob, "frstRgtrId", "registrar");
         when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+        if ("colleague".equals(loginId)) {
+            givenMemberOf(esntlId, "DEPT1");
+            when(deptJobBoxRepository.findById(1L)).thenReturn(Optional.of(deptJobBox));
+        }
+        mockToDtoDependencies();
+        assertEquals(1L, deptJobService.getDeptJob(1L).getDeptTaskSn());
 
         // 버전이 틀려도 인가를 먼저 본다.
-        BusinessException error = assertThrows(BusinessException.class,
-                () -> deptJobService.changeDeptJobStatus(1L, "DONE", 9));
-
-        assertEquals(CommonErrorCode.ACCESS_DENIED, error.getErrorCode());
+        for (int version : new int[] {0, 9}) {
+            assertEquals(CommonErrorCode.ACCESS_DENIED, assertThrows(BusinessException.class,
+                    () -> deptJobService.changeDeptJobStatus(1L, "DONE", version)).getErrorCode());
+        }
         assertEquals("TODO", deptJob.getDeptTaskSttsCd());
+    }
+
+    @Test
+    @DisplayName("업무 조회 권한을 회수한 등록자에게는 완료와 마감일 변경을 알리지 않는다")
+    void receiverWithoutReadPermissionIsNotNotified() {
+        authenticateAs("user1", "USER1");
+        givenRegistrar("registrar", "ESNTL_REGISTRAR");
+        givenActiveAssignee("ESNTL_REGISTRAR");
+        when(userRepository.findActiveEsntlIdsHoldingPermissionAmong(eq("DEPT_JOB_READ"), anyCollection()))
+                .thenReturn(List.of());
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+        DeptJobDto deadline = unchangedRequest();
+        deadline.setDdlnYmd("20270105");
+
+        deptJobService.updateDeptJob(1L, deadline);
+        deptJobService.changeDeptJobStatus(1L, "DONE", 0);
+
+        assertEquals("20270105", deptJob.getDdlnYmd());
+        assertTrue(deptJob.isDone());
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MessageSquare, Trash2 } from 'lucide-react';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
@@ -14,6 +14,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useAppForm } from '@/hooks/useAppForm';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { deptJobKeys } from '@/queries/dept-job-keys';
 import { deptJobUserService } from '@/services/business/user/deptJob/DeptJobUserService';
 import { DeptJobCommentRequestRequestSchema } from '@/types/generated-zod';
@@ -44,7 +46,7 @@ export function DeptJobCommentSection({ deptTaskSn, commentable }: { deptTaskSn:
   const deleteFlight = useSingleFlight<number>();
   const form = useAppForm(deptJobCommentSchema, { defaultValues: { cmntCn: '' } }, { labels: LABELS });
 
-  const { data, isPending, isError, error, refetch, isFetching } = useQuery({
+  const query = useQuery({
     queryKey: deptJobKeys.comments(deptTaskSn, page),
     queryFn: () => deptJobUserService.getDeptJobComments(deptTaskSn, { page, size: PAGE_SIZE }),
     // 다른 사람이 쓴 댓글을 놓치지 않게 화면에 들어올 때마다 다시 읽는다.
@@ -52,6 +54,15 @@ export function DeptJobCommentSection({ deptTaskSn, commentable }: { deptTaskSn:
     // 업무 내용은 이미 보인다. 댓글만 읽지 못했을 때 화면 전체를 오류로 바꾸지 않는다.
     throwOnError: false,
   });
+  const { data, isPending, isError, error, refetch, isFetching } = query;
+  const recovering = useQueryPageClamp({
+    query, page, size: PAGE_SIZE, keyForPage: (target) => deptJobKeys.comments(deptTaskSn, target), onPageChange: setPage,
+  });
+  // 담당에서 빠졌거나 업무가 지워졌다. 전에 읽은 댓글을 남겨 두지 않고 업무도 다시 판정받는다.
+  const accessLost = isError && [403, 404].includes(getHttpStatus(error));
+  useEffect(() => {
+    if (accessLost) void queryClient.invalidateQueries({ queryKey: deptJobKeys.detail(deptTaskSn) });
+  }, [accessLost, deptTaskSn, queryClient]);
   const comments = data?.list ?? [];
   const busy = saving || deleteFlight.pending;
 
@@ -104,10 +115,10 @@ export function DeptJobCommentSection({ deptTaskSn, commentable }: { deptTaskSn:
       <div className="flex items-center gap-2 border-b border-border pb-2">
         <MessageSquare className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <h2 id="dept-job-comments-heading" className="text-base font-semibold text-foreground">댓글</h2>
-        {data && <p className="text-xs text-muted-foreground">{data.total}개</p>}
+        {data && !accessLost && <p className="text-xs text-muted-foreground">{data.total}개</p>}
       </div>
 
-      {commentable && (
+      {commentable && !accessLost && (
         <Form {...form}>
           <form noValidate onSubmit={(event) => { void form.handleSubmit(handleCreate)(event); }} className="space-y-2">
             <FormErrorSummary labels={LABELS} onNavigate={form.focusError} />
@@ -134,9 +145,15 @@ export function DeptJobCommentSection({ deptTaskSn, commentable }: { deptTaskSn:
         </Form>
       )}
 
-      {isError && !data ? (
+      {isError && data && !accessLost && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted px-3 py-2">
+          <p className="text-sm text-foreground">댓글을 새로 불러오지 못했습니다. 보이는 댓글은 전에 불러온 목록입니다.</p>
+          <Button type="button" variant="outline" size="sm" disabled={isFetching} onClick={() => { void refetch(); }}>다시 불러오기</Button>
+        </div>
+      )}
+      {isError && (!data || accessLost) ? (
         <ErrorStateDisplay error={error} onRetry={() => { void refetch(); }} />
-      ) : isPending ? (
+      ) : isPending || recovering ? (
         <p role="status" className="text-sm text-muted-foreground">댓글을 불러오는 중입니다…</p>
       ) : comments.length === 0 ? (
         <p className="text-sm text-muted-foreground">등록된 댓글이 없습니다.</p>
@@ -169,7 +186,7 @@ export function DeptJobCommentSection({ deptTaskSn, commentable }: { deptTaskSn:
           ))}
         </ul>
       )}
-      <PagePagination total={data?.total} page={page} size={PAGE_SIZE} onPageChange={setPage} />
+      <PagePagination total={accessLost ? undefined : data?.total} page={page} size={PAGE_SIZE} onPageChange={setPage} />
     </section>
   );
 }

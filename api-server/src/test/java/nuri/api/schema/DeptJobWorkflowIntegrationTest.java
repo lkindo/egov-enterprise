@@ -23,13 +23,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -64,6 +68,7 @@ import static org.assertj.core.api.Assertions.tuple;
 @Tag("schema-validation")
 @DisplayName("부서 업무의 상태·마감 알림·댓글")
 @SpringBootTest(properties = "nuri.durable-work.enabled=false")
+@ExtendWith(OutputCaptureExtension.class)
 @Import(AuthorizationSchemaRehearsalTestConfiguration.class)
 @ActiveProfiles({"test", "tc"})
 class DeptJobWorkflowIntegrationTest {
@@ -99,6 +104,7 @@ class DeptJobWorkflowIntegrationTest {
         insertUser(assignee, assignee);
         insertUser(other, other);
         insertUser(registrar, registrarLogin);
+        grantRead(assignee, other, registrar);
         task = insertTask("업무", assignee, null, "TODO", null);
     }
 
@@ -111,6 +117,9 @@ class DeptJobWorkflowIntegrationTest {
                 """), assignee, other, registrar);
         jdbc.update("DELETE FROM tb_user_noti WHERE rcvr_id IN (?, ?, ?)", assignee, other, registrar);
         jdbc.update("DELETE FROM tb_dept_task_info WHERE frst_rgtr_id=?", registrarLogin);
+        jdbc.update("DELETE FROM tb_authrt_user_map WHERE authrt_cd=?", fixture);
+        jdbc.update("DELETE FROM tb_authrt_grnt_map WHERE authrt_cd=?", fixture);
+        jdbc.update("DELETE FROM tb_authrt_info WHERE authrt_cd=?", fixture);
         jdbc.update("DELETE FROM tb_user_info WHERE esntl_id IN (?, ?, ?)", assignee, other, registrar);
     }
 
@@ -219,10 +228,28 @@ class DeptJobWorkflowIntegrationTest {
         assertThat(notifications()).hasSize(2);
     }
 
+    @Test
+    @DisplayName("업무 조회 권한을 회수한 사람에게는 마감·완료 알림을 보내지 않고, 권한을 되돌리면 그날 다시 보낸다")
+    void revokedReaderGetsNoNotice() {
+        long due = insertTask("회수", registrar, ymd(LocalDate.now(ServiceTime.clock())), "TODO", null);
+        jdbc.update("DELETE FROM tb_authrt_user_map WHERE scrty_dcsn_trgt_id=? AND authrt_cd=?", registrar, fixture);
+
+        scheduler(events).remindDeadlines();
+        signIn(assignee, assignee);
+        service.changeDeptJobStatus(task, "DONE", 0);
+
+        assertThat(storedTask(due)).containsEntry("noti_dt", null);
+        assertThat(notifications()).isEmpty();
+
+        assignToGroup(registrar);
+        scheduler(events).remindDeadlines();
+        assertThat(notifications()).extracting(row -> row.toList().getFirst()).containsExactly(registrar);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"complete", "reassign", "deadline"})
     @DisplayName("고른 뒤에 완료하거나 담당자·마감일을 바꾼 업무는 마감 알림을 보내지 않는다")
-    void reminderRechecksWhatChangedWhileItWaited(String change) throws Exception {
+    void reminderRechecksWhatChangedWhileItWaited(String change, CapturedOutput output) throws Exception {
         LocalDate today = LocalDate.now(ServiceTime.clock());
         long due = insertTask("바뀌는 업무", assignee, ymd(today), "TODO", null);
 
@@ -240,7 +267,7 @@ class DeptJobWorkflowIntegrationTest {
                         default -> {
                             signIn(assignee, assignee);
                             service.updateDeptJob(due, DeptJobDto.builder().deptTaskNm(fixture + " 바뀌는 업무")
-                                    .deptTaskCn("내용").ddlnYmd(ymd(today.plusDays(7))).version(0).build());
+                                    .deptTaskCn("내용").ddlnYmd(ymd(today.plusDays(1))).version(0).build());
                         }
                     }
                     entityManager.flush();
@@ -250,9 +277,10 @@ class DeptJobWorkflowIntegrationTest {
                 () -> scheduler(events).remindDeadlines());
 
         assertThat(outcome).isNull();
+        assertThat(output).as("실패해서 보내지 않은 것이 아니다").doesNotContain("마감 알림 저장 실패");
         assertThat(storedTask(due)).containsEntry("noti_dt", null).containsEntry("version", 1L);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_user_noti WHERE rcvr_id IN (?, ?, ?)"
-                + " AND noti_ttl_nm LIKE '업무 마감일이 오늘%'", Long.class, assignee, other, registrar)).isZero();
+        assertThat(notifications()).extracting(row -> row.toList().get(1))
+                .doesNotContain("업무 마감일이 오늘입니다", "업무 마감일이 내일입니다");
     }
 
     @Test
@@ -291,6 +319,61 @@ class DeptJobWorkflowIntegrationTest {
         signIn(assignee, assignee);
         service.deleteDeptJob(task);
         assertThat(commentCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("댓글을 읽는 사이 담당에서 빠진 사람은 그 뒤에 달린 댓글을 받지 않는다")
+    void commentsAreReadAtTheMomentAccessWasChecked() throws Exception {
+        signIn(registrar, registrarLogin);
+        Long before = comments.createComment(task, "바뀌기 전 댓글");
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            // 열람 판정이 끝나고 댓글을 읽기 직전에 다른 트랜잭션이 담당자를 바꾸고 댓글을 단다.
+            Runnable handOver = () -> {
+                try {
+                    executor.submit(() -> {
+                        signIn(registrar, registrarLogin);
+                        service.reassignDeptJob(task, other, 0);
+                        signIn(other, other);
+                        comments.createComment(task, "새 담당자의 댓글");
+                        SecurityContextHolder.clearContext();
+                    }).get(20, TimeUnit.SECONDS);
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+            };
+            signIn(assignee, assignee);
+
+            assertThat(comments.getComments(task, new HandOverBeforeRead(handOver)).getContent())
+                    .extracting(DeptJobCommentDto::deptTaskCmntSn).containsExactly(before);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(commentCount()).as("읽는 동안 새 댓글이 커밋됐다").isEqualTo(2);
+        assertThatThrownBy(() -> comments.getComments(task, PageRequest.of(0, 20)))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+    }
+
+    /** 저장소가 쪽 크기를 처음 물을 때 한 번 {@code action} 을 돌린다. */
+    private static final class HandOverBeforeRead extends PageRequest {
+        private Runnable action;
+
+        private HandOverBeforeRead(Runnable action) {
+            super(0, 20, Sort.unsorted());
+            this.action = action;
+        }
+
+        @Override
+        public int getPageSize() {
+            if (action != null) {
+                Runnable once = action;
+                action = null;
+                once.run();
+            }
+            return super.getPageSize();
+        }
     }
 
     @Test
@@ -421,7 +504,10 @@ class DeptJobWorkflowIntegrationTest {
         esntlIds.forEach(users::lockForDeletion);
         jobs.releasePicByPicIdIn(esntlIds);
         events.publishEvent(new UserDeletionEvent(esntlIds));
-        esntlIds.forEach(id -> jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", id));
+        esntlIds.forEach(id -> {
+            jdbc.update("DELETE FROM tb_authrt_user_map WHERE scrty_dcsn_trgt_id=?", id);
+            jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", id);
+        });
     }
 
     private DeptJobDeadlineReminderScheduler scheduler(ApplicationEventPublisher publisher) {
@@ -468,6 +554,28 @@ class DeptJobWorkflowIntegrationTest {
                 INSERT INTO tb_user_info(esntl_id, user_id, pswd, user_nm, user_stts_cd, lck_yn, sbscrb_ymd)
                 VALUES (?, ?, 'test-only-unusable', '시험 계정', 'P', 'N', to_char(CURRENT_DATE, 'YYYYMMDD'))
                 """), id, login);
+    }
+
+    /** 알림을 받을 자격은 서비스가 실제 그룹 배정에서 읽는다. */
+    private void grantRead(String... esntlIds) {
+        jdbc.update(VendorTestSql.sql(jdbc, """
+                INSERT INTO tb_authrt_info(authrt_cd, authrt_nm, authrt_crt_ymd, crt_dt, mdfcn_dt, frst_rgtr_id, last_mdfr_id)
+                VALUES (?, '부서 업무 시험', to_char(CURRENT_DATE, 'YYYYMMDD'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'SYSTEM', 'SYSTEM')
+                """), fixture);
+        jdbc.update("""
+                INSERT INTO tb_authrt_grnt_map(authrt_cd, authrt_type_cd, authrt_grnt_cd, crt_dt, mdfcn_dt, frst_rgtr_id, last_mdfr_id)
+                VALUES (?, 'OPERATION', 'DEPT_JOB_READ', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'SYSTEM', 'SYSTEM')
+                """, fixture);
+        for (String esntlId : esntlIds) {
+            assignToGroup(esntlId);
+        }
+    }
+
+    private void assignToGroup(String esntlId) {
+        jdbc.update("""
+                INSERT INTO tb_authrt_user_map(scrty_dcsn_trgt_id, authrt_cd, mbr_type_cd, crt_dt, mdfcn_dt, frst_rgtr_id, last_mdfr_id)
+                VALUES (?, ?, 'USR03', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'SYSTEM', 'SYSTEM')
+                """, esntlId, fixture);
     }
 
     private static String ymd(LocalDate date) {

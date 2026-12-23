@@ -290,7 +290,7 @@ public class DeptJobService extends BaseAbstractService {
                 : Set.of();
         LockedUsers lockedUsers = people.lockInOrder(receivers);
         deptJob.changeStatus(statusCode, ServiceTime.now());
-        people.notifyActive(receivers, lockedUsers, deptJob,
+        people.notifyReaders(receivers, lockedUsers, deptJob,
                 completing ? "업무가 완료되었습니다" : "업무 완료가 취소되었습니다", null);
     }
 
@@ -455,7 +455,7 @@ public class DeptJobService extends BaseAbstractService {
             if (!Objects.equals(previousPicId, picId)) {
                 notifyAssigneeChange(previousPicId, picId, deptJob);
             }
-            people.notifyActive(deadlineReceivers, lockedUsers, deptJob,
+            people.notifyReaders(deadlineReceivers, lockedUsers, deptJob,
                     ddlnYmd == null ? "업무 마감일이 삭제되었습니다" : "업무 마감일이 변경되었습니다",
                     ddlnYmd == null ? null : DeptJobPeople.deadlineText(ddlnYmd));
         };

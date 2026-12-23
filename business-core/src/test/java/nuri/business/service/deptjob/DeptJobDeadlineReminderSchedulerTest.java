@@ -2,7 +2,7 @@ package nuri.business.service.deptjob;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -16,6 +16,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.LongStream;
@@ -56,8 +57,14 @@ class DeptJobDeadlineReminderSchedulerTest {
     void setUp() {
         lenient().when(transactions.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
         lenient().when(lease.acquireTransactionBarrier(any())).thenReturn(true);
-        lenient().when(jobs.markReminded(anyLong(), any(), anyString(), anyString(), any(), any())).thenReturn(1);
+        lenient().when(jobs.markReminded(any(), any(), any())).thenReturn(1);
+        lenient().when(users.findActiveEsntlIdsHoldingPermissionAmong(eq("DEPT_JOB_READ"), anyCollection()))
+                .thenAnswer(invocation -> List.copyOf(invocation.<Collection<String>>getArgument(1)));
         givenUser("PIC", "P");
+    }
+
+    private static ReminderCandidate candidate(long sn) {
+        return new ReminderCandidate(sn, "PIC", "registrar", "20261231");
     }
 
     private void givenUser(String esntlId, String status) {
@@ -84,7 +91,7 @@ class DeptJobDeadlineReminderSchedulerTest {
     @Test
     @DisplayName("받는 사람을 잠그고 표시한 뒤, 표시 뒤에 읽은 업무명과 마감일로 오늘·내일을 가려 알린다")
     void locksMarksThenPublishesCurrentContent() {
-        givenCandidates(new ReminderCandidate(1L, "PIC", "registrar"), new ReminderCandidate(2L, "PIC", "registrar"));
+        givenCandidates(candidate(1L), candidate(2L));
         givenJob(1L, "오늘 일", "20261231");
         givenJob(2L, "내일 일", "20270101");
 
@@ -92,7 +99,7 @@ class DeptJobDeadlineReminderSchedulerTest {
 
         InOrder order = inOrder(users, jobs, events);
         order.verify(users).findByEsntlIdForUpdate("PIC");
-        order.verify(jobs).markReminded(1L, "PIC", "20261231", "20270101", START, NOW);
+        order.verify(jobs).markReminded(candidate(1L), START, NOW);
         order.verify(jobs).findById(1L);
         order.verify(events).publishEvent(any(Object.class));
         assertThat(notices(2)).extracting(event -> event.receiverEsntlId() + "|" + event.title() + "|" + event.content())
@@ -103,7 +110,9 @@ class DeptJobDeadlineReminderSchedulerTest {
     @Test
     @DisplayName("담당자가 비어 있으면 등록자의 로그인 ID 를 내부 번호로 바꿔 알린다")
     void vacantJobGoesToRegistrar() {
-        givenCandidates(new ReminderCandidate(1L, null, "registrar"), new ReminderCandidate(2L, null, "gone"));
+        var vacant = new ReminderCandidate(1L, null, "registrar", "20261231");
+        var gone = new ReminderCandidate(2L, null, "gone", "20261231");
+        givenCandidates(vacant, gone);
         givenJob(1L, "공석 업무", "20261231");
         when(users.findEsntlIdByUserId("registrar")).thenReturn(Optional.of("REGISTRAR"));
         when(users.findEsntlIdByUserId("gone")).thenReturn(Optional.empty());
@@ -112,27 +121,39 @@ class DeptJobDeadlineReminderSchedulerTest {
         scheduler.remind(lease, NOW);
 
         assertThat(notices(1)).extracting(NotificationRequestedEvent::receiverEsntlId).containsExactly("REGISTRAR");
-        verify(jobs).markReminded(1L, null, "20261231", "20270101", START, NOW);
-        verify(jobs, never()).markReminded(eq(2L), any(), any(), any(), any(), any());
+        verify(jobs).markReminded(vacant, START, NOW);
+        verify(jobs, never()).markReminded(eq(gone), any(), any());
     }
 
     @Test
     @DisplayName("사용 중이 아닌 담당자의 업무는 표시하지 않는다 — 담당자를 바꾸면 다음 실행이 새 담당자에게 알린다")
     void inactiveReceiverIsNotMarked() {
-        givenCandidates(new ReminderCandidate(1L, "PIC", "registrar"));
+        givenCandidates(candidate(1L));
         givenUser("PIC", "D");
 
         scheduler.remind(lease, NOW);
 
-        verify(jobs, never()).markReminded(anyLong(), any(), any(), any(), any(), any());
+        verify(jobs, never()).markReminded(any(), any(), any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    @DisplayName("업무 조회 권한을 회수한 담당자에게는 표시하지도 보내지도 않는다")
+    void receiverWithoutReadPermissionIsNotMarked() {
+        givenCandidates(candidate(1L));
+        when(users.findActiveEsntlIdsHoldingPermissionAmong(eq("DEPT_JOB_READ"), anyCollection())).thenReturn(List.of());
+
+        scheduler.remind(lease, NOW);
+
+        verify(jobs, never()).markReminded(any(), any(), any());
         verifyNoInteractions(events);
     }
 
     @Test
     @DisplayName("고른 뒤 완료되거나 담당자가 바뀌어 표시하지 못한 업무는 알리지 않는다")
     void unmarkedJobIsNotAnnounced() {
-        givenCandidates(new ReminderCandidate(1L, "PIC", "registrar"));
-        when(jobs.markReminded(anyLong(), any(), anyString(), anyString(), any(), any())).thenReturn(0);
+        givenCandidates(candidate(1L));
+        when(jobs.markReminded(any(), any(), any())).thenReturn(0);
 
         scheduler.remind(lease, NOW);
 
@@ -142,7 +163,7 @@ class DeptJobDeadlineReminderSchedulerTest {
     @Test
     @DisplayName("한 업무의 저장 실패는 그 업무만 되돌리고 다음 업무를 이어서 알린다")
     void oneFailureDoesNotStopTheRest() {
-        givenCandidates(new ReminderCandidate(1L, "PIC", "registrar"), new ReminderCandidate(2L, "PIC", "registrar"));
+        givenCandidates(candidate(1L), candidate(2L));
         givenJob(1L, "실패", "20261231");
         givenJob(2L, "성공", "20261231");
         doThrow(new IllegalStateException("저장 실패")).doNothing().when(events).publishEvent(any(Object.class));
@@ -157,7 +178,7 @@ class DeptJobDeadlineReminderSchedulerTest {
     @Test
     @DisplayName("분산 잠금을 잃으면 남은 업무를 처리하지 않는다")
     void stopsWhenLockIsLost() {
-        givenCandidates(new ReminderCandidate(1L, "PIC", "registrar"), new ReminderCandidate(2L, "PIC", "registrar"));
+        givenCandidates(candidate(1L), candidate(2L));
         when(lease.acquireTransactionBarrier(any())).thenReturn(false);
 
         scheduler.remind(lease, NOW);
@@ -170,15 +191,16 @@ class DeptJobDeadlineReminderSchedulerTest {
     @DisplayName("한 묶음이 가득 차면 마지막 번호 다음부터 이어 읽는다")
     void continuesAfterFullBatch() {
         int size = DeptJobDeadlineReminderScheduler.BATCH_SIZE;
-        when(jobs.markReminded(anyLong(), any(), anyString(), anyString(), any(), any())).thenReturn(0);
-        givenCandidates(LongStream.rangeClosed(1, size).mapToObj(sn -> new ReminderCandidate(sn, "PIC", "r"))
+        var last = candidate(size + 1L);
+        when(jobs.markReminded(any(), any(), any())).thenReturn(0);
+        givenCandidates(LongStream.rangeClosed(1, size).mapToObj(DeptJobDeadlineReminderSchedulerTest::candidate)
                 .toArray(ReminderCandidate[]::new));
         when(jobs.findReminderCandidates(anyString(), anyString(), any(), eq((long) size), any(Limit.class)))
-                .thenReturn(List.of(new ReminderCandidate(size + 1L, "PIC", "r")));
+                .thenReturn(List.of(last));
 
         scheduler.remind(lease, NOW);
 
-        verify(jobs).markReminded(eq(size + 1L), any(), any(), any(), any(), any());
+        verify(jobs).markReminded(eq(last), any(), any());
         verify(jobs, times(2)).findReminderCandidates(any(), any(), any(), any(), any());
     }
 

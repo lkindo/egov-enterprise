@@ -3,7 +3,9 @@ package nuri.business.service.deptjob;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -11,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -66,6 +69,8 @@ class DeptJobCommentServiceTest {
         job = DeptJob.builder().deptTaskSn(TASK).deptTaskNm("점검").picId("PIC").build();
         ReflectionTestUtils.setField(job, "frstRgtrId", "registrar");
         lenient().when(userRepository.findEsntlIdByUserId("registrar")).thenReturn(Optional.of("REGISTRAR"));
+        lenient().when(userRepository.findActiveEsntlIdsHoldingPermissionAmong(eq("DEPT_JOB_READ"), anyCollection()))
+                .thenAnswer(invocation -> List.copyOf(invocation.<Collection<String>>getArgument(1)));
         lenient().when(deptJobService.findViewable(TASK)).thenReturn(job);
         for (String id : List.of("AUTHOR", "PIC", "REGISTRAR")) {
             lenient().when(userRepository.findByEsntlIdForUpdate(id)).thenReturn(Optional.of(user(id, "P")));
@@ -146,6 +151,18 @@ class DeptJobCommentServiceTest {
         when(userRepository.findByEsntlIdForUpdate("REGISTRAR")).thenReturn(Optional.of(user("REGISTRAR", "D")));
         service.createComment(TASK, "확인");
         verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    @DisplayName("업무 조회 권한을 회수한 사람에게는 새 댓글을 알리지 않는다")
+    void createSkipsReceiverWithoutReadPermission() {
+        authenticate("AUTHOR", "DEPT_JOB_READ", "DEPT_JOB_UPDATE");
+        when(userRepository.findActiveEsntlIdsHoldingPermissionAmong(eq("DEPT_JOB_READ"), anyCollection()))
+                .thenReturn(List.of("REGISTRAR"));
+
+        service.createComment(TASK, "확인");
+
+        assertThat(notices(1)).extracting(NotificationRequestedEvent::receiverEsntlId).containsExactly("REGISTRAR");
     }
 
     @ParameterizedTest

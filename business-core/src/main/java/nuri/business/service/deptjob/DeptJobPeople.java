@@ -23,6 +23,7 @@ import org.springframework.context.ApplicationEventPublisher;
 final class DeptJobPeople {
 
     private static final String ACTIVE = "P";
+    private static final String READ_PERMISSION = "DEPT_JOB_READ";
 
     private final UserRepository userRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -82,9 +83,22 @@ final class DeptJobPeople {
         return people;
     }
 
-    /** 잠근 사람 가운데 사용 중인 사람에게만 알린다. */
-    void notifyActive(Collection<String> receivers, LockedUsers lockedUsers, DeptJob deptJob, String title, String detail) {
-        receivers.stream().filter(lockedUsers::isActive).forEach(receiver -> notify(receiver, deptJob, title, detail));
+    /**
+     * 잠근 사람 가운데 업무 소식을 받을 수 있는 사람 — 사용 중이고 업무를 조회할 기능 권한이 있다. 권한을 회수한 사람에게 업무명이
+     * 알림으로 계속 가지 않게 한다.
+     */
+    List<String> notifiable(Collection<String> receivers, LockedUsers lockedUsers) {
+        List<String> active = receivers.stream().filter(lockedUsers::isActive).toList();
+        if (active.isEmpty()) {
+            return active;
+        }
+        Set<String> readers = Set.copyOf(userRepository.findActiveEsntlIdsHoldingPermissionAmong(READ_PERMISSION, active));
+        return active.stream().filter(readers::contains).toList();
+    }
+
+    /** 잠근 사람 가운데 업무 소식을 받을 수 있는 사람에게만 알린다. */
+    void notifyReaders(Collection<String> receivers, LockedUsers lockedUsers, DeptJob deptJob, String title, String detail) {
+        notifiable(receivers, lockedUsers).forEach(receiver -> notify(receiver, deptJob, title, detail));
     }
 
     /** 업무 화면으로 가는 알림을 요청한다. 발행하는 트랜잭션이 취소되면 알림도 남지 않는다. */

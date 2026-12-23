@@ -20,6 +20,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -48,7 +49,11 @@ public class DeptJobCommentService extends BaseAbstractService {
                 required(eventPublisher, "ApplicationEventPublisher 는 null 일 수 없습니다"));
     }
 
-    /** 최근에 쓴 것부터 읽는다. */
+    /**
+     * 최근에 쓴 것부터 읽는다. 열람 판정과 댓글을 한 시점의 자료로 읽는다 — 판정한 뒤 담당자가 바뀌면, 볼 수 없게 된 사람이 그 뒤에 쓴
+     * 댓글까지 읽을 수 있다.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page<DeptJobCommentDto> getComments(Long deptTaskSn, Pageable pageable) {
         SecurityUtil.assertPermission("DEPT_JOB_READ");
         deptJobService.findViewable(deptTaskSn);
@@ -96,7 +101,7 @@ public class DeptJobCommentService extends BaseAbstractService {
             // 쓴 사람은 잠갔으므로 남은 외래키는 업무뿐이다 — 쓰는 사이 업무가 지워졌다.
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
-        people.notifyActive(receivers, lockedUsers, deptJob, "업무에 댓글이 등록되었습니다", null);
+        people.notifyReaders(receivers, lockedUsers, deptJob, "업무에 댓글이 등록되었습니다", null);
         return commentSn;
     }
 

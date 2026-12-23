@@ -80,7 +80,13 @@ class DeptJobRepositoryVersionTest {
     private static final LocalDateTime START = LocalDateTime.of(2026, 12, 31, 0, 0);
 
     private int mark(DeptJob job, String picId, LocalDateTime now) {
-        return deptJobRepository.markReminded(job.getDeptTaskSn(), picId, "20261231", "20270101", START, now);
+        return mark(job, picId, job.getDdlnYmd(), now);
+    }
+
+    /** {@code picId}·{@code ddlnYmd} 는 후보를 고를 때 본 값이다. */
+    private int mark(DeptJob job, String picId, String ddlnYmd, LocalDateTime now) {
+        return deptJobRepository.markReminded(
+                new DeptJobRepository.ReminderCandidate(job.getDeptTaskSn(), picId, "SYSTEM", ddlnYmd), START, now);
     }
 
     private DeptJob reload(DeptJob job) {
@@ -120,9 +126,8 @@ class DeptJobRepositoryVersionTest {
                 DeptJob.builder().deptTaskNm("공석").ddlnYmd("20261231").build());
         assertThat(mark(vacant, null, START.plusHours(9))).isOne();
 
-        DeptJob later = deptJobRepository.saveAndFlush(
-                DeptJob.builder().deptTaskNm("모레").picId("ESNTL_A").ddlnYmd("20270102").build());
-        assertThat(mark(later, "ESNTL_A", START.plusHours(9))).isZero();
+        assertThat(mark(job, "ESNTL_A", "20261231", START.plusHours(9)))
+                .as("오늘 마감으로 고른 뒤 내일로 미룬 업무").isZero();
 
         assertThat(mark(job, "ESNTL_A", START.minusHours(3))).isOne();
         assertThat(mark(job, "ESNTL_A", START.plusHours(9))).as("하루 전 알림을 받은 업무도 당일에 다시 받는다").isOne();
@@ -152,6 +157,7 @@ class DeptJobRepositoryVersionTest {
         var rest = deptJobRepository.findReminderCandidates("20261231", "20270101", START, today.getDeptTaskSn(), Limit.of(10));
         assertThat(rest).extracting(DeptJobRepository.ReminderCandidate::deptTaskSn).containsExactly(tomorrow.getDeptTaskSn());
         assertThat(rest.getFirst().picId()).isNull();
+        assertThat(rest.getFirst().ddlnYmd()).isEqualTo("20270101");
         assertThat(rest.getFirst().frstRgtrId()).isEqualTo("SYSTEM");
     }
 

@@ -81,7 +81,7 @@ public class DeptJobDeadlineReminderScheduler {
                 failed += outcome == Outcome.FAILED ? 1 : 0;
             }
         } while (candidates.size() == BATCH_SIZE);
-        log.info("[dept-job-reminder] 마감 알림 {}건 저장, 실패 {}건", sent, failed);
+        log.info("[dept-job-reminder] 마감 알림 {}건 요청, 실패 {}건", sent, failed);
     }
 
     private Outcome remindOne(DistributedSchedulerLock.LockLease lease, ReminderCandidate candidate, Window window) {
@@ -103,11 +103,10 @@ public class DeptJobDeadlineReminderScheduler {
     private boolean lockMarkAndNotify(ReminderCandidate candidate, Window window) {
         String receiver = candidate.picId() != null ? candidate.picId()
                 : people.registrarEsntlId(candidate.frstRgtrId()).orElse(null);
-        if (receiver == null || !people.lockInOrder(Set.of(receiver)).isActive(receiver)) {
+        if (receiver == null || people.notifiable(Set.of(receiver), people.lockInOrder(Set.of(receiver))).isEmpty()) {
             return false;
         }
-        if (deptJobRepository.markReminded(candidate.deptTaskSn(), candidate.picId(), window.today(), window.tomorrow(),
-                window.startOfToday(), window.now()) == 0) {
+        if (deptJobRepository.markReminded(candidate, window.startOfToday(), window.now()) == 0) {
             return false;
         }
         DeptJob deptJob = deptJobRepository.findById(candidate.deptTaskSn()).orElseThrow();

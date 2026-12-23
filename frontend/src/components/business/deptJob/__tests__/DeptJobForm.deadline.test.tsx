@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,6 +51,21 @@ describe('업무 양식의 마감일', () => {
     expect(deadline).toHaveFocus();
     save();
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ ddlnYmd: '' })));
+  });
+
+  it('저장하는 동안에는 이번 저장에 실리지 않을 마감일을 받지 않는다', async () => {
+    let finish!: () => void;
+    onSubmit.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    const { deadline } = setup('20261231');
+    const clear = screen.getByRole('button', { name: '마감일 지우기' });
+    save();
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(deadline).toHaveAttribute('readonly');
+    expect(clear).toBeDisabled();
+
+    await act(async () => finish());
+    expect(deadline).not.toHaveAttribute('readonly');
+    expect(clear).toBeEnabled();
   });
 
   it('연도를 치는 도중의 값을 덮어쓰지 않고, 그대로 저장하려 하면 막는다', async () => {

@@ -438,6 +438,7 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
                                         }}
                                         type="date"
                                         max="9999-12-31"
+                                        readOnly={isSavePending}
                                         className={cn('max-w-xs rounded-lg text-sm font-bold tracking-tight', fieldState.error && 'border-destructive-emphasis')}
                                     />
                                 </FormControl>
@@ -447,6 +448,7 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
                                         variant="ghost"
                                         size="sm"
                                         aria-label="마감일 지우기"
+                                        disabled={isSavePending}
                                         className="shrink-0 font-bold"
                                         onClick={() => {
                                             field.onChange('');

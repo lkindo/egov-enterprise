@@ -20,15 +20,18 @@ vi.mock('@/services/business/user/deptJob/DeptJobUserService', () => ({
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 
+import { deptJobKeys } from '@/queries/dept-job-keys';
 import { DeptJobCommentSection } from '../DeptJobCommentSection';
 
 const comment = (overrides: Record<string, unknown> = {}) => ({
   deptTaskCmntSn: 9, cmntCn: '자료를 보냈습니다.', userNm: '홍길동', crtDt: '2026-12-23T10:05:00', deletable: false, ...overrides,
 });
 const pageOf = (list: unknown[], total = list.length) => ({ list, total, page: 1, size: 20, totalPage: Math.ceil(total / 20) });
+let client: QueryClient;
 const setup = (commentable = true) => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <DeptJobCommentSection deptTaskSn={7} commentable={commentable} />
     </QueryClientProvider>,
   );
@@ -150,5 +153,59 @@ describe('업무 댓글', () => {
     await user.click(await screen.findByRole('button', { name: /다시 시도/ }));
     expect(await screen.findByText('자료를 보냈습니다.')).toBeVisible();
     expect(screen.queryByText('등록된 댓글이 없습니다.')).toBeNull();
+  });
+
+  it.each([403, 404])('다시 읽다가 %i 을 받으면 전에 읽은 댓글과 입력란을 걷고 업무를 다시 확인한다', async (status) => {
+    mocks.getDeptJobComments.mockResolvedValueOnce(pageOf([comment()], 21));
+    setup();
+    await screen.findByText('자료를 보냈습니다.');
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    mocks.getDeptJobComments.mockRejectedValue({ response: { status, data: { message: '업무를 볼 수 없습니다.' } } });
+    await act(() => client.refetchQueries({ queryKey: deptJobKeys.commentsRoot(7) }));
+
+    await waitFor(() => expect(screen.queryByText('자료를 보냈습니다.')).toBeNull());
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByText('21개')).toBeNull();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.queryByText('등록된 댓글이 없습니다.')).toBeNull();
+    expect(invalidate).toHaveBeenCalledExactlyOnceWith({ queryKey: deptJobKeys.detail(7) });
+  });
+
+  it('다시 읽기가 잠깐 실패하면 읽어 둔 댓글과 쓰던 글을 남기고 최신이 아니라고 알린다', async () => {
+    const user = setup();
+    await screen.findByText('자료를 보냈습니다.');
+    await user.type(screen.getByRole('textbox', { name: /댓글 내용/ }), '쓰던 글');
+    mocks.getDeptJobComments.mockRejectedValueOnce({ response: { status: 503 } });
+    await act(() => client.refetchQueries({ queryKey: deptJobKeys.commentsRoot(7) }));
+
+    expect((await screen.findByText(/댓글을 새로 불러오지 못했습니다/)).closest('[role="alert"]')).not.toBeNull();
+    expect(screen.getByText('자료를 보냈습니다.')).toBeVisible();
+    expect(screen.getByRole('textbox', { name: /댓글 내용/ })).toHaveValue('쓰던 글');
+
+    await user.click(screen.getByRole('button', { name: '다시 불러오기' }));
+    await waitFor(() => expect(screen.queryByText(/댓글을 새로 불러오지 못했습니다/)).toBeNull());
+    expect(screen.getByText('자료를 보냈습니다.')).toBeVisible();
+  });
+
+  it('보던 쪽이 다른 사람의 삭제로 사라지면 없다고 하지 않고 남은 마지막 쪽을 연다', async () => {
+    let removed = false;
+    mocks.getDeptJobComments.mockImplementation(async (_sn: number, { page }: { page: number }) => {
+      if (page === 1) return pageOf([comment()], removed ? 20 : 21);
+      return removed ? pageOf([], 20) : pageOf([comment({ deptTaskCmntSn: 1, cmntCn: '가장 오래된 글' })], 21);
+    });
+    const user = setup();
+    await user.click(await screen.findByText('2'));
+    await screen.findByText('가장 오래된 글');
+    const shownEmpty = vi.fn();
+    const observer = new MutationObserver(() => { if (screen.queryByText('등록된 댓글이 없습니다.')) shownEmpty(); });
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    removed = true;
+    await act(() => client.refetchQueries({ queryKey: deptJobKeys.comments(7, 2) }));
+
+    expect(await screen.findByText('자료를 보냈습니다.')).toBeVisible();
+    expect(await screen.findByText('20개')).toBeVisible();
+    observer.disconnect();
+    expect(shownEmpty).not.toHaveBeenCalled();
   });
 });
