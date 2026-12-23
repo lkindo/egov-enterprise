@@ -158,7 +158,7 @@ public class ScheduleApiController {
             String atndRspnsCd,
             // 누락 버전은 서비스가 인가 판정 뒤 거부하므로 @NotNull 을 붙이지 않는다.
             @Min(0)
-            @Schema(description = "읽은 버전(낙관적 잠금). 필수이며 다르면 409 다")
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "읽은 버전(낙관적 잠금). 다르면 409 다")
             Integer version) {
     }
 }

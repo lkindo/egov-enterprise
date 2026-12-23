@@ -73,6 +73,25 @@ describe('일정 상세', () => {
     expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error');
   });
 
+  it('다시 읽기가 잠시 실패하면 전에 읽은 내용임을 알리고, 다시 읽을 때까지 답을 받지 않는다', async () => {
+    renderDetail();
+    const accept = await screen.findByRole('button', { name: '참석' });
+    mocks.respond.mockRejectedValue(httpError(409));
+    mocks.getDeptSchedule.mockRejectedValue(httpError(503));
+    fireEvent.click(accept);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('최신 일정을 불러오지 못해 전에 읽은 내용을 보이고 있습니다.');
+    expect(screen.getByText('14:00 ~ 15:30')).toBeVisible();
+    expect(accept).toBeDisabled();
+
+    mocks.getDeptSchedule.mockResolvedValue({ ...SCHEDULE, version: 5, schdlBgngHm: '1600', schdlEndHm: '1700' });
+    fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+
+    expect(await screen.findByText('16:00 ~ 17:00')).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(accept).toBeEnabled();
+  });
+
   it('참석자가 아니면 응답 단추가 없고, 응답 권한이 없는 참석자에게는 이유를 보인다', async () => {
     mocks.getDeptSchedule.mockResolvedValue({ ...SCHEDULE, myAtndRspnsCd: undefined });
     const { unmount } = renderDetail();

@@ -137,6 +137,11 @@
         "to": "notification",
         "event": "UserDeletionEvent",
         "reason": "사용자를 지울 때 그 사용자의 행을 함께 정리할 뿐이라, 이 기능이 없으면 정리할 행도 없습니다."
+      },
+      {
+        "to": "schedule",
+        "event": "UserDeletionEvent",
+        "reason": "사용자를 지울 때 그 사용자의 행을 함께 정리할 뿐이라, 이 기능이 없으면 정리할 행도 없습니다."
       }
     ],
     "contributions": [],

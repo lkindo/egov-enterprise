@@ -125,6 +125,8 @@ export function useScheduleEditor({ departmentOnly = false, onChanged, onDeleted
   };
 }
 
+const CLEAN = { dirty: false, pending: false };
+
 interface ScheduleEditDialogProps {
   editor: Pick<ReturnType<typeof useScheduleEditor>, 'editing' | 'departmentOnly' | 'onChanged' | 'closeEdit'>;
   canShareCompanyWide?: boolean;
@@ -136,13 +138,13 @@ export function ScheduleEditDialog({ editor, canShareCompanyWide }: ScheduleEdit
   const { toast } = useToast();
   const pendingRef = useRef(false);
   const [pending, setPending] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  // 첨부를 올리는 동안은 아직 저장을 부르지 않았어도 폼이 pending 을 알린다. 그때 닫으면 올린 뒤의 저장이 뒤에서 나간다.
+  const [editState, setEditState] = useState(CLEAN);
   const close = useCallback(() => {
-    setDirty(false);
+    setEditState(CLEAN);
     closeEdit();
   }, [closeEdit]);
-  const requestClose = useDirtyCloseGuard(dirty, close);
-  const handleEditState = useCallback((state: { dirty: boolean }) => setDirty(state.dirty), []);
+  const requestClose = useDirtyCloseGuard(editState.dirty, close);
 
   const handleUpdateSchedule = async (values: ScheduleFormValues) => {
     if (pendingRef.current || !editing) return;
@@ -165,7 +167,7 @@ export function ScheduleEditDialog({ editor, canShareCompanyWide }: ScheduleEdit
   };
 
   return (
-    <StandardModal isOpen={editing !== null} onClose={requestClose} closeDisabled={pending} title="일정 수정" maxWidth="lg">
+    <StandardModal isOpen={editing !== null} onClose={requestClose} closeDisabled={pending || editState.pending} title="일정 수정" maxWidth="lg">
       <ScheduleCreateForm
         key={editing?.schdlSn}
         mode="edit"
@@ -175,7 +177,7 @@ export function ScheduleEditDialog({ editor, canShareCompanyWide }: ScheduleEdit
         defaultYmd={editing?.schdlBgngYmd ?? ''}
         onSubmit={handleUpdateSchedule}
         onCancel={requestClose}
-        onEditStateChange={handleEditState}
+        onEditStateChange={setEditState}
         isPending={pending}
       />
     </StandardModal>

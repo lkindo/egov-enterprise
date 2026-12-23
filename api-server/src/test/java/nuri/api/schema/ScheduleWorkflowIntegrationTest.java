@@ -35,6 +35,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
@@ -43,11 +44,13 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -140,6 +143,55 @@ class ScheduleWorkflowIntegrationTest {
         assertThat(range(guest)).isEmpty();
         assertThatThrownBy(() -> service.getSchedule(sn)).isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+    }
+
+    @Test
+    @DisplayName("참석자는 기능 권한이 있어도 일정을 고치거나 지울 수 없다")
+    void attendeeCannotChangeTheSchedule() {
+        signIn(registrar);
+        Long sn = service.createSchedule(login(registrar), meeting("개인 회의").attendeeIds(List.of(guest)).build());
+        Map<String, Object> before = stored(sn);
+
+        signIn(guest);
+        assertThatThrownBy(() -> service.updateSchedule(sn, login(guest), meeting("가로챈 회의").version(0).build()))
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+        assertThatThrownBy(() -> service.deleteSchedule(sn, login(guest), 0))
+                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+
+        assertThat(stored(sn)).isEqualTo(before);
+        assertThat(attendeeCount(sn)).isOne();
+    }
+
+    @Test
+    @DisplayName("상세를 읽는 사이 일시가 바뀌어도 일정과 응답은 같은 시점의 것이다")
+    void detailIsReadFromOneSnapshot() throws Exception {
+        signIn(registrar);
+        Long sn = service.createSchedule(login(registrar), meeting("회의").attendeeIds(List.of(guest)).build());
+        attendAs(guest, sn, "ACCEPT", 0);
+        signIn(guest);
+        // 서비스는 일정을 읽은 다음 보는 사람을 확인하고 참석자를 읽는다. 그 확인에 끼어들어 다른 연결에서 일시를 바꿔 커밋한다.
+        var changed = new AtomicBoolean();
+        var principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, List.of()) {
+            @Override
+            public Object getPrincipal() {
+                if (TransactionSynchronizationManager.isActualTransactionActive() && changed.compareAndSet(false, true)) {
+                    assertThat(CompletableFuture.supplyAsync(() -> outcomeOf(() -> {
+                        signIn(registrar);
+                        service.updateSchedule(sn, login(registrar),
+                                meeting("회의").schdlBgngHm("1600").schdlEndHm("1700").version(0).attendeeIds(List.of(guest)).build());
+                    })).orTimeout(20, TimeUnit.SECONDS).join()).isNull();
+                }
+                return super.getPrincipal();
+            }
+        });
+
+        ScheduleDto read = service.getSchedule(sn);
+
+        assertThat(changed).isTrue();
+        assertThat(stored(sn)).containsEntry("schdl_bgng_hm", "1600");
+        assertThat(read.getSchdlBgngHm()).isEqualTo("1400");
+        assertThat(read.getAttendees()).extracting(ScheduleAttendeeDto::atndRspnsCd).containsExactly("ACCEPT");
     }
 
     @Test

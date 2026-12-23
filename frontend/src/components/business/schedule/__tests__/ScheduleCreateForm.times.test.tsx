@@ -144,6 +144,21 @@ describe('일정 입력 창의 시각과 미리 알림', () => {
     fireEvent.change(name(), { target: { value: '회의' } });
     expect(await submitted()).toMatchObject({ schdlBgngHm: '1400', bfhdNotiSeCd: '' });
   });
+
+  it.each([
+    ['종일에 없는', 'MIN30', ''],
+    ['종일에도 있는', 'DAY1', 'DAY1'],
+  ])('알림 기능이 없어도 저장돼 있던 %s 미리 알림(%s)은 종일로 바꿀 때 서버가 받는 값으로 보낸다', async (_label, saved, sent) => {
+    mocks.notifies = false;
+    renderForm({
+      mode: 'edit',
+      initialData: { schdlNm: '회의', schdlBgngYmd: '20261230', schdlEndYmd: '20261230', schdlBgngHm: '0930', schdlEndHm: '1000', bfhdNotiSeCd: saved },
+    });
+
+    fireEvent.click(allDay());
+
+    expect(await submitted()).toMatchObject({ schdlBgngHm: '', bfhdNotiSeCd: sent });
+  });
 });
 
 describe('일정 입력 창의 참석자', () => {

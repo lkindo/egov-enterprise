@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.schedule.Schedule;
 import nuri.business.domain.schedule.ScheduleAttendee;
@@ -64,11 +65,12 @@ public class ScheduleReminderScheduler {
     @Scheduled(cron = "${nuri.schedule.reminder.cron:0 * * * * *}", zone = "Asia/Seoul")
     public void remindUpcoming() {
         if (scheduleRepository.existsByNotiPrnmntDtLessThanEqual(ServiceTime.now())) {
-            schedulerLock.runExclusive(LOCK_NAME, lease -> remind(lease, ServiceTime.now()));
+            schedulerLock.runExclusive(LOCK_NAME, lease -> remind(lease, ServiceTime::now));
         }
     }
 
-    void remind(DistributedSchedulerLock.LockLease lease, LocalDateTime now) {
+    void remind(DistributedSchedulerLock.LockLease lease, Supplier<LocalDateTime> clock) {
+        LocalDateTime now = clock.get();
         int sent = 0;
         int failed = 0;
         long afterSn = 0;
@@ -77,7 +79,7 @@ public class ScheduleReminderScheduler {
             candidates = scheduleRepository.findReminderCandidates(now, afterSn, Limit.of(BATCH_SIZE));
             for (ReminderCandidate candidate : candidates) {
                 afterSn = candidate.schdlSn();
-                Outcome outcome = remindOne(lease, candidate, now);
+                Outcome outcome = remindOne(lease, candidate, clock);
                 if (outcome == Outcome.LOCK_LOST) {
                     log.warn("[schedule-reminder] 분산 잠금 세션 상실 또는 배리어 확보 실패 — 미리 알림을 중단 (보냄 {}건)", sent);
                     return;
@@ -89,13 +91,13 @@ public class ScheduleReminderScheduler {
         log.info("[schedule-reminder] 미리 알림 일정 {}건 처리, 실패 {}건", sent, failed);
     }
 
-    private Outcome remindOne(DistributedSchedulerLock.LockLease lease, ReminderCandidate candidate, LocalDateTime now) {
+    private Outcome remindOne(DistributedSchedulerLock.LockLease lease, ReminderCandidate candidate, Supplier<LocalDateTime> clock) {
         try {
             return transactionTemplate.execute(status -> {
                 if (!lease.acquireTransactionBarrier(status)) {
                     return Outcome.LOCK_LOST;
                 }
-                return lockClearAndNotify(candidate, now, status);
+                return lockClearAndNotify(candidate, clock, status);
             });
         } catch (RuntimeException failure) {
             // 한 일정의 실패가 뒤의 일정을 막지 않게 한다. 보낼 시각도 그대로 남아 다음 실행이 다시 시도한다.
@@ -105,7 +107,7 @@ public class ScheduleReminderScheduler {
         }
     }
 
-    private Outcome lockClearAndNotify(ReminderCandidate candidate, LocalDateTime now, TransactionStatus status) {
+    private Outcome lockClearAndNotify(ReminderCandidate candidate, Supplier<LocalDateTime> clock, TransactionStatus status) {
         Optional<String> registrar = attendees.registrarOf(candidate.frstRgtrId());
         Set<String> people = new HashSet<>(attendees.idsOf(candidate.schdlSn()));
         registrar.ifPresent(people::add);
@@ -115,7 +117,8 @@ public class ScheduleReminderScheduler {
         }
         Schedule schedule = scheduleRepository.findById(candidate.schdlSn()).orElseThrow();
         SchedulePeriod period = schedule.period();
-        if (period == null || period.tooLateToRemind(now)) {
+        // 앞의 일정을 처리하거나 잠금을 기다리는 사이 시작했을 수 있어 시각을 다시 읽는다.
+        if (period == null || period.tooLateToRemind(clock.get())) {
             return Outcome.SKIPPED;
         }
         List<String> receivers = new ArrayList<>(attendeeRepository.findBySchedule(candidate.schdlSn()).stream()

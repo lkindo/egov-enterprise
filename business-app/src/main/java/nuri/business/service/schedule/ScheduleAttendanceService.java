@@ -26,14 +26,12 @@ public class ScheduleAttendanceService {
 
     private final ScheduleRepository scheduleRepository;
     private final ScheduleAttendeeRepository attendeeRepository;
-    private final UserRepository userRepository;
     private final ScheduleAttendees attendees;
 
     public ScheduleAttendanceService(ScheduleRepository scheduleRepository, ScheduleAttendeeRepository attendeeRepository,
             UserRepository userRepository, ApplicationEventPublisher eventPublisher) {
         this.scheduleRepository = scheduleRepository;
         this.attendeeRepository = attendeeRepository;
-        this.userRepository = userRepository;
         this.attendees = new ScheduleAttendees(attendeeRepository, userRepository, eventPublisher);
     }
 
@@ -63,8 +61,7 @@ public class ScheduleAttendanceService {
         }
         attendee.respond(response, ServiceTime.now());
         if (registrar != null && !ScheduleAttendees.endedAt(schedule.period(), ServiceTime.now())) {
-            String name = userRepository.findByEsntlId(esntlId).map(user -> user.getUserNm()).orElse("참석자");
-            attendees.tellDeclined(schedule, name, lockedUsers, registrar);
+            attendees.tellDeclined(schedule, lockedUsers, registrar);
         }
     }
 }

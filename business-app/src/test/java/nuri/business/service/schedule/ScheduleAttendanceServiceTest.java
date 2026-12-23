@@ -62,7 +62,6 @@ class ScheduleAttendanceServiceTest {
         lenient().when(attendees.findById(new ScheduleAttendeeId(1L, "A"))).thenReturn(Optional.of(mine));
         lenient().when(users.findEsntlIdByUserId("owner")).thenReturn(Optional.of("OWNER"));
         lenient().when(users.findByEsntlIdForUpdate("OWNER")).thenReturn(Optional.of(user("OWNER")));
-        lenient().when(users.findByEsntlId("A")).thenReturn(Optional.of(user("A")));
         lenient().when(users.findActiveEsntlIdsHoldingPermissionAmong(eq("SCHEDULE_READ"), anyCollection())).thenReturn(List.of("OWNER"));
         SecurityContextHolder.getContext().setAuthentication(AuthorizationTestPrincipal.authentication("attendee", "A", "USER"));
     }
@@ -83,7 +82,7 @@ class ScheduleAttendanceServiceTest {
     }
 
     @Test
-    @DisplayName("불참은 등록자에게 누가 답했는지 알리고, 참석은 알리지 않는다")
+    @DisplayName("불참은 이름 없이 등록자에게 알리고, 참석은 알리지 않는다")
     void onlyDeclineReachesTheRegistrar() {
         service.respond(1L, "ACCEPT", 3);
         assertThat(mine.getAtndRspnsCd()).isEqualTo("ACCEPT");
@@ -93,7 +92,7 @@ class ScheduleAttendanceServiceTest {
         service.respond(1L, "DECLINE", 3);
         assertThat(events).singleElement().isInstanceOfSatisfying(NotificationRequestedEvent.class, event -> {
             assertThat(event.receiverEsntlId()).isEqualTo("OWNER");
-            assertThat(event.content()).isEqualTo("주간 회의 (2999-12-24 14:00~15:00) · 이름A");
+            assertThat(event.content()).isEqualTo("주간 회의 (2999-12-24 14:00~15:00)");
             assertThat(event.linkUrl()).isEqualTo("/smart-toolkit/schedule/1");
         });
     }

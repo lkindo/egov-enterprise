@@ -7,6 +7,8 @@ import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { createDeptSchedule } from '@/services/business/schedule/deptScheduleService';
 import { ScheduleCreateForm, type ScheduleFormValues } from './ScheduleCreateForm';
 
+const CLEAN = { dirty: false, pending: false };
+
 interface ScheduleCreateDialogProps {
   /** 창을 열 때의 시작일(yyyyMMdd). null 이면 닫혀 있다. */
   defaultYmd: string | null;
@@ -22,13 +24,13 @@ export function ScheduleCreateDialog({ defaultYmd, onClose, onCreated, departmen
   const { toast } = useToast();
   const pendingRef = useRef(false);
   const [pending, setPending] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  // 첨부를 올리는 동안은 아직 저장을 부르지 않았어도 폼이 pending 을 알린다. 그때 닫으면 올린 뒤의 저장이 뒤에서 나간다.
+  const [editState, setEditState] = useState(CLEAN);
   const close = useCallback(() => {
-    setDirty(false);
+    setEditState(CLEAN);
     onClose();
   }, [onClose]);
-  const requestClose = useDirtyCloseGuard(dirty, close);
-  const handleEditState = useCallback((state: { dirty: boolean }) => setDirty(state.dirty), []);
+  const requestClose = useDirtyCloseGuard(editState.dirty, close);
 
   // 저장 오류는 ScheduleCreateForm 이 필드에 잇거나 서버 사유로 알린다.
   const handleCreateSchedule = async (values: ScheduleFormValues) => {
@@ -47,14 +49,14 @@ export function ScheduleCreateDialog({ defaultYmd, onClose, onCreated, departmen
   };
 
   return (
-    <StandardModal isOpen={defaultYmd !== null} onClose={requestClose} closeDisabled={pending} title="일정 등록" maxWidth="lg">
+    <StandardModal isOpen={defaultYmd !== null} onClose={requestClose} closeDisabled={pending || editState.pending} title="일정 등록" maxWidth="lg">
       <ScheduleCreateForm
         defaultYmd={defaultYmd ?? ''}
         departmentOnly={departmentOnly}
         canShareCompanyWide={canShareCompanyWide}
         onSubmit={handleCreateSchedule}
         onCancel={requestClose}
-        onEditStateChange={handleEditState}
+        onEditStateChange={setEditState}
         isPending={pending}
       />
     </StandardModal>

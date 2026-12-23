@@ -18,7 +18,7 @@ export default function ScheduleDetailClient({ schdlSn }: { schdlSn: number }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const returnToList = useReturnToList({ fallback: CALENDAR, origins: [CALENDAR, `${CALENDAR}/dept`] });
-  const { data: schedule } = useScheduleDetail(schdlSn);
+  const { schedule } = useScheduleDetail(schdlSn);
   const editor = useScheduleEditor({
     onChanged: () => invalidateSchedules(queryClient),
     onDeleted: () => {

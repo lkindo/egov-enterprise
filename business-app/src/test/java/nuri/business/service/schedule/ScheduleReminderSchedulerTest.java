@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import nuri.business.domain.schedule.Schedule;
 import nuri.business.domain.schedule.ScheduleAttendee;
 import nuri.business.domain.schedule.ScheduleAttendeeRepository;
@@ -93,7 +94,7 @@ class ScheduleReminderSchedulerTest {
     @Test
     @DisplayName("사람을 잠그고 보낼 시각을 비운 뒤, 불참하지 않은 참석자와 등록자에게 알린다")
     void clearsThenTellsEveryoneComing() {
-        scheduler.remind(lease, DUE.plusSeconds(5));
+        scheduler.remind(lease, () -> DUE.plusSeconds(5));
 
         InOrder order = inOrder(users, schedules, attendees);
         order.verify(users).findByEsntlIdForUpdate("OWNER");
@@ -109,7 +110,7 @@ class ScheduleReminderSchedulerTest {
     void changedReminderIsSkipped() {
         when(schedules.clearReminder(1L, DUE)).thenReturn(0);
 
-        scheduler.remind(lease, DUE);
+        scheduler.remind(lease, () -> DUE);
 
         assertThat(sent).isEmpty();
     }
@@ -117,14 +118,36 @@ class ScheduleReminderSchedulerTest {
     @Test
     @DisplayName("시작한 뒤에는 보내지 않고 보낼 시각만 비운다")
     void lateReminderIsDropped() {
-        scheduler.remind(lease, LocalDateTime.of(2026, 12, 24, 13, 59));
+        scheduler.remind(lease, () -> LocalDateTime.of(2026, 12, 24, 13, 59));
         assertThat(sent).hasSize(2);
 
         sent.clear();
-        scheduler.remind(lease, LocalDateTime.of(2026, 12, 24, 14, 0));
+        scheduler.remind(lease, () -> LocalDateTime.of(2026, 12, 24, 14, 0));
         assertThat(sent).isEmpty();
         verify(schedules, times(2)).clearReminder(1L, DUE);
         verify(transactions, never()).rollback(any());
+    }
+
+    @Test
+    @DisplayName("앞의 일정을 처리하는 사이 시작한 일정은 보내지 않는다")
+    void readsTheClockAgainForEachSchedule() {
+        when(schedules.findReminderCandidates(any(), eq(0L), any(Limit.class)))
+                .thenReturn(List.of(CANDIDATE, new ReminderCandidate(2L, DUE, "owner")));
+        when(schedules.clearReminder(2L, DUE)).thenReturn(1);
+        Schedule next = Schedule.builder().schdlSn(2L).schdlNm("이어지는 회의").schdlBgngYmd("20261224").build();
+        next.changeTimes("1400", "1500");
+        when(schedules.findById(2L)).thenReturn(Optional.of(next));
+        AtomicReference<LocalDateTime> clock = new AtomicReference<>(LocalDateTime.of(2026, 12, 24, 13, 59));
+        ApplicationEventPublisher slow = event -> {
+            sent.add((NotificationRequestedEvent) event);
+            clock.set(LocalDateTime.of(2026, 12, 24, 14, 0));
+        };
+
+        new ScheduleReminderScheduler(schedules, attendees, users, slow, transactions, DistributedSchedulerLock.inJvmOnly())
+                .remind(lease, clock::get);
+
+        assertThat(sent).extracting(NotificationRequestedEvent::linkUrl).containsOnly("/smart-toolkit/schedule/1").hasSize(2);
+        verify(schedules).clearReminder(2L, DUE);
     }
 
     @Test
@@ -134,7 +157,7 @@ class ScheduleReminderSchedulerTest {
         SimpleTransactionStatus status = new SimpleTransactionStatus();
         when(transactions.getTransaction(any())).thenReturn(status);
 
-        scheduler.remind(lease, DUE);
+        scheduler.remind(lease, () -> DUE);
 
         assertThat(sent).isEmpty();
         assertThat(status.isRollbackOnly()).isTrue();
@@ -147,7 +170,7 @@ class ScheduleReminderSchedulerTest {
         when(schedules.findReminderCandidates(any(), eq(0L), any(Limit.class)))
                 .thenReturn(List.of(CANDIDATE, new ReminderCandidate(2L, DUE, "owner")));
 
-        scheduler.remind(lease, DUE);
+        scheduler.remind(lease, () -> DUE);
 
         verify(transactions).rollback(any());
         verify(schedules).clearReminder(2L, DUE);
@@ -158,7 +181,7 @@ class ScheduleReminderSchedulerTest {
     void stopsWhenTheLockIsLost() {
         when(lease.acquireTransactionBarrier(any())).thenReturn(false);
 
-        scheduler.remind(lease, DUE);
+        scheduler.remind(lease, () -> DUE);
 
         verify(schedules, never()).clearReminder(anyLong(), any());
     }

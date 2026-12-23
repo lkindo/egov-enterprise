@@ -93,6 +93,19 @@ describe('일정 상세 화면', () => {
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
+  it('보는 사이 볼 수 없게 되면 전에 읽은 일정명과 수정·삭제도 거둔다', async () => {
+    renderPage();
+    const edit = await screen.findByRole('button', { name: '수정' });
+    mocks.get.mockRejectedValue(Object.assign(new Error('x'), { isAxiosError: true, response: { status: 403 } }));
+    fireEvent.click(edit);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('이 일정을 볼 권한이 없습니다.');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('일정 상세');
+    expect(screen.queryByText('분기 회의')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '수정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '일정 삭제' })).not.toBeInTheDocument();
+  });
+
   it('볼 수 없는 일정은 이유를 말하고 목록으로 돌아갈 수 있다', async () => {
     mocks.get.mockRejectedValue(Object.assign(new Error('x'), { isAxiosError: true, response: { status: 403 } }));
     renderPage();

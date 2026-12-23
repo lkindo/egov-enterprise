@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ScheduleCalendarClient from '../ScheduleCalendarClient';
@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   version: 'v1',
   loading: false,
   getDeptScheduleMonthList: vi.fn(),
+  getDeptSchedule: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -27,6 +28,7 @@ vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() 
 vi.mock('@/components/business/schedule/ScheduleCreateForm', () => ({ ScheduleCreateForm: () => null }));
 vi.mock('@/services/business/schedule/deptScheduleService', () => ({
   getDeptScheduleMonthList: mocks.getDeptScheduleMonthList,
+  getDeptSchedule: mocks.getDeptSchedule,
   createDeptSchedule: vi.fn(),
   updateDeptSchedule: vi.fn(),
   deleteDeptSchedule: vi.fn(),
@@ -47,6 +49,7 @@ describe('ScheduleCalendarClient 조회 권한 가드', () => {
     mocks.version = 'v1';
     mocks.loading = false;
     mocks.getDeptScheduleMonthList.mockResolvedValue([]);
+    mocks.getDeptSchedule.mockReturnValue(new Promise(() => {}));
   });
 
   it('SCHEDULE_READ 가 없으면 월 일정 API 를 호출하지 않고 권한 안내를 보인다', async () => {
@@ -62,6 +65,25 @@ describe('ScheduleCalendarClient 조회 권한 가드', () => {
     renderCalendar();
 
     await waitFor(() => expect(mocks.getDeptScheduleMonthList).toHaveBeenCalledWith({ yearMonth: '202609' }));
+  });
+
+  it('목록을 읽은 뒤 볼 수 없게 된 일정을 열면 상세 창의 제목과 수정 단추도 거둔다', async () => {
+    mocks.permissions = ['SCHEDULE_READ', 'SCHEDULE_UPDATE'];
+    mocks.getDeptScheduleMonthList.mockResolvedValue([
+      { schdlSn: 1, schdlNm: '비밀 일정', schdlCn: '상세 내용', schdlBgngYmd: '20260909', schdlEndYmd: '20260909', editable: true },
+    ]);
+    let rejectDetail!: (reason: unknown) => void;
+    mocks.getDeptSchedule.mockReturnValue(new Promise((_, reject) => { rejectDetail = reject; }));
+    renderCalendar();
+    fireEvent.click(await screen.findByRole('button', { name: '비밀 일정 일정 상세 보기' }));
+    expect(within(await screen.findByRole('dialog', { name: '비밀 일정' })).getByRole('button', { name: '일정 수정' })).toBeVisible();
+
+    rejectDetail(Object.assign(new Error('x'), { isAxiosError: true, response: { status: 403 } }));
+
+    const dialog = within(await screen.findByRole('dialog', { name: '일정 상세 정보' }));
+    expect(dialog.getByRole('alert')).toHaveTextContent('이 일정을 볼 권한이 없습니다.');
+    expect(dialog.queryByText('비밀 일정')).not.toBeInTheDocument();
+    expect(dialog.queryByRole('button', { name: '일정 수정' })).not.toBeInTheDocument();
   });
 
   it('상세 창을 연 뒤 SCHEDULE_READ 가 회수되면 목록과 상세 창을 즉시 닫는다', async () => {

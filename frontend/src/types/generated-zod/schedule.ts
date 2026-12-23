@@ -50,7 +50,7 @@ export type ScheduleDto = z.infer<typeof ScheduleDtoSchema>;
 
 export const ScheduleAttendanceRequestSchema = /*#__PURE__*/ (() => z.object({
   atndRspnsCd: z.enum(["ACCEPT","DECLINE"]),
-  version: z.number().int().min(0).optional(),
+  version: z.number().int().min(0),
 }))();
 export type ScheduleAttendanceRequest = z.infer<typeof ScheduleAttendanceRequestSchema>;
 
@@ -163,12 +163,12 @@ export const ScheduleDtoResponseSchema = /*#__PURE__*/ (() => z.object({
 
 export const ScheduleAttendanceRequestRequestSchema = /*#__PURE__*/ (() => z.object({
   atndRspnsCd: z.enum(["ACCEPT","DECLINE"]),
-  version: z.number().int().min(0).optional(),
+  version: z.number().int().min(0),
 }))();
 
 export const ScheduleAttendanceRequestResponseSchema = /*#__PURE__*/ (() => z.object({
   atndRspnsCd: z.enum(["ACCEPT","DECLINE"]),
-  version: z.number().int().min(0).optional().nullable(),
+  version: z.number().int().min(0),
 }))();
 
 export const ApiResponsePageResponseScheduleDtoRequestSchema = /*#__PURE__*/ (() => z.object({

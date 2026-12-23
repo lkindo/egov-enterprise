@@ -24,6 +24,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.orm.ObjectRetrievalFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.jspecify.annotations.NonNull;
@@ -192,6 +193,11 @@ public class ScheduleService {
         return new DateRange(from, to);
     }
 
+    /**
+     * 열람 판정과 일정, 참석자를 한 시점의 자료로 읽는다. 읽는 사이 일시가 바뀌면, 옛 일시 옆에 새 일시에 대한 응답이 놓인 채 어느 쪽도
+     * 아닌 내용이 나간다.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ScheduleDto getSchedule(@NonNull Long schdlSn) {
         Schedule entity = findSchedule(schdlSn);
         // 월별·부서 목록과 같은 공개 범위다. 인증된 같은 부서원에게 공유한 일정만 읽게 하며 쓰기 소유권은 유지한다.

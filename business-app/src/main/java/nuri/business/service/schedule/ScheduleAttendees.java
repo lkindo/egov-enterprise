@@ -182,9 +182,9 @@ final class ScheduleAttendees {
         tell(told, lockedUsers, "일정이 취소되었습니다", describe(schedule), CALENDAR_URL);
     }
 
-    void tellDeclined(Schedule schedule, String attendeeName, LockedUsers lockedUsers, String registrarEsntlId) {
-        tell(List.of(registrarEsntlId), lockedUsers, "참석자가 불참으로 답했습니다",
-                describe(schedule) + " · " + attendeeName, detailUrl(schedule));
+    /** 누가 답했는지는 싣지 않는다. 받은 알림은 일정을 볼 수 없게 된 뒤에도 남으므로, 이름은 열 때마다 열람을 판정하는 상세에서만 보인다. */
+    void tellDeclined(Schedule schedule, LockedUsers lockedUsers, String registrarEsntlId) {
+        tell(List.of(registrarEsntlId), lockedUsers, "참석자가 불참으로 답했습니다", describe(schedule), detailUrl(schedule));
     }
 
     void remind(Schedule schedule, Collection<String> candidates, LockedUsers lockedUsers) {

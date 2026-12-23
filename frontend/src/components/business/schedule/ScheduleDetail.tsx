@@ -35,27 +35,32 @@ export function MyAttendanceBadge({ schedule }: { schedule: DeptSchedule }) {
   return <Badge variant={schedule.myAtndRspnsCd === 'DECLINE' ? 'outline' : 'secondary'} className="text-xs">{label}</Badge>;
 }
 
-export function useScheduleDetail(schdlSn: number, enabled = true) {
-  return useQuery({
-    queryKey: scheduleDetailKey(schdlSn),
-    queryFn: () => getDeptSchedule(schdlSn),
-    enabled,
-    // 볼 수 없거나 지운 일정을 화면이 직접 안내한다.
-    throwOnError: false,
-  });
-}
-
 /** 상세를 읽지 못한 이유. 일시적인 실패를 '삭제됨'으로 말하지 않는다. */
-export function scheduleLoadFailure(error: unknown): { message: string; retryable: boolean } {
+function scheduleLoadFailure(error: unknown): { message: string; retryable: boolean } {
   const status = getHttpStatus(error);
   if (status === 404) return { message: '일정을 찾을 수 없습니다. 이미 삭제되었을 수 있습니다.', retryable: false };
   if (status === 403) return { message: '이 일정을 볼 권한이 없습니다.', retryable: false };
   return { message: '일정을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.', retryable: true };
 }
 
+/** 일정 상세를 읽는다. 볼 수 없게 됐거나 지워진 일정은 전에 읽은 내용도 돌려주지 않는다(unavailable). schdlSn 이 null 이면 읽지 않는다. */
+export function useScheduleDetail(schdlSn: number | null) {
+  const { data, error, isError, isFetching, refetch } = useQuery({
+    queryKey: scheduleDetailKey(schdlSn ?? 0),
+    queryFn: () => getDeptSchedule(schdlSn ?? 0),
+    enabled: schdlSn !== null,
+    // 볼 수 없거나 지운 일정을 화면이 직접 안내한다.
+    throwOnError: false,
+  });
+  const failure = isError ? scheduleLoadFailure(error) : null;
+  const unavailable = failure !== null && !failure.retryable;
+  return { schedule: unavailable ? undefined : data, failure, unavailable, isFetching, refetch };
+}
+
 const RESPONSES = [{ value: 'ACCEPT', label: '참석' }, { value: 'DECLINE', label: '불참' }] as const;
 
-function AttendanceResponseControl({ schedule }: { schedule: DeptSchedule }) {
+/** stale 이면 최신 일시를 확인하지 못한 것이라 답을 받지 않는다. */
+function AttendanceResponseControl({ schedule, stale }: { schedule: DeptSchedule; stale: boolean }) {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -100,7 +105,7 @@ function AttendanceResponseControl({ schedule }: { schedule: DeptSchedule }) {
             key={response.value}
             type="button"
             aria-pressed={schedule.myAtndRspnsCd === response.value}
-            disabled={pending}
+            disabled={pending || stale}
             onClick={() => { void handleRespond(response); }}
             className={segmentItemClass(schedule.myAtndRspnsCd === response.value)}
           >
@@ -120,8 +125,7 @@ interface ScheduleDetailProps {
 
 /** 일정 상세 내용. 달력의 상세 창과 상세 화면이 함께 쓴다. */
 export function ScheduleDetail({ schdlSn, preview }: ScheduleDetailProps) {
-  const { data, isError, error, refetch, isFetching } = useScheduleDetail(schdlSn);
-  const failure = isError ? scheduleLoadFailure(error) : null;
+  const { schedule: data, failure, unavailable, refetch, isFetching } = useScheduleDetail(schdlSn);
   const retry = (
     <Button type="button" variant="outline" size="sm" disabled={isFetching} onClick={() => { void refetch(); }}>
       다시 불러오기
@@ -129,7 +133,7 @@ export function ScheduleDetail({ schdlSn, preview }: ScheduleDetailProps) {
   );
   const schedule = data ?? preview;
 
-  if (failure && (!failure.retryable || !schedule)) {
+  if (failure && (unavailable || !schedule)) {
     return (
       <div role="alert" className="space-y-3 py-6 text-center">
         <p className="text-sm font-bold text-muted-foreground">{failure.message}</p>
@@ -160,6 +164,12 @@ export function ScheduleDetail({ schdlSn, preview }: ScheduleDetailProps) {
 
   return (
     <div className="space-y-4 text-sm">
+      {data && failure && (
+        <div role="alert" className="space-y-2 rounded-md border border-border bg-muted/40 p-3 text-xs text-foreground">
+          <p>최신 일정을 불러오지 못해 전에 읽은 내용을 보이고 있습니다. 다시 불러온 뒤 확인해 주세요.</p>
+          {retry}
+        </div>
+      )}
       <dl className="grid gap-3 border-b border-border pb-3 sm:grid-cols-2">
         {facts.map(([term, value]) => (
           <div key={term}>
@@ -196,7 +206,7 @@ export function ScheduleDetail({ schdlSn, preview }: ScheduleDetailProps) {
           ) : (
             <p role="status" className="text-xs text-muted-foreground">참석자를 불러오는 중</p>
           )}
-          {data?.myAtndRspnsCd && <AttendanceResponseControl schedule={data} />}
+          {data?.myAtndRspnsCd && <AttendanceResponseControl schedule={data} stale={failure !== null} />}
         </section>
       )}
     </div>

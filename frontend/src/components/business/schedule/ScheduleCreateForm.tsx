@@ -245,7 +245,10 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
       form.setValue('schdlBgngHm', times.begin, options);
       form.setValue('schdlEndHm', times.end, options);
     }
-    if (canNotify) form.setValue('bfhdNotiSeCd', reminderAfterToggle(form.getValues('bfhdNotiSeCd') ?? '', nextAllDay), options);
+    // 알림 기능이 없는 구성에서는 새로 골라 두지 않는다. 전에 저장한 값이 새 짝에 없으면 비운다 — 그대로 보내면 서버가 거부하는데 고칠 칸이 없다.
+    const code = form.getValues('bfhdNotiSeCd') ?? '';
+    const nextCode = reminderAfterToggle(code, nextAllDay);
+    form.setValue('bfhdNotiSeCd', canNotify || nextCode === code ? nextCode : '', options);
     form.setValue('allDay', nextAllDay, options);
   };
 

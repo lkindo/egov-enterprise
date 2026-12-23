@@ -9099,9 +9099,9 @@ export interface components {
             atndRspnsCd: "ACCEPT" | "DECLINE";
             /**
              * Format: int32
-             * @description 읽은 버전(낙관적 잠금). 필수이며 다르면 409 다
+             * @description 읽은 버전(낙관적 잠금). 다르면 409 다
              */
-            version?: number;
+            version: number;
         };
         /** @description 메모보고 지시사항 요청 */
         MemoInstructionRequest: {
