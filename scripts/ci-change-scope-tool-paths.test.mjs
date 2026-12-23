@@ -183,7 +183,7 @@ function workflowEntrypoints(workflow, packages) {
         const script = packages[workingDirectory === 'frontend' ? 'frontend' : '']?.scripts?.[call[1]];
         if (script) text += `\n${workingDirectory === 'frontend' ? script.replace(/(^|[\s"'])(scripts\/)/g, '$1frontend/$2') : script}`;
       }
-      const paths = [...text.matchAll(/(?:\.\.?\/)*(?:frontend\/)?(?:scripts|tools\/project-composer)\/[\w.\-/*]+/g)]
+      const paths = [...text.matchAll(/(?:\.\.?\/)*(?:frontend\/)?(?:scripts|tools\/(?:project-composer|migration-workspace))\/[\w.\-/*]+/g)]
         .map(match => path.posix.normalize(match[0].startsWith('.') && workingDirectory ? `${workingDirectory}/${match[0]}` : match[0]));
       entrypoints.push({ job: name, axes, paths: [...new Set(paths)] });
     }
@@ -484,7 +484,8 @@ test('workspace UI and server changes keep contracts, SAST and reuse checks with
     ['tools/migration-workspace/ai.mjs']]) {
     const result = classifyChangedFiles(files, { event: 'pull_request' });
     assert.deepEqual(result.unknownFiles, [], files.join(','));
-    for (const field of ['backend', 'schema', 'e2e', ...HEAVY_UNRELATED, 'docsOnly']) assert.equal(result[field], false, `${files}: ${field}`);
+    assert.equal(result.e2e, true, `${files}: e2e`);
+    for (const field of ['backend', 'schema', ...HEAVY_UNRELATED, 'docsOnly']) assert.equal(result[field], false, `${files}: ${field}`);
     for (const field of ['reusable', 'sast', 'secretScan']) assert.equal(result[field], true, `${files}: ${field}`);
     assert.deepEqual(result.reusableProfiles, PRESET_IDS);
   }
@@ -534,7 +535,7 @@ test('actual workspace engine inputs select packaged-test and conservative templ
     for (const field of ['reusable', 'sast', 'secretScan']) assert.equal(result[field], true, `${file}: ${field}`);
     for (const suffix of ['.bak', '/nested.mjs', '.test.mjs']) {
       assert.equal(generatorToolEntry(file + suffix).path, 'tools/migration-workspace/');
-      for (const axis of expectedAxes) assert.equal(classifyChangedFiles([file + suffix])[axis], false);
+      for (const axis of expectedAxes) assert.equal(classifyChangedFiles([file + suffix])[axis], axis === 'e2e');
     }
   }
   // Removing a direct or conservative reader axis must fail the existing census; no new exception list.

@@ -97,7 +97,20 @@ try {
   const inventory = JSON.parse((await artifact('inventory')).content);
   assert.equal(inventory.schemaVersion, 4);
   assert.equal(inventory.artifactType, 'catalog-inventory');
-  assert.ok(inventory.payload.objects.some(object => object.kind === 'TABLE' && object.name === 'tb_workspace'));
+  for (const [kind, name] of [
+    ['TABLE', 'tb_workspace'],
+    ['COLUMN', 'tb_workspace.id'],
+    ['PRIMARY_KEY', null],
+    ['CHECK_CONSTRAINT', 'ck_tb_workspace_id'],
+    ['INDEX', 'ix_d03_tb_workspace_payload'],
+    ['SEQUENCE', 'seq_workspace_id'],
+    ['VIEW', 'vw_workspace'],
+  ]) {
+    assert.ok(inventory.payload.objects.some(object => object.kind === kind && (name === null || object.name === name)),
+      `missing discovered ${kind}${name ? `:${name}` : ''}`);
+  }
+  assert.ok(Array.isArray(inventory.payload.visibilityFindings));
+  assert.deepEqual(inventory.payload.visibilityFindings.filter(finding => finding.status !== 'NOT_APPLICABLE'), []);
   await run('mapping-generate', 'mapping-generate');
   const mapping = await artifact('mapping');
   assert.equal(mapping.format, 'yaml');

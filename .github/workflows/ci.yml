@@ -158,6 +158,29 @@ jobs:
             sleep "$delay"
           done
 
+      # 의존성 저장소 HTTP 429 일시 제한을 CodeQL 추적 전에만 제한 재시도해 캐시를 예열한다.
+      # 실제 컴파일 오류는 첫 시도에서 즉시 실패하며, 아래 추적 단계는 --rerun-tasks --no-build-cache 로 javac 를 다시 기록한다.
+      - name: Warm Gradle compile dependencies with bounded 429 retry
+        if: matrix.language == 'java'
+        run: |
+          set -euo pipefail
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+          for delay in 15 45 0; do
+            if ./gradlew compileJava --no-daemon --console=plain -Dfile.encoding=UTF-8 >"$log" 2>&1; then
+              cat "$log"
+              exit 0
+            else
+              status=$?
+            fi
+            cat "$log" >&2
+            if [ "$delay" = 0 ] || ! grep -q 'Received status code 429 from server' "$log"; then
+              exit "$status"
+            fi
+            echo "::warning::Gradle dependency HTTP 429, retrying in ${delay}s" >&2
+            sleep "$delay"
+          done
+
       - name: Initialize CodeQL security analysis
         id: codeql
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4
@@ -1492,6 +1515,10 @@ jobs:
       - name: Verify local composer browser flow
         if: strategy.job-index == 0
         run: node --test tools/project-composer/ui.test.mjs
+
+      - name: Verify local migration-workspace browser flow
+        if: strategy.job-index == 0
+        run: node --test tools/migration-workspace/browser/ui.test.mjs
 
       # 프론트 빌드·기동·테스트를 분리해 각 실패와 소요시간을 독립적으로 관측한다.
       # E2E는 개발 서버 전용 transport 변동을 피하도록 프로덕션 빌드로 실행한다.

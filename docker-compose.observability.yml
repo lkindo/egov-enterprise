@@ -10,6 +10,8 @@
 #     api 의 MANAGEMENT_ADDRESS 를 0.0.0.0 이 아닌 obs-net 고정 주소(172.29.0.10)로만 바인딩해
 #     egov-net 의 다른 컨테이너(frontend·edge·db)가 무인증 9090/actuator/prometheus 에 도달하지 못하게 차단한다.
 #   - frontend·edge·db 가 속한 egov-net 에는 Prometheus·Alertmanager·Grafana 를 붙이지 않는다.
+#   - blackbox-exporter 만 edge/frontend 헬스체크 프로브 송신용으로 egov-net 에 연결하되, 수신 리스너(9115)는
+#     obs-net 고정 주소(172.29.0.11)에만 바인딩해 egov-net 컨테이너의 SSRF 피벗을 차단한다.
 #   - 관리 포트는 호스트로 공개하지 않으며, Prometheus(9091)·Alertmanager(9093)·Grafana(3002)도 기본 루프백 바인딩만 연다.
 services:
   api:
@@ -54,6 +56,8 @@ services:
     depends_on:
       api:
         condition: service_healthy
+      blackbox-exporter:
+        condition: service_healthy
       alertmanager:
         condition: service_healthy
     healthcheck:
@@ -78,6 +82,39 @@ services:
     networks:
       - obs-net
 
+  blackbox-exporter:
+    image: prom/blackbox-exporter@sha256:92e05d5fe0df01d3980518dc42f07b778a8997048b57392ebc7f7391ebd7bb06
+    container_name: egov-blackbox-exporter
+    restart: unless-stopped
+    user: "65534:65534"
+    # 수신 포트는 obs-net 고정 주소에만 바인딩해 egov-net 컨테이너가 프로브 엔드포인트(/probe)를 악용하지 못하게 막는다.
+    command:
+      - --config.file=/etc/blackbox_exporter/config.yml
+      - --web.listen-address=${OBSERVABILITY_BLACKBOX_IP:-172.29.0.11}:9115
+    volumes:
+      - ./config/observability/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://${OBSERVABILITY_BLACKBOX_IP:-172.29.0.11}:9115/-/healthy || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    mem_limit: ${BLACKBOX_MEM_LIMIT:-64m}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    pids_limit: ${BLACKBOX_PIDS_LIMIT:-64}
+    networks:
+      egov-net: {}
+      obs-net:
+        ipv4_address: "${OBSERVABILITY_BLACKBOX_IP:-172.29.0.11}"
+
   alertmanager:
     image: prom/alertmanager@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
     container_name: egov-alertmanager
@@ -92,6 +129,8 @@ services:
       ALERT_SMTP_SMARTHOST: "${ALERT_SMTP_SMARTHOST:?ALERT_SMTP_SMARTHOST(경보 메일 SMTP 서버 host:port)가 필요합니다}"
       ALERT_EMAIL_FROM: "${ALERT_EMAIL_FROM:?ALERT_EMAIL_FROM(경보 메일 보내는 주소)가 필요합니다}"
       ALERT_EMAIL_TO: "${ALERT_EMAIL_TO:?ALERT_EMAIL_TO(경보 메일 받는 주소, 여러 명은 쉼표)가 필요합니다}"
+      ALERT_SMTP_AUTH_USERNAME: "${ALERT_SMTP_AUTH_USERNAME:-}"
+      ALERT_SMTP_AUTH_PASSWORD_FILE: "${ALERT_SMTP_AUTH_PASSWORD_FILE:-}"
     entrypoint:
       - /bin/sh
       - -c
@@ -122,6 +161,21 @@ services:
         /etc/alertmanager/alertmanager.yml > /tmp/alertmanager.yml &&
         if grep -v '^[[:space:]]*#' /tmp/alertmanager.yml | grep -qF -e "'alert-smtp.invalid:587'" -e "'alertmanager@alert-sender.invalid'" -e "'alert-recipient@alert-recipient.invalid'";
         then echo '경보 메일 자리 표시가 남았습니다' >&2; exit 1; fi &&
+        if [ -n "$$ALERT_SMTP_AUTH_USERNAME" ] || [ -n "$$ALERT_SMTP_AUTH_PASSWORD_FILE" ]; then
+        [ -n "$$ALERT_SMTP_AUTH_USERNAME" ] && [ -n "$$ALERT_SMTP_AUTH_PASSWORD_FILE" ] || { echo 'ALERT_SMTP_AUTH_USERNAME 과 ALERT_SMTP_AUTH_PASSWORD_FILE 은 함께 설정해야 합니다' >&2; exit 1; };
+        case "$$ALERT_SMTP_AUTH_USERNAME" in *[!A-Za-z0-9@._+:-]*) echo 'ALERT_SMTP_AUTH_USERNAME 에 쓸 수 없는 문자가 있습니다' >&2; exit 1;; esac;
+        case "$$ALERT_SMTP_AUTH_PASSWORD_FILE" in /*) ;; *) echo 'ALERT_SMTP_AUTH_PASSWORD_FILE 은 절대 경로여야 합니다' >&2; exit 1;; esac;
+        case "$$ALERT_SMTP_AUTH_PASSWORD_FILE" in *..*|*[!A-Za-z0-9/_.-]*) echo 'ALERT_SMTP_AUTH_PASSWORD_FILE 경로가 올바르지 않습니다' >&2; exit 1;; esac;
+        [ -f "$$ALERT_SMTP_AUTH_PASSWORD_FILE" ] && [ -r "$$ALERT_SMTP_AUTH_PASSWORD_FILE" ] && [ -s "$$ALERT_SMTP_AUTH_PASSWORD_FILE" ] || { echo 'ALERT_SMTP_AUTH_PASSWORD_FILE 은 읽을 수 있는 비어 있지 않은 일반 파일이어야 합니다' >&2; exit 1; };
+        injected=0;
+        while IFS= read -r line || [ -n "$$line" ]; do
+        printf '%s\n' "$$line";
+        case "$$line" in '  smtp_require_tls: '*) printf "  smtp_auth_username: '%s'\n  smtp_auth_password_file: '%s'\n" "$$ALERT_SMTP_AUTH_USERNAME" "$$ALERT_SMTP_AUTH_PASSWORD_FILE"; injected=1;; esac;
+        done < /tmp/alertmanager.yml > /tmp/alertmanager.auth.yml &&
+        [ "$$injected" -eq 1 ] &&
+        mv /tmp/alertmanager.auth.yml /tmp/alertmanager.yml ||
+        { echo 'smtp_require_tls 줄을 찾지 못해 SMTP 인증을 주입하지 못했습니다' >&2; exit 1; };
+        fi &&
         exec /bin/alertmanager
         --config.file=/tmp/alertmanager.yml
         --storage.path=/alertmanager

@@ -1,5 +1,6 @@
 # Stage 1: Build
-FROM gradle:9.9.4-jdk21@sha256:19299915aea1616dbc8d366516f60ca5f7c0d6f150b36146c9ba00bb801e2ed2 AS builder
+# Gradle 버전 단일 정본은 gradle-wrapper.properties 다(PIT 호환성으로 <9.8.0 고정).
+FROM eclipse-temurin:21-jdk-alpine-3.24@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13 AS builder
 WORKDIR /app
 # Only copy dependency files first for better caching
 COPY gradle /app/gradle

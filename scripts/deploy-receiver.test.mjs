@@ -255,3 +255,22 @@ test('앱은 떴는데 edge 를 다시 만들지 못해도 배포 실패로 보�
     assert.deepEqual(f.steps().slice(offset), ['edge recreate', `edge template ${f.c3}`, `deploy.sh ${f.c3}`], health);
   }
 });
+
+test('DEPLOY_DB_MODE=managed 는 번들 DB 덤프를 건너뛰고 managed 오버레이를 overlay 앞에 결합하며, 잘못된 모드는 거부한다', { skip }, (t) => {
+  const f = fixture(t);
+  writeFileSync(join(f.root, 'deploy.env'), 'MAIL_HOST=mail.example.invalid\nDEPLOY_DB_MODE=managed\nDEPLOY_COMPOSE_OVERLAY=docker-compose.extra.yml\n');
+  const managed = f.deploy(f.c3);
+  assert.equal(managed.status, 0, managed.stderr);
+  const dockerLog = readFileSync(join(f.root, 'docker.log'), 'utf8');
+  assert.doesNotMatch(dockerLog, /ps -a -q db|exec -T db|volume ls -q/);
+  assert.match(dockerLog, /-f docker-compose\.prod\.yml -f docker-compose\.managed-db\.yml -f docker-compose\.extra\.yml/);
+  assert.equal(f.state().current.revision, f.c3);
+
+  const fBad = fixture(t);
+  writeFileSync(join(fBad.root, 'deploy.env'), 'MAIL_HOST=mail.example.invalid\nDEPLOY_DB_MODE=sqlite\n');
+  const bad = fBad.deploy(fBad.c3);
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /DEPLOY_DB_MODE 는 bundled 또는 managed/);
+  assert.equal(existsSync(join(fBad.root, 'docker.log')), false, '잘못된 모드는 docker 에 닿지 않는다');
+  assert.deepEqual(fBad.deploys(), []);
+});

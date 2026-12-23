@@ -49,6 +49,7 @@
     "migration:ui": "node tools/migration-workspace/server.mjs",
     "migration:ui:css": "node tools/migration-workspace/build-styles.mjs",
     "test:migration-workspace": "node --test \"tools/migration-workspace/*.test.mjs\"",
+    "test:migration-workspace:browser": "node --test tools/migration-workspace/browser/ui.test.mjs",
     "requirements:ui": "node tools/requirements-workspace/server.mjs",
     "requirements:ui:css": "node tools/requirements-workspace/build-styles.mjs",
     "test:requirements-workspace": "node --test \"tools/requirements-workspace/*.test.mjs\"",

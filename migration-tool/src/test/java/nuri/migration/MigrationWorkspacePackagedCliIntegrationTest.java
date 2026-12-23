@@ -56,7 +56,10 @@ class MigrationWorkspacePackagedCliIntegrationTest {
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
         jdbc.execute("CREATE SCHEMA d03_source");
         jdbc.execute("CREATE SCHEMA d03_target");
-        jdbc.execute("CREATE TABLE d03_source.tb_workspace (id bigint PRIMARY KEY, payload text)");
+        jdbc.execute("CREATE SEQUENCE d03_source.seq_workspace_id START WITH 100");
+        jdbc.execute("CREATE TABLE d03_source.tb_workspace (id bigint PRIMARY KEY, payload text, CONSTRAINT ck_tb_workspace_id CHECK (id > 0))");
+        jdbc.execute("CREATE INDEX ix_d03_tb_workspace_payload ON d03_source.tb_workspace (payload)");
+        jdbc.execute("CREATE VIEW d03_source.vw_workspace AS SELECT id, payload FROM d03_source.tb_workspace");
         jdbc.execute("CREATE TABLE d03_target.tb_workspace (id bigint PRIMARY KEY, payload text)");
         StandardMetaFixture.create(jdbc, "d03_target");
         try (var connection = POSTGRES.createConnection("");

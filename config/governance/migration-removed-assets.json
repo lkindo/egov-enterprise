@@ -25,6 +25,7 @@
     "review:adoption:migration",
     "review:migration",
     "test:migration-workspace",
+    "test:migration-workspace:browser",
     "verify:migration"
   ],
   "gates": [
@@ -47,6 +48,11 @@
       "file": "tools/migration-workspace/ai.test.mjs",
       "reason": "로컬 이관 작업공간 AI 보조 계약 시험으로 생성 애플리케이션 프로젝트에서 제외된다.",
       "coveredBy": "원본 저장소 test:migration-workspace 및 test:operational-contracts"
+    },
+    {
+      "file": "tools/migration-workspace/browser/ui.test.mjs",
+      "reason": "로컬 이관 작업공간 브라우저 E2E 시험으로 생성 애플리케이션 프로젝트에서 제외된다.",
+      "coveredBy": "원본 저장소 test:migration-workspace:browser 및 e2e-tests 0번 샤드"
     },
     {
       "file": "tools/migration-workspace/build-styles.test.mjs",

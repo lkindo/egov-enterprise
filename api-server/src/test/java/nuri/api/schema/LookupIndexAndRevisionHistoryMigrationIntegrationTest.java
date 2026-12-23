@@ -2,8 +2,11 @@ package nuri.api.schema;
 
 import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.core.io.ClassPathResource;
 
 import java.nio.charset.StandardCharsets;
@@ -28,21 +31,30 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * {@code *MigrationIntegrationTest} 를 제거한다.
  */
 @Tag("schema-validation")
-@DisplayName("V2_164~V2_166 조회 인덱스·정책 개정 이력·비밀번호 변경 이력")
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+@DisplayName("V2_164~V2_166·V2_173·V2_174 조회 인덱스·정책 개정 이력·비밀번호 변경 이력")
 class LookupIndexAndRevisionHistoryMigrationIntegrationTest extends SharedPostgresMigrationTestSupport {
 
     private static final String INDEX_RESOURCE = "db/migration/V2_164__add_owner_lookup_indexes.sql";
     private static final String V2173_INDEX_RESOURCE = "db/migration/V2_173__add_sms_mail_notification_lookup_indexes.sql";
+    private static final String V2174_INDEX_RESOURCE = "db/migration/V2_174__add_web_log_and_domain_lookup_indexes.sql";
     private static final String INDEXES = "SELECT indexname || ' ' || indexdef FROM pg_indexes WHERE schemaname = current_schema()"
             + " AND indexname IN ('ix_tb_schdl_info_schdl_pic_id', 'ix_tb_schdl_info_schdl_dept_id', 'ix_tb_schdl_info_schdl_se_cd',"
             + " 'ix_tb_rpt_info_user_id', 'ix_tb_note_rcptn_rcvr_id') ORDER BY indexname";
     private static final String V2173_INDEXES = "SELECT indexname || ' ' || indexdef FROM pg_indexes WHERE schemaname = current_schema()"
             + " AND indexname IN ('ix_tb_sms_rcptn_pending_reconcile', 'ix_tb_email_dsptch_manage_frst_rgtr_id',"
             + " 'ix_tb_user_noti_rcvr_unread', 'ix_tb_user_noti_rcvr_crt_dt') ORDER BY indexname";
+    private static final String V2174_INDEXES = "SELECT indexname || ' ' || indexdef FROM pg_indexes WHERE schemaname = current_schema()"
+            + " AND indexname IN ('ix_tb_web_log_dmnd_user_ip_addr_trgm', 'ix_tb_note_sndng_sndr_id',"
+            + " 'ix_tb_memo_rpt_info_user_id', 'ix_tb_memo_rpt_info_rptr_id',"
+            + " 'ix_tb_sys_adt_log_job_nm', 'ix_tb_sys_adt_log_frst_rgtr_id',"
+            + " 'ix_tb_sms_info_frst_rgtr_id', 'ix_tb_sms_info_crt_dt',"
+            + " 'ix_tb_sys_job_succeeded_cmptn_dt') ORDER BY indexname";
     private static final String REVISIONS = "SELECT plcy_type_cd || '/' || plcy_nm || '/' || plcy_cn || '/' || coalesce(rvsn_dt::text, '-') || '/'"
             + " || coalesce(frst_rgtr_id, '-') FROM tb_plcy_rvsn ORDER BY plcy_rvsn_sn";
 
     @Test
+    @Order(2)
     @DisplayName("V2_173 SMS·메일·알림 조회 인덱스는 다른 정의면 멈추고 유효한 동일 인덱스는 건너뛴다")
     void appliesV2173SmsMailNotificationLookupIndexes() throws Exception {
         AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.172")));
@@ -99,6 +111,102 @@ class LookupIndexAndRevisionHistoryMigrationIntegrationTest extends SharedPostgr
     }
 
     @Test
+    @Order(3)
+    @DisplayName("V2_174 웹 로그 GIN·도메인 조회·보존 인덱스는 다른 정의나 INVALID 면 멈추고 유효한 동일 인덱스는 건너뛴다")
+    void appliesV2174WebLogAndDomainLookupIndexes() throws Exception {
+        AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.173")));
+        String indexSql = new ClassPathResource(V2174_INDEX_RESOURCE).getContentAsString(StandardCharsets.UTF_8);
+
+        long preparedIndexOid;
+        try (var connection = openConnection(); var statement = connection.createStatement()) {
+            assertThat(texts(statement, V2174_INDEXES)).as("V2_174 전에는 아홉 인덱스가 없다").isEmpty();
+
+            // 부분 조건이 빠진 같은 이름 인덱스는 거부한다.
+            statement.execute("CREATE INDEX ix_tb_sys_job_succeeded_cmptn_dt ON tb_sys_job (job_cmptn_dt, job_sn)");
+            assertThatThrownBy(() -> runRolledBack(connection, indexSql))
+                    .isInstanceOf(SQLException.class)
+                    .hasMessageContaining("ix_tb_sys_job_succeeded_cmptn_dt")
+                    .hasMessageContaining("정의가 다릅니다");
+            statement.execute("DROP INDEX ix_tb_sys_job_succeeded_cmptn_dt");
+
+            // 정렬 방향이 다른 같은 이름 인덱스도 거부한다.
+            statement.execute("CREATE INDEX ix_tb_note_sndng_sndr_id ON tb_note_sndng (sndr_id, del_yn, note_sndng_sn)");
+            assertThatThrownBy(() -> runRolledBack(connection, indexSql))
+                    .isInstanceOf(SQLException.class)
+                    .hasMessageContaining("ix_tb_note_sndng_sndr_id")
+                    .hasMessageContaining("정의가 다릅니다");
+            statement.execute("DROP INDEX ix_tb_note_sndng_sndr_id");
+
+            // GIN 대신 B-tree 로 만든 같은 이름 웹 로그 인덱스도 거부한다.
+            statement.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm");
+            statement.execute("CREATE INDEX ix_tb_web_log_dmnd_user_ip_addr_trgm ON tb_web_log (dmnd_user_ip_addr)");
+            assertThatThrownBy(() -> runRolledBack(connection, indexSql))
+                    .isInstanceOf(SQLException.class)
+                    .hasMessageContaining("ix_tb_web_log_dmnd_user_ip_addr_trgm")
+                    .hasMessageContaining("정의가 다릅니다");
+            statement.execute("DROP INDEX ix_tb_web_log_dmnd_user_ip_addr_trgm");
+
+            // INVALID 상태의 같은 이름 인덱스는 거부한다.
+            statement.execute("CREATE INDEX ix_tb_memo_rpt_info_user_id ON tb_memo_rpt_info (user_id, memo_rpt_sn DESC)");
+            statement.execute("UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'ix_tb_memo_rpt_info_user_id'::regclass");
+            assertThatThrownBy(() -> runRolledBack(connection, indexSql))
+                    .isInstanceOf(SQLException.class)
+                    .hasMessageContaining("ix_tb_memo_rpt_info_user_id")
+                    .hasMessageContaining("INVALID");
+            statement.execute("DROP INDEX ix_tb_memo_rpt_info_user_id");
+
+            // DBA 가 미리 만든 유효한 동일 인덱스는 재생성하지 않고 보존한다.
+            statement.execute("CREATE INDEX ix_tb_sms_info_crt_dt ON tb_sms_info (crt_dt, sms_trsm_sn)");
+            preparedIndexOid = Long.parseLong(text(statement, "SELECT 'ix_tb_sms_info_crt_dt'::regclass::oid::text"));
+
+            // pg_trgm 이 search_path 밖 스키마(extensions)에 있어도 생성과 사전 생성 보존이 통과한다.
+            statement.execute("CREATE SCHEMA extensions");
+            statement.execute("ALTER EXTENSION pg_trgm SET SCHEMA extensions");
+            try {
+                connection.setAutoCommit(false);
+                try (var tx = connection.createStatement()) {
+                    tx.execute(indexSql);
+                    assertThat(text(tx, "SELECT pg_get_indexdef('ix_tb_web_log_dmnd_user_ip_addr_trgm'::regclass)"))
+                            .endsWith("USING gin (dmnd_user_ip_addr extensions.gin_trgm_ops)");
+                } finally {
+                    connection.rollback();
+                    connection.setAutoCommit(true);
+                }
+                statement.execute("CREATE INDEX ix_tb_web_log_dmnd_user_ip_addr_trgm ON tb_web_log USING gin (dmnd_user_ip_addr extensions.gin_trgm_ops)");
+                try {
+                    runRolledBack(connection, indexSql);
+                } finally {
+                    statement.execute("DROP INDEX ix_tb_web_log_dmnd_user_ip_addr_trgm");
+                }
+            } finally {
+                statement.execute("ALTER EXTENSION pg_trgm SET SCHEMA public");
+                statement.execute("DROP SCHEMA extensions");
+            }
+        }
+
+        flyway(MigrationVersion.fromVersion("2.174")).migrate();
+        try (var connection = openConnection(); var statement = connection.createStatement()) {
+            assertThat(texts(statement, V2174_INDEXES)).containsExactly(
+                    "ix_tb_memo_rpt_info_rptr_id CREATE INDEX ix_tb_memo_rpt_info_rptr_id ON public.tb_memo_rpt_info USING btree (rptr_id, memo_rpt_sn DESC)",
+                    "ix_tb_memo_rpt_info_user_id CREATE INDEX ix_tb_memo_rpt_info_user_id ON public.tb_memo_rpt_info USING btree (user_id, memo_rpt_sn DESC)",
+                    "ix_tb_note_sndng_sndr_id CREATE INDEX ix_tb_note_sndng_sndr_id ON public.tb_note_sndng USING btree (sndr_id, del_yn, note_sndng_sn DESC)",
+                    "ix_tb_sms_info_crt_dt CREATE INDEX ix_tb_sms_info_crt_dt ON public.tb_sms_info USING btree (crt_dt, sms_trsm_sn)",
+                    "ix_tb_sms_info_frst_rgtr_id CREATE INDEX ix_tb_sms_info_frst_rgtr_id ON public.tb_sms_info USING btree (frst_rgtr_id, sms_trsm_sn DESC)",
+                    "ix_tb_sys_adt_log_frst_rgtr_id CREATE INDEX ix_tb_sys_adt_log_frst_rgtr_id ON public.tb_sys_adt_log USING btree (frst_rgtr_id, log_sn DESC)",
+                    "ix_tb_sys_adt_log_job_nm CREATE INDEX ix_tb_sys_adt_log_job_nm ON public.tb_sys_adt_log USING btree (job_nm, log_sn DESC)",
+                    "ix_tb_sys_job_succeeded_cmptn_dt CREATE INDEX ix_tb_sys_job_succeeded_cmptn_dt ON public.tb_sys_job USING btree (job_cmptn_dt, job_sn) WHERE (((prcs_stts_nm)::text = 'SUCCEEDED'::text) AND (job_cmptn_dt IS NOT NULL))",
+                    "ix_tb_web_log_dmnd_user_ip_addr_trgm CREATE INDEX ix_tb_web_log_dmnd_user_ip_addr_trgm ON public.tb_web_log USING gin (dmnd_user_ip_addr gin_trgm_ops)");
+            assertThat(Long.parseLong(text(statement, "SELECT 'ix_tb_sms_info_crt_dt'::regclass::oid::text")))
+                    .as("미리 만든 같은 인덱스는 다시 만들지 않는다").isEqualTo(preparedIndexOid);
+            runRolledBack(connection, indexSql);
+            statement.execute("SET quote_all_identifiers = on");
+            runRolledBack(connection, indexSql);
+            statement.execute("RESET quote_all_identifiers");
+        }
+    }
+
+    @Test
+    @Order(1)
     @DisplayName("인덱스는 다른 정의면 멈추고 같으면 건너뛰며, 있던 정책은 첫 판으로 옮겨 고칠 수 없고, 비밀번호 이력은 사용자와 함께 지워진다")
     void appliesLookupIndexesAndAppendOnlyHistories() throws Exception {
         AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.163")));

@@ -32,6 +32,12 @@
       "run": "node --test tools/project-composer/ui.test.mjs"
     },
     {
+      "jobId": "e2e-tests",
+      "name": "Verify local migration-workspace browser flow",
+      "if": "strategy.job-index == 0",
+      "run": "node --test tools/migration-workspace/browser/ui.test.mjs"
+    },
+    {
       "jobId": "reusable-base",
       "name": "Generate and verify reusable profile",
       "run": "node scripts/verify-reusable-base.mjs --profile ${{ matrix.profile }} --layout ${{ matrix.layout }} ${{ matrix.profile == 'core' && matrix.layout == 'multi-module' && '--runtime core' || '' }}"

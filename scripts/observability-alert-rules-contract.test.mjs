@@ -70,6 +70,10 @@ test('every way an alert can go silently dark is red', () => {
     ['audit rejection metric renamed', mutate(PATHS.asyncConfig, 'AUDIT_REJECTED_METRIC = "audit.log.executor.rejected"', 'AUDIT_REJECTED_METRIC = "audit.log.executor.dropped"'), /AUDIT_REJECTED_METRIC/],
     ['async uncaught tag proof removed', mutate(PATHS.goldenSignalMetricsTest, 'class=\\"AsyncProbe\\"', 'type=\\"AsyncProbe\\"'), /async_uncaught_exceptions_total/],
     ['process start time proof removed', mutate(PATHS.goldenSignalMetricsTest, 'process_start_time_seconds{', 'process_uptime_seconds{'), /process_start_time_seconds/],
+    ['edge probe job renamed', mutate(PATHS.scrapeConfig, 'job_name: egov-edge-probe', 'job_name: egov-edge-other'), /egov-edge-probe/],
+    ['frontend probe job removed', mutate(PATHS.scrapeConfig, 'job_name: egov-frontend-probe', 'job_name: egov-web-other'), /egov-frontend-probe/],
+    ['disk free proof removed', mutate(PATHS.goldenSignalMetricsTest, 'disk_free_bytes{application=\\"egov-enterprise\\",path=', 'disk_available_bytes{'), /disk_free_bytes/],
+    ['disk alert removed', mutate(PATHS.rules, '- alert: EgovDiskSpaceLow', '- alert: EgovDiskLow'), /EgovDiskSpaceLow 가 없/],
   ];
   for (const [name, files, expected] of cases) {
     const errors = evaluateAlertRules(files);
@@ -110,6 +114,8 @@ test('timed alert checks must execute the pinned promtool through required CI', 
     [PATHS.grafanaDatasource, 'uid: prometheus', 'uid: other'],
     [PATHS.requiredCi, 'run: npm run verify:alerts', 'run: echo alert-validation'],
     [PATHS.packageJson, '"verify:alerts": "node scripts/run-prometheus-alert-tests.mjs"', '"verify:alerts": "echo unchecked"'],
+    [PATHS.observabilityCompose, 'ALERT_SMTP_AUTH_USERNAME 과 ALERT_SMTP_AUTH_PASSWORD_FILE 은 함께 설정해야 합니다', 'removed'],
+    [PATHS.observabilityCompose, 'smtp_require_tls 줄을 찾지 못해 SMTP 인증을 주입하지 못했습니다', 'removed'],
   ]) assert.ok(evaluateAlertRules(mutate(file, from, to)).some(error => error.includes('promtool execution binding')));
 
   assert.ok(evaluateAlertRules(mutate(PATHS.goldenSignalsDashboard, 'nuri_durable_work_jobs{}', 'nuri_unknown_metric{}')).some(e => e.includes('METRIC_BINDINGS')));

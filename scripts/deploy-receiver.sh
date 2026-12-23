@@ -159,7 +159,15 @@ while IFS= read -r line || [ -n "$line" ]; do
 done < "$ENV_FILE"
 
 cd "$SOURCE_DIR"
+DEPLOY_DB_MODE_EFFECTIVE=$(printf '%s' "${DEPLOY_DB_MODE:-bundled}" | tr '[:upper:]' '[:lower:]')
+case "$DEPLOY_DB_MODE_EFFECTIVE" in
+    bundled|managed) ;;
+    *) fail "DEPLOY_DB_MODE 는 bundled 또는 managed 여야 합니다(현재 값: ${DEPLOY_DB_MODE})." ;;
+esac
 COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.prod.yml)
+if [ "$DEPLOY_DB_MODE_EFFECTIVE" = managed ]; then
+    COMPOSE+=(-f docker-compose.managed-db.yml)
+fi
 if [ -n "${DEPLOY_COMPOSE_OVERLAY:-}" ]; then
     COMPOSE+=(-f "$DEPLOY_COMPOSE_OVERLAY")
 fi
@@ -172,32 +180,34 @@ if [ "$MODE" = deploy ]; then
 fi
 
 # 새 API 는 기동하면서 Flyway 마이그레이션을 적용하므로 번들 DB 를 먼저 덤프한다. 조회에 실패하거나, DB 컨테이너가
-# 멈춰 있거나, 컨테이너 없이 데이터 볼륨만 남아 있으면 덤프할 수 없으니 배포하지 않는다. 덤프 이름에는 그때의 가동본과
-# 배포할 커밋을 남긴다. 첨부 실물은 담지 않는다 — 전체 백업·복원은 backup-and-restore-runbook.md 를 따른다.
-DB_CONTAINER=$("${COMPOSE[@]}" ps -a -q db) || fail "번들 DB 상태를 조회하지 못했습니다."
-if [ -n "$DB_CONTAINER" ]; then
-    [ "$(docker inspect -f '{{.State.Running}}' "$DB_CONTAINER")" = true ] \
-        || fail "번들 DB 컨테이너가 멈춰 있어 배포 전 덤프를 할 수 없습니다."
-    mkdir -p "$BACKUP_DIR"
-    STAMP=$(TZ=Asia/Seoul date +%Y%m%dT%H%M%S)
-    if [ "$MODE" = deploy ]; then
-        NEWER=()
-        if [ -f "$LAST_DEPLOY_OK" ]; then NEWER=(-newer "$LAST_DEPLOY_OK"); fi
-        ATTEMPTS=$(find "$BACKUP_DIR" -maxdepth 1 -name '*-from-*-to-*.dump' "${NEWER[@]}" | wc -l)
-        [ "$ATTEMPTS" -lt "$MAX_ATTEMPT_DUMPS" ] \
-            || fail "마지막 성공 배포 뒤 배포 전 덤프가 ${ATTEMPTS}개입니다 — 배포가 거듭 실패했습니다. 원인을 고치고 덤프를 정리한 뒤 다시 배포합니다."
-        DUMP="$BACKUP_DIR/$STAMP-from-${RUNNING_REVISION:0:12}-to-${REVISION:0:12}.dump"
+# 멈춰 있거나, 컨테이너 없이 데이터 볼륨만 남아 있으면 덤프할 수 없으니 배포하지 않는다. 관리형 DB(DEPLOY_DB_MODE=managed)는
+# 번들 DB 덤프를 건너뛰고 공급자 백업·복원 절차와 deploy.sh 의 관리형 DB 사전 점검에 맡긴다.
+if [ "$DEPLOY_DB_MODE_EFFECTIVE" = bundled ]; then
+    DB_CONTAINER=$("${COMPOSE[@]}" ps -a -q db) || fail "번들 DB 상태를 조회하지 못했습니다."
+    if [ -n "$DB_CONTAINER" ]; then
+        [ "$(docker inspect -f '{{.State.Running}}' "$DB_CONTAINER")" = true ] \
+            || fail "번들 DB 컨테이너가 멈춰 있어 배포 전 덤프를 할 수 없습니다."
+        mkdir -p "$BACKUP_DIR"
+        STAMP=$(TZ=Asia/Seoul date +%Y%m%dT%H%M%S)
+        if [ "$MODE" = deploy ]; then
+            NEWER=()
+            if [ -f "$LAST_DEPLOY_OK" ]; then NEWER=(-newer "$LAST_DEPLOY_OK"); fi
+            ATTEMPTS=$(find "$BACKUP_DIR" -maxdepth 1 -name '*-from-*-to-*.dump' "${NEWER[@]}" | wc -l)
+            [ "$ATTEMPTS" -lt "$MAX_ATTEMPT_DUMPS" ] \
+                || fail "마지막 성공 배포 뒤 배포 전 덤프가 ${ATTEMPTS}개입니다 — 배포가 거듭 실패했습니다. 원인을 고치고 덤프를 정리한 뒤 다시 배포합니다."
+            DUMP="$BACKUP_DIR/$STAMP-from-${RUNNING_REVISION:0:12}-to-${REVISION:0:12}.dump"
+        else
+            DUMP="$BACKUP_DIR/$STAMP-restore-to-${REVISION:0:12}.dump"
+        fi
+        "${COMPOSE[@]}" exec -T db sh -c 'exec pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$DUMP.partial"
+        mv "$DUMP.partial" "$DUMP"
     else
-        DUMP="$BACKUP_DIR/$STAMP-restore-to-${REVISION:0:12}.dump"
-    fi
-    "${COMPOSE[@]}" exec -T db sh -c 'exec pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$DUMP.partial"
-    mv "$DUMP.partial" "$DUMP"
-else
-    DB_VOLUME=$("${COMPOSE[@]}" config --format json | jq -er '.volumes.postgres_data.name') \
-        || fail "번들 DB 볼륨 이름을 해석하지 못했습니다."
-    VOLUMES=$(docker volume ls -q) || fail "Docker 볼륨 목록을 조회하지 못했습니다."
-    if grep -qxF -- "$DB_VOLUME" <<< "$VOLUMES"; then
-        fail "DB 컨테이너 없이 데이터 볼륨($DB_VOLUME)만 남아 있습니다. 덤프 없이 마이그레이션하지 않게 배포를 멈춥니다."
+        DB_VOLUME=$("${COMPOSE[@]}" config --format json | jq -er '.volumes.postgres_data.name') \
+            || fail "번들 DB 볼륨 이름을 해석하지 못했습니다."
+        VOLUMES=$(docker volume ls -q) || fail "Docker 볼륨 목록을 조회하지 못했습니다."
+        if grep -qxF -- "$DB_VOLUME" <<< "$VOLUMES"; then
+            fail "DB 컨테이너 없이 데이터 볼륨($DB_VOLUME)만 남아 있습니다. 덤프 없이 마이그레이션하지 않게 배포를 멈춥니다."
+        fi
     fi
 fi
 

@@ -1017,3 +1017,84 @@ tests:
             exp_annotations:
               summary: "비동기 작업이 처리하지 못한 예외로 끝났습니다 (WebAuditLogListener.onAuditEvent)"
               description: "호출자는 이 실패를 알지 못합니다. api 로그의 [ASYNC-UNCAUGHT] 줄에서 예외와 대상 작업을 확인합니다."
+  -
+    interval: "1m"
+    input_series:
+      -
+        series: "probe_success{job=\"egov-edge-probe\",instance=\"http://edge:8080/__edge/health\"}"
+        values: "1x5 0x5 1x5"
+      -
+        series: "up{job=\"egov-edge-probe\",instance=\"http://edge:8080/__edge/health\"}"
+        values: "1x15"
+      -
+        series: "probe_success{job=\"egov-frontend-probe\",instance=\"http://frontend:3000/login\"}"
+        values: "1x15"
+      -
+        series: "up{job=\"egov-frontend-probe\",instance=\"http://frontend:3000/login\"}"
+        values: "1x5 0x5 1x5"
+      -
+        series: "disk_free_bytes{application=\"egov-enterprise\",path=\"/app\"}"
+        values: "20x5 14x15 20x5"
+      -
+        series: "disk_total_bytes{application=\"egov-enterprise\",path=\"/app\"}"
+        values: "100x25"
+    alert_rule_test:
+      -
+        eval_time: "7m"
+        alertname: "EgovEdgeTargetDown"
+        exp_alerts: []
+      -
+        eval_time: "8m"
+        alertname: "EgovEdgeTargetDown"
+        exp_alerts:
+          -
+            exp_labels:
+              job: "egov-edge-probe"
+              instance: "http://edge:8080/__edge/health"
+              severity: "critical"
+            exp_annotations:
+              summary: "Edge 진입점 헬스 프로브가 2분째 실패합니다 (instance=http://edge:8080/__edge/health)"
+              description: "edge 컨테이너 상태와 blackbox-exporter(obs-net 172.29.0.11:9115) → http://edge:8080/__edge/health 응답을 확인합니다."
+      -
+        eval_time: "12m"
+        alertname: "EgovEdgeTargetDown"
+        exp_alerts: []
+      -
+        eval_time: "7m"
+        alertname: "EgovFrontendTargetDown"
+        exp_alerts: []
+      -
+        eval_time: "8m"
+        alertname: "EgovFrontendTargetDown"
+        exp_alerts:
+          -
+            exp_labels:
+              job: "egov-frontend-probe"
+              instance: "http://frontend:3000/login"
+              severity: "critical"
+            exp_annotations:
+              summary: "Frontend 로그인 화면 프로브가 2분째 실패합니다 (instance=http://frontend:3000/login)"
+              description: "frontend 컨테이너 상태와 blackbox-exporter → http://frontend:3000/login 응답을 확인합니다."
+      -
+        eval_time: "12m"
+        alertname: "EgovFrontendTargetDown"
+        exp_alerts: []
+      -
+        eval_time: "15m"
+        alertname: "EgovDiskSpaceLow"
+        exp_alerts: []
+      -
+        eval_time: "16m"
+        alertname: "EgovDiskSpaceLow"
+        exp_alerts:
+          -
+            exp_labels:
+              application: "egov-enterprise"
+              severity: "warning"
+            exp_annotations:
+              summary: "API 작업 볼륨 디스크 여유 공간이 10분째 15% 미만입니다"
+              description: "API 작업 경로(.)가 속한 볼륨 사용량과 보존 정리 스케줄러 실행 상태를 확인합니다. 별도 마운트 첨부 볼륨은 management.metrics.system.diskspace.paths 로 추가해야 감시됩니다."
+      -
+        eval_time: "22m"
+        alertname: "EgovDiskSpaceLow"
+        exp_alerts: []
