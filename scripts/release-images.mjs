@@ -30,13 +30,15 @@ export function activeScanExceptions(root = process.cwd(), now = Date.now()) {
   const { exceptions } = parseScanJson(readFileSync(file));
   if (!Array.isArray(exceptions)) throw scanFailure();
   return exceptions.filter(({ id, purl, expiresOn, reason, approval }) => {
-    const end = Date.parse(`${expiresOn}T00:00:00+09:00`) + 86_400_000;
-    if (!/^CVE-\d{4}-\d{4,}$/u.test(id) || !/^pkg:[a-z]+\/[\w./-]+@[\w.+-]+$/u.test(purl) || !/^\d{4}-\d{2}-\d{2}$/u.test(expiresOn)
-      || !Number.isFinite(end) || !reason?.trim() || !approval?.trim()) throw scanFailure();
-    return now < end;
+    const start = Date.parse(`${expiresOn}T00:00:00+09:00`);
+    if (!/^CVE-\d{4}-\d{4,}$/u.test(id) || !/^pkg:[a-z]+\/[\w./-]+@[\w.+-]+$/u.test(purl) || !Number.isFinite(start)
+      // 없는 날짜(2027-02-29)는 다음 달로 넘어가 기한이 늘어난다.
+      || new Date(start + 9 * 3_600_000).toISOString().slice(0, 10) !== expiresOn || !reason?.trim() || !approval?.trim()) throw scanFailure();
+    return now < start + 86_400_000;
   });
 }
 
+const exceptionSummary = exceptions => exceptions.map(({ id, purl, expiresOn }) => ({ id, purl, expiresOn }));
 const isExcepted = (finding, exceptions) => finding?.Type === 'vulnerability' && finding.Status === 'ignored'
   && exceptions.some(({ id, purl }) => id === finding.Finding?.VulnerabilityID && purl === finding.Finding.PkgIdentifier?.PURL);
 
@@ -228,7 +230,9 @@ export function verifyReleaseScanEvidence(env, images, read = readFileSync, read
     if (receipt.schemaVersion !== 1 || receipt.revision !== env.GITHUB_SHA || receipt.scannerImage !== RELEASE_SCANNER_IMAGE
       || !IMAGE_ID.test(receipt.scannerImageId ?? '') || !validTime(receipt.createdAt)
       || receipt.runId !== (env.GITHUB_RUN_ID ?? null) || receipt.runAttempt !== (env.GITHUB_RUN_ATTEMPT ?? null)
-      || !Array.isArray(receipt.images) || receipt.images.length !== 2) throw scanFailure();
+      || !Array.isArray(receipt.images) || receipt.images.length !== 2
+      // 검사한 뒤 원장이 바뀌었거나 기한이 지났으면 다시 검사한다.
+      || JSON.stringify(receipt.exceptions) !== JSON.stringify(exceptionSummary(exceptions))) throw scanFailure();
     scannerMetadata(receipt.scanner);
     for (const [index, role] of ['api', 'frontend'].entries()) {
       const item = receipt.images[index];
@@ -310,7 +314,7 @@ export function scanReleaseImages(env, { run = runDocker, root = process.cwd(), 
   const receipt = { schemaVersion: 1, revision: env.GITHUB_SHA, createdAt: new Date().toISOString(),
     runId: env.GITHUB_RUN_ID ?? null, runAttempt: env.GITHUB_RUN_ATTEMPT ?? null,
     scannerImage: RELEASE_SCANNER_IMAGE, scannerImageId, scanner: metadata, images: scanned,
-    exceptions: exceptions.map(({ id, purl, expiresOn }) => ({ id, purl, expiresOn })) };
+    exceptions: exceptionSummary(exceptions) };
   for (const { id, purl, expiresOn } of receipt.exceptions) console.error(`Approved scan exception until ${expiresOn}: ${id} ${purl}`);
   writeExclusiveFile(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
   return receipt;

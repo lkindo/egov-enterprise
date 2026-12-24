@@ -659,7 +659,8 @@ function scanEvidenceFixture() {
       archive, archiveSha256: sha256(fixture.bytes), configId: fixture.configId };
   });
   files.set(RELEASE_SCAN_RECEIPT, Buffer.from(JSON.stringify({ schemaVersion: 1, revision, createdAt: '2026-09-27T01:20:00Z',
-    runId: null, runAttempt: null, scannerImage: RELEASE_SCANNER_IMAGE, scannerImageId: `sha256:${'9'.repeat(64)}`, scanner: scannerMetadata, images })));
+    runId: null, runAttempt: null, scannerImage: RELEASE_SCANNER_IMAGE, scannerImageId: `sha256:${'9'.repeat(64)}`, scanner: scannerMetadata, images,
+    exceptions: activeScanExceptions().map(({ id, purl, expiresOn }) => ({ id, purl, expiresOn })) })));
   return { files, read: file => { if (!files.has(file)) throw new Error('missing evidence file'); return files.get(file); },
     readArchive: (file, imageId) => validateImageArchive(files.get(file), imageId) };
 }
@@ -712,6 +713,8 @@ test('changed image, missing or tampered reports, stale run and incomplete scan 
     files => { const receipt = JSON.parse(files.get(RELEASE_SCAN_RECEIPT)); receipt.images[0].configId = imageArchives[1].configId; files.set(RELEASE_SCAN_RECEIPT, JSON.stringify(receipt)); },
     files => { const receipt = JSON.parse(files.get(RELEASE_SCAN_RECEIPT)); receipt.images[0].archiveSha256 = '0'.repeat(64); files.set(RELEASE_SCAN_RECEIPT, JSON.stringify(receipt)); },
     files => { const receipt = JSON.parse(files.get(RELEASE_SCAN_RECEIPT)); receipt.images[0].archive = '../other.tar'; files.set(RELEASE_SCAN_RECEIPT, JSON.stringify(receipt)); },
+    files => { const receipt = JSON.parse(files.get(RELEASE_SCAN_RECEIPT)); receipt.exceptions = [{ ...EXCEPTION, id: 'CVE-2026-1' }]; files.set(RELEASE_SCAN_RECEIPT, JSON.stringify(receipt)); },
+    files => { const receipt = JSON.parse(files.get(RELEASE_SCAN_RECEIPT)); delete receipt.exceptions; files.set(RELEASE_SCAN_RECEIPT, JSON.stringify(receipt)); },
     files => files.set('release-scan/input/api.tar', imageArchives[1].bytes),
     files => files.delete('release-scan/input/frontend.tar'),
   ]) {
@@ -842,7 +845,7 @@ test('dry-run scans exact saved image IDs with isolated mounts and emits evidenc
   assert.equal(JSON.stringify(receipt).includes('FIXTURE_PRIVATE'), false);
   assert.equal(JSON.stringify(receipt).includes('must-not-reach-receipt'), false);
   verifyReleaseScanEvidence(env, ids.map(id => ({ id })), file => readFileSync(join(root, file)),
-    (file, id) => readImageArchive(join(root, file), id));
+    (file, id) => readImageArchive(join(root, file), id), root);
 });
 
 test('a host without POSIX ids runs the scanner without --user, and a malformed user stops before any docker command', t => {
@@ -1046,7 +1049,7 @@ test('the approved scan exception is exactly one package version and blocks agai
   assert.equal(activeScanExceptions(root, Date.parse('2027-01-31T23:59:59+09:00')).length, 1);
   assert.deepEqual(activeScanExceptions(root, Date.parse('2027-02-01T00:00:00+09:00')), []);
   assert.deepEqual(activeScanExceptions(temporaryScanRoot(t)), []);
-  for (const wide of [{ purl: 'pkg:maven/io.jsonwebtoken/jjwt-impl' }, { purl: 'pkg:maven/io.jsonwebtoken/*@0.13.0' }, { id: '*' }, { expiresOn: '2027-13-01' },
+  for (const wide of [{ purl: 'pkg:maven/io.jsonwebtoken/jjwt-impl' }, { purl: 'pkg:maven/io.jsonwebtoken/*@0.13.0' }, { id: '*' }, { expiresOn: '2027-13-01' }, { expiresOn: '2027-02-29' },
     { expiresOn: undefined }, { reason: ' ' }, { approval: undefined }]) {
     assert.throws(() => activeScanExceptions(exceptionRoot(t, [{ ...EXCEPTION, ...wide }]), 0), /scan evidence/u, JSON.stringify(wide));
   }
