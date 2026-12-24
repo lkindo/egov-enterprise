@@ -107,6 +107,7 @@ public class PopupService {
         NoticePeriod period = noticePeriod(dto);
         if (atchFileSn != null) {
             attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            attachmentAssignmentPolicy.lockAssignable(null, atchFileSn);
         }
         Popup popup = Popup.builder()
                 .popupTtlNm(dto.getPopupTtlNm())
@@ -142,6 +143,7 @@ public class PopupService {
             Long currentAtchFileSn = parsePersistedAttachmentId(popup.getFileUrl());
             if (requestedAtchFileSn != null && !Objects.equals(currentAtchFileSn, requestedAtchFileSn)) {
                 attachmentAssignmentPolicy.assertAssignable(requestedAtchFileSn);
+                attachmentAssignmentPolicy.lockAssignable(currentAtchFileSn, requestedAtchFileSn);
             }
 
             popup.update(dto.getPopupTtlNm(), dto.getFileUrl(), dto.getPopupWdthPstn(),

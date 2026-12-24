@@ -1,6 +1,7 @@
 package nuri.business.service.report;
 
 import nuri.business.domain.report.WorkReport;
+import nuri.business.domain.report.WorkReportReceiverRepository;
 import nuri.business.domain.report.WorkReportRepository;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
@@ -48,6 +50,12 @@ class WorkReportServiceTest {
 
     @Mock
     private AttachmentAssignmentPolicy attachmentAssignmentPolicy;
+
+    @Mock
+    private WorkReportReceiverRepository receiverRepository;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private WorkReportService workReportService;

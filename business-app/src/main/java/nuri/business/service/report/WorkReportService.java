@@ -2,19 +2,28 @@ package nuri.business.service.report;
 
 import nuri.business.core.service.BaseAbstractService;
 import nuri.business.domain.report.WorkReport;
+import nuri.business.domain.report.WorkReportReceiver;
+import nuri.business.domain.report.WorkReportReceiverRepository;
 import nuri.business.domain.report.WorkReportRepository;
+import nuri.business.domain.report.WorkReportTally;
+import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.file.AttachmentAssignmentPolicy;
 import nuri.business.service.report.dto.WorkReportDto;
+import nuri.business.service.report.dto.WorkReportReceiverDto;
+import nuri.business.service.user.NotificationReceivers.LockedUsers;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
+import nuri.foundation.core.util.ServiceTime;
 import nuri.foundation.core.validation.Ymd;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.jspecify.annotations.NonNull;
+import org.springframework.orm.ObjectRetrievalFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -23,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -34,6 +44,8 @@ public class WorkReportService extends BaseAbstractService {
     private final WorkReportRepository workReportRepository;
     private final UserRepository userRepository;
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
+    private final WorkReportReceiverRepository receiverRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     private static final Pattern STORAGE_DATE = Pattern.compile(Ymd.OPTIONAL_PATTERN);
 
@@ -54,15 +66,17 @@ public class WorkReportService extends BaseAbstractService {
         return value;
     }
 
+    /** 받는 사람을 정하면 보내는 보고이고, 정하지 않으면 업무 기록이다. 받는 사람은 여기서만 정한다(ADR-0073). */
     @Transactional
     public Long createWorkReport(WorkReportDto dto) {
         String actorLoginId = currentLoginId();
         String rptTtl = requireReportTitle(dto);
         String rptYmd = normalizeAndValidateDate(dto.getRptYmd());
+        List<String> receiverIds = WorkReportNotices.receiversOf(dto.getReceiverIds(), SecurityUtil.getCurrentEsntlId().orElse(null));
+        WorkReportNotices notices = notices();
         Long atchFileSn = dto.getAtchFileSn();
-        if (atchFileSn != null) {
-            attachmentAssignmentPolicy.assertAssignable(atchFileSn);
-        }
+        LockedUsers receivers = lockAttachments(null, atchFileSn, !receiverIds.isEmpty(), () -> notices.lock(receiverIds));
+        notices.assertReceivable(receiverIds, receivers);
         WorkReport entity = WorkReport.builder()
                 .rptTtl(rptTtl)
                 .rptCn(dto.getRptCn())
@@ -74,6 +88,8 @@ public class WorkReportService extends BaseAbstractService {
                 .atchFileSn(atchFileSn)
                 .build();
         workReportRepository.save(entity);
+        receiverRepository.saveAll(receiverIds.stream().map(id -> WorkReportReceiver.of(entity.getRptpSn(), id)).toList());
+        notices.arrived(entity, receiverIds, receivers);
         return entity.getRptpSn();
     }
 
@@ -85,21 +101,31 @@ public class WorkReportService extends BaseAbstractService {
         Runnable action = () -> {
             WorkReport entity = findWorkReport(Objects.requireNonNull(dto.getRptpSn()));
             authorize.accept(entity);
-            // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
-            EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
             String rptTtl = requireReportTitle(dto);
             String rptYmd = normalizeAndValidateDate(dto.getRptYmd());
-
             Long previousAtchFileSn = entity.getAtchFileSn();
             Long atchFileSn = dto.getAtchFileSn();
-            if (atchFileSn != null && !Objects.equals(previousAtchFileSn, atchFileSn)) {
-                attachmentAssignmentPolicy.assertAssignable(atchFileSn);
-            }
+            // 받는 사람은 등록할 때만 정하므로 잠그기 전에 본 답이 뒤집히지 않는다. 행은 잠근 뒤에 읽는다.
+            boolean sent = receiverRepository.existsByRptpSn(entity.getRptpSn());
+            String editor = sent ? currentLoginId() : null;
+            lockAttachments(previousAtchFileSn, atchFileSn, sent, () -> null);
+            lockReport(entity);
+            authorize.accept(entity);
+            // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤). 잠그기 전에 본 첨부가
+            // 바뀐 경우도 여기서 걸린다.
+            EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+            assertChangeable(entity, dto.getReceiverIds());
+            boolean changed = !Objects.equals(entity.getRptTtl(), rptTtl) || !Objects.equals(entity.getRptCn(), dto.getRptCn())
+                    || (rptYmd != null && !rptYmd.equals(entity.getRptYmd())) || !Objects.equals(previousAtchFileSn, atchFileSn);
+
             entity.update(rptTtl, dto.getRptCn(), atchFileSn, dto.getRptSeCd(), rptYmd);
             // lastMdfrId 는 @LastModifiedBy 감사자가 loginId 로 기록한다.
             // 클라이언트 DTO 값(dto.getUserId())으로 세팅하면 감사자 위조가 되므로 수동 설정하지 않는다.
-            if (previousAtchFileSn != null && !Objects.equals(previousAtchFileSn, entity.getAtchFileSn())) {
-                workReportRepository.flush();
+            workReportRepository.flush();
+            if (sent && changed) {
+                receiverRepository.forgetReads(entity.getRptpSn(), editor, ServiceTime.now());
+            }
+            if (previousAtchFileSn != null && !Objects.equals(previousAtchFileSn, atchFileSn)) {
                 attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
             }
         };
@@ -115,6 +141,7 @@ public class WorkReportService extends BaseAbstractService {
         action.run();
     }
 
+    /** 의견이 달린 보고는 전체 삭제 권한자만 지우고, 작성자와 의견을 남긴 사람에게 알린다. */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.SUPPORTS)
     public void deleteWorkReport(@NonNull Long rptpSn, Integer version) {
         java.util.function.Consumer<WorkReport> authorize = target ->
@@ -123,8 +150,19 @@ public class WorkReportService extends BaseAbstractService {
         Runnable action = () -> {
             WorkReport entity = findWorkReport(rptpSn);
             authorize.accept(entity);
-            EntityVersions.assertCurrent(version, entity.getVersion());
             Long atchFileSn = entity.getAtchFileSn();
+            WorkReportNotices notices = notices();
+            LockedUsers people = lockAttachments(atchFileSn, null, false, () -> notices.lockThoseWhoAnswered(entity, receiverRepository.findAnswererIds(rptpSn)));
+            lockReport(entity);
+            authorize.accept(entity);
+            EntityVersions.assertCurrent(version, entity.getVersion());
+            List<String> answererIds = receiverRepository.findAnswererIds(rptpSn);
+            if (!answererIds.isEmpty()) {
+                if (!SecurityUtil.hasPermission("WORK_RPT_DELETE_ALL")) {
+                    throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE, "의견이 달린 보고는 지울 수 없습니다. 의견을 받은 뒤의 기록이라 그대로 둡니다.");
+                }
+                notices.removed(entity, answererIds, people);
+            }
             workReportRepository.delete(entity);
             if (atchFileSn != null) {
                 workReportRepository.flush();
@@ -140,6 +178,71 @@ public class WorkReportService extends BaseAbstractService {
             return;
         }
         action.run();
+    }
+
+    /**
+     * 첨부 → 사용자 순으로 잠근다. 바뀌지 않는 첨부는 잠그지 않는다. 보고 행은 그다음이다.
+     *
+     * @param sent 받는 사람이 있는 보고인가. 그 보고의 묶음은 다른 업무와 함께 쓰지 않는다
+     */
+    private <T> T lockAttachments(Long previous, Long next, boolean sent, java.util.function.Supplier<T> lockUsers) {
+        boolean attached = next != null && !next.equals(previous);
+        if (attached) {
+            attachmentAssignmentPolicy.assertAssignable(next);
+        }
+        if (!Objects.equals(previous, next)) {
+            attachmentAssignmentPolicy.lockMastersInOrder(previous, next);
+        }
+        T locked = lockUsers.get();
+        if (attached) {
+            attachmentAssignmentPolicy.assertLockedAssignable(next);
+            if (sent) {
+                attachmentAssignmentPolicy.assertLockedUnused(next);
+            }
+        }
+        return locked;
+    }
+
+    /** 의견 저장과 수정·삭제가 겹치면 하나만 되게 보고 행을 잠근다. 기다리는 사이 지워졌으면 404 다. */
+    private void lockReport(WorkReport entity) {
+        try {
+            workReportRepository.refreshForUpdate(entity);
+        } catch (ObjectRetrievalFailureException deletedWhileWaiting) {
+            throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
+        }
+    }
+
+    private List<WorkReportReceiver> receiversOf(WorkReport entity) {
+        return receiverRepository.findByRptpSnOrderByRcvrSnAsc(entity.getRptpSn());
+    }
+
+    /**
+     * 받는 사람이 있는 보고는 작성자만, 의견이 달리기 전에만 고친다. 화면이 본 받는 사람을 함께 보내지 않으면 받는 사람이 있다는 것을
+     * 모르고 고친 것이다 — 개인 기록으로 알고 쓴 내용이 그 사람들에게 보이지 않게 거절한다.
+     */
+    private void assertChangeable(WorkReport entity, List<String> receiverIds) {
+        List<WorkReportReceiver> receivers = receiversOf(entity);
+        if (receivers.isEmpty()) {
+            if (receiverIds != null && !receiverIds.isEmpty()) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "받는 사람은 등록할 때만 정할 수 있습니다. 보내려면 새 보고를 써 주세요.");
+            }
+            return;
+        }
+        if (!ownedByMe(entity)) {
+            throw new BusinessException(CommonErrorCode.ACCESS_DENIED, "받는 사람이 있는 보고는 작성자만 고칠 수 있습니다.");
+        }
+        if (receivers.stream().anyMatch(WorkReportReceiver::answered)) {
+            throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE, "의견이 달린 보고는 고칠 수 없습니다. 새 보고로 올려 주세요.");
+        }
+        // 받는 사람의 계정이 모두 지워진 보고도 보낸 보고다. 빈 목록을 보낸 것과 아예 보내지 않은 것을 가른다.
+        if (receiverIds == null || !Set.copyOf(receiverIds).equals(receivers.stream().map(WorkReportReceiver::getRcvrId).filter(Objects::nonNull).collect(Collectors.toSet()))) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "받는 사람이 있는 보고입니다. 받는 사람은 바꿀 수 없으니 화면을 새로고침한 뒤 다시 저장해 주세요.");
+        }
+    }
+
+    private WorkReportNotices notices() {
+        return new WorkReportNotices(userRepository, eventPublisher);
     }
 
     private WorkReport findWorkReport(Long rptpSn) {
@@ -176,7 +279,8 @@ public class WorkReportService extends BaseAbstractService {
         Page<WorkReport> page = workReportRepository.searchWorkReports(
                 scopedId, searchCnd, searchWrd, searchSe, Objects.requireNonNull(pageable));
         Map<String, String> authorNames = resolveAuthorNames(page.getContent());
-        return page.map(entity -> toDto(entity, lookupName(authorNames, entity.getUserId())));
+        Map<Long, WorkReportTally> tallies = tallies(page.getContent());
+        return page.map(entity -> toDto(entity, lookupName(authorNames, entity.getUserId()), tallies));
     }
 
     /**
@@ -209,7 +313,11 @@ public class WorkReportService extends BaseAbstractService {
         return workReportRepository.findById(rptpSn)
                 .map(entity -> {
                     SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "WORK_RPT_READ_ALL");
-                    return toDto(entity, lookupName(resolveAuthorNames(List.of(entity)), entity.getUserId()));
+                    WorkReportDto dto = toDto(entity, lookupName(resolveAuthorNames(List.of(entity)), entity.getUserId()), tallies(List.of(entity)));
+                    if (ownedByMe(entity) && dto.getReceiverCount() > 0) {
+                        dto.setReceivers(receiverDtos(entity));
+                    }
+                    return dto;
                 })
                 .orElseThrow(() -> new BusinessException(
                         CommonErrorCode.RESOURCE_NOT_FOUND, "업무보고를 찾을 수 없습니다: " + rptpSn));
@@ -229,7 +337,10 @@ public class WorkReportService extends BaseAbstractService {
      * @param authorName 사전에서 찾은 작성자 이름. 못 찾으면 {@code null} 로 두고 화면이 로그인 ID 를
      *                   그대로 보여 준다 — 이름을 지어내거나 '알 수 없음' 으로 덮지 않는다.
      */
-    private WorkReportDto toDto(WorkReport entity, String authorName) {
+    private WorkReportDto toDto(WorkReport entity, String authorName, Map<Long, WorkReportTally> tallies) {
+        WorkReportTally tally = tallies.getOrDefault(entity.getRptpSn(), WorkReportTally.none(entity.getRptpSn()));
+        boolean sent = tallies.containsKey(entity.getRptpSn());
+        boolean answered = tally.opinions() > 0;
         return WorkReportDto.builder()
                 .rptpSn(entity.getRptpSn())
                 .rptTtl(entity.getRptTtl())
@@ -240,8 +351,12 @@ public class WorkReportService extends BaseAbstractService {
                 .userNm(authorName)
                 .atchFileSn(entity.getAtchFileSn())
                 .version(entity.getVersion())
-                .editable(canModify(entity, "WORK_RPT_UPDATE", "WORK_RPT_UPDATE_ALL"))
-                .deletable(canModify(entity, "WORK_RPT_DELETE", "WORK_RPT_DELETE_ALL"))
+                .editable(!answered && (!sent || ownedByMe(entity)) && canModify(entity, "WORK_RPT_UPDATE", "WORK_RPT_UPDATE_ALL"))
+                .deletable(canModify(entity, "WORK_RPT_DELETE", "WORK_RPT_DELETE_ALL")
+                        && (!answered || SecurityUtil.hasPermission("WORK_RPT_DELETE_ALL")))
+                .receiverCount(Math.toIntExact(tally.receivers()))
+                // 전체 조회 권한자에게는 받는 사람의 수만 보인다. 의견이 있는지도 작성자에게만 말한다.
+                .answered(ownedByMe(entity) ? answered : null)
                 .build();
     }
 
@@ -257,9 +372,30 @@ public class WorkReportService extends BaseAbstractService {
         if (SecurityUtil.hasPermission(overridePermission)) {
             return true;
         }
+        return ownedByMe(entity);
+    }
+
+    private static boolean ownedByMe(WorkReport entity) {
         String owner = entity.getFrstRgtrId();
         return StringUtils.hasText(owner)
                 && SecurityUtil.getCurrentLoginId().filter(owner::equals).isPresent();
+    }
+
+    /** 받는 사람이 있는 보고만 들어 있다. */
+    private Map<Long, WorkReportTally> tallies(List<WorkReport> entities) {
+        if (entities.isEmpty()) {
+            return Map.of();
+        }
+        return workReportRepository.tally(entities.stream().map(WorkReport::getRptpSn).toList()).stream()
+                .collect(Collectors.toMap(WorkReportTally::rptpSn, Function.identity()));
+    }
+
+    /** 수정 창이 보여 주고 그대로 돌려보낼 받는 사람. 계정이 지워진 사람은 빠진다. */
+    private List<WorkReportReceiverDto> receiverDtos(WorkReport entity) {
+        List<String> ids = receiversOf(entity).stream().map(WorkReportReceiver::getRcvrId).filter(Objects::nonNull).toList();
+        Map<String, String> names = userRepository.findByEsntlIdIn(ids).stream().filter(user -> user.getUserNm() != null)
+                .collect(Collectors.toMap(User::getEsntlId, User::getUserNm));
+        return ids.stream().map(id -> new WorkReportReceiverDto(id, names.get(id))).toList();
     }
 
     /** 인증 주체의 loginId가 없으면 가짜 소유자를 만들지 않고 저장 전에 거부한다. */

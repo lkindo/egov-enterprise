@@ -70,8 +70,12 @@ public enum AttachmentSource {
     /** 업무일지. 개인 귀속. */
     DIARY("tb_diary_info", Sensitivity.PERSONAL, null, "frst_rgtr_id = ?", null),
 
-    /** 업무보고. 개인 귀속. */
-    WORK_REPORT("tb_rpt_info", Sensitivity.PERSONAL, null, "frst_rgtr_id = ?", null),
+    /**
+     * 업무보고. 개인 귀속 — 작성자(소유자)와 그 보고를 받은 사람만 연다(ADR-0073). 받은 사람은 메모 보고의 수신자처럼 <b>열람 전용
+     * 당사자</b>라 첨부를 지우는 근거가 되지 않는다. 받는 사람의 축은 {@code tb_rpt_rcvr.rcvr_id}(esntlId)다.
+     */
+    WORK_REPORT("tb_rpt_info", Sensitivity.PERSONAL, null, "frst_rgtr_id = ?", null,
+            "atch_file_sn = ?", "EXISTS (SELECT 1 FROM tb_rpt_rcvr r WHERE r.rptp_sn = tb_rpt_info.rptp_sn AND r.rcvr_id = ?)"),
 
     /**
      * 메모보고. 개인 귀속 — 작성자(소유자)와 보고를 받은 수신자만 연다.

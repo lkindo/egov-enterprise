@@ -192,6 +192,7 @@ public class BoardService extends BaseAbstractService {
         try {
             if (request.atchFileSn() != null) {
                 attachmentAssignmentPolicy.assertAssignable(request.atchFileSn());
+                attachmentAssignmentPolicy.lockAssignable(null, request.atchFileSn());
                 writeHelper.assertGroupAttachable(master, request.atchFileSn());
             }
             String userNm = writeHelper.resolveAuthorName(userId);
@@ -308,6 +309,7 @@ public class BoardService extends BaseAbstractService {
                 && request.atchFileSn() != null
                 && !Objects.equals(board.getAtchFileSn(), request.atchFileSn())) {
             attachmentAssignmentPolicy.assertAssignable(request.atchFileSn());
+            attachmentAssignmentPolicy.lockAssignable(null, request.atchFileSn());
             writeHelper.assertGroupAttachable(master, request.atchFileSn());
         }
         var fields = writeHelper.normalizePostFields(request);
@@ -334,6 +336,7 @@ public class BoardService extends BaseAbstractService {
             boolean attachmentAlreadyValidated = false;
             if (atchFileSn != null && !Objects.equals(board.getAtchFileSn(), atchFileSn)) {
                 attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+                attachmentAssignmentPolicy.lockAssignable(null, atchFileSn);
                 writeHelper.assertGroupAttachable(master, atchFileSn);
                 attachmentAlreadyValidated = true;
             }
@@ -374,6 +377,7 @@ public class BoardService extends BaseAbstractService {
             boolean attachmentAlreadyValidated = false;
             if (atchFileSn != null && !Objects.equals(board.getAtchFileSn(), atchFileSn)) {
                 attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+                attachmentAssignmentPolicy.lockAssignable(null, atchFileSn);
                 writeHelper.assertGroupAttachable(master, atchFileSn);
                 attachmentAlreadyValidated = true;
             }

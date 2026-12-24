@@ -10,8 +10,17 @@ import { canPermission } from '@/lib/auth/permissions';
 import { useToast } from '@/app/components/ui/toast';
 import { cn } from '@/lib/utils';
 
+/** 본문과 함께 읽은 첨부 하나. */
+export interface KnownAttachment {
+  fileSn?: number | null;
+  fileName?: string | null;
+  fileSize?: number | null;
+}
+
 export interface AttachmentFileListProps {
   atchFileSn?: number | null;
+  /** 본문과 같은 때에 읽은 목록. 주면 따로 조회하지 않는다 — 읽은 내용을 확인하고 저장하는 화면이 다른 때의 목록을 보이지 않게 한다. */
+  files?: readonly KnownAttachment[];
   clearable?: boolean;
   cleared?: boolean;
   onToggleClear?: () => void;
@@ -41,6 +50,7 @@ function formatFileSize(bytes?: number): string {
 
 export function AttachmentFileList({
   atchFileSn,
+  files: known,
   clearable = false,
   cleared = false,
   onToggleClear,
@@ -49,15 +59,16 @@ export function AttachmentFileList({
   className,
 }: AttachmentFileListProps) {
   const user = useOptionalAuth()?.user;
-  const canReadList = canPermission(user, 'FILE_READ');
+  // 목록을 함께 받았으면 읽을 수 있는지는 그 응답을 만든 서버가 이미 판정했다.
+  const canReadList = known !== undefined || canPermission(user, 'FILE_READ');
   const canDownload = canPermission(user, 'FILE_DOWNLOAD');
   const toastApi = useToast();
 
   const enabled = typeof atchFileSn === 'number' && atchFileSn > 0;
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading: isFetchingList, isError: isListError, refetch } = useQuery({
     queryKey: attachmentFileListQueryKey(atchFileSn ?? 0),
     queryFn: ({ signal }) => fileService.getFileList(atchFileSn ?? 0, { signal, suppressErrorToast: true }),
-    enabled: enabled && canReadList,
+    enabled: enabled && canReadList && known === undefined,
     retry: false,
     // 본문 옆의 보조 조회다 — 첫 5xx 도 오류 경계로 올리지 않고 아래 인라인 실패 문구와 다시 시도로 다룬다.
     throwOnError: false,
@@ -65,7 +76,11 @@ export function AttachmentFileList({
 
   if (!enabled) return null;
 
-  const files = Array.isArray(data) ? data : [];
+  // 목록을 받았으면 같은 묶음을 조회한 다른 화면의 실패나 대기를 여기에 보이지 않는다.
+  const isLoading = known === undefined && isFetchingList;
+  const isError = known === undefined && isListError;
+  const files = known?.map((file) => ({ atchFileSn: atchFileSn ?? 0, fileSn: file.fileSn ?? 0, orignlFileNm: file.fileName ?? undefined, fileMg: file.fileSize ?? undefined }))
+    ?? (Array.isArray(data) ? data : []);
   if (canReadList && !clearable && !isLoading && !isError && files.length === 0) {
     return null;
   }

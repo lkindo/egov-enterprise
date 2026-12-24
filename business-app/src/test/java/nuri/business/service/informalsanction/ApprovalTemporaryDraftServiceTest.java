@@ -375,7 +375,6 @@ class ApprovalTemporaryDraftServiceTest {
     @MethodSource("nothingToSave")
     @DisplayName("저장할 내용이 하나도 없으면(공백만 있어도) 입력 오류다")
     void rejectsEmptyDraft(ApprovalTemporaryDraftRequest request) {
-        ownerRowExists();
 
         BusinessException rejected = rejection(() -> service.createTemporaryDraft(OWNER, request));
 
@@ -393,7 +392,6 @@ class ApprovalTemporaryDraftServiceTest {
     @MethodSource("oversizedText")
     @DisplayName("업무 구분 12자·제목 256자·본문 4000자를 넘으면 입력 오류다")
     void rejectsOversizedText(ApprovalTemporaryDraftRequest request) {
-        ownerRowExists();
 
         assertThat(rejection(() -> service.createTemporaryDraft(OWNER, request)).getErrorCode())
                 .isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
@@ -445,7 +443,6 @@ class ApprovalTemporaryDraftServiceTest {
     @MethodSource("malformedLines")
     @DisplayName("결재선 형식(단계 10개·단계마다 1~10명·빈 식별자·20자·공백·중복·전체 50명)을 어기면 입력 오류다")
     void rejectsMalformedLine(List<ApprovalStageRequest> stages) {
-        ownerRowExists();
 
         assertThat(rejection(() -> service.createTemporaryDraft(OWNER, request(null, "제목", null, stages))).getErrorCode())
                 .isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
@@ -455,7 +452,6 @@ class ApprovalTemporaryDraftServiceTest {
     @Test
     @DisplayName("빈 단계는 저장하지 않는다고 사유로 말한다")
     void emptyStageReasonIsExplicit() {
-        ownerRowExists();
 
         assertThat(rejection(() -> service.createTemporaryDraft(OWNER, request(null, "제목", null,
                 List.of(stage(ApprovalStageKind.APPROVAL))))).getMessage()).contains("결재자가 없는 단계는 저장하지 않습니다");
@@ -737,7 +733,6 @@ class ApprovalTemporaryDraftServiceTest {
     @MethodSource("malformedReferences")
     @DisplayName("참조자 형식(20명·빈 값·20자·공백·중복·결재선과 겹침)을 어기면 입력 오류다")
     void rejectsMalformedReferences(List<String> references) {
-        ownerRowExists();
 
         assertThat(rejection(() -> service.createTemporaryDraft(OWNER, withReferences(
                 List.of(stage(ApprovalStageKind.APPROVAL, "boss")), references.toArray(String[]::new)))).getErrorCode())
@@ -749,7 +744,6 @@ class ApprovalTemporaryDraftServiceTest {
     @Test
     @DisplayName("결재선과 겹치는 참조자는 사유로 말한다")
     void overlappingReferenceReasonIsExplicit() {
-        ownerRowExists();
 
         assertThat(rejection(() -> service.createTemporaryDraft(OWNER, withReferences(
                 List.of(stage(ApprovalStageKind.APPROVAL, "boss")), "boss"))).getMessage())

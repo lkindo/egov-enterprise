@@ -458,7 +458,7 @@ class MemoReportServiceTest {
                 MemoReportDto.builder().rptTtl("제목").rptrId("recipient").atchFileSn(5L).build()))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
-        org.mockito.Mockito.verifyNoInteractions(memoReportRepository, attachmentAssignmentPolicy, eventPublisher);
+        org.mockito.Mockito.verifyNoInteractions(memoReportRepository, eventPublisher);
     }
 
     @Test
@@ -740,7 +740,13 @@ class MemoReportServiceTest {
         org.mockito.ArgumentCaptor<MemoReport> saved = org.mockito.ArgumentCaptor.forClass(MemoReport.class);
         verify(memoReportRepository).save(saved.capture());
         assertThat(saved.getValue().getAtchFileSn()).isEqualTo(101L);
-        verify(attachmentAssignmentPolicy).assertAssignable(101L);
+        // 같은 묶음을 업무 보고로 보내는 요청과 겹치지 않게 첨부 묶음을 사용자보다 먼저 잠그고 다시 본다.
+        var order = org.mockito.Mockito.inOrder(attachmentAssignmentPolicy, userRepository, memoReportRepository);
+        order.verify(attachmentAssignmentPolicy).assertAssignable(101L);
+        order.verify(attachmentAssignmentPolicy).lockMastersInOrder(101L);
+        order.verify(attachmentAssignmentPolicy).assertLockedAssignable(101L);
+        order.verify(userRepository).findByEsntlIdForUpdate("reportr1");
+        order.verify(memoReportRepository).save(any(MemoReport.class));
     }
 
     @Test

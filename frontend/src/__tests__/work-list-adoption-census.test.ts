@@ -78,6 +78,7 @@ const ADOPTER_SCREENS = [
   'src/app/cop/cmy/selectCommunityList/CommunityHubClient.tsx',
   'src/app/help/HelpClient.tsx',
   'src/app/note/NoteHubClient.tsx',
+  'src/app/reports/ReportBoxClient.tsx',
   'src/app/reservations/mine/MyReservationsClient.tsx',
   'src/app/smart-toolkit/schedule/ScheduleCalendarClient.tsx',
   'src/app/smart-toolkit/work-report/WorkReportClient.tsx',

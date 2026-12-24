@@ -29,15 +29,15 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "bb7303eab1baa66c9e050a15d4b6c4e56eb2c53f6d0265f4b0ad3d7d653c6878"
+    "inventoryHash": "0161af62799ede111b948933d1cd0f0d237e1d569733bbe8b16ea4947d05b814"
   },
   "summary": {
-    "records": 523,
-    "syntaxOccurrences": 619,
-    "ambiguousRecords": 473,
-    "unverifiedRecords": 523,
+    "records": 529,
+    "syntaxOccurrences": 625,
+    "ambiguousRecords": 479,
+    "unverifiedRecords": 529,
     "exactPopulations": {
-      "filesystemRoutes": 118,
+      "filesystemRoutes": 120,
       "dynamicRoutePatterns": 13,
       "configRedirects": 11,
       "pageRedirects": 15
@@ -45,8 +45,8 @@
     "byKind": {
       "config-redirect": 11,
       "dynamic-segment": 13,
-      "form-producer": 74,
-      "navigation-producer": 251,
+      "form-producer": 75,
+      "navigation-producer": 256,
       "page-redirect": 15,
       "query-builder": 30,
       "query-consumer": 63,
@@ -55,7 +55,7 @@
       "url-observer": 4
     },
     "bySurface": {
-      "navigation": 515,
+      "navigation": 521,
       "request-telemetry": 8
     }
   },
@@ -18423,6 +18423,45 @@
       }
     },
     {
+      "id": "URL-C5F7A5A420B1EF",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "href-field",
+      "source": "frontend/src/app/reports/ReportBoxClient.tsx",
+      "producerFile": "frontend/src/app/reports/ReportBoxClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/reports",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/reports/ReportBoxClient.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
       "id": "URL-DD3367F3D53DA6",
       "surface": "navigation",
       "kind": "navigation-producer",
@@ -19104,6 +19143,44 @@
       },
       "evidence": {
         "source": "frontend/src/app/smart-toolkit/schedule/ScheduleCalendarClient.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-7E7347C3698ABE",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx",
+      "producerFile": "frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/smart-toolkit/work-report",
+      "targetCandidate": "/reports",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/reports",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx",
         "detector": "href-navigation",
         "occurrenceCount": 1
       }
@@ -20206,6 +20283,163 @@
       "evidence": {
         "source": "frontend/src/components/business/deptJob/DeptJobListSection.tsx",
         "detector": "router-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-7824EBAFD2985E",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "intercepted-submit",
+      "source": "frontend/src/components/business/report/ReportBoxDetailDialog.tsx",
+      "producerFile": "frontend/src/components/business/report/ReportBoxDetailDialog.tsx",
+      "consumerFile": null,
+      "routePattern": "unresolved",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form submission is intercepted before native navigation (react-hook-form-handle-submit); no URL state is emitted.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved",
+        "route-context-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "unverified",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/components/business/report/ReportBoxDetailDialog.tsx",
+        "detector": "jsx-form",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-8F69F85FCE21DB",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "href-field",
+      "source": "frontend/src/components/business/report/ReportBoxNav.tsx",
+      "producerFile": "frontend/src/components/business/report/ReportBoxNav.tsx",
+      "consumerFile": null,
+      "routePattern": "unresolved",
+      "targetCandidate": "/reports",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved",
+        "route-context-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/reports",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "unverified",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/components/business/report/ReportBoxNav.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-8D5CB8DB428447",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "href-field",
+      "source": "frontend/src/components/business/report/ReportBoxNav.tsx",
+      "producerFile": "frontend/src/components/business/report/ReportBoxNav.tsx",
+      "consumerFile": null,
+      "routePattern": "unresolved",
+      "targetCandidate": "/reports/sent",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved",
+        "route-context-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/reports/sent",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "unverified",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/components/business/report/ReportBoxNav.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-D8A986C3B6F03D",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/components/business/report/ReportBoxNav.tsx",
+      "producerFile": "frontend/src/components/business/report/ReportBoxNav.tsx",
+      "consumerFile": null,
+      "routePattern": "unresolved",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved",
+        "route-context-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "unverified",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/components/business/report/ReportBoxNav.tsx",
+        "detector": "href-navigation",
         "occurrenceCount": 1
       }
     },

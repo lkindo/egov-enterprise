@@ -7,8 +7,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 
 /**
  * 업무를 저장하면서 알릴 사람의 행을 잠그고, 그 가운데 받을 수 있는 사람을 가린다.
@@ -61,6 +64,39 @@ public final class NotificationReceivers {
     /** 감사 열의 로그인 ID 로만 남은 등록자의 내부 번호. 계정이 없으면 비어 있다. */
     public Optional<String> esntlIdOf(String loginId) {
         return loginId == null || loginId.isBlank() ? Optional.empty() : userRepository.findEsntlIdByUserId(loginId);
+    }
+
+    /**
+     * 고른 사람이 모두 사용 중이고 업무를 조회할 수 있는가. 아니면 누구 때문인지 이름을 밝혀 거절한다.
+     *
+     * @param role    거절 문구에 넣을 자리({@code 참석자로})
+     * @param subject 거절 문구에 넣을 대상({@code 일정을})
+     */
+    public void assertSelectable(Collection<String> chosen, LockedUsers lockedUsers, String readPermission, String role, String subject) {
+        if (chosen.isEmpty()) {
+            return;
+        }
+        if (chosen.stream().anyMatch(id -> lockedUsers.find(id).isEmpty())) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    role + " 지정할 수 없는 사용자가 있습니다. 화면을 새로고침한 뒤 다시 선택해 주세요.");
+        }
+        reject(chosen.stream().filter(id -> !lockedUsers.isActive(id)).toList(), lockedUsers, "사용 중이 아닌 계정은 " + role);
+        Set<String> readers = Set.copyOf(userRepository.findActiveEsntlIdsHoldingPermissionAmong(readPermission, chosen));
+        reject(chosen.stream().filter(id -> !readers.contains(id)).toList(), lockedUsers, subject + " 볼 권한이 없는 사용자는 " + role);
+    }
+
+    /** 고른 사람이 모두 사용 중이고 업무를 조회할 수 있는가. 누가 왜 아닌지는 가려 말하지 않아야 하는 업무가 쓴다. */
+    public boolean selectable(Collection<String> chosen, LockedUsers lockedUsers, String readPermission) {
+        return chosen.isEmpty() || notifiable(chosen, lockedUsers, readPermission).size() == Set.copyOf(chosen).size();
+    }
+
+    private static void reject(List<String> esntlIds, LockedUsers lockedUsers, String reason) {
+        if (esntlIds.isEmpty()) {
+            return;
+        }
+        String names = esntlIds.stream().map(id -> lockedUsers.find(id).map(User::getUserNm)
+                .filter(name -> !name.isBlank()).orElse("이름 없는 사용자")).sorted().collect(Collectors.joining(", "));
+        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, reason + " 지정할 수 없습니다: " + names);
     }
 
     /** 잠근 사람 가운데 사용 중이고 업무를 조회할 기능 권한이 있는 사람. 권한을 회수한 사람에게 업무 이름이 계속 가지 않게 한다. */

@@ -3,6 +3,7 @@ package nuri.business.domain.report;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -15,10 +16,22 @@ import static nuri.business.domain.report.QWorkReport.workReport;
 
 public class WorkReportRepositoryImpl implements WorkReportRepositoryCustom {
 
+    private final EntityManager entityManager;
     private final JPAQueryFactory queryFactory;
 
     public WorkReportRepositoryImpl(EntityManager em) {
+        this.entityManager = em;
         this.queryFactory = new JPAQueryFactory(em);
+    }
+
+    @Override
+    public void refreshForUpdate(WorkReport target) {
+        entityManager.refresh(Objects.requireNonNull(target, "target"), LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    @Override
+    public void advanceVersion(WorkReport locked) {
+        entityManager.lock(Objects.requireNonNull(locked, "locked"), LockModeType.PESSIMISTIC_FORCE_INCREMENT);
     }
 
     @Override

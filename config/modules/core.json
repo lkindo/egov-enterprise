@@ -66,14 +66,14 @@
     "commonCodeGroups": []
   },
   "databaseSnapshot": {
-    "source": "isolated PostgreSQL 17/public; repository migrations through V2_178 and explicit authorization Contract; physical inventory measured by raw composer migration replay (not OCI deployment state); MFA sequences are standalone, auth-site-setting, durable-work, user-rate-limit, sensitive-audit, approval-process, approval-temporary-draft, approval-saved-line, cms content, board change-history, event-application, policy-revision, password-change-history, department-task-comment, bookable-resource and reservation sequences are table-owned",
-    "checkedAt": "2026-12-23T18:00:00.000Z",
-    "physicalTableCountExcludingFlyway": 107,
-    "physicalSequenceCount": 70,
+    "source": "isolated PostgreSQL 17/public; repository migrations through V2_179 and explicit authorization Contract; physical inventory measured by raw composer migration replay (not OCI deployment state); MFA sequences are standalone, auth-site-setting, durable-work, user-rate-limit, sensitive-audit, approval-process, approval-temporary-draft, approval-saved-line, cms content, board change-history, event-application, policy-revision, password-change-history, department-task-comment, bookable-resource, reservation and report-receiver sequences are table-owned",
+    "checkedAt": "2026-12-24T07:03:16.559Z",
+    "physicalTableCountExcludingFlyway": 108,
+    "physicalSequenceCount": 71,
     "physicalStandaloneSequenceCount": 6,
     "metaRows": {
       "meta_standard_words": 3388,
-      "meta_standard_terms": 13360,
+      "meta_standard_terms": 13361,
       "meta_standard_domains": 133
     }
   },
@@ -137,6 +137,11 @@
         "to": "notification",
         "event": "UserDeletionEvent",
         "reason": "사용자를 지울 때 그 사용자의 행을 함께 정리할 뿐이라, 이 기능이 없으면 정리할 행도 없습니다."
+      },
+      {
+        "to": "report",
+        "event": "UserDeletionEvent",
+        "reason": "사용자를 지울 때 받은 보고에서 그 사용자가 누구인지만 비울 뿐이라, 이 기능이 없으면 정리할 행도 없습니다."
       },
       {
         "to": "schedule",

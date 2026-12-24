@@ -65,7 +65,8 @@
 | [월간 일정 캘린더 및 부서 일정 관리](schedule/user-schedule-calendar.md) | 사용자 | 일정 | 월간 캘린더, 개인·부서·전사 공유, 첨부파일, 직접 URL 부서 일정 |
 | [회의실·차량 예약과 변경·취소](reservation/user-room-vehicle-reservation.md) | 사용자 | 회의실·차량 예약 | 하루 시간표, 겹치지 않는 예약, 내 예약의 변경·취소, 예약 담당자의 취소 사유 |
 | [예약 자원(회의실·차량) 관리와 예약 담당자](reservation/admin-reservation-resources.md) | 관리자 | 회의실·차량 예약 | 회의실·차량 등록·수정, 사용 안 함 전환, 예약 담당자 권한 묶음 |
-| [개인 업무 보고 등록·조회·수정·삭제](report/user-work-report-manage.md) | 사용자 | 업무 보고 | 수신자 없는 개인 업무 기록, 첨부 교체·제거, 버전 잠금·물리 삭제 |
+| [보고함에서 받은 보고 읽기·의견 남기기](report/user-report-box.md) | 사용자 | 업무 보고 | 업무 보고와 메모 보고를 한곳에서 읽기, 의견, 읽은 사람 확인 |
+| [업무 보고 등록·보내기·수정·삭제](report/user-work-report-manage.md) | 사용자 | 업무 보고 | 받는 사람 지정, 첨부 교체·제거, 버전 잠금·물리 삭제 |
 | [메모 보고 작성·수신 열람·지시사항 등록 및 잠금 관리](memoreport/user-memo-report-manage.md) | 사용자 | 메모 보고 | 수신자 지정 보고, 최초 열람 기록, 무결성 토큰 지시·수정/삭제 잠금 |
 | [행사 참가 신청 및 취소](event/user-event-participation.md) | 사용자 | 행사·외부인사 | 진행 행사 카드, 정원·마감·신청/취소·재신청 및 승인/반려 상태 |
 | [행사 정보·신청자 승인 및 외부인사 관리](event/admin-event-external-hr-manage.md) | 관리자 | 행사·외부인사 | 행사 CRUD, 신청자 심사, 외부인사 마스킹·감사 로그·삭제 순서 |

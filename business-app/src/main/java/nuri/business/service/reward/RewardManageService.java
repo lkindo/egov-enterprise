@@ -106,6 +106,7 @@ public class RewardManageService {
         Long atchFileSn = dto.getAtchFileSn();
         if (atchFileSn != null) {
             attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            attachmentAssignmentPolicy.lockAssignable(null, atchFileSn);
         }
         RewardManage reward = RewardManage.builder()
                 .rwrdUserId(dto.getRwardwnrId())
@@ -150,6 +151,7 @@ public class RewardManageService {
             }
             if (atchFileSn != null && !Objects.equals(previousAtchFileSn, atchFileSn)) {
                 attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+                attachmentAssignmentPolicy.lockAssignable(previousAtchFileSn, atchFileSn);
             }
             Long nextAtchFileSn = clearAttachment ? null : (atchFileSn != null ? atchFileSn : previousAtchFileSn);
             reward.update(dto.getRwardwnrId(), dto.getRwardCode(), rewardDate, rewardName, dto.getPblenCn(),

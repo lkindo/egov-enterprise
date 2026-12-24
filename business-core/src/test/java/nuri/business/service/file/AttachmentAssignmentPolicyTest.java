@@ -75,6 +75,20 @@ class AttachmentAssignmentPolicyTest {
     }
 
     @Test
+    @DisplayName("받는 사람이 있는 업무 보고가 쓰는 첨부는 원 업로더라도 다른 업무에 붙이지 못하고, 잠근 뒤에도 다시 본다")
+    void exclusiveAttachmentCannotBeShared() {
+        authenticate(UPLOADER_LOGIN_ID, "USR_0000000000000001", "ROLE_USER");
+        givenExistingMaster(UPLOADER_LOGIN_ID);
+        when(fileMasterRepository.findByIdForUpdate(ATCH_FILE_SN)).thenReturn(Optional.of(masterOwnedBy(UPLOADER_LOGIN_ID)));
+        AttachmentAssignmentPolicy policy = policy(AttachmentReferenceResolver.Grants.none(), true);
+
+        assertThatThrownBy(() -> policy.assertAssignable(ATCH_FILE_SN))
+                .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThatThrownBy(() -> policy.assertLockedAssignable(ATCH_FILE_SN))
+                .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
     @DisplayName("존재하지 않는 첨부는 RESOURCE_NOT_FOUND로 거부한다")
     void missingAttachmentIsRejected() {
         authenticate(UPLOADER_LOGIN_ID, "USR_0000000000000001", "ROLE_USER");
@@ -235,6 +249,25 @@ class AttachmentAssignmentPolicyTest {
     }
 
     @Test
+    @DisplayName("붙이기 직전에는 놓을 묶음과 붙일 묶음을 번호 순으로 잠근 뒤 붙일 묶음을 다시 본다")
+    void lockAssignableLocksBothBeforeChecking() {
+        authenticate(UPLOADER_LOGIN_ID, "USR_0000000000000001", "ROLE_USER");
+        AttachmentAssignmentPolicy policy = policy(AttachmentReferenceResolver.Grants.none());
+        when(fileMasterRepository.findByIdForUpdate(ATCH_FILE_SN)).thenReturn(Optional.of(masterOwnedBy(UPLOADER_LOGIN_ID)));
+
+        policy.lockAssignable(ATCH_FILE_SN + 1, ATCH_FILE_SN);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(fileMasterRepository);
+        order.verify(fileMasterRepository).findByIdForUpdate(ATCH_FILE_SN);
+        order.verify(fileMasterRepository).findByIdForUpdate(ATCH_FILE_SN + 1);
+        order.verify(fileMasterRepository).findByIdForUpdate(ATCH_FILE_SN);
+
+        authenticate(OTHER_LOGIN_ID, OTHER_ESNTL_ID, "ROLE_USER");
+        assertThatThrownBy(() -> policy.lockAssignable(null, ATCH_FILE_SN))
+                .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo(CommonErrorCode.ACCESS_DENIED);
+    }
+
+    @Test
     @DisplayName("할당 거부 로그에는 현재 loginId 원문을 남기지 않는다")
     void deniedAssignmentLogDoesNotContainRawLoginId() {
         String sensitiveLoginId = "private-login-id-sentinel";
@@ -259,7 +292,21 @@ class AttachmentAssignmentPolicyTest {
     }
 
     private AttachmentAssignmentPolicy policy(AttachmentReferenceResolver.Grants grants) {
-        AttachmentReferenceResolver referenceResolver = (atchFileSn, loginId, esntlId) -> grants;
+        return policy(grants, false);
+    }
+
+    private AttachmentAssignmentPolicy policy(AttachmentReferenceResolver.Grants grants, boolean exclusive) {
+        AttachmentReferenceResolver referenceResolver = new AttachmentReferenceResolver() {
+            @Override
+            public Grants resolve(Long atchFileSn, String loginId, String esntlId) {
+                return grants;
+            }
+
+            @Override
+            public boolean exclusive(Long atchFileSn) {
+                return exclusive;
+            }
+        };
         return new AttachmentAssignmentPolicy(
                 fileMasterRepository,
                 new FileAccessPolicy(referenceResolver));

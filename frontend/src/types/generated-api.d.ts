@@ -168,6 +168,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/report-box/{kind}/{reportSn}/opinion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 보고에 의견 남기기
+         * @description 받은 사람만 남깁니다. 상세에서 받은 확인값이 지금의 본문·첨부와 다르면 409 로 거절합니다.
+         */
+        put: operations["saveReportBoxOpinion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/polls/{pollSn}": {
         parameters: {
             query?: never;
@@ -3986,6 +4006,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/report-box": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 보고함 목록
+         * @description 내가 받거나 보낸 업무 보고와 메모 보고를 등록한 순서로 함께 돌려줍니다. 전체 조회 권한이 있어도 남의 보고는 싣지 않습니다.
+         */
+        get: operations["getReportBox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/report-box/{kind}/{reportSn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 보고함 상세
+         * @description 받은 사람이 처음 열면 읽은 때를 적습니다. 내가 보내거나 받은 보고가 아니면 404 입니다.
+         */
+        get: operations["getReportBoxDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/popups/{popupSn}": {
         parameters: {
             query?: never;
@@ -6575,6 +6635,24 @@ export interface components {
             readonly editable?: boolean;
             /** @description 현재 사용자가 삭제할 수 있는지(서버 판정) */
             readonly deletable?: boolean;
+            /** @description 받는 사람의 내부 번호. 등록할 때 정하고 수정할 때는 상세에서 받은 값을 그대로 보낸다 */
+            receiverIds?: string[];
+            /** @description 받는 사람. 작성자가 연 상세에만 싣는다 */
+            readonly receivers?: components["schemas"]["WorkReportReceiverDto"][];
+            /**
+             * Format: int32
+             * @description 받는 사람의 수
+             */
+            readonly receiverCount?: number;
+            /** @description 의견이 하나라도 달렸는지. 달리면 작성자도 고치거나 지우지 못한다 */
+            readonly answered?: boolean;
+        };
+        /** @description 업무 보고를 받는 사람 */
+        WorkReportReceiverDto: {
+            /** @description 내부 번호 */
+            esntlId?: string;
+            /** @description 이름 */
+            userNm?: string;
         };
         ApiResponseVoid: {
             success?: boolean;
@@ -6796,6 +6874,13 @@ export interface components {
              * @description 화면이 읽은 버전. 변경할 때 필수
              */
             version?: number;
+        };
+        /** @description 보고함의 의견(메모 보고면 지시) 저장 요청 */
+        ReportOpinionRequest: {
+            /** @description 의견 */
+            opinion: string;
+            /** @description 상세에서 받은 확인값 */
+            readToken: string;
         };
         /** @description 온라인 설문 항목 DTO (표준화) */
         OnlinePollArticleDto: {
@@ -9915,6 +10000,159 @@ export interface components {
              * @description 전체 페이지 수
              */
             totalPage: number;
+        };
+        ApiResponsePageResponseReportBoxItem: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PageResponseReportBoxItem"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        PageResponseReportBoxItem: {
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["ReportBoxItem"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
+        };
+        /** @description 보고함 목록의 한 줄 */
+        ReportBoxItem: {
+            /**
+             * @description 종류
+             * @enum {string}
+             */
+            kind?: "WORK" | "MEMO";
+            /**
+             * Format: int64
+             * @description 그 종류 안의 보고 번호
+             */
+            reportSn?: number;
+            /** @description 제목 */
+            title?: string;
+            /** @description 보고 일자(yyyyMMdd) */
+            reportYmd?: string;
+            /**
+             * Format: date-time
+             * @description 등록일시
+             */
+            registeredAt?: string;
+            /** @description 받은 보고면 보낸 사람, 보낸 보고면 받는 사람 가운데 한 명의 이름 */
+            personNm?: string;
+            /**
+             * Format: int32
+             * @description 받는 사람의 수
+             */
+            receiverCount?: number;
+            /** @description 받은 보고면 내가 읽었는지, 보낸 보고면 모두 읽었는지 */
+            read?: boolean;
+            /** @description 받은 보고면 내 의견이, 보낸 보고면 의견이 하나라도 있는지 */
+            answered?: boolean;
+        };
+        ApiResponseReportBoxDetail: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["ReportBoxDetail"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 첨부 파일 하나 */
+        Attachment: {
+            /**
+             * Format: int32
+             * @description 묶음 안의 순번
+             */
+            fileSn?: number;
+            /** @description 파일 이름 */
+            fileName?: string;
+            /**
+             * Format: int64
+             * @description 크기(바이트)
+             */
+            fileSize?: number;
+        };
+        /** @description 받는 사람 한 명의 열람과 의견 */
+        Receiver: {
+            /** @description 이름. 계정이 지워졌으면 비어 있다 */
+            userNm?: string;
+            /** @description 나인지 */
+            me?: boolean;
+            /**
+             * Format: date-time
+             * @description 처음 연 때
+             */
+            readAt?: string;
+            /** @description 의견(메모 보고면 지시) */
+            opinion?: string;
+            /**
+             * Format: date-time
+             * @description 의견을 남긴 때
+             */
+            opinionAt?: string;
+        };
+        /** @description 보고함의 보고 상세 */
+        ReportBoxDetail: {
+            /** @enum {string} */
+            kind?: "WORK" | "MEMO";
+            /** Format: int64 */
+            reportSn?: number;
+            /** @description 제목 */
+            title?: string;
+            /** @description 보고 일자(yyyyMMdd) */
+            reportYmd?: string;
+            /** @description 내용 */
+            content?: string;
+            /**
+             * Format: date-time
+             * @description 등록일시
+             */
+            registeredAt?: string;
+            /** @description 작성자 이름 */
+            authorNm?: string;
+            /** @description 내가 쓴 보고인지 */
+            mine?: boolean;
+            /**
+             * Format: int32
+             * @description 받는 사람의 수
+             */
+            receiverCount?: number;
+            /** @description 작성자에게는 받는 사람 모두, 받은 사람에게는 자기 자신만 */
+            receivers?: components["schemas"]["Receiver"][];
+            /**
+             * Format: int64
+             * @description 첨부 묶음 번호
+             */
+            atchFileSn?: number;
+            /** @description 본문과 같은 때에 읽은 첨부. 볼 권한이 없으면 비어 있다(null) */
+            attachments?: components["schemas"]["Attachment"][] | null;
+            /** @description 의견을 남길 수 있는지 */
+            answerable?: boolean;
+            /** @description 의견을 저장할 때 돌려보내는 확인값. 본문이나 첨부가 바뀌면 달라진다 */
+            readToken?: string;
         };
         ApiResponsePopupPublicResponse: {
             success?: boolean;
@@ -16021,6 +16259,87 @@ export interface operations {
                 };
             };
             /** @description 읽은 버전과 다름 (code: C013), 그 시간에 다른 예약이 있거나 이미 끝났거나 취소된 예약임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    saveReportBoxOpinion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "WORK" | "MEMO";
+                reportSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportOpinionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 상세를 읽은 뒤 본문이나 첨부가 바뀜 (code: C013) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -36444,6 +36763,144 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getReportBox: {
+        parameters: {
+            query: {
+                /** @description 받은 보고(RECEIVED)나 보낸 보고(SENT) */
+                box: "RECEIVED" | "SENT";
+                /** @description 아직 읽지 않은 받은 보고만 */
+                unread?: boolean;
+                searchCondition?: string;
+                searchKeyword?: string;
+                searchUseYn?: string;
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+                searchKeywordFrom?: string;
+                searchKeywordTo?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseReportBoxItem"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getReportBoxDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "WORK" | "MEMO";
+                reportSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseReportBoxDetail"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

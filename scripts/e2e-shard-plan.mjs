@@ -157,6 +157,7 @@ export const IMPACT_RULES = [
   { prefixes: ['frontend/src/app/admin/help/', 'frontend/src/app/help/', 'frontend/src/app/admin/uss/olh/online-manual/'], specs: ['journeys/help-content.spec.ts', 'journeys/public-navigation.spec.ts', 'journeys/community-navigation.spec.ts'] },
   { prefixes: ['frontend/src/app/admin/operation/rewards/'], specs: ['journeys/rewards.spec.ts', 'journeys/global-search.spec.ts'] },
   { prefixes: ['frontend/src/app/admin/operation/events/'], specs: ['journeys/event-administration.spec.ts'] },
+  { prefixes: ['frontend/src/app/reports/'], specs: ['journeys/report-box.spec.ts'] },
   { prefixes: ['frontend/src/app/reservations/', 'frontend/src/app/admin/operation/resources/'], specs: ['journeys/reservations.spec.ts'] },
   { prefixes: ['frontend/src/app/admin/notifications/'], specs: ['journeys/notifications.spec.ts'] },
   { prefixes: ['frontend/src/app/smart-toolkit/schedule/'], specs: ['contracts/schedules.spec.ts', 'journeys/schedules.spec.ts', 'journeys/approvals.spec.ts'] },

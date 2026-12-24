@@ -58,7 +58,7 @@ public class AttachmentAssignmentPolicy {
      *
      * @param atchFileSn 새로 할당할 첨부 식별자
      * @throws IllegalArgumentException 호출부가 첨부 해제({@code null})를 이 메서드에 넘긴 경우
-     * @throws BusinessException 첨부가 없거나 원 업로더가 아닌 경우
+     * @throws BusinessException 첨부가 없거나 원 업로더가 아닌 경우, 받는 사람이 있는 업무 보고가 쓰는 묶음인 경우
      */
     public void assertAssignable(Long atchFileSn) {
         if (atchFileSn == null) {
@@ -68,6 +68,7 @@ public class AttachmentAssignmentPolicy {
         FileMaster master = fileMasterRepository.findById(atchFileSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         fileAccessPolicy.assertAttachable(master);
+        fileAccessPolicy.assertShareable(atchFileSn);
     }
 
     /**
@@ -82,6 +83,24 @@ public class AttachmentAssignmentPolicy {
         FileMaster master = fileMasterRepository.findByIdForUpdate(atchFileSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         fileAccessPolicy.assertAttachable(master);
+        fileAccessPolicy.assertShareable(atchFileSn);
+    }
+
+    /**
+     * 저장하기 직전에 놓을 묶음과 붙일 묶음을 번호 순으로 잠그고, 붙일 수 있는지 잠근 행으로 다시 본다. 같은 묶음을 받는 사람이 있는
+     * 업무 보고로 보내는 요청과 겹쳐도 하나만 되게 한다. 사용자 행도 잠그는 업무는 그보다 먼저 부른다.
+     */
+    public void lockAssignable(@Nullable Long released, Long attached) {
+        lockMastersInOrder(released, attached);
+        assertLockedAssignable(attached);
+    }
+
+    /**
+     * 잠근 첨부를 아직 어느 업무도 쓰지 않는지 확인한다. 한 업무만 써야 하는 첨부(받는 사람이 있는 업무 보고)를 연결하기 직전에 부른다 —
+     * 다른 업무와 함께 쓰면 그 업무에서 파일을 더하는 것만으로 받은 사람에게 새 파일이 열린다.
+     */
+    public void assertLockedUnused(Long atchFileSn) {
+        fileAccessPolicy.assertUnreferenced(atchFileSn);
     }
 
     /**

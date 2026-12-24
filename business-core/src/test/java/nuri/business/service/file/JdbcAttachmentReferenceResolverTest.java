@@ -295,16 +295,19 @@ class JdbcAttachmentReferenceResolverTest {
     }
 
     @Test
-    @DisplayName("열람 전용 당사자 술어는 메모보고에만 있다 — 다른 참조원의 SELECT 절은 항상 거짓이고 바인딩을 늘리지 않는다")
-    void readerPredicateIsOnlyOnMemoReport() {
+    @DisplayName("열람 전용 당사자 술어는 받는 사람이 있는 두 보고에만 있다 — 다른 참조원의 SELECT 절은 항상 거짓이고 바인딩을 늘리지 않는다")
+    void readerPredicateIsOnlyOnReportsWithReceivers() {
         assertThat(java.util.Arrays.stream(AttachmentSource.values())
                 .filter(source -> source.readerByEsntlIdPredicate() != null))
-                .containsExactly(AttachmentSource.MEMO_REPORT);
+                .containsExactly(AttachmentSource.WORK_REPORT, AttachmentSource.MEMO_REPORT);
         CapturingJdbc jdbc = new CapturingJdbc(0, 0, 0);
         jdbc.resolver().resolve(ATCH_FILE_SN, LOGIN_ID, ESNTL_ID);
-        assertThat(jdbc.sqlFor(AttachmentSource.WORK_REPORT))
+        assertThat(jdbc.sqlFor(AttachmentSource.DIARY))
                 .contains("CASE WHEN 1 = 0 THEN 1 ELSE 0 END AS reader_flag");
-        assertThat(jdbc.paramsFor(AttachmentSource.WORK_REPORT)).containsExactly(LOGIN_ID, ATCH_FILE_SN);
+        assertThat(jdbc.paramsFor(AttachmentSource.DIARY)).containsExactly(LOGIN_ID, ATCH_FILE_SN);
+        // 받는 사람은 내부 번호로 찾는다. 로그인 ID 로 찾으면 받은 사람이 첨부를 열지 못한다.
+        assertThat(jdbc.sqlFor(AttachmentSource.WORK_REPORT)).contains("r.rptp_sn = tb_rpt_info.rptp_sn AND r.rcvr_id = ?");
+        assertThat(jdbc.paramsFor(AttachmentSource.WORK_REPORT)).containsExactly(LOGIN_ID, ESNTL_ID, ATCH_FILE_SN);
     }
 
     @Test

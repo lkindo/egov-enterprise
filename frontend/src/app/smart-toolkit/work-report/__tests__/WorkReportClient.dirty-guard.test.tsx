@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   createReport: vi.fn(),
   updateReport: vi.fn(),
   deleteReport: vi.fn(),
+  getReport: vi.fn(),
   invalidateQueries: vi.fn(),
   toast: vi.fn(),
   push: vi.fn(),
@@ -111,6 +112,7 @@ vi.mock('@/components/business/report/ReportCreateForm', () => ({
           }}
         />
         <button type="button" onClick={onCancel}>취소</button>
+        <button type="button" onClick={() => onEditStateChange?.({ dirty: true, pending: true })}>첨부 올리기 시작</button>
       </div>
     );
   },
@@ -121,6 +123,7 @@ vi.mock('@/services/business/user/ReportService', () => ({
     createReport: mocks.createReport,
     updateReport: mocks.updateReport,
     deleteReport: mocks.deleteReport,
+    getReport: mocks.getReport,
   },
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
@@ -179,6 +182,32 @@ describe('WorkReportClient 모달 기본 일자와 미저장 이탈 보호', () 
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '업무 보고 등록' })).not.toBeInTheDocument());
     expect(mocks.createReport).not.toHaveBeenCalled();
+  });
+
+  it('첨부를 올리는 동안에는 창을 닫지 못한다 — 닫은 뒤에 보고가 보내지지 않게 한다', async () => {
+    const user = userEvent.setup();
+    render(<WorkReportClient initialYmd={TODAY_YMD} />);
+    await user.click(screen.getByRole('button', { name: /보고 등록/ }));
+    const dialog = screen.getByRole('dialog', { name: '업무 보고 등록' });
+    await user.click(within(dialog).getByRole('button', { name: '첨부 올리기 시작' }));
+    expect(within(dialog).getByRole('button', { name: '모달 닫기' })).toBeDisabled();
+  });
+
+  it('목록을 읽은 뒤 의견이 달려 고칠 수 없게 된 보고는 수정 창을 열지 않고 까닭을 알린다', async () => {
+    const row = { rptpSn: 30, rptTtl: '보낸 보고', rptYmd: '20260915', userId: 'u1', receiverCount: 2, editable: true };
+    mocks.reportRows = [row];
+    mocks.getReport.mockResolvedValue({ ...row, editable: false, answered: true });
+    const user = userEvent.setup();
+    render(<WorkReportClient initialYmd={TODAY_YMD} />);
+    await user.click(screen.getByRole('button', { name: '보낸 보고 보고 수정' }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('의견이 달린 보고는 고칠 수 없습니다. 새 보고로 올려 주세요.', 'error'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.invalidateQueries).toHaveBeenCalled();
+
+    mocks.getReport.mockResolvedValue({ ...row, receivers: [] });
+    await user.click(screen.getByRole('button', { name: '보낸 보고 보고 수정' }));
+    expect(await screen.findByRole('dialog', { name: '업무 보고 수정' })).toBeInTheDocument();
   });
 
   it('보고 번호는 페이지 안 순번이 아니라 전체 건수에서 거꾸로 세고, 보고 일자를 날짜 형식으로 보인다', () => {

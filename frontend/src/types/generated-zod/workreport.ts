@@ -19,8 +19,18 @@ export const WorkReportDtoSchema = /*#__PURE__*/ (() => z.object({
   version: z.number().int().min(0).optional(),
   editable: z.boolean().optional(),
   deletable: z.boolean().optional(),
+  receiverIds: z.array(z.string()).min(0).max(20).optional(),
+  receivers: z.array(z.lazy(() => WorkReportReceiverDtoSchema)).optional(),
+  receiverCount: z.number().int().optional(),
+  answered: z.boolean().optional(),
 }))();
 export type WorkReportDto = z.infer<typeof WorkReportDtoSchema>;
+
+export const WorkReportReceiverDtoSchema = /*#__PURE__*/ (() => z.object({
+  esntlId: z.string().optional(),
+  userNm: z.string().optional(),
+}))();
+export type WorkReportReceiverDto = z.infer<typeof WorkReportReceiverDtoSchema>;
 
 export const ApiResponsePageResponseWorkReportDtoSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
@@ -60,6 +70,7 @@ export const WorkReportDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   atchFileSn: z.number().int().optional(),
   rptYmd: z.string().min(0).max(8).regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional(),
   version: z.number().int().min(0).optional(),
+  receiverIds: z.array(z.string()).min(0).max(20).optional(),
 }))();
 
 export const WorkReportDtoResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -75,6 +86,19 @@ export const WorkReportDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   version: z.number().int().min(0).optional().nullable(),
   editable: z.boolean().optional().nullable(),
   deletable: z.boolean().optional().nullable(),
+  receivers: z.array(z.lazy(() => WorkReportReceiverDtoResponseSchema)).optional().nullable(),
+  receiverCount: z.number().int().optional().nullable(),
+  answered: z.boolean().optional().nullable(),
+}))();
+
+export const WorkReportReceiverDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  esntlId: z.string().optional(),
+  userNm: z.string().optional(),
+}))();
+
+export const WorkReportReceiverDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  esntlId: z.string().optional().nullable(),
+  userNm: z.string().optional().nullable(),
 }))();
 
 export const ApiResponsePageResponseWorkReportDtoRequestSchema = /*#__PURE__*/ (() => z.object({

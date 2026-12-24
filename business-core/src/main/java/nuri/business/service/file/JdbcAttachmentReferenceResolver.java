@@ -203,6 +203,11 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
                             (rs, row) -> StringUtils.hasText(rs.getString(1)), atchFileSn).contains(true)) {
                         return true;
                     }
+                } else if (source == AttachmentSource.WORK_REPORT) {
+                    // 묶음에 파일을 더하면 보고를 고치는 절차 없이 받은 사람에게 열리고, 의견이 가리키던 첨부도 달라진다.
+                    if (sentWorkReport(atchFileSn)) {
+                        return true;
+                    }
                 } else if ((source == AttachmentSource.APPROVAL || source == AttachmentSource.APPROVAL_REVISION)
                         && query(source, atchFileSn, null, null).referenced()) {
                     return true;
@@ -214,6 +219,25 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
             }
         }
         return false;
+    }
+
+    @Override
+    public boolean exclusive(Long atchFileSn) {
+        if (!sources.contains(AttachmentSource.WORK_REPORT)) {
+            return false;
+        }
+        try {
+            return sentWorkReport(atchFileSn);
+        } catch (DataAccessException ex) {
+            log.error("[FileAccess] 참조원 조회 실패 — 다른 업무에 붙일 수 없는 묶음으로 본다. atchFileSn={}", atchFileSn, ex);
+            return true;
+        }
+    }
+
+    /** 받는 사람이 있는 보고의 묶음인가. 받은 사람의 계정이 지워져도 보낸 보고다. */
+    private boolean sentWorkReport(Long atchFileSn) {
+        return !jdbcTemplate.queryForList("SELECT r.rcvr_sn FROM tb_rpt_info i JOIN tb_rpt_rcvr r ON r.rptp_sn = i.rptp_sn"
+                + " WHERE i.atch_file_sn = ?", Long.class, atchFileSn).isEmpty();
     }
 
     private SourceHit query(AttachmentSource source, Long atchFileSn, String loginId, String esntlId) {

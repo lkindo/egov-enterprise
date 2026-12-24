@@ -217,6 +217,22 @@ public class FileAccessPolicy {
         }
     }
 
+    /** 어느 업무도 이 첨부를 쓰지 않는지 확인한다. 참조 조회에 실패하면 쓰는 것으로 본다. */
+    public void assertUnreferenced(Long atchFileSn) {
+        if (referenceResolver.referenced(atchFileSn)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "다른 업무에 붙어 있는 첨부는 보낼 수 없습니다. 파일을 새로 올려 주세요.");
+        }
+    }
+
+    /** 한 업무만 쓰는 묶음이 아닌지 확인한다. 다른 업무에 붙이면 보고를 받지 않은 사람에게 파일이 열린다. */
+    public void assertShareable(Long atchFileSn) {
+        if (referenceResolver.exclusive(atchFileSn)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "받는 사람에게 보낸 업무 보고의 첨부는 다른 업무에 붙일 수 없습니다. 파일을 새로 올려 주세요.");
+        }
+    }
+
     /**
      * 현재 인증 주체가 이 첨부를 다른 업무 자원에 연결할 수 있는지 검증한다.
      *

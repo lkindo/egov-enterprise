@@ -55,7 +55,7 @@ describe('업무 보고 머리의 메모보고 관리 링크(메모 보고 기�
     mocks.user = SUBJECTS[subject];
     render(<Links />);
     expect(shown()).toEqual(subject === 'granted'
-      ? ['메모보고 관리|/admin/operation/memo-reports|누군가에게 보고하려면 메모 보고를 쓰세요.']
+      ? ['메모보고 관리|/admin/operation/memo-reports|한 사람에게 보내 지시를 받을 보고는 메모 보고로도 쓸 수 있습니다.']
       : []);
   });
 

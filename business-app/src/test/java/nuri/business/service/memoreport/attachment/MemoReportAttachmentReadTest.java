@@ -68,8 +68,9 @@ class MemoReportAttachmentReadTest {
     @Test
     void personalPartyAndReadPermissionMustBelongToTheSameSource() {
         JdbcTemplate jdbc = new JdbcTemplate(source);
-        jdbc.execute("CREATE TABLE tb_rpt_info(atch_file_sn BIGINT, frst_rgtr_id VARCHAR(20))");
-        jdbc.update("INSERT INTO tb_rpt_info VALUES (?, 'other-author')", ATCH_FILE_SN);
+        jdbc.execute("CREATE TABLE tb_rpt_info(rptp_sn BIGINT, atch_file_sn BIGINT, frst_rgtr_id VARCHAR(20))");
+        jdbc.execute("CREATE TABLE tb_rpt_rcvr(rcvr_sn BIGINT, rptp_sn BIGINT, rcvr_id VARCHAR(20))");
+        jdbc.update("INSERT INTO tb_rpt_info VALUES (3, ?, 'other-author')", ATCH_FILE_SN);
         var both = new FileAccessPolicy(new JdbcAttachmentReferenceResolver(jdbc,
                 List.of(new MemoReportAttachmentSourceContributor(), () -> List.of(AttachmentSource.WORK_REPORT))));
         var recipient = AuthorizationTestPrincipal.principal("recipient-login", "recipient-esntl", "CUSTOM");
