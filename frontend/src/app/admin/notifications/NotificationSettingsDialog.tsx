@@ -1,7 +1,7 @@
 'use client';
 
-import { useId, useRef } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useId, useRef } from 'react';
+import { focusManager, useMutation, useQueryClient } from '@tanstack/react-query';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { useToast } from '@/app/components/ui/toast';
@@ -28,7 +28,7 @@ function SettingRow({ item }: { item: SettingItem }) {
   const saving = useMutation({
     mutationFn: (received: boolean) =>
       executeGeneratedOperation(changeNotificationSettingOperation, { body: { notiSeCd: item.notiSeCd, received } }),
-    onError: (error) => toast(`'${item.notiSeNm}' 수신 설정: ${extractErrorMessage(error, '저장했는지 확인하지 못해 지금 저장된 값을 다시 읽었습니다.')}`, 'error'),
+    onError: (error) => toast(`'${item.notiSeNm}' 수신 설정: ${extractErrorMessage(error, '저장했는지 확인하지 못했습니다.')}`, 'error'),
     // 저장은 됐는데 응답만 잃었을 수 있어 실패해도 서버의 값을 다시 읽는다. 다 읽을 때까지 저장 중으로 두어, 그사이 이전 값으로 되돌아
     // 보이지 않게 한다.
     onSettled: async () => {
@@ -64,8 +64,21 @@ function SettingRow({ item }: { item: SettingItem }) {
 
 function SettingsBody() {
   const settings = useNotificationSettings();
+  const queryClient = useQueryClient();
 
-  // 바꾼 뒤 다시 읽지 못했으면 화면의 값이 저장된 값인지 알 수 없으므로 앞서 읽은 목록도 보이지 않는다.
+  // 다른 탭에서 바꾸고 돌아왔을 수 있다. 떠나기 전에 시작한 조회는 그사이 바뀐 값을 모르므로 버리고 새로 읽는다. 조회 설정의 창 복귀
+  // 다시 읽기는 진행 중인 조회를 그대로 쓴다.
+  useEffect(() => focusManager.subscribe((focused) => {
+    if (!focused) return;
+    void queryClient.cancelQueries({ queryKey: notificationSettingsKey })
+      .then(() => queryClient.invalidateQueries({ queryKey: notificationSettingsKey }));
+  }), [queryClient]);
+
+  // 연결이 끊긴 동안의 다시 읽기는 실패하지 않고 멈춘다. 멈춘 채로 앞서 읽은 값을 보이면 저장된 값과 반대일 수 있다.
+  if (settings.fetchStatus === 'paused') {
+    return <p role="alert" className="text-sm">연결이 끊겨 수신 설정을 확인하지 못했습니다. 연결되면 다시 불러옵니다.</p>;
+  }
+  // 바꾼 뒤 다시 읽지 못했을 때도 화면의 값이 저장된 값인지 알 수 없으므로 앞서 읽은 목록을 보이지 않는다.
   if (settings.isError) {
     return (
       <div role="alert" className="space-y-3 text-sm">

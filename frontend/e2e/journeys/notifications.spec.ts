@@ -416,8 +416,19 @@ test('Notification: 참조 알림을 끄면 벨에 오지 않고 참조함에는
         await submit('결재 차례', { stages: [{ kind: 'APPROVAL', approverIds: [recipient.esntlId] }] });
         expect(await inbox()).toEqual(['내가 처리할 결재: 결재 순서 도래']);
 
-        // 다시 열어도 꺼져 있고, 분류로 거르면 결재 차례 알림만 보인다.
+        // 벨에는 결재 차례 하나만 온다. 새 계정이라 읽지 않은 알림이 이것뿐이다.
         await page.reload();
+        const bell = page.getByRole('button', { name: '알림, 읽지 않음 1건' });
+        await expect(bell).toBeVisible();
+        await waitForHydration(bell);
+        await bell.click();
+        const drawer = page.getByRole('dialog', { name: '알림 센터' });
+        await expect(drawer).toContainText('결재 순서 도래');
+        await expect(drawer).not.toContainText('참조로 지정되었습니다');
+        await page.keyboard.press('Escape');
+        await expect(drawer).toHaveCount(0);
+
+        // 다시 열어도 꺼져 있고, 분류로 거르면 결재 차례 알림만 보인다.
         const table = page.getByRole('table', { name: '받은 알림 목록' });
         const turn = table.getByRole('row').filter({ hasText: `${marker} 결재 차례` });
         await expect(turn).toContainText('내가 처리할 결재');

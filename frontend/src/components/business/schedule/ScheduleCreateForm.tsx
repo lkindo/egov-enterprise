@@ -270,7 +270,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
     const { esntlId, userNm, deptNm } = person;
     if (!esntlId || attendees.includes(esntlId)) return;
     if (esntlId === user?.esntlId && (!isEdit || initialData?.frstRgtrId === user?.id)) {
-      toast(canNotify
+      toast(canNotify && reminder && !reminderPassed(reminder, beginYmd ?? '', beginHm ?? '', allDay)
         ? '등록한 사람은 참석자로 넣지 않아도 일정을 볼 수 있고, 시작 알림을 끄지 않았으면 미리 알림도 받습니다.'
         : '등록한 사람은 참석자로 넣지 않아도 일정을 볼 수 있습니다.', 'info');
       return;

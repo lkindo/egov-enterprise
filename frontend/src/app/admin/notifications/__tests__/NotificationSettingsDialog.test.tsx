@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationSettingsDialog } from '../NotificationSettingsDialog';
 
@@ -46,7 +46,7 @@ function open() {
 }
 
 describe('NotificationSettingsDialog', () => {
-  afterEach(() => focusManager.setFocused(undefined));
+  afterEach(() => { focusManager.setFocused(undefined); onlineManager.setOnline(true); });
   beforeEach(() => {
     vi.clearAllMocks();
     stored = { APRV_REF: true, NOTE_ARRIVED: false };
@@ -135,6 +135,37 @@ describe('NotificationSettingsDialog', () => {
     act(() => { focusManager.setFocused(false); focusManager.setFocused(true); });
 
     await waitFor(() => expect(screen.getByRole('switch', { name: '참조 문서' })).not.toBeChecked());
+  });
+
+  it('돌아오기 전에 시작한 조회가 늦게 도착해도 바뀐 값을 덮지 않는다', async () => {
+    let answerOld!: () => void;
+    serve(() => undefined);
+    const latest = mocks.execute.getMockImplementation()!;
+    mocks.execute.mockImplementationOnce(() => new Promise((resolve) => {
+      const old = groups();
+      answerOld = () => resolve(old);
+    }));
+    open();
+    await waitFor(() => expect(calls('getNotificationSettings')).toHaveLength(1));
+    mocks.execute.mockImplementation(latest);
+    stored.APRV_REF = false;
+    act(() => { focusManager.setFocused(false); focusManager.setFocused(true); });
+
+    expect(await screen.findByRole('switch', { name: '참조 문서' })).not.toBeChecked();
+    await act(async () => { answerOld(); });
+    expect(screen.getByRole('switch', { name: '참조 문서' })).not.toBeChecked();
+  });
+
+  it('저장한 직후 연결이 끊기면 이전 값을 보이지 않고, 연결되면 저장된 값을 보인다', async () => {
+    const user = userEvent.setup();
+    serve((body) => { stored[body.notiSeCd] = body.received; onlineManager.setOnline(false); throw new Error('응답 없음'); });
+    open();
+    await user.click(await screen.findByRole('switch', { name: '참조 문서' }));
+
+    expect(await screen.findByText(/연결이 끊겨 수신 설정을 확인하지 못했습니다/)).toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByRole('switch', { name: '참조 문서' })).not.toBeChecked();
   });
 
   it('저장한 뒤 다시 읽지 못하면 확인되지 않은 값을 보이지 않는다', async () => {
