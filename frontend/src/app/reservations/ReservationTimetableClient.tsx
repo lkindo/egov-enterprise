@@ -44,9 +44,12 @@ function bookingLabel(booking: TimetableBooking): string {
 function BookingItem({ date, booking, onOpen }: { date: string; booking: TimetableBooking; onOpen: (rsvtSn: number) => void }) {
   const { from, to } = dayShare(date, booking.rsvtBgngDt, booking.rsvtEndDt);
   const { rsvtSn } = booking;
+  const label = bookingLabel(booking);
+  // 넓은 화면의 짧은 막대에서는 글이 잘린다. 여러 날 예약도 여기서 전체 기간을 읽는다.
+  const title = `${periodText(booking.rsvtBgngDt, booking.rsvtEndDt)} ${label}`;
   const body = (
     <>
-      <span className="font-mono text-xs">{`${clockOf(from)}~${clockOf(to)}`}</span> <span>{bookingLabel(booking)}</span>
+      <span className="font-mono text-xs">{`${clockOf(from)}~${clockOf(to)}`}</span> <span>{label}</span>
     </>
   );
   const look = cn(
@@ -60,9 +63,9 @@ function BookingItem({ date, booking, onOpen }: { date: string; booking: Timetab
       className="lg:absolute lg:inset-y-1 lg:left-[var(--from)] lg:w-[var(--span)]"
     >
       {rsvtSn == null
-        ? <span className={look} title={periodText(booking.rsvtBgngDt, booking.rsvtEndDt)}>{body}</span>
+        ? <span className={look} title={title}>{body}</span>
         : (
-          <button type="button" className={cn(look, 'hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring')} onClick={() => onOpen(rsvtSn)}>
+          <button type="button" title={title} className={cn(look, 'hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring')} onClick={() => onOpen(rsvtSn)}>
             {body}
           </button>
         )}

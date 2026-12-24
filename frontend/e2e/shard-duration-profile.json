@@ -130,7 +130,7 @@
     "journeys/organization-policy.spec.ts": 2481,
     "journeys/portal-promotions.spec.ts": 9717,
     "journeys/public-navigation.spec.ts": 7611,
-    "journeys/reservations.spec.ts": 20000,
+    "journeys/reservations.spec.ts": 18455,
     "journeys/rewards.spec.ts": 9520,
     "journeys/schedules.spec.ts": 6683,
     "journeys/scraps.spec.ts": 19799,
@@ -223,6 +223,23 @@
       "reportPath": "build/isolated-e2e/a8f74752a6959f96a62d656d/results.json",
       "reportSha256": "5a8ddac5f4f15bf8d6de2985bbcd2d17ea4cf3d0bf2977f65ffcd647ff7bd7f7",
       "note": "Wave 3 의 새 업무 흐름 시험 셋(결재 첨부·대리결재, 커뮤니티 운영자, 행사 참가 신청)만 로컬에서 재었다. 과거 Linux 워크플로 기록에 없으므로 다음 성공한 CI 관측으로 바꾼다."
+    },
+    {
+      "scope": [
+        "journeys/reservations.spec.ts"
+      ],
+      "status": "provisional-local-supplement",
+      "executionKind": "local-isolated",
+      "runId": "40cb6bfc9ad74a89b143bff8",
+      "sourceCommit": "ba13cd51ac30ed599cc58cee45414085709ab036",
+      "capturedAt": "2026-12-24T05:17:47.658Z",
+      "runner": "Windows / local isolated Playwright",
+      "workers": 1,
+      "weightMethod": "observed-passed-attempt-duration-sum",
+      "observedPassedAttemptDurationMs": 18455,
+      "reportPath": "build/isolated-e2e/40cb6bfc9ad74a89b143bff8/results.json",
+      "reportSha256": "c732218187f1823d881541bae90aac37f21982f8ed2a66f5bec25e8be865c0eb",
+      "note": "회의실·차량 예약의 새 업무 흐름 시험만 로컬에서 재었다. 다음 성공한 CI 관측으로 바꾼다."
     }
   ]
 }
