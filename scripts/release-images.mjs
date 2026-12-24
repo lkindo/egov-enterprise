@@ -9,6 +9,7 @@ const IMAGE_ID = /^sha256:[0-9a-f]{64}$/u;
 const MANIFEST_KEYS = ['apiImage', 'frontendImage', 'revision', 'schemaVersion'];
 export const RELEASE_SCANNER_IMAGE = 'ghcr.io/aquasecurity/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969';
 export const RELEASE_SCAN_RECEIPT = 'release-scan-evidence.json';
+export const RELEASE_SCAN_EXCEPTIONS = 'config/security/release-scan-exceptions.json';
 const SCANNER_VERSION = '0.74.0';
 const scanFailure = () => new Error('Release scan evidence is missing, invalid, or contains blocking vulnerabilities.');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -18,6 +19,28 @@ const scanPath = (role, format) => `release-scan/output/${role}.${format === 'js
 function parseScanJson(bytes) {
   try { return JSON.parse(bytes); } catch { throw scanFailure(); }
 }
+
+/**
+ * 승인된 예외 가운데 기한이 남은 것. 파일이 없으면(생성 프로젝트) 예외도 없다. 판을 적지 않은 패키지나 승인·까닭이 빠진 항목이 있으면
+ * 검사를 멈춘다 — 넓게 적힌 예외가 다른 판의 취약점까지 지나가게 하지 않는다.
+ */
+export function activeScanExceptions(root = process.cwd(), now = Date.now()) {
+  const file = path.resolve(root, RELEASE_SCAN_EXCEPTIONS);
+  if (!existsSync(file)) return [];
+  const { exceptions } = parseScanJson(readFileSync(file));
+  if (!Array.isArray(exceptions)) throw scanFailure();
+  return exceptions.filter(({ id, purl, expiresOn, reason, approval }) => {
+    const start = Date.parse(`${expiresOn}T00:00:00+09:00`);
+    if (!/^CVE-\d{4}-\d{4,}$/u.test(id) || !/^pkg:[a-z]+\/[\w./-]+@[\w.+-]+$/u.test(purl) || !Number.isFinite(start)
+      // 없는 날짜(2027-02-29)는 다음 달로 넘어가 기한이 늘어난다.
+      || new Date(start + 9 * 3_600_000).toISOString().slice(0, 10) !== expiresOn || !reason?.trim() || !approval?.trim()) throw scanFailure();
+    return now < start + 86_400_000;
+  });
+}
+
+const exceptionSummary = exceptions => exceptions.map(({ id, purl, expiresOn }) => ({ id, purl, expiresOn }));
+const isExcepted = (finding, exceptions) => finding?.Type === 'vulnerability' && finding.Status === 'ignored'
+  && exceptions.some(({ id, purl }) => id === finding.Finding?.VulnerabilityID && purl === finding.Finding.PkgIdentifier?.PURL);
 
 // Docker's containerd store identifies an OCI index/manifest; Trivy identifies its config.
 // Read tar bytes without extracting files. Unsupported tar forms fail closed.
@@ -157,7 +180,7 @@ function writeExclusiveFile(file, data, { encoding = 'utf8', mode = 0o600 } = {}
   finally { closeSync(descriptor); }
 }
 
-export function validateImageScan(report, sbom, identity) {
+export function validateImageScan(report, sbom, identity, exceptions = []) {
   const imageId = identity?.configId;
   if (report?.SchemaVersion !== 2 || report.Trivy?.Version !== SCANNER_VERSION
     || report.ArtifactType !== 'container_image' || report.Metadata?.ImageID !== imageId || !validTime(report.CreatedAt)
@@ -167,7 +190,8 @@ export function validateImageScan(report, sbom, identity) {
   for (const result of report.Results) {
     if (!['os-pkgs', 'lang-pkgs'].includes(result.Class) || !Array.isArray(result.Packages)
       || (result.Vulnerabilities !== undefined && !Array.isArray(result.Vulnerabilities))
-      || (result.ExperimentalModifiedFindings?.length ?? 0)) throw scanFailure();
+      || !Array.isArray(result.ExperimentalModifiedFindings ?? [])
+      || !(result.ExperimentalModifiedFindings ?? []).every(finding => isExcepted(finding, exceptions))) throw scanFailure();
     for (const vulnerability of result.Vulnerabilities ?? []) {
       if (!['UNKNOWN', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(vulnerability.Severity)
         || ['HIGH', 'CRITICAL'].includes(vulnerability.Severity)) throw scanFailure();
@@ -199,13 +223,16 @@ function scannerMetadata(value) {
   return { Version: SCANNER_VERSION, ...databases };
 }
 
-export function verifyReleaseScanEvidence(env, images, read = readFileSync, readArchive = readImageArchive) {
+export function verifyReleaseScanEvidence(env, images, read = readFileSync, readArchive = readImageArchive, root = process.cwd()) {
   try {
+    const exceptions = activeScanExceptions(root);
     const receipt = parseScanJson(read(RELEASE_SCAN_RECEIPT));
     if (receipt.schemaVersion !== 1 || receipt.revision !== env.GITHUB_SHA || receipt.scannerImage !== RELEASE_SCANNER_IMAGE
       || !IMAGE_ID.test(receipt.scannerImageId ?? '') || !validTime(receipt.createdAt)
       || receipt.runId !== (env.GITHUB_RUN_ID ?? null) || receipt.runAttempt !== (env.GITHUB_RUN_ATTEMPT ?? null)
-      || !Array.isArray(receipt.images) || receipt.images.length !== 2) throw scanFailure();
+      || !Array.isArray(receipt.images) || receipt.images.length !== 2
+      // 검사한 뒤 원장이 바뀌었거나 기한이 지났으면 다시 검사한다.
+      || JSON.stringify(receipt.exceptions) !== JSON.stringify(exceptionSummary(exceptions))) throw scanFailure();
     scannerMetadata(receipt.scanner);
     for (const [index, role] of ['api', 'frontend'].entries()) {
       const item = receipt.images[index];
@@ -217,7 +244,7 @@ export function verifyReleaseScanEvidence(env, images, read = readFileSync, read
       // Read each file once; validate the same bytes whose digest is accepted.
       const report = read(item.report); const sbom = read(item.sbom);
       if (digest(report) !== item.reportSha256 || digest(sbom) !== item.sbomSha256) throw scanFailure();
-      validateImageScan(parseScanJson(report), parseScanJson(sbom), identity);
+      validateImageScan(parseScanJson(report), parseScanJson(sbom), identity, exceptions);
     }
     return receipt;
   } catch { throw scanFailure(); }
@@ -237,10 +264,14 @@ function hostUser() {
 export function scanReleaseImages(env, { run = runDocker, root = process.cwd(), user = hostUser() } = {}) {
   if (user !== null && !/^\d{1,10}:\d{1,10}$/u.test(user)) throw scanFailure();
   const images = verifyReleaseImages(env, run);
+  const exceptions = activeScanExceptions(root);
   const directory = path.resolve(root, 'release-scan');
   const receiptPath = path.resolve(root, RELEASE_SCAN_RECEIPT);
   if (existsSync(directory) || existsSync(receiptPath) || directory.includes(',')) throw scanFailure();
   for (const folder of ['input', 'output', 'cache']) mkdirSync(path.join(directory, folder), { recursive: true, mode: 0o700 });
+  // JSON 은 YAML 이라 검사기가 그대로 읽는다. 검사기는 .yaml 이름이어야 패키지까지 좁힌 예외로 읽는다.
+  if (exceptions.length) writeExclusiveFile(path.join(directory, 'input', 'exceptions.yaml'),
+    JSON.stringify({ vulnerabilities: exceptions.map(({ id, purl }) => ({ id, purls: [purl] })) }));
   run(['pull', RELEASE_SCANNER_IMAGE]);
   const scannerImageId = run(['image', 'inspect', RELEASE_SCANNER_IMAGE, '--format', '{{.Id}}']);
   if (!IMAGE_ID.test(scannerImageId)) throw scanFailure();
@@ -258,7 +289,8 @@ export function scanReleaseImages(env, { run = runDocker, root = process.cwd(), 
     const identity = readImageArchive(archivePath, image.id);
     for (const format of ['json', 'cyclonedx']) {
       try {
-        run([...scanner, 'image', '--cache-dir', '/cache', '--config', '/dev/null', '--ignorefile', '/dev/null',
+        run([...scanner, 'image', '--cache-dir', '/cache', '--config', '/dev/null',
+          '--ignorefile', exceptions.length ? '/input/exceptions.yaml' : '/dev/null', ...(exceptions.length && format === 'json' ? ['--show-suppressed'] : []),
           '--scanners', 'vuln', '--pkg-types', 'os,library', '--list-all-pkgs',
           '--severity', 'HIGH,CRITICAL', '--exit-code', '1', '--timeout', '15m', '--format', format,
           '--input', `/input/${role}.tar`, '--output', `/output/${path.basename(scanPath(role, format))}`]);
@@ -272,7 +304,7 @@ export function scanReleaseImages(env, { run = runDocker, root = process.cwd(), 
     const sbom = readFileSync(path.join(root, scanPath(role, 'cyclonedx')));
     const afterScan = readImageArchive(archivePath, image.id);
     if (identity.archiveSha256 !== afterScan.archiveSha256) throw scanFailure();
-    validateImageScan(parseScanJson(report), parseScanJson(sbom), identity);
+    validateImageScan(parseScanJson(report), parseScanJson(sbom), identity, exceptions);
     scanned.push({ role, imageId: image.id, revision: env.GITHUB_SHA, report: scanPath(role, 'json'), reportSha256: digest(report),
       sbom: scanPath(role, 'cyclonedx'), sbomSha256: digest(sbom), archive,
       archiveSha256: identity.archiveSha256, configId: identity.configId });
@@ -281,7 +313,9 @@ export function scanReleaseImages(env, { run = runDocker, root = process.cwd(), 
   verifyReleaseImages(env, run);
   const receipt = { schemaVersion: 1, revision: env.GITHUB_SHA, createdAt: new Date().toISOString(),
     runId: env.GITHUB_RUN_ID ?? null, runAttempt: env.GITHUB_RUN_ATTEMPT ?? null,
-    scannerImage: RELEASE_SCANNER_IMAGE, scannerImageId, scanner: metadata, images: scanned };
+    scannerImage: RELEASE_SCANNER_IMAGE, scannerImageId, scanner: metadata, images: scanned,
+    exceptions: exceptionSummary(exceptions) };
+  for (const { id, purl, expiresOn } of receipt.exceptions) console.error(`Approved scan exception until ${expiresOn}: ${id} ${purl}`);
   writeExclusiveFile(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
   return receipt;
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "description": "배포 이미지 검사(scripts/release-images.mjs)가 막지 않는 취약점. 사용자 승인으로만 더하고, 패키지의 정확한 한 판에만 걸며, expiresOn(한국 날짜, 이 날까지)이 지나면 다시 막는다. 원본 저장소의 승인이라 생성 프로젝트에는 싣지 않는다.",
+  "exceptions": [
+    {
+      "id": "CVE-2026-142242",
+      "purl": "pkg:maven/io.jsonwebtoken/jjwt-impl@0.13.0",
+      "expiresOn": "2027-01-31",
+      "reason": "암호화된 토큰(JWE)의 압축을 풀 때 메모리가 고갈되는 취약점이고 고친 판이 없다. 서버는 서명 토큰만 받고 암호화된 토큰은 압축을 풀기 전에 거절한다(JwtTokenProviderTest).",
+      "approval": "2026-12-24 저장소 소유자 승인: 이 취약점 하나만 예외로 둔다"
+    }
+  ]
+}
