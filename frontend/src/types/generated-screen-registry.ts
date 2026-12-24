@@ -474,7 +474,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
   {
     "route": "/admin/operation/resources",
     "label": "예약 자원 관리",
-    "labelSource": "route-ledger",
+    "labelSource": "menu",
     "shellAccess": "admin-system",
     "dynamic": false,
     "demo": false,
@@ -1321,7 +1321,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
   {
     "route": "/reservations",
     "label": "회의실·차량 예약",
-    "labelSource": "route-ledger",
+    "labelSource": "menu",
     "shellAccess": "admin-system",
     "dynamic": false,
     "demo": false,

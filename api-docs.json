@@ -11465,7 +11465,7 @@
           "Reservation Resource Admin"
         ],
         "summary": "예약 자원 수정",
-        "description": "사용 안 함으로 바꾸면 새 예약만 막습니다. 이미 있는 예약은 그대로 남습니다.",
+        "description": "사용 안 함으로 바꾸면 새 예약과 일시 변경을 막습니다. 이미 있는 예약은 그대로 남습니다.",
         "operationId": "updateReservationResource",
         "parameters": [
           {

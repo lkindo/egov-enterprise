@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "sourceMigrationHash": "1a81d3c9ba5e411125d705819d179d5f7067b0911d89e96b9aca894b874e97cf",
+  "sourceMigrationHash": "84bec8968e0487beeff6ffce49c6a49bbf32388048bec8b08b860717ee71192d",
   "menus": [
     {
       "menu_sn": 1000000,
@@ -761,6 +761,26 @@
       "modern_route": "/events",
       "use_yn": "Y",
       "del_yn": "N"
+    },
+    {
+      "menu_sn": 9040405,
+      "up_menu_sn": 1000000,
+      "menu_ordr": 9,
+      "menu_nm": "회의실·차량 예약",
+      "menu_expln": "비어 있는 시간을 보고 회의실과 차량을 예약",
+      "modern_route": "/reservations",
+      "use_yn": "Y",
+      "del_yn": "N"
+    },
+    {
+      "menu_sn": 9040406,
+      "up_menu_sn": 2030000,
+      "menu_ordr": 4,
+      "menu_nm": "예약 자원 관리",
+      "menu_expln": "예약해서 쓰는 회의실과 차량의 등록·수정",
+      "modern_route": "/admin/operation/resources",
+      "use_yn": "Y",
+      "del_yn": "N"
     }
   ],
   "navigation": [
@@ -1061,6 +1081,14 @@
       "menu_sn": 9040404
     },
     {
+      "authrt_cd": "ROLE_ADMIN",
+      "menu_sn": 9040405
+    },
+    {
+      "authrt_cd": "ROLE_ADMIN",
+      "menu_sn": 9040406
+    },
+    {
       "authrt_cd": "ROLE_USER",
       "menu_sn": 1000000
     },
@@ -1151,6 +1179,10 @@
     {
       "authrt_cd": "ROLE_USER",
       "menu_sn": 9040404
+    },
+    {
+      "authrt_cd": "ROLE_USER",
+      "menu_sn": 9040405
     }
   ]
 }
