@@ -28,6 +28,8 @@ import {
   type StageEditor,
 } from './ApprovalSavedLinesPanel';
 import { ApprovalDraftContentStep } from './ApprovalDraftContentStep';
+import { ApprovalFormFields } from './ApprovalFormFields';
+import { NO_FORM, formFieldName, formValuesSchema, fromFormItems, previewForm, toFormValueRequests, type ApprovalFormValues } from './approval-form-values';
 import { ApprovalDraftLineStep } from './ApprovalDraftLineStep';
 import {
   buildBlockedApproverMessage,
@@ -85,6 +87,8 @@ const draftSchema = ApprovalDraftRequestSchema.extend({
   if (references.some(id => ids.includes(id))) context.addIssue({ code: 'custom', path: ['references'], message: '결재선에 있는 사람은 참조자로 지정할 수 없습니다.' });
 });
 
+const FORM_UNRESOLVED = '입력 양식을 확인할 수 없습니다. 양식을 다시 골라 주세요.';
+
 interface ApprovalDraftDialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -112,6 +116,13 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   const [taskChosen, setTaskChosen] = useState(() => Boolean(source?.taskSeCd));
   const [docTtl, setDocTtl] = useState(source?.docTtl ?? '');
   const [docCn, setDocCn] = useState(source?.docCn ?? '');
+  // 입력 양식. 재상신과 복제는 앞 문서의 양식과 값을 가져온다.
+  const [formCode, setFormCode] = useState(source?.form?.code ?? NO_FORM);
+  const [formValues, setFormValues] = useState<ApprovalFormValues>(() => fromFormItems(source?.form?.items));
+  // 양식을 바꿨다가 돌아오면 적던 값을 되살린다. 보내는 것은 지금 고른 양식의 값뿐이다.
+  const leftFormValues = useRef(new Map<string, ApprovalFormValues>());
+  // 가져온 문서에 적혀 있던 양식의 내용. 그 양식을 지금 쓸 수 없으면 이것을 보여 준다.
+  const [importedForm, setImportedForm] = useState(source?.form ?? undefined);
   const [reqYmd, setReqYmd] = useState(() => getTodayYmd());
   const [stages, setStages] = useState<StageEditor[]>(() => stagesFrom(source));
   const nextKey = useRef(stages.length);
@@ -155,6 +166,10 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   const stageHeadings = useRef(new Map<number, HTMLHeadingElement>());
   const canReadApprovals = canPermission(user, 'APPROVAL_READ');
   const taskTypes = useQuery({ ...approvalQueryOptions.taskTypes(), enabled: isOpen && canReadApprovals });
+  const forms = useQuery({ ...approvalQueryOptions.forms(), enabled: isOpen && canReadApprovals });
+  const selectedForm = forms.data?.find(form => form.code === formCode);
+  // 고른 양식을 확인하지 못했으면 저장도 상신도 하지 않는다. 그대로 보내면 앞 문서의 값이 말없이 빠진다.
+  const formUnresolved = formCode !== NO_FORM && !selectedForm;
   const taskTypesForbidden = !canReadApprovals || (taskTypes.isError && responseError(taskTypes.error).status === 403);
   const createMutation = useMutation(approvalMutationOptions.create(queryClient));
   const resubmitMutation = useMutation(approvalMutationOptions.resubmit(queryClient));
@@ -217,7 +232,10 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   const taskTemplate = taskOptions.find(code => code.dtlCd === effectiveTask)?.dtlCdExpln?.trim() ?? '';
   const suggestions = useQuery({ ...approvalQueryOptions.suggestions(effectiveTask), enabled: isOpen && step === 1 && !resubmission });
   const absentById = new Map(checked.map(profile => [profile.esntlId, Boolean(profile.absent)]));
+  const formLabels = Object.fromEntries((selectedForm?.fields ?? []).map(field => [formFieldName(field.key ?? ''), field.label ?? '']));
   const content = { taskSeCd: effectiveTask, docTtl, docCn, reqYmd: reqYmd || undefined };
+  // 양식을 쓰지 않을 때도 빈 글로 말한다. 말하지 않으면 양식이 있던 문서를 고쳐 올릴 때 서버가 거절한다.
+  const formRequest = { formSeCd: formCode, formValues: toFormValueRequests(selectedForm, formValues) };
   const refereeIds = referees.map(person => person.esntlId ?? '');
   const lineIds = stages.flatMap(stage => stage.users.map(person => person.esntlId ?? ''));
   const existingRefereeIds = existingReferees.map(person => person.userId ?? '');
@@ -232,7 +250,8 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   };
   const stageLabels = Object.fromEntries(stages.map((_, index) => [`stages.${index}.approverIds`, `${index + 1}단계 결재자`]));
   const stageFocus = Object.fromEntries(stages.map((stage, index) => [`stages.${index}.approverIds`, () => pickerButtons.current.get(stage.key) ?? null]));
-  const contentValidation = useManualFormValidation(contentSchema, { form: () => formRef.current, labels: LABELS });
+  const formContentSchema = contentSchema.extend({ formValues: formValuesSchema(selectedForm) });
+  const contentValidation = useManualFormValidation(formContentSchema, { form: () => formRef.current, labels: { ...LABELS, ...formLabels } });
   const draftValidation = useManualFormValidation(draftSchema, {
     form: () => formRef.current, labels: { ...LABELS, ...stageLabels },
     focusTargets: { ...stageFocus, stages: () => { const first = stages[0]; return first ? pickerButtons.current.get(first.key) ?? null : null; }, references: () => refereePickerButton.current },
@@ -414,6 +433,26 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     setReferees(current => [...current, person]);
     setNotice(`${person.userNm || '선택한 사용자'}를 참조자로 넣었습니다.`);
   };
+  const changeForm = (code: string) => {
+    touch(); contentValidation.setFormErrors({}, false);
+    leftFormValues.current.set(formCode, formValues);
+    setFormCode(code); setFormValues(leftFormValues.current.get(code) ?? {});
+  };
+  const stopOnUnresolvedForm = () => {
+    if (!formUnresolved) return false;
+    setStep(0);
+    contentValidation.setFormErrors({ formSeCd: FORM_UNRESOLVED });
+    return true;
+  };
+  /** 서버가 가리킨 칸이 있는 단계로 옮겨 그 칸에 이유를 붙인다. */
+  const showFieldErrors = (error: unknown) => {
+    const fieldErrors = extractFieldErrors(error);
+    if (!fieldErrors) return;
+    // 결재선·참조자 칸의 오류는 결재선 단계에 남긴다 — 내용 작성 단계로 보내면 오류 칸이 보이지 않는다.
+    const isContentError = Object.keys(fieldErrors).some(key => (key in LABELS && !isLineField(key)) || key === 'formSeCd' || key.startsWith(formFieldName('')));
+    if (isContentError) { setStep(0); contentValidation.setFormErrors(fieldErrors); }
+    else { setStep(1); draftValidation.setFormErrors(fieldErrors); }
+  };
   /** 기안 임시저장(D3). 저장 중에는 입력을 잠그고, 첨부는 같은 잠금 안에서 한 번만 올린다. */
   const handleSaveTemporary = async () => {
     if (pendingRef.current || !canSaveTemporary || temporaryConflict) return;
@@ -425,10 +464,11 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
       && getAuthorizationRequestEpoch() === originEpoch
       && liveAuthRef.current.canSaveTemporary
     );
+    if (stopOnUnresolvedForm()) return;
     const savedStages = stages.filter(stage => stage.users.length > 0);
-    if (!(taskChosen && effectiveTask) && !docTtl.trim() && !docCn.trim() && savedStages.length === 0 && referees.length === 0
+    if (!(taskChosen && effectiveTask) && !selectedForm && !docTtl.trim() && !docCn.trim() && savedStages.length === 0 && referees.length === 0
       && attachment === undefined && pendingFiles.length === 0) {
-      setServerError('저장할 내용이 없습니다. 업무 구분·제목·본문·결재선·참조자·첨부 중 하나는 채워 주세요.');
+      setServerError('저장할 내용이 없습니다. 업무 구분·입력 양식·제목·본문·결재선·참조자·첨부 중 하나는 채워 주세요.');
       return;
     }
     const droppedStages = lineStarted ? stages.length - savedStages.length : 0;
@@ -436,7 +476,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     const payload = {
       temporaryDraftSn: temporaryDraft?.temporaryDraftSn,
       request: {
-        taskSeCd: effectiveTask, docTtl, docCn,
+        taskSeCd: effectiveTask, docTtl, docCn, ...formRequest,
         stages: savedStages.map(stage => ({ kind: stage.kind, approverIds: stage.users.map(person => person.esntlId ?? '') })),
         ...(refereeIds.length > 0 ? { references: refereeIds } : {}),
         ...(temporaryDraft ? { version: temporaryDraft.version } : {}),
@@ -473,6 +513,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
           ? '이어 쓰던 임시저장을 찾을 수 없습니다. 다른 곳에서 상신했거나 지웠을 수 있습니다. 입력은 유지됩니다. 연결을 끊으면 지금 내용을 새 임시저장으로 저장하거나 새 문서로 상신할 수 있습니다.'
           : '다른 곳에서 이 임시저장을 고쳤습니다. 입력은 유지됩니다. 최신 임시저장을 불러오거나, 연결을 끊고 지금 내용을 새 임시저장으로 저장해 주세요.');
       } else {
+        showFieldErrors(error);
         setServerError(extractErrorMessage(error, '기안을 임시저장하지 못했습니다. 입력한 내용은 유지됩니다. 다시 시도해 주세요.'));
       }
       void queryClient.invalidateQueries({ queryKey: approvalKeys.temporaryDrafts() });
@@ -487,6 +528,10 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     setTaskChosen(Boolean(draft.taskSeCd));
     setDocTtl(draft.docTtl ?? '');
     setDocCn(draft.docCn ?? '');
+    setFormCode(draft.form?.code ?? NO_FORM);
+    setFormValues(fromFormItems(draft.form?.items));
+    setImportedForm(draft.form ?? undefined);
+    leftFormValues.current.clear();
     setReqYmd(getTodayYmd());
     setStages(parsed.stages);
     setReferees(parsed.referees);
@@ -644,7 +689,12 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pendingRef.current || !hasTaskTypes || needsReview) return;
-    if (step === 0) { if (contentValidation.validate(content)) changeStep(1); return; }
+    // 결재선을 고르는 동안 양식이 사용 중지될 수 있다. 어느 단계에서든 멈춘다.
+    if (stopOnUnresolvedForm()) return;
+    if (step === 0) {
+      if (contentValidation.validate({ ...content, formValues })) changeStep(1);
+      return;
+    }
     const request = validateStages();
     if (!request) return;
     if (step === 1) {
@@ -666,10 +716,10 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
           return;
         }
         const atchFileSn = await resolveAttachment();
-        id = await resubmitMutation.mutateAsync({ ifmlAtrzSn: originalId, request: { ...request, version, ...(atchFileSn ? { atchFileSn } : {}) } });
+        id = await resubmitMutation.mutateAsync({ ifmlAtrzSn: originalId, request: { ...request, ...formRequest, version, ...(atchFileSn ? { atchFileSn } : {}) } });
       } else {
         const atchFileSn = await resolveAttachment();
-        id = await createMutation.mutateAsync({ request: { ...request, ...(atchFileSn ? { atchFileSn } : {}) }, temporaryDraft });
+        id = await createMutation.mutateAsync({ request: { ...request, ...formRequest, ...(atchFileSn ? { atchFileSn } : {}) }, temporaryDraft });
       }
       setEdited(false);
       submittedRef.current = true;
@@ -677,13 +727,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
       toast(resubmission ? '수정한 문서를 새 차수로 재상신했습니다.' : '결재를 상신했습니다. 결재 진행 상태는 결재함에서 확인할 수 있습니다.', 'success');
       onCreated(id); onClose();
     } catch (error: unknown) {
-      const fieldErrors = extractFieldErrors(error);
-      if (fieldErrors) {
-        // 결재선·참조자 칸의 오류는 결재선 단계에 남긴다 — 내용 작성 단계로 보내면 오류 칸이 보이지 않는다.
-        const isContentError = Object.keys(fieldErrors).some(key => key in LABELS && !isLineField(key));
-        if (isContentError) { setStep(0); contentValidation.setFormErrors(fieldErrors); }
-        else { setStep(1); draftValidation.setFormErrors(fieldErrors); }
-      }
+      showFieldErrors(error);
       // 409 는 무엇이 부딪혔는지에 따라 갈린다(재상신 버전 충돌 vs 이어 쓴 임시저장 C013 충돌).
       const { status, code } = responseError(error);
       if (status === 409 && resubmission) {
@@ -729,7 +773,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
           {['내용 작성', '결재선', '최종 확인'].map((label, index) => <li key={label} aria-current={step === index ? 'step' : undefined} className={step === index ? 'font-bold text-primary' : 'text-muted-foreground'}>{index + 1}. {label}{index < step ? ' · 완료' : ''}</li>)}
         </ol>
         <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-foreground focus-visible:outline-ring">{['내용 작성', '결재선 지정', '상신 전 최종 확인'][step]}</h2>
-        <FormErrorSummary errors={validation.errors} labels={{ ...LABELS, ...stageLabels }} onNavigate={validation.focusError} />
+        <FormErrorSummary errors={validation.errors} labels={{ ...LABELS, ...formLabels, ...stageLabels }} onNavigate={validation.focusError} />
         {serverError && <div role="alert" className="space-y-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive-emphasis"><p>{serverError}</p>{needsReview && resubmission && <Button type="button" variant="outline" disabled={refreshing} onClick={() => { void refreshVersion(); }}>{refreshing ? '불러오는 중…' : '최신 문서 확인'}</Button>}{temporaryConflict && temporaryDraft && <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={savingTemporary || resumingDraftSn !== null} onClick={() => { void reloadTemporaryDraft(); }}>{resumingDraftSn !== null ? '불러오는 중…' : '최신 임시저장 불러오기'}</Button><Button type="button" variant="outline" disabled={savingTemporary || resumingDraftSn !== null} onClick={detachTemporaryDraft}>연결을 끊고 계속 작성</Button></div>}</div>}
         {latestDocument && <ApprovalLatestDocumentDetails latestDocument={latestDocument} />}
         {/* 임시저장·이어 쓰는 동안 입력을 잠근다 — 그 사이 고친 내용이 저장된 것으로 표시되거나 불러온 내용에 덮이지 않게 한다. */}
@@ -774,6 +818,21 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
               canUploadFiles={canUploadFiles}
               uploaderKey={uploaderKey}
               isResubmission={Boolean(resubmission)}
+              formFields={
+                <ApprovalFormFields
+                  forms={forms.data ?? []}
+                  formsLoading={forms.isPending}
+                  formsError={forms.isError}
+                  onRetryForms={() => { void forms.refetch(); }}
+                  formCode={formCode}
+                  retiredForm={formUnresolved && forms.isSuccess && importedForm?.code === formCode ? importedForm : undefined}
+                  values={formValues}
+                  fieldProps={contentValidation.fieldProps}
+                  renderFieldError={fieldError}
+                  onFormChange={changeForm}
+                  onValueChange={(key, value) => { touch(); contentValidation.clearError(formFieldName(key)); setFormValues(current => ({ ...current, [key]: value })); }}
+                />
+              }
               fieldProps={contentValidation.fieldProps}
               renderFieldError={fieldError}
               onTitleChange={value => { touch(); contentValidation.clearError('docTtl'); setDocTtl(value); }}
@@ -846,6 +905,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
               docTtl={docTtl}
               taskLabel={taskOptions.find(code => code.dtlCd === taskSeCd)?.dtlCdNm || taskSeCd}
               docCn={docCn}
+              form={previewForm(selectedForm, formValues)}
               reqYmd={reqYmd}
               stages={stages}
               absentById={absentById}

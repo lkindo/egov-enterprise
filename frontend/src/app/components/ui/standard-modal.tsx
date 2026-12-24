@@ -123,9 +123,10 @@ export function StandardModal({
           </DialogClose>
         </div>
 
-        {/* Content */}
+        {/* Content — relative 는 안에 숨긴 입력칸(sr-only 는 absolute 다)이 이 영역 안에서만 자리를 갖게 한다. 없으면 바깥 틀이 늘어나,
+            아래 칸으로 초점이 옮겨 갈 때 제목 줄이 밀려 올라간다. */}
         <div
-          className="flex-1 min-h-0 overflow-y-auto p-6 scrollbar-thin"
+          className="relative flex-1 min-h-0 overflow-y-auto p-6 scrollbar-thin"
           onInputCapture={trackInput}
           onChangeCapture={trackInput}
         >

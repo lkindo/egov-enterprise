@@ -1,5 +1,6 @@
 package nuri.business.service.informalsanction;
 
+import nuri.business.service.informalsanction.dto.ApprovalFormDto;
 import nuri.business.domain.informalsanction.ApprovalProcessType;
 import nuri.business.domain.informalsanction.ApprovalReferenceDesignator;
 import nuri.business.domain.informalsanction.ApprovalStageKind;
@@ -19,6 +20,7 @@ import nuri.business.service.informalsanction.dto.ApprovalStageRequest;
 import nuri.business.service.informalsanction.dto.ApprovalSupplementDto;
 import nuri.business.service.informalsanction.dto.InformalSanctionDto;
 import nuri.business.service.informalsanction.dto.InformalSanctionMapper;
+import nuri.business.service.informalsanction.form.ApprovalForms;
 import nuri.business.service.user.dto.UserSearchDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
@@ -114,6 +116,9 @@ final class InformalSanctionReadAssembler {
             applyHistoricalRevision(dto, informalSanctionMapper, visibleCycle, revisions, lines);
         }
         dto.setAtrzCycl(visibleCycle.intValueExact());
+        // 보는 차수에 올린 입력 양식 — 지금 차수도 차수 이력에서 읽는다. 목록에는 이름만 싣고, 승인에 필요한 확인값은 상세에만 싣는다.
+        dto.setForm(revisions.stream().filter(h -> h.getId().getAtrzCycl().compareTo(visibleCycle) == 0).findFirst()
+                .map(h -> formOf(h, includeHistory)).orElse(null));
         dto.setTaskSeNm(tasks.getOrDefault(dto.getTaskSeCd(), ""));
         dto.setAplcntNm(users.getOrDefault(sanction.getAplcntId(), ""));
         dto.setAprvrNm(users.getOrDefault(dto.getAprvrId(), ""));
@@ -221,6 +226,14 @@ final class InformalSanctionReadAssembler {
         dto.setCanRequestSupplement(ownApprovable && openAsk == null);
     }
 
+    private static ApprovalFormDto formOf(InformalSanctionHistory revision, boolean detail) {
+        ApprovalFormDto form = ApprovalFormDto.of(revision.getFormSeCd(), revision.getInptCn());
+        if (form == null) {
+            return null;
+        }
+        return detail ? form.withConfirmToken(ApprovalForms.confirmToken(revision)) : form.nameOnly();
+    }
+
     static List<ApprovalRevisionDto> revisions(List<InformalSanctionHistory> revisions,
             Set<BigDecimal> allowed, List<InformalSanctionDetail> lines, Map<String, String> users,
             Set<String> absent) {
@@ -229,7 +242,7 @@ final class InformalSanctionReadAssembler {
                 .map(h -> new ApprovalRevisionDto(h.getId().getAtrzCycl().intValueExact(), h.getDocTtl(), h.getDocCn(),
                         h.getAprvYn(), h.getReqYmd(), h.getAtrzDt(), stages(lines.stream()
                                 .filter(d -> isCycle(d, h.getId().getAtrzCycl())).toList(), users, absent),
-                        h.getAtchFileSn()))
+                        h.getAtchFileSn(), ApprovalFormDto.of(h.getFormSeCd(), h.getInptCn())))
                 .toList();
     }
 

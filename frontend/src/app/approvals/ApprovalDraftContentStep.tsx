@@ -33,6 +33,8 @@ interface ApprovalDraftContentStepProps {
   canUploadFiles: boolean;
   uploaderKey: number;
   isResubmission: boolean;
+  /** 입력 양식 고르기와 그 항목 — 제목 다음, 본문 앞에 놓인다. */
+  formFields: ReactNode;
   fieldProps: (name: string) => ValidationFieldProps;
   renderFieldError: (name: string) => ReactNode;
   onTitleChange: (value: string) => void;
@@ -60,6 +62,7 @@ export function ApprovalDraftContentStep({
   canUploadFiles,
   uploaderKey,
   isResubmission,
+  formFields,
   fieldProps,
   renderFieldError,
   onTitleChange,
@@ -84,6 +87,7 @@ export function ApprovalDraftContentStep({
         />
         {renderFieldError('docTtl')}
       </div>
+      {formFields}
       <div className="space-y-2">
         <label htmlFor="approval-draft-content" className="text-sm font-semibold">본문 (선택)</label>
         <textarea

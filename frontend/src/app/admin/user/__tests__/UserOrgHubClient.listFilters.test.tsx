@@ -136,7 +136,7 @@ vi.mock('@/services/foundation/system/UserAbsenceAdminService', async (importOri
   const actual = await importOriginal<typeof import('@/services/foundation/system/UserAbsenceAdminService')>();
   return {
     ...actual,
-    userAbsenceAdminService: { getAbsences: vi.fn(), getAbsence: vi.fn(), updateAbsence: vi.fn() },
+    userAbsenceAdminService: { getAbsences: vi.fn(), getAbsence: vi.fn(), updateAbsence: vi.fn(), getAbsentToday: vi.fn() },
   };
 });
 
@@ -180,6 +180,7 @@ describe('UserOrgHubClient — 사용자 목록 조건·열·부서 소속 인�
     vi.mocked(userAdminService.getUserList).mockResolvedValue(listPage as any);
     vi.mocked(deptAdminService.getDeptTree).mockResolvedValue(DEPTS);
     vi.mocked(userAbsenceAdminService.getAbsences).mockResolvedValue([] as any);
+    vi.mocked(userAbsenceAdminService.getAbsentToday).mockResolvedValue({ ymd: '20261224', userIds: [] });
   });
 
   it('조직 정책은 열 수 있는 화면만 안내하고 권한이 없으면 빈 상태를 보인다', async () => {

@@ -59,6 +59,10 @@
       {
         "file": "api-server/src/test/java/nuri/api/schema/ApprovalWorkflowIntegrationTest.java",
         "alsoRequires": []
+      },
+      {
+        "file": "api-server/src/test/java/nuri/api/schema/ApprovalLeaveAbsenceIntegrationTest.java",
+        "alsoRequires": []
       }
     ],
     "rbacMatrix": null,

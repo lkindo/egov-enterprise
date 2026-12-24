@@ -28,7 +28,6 @@ import { failureMessage } from '@/lib/safe-error-log';
 import { cn } from '@/lib/utils';
 import { userOrgKeys } from '@/queries/user-org-keys';
 import { deptAdminService, type Department } from '@/services/foundation/system/DeptAdminService';
-import { ABSENT } from '@/services/foundation/system/UserAbsenceAdminService';
 import { userAdminService } from '@/services/foundation/system/UserAdminService';
 import type { UserManage } from '@/types/foundation/user';
 import { AbsenceActionCell, absenceStaticColumns, approvalDelegationAvailable, UserOrgAbsenceBanner } from './UserOrgAbsenceColumns';
@@ -220,7 +219,7 @@ export default function UserOrgHubClient({
   const userFilterId = useId();
   const applyUserFilter = (patch: Partial<UserListFilters>) => { setUserFilters((prev) => ({ ...prev, ...patch })); if (userPage !== 1) goToPage(1); };
 
-  const { isAbsencesLoading, isAbsencesError, absencesError, refetchAbsences, absenceOf, delegationOf } = useUserOrgAbsences(activeTab === 'ABSENCES', users);
+  const { isAbsencesLoading, isAbsencesError, absencesError, refetchAbsences, absenceOf, delegationOf, onPeriodToday, isAbsentNow, periodsSeenYmd } = useUserOrgAbsences(activeTab === 'ABSENCES', users, approvalDelegationAvailable);
   const [delegationTarget, setDelegationTarget] = useState<UserManage | null>(null);
   const deptKeyword = activeTab === 'DEPTS' ? searchKeyword : '';
   const deptTree = useDeptTree({
@@ -309,11 +308,11 @@ export default function UserOrgHubClient({
   };
 
   const {
-    absencePendingId, handleToggleAbsence, handleUnlockUser, handleForceLogout, handleDeleteUser, handleDeleteDept,
+    absencePending, handleToggleAbsence, handleEndAbsencePeriod, handleUnlockUser, handleForceLogout, handleDeleteUser, handleDeleteDept,
     handleBulkDelete, handleBulkStatusUpdate, handleBulkDeptMove, handleSaveDeptHierarchy,
   } = useUserOrgWriteActions({
     actionRequestRef, setActiveWriteOperation, selectedItemId, setSelectedItemId,
-    selectedItem, selectedDept, absenceOf, refetchUsers, refetchDepts, dialogs, dept: deptTree,
+    selectedItem, selectedDept, absenceOf, periodsSeenYmd, refetchUsers, refetchDepts, dialogs, dept: deptTree,
   });
 
   const userBulkActions = [
@@ -341,10 +340,10 @@ export default function UserOrgHubClient({
     ...COMMON_USER_COLUMNS,
     ...(activeTab === 'ABSENCES'
       ? [
-          ...absenceStaticColumns({ absenceOf, delegationOf, nameOf: (esntlId: string) => users.find(candidate => candidate.esntlId === esntlId)?.userNm ?? esntlId }),
+          ...absenceStaticColumns({ isAbsentNow, delegationOf, nameOf: (esntlId: string) => users.find(candidate => candidate.esntlId === esntlId)?.userNm ?? esntlId }),
           ...(canUpdateAbsence ? [{
             header: '조치', className: 'text-right w-56',
-            accessor: (user: UserManage) => <AbsenceActionCell user={user} absenceState={absenceOf(user)} absencePendingId={absencePendingId} onEditDelegation={approvalDelegationAvailable ? setDelegationTarget : undefined} handleToggleAbsence={handleToggleAbsence} />,
+            accessor: (user: UserManage) => <AbsenceActionCell user={user} absenceState={absenceOf(user)} absencePending={absencePending} onEditDelegation={approvalDelegationAvailable ? setDelegationTarget : undefined} handleToggleAbsence={handleToggleAbsence} onPeriodToday={onPeriodToday(user) === true} handleEndAbsencePeriod={handleEndAbsencePeriod} />,
           }] : []),
         ] satisfies Column<UserManage>[]
       : buildStandardUserColumns(departments, {
@@ -560,7 +559,7 @@ export default function UserOrgHubClient({
                 activeTab={activeTab} delegationTarget={delegationTarget} delegation={delegation}
                 delegateName={delegationId ? users.find(candidate => candidate.esntlId === delegationId)?.userNm ?? undefined : undefined}
                 onCloseDelegation={() => setDelegationTarget(null)} isAbsencesError={isAbsencesError} absencesError={absencesError}
-                isLoading={isUsersLoading || isAbsencesLoading} absentCount={users.filter((user) => absenceOf(user) === ABSENT).length}
+                isLoading={isUsersLoading || isAbsencesLoading} absentCount={users.filter((user) => isAbsentNow(user)).length}
                 onRetry={() => { void refetchAbsences(); }}
               />
               {isDeptTab ? (

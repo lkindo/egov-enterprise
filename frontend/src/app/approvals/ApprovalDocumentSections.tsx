@@ -9,6 +9,8 @@ import { ApprovalStepper } from './ApprovalStepper';
 import { ApprovalCollaborationPanel } from './ApprovalCollaborationPanel';
 import { ApprovalReferencePanel } from './ApprovalReferencePanel';
 import { ApprovalAttachmentList } from './ApprovalAttachmentList';
+import { ApprovalFormSummary } from './ApprovalFormSummary';
+import { LeaveAbsencePanel } from './LeaveAbsencePanel';
 import { formatYmd } from './approval-hub-model';
 
 /*
@@ -122,8 +124,11 @@ export function ApprovalDocumentView({
       )}
       <section aria-label="문서 내용" className="space-y-2 rounded-md border border-border p-4">
         <h3 className="font-semibold">{document.docTtl || '문서 내용'} · {document.atrzCycl ?? 1}차</h3>
+        {document.form && <p className="text-xs text-muted-foreground">{document.form.name}</p>}
+        <ApprovalFormSummary form={document.form} />
         <p className="whitespace-pre-wrap break-words text-sm text-foreground">{document.docCn || '작성한 본문이 없습니다.'}</p>
       </section>
+      {detail?.canEndAbsence && detail.ifmlAtrzSn !== undefined && <LeaveAbsencePanel ifmlAtrzSn={detail.ifmlAtrzSn} disabled={collaborationDisabled} />}
       <ApprovalAttachmentList atchFileSn={(detail ?? document).atchFileSn} />
       <section aria-label="결재 진행 상태" className="rounded-md border border-border p-4">
         <h3 className="mb-3 text-[length:var(--font-size-body)] font-semibold text-foreground">결재 진행 상태</h3>
@@ -174,6 +179,7 @@ export function ApprovalDocumentView({
         <h3 className="font-semibold">이전 차수 이력</h3>
         {previousRevisions.map(revision => <details key={revision.atrzCycl} className="rounded-md border border-border p-4">
           <summary className="cursor-pointer font-semibold">{revision.atrzCycl}차 · {revision.docTtl || '제목 없음'} · {revision.aprvYn === SANCTION_STATUS.REJECTED ? '반려' : revision.aprvYn === SANCTION_STATUS.WITHDRAWN ? '회수' : revision.aprvYn === SANCTION_STATUS.APPROVED ? '승인 완료' : '대기'}</summary>
+          <ApprovalFormSummary form={revision.form} />
           <p className="my-3 whitespace-pre-wrap break-words text-sm">{revision.docCn || '작성한 본문이 없습니다.'}</p>
           <ApprovalStepper stages={revision.stages} currentUserId={currentUserId} accessibleLabel={`${revision.atrzCycl}차 결재선 진행`} />
           <ApprovalAttachmentList atchFileSn={revision.atchFileSn} label={`${revision.atrzCycl}차 첨부 파일`} />

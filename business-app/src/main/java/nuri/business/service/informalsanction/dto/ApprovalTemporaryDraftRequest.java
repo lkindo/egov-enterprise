@@ -57,4 +57,13 @@ public class ApprovalTemporaryDraftRequest {
     @Schema(description = "첨부파일 일련번호(파일 업로드가 돌려준 값, V2_151). 비우면 첨부가 없다. 직접 올린 첨부만 지정할 수 있다")
     @jakarta.validation.constraints.Positive
     private Long atchFileSn;
+
+    @Schema(description = "입력 양식 코드(/forms 가 돌려주는 code). 빈 글이면 양식 없이 글로 쓴 문서입니다. 양식이 있던 "
+            + "문서나 임시저장을 고쳐 올릴 때 이 값을 보내지 않으면 400 입니다", maxLength = 12)
+    @Size(max = 12)
+    private String formSeCd;
+
+    @Schema(description = "입력 양식의 값. 항목마다 하나이며 formSeCd 와 함께 보냅니다. 덜 채운 값도 받습니다")
+    @Size(max = 30)
+    private List<@NotNull @Valid ApprovalFormValueRequest> formValues;
 }

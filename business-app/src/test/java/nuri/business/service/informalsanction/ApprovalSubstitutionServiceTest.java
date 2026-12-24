@@ -80,6 +80,8 @@ class ApprovalSubstitutionServiceTest {
     private ApprovalRecipients approvalRecipients;
     @Mock private UserAbsenceRepository userAbsenceRepository;
     @Mock private AttachmentAssignmentPolicy attachmentAssignmentPolicy;
+    @org.mockito.Mock private nuri.business.service.informalsanction.form.ApprovalForms approvalForms;
+    @org.mockito.Mock private nuri.business.service.system.user.UserAbsencePeriodService absencePeriods;
     @Mock private SensitiveAuditPort sensitiveAudit;
     @Spy private InformalSanctionMapper informalSanctionMapper = new InformalSanctionMapperImpl();
     @InjectMocks private InformalSanctionService service;
@@ -150,6 +152,25 @@ class ApprovalSubstitutionServiceTest {
             assertThat(event).isInstanceOf(NotificationRequestedEvent.class);
             assertThat(((NotificationRequestedEvent) event).receiverEsntlId()).isEqualTo("first");
         });
+    }
+
+    @Test
+    @DisplayName("양식 문서의 마지막 대리승인은 알림을 남기기 전에 관련된 사람을 번호 순으로 잠근다")
+    void locksPeopleInOrderBeforeNotifying() {
+        InformalSanction document = document("A");
+        InformalSanctionDetail first = line(1, "first", true);
+        writable(document, List.of(first));
+        InformalSanctionHistory history = InformalSanctionHistory.create(document).withForm("LEAVE", "{\"name\":\"휴가 신청\",\"items\":[]}");
+        given(historyRepository.findById(new InformalSanctionHistoryId(7L, BigDecimal.ONE))).willReturn(Optional.of(history));
+        delegatorsOfActor("first");
+
+        service.confirmInformalSanction(7L, "C", null, 0, "first", nuri.business.service.informalsanction.form.ApprovalForms.confirmToken(history));
+
+        var order = org.mockito.Mockito.inOrder(userRepository, eventPublisher, approvalForms);
+        order.verify(userRepository).findByEsntlIdForUpdate("drafter");
+        order.verify(userRepository).findByEsntlIdForUpdate("first");
+        order.verify(eventPublisher).publishEvent(org.mockito.ArgumentMatchers.any(NotificationRequestedEvent.class));
+        order.verify(approvalForms).approved("LEAVE", history.getInptCn(), 7L, "drafter");
     }
 
     @Test

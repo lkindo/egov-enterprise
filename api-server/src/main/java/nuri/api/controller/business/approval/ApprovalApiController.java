@@ -1,5 +1,6 @@
 package nuri.api.controller.business.approval;
 
+import nuri.business.service.informalsanction.form.ApprovalFormDefinition;
 import nuri.api.controller.business.approval.dto.ApprovalConfirmRequest;
 import nuri.api.controller.business.approval.dto.ApprovalDraftRequest;
 import nuri.api.controller.business.approval.dto.ApprovalResubmissionRequest;
@@ -182,6 +183,25 @@ public class ApprovalApiController {
         return ResponseEntity.ok(ApiResponse.success(approvalService.getTaskTypes()));
     }
 
+    @Operation(summary = "Get Approval Input Forms",
+            description = "기안할 때 고를 수 있는 입력 양식과 항목의 정의입니다(휴가 신청, 지출 신청). 화면은 이 정의로 입력칸을 그리고, "
+                    + "상신할 때 formSeCd 와 formValues 로 보냅니다. 양식을 고르지 않으면 제목과 본문으로 쓰는 문서입니다.")
+    @GetMapping("/forms")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#getForms')")
+    public ResponseEntity<ApiResponse<List<ApprovalFormDefinition>>> getForms() {
+        return ResponseEntity.ok(ApiResponse.success(approvalService.getForms()));
+    }
+
+    @Operation(summary = "End Leave Absence",
+            description = "신청자가 승인된 휴가의 부재 표시를 거둡니다(휴가를 미루거나 나와서 일하는 경우). 결재 문서와 승인 기록은 바뀌지 않습니다. "
+                    + "본인이 올린 문서가 아니면 404, 거둘 부재 표시가 없으면 409 입니다.")
+    @DeleteMapping("/{id}/absence")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#endLeaveAbsence')")
+    public ResponseEntity<ApiResponse<Void>> endLeaveAbsence(@PathVariable Long id) {
+        approvalService.endAbsence(id);
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
     /** 결재 기안(상신). 신청자는 요청 본문이 아니라 인증 주체다. */
     @Operation(summary = "Create Approval Draft",
             description = "현재 사용자를 신청자로 결재를 상신합니다. 업무 구분은 /task-types 의 코드여야 하고 결재자는 사용자 검색의 esntlId 입니다. "
@@ -255,7 +275,7 @@ public class ApprovalApiController {
             @PathVariable Long id,
             @Valid @RequestBody ApprovalConfirmRequest request) {
         approvalService.confirmInformalSanction(id, request.getStatus(), request.getReason(), request.getVersion(),
-                request.getOnBehalfOf());
+                request.getOnBehalfOf(), request.getFormToken());
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
@@ -476,6 +496,7 @@ public class ApprovalApiController {
                 .taskSeCd(request.getTaskSeCd()).aprvrId(request.getAprvrId())
                 .reqYmd(reqYmd).aplcntId(applicantId)
                 .docTtl(request.getDocTtl()).docCn(request.getDocCn())
-                .atchFileSn(request.getAtchFileSn()).build();
+                .atchFileSn(request.getAtchFileSn())
+                .formSeCd(request.getFormSeCd()).formValues(request.getFormValues()).build();
     }
 }

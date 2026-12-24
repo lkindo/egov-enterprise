@@ -282,7 +282,8 @@
       "module": "business-core",
       "types": [
         "nuri.business.domain.user.repository.UserAbsenceRepository",
-        "nuri.business.domain.user.repository.UserRepository"
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
       ]
     },
     {
@@ -292,6 +293,24 @@
       "module": "business-core",
       "types": [
         "nuri.business.service.file.AttachmentAssignmentPolicy"
+      ]
+    },
+    {
+      "file": "informalsanction/InformalSanctionService.java",
+      "owner": "informalsanction",
+      "target": "system",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.system.user.UserAbsencePeriodService"
+      ]
+    },
+    {
+      "file": "informalsanction/form/LeaveApprovalForm.java",
+      "owner": "informalsanction",
+      "target": "system",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.system.user.UserAbsencePeriodService"
       ]
     },
     {

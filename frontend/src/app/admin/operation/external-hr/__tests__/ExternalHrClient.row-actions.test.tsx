@@ -556,6 +556,8 @@ describe('외부인사 쓰기 권한 표시', () => {
     expect(screen.getByTestId('shell-total-count')).toHaveTextContent('1');
     fireEvent.click(await screen.findByRole('button', { name: '홍길동 수정' }));
     expect(await screen.findByRole('region', { name: '외부 인사 정보 수정' })).toBeInTheDocument();
+    // 창을 띄운 렌더의 효과까지 끝낸 뒤 거둔다. 남아 있던 효과가 캐시를 비운 뒤에 돌면 권한이 있던 때의 조회를 다시 보낸다.
+    await act(async () => {});
     const callsBeforeRevoke = mocks.getExternalHrList.mock.calls.length;
 
     auth.permissions = [];

@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseIntegerResponseSchema, ApiResponseLongResponseSchema, ApiResponseVoidResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseApprovalSavedLineDtoResponseSchema, ApiResponseApprovalSavedLineSummaryDtoResponseSchema, ApiResponseApprovalSuggestionsDtoResponseSchema, ApiResponseApprovalTemporaryDraftDtoResponseSchema, ApiResponseApprovalTemporaryDraftSummaryDtoResponseSchema, ApiResponseInformalSanctionDtoResponseSchema, ApiResponseListApprovalSavedLineSummaryDtoResponseSchema, ApiResponseListApprovalTemporaryDraftSummaryDtoResponseSchema, ApiResponseListApproverProfileDtoResponseSchema, ApiResponseListCommonCodeDtoResponseSchema, ApiResponsePageResponseInformalSanctionDtoResponseSchema, ApprovalConfirmRequestRequestSchema, ApprovalDraftRequestRequestSchema, ApprovalReferenceAddRequestRequestSchema, ApprovalResubmissionRequestRequestSchema, ApprovalSavedLineDtoResponseSchema, ApprovalSavedLineRequestRequestSchema, ApprovalSavedLineSummaryDtoResponseSchema, ApprovalSuggestionsDtoResponseSchema, ApprovalSupplementAnswerRequestRequestSchema, ApprovalSupplementRequestRequestSchema, ApprovalTemporaryDraftDtoResponseSchema, ApprovalTemporaryDraftRequestRequestSchema, ApprovalTemporaryDraftSummaryDtoResponseSchema, ApproverCheckRequestRequestSchema, ApproverProfileDtoResponseSchema, ApproverReplaceRequestRequestSchema, CommonCodeDtoResponseSchema, InformalSanctionDtoResponseSchema, PageResponseInformalSanctionDtoResponseSchema } from '../generated-zod/approval';
+import { ApiResponseApprovalSavedLineDtoResponseSchema, ApiResponseApprovalSavedLineSummaryDtoResponseSchema, ApiResponseApprovalSuggestionsDtoResponseSchema, ApiResponseApprovalTemporaryDraftDtoResponseSchema, ApiResponseApprovalTemporaryDraftSummaryDtoResponseSchema, ApiResponseInformalSanctionDtoResponseSchema, ApiResponseListApprovalFormDefinitionResponseSchema, ApiResponseListApprovalSavedLineSummaryDtoResponseSchema, ApiResponseListApprovalTemporaryDraftSummaryDtoResponseSchema, ApiResponseListApproverProfileDtoResponseSchema, ApiResponseListCommonCodeDtoResponseSchema, ApiResponsePageResponseInformalSanctionDtoResponseSchema, ApprovalConfirmRequestRequestSchema, ApprovalDraftRequestRequestSchema, ApprovalFormDefinitionResponseSchema, ApprovalReferenceAddRequestRequestSchema, ApprovalResubmissionRequestRequestSchema, ApprovalSavedLineDtoResponseSchema, ApprovalSavedLineRequestRequestSchema, ApprovalSavedLineSummaryDtoResponseSchema, ApprovalSuggestionsDtoResponseSchema, ApprovalSupplementAnswerRequestRequestSchema, ApprovalSupplementRequestRequestSchema, ApprovalTemporaryDraftDtoResponseSchema, ApprovalTemporaryDraftRequestRequestSchema, ApprovalTemporaryDraftSummaryDtoResponseSchema, ApproverCheckRequestRequestSchema, ApproverProfileDtoResponseSchema, ApproverReplaceRequestRequestSchema, CommonCodeDtoResponseSchema, InformalSanctionDtoResponseSchema, PageResponseInformalSanctionDtoResponseSchema } from '../generated-zod/approval';
 
 export const confirmOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -516,6 +516,44 @@ export const getLineSuggestionsOperation = /*#__PURE__*/ (() => {
   requestSchema: null,
   responseSchema: z.lazy(() => ApprovalSuggestionsDtoResponseSchema),
   envelopeSchema: ApiResponseApprovalSuggestionsDtoResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const getFormsOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "getForms",
+  method: "get",
+  path: "/api/v1/approvals/forms",
+  requestKind: "none",
+  responseKind: "json",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: null,
+  querySchema: null,
+  requestSchema: null,
+  responseSchema: z.array(z.lazy(() => ApprovalFormDefinitionResponseSchema)),
+  envelopeSchema: ApiResponseListApprovalFormDefinitionResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const endLeaveAbsenceOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "endLeaveAbsence",
+  method: "delete",
+  path: "/api/v1/approvals/{id}/absence",
+  requestKind: "none",
+  responseKind: "void",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: z.object({ "id": z.number().int() }).strict(),
+  querySchema: null,
+  requestSchema: null,
+  responseSchema: null,
+  envelopeSchema: ApiResponseVoidResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });

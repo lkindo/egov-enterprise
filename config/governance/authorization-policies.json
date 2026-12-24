@@ -765,6 +765,15 @@
     },
     {
       "method": "DELETE",
+      "path": "/api/v1/admin/system/user-absences/{emplyrId}/periods/today",
+      "handler": "nuri.api.controller.foundation.controller.system.user.UserAbsenceApiController#endAbsencePeriod",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.user.UserAbsenceApiController#endAbsencePeriod')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "UserAbsencePeriodService#endToday"
+    },
+    {
+      "method": "DELETE",
       "path": "/api/v1/admin/system/users",
       "handler": "nuri.api.controller.UserApiController#deleteUsers",
       "policy": "ADMIN_OR_SYSTEM",
@@ -864,6 +873,15 @@
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#confirm')",
       "routeGate": "OPERATION_PERMISSION",
       "guardRef": "InformalSanctionService#confirmInformalSanction"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/approvals/{id}/absence",
+      "handler": "nuri.api.controller.business.approval.ApprovalApiController#endLeaveAbsence",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#endLeaveAbsence')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "UserAbsencePeriodService#withdraw"
     },
     {
       "method": "POST",
@@ -3854,6 +3872,53 @@
       ]
     },
     {
+      "target": "UserAbsencePeriodService#absentToday",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "ABSENCE_READ"
+        }
+      ]
+    },
+    {
+      "target": "UserAbsencePeriodService#endToday",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "ABSENCE_UPDATE"
+        }
+      ]
+    },
+    {
+      "target": "UserAbsencePeriodService#withdraw",
+      "policy": "STRICT_OWNER",
+      "mechanisms": [
+        {
+          "helper": "assertOwnerByEsntlId",
+          "count": 1,
+          "identityAxis": "ESNTL_ID"
+        }
+      ]
+    },
+    {
+      "target": "InformalSanctionService#endAbsence",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "APPROVAL_CANCEL"
+        }
+      ]
+    },
+    {
       "target": "UserService#getPagedUserList",
       "policy": "ADMIN_OR_SYSTEM",
       "mechanisms": [
@@ -5678,7 +5743,7 @@
         "SecurityUtil.isAdmin()",
         "SecurityUtil.isAdminOrSystem()"
       ],
-      "parameterCount": 5
+      "parameterCount": 6
     },
     {
       "target": "InformalSanctionFollowUpCoordinator#requestSupplement",
@@ -7548,6 +7613,20 @@
       "permission": "ABSENCE_UPDATE"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/admin/system/user-absences/periods/today",
+      "handler": "nuri.api.controller.foundation.controller.system.user.UserAbsenceApiController#getAbsentToday",
+      "access": "PERMISSION",
+      "permission": "ABSENCE_READ"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/system/user-absences/{emplyrId}/periods/today",
+      "handler": "nuri.api.controller.foundation.controller.system.user.UserAbsenceApiController#endAbsencePeriod",
+      "access": "PERMISSION",
+      "permission": "ABSENCE_UPDATE"
+    },
+    {
       "method": "DELETE",
       "path": "/api/v1/admin/system/users",
       "handler": "nuri.api.controller.UserApiController#deleteUsers",
@@ -7674,9 +7753,23 @@
       "permission": "APPROVAL_READ"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/approvals/forms",
+      "handler": "nuri.api.controller.business.approval.ApprovalApiController#getForms",
+      "access": "PERMISSION",
+      "permission": "APPROVAL_READ"
+    },
+    {
       "method": "DELETE",
       "path": "/api/v1/approvals/{id}",
       "handler": "nuri.api.controller.business.approval.ApprovalApiController#cancelApproval",
+      "access": "PERMISSION",
+      "permission": "APPROVAL_CANCEL"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/approvals/{id}/absence",
+      "handler": "nuri.api.controller.business.approval.ApprovalApiController#endLeaveAbsence",
       "access": "PERMISSION",
       "permission": "APPROVAL_CANCEL"
     },

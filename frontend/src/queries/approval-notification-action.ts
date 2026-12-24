@@ -73,6 +73,10 @@ export async function approveFromNotification({ target, queryClient }: Notificat
   if (answeredInCurrentStage(detail)) {
     throw refusal(`‘${title}’ 에 보완 요청의 답이 왔습니다. 본문이 바뀌었을 수 있으니 결재함에서 답과 본문을 읽은 뒤 처리해 주세요.`);
   }
+  // 휴가 기간이나 금액은 알림 카드에 보이지 않는다. 값을 읽지 않은 채 승인하지 않게 결재함에서 연다.
+  if (detail.form) {
+    throw refusal(`‘${title}’ 은 ${detail.form.name ?? '입력 양식'}으로 올린 문서입니다. 결재함에서 입력한 값을 확인한 뒤 처리해 주세요.`);
+  }
   const version = detail.version;
   if (typeof version !== 'number') throw refusal(`‘${title}’ 의 버전을 확인할 수 없습니다. 결재함에서 열어 주세요.`);
   const actionNm = isAgreementStage(detail) ? '동의' : '승인';

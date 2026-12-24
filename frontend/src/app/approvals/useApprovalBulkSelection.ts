@@ -18,9 +18,10 @@ export function useApprovalBulkSelection({ activeTab, canApprovePermission, list
   bulkSelected: string[];
 }) {
   // 여러 건 승인 — 대기함에서 서버가 승인할 수 있다고 한 문서만, 보완 요청이 열려 있지 않고 대기열에 없으며 보내는 중도 아닌 것만.
+  //   입력 양식으로 올린 문서는 뺀다 — 휴가 기간이나 금액이 목록에 없어 읽지 않은 값을 승인하게 된다.
   //   의존값(목록·대기열 스냅샷·보내는 중 상태)은 바뀔 때만 새 배열이 되므로, 메모해 두어야 아래 taskGroups 메모가 실제로 캐시된다.
   const bulkEligible = useMemo(() => (activeTab === 'PENDING' && canApprovePermission
-    ? list.filter(item => item.canApprove && !item.openSupplement && item.ifmlAtrzSn !== undefined
+    ? list.filter(item => item.canApprove && !item.openSupplement && !item.form && item.ifmlAtrzSn !== undefined
       && !queued.includes(item.ifmlAtrzSn) && !committingIds.includes(item.ifmlAtrzSn))
     : EMPTY_APPROVALS), [activeTab, canApprovePermission, list, queued, committingIds]);
   const taskGroups = useMemo(() => {

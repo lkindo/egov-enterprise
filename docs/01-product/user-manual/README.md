@@ -61,7 +61,7 @@
 | [배너 및 팝업 자산 관리·미리보기](promotion/admin-banner-popup-manage.md) | 관리자 | 배너·팝업 | 배너·팝업 CRUD, 이미지 업로드, 데스크톱·휴대폰 미리보기, 권한 주의사항 |
 | [내 스크랩 저장·목록·수정·삭제 관리](scrap/user-scrap-manage.md) | 사용자 | 스크랩 | 게시글 스크랩 버튼, 협업 허브 탭, 전체 목록 원본 삭제 경고·모달 CRUD |
 | [문자 메시지 발송 및 수신 결과·권한 관리](sms/admin-sms-dispatch-manage.md) | 관리자 | 문자 발송 | SMS/LMS 비동기 발송, 수신자 마스킹·감사 로그, 바이트 카운터·전달 결과 |
-| [결재 허브 조회·기안·승인·보완·재상신 및 대리결재](informalsanction/user-approval-hub-draft.md) | 사용자 | 비공식 결재 | 4탭 허브, 10초 되돌리기 큐, 집중 모드, 3단계 기안·보완·재상신·대리결재 |
+| [결재 허브 조회·기안·휴가 신청·승인·보완·재상신 및 대리결재](informalsanction/user-approval-hub-draft.md) | 사용자 | 비공식 결재 | 4탭 허브, 10초 되돌리기 큐, 집중 모드, 3단계 기안, 휴가·지출 신청 양식, 보완·재상신·대리결재 |
 | [월간 일정 캘린더 및 부서 일정 관리](schedule/user-schedule-calendar.md) | 사용자 | 일정 | 월간 캘린더, 개인·부서·전사 공유, 첨부파일, 직접 URL 부서 일정 |
 | [회의실·차량 예약과 변경·취소](reservation/user-room-vehicle-reservation.md) | 사용자 | 회의실·차량 예약 | 하루 시간표, 겹치지 않는 예약, 내 예약의 변경·취소, 예약 담당자의 취소 사유 |
 | [예약 자원(회의실·차량) 관리와 예약 담당자](reservation/admin-reservation-resources.md) | 관리자 | 회의실·차량 예약 | 회의실·차량 등록·수정, 사용 안 함 전환, 예약 담당자 권한 묶음 |

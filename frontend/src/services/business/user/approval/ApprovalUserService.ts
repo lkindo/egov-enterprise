@@ -24,6 +24,8 @@ import {
   getProcessedOperation,
   getReferencedOperation,
   getTaskTypesOperation,
+  getFormsOperation,
+  endLeaveAbsenceOperation,
   getApprovalDetailOperation,
   resubmitApprovalOperation,
   getLineSuggestionsOperation,
@@ -47,6 +49,11 @@ import {
 
 /** 기안 시 고르는 업무 구분 — 서버가 COM075 에서 내려주는 공통코드 행. */
 export type ApprovalTaskType = components['schemas']['CommonCodeDto'];
+/** 기안할 때 고르는 입력 양식의 정의. 화면은 항목을 이 정의대로 그린다. */
+export type ApprovalFormDefinition = components['schemas']['ApprovalFormDefinition'];
+export type ApprovalFormField = components['schemas']['ApprovalFormField'];
+/** 문서에 올린 입력 양식의 이름과 값. */
+export type ApprovalForm = components['schemas']['ApprovalFormDto'];
 /** 기안 요청 본문. 신청자는 서버가 인증 주체로 채우므로 여기에 없다. */
 export type ApprovalDraftRequest = components['schemas']['ApprovalDraftRequest'];
 export type ApprovalResubmissionRequest = components['schemas']['ApprovalResubmissionRequest'];
@@ -191,6 +198,20 @@ class ApprovalUserService extends ApiService {
     return response;
   }
 
+  /** 신청자가 승인된 휴가의 부재 표시를 거둔다. 결재 문서는 바뀌지 않는다. */
+  async endLeaveAbsence(ifmlAtrzSn: number): Promise<void> {
+    await this.executeGenerated(endLeaveAbsenceOperation, { path: { id: ifmlAtrzSn } });
+  }
+
+  /** 기안 화면의 입력 양식(휴가 신청, 지출 신청). */
+  async getForms(): Promise<ApprovalFormDefinition[]> {
+    const response = await this.executeGenerated(getFormsOperation, {});
+    if (!Array.isArray(response)) {
+      throw new Error('입력 양식 응답이 목록 계약과 일치하지 않습니다.');
+    }
+    return response;
+  }
+
   /**
    * 결재 기안(상신). 신청자는 서버가 인증 주체로 고정한다.
    *
@@ -229,11 +250,12 @@ class ApprovalUserService extends ApiService {
     rjctRsnCn: string | undefined,
     version: number,
     onBehalfOf?: string,
+    formToken?: string,
   ): Promise<void> {
     // 버전은 필수다 — 다른 결재 쓰기와 같이 서버가 대조해 낡은 화면의 처리를 409 로 막는다(2026-10-27).
     // [V2_151] 대리결재면 서버가 상세에 실어 준 원결재자를 그대로 돌려보낸다(본인 차례면 싣지 않는다).
     const request = ApprovalDecisionRequestSchema.parse({
-      status: aprvYn, reason: rjctRsnCn, version, ...(onBehalfOf ? { onBehalfOf } : {}),
+      status: aprvYn, reason: rjctRsnCn, version, ...(onBehalfOf ? { onBehalfOf } : {}), ...(formToken ? { formToken } : {}),
     });
     return this.executeGenerated(confirmOperation, {
       path: { id: ifmlAtrzSn },

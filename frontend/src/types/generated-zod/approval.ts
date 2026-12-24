@@ -11,6 +11,7 @@ export const ApprovalConfirmRequestSchema = /*#__PURE__*/ (() => z.object({
   reason: z.string().min(0).max(4000).optional(),
   version: z.number().int().min(0),
   onBehalfOf: z.string().min(0).max(20).optional(),
+  formToken: z.string().min(0).max(64).optional(),
 }))();
 export type ApprovalConfirmRequest = z.infer<typeof ApprovalConfirmRequestSchema>;
 
@@ -20,6 +21,12 @@ export const ApproverReplaceRequestSchema = /*#__PURE__*/ (() => z.object({
   version: z.number().int().min(0),
 }))();
 export type ApproverReplaceRequest = z.infer<typeof ApproverReplaceRequestSchema>;
+
+export const ApprovalFormValueRequestSchema = /*#__PURE__*/ (() => z.object({
+  key: z.string().min(0).max(30),
+  value: z.string().min(0).max(1000).optional(),
+}))();
+export type ApprovalFormValueRequest = z.infer<typeof ApprovalFormValueRequestSchema>;
 
 export const ApprovalStageRequestSchema = /*#__PURE__*/ (() => z.object({
   kind: z.enum(["APPROVAL","AGREEMENT"]),
@@ -35,6 +42,8 @@ export const ApprovalTemporaryDraftRequestSchema = /*#__PURE__*/ (() => z.object
   references: z.array(z.string().min(0).max(20)).min(0).max(20).optional(),
   version: z.number().int().min(0).optional(),
   atchFileSn: z.number().int().optional(),
+  formSeCd: z.string().min(0).max(12).optional(),
+  formValues: z.array(z.lazy(() => ApprovalFormValueRequestSchema)).min(0).max(30).optional(),
 }))();
 export type ApprovalTemporaryDraftRequest = z.infer<typeof ApprovalTemporaryDraftRequestSchema>;
 
@@ -96,6 +105,8 @@ export const ApprovalDraftRequestSchema = /*#__PURE__*/ (() => z.object({
   references: z.array(z.string().min(0).max(20)).min(0).max(20).optional(),
   reqYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional(),
   atchFileSn: z.number().int().optional(),
+  formSeCd: z.string().min(0).max(12).optional(),
+  formValues: z.array(z.lazy(() => ApprovalFormValueRequestSchema)).min(0).max(30).optional(),
 }))();
 export type ApprovalDraftRequest = z.infer<typeof ApprovalDraftRequestSchema>;
 
@@ -121,6 +132,8 @@ export const ApprovalResubmissionRequestSchema = /*#__PURE__*/ (() => z.object({
   references: z.array(z.string().min(0).max(20)).min(0).max(20).optional(),
   reqYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional(),
   atchFileSn: z.number().int().optional(),
+  formSeCd: z.string().min(0).max(12).optional(),
+  formValues: z.array(z.lazy(() => ApprovalFormValueRequestSchema)).min(0).max(30).optional(),
   version: z.number().int().min(0),
 }))();
 export type ApprovalResubmissionRequest = z.infer<typeof ApprovalResubmissionRequestSchema>;
@@ -182,6 +195,22 @@ export const ApprovalApproverDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type ApprovalApproverDto = z.infer<typeof ApprovalApproverDtoSchema>;
 
+export const ApprovalFormDtoSchema = /*#__PURE__*/ (() => z.object({
+  code: z.string().optional(),
+  name: z.string().optional(),
+  items: z.array(z.lazy(() => ApprovalFormItemDtoSchema)).optional(),
+  confirmToken: z.string().optional(),
+}))();
+export type ApprovalFormDto = z.infer<typeof ApprovalFormDtoSchema>;
+
+export const ApprovalFormItemDtoSchema = /*#__PURE__*/ (() => z.object({
+  key: z.string().optional(),
+  label: z.string().optional(),
+  value: z.string().optional(),
+  text: z.string().optional(),
+}))();
+export type ApprovalFormItemDto = z.infer<typeof ApprovalFormItemDtoSchema>;
+
 export const ApprovalProcessDtoSchema = /*#__PURE__*/ (() => z.object({
   type: z.enum(["REPLACE","ASK","ANSWER","REVISE","REMIND"]).optional(),
   atrzCycl: z.number().int().optional(),
@@ -212,6 +241,7 @@ export const ApprovalRevisionDtoSchema = /*#__PURE__*/ (() => z.object({
   atrzDt: z.iso.datetime({ offset: true, local: true }).optional(),
   stages: z.array(z.lazy(() => ApprovalStageDtoSchema)).optional(),
   atchFileSn: z.number().int().optional(),
+  form: z.lazy(() => ApprovalFormDtoSchema).optional(),
 }))();
 export type ApprovalRevisionDto = z.infer<typeof ApprovalRevisionDtoSchema>;
 
@@ -267,6 +297,8 @@ export const InformalSanctionDtoSchema = /*#__PURE__*/ (() => z.object({
   referenceViewer: z.boolean().optional(),
   canAddReference: z.boolean().optional(),
   atchFileSn: z.number().int().optional(),
+  form: z.lazy(() => ApprovalFormDtoSchema).optional(),
+  canEndAbsence: z.boolean().optional(),
   onBehalfOfId: z.string().optional(),
   onBehalfOfNm: z.string().optional(),
 }))();
@@ -311,6 +343,7 @@ export const ApprovalTemporaryDraftDtoSchema = /*#__PURE__*/ (() => z.object({
   version: z.number().int().optional(),
   mdfcnDt: z.iso.datetime({ offset: true, local: true }).optional(),
   atchFileSn: z.number().int().optional(),
+  form: z.lazy(() => ApprovalFormDtoSchema).optional(),
 }))();
 export type ApprovalTemporaryDraftDto = z.infer<typeof ApprovalTemporaryDraftDtoSchema>;
 
@@ -413,11 +446,53 @@ export const ApprovalSuggestionsDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type ApprovalSuggestionsDto = z.infer<typeof ApprovalSuggestionsDtoSchema>;
 
+export const ApiResponseListApprovalFormDefinitionSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => ApprovalFormDefinitionSchema)).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponseListApprovalFormDefinition = z.infer<typeof ApiResponseListApprovalFormDefinitionSchema>;
+
+export const ApprovalFormDefinitionSchema = /*#__PURE__*/ (() => z.object({
+  code: z.string().optional(),
+  name: z.string().optional(),
+  description: z.string().optional(),
+  fields: z.array(z.lazy(() => ApprovalFormFieldSchema)).optional(),
+}))();
+export type ApprovalFormDefinition = z.infer<typeof ApprovalFormDefinitionSchema>;
+
+export const ApprovalFormFieldSchema = /*#__PURE__*/ (() => z.object({
+  key: z.string().optional(),
+  label: z.string().optional(),
+  type: z.enum(["DATE","NUMBER","SELECT","TEXT"]).optional(),
+  required: z.boolean().optional(),
+  maxLength: z.number().int().optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+  step: z.number().optional(),
+  unit: z.string().optional(),
+  options: z.array(z.lazy(() => OptionSchema)).optional(),
+  notBefore: z.string().optional(),
+  hint: z.string().optional(),
+}))();
+export type ApprovalFormField = z.infer<typeof ApprovalFormFieldSchema>;
+
+export const OptionSchema = /*#__PURE__*/ (() => z.object({
+  value: z.string().optional(),
+  label: z.string().optional(),
+}))();
+export type Option = z.infer<typeof OptionSchema>;
+
 export const ApprovalConfirmRequestRequestSchema = /*#__PURE__*/ (() => z.object({
   status: z.enum(["C","R"]),
   reason: z.string().min(0).max(4000).optional(),
   version: z.number().int().min(0),
   onBehalfOf: z.string().min(0).max(20).optional(),
+  formToken: z.string().min(0).max(64).optional(),
 }))();
 
 export const ApprovalConfirmRequestResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -425,6 +500,7 @@ export const ApprovalConfirmRequestResponseSchema = /*#__PURE__*/ (() => z.objec
   reason: z.string().min(0).max(4000).optional().nullable(),
   version: z.number().int().min(0),
   onBehalfOf: z.string().min(0).max(20).optional().nullable(),
+  formToken: z.string().min(0).max(64).optional().nullable(),
 }))();
 
 export const ApproverReplaceRequestRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -437,6 +513,16 @@ export const ApproverReplaceRequestResponseSchema = /*#__PURE__*/ (() => z.objec
   fromUserId: z.string().min(0).max(20),
   toUserId: z.string().min(0).max(20),
   version: z.number().int().min(0),
+}))();
+
+export const ApprovalFormValueRequestRequestSchema = /*#__PURE__*/ (() => z.object({
+  key: z.string().min(0).max(30),
+  value: z.string().min(0).max(1000).optional(),
+}))();
+
+export const ApprovalFormValueRequestResponseSchema = /*#__PURE__*/ (() => z.object({
+  key: z.string().min(0).max(30),
+  value: z.string().min(0).max(1000).optional().nullable(),
 }))();
 
 export const ApprovalStageRequestRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -457,6 +543,8 @@ export const ApprovalTemporaryDraftRequestRequestSchema = /*#__PURE__*/ (() => z
   references: z.array(z.string().min(0).max(20)).min(0).max(20).optional(),
   version: z.number().int().min(0).optional(),
   atchFileSn: z.number().int().optional(),
+  formSeCd: z.string().min(0).max(12).optional(),
+  formValues: z.array(z.lazy(() => ApprovalFormValueRequestRequestSchema.strict())).min(0).max(30).optional(),
 }))();
 
 export const ApprovalTemporaryDraftRequestResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -467,6 +555,8 @@ export const ApprovalTemporaryDraftRequestResponseSchema = /*#__PURE__*/ (() => 
   references: z.array(z.string().min(0).max(20).optional().nullable()).min(0).max(20).optional().nullable(),
   version: z.number().int().min(0).optional().nullable(),
   atchFileSn: z.number().int().optional().nullable(),
+  formSeCd: z.string().min(0).max(12).optional().nullable(),
+  formValues: z.array(z.lazy(() => ApprovalFormValueRequestResponseSchema)).min(0).max(30).optional().nullable(),
 }))();
 
 export const ApiResponseApprovalTemporaryDraftSummaryDtoRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -566,6 +656,8 @@ export const ApprovalDraftRequestRequestSchema = /*#__PURE__*/ (() => z.object({
   references: z.array(z.string().min(0).max(20)).min(0).max(20).optional(),
   reqYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional(),
   atchFileSn: z.number().int().optional(),
+  formSeCd: z.string().min(0).max(12).optional(),
+  formValues: z.array(z.lazy(() => ApprovalFormValueRequestRequestSchema.strict())).min(0).max(30).optional(),
 }))();
 
 export const ApprovalDraftRequestResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -577,6 +669,8 @@ export const ApprovalDraftRequestResponseSchema = /*#__PURE__*/ (() => z.object(
   references: z.array(z.string().min(0).max(20).optional().nullable()).min(0).max(20).optional().nullable(),
   reqYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional().nullable(),
   atchFileSn: z.number().int().optional().nullable(),
+  formSeCd: z.string().min(0).max(12).optional().nullable(),
+  formValues: z.array(z.lazy(() => ApprovalFormValueRequestResponseSchema)).min(0).max(30).optional().nullable(),
 }))();
 
 export const ApprovalSupplementRequestRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -610,6 +704,8 @@ export const ApprovalResubmissionRequestRequestSchema = /*#__PURE__*/ (() => z.o
   references: z.array(z.string().min(0).max(20)).min(0).max(20).optional(),
   reqYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional(),
   atchFileSn: z.number().int().optional(),
+  formSeCd: z.string().min(0).max(12).optional(),
+  formValues: z.array(z.lazy(() => ApprovalFormValueRequestRequestSchema.strict())).min(0).max(30).optional(),
   version: z.number().int().min(0),
 }))();
 
@@ -622,6 +718,8 @@ export const ApprovalResubmissionRequestResponseSchema = /*#__PURE__*/ (() => z.
   references: z.array(z.string().min(0).max(20).optional().nullable()).min(0).max(20).optional().nullable(),
   reqYmd: z.string().regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional().nullable(),
   atchFileSn: z.number().int().optional().nullable(),
+  formSeCd: z.string().min(0).max(12).optional().nullable(),
+  formValues: z.array(z.lazy(() => ApprovalFormValueRequestResponseSchema)).min(0).max(30).optional().nullable(),
   version: z.number().int().min(0),
 }))();
 
@@ -727,6 +825,34 @@ export const ApprovalApproverDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   substituteNm: z.string().optional().nullable(),
 }))();
 
+export const ApprovalFormDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  code: z.string().optional(),
+  name: z.string().optional(),
+  items: z.array(z.lazy(() => ApprovalFormItemDtoRequestSchema.strict())).optional(),
+  confirmToken: z.string().optional(),
+}))();
+
+export const ApprovalFormDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  code: z.string().optional().nullable(),
+  name: z.string().optional().nullable(),
+  items: z.array(z.lazy(() => ApprovalFormItemDtoResponseSchema)).optional().nullable(),
+  confirmToken: z.string().optional().nullable(),
+}))();
+
+export const ApprovalFormItemDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  key: z.string().optional(),
+  label: z.string().optional(),
+  value: z.string().optional(),
+  text: z.string().optional(),
+}))();
+
+export const ApprovalFormItemDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  key: z.string().optional().nullable(),
+  label: z.string().optional().nullable(),
+  value: z.string().optional().nullable(),
+  text: z.string().optional().nullable(),
+}))();
+
 export const ApprovalProcessDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   type: z.enum(["REPLACE","ASK","ANSWER","REVISE","REMIND"]).optional(),
   atrzCycl: z.number().int().optional(),
@@ -774,6 +900,7 @@ export const ApprovalRevisionDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   atrzDt: z.iso.datetime({ offset: true, local: true }).optional(),
   stages: z.array(z.lazy(() => ApprovalStageDtoRequestSchema.strict())).optional(),
   atchFileSn: z.number().int().optional(),
+  form: z.lazy(() => ApprovalFormDtoRequestSchema.strict()).optional(),
 }))();
 
 export const ApprovalRevisionDtoResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -785,6 +912,7 @@ export const ApprovalRevisionDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   atrzDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   stages: z.array(z.lazy(() => ApprovalStageDtoResponseSchema)).optional().nullable(),
   atchFileSn: z.number().int().optional().nullable(),
+  form: z.lazy(() => ApprovalFormDtoResponseSchema).optional().nullable(),
 }))();
 
 export const ApprovalStageDtoRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -885,6 +1013,8 @@ export const InformalSanctionDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   referenceViewer: z.boolean().optional().nullable(),
   canAddReference: z.boolean().optional().nullable(),
   atchFileSn: z.number().int().optional().nullable(),
+  form: z.lazy(() => ApprovalFormDtoResponseSchema).optional().nullable(),
+  canEndAbsence: z.boolean().optional().nullable(),
   onBehalfOfId: z.string().optional().nullable(),
   onBehalfOfNm: z.string().optional().nullable(),
 }))();
@@ -950,6 +1080,7 @@ export const ApprovalTemporaryDraftDtoRequestSchema = /*#__PURE__*/ (() => z.obj
   version: z.number().int().optional(),
   mdfcnDt: z.iso.datetime({ offset: true, local: true }).optional(),
   atchFileSn: z.number().int().optional(),
+  form: z.lazy(() => ApprovalFormDtoRequestSchema.strict()).optional(),
 }))();
 
 export const ApprovalTemporaryDraftDtoResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -963,6 +1094,7 @@ export const ApprovalTemporaryDraftDtoResponseSchema = /*#__PURE__*/ (() => z.ob
   version: z.number().int().optional().nullable(),
   mdfcnDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   atchFileSn: z.number().int().optional().nullable(),
+  form: z.lazy(() => ApprovalFormDtoResponseSchema).optional().nullable(),
 }))();
 
 export const ApiResponseListCommonCodeDtoRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -1141,4 +1273,78 @@ export const ApprovalSuggestionsDtoResponseSchema = /*#__PURE__*/ (() => z.objec
   lines: z.array(z.lazy(() => ApprovalLineSuggestionDtoResponseSchema)).optional().nullable(),
   otherLines: z.array(z.lazy(() => ApprovalLineSuggestionDtoResponseSchema)).optional().nullable(),
   recentApprovers: z.array(z.lazy(() => ApproverProfileDtoResponseSchema)).optional().nullable(),
+}))();
+
+export const ApiResponseListApprovalFormDefinitionRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => ApprovalFormDefinitionRequestSchema.strict())).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponseListApprovalFormDefinitionResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.array(z.lazy(() => ApprovalFormDefinitionResponseSchema)).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const ApprovalFormDefinitionRequestSchema = /*#__PURE__*/ (() => z.object({
+  code: z.string().optional(),
+  name: z.string().optional(),
+  description: z.string().optional(),
+  fields: z.array(z.lazy(() => ApprovalFormFieldRequestSchema.strict())).optional(),
+}))();
+
+export const ApprovalFormDefinitionResponseSchema = /*#__PURE__*/ (() => z.object({
+  code: z.string().optional().nullable(),
+  name: z.string().optional().nullable(),
+  description: z.string().optional().nullable(),
+  fields: z.array(z.lazy(() => ApprovalFormFieldResponseSchema)).optional().nullable(),
+}))();
+
+export const ApprovalFormFieldRequestSchema = /*#__PURE__*/ (() => z.object({
+  key: z.string().optional(),
+  label: z.string().optional(),
+  type: z.enum(["DATE","NUMBER","SELECT","TEXT"]).optional(),
+  required: z.boolean().optional(),
+  maxLength: z.number().int().optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+  step: z.number().optional(),
+  unit: z.string().optional(),
+  options: z.array(z.lazy(() => OptionRequestSchema.strict())).optional(),
+  notBefore: z.string().optional(),
+  hint: z.string().optional(),
+}))();
+
+export const ApprovalFormFieldResponseSchema = /*#__PURE__*/ (() => z.object({
+  key: z.string().optional().nullable(),
+  label: z.string().optional().nullable(),
+  type: z.enum(["DATE","NUMBER","SELECT","TEXT"]).optional().nullable(),
+  required: z.boolean().optional().nullable(),
+  maxLength: z.number().int().optional().nullable(),
+  min: z.number().optional().nullable(),
+  max: z.number().optional().nullable(),
+  step: z.number().optional().nullable(),
+  unit: z.string().optional().nullable(),
+  options: z.array(z.lazy(() => OptionResponseSchema)).optional().nullable(),
+  notBefore: z.string().optional().nullable(),
+  hint: z.string().optional().nullable(),
+}))();
+
+export const OptionRequestSchema = /*#__PURE__*/ (() => z.object({
+  value: z.string().optional(),
+  label: z.string().optional(),
+}))();
+
+export const OptionResponseSchema = /*#__PURE__*/ (() => z.object({
+  value: z.string().optional().nullable(),
+  label: z.string().optional().nullable(),
 }))();

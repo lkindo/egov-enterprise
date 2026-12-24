@@ -37,6 +37,23 @@ export const ApiResponseUserAbsenceDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type ApiResponseUserAbsenceDto = z.infer<typeof ApiResponseUserAbsenceDtoSchema>;
 
+export const AbsentTodayDtoSchema = /*#__PURE__*/ (() => z.object({
+  ymd: z.string(),
+  userIds: z.array(z.string()),
+}))();
+export type AbsentTodayDto = z.infer<typeof AbsentTodayDtoSchema>;
+
+export const ApiResponseAbsentTodayDtoSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => AbsentTodayDtoSchema).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponseAbsentTodayDto = z.infer<typeof ApiResponseAbsentTodayDtoSchema>;
+
 export const UserAbsenceDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   userId: z.string().min(0).max(20),
   userAbsnYn: z.string().min(0).max(1).optional(),
@@ -89,6 +106,36 @@ export const ApiResponseUserAbsenceDtoResponseSchema = /*#__PURE__*/ (() => z.ob
   code: z.string().optional().nullable(),
   message: z.string().optional().nullable(),
   data: z.lazy(() => UserAbsenceDtoResponseSchema).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const AbsentTodayDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  ymd: z.string(),
+  userIds: z.array(z.string()),
+}))();
+
+export const AbsentTodayDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  ymd: z.string(),
+  userIds: z.array(z.string().optional().nullable()),
+}))();
+
+export const ApiResponseAbsentTodayDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => AbsentTodayDtoRequestSchema.strict()).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponseAbsentTodayDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.lazy(() => AbsentTodayDtoResponseSchema).optional().nullable(),
   timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
 }))();

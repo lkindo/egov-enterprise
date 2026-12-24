@@ -56,6 +56,10 @@
             "reason": "약식 전자결재의 다단계 상태 전환·동시성·열람 범위 통합 테스트다. 결재 기능이 없는 구성에서는 결재 서비스와 테이블이 없다."
           },
           {
+            "file": "api-server/src/test/java/nuri/api/schema/ApprovalLeaveAbsenceIntegrationTest.java",
+            "reason": "승인된 휴가가 부재 기간으로 이어지고 차수마다 양식의 값이 남는 것을 실제 PostgreSQL에서 검증한다. 전자결재 기능이 없으면 InformalSanctionService와 결재 표가 없어 검사 대상이 없다. core의 부재 기간 단위 시험은 유지한다."
+          },
+          {
             "file": "api-server/src/test/java/nuri/api/schema/CommunityDecisionConcurrencyIntegrationTest.java",
             "reason": "커뮤니티 기능의 승인·반려 경합 회귀. 커뮤니티 기능이 없는 구성에서는 커뮤니티 서비스와 회원 테이블이 없어 검사 대상 자체가 없다."
           },
@@ -329,6 +333,10 @@
             "reason": "약식 전자결재의 다단계 상태 전환·동시성·열람 범위 통합 테스트다. 결재 기능이 없는 구성에서는 결재 서비스와 테이블이 없다."
           },
           {
+            "file": "api-server/src/test/java/nuri/api/schema/ApprovalLeaveAbsenceIntegrationTest.java",
+            "reason": "승인된 휴가가 부재 기간으로 이어지고 차수마다 양식의 값이 남는 것을 실제 PostgreSQL에서 검증한다. 전자결재 기능이 없으면 InformalSanctionService와 결재 표가 없어 검사 대상이 없다. core의 부재 기간 단위 시험은 유지한다."
+          },
+          {
             "file": "api-server/src/test/java/nuri/api/schema/CommunityDecisionConcurrencyIntegrationTest.java",
             "reason": "커뮤니티 기능의 승인·반려 경합 회귀. 커뮤니티 기능이 없는 구성에서는 커뮤니티 서비스와 회원 테이블이 없어 검사 대상 자체가 없다."
           },
@@ -579,6 +587,10 @@
           {
             "file": "api-server/src/test/java/nuri/api/schema/ApprovalWorkflowIntegrationTest.java",
             "reason": "약식 전자결재의 다단계 상태 전환·동시성·열람 범위 통합 테스트다. 결재 기능이 없는 구성에서는 결재 서비스와 테이블이 없다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/ApprovalLeaveAbsenceIntegrationTest.java",
+            "reason": "승인된 휴가가 부재 기간으로 이어지고 차수마다 양식의 값이 남는 것을 실제 PostgreSQL에서 검증한다. 전자결재 기능이 없으면 InformalSanctionService와 결재 표가 없어 검사 대상이 없다. core의 부재 기간 단위 시험은 유지한다."
           },
           {
             "file": "api-server/src/test/java/nuri/api/schema/AssignmentRecipientIntegrityIntegrationTest.java",

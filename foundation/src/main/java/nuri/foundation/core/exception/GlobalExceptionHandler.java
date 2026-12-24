@@ -129,7 +129,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     protected ResponseEntity<ApiResponse<Void>> handleBusinessException(BusinessException e) {
-        log.warn(">>> BusinessException: {} - {}", e.getErrorCode().getCode(), e.getMessage());
+        log.warn(">>> BusinessException: {} - {}", e.getErrorCode().getCode(), e.isReasonPrivate() ? "field=" + e.getField() : e.getMessage());
         ErrorCode errorCode = e.getErrorCode();
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(errorCode.getStatus());
         if (errorCode == CommonErrorCode.SERVER_OVERLOAD) {

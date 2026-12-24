@@ -216,13 +216,18 @@ export function useApprovalUndoQueue({
       toast(`‘${title}’ 의 문서 버전을 확인할 수 없어 처리하지 않았습니다. 목록을 새로 고쳐 주세요.`, 'error');
       return;
     }
+    // 목록에는 양식의 값과 확인값이 없다. 상세를 읽는 동안 누르면 값을 보지 못한 승인이다.
+    if (item.form && !item.form.confirmToken) {
+      toast(`‘${title}’ 의 입력한 값을 아직 불러오지 못해 처리하지 않았습니다. 값을 확인한 뒤 다시 눌러 주세요.`, 'error');
+      return;
+    }
     const accepted = scheduleApprovalCommit(id, async () => {
       if (!isSameAuthContext()) {
         forgetQueued(id);
         return;
       }
       try {
-        await confirmMutation.mutateAsync({ ifmlAtrzSn: id, status: SANCTION_STATUS.APPROVED, reason, version, onBehalfOf: item.onBehalfOfId ?? undefined });
+        await confirmMutation.mutateAsync({ ifmlAtrzSn: id, status: SANCTION_STATUS.APPROVED, reason, version, onBehalfOf: item.onBehalfOfId ?? undefined, ...(item.form?.confirmToken ? { formToken: item.form.confirmToken } : {}) });
         if (!isSameAuthContext()) return;
         toast(`‘${title}’ ${actionNm}했습니다.`, 'success');
       } catch (error) {

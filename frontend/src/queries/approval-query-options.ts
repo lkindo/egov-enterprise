@@ -48,6 +48,8 @@ export interface ApprovalDecision {
   version: number;
   /** [V2_151] 대리결재로 대신 결정할 원결재자(상세·목록의 onBehalfOfId). 본인 차례면 비운다. */
   onBehalfOf?: string;
+  /** 입력 양식으로 올린 문서를 승인할 때 상세에서 본 양식 코드. 없으면 서버가 400 으로 막는다. */
+  formToken?: string;
 }
 
 export const approvalKeys = {
@@ -57,6 +59,7 @@ export const approvalKeys = {
     [...approvalKeys.lists(), tab, params] as const
   ),
   taskTypes: () => [...approvalKeys.all, 'task-types'] as const,
+  forms: () => [...approvalKeys.all, 'forms'] as const,
   suggestions: (taskSeCd: string) => [...approvalKeys.all, 'line-suggestions', taskSeCd] as const,
   details: () => [...approvalKeys.all, 'detail'] as const,
   detail: (id: number) => [...approvalKeys.details(), id] as const,
@@ -135,6 +138,12 @@ export const approvalQueryOptions = {
     queryFn: () => approvalUserService.getTaskTypes(),
     staleTime: 5 * 60 * 1000,
   }),
+  /** 입력 양식의 정의. 서버를 다시 배포해야 바뀐다. */
+  forms: () => queryOptions({
+    queryKey: approvalKeys.forms(),
+    queryFn: () => approvalUserService.getForms(),
+    staleTime: 5 * 60 * 1000,
+  }),
   /** 결재선 제안은 내가 상신해야 바뀐다 — 상신하면 함께 무효화한다. */
   suggestions: (taskSeCd: string) => queryOptions({
     queryKey: approvalKeys.suggestions(taskSeCd),
@@ -182,10 +191,15 @@ async function refreshDocument(queryClient: QueryClient, ifmlAtrzSn: number) {
 }
 
 export const approvalMutationOptions = {
+  /** 승인된 휴가의 부재 표시를 신청자가 거둔다. 결재 목록은 바뀌지 않는다. */
+  endAbsence: () => mutationOptions({
+    mutationFn: (ifmlAtrzSn: number) => approvalUserService.endLeaveAbsence(ifmlAtrzSn),
+  }),
   confirm: (queryClient: QueryClient) => mutationOptions({
-    mutationFn: async ({ ifmlAtrzSn, status, reason, version, onBehalfOf }: ApprovalDecision) => {
+    mutationFn: async ({ ifmlAtrzSn, status, reason, version, onBehalfOf, formToken }: ApprovalDecision) => {
       // 대리결재일 때만 원결재자를 싣는다 — 본인 차례의 결정은 종전 인자 그대로다.
-      if (onBehalfOf) await approvalUserService.confirm(ifmlAtrzSn, status, reason, version, onBehalfOf);
+      if (formToken) await approvalUserService.confirm(ifmlAtrzSn, status, reason, version, onBehalfOf, formToken);
+      else if (onBehalfOf) await approvalUserService.confirm(ifmlAtrzSn, status, reason, version, onBehalfOf);
       else await approvalUserService.confirm(ifmlAtrzSn, status, reason, version);
       await queryClient.invalidateQueries({ queryKey: approvalKeys.lists() });
       await queryClient.invalidateQueries({ queryKey: approvalKeys.detail(ifmlAtrzSn) });

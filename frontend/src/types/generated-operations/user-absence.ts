@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseVoidResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseListUserAbsenceDtoResponseSchema, ApiResponseUserAbsenceDtoResponseSchema, UserAbsenceDtoRequestSchema, UserAbsenceDtoResponseSchema } from '../generated-zod/user-absence';
+import { AbsentTodayDtoResponseSchema, ApiResponseAbsentTodayDtoResponseSchema, ApiResponseListUserAbsenceDtoResponseSchema, ApiResponseUserAbsenceDtoResponseSchema, UserAbsenceDtoRequestSchema, UserAbsenceDtoResponseSchema } from '../generated-zod/user-absence';
 
 export const getAbsenceOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -60,6 +60,44 @@ export const getAbsencesOperation = /*#__PURE__*/ (() => {
   requestSchema: null,
   responseSchema: z.array(z.lazy(() => UserAbsenceDtoResponseSchema)),
   envelopeSchema: ApiResponseListUserAbsenceDtoResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const getAbsentTodayOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "getAbsentToday",
+  method: "get",
+  path: "/api/v1/admin/system/user-absences/periods/today",
+  requestKind: "none",
+  responseKind: "json",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: null,
+  querySchema: z.object({ "userIds": z.array(z.string().min(0).max(20)).min(1).max(100) }).strict(),
+  requestSchema: null,
+  responseSchema: z.lazy(() => AbsentTodayDtoResponseSchema),
+  envelopeSchema: ApiResponseAbsentTodayDtoResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const endAbsencePeriodOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "endAbsencePeriod",
+  method: "delete",
+  path: "/api/v1/admin/system/user-absences/{emplyrId}/periods/today",
+  requestKind: "none",
+  responseKind: "void",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: z.object({ "emplyrId": z.string() }).strict(),
+  querySchema: z.object({ "seenYmd": z.string().regex(new RegExp("[0-9]{8}")) }).strict(),
+  requestSchema: null,
+  responseSchema: null,
+  envelopeSchema: ApiResponseVoidResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });

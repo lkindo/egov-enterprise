@@ -95,6 +95,7 @@ describe('approval notification action', () => {
     ['지금 내 차례가 아니면(서버 힌트 canApprove 거짓)', { ...TURN, canApprove: false }, '지금 내 차례가 아닙니다'],
     ['이미 처리된 문서면', { ...TURN, aprvYn: 'C' }, '이미 처리됐거나'],
     ['보완 요청의 답을 기다리면', { ...TURN, openSupplement: { question: '예산?' } }, '보완 요청에 대한 답을 기다리고'],
+    ['입력 양식으로 올린 문서면', { ...TURN, form: { code: 'LEAVE', name: '휴가 신청', items: [] } }, '휴가 신청으로 올린 문서입니다. 결재함에서 입력한 값을 확인'],
     ['버전을 모르면', { ...TURN, version: undefined }, '버전을 확인할 수 없습니다'],
   ])('%s 보내지 않고 사유를 돌려준다', async (_label, detail, reason) => {
     mocks.getDetail.mockResolvedValue(detail);

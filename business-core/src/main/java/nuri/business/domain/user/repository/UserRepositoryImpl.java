@@ -1,8 +1,10 @@
 package nuri.business.domain.user.repository;
 
+import nuri.business.domain.user.entity.UserAbsencePeriod;
 import static nuri.business.domain.organization.QOrganizationManage.organizationManage;
 import static nuri.business.domain.user.entity.QUser.user;
 import static nuri.business.domain.user.entity.QUserAbsence.userAbsence;
+import static nuri.business.domain.user.entity.QUserAbsencePeriod.userAbsencePeriod;
 
 import com.querydsl.core.types.Order;
 import com.querydsl.core.types.OrderSpecifier;
@@ -51,6 +53,13 @@ public class UserRepositoryImpl implements UserRepositoryCustom {
         return rows.stream().findFirst().map(String::valueOf);
     }
 
+    @Override
+    public void lockByGroupIdsInOrder(Collection<String> groupIds) {
+        entityManager.createNativeQuery(vendorSql.selectForLock("esntl_id", "tb_user_info",
+                "WHERE group_id IN (:groupIds) ORDER BY esntl_id", RowLock.FOR_NO_KEY_UPDATE))
+                .setParameter("groupIds", groupIds).getResultList();
+    }
+
     /**
      * 이미 읽어 둔 사용자 행을 쓰기 잠금으로 다시 읽어 메모리 상태를 DB 의 현재 값으로 덮는다.
      *
@@ -76,7 +85,8 @@ public class UserRepositoryImpl implements UserRepositoryCustom {
         if (filter != null) {
             if (filter.absentOnly()) {
                 condition = and(condition, com.querydsl.jpa.JPAExpressions.selectOne().from(userAbsence)
-                        .where(userAbsence.userId.eq(user.esntlId), userAbsence.userAbsnYn.eq("Y")).exists());
+                        .where(userAbsence.userId.eq(user.esntlId), userAbsence.userAbsnYn.eq("Y")).exists()
+                        .or(inAbsencePeriodToday()));
             }
             if (filter.userSttsCd() != null) condition = and(condition, user.userSttsCd.eq(filter.userSttsCd()));
             if (filter.ognzId() != null) condition = and(condition, user.ognzId.eq(filter.ognzId()));
@@ -145,8 +155,8 @@ public class UserRepositoryImpl implements UserRepositoryCustom {
                         user.esntlId,
                         user.userNm,
                         organizationManage.ognzNm,
-                        // 부재 표시. 기록이 없으면 정상이다(부재 관리 화면과 같은 판정).
-                        userAbsence.userAbsnYn.coalesce("N").eq("Y")))
+                        // 부재 표시. 부재 행이 부재이거나 승인된 휴가 같은 부재 기간이 오늘에 걸치면 부재다. 이유와 기간은 싣지 않는다.
+                        userAbsence.userAbsnYn.coalesce("N").eq("Y").or(inAbsencePeriodToday())))
                 .from(user)
                 .leftJoin(organizationManage).on(organizationManage.ognzId.eq(user.ognzId))
                 .leftJoin(userAbsence).on(userAbsence.userId.eq(user.esntlId));
@@ -196,6 +206,15 @@ public class UserRepositoryImpl implements UserRepositoryCustom {
         return userSearchQuery()
                 .where(user.esntlId.in(esntlIds))
                 .fetch();
+    }
+
+    /** 취소하지 않은 부재 기간이 한국 날짜로 오늘을 포함하는가. */
+    private static BooleanExpression inAbsencePeriodToday() {
+        String today = UserAbsencePeriod.todayYmd();
+        return com.querydsl.jpa.JPAExpressions.selectOne().from(userAbsencePeriod)
+                .where(userAbsencePeriod.userId.eq(user.esntlId), userAbsencePeriod.rtrcnDt.isNull(),
+                        userAbsencePeriod.absnBgngYmd.loe(today), userAbsencePeriod.absnEndYmd.goe(today))
+                .exists();
     }
 
     private static BooleanExpression and(BooleanExpression left, BooleanExpression right) {

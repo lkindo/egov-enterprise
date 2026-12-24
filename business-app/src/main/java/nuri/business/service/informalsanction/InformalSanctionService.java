@@ -1,5 +1,10 @@
 package nuri.business.service.informalsanction;
 
+import nuri.business.service.system.user.UserAbsencePeriodService;
+import nuri.business.service.user.NotificationReceivers;
+import nuri.business.service.informalsanction.form.LeaveApprovalForm;
+import nuri.business.service.informalsanction.form.ApprovalFormDefinition;
+import nuri.business.service.informalsanction.form.ApprovalForms;
 import lombok.RequiredArgsConstructor;
 import nuri.business.domain.informalsanction.*;
 import nuri.business.domain.user.repository.UserAbsenceRepository;
@@ -48,6 +53,10 @@ public class InformalSanctionService {
     private final SensitiveAuditPort sensitiveAudit;
     /** 결재 알림을 받을 수 있는 사람(계정이 있는 사람)만 고른다. */
     private final ApprovalRecipients approvalRecipients;
+    /** 입력 양식의 정의·검사와 최종 승인 뒤에 할 일. */
+    private final ApprovalForms approvalForms;
+    /** 신청자가 자기 휴가의 부재 표시를 거둔다. */
+    private final UserAbsencePeriodService absencePeriods;
 
     /** 대리결재의 민감 작업 감사 이름 — 대상은 {@code 문서번호/차수/원결재자}. */
     static final String SUBSTITUTE_AUDIT_OPERATION = "SANCTION_DELEGATED_ACT";
@@ -136,6 +145,11 @@ public class InformalSanctionService {
         return commonCodeService.getCodesByGroup(TASK_TYPE_CODE_GROUP);
     }
 
+    /** 기안할 때 고를 수 있는 입력 양식. */
+    public List<ApprovalFormDefinition> getForms() {
+        return approvalForms.definitions();
+    }
+
     /** 상세. 신청자·결재선에 든 사람·참조자·대리결재자만 연다(그 밖의 사람에게는 404). */
     public InformalSanctionDto getInformalSanction(Long id, String participantId) {
         assertCurrentParticipant(participantId);
@@ -149,9 +163,29 @@ public class InformalSanctionService {
         List<InformalSanctionProcess> processes = processRepository.findForDocuments(List.of(id));
         List<InformalSanctionReference> references = referenceRepository.findForDocuments(List.of(id));
         InformalSanctionPageAssembler pageAssembler = pages();
-        return toParticipantDto(informalSanctionMapper, sanction, participantId, lines, history, processes, references,
+        InformalSanctionDto dto = toParticipantDto(informalSanctionMapper, sanction, participantId, lines, history, processes, references,
                 pageAssembler.userNames(List.of(sanction), lines, processes), pageAssembler.absentUsers(lines),
                 pageAssembler.taskTypeNames(), pageAssembler.referenceProfiles(references), true, delegators);
+        dto.setCanEndAbsence(participantId.equals(sanction.getAplcntId()) && "C".equals(sanction.getAprvYn())
+                && SecurityUtil.hasPermission(WITHDRAW_PERMISSION)
+                && absencePeriods.remains(LeaveApprovalForm.documentNo(id)));
+        return dto;
+    }
+
+    /**
+     * 신청자가 승인된 휴가의 부재 표시를 거둔다(미루거나 나와서 일하는 경우). 결재 문서와 승인 기록은 바뀌지 않는다. 남의 문서와 없는
+     * 문서는 같은 404 다.
+     */
+    @Transactional
+    public void endAbsence(Long id) {
+        SecurityUtil.assertPermission("APPROVAL_CANCEL");
+        String actor = SecurityUtil.getCurrentEsntlId()
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHORIZED));
+        if (informalSanctionRepository.findById(Objects.requireNonNull(id))
+                .filter(sanction -> actor.equals(sanction.getAplcntId())).isEmpty()) {
+            throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
+        }
+        absencePeriods.withdraw(actor, LeaveApprovalForm.documentNo(id));
     }
 
     private Optional<InformalSanction> currentSubstitution(Long id, String actor, Set<String> delegators) {
@@ -203,8 +237,9 @@ public class InformalSanctionService {
                 requests == null ? legacyStages(dto) : requests);
         ReferencePlan designated = lineValidator.validateReferences(dto.getAplcntId(), BigDecimal.ONE, lineUsers(stages),
                 references, List.of());
+        String formContent = approvalForms.complete(dto.getFormSeCd(), dto.getFormValues());
         InformalSanction saved = saveNewDocument(dto, stages.getFirst().approverIds().getFirst());
-        createRevision(saved, stages);
+        createRevision(saved, stages, dto.getFormSeCd(), formContent);
         lineValidator.designateReferences(saved, designated, dto.getAplcntId());
         return saved.getIfmlAtrzSn();
     }
@@ -280,11 +315,14 @@ public class InformalSanctionService {
         ReferencePlan designated = lineValidator.validateReferences(sanction.getAplcntId(),
                 sanction.getAtrzCycl().add(BigDecimal.ONE), lineUsers(stages), references,
                 referenceRepository.findForDocuments(List.of(id)));
-        coordinator.currentHistory(sanction).updateResult(sanction);
+        InformalSanctionHistory previous = coordinator.currentHistory(sanction);
+        ApprovalForms.assertStated(previous.getFormSeCd(), dto.getFormSeCd());
+        String formContent = approvalForms.complete(dto.getFormSeCd(), dto.getFormValues());
+        previous.updateResult(sanction);
         replaceAttachmentForResubmission(sanction, dto);
         sanction.resubmit(dto.getTaskSeCd(), requestDate(dto.getReqYmd()), dto.getDocTtl(), dto.getDocCn(),
                 stages.getFirst().approverIds().getFirst());
-        createRevision(sanction, stages);
+        createRevision(sanction, stages, dto.getFormSeCd(), formContent);
         lineValidator.designateReferences(sanction, designated, sanction.getAplcntId());
     }
 
@@ -293,10 +331,20 @@ public class InformalSanctionService {
         confirmInformalSanction(id, aprvYn, opinion, expectedVersion, null);
     }
 
-    /** 승인·반려 및 부재 중 대리결재 처리. */
     @Transactional
     public void confirmInformalSanction(Long id, String aprvYn, String opinion, Integer expectedVersion,
                                         String onBehalfOf) {
+        confirmInformalSanction(id, aprvYn, opinion, expectedVersion, onBehalfOf, null);
+    }
+
+    /**
+     * 승인·반려 및 부재 중 대리결재 처리.
+     *
+     * @param formToken 상세가 준 입력 양식의 확인값. 양식으로 올린 차수의 승인에만 필수다
+     */
+    @Transactional
+    public void confirmInformalSanction(Long id, String aprvYn, String opinion, Integer expectedVersion,
+                                        String onBehalfOf, String formToken) {
         InformalSanctionFollowUpCoordinator coordinator = followUp();
         InformalSanction sanction = coordinator.lock(id);
         String actor = SecurityUtil.getCurrentEsntlId()
@@ -335,6 +383,14 @@ public class InformalSanctionService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "잘못된 결재 상태 코드입니다.");
         }
         InformalSanctionHistory history = coordinator.currentHistory(sanction);
+        // 양식을 모르는 화면(배포 전에 열어 둔 결재함, 옛 연계)과 목록만 읽은 요청은 휴가 기간이나 금액을 보여 주지 않은 채 승인을 보낸다.
+        if ("C".equals(aprvYn) && history.getFormSeCd() != null) {
+            if (!Objects.equals(ApprovalForms.confirmToken(history), formToken)) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                        "입력 양식으로 올린 문서입니다. 화면을 새로고침한 뒤 상세에서 입력한 값을 확인하고 승인해 주세요.");
+            }
+            lockPeopleOnFinalApproval(sanction, lines, ownLine);
+        }
         InformalSanctionNotifier notifier = notifier();
         if (substitute) {
             String principalId = ownLine.getId().getUserId();
@@ -352,6 +408,19 @@ public class InformalSanctionService {
             return;
         }
         advanceAfterApproval(coordinator, sanction, history, lines, ownLine, notifier, actor, opinion);
+    }
+
+    /**
+     * 마지막 승인이면 알림을 받는 사람과 신청자의 행을 계정 삭제와 같은 번호 순으로 먼저 잠근다. 양식의 승인 뒤 처리는 신청자 행을 잠그는데,
+     * 그 앞에 저장하는 대리결재 알림이 다른 사람의 행을 먼저 붙잡으면 여러 계정을 지우는 요청과 서로 기다린다.
+     */
+    private void lockPeopleOnFinalApproval(InformalSanction sanction, List<InformalSanctionDetail> lines, InformalSanctionDetail ownLine) {
+        if (lines.stream().anyMatch(line -> line != ownLine && line.status() != ApprovalStatus.APPROVED)) {
+            return;
+        }
+        Set<String> people = new HashSet<>(Set.of(sanction.getAplcntId(), ownLine.getId().getUserId()));
+        referenceRepository.findForDocuments(List.of(sanction.getIfmlAtrzSn())).forEach(reference -> people.add(reference.getId().getUserId()));
+        new NotificationReceivers(userRepository).lockInOrder(people);
     }
 
     private void handleRejection(InformalSanction sanction, InformalSanctionHistory history,
@@ -381,6 +450,7 @@ public class InformalSanctionService {
             if (next.isEmpty()) {
                 sanction.approve();
                 history.updateResult(sanction);
+                approvalForms.approved(history.getFormSeCd(), history.getInptCn(), sanction.getIfmlAtrzSn(), sanction.getAplcntId());
                 notifier.publishFinalStatus(sanction, actor, opinion, lines);
                 return;
             }
@@ -424,8 +494,9 @@ public class InformalSanctionService {
         return followUp().addReferences(id, references, expectedVersion);
     }
 
-    private void createRevision(InformalSanction sanction, List<ApprovalStageRequest> stages) {
-        historyRepository.saveAndFlush(InformalSanctionHistory.create(sanction));
+    private void createRevision(InformalSanction sanction, List<ApprovalStageRequest> stages, String formSeCd,
+                                String formContent) {
+        historyRepository.saveAndFlush(InformalSanctionHistory.create(sanction).withForm(formSeCd, formContent));
         List<InformalSanctionDetail> lines = new ArrayList<>();
         for (int i = 0; i < stages.size(); i++) {
             ApprovalStageRequest stage = stages.get(i);

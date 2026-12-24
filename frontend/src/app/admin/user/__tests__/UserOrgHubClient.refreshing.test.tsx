@@ -24,7 +24,7 @@ vi.mock('@/services/foundation/system/DeptAdminService', () => ({
 }));
 vi.mock('@/services/foundation/system/UserAbsenceAdminService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/foundation/system/UserAbsenceAdminService')>()),
-  userAbsenceAdminService: { getAbsences: vi.fn(), getAbsence: vi.fn(), updateAbsence: vi.fn() },
+  userAbsenceAdminService: { getAbsences: vi.fn(), getAbsence: vi.fn(), updateAbsence: vi.fn(), getAbsentToday: vi.fn() },
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['USER_READ'], authorizationVersion: 'v1' } }) }));
 vi.mock('next/navigation', () => ({

@@ -54,6 +54,14 @@ public class ApprovalTemporaryDraft extends BaseEntity {
     @Column(name = "atch_file_sn")
     private Long atchFileSn;
 
+    /** 입력 양식 코드. 비면 글로 쓰는 기안이다. {@link #inptCn} 과 함께 있거나 함께 없다. */
+    @Column(length = 12)
+    private String formSeCd;
+
+    /** 적던 양식의 이름과 항목의 JSON 글. 덜 채운 값일 수 있다. */
+    @Column(length = 4000)
+    private String inptCn;
+
     public static ApprovalTemporaryDraft create(String aplcntId, String taskSeCd, String docTtl, String docCn) {
         ApprovalTemporaryDraft draft = new ApprovalTemporaryDraft();
         draft.aplcntId = Objects.requireNonNull(aplcntId);
@@ -66,6 +74,12 @@ public class ApprovalTemporaryDraft extends BaseEntity {
     /** 첨부 묶음을 정한다({@code null} 이면 첨부 없음). 업로더 확인은 서비스가 먼저 한다. */
     public void replaceAttachment(Long atchFileSn) {
         this.atchFileSn = atchFileSn;
+    }
+
+    /** 적던 양식의 내용을 정한다. 둘 다 {@code null} 이면 글로 쓰는 기안이다. */
+    public void replaceForm(String formSeCd, String inptCn) {
+        this.formSeCd = inptCn == null ? null : formSeCd;
+        this.inptCn = inptCn;
     }
 
     /** 내용을 통째로 바꾼다. 바뀐 것이 없어도 수정 시각을 고쳐 버전을 올린다(결재선만 바뀐 저장도 새 버전이다). */

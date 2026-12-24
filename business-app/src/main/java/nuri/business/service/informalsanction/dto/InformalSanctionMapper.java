@@ -41,6 +41,10 @@ public interface InformalSanctionMapper {
     @Mapping(target = "canAddReference", ignore = true)
     @Mapping(target = "onBehalfOfId", ignore = true)
     @Mapping(target = "onBehalfOfNm", ignore = true)
+    @Mapping(target = "form", ignore = true)
+    @Mapping(target = "formSeCd", ignore = true)
+    @Mapping(target = "formValues", ignore = true)
+    @Mapping(target = "canEndAbsence", ignore = true)
     InformalSanctionDto toDto(InformalSanction entity);
 
     /** [V2_151] 앞 차수만 보는 결재자에게는 그 차수 이력의 첨부 묶음을 싣는다(제목·본문을 이력으로 바꾸는 것과 같다). */
