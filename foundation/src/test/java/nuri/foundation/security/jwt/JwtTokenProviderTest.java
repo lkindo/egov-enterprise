@@ -539,6 +539,22 @@ class JwtTokenProviderTest {
         }
     }
 
+    /** 배포 이미지 검사의 예외(CVE-2026-142242)가 기대는 동작이다. 검증용 공개키를 아는 사람은 누구나 이런 토큰을 만들 수 있다. */
+    @Test
+    @DisplayName("🚨 암호화된 토큰(JWE)은 검증용 공개키로 만들었어도 압축을 풀기 전에 거부한다")
+    void encryptedTokenIsRefusedBeforeDecompression() {
+        java.util.Map<?, ?> verifyKeys = (java.util.Map<?, ?>) ReflectionTestUtils.getField(jwtTokenProvider, "ecVerifyKeys");
+        String bomb = Jwts.builder().header().keyId("dev-es256-1").and().subject("a".repeat(5_000_000))
+                .encryptWith((java.security.PublicKey) verifyKeys.get("dev-es256-1"), Jwts.KEY.ECDH_ES, Jwts.ENC.A256GCM)
+                .compressWith(Jwts.ZIP.DEF).compact();
+        assertThat(bomb.length()).as("풀면 5MB 인 작은 토큰").isLessThan(20_000);
+
+        io.jsonwebtoken.JwtParser parser = (io.jsonwebtoken.JwtParser) ReflectionTestUtils.getField(jwtTokenProvider, "jwtParser");
+        assertThat(assertThrows(io.jsonwebtoken.UnsupportedJwtException.class, () -> parser.parse(bomb)))
+                .as("키를 고르는 자리에서 끝나야 복호화와 압축 해제에 닿지 않는다").hasMessage("Signed JWS header is required");
+        assertFalse(jwtTokenProvider.validateToken(bomb));
+    }
+
     @Test
     @DisplayName("잘못된 형식 토큰 검증 실패 (Malformed)")
     void validateToken_Malformed_fail() {

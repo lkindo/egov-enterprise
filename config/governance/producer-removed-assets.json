@@ -8,6 +8,7 @@
     ".github/actions/prepare-gradle",
     ".github/CODEOWNERS",
     "config/pit-duration-profile.json",
+    "config/security/release-scan-exceptions.json",
     "config/ui-navigation-disposition-proposal.json",
     "config/ui-navigation-disposition.schema.json",
     "docs/02-architecture/a-group-decision-recommendations.md",

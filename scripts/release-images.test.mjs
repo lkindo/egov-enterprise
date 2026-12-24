@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import fs, { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
@@ -10,7 +10,7 @@ import { EventEmitter } from 'node:events';
 import { createHash } from 'node:crypto';
 import { publishReleaseImages, runDocker, scanReleaseImages, validateImageScan, validateReleaseManifest, verifyReleaseImages,
   verifyReleaseScanEvidence, validateImageArchive, readImageArchive, RELEASE_SCANNER_IMAGE, RELEASE_SCAN_RECEIPT,
-  releaseCommandStep, reportBlockingFindings } from './release-images.mjs';
+  releaseCommandStep, reportBlockingFindings, activeScanExceptions, RELEASE_SCAN_EXCEPTIONS } from './release-images.mjs';
 import { runSmokeStages, smokeCommand, rawSmokeRequest, validateEncodedSmokeProbe, validateSmokeTableCounts,
   validateSmokeSessionCookies, validateSmokeManagementBoundary, readSmokeCsrfToken, withSmokeCsrf,
   internalSmokeHttp, containerSmokeRequest, INTERNAL_SMOKE_HTTP_SCRIPT, probeDirectApiEncodedPaths } from './run-isolated-release-smoke.mjs';
@@ -1029,6 +1029,51 @@ test('a failed engine step is named by fixed subcommand words only, never by its
   assert.equal(releaseCommandStep(['login', '--password', 'fixture-private-token']), 'engine command');
   const forged = ['run', '--rm', RELEASE_SCANNER_IMAGE, 'image', '--format', 'fixture-private-format', '--input', '/input/../fixture-private'];
   assert.equal(releaseCommandStep(forged), 'scanner image unknown unknown');
+});
+
+const EXCEPTION = { id: 'CVE-2026-142242', purl: 'pkg:maven/io.jsonwebtoken/jjwt-impl@0.13.0', expiresOn: '2027-01-31', reason: '까닭', approval: '승인' };
+const suppressed = (id = EXCEPTION.id, purl = EXCEPTION.purl) => ({ Type: 'vulnerability', Status: 'ignored', Source: '/input/exceptions.yaml',
+  Finding: { VulnerabilityID: id, PkgIdentifier: { PURL: purl }, Severity: 'HIGH' } });
+function exceptionRoot(t, exceptions) {
+  const root = temporaryScanRoot(t); mkdirSync(join(root, 'config', 'security'), { recursive: true });
+  writeFileSync(join(root, RELEASE_SCAN_EXCEPTIONS), JSON.stringify({ exceptions })); return root;
+}
+
+test('the approved scan exception is exactly one package version and blocks again after its last Korean day', t => {
+  const approved = activeScanExceptions(resolve('.'), Date.parse('2026-12-24T12:00:00+09:00'));
+  assert.deepEqual(approved.map(({ id, purl, expiresOn }) => [id, purl, expiresOn]), [[EXCEPTION.id, EXCEPTION.purl, EXCEPTION.expiresOn]]);
+  const root = exceptionRoot(t, [EXCEPTION]);
+  assert.equal(activeScanExceptions(root, Date.parse('2027-01-31T23:59:59+09:00')).length, 1);
+  assert.deepEqual(activeScanExceptions(root, Date.parse('2027-02-01T00:00:00+09:00')), []);
+  assert.deepEqual(activeScanExceptions(temporaryScanRoot(t)), []);
+  for (const wide of [{ purl: 'pkg:maven/io.jsonwebtoken/jjwt-impl' }, { purl: 'pkg:maven/io.jsonwebtoken/*@0.13.0' }, { id: '*' }, { expiresOn: '2027-13-01' },
+    { expiresOn: undefined }, { reason: ' ' }, { approval: undefined }]) {
+    assert.throws(() => activeScanExceptions(exceptionRoot(t, [{ ...EXCEPTION, ...wide }]), 0), /scan evidence/u, JSON.stringify(wide));
+  }
+});
+
+test('a scan accepts only the excepted finding, keeps it in the evidence and otherwise ignores nothing', t => {
+  const identity = validateImageArchive(imageArchives[0].bytes, ids[0]);
+  const judge = (findings, exceptions) => { const report = structuredClone(scanReport(imageArchives[0].configId)); report.Results[1].ExperimentalModifiedFindings = findings;
+    validateImageScan(report, scanSbom(imageArchives[0].configId), identity, exceptions); };
+  judge([suppressed()], [EXCEPTION]);
+  for (const [findings, exceptions] of [[[suppressed()], []], [[suppressed('CVE-2026-1')], [EXCEPTION]], [[suppressed(), suppressed(EXCEPTION.id, EXCEPTION.purl.replace('0.13.0', '0.12.0'))], [EXCEPTION]],
+    [[{ ...suppressed(), Status: 'fixed' }], [EXCEPTION]], [{}, [EXCEPTION]]]) assert.throws(() => judge(findings, exceptions), /scan evidence/u);
+
+  const root = exceptionRoot(t, [{ ...EXCEPTION, expiresOn: '2999-12-31' }]); const runner = scannerFixture(root);
+  const receipt = scanReleaseImages(env, { root, run: runner.run, user: null });
+  const scans = runner.calls.filter(args => args[0] === 'run' && !args.includes('version'));
+  assert.equal(scans.length, 4);
+  for (const args of scans) {
+    assert.equal(args[args.indexOf('--ignorefile') + 1], '/input/exceptions.yaml');
+    assert.equal(args.includes('--show-suppressed'), args[args.indexOf('--format') + 1] === 'json');
+  }
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'release-scan/input/exceptions.yaml'), 'utf8')), { vulnerabilities: [{ id: EXCEPTION.id, purls: [EXCEPTION.purl] }] });
+  assert.deepEqual(receipt.exceptions, [{ id: EXCEPTION.id, purl: EXCEPTION.purl, expiresOn: '2999-12-31' }]);
+
+  const expired = exceptionRoot(t, [{ ...EXCEPTION, expiresOn: '2020-01-01' }]); const blocked = scannerFixture(expired);
+  assert.deepEqual(scanReleaseImages(env, { root: expired, run: blocked.run, user: null }).exceptions, []);
+  assert.ok(blocked.calls.filter(args => args.includes('--ignorefile')).every(args => args[args.indexOf('--ignorefile') + 1] === '/dev/null'));
 });
 
 test('a blocking scan names the public vulnerability facts and stops before evidence is written', t => {
