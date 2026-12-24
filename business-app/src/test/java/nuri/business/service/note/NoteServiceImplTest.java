@@ -488,6 +488,7 @@ class NoteServiceImplTest {
         assertThat(notices.getAllValues())
                 .extracting(nuri.foundation.core.event.NotificationRequestedEvent::receiverEsntlId)
                 .containsExactly("user2", "user3");
+        assertThat(notices.getAllValues()).allSatisfy(notice -> assertThat(notice.topic().code()).isEqualTo("NOTE_ARRIVED"));
     }
 
     /**

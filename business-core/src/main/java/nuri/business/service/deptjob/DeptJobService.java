@@ -83,7 +83,7 @@ public class DeptJobService extends BaseAbstractService {
         if (assigneeEsntlId == null || assigneeEsntlId.isBlank() || assigneeEsntlId.equals(actorEsntlId)) {
             return;
         }
-        people.notify(assigneeEsntlId, deptJob, "업무가 배정되었습니다", null);
+        people.notify(DeptJobNotificationTopics.CHANGE, assigneeEsntlId, deptJob, "업무가 배정되었습니다", null);
     }
 
     /**
@@ -94,7 +94,7 @@ public class DeptJobService extends BaseAbstractService {
         if (previousEsntlId == null || previousEsntlId.isBlank() || previousEsntlId.equals(actorEsntlId)) {
             return;
         }
-        people.notify(previousEsntlId, deptJob, "담당자가 변경되었습니다", null);
+        people.notify(DeptJobNotificationTopics.CHANGE, previousEsntlId, deptJob, "담당자가 변경되었습니다", null);
     }
 
     /**
@@ -290,7 +290,7 @@ public class DeptJobService extends BaseAbstractService {
                 : Set.of();
         LockedUsers lockedUsers = people.lockInOrder(receivers);
         deptJob.changeStatus(statusCode, ServiceTime.now());
-        people.notifyReaders(receivers, lockedUsers, deptJob,
+        people.notifyReaders(DeptJobNotificationTopics.CHANGE, receivers, lockedUsers, deptJob,
                 completing ? "업무가 완료되었습니다" : "업무 완료가 취소되었습니다", null);
     }
 
@@ -455,7 +455,7 @@ public class DeptJobService extends BaseAbstractService {
             if (!Objects.equals(previousPicId, picId)) {
                 notifyAssigneeChange(previousPicId, picId, deptJob);
             }
-            people.notifyReaders(deadlineReceivers, lockedUsers, deptJob,
+            people.notifyReaders(DeptJobNotificationTopics.CHANGE, deadlineReceivers, lockedUsers, deptJob,
                     ddlnYmd == null ? "업무 마감일이 삭제되었습니다" : "업무 마감일이 변경되었습니다",
                     ddlnYmd == null ? null : DeptJobPeople.deadlineText(ddlnYmd));
         };

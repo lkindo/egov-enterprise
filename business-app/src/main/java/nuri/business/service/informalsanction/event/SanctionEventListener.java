@@ -2,6 +2,7 @@ package nuri.business.service.informalsanction.event;
 
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.service.informalsanction.ApprovalRecipients;
+import nuri.business.service.informalsanction.ApprovalNotificationTopics;
 import nuri.foundation.core.event.NotificationRequestedEvent;
 import nuri.foundation.core.job.DurableWorkPort;
 import org.springframework.context.ApplicationEventPublisher;
@@ -81,6 +82,7 @@ public class SanctionEventListener {
         }
         eventPublisher.publishEvent(new NotificationRequestedEvent(
                 event.getEventId(),
+                ApprovalNotificationTopics.RESULT,
                 event.getApplicantId(),
                 "결재 상태 변경",
                 SanctionResultText.bound(String.format("%s가 %s되었습니다.%s",

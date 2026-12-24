@@ -85,7 +85,9 @@ class DeptJobDeadlineReminderSchedulerTest {
     private List<NotificationRequestedEvent> notices(int count) {
         ArgumentCaptor<Object> captured = ArgumentCaptor.forClass(Object.class);
         verify(events, times(count)).publishEvent(captured.capture());
-        return captured.getAllValues().stream().map(NotificationRequestedEvent.class::cast).toList();
+        List<NotificationRequestedEvent> sent = captured.getAllValues().stream().map(NotificationRequestedEvent.class::cast).toList();
+        assertThat(sent).allSatisfy(notice -> assertThat(notice.topic().code()).isEqualTo("JOB_DEADLINE"));
+        return sent;
     }
 
     @Test

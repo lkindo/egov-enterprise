@@ -102,6 +102,7 @@ class ScheduleReminderSchedulerTest {
         order.verify(attendees).findBySchedule(1L);
         assertThat(sent).extracting(NotificationRequestedEvent::receiverEsntlId).containsExactly("A", "OWNER");
         assertThat(sent.getFirst().content()).isEqualTo("주간 회의 (2026-12-24 14:00~15:00)");
+        assertThat(sent.getFirst().topic().code()).isEqualTo("SCHDL_REMIND");
         verify(transactions).commit(any());
     }
 

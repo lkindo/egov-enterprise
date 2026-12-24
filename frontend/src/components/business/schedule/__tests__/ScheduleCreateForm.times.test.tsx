@@ -279,15 +279,21 @@ describe('일정 입력 창의 참석자', () => {
     expect((await submitted()).attendeeIds).toEqual([]);
   });
 
-  it('등록하는 본인은 넣지 않고 이유를 알린다', async () => {
+  it.each([
+    ['미리 알림을 고르면 알림도 받는다고', true, '당일 오전 9시', '등록한 사람은 참석자로 넣지 않아도 일정을 볼 수 있고, 시작 알림을 끄지 않았으면 미리 알림도 받습니다.'],
+    ['미리 알림이 없으면 볼 수 있다고만', true, null, '등록한 사람은 참석자로 넣지 않아도 일정을 볼 수 있습니다.'],
+    ['알림 기능이 없으면 볼 수 있다고만', false, null, '등록한 사람은 참석자로 넣지 않아도 일정을 볼 수 있습니다.'],
+  ])('등록하는 본인은 넣지 않고, %s 알린다', async (_label, notifies, picked, message) => {
     const user = userEvent.setup();
-    renderForm();
+    mocks.notifies = notifies;
+    renderForm({ defaultYmd: '29991224' });
+    if (picked) await user.selectOptions(reminder(), picked);
 
     // 한 글자 검색은 보내지 않으므로 두 글자로 찾는다.
     mocks.search.mockResolvedValue([{ esntlId: 'USR_ME', userNm: '나본인' }]);
     await pickAttendee(user, '나본인');
 
-    expect(mocks.toast).toHaveBeenCalledWith('등록한 사람은 참석자로 넣지 않아도 일정을 보고 미리 알림을 받습니다.', 'info');
+    expect(mocks.toast).toHaveBeenCalledWith(message, 'info');
     expect(screen.queryByRole('list', { name: '참석자 목록' })).not.toBeInTheDocument();
   });
 

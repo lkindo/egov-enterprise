@@ -110,7 +110,7 @@ public class DeptJobDeadlineReminderScheduler {
             return false;
         }
         DeptJob deptJob = deptJobRepository.findById(candidate.deptTaskSn()).orElseThrow();
-        people.notify(receiver, deptJob,
+        people.notify(DeptJobNotificationTopics.DEADLINE, receiver, deptJob,
                 window.today().equals(deptJob.getDdlnYmd()) ? "업무 마감일이 오늘입니다" : "업무 마감일이 내일입니다",
                 DeptJobPeople.deadlineText(deptJob.getDdlnYmd()));
         return true;

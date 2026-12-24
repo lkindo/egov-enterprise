@@ -339,7 +339,7 @@ public class SmsAsyncProcessor {
     private void publishNotice(String keyPrefix, long smsTrsmSn, String recipientEsntlId, String title, String content) {
         UUID key = UUID.nameUUIDFromBytes((keyPrefix + smsTrsmSn).getBytes(StandardCharsets.UTF_8));
         eventPublisher.publishEvent(new nuri.foundation.core.event.NotificationRequestedEvent(
-                key, recipientEsntlId, title, content, SMS_ADMIN_PATH));
+                key, SmsNotificationTopics.FAILED, recipientEsntlId, title, content, SMS_ADMIN_PATH));
     }
 
     private static boolean isUnclaimedPending(SmsRecptn row) {

@@ -2142,6 +2142,20 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/notifications/settings",
+    "handler": "nuri.api.controller.business.notification.NotificationApiController#getNotificationSettings",
+    "access": "AUTHENTICATED",
+    "permission": null
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/notifications/settings",
+    "handler": "nuri.api.controller.business.notification.NotificationApiController#changeNotificationSetting",
+    "access": "AUTHENTICATED",
+    "permission": null
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/polls",
     "handler": "nuri.api.controller.business.poll.PollApiController#getPolls",
     "access": "PERMISSION",

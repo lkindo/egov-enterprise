@@ -18,6 +18,7 @@ import nuri.business.service.notification.dto.NotificationDto;
 import nuri.business.service.notification.dto.NotificationMapper;
 import nuri.business.service.system.job.DurableWorkDispatcher;
 import nuri.foundation.core.event.NotificationRequestedEvent;
+import nuri.foundation.core.notification.NotificationTopic;
 import nuri.foundation.core.persistence.DistributedSchedulerLock;
 import nuri.foundation.core.persistence.VendorSqlDialect;
 import nuri.foundation.core.util.ServiceTime;
@@ -46,6 +47,7 @@ import static org.mockito.Mockito.*;
 @Import(AuthorizationSchemaRehearsalTestConfiguration.class)
 @ActiveProfiles({"test", "tc"})
 class NotificationDurabilityIntegrationTest {
+    private static final NotificationTopic KIND = NotificationTopic.always("DIRECT_SENT", "직접 보낸 알림", "보낸 때");
     @Autowired NotificationService notifications;
     @Autowired NotificationRepository inbox;
     @Autowired NotificationMapper notificationMapper;
@@ -67,7 +69,7 @@ class NotificationDurabilityIntegrationTest {
         jdbc.update("INSERT INTO tb_user_info(esntl_id,user_id,pswd,user_nm,user_stts_cd,lck_yn,sbscrb_ymd) "
                 + "VALUES (?,?,'test-fixture-only',?,'P','N','20260928')", receiver, receiver, receiver);
         transaction = new TransactionTemplate(manager);
-        request = new NotificationRequestedEvent(receiver, "private-title", "private-body" + "x".repeat(3988), "/note");
+        request = new NotificationRequestedEvent(KIND, receiver, "private-title", "private-body" + "x".repeat(3988), "/note");
         transport = mock(SimpMessagingTemplate.class);
         authenticate();
     }
@@ -135,7 +137,7 @@ class NotificationDurabilityIntegrationTest {
         assertThat(enqueue()).isEqualTo(id);
         assertThat(inboxCount()).isEqualTo(1);
         assertThat(intentCount()).isEqualTo(1);
-        var changed = new NotificationRequestedEvent(request.eventId(), receiver, "changed", request.content(), request.linkUrl());
+        var changed = new NotificationRequestedEvent(request.eventId(), KIND, receiver, "changed", request.content(), request.linkUrl());
         assertThatThrownBy(() -> transaction.execute(status -> notifications.createForEvent(changed)))
                 .isInstanceOf(IllegalStateException.class);
         notifications.deleteNotification(id, receiver);

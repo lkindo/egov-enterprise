@@ -1,5 +1,6 @@
 package nuri.foundation.core.event;
 
+import nuri.foundation.core.notification.NotificationTopic;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -7,12 +8,15 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 @DisplayName("NotificationRequestedEvent 단위 테스트")
 class NotificationRequestedEventTest {
 
+    private static final NotificationTopic TOPIC = NotificationTopic.always("APRV_RESULT", "결재 결과", "결재가 끝난 때");
+
     private static NotificationRequestedEvent event(String receiver) {
-        return new NotificationRequestedEvent(receiver, "결재 상태 변경", "결재(ID:7)가 승인 되었습니다.", "/approvals");
+        return new NotificationRequestedEvent(TOPIC, receiver, "결재 상태 변경", "결재(ID:7)가 승인 되었습니다.", "/approvals");
     }
 
     @Test
@@ -20,6 +24,7 @@ class NotificationRequestedEventTest {
     void preservesRequestPayload() {
         NotificationRequestedEvent request = event("USRCNFRM_0001");
 
+        assertThat(request.topic()).isEqualTo(TOPIC);
         assertThat(request.receiverEsntlId()).isEqualTo("USRCNFRM_0001");
         assertThat(request.title()).isEqualTo("결재 상태 변경");
         assertThat(request.content()).isEqualTo("결재(ID:7)가 승인 되었습니다.");
@@ -30,7 +35,7 @@ class NotificationRequestedEventTest {
     @DisplayName("링크가 없는 알림도 유효하다 — 모든 사건이 갈 곳을 갖지는 않는다")
     void allowsMissingLink() {
         NotificationRequestedEvent withoutLink =
-                new NotificationRequestedEvent("USRCNFRM_0001", "제목", "본문", null);
+                new NotificationRequestedEvent(TOPIC, "USRCNFRM_0001", "제목", "본문", null);
 
         assertThat(withoutLink.linkUrl()).isNull();
         assertThat(withoutLink.hasReceiver()).isTrue();
@@ -54,9 +59,16 @@ class NotificationRequestedEventTest {
         assertThat(event("USRCNFRM_0001").hasReceiver()).isTrue();
     }
 
+    @Test
+    @DisplayName("종류 없는 알림은 만들 수 없다 — 받는 사람이 끌 수 있는지 정해지지 않는다")
+    void requiresTopic() {
+        assertThatNullPointerException().isThrownBy(() -> new NotificationRequestedEvent(null, "USRCNFRM_0001", "제목", "본문", null))
+                .withMessage("topic");
+    }
+
     @Test void replayPreservesIdentityAndDistinctEventsDoNotCollapse() {
         var original = event("USRCNFRM_0001");
-        assertThat(original).isEqualTo(new NotificationRequestedEvent(original.eventId(), original.receiverEsntlId(),
+        assertThat(original).isEqualTo(new NotificationRequestedEvent(original.eventId(), original.topic(), original.receiverEsntlId(),
                 original.title(), original.content(), original.linkUrl()));
         assertThat(original.eventId()).isNotEqualTo(event("USRCNFRM_0001").eventId());
     }

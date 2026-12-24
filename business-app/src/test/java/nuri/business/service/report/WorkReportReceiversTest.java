@@ -129,7 +129,12 @@ class WorkReportReceiversTest {
     private List<NotificationRequestedEvent> notices() {
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
         verify(events, org.mockito.Mockito.atLeast(0)).publishEvent(captor.capture());
-        return captor.getAllValues().stream().map(NotificationRequestedEvent.class::cast).toList();
+        List<NotificationRequestedEvent> sent = captor.getAllValues().stream().map(NotificationRequestedEvent.class::cast).toList();
+        java.util.Map<String, String> kinds = java.util.Map.of("업무 보고가 도착했습니다", "RPT_ARRIVED",
+                "업무 보고에 의견이 달렸습니다", "RPT_OPINION", "업무 보고의 의견이 바뀌었습니다", "RPT_OPINION",
+                "의견이 달린 업무 보고가 삭제되었습니다", "RPT_REMOVED");
+        assertThat(sent).allSatisfy(notice -> assertThat(notice.topic().code()).as(notice.title()).isEqualTo(kinds.get(notice.title())));
+        return sent;
     }
 
     @Test

@@ -257,7 +257,7 @@ class AssignmentRecipientIntegrityIntegrationTest {
     private long notificationCount() {
         // 실제 notification 소비자를 사용해 이 통합 검증의 선택 도메인 의존성도 명시한다.
         return List.of(sender, active, waiting, disabled, missing).stream()
-                .mapToLong(receiver -> notificationRepository.searchNotificationsByReceiver(receiver, null, null,
+                .mapToLong(receiver -> notificationRepository.searchNotificationsByReceiver(receiver, null, null, true, List.of(),
                         org.springframework.data.domain.PageRequest.of(0, 1)).getTotalElements()).sum();
     }
 

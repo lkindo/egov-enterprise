@@ -18,9 +18,9 @@ describe('notification controls accessibility', () => {
         unreadCount={2}
         centerHref="/admin/notifications"
         notifications={[
-          { id: 31, title: '시스템 공지', message: '점검 안내입니다.', time: '방금 전', isRead: false, type: 'SYSTEM' },
-          { id: 32, title: '새 쪽지', message: '확인할 쪽지가 있습니다.', time: '방금 전', isRead: false, type: 'ACTIVITY', linkUrl: '/note' },
-          { id: 33, title: '확인 완료 공지', message: '이미 확인한 알림입니다.', time: '조금 전', isRead: true, type: 'SYSTEM' },
+          { id: 31, title: '시스템 공지', message: '점검 안내입니다.', time: '방금 전', isRead: false },
+          { id: 32, title: '새 쪽지', message: '확인할 쪽지가 있습니다.', time: '방금 전', isRead: false, linkUrl: '/note' },
+          { id: 33, title: '확인 완료 공지', message: '이미 확인한 알림입니다.', time: '조금 전', isRead: true },
         ]}
       />,
     );
@@ -51,7 +51,6 @@ describe('notification controls accessibility', () => {
           message: '확인이 필요합니다.',
           time: '방금 전',
           isRead: false,
-          type: 'SECURITY',
         }]}
       />,
     );
@@ -83,7 +82,6 @@ describe('notification controls accessibility', () => {
             message: '확인할 쪽지가 있습니다.',
             time: '방금 전',
             isRead: false,
-            type: 'ACTIVITY',
             linkUrl: '/note',
           },
           {
@@ -92,7 +90,6 @@ describe('notification controls accessibility', () => {
             message: '확인할 결재가 있습니다.',
             time: '방금 전',
             isRead: false,
-            type: 'ACTIVITY',
             linkUrl: '/approvals',
           },
         ]}
@@ -128,7 +125,6 @@ describe('notification controls accessibility', () => {
           message: '점검 안내입니다.',
           time: '방금 전',
           isRead: false,
-          type: 'SYSTEM',
         }]}
       />,
     );
@@ -153,7 +149,6 @@ describe('notification controls accessibility', () => {
           message: '이미 확인한 알림입니다.',
           time: '조금 전',
           isRead: true,
-          type: 'SYSTEM',
         }]}
       />,
     );
@@ -183,7 +178,6 @@ describe('notification controls accessibility', () => {
           message: '확인이 필요합니다.',
           time: '방금 전',
           isRead: false,
-          type: 'SYSTEM',
         }]}
       />,
     );
@@ -204,7 +198,6 @@ describe('notification controls accessibility', () => {
           message: '이미 확인했습니다.',
           time: '방금 전',
           isRead: true,
-          type: 'SYSTEM',
         }]}
       />,
     );
@@ -222,7 +215,6 @@ describe('notification controls accessibility', () => {
           message: '이미 확인했습니다.',
           time: '방금 전',
           isRead: true,
-          type: 'SYSTEM',
         }]}
       />,
     );

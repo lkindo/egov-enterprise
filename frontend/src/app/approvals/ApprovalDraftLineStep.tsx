@@ -275,7 +275,7 @@ export function ApprovalDraftLineStep({
         <h3 id="approval-referees-heading" className="font-semibold">참조자 (선택)</h3>
         <p id="approval-referee-help" className="text-sm text-muted-foreground">
           {notifies
-            ? '참조자는 결재하지 않고 문서를 읽기만 합니다. 지정하면 알림이 가고, 문서가 승인·반려·회수되어도 계속 읽을 수 있으며 지정은 되돌릴 수 없습니다. 결재 조회 권한이 있는 사용 중인 사람을 결재선과 겹치지 않게 한 문서에 '
+            ? '참조자는 결재하지 않고 문서를 읽기만 합니다. 지정하면 참조 알림을 끄지 않은 사람에게 알림이 가고, 문서가 승인·반려·회수되어도 계속 읽을 수 있으며 지정은 되돌릴 수 없습니다. 결재 조회 권한이 있는 사용 중인 사람을 결재선과 겹치지 않게 한 문서에 '
             : '참조자는 결재하지 않고 문서를 읽기만 합니다. 지정하면 문서가 승인·반려·회수되어도 계속 읽을 수 있으며 지정은 되돌릴 수 없습니다. 결재 조회 권한이 있는 사용 중인 사람을 결재선과 겹치지 않게 한 문서에 '}
           {REFERENCE_LIMIT}명까지 지정할 수 있습니다.
         </p>
@@ -315,7 +315,7 @@ export function ApprovalDraftLineStep({
           <div className="space-y-1 rounded-md border border-dashed border-border p-3 text-sm">
             <p>
               {notifies
-                ? '이번 차수에 지정하지 않았지만 이 문서를 계속 읽는 참조자입니다. 다시 지정하면 이번 차수의 최종 결과 알림도 받습니다.'
+                ? '이번 차수에 지정하지 않았지만 이 문서를 계속 읽는 참조자입니다. 다시 지정하면 이번 차수의 최종 결과 알림도 갑니다(참조 알림을 끈 사람 제외).'
                 : '이번 차수에 지정하지 않았지만 이 문서를 계속 읽는 참조자입니다.'}
             </p>
             <ul aria-label="계속 읽는 이전 참조자" className="space-y-1">

@@ -115,7 +115,9 @@ class DeptJobCommentServiceTest {
     private List<NotificationRequestedEvent> notices(int count) {
         ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
         verify(eventPublisher, org.mockito.Mockito.times(count)).publishEvent(events.capture());
-        return events.getAllValues().stream().map(NotificationRequestedEvent.class::cast).toList();
+        List<NotificationRequestedEvent> sent = events.getAllValues().stream().map(NotificationRequestedEvent.class::cast).toList();
+        assertThat(sent).allSatisfy(notice -> assertThat(notice.topic().code()).isEqualTo("JOB_COMMENT"));
+        return sent;
     }
 
     @Test

@@ -355,9 +355,9 @@ test('Notification: 일반 사용자 알림함의 페이지 이동·갱신·읽�
         await page.goto('/admin/notifications');
         await expect(row(11)).toBeVisible();
         await expect(page.getByRole('button', { name: '알림 보내기', exact: true })).toHaveCount(0);
-        await page.getByRole('button', { name: '모두 읽음', exact: true }).click();
+        await page.getByRole('button', { name: '받은 알림 모두 읽음', exact: true }).click();
         await expect.poll(async () => (await inbox()).filter(item => item.readYn === 'Y').length).toBe(11);
-        await expect(page.getByRole('button', { name: '모두 읽음', exact: true })).toBeDisabled();
+        await expect(page.getByRole('button', { name: '받은 알림 모두 읽음', exact: true })).toBeDisabled();
 
         await row(11).getByRole('button', { name: `${title(11)} 삭제` }).click();
         await page.getByRole('dialog', { name: '알림 삭제' }).getByRole('button', { name: '삭제', exact: true }).click();
@@ -367,6 +367,100 @@ test('Notification: 일반 사용자 알림함의 페이지 이동·갱신·읽�
         await expect.poll(async () => (await inbox()).map(item => item.notiTtlNm)).not.toContain(title(11));
         await page.goto('about:blank');
     } finally {
+        await recipient.dispose();
+    }
+});
+
+test('Notification: 참조 알림을 끄면 벨에 오지 않고 참조함에는 남으며, 결재 차례 알림은 그대로 온다', async ({ adminRequest, request, actorPage, baseURL }) => {
+    if (!baseURL) throw new Error('알림 여정에는 격리 브라우저 URL이 필요합니다.');
+    const recipient = await createVisualAdmin(adminRequest, baseURL, { group: 'ROLE_USER' });
+    const approver = await createVisualAdmin(adminRequest, baseURL, { group: 'ROLE_USER' });
+    const taskCode = 'E2ETASK';
+    const marker = `수신 설정 ${recipient.userId}`;
+    const submit = async (title: string, data: Record<string, unknown>) => {
+        const submitted = await adminRequest.post('/api/v1/approvals', { data: { taskSeCd: taskCode, docTtl: `${marker} ${title}`, ...data } });
+        expect(submitted.status(), `${title} 상신`).toBe(201);
+    };
+    /** 결재는 알림을 같은 트랜잭션에 저장하므로, 상신 응답을 받은 뒤 빠진 것은 늦은 것이 아니라 만들지 않은 것이다. */
+    const inbox = async () => {
+        const response = await request.get(`${API_BASE}/notifications`, {
+            headers: recipient.authorization, params: { searchWrd: marker, page: 1, size: 50 },
+        });
+        expect(response.status(), '받은 알림 조회').toBe(200);
+        const list = (await response.json()).data.list as { notiTtlNm: string; notiSeNm: string }[];
+        return list.map(item => `${item.notiSeNm}: ${item.notiTtlNm}`);
+    };
+    try {
+        await adminRequest.post('/api/v1/admin/system/codes/detail', {
+            data: { cdId: 'COM075', dtlCd: taskCode, dtlCdNm: 'E2E 업무', dtlCdExpln: 'e2e 결재 완주용', useYn: 'Y' },
+        });
+        const { page } = await actorPage({ storageState: recipient.storageState });
+        await page.goto('/admin/notifications');
+        const openSettings = page.getByRole('button', { name: '수신 설정', exact: true });
+        await waitForHydration(openSettings);
+        await openSettings.click();
+        const dialog = page.getByRole('dialog', { name: '알림 수신 설정' });
+        const references = dialog.getByRole('switch', { name: '참조 문서' });
+        await expect(references).toBeChecked();
+        await expect(dialog.getByRole('region', { name: '항상 받는 알림' })).toContainText('내가 처리할 결재');
+        const [saved] = await Promise.all([
+            page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/notifications/settings' && response.request().method() === 'PUT'),
+            references.click(),
+        ]);
+        expect(saved.status(), '수신 설정 저장').toBe(200);
+        await expect(references).toHaveAttribute('aria-busy', 'false');
+        await expect(references).not.toBeChecked();
+
+        await submit('참조로 지정', { stages: [{ kind: 'APPROVAL', approverIds: [approver.esntlId] }], references: [recipient.esntlId] });
+        expect(await inbox()).toEqual([]);
+        await submit('결재 차례', { stages: [{ kind: 'APPROVAL', approverIds: [recipient.esntlId] }] });
+        expect(await inbox()).toEqual(['내가 처리할 결재: 결재 순서 도래']);
+
+        // 벨에는 결재 차례 하나만 온다. 새 계정이라 읽지 않은 알림이 이것뿐이다.
+        await page.reload();
+        const bell = page.getByRole('button', { name: '알림, 읽지 않음 1건' });
+        await expect(bell).toBeVisible();
+        await waitForHydration(bell);
+        await bell.click();
+        const drawer = page.getByRole('dialog', { name: '알림 센터' });
+        await expect(drawer).toContainText('결재 순서 도래');
+        await expect(drawer).not.toContainText('참조로 지정되었습니다');
+        await page.keyboard.press('Escape');
+        await expect(drawer).toHaveCount(0);
+
+        // 다시 열어도 꺼져 있고, 분류로 거르면 결재 차례 알림만 보인다.
+        const table = page.getByRole('table', { name: '받은 알림 목록' });
+        const turn = table.getByRole('row').filter({ hasText: `${marker} 결재 차례` });
+        await expect(turn).toContainText('내가 처리할 결재');
+        await waitForHydration(openSettings);
+        const category = page.getByRole('combobox', { name: '알림 분류' });
+        await expect(category).toBeEnabled();
+        await category.click();
+        await page.getByRole('option', { name: '쪽지', exact: true }).click();
+        await expect(table).toContainText('이 분류에 알림이 없습니다.');
+        await category.click();
+        await page.getByRole('option', { name: '결재', exact: true }).click();
+        await expect(turn).toBeVisible();
+
+        await openSettings.click();
+        await expect(references).not.toBeChecked();
+        await references.click();
+        await expect(references).toHaveAttribute('aria-busy', 'false');
+        await expect(references).toBeChecked();
+        await submit('다시 켠 뒤 참조', { stages: [{ kind: 'APPROVAL', approverIds: [approver.esntlId] }], references: [recipient.esntlId] });
+        expect((await inbox()).sort()).toEqual(['내가 처리할 결재: 결재 순서 도래', '참조 문서: 참조로 지정되었습니다']);
+
+        const api = trackApiRequests(page);
+        await dialog.getByRole('button', { name: '닫기', exact: true }).last().click();
+        await expect(dialog).toHaveCount(0);
+        await api.settled(openSettings);
+        // 알림을 끈 동안 지정된 문서도 참조함에는 그대로 있다.
+        await page.goto('/approvals?tab=REFERENCED');
+        await expect(page.getByRole('tab', { name: '참조된 결재' })).toHaveAttribute('aria-selected', 'true');
+        await expect(page.getByText(`${marker} 참조로 지정`, { exact: true }).first()).toBeVisible();
+        await page.goto('about:blank');
+    } finally {
+        await approver.dispose();
         await recipient.dispose();
     }
 });

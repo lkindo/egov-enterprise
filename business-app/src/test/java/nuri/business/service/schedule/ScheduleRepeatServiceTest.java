@@ -180,6 +180,8 @@ class ScheduleRepeatServiceTest {
     }
 
     private List<Tuple> notices() {
+        assertThat(events).map(NotificationRequestedEvent.class::cast).allSatisfy(event -> assertThat(event.topic().code())
+                .isEqualTo(event.title().equals("참석자가 불참으로 답했습니다") ? "SCHDL_ANSWER" : "SCHDL_CHANGE"));
         return events.stream().map(NotificationRequestedEvent.class::cast)
                 .map(event -> tuple(event.receiverEsntlId(), event.title(), event.content(), event.linkUrl())).toList();
     }

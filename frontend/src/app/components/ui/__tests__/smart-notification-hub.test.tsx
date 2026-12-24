@@ -39,6 +39,11 @@ function serve(overrides: Partial<Record<string, (args: Args) => unknown>> = {})
         return { list: [UNREAD, READ], total: 2, page: 0, size: 20, totalPage: 1 };
       case 'getUnreadCount':
         return 1;
+      case 'getNotificationSettings':
+        return [
+          { category: 'APPROVAL', categoryNm: '결재', items: [] },
+          { category: 'BOARD', categoryNm: '게시판', items: [] },
+        ];
       default:
         return null;
     }
@@ -108,6 +113,55 @@ describe('SmartNotificationHub', () => {
       .toEqual({ query: { searchWrd: '결재', readYn: 'N', page: 1, size: 20 } }));
   });
 
+  it('분류는 서버 조건으로 거르고 첫 쪽부터 다시 읽으며, 없으면 그 분류에 없다고 말한다', async () => {
+    const user = userEvent.setup();
+    serve({ getNotifications: ({ query }) => (query?.category
+      ? { list: [], total: 0, page: 0, size: 20, totalPage: 0 }
+      : { list: [UNREAD, READ], total: 45, page: 0, size: 20, totalPage: 3 }) });
+    renderHub();
+    await user.click(await screen.findByRole('button', { name: '다음 페이지' }));
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1]).toEqual({ query: { page: 2, size: 20 } }));
+
+    await user.click(screen.getByRole('combobox', { name: '알림 분류' }));
+    await user.click(await screen.findByRole('option', { name: '게시판' }));
+
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1]).toEqual({ query: { category: 'BOARD', page: 1, size: 20 } }));
+    expect(await screen.findByText('이 분류에 알림이 없습니다.')).toBeInTheDocument();
+    // 앞 목록의 쪽 번호로 새 분류를 묻지 않는다. 표가 빈 쪽을 첫 쪽으로 되돌려도 그 전에 없는 쪽을 한 번 묻는다.
+    expect(calls('getNotifications').map(([, args]) => (args as Args).query).filter(query => query?.category && query.page !== 1)).toEqual([]);
+
+    // 읽은 알림은 있을 수 있으므로 그 분류에 알림이 없다고 말하지 않는다.
+    await user.click(screen.getByRole('button', { name: /읽지 않은 알림/ }));
+    expect(await screen.findByText('이 분류에 읽지 않은 알림이 없습니다.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '전체 알림' }));
+
+    await user.click(screen.getByRole('combobox', { name: '알림 분류' }));
+    await user.click(await screen.findByRole('option', { name: '모든 분류' }));
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1]).toEqual({ query: { page: 1, size: 20 } }));
+  });
+
+  it('저장된 분류와 종류를 보이고, 종류가 없던 때의 알림은 제목에 무엇이 들었든 분류 없음이다', async () => {
+    serve({ getNotifications: () => ({
+      list: [{ ...UNREAD, categoryNm: '결재', notiSeNm: '내가 처리할 결재' }, { ...READ, notiTtlNm: '보안 점검' }],
+      total: 2, page: 0, size: 20, totalPage: 1,
+    }) });
+    renderHub();
+
+    const kept = within((await screen.findByText('결재 요청')).closest('tr')!);
+    expect(kept.getByText('결재')).toBeInTheDocument();
+    expect(kept.getByText('내가 처리할 결재')).toBeInTheDocument();
+    expect(within(screen.getByText('보안 점검').closest('tr')!).getByText('분류 없음')).toBeInTheDocument();
+  });
+
+  it('분류를 불러오지 못하면 고를 수 없게 두고 목록은 그대로 보인다', async () => {
+    serve({ getNotificationSettings: () => { throw new Error('서버 오류'); } });
+    renderHub();
+
+    expect(await screen.findByText('결재 요청')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '알림 분류' })).toHaveTextContent('분류를 불러오지 못함'));
+    expect(screen.getByRole('combobox', { name: '알림 분류' })).toBeDisabled();
+  });
+
   it('읽지 않은 알림 수를 서버 수치로 말한다', async () => {
     renderHub();
     expect(await screen.findByRole('button', { name: '읽지 않은 알림 1건' })).toBeInTheDocument();
@@ -162,7 +216,7 @@ describe('SmartNotificationHub', () => {
     serve({ markAllAsRead: () => 5 });
     renderHub();
     await screen.findByText('결재 요청');
-    const button = screen.getByRole('button', { name: '모두 읽음' });
+    const button = screen.getByRole('button', { name: '받은 알림 모두 읽음' });
     await waitFor(() => expect(button).toBeEnabled());
 
     act(() => { button.click(); button.click(); });
@@ -175,7 +229,7 @@ describe('SmartNotificationHub', () => {
     serve({ getUnreadCount: () => 0 });
     renderHub();
     await screen.findByRole('button', { name: '읽지 않은 알림 0건' });
-    expect(screen.getByRole('button', { name: '모두 읽음' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '받은 알림 모두 읽음' })).toBeDisabled();
   });
 
   it('행 읽음 연타를 막고 읽기 목록을 유지하며 실패를 알린다', async () => {
@@ -201,7 +255,7 @@ describe('SmartNotificationHub', () => {
     markAllAsReadOperation.mockReturnValueOnce(pending.promise);
     serve({ markAllAsRead: markAllAsReadOperation });
     renderHub();
-    const button = await screen.findByRole('button', { name: '모두 읽음' });
+    const button = await screen.findByRole('button', { name: '받은 알림 모두 읽음' });
     await waitFor(() => expect(button).toBeEnabled());
     act(() => { button.click(); button.click(); });
     await waitFor(() => expect(markAllAsReadOperation).toHaveBeenCalledTimes(1));

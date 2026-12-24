@@ -7,9 +7,9 @@
     "nativeFormFiles": 79,
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
-    "formlessWriteBoundaries": 27,
+    "formlessWriteBoundaries": 28,
     "secondaryActionBoundaries": 110,
-    "candidateCount": 222
+    "candidateCount": 223
   },
   "entries": [
     {
@@ -42,6 +42,22 @@
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
         "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardPostsTab.test.tsx"
+      ]
+    },
+    {
+      "key": "formless-write:frontend/src/app/admin/notifications/NotificationSettingsDialog.tsx#SettingRow",
+      "kind": "formless-write",
+      "file": "frontend/src/app/admin/notifications/NotificationSettingsDialog.tsx",
+      "owner": "SettingRow",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/notifications/__tests__/NotificationSettingsDialog.test.tsx"
       ]
     },
     {

@@ -208,7 +208,7 @@ public class ApprovalApiController {
                     + "임시저장을 이어 써서 올리면 temporaryDraftSn·temporaryDraftVersion 을 함께 보냅니다 — 상신과 같은 트랜잭션에서 "
                     + "그 임시저장을 지우며, 이미 상신했거나 버전이 다르면 409, 둘 중 하나만 보내면 400 입니다. 상신이 실패하면 임시저장은 남습니다. "
                     + "참조자(references)를 함께 지정할 수 있습니다 — 사용 중이고 결재 조회 권한이 있는 사람만, 결재선과 겹치지 않게 20명까지이며 "
-                    + "지정된 사람은 알림을 받고 그 문서를 계속 읽습니다(되돌릴 수 없습니다).")
+                    + "지정된 사람은 그 문서를 계속 읽고(되돌릴 수 없습니다), 참조 알림을 끄지 않았으면 알림을 받습니다.")
     @nuri.api.support.ConflictResponse("함께 보낸 임시저장을 이미 상신했거나 그 버전이 다름")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -253,7 +253,7 @@ public class ApprovalApiController {
             description = "지금 차례인 결재자가 참조자를 더합니다. 아직 차례가 아니면 403, 이미 처리했거나 기안자가 이 차수에 참조자를 지정했거나 "
                     + "문서가 진행 중이 아니거나 버전이 다르면 409 입니다. 사용 중이고 결재 조회 권한이 있는 사람만, 결재선과 겹치지 않게 한 문서에 "
                     + "서로 다른 사람 20명까지이며 이 차수에 이미 참조자인 사람은 무시합니다. 지금 차수에 새로 지정한 사람 수를 돌려주고, 이 "
-                    + "문서에 처음 참조되는 사람에게 알림이 갑니다. 되돌릴 수 없습니다.")
+                    + "문서에 처음 참조되는 사람에게 알림이 갑니다(참조 알림을 끈 사람 제외). 되돌릴 수 없습니다.")
     @nuri.api.support.ConflictResponse("이미 처리했거나, 기안자가 이 차수에 참조자를 지정했거나, 문서가 진행 중이 아니거나, 버전이 다름")
     @PostMapping("/{id}/references")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#addReferences')")

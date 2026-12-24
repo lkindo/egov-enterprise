@@ -231,8 +231,15 @@ class ApprovalReferenceServiceTest {
     private List<NotificationRequestedEvent> notifications() {
         ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
         verify(eventPublisher, org.mockito.Mockito.atLeast(0)).publishEvent(events.capture());
-        return events.getAllValues().stream().filter(NotificationRequestedEvent.class::isInstance)
+        List<NotificationRequestedEvent> sent = events.getAllValues().stream().filter(NotificationRequestedEvent.class::isInstance)
                 .map(NotificationRequestedEvent.class::cast).toList();
+        // 할 일을 알리는 문구가 끌 수 있는 종류로 나가면 받는 사람이 놓친다.
+        java.util.Map<String, String> kinds = java.util.Map.of("결재 순서 도래", "APRV_TODO",
+                "참조로 지정되었습니다", "APRV_REF",
+                "결재가 완료되었습니다", "APRV_REF");
+        assertThat(sent).filteredOn(event -> kinds.containsKey(event.title()))
+                .allSatisfy(event -> assertThat(event.topic().code()).as(event.title()).isEqualTo(kinds.get(event.title())));
+        return sent;
     }
 
     private List<NotificationRequestedEvent> notifications(String title) {
@@ -727,6 +734,9 @@ class ApprovalReferenceServiceTest {
         assertThat(toReference.content()).isEqualTo("「원래 제목」 결재(번호 7)가 반려되었습니다. 참조로 받은 문서입니다.");
         assertThat(toReference.linkUrl()).isEqualTo("/approvals?tab=REFERENCED&doc=7");
         assertThat(toReference.eventId()).isNotEqualTo(toPeer.eventId());
+        // 같은 제목이지만 참조자는 끌 수 있고, 처리할 필요가 없어진 결재자는 끌 수 없다.
+        assertThat(toReference.topic().code()).isEqualTo("APRV_REF");
+        assertThat(toPeer.topic().code()).isEqualTo("APRV_RESULT");
     }
 
     /**

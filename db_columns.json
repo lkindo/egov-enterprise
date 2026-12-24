@@ -4996,6 +4996,38 @@
     "column_name": "noti_sn"
   },
   {
+    "table_name": "tb_user_noti",
+    "column_name": "noti_se_cd"
+  },
+  {
+    "table_name": "tb_user_noti_stng",
+    "column_name": "rcvr_id"
+  },
+  {
+    "table_name": "tb_user_noti_stng",
+    "column_name": "noti_se_cd"
+  },
+  {
+    "table_name": "tb_user_noti_stng",
+    "column_name": "rcptn_rjt_yn"
+  },
+  {
+    "table_name": "tb_user_noti_stng",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_user_noti_stng",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_user_noti_stng",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_user_noti_stng",
+    "column_name": "mdfcn_dt"
+  },
+  {
     "table_name": "tb_web_log",
     "column_name": "crt_dt"
   },

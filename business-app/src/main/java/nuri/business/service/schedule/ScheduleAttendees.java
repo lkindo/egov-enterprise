@@ -199,13 +199,15 @@ final class ScheduleAttendees {
     /** 모은 알림을 보낸다. 받을 자격은 여기서 한 번에 본다. */
     void send(ScheduleNotices notices, LockedUsers lockedUsers) {
         notices.forEach(receivers.notifiable(notices.people(), lockedUsers, READ_PERMISSION), (receiver, message) ->
-                eventPublisher.publishEvent(new NotificationRequestedEvent(receiver, message.title(), message.content(), message.url())));
+                eventPublisher.publishEvent(new NotificationRequestedEvent(message.topic(), receiver, message.title(), message.content(),
+                        message.url())));
     }
 
     void remind(Schedule schedule, Collection<String> candidates, LockedUsers lockedUsers) {
         Occurrence occurrence = Occurrence.of(schedule);
         receivers.notifiable(candidates, lockedUsers, READ_PERMISSION).forEach(receiver -> eventPublisher.publishEvent(
-                new NotificationRequestedEvent(receiver, "일정 시작 알림", occurrence.describe(0), occurrence.url())));
+                new NotificationRequestedEvent(ScheduleNotificationTopics.REMIND, receiver, "일정 시작 알림", occurrence.describe(0),
+                        occurrence.url())));
     }
 
     static boolean endedAt(SchedulePeriod period, LocalDateTime now) {

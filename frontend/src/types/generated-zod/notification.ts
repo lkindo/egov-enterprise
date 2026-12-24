@@ -6,6 +6,12 @@
 import { z } from 'zod';
 import { FieldErrorItemRequestSchema, FieldErrorItemResponseSchema, FieldErrorItemSchema } from './_shared';
 
+export const NotificationSettingRequestSchema = /*#__PURE__*/ (() => z.object({
+  notiSeCd: z.string().min(0).max(12),
+  received: z.boolean(),
+}))();
+export type NotificationSettingRequest = z.infer<typeof NotificationSettingRequestSchema>;
+
 export const NotificationDtoSchema = /*#__PURE__*/ (() => z.object({
   notiSn: z.number().int().optional(),
   notiTtlNm: z.string().min(0).max(100),
@@ -13,6 +19,9 @@ export const NotificationDtoSchema = /*#__PURE__*/ (() => z.object({
   notiDt: z.iso.datetime({ offset: true, local: true }).optional(),
   notiIvlVal: z.string().min(0).max(100).optional(),
   rcvrId: z.string().min(0).max(20).optional(),
+  notiSeCd: z.string().min(0).max(12).optional(),
+  notiSeNm: z.string().optional(),
+  categoryNm: z.string().optional(),
   readYn: z.string().min(0).max(1).optional(),
   linkUrl: z.string().min(0).max(2000).optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
@@ -63,6 +72,43 @@ export const ApiResponseNotificationDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type ApiResponseNotificationDto = z.infer<typeof ApiResponseNotificationDtoSchema>;
 
+export const ApiResponseListNotificationSettingGroupDtoSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => NotificationSettingGroupDtoSchema)).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponseListNotificationSettingGroupDto = z.infer<typeof ApiResponseListNotificationSettingGroupDtoSchema>;
+
+export const NotificationSettingGroupDtoSchema = /*#__PURE__*/ (() => z.object({
+  category: z.string(),
+  categoryNm: z.string(),
+  items: z.array(z.lazy(() => NotificationSettingItemDtoSchema)),
+}))();
+export type NotificationSettingGroupDto = z.infer<typeof NotificationSettingGroupDtoSchema>;
+
+export const NotificationSettingItemDtoSchema = /*#__PURE__*/ (() => z.object({
+  notiSeCd: z.string(),
+  notiSeNm: z.string(),
+  description: z.string(),
+  declinable: z.boolean(),
+  received: z.boolean(),
+}))();
+export type NotificationSettingItemDto = z.infer<typeof NotificationSettingItemDtoSchema>;
+
+export const NotificationSettingRequestRequestSchema = /*#__PURE__*/ (() => z.object({
+  notiSeCd: z.string().min(0).max(12),
+  received: z.boolean(),
+}))();
+
+export const NotificationSettingRequestResponseSchema = /*#__PURE__*/ (() => z.object({
+  notiSeCd: z.string().min(0).max(12),
+  received: z.boolean(),
+}))();
+
 export const NotificationDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   notiTtlNm: z.string().min(0).max(100),
   notiCn: z.string().min(0).max(4000).optional(),
@@ -76,6 +122,9 @@ export const NotificationDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   notiDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   notiIvlVal: z.string().min(0).max(100).optional().nullable(),
   rcvrId: z.string().min(0).max(20).optional().nullable(),
+  notiSeCd: z.string().min(0).max(12).optional().nullable(),
+  notiSeNm: z.string().optional().nullable(),
+  categoryNm: z.string().optional().nullable(),
   readYn: z.string().min(0).max(1).optional().nullable(),
   linkUrl: z.string().min(0).max(2000).optional().nullable(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
@@ -157,4 +206,52 @@ export const ApiResponseNotificationDtoResponseSchema = /*#__PURE__*/ (() => z.o
   data: z.lazy(() => NotificationDtoResponseSchema).optional().nullable(),
   timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const ApiResponseListNotificationSettingGroupDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => NotificationSettingGroupDtoRequestSchema.strict())).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponseListNotificationSettingGroupDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.array(z.lazy(() => NotificationSettingGroupDtoResponseSchema)).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const NotificationSettingGroupDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  category: z.string(),
+  categoryNm: z.string(),
+  items: z.array(z.lazy(() => NotificationSettingItemDtoRequestSchema.strict())),
+}))();
+
+export const NotificationSettingGroupDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  category: z.string(),
+  categoryNm: z.string(),
+  items: z.array(z.lazy(() => NotificationSettingItemDtoResponseSchema)),
+}))();
+
+export const NotificationSettingItemDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  notiSeCd: z.string(),
+  notiSeNm: z.string(),
+  description: z.string(),
+  declinable: z.boolean(),
+  received: z.boolean(),
+}))();
+
+export const NotificationSettingItemDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  notiSeCd: z.string(),
+  notiSeNm: z.string(),
+  description: z.string(),
+  declinable: z.boolean(),
+  received: z.boolean(),
 }))();

@@ -361,6 +361,7 @@ class SmsAsyncProcessorTest {
         verify(events).publishEvent(captor.capture());
         assertThat(captor.getValue().content()).contains("2건 중 1건").doesNotContain(PHONE, "01000000002", "private body");
         assertThat(captor.getValue().linkUrl()).isEqualTo(SmsAsyncProcessor.SMS_ADMIN_PATH);
+        assertThat(captor.getValue().topic().code()).isEqualTo("SMS_FAILED");
     }
 
     @Test void notificationFailureRetriesStoredRejectionWithSameEventAndNoAdditionalPost() {

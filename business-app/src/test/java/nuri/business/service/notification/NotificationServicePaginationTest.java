@@ -50,7 +50,7 @@ class NotificationServicePaginationTest extends BusinessIntegrationTestSupport {
     @DisplayName("수신자 알림 목록의 첫 페이지와 전체 페이지 수를 반환한다")
     void getNotificationList_WithPagination() {
         Pageable pageable = PageRequest.of(0, 10);
-        Page<NotificationDto> result = notificationService.getNotificationList("testUser", null, null, pageable);
+        Page<NotificationDto> result = notificationService.getNotificationList("testUser", null, null, null, pageable);
         assertThat(result.getTotalElements()).isEqualTo(25);
         assertThat(result.getTotalPages()).isEqualTo(3);
         assertThat(result.getNumber()).isEqualTo(0);
@@ -61,7 +61,7 @@ class NotificationServicePaginationTest extends BusinessIntegrationTestSupport {
     @DisplayName("수신자 알림 목록의 두 번째 페이지를 반환한다")
     void getNotificationList_SecondPage() {
         Pageable pageable = PageRequest.of(1, 10);
-        Page<NotificationDto> result = notificationService.getNotificationList("testUser", null, null, pageable);
+        Page<NotificationDto> result = notificationService.getNotificationList("testUser", null, null, null, pageable);
         assertThat(result.getNumber()).isEqualTo(1);
         assertThat(result.getContent()).hasSize(10);
         assertThat(result.getTotalPages()).isEqualTo(3);
@@ -85,7 +85,7 @@ class NotificationServicePaginationTest extends BusinessIntegrationTestSupport {
         entityManager.clear();
 
         List<Long> ids = notificationService
-                .getNotificationList("testUser", null, null, PageRequest.of(0, 25))
+                .getNotificationList("testUser", null, null, null, PageRequest.of(0, 25))
                 .getContent().stream()
                 .map(NotificationDto::getNotiSn)
                 .toList();
@@ -97,11 +97,11 @@ class NotificationServicePaginationTest extends BusinessIntegrationTestSupport {
     @Test
     @DisplayName("[DIP B4 P2] 읽음 조건 N 은 서버에서 읽지 않은 알림만 페이지로 준다")
     void getNotificationList_filtersUnreadOnServer() {
-        Page<NotificationDto> unread = notificationService.getNotificationList("testUser", null, "N", PageRequest.of(0, 10));
+        Page<NotificationDto> unread = notificationService.getNotificationList("testUser", null, "N", null, PageRequest.of(0, 10));
         assertThat(unread.getTotalElements()).isEqualTo(20);
         assertThat(unread.getContent()).allMatch(dto -> "N".equals(dto.getReadYn()));
 
-        Page<NotificationDto> read = notificationService.getNotificationList("testUser", null, "Y", PageRequest.of(0, 10));
+        Page<NotificationDto> read = notificationService.getNotificationList("testUser", null, "Y", null, PageRequest.of(0, 10));
         assertThat(read.getTotalElements()).isEqualTo(5);
     }
 

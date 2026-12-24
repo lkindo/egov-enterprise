@@ -236,7 +236,8 @@ public class ReservationService {
             return;
         }
         receivers.notifiable(List.of(reservation.getBkrId()), users, "RSVT_READ")
-                .forEach(booker -> eventPublisher.publishEvent(new NotificationRequestedEvent(booker, title, content, MY_RESERVATIONS)));
+                .forEach(booker -> eventPublisher.publishEvent(new NotificationRequestedEvent(ReservationNotificationTopics.CHANGE, booker,
+                        title, content, MY_RESERVATIONS)));
     }
 
     private Page<ReservationDto> describe(Page<Reservation> page, LocalDateTime now) {

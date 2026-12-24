@@ -270,7 +270,9 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
     const { esntlId, userNm, deptNm } = person;
     if (!esntlId || attendees.includes(esntlId)) return;
     if (esntlId === user?.esntlId && (!isEdit || initialData?.frstRgtrId === user?.id)) {
-      toast('등록한 사람은 참석자로 넣지 않아도 일정을 보고 미리 알림을 받습니다.', 'info');
+      toast(canNotify && reminder && !reminderPassed(reminder, beginYmd ?? '', beginHm ?? '', allDay)
+        ? '등록한 사람은 참석자로 넣지 않아도 일정을 볼 수 있고, 시작 알림을 끄지 않았으면 미리 알림도 받습니다.'
+        : '등록한 사람은 참석자로 넣지 않아도 일정을 볼 수 있습니다.', 'info');
       return;
     }
     setPeople((current) => new Map(current).set(esntlId, { esntlId, userNm, deptNm }));
@@ -562,7 +564,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
                 <FormDescription className="text-xs">
                   {reminderPassed(reminder ?? '', beginYmd ?? '', beginHm ?? '', allDay)
                     ? repeatUnit ? '알림 시각이 지난 일정에는 보내지 않습니다.' : '알림 시각이 지나 보내지 않습니다.'
-                    : '등록자와 불참하지 않은 참석자가 받습니다.'}
+                    : '등록자와 불참하지 않은 참석자가 받습니다. 시작 알림을 끈 사람은 받지 않습니다.'}
                 </FormDescription>
                 <FormMessage className="text-xs font-bold text-destructive-emphasis mt-1 ml-1" />
               </FormItem>

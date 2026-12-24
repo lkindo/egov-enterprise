@@ -1338,6 +1338,18 @@
       ]
     },
     {
+      "method": "PUT",
+      "path": "/api/v1/notifications/settings",
+      "handler": "nuri.api.controller.business.notification.NotificationApiController#changeNotificationSetting",
+      "policy": "STRICT_SELF",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.notification.NotificationApiController#changeNotificationSetting')",
+      "routeGate": "EXPLICIT_AUTHENTICATED",
+      "guardRef": "NotificationSettingService#change",
+      "handlerRequiredTokens": [
+        "notificationSettingService.change(userDetails.getUsername(), request)"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/polls",
       "handler": "nuri.api.controller.business.poll.PollApiController#createPoll",
@@ -5507,6 +5519,23 @@
       ]
     },
     {
+      "target": "NotificationSettingService#change",
+      "source": "business-app/src/main/java/nuri/business/service/notification/NotificationSettingService.java",
+      "policy": "STRICT_SELF",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "userRepository.findByEsntlIdForUpdate(userId)",
+        "settingRepository.findById(new NotificationSettingId(userId, topic.code()))",
+        "NotificationSetting.of(userId, topic.code())"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrAdmin",
+        "SecurityUtil.hasPermission(",
+        "assertOwnerOrPermission"
+      ]
+    },
+    {
       "target": "SatisfactionService#assertCanModify",
       "source": "business-app/src/main/java/nuri/business/service/board/SatisfactionService.java",
       "policy": "OWNER_OR_ADMIN",
@@ -8528,6 +8557,20 @@
       "handler": "nuri.api.controller.business.notification.NotificationApiController#markAllAsRead",
       "access": "PERMISSION",
       "permission": "NOTI_ACK"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/notifications/settings",
+      "handler": "nuri.api.controller.business.notification.NotificationApiController#getNotificationSettings",
+      "access": "AUTHENTICATED",
+      "permission": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/notifications/settings",
+      "handler": "nuri.api.controller.business.notification.NotificationApiController#changeNotificationSetting",
+      "access": "AUTHENTICATED",
+      "permission": null
     },
     {
       "method": "GET",

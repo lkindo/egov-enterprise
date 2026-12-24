@@ -131,6 +131,7 @@ class BoardEventListenerTest {
                 org.mockito.ArgumentCaptor.forClass(nuri.foundation.core.event.NotificationRequestedEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
         assertThat(captor.getValue().receiverEsntlId()).isEqualTo("USRCNFRM_AUTHOR");
+        assertThat(captor.getValue().topic().code()).isEqualTo("BBS_COMMENT");
         assertThat(captor.getValue().eventId()).isEqualTo(event.eventId());
         assertThat(captor.getValue().content()).contains("홍길동").contains("연차 신청 안내");
         assertThat(captor.getValue().linkUrl()).contains("BBS_01").contains("1");

@@ -91,6 +91,7 @@ class ScheduleAttendanceServiceTest {
 
         service.respond(1L, "DECLINE", 3);
         assertThat(events).singleElement().isInstanceOfSatisfying(NotificationRequestedEvent.class, event -> {
+            assertThat(event.topic().code()).isEqualTo("SCHDL_ANSWER");
             assertThat(event.receiverEsntlId()).isEqualTo("OWNER");
             assertThat(event.content()).isEqualTo("주간 회의 (2999-12-24 14:00~15:00)");
             assertThat(event.linkUrl()).isEqualTo("/smart-toolkit/schedule/1");

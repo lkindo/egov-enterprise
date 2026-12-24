@@ -1046,16 +1046,16 @@ describe('생성 마법사가 만드는 상태를 사실대로 말한다', () =>
     expect(hub, '알림 허브를 찾지 못했다 — 계약이 vacuous 하다').toContain('SmartNotificationHub');
     expect(hub).not.toContain('우선순위');
     expect(hub).not.toContain("'critical'");
-    // 분류는 제목 추론이라는 사실을 헤더가 밝힌다.
-    expect(hub).toContain('분류(제목 기준)');
 
-    // 서버 DTO 에 두 축이 없다는 것이 판정 근거다 — 생기면 red 가 되어 열을 되살릴 때를 알려 준다.
+    // 서버 DTO 에 우선순위가 없다는 것이 판정 근거다 — 생기면 red 가 되어 열을 되살릴 때를 알려 준다.
     const dto = codeOfRepo(
       'business-app/src/main/java/nuri/business/service/notification/dto/NotificationDto.java',
     );
     expect(dto, '알림 DTO 를 찾지 못했다 — 계약이 vacuous 하다').toContain('notiTtlNm');
     expect(dto).not.toContain('priority');
-    expect(dto).not.toContain('notiSeCd');
+    // 분류는 서버가 저장한 종류에서 온다. 제목으로 짐작하지 않는다.
+    expect(dto).toContain('categoryNm');
+    expect(hub).toContain('item.categoryNm');
   });
 
   it('업무 허브·게시판 마스터의 조회 조건이 서버 술어와 일치한다', () => {
