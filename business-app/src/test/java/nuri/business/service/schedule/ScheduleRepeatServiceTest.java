@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -481,6 +482,21 @@ class ScheduleRepeatServiceTest {
             time.when(ServiceTime::now).thenAnswer(call -> now.get());
             assertCode(() -> attendance.respondFollowing(1L, "DECLINE", 3, "WAIT", seen("WAIT", 2)), CommonErrorCode.CONCURRENT_MODIFICATION);
         }
+        assertThat(invited.get(2L).getFirst().getAtndRspnsCd()).isEqualTo("WAIT");
+        assertThat(events).isEmpty();
+    }
+
+    @Test
+    @DisplayName("일정을 기다리는 사이 지금 일정의 참석자에서 빠졌어도 이후 일정이 바뀌었다고만 알린다")
+    void doesNotTellWhyTheAnswerWasRefusedAfterWaiting() {
+        signIn("a", "A", "USER");
+        doAnswer(call -> {
+            given(1, "B");
+            return null;
+        }).when(schedules).refreshForUpdate(rows.get(1L));
+
+        assertCode(() -> attendance.respondFollowing(1L, "DECLINE", 3, "WAIT", seen("WAIT", 2)), CommonErrorCode.CONCURRENT_MODIFICATION);
+
         assertThat(invited.get(2L).getFirst().getAtndRspnsCd()).isEqualTo("WAIT");
         assertThat(events).isEmpty();
     }

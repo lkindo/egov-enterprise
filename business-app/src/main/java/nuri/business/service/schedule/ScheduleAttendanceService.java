@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ScheduleAttendanceService {
 
     /** 화면이 본 것과 달라졌다는 뜻의 거절. 함께 답할 때는 무엇이 달라졌는지 가려 말하지 않는다. */
-    private static final Set<CommonErrorCode> CHANGED_MEANWHILE = Set.of(CommonErrorCode.ACCESS_DENIED, CommonErrorCode.RESOURCE_NOT_FOUND,
+    private static final Set<CommonErrorCode> CHANGED_MEANWHILE = Set.of(CommonErrorCode.RESOURCE_NOT_FOUND,
             CommonErrorCode.CONCURRENT_MODIFICATION);
 
     private final ScheduleRepository scheduleRepository;
@@ -84,8 +84,9 @@ public class ScheduleAttendanceService {
         } catch (ObjectRetrievalFailureException deletedWhileWaiting) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
-        ScheduleAttendee mine = attendeeRepository.findById(new ScheduleAttendeeId(schdlSn, esntlId))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.ACCESS_DENIED));
+        // 함께 답할 때는 앞에서 참석자임을 보았으므로, 여기서 없으면 기다리는 사이 빠진 것이다.
+        ScheduleAttendee mine = attendeeRepository.findById(new ScheduleAttendeeId(schdlSn, esntlId)).orElseThrow(() ->
+                following.isEmpty() ? new BusinessException(CommonErrorCode.ACCESS_DENIED) : ScheduleFollowing.changed());
         EntityVersions.assertCurrent(version, schedule.getVersion());
 
         List<Schedule> others = lockFollowing(schedule, following);

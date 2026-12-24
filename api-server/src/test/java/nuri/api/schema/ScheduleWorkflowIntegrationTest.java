@@ -440,7 +440,7 @@ class ScheduleWorkflowIntegrationTest {
             attendance.respondFollowing(first, "DECLINE", opened.getVersion(), opened.getMyAtndRspnsCd(), opened.getFollowingInvitations());
         });
 
-        assertThat(outcome).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+        assertThat(outcome).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_schdl_atd a JOIN tb_schdl_info s ON s.schdl_sn=a.schdl_sn WHERE s.rept_schdl_sn=?",
                 Long.class, first)).isZero();
     }
