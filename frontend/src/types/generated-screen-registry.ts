@@ -472,6 +472,20 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     ]
   },
   {
+    "route": "/admin/operation/resources",
+    "label": "예약 자원 관리",
+    "labelSource": "menu",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["RSRC_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"RSRC_CREATE","action":"CREATE","source":"write"},
+      {"code":"RSRC_READ","action":"READ","source":"entry"},
+      {"code":"RSRC_UPDATE","action":"UPDATE","source":"write"}
+    ]
+  },
+  {
     "route": "/admin/operation/rewards",
     "label": "포상 기록 관리",
     "labelSource": "menu",
@@ -1305,6 +1319,34 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     ]
   },
   {
+    "route": "/reservations",
+    "label": "회의실·차량 예약",
+    "labelSource": "menu",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["RSVT_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"RSVT_CREATE","action":"CREATE","source":"write"},
+      {"code":"RSVT_READ","action":"READ","source":"entry"},
+      {"code":"RSVT_UPDATE","action":"UPDATE","source":"write"}
+    ]
+  },
+  {
+    "route": "/reservations/mine",
+    "label": "내 예약",
+    "labelSource": "route-ledger",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["RSVT_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"RSVT_CREATE","action":"CREATE","source":"write"},
+      {"code":"RSVT_READ","action":"READ","source":"entry"},
+      {"code":"RSVT_UPDATE","action":"UPDATE","source":"write"}
+    ]
+  },
+  {
     "route": "/search",
     "label": "통합 검색",
     "labelSource": "menu",
@@ -1590,6 +1632,9 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "POLL_READ",
       "POLL_VOTE",
       "POPUP_READ",
+      "RSVT_CREATE",
+      "RSVT_READ",
+      "RSVT_UPDATE",
       "SATISFY_CREATE",
       "SATISFY_DELETE",
       "SATISFY_READ",
@@ -1613,7 +1658,9 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
     "screens": [
       "/admin/notifications",
       "/admin/operation/memo-reports",
-      "/events"
+      "/events",
+      "/reservations",
+      "/reservations/mine"
     ],
     "relatedScreens": [
       "/admin/collaboration",
@@ -2107,6 +2154,27 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
     ],
     "screens": [
       "/admin/user/manage"
+    ],
+    "relatedScreens": []
+  },
+  {
+    "id": "reservation-operations",
+    "name": "회의실·차량 예약 운영",
+    "description": "예약 담당자에게 회의실·차량의 등록과 수정, 다른 사람의 예약 조회와 변경·취소를 맡깁니다.",
+    "protected": false,
+    "permissions": [
+      "RSRC_CREATE",
+      "RSRC_READ",
+      "RSRC_UPDATE",
+      "RSVT_READ",
+      "RSVT_READ_ALL",
+      "RSVT_UPDATE",
+      "RSVT_UPDATE_ALL"
+    ],
+    "screens": [
+      "/admin/operation/resources",
+      "/reservations",
+      "/reservations/mine"
     ],
     "relatedScreens": []
   }

@@ -2411,6 +2411,83 @@
       "action": "PIN",
       "name": "게시글 · 상단 고정",
       "defaultGroups": []
+    },
+    {
+      "code": "RSVT_CREATE",
+      "domain": "RSVT",
+      "action": "CREATE",
+      "name": "회의실·차량 예약 · 등록",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "RSVT_READ",
+      "domain": "RSVT",
+      "action": "READ",
+      "name": "회의실·차량 예약 · 조회",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "RSVT_READ_ALL",
+      "domain": "RSVT",
+      "action": "READ_ALL",
+      "name": "회의실·차량 예약 · 조회 대행",
+      "defaultGroups": []
+    },
+    {
+      "code": "RSVT_UPDATE",
+      "domain": "RSVT",
+      "action": "UPDATE",
+      "name": "회의실·차량 예약 · 수정",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "RSVT_UPDATE_ALL",
+      "domain": "RSVT",
+      "action": "UPDATE_ALL",
+      "name": "회의실·차량 예약 · 수정 대행",
+      "defaultGroups": []
+    },
+    {
+      "code": "RSRC_CREATE",
+      "domain": "RSRC",
+      "action": "CREATE",
+      "name": "예약 자원 · 등록",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM"
+      ]
+    },
+    {
+      "code": "RSRC_READ",
+      "domain": "RSRC",
+      "action": "READ",
+      "name": "예약 자원 · 조회",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM"
+      ]
+    },
+    {
+      "code": "RSRC_UPDATE",
+      "domain": "RSRC",
+      "action": "UPDATE",
+      "name": "예약 자원 · 수정",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM"
+      ]
     }
   ],
   "pagePermissionModes": {
@@ -2474,6 +2551,9 @@
     ],
     "/admin/operation/memo-reports": [
       "MEMO_RPT_READ"
+    ],
+    "/admin/operation/resources": [
+      "RSRC_READ"
     ],
     "/admin/operation/rewards": [
       "REWARD_READ"
@@ -2675,6 +2755,12 @@
     "/note": [],
     "/pages": [],
     "/pages/[slug]": [],
+    "/reservations": [
+      "RSVT_READ"
+    ],
+    "/reservations/mine": [
+      "RSVT_READ"
+    ],
     "/search": [],
     "/smart-toolkit/dept-job": [],
     "/smart-toolkit/dept-job/[id]": [],

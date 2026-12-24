@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 2,
+  "id": "reservation",
+  "label": "회의실·차량 예약",
+  "presentation": {
+    "area": "work",
+    "order": 6,
+    "summary": "회의실·차량의 빈 시간 조회와 예약"
+  },
+  "backend": {
+    "frontendOnly": false,
+    "supportFiles": []
+  },
+  "owns": {
+    "tables": [
+      "tb_rsrc_info",
+      "tb_rsvt_info"
+    ],
+    "sequences": [],
+    "sharedTables": [],
+    "frontend": [
+      "src/app/reservations",
+      "src/app/admin/operation/resources",
+      "src/components/business/reservation",
+      "src/services/business/reservation"
+    ],
+    "frontendAny": [],
+    "routes": [
+      "/reservations",
+      "/admin/operation/resources"
+    ],
+    "exactRoutes": [],
+    "menuTabs": [],
+    "permissionDomains": [
+      "RSVT",
+      "RSRC"
+    ],
+    "gates": [
+      {
+        "file": "api-server/src/test/java/nuri/api/schema/ReservationConcurrencyIntegrationTest.java",
+        "alsoRequires": []
+      }
+    ],
+    "rbacMatrix": null,
+    "markerBlocks": [],
+    "commonCodeGroups": []
+  },
+  "dependsOn": [],
+  "foreignKeys": [],
+  "requires": [],
+  "integrates": [
+    {
+      "to": "notification",
+      "via": "event:NotificationRequestedEvent",
+      "reason": "알림 기능이 없으면 예약 담당자가 예약을 바꾸거나 취소해도 예약자에게 알림이 가지 않습니다. 예약자는 내 예약에서 바뀐 일시와 취소 사유를 확인합니다."
+    }
+  ],
+  "registrationOnly": {
+    "events": [],
+    "contributions": [],
+    "ports": []
+  },
+  "requirements": [],
+  "unassignedPermissions": [
+    {
+      "code": "RSVT_READ_ALL",
+      "bundle": "reservation-operations",
+      "protected": false,
+      "effect": "다른 사람의 예약에서 예약자와 사용 목적을 봅니다. 배정하기 전에는 관리자도 남의 예약을 시간만 볼 수 있습니다."
+    },
+    {
+      "code": "RSVT_UPDATE_ALL",
+      "bundle": "reservation-operations",
+      "protected": false,
+      "effect": "다른 사람의 예약을 바꾸거나 취소합니다. 예약 전체 조회 권한이 함께 있어야 하며, 배정하기 전에는 예약한 사람만 취소할 수 있습니다."
+    }
+  ]
+}

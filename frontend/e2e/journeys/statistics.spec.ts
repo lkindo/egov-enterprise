@@ -342,7 +342,7 @@ test.describe('지표 조회와 파일', () => {
     await openScreen(page, '/admin/stats/board');
     await click(page, /설문조사 분석/);
     await expect(visibleText(page, title).first()).toBeVisible();
-    await downloaded(page, () => click(page, '엑셀 내보내기'));
+    await downloaded(page, () => click(page, '엑셀 내보내기'), title);
   });
 
   test('성공 로그인 통계의 기간 합계와 표의 다음 쪽을 확인하고 갱신 후 파일을 내려받는다', async ({ adminPage: page }) => {

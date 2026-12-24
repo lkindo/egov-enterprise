@@ -475,6 +475,16 @@
       ]
     },
     {
+      "file": "reservation/ReservationService.java",
+      "owner": "reservation",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
       "file": "reward/attachment/RewardAttachmentSourceContributor.java",
       "owner": "reward",
       "target": "file",

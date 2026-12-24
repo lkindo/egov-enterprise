@@ -391,7 +391,12 @@ test.describe('응답 통계와 설문 선택', () => {
     const summary = page.locator('details').filter({ hasText: '등록된 설문지' });
     await summary.locator('summary').click();
     await expect(summary).toContainText('총 사용자');
-    await expect(summary).toContainText(String(query.total));
+    // 같은 묶음의 다른 시험도 설문을 만든다. 화면의 수는 열기 전과 뒤에 센 수 사이여야 한다.
+    await expect(summary).toContainText(/등록된 설문지\d+건/);
+    const shown = Number(/등록된 설문지(\d+)건/.exec((await summary.textContent()) ?? '')?.[1]);
+    const after = (await readData(adminApi, url, { page: 1, size: 10 })).total;
+    expect(shown, '등록된 설문지 수').toBeGreaterThanOrEqual(Math.min(query.total, after));
+    expect(shown, '등록된 설문지 수').toBeLessThanOrEqual(Math.max(query.total, after));
     await waitForAction(page, sys + '/statistics/summary', () => page.reload());
     await summary.locator('summary').click();
     await expect(summary).toContainText('등록된 설문지');

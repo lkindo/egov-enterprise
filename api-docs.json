@@ -231,8 +231,16 @@
       "description": "도움말(안내문, 온라인 매뉴얼) API"
     },
     {
+      "name": "Reservation Resource Admin",
+      "description": "예약 자원 관리 API"
+    },
+    {
       "name": "SMS Management",
       "description": "문자 메시지 관리 API (Admin)"
+    },
+    {
+      "name": "Reservation",
+      "description": "회의실·차량 예약 API"
     },
     {
       "name": "WebLog",
@@ -1488,6 +1496,190 @@
           },
           "409": {
             "description": "읽은 버전과 다른 회차가 있음 (code: C013)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reservations/{rsvtSn}": {
+      "get": {
+        "tags": [
+          "Reservation"
+        ],
+        "summary": "예약 상세 조회",
+        "description": "예약자이거나 전체 조회 권한이 있어야 합니다. 아니면 없는 예약과 같은 404 입니다.",
+        "operationId": "getReservation",
+        "parameters": [
+          {
+            "name": "rsvtSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseReservationDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Reservation"
+        ],
+        "summary": "예약 변경",
+        "description": "예약자이거나 변경 대행 권한이 있어야 합니다. 이미 시작한 예약은 종료 일시와 사용 목적만 바꿀 수 있습니다.",
+        "operationId": "updateReservation",
+        "parameters": [
+          {
+            "name": "rsvtSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReservationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013), 그 시간에 다른 예약이 있거나 이미 끝났거나 취소된 예약임 (code: C014)",
             "content": {
               "application/json": {
                 "schema": {
@@ -11267,6 +11459,109 @@
         }
       }
     },
+    "/api/v1/admin/operation/resources/{rsrcSn}": {
+      "put": {
+        "tags": [
+          "Reservation Resource Admin"
+        ],
+        "summary": "예약 자원 수정",
+        "description": "사용 안 함으로 바꾸면 새 예약과 일시 변경을 막습니다. 이미 있는 예약은 그대로 남습니다.",
+        "operationId": "updateReservationResource",
+        "parameters": [
+          {
+            "name": "rsrcSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReservationResourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/operation/external-hr/{evntSn}/{otsdHrId}": {
       "get": {
         "tags": [
@@ -13968,6 +14263,88 @@
           },
           "403": {
             "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reservations": {
+      "post": {
+        "tags": [
+          "Reservation"
+        ],
+        "summary": "예약",
+        "description": "자원을 정한 시간 동안 예약합니다. 저장되면 확정입니다. 시작은 넣고 종료는 넣지 않으므로 앞 예약이 끝나는 시각에 바로 시작할 수 있습니다.",
+        "operationId": "createReservation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReservationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseLong"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "그 시간에 다른 예약이 있거나 예약을 받지 않는 자원임 (code: C014)",
             "content": {
               "application/json": {
                 "schema": {
@@ -23873,6 +24250,170 @@
         }
       }
     },
+    "/api/v1/admin/operation/resources": {
+      "get": {
+        "tags": [
+          "Reservation Resource Admin"
+        ],
+        "summary": "예약 자원 목록",
+        "description": "구분과 이름 순입니다. 이름의 일부로 찾을 수 있습니다.",
+        "operationId": "getReservationResources",
+        "parameters": [
+          {
+            "name": "rsrcNm",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 10,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageResponseReservationResourceDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Reservation Resource Admin"
+        ],
+        "summary": "예약 자원 등록",
+        "operationId": "createReservationResource",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReservationResourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseLong"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/system/files": {
       "post": {
         "tags": [
@@ -25404,6 +25945,109 @@
           },
           "409": {
             "description": "읽은 버전과 다르거나 답이 바뀐 회차가 있음 (code: C013)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reservations/{rsvtSn}/cancel": {
+      "patch": {
+        "tags": [
+          "Reservation"
+        ],
+        "summary": "예약 취소",
+        "description": "끝나지 않은 예약을 취소합니다. 다른 사람의 예약을 취소할 때는 사유가 필요하고, 예약자에게 알림이 갑니다.",
+        "operationId": "cancelReservation",
+        "parameters": [
+          {
+            "name": "rsvtSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReservationCancelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013), 이미 끝났거나 취소된 예약임 (code: C014)",
             "content": {
               "application/json": {
                 "schema": {
@@ -27418,6 +28062,175 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponsePageResponseScheduleDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reservations/timetable": {
+      "get": {
+        "tags": [
+          "Reservation"
+        ],
+        "summary": "예약 시간표 조회",
+        "description": "하루 동안의 자원별 예약입니다. 남의 예약은 시간만 싣고, 예약자와 사용 목적은 전체 조회 권한이 있을 때만 싣습니다.",
+        "operationId": "getReservationTimetable",
+        "parameters": [
+          {
+            "name": "ymd",
+            "in": "query",
+            "description": "조회할 날짜(yyyyMMdd, 한국 날짜)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseReservationTimetableDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reservations/mine": {
+      "get": {
+        "tags": [
+          "Reservation"
+        ],
+        "summary": "내 예약 목록",
+        "description": "past=false 는 끝나지 않은 예약을 이른 순으로, past=true 는 끝난 예약을 최근 순으로 돌려줍니다. 취소한 예약도 들어 있습니다.",
+        "operationId": "getMyReservations",
+        "parameters": [
+          {
+            "name": "past",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageResponseReservationDto"
                 }
               }
             }
@@ -40887,6 +41700,45 @@
           "version"
         ]
       },
+      "ReservationRequest": {
+        "type": "object",
+        "description": "예약·예약 변경 요청",
+        "properties": {
+          "rsrcSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "자원일련번호"
+          },
+          "rsvtNm": {
+            "type": "string",
+            "description": "예약명(사용 목적). 예약자와 관리자에게만 보인다",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "rsvtBgngDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "예약시작일시(한국 시각, 분 단위)"
+          },
+          "rsvtEndDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "예약종료일시(한국 시각, 분 단위). 이 시각은 예약에 들어가지 않는다"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "화면이 읽은 버전. 변경할 때 필수",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "rsrcSn",
+          "rsvtBgngDt",
+          "rsvtEndDt",
+          "rsvtNm"
+        ]
+      },
       "OnlinePollArticleDto": {
         "type": "object",
         "description": "온라인 설문 항목 DTO (표준화)",
@@ -43956,6 +44808,66 @@
             }
           }
         }
+      },
+      "ReservationResourceRequest": {
+        "type": "object",
+        "description": "예약 자원 등록·수정 요청",
+        "properties": {
+          "rsrcSeCd": {
+            "type": "string",
+            "description": "자원구분코드",
+            "enum": [
+              "ROOM",
+              "VHCL"
+            ],
+            "pattern": "^(?:ROOM|VHCL)$"
+          },
+          "rsrcNm": {
+            "type": "string",
+            "description": "자원명",
+            "maxLength": 300,
+            "minLength": 0
+          },
+          "rsrcPstnNm": {
+            "type": "string",
+            "description": "자원위치명",
+            "maxLength": 300,
+            "minLength": 0
+          },
+          "actcNope": {
+            "type": "integer",
+            "format": "int32",
+            "description": "수용인원수",
+            "maximum": 9999,
+            "minimum": 1
+          },
+          "rsrcExpln": {
+            "type": "string",
+            "description": "자원설명",
+            "maxLength": 4000,
+            "minLength": 0
+          },
+          "useYn": {
+            "type": "string",
+            "description": "사용여부",
+            "enum": [
+              "Y",
+              "N"
+            ],
+            "pattern": "^(?:Y|N)$"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "화면이 읽은 버전. 수정할 때 필수",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "rsrcNm",
+          "rsrcSeCd",
+          "useYn"
+        ]
       },
       "ExternalHrDto": {
         "type": "object",
@@ -47472,6 +48384,27 @@
           "version"
         ]
       },
+      "ReservationCancelRequest": {
+        "type": "object",
+        "description": "예약 취소 요청",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "화면이 읽은 버전",
+            "minimum": 0
+          },
+          "rtrcnRsn": {
+            "type": "string",
+            "description": "취소사유. 남의 예약을 취소할 때 필수",
+            "maxLength": 500,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
       "MemoInstructionRequest": {
         "type": "object",
         "description": "메모보고 지시사항 요청",
@@ -48295,6 +49228,315 @@
             }
           }
         }
+      },
+      "ApiResponseReservationDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReservationDto"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "ReservationDto": {
+        "type": "object",
+        "description": "예약 상세",
+        "properties": {
+          "rsvtSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "예약일련번호"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "버전"
+          },
+          "rsrcSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "자원일련번호"
+          },
+          "rsrcNm": {
+            "type": "string",
+            "description": "자원명"
+          },
+          "rsrcSeCd": {
+            "type": "string",
+            "description": "자원구분코드",
+            "enum": [
+              "ROOM",
+              "VHCL"
+            ]
+          },
+          "rsrcPstnNm": {
+            "type": "string",
+            "description": "자원위치명"
+          },
+          "bkrNm": {
+            "type": "string",
+            "description": "예약자명"
+          },
+          "rsvtNm": {
+            "type": "string",
+            "description": "예약명(사용 목적)"
+          },
+          "rsvtBgngDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "예약시작일시"
+          },
+          "rsvtEndDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "예약종료일시"
+          },
+          "rsvtRtrcnDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "예약취소일시. 비어 있으면 살아 있는 예약"
+          },
+          "rtrcnRsn": {
+            "type": "string",
+            "description": "취소사유"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "내 예약인가"
+          },
+          "started": {
+            "type": "boolean",
+            "description": "이미 시작했는가. 시작한 예약은 종료 일시와 사용 목적만 바꾼다"
+          },
+          "changeable": {
+            "type": "boolean",
+            "description": "지금 바꾸거나 취소할 수 있는가"
+          }
+        }
+      },
+      "ApiResponseReservationTimetableDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReservationTimetableDto"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "ReservationTimetableBooking": {
+        "type": "object",
+        "description": "시간표의 예약 하나",
+        "properties": {
+          "rsvtSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "예약일련번호. 상세를 열 수 없는 예약이면 비어 있다"
+          },
+          "rsvtBgngDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "예약시작일시"
+          },
+          "rsvtEndDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "예약종료일시"
+          },
+          "bkrNm": {
+            "type": "string",
+            "description": "예약자명. 내 예약이거나 전체 조회 권한이 있을 때만 싣는다"
+          },
+          "deptNm": {
+            "type": "string",
+            "description": "예약자의 부서명. 싣는 조건은 예약자명과 같다"
+          },
+          "rsvtNm": {
+            "type": "string",
+            "description": "예약명(사용 목적). 싣는 조건은 예약자명과 같다"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "내 예약인가"
+          }
+        }
+      },
+      "ReservationTimetableDto": {
+        "type": "object",
+        "description": "하루의 예약 시간표",
+        "properties": {
+          "ymd": {
+            "type": "string",
+            "description": "조회한 날짜(yyyyMMdd)"
+          },
+          "rows": {
+            "type": "array",
+            "description": "자원과 그날의 예약",
+            "items": {
+              "$ref": "#/components/schemas/ReservationTimetableRow"
+            }
+          }
+        }
+      },
+      "ReservationTimetableRow": {
+        "type": "object",
+        "description": "자원 하나와 그날의 예약",
+        "properties": {
+          "rsrcSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "자원일련번호"
+          },
+          "rsrcSeCd": {
+            "type": "string",
+            "description": "자원구분코드",
+            "enum": [
+              "ROOM",
+              "VHCL"
+            ]
+          },
+          "rsrcNm": {
+            "type": "string",
+            "description": "자원명"
+          },
+          "rsrcPstnNm": {
+            "type": "string",
+            "description": "자원위치명"
+          },
+          "actcNope": {
+            "type": "integer",
+            "format": "int32",
+            "description": "수용인원수"
+          },
+          "rsrcExpln": {
+            "type": "string",
+            "description": "자원설명"
+          },
+          "usable": {
+            "type": "boolean",
+            "description": "새 예약을 받는가"
+          },
+          "bookings": {
+            "type": "array",
+            "description": "그날의 살아 있는 예약, 시작 순",
+            "items": {
+              "$ref": "#/components/schemas/ReservationTimetableBooking"
+            }
+          }
+        }
+      },
+      "ApiResponsePageResponseReservationDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PageResponseReservationDto"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "PageResponseReservationDto": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "description": "현재 페이지의 항목",
+            "items": {
+              "$ref": "#/components/schemas/ReservationDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "전체 건수"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "현재 페이지 번호(1부터, 요청의 page 와 같다)"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "페이지당 건수"
+          },
+          "totalPage": {
+            "type": "integer",
+            "format": "int32",
+            "description": "전체 페이지 수"
+          }
+        },
+        "required": [
+          "list",
+          "page",
+          "size",
+          "total",
+          "totalPage"
+        ]
       },
       "ApiResponsePopupPublicResponse": {
         "type": "object",
@@ -58184,6 +59426,125 @@
           "total",
           "totalPage"
         ]
+      },
+      "ApiResponsePageResponseReservationResourceDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PageResponseReservationResourceDto"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "PageResponseReservationResourceDto": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "description": "현재 페이지의 항목",
+            "items": {
+              "$ref": "#/components/schemas/ReservationResourceDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "전체 건수"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "현재 페이지 번호(1부터, 요청의 page 와 같다)"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "페이지당 건수"
+          },
+          "totalPage": {
+            "type": "integer",
+            "format": "int32",
+            "description": "전체 페이지 수"
+          }
+        },
+        "required": [
+          "list",
+          "page",
+          "size",
+          "total",
+          "totalPage"
+        ]
+      },
+      "ReservationResourceDto": {
+        "type": "object",
+        "description": "예약 자원",
+        "properties": {
+          "rsrcSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "자원일련번호"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "버전"
+          },
+          "rsrcSeCd": {
+            "type": "string",
+            "description": "자원구분코드",
+            "enum": [
+              "ROOM",
+              "VHCL"
+            ]
+          },
+          "rsrcNm": {
+            "type": "string",
+            "description": "자원명"
+          },
+          "rsrcPstnNm": {
+            "type": "string",
+            "description": "자원위치명"
+          },
+          "actcNope": {
+            "type": "integer",
+            "format": "int32",
+            "description": "수용인원수"
+          },
+          "rsrcExpln": {
+            "type": "string",
+            "description": "자원설명"
+          },
+          "useYn": {
+            "type": "string",
+            "description": "사용여부",
+            "enum": [
+              "Y",
+              "N"
+            ]
+          }
+        }
       },
       "ApiResponseListFileDto": {
         "type": "object",

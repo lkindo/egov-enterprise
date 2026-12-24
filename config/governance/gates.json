@@ -867,6 +867,14 @@
           "source": "api-server/src/test/java/nuri/api/schema/ScheduleTimeAndAttendeesMigrationIntegrationTest.java"
         },
         {
+          "id": "DB-RESERVATION-CONCURRENCY",
+          "source": "api-server/src/test/java/nuri/api/schema/ReservationConcurrencyIntegrationTest.java"
+        },
+        {
+          "id": "DB-RESERVATION-MIGRATION",
+          "source": "api-server/src/test/java/nuri/api/schema/ReservationMigrationIntegrationTest.java"
+        },
+        {
           "id": "DB-SCHEDULE-WORKFLOW",
           "source": "api-server/src/test/java/nuri/api/schema/ScheduleWorkflowIntegrationTest.java"
         },
@@ -2395,8 +2403,8 @@
         "key": "total"
       },
       "executionProfile": "EXEC-FRONTEND-BUNDLE",
-      "current": 2250000,
-      "baseline": 2250000,
+      "current": 2531000,
+      "baseline": 2531000,
       "direction": "maximum",
       "tier": [
         "local-full",

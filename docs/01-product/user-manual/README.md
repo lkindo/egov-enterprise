@@ -63,6 +63,8 @@
 | [문자 메시지 발송 및 수신 결과·권한 관리](sms/admin-sms-dispatch-manage.md) | 관리자 | 문자 발송 | SMS/LMS 비동기 발송, 수신자 마스킹·감사 로그, 바이트 카운터·전달 결과 |
 | [결재 허브 조회·기안·승인·보완·재상신 및 대리결재](informalsanction/user-approval-hub-draft.md) | 사용자 | 비공식 결재 | 4탭 허브, 10초 되돌리기 큐, 집중 모드, 3단계 기안·보완·재상신·대리결재 |
 | [월간 일정 캘린더 및 부서 일정 관리](schedule/user-schedule-calendar.md) | 사용자 | 일정 | 월간 캘린더, 개인·부서·전사 공유, 첨부파일, 직접 URL 부서 일정 |
+| [회의실·차량 예약과 변경·취소](reservation/user-room-vehicle-reservation.md) | 사용자 | 회의실·차량 예약 | 하루 시간표, 겹치지 않는 예약, 내 예약의 변경·취소, 예약 담당자의 취소 사유 |
+| [예약 자원(회의실·차량) 관리와 예약 담당자](reservation/admin-reservation-resources.md) | 관리자 | 회의실·차량 예약 | 회의실·차량 등록·수정, 사용 안 함 전환, 예약 담당자 권한 묶음 |
 | [개인 업무 보고 등록·조회·수정·삭제](report/user-work-report-manage.md) | 사용자 | 업무 보고 | 수신자 없는 개인 업무 기록, 첨부 교체·제거, 버전 잠금·물리 삭제 |
 | [메모 보고 작성·수신 열람·지시사항 등록 및 잠금 관리](memoreport/user-memo-report-manage.md) | 사용자 | 메모 보고 | 수신자 지정 보고, 최초 열람 기록, 무결성 토큰 지시·수정/삭제 잠금 |
 | [행사 참가 신청 및 취소](event/user-event-participation.md) | 사용자 | 행사·외부인사 | 진행 행사 카드, 정원·마감·신청/취소·재신청 및 승인/반려 상태 |

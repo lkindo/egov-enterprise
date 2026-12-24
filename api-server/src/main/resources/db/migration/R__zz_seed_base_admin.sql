@@ -636,7 +636,22 @@ BEGIN
         ('ROLE_SYSTEM', 'WORK_RPT_UPDATE'),
         ('ROLE_USER', 'WORK_RPT_UPDATE'),
         ('ROLE_ADMIN', 'WORK_RPT_UPDATE_ALL'),
-        ('ROLE_SYSTEM', 'WORK_RPT_UPDATE_ALL')
+        ('ROLE_SYSTEM', 'WORK_RPT_UPDATE_ALL'),
+        ('ROLE_ADMIN', 'RSVT_CREATE'),
+        ('ROLE_SYSTEM', 'RSVT_CREATE'),
+        ('ROLE_USER', 'RSVT_CREATE'),
+        ('ROLE_ADMIN', 'RSVT_READ'),
+        ('ROLE_SYSTEM', 'RSVT_READ'),
+        ('ROLE_USER', 'RSVT_READ'),
+        ('ROLE_ADMIN', 'RSVT_UPDATE'),
+        ('ROLE_SYSTEM', 'RSVT_UPDATE'),
+        ('ROLE_USER', 'RSVT_UPDATE'),
+        ('ROLE_ADMIN', 'RSRC_CREATE'),
+        ('ROLE_SYSTEM', 'RSRC_CREATE'),
+        ('ROLE_ADMIN', 'RSRC_READ'),
+        ('ROLE_SYSTEM', 'RSRC_READ'),
+        ('ROLE_ADMIN', 'RSRC_UPDATE'),
+        ('ROLE_SYSTEM', 'RSRC_UPDATE')
 -- END GENERATED BASE OPERATION GRANTS
             ) seed(group_code,permission_code);
             INSERT INTO tb_authrt_chg_hstry
