@@ -22,10 +22,13 @@ import type { useDeptTree } from './useDeptTree';
 import type { useUserOrgDialogs } from './useUserOrgDialogs';
 import { USER_DELETE_CONSEQUENCE, type UserOrgWriteOperation } from './user-org-hub-model';
 
+/** 지금 처리 중인 부재 동작. 누른 단추에만 처리 중이라고 알린다. */
+export interface AbsencePending { esntlId: string; action: 'toggle' | 'end-period' }
+
 /** 상세·일괄 쓰기 동작. 실패는 서버 문구로 알리고 화면 상태를 지운다(토스트 하나). */
 export function useUserOrgWriteActions({
   actionRequestRef, setActiveWriteOperation, selectedItemId, setSelectedItemId,
-  selectedItem, selectedDept, absenceOf, refetchUsers, refetchDepts, dialogs, dept,
+  selectedItem, selectedDept, absenceOf, periodsSeenYmd, refetchUsers, refetchDepts, dialogs, dept,
 }: {
   actionRequestRef: MutableRefObject<UserOrgWriteOperation | null>;
   setActiveWriteOperation: Dispatch<SetStateAction<UserOrgWriteOperation | null>>;
@@ -34,6 +37,8 @@ export function useUserOrgWriteActions({
   selectedItem: UserManage | Department | null;
   selectedDept: Department | undefined;
   absenceOf: (user: UserManage) => string | null;
+  /** 오늘의 부재 기간을 읽은 날. 아직 읽지 못했으면 없다. */
+  periodsSeenYmd: string | undefined;
   refetchUsers: () => unknown;
   refetchDepts: () => unknown;
   dialogs: ReturnType<typeof useUserOrgDialogs>;
@@ -45,7 +50,7 @@ export function useUserOrgWriteActions({
   const router = useRouter();
   const { selectedBulkItems, targetStatus, targetDeptId, setIsBulkStatusModalOpen, setIsBulkMoveModalOpen, isDeptModalOpen } = dialogs;
   const { hasDeptChanges, flattenedDepts, baselineDepts, markDeptChangesSaved } = dept;
-  const [absencePendingId, setAbsencePendingId] = useState<string | null>(null);
+  const [absencePending, setAbsencePending] = useState<AbsencePending | null>(null);
   const absencePendingRef = useRef(false);
 
   const beginNonFormAction = (operation: UserOrgWriteOperation) => {
@@ -67,7 +72,7 @@ export function useUserOrgWriteActions({
     if (current === null) return;
     const next = current === ABSENT ? PRESENT : ABSENT;
     absencePendingRef.current = true;
-    setAbsencePendingId(esntlId);
+    setAbsencePending({ esntlId, action: 'toggle' });
     try {
       await userAbsenceAdminService.updateAbsence(esntlId, next);
       toast(next === ABSENT ? `${user.userNm ?? user.userId}님을 부재로 표시했습니다.` : `${user.userNm ?? user.userId}님을 복귀 처리했습니다.`, 'success');
@@ -76,7 +81,31 @@ export function useUserOrgWriteActions({
         queryClient.invalidateQueries({ queryKey: userOrgKeys.users.all }),
       ]);
     } catch (error) { toast(failureMessage(error, '부재 상태를 변경하지 못했습니다.'), 'error'); }
-    finally { absencePendingRef.current = false; setAbsencePendingId(null); }
+    finally { absencePendingRef.current = false; setAbsencePending(null); }
+  };
+
+  /** 결재로 확정된 부재 기간 가운데 오늘을 포함한 것을 끝낸다. 되돌릴 수 없어 먼저 묻는다. */
+  const handleEndAbsencePeriod = async (user: UserManage) => {
+    const esntlId = user?.esntlId;
+    if (absencePendingRef.current || !esntlId || !periodsSeenYmd) return;
+    absencePendingRef.current = true;
+    const name = user.userNm ?? user.userId;
+    try {
+      const ok = await confirm({
+        title: '부재 기간 끝내기', confirmText: '끝내기', cancelText: '닫기', variant: 'destructive',
+        message: `${name}님이 오늘을 포함해 승인받은 부재 기간을 모두 끝냅니다. 남은 날에도 부재로 표시되지 않으며 되돌릴 수 없습니다. 승인된 결재 문서와 관리자가 적은 부재는 바뀌지 않습니다.`,
+      });
+      if (!ok) return;
+      setAbsencePending({ esntlId, action: 'end-period' });
+      await userAbsenceAdminService.endAbsencePeriod(esntlId, periodsSeenYmd);
+      toast(`${name}님의 부재 기간을 끝냈습니다.`, 'success');
+    } catch (error) { toast(failureMessage(error, '부재 기간을 끝내지 못했습니다.'), 'error'); }
+    finally {
+      absencePendingRef.current = false; setAbsencePending(null);
+      // 본인이나 다른 관리자가 먼저 거두었을 때도 지금 상태로 맞춘다.
+      void queryClient.invalidateQueries({ queryKey: userOrgKeys.absences.all });
+      void queryClient.invalidateQueries({ queryKey: userOrgKeys.users.all });
+    }
   };
 
   const handleUnlockUser = async () => {
@@ -212,8 +241,8 @@ export function useUserOrgWriteActions({
   };
 
   return {
-    absencePendingId,
-    handleToggleAbsence, handleUnlockUser, handleForceLogout,
+    absencePending,
+    handleToggleAbsence, handleEndAbsencePeriod, handleUnlockUser, handleForceLogout,
     handleDeleteUser, handleDeleteDept, handleBulkDelete,
     handleBulkStatusUpdate, handleBulkDeptMove, handleSaveDeptHierarchy,
   };

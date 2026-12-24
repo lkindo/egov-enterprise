@@ -34,6 +34,15 @@ public class InformalSanctionHistory extends BaseEntity {
     /** 이 차수에 올린 첨부 묶음(V2_151). 차수를 만들 때 문서에서 옮기고 그 뒤로 바꾸지 않는다 — 결재자가 본 첨부의 증거다. */
     @Column(name = "atch_file_sn", updatable = false)
     private Long atchFileSn;
+    /**
+     * 이 차수에 올린 입력 양식(없으면 글로 쓴 차수). 문서 머리에는 두지 않고 지금 차수의 값도 여기서 읽는다 — 결재자가 본 값과 승인
+     * 뒤에 쓰는 값이 하나여야 한다. 차수를 만들 때 적고 그 뒤로 바꾸지 않는다.
+     */
+    @Column(length = 12, updatable = false)
+    private String formSeCd;
+    /** 올릴 때의 양식 이름과 항목의 JSON 글. {@link #formSeCd} 와 함께 있거나 함께 없다. */
+    @Column(length = 4000, updatable = false)
+    private String inptCn;
 
     public static InformalSanctionHistory create(InformalSanction sanction) {
         InformalSanctionHistory history = new InformalSanctionHistory();
@@ -45,6 +54,13 @@ public class InformalSanctionHistory extends BaseEntity {
         history.atchFileSn = sanction.getAtchFileSn();
         history.updateResult(sanction);
         return history;
+    }
+
+    /** 이 차수에 올린 입력 양식을 적는다. 차수를 저장하기 전에만 부른다. 글로 쓴 차수면 둘 다 {@code null} 이다. */
+    public InformalSanctionHistory withForm(String formSeCd, String inptCn) {
+        this.formSeCd = inptCn == null ? null : formSeCd;
+        this.inptCn = inptCn;
+        return this;
     }
 
     /** 진행 중인 차수의 본문을 문서와 맞춘다(보완 답변으로 고친 경우). 제목과 결과 필드는 건드리지 않는다. */

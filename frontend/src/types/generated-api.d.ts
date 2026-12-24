@@ -5093,6 +5093,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approvals/forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Approval Input Forms
+         * @description 기안할 때 고를 수 있는 입력 양식과 항목의 정의입니다(휴가 신청, 지출 신청). 화면은 이 정의로 입력칸을 그리고, 상신할 때 formSeCd 와 formValues 로 보냅니다. 양식을 고르지 않으면 제목과 본문으로 쓰는 문서입니다.
+         */
+        get: operations["getForms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/system/users/by-department/{ognzId}": {
         parameters: {
             query?: never;
@@ -5124,6 +5144,26 @@ export interface paths {
         };
         /** 사용자 부재 정보 목록 조회 */
         get: operations["getAbsences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/user-absences/periods/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 오늘 부재 기간인 사용자 조회
+         * @description 승인된 휴가처럼 결재로 확정된 부재 기간이 오늘(한국 날짜)을 포함하는 사용자와 판정한 날입니다. 기간의 날짜와 까닭은 돌려주지 않습니다.
+         */
+        get: operations["getAbsentToday"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6533,6 +6573,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approvals/{id}/absence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End Leave Absence
+         * @description 신청자가 승인된 휴가의 부재 표시를 거둡니다(휴가를 미루거나 나와서 일하는 경우). 결재 문서와 승인 기록은 바뀌지 않습니다. 본인이 올린 문서가 아니면 404, 거둘 부재 표시가 없으면 409 입니다.
+         */
+        delete: operations["endLeaveAbsence"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/user-absences/{emplyrId}/periods/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 오늘의 부재 기간 끝내기
+         * @description 결재로 확정된 부재 기간 가운데 오늘을 포함한 것을 끝내 부재로 보이지 않게 합니다. 기록은 남고 결재 문서, 관리자가 적은 부재, 앞으로의 기간은 바뀌지 않습니다. 끝낼 기간이 없거나 화면이 부재를 읽은 날이 오늘이 아니면 409 입니다.
+         */
+        delete: operations["endAbsencePeriod"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/system/survey-responses/{srvyRspnsSn}/submission": {
         parameters: {
             query?: never;
@@ -7211,6 +7291,8 @@ export interface components {
             version: number;
             /** @description 대리결재로 대신 결정할 원결재자 esntlId(상세의 onBehalfOfId). 본인 차례면 비웁니다. */
             onBehalfOf?: string;
+            /** @description 입력 양식으로 올린 문서를 승인할 때 상세의 form.confirmToken 을 그대로 보냅니다. 없거나 다르면 400 입니다. 반려와 글로 쓴 문서에는 비웁니다. */
+            formToken?: string;
         };
         /** @description 결재자 바꾸기 요청 */
         ApproverReplaceRequest: {
@@ -7223,6 +7305,13 @@ export interface components {
              * @description 상세 조회 시 받은 문서 버전
              */
             version: number;
+        };
+        /** @description 입력 양식의 값 */
+        ApprovalFormValueRequest: {
+            /** @description 양식 정의의 항목 키 */
+            key: string;
+            /** @description 값. 날짜는 yyyyMMdd, 숫자는 소수점 표기, 선택은 선택지의 value 입니다. 비우면 적지 않은 것과 같습니다 */
+            value?: string;
         };
         ApprovalStageRequest: {
             /** @enum {string} */
@@ -7251,6 +7340,10 @@ export interface components {
              * @description 첨부파일 일련번호(파일 업로드가 돌려준 값, V2_151). 비우면 첨부가 없다. 직접 올린 첨부만 지정할 수 있다
              */
             atchFileSn?: number;
+            /** @description 입력 양식 코드(/forms 가 돌려주는 code). 빈 글이면 양식 없이 글로 쓴 문서입니다. 양식이 있던 문서나 임시저장을 고쳐 올릴 때 이 값을 보내지 않으면 400 입니다 */
+            formSeCd?: string;
+            /** @description 입력 양식의 값. 항목마다 하나이며 formSeCd 와 함께 보냅니다. 덜 채운 값도 받습니다 */
+            formValues?: components["schemas"]["ApprovalFormValueRequest"][];
         };
         ApiResponseApprovalTemporaryDraftSummaryDto: {
             success?: boolean;
@@ -8997,6 +9090,10 @@ export interface components {
              * @description 첨부파일 일련번호(파일 업로드가 돌려준 값). 직접 올린 첨부만 붙일 수 있습니다. 결재가 진행 중이거나 끝나면 첨부를 바꾸거나 지울 수 없고, 재상신에서 새 묶음으로 바꿀 수 있습니다(앞 차수의 첨부는 남습니다).
              */
             atchFileSn?: number;
+            /** @description 입력 양식 코드(/forms 가 돌려주는 code). 빈 글이면 양식 없이 글로 쓴 문서입니다. 양식이 있던 문서나 임시저장을 고쳐 올릴 때 이 값을 보내지 않으면 400 입니다 */
+            formSeCd?: string;
+            /** @description 입력 양식의 값. 항목마다 하나이며 formSeCd 와 함께 보냅니다 */
+            formValues?: components["schemas"]["ApprovalFormValueRequest"][];
         };
         /** @description 보완 요청 */
         ApprovalSupplementRequest: {
@@ -9041,6 +9138,10 @@ export interface components {
              * @description 첨부파일 일련번호(파일 업로드가 돌려준 값). 직접 올린 첨부만 붙일 수 있습니다. 결재가 진행 중이거나 끝나면 첨부를 바꾸거나 지울 수 없고, 재상신에서 새 묶음으로 바꿀 수 있습니다(앞 차수의 첨부는 남습니다).
              */
             atchFileSn?: number;
+            /** @description 입력 양식 코드(/forms 가 돌려주는 code). 빈 글이면 양식 없이 글로 쓴 문서입니다. 양식이 있던 문서나 임시저장을 고쳐 올릴 때 이 값을 보내지 않으면 400 입니다 */
+            formSeCd?: string;
+            /** @description 입력 양식의 값. 항목마다 하나이며 formSeCd 와 함께 보냅니다 */
+            formValues?: components["schemas"]["ApprovalFormValueRequest"][];
             /**
              * Format: int32
              * @description 수정 화면에서 조회한 문서 버전
@@ -12091,6 +12192,28 @@ export interface components {
             substituteId?: string;
             substituteNm?: string;
         };
+        /** @description 입력 양식의 내용. 양식을 쓰지 않은 문서는 null 입니다 */
+        ApprovalFormDto: {
+            /** @description 양식 코드. 목록 응답에는 없습니다 */
+            code?: string;
+            /** @description 올릴 때의 양식 이름 */
+            name?: string;
+            /** @description 항목. 목록 응답에는 비어 있습니다 */
+            items?: components["schemas"]["ApprovalFormItemDto"][];
+            /** @description 지금 차수의 값을 확인했다는 표시. 상세에만 있고, 승인할 때 formToken 으로 그대로 보냅니다 */
+            confirmToken?: string;
+        };
+        /** @description 입력 양식의 항목 */
+        ApprovalFormItemDto: {
+            /** @description 항목 키 */
+            key?: string;
+            /** @description 올릴 때의 항목 이름 */
+            label?: string;
+            /** @description 값 */
+            value?: string;
+            /** @description 보이는 글 */
+            text?: string;
+        };
         ApprovalProcessDto: {
             /** @enum {string} */
             type?: "REPLACE" | "ASK" | "ANSWER" | "REVISE" | "REMIND";
@@ -12126,6 +12249,7 @@ export interface components {
             stages?: components["schemas"]["ApprovalStageDto"][];
             /** Format: int64 */
             atchFileSn?: number;
+            form?: components["schemas"]["ApprovalFormDto"];
         };
         ApprovalStageDto: {
             /** Format: int32 */
@@ -12214,6 +12338,10 @@ export interface components {
              * @description 보는 차수의 첨부파일 일련번호(없으면 null)
              */
             readonly atchFileSn?: number;
+            /** @description 보는 차수의 입력 양식(양식을 쓰지 않았으면 null). 값은 상세에만 실립니다 */
+            readonly form?: components["schemas"]["ApprovalFormDto"];
+            /** @description 신청자가 승인된 휴가의 부재 표시를 거둘 수 있는가(상세만) */
+            readonly canEndAbsence?: boolean;
             /** @description 대리결재로 결정할 수 있는 원결재자 esntlId(대리결재자에게만) */
             readonly onBehalfOfId?: string;
             /** @description 대리결재로 결정할 수 있는 원결재자 이름 */
@@ -12261,6 +12389,7 @@ export interface components {
             mdfcnDt?: string;
             /** Format: int64 */
             atchFileSn?: number;
+            form?: components["schemas"]["ApprovalFormDto"];
         };
         ApiResponseListCommonCodeDto: {
             success?: boolean;
@@ -12379,6 +12508,66 @@ export interface components {
             otherLines?: components["schemas"]["ApprovalLineSuggestionDto"][];
             recentApprovers?: components["schemas"]["ApproverProfileDto"][];
         };
+        ApiResponseListApprovalFormDefinition: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["ApprovalFormDefinition"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 결재 입력 양식 */
+        ApprovalFormDefinition: {
+            /** @description 양식 코드. 상신 요청의 formSeCd 로 보냅니다 */
+            code?: string;
+            /** @description 양식 이름 */
+            name?: string;
+            /** @description 양식을 고르면 보이는 안내 */
+            description?: string;
+            /** @description 항목. 화면은 이 순서로 그립니다 */
+            fields?: components["schemas"]["ApprovalFormField"][];
+        };
+        /** @description 결재 입력 양식의 항목 */
+        ApprovalFormField: {
+            /** @description 항목 키. 요청의 formValues 가 이 키로 값을 보냅니다 */
+            key?: string;
+            /** @description 항목 이름 */
+            label?: string;
+            /**
+             * @description 값의 종류. DATE 는 yyyyMMdd, NUMBER 는 소수점 표기, SELECT 는 options 의 value 입니다
+             * @enum {string}
+             */
+            type?: "DATE" | "NUMBER" | "SELECT" | "TEXT";
+            /** @description 비우면 상신할 수 없는 항목인가 */
+            required?: boolean;
+            /**
+             * Format: int32
+             * @description 글(TEXT)의 최대 길이
+             */
+            maxLength?: number;
+            /** @description 숫자(NUMBER)의 최솟값 */
+            min?: number;
+            /** @description 숫자(NUMBER)의 최댓값 */
+            max?: number;
+            /** @description 숫자(NUMBER)의 단위 간격 */
+            step?: number;
+            /** @description 숫자 뒤에 붙는 단위(일, 원) */
+            unit?: string;
+            /** @description 선택지(SELECT) */
+            options?: components["schemas"]["Option"][];
+            /** @description 이 항목의 날짜가 앞설 수 없는 날짜(DATE) 항목의 키 */
+            notBefore?: string;
+            /** @description 입력칸 아래 안내 */
+            hint?: string;
+        };
+        /** @description 선택지 */
+        Option: {
+            value?: string;
+            label?: string;
+        };
         ApiResponsePageResponseUserListItemDto: {
             success?: boolean;
             /** Format: int32 */
@@ -12468,6 +12657,24 @@ export interface components {
             code?: string;
             message?: string;
             data?: components["schemas"]["UserAbsenceDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 오늘 부재 기간인 사용자 */
+        AbsentTodayDto: {
+            /** @description 서버가 판정한 날(yyyyMMdd, 한국 날짜). 부재 기간을 끝낼 때 seenYmd 로 그대로 보냅니다. */
+            ymd: string;
+            /** @description 부재 기간인 사용자 식별자(esntlId) */
+            userIds: string[];
+        };
+        ApiResponseAbsentTodayDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["AbsentTodayDto"];
             /** Format: date-time */
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
@@ -40477,6 +40684,62 @@ export interface operations {
             };
         };
     };
+    getForms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListApprovalFormDefinition"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     getDepartmentRecipients: {
         parameters: {
             query?: never;
@@ -40564,6 +40827,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseListUserAbsenceDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getAbsentToday: {
+        parameters: {
+            query: {
+                /** @description 조회할 사용자 식별자(esntlId) */
+                userIds: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseAbsentTodayDto"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
@@ -45562,6 +45884,143 @@ export interface operations {
                 bbsId: string;
                 pstSn: number;
                 dgstfnSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    endLeaveAbsence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    endAbsencePeriod: {
+        parameters: {
+            query: {
+                /** @description 오늘 부재 조회가 알려 준 날(ymd) */
+                seenYmd: string;
+            };
+            header?: never;
+            path: {
+                emplyrId: string;
             };
             cookie?: never;
         };

@@ -127,6 +127,7 @@ public class GroupManageService {
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "그룹을 찾을 수 없습니다: " + groupId));
         EntityVersions.assertCurrent(version, entity.getVersion());
         // [V2_14 결속] fk_tb_user_info_tb_authrt_group_info(NO ACTION) — 배정 사용자 참조 해제 후 삭제
+        userRepository.lockByGroupIdsInOrder(List.of(groupId));
         userRepository.clearGroupIdByGroupIdIn(List.of(groupId));
         groupManageRepository.delete(entity);
     }
@@ -152,6 +153,7 @@ public class GroupManageService {
         }
         List<String> existingIds = locked.stream().map(GroupManage::getGroupId).toList();
         // [V2_14 결속] 위 deleteGroup 과 동일 사유의 참조 해제
+        userRepository.lockByGroupIdsInOrder(existingIds);
         userRepository.clearGroupIdByGroupIdIn(existingIds);
         groupManageRepository.deleteAllById(existingIds);
     }

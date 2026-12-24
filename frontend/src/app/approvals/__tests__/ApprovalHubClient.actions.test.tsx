@@ -508,6 +508,16 @@ describe('ApprovalHubClient handleAction pending contract', () => {
     expect(mocks.toast).toHaveBeenCalledWith('1건을 승인하지 못했습니다.', 'error');
   });
 
+  it('입력 양식으로 올린 문서는 여러 건 승인에서 빼고 상세에서 보라고 한다', async () => {
+    const doc = (sn: number, form?: unknown) => ({ ...pendingApproval, ifmlAtrzSn: sn, docTtl: `문서 ${sn}`, version: sn, canApprove: true, form });
+    mocks.getPending.mockResolvedValue({ list: [doc(84), doc(85), doc(86, { name: '휴가 신청', items: [] })], total: 3 });
+    renderClient();
+
+    expect(await screen.findByRole('checkbox', { name: '문서 84 여러 건 승인에 고르기' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: '문서 86 여러 건 승인에 고르기' })).not.toBeInTheDocument();
+    expect(screen.getByText('휴가 신청 · 상세에서 값을 확인하고 처리해 주세요')).toBeInTheDocument();
+  });
+
   it('알림 링크의 탭과 문서 번호로 연다 — 목록의 이 페이지에 없는 문서도 상세를 불러온다 (2026-10-03 D1)', async () => {
     openLink('tab=SUBMITTED&doc=91');
     mocks.getMyHistory.mockResolvedValue({ list: [{ ...pendingApproval, ifmlAtrzSn: 12, taskSeNm: '다른 문서' }], total: 1 });
@@ -546,6 +556,41 @@ describe('ApprovalHubClient handleAction pending contract', () => {
     fireEvent.click(screen.getByRole('button', { name: / 되돌리기$/ }));
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByRole('button', { name: '집중 모드' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('집중 모드에서 A 를 누르고 있어도 한 건만 처리한다', async () => {
+    const doc = (sn: number, name: string) => ({ ...pendingApproval, ifmlAtrzSn: sn, taskSeNm: name });
+    mocks.getPending.mockResolvedValue({ list: [doc(71, '첫 문서'), doc(72, '둘째 문서')], total: 2 });
+    renderClient();
+    fireEvent.click(await screen.findByRole('button', { name: '집중 모드' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '결재 승인' })).toBeEnabled());
+    fireEvent.keyDown(window, { key: 'a' });
+    await waitFor(() => expect(screen.getByRole('button', { name: '둘째 문서 #72 상세 열기' })).toHaveAttribute('aria-current', 'true'));
+    await waitFor(() => expect(screen.getByRole('button', { name: '결재 승인' })).toBeEnabled());
+    fireEvent.keyDown(window, { key: 'a', repeat: true });
+    expect(screen.getAllByRole('button', { name: / 되돌리기$/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: / 되돌리기$/ }));
+  });
+
+  it('입력 양식 문서는 상세에서 받은 확인값과 함께 승인하고, 값을 아직 못 읽었으면 처리하지 않는다', async () => {
+    const form = { code: 'LEAVE', name: '휴가 신청', items: [{ key: 'days', label: '사용 일수', value: '3', text: '3일' }] };
+    const detail = { ...pendingApproval, version: 2, canApprove: true, form };
+    mocks.getPending.mockResolvedValue({ list: [{ ...detail, form: { name: '휴가 신청', items: [] } }], total: 1 });
+    mocks.getDetail.mockResolvedValue(detail);
+    const first = renderClient();
+    await screen.findByText('3일');
+    fireEvent.click(screen.getByRole('button', { name: '결재 승인' }));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('입력한 값을 아직 불러오지 못해'), 'error'));
+    expect(screen.queryByRole('button', { name: / 되돌리기$/ })).not.toBeInTheDocument();
+    first.unmount();
+
+    mocks.getDetail.mockResolvedValue({ ...detail, form: { ...form, confirmToken: 'c'.repeat(64) } });
+    renderClient();
+    await screen.findByText('3일');
+    await waitFor(() => expect(screen.getByRole('button', { name: '결재 승인' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: '결재 승인' }));
+    fireEvent.click(await screen.findByRole('button', { name: / 지금 처리$/ }));
+    await waitFor(() => expect(mocks.confirmMutation).toHaveBeenCalledWith(73, 'C', undefined, 2, undefined, 'c'.repeat(64)));
   });
 
   it('내가 올린 결재 목록은 지금 차례인 사람과 부재·보완 요청을 보인다 (2026-10-03)', async () => {

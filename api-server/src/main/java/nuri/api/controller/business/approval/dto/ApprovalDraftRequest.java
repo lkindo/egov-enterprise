@@ -1,5 +1,6 @@
 package nuri.api.controller.business.approval.dto;
 
+import nuri.business.service.informalsanction.dto.ApprovalFormValueRequest;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -81,6 +82,17 @@ public class ApprovalDraftRequest {
     @Positive
     private Long atchFileSn;
 
+    @Schema(description = "입력 양식 코드(/forms 가 돌려주는 code). 빈 글이면 양식 없이 글로 쓴 문서입니다. 양식이 있던 "
+            + "문서나 임시저장을 고쳐 올릴 때 이 값을 보내지 않으면 400 입니다", maxLength = 12)
+    @Size(max = 12)
+    private String formSeCd;
+
+    @Schema(description = "입력 양식의 값. 항목마다 하나이며 formSeCd 와 함께 보냅니다")
+    @Size(max = 30)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private List<@NotNull @Valid ApprovalFormValueRequest> formValues;
+
     // Lombok @Getter/@Setter on List<@Valid/@NotBlank ...> copies TYPE_USE constraints onto getter return types.
     public List<ApprovalStageRequest> getStages() {
         return stages;
@@ -96,6 +108,14 @@ public class ApprovalDraftRequest {
 
     public void setReferences(List<String> references) {
         this.references = references;
+    }
+
+    public List<ApprovalFormValueRequest> getFormValues() {
+        return formValues;
+    }
+
+    public void setFormValues(List<ApprovalFormValueRequest> formValues) {
+        this.formValues = formValues;
     }
 
     @AssertTrue(message = "결재자를 지정하거나 결재선을 구성해 주세요.")

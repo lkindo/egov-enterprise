@@ -6,6 +6,7 @@ import type { Column } from '@/app/components/ui/standard-data-table';
 import { ABSENT } from '@/services/foundation/system/UserAbsenceAdminService';
 import type { UserManage } from '@/types/foundation/user';
 import { AbsenceDelegationDialog } from './AbsenceDelegationDialog';
+import type { AbsencePending } from './useUserOrgWriteActions';
 import { AbsenceStateBadge, AbsenceStatusNotice } from './UserOrgHubParts';
 
 /*
@@ -19,8 +20,8 @@ const APPROVAL_DELEGATION_READERS: readonly string[] = [
 ];
 export const approvalDelegationAvailable = APPROVAL_DELEGATION_READERS.length > 0;
 
-export function absenceStaticColumns({ absenceOf, delegationOf, nameOf }: {
-  absenceOf: (user: UserManage) => string | null;
+export function absenceStaticColumns({ isAbsentNow, delegationOf, nameOf }: {
+  isAbsentNow: (user: UserManage) => boolean | null;
   delegationOf: (user: UserManage) => { sbtAprvrId: string; absnBgngYmd: string | null; absnEndYmd: string | null } | null;
   nameOf: (esntlId: string) => string;
 }): Column<UserManage>[] {
@@ -34,13 +35,13 @@ export function absenceStaticColumns({ absenceOf, delegationOf, nameOf }: {
       header: '부재 여부',
       className: 'min-w-[11rem]',
       accessor: (user: UserManage) => {
-        const state = absenceOf(user);
+        const absent = isAbsentNow(user);
         // 결재가 빠진 구성에는 대리결재가 없다 — 남은 지정 기록이 있어도 배지에 보이지 않는다.
         const delegation = approvalDelegationAvailable ? delegationOf(user) : null;
         return (
           <AbsenceStateBadge
-            isUnknown={state === null}
-            isAbsent={state === ABSENT}
+            isUnknown={absent === null}
+            isAbsent={absent === true}
             delegation={delegation}
             delegateName={delegation ? nameOf(delegation.sbtAprvrId) : undefined}
           />
@@ -53,19 +54,26 @@ export function absenceStaticColumns({ absenceOf, delegationOf, nameOf }: {
 export function AbsenceActionCell({
   user,
   absenceState,
-  absencePendingId,
+  absencePending,
   onEditDelegation,
   handleToggleAbsence,
+  onPeriodToday,
+  handleEndAbsencePeriod,
 }: {
   user: UserManage;
   absenceState: string | null;
-  absencePendingId: string | null;
+  absencePending: AbsencePending | null;
   /** 없으면 대리결재 지정 단추를 그리지 않는다(approvalDelegationAvailable). */
   onEditDelegation?: (user: UserManage) => void;
   handleToggleAbsence: (user: UserManage) => Promise<void>;
+  /** 결재로 확정된 부재 기간이 오늘을 포함한다. 복귀 처리로는 거두어지지 않아 단추를 따로 둔다. */
+  onPeriodToday: boolean;
+  handleEndAbsencePeriod: (user: UserManage) => Promise<void>;
 }) {
   if (absenceState === null) return null;
-  const isRowPending = absencePendingId !== null && absencePendingId === user.esntlId;
+  const pendingAction = absencePending?.esntlId === user.esntlId ? absencePending?.action : undefined;
+  const isRowPending = pendingAction === 'toggle';
+  const endLabel = `${user.userNm ?? user.userId} 부재 기간 끝내기`;
   const label = absenceState === ABSENT
     ? `${user.userNm ?? user.userId} 복귀 처리`
     : `${user.userNm ?? user.userId} 부재 처리`;
@@ -76,18 +84,31 @@ export function AbsenceActionCell({
         <Button
           variant="ghost"
           size="sm"
-          disabled={absencePendingId !== null}
+          disabled={absencePending !== null}
           aria-label={`${user.userNm ?? user.userId} 대리결재 지정`}
           onClick={(event) => { event.stopPropagation(); onEditDelegation(user); }}
         >
           대리결재 지정
         </Button>
       )}
+      {onPeriodToday && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={absencePending !== null}
+          aria-busy={pendingAction === 'end-period' || undefined}
+          aria-label={pendingAction === 'end-period' ? `${endLabel} 중` : endLabel}
+          onClick={(event) => { event.stopPropagation(); void handleEndAbsencePeriod(user); }}
+        >
+          {pendingAction === 'end-period' && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
+          부재 기간 끝내기
+        </Button>
+      )}
       <Button
         variant="outline"
         size="sm"
-        disabled={absencePendingId !== null}
-        aria-busy={absencePendingId !== null && absencePendingId === user.esntlId}
+        disabled={absencePending !== null}
+        aria-busy={absencePending !== null && absencePending.esntlId === user.esntlId && absencePending.action === 'toggle'}
         aria-label={isRowPending ? `${label} 중` : label}
         onClick={(event) => { event.stopPropagation(); void handleToggleAbsence(user); }}
         className="gap-1.5"

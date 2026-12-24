@@ -1224,6 +1224,20 @@
     "permission": "ABSENCE_UPDATE"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/admin/system/user-absences/periods/today",
+    "handler": "nuri.api.controller.foundation.controller.system.user.UserAbsenceApiController#getAbsentToday",
+    "access": "PERMISSION",
+    "permission": "ABSENCE_READ"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/system/user-absences/{emplyrId}/periods/today",
+    "handler": "nuri.api.controller.foundation.controller.system.user.UserAbsenceApiController#endAbsencePeriod",
+    "access": "PERMISSION",
+    "permission": "ABSENCE_UPDATE"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/admin/system/users",
     "handler": "nuri.api.controller.UserApiController#deleteUsers",
@@ -1350,9 +1364,23 @@
     "permission": "APPROVAL_READ"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/approvals/forms",
+    "handler": "nuri.api.controller.business.approval.ApprovalApiController#getForms",
+    "access": "PERMISSION",
+    "permission": "APPROVAL_READ"
+  },
+  {
     "method": "DELETE",
     "path": "/api/v1/approvals/{id}",
     "handler": "nuri.api.controller.business.approval.ApprovalApiController#cancelApproval",
+    "access": "PERMISSION",
+    "permission": "APPROVAL_CANCEL"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/approvals/{id}/absence",
+    "handler": "nuri.api.controller.business.approval.ApprovalApiController#endLeaveAbsence",
     "access": "PERMISSION",
     "permission": "APPROVAL_CANCEL"
   },

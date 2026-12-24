@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ createDraft: vi.fn(), resubmit: vi.fn(), getDetail: vi.fn(), getTaskTypes: vi.fn(), getLineSuggestions: vi.fn(), checkApprovers: vi.fn(), searchAssignableUsers: vi.fn(), toast: vi.fn(), confirm: vi.fn(),
+const mocks = vi.hoisted(() => ({ createDraft: vi.fn(), resubmit: vi.fn(), getDetail: vi.fn(), getTaskTypes: vi.fn(), getForms: vi.fn(), getLineSuggestions: vi.fn(), checkApprovers: vi.fn(), searchAssignableUsers: vi.fn(), toast: vi.fn(), confirm: vi.fn(),
   listTemporaryDrafts: vi.fn(), getTemporaryDraft: vi.fn(), createTemporaryDraft: vi.fn(), updateTemporaryDraft: vi.fn(), deleteTemporaryDraft: vi.fn(),
   listSavedLines: vi.fn(), getSavedLine: vi.fn(), createSavedLine: vi.fn(), updateSavedLine: vi.fn(), deleteSavedLine: vi.fn() }));
 // 기안자. 임시저장 동작은 기안 권한(APPROVAL_CREATE)이 있어야 보인다 — 권한을 빼는 시험은 permissions 를 바꾼다.
@@ -24,12 +24,20 @@ vi.mock('@/services/foundation/file/FileService', () => ({ fileService: fileMock
 vi.mock('@/app/components/ui/standard-modal', () => ({
   StandardModal: ({ isOpen, title, children, closeDisabled, onClose }: { isOpen: boolean; title: string; children: React.ReactNode; closeDisabled?: boolean; onClose: () => void }) => isOpen ? <div role="dialog" aria-label={title}><button disabled={closeDisabled} onClick={onClose}>모달 닫기</button>{children}</div> : null,
 }));
-vi.mock('@/components/ui/select', () => {
-  const passthrough = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
+// 한 화면에 선택 상자가 둘이다(업무 구분, 입력 양식). '양식 없이 글로 쓰기' 항목이 있는 쪽이 입력 양식이다.
+vi.mock('@/components/ui/select', async () => {
+  const { createContext, useContext } = await import('react');
+  type Props = { value?: string; onValueChange?: (value: string) => void; children?: React.ReactNode };
+  const Current = createContext<Props>({});
   return {
-    Select: ({ value, onValueChange, children }: { value: string; onValueChange: (value: string) => void; children: React.ReactNode }) => <select aria-label="업무 구분" value={value} onChange={event => onValueChange(event.target.value)}><option value="">업무 구분을 선택하세요</option>{children}</select>,
-    SelectContent: passthrough, SelectTrigger: passthrough, SelectValue: () => null,
-    SelectItem: ({ value, children }: { value: string; children: React.ReactNode }) => <option value={value}>{children}</option>,
+    Select: (props: Props) => <Current.Provider value={props}>{props.children}</Current.Provider>,
+    SelectTrigger: () => null, SelectValue: () => null,
+    SelectContent: ({ children }: Props) => {
+      const { value, onValueChange } = useContext(Current);
+      const task = !React.Children.toArray(children).some(child => React.isValidElement<Props>(child) && child.props.value === 'FREE_TEXT');
+      return <select aria-label={task ? '업무 구분' : '입력 양식'} value={value} onChange={event => onValueChange?.(event.target.value)}>{task && <option value="">업무 구분을 선택하세요</option>}{children}</select>;
+    },
+    SelectItem: ({ value, children }: Props) => <option value={value}>{children}</option>,
   };
 });
 // [2026-10-16 GAP-COMPOSE-001] 알림 기능(전달 채널)이 구성에 있는지를 시험마다 정한다. 실제 레지스트리를 그대로 쓰면 알림이
@@ -75,6 +83,7 @@ describe('ApprovalDraftDialog', () => {
     mocks.listTemporaryDrafts.mockResolvedValue([]); mocks.listSavedLines.mockResolvedValue([]);
     mocks.confirm.mockResolvedValue(false);
     mocks.getTaskTypes.mockResolvedValue([{ dtlCd: '01', dtlCdNm: '일반', useYn: 'Y' }, { dtlCd: '99', dtlCdNm: '폐기', useYn: 'N' }]);
+    mocks.getForms.mockResolvedValue([]);
     mocks.createDraft.mockResolvedValue(88); mocks.resubmit.mockResolvedValue(88);
     mocks.searchAssignableUsers.mockImplementation(searchPeople);
     mocks.getLineSuggestions.mockResolvedValue({ lines: [], otherLines: [], recentApprovers: [] }); mocks.checkApprovers.mockResolvedValue([]);
@@ -112,7 +121,7 @@ describe('ApprovalDraftDialog', () => {
     expect(screen.getByText(/누구든 한 명이 반려하면 문서 전체가 반려/)).toBeInTheDocument();
     expect(mocks.createDraft).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '결재 상신' }));
-    await waitFor(() => expect(mocks.createDraft).toHaveBeenCalledWith({ taskSeCd: '01', docTtl: '출장 승인 요청', docCn: '출장 일정과 예산을 확인해 주세요.', reqYmd: '20260916', stages: [{ kind: 'APPROVAL', approverIds: ['BOSS'] }] }));
+    await waitFor(() => expect(mocks.createDraft).toHaveBeenCalledWith({ taskSeCd: '01', docTtl: '출장 승인 요청', docCn: '출장 일정과 예산을 확인해 주세요.', formSeCd: '', formValues: [], reqYmd: '20260916', stages: [{ kind: 'APPROVAL', approverIds: ['BOSS'] }] }));
     expect(onCreated).toHaveBeenCalledWith(88); expect(onClose).toHaveBeenCalled();
   });
   it('신청일을 지우면 최종 확인에서 한국 기준 상신일을 안내하고 서버가 날짜를 채운다', async () => {
@@ -454,7 +463,7 @@ describe('ApprovalDraftDialog 기안 임시저장 (D3)', () => {
     act(() => { fireEvent.click(save); fireEvent.click(save); });
 
     await waitFor(() => expect(saveTemporaryMutation).toHaveBeenCalledTimes(1));
-    expect(saveTemporaryMutation).toHaveBeenCalledWith({ taskSeCd: '', docTtl: '쓰다 만 기안', docCn: '', stages: [] });
+    expect(saveTemporaryMutation).toHaveBeenCalledWith({ taskSeCd: '', docTtl: '쓰다 만 기안', docCn: '', formSeCd: '', formValues: [], stages: [] });
     expect(save).toBeDisabled();
     expect(save).toHaveAttribute('aria-busy', 'true');
     // 저장 중에 고친 내용이 저장된 것으로 표시되지 않도록 입력과 닫기를 잠근다.
@@ -479,7 +488,7 @@ describe('ApprovalDraftDialog 기안 임시저장 (D3)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '기안 임시저장' }));
     await waitFor(() => expect(mocks.createTemporaryDraft).toHaveBeenCalledWith({
-      taskSeCd: '01', docTtl: '출장 승인 요청', docCn: '출장 일정과 예산을 확인해 주세요.', stages: [{ kind: 'APPROVAL', approverIds: ['BOSS'] }],
+      taskSeCd: '01', docTtl: '출장 승인 요청', docCn: '출장 일정과 예산을 확인해 주세요.', formSeCd: '', formValues: [], stages: [{ kind: 'APPROVAL', approverIds: ['BOSS'] }],
     }));
     // 신청일(2026-09-16)은 오늘이 아니고 임시저장하지 않는다 — 그 사실을 함께 말한다.
     expect(await screen.findByText('임시저장했습니다 · 2026-10-03 14:05. 결재자가 없는 단계 1개는 저장하지 않았습니다. 신청일은 저장하지 않습니다 — 이어 쓰면 오늘 날짜로 시작합니다.')).toBeInTheDocument();
@@ -898,6 +907,7 @@ describe('ApprovalDraftDialog 참조자 (D4)', () => {
     mocks.listTemporaryDrafts.mockResolvedValue([]);
     mocks.confirm.mockResolvedValue(false);
     mocks.getTaskTypes.mockResolvedValue([{ dtlCd: '01', dtlCdNm: '일반', useYn: 'Y' }]);
+    mocks.getForms.mockResolvedValue([]);
     mocks.createDraft.mockResolvedValue(88); mocks.resubmit.mockResolvedValue(88);
     mocks.searchAssignableUsers.mockImplementation(async (keyword: string) => REFEREE_PEOPLE.filter(person => person.userNm!.includes(keyword)));
     mocks.getLineSuggestions.mockResolvedValue({ lines: [], otherLines: [], recentApprovers: [] });
@@ -948,7 +958,7 @@ describe('ApprovalDraftDialog 참조자 (D4)', () => {
     await waitFor(() => expect(mocks.checkApprovers).toHaveBeenCalledWith(['READER']));
     fireEvent.click(screen.getByRole('button', { name: '결재 상신' }));
     await waitFor(() => expect(mocks.createDraft).toHaveBeenCalledWith({
-      taskSeCd: '01', docTtl: '출장 승인 요청', docCn: '출장 일정과 예산을 확인해 주세요.', reqYmd: '20260916',
+      taskSeCd: '01', docTtl: '출장 승인 요청', docCn: '출장 일정과 예산을 확인해 주세요.', formSeCd: '', formValues: [], reqYmd: '20260916',
       stages: [{ kind: 'APPROVAL', approverIds: ['BOSS'] }], references: ['READER'],
     }));
   });
@@ -1007,7 +1017,7 @@ describe('ApprovalDraftDialog 참조자 (D4)', () => {
     renderDialog(); await fillContent(); await pick(1, '김결재'); await pickReferee('최참조');
     fireEvent.click(screen.getByRole('button', { name: '기안 임시저장' }));
     await waitFor(() => expect(mocks.createTemporaryDraft).toHaveBeenCalledWith({
-      taskSeCd: '01', docTtl: '출장 승인 요청', docCn: '출장 일정과 예산을 확인해 주세요.',
+      taskSeCd: '01', docTtl: '출장 승인 요청', docCn: '출장 일정과 예산을 확인해 주세요.', formSeCd: '', formValues: [],
       stages: [{ kind: 'APPROVAL', approverIds: ['BOSS'] }], references: ['READER'],
     }));
     cleanup();

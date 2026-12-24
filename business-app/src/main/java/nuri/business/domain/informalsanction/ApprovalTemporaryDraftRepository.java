@@ -34,6 +34,11 @@ public interface ApprovalTemporaryDraftRepository extends JpaRepository<Approval
             + "and d.atchFileSn is not null")
     Optional<Long> findAttachmentOfOwnedDraft(@Param("sn") Long sn, @Param("aplcntId") String aplcntId);
 
+    /** 상신으로 지울 임시저장의 입력 양식 코드. 글로 쓴 임시저장이면 비어 있다. */
+    @Query("select d.formSeCd from ApprovalTemporaryDraft d where d.ifmlAtrzTmprStrgSn = :sn and d.aplcntId = :aplcntId "
+            + "and d.formSeCd is not null")
+    Optional<String> findFormOfOwnedDraft(@Param("sn") Long sn, @Param("aplcntId") String aplcntId);
+
     /**
      * 상신과 함께 임시저장을 지운다 — 번호·기안자·버전이 모두 맞을 때만 지우고 지운 행 수를 돌려준다(0 이면 이미 상신했거나
      * 다른 곳에서 바뀐 것이다). 결재선 행은 FK(ON DELETE CASCADE)가 함께 지운다. 한 문장이라 두 탭이 같은 임시저장을

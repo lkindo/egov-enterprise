@@ -14,7 +14,9 @@ import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUti
 import { ApprovalSavedLineRequestSchema } from '@/types/generated-zod';
 import { INELIGIBLE_REASONS } from './ApproverInlinePicker';
 import type { UserSearchResult } from '@/services/business/user/UserSearchService';
+import { ApprovalFormSummary } from './ApprovalFormSummary';
 import type {
+  ApprovalForm,
   ApprovalReferee,
   ApprovalSavedLine,
   ApprovalSavedLineSummary,
@@ -344,8 +346,9 @@ export function temporaryDraftNames(drafts: readonly ApprovalTemporaryDraftSumma
 
 export function ApprovalLatestDocumentDetails({ latestDocument }: { latestDocument: InformalSanctionDto }) {
   return (
-    <details className="rounded-md border border-border p-3 text-sm">
+    <details className="rounded-md border border-border p-3 text-sm" open={Boolean(latestDocument.form)}>
       <summary>서버의 최신 문서 · {latestDocument.atrzCycl}차 · {latestDocument.docTtl}</summary>
+      <ApprovalFormSummary form={latestDocument.form} />
       <p className="mt-2 whitespace-pre-wrap break-words">{latestDocument.docCn || '작성한 본문이 없습니다.'}</p>
       <p className="mt-2">결재선: {(latestDocument.stages ?? []).map(stage => `${stage.order}단계 ${stage.kind === 'AGREEMENT' ? '합의' : '결재'}: ${(stage.approvers ?? []).map(person => person.userNm || person.userId).join(', ')}`).join(' → ')}</p>
       {(latestDocument.references?.length ?? 0) > 0 && <p className="mt-2">참조자: {(latestDocument.references ?? []).map(person => person.userNm || UNKNOWN_USER).join(', ')}</p>}
@@ -408,6 +411,7 @@ export function ApprovalFinalReviewStep({
   docTtl,
   taskLabel,
   docCn,
+  form,
   reqYmd,
   stages,
   absentById,
@@ -421,6 +425,8 @@ export function ApprovalFinalReviewStep({
   docTtl: string;
   taskLabel: string;
   docCn: string;
+  /** 올릴 입력 양식과 값. 글로 쓰는 기안이면 없다. */
+  form: ApprovalForm | undefined;
   reqYmd: string;
   stages: readonly StageEditor[];
   absentById: ReadonlyMap<string | undefined, boolean>;
@@ -433,7 +439,7 @@ export function ApprovalFinalReviewStep({
     <>
       {blockedMessage && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive-emphasis">{blockedMessage}</p>}
       {refereeBlockedMessage && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive-emphasis">{refereeBlockedMessage}</p>}
-      <dl className="space-y-3 rounded-md border border-border p-4"><div><dt className="text-sm text-muted-foreground">제목</dt><dd className="break-words font-semibold">{docTtl}</dd></div><div><dt className="text-sm text-muted-foreground">업무 구분</dt><dd>{taskLabel}</dd></div><div><dt className="text-sm text-muted-foreground">본문</dt><dd className="whitespace-pre-wrap break-words text-sm">{docCn || '작성한 본문이 없습니다.'}</dd></div><div><dt className="text-sm text-muted-foreground">신청일</dt><dd>{reqYmd.length === 8 ? `${reqYmd.slice(0, 4)}-${reqYmd.slice(4, 6)}-${reqYmd.slice(6, 8)}` : '상신일 (한국 시간 기준)'}</dd></div></dl>
+      <dl className="space-y-3 rounded-md border border-border p-4"><div><dt className="text-sm text-muted-foreground">제목</dt><dd className="break-words font-semibold">{docTtl}</dd></div><div><dt className="text-sm text-muted-foreground">업무 구분</dt><dd>{taskLabel}</dd></div>{form && <div><dt className="text-sm text-muted-foreground">입력 양식</dt><dd className="mt-1 space-y-2"><span>{form.name}</span><ApprovalFormSummary form={form} /></dd></div>}<div><dt className="text-sm text-muted-foreground">본문</dt><dd className="whitespace-pre-wrap break-words text-sm">{docCn || '작성한 본문이 없습니다.'}</dd></div><div><dt className="text-sm text-muted-foreground">신청일</dt><dd>{reqYmd.length === 8 ? `${reqYmd.slice(0, 4)}-${reqYmd.slice(4, 6)}-${reqYmd.slice(6, 8)}` : '상신일 (한국 시간 기준)'}</dd></div></dl>
       <ol aria-label="상신 결재선 미리보기" className="space-y-2">{stages.map((stage, index) => <li key={stage.key} className="rounded-md border border-border p-3 text-sm"><p className="font-semibold">{index + 1}단계 · {stage.kind === 'AGREEMENT' ? '합의' : '결재'} · 전원 {stage.kind === 'AGREEMENT' ? '동의' : '승인'} ({stage.users.length}명)</p><p className="mt-1 flex flex-wrap items-center gap-1 break-words">{stage.users.map(person => <span key={person.esntlId} className="inline-flex items-center gap-1">{person.userNm || person.esntlId}<AbsenceBadge absent={absentById.get(person.esntlId)} /></span>)}</p></li>)}</ol>
       {[...absentById.values()].some(Boolean) && <p className="text-sm text-muted-foreground">부재 중인 결재자가 있습니다. 처리가 늦어질 수 있으며, 상신한 뒤에도 그 사람을 다른 결재자로 바꿀 수 있습니다.</p>}
       {refereeTotal > 0 && <section aria-label="상신 참조자 미리보기" className="space-y-1 rounded-md border border-border p-3 text-sm">

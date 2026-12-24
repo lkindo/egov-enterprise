@@ -80,3 +80,4 @@
 | [ADR-0071](ADR-0071-recurring-schedules.md) | 반복 일정은 회차마다 일정 행을 만들어 첫 회차의 번호로 묶고, 화면이 보여 준 같은 내용의 이후 회차만 버전을 대조해 함께 고친다 | Accepted |
 | [ADR-0072](ADR-0072-room-and-vehicle-reservations.md) | 회의실과 차량을 자원 하나로 다루고 자원 행을 잠가 겹치지 않는 예약을 먼저 저장한 사람에게 확정하며, 남의 예약은 시간만 보인다 | Accepted |
 | [ADR-0073](ADR-0073-work-reports-with-recipients-and-report-box.md) | 업무 보고를 쓸 때 받는 사람을 정하고, 자료를 옮기지 않은 채 메모 보고와 한 보고함에서 읽으며, 의견이 달리면 내용을 고정한다 | Accepted |
+| [ADR-0074](ADR-0074-approval-input-forms-and-leave-requests.md) | 결재 입력 양식은 서버 코드로 정의해 차수마다 올린 값을 남기고, 최종 승인된 휴가를 부재 기간에 더하되 날짜는 결재에 참여한 사람만 본다 | Accepted |

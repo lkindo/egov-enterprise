@@ -19,6 +19,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import UserOrgHubClient from '../UserOrgHubClient';
 import { AbsenceActionCell, absenceStaticColumns, approvalDelegationAvailable } from '../UserOrgAbsenceColumns';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { inProjection } from '@/test-utils/projection';
 import { userAdminService } from '@/services/foundation/system/UserAdminService';
 import { userAbsenceAdminService } from '@/services/foundation/system/UserAbsenceAdminService';
@@ -125,7 +126,7 @@ vi.mock('@/services/foundation/system/UserAbsenceAdminService', async (importOri
   const actual = await importOriginal<typeof import('@/services/foundation/system/UserAbsenceAdminService')>();
   return {
     ...actual,
-    userAbsenceAdminService: { getAbsences: vi.fn(), getAbsence: vi.fn(), updateAbsence: vi.fn() },
+    userAbsenceAdminService: { getAbsences: vi.fn(), getAbsence: vi.fn(), updateAbsence: vi.fn(), getAbsentToday: vi.fn(), endAbsencePeriod: vi.fn() },
   };
 });
 
@@ -155,8 +156,10 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function renderAbsenceTab() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+/** 서버가 부재를 판정한 날. 이 PC 의 오늘과 일부러 다르게 둔다. */
+const SERVER_TODAY = '20260102';
+
+function renderAbsenceTab(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={queryClient}>
       <Suspense fallback={<div>loading</div>}>
@@ -195,6 +198,8 @@ describe('UserOrgHubClient 부재 관리 배선', () => {
       { userId: 'E-RETURNED', userAbsnYn: 'N' },
     ] as never);
     vi.mocked(userAbsenceAdminService.updateAbsence).mockResolvedValue(undefined as never);
+    vi.mocked(userAbsenceAdminService.getAbsentToday).mockResolvedValue({ ymd: SERVER_TODAY, userIds: [] });
+    vi.mocked(userAbsenceAdminService.endAbsencePeriod).mockResolvedValue(undefined as never);
   });
 
   it('부재자 필터를 서버에 보내고 해제하면 전체 사용자로 돌아간다', async () => {
@@ -324,6 +329,53 @@ describe('UserOrgHubClient 부재 관리 배선', () => {
     expect(mockToast).toHaveBeenCalledWith('김부재님을 복귀 처리했습니다.', 'success');
   });
 
+  // 부재 기간은 결재가 확정한다. 결재가 빠진 구성에는 기간이 없어 묻지 않는다.
+  it('승인된 부재 기간이 오늘이면 부재로 보이고, 복귀 처리와 따로 기간을 끝낸다', async () => {
+    const user = userEvent.setup();
+    vi.mocked(userAbsenceAdminService.getAbsentToday).mockResolvedValue({ ymd: SERVER_TODAY, userIds: ['E-NONE'] });
+    mockConfirm.mockResolvedValueOnce(false).mockResolvedValue(true);
+    renderAbsenceTab();
+    await waitForRows();
+    if (!approvalDelegationAvailable) {
+      expect(userAbsenceAdminService.getAbsentToday).not.toHaveBeenCalled();
+      return;
+    }
+    const row = () => rowOf('박무기록');
+    expect(await within(row()).findByText('부재')).toBeInTheDocument();
+    // 관리자가 적은 부재는 없으므로 그 조치는 여전히 '부재 처리' 다.
+    expect(within(row()).getByRole('button', { name: '박무기록 부재 처리' })).toBeInTheDocument();
+    expect(within(rowOf('김부재')).queryByRole('button', { name: /부재 기간 끝내기/ })).toBeNull();
+    expect(screen.getByRole('note')).toHaveTextContent(/부재로 표시된 사용자는 2명/);
+
+    const end = within(row()).getByRole('button', { name: '박무기록 부재 기간 끝내기' });
+    await user.click(end);
+    expect(mockConfirm).toHaveBeenCalledWith(expect.objectContaining({ confirmText: '끝내기', variant: 'destructive' }));
+    expect(userAbsenceAdminService.endAbsencePeriod).not.toHaveBeenCalled();
+
+    vi.mocked(userAbsenceAdminService.getAbsentToday).mockResolvedValue({ ymd: SERVER_TODAY, userIds: [] });
+    await user.click(end);
+    // 서버가 부재를 판정한 날을 그대로 보낸다. 이 PC 의 시계로 만들면 시계가 어긋났을 때 다른 날의 기간을 끝낸다.
+    await waitFor(() => expect(userAbsenceAdminService.endAbsencePeriod).toHaveBeenCalledWith('E-NONE', SERVER_TODAY));
+    expect(await within(row()).findByText('정상')).toBeInTheDocument();
+    expect(userAbsenceAdminService.updateAbsence).not.toHaveBeenCalled();
+  });
+
+  it('부재 기간만 확인하지 못하면 정상이라고 말하지 않고, 관리자가 적은 부재는 계속 다룬다', async () => {
+    vi.mocked(userAbsenceAdminService.getAbsentToday).mockRejectedValue({ response: { status: 500 } });
+    renderAbsenceTab(createAppQueryClient());
+    await waitForRows();
+    if (!approvalDelegationAvailable) {
+      expect(within(rowOf('박무기록')).getByText('정상')).toBeInTheDocument();
+      return;
+    }
+    // 앱의 조회 기본값은 서버 오류를 한 번 다시 시도한다.
+    expect(await screen.findByRole('alert', {}, { timeout: 5_000 })).toHaveTextContent(/부재 상태를 불러오지 못했습니다/);
+    expect(within(rowOf('박무기록')).getByText('알 수 없음')).toBeInTheDocument();
+    // 관리자가 적은 부재는 확인했으므로 부재다.
+    expect(within(rowOf('김부재')).getByText('부재')).toBeInTheDocument();
+    expect(within(rowOf('김부재')).getByRole('button', { name: '김부재 복귀 처리' })).toBeEnabled();
+  });
+
   it('"연동되지 않았습니다" 고지는 사라지고, 목록이 전체 사용자라는 사실은 계속 말한다', async () => {
     renderAbsenceTab();
 
@@ -370,7 +422,7 @@ describe('대리결재 지정 단추', () => {
   // 결재가 없는 구성에는 대리결재가 없다 — 지정 기록이 남아 있어도 부재 표시는 대리결재자를 말하지 않는다.
   it('부재 표시는 결재가 있는 구성에서만 대리결재자와 기간을 보인다', () => {
     const absence = absenceStaticColumns({
-      absenceOf: () => 'Y',
+      isAbsentNow: () => true,
       delegationOf: () => ({ sbtAprvrId: 'E-DLGT', absnBgngYmd: '20261201', absnEndYmd: '20261231' }),
       nameOf: () => '이대리',
     }).find((column) => column.header === '부재 여부');
@@ -381,13 +433,25 @@ describe('대리결재 지정 단추', () => {
     expect(screen.queryByText(approvalInProjection ? '대리결재 이대리 · 12.01~12.31' : /대리결재/) !== null).toBe(approvalInProjection);
   });
 
+  it('처리 중이라는 표시는 누른 단추에만 붙는다', () => {
+    const cell = (action: 'toggle' | 'end-period') => (
+      <AbsenceActionCell user={ABSENT_USER as never} absenceState="Y" absencePending={{ esntlId: ABSENT_USER.esntlId, action }} handleToggleAbsence={toggle} onPeriodToday handleEndAbsencePeriod={toggle} />
+    );
+    const { rerender } = render(cell('end-period'));
+    expect(screen.getByRole('button', { name: '김부재 부재 기간 끝내기 중' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: '김부재 복귀 처리' })).toHaveAttribute('aria-busy', 'false');
+    rerender(cell('toggle'));
+    expect(screen.getByRole('button', { name: '김부재 복귀 처리 중' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('button', { name: '김부재 부재 기간 끝내기' })).not.toHaveAttribute('aria-busy', 'true');
+  });
+
   it('지정 처리기가 있으면 지정 단추를 둔다', () => {
-    render(<AbsenceActionCell user={ABSENT_USER as never} absenceState="Y" absencePendingId={null} onEditDelegation={vi.fn()} handleToggleAbsence={toggle} />);
+    render(<AbsenceActionCell user={ABSENT_USER as never} absenceState="Y" absencePending={null} onEditDelegation={vi.fn()} handleToggleAbsence={toggle} onPeriodToday={false} handleEndAbsencePeriod={toggle} />);
     expect(screen.getByRole('button', { name: '김부재 대리결재 지정' })).toBeInTheDocument();
   });
 
   it('결재가 빠진 구성(지정 처리기 없음)에서는 지정 단추 없이 부재·복귀 처리만 둔다', () => {
-    render(<AbsenceActionCell user={ABSENT_USER as never} absenceState="Y" absencePendingId={null} handleToggleAbsence={toggle} />);
+    render(<AbsenceActionCell user={ABSENT_USER as never} absenceState="Y" absencePending={null} handleToggleAbsence={toggle} onPeriodToday={false} handleEndAbsencePeriod={toggle} />);
     expect(screen.queryByRole('button', { name: /대리결재 지정/ })).toBeNull();
     expect(screen.getByRole('button', { name: '김부재 복귀 처리' })).toBeInTheDocument();
   });

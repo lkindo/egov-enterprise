@@ -2,12 +2,15 @@ import { ApiService } from '@/services/core/ApiService';
 import type { AxiosRequestConfig } from 'axios';
 import type { components } from '@/types/generated-api';
 import {
+  endAbsencePeriodOperation,
   getAbsenceOperation,
+  getAbsentTodayOperation,
   getAbsencesOperation,
   updateAbsenceOperation,
 } from '@/types/generated-operations';
 
 export type UserAbsence = components['schemas']['UserAbsenceDto'];
+export type AbsentToday = components['schemas']['AbsentTodayDto'];
 
 /** 부재 여부 어휘. 물리 컬럼은 `varchar(1) NOT NULL` 이다. */
 export const ABSENT = 'Y';
@@ -22,6 +25,19 @@ class UserAbsenceAdminService extends ApiService {
       throw new Error('부재 목록 응답이 배열 계약과 일치하지 않습니다.');
     }
     return response;
+  }
+
+  /** 결재로 확정된 부재 기간이 오늘을 포함하는 사용자와 서버가 판정한 날. 기간의 날짜와 까닭은 오지 않는다. */
+  async getAbsentToday(userIds: string[], config?: AxiosRequestConfig): Promise<AbsentToday> {
+    return this.executeGenerated(getAbsentTodayOperation, { query: { userIds }, config });
+  }
+
+  /**
+   * 오늘을 포함한 부재 기간을 끝낸다. 관리자가 적은 부재와 앞으로의 기간, 결재 문서는 그대로다. `seenYmd` 는 {@link getAbsentToday} 가
+   * 알려 준 날이다 — 그날이 서버의 오늘이 아니면 409 로 거절한다. 브라우저의 시계로 만들지 않는다.
+   */
+  async endAbsencePeriod(esntlId: string, seenYmd: string, config?: AxiosRequestConfig): Promise<void> {
+    await this.executeGenerated(endAbsencePeriodOperation, { path: { emplyrId: esntlId }, query: { seenYmd }, config });
   }
 
   /** 기록이 없는 사용자도 404 가 아니라 `userAbsnYn='N'` 으로 돌아온다(서버 기본값). */

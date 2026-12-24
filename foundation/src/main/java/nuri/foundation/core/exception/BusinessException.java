@@ -16,6 +16,9 @@ public class BusinessException extends RuntimeException {
      */
     private final String field;
 
+    /** 사유에 입력한 값이 드러나는가(휴가 일수처럼). 응답에는 그대로 싣고 로그에는 칸 이름만 남긴다. */
+    private final boolean reasonPrivate;
+
     // 생성자는 오류 코드를 먼저 받는 한 순서만 둔다 — (메시지, 오류 코드) 순서를 함께 두면 호출부마다 인자 순서가 달라지고,
     //   하위 예외가 그 순서를 흉내 내 (String, String) 같은 생성자를 더하면 뒤바뀐 인자가 컴파일된다.
     public BusinessException(ErrorCode errorCode) {
@@ -23,13 +26,14 @@ public class BusinessException extends RuntimeException {
     }
 
     public BusinessException(ErrorCode errorCode, String message) {
-        this(errorCode, message, null);
+        this(errorCode, message, null, false);
     }
 
-    private BusinessException(ErrorCode errorCode, String message, String field) {
+    private BusinessException(ErrorCode errorCode, String message, String field, boolean reasonPrivate) {
         super(message);
         this.errorCode = errorCode;
         this.field = field;
+        this.reasonPrivate = reasonPrivate;
     }
 
     /**
@@ -37,6 +41,11 @@ public class BusinessException extends RuntimeException {
      * 필드는 이 메서드로만 붙인다. 하위 예외의 형은 이어지지 않는다 — 필드가 필요한 하위 예외에는 쓰지 않는다.
      */
     public BusinessException forField(String requestField) {
-        return new BusinessException(errorCode, getMessage(), requestField);
+        return new BusinessException(errorCode, getMessage(), requestField, reasonPrivate);
+    }
+
+    /** 같은 예외를 사유가 로그에 남지 않게 만든다. 하위 예외의 형은 이어지지 않는다. */
+    public BusinessException withPrivateReason() {
+        return new BusinessException(errorCode, getMessage(), field, true);
     }
 }

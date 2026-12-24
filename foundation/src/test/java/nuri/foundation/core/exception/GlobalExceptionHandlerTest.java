@@ -1201,4 +1201,30 @@ class GlobalExceptionHandlerTest {
         assertDatabaseResponse(new jakarta.persistence.PersistenceException("private-database-detail",
                 new java.sql.SQLException("private-database-detail", "42601")), 500, "C004", null);
     }
+
+    @Test
+    @DisplayName("입력한 값이 드러나는 사유는 응답에만 싣고 로그에는 칸 이름만 남기며, 그 밖의 사유는 로그에 남는다")
+    void privateReasonsStayOutOfTheLog() {
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            ResponseEntity<ApiResponse<Void>> response = handler.handleBusinessException(
+                    new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "사용 일수는 휴가 기간(3일)을 넘을 수 없습니다.")
+                            .withPrivateReason().forField("formValues.days"));
+
+            assertEquals("사용 일수는 휴가 기간(3일)을 넘을 수 없습니다.", response.getBody().message());
+            assertEquals(1, appender.list.size());
+            String logged = appender.list.get(0).getFormattedMessage();
+            assertTrue(logged.contains("formValues.days"));
+            assertFalse(logged.contains("3일"));
+
+            handler.handleBusinessException(new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "게시 종료일은 시작일보다 앞설 수 없습니다.")
+                    .forField("pstEndYmd"));
+            assertTrue(appender.list.get(1).getFormattedMessage().contains("게시 종료일은 시작일보다 앞설 수 없습니다."));
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
 }

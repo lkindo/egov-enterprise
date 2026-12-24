@@ -1,5 +1,6 @@
 package nuri.business.service.informalsanction.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.*;
 
@@ -129,6 +130,25 @@ public class InformalSanctionDto {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Schema(description = "보는 차수의 첨부파일 일련번호(없으면 null)", accessMode = Schema.AccessMode.READ_ONLY)
     private Long atchFileSn;
+
+    /** 보는 차수에 올린 입력 양식. 앞 차수만 보는 결재자면 그 차수 이력의 것이다. 목록에는 이름만 싣고 값은 상세에만 싣는다. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @Schema(description = "보는 차수의 입력 양식(양식을 쓰지 않았으면 null). 값은 상세에만 실립니다",
+            accessMode = Schema.AccessMode.READ_ONLY)
+    private ApprovalFormDto form;
+
+    /** 신청자가 이 휴가의 부재 표시를 거둘 수 있다(상세만). */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @Schema(description = "신청자가 승인된 휴가의 부재 표시를 거둘 수 있는가(상세만)", accessMode = Schema.AccessMode.READ_ONLY)
+    private boolean canEndAbsence;
+
+    /** 올리려는 양식 코드와 값 — 컨트롤러가 요청에서 옮겨 담는 안쪽 전달용이라 응답에 싣지 않는다. */
+    @JsonIgnore
+    @Schema(hidden = true)
+    private String formSeCd;
+    @JsonIgnore
+    @Schema(hidden = true)
+    private List<ApprovalFormValueRequest> formValues;
 
     /**
      * [V2_151] 보는 사람이 대리결재자로서 결정할 수 있는 원결재자(esntlId) — 지금 차례인 줄의 원결재자가 오늘 부재 기간에 이 사람에게

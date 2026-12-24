@@ -71,7 +71,7 @@ export function useApprovalFocusMode({
       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && focusIntentRef.current) {
         event.preventDefault();
         const intent = focusIntentRef.current;
-        if (!selectedItem || !canDecide || decisionDisabled) return;
+        if (event.repeat || !selectedItem || !canDecide || decisionDisabled) return;
         focusIntentRef.current = null;
         if (intent === 'REJECT') void handleAction(selectedItem, SANCTION_STATUS.REJECTED);
         else if (canAsk) void handleSupplementRequest(selectedItem);
@@ -94,7 +94,8 @@ export function useApprovalFocusMode({
       requestAnimationFrame(() => itemButtonRefs.current.get(sanctionKey(target))?.focus());
       return;
     }
-    if (!selectedItem || !canDecide || decisionDisabled) return;
+    // 처리하면 다음 문서로 옮긴다. 키를 누르고 있는 동안의 되풀이를 받으면 읽지 않은 다음 문서까지 처리한다.
+    if (event.repeat || !selectedItem || !canDecide || decisionDisabled) return;
     if (key === 'a') { event.preventDefault(); void handleAction(selectedItem, SANCTION_STATUS.APPROVED); }
     else if (key === 'r' || key === 'q') {
       event.preventDefault();

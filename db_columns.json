@@ -2324,6 +2324,14 @@
     "column_name": "atch_file_sn"
   },
   {
+    "table_name": "tb_ifml_atrz_hstry",
+    "column_name": "form_se_cd"
+  },
+  {
+    "table_name": "tb_ifml_atrz_hstry",
+    "column_name": "inpt_cn"
+  },
+  {
     "table_name": "tb_ifml_atrz_indv_apln",
     "column_name": "ifml_atrz_indv_apln_sn"
   },
@@ -2558,6 +2566,14 @@
   {
     "table_name": "tb_ifml_atrz_tmpr_strg",
     "column_name": "atch_file_sn"
+  },
+  {
+    "table_name": "tb_ifml_atrz_tmpr_strg",
+    "column_name": "form_se_cd"
+  },
+  {
+    "table_name": "tb_ifml_atrz_tmpr_strg",
+    "column_name": "inpt_cn"
   },
   {
     "table_name": "tb_ifml_atrz_tmpr_strg_dtl",
@@ -4634,6 +4650,46 @@
   {
     "table_name": "tb_user_absn",
     "column_name": "absn_end_ymd"
+  },
+  {
+    "table_name": "tb_user_absn_prd",
+    "column_name": "absn_prd_sn"
+  },
+  {
+    "table_name": "tb_user_absn_prd",
+    "column_name": "user_id"
+  },
+  {
+    "table_name": "tb_user_absn_prd",
+    "column_name": "absn_bgng_ymd"
+  },
+  {
+    "table_name": "tb_user_absn_prd",
+    "column_name": "absn_end_ymd"
+  },
+  {
+    "table_name": "tb_user_absn_prd",
+    "column_name": "bss_doc_no"
+  },
+  {
+    "table_name": "tb_user_absn_prd",
+    "column_name": "rtrcn_dt"
+  },
+  {
+    "table_name": "tb_user_absn_prd",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_user_absn_prd",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_user_absn_prd",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_user_absn_prd",
+    "column_name": "mdfcn_dt"
   },
   {
     "table_name": "tb_user_info",

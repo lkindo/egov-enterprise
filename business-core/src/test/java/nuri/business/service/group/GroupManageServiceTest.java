@@ -268,8 +268,10 @@ class GroupManageServiceTest {
 
         groupManageService.deleteGroup("G1", 0);
 
-        verify(userRepository).clearGroupIdByGroupIdIn(List.of("G1"));
-        verify(groupManageRepository).delete(entity);
+        var order = org.mockito.Mockito.inOrder(userRepository, groupManageRepository);
+        order.verify(userRepository).lockByGroupIdsInOrder(List.of("G1"));
+        order.verify(userRepository).clearGroupIdByGroupIdIn(List.of("G1"));
+        order.verify(groupManageRepository).delete(entity);
     }
 
     @Test
@@ -323,6 +325,7 @@ class GroupManageServiceTest {
         // Then
         var order = org.mockito.Mockito.inOrder(groupManageRepository, userRepository);
         order.verify(groupManageRepository).findAllByGroupIdInOrderByGroupIdAscForUpdate(List.of("G1", "G2"));
+        order.verify(userRepository).lockByGroupIdsInOrder(List.of("G1", "G2"));
         order.verify(userRepository).clearGroupIdByGroupIdIn(List.of("G1", "G2"));
         order.verify(groupManageRepository).deleteAllById(List.of("G1", "G2"));
     }

@@ -40,6 +40,12 @@ public class ApprovalConfirmRequest {
     @Size(max = 20)
     private String onBehalfOf;
 
+    /** 입력 양식으로 올린 문서의 승인에만 필수다. 양식을 모르는 화면은 값을 보여 주지 않은 채 승인할 수 있어 서비스가 거절한다. */
+    @Schema(description = "입력 양식으로 올린 문서를 승인할 때 상세의 form.confirmToken 을 그대로 보냅니다. 없거나 다르면 400 입니다. "
+            + "반려와 글로 쓴 문서에는 비웁니다.", maxLength = 64)
+    @Size(max = 64)
+    private String formToken;
+
     @AssertTrue(message = "반려 사유는 필수입니다.")
     @JsonIgnore
     @Schema(hidden = true)

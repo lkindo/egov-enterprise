@@ -176,6 +176,7 @@ export function ApprovalQueueList({
                       <span className="mt-1 block text-xs text-muted-foreground">{turn.days}일째 대기</span>
                     ) : null}
                     {item.openSupplement && <span className="mt-1 block text-xs font-semibold">보완 요청 중</span>}
+                    {item.form && <span className="mt-1 block text-xs">{item.form.name}{item.canApprove ? ' · 상세에서 값을 확인하고 처리해 주세요' : ''}</span>}
                     <span className="mt-2 flex items-baseline justify-between gap-3">
                       <span className="min-w-0 truncate text-xs text-muted-foreground">
                         {/* 알림이 '결재(번호 N)' 으로 문서를 가리킨다 — 목록에서 같은 번호로 찾을 수 있어야 한다. */}

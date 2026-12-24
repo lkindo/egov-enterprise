@@ -1,6 +1,7 @@
 package nuri.api.controller.foundation.controller.system.user;
 
 import nuri.business.domain.user.dto.UserAbsenceDto;
+import nuri.business.service.system.user.UserAbsencePeriodService;
 import nuri.business.service.system.user.UserAbsenceService;
 import nuri.api.support.ApiHttpIntegrationTest;
 import nuri.business.security.annotation.WithMockCustomUser;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -36,6 +38,9 @@ class UserAbsenceApiControllerTest {
 
     @MockitoBean
     private UserAbsenceService userAbsenceService;
+
+    @MockitoBean
+    private UserAbsencePeriodService userAbsencePeriodService;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -110,5 +115,44 @@ class UserAbsenceApiControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("오늘 부재 기간인 사용자는 식별자와 판정한 날만 돌려주고, 그 주소가 사용자 식별자로 읽히지 않는다")
+    void absentTodayReturnsIdsAndTheDay() throws Exception {
+        given(userAbsencePeriodService.absentToday(List.of("E-LEAVE", "E-WORK"))).willReturn(new nuri.business.service.user.dto.AbsentTodayDto("20261224", List.of("E-LEAVE")));
+
+        mockMvc.perform(get("/api/v1/admin/system/user-absences/periods/today").param("userIds", "E-LEAVE", "E-WORK"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data.ymd").value("20261224"))
+                .andExpect(jsonPath("$.data.userIds.length()").value(1))
+                .andExpect(jsonPath("$.data.userIds[0]").value("E-LEAVE"));
+        mockMvc.perform(get("/api/v1/admin/system/user-absences/periods/today"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(userAbsenceService);
+    }
+
+    @Test
+    @DisplayName("오늘의 부재 기간을 끝낸다")
+    void endsTodaysPeriod() throws Exception {
+        mockMvc.perform(delete("/api/v1/admin/system/user-absences/E-LEAVE/periods/today").param("seenYmd", "20261224"))
+                .andExpect(status().isOk());
+        verify(userAbsencePeriodService).endToday("E-LEAVE", "20261224");
+        mockMvc.perform(delete("/api/v1/admin/system/user-absences/E-LEAVE/periods/today"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(delete("/api/v1/admin/system/user-absences/E-LEAVE/periods/today").param("seenYmd", "오늘"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockCustomUser(role = "USER")
+    @DisplayName("일반 사용자는 남의 부재 기간을 보거나 끝내지 못한다")
+    void deniesOrdinaryUserPeriods() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/system/user-absences/periods/today").param("userIds", "E-LEAVE"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/v1/admin/system/user-absences/E-LEAVE/periods/today").param("seenYmd", "20261224"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(userAbsencePeriodService);
     }
 }

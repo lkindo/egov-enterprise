@@ -1,5 +1,7 @@
 package nuri.business.service.informalsanction;
 
+import nuri.business.service.informalsanction.dto.ApprovalFormDto;
+import nuri.business.service.informalsanction.form.ApprovalForms;
 import lombok.RequiredArgsConstructor;
 import nuri.business.domain.informalsanction.ApprovalTemporaryDraft;
 import nuri.business.domain.informalsanction.ApprovalTemporaryDraftLine;
@@ -77,10 +79,11 @@ public class ApprovalTemporaryDraftService {
     private final InformalSanctionService informalSanctionService;
     /** [V2_151] 첨부 묶음 할당은 원 업로더만, 임시저장을 지우면 남은 참조가 없는 묶음을 수거한다. */
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
+    private final ApprovalForms approvalForms;
 
     /** 형식을 확인하고 빈 문자열을 비운 저장 내용. [V2_151] 첨부 묶음은 저장할 때 원 업로더인지 따로 확인한다. */
     private record Content(String taskSeCd, String docTtl, String docCn, List<ApprovalStageRequest> stages,
-                           List<String> references, Long attachment) {
+                           List<String> references, Long attachment, String formSeCd, String inptCn) {
         int approverCount() {
             return stages.stream().mapToInt(stage -> stage.approverIds().size()).sum();
         }
@@ -127,7 +130,8 @@ public class ApprovalTemporaryDraftService {
                 : lineAssistService.checkApprovers(applicant, referenceIds);
         return new ApprovalTemporaryDraftDto(draft.getIfmlAtrzTmprStrgSn(), draft.getTaskSeCd(),
                 taskTypeNames().getOrDefault(draft.getTaskSeCd(), ""), draft.getDocTtl(), draft.getDocCn(), stageDtos,
-                references, draft.getVersion(), draft.getMdfcnDt(), draft.getAtchFileSn());
+                references, draft.getVersion(), draft.getMdfcnDt(), draft.getAtchFileSn(),
+                ApprovalFormDto.of(draft.getFormSeCd(), draft.getInptCn()));
     }
 
     @Transactional
@@ -148,6 +152,7 @@ public class ApprovalTemporaryDraftService {
         ApprovalTemporaryDraft created = ApprovalTemporaryDraft.create(applicant, content.taskSeCd(), content.docTtl(),
                 content.docCn());
         created.replaceAttachment(atchFileSn);
+        created.replaceForm(content.formSeCd(), content.inptCn());
         ApprovalTemporaryDraft draft = draftRepository.save(created);
         lineRepository.saveAll(lines(draft.getIfmlAtrzTmprStrgSn(), content.stages()));
         referenceRepository.saveAll(references(draft.getIfmlAtrzTmprStrgSn(), content.references()));
@@ -172,6 +177,7 @@ public class ApprovalTemporaryDraftService {
                 throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
                         "다른 곳에서 임시저장을 고쳤습니다. 최신 내용을 다시 불러와 주세요.");
             }
+            ApprovalForms.assertStated(draft.getFormSeCd(), request.getFormSeCd());
             // [V2_151] 새로 붙이는 묶음만 원 업로더인지 확인한다(이미 붙어 있던 묶음은 그대로 둘 수 있다).
             Long atchFileSn = content.attachment();
             Long previousAttachment = draft.getAtchFileSn();
@@ -188,6 +194,7 @@ public class ApprovalTemporaryDraftService {
                 attachmentAssignmentPolicy.assertLockedAssignable(atchFileSn);
             }
             draft.replaceAttachment(atchFileSn);
+            draft.replaceForm(content.formSeCd(), content.inptCn());
             draft.revise(content.taskSeCd(), content.docTtl(), content.docCn());
             lineRepository.deleteForDraft(draft.getIfmlAtrzTmprStrgSn());
             lineRepository.saveAll(lines(draft.getIfmlAtrzTmprStrgSn(), content.stages()));
@@ -253,7 +260,7 @@ public class ApprovalTemporaryDraftService {
                                          List<String> references, Long temporaryDraftSn, Integer temporaryDraftVersion) {
         java.util.function.Supplier<Long> action = () -> {
             Long draftAttachment = consumeForSubmit(Objects.requireNonNull(dto).getAplcntId(), temporaryDraftSn,
-                    temporaryDraftVersion);
+                    temporaryDraftVersion, dto.getFormSeCd());
             Long id = informalSanctionService.registerInformalSanction(dto, stages, references);
             draftRepository.flush();
             attachmentAssignmentPolicy.releaseIfUnreferenced(draftAttachment);
@@ -274,7 +281,7 @@ public class ApprovalTemporaryDraftService {
     }
 
     /** 임시저장을 지우고 그 첨부 묶음 번호를 돌려준다(없으면 {@code null}). */
-    private Long consumeForSubmit(String applicant, Long temporaryDraftSn, Integer temporaryDraftVersion) {
+    private Long consumeForSubmit(String applicant, Long temporaryDraftSn, Integer temporaryDraftVersion, String formSeCd) {
         assertApplicant(applicant);
         if (temporaryDraftSn == null || temporaryDraftVersion == null) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
@@ -284,6 +291,7 @@ public class ApprovalTemporaryDraftService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "임시저장 번호와 버전이 올바르지 않습니다.");
         }
+        ApprovalForms.assertStated(draftRepository.findFormOfOwnedDraft(temporaryDraftSn, applicant).orElse(null), formSeCd);
         Long attachment = draftRepository.findAttachmentOfOwnedDraft(temporaryDraftSn, applicant).orElse(null);
         if (draftRepository.deleteOwnedVersion(temporaryDraftSn, applicant, temporaryDraftVersion) == 0) {
             throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
@@ -318,7 +326,7 @@ public class ApprovalTemporaryDraftService {
         return new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "임시저장한 기안을 찾을 수 없습니다.");
     }
 
-    private static Content content(ApprovalTemporaryDraftRequest request) {
+    private Content content(ApprovalTemporaryDraftRequest request) {
         Objects.requireNonNull(request);
         String taskSeCd = blankToNull(request.getTaskSeCd());
         String docTtl = blankToNull(request.getDocTtl());
@@ -333,12 +341,14 @@ public class ApprovalTemporaryDraftService {
         if (attachment != null && attachment <= 0) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "첨부파일 번호가 올바르지 않습니다.");
         }
+        String formSeCd = blankToNull(request.getFormSeCd());
+        String inptCn = approvalForms.partial(formSeCd, request.getFormValues());
         if (taskSeCd == null && docTtl == null && docCn == null && stages.isEmpty() && references.isEmpty()
-                && attachment == null) {
+                && attachment == null && formSeCd == null) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "저장할 내용이 없습니다. 업무 구분·제목·본문·결재선·참조자·첨부 중 하나는 채워 주세요.");
+                    "저장할 내용이 없습니다. 업무 구분·입력 양식·제목·본문·결재선·참조자·첨부 중 하나는 채워 주세요.");
         }
-        return new Content(taskSeCd, docTtl, docCn, stages, references, attachment);
+        return new Content(taskSeCd, docTtl, docCn, stages, references, attachment, formSeCd, inptCn);
     }
 
     /**

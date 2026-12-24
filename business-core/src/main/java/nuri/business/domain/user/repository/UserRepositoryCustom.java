@@ -24,6 +24,12 @@ public interface UserRepositoryCustom {
     java.util.Optional<String> lockForDeletion(String esntlId);
 
     /**
+     * 이 분류 그룹들에 든 사용자 행을 번호 순으로 잠근다. 한 문장으로 여러 사용자를 고치기 전에 부른다 — 갱신문은 잠그는 순서를 정하지
+     * 않아, 여러 사람을 번호 순으로 잠그는 알림·계정 삭제와 서로 기다릴 수 있다.
+     */
+    void lockByGroupIdsInOrder(java.util.Collection<String> groupIds);
+
+    /**
      * 담당자 지정용 사용자 검색. 성명(user_nm) 부분일치만 본다.
      *
      * <p>일반 사용자에게 열리는 경로이므로 {@link #getPagedUserList} 와 달리

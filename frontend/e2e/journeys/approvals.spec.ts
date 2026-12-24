@@ -25,6 +25,7 @@ import path from 'path';
 import { expect, test as baseTest } from '../fixtures/browser-test';
 import { createVisualAdmin } from '../fixtures/visual-admin';
 import { anonymousCsrfRequestState } from '../fixtures/csrf';
+import { screenDate } from '../helpers/screen-date';
 type ApprovalActor = Awaited<ReturnType<typeof createVisualAdmin>>;
 // 결재자는 신청자와 다른 계정이어야 한다(자기 결재 금지). 일회용 관리자는 현재 관리자와
 // 표시 이름이 같아(동명이인) 검색 결과 순서에 의존하지 않고 고유 ID 로 고르는 경로도 함께 검증한다.
@@ -286,6 +287,80 @@ test.describe('Enterprise Workflow & Productivity', () => {
         await expect(page.getByLabel('문서 내용')).toContainText(revisedTitle);
         // 결재 문서/차수는 삭제 API로 지우지 않는다. 이력 보존 계약을 검증한 합성 데이터이며
         // 일회용 사용자만 fixture.dispose로 정리하고 문서는 격리 E2E DB 수명과 함께 폐기한다.
+    });
+    test('Workflow: 휴가 신청을 승인하면 부재로 보이고 신청자가 부재 표시를 거둔다', async ({ request, drafter, approver, actorPage }) => {
+        const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1').replace(/\/$/, '');
+        const authData = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'playwright', '.auth', 'admin.json'), 'utf-8'));
+        const adminToken: string | undefined = authData.cookies.find((cookie: { name: string; value: string }) => cookie.name === 'accessToken')?.value;
+        expect(adminToken, '업무 구분 코드를 준비할 관리자 세션이 있어야 한다').toBeTruthy();
+        const taskName = 'E2E 업무';
+        const documentTitle = `E2E 휴가 신청 ${Date.now()}`;
+        await request.post(`${API_BASE}/admin/system/codes/detail`, { headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }, data: { cdId: 'COM075', dtlCd: 'E2ETASK', dtlCdNm: taskName, dtlCdExpln: 'e2e 결재 완주용', useYn: 'Y' } });
+        const absent = async () => {
+            const response = await request.get(`${API_BASE}/admin/system/user-absences/periods/today?userIds=${drafter.esntlId}`, { headers: drafter.authorization });
+            expect(response.ok(), '오늘의 부재를 읽을 수 있어야 한다').toBe(true);
+            return ((await response.json()).data.userIds as string[]).includes(drafter.esntlId);
+        };
+        expect(await absent()).toBe(false);
+
+        const { page } = await actorPage({ storageState: drafter.storageState, viewport: { width: 1920, height: 1080 } });
+        await page.goto('/approvals');
+        await page.getByRole('button', { name: '새 결재 기안' }).click();
+        const dialog = page.getByRole('dialog', { name: '새 결재 기안' });
+        await dialog.getByLabel('제목 (필수)').fill(documentTitle);
+        await dialog.locator('#approval-draft-task-type').click();
+        await page.getByRole('option', { name: taskName }).click();
+        await dialog.locator('#approval-draft-form').click();
+        await page.getByRole('option', { name: '휴가 신청', exact: true }).click();
+        // 빠뜨린 항목은 상신하기 전에 그 칸에서 알린다.
+        await dialog.getByRole('button', { name: '다음', exact: true }).click();
+        await expect(dialog.getByRole('alert')).toContainText('시작일 항목을 선택해 주세요.');
+        // 빠뜨린 칸을 찾아 내려가도 창의 제목 줄은 밀려 올라가지 않는다.
+        await expect(dialog.getByLabel('사용 일수 (일) (필수)')).toHaveAttribute('aria-invalid', 'true');
+        await dialog.getByLabel('신청일').scrollIntoViewIfNeeded();
+        await expect(dialog.getByRole('heading', { name: '새 결재 기안', exact: true })).toBeInViewport({ ratio: 1 });
+        await dialog.locator('#approval-draft-form-leaveType').click();
+        await page.getByRole('option', { name: '연차', exact: true }).click();
+        const from = screenDate(0);
+        const to = screenDate(1);
+        await dialog.getByLabel('시작일 (필수)').fill(from);
+        await dialog.getByLabel('종료일 (필수)').fill(to);
+        await dialog.getByLabel('사용 일수 (일) (필수)').fill('2');
+        await dialog.getByRole('button', { name: '다음', exact: true }).click();
+        await dialog.getByRole('button', { name: '1단계 결재자 선택', exact: true }).click();
+        const picker = dialog.getByRole('group', { name: '1단계 결재자 고르기' });
+        const me: { userNm?: string } = (await (await request.get(`${API_BASE}/users/me`, { headers: drafter.authorization })).json()).data;
+        await picker.getByRole('textbox', { name: '결재자 이름 검색' }).fill(me.userNm!);
+        await picker.getByRole('button', { name: '찾기', exact: true }).click();
+        await picker.getByRole('button').filter({ has: page.getByText(`고유 ID: ${approver.esntlId}`, { exact: true }) }).click();
+        await picker.getByRole('button', { name: '후보 목록 닫기', exact: true }).click();
+        await dialog.getByRole('button', { name: '다음', exact: true }).click();
+        await expect(dialog.getByText('연차', { exact: true })).toBeVisible();
+        const [submitted] = await Promise.all([
+            page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/approvals'),
+            dialog.getByRole('button', { name: '결재 상신', exact: true }).click(),
+        ]);
+        expect(submitted.status(), await submitted.text()).toBeLessThan(300);
+        const approvalId: number = (await submitted.json()).data;
+
+        // 결재자는 상세에서 기간을 읽고 승인한다.
+        const { page: approverPage } = await actorPage({ storageState: approver.storageState });
+        await approverPage.goto(`/approvals?tab=PENDING&doc=${approvalId}`);
+        const content = approverPage.getByLabel('문서 내용');
+        await expect(content.getByText(from, { exact: true })).toBeVisible();
+        await expect(content.getByText(to, { exact: true })).toBeVisible();
+        await expect(content.getByText('2일', { exact: true })).toBeVisible();
+        await approverPage.getByRole('button', { name: '결재 승인', exact: true }).click();
+        await approverPage.getByRole('button', { name: '지금 처리' }).click();
+        await expect(approverPage.getByText(`‘${documentTitle}’ 승인했습니다.`)).toBeVisible();
+        expect(await absent(), '승인된 휴가 기간에는 부재로 보인다').toBe(true);
+
+        await page.goto(`/approvals?tab=SUBMITTED&doc=${approvalId}`);
+        await page.getByRole('button', { name: '부재 표시 거두기', exact: true }).click();
+        await page.getByRole('dialog', { name: '부재 표시 거두기' }).getByRole('button', { name: '거두기', exact: true }).click();
+        await expect(page.getByText('부재 표시를 거두었습니다.')).toBeVisible();
+        await expect(page.getByRole('button', { name: '부재 표시 거두기', exact: true })).toHaveCount(0);
+        expect(await absent()).toBe(false);
     });
     /*
      * [2026-10-03 D3] 기안 서버 임시저장 — 저장 → 닫기 → 이어 쓰기 → 상신 → 목록에서 사라짐.

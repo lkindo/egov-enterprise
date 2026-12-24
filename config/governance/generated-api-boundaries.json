@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 461,
-    "generatedDescriptorCount": 461
+    "openApiOperationCount": 465,
+    "generatedDescriptorCount": 465
   },
   "target": {
     "generatedPercent": 100,
@@ -28,12 +28,12 @@
     ]
   },
   "summary": {
-    "total": 443,
-    "eligible": 419,
+    "total": 447,
+    "eligible": 423,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 419,
+      "generated": 423,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "15d87f49faf8605c5c66c3702cb414e58269a92337edbabc949e55668f5909f0",
+  "inventoryHash": "c25e6c8c3c62907208ae15231eb3378d7a3a4ea8c487ca8e0ffbb93ff3e68443",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -2112,6 +2112,38 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "5d763e4052eef5e14406"
+    },
+    {
+      "file": "frontend/src/services/business/user/approval/ApprovalUserService.ts",
+      "owner": "ApprovalUserService.endLeaveAbsence",
+      "ordinal": 1,
+      "enclosingMethod": "endLeaveAbsence",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "delete",
+      "target": "/api/v1/approvals/{id}/absence",
+      "operationId": "endLeaveAbsence",
+      "descriptorName": "endLeaveAbsenceOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "9ff5eb3b92dd3fb79fc8"
+    },
+    {
+      "file": "frontend/src/services/business/user/approval/ApprovalUserService.ts",
+      "owner": "ApprovalUserService.getForms",
+      "ordinal": 1,
+      "enclosingMethod": "getForms",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "get",
+      "target": "/api/v1/approvals/forms",
+      "operationId": "getForms",
+      "descriptorName": "getFormsOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "6531beed3e2767438bb0"
     },
     {
       "file": "frontend/src/services/business/user/approval/ApprovalUserService.ts",
@@ -6800,6 +6832,38 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "a5193e4795bf40d388a6"
+    },
+    {
+      "file": "frontend/src/services/foundation/system/UserAbsenceAdminService.ts",
+      "owner": "UserAbsenceAdminService.getAbsentToday",
+      "ordinal": 1,
+      "enclosingMethod": "getAbsentToday",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "get",
+      "target": "/api/v1/admin/system/user-absences/periods/today",
+      "operationId": "getAbsentToday",
+      "descriptorName": "getAbsentTodayOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "a45a723c4e1eca684bc2"
+    },
+    {
+      "file": "frontend/src/services/foundation/system/UserAbsenceAdminService.ts",
+      "owner": "UserAbsenceAdminService.endAbsencePeriod",
+      "ordinal": 1,
+      "enclosingMethod": "endAbsencePeriod",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "delete",
+      "target": "/api/v1/admin/system/user-absences/{emplyrId}/periods/today",
+      "operationId": "endAbsencePeriod",
+      "descriptorName": "endAbsencePeriodOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "af2eaf0be0edae35e3a3"
     },
     {
       "file": "frontend/src/services/foundation/system/UserAbsenceAdminService.ts",
