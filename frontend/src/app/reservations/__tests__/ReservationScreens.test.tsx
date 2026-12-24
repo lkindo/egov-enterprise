@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
+import { announceNotificationsChanged } from '@/lib/notifications/notification-sync';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import type * as ReservationServiceModule from '@/services/business/reservation/reservationService';
 import MyReservationsClient from '../mine/MyReservationsClient';
 import ReservationTimetableClient from '../ReservationTimetableClient';
@@ -84,8 +86,9 @@ describe('시간표', () => {
     fireEvent.click(screen.getByRole('button', { name: '예약' }));
     expect(await within(await screen.findByRole('dialog', { name: '예약' })).findByLabelText(/^시작일/)).toHaveValue('2026-12-25');
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    expect(screen.getByLabelText('조회할 날짜')).toHaveValue('2026-12-24');
     fireEvent.click(screen.getByRole('button', { name: '오늘' }));
-    await waitFor(() => expect(mocks.getTimetable).toHaveBeenLastCalledWith('20261225'));
+    expect(screen.getByLabelText('조회할 날짜')).toHaveValue('2026-12-25');
   });
 
   it('날짜를 옮기면 그날을 읽고, 구분으로 좁힌다', async () => {
@@ -135,7 +138,8 @@ describe('내 예약', () => {
   });
 
   it('지난 예약을 불러오는 동안 앞으로의 예약을 지난 것처럼 보이지 않는다', async () => {
-    show(<MyReservationsClient />);
+    // 앱의 기본 설정은 앞 쪽의 목록을 남겨 둔다. 그 설정에서도 기간을 바꾸면 남기지 않아야 한다.
+    render(<QueryClientProvider client={createAppQueryClient()}><MyReservationsClient /></QueryClientProvider>);
     await screen.findByText('주간 회의');
     mocks.getMine.mockReturnValue(new Promise(() => {}));
 
@@ -143,6 +147,17 @@ describe('내 예약', () => {
 
     await waitFor(() => expect(mocks.getMine).toHaveBeenLastCalledWith({ past: true, page: 1, size: 20 }));
     expect(screen.queryByText('주간 회의')).not.toBeInTheDocument();
+  });
+
+  it('보고 있는 동안 취소 알림이 오면 다시 읽는다', async () => {
+    show(<MyReservationsClient />);
+    await screen.findByText('주간 회의');
+    const [reservation] = (await mocks.getMine.mock.results[0]?.value).list;
+    mocks.getMine.mockResolvedValue({ list: [{ ...reservation, rsvtRtrcnDt: '2026-12-24T08:00:00' }], total: 1 });
+
+    act(() => announceNotificationsChanged('header'));
+
+    expect(await screen.findByText('취소됨')).toBeInTheDocument();
   });
 
   it('상세를 누르면 그 예약을 다시 읽어 연다', async () => {

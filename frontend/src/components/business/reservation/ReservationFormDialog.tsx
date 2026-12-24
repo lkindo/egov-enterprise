@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { StandardModal } from '@/app/components/ui/standard-modal';
@@ -14,7 +14,7 @@ import { useAppForm } from '@/hooks/useAppForm';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { canPermission } from '@/lib/auth/permissions';
 import { failureMessage } from '@/lib/safe-error-log';
-import { reservationKeys, reservationService, type Reservation } from '@/services/business/reservation/reservationService';
+import { reservationKeys, reservationService, type Reservation, type TimetableRow } from '@/services/business/reservation/reservationService';
 import { ReservationRequestSchema } from '@/types/generated-zod';
 import { clockOf, dateOf, dayShare, resourceTypeLabel, timeOf, toMoment, toYmd } from './reservation-time';
 
@@ -39,6 +39,16 @@ type ReservationFormValues = z.infer<typeof reservationFormSchema>;
 export interface NewReservation {
   rsrcSn?: number;
   period: { beginDate: string; beginTime: string; endDate: string; endTime: string };
+}
+
+type ResourceOption = Pick<TimetableRow, 'rsrcSn' | 'usable'> & Partial<Pick<TimetableRow, 'rsrcSeCd' | 'rsrcNm'>>;
+
+/** 마지막으로 목록에서 확인한 고른 자원. 고칠 때는 예약의 자원으로 시작한다. */
+function usePickedOption(chosen: ResourceOption | undefined, reservation: Reservation | undefined): ResourceOption | undefined {
+  const [picked, setPicked] = useState<ResourceOption | undefined>(() => reservation
+    && { rsrcSn: reservation.rsrcSn, rsrcSeCd: reservation.rsrcSeCd, rsrcNm: reservation.rsrcNm, usable: true });
+  if (chosen && chosen.rsrcSn !== picked?.rsrcSn) setPicked(chosen);
+  return chosen ?? picked;
 }
 
 interface ReservationFormDialogProps {
@@ -76,8 +86,11 @@ export function ReservationFormDialog({ reservation, initial, onClose }: Reserva
     throwOnError: false,
   });
   const rows = timetable.data?.rows ?? [];
-  const options = rows.filter((row) => row.usable || row.rsrcSn === reservation?.rsrcSn);
+  const options: ResourceOption[] = rows.filter((row) => row.usable || row.rsrcSn === reservation?.rsrcSn);
   const chosen = rows.find((row) => row.rsrcSn === rsrcSn);
+  // 날짜를 바꿔 다시 읽는 동안이나 읽지 못했을 때도 고른 자원을 목록에 남긴다. 고른 것이 보이지 않는데 그 자원으로 저장되지 않게 한다.
+  const picked = usePickedOption(chosen, reservation);
+  if (picked && picked.rsrcSn === rsrcSn && !options.some((row) => row.rsrcSn === rsrcSn)) options.unshift(picked);
   const taken = (chosen?.bookings ?? []).filter((booking) => booking.rsvtSn == null || booking.rsvtSn !== reservation?.rsvtSn)
     .map((booking) => dayShare(beginDate, booking.rsvtBgngDt, booking.rsvtEndDt));
 
@@ -155,7 +168,7 @@ export function ReservationFormDialog({ reservation, initial, onClose }: Reserva
                       <option value="0">선택하세요</option>
                       {options.map((row) => (
                         <option key={row.rsrcSn} value={row.rsrcSn}>
-                          {`[${resourceTypeLabel(row.rsrcSeCd)}] ${row.rsrcNm}${row.usable ? '' : ' (사용 안 함)'}`}
+                          {`[${resourceTypeLabel(row.rsrcSeCd)}] ${row.rsrcNm}${row.usable === false ? ' (사용 안 함)' : ''}`}
                         </option>
                       ))}
                     </NativeSelect>

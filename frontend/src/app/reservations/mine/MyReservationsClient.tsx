@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
@@ -10,6 +10,7 @@ import { ReservationNav } from '@/components/business/reservation/ReservationNav
 import { periodText, resourceTypeLabel } from '@/components/business/reservation/reservation-time';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { subscribeNotificationsChanged } from '@/lib/notifications/notification-sync';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 import { reservationKeys, reservationService, type Reservation } from '@/services/business/reservation/reservationService';
@@ -35,6 +36,10 @@ export default function MyReservationsClient() {
       ? keepCachedPreviousPageData(queryClient, previous, query) : undefined),
     throwOnError: false,
   });
+  // 이 화면을 보는 동안 취소 알림이 오거나 그 알림을 열어도 다시 읽는다. 같은 주소로 옮기면 화면이 다시 그려지지 않는다.
+  useEffect(() => subscribeNotificationsChanged('center', () => {
+    void queryClient.invalidateQueries({ queryKey: reservationKeys.root });
+  }), [queryClient]);
   const recovering = useQueryPageClamp({ query: mine, page, size: PAGE_SIZE, keyForPage, onPageChange: setPage });
   const total = mine.data?.total ?? 0;
 

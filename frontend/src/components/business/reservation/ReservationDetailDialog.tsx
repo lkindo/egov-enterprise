@@ -22,13 +22,17 @@ export function ReservationDetailDialog({ rsvtSn, onClose }: { rsvtSn: number; o
     queryKey: reservationKeys.detail(rsvtSn),
     queryFn: () => reservationService.get(rsvtSn),
     staleTime: 0,
+    // 앞서 열었던 내용을 잠깐이라도 보이면 그 사이 취소되거나 볼 수 없게 된 예약을 고치기 시작할 수 있다.
+    gcTime: 0,
     throwOnError: false,
   });
   // 다시 읽기가 실패하면 앞서 읽은 내용도 보이지 않는다. 지워졌거나 볼 수 없게 된 예약일 수 있다.
   const reservation = detail.isError ? undefined : detail.data;
+  // 고치는 중이라도 없어졌거나 볼 수 없게 된 예약이면 닫고 까닭을 알린다. 연결이 끊긴 것뿐이면 쓰던 내용을 남긴다.
+  const gone = detail.isError && [403, 404].includes(getHttpStatus(detail.error));
 
-  if (acting?.step === 'edit') return <ReservationFormDialog reservation={acting.reservation} onClose={onClose} />;
-  if (acting) return <ReservationCancelDialog reservation={acting.reservation} onBack={() => setActing(null)} onClose={onClose} />;
+  if (acting?.step === 'edit' && !gone) return <ReservationFormDialog reservation={acting.reservation} onClose={onClose} />;
+  if (acting && !gone) return <ReservationCancelDialog reservation={acting.reservation} onBack={() => setActing(null)} onClose={onClose} />;
 
   const rows: [string, string][] = reservation ? [
     ['일시', periodText(reservation.rsvtBgngDt, reservation.rsvtEndDt)],
@@ -50,8 +54,8 @@ export function ReservationDetailDialog({ rsvtSn, onClose }: { rsvtSn: number; o
           <Button type="button" variant="ghost" onClick={onClose}>닫기</Button>
           {reservation?.changeable && canPermission(user, 'RSVT_UPDATE') && (
             <>
-              <Button type="button" variant="outline" onClick={() => setActing({ step: 'cancel', reservation })}>예약 취소</Button>
-              <Button type="button" onClick={() => setActing({ step: 'edit', reservation })}>변경</Button>
+              <Button type="button" variant="outline" disabled={detail.isFetching} onClick={() => setActing({ step: 'cancel', reservation })}>예약 취소</Button>
+              <Button type="button" disabled={detail.isFetching} onClick={() => setActing({ step: 'edit', reservation })}>변경</Button>
             </>
           )}
         </>
@@ -61,7 +65,7 @@ export function ReservationDetailDialog({ rsvtSn, onClose }: { rsvtSn: number; o
         <p role="status" className="text-sm text-muted-foreground">예약을 불러오는 중입니다.</p>
       ) : !reservation ? (
         <div role="alert" className="space-y-3 text-sm">
-          <p>{getHttpStatus(detail.error) === 404 ? '취소되었거나 볼 수 없는 예약입니다.' : '예약을 불러오지 못했습니다.'}</p>
+          <p>{gone ? '취소되었거나 볼 수 없는 예약입니다.' : '예약을 불러오지 못했습니다.'}</p>
           <Button type="button" variant="outline" size="sm" onClick={() => { void detail.refetch(); }}>다시 시도</Button>
         </div>
       ) : (

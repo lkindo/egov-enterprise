@@ -226,6 +226,38 @@ describe('예약 창', () => {
     expect(screen.queryByRole('button', { name: '예약 취소' })).not.toBeInTheDocument();
   });
 
+  it('고치는 중에 예약이 없어지면 창을 닫고 까닭을 알리되, 연결이 끊긴 것뿐이면 쓰던 내용을 남긴다', async () => {
+    mocks.get.mockResolvedValue(MINE);
+    show(<ReservationDetailDialog rsvtSn={31} onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: '변경' }));
+    fireEvent.change(await screen.findByLabelText(/사용 목적/), { target: { value: '바꾼 회의' } });
+
+    mocks.get.mockRejectedValue(Object.assign(new Error('down'), { isAxiosError: true, response: { status: 503, data: {} } }));
+    // 조회 결과는 다음 틱에 그려진다. 기다리지 않으면 닫혔어도 아직 남아 있는 입력을 보고 지나간다.
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['reservations', 'detail', 31] });
+      await new Promise((resolve) => { setTimeout(resolve, 20); });
+    });
+    expect(field(/사용 목적/)).toHaveValue('바꾼 회의');
+
+    mocks.get.mockRejectedValue(Object.assign(new Error('gone'), { isAxiosError: true, response: { status: 404, data: {} } }));
+    await act(async () => { await client.invalidateQueries({ queryKey: ['reservations', 'detail', 31] }); });
+    expect(await screen.findByText('취소되었거나 볼 수 없는 예약입니다.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '변경 저장' })).not.toBeInTheDocument();
+  });
+
+  it('날짜를 바꾼 뒤 시간표를 읽지 못해도 고른 자원이 그대로 보인다', async () => {
+    show(<ReservationFormDialog initial={{ rsrcSn: 1, period: PERIOD }} onClose={vi.fn()} />);
+    await screen.findByRole('option', { name: '[회의실] 대회의실' });
+    mocks.getTimetable.mockRejectedValue(new Error('down'));
+
+    fireEvent.change(field(/^시작일/), { target: { value: '2026-12-25' } });
+
+    expect(await screen.findByText('이날의 예약을 불러오지 못했습니다. 저장할 때 겹치는지 다시 확인합니다.')).toBeInTheDocument();
+    expect(field(/^회의실·차량/)).toHaveValue('1');
+    expect(screen.getByRole('option', { name: '[회의실] 대회의실', selected: true })).toBeInTheDocument();
+  });
+
   it('볼 수 없는 예약은 내용 없이 까닭만 알린다', async () => {
     mocks.get.mockRejectedValue(Object.assign(new Error('gone'), { isAxiosError: true, response: { status: 404, data: {} } }));
     show(<ReservationDetailDialog rsvtSn={31} onClose={vi.fn()} />);
