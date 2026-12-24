@@ -107,6 +107,7 @@ public class WorkReportService extends BaseAbstractService {
             Long atchFileSn = dto.getAtchFileSn();
             // 받는 사람은 등록할 때만 정하므로 잠그기 전에 본 답이 뒤집히지 않는다. 행은 잠근 뒤에 읽는다.
             boolean sent = receiverRepository.existsByRptpSn(entity.getRptpSn());
+            String editor = sent ? currentLoginId() : null;
             lockAttachments(previousAtchFileSn, atchFileSn, sent, () -> null);
             lockReport(entity);
             authorize.accept(entity);
@@ -122,7 +123,7 @@ public class WorkReportService extends BaseAbstractService {
             // 클라이언트 DTO 값(dto.getUserId())으로 세팅하면 감사자 위조가 되므로 수동 설정하지 않는다.
             workReportRepository.flush();
             if (sent && changed) {
-                receiverRepository.forgetReads(entity.getRptpSn(), currentLoginId(), ServiceTime.now());
+                receiverRepository.forgetReads(entity.getRptpSn(), editor, ServiceTime.now());
             }
             if (previousAtchFileSn != null && !Objects.equals(previousAtchFileSn, atchFileSn)) {
                 attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);

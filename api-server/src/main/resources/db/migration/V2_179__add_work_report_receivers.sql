@@ -70,7 +70,7 @@ CREATE TABLE tb_rpt_rcvr (
     CONSTRAINT uk_tb_rpt_rcvr_rptp_sn_rcvr_id UNIQUE (rptp_sn, rcvr_id),
     CONSTRAINT fk_tb_rpt_rcvr_tb_rpt_info FOREIGN KEY (rptp_sn) REFERENCES tb_rpt_info (rptp_sn) ON DELETE CASCADE,
     CONSTRAINT fk_tb_rpt_rcvr_tb_user_info FOREIGN KEY (rcvr_id) REFERENCES tb_user_info (esntl_id),
-    CONSTRAINT ck_tb_rpt_rcvr_opnn CHECK ((opnn_cn IS NULL) = (opnn_reg_dt IS NULL))
+    CONSTRAINT ck_tb_rpt_rcvr_opnn CHECK ((opnn_cn IS NULL AND opnn_reg_dt IS NULL) OR (opnn_cn IS NOT NULL AND opnn_reg_dt IS NOT NULL))
 );
 
 CREATE INDEX ix_tb_rpt_rcvr_rcvr_id_rptp_sn ON tb_rpt_rcvr (rcvr_id, rptp_sn);

@@ -16,7 +16,7 @@
   "expected": {
     "operationCount": 461,
     "unwiredMax": 5,
-    "screenOrphanMax": 23,
+    "screenOrphanMax": 22,
     "ungatedWriteMax": 7
   },
   "entries": [

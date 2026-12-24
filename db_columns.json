@@ -3624,6 +3624,46 @@
     "column_name": "version"
   },
   {
+    "table_name": "tb_rpt_rcvr",
+    "column_name": "rcvr_sn"
+  },
+  {
+    "table_name": "tb_rpt_rcvr",
+    "column_name": "rptp_sn"
+  },
+  {
+    "table_name": "tb_rpt_rcvr",
+    "column_name": "rcvr_id"
+  },
+  {
+    "table_name": "tb_rpt_rcvr",
+    "column_name": "inq_dt"
+  },
+  {
+    "table_name": "tb_rpt_rcvr",
+    "column_name": "opnn_cn"
+  },
+  {
+    "table_name": "tb_rpt_rcvr",
+    "column_name": "opnn_reg_dt"
+  },
+  {
+    "table_name": "tb_rpt_rcvr",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_rpt_rcvr",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_rpt_rcvr",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_rpt_rcvr",
+    "column_name": "mdfcn_dt"
+  },
+  {
     "table_name": "tb_rptp_stats",
     "column_name": "rptp_nm"
   },
