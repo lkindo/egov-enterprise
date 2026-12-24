@@ -130,7 +130,7 @@
     "journeys/organization-policy.spec.ts": 2481,
     "journeys/portal-promotions.spec.ts": 9717,
     "journeys/public-navigation.spec.ts": 7611,
-    "journeys/report-box.spec.ts": 20000,
+    "journeys/report-box.spec.ts": 16943,
     "journeys/reservations.spec.ts": 18455,
     "journeys/rewards.spec.ts": 9520,
     "journeys/schedules.spec.ts": 6683,
@@ -241,6 +241,23 @@
       "reportPath": "build/isolated-e2e/40cb6bfc9ad74a89b143bff8/results.json",
       "reportSha256": "c732218187f1823d881541bae90aac37f21982f8ed2a66f5bec25e8be865c0eb",
       "note": "회의실·차량 예약의 새 업무 흐름 시험만 로컬에서 재었다. 다음 성공한 CI 관측으로 바꾼다."
+    },
+    {
+      "scope": [
+        "journeys/report-box.spec.ts"
+      ],
+      "status": "provisional-local-supplement",
+      "executionKind": "local-isolated",
+      "runId": "52a780293c5d73172f1d2863",
+      "sourceCommit": "1fcde54b613ae648561374d212213cc6032d528e",
+      "capturedAt": "2026-12-24T09:32:05.476Z",
+      "runner": "Windows / local isolated Playwright",
+      "workers": 1,
+      "weightMethod": "observed-passed-attempt-duration-sum",
+      "observedPassedAttemptDurationMs": 16943,
+      "reportPath": "build/isolated-e2e/52a780293c5d73172f1d2863/results.json",
+      "reportSha256": "2e0d4b1acf240681761d6f7c2042e596d56e76d48e048c3105cb1936fef625e1",
+      "note": "보고함의 새 업무 흐름 시험만 로컬에서 재었다. 다음 성공한 CI 관측으로 바꾼다."
     }
   ]
 }

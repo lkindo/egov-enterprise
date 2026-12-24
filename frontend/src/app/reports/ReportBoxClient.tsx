@@ -60,7 +60,7 @@ export default function ReportBoxClient({ box }: { box: ReportBox }) {
     { header: '제목', accessor: (item) => <span className={received && !item.read ? 'font-semibold text-foreground' : 'text-foreground'}>{item.title}</span> },
     {
       header: received ? '보낸 사람' : '받는 사람',
-      className: 'lg:w-40',
+      className: 'break-keep lg:w-40',
       accessor: (item) => {
         const name = item.personNm || '알 수 없는 사용자';
         return !received && item.receiverCount > 1 ? `${name} 외 ${item.receiverCount - 1}명` : name;
