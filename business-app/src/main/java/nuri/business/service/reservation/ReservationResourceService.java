@@ -66,6 +66,6 @@ public class ReservationResourceService {
     }
 
     private static String escapeLike(String raw) {
-        return raw == null ? "" : raw.trim().replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        return blankToNull(raw) == null ? null : raw.trim().replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 }

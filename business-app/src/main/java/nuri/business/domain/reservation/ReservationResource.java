@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.math.BigInteger;
 import lombok.AccessLevel;
@@ -15,7 +16,8 @@ import nuri.foundation.domain.common.BaseEntity;
 
 /** 예약해서 쓰는 회의실이나 차량. 지난 예약이 가리키므로 지우지 않고 사용 여부만 바꾼다. */
 @Entity
-@Table(name = "tb_rsrc_info")
+@Table(name = "tb_rsrc_info", uniqueConstraints = @UniqueConstraint(
+        name = "uk_tb_rsrc_info_rsrc_se_cd_rsrc_nm", columnNames = {"rsrc_se_cd", "rsrc_nm"}))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ReservationResource extends BaseEntity {

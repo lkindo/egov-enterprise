@@ -44820,7 +44820,7 @@
               "ROOM",
               "VHCL"
             ],
-            "pattern": "ROOM|VHCL"
+            "pattern": "^(?:ROOM|VHCL)$"
           },
           "rsrcNm": {
             "type": "string",
@@ -44854,7 +44854,7 @@
               "Y",
               "N"
             ],
-            "pattern": "Y|N"
+            "pattern": "^(?:Y|N)$"
           },
           "version": {
             "type": "integer",

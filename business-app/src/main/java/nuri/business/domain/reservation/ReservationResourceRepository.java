@@ -19,7 +19,7 @@ public interface ReservationResourceRepository extends JpaRepository<Reservation
 
     Optional<ReservationResource> findByRsrcSeCdAndRsrcNm(String rsrcSeCd, String rsrcNm);
 
-    @Query("SELECT r FROM ReservationResource r WHERE (:keyword = '' OR r.rsrcNm LIKE CONCAT('%', :keyword, '%') ESCAPE '!') "
+    @Query("SELECT r FROM ReservationResource r WHERE (:keyword IS NULL OR r.rsrcNm LIKE CONCAT('%', :keyword, '%') ESCAPE '!') "
             + "ORDER BY r.rsrcSeCd ASC, r.rsrcNm ASC, r.rsrcSn ASC")
     Page<ReservationResource> search(@Param("keyword") String escapedKeyword, Pageable pageable);
 
