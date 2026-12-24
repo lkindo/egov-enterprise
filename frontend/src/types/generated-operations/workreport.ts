@@ -23,7 +23,7 @@ export const getWorkReportOperation = /*#__PURE__*/ (() => {
   responseSchema: z.lazy(() => WorkReportDtoResponseSchema),
   envelopeSchema: ApiResponseWorkReportDtoResponseSchema,
   requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
+  responseForbiddenPaths: [["receiverIds"]],
   });
 })();
 
@@ -41,7 +41,7 @@ export const updateWorkReportOperation = /*#__PURE__*/ (() => {
   requestSchema: WorkReportDtoRequestSchema.strict(),
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
-  requestForbiddenPaths: [["rptpSn"],["userId"],["userNm"],["rptTypeCd"],["editable"],["deletable"]],
+  requestForbiddenPaths: [["rptpSn"],["userId"],["userNm"],["rptTypeCd"],["editable"],["deletable"],["receivers"],["receiverCount"],["answered"]],
   responseForbiddenPaths: [],
   });
 })();
@@ -80,7 +80,7 @@ export const getWorkReportListOperation = /*#__PURE__*/ (() => {
   responseSchema: z.lazy(() => PageResponseWorkReportDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponseWorkReportDtoResponseSchema,
   requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
+  responseForbiddenPaths: [["list","*","receiverIds"]],
   });
 })();
 
@@ -98,7 +98,7 @@ export const createWorkReportOperation = /*#__PURE__*/ (() => {
   requestSchema: WorkReportDtoRequestSchema.strict(),
   responseSchema: z.number().int(),
   envelopeSchema: ApiResponseLongResponseSchema,
-  requestForbiddenPaths: [["rptpSn"],["userId"],["userNm"],["rptTypeCd"],["editable"],["deletable"]],
+  requestForbiddenPaths: [["rptpSn"],["userId"],["userNm"],["rptTypeCd"],["editable"],["deletable"],["receivers"],["receiverCount"],["answered"]],
   responseForbiddenPaths: [],
   });
 })();

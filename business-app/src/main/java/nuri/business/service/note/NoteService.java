@@ -184,6 +184,7 @@ public class NoteService {
         Long atchFileSn = dto.getAtchFileSn();
         if (atchFileSn != null) {
             attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            attachmentAssignmentPolicy.lockAssignable(null, atchFileSn);
         }
 
         Note note = Note.builder()

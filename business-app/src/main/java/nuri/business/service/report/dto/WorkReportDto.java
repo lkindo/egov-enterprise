@@ -5,6 +5,7 @@ import nuri.foundation.core.validation.Ymd;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.*;
+import java.util.List;
 import lombok.*;
 
 @Getter
@@ -70,5 +71,26 @@ public class WorkReportDto {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Schema(description = "현재 사용자가 삭제할 수 있는지(서버 판정)", accessMode = Schema.AccessMode.READ_ONLY)
     private Boolean deletable;
+
+    /**
+     * 받는 사람의 esntlId(ADR-0073). 등록할 때만 정한다. 수정할 때는 화면이 본 받는 사람을 그대로 돌려보낸다 — 받는 사람이 있는데
+     * 비어 있으면 서버가 거절한다.
+     */
+    @Schema(description = "받는 사람의 내부 번호. 등록할 때 정하고 수정할 때는 상세에서 받은 값을 그대로 보낸다", accessMode = Schema.AccessMode.WRITE_ONLY)
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    @Size(max = 20, message = "받는 사람은 20명까지 정할 수 있습니다.")
+    private List<@NotBlank @Size(max = 20) String> receiverIds;
+
+    @Schema(description = "받는 사람. 작성자가 연 상세에만 싣는다", accessMode = Schema.AccessMode.READ_ONLY)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private List<WorkReportReceiverDto> receivers;
+
+    @Schema(description = "받는 사람의 수", accessMode = Schema.AccessMode.READ_ONLY)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Integer receiverCount;
+
+    @Schema(description = "의견이 하나라도 달렸는지. 달리면 작성자도 고치거나 지우지 못한다", accessMode = Schema.AccessMode.READ_ONLY)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Boolean answered;
 
 }

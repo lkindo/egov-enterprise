@@ -86,6 +86,20 @@ describe('AttachmentFileList', () => {
     expect(await screen.findByText('업무계획.pdf')).toBeInTheDocument();
   });
 
+  it('목록을 받아 그리면 같은 묶음을 조회한 다른 화면의 실패를 함께 보이지 않는다', async () => {
+    mocks.getFileList.mockRejectedValue(new Error('503'));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AttachmentFileList atchFileSn={55} title="조회하는 화면" />
+        <AttachmentFileList atchFileSn={55} title="받은 화면" files={[{ fileSn: 1, fileName: '실적표.xlsx', fileSize: 2048 }]} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('실적표.xlsx')).toBeInTheDocument();
+    expect(await screen.findAllByText('첨부파일 목록을 불러오지 못했습니다.')).toHaveLength(1);
+  });
+
   it('첫 목록 조회가 5xx 로 실패해도 앱 기본의 오류 경계로 올리지 않고 인라인 실패와 다시 시도를 둔다', async () => {
     mocks.getFileList.mockRejectedValueOnce(Object.assign(new Error('HTTP 503'), { response: { status: 503 } }));
     render(

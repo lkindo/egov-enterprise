@@ -3,13 +3,13 @@
   "authority": "frontend-form-validation-census",
   "generatedAt": "2026-08-26",
   "expected": {
-    "nativeFormOccurrences": 84,
-    "nativeFormFiles": 78,
+    "nativeFormOccurrences": 85,
+    "nativeFormFiles": 79,
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 27,
     "secondaryActionBoundaries": 109,
-    "candidateCount": 220
+    "candidateCount": 221
   },
   "entries": [
     {
@@ -1922,6 +1922,24 @@
       "testEvidence": [
         "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
         "frontend/src/app/smart-toolkit/work-report/__tests__/WorkReportClient.errors.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/components/business/report/ReportBoxDetailDialog.tsx#OpinionForm[1]",
+      "kind": "native-form",
+      "file": "frontend/src/components/business/report/ReportBoxDetailDialog.tsx",
+      "owner": "OpinionForm",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:schema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx",
+        "frontend/src/components/business/report/__tests__/ReportBoxDetailDialog.test.tsx",
         "frontend/src/hooks/__tests__/useAppForm.test.tsx"
       ]
     },

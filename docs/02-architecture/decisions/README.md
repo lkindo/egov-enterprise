@@ -79,3 +79,4 @@
 | [ADR-0070](ADR-0070-schedule-time-attendees-and-reminders.md) | 일정의 시각·참석자·참석 응답과 한 번만 가는 미리 알림, 참석자는 개인 일정도 보지만 고치지 못하고 입력 양식은 하나만 둔다 | Accepted |
 | [ADR-0071](ADR-0071-recurring-schedules.md) | 반복 일정은 회차마다 일정 행을 만들어 첫 회차의 번호로 묶고, 화면이 보여 준 같은 내용의 이후 회차만 버전을 대조해 함께 고친다 | Accepted |
 | [ADR-0072](ADR-0072-room-and-vehicle-reservations.md) | 회의실과 차량을 자원 하나로 다루고 자원 행을 잠가 겹치지 않는 예약을 먼저 저장한 사람에게 확정하며, 남의 예약은 시간만 보인다 | Accepted |
+| [ADR-0073](ADR-0073-work-reports-with-recipients-and-report-box.md) | 업무 보고를 쓸 때 받는 사람을 정하고, 자료를 옮기지 않은 채 메모 보고와 한 보고함에서 읽으며, 의견이 달리면 내용을 고정한다 | Accepted |

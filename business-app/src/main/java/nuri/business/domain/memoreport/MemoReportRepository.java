@@ -1,5 +1,7 @@
 package nuri.business.domain.memoreport;
 
+import nuri.foundation.core.report.ReportBoxKey;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -8,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.Lock;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -53,4 +56,24 @@ public interface MemoReportRepository extends JpaRepository<MemoReport, Long> {
      */
     @Query("SELECT m FROM MemoReport m WHERE m.rptTtl LIKE CONCAT('%', :keyword, '%')")
     Page<MemoReport> searchByTitle(@Param("keyword") String keyword, Pageable pageable);
+
+    /* ---- 보고함(ADR-0073) — 내가 받거나 보낸 것만, 등록 시각 순으로 번호를 내준다 */
+
+    String BOX_KEY = "select new nuri.foundation.core.report.ReportBoxKey(nuri.foundation.core.report.ReportBoxKind.MEMO, m.memoRptSn, m.crtDt) ";
+    String BOX_RECEIVED = "from MemoReport m where m.rptrId = :me and (:unread = false or m.rptrInqDt is null)";
+    String BOX_SENT = "from MemoReport m where m.userId = :me";
+    String BOX_TITLE = " and lower(m.rptTtl) like :title escape '!'";
+    String BOX_ORDER = " order by case when m.crtDt is null then 1 else 0 end, m.crtDt desc, m.memoRptSn desc";
+
+    @Query(BOX_KEY + BOX_RECEIVED + BOX_TITLE + BOX_ORDER)
+    List<ReportBoxKey> findReceivedKeys(@Param("me") String esntlId, @Param("unread") boolean unread, @Param("title") String titlePattern, Limit limit);
+
+    @Query("select count(m) " + BOX_RECEIVED + BOX_TITLE)
+    long countReceived(@Param("me") String esntlId, @Param("unread") boolean unread, @Param("title") String titlePattern);
+
+    @Query(BOX_KEY + BOX_SENT + BOX_TITLE + BOX_ORDER)
+    List<ReportBoxKey> findSentKeys(@Param("me") String esntlId, @Param("title") String titlePattern, Limit limit);
+
+    @Query("select count(m) " + BOX_SENT + BOX_TITLE)
+    long countSent(@Param("me") String esntlId, @Param("title") String titlePattern);
 }

@@ -62,6 +62,7 @@ public class BannerService {
         Long atchFileSn = dto.getAtchFileSn();
         if (atchFileSn != null) {
             attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            attachmentAssignmentPolicy.lockAssignable(null, atchFileSn);
         }
         Banner entity = Banner.builder()
                 .bnrNm(dto.getBnrNm())
@@ -89,6 +90,7 @@ public class BannerService {
             Long atchFileSn = dto.getAtchFileSn();
             if (atchFileSn != null && !Objects.equals(previousAtchFileSn, atchFileSn)) {
                 attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+                attachmentAssignmentPolicy.lockAssignable(previousAtchFileSn, atchFileSn);
             }
             entity.update(dto.getBnrNm(), dto.getLinkUrl(), dto.getBnrImgNm(),
                     dto.getBnrExpln(), dto.getSortOrdr(), dto.getRfltYn(), atchFileSn);

@@ -62,7 +62,8 @@ class WorkReportBigintMigrationIntegrationTest extends SharedPostgresMigrationTe
                     .isEqualTo("public.sq_rptp_sn");
             assertThat(primaryKeyColumn(statement, "tb_rpt_info")).isEqualTo("rptp_sn");
             assertThat(outboundForeignKeyCount(statement, "tb_rpt_info")).isEqualTo(1L);
-            assertThat(inboundForeignKeyCount(statement, "tb_rpt_info")).isZero();
+            // 받는 사람(tb_rpt_rcvr)이 보고를 가리킨다.
+            assertThat(inboundForeignKeyCount(statement, "tb_rpt_info")).isEqualTo(1L);
 
             statement.executeUpdate("""
                     INSERT INTO tb_rpt_info (rpt_ttl, user_id)

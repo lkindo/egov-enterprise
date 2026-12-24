@@ -14,7 +14,7 @@ export default defineContributions('shell-links', [
     href: '/admin/operation/memo-reports',
     label: '메모보고 관리',
     icon: FileText,
-    description: '누군가에게 보고하려면 메모 보고를 쓰세요.',
+    description: '한 사람에게 보내 지시를 받을 보고는 메모 보고로도 쓸 수 있습니다.',
     visibleWhen: { page: '/admin/operation/memo-reports' },
   },
 ]);

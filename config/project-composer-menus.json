@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "sourceMigrationHash": "84bec8968e0487beeff6ffce49c6a49bbf32388048bec8b08b860717ee71192d",
+  "sourceMigrationHash": "4d4a63f17ada7c6672c2da36fd6766f0e67664925afeafc61b7334b83d8940c8",
   "menus": [
     {
       "menu_sn": 1000000,
@@ -781,6 +781,16 @@
       "modern_route": "/admin/operation/resources",
       "use_yn": "Y",
       "del_yn": "N"
+    },
+    {
+      "menu_sn": 9040407,
+      "up_menu_sn": 1000000,
+      "menu_ordr": 10,
+      "menu_nm": "보고함",
+      "menu_expln": "받은 보고와 보낸 보고를 한곳에서 확인",
+      "modern_route": "/reports",
+      "use_yn": "Y",
+      "del_yn": "N"
     }
   ],
   "navigation": [
@@ -1089,6 +1099,10 @@
       "menu_sn": 9040406
     },
     {
+      "authrt_cd": "ROLE_ADMIN",
+      "menu_sn": 9040407
+    },
+    {
       "authrt_cd": "ROLE_USER",
       "menu_sn": 1000000
     },
@@ -1183,6 +1197,10 @@
     {
       "authrt_cd": "ROLE_USER",
       "menu_sn": 9040405
+    },
+    {
+      "authrt_cd": "ROLE_USER",
+      "menu_sn": 9040407
     }
   ]
 }

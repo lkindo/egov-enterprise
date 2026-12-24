@@ -22,6 +22,7 @@ routes:
 | `나의 업무 > 메모보고 관리` | `/admin/operation/memo-reports` | 일반 사용자(`ROLE_USER`)와 관리자(`ROLE_ADMIN`) 모두 사이드바에서 진입할 수 있습니다. |
 | 업무 보고 상단 **메모보고 관리** 링크 | `/admin/operation/memo-reports` | 일반 사용자(`ROLE_USER`) 진입 경로 |
 | 업무 홈 `읽지 않은 받은 보고` 카드 | `/` | 미열람 수신 건수 요약(최대 2건 제목) |
+| `나의 업무 > 보고함` | `/reports` | `업무 보고(report)` 모듈이 있으면 메모 보고도 업무 보고와 함께 읽고 지시를 남길 수 있습니다([보고함](../report/user-report-box.md)). |
 
 ## 3. 업무 흐름 및 상태
 

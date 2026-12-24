@@ -132,16 +132,18 @@ public class ApprovalTemporaryDraftService {
 
     @Transactional
     public ApprovalTemporaryDraftSummaryDto createTemporaryDraft(String applicant, ApprovalTemporaryDraftRequest request) {
-        lockDraftOwner(applicant);
+        assertApplicant(applicant);
         Content content = content(request);
-        if (draftRepository.countByAplcntId(applicant) >= MAX_DRAFTS) {
-            throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
-                    "임시저장은 " + MAX_DRAFTS + "건까지 둘 수 있습니다. 쓰지 않는 임시저장을 지워 주세요.");
-        }
-        // [V2_151] 첨부 묶음은 원 업로더만 붙인다 — 저장보다 먼저 확인한다(첨부 할당 writer 계약).
+        // 첨부 묶음은 원 업로더만 붙인다. 첨부 → 사용자 순으로 잠가 파일 추가·업무 보고 등록과 서로 기다리지 않게 한다.
         Long atchFileSn = content.attachment();
         if (atchFileSn != null) {
             attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            attachmentAssignmentPolicy.lockAssignable(null, atchFileSn);
+        }
+        lockDraftOwner(applicant);
+        if (draftRepository.countByAplcntId(applicant) >= MAX_DRAFTS) {
+            throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
+                    "임시저장은 " + MAX_DRAFTS + "건까지 둘 수 있습니다. 쓰지 않는 임시저장을 지워 주세요.");
         }
         ApprovalTemporaryDraft created = ApprovalTemporaryDraft.create(applicant, content.taskSeCd(), content.docTtl(),
                 content.docCn());

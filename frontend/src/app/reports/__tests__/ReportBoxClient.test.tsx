@@ -1,0 +1,118 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { announceNotificationsChanged } from '@/lib/notifications/notification-sync';
+import type * as ReportBoxServiceModule from '@/services/business/report/reportBoxService';
+import ReportBoxClient from '../ReportBoxClient';
+
+const mocks = vi.hoisted(() => ({ permissions: ['WORK_RPT_READ', 'WORK_RPT_UPDATE'], getReports: vi.fn(), open: vi.fn(), saveOpinion: vi.fn(), toast: vi.fn(), confirm: vi.fn() }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'member', authorizationVersion: '1', permissions: mocks.permissions } }),
+  useOptionalAuth: () => ({ user: { id: 'member', authorizationVersion: '1', permissions: mocks.permissions } }),
+}));
+vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
+vi.mock('@/services/business/report/reportBoxService', async (load) => ({
+  ...await load<typeof ReportBoxServiceModule>(),
+  reportBoxService: { getReports: mocks.getReports, open: mocks.open, saveOpinion: mocks.saveOpinion },
+}));
+
+// 번호는 종류 안에서만 하나라, 두 종류가 같은 번호를 쓰는 경우를 기본 자료로 둔다.
+const WORK = { kind: 'WORK', reportSn: 5, title: '주간 업무', reportYmd: '20261224', personNm: '김작성', receiverCount: 2, read: false, answered: false };
+const MEMO = { kind: 'MEMO', reportSn: 5, title: '장비 현황', reportYmd: '20261223', personNm: '이주임', receiverCount: 1, read: true, answered: true };
+const DETAIL = { kind: 'WORK', reportSn: 5, title: '주간 업무', reportYmd: '20261224', content: '이번 주에 한 일', authorNm: '김작성', mine: false,
+  receiverCount: 2, receivers: [{ userNm: '박팀장', me: true, readAt: '2026-12-24T10:00:00' }], answerable: true, readToken: 'a'.repeat(64) };
+
+const show = (box: 'RECEIVED' | 'SENT', client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => render(
+  <QueryClientProvider client={client}><ReportBoxClient box={box} /></QueryClientProvider>,
+);
+
+describe('보고함', () => {
+  beforeEach(() => {
+    for (const mock of Object.values(mocks)) if (vi.isMockFunction(mock)) mock.mockReset();
+    mocks.permissions = ['WORK_RPT_READ', 'WORK_RPT_UPDATE'];
+    mocks.getReports.mockResolvedValue({ list: [WORK, MEMO], total: 2 });
+    mocks.open.mockResolvedValue(DETAIL);
+  });
+
+  it('두 종류의 보고를 한 목록에 보이고 읽지 않은 것과 의견을 남긴 것을 가른다', async () => {
+    show('RECEIVED');
+    const work = (await screen.findByText('주간 업무')).closest('tr')!;
+    const memo = screen.getByText('장비 현황').closest('tr')!;
+
+    expect(within(work).getByText('업무 보고')).toBeInTheDocument();
+    expect(within(work).getByText('안 읽음')).toBeInTheDocument();
+    expect(within(memo).getByText('메모 보고')).toBeInTheDocument();
+    expect(within(memo).getByText('지시 남김')).toBeInTheDocument();
+    expect(mocks.getReports).toHaveBeenCalledWith({ box: 'RECEIVED', unread: false, searchKeyword: undefined, page: 1, size: 20 });
+  });
+
+  it('번호가 같은 두 종류 가운데 고른 종류의 보고를 연다', async () => {
+    show('RECEIVED');
+    fireEvent.click(await screen.findByRole('button', { name: '메모 보고 장비 현황 열기' }));
+    await waitFor(() => expect(mocks.open).toHaveBeenCalledTimes(1));
+    expect(mocks.open.mock.calls[0]![0]).toMatchObject({ kind: 'MEMO', reportSn: 5 });
+  });
+
+  it('안 읽은 것만 고르면 첫 쪽부터 다시 읽는다', async () => {
+    show('RECEIVED');
+    await screen.findByText('주간 업무');
+    fireEvent.click(screen.getByRole('checkbox', { name: '안 읽은 것만' }));
+    await waitFor(() => expect(mocks.getReports).toHaveBeenLastCalledWith(expect.objectContaining({ unread: true, page: 1 })));
+  });
+
+  it('보낸 보고에는 받는 사람과 모두 읽었는지를 보이고 안 읽은 것 고르기는 없다', async () => {
+    mocks.getReports.mockResolvedValue({ list: [{ ...WORK, personNm: '박팀장', read: true }], total: 1 });
+    show('SENT');
+    expect(await screen.findByText('박팀장 외 1명')).toBeInTheDocument();
+    expect(screen.getByText('모두 읽음')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: '안 읽은 것만' })).not.toBeInTheDocument();
+  });
+
+  it('받은 사람의 계정이 모두 지워진 보고를 모두 읽었다고 하지 않는다', async () => {
+    mocks.getReports.mockResolvedValue({ list: [{ ...WORK, personNm: undefined, receiverCount: 0, read: false }], total: 1 });
+    show('SENT');
+    expect(await screen.findByText('받는 사람 없음')).toBeInTheDocument();
+  });
+
+  it('메모 보고를 읽고 닫으면 메모 보고 화면이 들고 있던 같은 보고도 낡은 것으로 돌린다', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const held = [['memo-reports', 'received'], ['memo-report-detail', 'member', 5]];
+    for (const key of held) client.setQueryData(key, { drctnMttr: null });
+    const closeOpened = async (name: string) => {
+      fireEvent.click(await screen.findByRole('button', { name }));
+      fireEvent.click(within(await screen.findByRole('dialog')).getAllByRole('button', { name: '닫기' }).at(-1)!);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    };
+    show('RECEIVED', client);
+
+    await closeOpened('업무 보고 주간 업무 열기');
+    expect(held.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([false, false]);
+    await closeOpened('메모 보고 장비 현황 열기');
+    expect(held.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([true, true]);
+  });
+
+  it('1만 건을 넘으면 서버가 주는 데까지만 쪽을 내고 제목으로 찾으라고 한다', async () => {
+    mocks.getReports.mockResolvedValue({ list: [WORK], total: 10_001 });
+    show('RECEIVED');
+    expect(await screen.findByText(/최근 1만 건까지만 넘겨 볼 수 있습니다/)).toBeInTheDocument();
+    expect(screen.getByText(/\/\s*500/)).toBeInTheDocument();
+  });
+
+  it('창을 닫으면 읽음 표시를 맞추려고 목록을 다시 읽는다', async () => {
+    show('RECEIVED');
+    fireEvent.click(await screen.findByRole('button', { name: '업무 보고 주간 업무 열기' }));
+    const dialog = await screen.findByRole('dialog', { name: '주간 업무' });
+    mocks.getReports.mockResolvedValue({ list: [{ ...WORK, read: true }, MEMO], total: 2 });
+    fireEvent.click(within(dialog).getAllByRole('button', { name: '닫기' }).at(-1)!);
+    expect(await screen.findByText('읽음')).toBeInTheDocument();
+  });
+
+  it('보고 있는 동안 보고 도착 알림이 오면 다시 읽는다', async () => {
+    show('RECEIVED');
+    await screen.findByText('주간 업무');
+    mocks.getReports.mockResolvedValue({ list: [{ ...WORK, reportSn: 6, title: '새로 온 보고' }, WORK, MEMO], total: 3 });
+    act(() => { announceNotificationsChanged('header'); });
+    expect(await screen.findByText('새로 온 보고')).toBeInTheDocument();
+  });
+});

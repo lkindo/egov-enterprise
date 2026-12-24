@@ -110,8 +110,8 @@ describe('Demo user services', () => {
   });
 
   it('reportService rejects every server-owned report field before transport', async () => {
-    // [2026-11-24] 수정·삭제 힌트(editable·deletable)도 서버가 판정해 싣는 읽기 전용 값이다.
-    const serverOwnedFields = ['rptpSn', 'userId', 'userNm', 'rptTypeCd', 'editable', 'deletable'] as const;
+    // 수정·삭제 힌트와 받는 사람의 이름·수·의견 유무도 서버가 판정해 싣는 읽기 전용 값이다. 받는 사람은 receiverIds 로만 정한다.
+    const serverOwnedFields = ['rptpSn', 'userId', 'userNm', 'rptTypeCd', 'editable', 'deletable', 'receivers', 'receiverCount', 'answered'] as const;
     type ServerOwnedField = Extract<keyof WorkReportInput, (typeof serverOwnedFields)[number]>;
     expectTypeOf<ServerOwnedField>().toEqualTypeOf<never>();
 
@@ -120,11 +120,12 @@ describe('Demo user services', () => {
     expect(updateWorkReportOperation.requestForbiddenPaths).toStrictEqual(forbiddenPaths);
     // [2026-10-18 V2_133] version 은 요청·응답 양방향이다 — 수정 요청이 읽은 버전을 그대로 돌려보낸다.
     expect(Object.keys(WorkReportDtoRequestSchema.shape).sort()).toStrictEqual(
-      ['rptTtl', 'rptCn', 'rptSeCd', 'atchFileSn', 'rptYmd', 'version'].sort(),
+      ['rptTtl', 'rptCn', 'rptSeCd', 'atchFileSn', 'rptYmd', 'receiverIds', 'version'].sort(),
     );
     expect(Object.keys(WorkReportDtoSchema.shape)).toEqual(expect.arrayContaining([...serverOwnedFields]));
+    // 받는 사람의 번호는 요청에만 있다. 응답은 receivers 로 이름과 함께 준다.
     expect(Object.keys(WorkReportDtoResponseSchema.shape).sort()).toStrictEqual(
-      Object.keys(WorkReportDtoSchema.shape).sort(),
+      Object.keys(WorkReportDtoSchema.shape).filter((field) => field !== 'receiverIds').sort(),
     );
 
     for (const field of serverOwnedFields) {

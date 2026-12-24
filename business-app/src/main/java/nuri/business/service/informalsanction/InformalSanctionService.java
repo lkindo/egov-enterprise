@@ -213,6 +213,7 @@ public class InformalSanctionService {
         Long atchFileSn = dto.getAtchFileSn();
         if (atchFileSn != null) {
             attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            attachmentAssignmentPolicy.lockAssignable(null, atchFileSn);
         }
         return informalSanctionRepository.save(InformalSanction.builder()
                 .taskSeCd(dto.getTaskSeCd()).aplcntId(dto.getAplcntId())
@@ -225,6 +226,7 @@ public class InformalSanctionService {
         Long atchFileSn = dto.getAtchFileSn();
         if (atchFileSn != null && !atchFileSn.equals(sanction.getAtchFileSn())) {
             attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            attachmentAssignmentPolicy.lockAssignable(null, atchFileSn);
         }
         sanction.replaceAttachment(atchFileSn);
     }

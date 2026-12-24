@@ -28,15 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.jspecify.annotations.NonNull;
 
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -225,39 +219,8 @@ public class MemoReportService {
 
     /** 지시 자체·열람/감사 시각을 제외한 실제 값의 지문. 파일 목록은 응답과 같은 불변 복사본이다. */
     private static String instructionReadToken(MemoReport entity, FileReadSnapshot snapshot) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            addTokenValue(digest, "nuri.memoreport.instruction-read.v1");
-            addTokenValue(digest, entity.getMemoRptSn());
-            addTokenValue(digest, entity.getRptTtl());
-            addTokenValue(digest, entity.getMemoRptYmd());
-            addTokenValue(digest, entity.getRptCn());
-            addTokenValue(digest, entity.getAtchFileSn());
-            var files = snapshot.files().stream().sorted(Comparator
-                    .comparing(FileReadSnapshot.Entry::id, Comparator.nullsFirst(Comparator.naturalOrder()))
-                    .thenComparing(FileReadSnapshot.Entry::atchFileSeq, Comparator.nullsFirst(Comparator.naturalOrder())))
-                    .toList();
-            addTokenValue(digest, files.size());
-            for (FileReadSnapshot.Entry file : files) {
-                addTokenValue(digest, file.id());
-                addTokenValue(digest, file.atchFileSeq());
-                addTokenValue(digest, file.strgFileNm());
-                addTokenValue(digest, file.fileStrgPath());
-                addTokenValue(digest, file.orgnlFileNm());
-                addTokenValue(digest, file.fileEstn());
-                addTokenValue(digest, file.fileSz());
-                addTokenValue(digest, file.fileCn());
-            }
-            return HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256을 사용할 수 없습니다.", ex);
-        }
-    }
-
-    private static void addTokenValue(MessageDigest digest, Object value) {
-        byte[] bytes = value == null ? null : value.toString().getBytes(StandardCharsets.UTF_8);
-        digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes == null ? -1 : bytes.length).array());
-        if (bytes != null) digest.update(bytes);
+        return snapshot.fingerprint("nuri.memoreport.instruction-read.v1", entity.getMemoRptSn(), entity.getRptTtl(),
+                entity.getMemoRptYmd(), entity.getRptCn(), entity.getAtchFileSn());
     }
 
     /**
@@ -303,15 +266,18 @@ public class MemoReportService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "보고 수신자를 선택해 주세요.");
         }
+        // 첨부 묶음 → 사용자 순으로 잠근다. 같은 묶음을 업무 보고로 보내는 요청과 겹치면 하나만 된다.
+        Long atchFileSn = dto.getAtchFileSn();
+        if (atchFileSn != null) {
+            attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            attachmentAssignmentPolicy.lockMastersInOrder(atchFileSn);
+            attachmentAssignmentPolicy.assertLockedAssignable(atchFileSn);
+        }
         // 비활성화 UPDATE와 같은 사용자 행을 잠가 등록 중 상태가 바뀌지 않게 한다.
         userRepository.findByEsntlIdForUpdate(dto.getRptrId())
                 .filter(user -> "P".equals(user.getUserSttsCd()))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                         "존재하는 활성 사용자를 보고 수신자로 선택해 주세요."));
-        Long atchFileSn = dto.getAtchFileSn();
-        if (atchFileSn != null) {
-            attachmentAssignmentPolicy.assertAssignable(atchFileSn);
-        }
         MemoReport entity = MemoReport.builder()
                 .rptTtl(dto.getRptTtl())
                 .memoRptYmd(dto.getMemoRptYmd())

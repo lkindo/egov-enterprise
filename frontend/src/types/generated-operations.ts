@@ -116,6 +116,7 @@ export { updateFollowingSchedulesOperation } from './generated-operations/schedu
 export { deleteFollowingSchedulesOperation } from './generated-operations/schedule';
 export { getReservationOperation } from './generated-operations/reservation';
 export { updateReservationOperation } from './generated-operations/reservation';
+export { saveReportBoxOpinionOperation } from './generated-operations/reportbox';
 export { getPollOperation } from './generated-operations/poll';
 export { updatePollOperation } from './generated-operations/poll';
 export { deletePollOperation } from './generated-operations/poll';
@@ -419,6 +420,8 @@ export { getMonthlyScheduleOperation } from './generated-operations/schedule';
 export { getDeptScheduleListOperation } from './generated-operations/schedule';
 export { getReservationTimetableOperation } from './generated-operations/reservation';
 export { getMyReservationsOperation } from './generated-operations/reservation';
+export { getReportBoxOperation } from './generated-operations/reportbox';
+export { getReportBoxDetailOperation } from './generated-operations/reportbox';
 export { getPopup_1Operation } from './generated-operations/popup-user';
 export { getActivePopupsOperation } from './generated-operations/popup-user';
 export { getPollItemsOperation } from './generated-operations/poll';

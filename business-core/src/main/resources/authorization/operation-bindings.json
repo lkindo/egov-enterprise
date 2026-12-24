@@ -2527,6 +2527,27 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/report-box",
+    "handler": "nuri.api.controller.business.report.ReportBoxApiController#getReportBox",
+    "access": "PERMISSION",
+    "permission": "WORK_RPT_READ"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/report-box/{kind}/{reportSn}",
+    "handler": "nuri.api.controller.business.report.ReportBoxApiController#getReportBoxDetail",
+    "access": "PERMISSION",
+    "permission": "WORK_RPT_READ"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/report-box/{kind}/{reportSn}/opinion",
+    "handler": "nuri.api.controller.business.report.ReportBoxApiController#saveReportBoxOpinion",
+    "access": "PERMISSION",
+    "permission": "WORK_RPT_UPDATE"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/admin/authorization/catalog",
     "handler": "nuri.api.controller.foundation.controller.system.AuthorizationApiController#catalog",
     "access": "PERMISSION",

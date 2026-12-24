@@ -15,7 +15,6 @@ import nuri.business.domain.schedule.Schedule;
 import nuri.business.domain.schedule.ScheduleAttendee;
 import nuri.business.domain.schedule.ScheduleAttendeeRepository;
 import nuri.business.domain.schedule.SchedulePeriod;
-import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.service.schedule.ScheduleNotices.Kind;
 import nuri.business.service.schedule.ScheduleNotices.Occurrence;
@@ -143,24 +142,7 @@ final class ScheduleAttendees {
     }
 
     void assertInvitable(List<String> added, LockedUsers lockedUsers) {
-        if (added.isEmpty()) {
-            return;
-        }
-        if (added.stream().anyMatch(id -> lockedUsers.find(id).isEmpty())) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "참석자로 지정할 수 없는 사용자가 있습니다. 화면을 새로고침한 뒤 다시 선택해 주세요.");
-        }
-        reject(added.stream().filter(id -> !lockedUsers.isActive(id)).toList(), lockedUsers, "사용 중이 아닌 계정은");
-        Set<String> readers = Set.copyOf(userRepository.findActiveEsntlIdsHoldingPermissionAmong(READ_PERMISSION, added));
-        reject(added.stream().filter(id -> !readers.contains(id)).toList(), lockedUsers, "일정을 볼 권한이 없는 사용자는");
-    }
-
-    private static void reject(List<String> esntlIds, LockedUsers lockedUsers, String reason) {
-        if (esntlIds.isEmpty()) {
-            return;
-        }
-        String names = esntlIds.stream().map(id -> lockedUsers.find(id).map(User::getUserNm)
-                .filter(name -> !name.isBlank()).orElse("이름 없는 사용자")).sorted().collect(Collectors.joining(", "));
-        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, reason + " 참석자로 지정할 수 없습니다: " + names);
+        receivers.assertSelectable(added, lockedUsers, READ_PERMISSION, "참석자로", "일정을");
     }
 
     /** 새 일정의 참석자를 넣는다. 자격은 {@link #assertInvitable} 로 먼저 본다. */

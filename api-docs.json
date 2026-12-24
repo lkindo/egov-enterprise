@@ -155,6 +155,10 @@
       "description": "쪽지 관리 API"
     },
     {
+      "name": "ReportBox",
+      "description": "보고함 API"
+    },
+    {
       "name": "User Absence",
       "description": "사용자 부재 관리 API (Admin)"
     },
@@ -1680,6 +1684,121 @@
           },
           "409": {
             "description": "읽은 버전과 다름 (code: C013), 그 시간에 다른 예약이 있거나 이미 끝났거나 취소된 예약임 (code: C014)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/report-box/{kind}/{reportSn}/opinion": {
+      "put": {
+        "tags": [
+          "ReportBox"
+        ],
+        "summary": "보고에 의견 남기기",
+        "description": "받은 사람만 남깁니다. 상세에서 받은 확인값이 지금의 본문·첨부와 다르면 409 로 거절합니다.",
+        "operationId": "saveReportBoxOpinion",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WORK",
+                "MEMO"
+              ]
+            }
+          },
+          {
+            "name": "reportSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportOpinionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "상세를 읽은 뒤 본문이나 첨부가 바뀜 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -28278,6 +28397,257 @@
         }
       }
     },
+    "/api/v1/report-box": {
+      "get": {
+        "tags": [
+          "ReportBox"
+        ],
+        "summary": "보고함 목록",
+        "description": "내가 받거나 보낸 업무 보고와 메모 보고를 등록한 순서로 함께 돌려줍니다. 전체 조회 권한이 있어도 남의 보고는 싣지 않습니다.",
+        "operationId": "getReportBox",
+        "parameters": [
+          {
+            "name": "box",
+            "in": "query",
+            "description": "받은 보고(RECEIVED)나 보낸 보고(SENT)",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RECEIVED",
+                "SENT"
+              ]
+            }
+          },
+          {
+            "name": "unread",
+            "in": "query",
+            "description": "아직 읽지 않은 받은 보고만",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "searchCondition",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 0
+            }
+          },
+          {
+            "name": "searchKeyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 0
+            }
+          },
+          {
+            "name": "searchUseYn",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 1,
+              "minLength": 0
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "searchKeywordFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "searchKeywordTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageResponseReportBoxItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/report-box/{kind}/{reportSn}": {
+      "get": {
+        "tags": [
+          "ReportBox"
+        ],
+        "summary": "보고함 상세",
+        "description": "받은 사람이 처음 열면 읽은 때를 적습니다. 내가 보내거나 받은 보고가 아니면 404 입니다.",
+        "operationId": "getReportBoxDetail",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WORK",
+                "MEMO"
+              ]
+            }
+          },
+          {
+            "name": "reportSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseReportBoxDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/popups/{popupSn}": {
       "get": {
         "tags": [
@@ -41108,11 +41478,54 @@
             "type": "boolean",
             "description": "현재 사용자가 삭제할 수 있는지(서버 판정)",
             "readOnly": true
+          },
+          "receiverIds": {
+            "type": "array",
+            "description": "받는 사람의 내부 번호. 등록할 때 정하고 수정할 때는 상세에서 받은 값을 그대로 보낸다",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 0,
+            "writeOnly": true
+          },
+          "receivers": {
+            "type": "array",
+            "description": "받는 사람. 작성자가 연 상세에만 싣는다",
+            "items": {
+              "$ref": "#/components/schemas/WorkReportReceiverDto"
+            },
+            "readOnly": true
+          },
+          "receiverCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "받는 사람의 수",
+            "readOnly": true
+          },
+          "answered": {
+            "type": "boolean",
+            "description": "의견이 하나라도 달렸는지. 달리면 작성자도 고치거나 지우지 못한다",
+            "readOnly": true
           }
         },
         "required": [
           "rptTtl"
         ]
+      },
+      "WorkReportReceiverDto": {
+        "type": "object",
+        "description": "업무 보고를 받는 사람",
+        "properties": {
+          "esntlId": {
+            "type": "string",
+            "description": "내부 번호"
+          },
+          "userNm": {
+            "type": "string",
+            "description": "이름"
+          }
+        }
       },
       "ApiResponseVoid": {
         "type": "object",
@@ -41737,6 +42150,27 @@
           "rsvtBgngDt",
           "rsvtEndDt",
           "rsvtNm"
+        ]
+      },
+      "ReportOpinionRequest": {
+        "type": "object",
+        "description": "보고함의 의견(메모 보고면 지시) 저장 요청",
+        "properties": {
+          "opinion": {
+            "type": "string",
+            "description": "의견",
+            "maxLength": 4000,
+            "minLength": 0
+          },
+          "readToken": {
+            "type": "string",
+            "description": "상세에서 받은 확인값",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "opinion",
+          "readToken"
         ]
       },
       "OnlinePollArticleDto": {
@@ -49537,6 +49971,281 @@
           "total",
           "totalPage"
         ]
+      },
+      "ApiResponsePageResponseReportBoxItem": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PageResponseReportBoxItem"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "PageResponseReportBoxItem": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "description": "현재 페이지의 항목",
+            "items": {
+              "$ref": "#/components/schemas/ReportBoxItem"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "전체 건수"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "현재 페이지 번호(1부터, 요청의 page 와 같다)"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "페이지당 건수"
+          },
+          "totalPage": {
+            "type": "integer",
+            "format": "int32",
+            "description": "전체 페이지 수"
+          }
+        },
+        "required": [
+          "list",
+          "page",
+          "size",
+          "total",
+          "totalPage"
+        ]
+      },
+      "ReportBoxItem": {
+        "type": "object",
+        "description": "보고함 목록의 한 줄",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "종류",
+            "enum": [
+              "WORK",
+              "MEMO"
+            ]
+          },
+          "reportSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "그 종류 안의 보고 번호"
+          },
+          "title": {
+            "type": "string",
+            "description": "제목"
+          },
+          "reportYmd": {
+            "type": "string",
+            "description": "보고 일자(yyyyMMdd)"
+          },
+          "registeredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "등록일시"
+          },
+          "personNm": {
+            "type": "string",
+            "description": "받은 보고면 보낸 사람, 보낸 보고면 받는 사람 가운데 한 명의 이름"
+          },
+          "receiverCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "받는 사람의 수"
+          },
+          "read": {
+            "type": "boolean",
+            "description": "받은 보고면 내가 읽었는지, 보낸 보고면 모두 읽었는지"
+          },
+          "answered": {
+            "type": "boolean",
+            "description": "받은 보고면 내 의견이, 보낸 보고면 의견이 하나라도 있는지"
+          }
+        }
+      },
+      "ApiResponseReportBoxDetail": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReportBoxDetail"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "Attachment": {
+        "type": "object",
+        "description": "첨부 파일 하나",
+        "properties": {
+          "fileSn": {
+            "type": "integer",
+            "format": "int32",
+            "description": "묶음 안의 순번"
+          },
+          "fileName": {
+            "type": "string",
+            "description": "파일 이름"
+          },
+          "fileSize": {
+            "type": "integer",
+            "format": "int64",
+            "description": "크기(바이트)"
+          }
+        }
+      },
+      "Receiver": {
+        "type": "object",
+        "description": "받는 사람 한 명의 열람과 의견",
+        "properties": {
+          "userNm": {
+            "type": "string",
+            "description": "이름. 계정이 지워졌으면 비어 있다"
+          },
+          "me": {
+            "type": "boolean",
+            "description": "나인지"
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "처음 연 때"
+          },
+          "opinion": {
+            "type": "string",
+            "description": "의견(메모 보고면 지시)"
+          },
+          "opinionAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "의견을 남긴 때"
+          }
+        }
+      },
+      "ReportBoxDetail": {
+        "type": "object",
+        "description": "보고함의 보고 상세",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "WORK",
+              "MEMO"
+            ]
+          },
+          "reportSn": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string",
+            "description": "제목"
+          },
+          "reportYmd": {
+            "type": "string",
+            "description": "보고 일자(yyyyMMdd)"
+          },
+          "content": {
+            "type": "string",
+            "description": "내용"
+          },
+          "registeredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "등록일시"
+          },
+          "authorNm": {
+            "type": "string",
+            "description": "작성자 이름"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "내가 쓴 보고인지"
+          },
+          "receiverCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "받는 사람의 수"
+          },
+          "receivers": {
+            "type": "array",
+            "description": "작성자에게는 받는 사람 모두, 받은 사람에게는 자기 자신만",
+            "items": {
+              "$ref": "#/components/schemas/Receiver"
+            }
+          },
+          "atchFileSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "첨부 묶음 번호"
+          },
+          "attachments": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "본문과 같은 때에 읽은 첨부. 볼 권한이 없으면 비어 있다(null)",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            }
+          },
+          "answerable": {
+            "type": "boolean",
+            "description": "의견을 남길 수 있는지"
+          },
+          "readToken": {
+            "type": "string",
+            "description": "의견을 저장할 때 돌려보내는 확인값. 본문이나 첨부가 바뀌면 달라진다"
+          }
+        }
       },
       "ApiResponsePopupPublicResponse": {
         "type": "object",

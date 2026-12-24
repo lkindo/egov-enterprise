@@ -123,7 +123,7 @@ describe('업무 보고 화면 동등성', () => {
   if (pageInProjection(MEMO_REPORTS)) it('메모 보고 화면에 들어갈 수 있으면 링크와 안내 문장을 보인다', async () => {
     await renderScreen();
     expect(screen.getByRole('link', { name: '메모보고 관리' })).toHaveAttribute('href', MEMO_REPORTS);
-    expect(screen.getByText('받는 사람 없이 남기는 개인 업무 기록입니다. 누군가에게 보고하려면 메모 보고를 쓰세요. 관리자 권한이면 전체 보고가 조회됩니다.'))
+    expect(screen.getByText('받는 사람을 정하면 그 사람의 보고함으로 가고, 정하지 않으면 업무 기록으로 남습니다. 한 사람에게 보내 지시를 받을 보고는 메모 보고로도 쓸 수 있습니다. 관리자 권한이면 전체 보고가 조회됩니다.'))
       .toBeInTheDocument();
   });
 
@@ -135,7 +135,7 @@ describe('업무 보고 화면 동등성', () => {
     mocks.permissions = BASE_PERMISSIONS;
     await renderScreen();
     expect(screen.queryByRole('link', { name: '메모보고 관리' })).toBeNull();
-    expect(screen.getByText('받는 사람 없이 남기는 개인 업무 기록입니다. 관리자 권한이면 전체 보고가 조회됩니다.')).toBeInTheDocument();
+    expect(screen.getByText('받는 사람을 정하면 그 사람의 보고함으로 가고, 정하지 않으면 업무 기록으로 남습니다. 관리자 권한이면 전체 보고가 조회됩니다.')).toBeInTheDocument();
   });
 
   /*
@@ -191,6 +191,6 @@ describe('업무 보고 화면 동등성', () => {
   if (!pageInProjection(MEMO_REPORTS)) it('메모 보고가 없는 구성에서는 링크와 안내 문장이 없다', async () => {
     await renderScreen();
     expect(screen.queryByRole('link', { name: '메모보고 관리' })).toBeNull();
-    expect(screen.getByText('받는 사람 없이 남기는 개인 업무 기록입니다. 관리자 권한이면 전체 보고가 조회됩니다.')).toBeInTheDocument();
+    expect(screen.getByText('받는 사람을 정하면 그 사람의 보고함으로 가고, 정하지 않으면 업무 기록으로 남습니다. 관리자 권한이면 전체 보고가 조회됩니다.')).toBeInTheDocument();
   });
 });

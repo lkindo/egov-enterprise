@@ -1319,6 +1319,36 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     ]
   },
   {
+    "route": "/reports",
+    "label": "보고함",
+    "labelSource": "menu",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["WORK_RPT_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
+      {"code":"FILE_READ","action":"READ","source":"display"},
+      {"code":"WORK_RPT_READ","action":"READ","source":"entry"},
+      {"code":"WORK_RPT_UPDATE","action":"UPDATE","source":"write"}
+    ]
+  },
+  {
+    "route": "/reports/sent",
+    "label": "보낸 보고",
+    "labelSource": "route-ledger",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["WORK_RPT_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
+      {"code":"FILE_READ","action":"READ","source":"display"},
+      {"code":"WORK_RPT_READ","action":"READ","source":"entry"},
+      {"code":"WORK_RPT_UPDATE","action":"UPDATE","source":"write"}
+    ]
+  },
+  {
     "route": "/reservations",
     "label": "회의실·차량 예약",
     "labelSource": "menu",
@@ -1659,6 +1689,8 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "/admin/notifications",
       "/admin/operation/memo-reports",
       "/events",
+      "/reports",
+      "/reports/sent",
       "/reservations",
       "/reservations/mine"
     ],
@@ -2103,7 +2135,9 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "WORK_RPT_UPDATE_ALL"
     ],
     "screens": [
-      "/admin/operation/memo-reports"
+      "/admin/operation/memo-reports",
+      "/reports",
+      "/reports/sent"
     ],
     "relatedScreens": [
       "/admin/collaboration",

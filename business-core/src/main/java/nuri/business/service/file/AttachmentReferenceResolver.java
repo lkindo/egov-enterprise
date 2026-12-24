@@ -42,6 +42,14 @@ public interface AttachmentReferenceResolver {
     }
 
     /**
+     * 한 업무만 쓰는 묶음(받는 사람이 있는 업무 보고)인가. 그런 묶음은 원 업로더라도 다른 업무에 붙이지 못한다. 조회에 실패하면 그런
+     * 묶음으로 본다(fail-closed). 기본 구현도 그렇게 답한다.
+     */
+    default boolean exclusive(Long atchFileSn) {
+        return true;
+    }
+
+    /**
      * 참조원 조회 결과를 열람 근거와 실패 상태로 압축한 값.
      *
      * @param sharedGrant        공유 콘텐츠(비밀글 아님 등)로서 인증 사용자에게 열람 근거가 있는가

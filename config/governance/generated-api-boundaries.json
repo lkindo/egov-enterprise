@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 458,
-    "generatedDescriptorCount": 458
+    "openApiOperationCount": 461,
+    "generatedDescriptorCount": 461
   },
   "target": {
     "generatedPercent": 100,
@@ -28,12 +28,12 @@
     ]
   },
   "summary": {
-    "total": 440,
-    "eligible": 416,
+    "total": 443,
+    "eligible": 419,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 416,
+      "generated": 419,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "770231d6edd8347228c09b1df3080e0b6235f275e7944ac8f552e482f859a63d",
+  "inventoryHash": "15d87f49faf8605c5c66c3702cb414e58269a92337edbabc949e55668f5909f0",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -1552,6 +1552,54 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "3890e8f3327a260b3dcd"
+    },
+    {
+      "file": "frontend/src/services/business/report/reportBoxService.ts",
+      "owner": "getReports",
+      "ordinal": 1,
+      "enclosingMethod": "getReports",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "executeGeneratedOperation",
+      "method": "get",
+      "target": "/api/v1/report-box",
+      "operationId": "getReportBox",
+      "descriptorName": "getReportBoxOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "bc5a981c497fb6eb94a6"
+    },
+    {
+      "file": "frontend/src/services/business/report/reportBoxService.ts",
+      "owner": "open",
+      "ordinal": 1,
+      "enclosingMethod": "open",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "executeGeneratedOperation",
+      "method": "get",
+      "target": "/api/v1/report-box/{kind}/{reportSn}",
+      "operationId": "getReportBoxDetail",
+      "descriptorName": "getReportBoxDetailOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "5adb6eb7a71290e7582a"
+    },
+    {
+      "file": "frontend/src/services/business/report/reportBoxService.ts",
+      "owner": "saveOpinion",
+      "ordinal": 1,
+      "enclosingMethod": "saveOpinion",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "executeGeneratedOperation",
+      "method": "put",
+      "target": "/api/v1/report-box/{kind}/{reportSn}/opinion",
+      "operationId": "saveReportBoxOpinion",
+      "descriptorName": "saveReportBoxOpinionOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "fff7419278f811ca5317"
     },
     {
       "file": "frontend/src/services/business/reservation/reservationService.ts",

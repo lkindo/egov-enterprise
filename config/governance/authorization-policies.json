@@ -1621,6 +1621,15 @@
       "guardRef": "WorkReportService#updateWorkReport"
     },
     {
+      "method": "PUT",
+      "path": "/api/v1/report-box/{kind}/{reportSn}/opinion",
+      "handler": "nuri.api.controller.business.report.ReportBoxApiController#saveReportBoxOpinion",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.report.ReportBoxApiController#saveReportBoxOpinion')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "WorkReportBoxSource#lockMine"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/admin/authorization/groups",
       "handler": "nuri.api.controller.foundation.controller.system.AuthorizationApiController#createGroup",
@@ -3977,6 +3986,48 @@
       ]
     },
     {
+      "target": "ReportBoxService#leaveOpinion",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "WORK_RPT_READ"
+        },
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "WORK_RPT_UPDATE"
+        }
+      ]
+    },
+    {
+      "target": "WorkReportBoxSource#leaveOpinion",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "WORK_RPT_UPDATE"
+        }
+      ]
+    },
+    {
+      "target": "MemoReportBoxSource#leaveOpinion",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "MEMO_RPT_INSTRUCT"
+        }
+      ]
+    },
+    {
       "target": "AuthorizationAdministrationService#groups",
       "policy": "ADMIN_OR_SYSTEM",
       "mechanisms": [
@@ -5485,6 +5536,48 @@
       "forbiddenTokens": [
         ".orElse(\"anonymous\")",
         ".orElse(\"SYSTEM\")"
+      ]
+    },
+    {
+      "target": "WorkReportService#assertChangeable",
+      "source": "business-app/src/main/java/nuri/business/service/report/WorkReportService.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "if (!ownedByMe(entity)) {",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED,",
+        "receivers.stream().anyMatch(WorkReportReceiver::answered)"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasPermission("
+      ]
+    },
+    {
+      "target": "WorkReportBoxSource#lockMine",
+      "source": "business-app/src/main/java/nuri/business/service/report/WorkReportBoxSource.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "receiverRepository.lockMine(reportSn, me())"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasRole(",
+        "assertOwnerOrAdmin",
+        "SecurityUtil.hasPermission(",
+        "assertOwnerOrPermission"
+      ]
+    },
+    {
+      "target": "WorkReportBoxSource#snapshotOf",
+      "source": "business-app/src/main/java/nuri/business/service/report/WorkReportBoxSource.java",
+      "policy": "PARTICIPANT_OR_ADMIN",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "if (!canReadAttachments(report)) {",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED,"
+      ],
+      "forbiddenTokens": [
+        "SecurityUtil.hasPermission(\"WORK_RPT_READ_ALL\")"
       ]
     },
     {
@@ -8753,6 +8846,27 @@
       "method": "PUT",
       "path": "/api/v1/work-reports/{rptpSn}",
       "handler": "nuri.api.controller.business.report.WorkReportApiController#updateWorkReport",
+      "access": "PERMISSION",
+      "permission": "WORK_RPT_UPDATE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/report-box",
+      "handler": "nuri.api.controller.business.report.ReportBoxApiController#getReportBox",
+      "access": "PERMISSION",
+      "permission": "WORK_RPT_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/report-box/{kind}/{reportSn}",
+      "handler": "nuri.api.controller.business.report.ReportBoxApiController#getReportBoxDetail",
+      "access": "PERMISSION",
+      "permission": "WORK_RPT_READ"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/report-box/{kind}/{reportSn}/opinion",
+      "handler": "nuri.api.controller.business.report.ReportBoxApiController#saveReportBoxOpinion",
       "access": "PERMISSION",
       "permission": "WORK_RPT_UPDATE"
     },

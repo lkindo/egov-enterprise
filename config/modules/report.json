@@ -5,7 +5,7 @@
   "presentation": {
     "area": "work",
     "order": 3,
-    "summary": "개인 업무 보고"
+    "summary": "업무 보고와 보고함"
   },
   "backend": {
     "frontendOnly": false,
@@ -13,26 +13,36 @@
   },
   "owns": {
     "tables": [
-      "tb_rpt_info"
+      "tb_rpt_info",
+      "tb_rpt_rcvr"
     ],
     "sequences": [],
     "sharedTables": [],
     "frontend": [
       "src/app/smart-toolkit/work-report",
+      "src/app/reports",
       "src/components/business/report",
+      "src/services/business/report",
       "src/services/business/user/ReportService.ts",
       "src/extensions/report"
     ],
     "frontendAny": [],
     "routes": [
-      "/smart-toolkit/work-report"
+      "/smart-toolkit/work-report",
+      "/reports",
+      "/reports/sent"
     ],
     "exactRoutes": [],
     "menuTabs": [],
     "permissionDomains": [
       "WORK_RPT"
     ],
-    "gates": [],
+    "gates": [
+      {
+        "file": "api-server/src/test/java/nuri/api/schema/WorkReportBoxIntegrationTest.java",
+        "alsoRequires": []
+      }
+    ],
     "rbacMatrix": null,
     "markerBlocks": [],
     "commonCodeGroups": []
@@ -55,6 +65,26 @@
           "anchor": "defineContributions('shell-links'"
         }
       ]
+    },
+    {
+      "to": "memoreport",
+      "via": "port:ReportBoxSource",
+      "reason": "메모 보고 기능이 없으면 보고함에 업무 보고만 보입니다. 받은 보고를 읽고 의견을 남기는 일은 그대로입니다.",
+      "anchors": [
+        {
+          "path": "business-app/src/main/java/nuri/business/service/report/ReportBoxService.java",
+          "anchor": "public ReportBoxService(List<ReportBoxSource> sources)"
+        },
+        {
+          "path": "business-app/src/main/java/nuri/business/service/memoreport/MemoReportBoxSource.java",
+          "anchor": "public class MemoReportBoxSource implements ReportBoxSource"
+        }
+      ]
+    },
+    {
+      "to": "notification",
+      "via": "event:NotificationRequestedEvent",
+      "reason": "알림 기능이 없으면 보고가 도착하거나 의견이 달려도 알림이 가지 않습니다. 보고함에서 안 읽은 보고와 의견이 달린 보고를 구분해 봅니다."
     }
   ],
   "registrationOnly": {

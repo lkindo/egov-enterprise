@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Plus } from 'lucide-react';
+import { Inbox, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
@@ -64,13 +64,13 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
   const [isReportModalOpen, setReportModalOpen] = useState(false);
   const [editingReport, setEditingReport] = useState<WorkReport | null>(null);
   const [conflictReportId, setConflictReportId] = useState<number | null>(null);
-  // 폼의 미저장 여부. 닫기 가드가 이 값만 본다 — 저장 중 차단은 StandardModal 의
-  // closeDisabled 가 따로 소유하므로 여기서 pending 을 다시 판정하지 않는다.
-  const [reportDirty, setReportDirty] = useState(false);
+  // 폼의 미저장 여부는 닫기 가드가, 저장 중인지는 StandardModal 의 closeDisabled 가 본다. 첨부를 올리는 동안은 아직 이 화면의 저장이
+  // 시작되지 않아 폼이 알려 준다 — 그때 닫으면 닫은 뒤에 보고가 보내진다.
+  const [reportForm, setReportForm] = useState({ dirty: false, pending: false });
   const [detailReport, setDetailReport] = useState<WorkReport | null>(null);
   // 진행 중인 동작의 종류와 대상 행을 함께 들고 행별 aria-busy 를 정확히 찍는다.
   const reportActionPendingRef = React.useRef(false);
-  const [reportAction, setReportAction] = useState<{ type: 'save' | 'delete'; id?: number } | null>(null);
+  const [reportAction, setReportAction] = useState<{ type: 'save' | 'delete' | 'open'; id?: number } | null>(null);
   const confirm = useConfirm();
   const { toast } = useToast();
 
@@ -80,12 +80,11 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
     setReportModalOpen(false);
     setEditingReport(null);
     setConflictReportId(null);
-    setReportDirty(false);
+    setReportForm({ dirty: false, pending: false });
   }, []);
   // 미저장 입력을 들고 닫으려 하면 확인을 받는다 — 전용 페이지(DeptJobCreateClient)가 라우터
   // 가드로 받는 것과 같은 보호를, 같은 문구로 모달에도 준다.
-  const requestCloseReport = useDirtyCloseGuard(reportDirty, closeReportModal);
-  const handleReportEditState = React.useCallback((s: { dirty: boolean }) => setReportDirty(s.dirty), []);
+  const requestCloseReport = useDirtyCloseGuard(reportForm.dirty, closeReportModal);
 
   const {
     data: reportData,
@@ -140,6 +139,35 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
     }
   };
 
+  /**
+   * 수정 창을 연다. 받는 사람이 있는 보고는 목록에 이름이 없으므로 최신 상세를 읽어 연다 — 화면이 본 받는 사람을 함께 보내야 저장된다.
+   */
+  const handleEditReport = async (item: WorkReport) => {
+    if (reportActionPendingRef.current) return;
+    let target = item;
+    if ((item.receiverCount ?? 0) > 0) {
+      reportActionPendingRef.current = true;
+      setReportAction({ type: 'open', id: item.rptpSn });
+      try {
+        target = await reportService.getReport(item.rptpSn);
+      } catch (error) {
+        toast(failureMessage(error, '보고를 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');
+        return;
+      } finally {
+        reportActionPendingRef.current = false;
+        setReportAction(null);
+      }
+      if (!target.editable) {
+        // 목록을 읽은 뒤 의견이 달렸거나 권한이 바뀌었다. 저장할 수 없는 글을 쓰게 하지 않는다.
+        toast(target.answered ? '의견이 달린 보고는 고칠 수 없습니다. 새 보고로 올려 주세요.' : '지금은 이 보고를 고칠 수 없습니다.', 'error');
+        void queryClient.invalidateQueries({ queryKey: workReportKeys.all });
+        return;
+      }
+    }
+    setEditingReport(target);
+    setReportModalOpen(true);
+  };
+
   /** 보고 삭제. 서버가 작성자 본인 또는 관리자만 허용하므로 실패는 그대로 알린다. */
   const handleDeleteReport = async (item: WorkReport) => {
     if (reportActionPendingRef.current) return;
@@ -187,6 +215,9 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
         <div className="flex flex-col gap-1 py-1">
           <span className="text-sm font-bold text-foreground group-hover:text-primary transition-colors tracking-tight">{item.rptTtl}</span>
           <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">보고 일자: {toDisplayYmd(item.rptYmd)}</span>
+          {(item.receiverCount ?? 0) > 0 && (
+            <span className="text-xs text-muted-foreground">{`받는 사람 ${item.receiverCount}명${item.answered ? ' · 의견 있음' : ''}`}</span>
+          )}
         </div>
       )
     },
@@ -220,8 +251,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
               disabled={reportAction !== null}
               onClick={(e) => {
                 e.stopPropagation();
-                setEditingReport(item);
-                setReportModalOpen(true);
+                void handleEditReport(item);
               }}
             >
               수정
@@ -251,13 +281,12 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
   ];
 
   /*
-    [2026-09-26 DIP D9] 업무 보고에는 받는 사람이 없다 — 누구에게 올리는 보고가 아니라 개인 업무 기록이다.
-    탭 이름은 메뉴 어휘(V2_27)와 맞춰 두고 설명으로 성격을 밝힌다. 받는 사람에게 올리는 것은 메모 보고다.
+    받는 사람을 정하지 않은 업무 보고는 업무 기록으로 남는다. 정하면 그 사람의 보고함으로 간다(ADR-0073).
     [업무 허브 분해 W1] 메모 보고를 안내하는 문장은 메모 보고 기여가 링크와 함께 준다 — 메모 보고 화면에 들어갈 수 없는 사람이나
     메모 보고가 없는 구성에서는 갈 수 없는 화면을 안내하지 않는다.
   */
   const description = [
-    '받는 사람 없이 남기는 개인 업무 기록입니다.',
+    '받는 사람을 정하면 그 사람의 보고함으로 가고, 정하지 않으면 업무 기록으로 남습니다.',
     ...links.flatMap(link => (link.description ? [link.description] : [])),
     '관리자 권한이면 전체 보고가 조회됩니다.',
   ].join(' ');
@@ -282,6 +311,9 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
               </Link>
             </Button>
           ))}
+          <Button asChild size="sm" variant="outline">
+            <Link href="/reports"><Inbox size={16} aria-hidden="true" /> 보고함</Link>
+          </Button>
           {canCreateReport && (
             <Button
               size="sm"
@@ -368,8 +400,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
                   type="button"
                   onClick={() => {
                     setDetailReport(null);
-                    setEditingReport(liveDetailReport);
-                    setReportModalOpen(true);
+                    void handleEditReport(liveDetailReport);
                   }}
                 >
                   보고 수정
@@ -409,7 +440,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
       <StandardModal
         isOpen={isReportModalOpen}
         onClose={requestCloseReport}
-        closeDisabled={reportAction?.type === 'save'}
+        closeDisabled={reportForm.pending || reportAction?.type === 'save'}
         title={editingReport ? '업무 보고 수정' : '업무 보고 등록'}
         maxWidth="lg"
       >
@@ -430,7 +461,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
           defaultYmd={initialYmd}
           onSubmit={handleSubmitReport}
           onCancel={requestCloseReport}
-          onEditStateChange={handleReportEditState}
+          onEditStateChange={setReportForm}
           isPending={reportAction?.type === 'save'}
         />
       </StandardModal>

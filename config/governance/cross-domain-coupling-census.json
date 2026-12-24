@@ -471,7 +471,49 @@
       "target": "user",
       "module": "business-core",
       "types": [
-        "nuri.business.domain.user.repository.UserRepository"
+        "nuri.business.domain.user.entity.User",
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
+      "file": "report/WorkReportBoxSource.java",
+      "owner": "report",
+      "target": "file",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.file.AttachmentAssignmentPolicy",
+        "nuri.business.service.file.FileService",
+        "nuri.business.service.file.dto.FileReadSnapshot"
+      ]
+    },
+    {
+      "file": "report/WorkReportBoxSource.java",
+      "owner": "report",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
+      "file": "report/WorkReportNotices.java",
+      "owner": "report",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
+      "file": "report/listener/WorkReportUserDeletionListener.java",
+      "owner": "report",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.user.event.UserDeletionEvent"
       ]
     },
     {
@@ -529,7 +571,6 @@
       "target": "user",
       "module": "business-core",
       "types": [
-        "nuri.business.domain.user.entity.User",
         "nuri.business.domain.user.repository.UserRepository",
         "nuri.business.service.user.NotificationReceivers"
       ]

@@ -2755,6 +2755,12 @@
     "/note": [],
     "/pages": [],
     "/pages/[slug]": [],
+    "/reports": [
+      "WORK_RPT_READ"
+    ],
+    "/reports/sent": [
+      "WORK_RPT_READ"
+    ],
     "/reservations": [
       "RSVT_READ"
     ],
