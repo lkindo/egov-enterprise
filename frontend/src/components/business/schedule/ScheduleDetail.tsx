@@ -4,6 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { AttachmentFileList } from '@/app/components/ui/attachment-file-list';
 import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
 import { useToast } from '@/app/components/ui/toast';
@@ -11,10 +12,11 @@ import { invalidateSchedules, scheduleDetailKey } from '@/app/smart-toolkit/sche
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { hasDeliveryChannel } from '@/lib/delivery-channels';
-import { getHttpStatus } from '@/lib/query/list-query-defaults';
+import { getHttpStatus, isConflictError } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
-import { getDeptSchedule, respondDeptScheduleAttendance } from '@/services/business/schedule/deptScheduleService';
-import type { DeptSchedule } from '@/types/business/schedule';
+import { getDeptSchedule, respondDeptScheduleAttendance, respondFollowingDeptScheduleAttendance } from '@/services/business/schedule/deptScheduleService';
+import type { DeptSchedule, FollowingInvitation } from '@/types/business/schedule';
+import { displayDate, summarizeDates } from './schedule-repeat';
 import { SCHEDULE_SCOPE_LABEL, attendanceLabel, isAllDay, reminderLabel, scheduleWhenLines } from './schedule-time';
 
 /** 일정의 일시 두 줄. 목록과 상세가 같은 표기를 쓴다. */
@@ -93,9 +95,21 @@ function AttendanceResponseControl({ schedule, stale }: { schedule: DeptSchedule
   const labelId = useId();
   const pendingRef = useRef(false);
   const [pending, setPending] = useState(false);
+  const togetherId = useId();
+  // 이미 다르게 답해 둔 회차와 시각이 다른 회차는 서버가 싣지 않는다.
+  const others = schedule.followingInvitations ?? [];
+  // 고른 것은 그때 보인 일정과 회차에만 쓴다. 다시 읽어 하나라도 달라지면 풀고 새로 고르게 한다.
+  const offered = JSON.stringify([schedule.schdlSn, schedule.version, schedule.myAtndRspnsCd, ...others.map((row) => [row.schdlSn, row.version, row.atndRspnsCd])]);
+  const [previousOffer, setPreviousOffer] = useState(offered);
+  const [together, setTogether] = useState(false);
+  if (previousOffer !== offered) {
+    setPreviousOffer(offered);
+    setTogether(false);
+  }
+  const appliesToOthers = together && others.length > 0;
 
   const handleRespond = async (response: (typeof RESPONSES)[number]) => {
-    if (pendingRef.current || schedule.myAtndRspnsCd === response.value) return;
+    if (pendingRef.current || (schedule.myAtndRspnsCd === response.value && !appliesToOthers)) return;
     if (typeof schedule.version !== 'number') {
       toast('일정 버전 정보를 확인할 수 없습니다. 새로고침한 뒤 다시 시도해 주세요.', 'error');
       return;
@@ -103,9 +117,17 @@ function AttendanceResponseControl({ schedule, stale }: { schedule: DeptSchedule
     pendingRef.current = true;
     setPending(true);
     try {
-      await respondDeptScheduleAttendance(schedule.schdlSn, response.value, schedule.version);
-      toast(`'${response.label}'으로 답했습니다.`, 'success');
+      if (appliesToOthers) {
+        await respondFollowingDeptScheduleAttendance(
+          schedule.schdlSn, response.value, schedule.version, (schedule.myAtndRspnsCd ?? 'WAIT') as FollowingInvitation['atndRspnsCd'], others);
+        toast(`이후 일정 ${others.length}건까지 '${response.label}'으로 답했습니다.`, 'success');
+      } else {
+        await respondDeptScheduleAttendance(schedule.schdlSn, response.value, schedule.version);
+        toast(`'${response.label}'으로 답했습니다.`, 'success');
+      }
+      setTogether(false);
     } catch (error) {
+      if (isConflictError(error)) setTogether(false);
       toast(failureMessage(error, '참석 여부를 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');
     } finally {
       // 실패해도 다시 읽는다 — 그 사이 일시가 바뀌었으면(409) 새 일시를 보고 답해야 한다.
@@ -139,8 +161,34 @@ function AttendanceResponseControl({ schedule, stale }: { schedule: DeptSchedule
           </button>
         ))}
       </div>
+      {others.length > 0 && (
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={togetherId}
+              checked={appliesToOthers}
+              disabled={pending || stale}
+              aria-describedby={`${togetherId}-dates`}
+              onCheckedChange={(checked) => setTogether(checked === true)}
+            />
+            <label htmlFor={togetherId} className="text-xs text-foreground">이후 일정 {others.length}건에도 같은 답</label>
+          </div>
+          <p id={`${togetherId}-dates`} className="text-xs text-muted-foreground">{summarizeDates(others.map((row) => row.schdlBgngYmd))}</p>
+          {appliesToOthers && others.length > 3 && (
+            <ul aria-label="함께 답할 일정" tabIndex={0} className="max-h-32 space-y-1 overflow-y-auto rounded-md border border-border px-4 py-2 text-xs text-foreground">
+              {others.map((row) => <li key={row.schdlSn}>{displayDate(row.schdlBgngYmd)}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
+}
+
+/** 이후 회차는 함께 고치거나 지울 수 있는 사람의 상세에만 실린다. */
+function repeatSummary({ following }: DeptSchedule): string {
+  if (!following) return '반복 일정';
+  return following.length > 0 ? `이후 ${following.length}건: ${summarizeDates(following.map((row) => row.schdlBgngYmd))}` : '이후 일정 없음';
 }
 
 interface ScheduleDetailProps {
@@ -181,6 +229,7 @@ export function ScheduleDetail({ schdlSn, preview }: ScheduleDetailProps) {
   const attendeeCount = detail?.attendees?.length ?? schedule.attendeeCount ?? 0;
   const facts: [string, React.ReactNode][] = [
     ['일시', <ScheduleWhen key="when" schedule={schedule} />],
+    ...(schedule.repeated ? [['반복', repeatSummary(schedule)] satisfies [string, React.ReactNode]] : []),
     ['장소', schedule.schdlPlcNm || '-'],
     ['공유 범위', (schedule.schdlSeCd && SCHEDULE_SCOPE_LABEL[schedule.schdlSeCd]) || '-'],
     ['등록자', schedule.authorNm || '-'],

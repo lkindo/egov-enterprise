@@ -34,6 +34,8 @@ import { UserPicker } from '@/app/components/ui/user-picker';
 import { hasDeliveryChannel } from '@/lib/delivery-channels';
 import type { UserSearchResult } from '@/services/business/user/UserSearchService';
 import type { ScheduleAttendee } from '@/types/business/schedule';
+import { REPEAT_MAX_EVERY, repeatDays, repeatProblem } from './schedule-repeat';
+import { ScheduleRepeatFields, type RepeatFieldValues } from './ScheduleRepeatFields';
 import {
   defaultTimes,
   endAfterMovingStart,
@@ -50,6 +52,7 @@ const scheduleValidationLabels: Record<string, string> = {
   schdlEndYmd: '종료일',
   schdlBgngHm: '시작 시각',
   schdlEndHm: '종료 시각',
+  repeatLastYmd: '반복을 끝내는 날',
   schdlPlcNm: '장소',
   schdlCn: '내용',
   attendeeIds: '참석자',
@@ -64,7 +67,7 @@ const ATTENDEE_LIMIT = 50;
  * 일정 등록 폼 스키마.
  * FE 헌법 제13조 2항에 따라 인라인 z.object 를 쓰지 않고 백엔드 SSOT(generated-zod)를 확장한다.
  * 날짜는 물리 컬럼이 varchar(8) 이므로 'yyyyMMdd' 8자로, 시각은 'HHmm' 4자로 따로 보낸다.
- * 종일 여부는 화면에만 있는 값이다 — 서버는 두 시각이 비어 있으면 종일로 본다.
+ * 종일 여부는 화면에만 있는 값이다 — 서버는 두 시각이 비어 있으면 종일로 본다. 반복 칸도 화면에만 있고 저장할 때 repeat 로 바꾼다.
  */
 export const scheduleFormSchema = ScheduleDtoSchema.extend({
   schdlNm: z.string()
@@ -101,6 +104,13 @@ export const scheduleFormSchema = ScheduleDtoSchema.extend({
     .refine((value: string): boolean => value === '1' || value === '2' || value === '3', '공유 범위를 확인해 주세요.')
     .pipe(ScheduleDtoSchema.shape.schdlSeCd.unwrap()),
   allDay: z.boolean(),
+  repeatUnit: z.enum(['', 'DAY', 'WEEK', 'MONTH']),
+  repeatEvery: z.number().int().min(1).max(REPEAT_MAX_EVERY),
+  repeatDays: z.array(z.string()),
+  repeatLastYmd: z.string(),
+}).superRefine((v, context) => {
+  const problem = v.repeatUnit && repeatProblem({ unit: v.repeatUnit, every: v.repeatEvery, days: v.repeatDays, lastYmd: v.repeatLastYmd }, v.schdlBgngYmd ?? '');
+  if (problem) context.addIssue({ code: 'custom', message: problem, path: ['repeatLastYmd'] });
 }).refine((v) => !v.schdlEndYmd || !v.schdlBgngYmd || v.schdlEndYmd >= v.schdlBgngYmd, {
   message: '종료일은 시작일보다 빠를 수 없습니다.',
   path: ['schdlEndYmd'],
@@ -117,8 +127,9 @@ export const scheduleFormSchema = ScheduleDtoSchema.extend({
 });
 
 type ScheduleFormFieldValues = z.infer<typeof scheduleFormSchema>;
+type WeekdayName = NonNullable<NonNullable<ScheduleFormFieldValues['repeat']>['days']>[number];
 /** 저장 요청에 싣는 값. */
-export type ScheduleFormValues = Omit<ScheduleFormFieldValues, 'allDay'>;
+export type ScheduleFormValues = Omit<ScheduleFormFieldValues, 'allDay' | keyof RepeatFieldValues>;
 
 /** 저장 포맷 'yyyyMMdd' → <input type="date"> 의 'yyyy-MM-dd' */
 const ymdToInput = (ymd?: string) =>
@@ -165,6 +176,10 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
       // 기본은 개인 일정('2')이다. 부서 공유('1')로 등록하면 같은 부서원에게도 보인다.
       schdlSeCd: departmentOnly ? '1' : initialData?.schdlSeCd ?? '2',
       allDay: !initialData?.schdlBgngHm,
+      repeatUnit: '' as RepeatFieldValues['repeatUnit'],
+      repeatEvery: 1,
+      repeatDays: [] as string[],
+      repeatLastYmd: '',
       schdlBgngHm: initialData?.schdlBgngHm ?? '',
       schdlEndHm: initialData?.schdlEndHm ?? '',
       bfhdNotiSeCd: initialData?.bfhdNotiSeCd ?? '',
@@ -189,7 +204,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
   const canUploadAttachments = canPermission(user, 'FILE_UPLOAD');
   // 알림 기능이 없는 구성에서는 미리 알림을 묻지 않는다 — 골라도 아무에게도 가지 않는다.
   const canNotify = hasDeliveryChannel('notification');
-  const [allDay, beginYmd, beginHm, reminder, attendeeIds] = form.watch(['allDay', 'schdlBgngYmd', 'schdlBgngHm', 'bfhdNotiSeCd', 'attendeeIds']);
+  const [allDay, beginYmd, beginHm, reminder, attendeeIds, repeatUnit] = form.watch(['allDay', 'schdlBgngYmd', 'schdlBgngHm', 'bfhdNotiSeCd', 'attendeeIds', 'repeatUnit']);
   const attendees = attendeeIds ?? [];
   const [isPickerOpen, setPickerOpen] = useState(false);
   /** 참석자의 이름. 폼은 식별자만 보내므로 화면에 보일 이름은 따로 둔다. */
@@ -264,10 +279,21 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
   const removeAttendee = (esntlId: string) =>
     form.setValue('attendeeIds', attendees.filter((id) => id !== esntlId), { shouldDirty: true });
 
-  const handleSubmit = async ({ allDay: savesAllDay, ...entered }: ScheduleFormFieldValues) => {
+  const handleSubmit = async ({ allDay: savesAllDay, repeatUnit, repeatEvery, repeatDays: weekdays, repeatLastYmd, ...entered }: ScheduleFormFieldValues) => {
     if (submitPendingRef.current) return;
-    // 종일이면 두 시각을 빈 값으로 보내 비운다. 생략하면 서버가 지금 시각을 유지한다.
-    const values: ScheduleFormValues = savesAllDay ? { ...entered, schdlBgngHm: '', schdlEndHm: '' } : entered;
+    const values: ScheduleFormValues = {
+      ...entered,
+      // 종일이면 두 시각을 빈 값으로 보내 비운다. 생략하면 서버가 지금 시각을 유지한다.
+      ...(savesAllDay ? { schdlBgngHm: '', schdlEndHm: '' } : {}),
+      ...(repeatUnit ? {
+        repeat: {
+          unit: repeatUnit,
+          every: repeatEvery,
+          ...(repeatUnit === 'WEEK' ? { days: repeatDays(weekdays, entered.schdlBgngYmd ?? '') as WeekdayName[] } : {}),
+          lastYmd: repeatLastYmd,
+        },
+      } : {}),
+    };
     submitPendingRef.current = true;
     setSubmitPending(true);
     try {
@@ -421,6 +447,8 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
           )}
         </div>
 
+        {!isEdit && <ScheduleRepeatFields beginYmd={beginYmd ?? ''} />}
+
         <FormField
           control={form.control}
           name="schdlPlcNm"
@@ -533,7 +561,7 @@ export function ScheduleCreateForm({ defaultYmd, initialData, mode = 'create', d
                 </FormControl>
                 <FormDescription className="text-xs">
                   {reminderPassed(reminder ?? '', beginYmd ?? '', beginHm ?? '', allDay)
-                    ? '알림 시각이 지나 보내지 않습니다.'
+                    ? repeatUnit ? '알림 시각이 지난 일정에는 보내지 않습니다.' : '알림 시각이 지나 보내지 않습니다.'
                     : '등록자와 불참하지 않은 참석자가 받습니다.'}
                 </FormDescription>
                 <FormMessage className="text-xs font-bold text-destructive-emphasis mt-1 ml-1" />

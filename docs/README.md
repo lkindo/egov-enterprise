@@ -82,7 +82,7 @@ DB 전환 승인: [ADR-0046](02-architecture/decisions/ADR-0046-empty-numeric-tr
 백엔드 전체·온라인·이관 커버리지 하한과 검증 범위는 [ADR-0068](02-architecture/decisions/ADR-0068-backend-coverage-thresholds.md)을 따른다.
 부서 업무의 상태·마감일·댓글·마감 알림은 [ADR-0069](02-architecture/decisions/ADR-0069-department-task-status-deadline-and-comments.md)를 따른다.
 
-일정의 시각·참석자·참석 응답·미리 알림은 [ADR-0070](02-architecture/decisions/ADR-0070-schedule-time-attendees-and-reminders.md)을 따른다.
+일정의 시각·참석자·참석 응답·미리 알림은 [ADR-0070](02-architecture/decisions/ADR-0070-schedule-time-attendees-and-reminders.md)을, 반복 일정은 [ADR-0071](02-architecture/decisions/ADR-0071-recurring-schedules.md)을 따른다.
 
 ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decisions/README.md)가 정본이며, 저장소 전역 활성 운영 결정과 `Do-Not-Break` 체크리스트는 [공용 결정 인덱스](../.agent/memory/decisions.md)에 있다. 운영 결정 번호(DEC)는 규칙·경계에 새로 만들지 않고 번호가 필요한 사용자 승인에만 쓰며([AGENTS.md](../AGENTS.md#documentation-and-memory)), 아직 규범 문서로 옮기지 않은 결정의 원문은 [운영 결정 보관 원문](archived/operational-decisions-history.md)에 남아 있다.
 

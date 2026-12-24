@@ -31,6 +31,21 @@ public interface ScheduleAttendeeRepository extends JpaRepository<ScheduleAttend
     @Query("SELECT a FROM ScheduleAttendee a WHERE a.id.schdlSn = :schdlSn ORDER BY a.id.userInsdIdntfr ASC")
     List<ScheduleAttendee> findBySchedule(@Param("schdlSn") Long schdlSn);
 
+    @Query("SELECT a FROM ScheduleAttendee a WHERE a.id.schdlSn IN :schdlSns ORDER BY a.id.schdlSn ASC, a.id.userInsdIdntfr ASC")
+    List<ScheduleAttendee> findBySchedules(@Param("schdlSns") Collection<Long> schdlSns);
+
+    /** 여러 일정의 참석자 가운데 잠글 사람. 엔티티로 읽지 않는 이유는 {@link #findAttendeeIds} 와 같다. */
+    @Query("SELECT DISTINCT a.id.userInsdIdntfr FROM ScheduleAttendee a WHERE a.id.schdlSn IN :schdlSns")
+    List<String> findAttendeeIdsIn(@Param("schdlSns") Collection<Long> schdlSns);
+
+    /** 상세가 반복의 회차를 견줄 때 읽는 참석자. */
+    record AttendeeOf(Long schdlSn, String esntlId, String atndRspnsCd) {
+    }
+
+    @Query("SELECT new nuri.business.domain.schedule.ScheduleAttendeeRepository$AttendeeOf(a.id.schdlSn, a.id.userInsdIdntfr, a.atndRspnsCd) "
+            + "FROM ScheduleAttendee a WHERE a.id.schdlSn IN :schdlSns")
+    List<AttendeeOf> findAttendeesOf(@Param("schdlSns") Collection<Long> schdlSns);
+
     @Query("SELECT new nuri.business.domain.schedule.ScheduleAttendeeRepository$AttendeeView(u.esntlId, u.userNm, o.ognzNm, "
             + "a.atndRspnsCd, a.rspnsDt) FROM ScheduleAttendee a JOIN User u ON u.esntlId = a.id.userInsdIdntfr "
             + "LEFT JOIN OrganizationManage o ON o.ognzId = u.ognzId "

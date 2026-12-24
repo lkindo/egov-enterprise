@@ -1,6 +1,7 @@
 package nuri.business.service.file;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -153,6 +154,20 @@ public class AttachmentAssignmentPolicy {
             return new TransactionTemplate(transactionManager).execute(status -> action.get());
         }
         return action.get();
+    }
+
+    /** 한 번의 저장이 첨부 여러 묶음을 놓을 수 있을 때 쓴다. */
+    public void runWithPreparedDiscards(Supplier<? extends Collection<Long>> candidateSupplier, Runnable action) {
+        Objects.requireNonNull(candidateSupplier, "candidateSupplier");
+        Objects.requireNonNull(action, "action");
+        if (fileService != null && fileService.isStandaloneTransaction()) {
+            fileService.runWithPreparedDiscard(candidateSupplier::get, action);
+            return;
+        }
+        callWithPreparedDiscard(() -> null, () -> {
+            action.run();
+            return null;
+        });
     }
 
     public void runWithPreparedDiscard(Supplier<@Nullable Long> candidateSupplier, Runnable action) {

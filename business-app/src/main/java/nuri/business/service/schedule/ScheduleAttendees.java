@@ -3,8 +3,10 @@ package nuri.business.service.schedule;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -15,6 +17,8 @@ import nuri.business.domain.schedule.ScheduleAttendeeRepository;
 import nuri.business.domain.schedule.SchedulePeriod;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.service.schedule.ScheduleNotices.Kind;
+import nuri.business.service.schedule.ScheduleNotices.Occurrence;
 import nuri.business.service.user.NotificationReceivers;
 import nuri.business.service.user.NotificationReceivers.LockedUsers;
 import nuri.foundation.core.event.NotificationRequestedEvent;
@@ -32,8 +36,6 @@ final class ScheduleAttendees {
     static final String READ_PERMISSION = "SCHEDULE_READ";
     static final int MAX_ATTENDEES = 50;
 
-    private static final String CALENDAR_URL = "/smart-toolkit/schedule";
-
     private final ScheduleAttendeeRepository repository;
     private final NotificationReceivers receivers;
     private final UserRepository userRepository;
@@ -45,6 +47,24 @@ final class ScheduleAttendees {
         this.userRepository = Objects.requireNonNull(userRepository, "userRepository");
         this.receivers = new NotificationReceivers(userRepository);
         this.eventPublisher = Objects.requireNonNull(eventPublisher, "eventPublisher");
+    }
+
+    /** 저장하는 사람(없으면 null)과 등록자. 등록자의 계정이 지워졌으면 비어 있다. */
+    record Editors(String actor, List<String> registrar) {
+
+        /** 잠글 사람 — 지금 참석자, 새로 넣을 사람, 스스로 저장하지 않는 등록자. */
+        Set<String> withOthers(Collection<String> attendeeIds, List<String> requested) {
+            Set<String> people = new LinkedHashSet<>(attendeeIds);
+            if (requested != null) {
+                people.addAll(requested);
+            }
+            registrar.stream().filter(id -> !id.equals(actor)).forEach(people::add);
+            return people;
+        }
+    }
+
+    Editors editors(Schedule schedule, String actorEsntlId) {
+        return new Editors(actorEsntlId, registrarOf(schedule).stream().toList());
     }
 
     /** 고치기 전의 일정. 제외된 사람에게는 이 내용만 알린다. */
@@ -73,6 +93,18 @@ final class ScheduleAttendees {
         return repository.findAttendeeIds(schdlSn);
     }
 
+    List<String> idsOf(Collection<Long> schdlSns) {
+        return repository.findAttendeeIdsIn(schdlSns);
+    }
+
+    /** 일정 행을 잠근 뒤 부른다. 참석자가 없는 일정은 빈 목록이다. */
+    Map<Long, List<ScheduleAttendee>> rowsOf(Collection<Schedule> schedules) {
+        Map<Long, List<ScheduleAttendee>> rows = new HashMap<>();
+        schedules.forEach(schedule -> rows.put(schedule.getSchdlSn(), new ArrayList<>()));
+        repository.findBySchedules(rows.keySet()).forEach(row -> rows.get(row.getId().getSchdlSn()).add(row));
+        return rows;
+    }
+
     LockedUsers lock(Collection<String> esntlIds) {
         return receivers.lockInOrder(esntlIds);
     }
@@ -91,22 +123,26 @@ final class ScheduleAttendees {
         return List.copyOf(ids);
     }
 
-    /** 일정 행을 잠근 뒤 부른다. 새로 넣는 사람만 자격을 본다 — 이미 참석자인 사람이 휴직 처리돼도 일정은 고칠 수 있어야 한다. */
-    Change plan(Long schdlSn, List<String> requested, LockedUsers lockedUsers) {
-        List<ScheduleAttendee> current = repository.findBySchedule(schdlSn);
+    /** 잠근 뒤 읽은 참석자를 요청과 견준다. 새로 넣는 사람만 자격을 본다 — 이미 참석자인 사람이 휴직 처리돼도 일정은 고칠 수 있어야 한다. */
+    Change plan(List<ScheduleAttendee> current, List<String> requested, LockedUsers lockedUsers) {
+        Change change = compare(current, requested);
+        assertInvitable(change.added(), lockedUsers);
+        return change;
+    }
+
+    /** 내용이 같은 회차에 다시 견줄 때 쓴다. 넣을 사람의 자격은 {@link #plan} 이 이미 보았다. */
+    static Change compare(List<ScheduleAttendee> current, List<String> requested) {
         if (requested == null) {
             return new Change(List.of(), List.of(), current);
         }
         Set<String> currentIds = current.stream().map(ScheduleAttendee::esntlId).collect(Collectors.toSet());
-        List<String> added = requested.stream().filter(id -> !currentIds.contains(id)).toList();
-        assertInvitable(added, lockedUsers);
         Set<String> requestedIds = Set.copyOf(requested);
-        return new Change(added,
+        return new Change(requested.stream().filter(id -> !currentIds.contains(id)).toList(),
                 current.stream().filter(attendee -> !requestedIds.contains(attendee.esntlId())).toList(),
                 current.stream().filter(attendee -> requestedIds.contains(attendee.esntlId())).toList());
     }
 
-    private void assertInvitable(List<String> added, LockedUsers lockedUsers) {
+    void assertInvitable(List<String> added, LockedUsers lockedUsers) {
         if (added.isEmpty()) {
             return;
         }
@@ -127,20 +163,19 @@ final class ScheduleAttendees {
         throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, reason + " 참석자로 지정할 수 없습니다: " + names);
     }
 
-    /** 새 일정의 참석자를 넣고 초대를 알린다. */
-    void invite(Schedule schedule, List<String> requested, LockedUsers lockedUsers, LocalDateTime now) {
+    /** 새 일정의 참석자를 넣는다. 자격은 {@link #assertInvitable} 로 먼저 본다. */
+    void invite(Schedule schedule, List<String> requested, LocalDateTime now, ScheduleNotices notices) {
         if (requested == null || requested.isEmpty()) {
             return;
         }
-        assertInvitable(requested, lockedUsers);
         add(schedule, requested);
         if (!endedAt(schedule.period(), now)) {
-            tell(requested, lockedUsers, "일정에 초대되었습니다", describe(schedule), detailUrl(schedule));
+            notices.add(Kind.INVITED, requested, Occurrence.of(schedule));
         }
     }
 
-    /** 고친 일정에 참석자 변경을 반영하고, 한 사람에게 한 번씩 알린다. 일정에는 이미 새 값이 들어 있다. */
-    void apply(Schedule schedule, Before before, Change change, LockedUsers lockedUsers, String actorEsntlId, LocalDateTime now) {
+    /** 고친 일정에 참석자 변경을 반영하고 알릴 일을 모은다. 일정에는 이미 새 값이 들어 있다. */
+    void apply(Schedule schedule, Before before, Change change, Editors editors, LocalDateTime now, ScheduleNotices notices) {
         boolean periodChanged = !Objects.equals(before.period(), schedule.period());
         boolean placeChanged = !Objects.equals(before.place(), blankToNull(schedule.getSchdlPlcNm()));
         List<String> told = new ArrayList<>();
@@ -159,36 +194,36 @@ final class ScheduleAttendees {
             return;
         }
         if (periodChanged || placeChanged) {
-            registrarOf(schedule).ifPresent(told::add);
+            told.addAll(editors.registrar());
         }
-        told.remove(actorEsntlId);
-        tell(told, lockedUsers, periodChanged ? "일정의 날짜나 시각이 바뀌었습니다" : "일정의 장소가 바뀌었습니다",
-                describe(schedule), detailUrl(schedule));
-        tell(without(change.added(), actorEsntlId), lockedUsers, "일정에 초대되었습니다", describe(schedule), detailUrl(schedule));
+        notices.add(periodChanged ? Kind.MOVED : Kind.RELOCATED, without(told, editors.actor()), Occurrence.of(schedule));
+        notices.add(Kind.INVITED, without(change.added(), editors.actor()), Occurrence.of(schedule));
         // 이제 볼 수 없는 사람에게 새 제목과 시각이 가지 않게 고치기 전의 내용만 싣는다.
-        tell(without(change.removed().stream().map(ScheduleAttendee::esntlId).toList(), actorEsntlId), lockedUsers,
-                "일정 참석자에서 제외되었습니다", describe(before.name(), before.period()), CALENDAR_URL);
+        notices.add(Kind.EXCLUDED, without(change.removed().stream().map(ScheduleAttendee::esntlId).toList(), editors.actor()),
+                Occurrence.gone(before.name(), before.period()));
     }
 
     /** 지운 일정을 알린다. 불참한 사람은 이미 오지 않기로 했으므로 뺀다. */
-    void cancel(Schedule schedule, List<ScheduleAttendee> attendees, LockedUsers lockedUsers, String actorEsntlId, LocalDateTime now) {
+    void cancel(Schedule schedule, List<ScheduleAttendee> attendees, Editors editors, LocalDateTime now, ScheduleNotices notices) {
         if (endedAt(schedule.period(), now)) {
             return;
         }
         List<String> told = new ArrayList<>(attendees.stream().filter(attendee -> !attendee.declined())
                 .map(ScheduleAttendee::esntlId).toList());
-        registrarOf(schedule).ifPresent(told::add);
-        told.remove(actorEsntlId);
-        tell(told, lockedUsers, "일정이 취소되었습니다", describe(schedule), CALENDAR_URL);
+        told.addAll(editors.registrar());
+        notices.add(Kind.CANCELLED, without(told, editors.actor()), Occurrence.gone(schedule.getSchdlNm(), schedule.period()));
     }
 
-    /** 누가 답했는지는 싣지 않는다. 받은 알림은 일정을 볼 수 없게 된 뒤에도 남으므로, 이름은 열 때마다 열람을 판정하는 상세에서만 보인다. */
-    void tellDeclined(Schedule schedule, LockedUsers lockedUsers, String registrarEsntlId) {
-        tell(List.of(registrarEsntlId), lockedUsers, "참석자가 불참으로 답했습니다", describe(schedule), detailUrl(schedule));
+    /** 모은 알림을 보낸다. 받을 자격은 여기서 한 번에 본다. */
+    void send(ScheduleNotices notices, LockedUsers lockedUsers) {
+        notices.forEach(receivers.notifiable(notices.people(), lockedUsers, READ_PERMISSION), (receiver, message) ->
+                eventPublisher.publishEvent(new NotificationRequestedEvent(receiver, message.title(), message.content(), message.url())));
     }
 
     void remind(Schedule schedule, Collection<String> candidates, LockedUsers lockedUsers) {
-        tell(candidates, lockedUsers, "일정 시작 알림", describe(schedule), detailUrl(schedule));
+        Occurrence occurrence = Occurrence.of(schedule);
+        receivers.notifiable(candidates, lockedUsers, READ_PERMISSION).forEach(receiver -> eventPublisher.publishEvent(
+                new NotificationRequestedEvent(receiver, "일정 시작 알림", occurrence.describe(0), occurrence.url())));
     }
 
     static boolean endedAt(SchedulePeriod period, LocalDateTime now) {
@@ -203,25 +238,7 @@ final class ScheduleAttendees {
         repository.saveAll(esntlIds.stream().map(id -> ScheduleAttendee.invite(schedule.getSchdlSn(), id)).toList());
     }
 
-    private void tell(Collection<String> candidates, LockedUsers lockedUsers, String title, String content, String url) {
-        receivers.notifiable(candidates, lockedUsers, READ_PERMISSION).forEach(receiver ->
-                eventPublisher.publishEvent(new NotificationRequestedEvent(receiver, title, content, url)));
-    }
-
     private static List<String> without(List<String> esntlIds, String actorEsntlId) {
         return esntlIds.stream().filter(id -> !id.equals(actorEsntlId)).toList();
-    }
-
-    private static String describe(Schedule schedule) {
-        return describe(schedule.getSchdlNm(), schedule.period());
-    }
-
-    private static String describe(String name, SchedulePeriod period) {
-        String title = blankToNull(name) == null ? "(제목 없음)" : name;
-        return period == null ? title : title + " (" + period.text() + ")";
-    }
-
-    private static String detailUrl(Schedule schedule) {
-        return CALENDAR_URL + "/" + schedule.getSchdlSn();
     }
 }

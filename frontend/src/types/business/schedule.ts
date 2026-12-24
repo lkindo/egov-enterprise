@@ -7,6 +7,25 @@ export interface ScheduleAttendee {
   rspnsDt?: string;
 }
 
+/** 같은 반복에서 지금 일정 뒤의 아직 끝나지 않은 회차. */
+export interface FollowingSchedule {
+  schdlSn: number;
+  version: number;
+  schdlBgngYmd: string;
+  schdlBgngHm?: string;
+  /** 날짜를 뺀 내용이 지금 일정과 똑같은가. 함께 고치기는 똑같은 회차에만 한다. */
+  sameContents: boolean;
+}
+
+/** 같은 반복에서 내가 참석자이고 지금 일정과 같은 답을 옮길 수 있는 뒤 회차. */
+export interface FollowingInvitation {
+  schdlSn: number;
+  version: number;
+  schdlBgngYmd: string;
+  /** 읽은 내 답. 다른 창에서 답을 바꿨는지 서버가 대조한다. */
+  atndRspnsCd: 'WAIT' | 'ACCEPT' | 'DECLINE';
+}
+
 interface Schedule {
   schdlSn: number;
   schdlSeCd: string; // 1 (부서) 2 (개인)
@@ -25,6 +44,12 @@ interface Schedule {
   attendeeCount?: number;
   /** 내 참석 응답. 참석자가 아니면 없다. */
   myAtndRspnsCd?: string;
+  /** 반복에 속한 일정인가. */
+  repeated?: boolean;
+  /** 함께 고치거나 지울 수 있는 이후 회차. 상세 조회에서 그 권한이 있는 사람에게만 실린다. */
+  following?: FollowingSchedule[];
+  /** 지금 일정과 같은 답을 함께 할 수 있는 이후 회차. 상세 조회에서 참석자에게만 실린다. */
+  followingInvitations?: FollowingInvitation[];
   schdlNm: string;
   schdlCn: string;
   schdlPlcNm?: string;

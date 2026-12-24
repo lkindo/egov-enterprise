@@ -120,6 +120,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/schedules/{schdlSn}/following": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 이후 일정 함께 수정
+         * @description 일정과 같은 반복의 이후 회차를 함께 수정합니다. 상세 조회가 준 회차 가운데 내용이 같은 것만 보냅니다. 시작일을 옮기면 이후 회차도 같은 날수만큼 옮깁니다. 하나라도 읽은 버전과 다르면 409 로 전부 거절합니다.
+         */
+        put: operations["updateFollowingSchedules"];
+        post?: never;
+        /**
+         * 이후 일정 함께 삭제
+         * @description 일정과 같은 반복의 이후 회차를 함께 삭제합니다. 상세 조회가 준 회차를 보냅니다. 하나라도 읽은 버전과 다르면 409 로 전부 거절합니다.
+         */
+        delete: operations["deleteFollowingSchedules"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/polls/{pollSn}": {
         parameters: {
             query?: never;
@@ -3373,6 +3397,26 @@ export interface paths {
         patch: operations["respondAttendance"];
         trace?: never;
     };
+    "/api/v1/schedules/{schdlSn}/attendance/following": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 이후 일정에도 참석 응답
+         * @description 일정과 같은 반복의 이후 회차에 본인의 같은 답을 함께 저장합니다. 상세 조회가 준 회차를 보냅니다. 하나라도 읽은 버전과 다르거나 답이 바뀌었으면 409 로 전부 거절합니다.
+         */
+        patch: operations["respondFollowingAttendance"];
+        trace?: never;
+    };
     "/api/v1/memo-reports/{memoRptSn}/instr-cn": {
         parameters: {
             query?: never;
@@ -6477,6 +6521,14 @@ export interface components {
             bfhdNotiSeCd?: string;
             /** @description 참석자의 사용자 고유 ID(최대 50명). 수정에서 생략하면 유지하고 빈 목록이면 모두 뺀다. 참석자가 있는 일정을 개인 일정으로 저장할 때는 생략할 수 없다. */
             attendeeIds?: string[];
+            /** @description 반복 규칙. 등록에서만 받으며 회차마다 일정을 만든다. 수정에 실으면 400 이다. */
+            repeat?: components["schemas"]["ScheduleRepeatDto"];
+            /** @description 반복에 속한 일정인가 */
+            readonly repeated?: boolean;
+            /** @description 함께 고치거나 지울 수 있는 이후 회차(상세 조회에서 그 권한이 있는 사람에게만 싣는다) */
+            readonly following?: components["schemas"]["ScheduleFollowingDto"][];
+            /** @description 지금 일정과 같은 답을 함께 할 수 있는 이후 회차(상세 조회에서 참석자에게만 싣는다) */
+            readonly followingInvitations?: components["schemas"]["ScheduleInvitationDto"][];
             /** @description 참석자(상세 조회에만 싣는다) */
             readonly attendees?: components["schemas"]["ScheduleAttendeeDto"][];
             /**
@@ -6511,6 +6563,69 @@ export interface components {
              * @description 낙관적 잠금 버전(V2_133). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다.
              */
             version?: number;
+        };
+        ScheduleFollowingDto: {
+            /** Format: int64 */
+            schdlSn?: number;
+            /** Format: int32 */
+            version?: number;
+            /** @description 시작일(yyyyMMdd) */
+            schdlBgngYmd?: string;
+            /** @description 시작 시각(HHmm). 종일이면 비어 있다 */
+            schdlBgngHm?: string;
+            /** @description 날짜를 뺀 내용이 지금 일정과 똑같은가. 함께 고치기는 똑같은 회차에만 한다 */
+            sameContents?: boolean;
+        };
+        ScheduleInvitationDto: {
+            /**
+             * Format: int64
+             * @description 일정 번호
+             */
+            schdlSn: number;
+            /**
+             * Format: int32
+             * @description 읽은 버전
+             */
+            version: number;
+            /** @description 시작일(yyyyMMdd). 요청에서는 보지 않는다 */
+            schdlBgngYmd?: string;
+            /**
+             * @description 읽은 내 답
+             * @enum {string}
+             */
+            atndRspnsCd: "WAIT" | "ACCEPT" | "DECLINE";
+        };
+        ScheduleRepeatDto: {
+            /**
+             * @description 되풀이하는 단위
+             * @enum {string}
+             */
+            unit: "DAY" | "WEEK" | "MONTH";
+            /**
+             * Format: int32
+             * @description 몇 일·몇 주·몇 개월마다인가
+             */
+            every: number;
+            /** @description 매주일 때 되풀이하는 요일. 시작일의 요일이 들어 있어야 한다 */
+            days?: ("MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY")[];
+            /** @description 마지막 날(yyyyMMdd). 시작일부터 1년 안이다 */
+            lastYmd: string;
+        };
+        ScheduleFollowingUpdateRequest: {
+            schedule: components["schemas"]["ScheduleDto"];
+            following: components["schemas"]["ScheduleOccurrenceDto"][];
+        };
+        ScheduleOccurrenceDto: {
+            /**
+             * Format: int64
+             * @description 일정 번호
+             */
+            schdlSn: number;
+            /**
+             * Format: int32
+             * @description 읽은 버전
+             */
+            version: number;
         };
         /** @description 온라인 설문 항목 DTO (표준화) */
         OnlinePollArticleDto: {
@@ -9102,6 +9217,21 @@ export interface components {
              * @description 읽은 버전(낙관적 잠금). 다르면 409 다
              */
             version: number;
+        };
+        ScheduleFollowingAttendanceRequest: {
+            /** @enum {string} */
+            atndRspnsCd: "ACCEPT" | "DECLINE";
+            /**
+             * Format: int32
+             * @description 지금 일정의 읽은 버전(낙관적 잠금)
+             */
+            version: number;
+            /**
+             * @description 지금 일정에서 읽은 내 답. 그 사이 바뀌었으면 409 다
+             * @enum {string}
+             */
+            myAtndRspnsCd: "WAIT" | "ACCEPT" | "DECLINE";
+            following: components["schemas"]["ScheduleInvitationDto"][];
         };
         /** @description 메모보고 지시사항 요청 */
         MemoInstructionRequest: {
@@ -14312,6 +14442,14 @@ export interface components {
              */
             totalPage: number;
         };
+        ScheduleFollowingRequest: {
+            /**
+             * Format: int32
+             * @description 지금 일정의 읽은 버전(낙관적 잠금)
+             */
+            version: number;
+            following: components["schemas"]["ScheduleOccurrenceDto"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -15126,6 +15264,166 @@ export interface operations {
                 };
             };
             /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    updateFollowingSchedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schdlSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleFollowingUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다르거나 내용이 다른 회차가 있음 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    deleteFollowingSchedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schdlSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleFollowingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다른 회차가 있음 (code: C013) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -33422,6 +33720,86 @@ export interface operations {
                 };
             };
             /** @description 읽은 버전과 다름 (code: C013) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    respondFollowingAttendance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schdlSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleFollowingAttendanceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다르거나 답이 바뀐 회차가 있음 (code: C013) */
             409: {
                 headers: {
                     [name: string]: unknown;

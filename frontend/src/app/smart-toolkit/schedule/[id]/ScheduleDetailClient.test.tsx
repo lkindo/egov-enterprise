@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ScheduleDetailClient from './ScheduleDetailClient';
 
 const mocks = vi.hoisted(() => ({
-  push: vi.fn(), confirm: vi.fn(), toast: vi.fn(), get: vi.fn(), update: vi.fn(), remove: vi.fn(), permissions: [] as string[],
+  push: vi.fn(), confirm: vi.fn(), toast: vi.fn(), get: vi.fn(), update: vi.fn(), remove: vi.fn(), removeFollowing: vi.fn(), permissions: [] as string[],
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, back: vi.fn() }) }));
@@ -18,6 +18,7 @@ vi.mock('@/services/business/schedule/deptScheduleService', () => ({
   getDeptSchedule: mocks.get,
   updateDeptSchedule: mocks.update,
   deleteDeptSchedule: mocks.remove,
+  deleteFollowingDeptSchedules: mocks.removeFollowing,
   createDeptSchedule: vi.fn(),
   respondDeptScheduleAttendance: vi.fn(),
 }));
@@ -38,6 +39,7 @@ describe('일정 상세 화면', () => {
     mocks.get.mockResolvedValue(SCHEDULE);
     mocks.update.mockResolvedValue(undefined);
     mocks.remove.mockResolvedValue(undefined);
+    mocks.removeFollowing.mockResolvedValue(undefined);
     mocks.confirm.mockResolvedValue(true);
   });
 
@@ -74,6 +76,44 @@ describe('일정 상세 화면', () => {
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/smart-toolkit/schedule'));
     expect(mocks.remove).toHaveBeenCalledWith(7, 4);
     expect(mocks.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('반복 일정을 지울 때는 이후 회차를 다시 읽어 함께 지울지 고르게 한다', async () => {
+    const following = [{ schdlSn: 8, version: 0, schdlBgngYmd: '20261231', sameContents: true }];
+    mocks.get.mockResolvedValue({ ...SCHEDULE, repeated: true, following });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: '일정 삭제' }));
+
+    fireEvent.click(await screen.findByRole('radio', { name: '이후 일정 1건도 함께' }));
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '2건 삭제' }));
+
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/smart-toolkit/schedule'));
+    expect(mocks.removeFollowing).toHaveBeenCalledWith(7, 4, following);
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
+  it('보고 있던 일정이 그 사이 옮겨졌으면 지우는 창을 열지 않고 바뀐 날짜를 보인다', async () => {
+    const following = [{ schdlSn: 8, version: 0, schdlBgngYmd: '20261231', sameContents: true }];
+    mocks.get.mockResolvedValue({ ...SCHEDULE, repeated: true, following });
+    renderPage();
+    const remove = await screen.findByRole('button', { name: '일정 삭제' });
+    mocks.get.mockResolvedValue({ ...SCHEDULE, version: 5, schdlBgngYmd: '20270110', schdlEndYmd: '20270110', repeated: true, following });
+
+    fireEvent.click(remove);
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('그 사이 일정이 바뀌었습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요.', 'error'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByText(/2027-01-10/)).toBeVisible();
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
+  it('뒤에 남은 회차가 없는 반복 일정은 언제인지 적어 확인을 받는다', async () => {
+    mocks.get.mockResolvedValue({ ...SCHEDULE, repeated: true, following: [] });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: '일정 삭제' }));
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/2026-12-24 \(목\)/) })));
   });
 
   it('삭제가 실패하면 이유를 알리고 화면에 남으며, 처리하는 동안 다시 누를 수 없다', async () => {

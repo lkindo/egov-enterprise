@@ -2239,6 +2239,27 @@
     "permission": "SCHEDULE_UPDATE"
   },
   {
+    "method": "DELETE",
+    "path": "/api/v1/schedules/{schdlSn}/following",
+    "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#deleteFollowingSchedules",
+    "access": "PERMISSION",
+    "permission": "SCHEDULE_DELETE"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/schedules/{schdlSn}/following",
+    "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#updateFollowingSchedules",
+    "access": "PERMISSION",
+    "permission": "SCHEDULE_UPDATE"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/schedules/{schdlSn}/attendance/following",
+    "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#respondFollowingAttendance",
+    "access": "PERMISSION",
+    "permission": "SCHEDULE_UPDATE"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/scraps",
     "handler": "nuri.api.controller.business.smarttoolkit.ScrapApiController#getMyScrapList",

@@ -7,7 +7,7 @@ import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { ScheduleDetail, useScheduleDetail } from '@/components/business/schedule/ScheduleDetail';
-import { ScheduleEditDialog, useScheduleEditor } from '@/components/business/schedule/ScheduleEditor';
+import { ScheduleDeleteDialog, ScheduleEditDialog, useScheduleEditor } from '@/components/business/schedule/ScheduleEditor';
 import { useReturnToList } from '@/lib/navigation/use-return-to-list';
 import { invalidateDeletedSchedule, invalidateSchedules } from '../schedule-query-keys';
 
@@ -26,7 +26,7 @@ export default function ScheduleDetailClient({ schdlSn }: { schdlSn: number }) {
       return invalidateDeletedSchedule(queryClient);
     },
   });
-  const isBusy = editor.pendingAction !== null || editor.editing !== null;
+  const isBusy = editor.pendingAction !== null || editor.editing !== null || editor.removing !== null;
   const deleting = editor.pendingAction?.type === 'delete';
 
   return (
@@ -76,6 +76,7 @@ export default function ScheduleDetailClient({ schdlSn }: { schdlSn: number }) {
         <ArrowLeft size={16} aria-hidden="true" /> 목록으로
       </Button>
       <ScheduleEditDialog editor={editor} />
+      <ScheduleDeleteDialog editor={editor} />
     </div>
   );
 }

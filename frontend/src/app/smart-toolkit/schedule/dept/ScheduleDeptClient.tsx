@@ -19,7 +19,7 @@ import { invalidateSchedules } from '../schedule-query-keys';
 import { getDeptScheduleList } from '@/services/business/schedule/deptScheduleService';
 import { DeptSchedule, ScheduleSearchParams } from '@/types/business/schedule';
 import { ScheduleCreateDialog } from '@/components/business/schedule/ScheduleCreateDialog';
-import { ScheduleEditDialog, useScheduleEditor } from '@/components/business/schedule/ScheduleEditor';
+import { ScheduleDeleteDialog, ScheduleEditDialog, useScheduleEditor } from '@/components/business/schedule/ScheduleEditor';
 import { ScheduleWhen } from '@/components/business/schedule/ScheduleDetail';
 import { todayStorageYmd } from '@/lib/format-date';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
@@ -123,7 +123,7 @@ export default function ScheduleDeptClient() {
     const refresh = () => Promise.all([fetchList(), invalidateSchedules(queryClient)]);
     const editor = useScheduleEditor({ departmentOnly: true, onChanged: refresh });
     const [createYmd, setCreateYmd] = useState<string | null>(null);
-    const isBusy = editor.pendingAction !== null || editor.editing !== null || createYmd !== null;
+    const isBusy = editor.pendingAction !== null || editor.editing !== null || editor.removing !== null || createYmd !== null;
 
     // 403 은 기다리거나 다시 시도해도 풀리지 않는다 — 일시 장애 안내와 재시도 단추 대신 권한 안내를 보인다.
     const fetchForbidden = fetchError !== null && getHttpStatus(fetchError) === 403;
@@ -289,6 +289,7 @@ export default function ScheduleDeptClient() {
             )}
 
             <ScheduleEditDialog editor={editor} />
+            <ScheduleDeleteDialog editor={editor} />
             <ScheduleCreateDialog defaultYmd={createYmd} departmentOnly onClose={() => setCreateYmd(null)} onCreated={refresh} />
         </div>
     );

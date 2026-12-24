@@ -1387,7 +1387,34 @@
       "policy": "PARTICIPANT_OR_ADMIN",
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#respondAttendance')",
       "routeGate": "OPERATION_PERMISSION",
-      "guardRef": "ScheduleAttendanceService#respond"
+      "guardRef": "ScheduleAttendanceService#respondAsAttendee"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/schedules/{schdlSn}/following",
+      "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#deleteFollowingSchedules",
+      "policy": "OWNER_OR_ADMIN",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#deleteFollowingSchedules')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "ScheduleService#deleteFollowing"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/schedules/{schdlSn}/following",
+      "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#updateFollowingSchedules",
+      "policy": "OWNER_OR_ADMIN",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#updateFollowingSchedules')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "ScheduleService#updateFollowing"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/schedules/{schdlSn}/attendance/following",
+      "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#respondFollowingAttendance",
+      "policy": "PARTICIPANT_OR_ADMIN",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#respondFollowingAttendance')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "ScheduleAttendanceService#respondAsAttendee"
     },
     {
       "method": "POST",
@@ -3150,6 +3177,18 @@
       ]
     },
     {
+      "target": "ScheduleAttendanceService#respondFollowing",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "SCHEDULE_READ"
+        }
+      ]
+    },
+    {
       "target": "ScheduleService#deleteSchedule",
       "policy": "OWNER_OR_ADMIN",
       "mechanisms": [
@@ -3182,6 +3221,54 @@
           "count": 1,
           "identityAxis": "LOGIN_ID",
           "permission": "SCHEDULE_UPDATE_ALL"
+        }
+      ]
+    },
+    {
+      "target": "ScheduleService#updateFollowing",
+      "policy": "OWNER_OR_ADMIN",
+      "mechanisms": [
+        {
+          "helper": "assertOwnerOrPermission",
+          "count": 1,
+          "identityAxis": "LOGIN_ID",
+          "permission": "SCHEDULE_UPDATE_ALL"
+        }
+      ]
+    },
+    {
+      "target": "ScheduleService#deleteFollowing",
+      "policy": "OWNER_OR_ADMIN",
+      "mechanisms": [
+        {
+          "helper": "assertOwnerOrPermission",
+          "count": 1,
+          "identityAxis": "LOGIN_ID",
+          "permission": "SCHEDULE_DELETE_ALL"
+        }
+      ]
+    },
+    {
+      "target": "ScheduleService#assertReadsSchedules",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "SCHEDULE_READ"
+        }
+      ]
+    },
+    {
+      "target": "ScheduleService#assertSeesWholeRepeat",
+      "policy": "OWNER_OR_ADMIN",
+      "mechanisms": [
+        {
+          "helper": "assertOwnerOrPermission",
+          "count": 1,
+          "identityAxis": "LOGIN_ID",
+          "permission": "SCHEDULE_READ_ALL"
         }
       ]
     },
@@ -4691,18 +4778,6 @@
       ]
     },
     {
-      "target": "ScheduleService#assertScope",
-      "policy": "ADMIN_OR_SYSTEM",
-      "mechanisms": [
-        {
-          "helper": "assertPermission",
-          "count": 1,
-          "identityAxis": "PERMISSION",
-          "permission": "SCHEDULE_UPDATE_ALL"
-        }
-      ]
-    },
-    {
       "target": "EventApplicationService#getApplications",
       "policy": "OWNER_OR_ADMIN",
       "mechanisms": [
@@ -4727,7 +4802,7 @@
       ]
     },
     {
-      "target": "ScheduleService#assertCompanyWideUpdate",
+      "target": "ScheduleDraft#assertCompanyWide",
       "policy": "ADMIN_OR_SYSTEM",
       "mechanisms": [
         {
@@ -4927,7 +5002,7 @@
       "forbiddenTokens": []
     },
     {
-      "target": "ScheduleAttendanceService#respond",
+      "target": "ScheduleAttendanceService#respondAsAttendee",
       "source": "business-app/src/main/java/nuri/business/service/schedule/ScheduleAttendanceService.java",
       "policy": "PARTICIPANT_OR_ADMIN",
       "denyReferences": 2,
@@ -8297,6 +8372,27 @@
       "method": "PATCH",
       "path": "/api/v1/schedules/{schdlSn}/attendance",
       "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#respondAttendance",
+      "access": "PERMISSION",
+      "permission": "SCHEDULE_UPDATE"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/schedules/{schdlSn}/following",
+      "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#deleteFollowingSchedules",
+      "access": "PERMISSION",
+      "permission": "SCHEDULE_DELETE"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/schedules/{schdlSn}/following",
+      "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#updateFollowingSchedules",
+      "access": "PERMISSION",
+      "permission": "SCHEDULE_UPDATE"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/schedules/{schdlSn}/attendance/following",
+      "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#respondFollowingAttendance",
       "access": "PERMISSION",
       "permission": "SCHEDULE_UPDATE"
     },

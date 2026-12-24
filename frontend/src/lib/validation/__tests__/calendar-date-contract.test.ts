@@ -73,7 +73,8 @@ describe('generated calendar input contracts', () => {
   });
 
   it('keeps generated date checks in the schedule form', () => {
-    const valid = { schdlSeCd: '1', schdlNm: '일정', allDay: true, schdlCn: '', schdlPlcNm: '', schdlBgngYmd: '20260910', schdlEndYmd: '20260911' };
+    const valid = { schdlSeCd: '1', schdlNm: '일정', allDay: true, schdlCn: '', schdlPlcNm: '', schdlBgngYmd: '20260910', schdlEndYmd: '20260911',
+      repeatUnit: '', repeatEvery: 1, repeatDays: [], repeatLastYmd: '' };
     expect(scheduleFormSchema.safeParse(valid).success).toBe(true);
     expect(scheduleFormSchema.safeParse({ ...valid, schdlEndYmd: '20260931' }).success).toBe(false);
     expect(scheduleFormSchema.safeParse({ ...valid, schdlEndYmd: '20260909' }).success).toBe(false);

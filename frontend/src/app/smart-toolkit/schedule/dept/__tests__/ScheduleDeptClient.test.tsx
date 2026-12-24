@@ -478,6 +478,9 @@ const SERVER_SHAPED_ROW = {
   attendees: [{ esntlId: 'USR_A', userNm: '김참석', deptNm: '기획부', atndRspnsCd: 'ACCEPT' }],
   attendeeCount: 1,
   myAtndRspnsCd: 'ACCEPT',
+  repeated: true,
+  following: [],
+  followingInvitations: [],
   version: 5,
 };
 

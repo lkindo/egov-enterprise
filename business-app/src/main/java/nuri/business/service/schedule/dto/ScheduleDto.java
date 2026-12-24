@@ -5,6 +5,7 @@ import nuri.business.domain.schedule.ScheduleReminder;
 import nuri.foundation.core.validation.Ymd;
 import nuri.foundation.core.validation.YmdRange;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 
 import java.time.LocalDateTime;
@@ -73,6 +74,28 @@ public class ScheduleDto {
             accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.WRITE_ONLY)
     @Size(max = 50)
     private List<@NotBlank @Size(max = 20) String> attendeeIds;
+
+    /** 되풀이해 등록할 규칙. 등록에서만 받는다. */
+    @Valid
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    @io.swagger.v3.oas.annotations.media.Schema(description = "반복 규칙. 등록에서만 받으며 회차마다 일정을 만든다. 수정에 실으면 400 이다.",
+            accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.WRITE_ONLY)
+    private ScheduleRepeatDto repeat;
+
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    @io.swagger.v3.oas.annotations.media.Schema(description = "반복에 속한 일정인가",
+            accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.READ_ONLY)
+    private Boolean repeated;
+
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    @io.swagger.v3.oas.annotations.media.Schema(description = "함께 고치거나 지울 수 있는 이후 회차(상세 조회에서 그 권한이 있는 사람에게만 싣는다)",
+            accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.READ_ONLY)
+    private List<ScheduleFollowingDto> following;
+
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    @io.swagger.v3.oas.annotations.media.Schema(description = "지금 일정과 같은 답을 함께 할 수 있는 이후 회차(상세 조회에서 참석자에게만 싣는다)",
+            accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.READ_ONLY)
+    private List<ScheduleInvitationDto> followingInvitations;
 
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     @io.swagger.v3.oas.annotations.media.Schema(description = "참석자(상세 조회에만 싣는다)",
