@@ -27,7 +27,7 @@ public class ReservationResourceService {
 
     public Page<ReservationResourceDto> getResources(String keyword, Pageable pageable) {
         SecurityUtil.assertPermission("RSRC_READ");
-        return resourceRepository.search(escapeLike(keyword), Objects.requireNonNull(pageable)).map(ReservationResourceDto::from);
+        return resourceRepository.search(namePattern(keyword), Objects.requireNonNull(pageable)).map(ReservationResourceDto::from);
     }
 
     @Transactional
@@ -65,7 +65,9 @@ public class ReservationResourceService {
         return StringUtils.hasText(value) ? value.trim() : null;
     }
 
-    private static String escapeLike(String raw) {
-        return blankToNull(raw) == null ? null : raw.trim().replace("!", "!!").replace("%", "!%").replace("_", "!_");
+    /** 검색어를 글자 그대로 찾는 LIKE 식. 검색어가 없으면 모두 맞는다(이름은 비지 않는다). */
+    private static String namePattern(String keyword) {
+        String text = keyword == null ? "" : keyword.trim();
+        return "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 }

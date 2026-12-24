@@ -19,9 +19,9 @@ public interface ReservationResourceRepository extends JpaRepository<Reservation
 
     Optional<ReservationResource> findByRsrcSeCdAndRsrcNm(String rsrcSeCd, String rsrcNm);
 
-    @Query("SELECT r FROM ReservationResource r WHERE (:keyword IS NULL OR r.rsrcNm LIKE CONCAT('%', :keyword, '%') ESCAPE '!') "
+    @Query("SELECT r FROM ReservationResource r WHERE r.rsrcNm LIKE :pattern ESCAPE '!' "
             + "ORDER BY r.rsrcSeCd ASC, r.rsrcNm ASC, r.rsrcSn ASC")
-    Page<ReservationResource> search(@Param("keyword") String escapedKeyword, Pageable pageable);
+    Page<ReservationResource> search(@Param("pattern") String namePattern, Pageable pageable);
 
     /** 시간표의 줄. 사용하지 않는 자원도 그날 살아 있는 예약이 있으면 함께 부른다. */
     @Query("SELECT r FROM ReservationResource r WHERE r.useYn = 'Y' OR r.rsrcSn IN :booked "

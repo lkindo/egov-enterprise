@@ -5,6 +5,7 @@ import nuri.business.service.reservation.ReservationService;
 import nuri.business.service.reservation.dto.ReservationCancelRequest;
 import nuri.business.service.reservation.dto.ReservationDto;
 import nuri.business.service.reservation.dto.ReservationRequest;
+import nuri.business.service.reservation.dto.ReservationResourceDto;
 import nuri.business.service.reservation.dto.ReservationResourceRequest;
 import nuri.business.service.reservation.dto.ReservationTimetableDto;
 import nuri.business.domain.user.repository.UserRepository;
@@ -113,6 +114,21 @@ class ReservationConcurrencyIntegrationTest {
         assertThat(service.createReservation(at(12, 13))).isPositive();
         assertThat(service.createReservation(at(9, 10))).isPositive();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_rsvt_info WHERE rsrc_sn=?", Long.class, room)).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("자원은 검색어 없이도 나오고, 검색어의 와일드카드는 글자로 찾는다")
+    void searchesResourcesByLiteralName() {
+        Long percent = resourceService.createResource(resource("50%_할인!실", "Y", null));
+
+        for (String nothing : new String[] {null, "", "  "}) {
+            assertThat(resourceService.getResources(nothing, PageRequest.of(0, 1000))).extracting(ReservationResourceDto::rsrcSn)
+                    .contains(room, percent);
+        }
+        assertThat(resourceService.getResources(fixture + "50%_", PageRequest.of(0, 10))).extracting(ReservationResourceDto::rsrcSn)
+                .containsExactly(percent);
+        assertThat(resourceService.getResources("할인!", PageRequest.of(0, 10))).extracting(ReservationResourceDto::rsrcSn).contains(percent);
+        assertThat(resourceService.getResources(fixture + "%실", PageRequest.of(0, 10))).isEmpty();
     }
 
     @Test
