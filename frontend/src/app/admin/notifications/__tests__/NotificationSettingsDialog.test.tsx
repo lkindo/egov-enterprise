@@ -41,7 +41,8 @@ function calls(id: string) {
 }
 
 function open() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  // 앱의 기본값과 같이 창 복귀 때 저절로 다시 읽지 않게 둔다. 켜 두면 창이 스스로 다시 읽는지를 볼 수 없다.
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false }, mutations: { retry: false } } });
   render(<QueryClientProvider client={client}><NotificationSettingsDialog isOpen onClose={vi.fn()} /></QueryClientProvider>);
 }
 

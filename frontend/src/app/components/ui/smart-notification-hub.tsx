@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCheck, ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useNotificationSettings } from '@/lib/hooks/use-notification-settings';
+import { useNotificationSettings } from '@/hooks/api/use-notification-settings';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -19,6 +19,7 @@ import { executeGeneratedOperation } from '@/lib/api/generated-api-client';
 import { getAuthorizationRequestEpoch } from '@/lib/auth/authorization-state';
 import { normalizeNotification, type Notification } from '@/lib/hooks/use-notifications';
 import { announceNotificationsChanged, subscribeNotificationsChanged } from '@/lib/notifications/notification-sync';
+import { notificationKeys } from '@/queries/notification-keys';
 import {
   deleteNotificationOperation,
   getNotificationsOperation,
@@ -42,7 +43,6 @@ const READ_FILTERS: ReadonlyArray<{ id: ReadFilter; label: string }> = [
   { id: 'unread', label: '읽지 않은 알림' },
 ];
 
-const QUERY_ROOT = ['notifications', 'center'] as const;
 /** 고르는 칸에는 빈 값을 둘 수 없다. */
 const ANY_CATEGORY = 'all';
 
@@ -79,7 +79,7 @@ export function SmartNotificationHub() {
   const [pendingAction, setPendingAction] = useState<string | null>(null);
 
   const listQuery = useQuery({
-    queryKey: [...QUERY_ROOT, 'list', readFilter, category, keyword, page, pageSize],
+    queryKey: [...notificationKeys.center, 'list', readFilter, category, keyword, page, pageSize],
     queryFn: async () => {
       const response = await executeGeneratedOperation(getNotificationsOperation, {
         query: {
@@ -103,16 +103,16 @@ export function SmartNotificationHub() {
   // 목록 조회 실패는 빈 목록이 아니라 오류다 — 표가 오류와 '다시 시도' 를 보이고, 새로고침은 목록과 미읽음 수를 함께 다시 읽는다.
   const error = listQuery.isError ? listQuery.error : null;
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: QUERY_ROOT });
+    void queryClient.invalidateQueries({ queryKey: notificationKeys.center });
   };
   const unreadQuery = useQuery({
-    queryKey: [...QUERY_ROOT, 'unread-count'],
+    queryKey: [...notificationKeys.center, 'unread-count'],
     queryFn: () => executeGeneratedOperation(getUnreadCountOperation, {}),
   });
 
   // 헤더에서 읽음·삭제·새 알림이 생기면 다시 읽는다. 이 화면은 스스로 구독·폴링하지 않는다.
   useEffect(() => subscribeNotificationsChanged('center', () => {
-    void queryClient.invalidateQueries({ queryKey: QUERY_ROOT });
+    void queryClient.invalidateQueries({ queryKey: notificationKeys.center });
   }), [queryClient]);
 
   const items = listQuery.data?.items ?? [];
@@ -128,7 +128,7 @@ export function SmartNotificationHub() {
       const result = await action();
       if (result === false) return;
       announceNotificationsChanged('center');
-      if (refreshList) await queryClient.invalidateQueries({ queryKey: QUERY_ROOT });
+      if (refreshList) await queryClient.invalidateQueries({ queryKey: notificationKeys.center });
     } catch (error) {
       toast(extractErrorMessage(error, failure), 'error');
     } finally {

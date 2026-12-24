@@ -2,9 +2,8 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { executeGeneratedOperation } from '@/lib/api/generated-api-client';
+import { notificationKeys } from '@/queries/notification-keys';
 import { getNotificationSettingsOperation } from '@/types/generated-operations';
-
-export const notificationSettingsKey = ['notifications', 'settings'] as const;
 
 /**
  * 이 구성의 알림 분류와 종류, 내가 받는지. 수신 설정 창과 알림 센터의 분류 거르기가 함께 쓴다.
@@ -12,7 +11,7 @@ export const notificationSettingsKey = ['notifications', 'settings'] as const;
  */
 export function useNotificationSettings() {
   return useQuery({
-    queryKey: notificationSettingsKey,
+    queryKey: notificationKeys.settings,
     queryFn: () => executeGeneratedOperation(getNotificationSettingsOperation, { config: { suppressErrorToast: true } }),
     staleTime: 0,
     throwOnError: false,

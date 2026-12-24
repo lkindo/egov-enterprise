@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "c7d6c9ac327891d44b56c1499dd1078da3fcafbca1bc077823254f72da70bea0",
+  "inventoryHash": "6b72432ddbf22e40b6e208d4117cd651de6a4271e2f19eb1297778bc2a8e7472",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -498,6 +498,22 @@
       "id": "4179cb4b7b4d4c0bf748"
     },
     {
+      "file": "frontend/src/hooks/api/use-notification-settings.ts",
+      "owner": "queryFn",
+      "ordinal": 1,
+      "enclosingMethod": "useNotificationSettings",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "executeGeneratedOperation",
+      "method": "get",
+      "target": "/api/v1/notifications/settings",
+      "operationId": "getNotificationSettings",
+      "descriptorName": "getNotificationSettingsOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "fc61c900130a6e1f702d"
+    },
+    {
       "file": "frontend/src/lib/api/client.ts",
       "owner": "reissueSession",
       "ordinal": 1,
@@ -640,22 +656,6 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "9f76e6bc54c4438a762f"
-    },
-    {
-      "file": "frontend/src/lib/hooks/use-notification-settings.ts",
-      "owner": "queryFn",
-      "ordinal": 1,
-      "enclosingMethod": "useNotificationSettings",
-      "classification": "generated",
-      "transport": "generated-executor",
-      "callee": "executeGeneratedOperation",
-      "method": "get",
-      "target": "/api/v1/notifications/settings",
-      "operationId": "getNotificationSettings",
-      "descriptorName": "getNotificationSettingsOperation",
-      "mappingStatus": "generated-operation",
-      "specialCase": null,
-      "id": "5ff1cce41167a3244256"
     },
     {
       "file": "frontend/src/lib/hooks/use-notifications.ts",

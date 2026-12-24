@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { executeGeneratedOperation } from '@/lib/api/generated-api-client';
-import { notificationSettingsKey, useNotificationSettings } from '@/lib/hooks/use-notification-settings';
+import { useNotificationSettings } from '@/hooks/api/use-notification-settings';
+import { notificationKeys } from '@/queries/notification-keys';
 import { changeNotificationSettingOperation } from '@/types/generated-operations';
 
 interface SettingItem {
@@ -32,7 +33,7 @@ function SettingRow({ item }: { item: SettingItem }) {
     // 저장은 됐는데 응답만 잃었을 수 있어 실패해도 서버의 값을 다시 읽는다. 다 읽을 때까지 저장 중으로 두어, 그사이 이전 값으로 되돌아
     // 보이지 않게 한다.
     onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: notificationSettingsKey });
+      await queryClient.invalidateQueries({ queryKey: notificationKeys.settings });
       savingRef.current = false;
     },
   });
@@ -70,8 +71,8 @@ function SettingsBody() {
   // 다시 읽기는 진행 중인 조회를 그대로 쓴다.
   useEffect(() => focusManager.subscribe((focused) => {
     if (!focused) return;
-    void queryClient.cancelQueries({ queryKey: notificationSettingsKey })
-      .then(() => queryClient.invalidateQueries({ queryKey: notificationSettingsKey }));
+    void queryClient.cancelQueries({ queryKey: notificationKeys.settings })
+      .then(() => queryClient.invalidateQueries({ queryKey: notificationKeys.settings }));
   }), [queryClient]);
 
   // 연결이 끊긴 동안의 다시 읽기는 실패하지 않고 멈춘다. 멈춘 채로 앞서 읽은 값을 보이면 저장된 값과 반대일 수 있다.

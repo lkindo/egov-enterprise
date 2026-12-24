@@ -22,7 +22,7 @@
       "src/app/components/layout/header-notifications.tsx",
       "src/app/components/ui/app-notification-drawer.tsx",
       "src/lib/hooks/use-notifications.ts",
-      "src/lib/hooks/use-notification-settings.ts",
+      "src/hooks/api/use-notification-settings.ts",
       "src/services/foundation/system/NotificationAdminService.ts",
       "src/app/admin/notifications",
       "src/extensions/notification"
