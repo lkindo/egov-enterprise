@@ -3,6 +3,10 @@ package nuri.api.controller.business.notification;
 import nuri.business.test.BaseControllerTest;
 
 import nuri.business.service.notification.NotificationService;
+import nuri.business.service.notification.NotificationSettingService;
+import nuri.business.service.notification.dto.NotificationSettingGroupDto;
+import nuri.business.service.notification.dto.NotificationSettingItemDto;
+import nuri.business.service.notification.dto.NotificationSettingRequest;
 import nuri.business.service.notification.dto.NotificationDto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -15,6 +19,7 @@ import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 import java.util.Collections;
+import java.util.List;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -24,12 +29,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class NotificationApiControllerTest extends BaseControllerTest {
 
     private NotificationService notificationService;
+    private NotificationSettingService notificationSettingService;
     private tools.jackson.databind.ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builder().configureForJackson2().build();
 
     @Override
     protected Object getController() {
         notificationService = mock(NotificationService.class);
-        return new NotificationApiController(notificationService);
+        notificationSettingService = mock(NotificationSettingService.class);
+        return new NotificationApiController(notificationService, notificationSettingService);
     }
 
     @Override
@@ -55,15 +62,16 @@ class NotificationApiControllerTest extends BaseControllerTest {
     @Test
     @DisplayName("알림 목록 조회 - 성공")
     void getNotifications_success() throws Exception {
-        when(notificationService.getNotificationList(eq("testUser"), eq("test"), eq("N"), any()))
+        when(notificationService.getNotificationList(eq("testUser"), eq("test"), eq("N"), eq("DIRECT"), any()))
                 .thenReturn(new PageImpl<>(Collections.emptyList()));
 
         mockMvc.perform(get("/api/v1/notifications")
                 .param("searchWrd", "test")
-                .param("readYn", "N"))
+                .param("readYn", "N")
+                .param("category", "DIRECT"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
-        verify(notificationService).getNotificationList(eq("testUser"), eq("test"), eq("N"), any());
+        verify(notificationService).getNotificationList(eq("testUser"), eq("test"), eq("N"), eq("DIRECT"), any());
     }
 
     @Test
@@ -109,6 +117,40 @@ class NotificationApiControllerTest extends BaseControllerTest {
     }
 
     @Test
+    @DisplayName("수신 설정 조회는 로그인한 사람의 설정을 분류별로 준다")
+    void getSettings_success() throws Exception {
+        when(notificationSettingService.getSettings("testUser")).thenReturn(List.of(new NotificationSettingGroupDto("NOTE", "쪽지",
+                List.of(new NotificationSettingItemDto("NOTE_ARRIVED", "새 쪽지", "쪽지를 받은 때", true, false)))));
+
+        mockMvc.perform(get("/api/v1/notifications/settings"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].categoryNm").value("쪽지"))
+                .andExpect(jsonPath("$.data[0].items[0].declinable").value(true))
+                .andExpect(jsonPath("$.data[0].items[0].received").value(false));
+    }
+
+    @Test
+    @DisplayName("수신 설정 변경은 본문의 종류 하나를 로그인한 사람의 설정으로 바꾼다")
+    void changeSetting_success() throws Exception {
+        mockMvc.perform(put("/api/v1/notifications/settings")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"notiSeCd\":\"NOTE_ARRIVED\",\"received\":false}"))
+                .andExpect(status().isOk());
+        verify(notificationSettingService).change("testUser", new NotificationSettingRequest("NOTE_ARRIVED", false));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "{\"received\":false}", "{\"notiSeCd\":\" \",\"received\":false}", "{\"notiSeCd\":\"NOTE_ARRIVED\"}",
+            "{\"notiSeCd\":\"ABCDEFGHIJKLM\",\"received\":true}"})
+    @DisplayName("종류나 받을지 여부가 빠진 설정 변경은 거부한다. 빠진 값을 끄기로 읽으면 묻지 않은 알림이 꺼진다")
+    void changeSettingRejectsIncompleteBody(String body) throws Exception {
+        mockMvc.perform(put("/api/v1/notifications/settings").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(notificationSettingService);
+    }
+
+    @Test
     @DisplayName("알림 등록 - 성공")
     void createNotification_success() throws Exception {
         NotificationDto dto = NotificationDto.builder().notiTtlNm("Title").build();
@@ -141,13 +183,13 @@ class NotificationApiControllerTest extends BaseControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"notiTtlNm":"Title","notiSn":999,"rcvrId":"anotherUser",
-                         "readYn":"Y","notiIvlVal":"forged",
+                         "readYn":"Y","notiIvlVal":"forged","notiSeCd":"APRV_TODO","categoryNm":"결재",
                          "notiDt":"2000-01-01T00:00:00","crtDt":"2000-01-01T00:00:00"}
                         """))
                 .andExpect(status().isCreated());
         verify(notificationService).createNotification(eq("testUser"), argThat(dto ->
                 dto.getNotiSn() == null && dto.getRcvrId() == null && dto.getReadYn() == null
-                        && dto.getNotiIvlVal() == null && dto.getNotiDt() == null && dto.getCrtDt() == null
+                        && dto.getNotiIvlVal() == null && dto.getNotiSeCd() == null && dto.getCategoryNm() == null && dto.getNotiDt() == null && dto.getCrtDt() == null
                         && "Title".equals(dto.getNotiTtlNm())));
     }
 

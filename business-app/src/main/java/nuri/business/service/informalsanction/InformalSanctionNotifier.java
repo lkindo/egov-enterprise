@@ -12,6 +12,7 @@ import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.service.informalsanction.event.SanctionStatusChangedEvent;
 import nuri.foundation.core.event.NotificationRequestedEvent;
+import nuri.foundation.core.notification.NotificationTopic;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
@@ -35,7 +36,7 @@ final class InformalSanctionNotifier {
     }
 
     void publishStageAvailable(InformalSanction sanction, List<InformalSanctionDetail> lines) {
-        notifyExisting(UUID.randomUUID(), lines.stream().filter(d -> d.status() == ApprovalStatus.ACTIVE)
+        notifyExisting(UUID.randomUUID(), ApprovalNotificationTopics.TODO, lines.stream().filter(d -> d.status() == ApprovalStatus.ACTIVE)
                         .map(d -> d.getId().getUserId()).toList(),
                 "결재 순서 도래", documentLabel(sanction) + "를 확인해 주세요.", pendingLink(sanction.getIfmlAtrzSn()));
     }
@@ -48,9 +49,9 @@ final class InformalSanctionNotifier {
         return approvalRecipients.existing(candidates);
     }
 
-    void notifyExisting(UUID eventId, Collection<String> receivers, String title, String content, String link) {
+    void notifyExisting(UUID eventId, NotificationTopic topic, Collection<String> receivers, String title, String content, String link) {
         existingUsers(receivers).forEach(receiver -> eventPublisher.publishEvent(
-                new NotificationRequestedEvent(eventId, receiver, title, content, link)));
+                new NotificationRequestedEvent(eventId, topic, receiver, title, content, link)));
     }
 
     void publishFinalStatus(InformalSanction sanction, String actor, String opinion,
@@ -90,7 +91,7 @@ final class InformalSanctionNotifier {
         String content = documentLabel(sanction) + (approved ? "가 최종 승인되었습니다." : "가 반려되었습니다.")
                 + " 참조로 받은 문서입니다.";
         UUID eventId = UUID.randomUUID();
-        receivers.forEach(receiver -> eventPublisher.publishEvent(new NotificationRequestedEvent(eventId, receiver,
-                title, content, referencedLink(sanction.getIfmlAtrzSn()))));
+        receivers.forEach(receiver -> eventPublisher.publishEvent(new NotificationRequestedEvent(eventId,
+                ApprovalNotificationTopics.REFERENCE, receiver, title, content, referencedLink(sanction.getIfmlAtrzSn()))));
     }
 }

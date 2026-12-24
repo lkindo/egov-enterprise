@@ -3,6 +3,7 @@ package nuri.business.service.board.listener;
 import nuri.business.domain.board.Board;
 import nuri.business.domain.board.BoardRepository;
 import nuri.business.domain.board.exception.BoardErrorCode;
+import nuri.business.service.board.BoardNotificationTopics;
 import nuri.foundation.core.event.NotificationRequestedEvent;
 import nuri.foundation.core.event.PostCommentCountChangedEvent;
 import nuri.foundation.core.event.PostCommentedEvent;
@@ -86,6 +87,7 @@ public class BoardEventListener {
         String title = StringUtils.hasText(post.getPstTtl()) ? post.getPstTtl() : "(제목 없음)";
         eventPublisher.publishEvent(new NotificationRequestedEvent(
                 event.eventId(),
+                BoardNotificationTopics.COMMENT,
                 authorEsntlId,
                 "새 댓글",
                 String.format("%s 님이 '%s' 글에 댓글을 남겼습니다.", commenter, title),

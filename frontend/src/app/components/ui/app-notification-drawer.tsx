@@ -6,9 +6,6 @@ import { useTranslations } from 'use-intl';
 import { QueryClientContext } from '@tanstack/react-query';
 import { X,
   Bell,
-  ShieldAlert,
-  Activity,
-  Database,
   Zap,
   AlertTriangle,
   Trash2,
@@ -31,7 +28,6 @@ interface Notification {
   message: string;
   time: string;
   isRead: boolean;
-  type?: 'SECURITY' | 'SYSTEM' | 'ACTIVITY' | 'INFO';
   /**
    * 알림을 눌렀을 때 갈 내부 경로. 목적지가 없으면 {@code null} 이고 이동 어포던스를 그린다.
    *
@@ -212,15 +208,6 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
 
   const filteredNotifications = activeFilter === 'UNREAD' ? notifications.filter((n) => !n.isRead) : notifications;
 
-  const getIcon = (type?: string) => {
-    switch (type) {
-      case 'SECURITY': return <ShieldAlert size={16} className="text-destructive-emphasis" aria-hidden="true" />;
-      case 'SYSTEM': return <Database size={16} className="text-warning" aria-hidden="true" />;
-      case 'ACTIVITY': return <Activity size={16} className="text-success-emphasis" aria-hidden="true" />;
-      default: return <Bell size={16} className="text-primary" aria-hidden="true" />;
-    }
-  };
-
   return (
     <DialogPrimitive.Root open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogPrimitive.Portal>
@@ -375,8 +362,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                     canMarkRead && "cursor-pointer",
                     notif.isRead
                       ? "border-border/40 bg-muted/10 text-muted-foreground"
-                      : "border-border bg-card hover:border-primary",
-                    !notif.isRead && notif.type === 'SECURITY' && "border-destructive/40 bg-destructive/5"
+                      : "border-border bg-card hover:border-primary"
                   );
                   const cardContent = (
                     <>
@@ -385,7 +371,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                          "flex size-7 shrink-0 items-center justify-center rounded-md",
                          notif.isRead ? "bg-muted text-muted-foreground" : "border border-border bg-background"
                       )}>
-                         {getIcon(notif.type)}
+                         <Bell size={16} className="text-primary" aria-hidden="true" />
                       </div>
                       <div className="flex-1 space-y-1 min-w-0">
                          <div className="flex items-center justify-between">

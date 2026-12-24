@@ -35,7 +35,7 @@ const USER_DELETE_REMOVED: readonly string[] = [
   '주소록',
   /* reusable-base:addressbook:end */
   /* reusable-base:notification:start */
-  '알림',
+  '알림·수신 설정',
   /* reusable-base:notification:end */
   /* reusable-base:community:start */
   '커뮤니티 가입 정보',

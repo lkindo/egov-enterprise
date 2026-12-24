@@ -5,8 +5,10 @@ import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCheck, ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useNotificationSettings } from '@/lib/hooks/use-notification-settings';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
@@ -28,13 +30,10 @@ import {
 /**
  * 알림 센터 목록 — 받은 알림을 서버 페이지로 조회하고, 행에서 이동·읽음·삭제를 한다.
  *
- * [2026-09-26 DIP B4 P2] 종전에는 헤더 드로어와 같은 실시간 훅(useNotifications)을 한 벌 더 띄워 **드로어가 불러온 첫
- * 10건만** 보여 주고, 검색·탭도 그 10건 안에서만 걸렀다(11번째 알림은 어떤 경로로도 볼 수 없었다). 같은 개인 큐를
- * 두 번 구독하고 60초 폴링도 두 벌 돌았다. 이제 실시간 구독은 헤더 한 곳만 갖고, 이 화면은 서버 페이지·검색어·
- * 읽음 조건으로 조회한다. 양쪽의 읽음·삭제·새 알림은 notification-sync 신호로 서로 다시 읽는다.
+ * 실시간 구독은 헤더 한 곳만 갖고, 이 화면은 서버 페이지·검색어·읽음·분류 조건으로 조회한다. 불러온 페이지 안에서 거르면 그 밖의
+ * 알림을 볼 수 없다. 양쪽의 읽음·삭제·새 알림은 notification-sync 신호로 서로 다시 읽는다.
  *
- * '보안 알림' 탭은 걷었다 — 서버가 분류를 저장하지 않고 제목 키워드로 추론한 값이라 서버 조건으로 거를 수 없고,
- * 페이지 안에서 거르면 다시 '불러온 범위만' 보는 화면이 된다. 제목에 '보안' 이 든 알림은 검색으로 찾는다.
+ * '받은 알림 모두 읽음' 과 읽지 않은 건수는 거른 목록이 아니라 받은 알림 전체에 걸린다.
  */
 type ReadFilter = 'all' | 'unread';
 
@@ -44,9 +43,25 @@ const READ_FILTERS: ReadonlyArray<{ id: ReadFilter; label: string }> = [
 ];
 
 const QUERY_ROOT = ['notifications', 'center'] as const;
+/** 고르는 칸에는 빈 값을 둘 수 없다. */
+const ANY_CATEGORY = 'all';
 
-function kindLabel(type: Notification['type']): string {
-  return type === 'SECURITY' ? '보안' : type === 'SYSTEM' ? '시스템' : type === 'INFO' ? '안내' : '활동';
+/** 이 구성에 있는 분류로 거른다. 분류를 읽지 못하면 고를 수 없게 두고 목록은 그대로 보인다. */
+function CategoryFilter({ value, onChange }: { value: string; onChange: (category: string) => void }) {
+  const settings = useNotificationSettings();
+  return (
+    <Select value={value} disabled={!settings.data} onValueChange={onChange}>
+      <SelectTrigger className="w-40" aria-label="알림 분류">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={ANY_CATEGORY}>{settings.isError ? '분류를 불러오지 못함' : '모든 분류'}</SelectItem>
+        {settings.data?.map((group) => (
+          <SelectItem key={group.category} value={group.category}>{group.categoryNm}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
 }
 
 export function SmartNotificationHub() {
@@ -55,6 +70,7 @@ export function SmartNotificationHub() {
   const confirm = useConfirm();
   const { toast } = useToast();
   const [readFilter, setReadFilter] = useState<ReadFilter>('all');
+  const [category, setCategory] = useState(ANY_CATEGORY);
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -63,12 +79,13 @@ export function SmartNotificationHub() {
   const [pendingAction, setPendingAction] = useState<string | null>(null);
 
   const listQuery = useQuery({
-    queryKey: [...QUERY_ROOT, 'list', readFilter, keyword, page, pageSize],
+    queryKey: [...QUERY_ROOT, 'list', readFilter, category, keyword, page, pageSize],
     queryFn: async () => {
       const response = await executeGeneratedOperation(getNotificationsOperation, {
         query: {
           ...(keyword ? { searchWrd: keyword } : {}),
           ...(readFilter === 'unread' ? { readYn: 'N' } : {}),
+          ...(category === ANY_CATEGORY ? {} : { category }),
           page,
           size: pageSize,
         },
@@ -170,17 +187,16 @@ export function SmartNotificationHub() {
       className: 'w-16 text-center',
     },
     {
-      // 서버가 분류를 저장하지 않고 제목에서 추론한다 — 머리글이 그 사실을 말한다.
-      header: '분류(제목 기준)',
-      accessor: (item) => (
-        <span className={cn(
-          'inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold',
-          item.type === 'SECURITY' ? 'bg-destructive/10 text-destructive-emphasis' : 'bg-muted text-muted-foreground',
-        )}>
-          {kindLabel(item.type)}
-        </span>
-      ),
-      className: 'w-24',
+      header: '분류',
+      accessor: (item) => (item.categoryNm ? (
+        <div className="space-y-1">
+          <span className="inline-flex items-center rounded bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
+            {item.categoryNm}
+          </span>
+          <span className="block break-keep text-xs text-muted-foreground">{item.notiSeNm}</span>
+        </div>
+      ) : <span className="text-xs text-muted-foreground">분류 없음</span>),
+      className: 'lg:w-36',
     },
     {
       header: '알림',
@@ -256,6 +272,9 @@ export function SmartNotificationHub() {
     setReadFilter(next);
     setPage(1);
   };
+  const emptyText = category !== ANY_CATEGORY
+    ? '이 분류에 해당하는 알림이 없습니다.'
+    : readFilter === 'unread' ? '읽지 않은 알림이 없습니다.' : '받은 알림이 없습니다.';
 
   return (
     <section aria-label="받은 알림" className="space-y-4">
@@ -274,6 +293,7 @@ export function SmartNotificationHub() {
               {filter.id === 'unread' && unreadCount !== null && ` ${unreadCount.toLocaleString()}건`}
             </Button>
           ))}
+          <CategoryFilter value={category} onChange={(next) => { setCategory(next); setPage(1); }} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -285,7 +305,7 @@ export function SmartNotificationHub() {
             aria-busy={pendingAction === 'read-all'}
             onClick={() => void handleMarkAllRead()}
           >
-            <CheckCheck size={16} aria-hidden="true" /> 모두 읽음
+            <CheckCheck size={16} aria-hidden="true" /> 받은 알림 모두 읽음
           </Button>
           <Button
             type="button"
@@ -314,10 +334,7 @@ export function SmartNotificationHub() {
         loading={listQuery.isPending}
         error={error}
         onRetry={refresh}
-        emptyMessage={emptyResultMessage(
-          keyword,
-          readFilter === 'unread' ? '읽지 않은 알림이 없습니다.' : '받은 알림이 없습니다.',
-        )}
+        emptyMessage={emptyResultMessage(keyword, emptyText)}
         pagination={{
           currentPage: page,
           totalPages,

@@ -216,6 +216,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 알림 수신 설정 조회
+         * @description 이 구성의 알림 종류를 분류별로 묶어 로그인한 사용자가 받는지와 함께 돌려줍니다.
+         */
+        get: operations["getNotificationSettings"];
+        /**
+         * 알림 수신 설정 변경
+         * @description 로그인한 사용자가 알림 한 종류를 받을지 바꿉니다. 끌 수 없는 종류를 끄면 400입니다.
+         */
+        put: operations["changeNotificationSetting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/menus/bookmarks/{menuNo}": {
         parameters: {
             query?: never;
@@ -1938,7 +1962,7 @@ export interface paths {
         put?: never;
         /**
          * 부서 업무 댓글 등록
-         * @description 업무를 볼 수 있고 업무 수정 기능 권한이 있는 사람이 댓글을 씁니다. 등록자와 담당자 가운데 쓴 사람이 아닌 쪽에 알립니다.
+         * @description 업무를 볼 수 있고 업무 수정 기능 권한이 있는 사람이 댓글을 씁니다. 등록자와 담당자 가운데 쓴 사람이 아닌 쪽에 알립니다(댓글 알림을 끈 사람 제외).
          */
         post: operations["createDeptJobComment"];
         delete?: never;
@@ -2292,7 +2316,7 @@ export interface paths {
         put?: never;
         /**
          * Create Approval Draft
-         * @description 현재 사용자를 신청자로 결재를 상신합니다. 업무 구분은 /task-types 의 코드여야 하고 결재자는 사용자 검색의 esntlId 입니다. 임시저장을 이어 써서 올리면 temporaryDraftSn·temporaryDraftVersion 을 함께 보냅니다 — 상신과 같은 트랜잭션에서 그 임시저장을 지우며, 이미 상신했거나 버전이 다르면 409, 둘 중 하나만 보내면 400 입니다. 상신이 실패하면 임시저장은 남습니다. 참조자(references)를 함께 지정할 수 있습니다 — 사용 중이고 결재 조회 권한이 있는 사람만, 결재선과 겹치지 않게 20명까지이며 지정된 사람은 알림을 받고 그 문서를 계속 읽습니다(되돌릴 수 없습니다).
+         * @description 현재 사용자를 신청자로 결재를 상신합니다. 업무 구분은 /task-types 의 코드여야 하고 결재자는 사용자 검색의 esntlId 입니다. 임시저장을 이어 써서 올리면 temporaryDraftSn·temporaryDraftVersion 을 함께 보냅니다 — 상신과 같은 트랜잭션에서 그 임시저장을 지우며, 이미 상신했거나 버전이 다르면 409, 둘 중 하나만 보내면 400 입니다. 상신이 실패하면 임시저장은 남습니다. 참조자(references)를 함께 지정할 수 있습니다 — 사용 중이고 결재 조회 권한이 있는 사람만, 결재선과 겹치지 않게 20명까지이며 지정된 사람은 그 문서를 계속 읽고(되돌릴 수 없습니다), 참조 알림을 끄지 않았으면 알림을 받습니다.
          */
         post: operations["createApproval"];
         delete?: never;
@@ -2392,7 +2416,7 @@ export interface paths {
         put?: never;
         /**
          * Add Approval References
-         * @description 지금 차례인 결재자가 참조자를 더합니다. 아직 차례가 아니면 403, 이미 처리했거나 기안자가 이 차수에 참조자를 지정했거나 문서가 진행 중이 아니거나 버전이 다르면 409 입니다. 사용 중이고 결재 조회 권한이 있는 사람만, 결재선과 겹치지 않게 한 문서에 서로 다른 사람 20명까지이며 이 차수에 이미 참조자인 사람은 무시합니다. 지금 차수에 새로 지정한 사람 수를 돌려주고, 이 문서에 처음 참조되는 사람에게 알림이 갑니다. 되돌릴 수 없습니다.
+         * @description 지금 차례인 결재자가 참조자를 더합니다. 아직 차례가 아니면 403, 이미 처리했거나 기안자가 이 차수에 참조자를 지정했거나 문서가 진행 중이 아니거나 버전이 다르면 409 입니다. 사용 중이고 결재 조회 권한이 있는 사람만, 결재선과 겹치지 않게 한 문서에 서로 다른 사람 20명까지이며 이 차수에 이미 참조자인 사람은 무시합니다. 지금 차수에 새로 지정한 사람 수를 돌려주고, 이 문서에 처음 참조되는 사람에게 알림이 갑니다(참조 알림을 끈 사람 제외). 되돌릴 수 없습니다.
          */
         post: operations["addReferences"];
         delete?: never;
@@ -7025,6 +7049,13 @@ export interface components {
              */
             version?: number;
         };
+        /** @description 알림 수신 설정 변경 요청 */
+        NotificationSettingRequest: {
+            /** @description 알림 종류 코드 */
+            notiSeCd: string;
+            /** @description 받을지 여부 */
+            received: boolean;
+        };
         FileDto: {
             /** Format: int64 */
             atchFileSn?: number;
@@ -8712,6 +8743,12 @@ export interface components {
             readonly notiIvlVal?: string;
             /** @description 수신자 ID */
             readonly rcvrId?: string;
+            /** @description 알림 종류 코드. 종류를 저장하지 않던 때의 알림은 비어 있다. */
+            readonly notiSeCd?: string;
+            /** @description 알림 종류 이름. 이 구성에 없는 종류면 비어 있다. */
+            readonly notiSeNm?: string;
+            /** @description 알림 분류 이름. 이 구성에 없는 종류면 비어 있다. */
+            readonly categoryNm?: string;
             /** @description 읽음 여부 */
             readonly readYn?: string;
             /** @description 링크 URL */
@@ -10468,6 +10505,39 @@ export interface components {
             /** Format: date-time */
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        ApiResponseListNotificationSettingGroupDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["NotificationSettingGroupDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 알림 분류 하나와 그 안의 종류별 수신 설정 */
+        NotificationSettingGroupDto: {
+            /** @description 분류 식별자(목록 조회의 category 조건) */
+            category: string;
+            /** @description 분류 이름 */
+            categoryNm: string;
+            /** @description 종류별 설정 */
+            items: components["schemas"]["NotificationSettingItemDto"][];
+        };
+        /** @description 알림 한 종류의 수신 설정 */
+        NotificationSettingItemDto: {
+            /** @description 알림 종류 코드 */
+            notiSeCd: string;
+            /** @description 알림 종류 이름 */
+            notiSeNm: string;
+            /** @description 어떤 때에 오는 알림인지 */
+            description: string;
+            /** @description 끌 수 있는 종류인가 */
+            declinable: boolean;
+            /** @description 지금 받고 있는가 */
+            received: boolean;
         };
         ApiResponseNoteDto: {
             success?: boolean;
@@ -16754,6 +16824,122 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getNotificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListNotificationSettingGroupDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    changeNotificationSetting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationSettingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26778,6 +26964,8 @@ export interface operations {
                 searchWrd?: string;
                 /** @description 읽음 조건(비우면 전체, N 읽지 않음, Y 읽음) */
                 readYn?: string;
+                /** @description 분류(수신 설정 조회가 주는 category. 비우면 전체) */
+                category?: string;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */

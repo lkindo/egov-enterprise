@@ -285,7 +285,7 @@ public class NoteService {
         // 일괄 사용자 삭제(UserService#cleanupDependentsAndDelete)와 같은 esntlId 오름차순으로 발행해 교착을 막는다.
         for (String receiverId : receiverIds.stream().sorted().toList()) {
             eventPublisher.publishEvent(new nuri.foundation.core.event.NotificationRequestedEvent(
-                    eventId, receiverId, "새 쪽지", title, "/note"));
+                    eventId, NoteNotificationTopics.ARRIVED, receiverId, "새 쪽지", title, "/note"));
         }
     }
 

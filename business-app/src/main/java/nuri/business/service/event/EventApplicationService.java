@@ -156,7 +156,7 @@ public class EventApplicationService {
         if (approved) application.approve(ServiceTime.now());
         else application.reject(ServiceTime.now());
         String name = event.getEvntNm() == null || event.getEvntNm().isBlank() ? "행사" : "「" + event.getEvntNm().trim() + "」";
-        eventPublisher.publishEvent(new NotificationRequestedEvent(application.getAplcntId(),
+        eventPublisher.publishEvent(new NotificationRequestedEvent(EventNotificationTopics.RESULT, application.getAplcntId(),
                 approved ? "행사 참가 신청이 승인되었습니다" : "행사 참가 신청이 반려되었습니다",
                 name + (approved ? " 참가 신청이 승인되었습니다." : " 참가 신청이 반려되었습니다."), "/events"));
     }

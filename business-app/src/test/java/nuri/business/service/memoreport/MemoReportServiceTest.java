@@ -1091,6 +1091,7 @@ class MemoReportServiceTest {
         org.mockito.ArgumentCaptor<nuri.foundation.core.event.NotificationRequestedEvent> event =
                 org.mockito.ArgumentCaptor.forClass(nuri.foundation.core.event.NotificationRequestedEvent.class);
         verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().topic().code()).isEqualTo("MEMO_ARRIVED");
         assertThat(event.getValue().receiverEsntlId()).isEqualTo("esntl-recipient");
         assertThat(event.getValue().content()).isEqualTo("주간 보고");
         // 승인된 URL 키 없이 쿼리를 만들지 않는다.
@@ -1140,6 +1141,7 @@ class MemoReportServiceTest {
         String token = memoReportService.getMemoReport(1L).getInstructionReadToken();
         memoReportService.updateDrctMatter(1L, "보완해 주세요", token);
         verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().topic().code()).isEqualTo("MEMO_ORDER");
         assertThat(event.getValue().title()).isEqualTo("메모 보고에 지시가 달렸습니다");
         assertThat(event.getValue().linkUrl()).isEqualTo("/admin/operation/memo-reports?tab=MY");
 
@@ -1194,6 +1196,7 @@ class MemoReportServiceTest {
         verify(eventPublisher, org.mockito.Mockito.times(2)).publishEvent(event.capture());
         assertThat(event.getAllValues()).extracting(nuri.foundation.core.event.NotificationRequestedEvent::receiverEsntlId)
                 .containsExactly("esntl-writer", "esntl-recipient");
+        assertThat(event.getAllValues()).allSatisfy(notice -> assertThat(notice.topic().code()).isEqualTo("MEMO_ORDER"));
     }
 
     @Test

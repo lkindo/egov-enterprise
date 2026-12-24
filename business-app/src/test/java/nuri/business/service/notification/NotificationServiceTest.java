@@ -15,7 +15,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.data.domain.Page;
@@ -47,14 +46,18 @@ class NotificationServiceTest {
     tools.jackson.databind.ObjectMapper objectMapper = new tools.jackson.databind.ObjectMapper();
 
     @org.mockito.Spy
-    nuri.business.service.notification.dto.NotificationMapper notificationMapper = new nuri.business.service.notification.dto.NotificationMapperImpl();
+    nuri.business.service.notification.dto.NotificationMapper notificationMapper;
 
-    @InjectMocks
+    private final NotificationTopics topics = new NotificationTopics(java.util.List.of(new DirectNotificationTopics()));
+
     private NotificationService notificationService;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
+        notificationMapper = new nuri.business.service.notification.dto.NotificationMapperImpl(topics);
+        notificationService = new NotificationService(notificationRepository, notificationMapper, topics, userContactService,
+                durableWork, objectMapper);
         lenient().when(durableWork.enqueueOnce(any(), anyString(), any())).thenAnswer(call ->
                 new nuri.foundation.core.job.DurableWork(call.getArgument(0), call.getArgument(1),
                         call.<java.util.function.Supplier<String>>getArgument(2).get()));
@@ -74,14 +77,27 @@ class NotificationServiceTest {
     @DisplayName("알림 목록 조회 - 성공")
     void getNotificationList_success() {
         PageRequest pageable = PageRequest.of(0, 10);
-        when(notificationRepository.searchNotificationsByReceiver("user123", "test", null, pageable))
+        when(notificationRepository.searchNotificationsByReceiver("user123", "test", null, true, List.of(), pageable))
                 .thenReturn(new PageImpl<>(List.of(createMockEntity(1L))));
 
-        Page<NotificationDto> result = notificationService.getNotificationList("user123", " test ", "", pageable);
+        Page<NotificationDto> result = notificationService.getNotificationList("user123", " test ", "", " ", pageable);
 
         assertNotNull(result);
         assertEquals(1, result.getTotalElements());
-        verify(notificationRepository).searchNotificationsByReceiver("user123", "test", null, pageable);
+        verify(notificationRepository).searchNotificationsByReceiver("user123", "test", null, true, List.of(), pageable);
+    }
+
+    @Test
+    @DisplayName("분류는 그 분류의 종류로 거르고, 모르는 분류는 조건을 버리지 않고 거부한다")
+    void getNotificationList_filtersByCategory() {
+        PageRequest pageable = PageRequest.of(0, 10);
+        when(notificationRepository.searchNotificationsByReceiver("user123", null, null, false, List.of("DIRECT_SENT"), pageable))
+                .thenReturn(new PageImpl<>(List.of(createMockEntity(1L))));
+        assertEquals(1, notificationService.getNotificationList("user123", null, null, "DIRECT", pageable).getTotalElements());
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> notificationService.getNotificationList("user123", null, null, "NOPE", pageable));
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE, error.getErrorCode());
     }
 
     @Test
@@ -89,9 +105,9 @@ class NotificationServiceTest {
     void getNotificationList_rejectsUnknownReadFilter() {
         PageRequest pageable = PageRequest.of(0, 10);
         BusinessException error = assertThrows(BusinessException.class,
-                () -> notificationService.getNotificationList("user123", null, "unread", pageable));
+                () -> notificationService.getNotificationList("user123", null, "unread", null, pageable));
         assertEquals(CommonErrorCode.INVALID_INPUT_VALUE, error.getErrorCode());
-        verify(notificationRepository, never()).searchNotificationsByReceiver(any(), any(), any(), any());
+        verify(notificationRepository, never()).searchNotificationsByReceiver(any(), any(), any(), anyBoolean(), any(), any());
     }
 
     @Test
@@ -154,12 +170,12 @@ class NotificationServiceTest {
     }
 
     @Test void replayReturnsExistingIdWithoutRecreatingRowAndChecksOriginalRequestFingerprint() {
-        var event = new nuri.foundation.core.event.NotificationRequestedEvent("user123", "title", "content", "/note");
+        var event = new nuri.foundation.core.event.NotificationRequestedEvent(DirectNotificationTopics.SENT, "user123", "title", "content", "/note");
         var stored = new nuri.foundation.core.job.DurableWork(NotificationDeliveryIntent.key(event), NotificationDeliveryWorkHandler.TYPE,
                 objectMapper.writeValueAsString(new NotificationDeliveryIntent(77L, "user123", NotificationDeliveryIntent.fingerprint(event))));
         doReturn(stored).when(durableWork).enqueueOnce(any(), anyString(), any());
         assertEquals(77L, notificationService.createForEvent(event));
-        var different = new nuri.foundation.core.event.NotificationRequestedEvent(event.eventId(), "user123", "changed", "content", "/note");
+        var different = new nuri.foundation.core.event.NotificationRequestedEvent(event.eventId(), event.topic(), "user123", "changed", "content", "/note");
         assertThrows(IllegalStateException.class, () -> notificationService.createForEvent(different));
         verify(notificationRepository, never()).save(any());
         verifyNoInteractions(messagingTemplate);

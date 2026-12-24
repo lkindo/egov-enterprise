@@ -208,7 +208,7 @@ describe('ApprovalReferencePanel (D4)', () => {
     await choose('최참조');
     fireEvent.click(screen.getByRole('button', { name: '참조자 지정 (1명)' }));
     await waitFor(() => expect(mocks.addReferences).toHaveBeenCalledWith(31, ['READER'], 4));
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('1명을 참조자로 지정했습니다. 이 문서에 처음 지정된 사람에게 알림이 갑니다.', 'success'));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('1명을 참조자로 지정했습니다. 이 문서에 처음 지정된 사람에게 알림이 갑니다(참조 알림을 끈 사람 제외).', 'success'));
     expect(screen.queryByRole('list', { name: '추가할 참조자' })).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '참조자 고르기' })).not.toBeInTheDocument();
   });
@@ -280,7 +280,7 @@ describe('ApprovalReferencePanel (D4)', () => {
     );
     await act(async () => { request.resolve(1); });
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(
-      '‘출장비 정산’ 문서: 1명을 참조자로 지정했습니다. 이 문서에 처음 지정된 사람에게 알림이 갑니다.',
+      '‘출장비 정산’ 문서: 1명을 참조자로 지정했습니다. 이 문서에 처음 지정된 사람에게 알림이 갑니다(참조 알림을 끈 사람 제외).',
       'success',
     ));
   });
@@ -328,8 +328,8 @@ describe('ApprovalReferencePanel — 알림 기능 유무', () => {
 
   it.each([
     [true,
-      '‘출장비 정산’ 문서에 1명을 참조자로 지정합니다: 최참조. 지정한 사람은 결재 의견과 처리 이력을 포함한 이 문서의 모든 차수를 계속 읽고, 이 차수가 최종 승인·반려되면 알림을 받습니다. 지정은 되돌릴 수 없습니다.',
-      '1명을 참조자로 지정했습니다. 이 문서에 처음 지정된 사람에게 알림이 갑니다.'],
+      '‘출장비 정산’ 문서에 1명을 참조자로 지정합니다: 최참조. 지정한 사람은 결재 의견과 처리 이력을 포함한 이 문서의 모든 차수를 계속 읽고, 이 차수가 최종 승인·반려되면 알림을 받습니다(참조 알림을 끈 사람 제외). 지정은 되돌릴 수 없습니다.',
+      '1명을 참조자로 지정했습니다. 이 문서에 처음 지정된 사람에게 알림이 갑니다(참조 알림을 끈 사람 제외).'],
     [false,
       '‘출장비 정산’ 문서에 1명을 참조자로 지정합니다: 최참조. 지정한 사람은 결재 의견과 처리 이력을 포함한 이 문서의 모든 차수를 계속 읽습니다. 지정은 되돌릴 수 없습니다.',
       '1명을 참조자로 지정했습니다.'],

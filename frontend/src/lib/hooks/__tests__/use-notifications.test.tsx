@@ -316,27 +316,17 @@ describe('useNotifications', () => {
       await waitFor(() => expect(result.current.notifications).toHaveLength(2));
     });
 
-    it('제목으로 종류를 추론한다 — 보안/시스템/그 외', async () => {
+    it('분류는 서버가 저장한 값만 쓰고 제목으로 짐작하지 않는다', async () => {
       mockFetch([
         { ...NOTIF, notiSn: 1, notiTtlNm: '보안 경고' },
-        { ...NOTIF, notiSn: 2, notiTtlNm: '시스템 점검' },
-        { ...NOTIF, notiSn: 3, notiTtlNm: '댓글이 달렸습니다' },
+        { ...NOTIF, notiSn: 2, notiTtlNm: '새 댓글', categoryNm: '게시판', notiSeNm: '내 글의 댓글' },
       ], 0);
 
       const { result } = renderHook(() => useNotifications());
 
-      await waitFor(() => expect(result.current.notifications).toHaveLength(3));
-      // 종류가 어긋나면 보안 알림이 일반 알림 색으로 표시돼 눈에 띄지 않는다.
-      expect(result.current.notifications.map(n => n.type))
-        .toEqual(['SECURITY', 'SYSTEM', 'ACTIVITY']);
-    });
-
-    it('서버가 명시한 종류가 추론보다 우선한다', async () => {
-      mockFetch([{ ...NOTIF, notiTtlNm: '보안 경고', type: 'INFO' }], 0);
-
-      const { result } = renderHook(() => useNotifications());
-
-      await waitFor(() => expect(result.current.notifications[0]?.type).toBe('INFO'));
+      await waitFor(() => expect(result.current.notifications).toHaveLength(2));
+      expect(result.current.notifications.map(n => [n.notiSn, n.categoryNm, n.notiSeNm]))
+        .toEqual(expect.arrayContaining([[1, null, null], [2, '게시판', '내 글의 댓글']]));
     });
 
     it('readYn 이 없으면 미읽음으로 본다', async () => {

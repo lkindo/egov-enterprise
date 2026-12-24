@@ -120,6 +120,8 @@ export { saveReportBoxOpinionOperation } from './generated-operations/reportbox'
 export { getPollOperation } from './generated-operations/poll';
 export { updatePollOperation } from './generated-operations/poll';
 export { deletePollOperation } from './generated-operations/poll';
+export { getNotificationSettingsOperation } from './generated-operations/notification';
+export { changeNotificationSettingOperation } from './generated-operations/notification';
 export { addBookmarkOperation } from './generated-operations/menu';
 export { removeBookmarkOperation } from './generated-operations/menu';
 export { getMemoReportOperation } from './generated-operations/memoreport';

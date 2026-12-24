@@ -1,5 +1,6 @@
 package nuri.business.service.memoreport;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.notification.NotificationTopic;
 
 import nuri.business.domain.memoreport.MemoReport;
 import nuri.business.domain.memoreport.MemoReportParties;
@@ -290,7 +291,7 @@ public class MemoReportService {
         // 받은 사람에게 알린다. 자기에게 보낸 보고는 알리지 않는다.
         String recipient = dto.getRptrId();
         if (StringUtils.hasText(recipient) && !recipient.equals(userId)) {
-            publishNotification(recipient, "메모 보고가 도착했습니다", titleOf(dto.getRptTtl()), MEMO_REPORT_ROUTE);
+            publishNotification(MemoReportNotificationTopics.ARRIVED, recipient, "메모 보고가 도착했습니다", titleOf(dto.getRptTtl()), MEMO_REPORT_ROUTE);
         }
         return memoRptSn;
     }
@@ -315,12 +316,12 @@ public class MemoReportService {
      * 같은 FK 위반이 난다. 잠금은 계정 삭제({@code UserService} 의 사용자 행 잠금)와 직렬화되고, 삭제가 이기면 행이 없어
      * 건너뛴다. 당사자가 둘이면 호출부가 먼저 {@link #lockPartiesInIdOrder} 로 삭제 경로와 같은 순서(식별자 오름차순)로 잠근다.
      */
-    private void publishNotification(String receiverEsntlId, String title, String content, String route) {
+    private void publishNotification(NotificationTopic topic, String receiverEsntlId, String title, String content, String route) {
         if (userRepository.findByEsntlIdForUpdate(receiverEsntlId).isEmpty()) {
             return;
         }
         eventPublisher.publishEvent(
-                new nuri.foundation.core.event.NotificationRequestedEvent(receiverEsntlId, title, content, route));
+                new nuri.foundation.core.event.NotificationRequestedEvent(topic, receiverEsntlId, title, content, route));
     }
 
     /**
@@ -425,7 +426,8 @@ public class MemoReportService {
                 parties.removeIf(party -> !StringUtils.hasText(party) || party.equals(actor));
                 lockPartiesInIdOrder(parties);
                 for (String party : parties) {
-                    publishNotification(party, "지시가 달린 메모 보고가 삭제되었습니다", titleOf(entity.getRptTtl()), MEMO_REPORT_ROUTE);
+                    publishNotification(MemoReportNotificationTopics.ORDER, party, "지시가 달린 메모 보고가 삭제되었습니다",
+                            titleOf(entity.getRptTtl()), MEMO_REPORT_ROUTE);
                 }
             }
             memoReportRepository.delete(entity);
@@ -467,7 +469,8 @@ public class MemoReportService {
         String author = entity.getUserId();
         String actor = SecurityUtil.getCurrentEsntlId().orElse(null);
         if (StringUtils.hasText(instrCn) && StringUtils.hasText(author) && !author.equals(actor)) {
-            publishNotification(author, replacing ? "메모 보고의 지시가 변경되었습니다" : "메모 보고에 지시가 달렸습니다",
+            publishNotification(MemoReportNotificationTopics.ORDER, author,
+                    replacing ? "메모 보고의 지시가 변경되었습니다" : "메모 보고에 지시가 달렸습니다",
                     titleOf(entity.getRptTtl()), MEMO_REPORT_SENT_ROUTE);
         }
     }

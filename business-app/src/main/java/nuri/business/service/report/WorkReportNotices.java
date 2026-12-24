@@ -15,6 +15,7 @@ import nuri.business.service.user.NotificationReceivers.LockedUsers;
 import nuri.foundation.core.event.NotificationRequestedEvent;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.notification.NotificationTopic;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
@@ -72,16 +73,17 @@ final class WorkReportNotices {
     }
 
     void arrived(WorkReport report, List<String> receiverIds, LockedUsers lockedUsers) {
-        send(receiverIds, lockedUsers, "업무 보고가 도착했습니다", report, RECEIVED_ROUTE);
+        send(WorkReportNotificationTopics.ARRIVED, receiverIds, lockedUsers, "업무 보고가 도착했습니다", report, RECEIVED_ROUTE);
     }
 
     void answered(WorkReport report, boolean replacing, LockedUsers lockedUsers) {
-        send(authorOf(report), lockedUsers, replacing ? "업무 보고의 의견이 바뀌었습니다" : "업무 보고에 의견이 달렸습니다", report, SENT_ROUTE);
+        send(WorkReportNotificationTopics.OPINION, authorOf(report), lockedUsers,
+                replacing ? "업무 보고의 의견이 바뀌었습니다" : "업무 보고에 의견이 달렸습니다", report, SENT_ROUTE);
     }
 
     /** 의견이 달린 보고를 관리자가 지웠다. 잠근 사람 가운데 지금도 의견을 남긴 사람과 작성자에게 알린다. */
     void removed(WorkReport report, List<String> answererIds, LockedUsers lockedUsers) {
-        send(peopleOf(report, answererIds), lockedUsers, "의견이 달린 업무 보고가 삭제되었습니다", report, RECEIVED_ROUTE);
+        send(WorkReportNotificationTopics.REMOVED, peopleOf(report, answererIds), lockedUsers, "의견이 달린 업무 보고가 삭제되었습니다", report, RECEIVED_ROUTE);
     }
 
     private List<String> peopleOf(WorkReport report, List<String> answererIds) {
@@ -97,10 +99,11 @@ final class WorkReportNotices {
         return receivers.esntlIdOf(report.getFrstRgtrId()).stream().toList();
     }
 
-    private void send(List<String> candidates, LockedUsers lockedUsers, String title, WorkReport report, String route) {
+    private void send(NotificationTopic topic, List<String> candidates, LockedUsers lockedUsers, String title, WorkReport report,
+            String route) {
         String actor = SecurityUtil.getCurrentEsntlId().orElse(null);
         List<String> others = candidates.stream().filter(id -> !id.equals(actor)).distinct().toList();
         receivers.notifiable(others, lockedUsers, READ_PERMISSION).forEach(receiver ->
-                eventPublisher.publishEvent(new NotificationRequestedEvent(receiver, title, report.getRptTtl(), route)));
+                eventPublisher.publishEvent(new NotificationRequestedEvent(topic, receiver, title, report.getRptTtl(), route)));
     }
 }

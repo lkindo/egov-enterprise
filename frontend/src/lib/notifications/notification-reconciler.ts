@@ -8,13 +8,13 @@ export interface Notification {
   /** 서버 첫 페이지 정렬 기준. 화면 표시용 notiDt와 분리해 reconcile 순서를 보존한다. */
   crtDt?: string | null;
   readYn: 'Y' | 'N';
-  type?: 'SECURITY' | 'SYSTEM' | 'ACTIVITY' | 'INFO';
+  /** 서버가 저장한 종류에서 찾은 분류와 이름. 종류를 저장하지 않던 때의 알림과 이 구성에 없는 종류는 null 이다. */
+  categoryNm?: string | null;
+  notiSeNm?: string | null;
   /** 알림을 눌렀을 때 갈 내부 경로. 목적지가 없거나 신뢰할 수 없으면 null. */
   linkUrl?: string | null;
 }
 
-export type NotificationKind = NonNullable<Notification['type']>;
-const NOTIFICATION_KINDS = new Set<NotificationKind>(['SECURITY', 'SYSTEM', 'ACTIVITY', 'INFO']);
 export const DEFAULT_NOTIFICATION_WINDOW_SIZE = 10;
 /** 이 훅이 실패를 직접 알리는 조회의 요청 설정 — 전역 실패 토스트를 띄우지 않는다. */
 export const QUIET = { suppressErrorToast: true } as const;
@@ -49,11 +49,6 @@ export function normalizeNotification(value: unknown): Notification | null {
   const notiCn = typeof value.notiCn === 'string' ? value.notiCn : '';
   if (!notiSn || !notiTtlNm) return null;
 
-  const inferredType: NotificationKind = notiTtlNm.includes('보안')
-    ? 'SECURITY'
-    : notiTtlNm.includes('시스템') ? 'SYSTEM' : 'ACTIVITY';
-  const suppliedType = typeof value.type === 'string' ? value.type as NotificationKind : null;
-  const type = suppliedType && NOTIFICATION_KINDS.has(suppliedType) ? suppliedType : inferredType;
   const createdAt = typeof value.crtDt === 'string' ? value.crtDt : null;
   const dateCandidate = typeof value.notiDt === 'string' && value.notiDt.trim()
     ? value.notiDt
@@ -69,7 +64,8 @@ export function normalizeNotification(value: unknown): Notification | null {
     notiDt: dateCandidate || '',
     crtDt: createdAt,
     readYn: value.readYn === 'Y' ? 'Y' : 'N',
-    type,
+    categoryNm: typeof value.categoryNm === 'string' ? value.categoryNm : null,
+    notiSeNm: typeof value.notiSeNm === 'string' ? value.notiSeNm : null,
     linkUrl,
   };
 }

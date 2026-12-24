@@ -102,7 +102,7 @@ public class DeptJobCommentService extends BaseAbstractService {
             // 쓴 사람은 잠갔으므로 남은 외래키는 업무뿐이다 — 쓰는 사이 업무가 지워졌다.
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
-        people.notifyReaders(receivers, lockedUsers, deptJob, "업무에 댓글이 등록되었습니다", null);
+        people.notifyReaders(DeptJobNotificationTopics.COMMENT, receivers, lockedUsers, deptJob, "업무에 댓글이 등록되었습니다", null);
         return commentSn;
     }
 

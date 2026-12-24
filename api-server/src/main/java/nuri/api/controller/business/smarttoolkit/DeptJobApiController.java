@@ -244,7 +244,7 @@ public class DeptJobApiController {
     }
 
     @Operation(summary = "부서 업무 댓글 등록",
-            description = "업무를 볼 수 있고 업무 수정 기능 권한이 있는 사람이 댓글을 씁니다. 등록자와 담당자 가운데 쓴 사람이 아닌 쪽에 알립니다.")
+            description = "업무를 볼 수 있고 업무 수정 기능 권한이 있는 사람이 댓글을 씁니다. 등록자와 담당자 가운데 쓴 사람이 아닌 쪽에 알립니다(댓글 알림을 끈 사람 제외).")
     @PostMapping("/{deptTaskSn}/comments")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#createDeptJobComment')")

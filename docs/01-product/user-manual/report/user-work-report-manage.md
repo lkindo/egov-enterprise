@@ -28,7 +28,7 @@ routes:
 | 작업 | 수행 주체/권한 | API 및 저장 방식 | 주요 제약 |
 |---|---|---|---|
 | 목록 조회 | `WORK_RPT_READ` | `GET /api/v1/work-reports` (`200`) | 본인은 내 보고만, `WORK_RPT_READ_ALL`은 전체 보고(`rptpSn DESC`). 받는 사람이 있으면 그 수가 함께 보입니다. |
-| 등록 | `WORK_RPT_CREATE` | `POST /api/v1/work-reports` (`201`) | 받는 사람은 20명까지 정할 수 있고 정하지 않아도 됩니다. 정하면 그 사람의 보고함으로 가고 알림이 갑니다. 승인 상태는 없습니다(`tb_rpt_info.rpt_stts_cd` 미사용). |
+| 등록 | `WORK_RPT_CREATE` | `POST /api/v1/work-reports` (`201`) | 받는 사람은 20명까지 정할 수 있고 정하지 않아도 됩니다. 정하면 그 사람의 보고함으로 가고 알림이 갑니다(보고 도착 알림을 끈 사람 제외). 승인 상태는 없습니다(`tb_rpt_info.rpt_stts_cd` 미사용). |
 | 수정 | 작성자 / `WORK_RPT_UPDATE_ALL`(받는 사람이 있는 보고는 작성자만) | `PUT /api/v1/work-reports/{rptpSn}` (`200`) | `version` 낙관적 잠금(`409 C013`), 기존 첨부 교체·제거 가능. 받는 사람은 바꿀 수 없고, 의견이 달리면 고칠 수 없습니다. 고치면 받은 사람에게 다시 `안 읽음`이 됩니다. |
 | 삭제 | 작성자 / `WORK_RPT_DELETE_ALL` | `DELETE /api/v1/work-reports/{rptpSn}?version={version}` (`200`) | **물리 삭제** + 미참조 첨부 해제. 조회 후 변경된 경우(`409 C013`) 최신 내용을 확인한 뒤 삭제해 주세요. 의견이 달린 보고는 `WORK_RPT_DELETE_ALL`만 삭제할 수 있습니다. |
 

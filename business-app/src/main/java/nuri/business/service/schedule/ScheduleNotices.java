@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import nuri.business.domain.schedule.Schedule;
 import nuri.business.domain.schedule.SchedulePeriod;
+import nuri.foundation.core.notification.NotificationTopic;
 
 /**
  * 한 번의 저장으로 알릴 일을 사람마다 모은다. 반복 일정을 함께 바꿔도 한 사람에게 하나만 가게 한다.
@@ -22,21 +23,23 @@ final class ScheduleNotices {
 
     /** 여러 일이 겹치면 앞의 것을 고른다. */
     enum Kind {
-        INVITED("일정에 초대되었습니다"),
-        EXCLUDED("일정 참석자에서 제외되었습니다"),
-        MOVED("일정의 날짜나 시각이 바뀌었습니다"),
-        RELOCATED("일정의 장소가 바뀌었습니다"),
-        CANCELLED("일정이 취소되었습니다"),
-        DECLINED("참석자가 불참으로 답했습니다");
+        INVITED(ScheduleNotificationTopics.CHANGE, "일정에 초대되었습니다"),
+        EXCLUDED(ScheduleNotificationTopics.CHANGE, "일정 참석자에서 제외되었습니다"),
+        MOVED(ScheduleNotificationTopics.CHANGE, "일정의 날짜나 시각이 바뀌었습니다"),
+        RELOCATED(ScheduleNotificationTopics.CHANGE, "일정의 장소가 바뀌었습니다"),
+        CANCELLED(ScheduleNotificationTopics.CHANGE, "일정이 취소되었습니다"),
+        DECLINED(ScheduleNotificationTopics.ANSWER, "참석자가 불참으로 답했습니다");
 
+        private final NotificationTopic topic;
         private final String title;
 
-        Kind(String title) {
+        Kind(NotificationTopic topic, String title) {
+            this.topic = topic;
             this.title = title;
         }
     }
 
-    record Message(String title, String content, String url) {
+    record Message(NotificationTopic topic, String title, String content, String url) {
     }
 
     /** 알릴 일정 한 회차. 제외·취소는 바꾸기 전의 내용과 달력 주소를 싣는다 — 이제 볼 수 없는 사람에게 새 내용이 가지 않는다. */
@@ -87,7 +90,7 @@ final class ScheduleNotices {
         for (String person : receivers) {
             var chosen = byPerson.get(person).entrySet().iterator().next();
             Tally tally = chosen.getValue();
-            consumer.accept(person, new Message(chosen.getKey().title, tally.earliest().describe(tally.count() - 1),
+            consumer.accept(person, new Message(chosen.getKey().topic, chosen.getKey().title, tally.earliest().describe(tally.count() - 1),
                     tally.earliest().url()));
         }
     }

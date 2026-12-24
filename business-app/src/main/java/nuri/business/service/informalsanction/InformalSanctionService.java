@@ -281,7 +281,7 @@ public class InformalSanctionService {
         sanction.withdraw();
         lines.forEach(InformalSanctionDetail::cancel);
         history.updateResult(sanction);
-        notifier().notifyExisting(UUID.randomUUID(), activeApprovers, "결재가 회수되었습니다",
+        notifier().notifyExisting(UUID.randomUUID(), ApprovalNotificationTopics.RESULT, activeApprovers, "결재가 회수되었습니다",
                 documentLabel(sanction) + "를 신청자가 회수했습니다. 처리할 필요가 없습니다.", "/approvals");
     }
 
@@ -397,7 +397,7 @@ public class InformalSanctionService {
             ownLine.decideAsSubstitute(actor, "C".equals(aprvYn), opinion, LocalDateTime.now());
             sensitiveAudit.recordMutation(SUBSTITUTE_AUDIT_OPERATION,
                     id + "/" + sanction.getAtrzCycl().toPlainString() + "/" + principalId);
-            notifier.notifyExisting(UUID.randomUUID(), List.of(principalId),
+            notifier.notifyExisting(UUID.randomUUID(), ApprovalNotificationTopics.RESULT, List.of(principalId),
                     "대리결재가 처리되었습니다", documentLabel(sanction) + "를 부재 중 대리결재자가 "
                             + ("C".equals(aprvYn) ? "승인" : "반려") + "했습니다.", processedLink(id));
         } else {
@@ -433,7 +433,7 @@ public class InformalSanctionService {
         lines.forEach(InformalSanctionDetail::cancel);
         history.updateResult(sanction);
         notifier.publishFinalStatus(sanction, actor, opinion, lines);
-        notifier.notifyExisting(UUID.randomUUID(), otherActiveApprovers, "결재가 반려되었습니다",
+        notifier.notifyExisting(UUID.randomUUID(), ApprovalNotificationTopics.RESULT, otherActiveApprovers, "결재가 반려되었습니다",
                 documentLabel(sanction) + "를 다른 결재자가 반려했습니다. 처리할 필요가 없습니다.", "/approvals");
     }
 

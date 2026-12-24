@@ -138,6 +138,7 @@ class SanctionEventListenerTest {
         sanctionEventListener.handleStatusChanged(event);
 
         NotificationRequestedEvent requested = onlyPublished(NotificationRequestedEvent.class);
+        assertThat(requested.topic().code()).isEqualTo("APRV_RESULT");
         assertThat(requested.receiverEsntlId()).isEqualTo("USER_001");
         assertThat(requested.content()).isEqualTo("결재(번호 7)가 승인되었습니다.");
         assertThat(requested.linkUrl()).isEqualTo("/approvals?tab=SUBMITTED&doc=7");

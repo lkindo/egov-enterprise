@@ -44,18 +44,23 @@ public class Notification extends BaseEntity {
     @Column(length = 100)
     private String notiIvlVal;
 
+    /** 보낸 업무가 선언한 종류. 비면 종류를 저장하지 않던 때의 알림이다. */
+    @Column(length = 12)
+    private String notiSeCd;
+
     /**
      * [Phase 5.2] 빌더 전용 생성자.
      * @Builder.Default 이던 readYn 의 기본값("N")을 널병합으로 재현한다.
      */
     private Notification(Long notiSn, String notiTtlNm, String notiCn, String rcvrId,
-                         String readYn, String linkUrl) {
+                         String readYn, String linkUrl, String notiSeCd) {
         this.notiSn = notiSn;
         this.notiTtlNm = notiTtlNm;
         this.notiCn = notiCn;
         this.rcvrId = rcvrId;
         this.readYn = readYn != null ? readYn : "N";
         this.linkUrl = linkUrl;
+        this.notiSeCd = notiSeCd;
     }
 
     /**
@@ -65,8 +70,8 @@ public class Notification extends BaseEntity {
      */
     @Builder
     public static Notification create(Long notiSn, String notiTtlNm, String notiCn, String rcvrId,
-                                      String readYn, String linkUrl) {
-        return new Notification(notiSn, notiTtlNm, notiCn, rcvrId, readYn, linkUrl);
+                                      String readYn, String linkUrl, String notiSeCd) {
+        return new Notification(notiSn, notiTtlNm, notiCn, rcvrId, readYn, linkUrl, notiSeCd);
     }
 
     public void markAsRead() {

@@ -258,5 +258,6 @@ class EventApplicationServiceTest {
                 .extracting(NotificationRequestedEvent::receiverEsntlId, NotificationRequestedEvent::title,
                         NotificationRequestedEvent::content, NotificationRequestedEvent::linkUrl)
                 .containsExactly("applicant", title, content, "/events");
+        assertThat(sent.getValue().topic().code()).isEqualTo("EVNT_RESULT");
     }
 }

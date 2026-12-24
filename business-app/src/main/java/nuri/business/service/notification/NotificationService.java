@@ -35,6 +35,7 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final NotificationMapper notificationMapper;
+    private final NotificationTopics topics;
     /** 관리자 발송의 수신자 존재 확인 — 코어 사용자 도메인만 esntlId 를 해석할 수 있다(메일·문자 수신자 해석과 같은 축). */
     private final UserContactService userContactService;
     private final DurableWorkPort durableWork;
@@ -42,14 +43,18 @@ public class NotificationService {
 
     /**
      * 받은 알림 목록. {@code readYn} 은 비우면 전체, {@code N} 이면 읽지 않은 알림, {@code Y} 면 읽은 알림이다.
-     * 그 밖의 값은 조건을 조용히 버리지 않고 거부한다 — 버리면 '읽지 않은 알림' 탭이 전체를 보인다.
+     * {@code category} 는 비우면 모든 분류다. 그 밖의 값은 조건을 조용히 버리지 않고 거부한다 — 버리면 거른 목록이 전체를 보인다.
      */
-    public Page<NotificationDto> getNotificationList(String userId, String keyword, String readYn, Pageable pageable) {
+    public Page<NotificationDto> getNotificationList(String userId, String keyword, String readYn, String category, Pageable pageable) {
         requireUserId(userId);
         String readFilter = normalizeReadFilter(readYn);
         String keywordFilter = hasText(keyword) ? keyword.trim() : null;
-        log.debug("Fetching notification list (keywordPresent={}, readFilter={})", keywordFilter != null, readFilter);
-        return notificationRepository.searchNotificationsByReceiver(userId, keywordFilter, readFilter, pageable)
+        boolean anyCategory = !hasText(category);
+        List<String> kinds = anyCategory ? List.of() : topics.codesIn(category.trim())
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "모르는 알림 분류입니다."));
+        log.debug("Fetching notification list (keywordPresent={}, readFilter={}, categoryPresent={})",
+                keywordFilter != null, readFilter, !anyCategory);
+        return notificationRepository.searchNotificationsByReceiver(userId, keywordFilter, readFilter, anyCategory, kinds, pageable)
                 .map(notificationMapper::toDto);
     }
 
@@ -75,9 +80,14 @@ public class NotificationService {
     public Long createNotification(String userId, NotificationDto dto) {
         requireUserId(userId);
         requireInternalLink(dto.getLinkUrl());
-        return createForEvent(new NotificationRequestedEvent(userId, dto.getNotiTtlNm(), dto.getNotiCn(), dto.getLinkUrl()));
+        return createForEvent(new NotificationRequestedEvent(DirectNotificationTopics.SENT, userId,
+                dto.getNotiTtlNm(), dto.getNotiCn(), dto.getLinkUrl()));
     }
 
+    /**
+     * 알림과 전달 의도를 저장한다. 받는 사람이 껐는지는 업무의 요청을 받는 쪽({@code NotificationRequestListener})이 먼저 본다. 전달 의도의
+     * 지문에는 종류를 넣지 않는다 — 넣으면 종류가 없던 때에 저장한 의도를 다시 요청할 때 다른 요청으로 보고 거부한다.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public Long createForEvent(NotificationRequestedEvent event) {
         requireUserId(event.receiverEsntlId());
@@ -85,7 +95,7 @@ public class NotificationService {
         DurableWork work = durableWork.enqueueOnce(NotificationDeliveryIntent.key(event), NotificationDeliveryWorkHandler.TYPE, () -> {
             Notification saved = notificationRepository.save(Notification.builder()
                     .notiTtlNm(event.title()).notiCn(event.content()).rcvrId(event.receiverEsntlId())
-                    .linkUrl(event.linkUrl()).build());
+                    .linkUrl(event.linkUrl()).notiSeCd(event.topic().code()).build());
             return objectMapper.writeValueAsString(new NotificationDeliveryIntent(saved.getNotiSn(), event.receiverEsntlId(), fingerprint));
         });
         NotificationDeliveryIntent intent = objectMapper.readValue(work.payload(), NotificationDeliveryIntent.class);

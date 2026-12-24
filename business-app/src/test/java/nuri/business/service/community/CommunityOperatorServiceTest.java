@@ -306,6 +306,7 @@ class CommunityOperatorServiceTest {
         List<NotificationRequestedEvent> notices = published.getAllValues().stream()
                 .map(NotificationRequestedEvent.class::cast).toList();
         assertThat(notices).extracting(NotificationRequestedEvent::receiverEsntlId).containsExactly("ESNTL_ADMIN", OPERATOR);
+        assertThat(notices).allSatisfy(notice -> assertThat(notice.topic().code()).isEqualTo("CMNTY_APPLY"));
         assertThat(notices.get(1).linkUrl()).isEqualTo("/cop/cmy/selectCommunityDetail/" + A);
         ArgumentCaptor<CommunityUser> request = ArgumentCaptor.forClass(CommunityUser.class);
         verify(memberships).save(request.capture());

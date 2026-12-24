@@ -74,7 +74,7 @@ class AsyncTransactionalListenerArchTest {
         }
 
         // 게이트 무결성(false-green 방지): @Async 스캔이 조용히 0에 수렴하면 vacuous 통과가 되므로 차단.
-        // (현재 @Async 메서드: NotificationEventListener/WebAuditLogListener/LogService/Sms·MailAsyncProcessor/
+        // (현재 @Async 메서드: WebAuditLogListener/LogService/Sms·MailAsyncProcessor/
         //  Sanction·BoardEventListener 등 다수 → 하한 3 은 넉넉한 안전선)
         if (asyncMethodCount < 3) {
             fail("게이트 무결성 파손: @Async 메서드 스캔 건수(" + asyncMethodCount

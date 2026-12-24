@@ -43,6 +43,19 @@ public class NotificationDto {
     @Schema(description = "수신자 ID", accessMode = Schema.AccessMode.READ_ONLY)
     private String rcvrId;
 
+    @Size(max = 12)
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    @Schema(description = "알림 종류 코드. 종류를 저장하지 않던 때의 알림은 비어 있다.", accessMode = Schema.AccessMode.READ_ONLY)
+    private String notiSeCd;
+
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    @Schema(description = "알림 종류 이름. 이 구성에 없는 종류면 비어 있다.", accessMode = Schema.AccessMode.READ_ONLY)
+    private String notiSeNm;
+
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+    @Schema(description = "알림 분류 이름. 이 구성에 없는 종류면 비어 있다.", accessMode = Schema.AccessMode.READ_ONLY)
+    private String categoryNm;
+
     @Size(max = 1)
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
     @Schema(description = "읽음 여부", accessMode = Schema.AccessMode.READ_ONLY)

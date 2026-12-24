@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 465,
-    "generatedDescriptorCount": 465
+    "openApiOperationCount": 467,
+    "generatedDescriptorCount": 467
   },
   "target": {
     "generatedPercent": 100,
@@ -28,12 +28,12 @@
     ]
   },
   "summary": {
-    "total": 447,
-    "eligible": 423,
+    "total": 449,
+    "eligible": 425,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 423,
+      "generated": 425,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "c25e6c8c3c62907208ae15231eb3378d7a3a4ea8c487ca8e0ffbb93ff3e68443",
+  "inventoryHash": "c7d6c9ac327891d44b56c1499dd1078da3fcafbca1bc077823254f72da70bea0",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -144,6 +144,22 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "07163bd757a05ee7c50a"
+    },
+    {
+      "file": "frontend/src/app/admin/notifications/NotificationSettingsDialog.tsx",
+      "owner": "mutationFn",
+      "ordinal": 1,
+      "enclosingMethod": "mutationFn",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "executeGeneratedOperation",
+      "method": "put",
+      "target": "/api/v1/notifications/settings",
+      "operationId": "changeNotificationSetting",
+      "descriptorName": "changeNotificationSettingOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "9882cf3c26ce0d1e3df7"
     },
     {
       "file": "frontend/src/app/admin/system/logs/LogDashboardClient.tsx",
@@ -624,6 +640,22 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "9f76e6bc54c4438a762f"
+    },
+    {
+      "file": "frontend/src/lib/hooks/use-notification-settings.ts",
+      "owner": "queryFn",
+      "ordinal": 1,
+      "enclosingMethod": "useNotificationSettings",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "executeGeneratedOperation",
+      "method": "get",
+      "target": "/api/v1/notifications/settings",
+      "operationId": "getNotificationSettings",
+      "descriptorName": "getNotificationSettingsOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "5ff1cce41167a3244256"
     },
     {
       "file": "frontend/src/lib/hooks/use-notifications.ts",

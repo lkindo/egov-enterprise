@@ -11,6 +11,7 @@ import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.service.user.NotificationReceivers;
 import nuri.business.service.user.NotificationReceivers.LockedUsers;
 import nuri.foundation.core.event.NotificationRequestedEvent;
+import nuri.foundation.core.notification.NotificationTopic;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
@@ -59,15 +60,16 @@ final class DeptJobPeople {
     }
 
     /** 잠근 사람 가운데 업무 소식을 받을 수 있는 사람에게만 알린다. */
-    void notifyReaders(Collection<String> candidates, LockedUsers lockedUsers, DeptJob deptJob, String title, String detail) {
-        notifiable(candidates, lockedUsers).forEach(receiver -> notify(receiver, deptJob, title, detail));
+    void notifyReaders(NotificationTopic topic, Collection<String> candidates, LockedUsers lockedUsers, DeptJob deptJob, String title,
+            String detail) {
+        notifiable(candidates, lockedUsers).forEach(receiver -> notify(topic, receiver, deptJob, title, detail));
     }
 
     /** 업무 화면으로 가는 알림을 요청한다. 발행하는 트랜잭션이 취소되면 알림도 남지 않는다. */
-    void notify(String receiverEsntlId, DeptJob deptJob, String title, String detail) {
+    void notify(NotificationTopic topic, String receiverEsntlId, DeptJob deptJob, String title, String detail) {
         String name = deptJob.getDeptTaskNm() != null && !deptJob.getDeptTaskNm().isBlank()
                 ? deptJob.getDeptTaskNm() : "(업무명 없음)";
-        eventPublisher.publishEvent(new NotificationRequestedEvent(receiverEsntlId, title,
+        eventPublisher.publishEvent(new NotificationRequestedEvent(topic, receiverEsntlId, title,
                 detail == null ? name : name + " (" + detail + ")",
                 "/smart-toolkit/dept-job/" + deptJob.getDeptTaskSn()));
     }

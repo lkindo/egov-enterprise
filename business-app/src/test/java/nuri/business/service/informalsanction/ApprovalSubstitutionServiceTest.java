@@ -151,6 +151,7 @@ class ApprovalSubstitutionServiceTest {
         assertThat(events.getAllValues()).anySatisfy(event -> {
             assertThat(event).isInstanceOf(NotificationRequestedEvent.class);
             assertThat(((NotificationRequestedEvent) event).receiverEsntlId()).isEqualTo("first");
+            assertThat(((NotificationRequestedEvent) event).topic().code()).isEqualTo("APRV_RESULT");
         });
     }
 
@@ -435,6 +436,7 @@ class ApprovalSubstitutionServiceTest {
         verify(eventPublisher, org.mockito.Mockito.times(2)).publishEvent(captor.capture());
         assertThat(captor.getAllValues()).extracting(NotificationRequestedEvent::receiverEsntlId)
                 .containsExactlyInAnyOrder("first", "sub");
+        assertThat(captor.getAllValues()).allSatisfy(notice -> assertThat(notice.topic().code()).isEqualTo("APRV_TODO"));
     }
 
     @Test

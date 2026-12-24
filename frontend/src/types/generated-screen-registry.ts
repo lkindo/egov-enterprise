@@ -410,6 +410,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "entry": {"permissions":["NOTI_READ"],"mode":"ANY"},
     "permissions": [
       {"code":"DEPT_READ","action":"READ","source":"display"},
+      {"code":"NOTI_ACK","action":"ACK","source":"display"},
       {"code":"NOTI_DISPATCH","action":"DISPATCH","source":"write"},
       {"code":"NOTI_READ","action":"READ","source":"entry"},
       {"code":"USER_READ","action":"READ","source":"display"}

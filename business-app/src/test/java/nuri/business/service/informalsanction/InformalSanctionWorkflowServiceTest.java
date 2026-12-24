@@ -299,6 +299,7 @@ class InformalSanctionWorkflowServiceTest {
         //   아직 차례가 오지 않았던 다음 단계(next)와 반려한 본인에게는 알리지 않는다.
         assertThat(events(NotificationRequestedEvent.class)).singleElement().satisfies(notification -> {
             assertThat(notification.receiverEsntlId()).isEqualTo("peer");
+            assertThat(notification.topic().code()).isEqualTo("APRV_RESULT");
             assertThat(notification.title()).isEqualTo("결재가 반려되었습니다");
             assertThat(notification.content()).contains("「원래 제목」", "번호 7", "다른 결재자가 반려했습니다");
             assertThat(notification.linkUrl()).isEqualTo("/approvals");

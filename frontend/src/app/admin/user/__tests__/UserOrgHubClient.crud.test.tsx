@@ -1096,7 +1096,7 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
   });
 
   it('사용자 삭제 확인은 실제로 일어나는 일과 되돌릴 수 있는 대안을 말한다', async () => {
-    // 서버는 게시글·댓글을 시스템 관리자로 옮기고 주소록·알림·커뮤니티 가입 정보·로그인 정책을 지운다. 로그인만 막는 비활성화가 같은
+    // 서버는 게시글·댓글을 시스템 관리자로 옮기고 주소록·알림과 수신 설정·커뮤니티 가입 정보·로그인 정책을 지운다. 로그인만 막는 비활성화가 같은
     //   화면에 있다. 기능별 낱말은 그 기능의 마커 블록에 있어, 블록과 함께 빠지는 기능 소유 파일로 기대 문장을 가른다(가이드 §4.2) —
     //   원본은 모든 기능이 있어 종전 문장 그대로다.
     const words = (pairs: readonly (readonly [string, string])[]) => keepInProjection(pairs, ([, file]) => file).map(([word]) => word);
@@ -1106,7 +1106,7 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     ]);
     const removed = [...words([
       ['주소록', 'frontend/src/extensions/addressbook/shell-links.ts'],
-      ['알림', 'frontend/src/extensions/notification/delivery-channels.ts'],
+      ['알림·수신 설정', 'frontend/src/extensions/notification/delivery-channels.ts'],
       ['커뮤니티 가입 정보', 'frontend/src/app/admin/community/page.tsx'],
     ]), '로그인 정책'];
     mockConfirm.mockResolvedValue(false);

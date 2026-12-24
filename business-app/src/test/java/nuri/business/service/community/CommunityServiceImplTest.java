@@ -635,6 +635,7 @@ class CommunityServiceImplTest {
                 .map(e -> ((nuri.foundation.core.event.NotificationRequestedEvent) e).receiverEsntlId()).toList();
         assertThat(receivers).containsExactly("ADMIN_1", "ADMIN_2");
         var first = (nuri.foundation.core.event.NotificationRequestedEvent) events.getAllValues().get(0);
+        assertThat(first.topic().code()).isEqualTo("CMNTY_APPLY");
         assertThat(first.linkUrl()).isEqualTo("/admin/help?tab=COMMUNITY");
         assertThat(first.content()).contains("사진 동호회");
 
@@ -645,6 +646,7 @@ class CommunityServiceImplTest {
         communityService.approveMember(101L, "user1");
         verify(eventPublisher, times(1)).publishEvent(events.capture());
         var approved = (nuri.foundation.core.event.NotificationRequestedEvent) events.getValue();
+        assertThat(approved.topic().code()).isEqualTo("CMNTY_RESULT");
         assertThat(approved.receiverEsntlId()).isEqualTo("user1");
         assertThat(approved.title()).isEqualTo("커뮤니티 가입이 승인되었습니다");
         assertThat(approved.linkUrl()).isEqualTo("/cop/cmy/selectCommunityDetail/101");
@@ -654,6 +656,7 @@ class CommunityServiceImplTest {
         communityService.rejectMember(101L, "user2");
         verify(eventPublisher, times(1)).publishEvent(events.capture());
         var rejected = (nuri.foundation.core.event.NotificationRequestedEvent) events.getValue();
+        assertThat(rejected.topic().code()).isEqualTo("CMNTY_RESULT");
         assertThat(rejected.receiverEsntlId()).isEqualTo("user2");
         assertThat(rejected.title()).isEqualTo("커뮤니티 가입 신청이 반려되었습니다");
     }

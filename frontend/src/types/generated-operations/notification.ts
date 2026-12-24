@@ -6,7 +6,45 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseIntegerResponseSchema, ApiResponseLongResponseSchema, ApiResponseVoidResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseNotificationDtoResponseSchema, ApiResponsePageResponseNotificationDtoResponseSchema, NotificationDispatchRequestRequestSchema, NotificationDtoRequestSchema, NotificationDtoResponseSchema, PageResponseNotificationDtoResponseSchema } from '../generated-zod/notification';
+import { ApiResponseListNotificationSettingGroupDtoResponseSchema, ApiResponseNotificationDtoResponseSchema, ApiResponsePageResponseNotificationDtoResponseSchema, NotificationDispatchRequestRequestSchema, NotificationDtoRequestSchema, NotificationDtoResponseSchema, NotificationSettingGroupDtoResponseSchema, NotificationSettingRequestRequestSchema, PageResponseNotificationDtoResponseSchema } from '../generated-zod/notification';
+
+export const getNotificationSettingsOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "getNotificationSettings",
+  method: "get",
+  path: "/api/v1/notifications/settings",
+  requestKind: "none",
+  responseKind: "json",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: null,
+  querySchema: null,
+  requestSchema: null,
+  responseSchema: z.array(z.lazy(() => NotificationSettingGroupDtoResponseSchema)),
+  envelopeSchema: ApiResponseListNotificationSettingGroupDtoResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const changeNotificationSettingOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "changeNotificationSetting",
+  method: "put",
+  path: "/api/v1/notifications/settings",
+  requestKind: "json",
+  responseKind: "void",
+  requestRequired: true,
+  multipartParts: null,
+  pathSchema: null,
+  querySchema: null,
+  requestSchema: NotificationSettingRequestRequestSchema.strict(),
+  responseSchema: null,
+  envelopeSchema: ApiResponseVoidResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
 
 export const getNotificationsOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -18,7 +56,7 @@ export const getNotificationsOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: null,
-  querySchema: z.object({ "searchWrd": z.string().optional(), "readYn": z.string().optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
+  querySchema: z.object({ "searchWrd": z.string().optional(), "readYn": z.string().optional(), "category": z.string().optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
   requestSchema: null,
   responseSchema: z.lazy(() => PageResponseNotificationDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponseNotificationDtoResponseSchema,
@@ -41,7 +79,7 @@ export const createNotificationOperation = /*#__PURE__*/ (() => {
   requestSchema: NotificationDtoRequestSchema.strict(),
   responseSchema: z.number().int(),
   envelopeSchema: ApiResponseLongResponseSchema,
-  requestForbiddenPaths: [["notiSn"],["notiDt"],["notiIvlVal"],["rcvrId"],["readYn"],["crtDt"]],
+  requestForbiddenPaths: [["notiSn"],["notiDt"],["notiIvlVal"],["rcvrId"],["notiSeCd"],["notiSeNm"],["categoryNm"],["readYn"],["crtDt"]],
   responseForbiddenPaths: [],
   });
 })();

@@ -91,7 +91,7 @@ public class MailAsyncProcessor {
         UUID eventId = UUID.nameUUIDFromBytes(
                 ("MAIL_FAILURE:" + emlDsptchSn + ":" + queuedAt).getBytes(StandardCharsets.UTF_8));
         sentMailRepository.findById(emlDsptchSn).ifPresent(mail -> eventPublisher.publishEvent(
-                new nuri.foundation.core.event.NotificationRequestedEvent(eventId, senderEsntlId,
+                new nuri.foundation.core.event.NotificationRequestedEvent(eventId, MailNotificationTopics.FAILED, senderEsntlId,
                         uncertain ? "메일 발송 결과 미확정" : "메일 발송 실패",
                         uncertain ? "메일이 이미 전달됐을 수 있습니다. 중복 발송을 피하려면 발신 이력과 수신 여부를 확인해 주세요."
                                 : failureNotice(mail.getEmlTtl(), mail.getRcvrNm()), MAIL_HISTORY_PATH)));

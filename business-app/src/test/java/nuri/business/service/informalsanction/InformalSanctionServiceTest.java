@@ -332,6 +332,7 @@ class InformalSanctionServiceTest {
         verify(eventPublisher, times(1)).publishEvent(events.capture());
         var event = (nuri.foundation.core.event.NotificationRequestedEvent) events.getValue();
         assertThat(event.receiverEsntlId()).isEqualTo("boss1");
+        assertThat(event.topic().code()).isEqualTo("APRV_RESULT");
         assertThat(event.title()).isEqualTo("결재가 회수되었습니다");
         assertThat(event.linkUrl()).isEqualTo("/approvals");
     }

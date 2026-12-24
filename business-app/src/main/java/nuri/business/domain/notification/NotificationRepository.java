@@ -15,14 +15,18 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
 
+    /** {@code anyKind} 가 거짓이면 {@code notiSeCds} 의 종류만 찾는다. */
     @Query("SELECT n FROM Notification n WHERE n.rcvrId = :rcvrId "
             + "AND (:keyword IS NULL OR n.notiTtlNm LIKE %:keyword% OR n.notiCn LIKE %:keyword%) "
             + "AND (:readYn IS NULL OR n.readYn = :readYn) "
+            + "AND (:anyKind = TRUE OR n.notiSeCd IN :notiSeCds) "
             + "ORDER BY n.crtDt DESC, n.notiSn DESC")
     Page<Notification> searchNotificationsByReceiver(
             @Param("rcvrId") String rcvrId,
             @Param("keyword") String keyword,
             @Param("readYn") String readYn,
+            @Param("anyKind") boolean anyKind,
+            @Param("notiSeCds") List<String> notiSeCds,
             Pageable pageable);
 
     Optional<Notification> findByNotiSnAndRcvrId(Long notiSn, String rcvrId);

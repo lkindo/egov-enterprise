@@ -121,6 +121,7 @@ class ScheduleParticipationTest {
     }
 
     private List<Tuple> notices() {
+        assertThat(events).allSatisfy(event -> assertThat(((NotificationRequestedEvent) event).topic().code()).isEqualTo("SCHDL_CHANGE"));
         return events.stream().map(NotificationRequestedEvent.class::cast)
                 .map(event -> tuple(event.receiverEsntlId(), event.title(), event.content(), event.linkUrl())).toList();
     }

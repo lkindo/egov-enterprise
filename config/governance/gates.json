@@ -1355,6 +1355,10 @@
           "source": "api-server/src/test/java/nuri/api/schema/NotificationDurabilityIntegrationTest.java"
         },
         {
+          "id": "DB-NOTIFICATION-SETTINGS",
+          "source": "api-server/src/test/java/nuri/api/schema/NotificationSettingIntegrationTest.java"
+        },
+        {
           "id": "DB-PROTECTED-ACCOUNT-ADMINISTRATION",
           "source": "api-server/src/test/java/nuri/api/schema/ProtectedAccountAdministrationIntegrationTest.java"
         },

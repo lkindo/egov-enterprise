@@ -1,5 +1,7 @@
 package nuri.foundation.core.event;
 
+import nuri.foundation.core.notification.NotificationTopic;
+
 /**
  * 어떤 업무 사건이 특정 사용자에게 알릴 만한 일이 되었다.
  *
@@ -12,6 +14,7 @@ package nuri.foundation.core.event;
  * <p>업무 트랜잭션 안에서 동기로 발행한다. 소비자는 알림과 전달 의도를 같은 트랜잭션에
  * 저장하며, 외부 전달만 커밋된 작업으로 재시도한다. 재발행은 같은 eventId를 보존한다.
  *
+ * @param topic           알림의 종류. 받는 사람이 끈 종류면 알림을 만들지 않는다(보낸 업무의 결과는 달라지지 않는다)
  * @param receiverEsntlId 수신자 고유 ID(esntlId). {@code tb_user_noti.rcvr_id} 축과 같다 —
  *                        loginId 를 넣으면 알림이 아무에게도 보이지 않는다
  * @param title           알림 제목({@code noti_ttl_nm}, 100자)
@@ -20,6 +23,7 @@ package nuri.foundation.core.event;
  */
 public record NotificationRequestedEvent(
         java.util.UUID eventId,
+        NotificationTopic topic,
         String receiverEsntlId,
         String title,
         String content,
@@ -28,10 +32,11 @@ public record NotificationRequestedEvent(
 
     public NotificationRequestedEvent {
         java.util.Objects.requireNonNull(eventId, "eventId");
+        java.util.Objects.requireNonNull(topic, "topic");
     }
 
-    public NotificationRequestedEvent(String receiverEsntlId, String title, String content, String linkUrl) {
-        this(java.util.UUID.randomUUID(), receiverEsntlId, title, content, linkUrl);
+    public NotificationRequestedEvent(NotificationTopic topic, String receiverEsntlId, String title, String content, String linkUrl) {
+        this(java.util.UUID.randomUUID(), topic, receiverEsntlId, title, content, linkUrl);
     }
 
     /** 수신자가 없으면 알림을 만들 수 없다 — 발행 측에서 걸러야 하지만 소비 측도 방어한다. */

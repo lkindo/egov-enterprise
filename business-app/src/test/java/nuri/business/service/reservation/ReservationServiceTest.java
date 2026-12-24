@@ -258,6 +258,7 @@ class ReservationServiceTest {
                 org.assertj.core.api.Assertions.tuple("A", "예약이 바뀌었습니다", "/reservations/mine"),
                 org.assertj.core.api.Assertions.tuple("A", "예약이 취소되었습니다", "/reservations/mine"));
         assertThat(((NotificationRequestedEvent) events.getLast()).content()).contains("대회의실", "10:00 ~ 11:00", "시설 점검");
+        assertThat(events).allSatisfy(event -> assertThat(((NotificationRequestedEvent) event).topic().code()).isEqualTo("RSVT_CHANGE"));
         verify(users, never()).findByEsntlIdForUpdate("M");
     }
 

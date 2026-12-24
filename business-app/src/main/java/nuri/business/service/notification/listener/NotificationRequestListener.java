@@ -3,6 +3,7 @@ package nuri.business.service.notification.listener;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.service.notification.NotificationService;
+import nuri.business.service.notification.NotificationSettingService;
 import nuri.foundation.core.event.NotificationRequestedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -31,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class NotificationRequestListener {
 
     private final NotificationService notificationService;
+    private final NotificationSettingService notificationSettingService;
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
@@ -38,6 +40,10 @@ public class NotificationRequestListener {
         if (!event.hasReceiver()) {
             // 발행 측에서 걸러야 하지만, 수신자 없는 알림 행은 아무도 볼 수 없는 쓰레기가 된다.
             log.warn("수신자 없는 알림 요청을 무시합니다");
+            return;
+        }
+        if (notificationSettingService.declines(event.receiverEsntlId(), event.topic())) {
+            // 보낸 사람에게도 로그에도 알리지 않는다. 받는 사람이 껐다는 사실은 본인만 안다.
             return;
         }
         notificationService.createForEvent(event);

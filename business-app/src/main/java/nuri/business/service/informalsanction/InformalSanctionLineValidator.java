@@ -130,7 +130,7 @@ final class InformalSanctionLineValidator {
                 .toList());
         UUID eventId = UUID.randomUUID();
         plan.firstTime().forEach(receiver -> eventPublisher.publishEvent(new NotificationRequestedEvent(eventId,
-                receiver, "참조로 지정되었습니다", documentLabel(sanction)
+                ApprovalNotificationTopics.REFERENCE, receiver, "참조로 지정되었습니다", documentLabel(sanction)
                         + "를 참조로 받았습니다. 결재함의 '참조된 결재' 에서 읽을 수 있습니다.",
                 referencedLink(sanction.getIfmlAtrzSn()))));
     }

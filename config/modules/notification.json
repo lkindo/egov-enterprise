@@ -13,7 +13,8 @@
   },
   "owns": {
     "tables": [
-      "tb_user_noti"
+      "tb_user_noti",
+      "tb_user_noti_stng"
     ],
     "sequences": [],
     "sharedTables": [],
@@ -21,6 +22,7 @@
       "src/app/components/layout/header-notifications.tsx",
       "src/app/components/ui/app-notification-drawer.tsx",
       "src/lib/hooks/use-notifications.ts",
+      "src/lib/hooks/use-notification-settings.ts",
       "src/services/foundation/system/NotificationAdminService.ts",
       "src/app/admin/notifications",
       "src/extensions/notification"
@@ -45,6 +47,10 @@
       },
       {
         "file": "api-server/src/test/java/nuri/api/schema/NotificationDurabilityIntegrationTest.java",
+        "alsoRequires": []
+      },
+      {
+        "file": "api-server/src/test/java/nuri/api/schema/NotificationSettingIntegrationTest.java",
         "alsoRequires": []
       }
     ],
@@ -71,7 +77,63 @@
         "reason": "알림 기능이 없으면 머리글의 알림 벨만 사라지고 다른 기능은 그대로입니다."
       }
     ],
-    "ports": []
+    "ports": [
+      {
+        "to": "board",
+        "port": "NotificationTopicProvider",
+        "reason": "이 기능이 없으면 그 기능이 보내는 알림도 없어, 수신 설정과 알림 센터의 분류에서 게시판 항목만 보이지 않습니다."
+      },
+      {
+        "to": "community",
+        "port": "NotificationTopicProvider",
+        "reason": "이 기능이 없으면 그 기능이 보내는 알림도 없어, 수신 설정과 알림 센터의 분류에서 커뮤니티 항목만 보이지 않습니다."
+      },
+      {
+        "to": "event",
+        "port": "NotificationTopicProvider",
+        "reason": "이 기능이 없으면 그 기능이 보내는 알림도 없어, 수신 설정과 알림 센터의 분류에서 행사 항목만 보이지 않습니다."
+      },
+      {
+        "to": "informalsanction",
+        "port": "NotificationTopicProvider",
+        "reason": "이 기능이 없으면 그 기능이 보내는 알림도 없어, 수신 설정과 알림 센터의 분류에서 결재 항목만 보이지 않습니다."
+      },
+      {
+        "to": "mail",
+        "port": "NotificationTopicProvider",
+        "reason": "이 기능이 없으면 그 기능이 보내는 알림도 없어, 수신 설정과 알림 센터의 분류에서 메일 항목만 보이지 않습니다."
+      },
+      {
+        "to": "memoreport",
+        "port": "NotificationTopicProvider",
+        "reason": "이 기능이 없으면 그 기능이 보내는 알림도 없어, 수신 설정과 알림 센터의 분류에서 메모 보고 항목만 보이지 않습니다."
+      },
+      {
+        "to": "note",
+        "port": "NotificationTopicProvider",
+        "reason": "이 기능이 없으면 그 기능이 보내는 알림도 없어, 수신 설정과 알림 센터의 분류에서 쪽지 항목만 보이지 않습니다."
+      },
+      {
+        "to": "report",
+        "port": "NotificationTopicProvider",
+        "reason": "이 기능이 없으면 그 기능이 보내는 알림도 없어, 수신 설정과 알림 센터의 분류에서 업무 보고 항목만 보이지 않습니다."
+      },
+      {
+        "to": "reservation",
+        "port": "NotificationTopicProvider",
+        "reason": "이 기능이 없으면 그 기능이 보내는 알림도 없어, 수신 설정과 알림 센터의 분류에서 예약 항목만 보이지 않습니다."
+      },
+      {
+        "to": "schedule",
+        "port": "NotificationTopicProvider",
+        "reason": "이 기능이 없으면 그 기능이 보내는 알림도 없어, 수신 설정과 알림 센터의 분류에서 일정 항목만 보이지 않습니다."
+      },
+      {
+        "to": "sms",
+        "port": "NotificationTopicProvider",
+        "reason": "이 기능이 없으면 그 기능이 보내는 알림도 없어, 수신 설정과 알림 센터의 분류에서 문자 항목만 보이지 않습니다."
+      }
+    ]
   },
   "requirements": [],
   "unassignedPermissions": []

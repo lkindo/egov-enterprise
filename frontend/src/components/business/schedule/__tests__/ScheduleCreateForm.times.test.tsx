@@ -287,7 +287,7 @@ describe('일정 입력 창의 참석자', () => {
     mocks.search.mockResolvedValue([{ esntlId: 'USR_ME', userNm: '나본인' }]);
     await pickAttendee(user, '나본인');
 
-    expect(mocks.toast).toHaveBeenCalledWith('등록한 사람은 참석자로 넣지 않아도 일정을 보고 미리 알림을 받습니다.', 'info');
+    expect(mocks.toast).toHaveBeenCalledWith('등록한 사람은 참석자로 넣지 않아도 일정을 볼 수 있고, 시작 알림을 끄지 않았으면 미리 알림도 받습니다.', 'info');
     expect(screen.queryByRole('list', { name: '참석자 목록' })).not.toBeInTheDocument();
   });
 

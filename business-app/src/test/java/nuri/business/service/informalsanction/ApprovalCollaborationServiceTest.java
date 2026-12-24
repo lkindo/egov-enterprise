@@ -169,8 +169,19 @@ class ApprovalCollaborationServiceTest {
     private List<NotificationRequestedEvent> notifications() {
         ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
         verify(eventPublisher, org.mockito.Mockito.atLeast(0)).publishEvent(events.capture());
-        return events.getAllValues().stream().filter(NotificationRequestedEvent.class::isInstance)
+        List<NotificationRequestedEvent> sent = events.getAllValues().stream().filter(NotificationRequestedEvent.class::isInstance)
                 .map(NotificationRequestedEvent.class::cast).toList();
+        // 할 일을 알리는 문구가 끌 수 있는 종류로 나가면 받는 사람이 놓친다.
+        java.util.Map<String, String> kinds = java.util.Map.of("결재 순서 도래", "APRV_TODO",
+                "결재 재알림", "APRV_TODO",
+                "보완 요청이 왔습니다", "APRV_TODO",
+                "보완 답변이 왔습니다", "APRV_TODO",
+                "결재한 문서의 내용이 바뀌었습니다", "APRV_RESULT",
+                "결재선에서 빠졌습니다", "APRV_RESULT",
+                "참조로 지정되었습니다", "APRV_REF");
+        assertThat(sent).filteredOn(event -> kinds.containsKey(event.title()))
+                .allSatisfy(event -> assertThat(event.topic().code()).as(event.title()).isEqualTo(kinds.get(event.title())));
+        return sent;
     }
 
     private InformalSanctionProcess savedProcess() {

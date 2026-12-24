@@ -347,14 +347,15 @@ public class CommunityService {
         String content = communityName(community) + " 에 새 가입 신청이 있습니다.";
         UUID eventId = UUID.randomUUID();
         approvers.stream().sorted().forEach(receiver -> eventPublisher.publishEvent(
-                new nuri.foundation.core.event.NotificationRequestedEvent(eventId, receiver, title, content, COMMUNITY_MANAGE_ROUTE)));
+                new nuri.foundation.core.event.NotificationRequestedEvent(eventId, CommunityNotificationTopics.APPLY, receiver,
+                        title, content, COMMUNITY_MANAGE_ROUTE)));
         // [GAP-CMTY-001] 그 커뮤니티의 운영자에게도 알린다 — 운영자는 관리 화면이 아니라 커뮤니티 상세의 운영 패널에서 처리한다.
         //   권한 보유자로 이미 알린 사람과 신청자 자신은 뺀다.
         communityUserRepository.findOperatorIds(community.getCmntySn()).stream()
                 .filter(id -> !id.equals(applicantEsntlId) && !approvers.contains(id))
                 .limit(MAX_APPROVER_NOTICES)
                 .forEach(operator -> eventPublisher.publishEvent(new nuri.foundation.core.event.NotificationRequestedEvent(
-                        eventId, operator, title, content, communityDetailRoute(community.getCmntySn()))));
+                        eventId, CommunityNotificationTopics.APPLY, operator, title, content, communityDetailRoute(community.getCmntySn()))));
     }
 
     private static String communityDetailRoute(Long cmntySn) {
@@ -375,7 +376,7 @@ public class CommunityService {
 
     private void publishNotification(String receiver, String title, String content, String link) {
         eventPublisher.publishEvent(
-                new nuri.foundation.core.event.NotificationRequestedEvent(receiver, title, content, link));
+                new nuri.foundation.core.event.NotificationRequestedEvent(CommunityNotificationTopics.RESULT, receiver, title, content, link));
     }
 
     // ─── 멤버십 전이 (GAP-CMTY-001) ─────────────────────

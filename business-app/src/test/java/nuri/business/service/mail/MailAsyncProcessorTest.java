@@ -112,6 +112,7 @@ class MailAsyncProcessorTest {
         verify(sentMailRepository).recordResult(eq(1L), any(), eq("U"));
         var notice = org.mockito.ArgumentCaptor.forClass(nuri.foundation.core.event.NotificationRequestedEvent.class);
         verify(eventPublisher).publishEvent(notice.capture());
+        assertThat(notice.getValue().topic().code()).isEqualTo("MAIL_FAILED");
         assertThat(notice.getValue().title()).isEqualTo("메일 발송 결과 미확정");
         assertThat(notice.getValue().content()).contains("중복").doesNotContain("보내지 못했습니다");
     }

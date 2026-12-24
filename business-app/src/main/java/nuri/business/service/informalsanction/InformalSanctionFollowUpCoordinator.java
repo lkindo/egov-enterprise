@@ -54,8 +54,8 @@ final class InformalSanctionFollowUpCoordinator {
         }
         recordProcess(sanction, ApprovalProcessType.REMIND, sanction.getAplcntId(), null, null, null, LocalDateTime.now());
         UUID eventId = UUID.randomUUID();
-        receivers.forEach(receiver -> eventPublisher.publishEvent(new NotificationRequestedEvent(eventId, receiver,
-                "결재 재알림", documentLabel(sanction) + "를 기다리고 있습니다. 확인해 주세요.", pendingLink(id))));
+        receivers.forEach(receiver -> eventPublisher.publishEvent(new NotificationRequestedEvent(eventId,
+                ApprovalNotificationTopics.TODO, receiver, "결재 재알림", documentLabel(sanction) + "를 기다리고 있습니다. 확인해 주세요.", pendingLink(id))));
         return receivers.size();
     }
 
@@ -94,10 +94,10 @@ final class InformalSanctionFollowUpCoordinator {
         recordProcess(sanction, ApprovalProcessType.REPLACE, sanction.getAplcntId(), toUserId, fromUserId, null,
                 LocalDateTime.now());
         UUID eventId = UUID.randomUUID();
-        notifier.notifyExisting(eventId, List.of(fromUserId), "결재선에서 빠졌습니다",
+        notifier.notifyExisting(eventId, ApprovalNotificationTopics.RESULT, List.of(fromUserId), "결재선에서 빠졌습니다",
                 documentLabel(sanction) + "의 결재자를 기안자가 다른 사람으로 바꿨습니다. 처리할 필요가 없습니다.", "/approvals");
         if (wasActive) {
-            eventPublisher.publishEvent(new NotificationRequestedEvent(eventId, toUserId, "결재 순서 도래",
+            eventPublisher.publishEvent(new NotificationRequestedEvent(eventId, ApprovalNotificationTopics.TODO, toUserId, "결재 순서 도래",
                     documentLabel(sanction) + "를 확인해 주세요.", pendingLink(id)));
         }
     }
@@ -129,7 +129,7 @@ final class InformalSanctionFollowUpCoordinator {
         }
         recordProcess(sanction, ApprovalProcessType.ASK, actor, sanction.getAplcntId(), null, text, LocalDateTime.now());
         informalSanctionRepository.forceIncrementVersion(sanction);
-        notifier.notifyExisting(UUID.randomUUID(), List.of(sanction.getAplcntId()),
+        notifier.notifyExisting(UUID.randomUUID(), ApprovalNotificationTopics.TODO, List.of(sanction.getAplcntId()),
                 "보완 요청이 왔습니다", documentLabel(sanction)
                         + "에 결재자가 보완을 요청했습니다. 결재함에서 요청 내용을 확인하고 답해 주세요.", submittedLink(id));
     }
@@ -162,13 +162,13 @@ final class InformalSanctionFollowUpCoordinator {
             informalSanctionRepository.forceIncrementVersion(sanction);
         }
         UUID eventId = UUID.randomUUID();
-        notifier.notifyExisting(eventId, List.of(ask.getChgUserIdntfr()), "보완 답변이 왔습니다",
+        notifier.notifyExisting(eventId, ApprovalNotificationTopics.TODO, List.of(ask.getChgUserIdntfr()), "보완 답변이 왔습니다",
                 documentLabel(sanction) + "에 기안자가 답했습니다. 내용을 확인하고 결재해 주세요.", pendingLink(id));
         if (revised) {
             List<InformalSanctionDetail> approvedLines = lines.stream()
                     .filter(d -> d.status() == ApprovalStatus.APPROVED)
                     .toList();
-            notifier.notifyExisting(eventId, lineParticipants(approvedLines),
+            notifier.notifyExisting(eventId, ApprovalNotificationTopics.RESULT, lineParticipants(approvedLines),
                     "결재한 문서의 내용이 바뀌었습니다", documentLabel(sanction)
                             + "의 내용을 기안자가 보완했습니다. 앞서 한 승인은 그대로입니다.", processedLink(id));
         }

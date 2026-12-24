@@ -722,6 +722,7 @@ class DeptJobServiceTest {
         verify(eventPublisher, times(1)).publishEvent(events.capture());
         var event = (nuri.foundation.core.event.NotificationRequestedEvent) events.getValue();
         assertEquals("USR_OTHER", event.receiverEsntlId());
+        assertEquals("JOB_CHANGE", event.topic().code());
         assertEquals("업무가 배정되었습니다", event.title());
         assertEquals("보고서 작성", event.content());
 
@@ -759,6 +760,7 @@ class DeptJobServiceTest {
         assertEquals("USR_B", event.receiverEsntlId());
         var previous = (nuri.foundation.core.event.NotificationRequestedEvent) events.getAllValues().get(1);
         assertEquals("USR_A", previous.receiverEsntlId());
+        assertEquals("JOB_CHANGE", previous.topic().code());
         assertEquals("/smart-toolkit/dept-job/7", event.linkUrl());
     }
 
@@ -1667,8 +1669,10 @@ class DeptJobServiceTest {
     private List<nuri.foundation.core.event.NotificationRequestedEvent> notices() {
         ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
         verify(eventPublisher, atLeast(0)).publishEvent(events.capture());
-        return events.getAllValues().stream()
+        List<nuri.foundation.core.event.NotificationRequestedEvent> sent = events.getAllValues().stream()
                 .map(nuri.foundation.core.event.NotificationRequestedEvent.class::cast).toList();
+        org.assertj.core.api.Assertions.assertThat(sent).allSatisfy(notice -> assertEquals("JOB_CHANGE", notice.topic().code()));
+        return sent;
     }
 
     private DeptJobDto unchangedRequest() {
