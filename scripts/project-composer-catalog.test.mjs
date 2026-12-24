@@ -612,6 +612,10 @@ test('every computed Java port connection is an integration or a registration-on
     'core>reward (AttachmentSourceContributor)', 'core>reward (LoginIdReferenceContributor)',
     'core>schedule (AttachmentSourceContributor)', 'core>schedule (LoginIdReferenceContributor)', 'core>scrap (LoginIdReferenceContributor)',
     'core>sms (DurableWorkHandler)', 'core>survey (LoginIdReferenceContributor)', 'dashboard>board (PostStatisticsContributor)',
+    'notification>board (NotificationTopicProvider)', 'notification>community (NotificationTopicProvider)', 'notification>event (NotificationTopicProvider)',
+    'notification>informalsanction (NotificationTopicProvider)', 'notification>mail (NotificationTopicProvider)', 'notification>memoreport (NotificationTopicProvider)',
+    'notification>note (NotificationTopicProvider)', 'notification>report (NotificationTopicProvider)', 'notification>reservation (NotificationTopicProvider)',
+    'notification>schedule (NotificationTopicProvider)', 'notification>sms (NotificationTopicProvider)',
     'report>memoreport (ReportBoxSource)', 'scrap>board (BoardPostAccessPort)',
     'template>board (TemplateReferenceContributor)', 'template>community (TemplateReferenceContributor)',
   ]);
