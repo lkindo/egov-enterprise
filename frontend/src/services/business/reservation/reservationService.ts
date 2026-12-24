@@ -65,7 +65,7 @@ export const reservationService = {
 export const reservationKeys = {
   root: ['reservations'] as const,
   timetable: (ymd: string) => ['reservations', 'timetable', ymd] as const,
-  mine: (past: boolean, page: number) => ['reservations', 'mine', past, page] as const,
+  mine: (past: boolean) => ['reservations', 'mine', past] as const,
   detail: (rsvtSn: number) => ['reservations', 'detail', rsvtSn] as const,
   resources: ['reservations', 'resources'] as const,
 };

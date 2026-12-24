@@ -26,7 +26,6 @@ import { reservationKeys, reservationService, type ReservationResource } from '@
 import { ReservationResourceRequestSchema } from '@/types/generated-zod';
 import { z } from 'zod';
 
-const PAGE_SIZE = 10;
 const LABELS = { rsrcSeCd: '구분', rsrcNm: '이름', rsrcPstnNm: '위치', actcNope: '수용 인원', rsrcExpln: '설명', useYn: '사용 여부' };
 
 export const resourceFormSchema = ReservationResourceRequestSchema.omit({ version: true }).extend({
@@ -163,14 +162,15 @@ export default function ReservationResourcesClient() {
   const canUpdate = canPermission(user, 'RSRC_UPDATE');
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [editing, setEditing] = useState<ReservationResource | 'new' | null>(null);
-  const keyForPage = (next: number) => [...reservationKeys.resources, keyword, next] as const;
+  const keyForPage = (next: number) => [...reservationKeys.resources, keyword, next, pageSize] as const;
   const resources = useQuery({
-    queryKey: keyForPage(page),
-    queryFn: () => reservationService.getResources({ rsrcNm: keyword || undefined, page, size: PAGE_SIZE }),
+    queryKey: [...reservationKeys.resources, keyword, page, pageSize],
+    queryFn: () => reservationService.getResources({ rsrcNm: keyword || undefined, page, size: pageSize }),
     throwOnError: false,
   });
-  const recovering = useQueryPageClamp({ query: resources, page, size: PAGE_SIZE, keyForPage, onPageChange: setPage });
+  const recovering = useQueryPageClamp({ query: resources, page, size: pageSize, keyForPage, onPageChange: setPage });
   const total = resources.data?.total ?? 0;
 
   const columns: Column<ReservationResource>[] = [
@@ -207,7 +207,13 @@ export default function ReservationResourcesClient() {
         error={resources.isError ? resources.error : null}
         onRetry={() => { void resources.refetch(); }}
         emptyMessage={emptyResultMessage(keyword, '등록된 회의실이나 차량이 없습니다.')}
-        pagination={{ currentPage: page, totalPages: Math.ceil(total / PAGE_SIZE), onPageChange: setPage }}
+        pagination={{
+          currentPage: page,
+          totalPages: Math.ceil(total / pageSize),
+          onPageChange: setPage,
+          pageSize,
+          onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+        }}
       />
       {editing && <ResourceFormDialog key={editing === 'new' ? 'new' : editing.rsrcSn} resource={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
     </WorkListPage>

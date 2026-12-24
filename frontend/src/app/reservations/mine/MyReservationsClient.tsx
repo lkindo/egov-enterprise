@@ -15,7 +15,6 @@ import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 import { reservationKeys, reservationService, type Reservation } from '@/services/business/reservation/reservationService';
 
-const PAGE_SIZE = 20;
 const RANGES = [{ past: false, label: '앞으로' }, { past: true, label: '지난 예약' }] as const;
 
 /** 내 예약. 취소된 예약도 언제 왜 취소됐는지 볼 수 있게 남긴다. */
@@ -23,11 +22,12 @@ export default function MyReservationsClient() {
   const queryClient = useQueryClient();
   const [past, setPast] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [openSn, setOpenSn] = useState<number | null>(null);
-  const keyForPage = (next: number) => reservationKeys.mine(past, next);
+  const keyForPage = (next: number) => [...reservationKeys.mine(past), next, pageSize] as const;
   const mine = useQuery({
-    queryKey: keyForPage(page),
-    queryFn: () => reservationService.getMine({ past, page, size: PAGE_SIZE }),
+    queryKey: [...reservationKeys.mine(past), page, pageSize],
+    queryFn: () => reservationService.getMine({ past, page, size: pageSize }),
     // 예약 담당자가 취소했다는 알림이 여는 화면이라 들어오거나 돌아올 때마다 다시 읽는다.
     staleTime: 0,
     refetchOnWindowFocus: true,
@@ -40,7 +40,7 @@ export default function MyReservationsClient() {
   useEffect(() => subscribeNotificationsChanged('center', () => {
     void queryClient.invalidateQueries({ queryKey: reservationKeys.root });
   }), [queryClient]);
-  const recovering = useQueryPageClamp({ query: mine, page, size: PAGE_SIZE, keyForPage, onPageChange: setPage });
+  const recovering = useQueryPageClamp({ query: mine, page, size: pageSize, keyForPage, onPageChange: setPage });
   const total = mine.data?.total ?? 0;
 
   const columns: Column<Reservation>[] = [
@@ -94,7 +94,13 @@ export default function MyReservationsClient() {
         error={mine.isError ? mine.error : null}
         onRetry={() => { void mine.refetch(); }}
         emptyMessage={past ? '지난 예약이 없습니다.' : '앞으로의 예약이 없습니다.'}
-        pagination={{ currentPage: page, totalPages: Math.ceil(total / PAGE_SIZE), onPageChange: setPage }}
+        pagination={{
+          currentPage: page,
+          totalPages: Math.ceil(total / pageSize),
+          onPageChange: setPage,
+          pageSize,
+          onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+        }}
       />
       {openSn !== null && <ReservationDetailDialog key={openSn} rsvtSn={openSn} onClose={() => setOpenSn(null)} />}
     </WorkListPage>

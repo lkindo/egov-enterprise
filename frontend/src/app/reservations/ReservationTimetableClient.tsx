@@ -25,6 +25,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/AuthContext';
+import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
 import { getTodayYmd } from '@/lib/date/today-ymd';
 import { cn } from '@/lib/utils';
@@ -49,7 +50,7 @@ function BookingItem({ date, booking, onOpen }: { date: string; booking: Timetab
     </>
   );
   const look = cn(
-    'block w-full truncate rounded border px-2 py-1.5 text-left text-xs lg:h-full lg:px-1.5 lg:py-1',
+    'block w-full wrap-anywhere rounded border px-2 py-1.5 text-left text-xs lg:h-full lg:truncate lg:px-1.5 lg:py-1',
     booking.mine ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-muted text-foreground',
   );
   return (
@@ -103,7 +104,7 @@ function ResourceRow({ row, date, onOpen, onBook }: { row: TimetableRow; date: s
 export default function ReservationTimetableClient({ todayYmd }: { todayYmd: string }) {
   const { user } = useAuth();
   const canBook = canPermission(user, 'RSVT_CREATE');
-  const canManageResources = canPermission(user, 'RSRC_READ');
+  const canManageResources = canOpenPage(user, '/admin/operation/resources');
   const [date, setDate] = useState(toDate(todayYmd));
   const [type, setType] = useState<string>('');
   const [openSn, setOpenSn] = useState<number | null>(null);
