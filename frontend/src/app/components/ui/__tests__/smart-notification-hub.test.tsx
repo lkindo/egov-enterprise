@@ -126,9 +126,14 @@ describe('SmartNotificationHub', () => {
     await user.click(await screen.findByRole('option', { name: '게시판' }));
 
     await waitFor(() => expect(calls('getNotifications').at(-1)?.[1]).toEqual({ query: { category: 'BOARD', page: 1, size: 20 } }));
-    expect(await screen.findByText('이 분류에 해당하는 알림이 없습니다.')).toBeInTheDocument();
+    expect(await screen.findByText('이 분류에 알림이 없습니다.')).toBeInTheDocument();
     // 앞 목록의 쪽 번호로 새 분류를 묻지 않는다. 표가 빈 쪽을 첫 쪽으로 되돌려도 그 전에 없는 쪽을 한 번 묻는다.
     expect(calls('getNotifications').map(([, args]) => (args as Args).query).filter(query => query?.category && query.page !== 1)).toEqual([]);
+
+    // 읽은 알림은 있을 수 있으므로 그 분류에 알림이 없다고 말하지 않는다.
+    await user.click(screen.getByRole('button', { name: /읽지 않은 알림/ }));
+    expect(await screen.findByText('이 분류에 읽지 않은 알림이 없습니다.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '전체 알림' }));
 
     await user.click(screen.getByRole('combobox', { name: '알림 분류' }));
     await user.click(await screen.findByRole('option', { name: '모든 분류' }));

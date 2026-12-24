@@ -1,13 +1,18 @@
 package nuri.api.schema;
 
+import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import nuri.business.service.notification.NotificationService;
 import nuri.business.service.notification.NotificationSettingService;
 import nuri.business.service.notification.NotificationTopics;
@@ -16,6 +21,7 @@ import nuri.business.service.notification.dto.NotificationSettingItemDto;
 import nuri.business.service.notification.dto.NotificationSettingRequest;
 import nuri.foundation.core.event.NotificationRequestedEvent;
 import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.notification.NotificationTopic;
 import nuri.foundation.security.service.CustomUserDetails;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +54,18 @@ class NotificationSettingIntegrationTest {
     private static final String COMMENT = "JOB_COMMENT";
     /** 끌 수 없는 종류. */
     private static final String CHANGE = "JOB_CHANGE";
+    private static final LocalDateTime PAST = LocalDateTime.of(2026, 1, 1, 9, 0);
+    /** 원본이 선언하는 모든 종류와 끌 수 있는지(ADR-0075 2절). 등록된 것만 대조하므로 기능을 뺀 구성에서도 쓴다. */
+    private static final Map<String, Boolean> DECLINABLE = Map.ofEntries(
+            entry("APRV_TODO", false), entry("APRV_RESULT", false), entry("APRV_REF", true),
+            entry("JOB_CHANGE", false), entry("JOB_DEADLINE", false), entry("JOB_COMMENT", true),
+            entry("SCHDL_CHANGE", false), entry("SCHDL_ANSWER", false), entry("SCHDL_REMIND", true),
+            entry("RSVT_CHANGE", false),
+            entry("RPT_ARRIVED", true), entry("RPT_OPINION", true), entry("RPT_REMOVED", false),
+            entry("MEMO_ARRIVED", false), entry("MEMO_ORDER", false),
+            entry("NOTE_ARRIVED", true), entry("BBS_COMMENT", true),
+            entry("CMNTY_APPLY", false), entry("CMNTY_RESULT", false), entry("EVNT_RESULT", false),
+            entry("MAIL_FAILED", false), entry("SMS_FAILED", false), entry("DIRECT_SENT", false));
 
     @Autowired NotificationSettingService settings;
     @Autowired NotificationService notifications;
@@ -76,6 +94,17 @@ class NotificationSettingIntegrationTest {
             jdbc.update("DELETE FROM tb_user_noti_stng WHERE rcvr_id=?", user);
             jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", user);
         }
+    }
+
+    @Test
+    @DisplayName("놓치면 안 되는 종류가 끌 수 있는 종류로 바뀌지 않는다")
+    void declaredKindsKeepTheirPolicy() {
+        Map<String, Boolean> registered = topics.providers().stream().flatMap(provider -> provider.topics().stream())
+                .filter(topic -> DECLINABLE.containsKey(topic.code()))
+                .collect(Collectors.toMap(NotificationTopic::code, NotificationTopic::declinable));
+
+        assertThat(registered).containsKeys("JOB_CHANGE", "JOB_DEADLINE", "JOB_COMMENT", "DIRECT_SENT");
+        assertThat(DECLINABLE).containsAllEntriesOf(registered);
     }
 
     @Test
@@ -109,7 +138,7 @@ class NotificationSettingIntegrationTest {
 
         // 끌 수 있던 때에 꺼 둔 행이 남아 있는 경우다.
         jdbc.update("INSERT INTO tb_user_noti_stng(rcvr_id,noti_se_cd,rcptn_rjt_yn,crt_dt,mdfcn_dt) "
-                + "VALUES (?,?,'Y',TIMESTAMP '2026-12-01 09:00:00',TIMESTAMP '2026-12-01 09:00:00')", receiver, CHANGE);
+                + "VALUES (?,?,'Y',?,?)", receiver, CHANGE, PAST, PAST);
         publish(CHANGE, receiver, "배정");
 
         assertThat(titles(receiver)).containsExactly("배정");
@@ -127,10 +156,12 @@ class NotificationSettingIntegrationTest {
     @Test
     @DisplayName("두 화면에서 처음 끄는 요청이 겹쳐도 둘 다 성공하고 한 행만 남는다")
     void concurrentFirstChangesKeepOneRow() throws Exception {
+        AtomicInteger holder = new AtomicInteger();
         CountDownLatch saved = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         try (var executor = Executors.newFixedThreadPool(2)) {
             var first = executor.submit(() -> transaction.executeWithoutResult(status -> {
+                holder.set(VendorTestSql.sessionId(jdbc));
                 settings.change(receiver, new NotificationSettingRequest(COMMENT, false));
                 saved.countDown();
                 await(release);
@@ -138,8 +169,12 @@ class NotificationSettingIntegrationTest {
             try {
                 assertThat(saved.await(15, TimeUnit.SECONDS)).isTrue();
                 var second = executor.submit(() -> settings.change(receiver, new NotificationSettingRequest(COMMENT, false)));
-                // 첫 요청이 사용자 행을 쥐고 있으므로 둘째는 끝나지 못한다.
-                assertThatThrownBy(() -> second.get(1, TimeUnit.SECONDS)).isInstanceOf(java.util.concurrent.TimeoutException.class);
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+                while (!VendorTestSql.waitsOn(jdbc, "%", holder.get(), "tb_user_info")) {
+                    assertThat(second.isDone()).as("사용자 행을 기다리지 않고 끝났다").isFalse();
+                    assertThat(System.nanoTime()).as("사용자 행을 기다리는 세션이 보이지 않는다").isLessThan(deadline);
+                    Thread.sleep(20);
+                }
                 release.countDown();
                 second.get(20, TimeUnit.SECONDS);
             } finally {
@@ -167,7 +202,7 @@ class NotificationSettingIntegrationTest {
     void categoryFilterUsesStoredKinds() {
         publish(COMMENT, receiver, "댓글");
         publish(CHANGE, receiver, "배정");
-        jdbc.update("INSERT INTO tb_user_noti(rcvr_id,noti_ttl_nm,read_yn,crt_dt) VALUES (?,'옛 알림','N',TIMESTAMP '2026-01-01 09:00:00')", receiver);
+        jdbc.update("INSERT INTO tb_user_noti(rcvr_id,noti_ttl_nm,read_yn,crt_dt) VALUES (?,'옛 알림','N',?)", receiver, PAST);
 
         List<NotificationDto> all = list(null);
         assertThat(all).extracting(NotificationDto::getNotiTtlNm).containsExactlyInAnyOrder("댓글", "배정", "옛 알림");

@@ -8,9 +8,7 @@ import { useToast } from '@/app/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { useAuth } from '@/contexts/AuthContext';
 import { executeGeneratedOperation } from '@/lib/api/generated-api-client';
-import { canPermission } from '@/lib/auth/permissions';
 import { notificationSettingsKey, useNotificationSettings } from '@/lib/hooks/use-notification-settings';
 import { changeNotificationSettingOperation } from '@/types/generated-operations';
 
@@ -22,7 +20,7 @@ interface SettingItem {
 }
 
 /** 스위치 하나. 종류마다 바로 저장하므로 다른 화면에서 바꾼 다른 종류를 덮지 않는다. */
-function SettingRow({ item, canChange }: { item: SettingItem; canChange: boolean }) {
+function SettingRow({ item }: { item: SettingItem }) {
   const id = useId();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -30,10 +28,13 @@ function SettingRow({ item, canChange }: { item: SettingItem; canChange: boolean
   const saving = useMutation({
     mutationFn: (received: boolean) =>
       executeGeneratedOperation(changeNotificationSettingOperation, { body: { notiSeCd: item.notiSeCd, received } }),
-    // 다시 읽을 때까지 저장 중으로 두어, 그사이 이전 값으로 되돌아 보이지 않게 한다.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: notificationSettingsKey }),
-    onError: (error) => toast(extractErrorMessage(error, `'${item.notiSeNm}' 수신 설정을 바꾸지 못했습니다.`), 'error'),
-    onSettled: () => { savingRef.current = false; },
+    onError: (error) => toast(`'${item.notiSeNm}' 수신 설정: ${extractErrorMessage(error, '저장했는지 확인하지 못해 지금 저장된 값을 다시 읽었습니다.')}`, 'error'),
+    // 저장은 됐는데 응답만 잃었을 수 있어 실패해도 서버의 값을 다시 읽는다. 다 읽을 때까지 저장 중으로 두어, 그사이 이전 값으로 되돌아
+    // 보이지 않게 한다.
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: notificationSettingsKey });
+      savingRef.current = false;
+    },
   });
 
   const handleChange = (received: boolean) => {
@@ -52,7 +53,6 @@ function SettingRow({ item, canChange }: { item: SettingItem; canChange: boolean
       <Switch
         id={id}
         checked={saving.isPending ? saving.variables : item.received}
-        disabled={!canChange}
         aria-busy={saving.isPending}
         aria-disabled={saving.isPending || undefined}
         aria-describedby={`${id}-note`}
@@ -64,8 +64,6 @@ function SettingRow({ item, canChange }: { item: SettingItem; canChange: boolean
 
 function SettingsBody() {
   const settings = useNotificationSettings();
-  const { user } = useAuth();
-  const canChange = canPermission(user, 'NOTI_ACK');
 
   // 바꾼 뒤 다시 읽지 못했으면 화면의 값이 저장된 값인지 알 수 없으므로 앞서 읽은 목록도 보이지 않는다.
   if (settings.isError) {
@@ -91,13 +89,12 @@ function SettingsBody() {
       <p className="text-sm leading-relaxed text-muted-foreground">
         끄면 그때부터 그 종류의 알림이 오지 않습니다. 이미 받은 알림은 그대로 남고, 다시 켜도 꺼 둔 동안의 알림은 오지 않습니다. 바꾸면 바로 저장됩니다.
       </p>
-      {!canChange && <p className="text-sm">이 계정은 수신 설정을 볼 수만 있습니다.</p>}
       {choices.length === 0 && <p className="text-sm">끌 수 있는 알림이 없습니다.</p>}
       {choices.map((group) => (
         <section key={group.category} aria-label={`${group.categoryNm} 알림`}>
           <h3 className="text-sm font-semibold">{group.categoryNm}</h3>
           <ul className="divide-y divide-border">
-            {group.items.map((item) => <SettingRow key={item.notiSeCd} item={item} canChange={canChange} />)}
+            {group.items.map((item) => <SettingRow key={item.notiSeCd} item={item} />)}
           </ul>
         </section>
       ))}

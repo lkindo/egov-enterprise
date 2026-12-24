@@ -272,9 +272,8 @@ export function SmartNotificationHub() {
     setReadFilter(next);
     setPage(1);
   };
-  const emptyText = category !== ANY_CATEGORY
-    ? '이 분류에 해당하는 알림이 없습니다.'
-    : readFilter === 'unread' ? '읽지 않은 알림이 없습니다.' : '받은 알림이 없습니다.';
+  const emptyKind = readFilter === 'unread' ? '읽지 않은 알림이' : category === ANY_CATEGORY ? '받은 알림이' : '알림이';
+  const emptyText = `${category === ANY_CATEGORY ? '' : '이 분류에 '}${emptyKind} 없습니다.`;
 
   return (
     <section aria-label="받은 알림" className="space-y-4">

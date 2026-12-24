@@ -1343,7 +1343,7 @@
       "handler": "nuri.api.controller.business.notification.NotificationApiController#changeNotificationSetting",
       "policy": "STRICT_SELF",
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.notification.NotificationApiController#changeNotificationSetting')",
-      "routeGate": "OPERATION_PERMISSION",
+      "routeGate": "EXPLICIT_AUTHENTICATED",
       "guardRef": "NotificationSettingService#change",
       "handlerRequiredTokens": [
         "notificationSettingService.change(userDetails.getUsername(), request)"
@@ -8562,15 +8562,15 @@
       "method": "GET",
       "path": "/api/v1/notifications/settings",
       "handler": "nuri.api.controller.business.notification.NotificationApiController#getNotificationSettings",
-      "access": "PERMISSION",
-      "permission": "NOTI_READ"
+      "access": "AUTHENTICATED",
+      "permission": null
     },
     {
       "method": "PUT",
       "path": "/api/v1/notifications/settings",
       "handler": "nuri.api.controller.business.notification.NotificationApiController#changeNotificationSetting",
-      "access": "PERMISSION",
-      "permission": "NOTI_ACK"
+      "access": "AUTHENTICATED",
+      "permission": null
     },
     {
       "method": "GET",

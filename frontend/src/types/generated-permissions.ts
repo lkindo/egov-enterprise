@@ -247,7 +247,7 @@ export const PERMISSION_CODES = [
   "RSRC_UPDATE"
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
-export const PERMISSION_CATALOG_VERSION = "9a92fd994793cd9b36906f732dd5aba5996d7d10032c032ed5ed9a06c9c00e89";
+export const PERMISSION_CATALOG_VERSION = "314c8e543657300570f530434b5f51fc27c580e0e29201a667a73b5572945f8e";
 export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]>> = {
   "/": [],
   "/admin": [

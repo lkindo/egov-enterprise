@@ -93,6 +93,13 @@ class NotificationSettingServiceTest {
         verifyNoInteractions(userRepository);
     }
 
+    @Test
+    @DisplayName("등록에서 빠진 종류는 전에 끈 기록을 찾지 않고 보낸다. 설정 화면에 없어 다시 켤 수 없다")
+    void unregisteredKindIsAlwaysDelivered() {
+        assertThat(service.declines(ME, NotificationTopic.declinable("RETIRED", "빠진 종류", "빠진 때"))).isFalse();
+        verifyNoInteractions(repository);
+    }
+
     private static final class Provider implements NotificationTopicProvider {
         @Override
         public String category() {

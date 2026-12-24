@@ -60,11 +60,12 @@ public class NotificationSettingService {
     }
 
     /**
-     * 받는 사람이 이 종류를 껐는가. 업무 트랜잭션 안에서 부르므로 잠그지 않는다 — 업무마다 정한 사용자·업무 행의 잠금 순서에 새 잠금이
+     * 받는 사람이 이 종류를 껐는가. 끌 수 있는지는 등록된 종류로 본다 — 등록에서 빠진 종류는 설정 화면에 없어 다시 켤 수 없으므로, 전에 끈
+     * 기록이 남아 있어도 보낸다. 업무 트랜잭션 안에서 부르므로 잠그지 않는다 — 업무마다 정한 사용자·업무 행의 잠금 순서에 새 잠금이
      * 끼면 서로 기다린다.
      */
     public boolean declines(String receiverEsntlId, NotificationTopic topic) {
-        return topic.declinable() && settingRepository.findById(new NotificationSettingId(receiverEsntlId, topic.code()))
+        return topics.find(topic.code()).filter(NotificationTopic::declinable).isPresent() && settingRepository.findById(new NotificationSettingId(receiverEsntlId, topic.code()))
                 .filter(setting -> "Y".equals(setting.getRcptnRjtYn())).isPresent();
     }
 }
