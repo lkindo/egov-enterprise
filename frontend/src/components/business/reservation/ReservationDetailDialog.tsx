@@ -24,7 +24,8 @@ export function ReservationDetailDialog({ rsvtSn, onClose }: { rsvtSn: number; o
     staleTime: 0,
     throwOnError: false,
   });
-  const reservation = detail.data;
+  // 다시 읽기가 실패하면 앞서 읽은 내용도 보이지 않는다. 지워졌거나 볼 수 없게 된 예약일 수 있다.
+  const reservation = detail.isError ? undefined : detail.data;
 
   if (acting?.step === 'edit') return <ReservationFormDialog reservation={acting.reservation} onClose={onClose} />;
   if (acting) return <ReservationCancelDialog reservation={acting.reservation} onBack={() => setActing(null)} onClose={onClose} />;

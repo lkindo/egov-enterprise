@@ -1,5 +1,6 @@
 import { expect, test } from '../fixtures/browser-test';
 import { anonymousCsrfRequestState } from '../fixtures/csrf';
+import { buildSpecScope } from '../fixtures/error-detector';
 import { waitForHydration } from '../fixtures/hydration';
 import { createVisualAdmin } from '../fixtures/visual-admin';
 import { screenDate } from '../helpers/screen-date';
@@ -12,7 +13,20 @@ const RESPONSE_WAIT = { timeout: 20_000 };
 test.describe('회의실·차량 예약', () => {
   test.use({ storageState: 'playwright/.auth/admin.json', viewport: { width: 1440, height: 1000 } });
 
-  test('관리자가 등록한 회의실을 예약하고, 겹친 시간은 거절되며, 담당자의 취소 사유가 예약자에게 전해진다', async ({ page, adminRequest, actorPage, baseURL, playwright }) => {
+  test('관리자가 등록한 회의실을 예약하고, 겹친 시간은 거절되며, 담당자의 취소 사유가 예약자에게 전해진다', async ({ page, consoleGuard, adminRequest, actorPage, baseURL, playwright }, info) => {
+    consoleGuard.expectErrors([{
+      id: 'E2E-RESERVATION-OVERLAP',
+      specScope: buildSpecScope(info.file, info.title),
+      channel: 'response',
+      urlPattern: /\/api\/v1\/reservations(?:\?|$)/,
+      messagePattern: null,
+      method: 'POST',
+      status: 409,
+      minOccurrences: 1,
+      maxOccurrences: 1,
+      reason: '이미 예약된 시간과 겹치는 예약이 거절되는지 확인한다.',
+      expiresAt: '2027-06-30',
+    }]);
     const room = `E2E24_회의실_${Date.now()}`;
     const memberRequest = await playwright.request.newContext({ baseURL, ...anonymousCsrfRequestState(baseURL) });
     const member = await createVisualAdmin(memberRequest, baseURL!, { group: 'ROLE_USER' });

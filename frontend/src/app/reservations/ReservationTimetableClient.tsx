@@ -26,6 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { getTodayYmd } from '@/lib/date/today-ymd';
 import { cn } from '@/lib/utils';
 import { reservationKeys, reservationService, type TimetableBooking, type TimetableRow } from '@/services/business/reservation/reservationService';
 
@@ -100,21 +101,27 @@ function ResourceRow({ row, date, onOpen, onBook }: { row: TimetableRow; date: s
 
 /** 하루의 회의실·차량 시간표. */
 export default function ReservationTimetableClient({ todayYmd }: { todayYmd: string }) {
-  const today = toDate(todayYmd);
   const { user } = useAuth();
   const canBook = canPermission(user, 'RSVT_CREATE');
   const canManageResources = canPermission(user, 'RSRC_READ');
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(toDate(todayYmd));
   const [type, setType] = useState<string>('');
   const [openSn, setOpenSn] = useState<number | null>(null);
   const [creating, setCreating] = useState<NewReservation | null>(null);
   const timetable = useQuery({
     queryKey: reservationKeys.timetable(toYmd(date)),
     queryFn: () => reservationService.getTimetable(toYmd(date)),
+    // 다른 사람이 계속 예약하므로 화면에 들어오거나 돌아올 때마다 다시 읽는다.
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     throwOnError: false,
   });
   const rows = (timetable.data?.rows ?? []).filter((row) => !type || row.rsrcSeCd === type);
-  const book = (rsrcSn?: number) => setCreating({ rsrcSn, period: defaultPeriod(date < today ? today : date, today) });
+  // 화면을 켜 둔 채 자정이 지날 수 있어 누를 때 오늘을 다시 센다.
+  const book = (rsrcSn?: number) => {
+    const today = toDate(getTodayYmd());
+    setCreating({ rsrcSn, period: defaultPeriod(date < today ? today : date, today) });
+  };
 
   return (
     <div className="space-y-6">
@@ -133,7 +140,7 @@ export default function ReservationTimetableClient({ todayYmd }: { todayYmd: str
           <Button type="button" variant="outline" size="icon" aria-label="이전 날" onClick={() => setDate(shiftDate(date, -1))}><ChevronLeft size={16} aria-hidden="true" /></Button>
           <Input type="date" aria-label="조회할 날짜" className="w-40" value={date} onChange={(event) => { if (event.target.value) setDate(event.target.value); }} />
           <Button type="button" variant="outline" size="icon" aria-label="다음 날" onClick={() => setDate(shiftDate(date, 1))}><ChevronRight size={16} aria-hidden="true" /></Button>
-          <Button type="button" variant="outline" size="sm" disabled={date === today} onClick={() => setDate(today)}>오늘</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => setDate(toDate(getTodayYmd()))}>오늘</Button>
         </div>
         <div role="group" aria-label="구분" className={SEGMENT_LIST_CLASS}>
           {TYPE_FILTERS.map((option) => (

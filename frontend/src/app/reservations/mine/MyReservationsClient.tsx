@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
@@ -11,6 +11,7 @@ import { periodText, resourceTypeLabel } from '@/components/business/reservation
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 import { reservationKeys, reservationService, type Reservation } from '@/services/business/reservation/reservationService';
 
 const PAGE_SIZE = 20;
@@ -18,6 +19,7 @@ const RANGES = [{ past: false, label: '앞으로' }, { past: true, label: '지�
 
 /** 내 예약. 취소된 예약도 언제 왜 취소됐는지 볼 수 있게 남긴다. */
 export default function MyReservationsClient() {
+  const queryClient = useQueryClient();
   const [past, setPast] = useState(false);
   const [page, setPage] = useState(1);
   const [openSn, setOpenSn] = useState<number | null>(null);
@@ -25,6 +27,12 @@ export default function MyReservationsClient() {
   const mine = useQuery({
     queryKey: keyForPage(page),
     queryFn: () => reservationService.getMine({ past, page, size: PAGE_SIZE }),
+    // 예약 담당자가 취소했다는 알림이 여는 화면이라 들어오거나 돌아올 때마다 다시 읽는다.
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    // 쪽을 넘길 때만 앞 쪽을 남긴다. 앞으로의 예약을 지난 예약인 것처럼 잠시라도 보이지 않는다.
+    placeholderData: (previous: Awaited<ReturnType<typeof reservationService.getMine>> | undefined, query) => (query?.queryKey[2] === past
+      ? keepCachedPreviousPageData(queryClient, previous, query) : undefined),
     throwOnError: false,
   });
   const recovering = useQueryPageClamp({ query: mine, page, size: PAGE_SIZE, keyForPage, onPageChange: setPage });

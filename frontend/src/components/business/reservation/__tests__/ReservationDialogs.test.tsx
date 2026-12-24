@@ -216,6 +216,16 @@ describe('예약 창', () => {
     expect(screen.queryByRole('button', { name: '예약 취소' })).not.toBeInTheDocument();
   });
 
+  it('다시 읽었을 때 볼 수 없게 됐으면 앞서 읽은 내용과 단추를 남기지 않는다', async () => {
+    client.setQueryData(['reservations', 'detail', 31], MINE);
+    mocks.get.mockRejectedValue(Object.assign(new Error('gone'), { isAxiosError: true, response: { status: 404, data: {} } }));
+    show(<ReservationDetailDialog rsvtSn={31} onClose={vi.fn()} />);
+
+    expect(await screen.findByText('취소되었거나 볼 수 없는 예약입니다.')).toBeInTheDocument();
+    expect(screen.queryByText('주간 회의')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '예약 취소' })).not.toBeInTheDocument();
+  });
+
   it('볼 수 없는 예약은 내용 없이 까닭만 알린다', async () => {
     mocks.get.mockRejectedValue(Object.assign(new Error('gone'), { isAxiosError: true, response: { status: 404, data: {} } }));
     show(<ReservationDetailDialog rsvtSn={31} onClose={vi.fn()} />);

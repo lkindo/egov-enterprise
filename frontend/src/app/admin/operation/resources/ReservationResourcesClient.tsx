@@ -145,7 +145,7 @@ function ResourceFormDialog({ resource, onClose }: { resource?: ReservationResou
                     <option value="N">사용 안 함</option>
                   </NativeSelect>
                 </FormControl>
-                <FormDescription>사용 안 함이면 새 예약만 막습니다. 이미 있는 예약은 남습니다.</FormDescription>
+                <FormDescription>사용 안 함이면 새 예약과 일시 변경을 막습니다. 이미 있는 예약은 남고 취소할 수 있습니다.</FormDescription>
                 <FormMessage />
               </FormItem>
             )} />

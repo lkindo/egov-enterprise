@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.math.BigInteger;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -37,8 +38,10 @@ public class ReservationResource extends BaseEntity {
     @Column(length = 300)
     private String rsrcPstnNm;
 
-    /** 수용 인원. 비어 있으면 정하지 않은 것이다. */
-    private Integer actcNope;
+    /** 수용 인원. 비어 있으면 정하지 않은 것이다. 표준 도메인 수N10 이 numeric 이라 정수로는 {@link #getActcNope()} 로 내보낸다. */
+    @Column(precision = 10, scale = 0)
+    @Getter(AccessLevel.NONE)
+    private BigInteger actcNope;
 
     @Column(length = 4000)
     private String rsrcExpln;
@@ -57,9 +60,13 @@ public class ReservationResource extends BaseEntity {
     public void change(String name, String place, Integer capacity, String description, boolean usable) {
         this.rsrcNm = name;
         this.rsrcPstnNm = place;
-        this.actcNope = capacity;
+        this.actcNope = capacity == null ? null : BigInteger.valueOf(capacity);
         this.rsrcExpln = description;
         this.useYn = usable ? "Y" : "N";
+    }
+
+    public Integer getActcNope() {
+        return actcNope == null ? null : actcNope.intValueExact();
     }
 
     public boolean usable() {

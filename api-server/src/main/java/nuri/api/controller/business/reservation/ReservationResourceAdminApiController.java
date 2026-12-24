@@ -54,7 +54,7 @@ public class ReservationResourceAdminApiController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(resourceService.createResource(request)));
     }
 
-    @Operation(summary = "예약 자원 수정", description = "사용 안 함으로 바꾸면 새 예약만 막습니다. 이미 있는 예약은 그대로 남습니다.")
+    @Operation(summary = "예약 자원 수정", description = "사용 안 함으로 바꾸면 새 예약과 일시 변경을 막습니다. 이미 있는 예약은 그대로 남습니다.")
     @ConflictResponse("읽은 버전과 다름 (code: C013)")
     @PutMapping("/{rsrcSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.reservation.ReservationResourceAdminApiController#updateReservationResource')")

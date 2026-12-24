@@ -93,7 +93,6 @@ class ReservationConcurrencyIntegrationTest {
         SecurityContextHolder.clearContext();
         jdbc.update("DELETE FROM tb_rsvt_info WHERE rsrc_sn IN (SELECT rsrc_sn FROM tb_rsrc_info WHERE rsrc_nm LIKE ?)", fixture + "%");
         jdbc.update("DELETE FROM tb_rsrc_info WHERE rsrc_nm LIKE ?", fixture + "%");
-        jdbc.update("DELETE FROM tb_user_noti WHERE rcvr_id IN (?, ?)", booker, other);
         jdbc.update("DELETE FROM tb_user_info WHERE esntl_id IN (?, ?)", booker, other);
     }
 

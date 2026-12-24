@@ -871,6 +871,10 @@
           "source": "api-server/src/test/java/nuri/api/schema/ReservationConcurrencyIntegrationTest.java"
         },
         {
+          "id": "DB-RESERVATION-MIGRATION",
+          "source": "api-server/src/test/java/nuri/api/schema/ReservationMigrationIntegrationTest.java"
+        },
+        {
           "id": "DB-SCHEDULE-WORKFLOW",
           "source": "api-server/src/test/java/nuri/api/schema/ScheduleWorkflowIntegrationTest.java"
         },
