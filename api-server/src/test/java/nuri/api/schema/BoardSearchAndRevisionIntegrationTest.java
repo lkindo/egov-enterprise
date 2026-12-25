@@ -204,11 +204,16 @@ class BoardSearchAndRevisionIntegrationTest {
 
         jdbc.update("UPDATE tb_bbs_master SET use_yn = 'N' WHERE bbs_id = ?", bbsId);
         assertThat(titles(word)).as("사용 안 함 게시판").isEmpty();
-        Long community = jdbc.queryForObject("INSERT INTO tb_cmnty_info (cmnty_nm, use_yn) VALUES ('검색 제외', 'Y') RETURNING cmnty_sn", Long.class);
+        // 커뮤니티를 뺀 구성에는 그 표와 외래키가 없다. 그래도 커뮤니티에 딸린 게시판의 표시는 남으므로 같은 조건을 본다.
+        boolean communities = Boolean.TRUE.equals(jdbc.queryForObject("SELECT to_regclass('tb_cmnty_info') IS NOT NULL", Boolean.class));
+        Long community = !communities ? Long.valueOf(1L)
+                : jdbc.queryForObject("INSERT INTO tb_cmnty_info (cmnty_nm, use_yn) VALUES ('검색 제외', 'Y') RETURNING cmnty_sn", Long.class);
         jdbc.update("UPDATE tb_bbs_master SET use_yn = 'Y', cmnty_sn = ? WHERE bbs_id = ?", community, bbsId);
         assertThat(titles(word)).as("커뮤니티 게시판").isEmpty();
         jdbc.update("UPDATE tb_bbs_master SET cmnty_sn = NULL WHERE bbs_id = ?", bbsId);
-        jdbc.update("DELETE FROM tb_cmnty_info WHERE cmnty_sn = ?", community);
+        if (communities) {
+            jdbc.update("DELETE FROM tb_cmnty_info WHERE cmnty_sn = ?", community);
+        }
         assertThat(titles(word)).as("되돌리면 다시 찾는다").containsExactly("공개");
     }
 

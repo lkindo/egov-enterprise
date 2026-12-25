@@ -17,9 +17,11 @@ import { draftDiffersFromSaved, type BoardInitialData, type BoardOpening } from 
 
 const NO_DRAFT = () => ({ title: '', content: '' });
 const DRAFT_OPENING: BoardOpening = { kind: 'draft' };
-/** 태그를 걷으면 남는 글자가 없고 그림·영상도 없는가. */
-const isBlank = (html: string) => !html.includes('data-board-file')
-  && html.replace(/<[^>]*>/g, '').replace(/&nbsp;|\s/g, '') === '';
+/** 남는 글자도 그림·영상도 없는가. */
+const isBlank = (html: string) => {
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  return body.querySelector('[data-board-file]') === null && (body.textContent ?? '').trim() === '';
+};
 
 /**
  * 수정 이력의 제목과 본문으로 수정 화면을 연다(ADR-0077). 바탕은 지금의 글이고 제목과 본문만 바꿔 채운다.
