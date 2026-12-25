@@ -18,6 +18,7 @@ import { useAppForm } from '@/hooks/useAppForm';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { useAttachmentSelection } from '@/lib/attachments/use-attachment-selection';
 import { canPermission } from '@/lib/auth/permissions';
+import { hasDeliveryChannel } from '@/lib/delivery-channels';
 import { failureMessage } from '@/lib/safe-error-log';
 import { workRequestKeys, workRequestService, type WorkRequest } from '@/services/business/workrequest/workRequestService';
 import { fileService } from '@/services/foundation/file/FileService';
@@ -80,7 +81,7 @@ export function WorkRequestFormDialog({ request, onClose, onCreated }: WorkReque
         onClose();
       } else {
         const created = await workRequestService.create({ ...body, dmndCnterSn });
-        toast('요청했습니다. 담당자가 정해지면 알림으로 알려 드립니다.', 'success');
+        toast(hasDeliveryChannel('notification') ? '요청했습니다. 담당자가 정해지면 알림으로 알려 드립니다.' : '요청했습니다. 처리 상태는 내 요청에서 확인하세요.', 'success');
         onClose();
         onCreated?.(created);
       }
@@ -110,7 +111,7 @@ export function WorkRequestFormDialog({ request, onClose, onCreated }: WorkReque
     >
       <Form {...form}>
         <form id="work-request-form" noValidate onSubmit={(event) => { void form.handleSubmit(handleSubmit)(event); }}>
-          <div className="space-y-[var(--form-gap)] text-left">
+          <fieldset disabled={pending} className="min-w-0 space-y-[var(--form-gap)] text-left">
             <FormErrorSummary labels={LABELS} onNavigate={form.focusError} />
             {request ? (
               <p className="text-sm text-muted-foreground">{`「${request.dmndCnterNm}」 창구에 보낸 요청입니다. 창구는 바꿀 수 없습니다.`}</p>
@@ -178,7 +179,7 @@ export function WorkRequestFormDialog({ request, onClose, onCreated }: WorkReque
                 <StandardFileUploader key={existingFile ?? 'none'} onFilesChange={attachments.handleFilesChange} disabled={pending} />
               </div>
             )}
-          </div>
+          </fieldset>
         </form>
       </Form>
     </StandardModal>

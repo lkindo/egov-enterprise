@@ -63,8 +63,12 @@ describe('요청 창구 관리', () => {
     press('고르기');
     press('고르기');
     expect(within(screen.getByRole('list', { name: '담당자 목록' })).getAllByRole('listitem')).toHaveLength(1);
+    let finish!: () => void;
+    mocks.createDesk.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
     press('등록');
     await waitFor(() => expect(mocks.createDesk).toHaveBeenCalledWith({ dmndCnterNm: '총무 지원', dmndCnterExpln: '', handlerIds: ['H9'], useYn: 'Y' }));
+    expect(screen.getByLabelText(/^안내글/), '저장하는 동안 고친 내용은 함께 사라진다').toBeDisabled();
+    await act(async () => finish());
   });
 
   it('고칠 때는 지금 상태로 열고, 거절되면 고치던 내용을 남긴 채 처음 읽은 버전으로만 저장한다', async () => {

@@ -141,10 +141,10 @@ class WorkRequestRecordServiceTest {
     void readsRecords() {
         LocalDateTime now = ServiceTime.now();
         when(given.records.findLines(eq(1L), any())).thenReturn(new PageImpl<>(List.of(
-                new WorkRequestRecordRepository.Line(4L, "TALK", null, "R", "이름R", null, "전산 지원", now, now),
-                new WorkRequestRecordRepository.Line(3L, "TALK", "확인하겠습니다.", "H1", "이름H1", null, "전산 지원", now, null),
-                new WorkRequestRecordRepository.Line(2L, "TALK", "언제 오시나요?", "R", "이름R", null, "전산 지원", now, null),
-                new WorkRequestRecordRepository.Line(1L, "RQST", null, null, null, null, "전산 지원", now, null))));
+                new WorkRequestRecordRepository.Line(4L, "TALK", null, "R", "이름R", null, null, "전산 지원", now, now),
+                new WorkRequestRecordRepository.Line(3L, "TALK", "확인하겠습니다.", "H1", "이름H1", null, null, "전산 지원", now, null),
+                new WorkRequestRecordRepository.Line(2L, "TALK", "언제 오시나요?", "R", "이름R", null, null, "전산 지원", now, null),
+                new WorkRequestRecordRepository.Line(1L, "RQST", null, null, null, null, null, "전산 지원", now, null))));
 
         assertThat(service.getRecords(1L, PAGE)).extracting(WorkRequestRecordDto::taskDmndPrcsHstrySn, WorkRequestRecordDto::fromRequester,
                         WorkRequestRecordDto::mine, WorkRequestRecordDto::erased, WorkRequestRecordDto::erasable)
@@ -155,5 +155,16 @@ class WorkRequestRecordServiceTest {
         signIn("F1", MEMBER);
         assertCode(() -> service.getRecords(1L, PAGE), CommonErrorCode.RESOURCE_NOT_FOUND);
         assertCode(() -> service.getRecords(5L, PAGE), CommonErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("이름이 같은 다른 담당자에게 맡긴 기록을 스스로 맡은 것으로 싣지 않는다")
+    void tellsSelfAssignmentByPersonNotByName() {
+        LocalDateTime now = ServiceTime.now();
+        when(given.records.findLines(eq(1L), any())).thenReturn(new PageImpl<>(List.of(
+                new WorkRequestRecordRepository.Line(2L, "ASSIGN", null, "H1", "김담당", "H2", "김담당", "전산 지원", now, null),
+                new WorkRequestRecordRepository.Line(1L, "ASSIGN", null, "H1", "김담당", "H1", "김담당", "전산 지원", now, null))));
+
+        assertThat(service.getRecords(1L, PAGE)).extracting(WorkRequestRecordDto::selfAssigned).containsExactly(false, true);
     }
 }

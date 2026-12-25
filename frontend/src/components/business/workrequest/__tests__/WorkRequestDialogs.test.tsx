@@ -69,6 +69,7 @@ describe('요청 창', () => {
     await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
     expect(mocks.create).toHaveBeenCalledWith({ dmndCnterSn: 1, dmndTtl: '노트북', dmndCn: '켜지지 않습니다.', hopeYmd: '20270105', atchFileSn: 55 });
     expect(save).toBeDisabled();
+    for (const name of [/^창구/, /^제목/, /^내용/, /^희망일/]) expect(field(name), '저장하는 동안 고친 내용은 함께 사라진다').toBeDisabled();
     await act(async () => finish(9));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onCreated).toHaveBeenCalledWith(9);
@@ -149,6 +150,17 @@ describe('상태 바꾸기 창', () => {
     expect(mocks.transfer).toHaveBeenCalledWith(7, 3, 2, '시설 쪽 일입니다.');
   });
 
+  it('저장하는 동안에는 적은 내용을 바꿀 수 없다', async () => {
+    let finish!: () => void;
+    mocks.reject.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    show(<WorkRequestStepDialog step="reject" request={request()} onClose={vi.fn()} onTransferred={vi.fn()} />);
+    type(/^반려 사유/, '받지 않는 일입니다.');
+    press('반려');
+    await waitFor(() => expect(field(/^반려 사유/)).toBeDisabled());
+    await act(async () => finish());
+    expect(field(/^반려 사유/)).toBeEnabled();
+  });
+
   it('그 사이 바뀌었으면 적은 내용을 남기고, 볼 수 없게 됐으면 닫는다', async () => {
     mocks.complete.mockRejectedValueOnce(failure(409, '다른 사용자가 먼저 수정했습니다.')).mockRejectedValueOnce(failure(404, '요청을 찾을 수 없습니다.'));
     const onClose = vi.fn();
@@ -165,7 +177,8 @@ describe('상태 바꾸기 창', () => {
 
 describe('담당자 정하기 창', () => {
   it('맡길 수 있는 사람만 고르고 읽은 버전으로 맡긴다', async () => {
-    mocks.assign.mockResolvedValue(undefined);
+    let finish!: () => void;
+    mocks.assign.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
     const onClose = vi.fn();
     show(<WorkRequestAssignDialog request={request({ candidates: [{ picId: 'H1', picNm: '박담당', me: true }, { picId: 'H2', picNm: '이담당', me: false }] })} onClose={onClose} />);
     expect(screen.getByRole('option', { name: '박담당 (나)' })).toBeInTheDocument();
@@ -173,6 +186,8 @@ describe('담당자 정하기 창', () => {
     expect(await screen.findAllByText('담당자를 선택하세요.')).not.toHaveLength(0);
     fireEvent.change(screen.getByRole('combobox', { name: /^담당자/ }), { target: { value: 'H2' } });
     press('맡기기');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: /^담당자/ })).toBeDisabled());
+    await act(async () => finish());
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(mocks.assign).toHaveBeenCalledWith(7, 3, 'H2');
   });

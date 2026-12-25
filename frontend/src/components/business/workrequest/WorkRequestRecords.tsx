@@ -37,7 +37,7 @@ function whatHappened(record: WorkRequestRecord): string {
   switch (record.prcsSeCd) {
     case 'RQST': return `${actor}님이 「${record.dmndCnterNm}」 창구에 요청했습니다.`;
     case 'EDIT': return `${actor}님이 내용을 고쳤습니다.`;
-    case 'ASSIGN': return record.actorNm && record.actorNm === record.handlerNm ? `${actor}님이 맡았습니다.` : `${actor}님이 ${personName(record.handlerNm)}님에게 맡겼습니다.`;
+    case 'ASSIGN': return record.selfAssigned ? `${actor}님이 맡았습니다.` : `${actor}님이 ${personName(record.handlerNm)}님에게 맡겼습니다.`;
     case 'TRANSFER': return `${actor}님이 「${record.dmndCnterNm}」 창구로 넘겼습니다.`;
     case 'RELEASE': return '맡던 담당자의 계정이 지워져 접수 대기로 돌아왔습니다.';
     case 'RJCT': return `${actor}님이 반려했습니다.`;
@@ -66,10 +66,12 @@ export function WorkRequestRecords({ request, onChanged }: WorkRequestRecordsPro
   const eraseFlight = useSingleFlight<number>();
   const form = useAppForm(talkFormSchema, { defaultValues: { prcsCn: '' } }, { labels: LABELS });
   const saving = form.formState.isSubmitting;
+  // 그리는 동안 읽어야 폼이 바뀐 사실을 센다. 이탈할 때 처음 읽으면 쓰던 말이 없다고 나온다.
+  const dirty = form.formState.isDirty;
   const canWrite = canPermission(user, 'TASK_DMND_UPDATE');
   const talkable = canWrite && request.actions.includes('TALK');
   const moved = writingTo !== null && writingTo !== request.dmndCnterSn;
-  useUnsavedChanges(() => ({ dirty: form.formState.isDirty, pending: saving }));
+  useUnsavedChanges({ dirty, pending: saving });
 
   const query = useQuery({
     queryKey: workRequestKeys.records(taskDmndSn, page),
@@ -89,7 +91,12 @@ export function WorkRequestRecords({ request, onChanged }: WorkRequestRecordsPro
     queryClient.removeQueries({ queryKey: workRequestKeys.recordsRoot(taskDmndSn), type: 'inactive' });
     onChanged();
   }, [accessLost, onChanged, queryClient, taskDmndSn]);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: workRequestKeys.recordsRoot(taskDmndSn) });
+  const refresh = async () => {
+    const queryKey = workRequestKeys.recordsRoot(taskDmndSn);
+    // 첫 조회가 아직 오는 중이면 다시 읽기가 그 응답을 그대로 쓴다. 저장하기 전 목록이 늦게 와 방금 남긴 말이 빠지지 않게 먼저 거둔다.
+    await queryClient.cancelQueries({ queryKey });
+    await queryClient.invalidateQueries({ queryKey });
+  };
 
   const handleTalk = async ({ prcsCn }: { prcsCn: string }) => {
     if (moved || eraseFlight.isRunning()) return;

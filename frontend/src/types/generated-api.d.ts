@@ -10406,6 +10406,8 @@ export interface components {
             actorNm?: string;
             /** @description 맡게 된 담당자. 계정이 지워졌으면 비어 있다 */
             handlerNm?: string;
+            /** @description 맡긴 사람과 맡게 된 담당자가 같은 사람인가. 이름이 같은 다른 사람과 구분한다 */
+            selfAssigned?: boolean;
             /** @description 이 기록 뒤에 요청이 있던 창구 */
             dmndCnterNm?: string;
             /**

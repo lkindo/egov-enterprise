@@ -201,6 +201,20 @@ class WorkRequestIntegrationTest {
     }
 
     @Test
+    @DisplayName("기다리는 사이 담당자가 모두 바뀐 창구도 처리할 사람이 있으면 새 요청을 받는다")
+    void aDeskWithANewRosterStillAccepts() throws Exception {
+        assertThat(whileFirstIsSaving("tb_user_info", () -> {
+            signIn(manager, MANAGER);
+            // 끝나지 않은 요청을 맡은 사람이 없어 모두 뺄 수 있다.
+            desks.updateDesk(computers, desk("전산", 0, builder));
+        }, () -> {
+            signIn(asker, MEMBER);
+            requests.createRequest(ask(computers, "교체 중 요청", null));
+        })).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_task_dmnd_info WHERE dmnd_cnter_sn = ?", Long.class, computers)).isEqualTo(2);
+    }
+
+    @Test
     @DisplayName("잠근 사람이 겹치지 않는 저장도 창구 행에서 기다려, 그 사이 닫힌 창구에는 요청하지 못한다")
     void savesSharingNoPersonStillWaitForTheDesk() throws Exception {
         assertCode(whileFirstIsSaving("tb_dmnd_cnter_info",

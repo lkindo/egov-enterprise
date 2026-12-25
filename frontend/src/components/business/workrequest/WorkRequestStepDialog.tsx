@@ -111,35 +111,37 @@ export function WorkRequestStepDialog({ step, request, onClose, onTransferred }:
         <form id="work-request-step-form" noValidate className="space-y-4 text-left text-sm" onSubmit={(event) => { void form.handleSubmit(handleSubmit)(event); }}>
           <FormErrorSummary labels={labels} onNavigate={form.focusError} />
           <p className="font-semibold wrap-anywhere">{request.dmndTtl}</p>
-          {step === 'transfer' && (
-            <FormField control={form.control} name="dmndCnterSn" required render={({ field }) => (
+          <fieldset disabled={pending} className="min-w-0 space-y-4">
+            {step === 'transfer' && (
+              <FormField control={form.control} name="dmndCnterSn" required render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{labels.dmndCnterSn}</FormLabel>
+                  <FormControl>
+                    <NativeSelect ref={field.ref} name={field.name} onBlur={field.onBlur} value={String(field.value)} onChange={(event) => field.onChange(Number(event.target.value))}>
+                      <option value="0">{desks.isPending ? '창구를 불러오는 중입니다' : '선택하세요'}</option>
+                      {targets.map((desk) => <option key={desk.dmndCnterSn} value={desk.dmndCnterSn}>{desk.dmndCnterNm}</option>)}
+                    </NativeSelect>
+                  </FormControl>
+                  {desks.isError && (
+                    <p role="alert" className="flex flex-wrap items-center gap-2 text-xs text-destructive-emphasis">
+                      창구를 불러오지 못했습니다.
+                      <Button type="button" variant="outline" size="sm" onClick={() => { void desks.refetch(); }}>다시 불러오기</Button>
+                    </p>
+                  )}
+                  {desks.isSuccess && targets.length === 0 && <FormDescription>지금 요청을 받는 다른 창구가 없습니다.</FormDescription>}
+                  <FormMessage />
+                </FormItem>
+              )} />
+            )}
+            <FormField control={form.control} name="prcsCn" required render={({ field }) => (
               <FormItem>
-                <FormLabel>{labels.dmndCnterSn}</FormLabel>
-                <FormControl>
-                  <NativeSelect ref={field.ref} name={field.name} onBlur={field.onBlur} value={String(field.value)} onChange={(event) => field.onChange(Number(event.target.value))}>
-                    <option value="0">{desks.isPending ? '창구를 불러오는 중입니다' : '선택하세요'}</option>
-                    {targets.map((desk) => <option key={desk.dmndCnterSn} value={desk.dmndCnterSn}>{desk.dmndCnterNm}</option>)}
-                  </NativeSelect>
-                </FormControl>
-                {desks.isError && (
-                  <p role="alert" className="flex flex-wrap items-center gap-2 text-xs text-destructive-emphasis">
-                    창구를 불러오지 못했습니다.
-                    <Button type="button" variant="outline" size="sm" onClick={() => { void desks.refetch(); }}>다시 불러오기</Button>
-                  </p>
-                )}
-                {desks.isSuccess && targets.length === 0 && <FormDescription>지금 요청을 받는 다른 창구가 없습니다.</FormDescription>}
+                <FormLabel>{text.label}</FormLabel>
+                <FormControl><Textarea {...field} maxLength={4000} /></FormControl>
+                <FormDescription>{text.guide}</FormDescription>
                 <FormMessage />
               </FormItem>
             )} />
-          )}
-          <FormField control={form.control} name="prcsCn" required render={({ field }) => (
-            <FormItem>
-              <FormLabel>{text.label}</FormLabel>
-              <FormControl><Textarea {...field} maxLength={4000} /></FormControl>
-              <FormDescription>{text.guide}</FormDescription>
-              <FormMessage />
-            </FormItem>
-          )} />
+          </fieldset>
         </form>
       </Form>
     </StandardModal>

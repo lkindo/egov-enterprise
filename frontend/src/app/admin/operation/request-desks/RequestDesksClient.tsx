@@ -98,7 +98,7 @@ function DeskForm({ desk, onClose }: { desk?: RequestDeskDetail; onClose: () => 
     >
       <Form {...form}>
         <form id="request-desk-form" noValidate onSubmit={(event) => { void form.handleSubmit(handleSubmit)(event); }}>
-          <div className="space-y-[var(--form-gap)] text-left">
+          <fieldset disabled={pending} className="min-w-0 space-y-[var(--form-gap)] text-left">
             <FormErrorSummary labels={LABELS} onNavigate={form.focusError} />
             <FormField control={form.control} name="dmndCnterNm" required render={({ field }) => (
               <FormItem>
@@ -176,7 +176,7 @@ function DeskForm({ desk, onClose }: { desk?: RequestDeskDetail; onClose: () => 
                 </ul>
               </details>
             )}
-          </div>
+          </fieldset>
         </form>
       </Form>
       <UserPicker isOpen={picking} onClose={() => setPicking(false)} onSelect={addHandler} title="담당자 검색" />

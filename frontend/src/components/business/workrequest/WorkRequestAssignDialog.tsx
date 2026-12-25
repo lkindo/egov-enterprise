@@ -10,6 +10,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAppForm } from '@/hooks/useAppForm';
 import { canPermission } from '@/lib/auth/permissions';
+import { hasDeliveryChannel } from '@/lib/delivery-channels';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
 import { workRequestKeys, workRequestService, type WorkRequest } from '@/services/business/workrequest/workRequestService';
@@ -63,19 +64,21 @@ export function WorkRequestAssignDialog({ request, onClose }: { request: WorkReq
         <form id="work-request-assign-form" noValidate className="space-y-4 text-left text-sm" onSubmit={(event) => { void form.handleSubmit(handleSubmit)(event); }}>
           <FormErrorSummary labels={LABELS} onNavigate={form.focusError} />
           <p className="font-semibold wrap-anywhere">{request.dmndTtl}</p>
-          <FormField control={form.control} name="picId" required render={({ field }) => (
-            <FormItem>
-              <FormLabel>{LABELS.picId}</FormLabel>
-              <FormControl>
-                <NativeSelect {...field}>
-                  <option value="">선택하세요</option>
-                  {request.candidates.map((handler) => <option key={handler.picId} value={handler.picId}>{handler.me ? `${handler.picNm} (나)` : handler.picNm}</option>)}
-                </NativeSelect>
-              </FormControl>
-              <FormDescription>맡게 된 사람과 요청한 사람에게 알림이 갑니다.</FormDescription>
-              <FormMessage />
-            </FormItem>
-          )} />
+          <fieldset disabled={pending} className="min-w-0">
+            <FormField control={form.control} name="picId" required render={({ field }) => (
+              <FormItem>
+                <FormLabel>{LABELS.picId}</FormLabel>
+                <FormControl>
+                  <NativeSelect {...field}>
+                    <option value="">선택하세요</option>
+                    {request.candidates.map((handler) => <option key={handler.picId} value={handler.picId}>{handler.me ? `${handler.picNm} (나)` : handler.picNm}</option>)}
+                  </NativeSelect>
+                </FormControl>
+                {hasDeliveryChannel('notification') && <FormDescription>맡게 된 사람과 요청한 사람에게 알림이 갑니다.</FormDescription>}
+                <FormMessage />
+              </FormItem>
+            )} />
+          </fieldset>
         </form>
       </Form>
     </StandardModal>

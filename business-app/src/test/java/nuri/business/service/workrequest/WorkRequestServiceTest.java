@@ -161,10 +161,13 @@ class WorkRequestServiceTest {
     @Test
     @DisplayName("바뀐 것이 없으면 기록도 남기지 않고, 그대로 둔 첨부는 다시 잠그지 않는다")
     void savingWithoutChangesLeavesNoRecord() {
-        service.updateRequest(1L, new WorkRequestUpdateRequest(3, WorkRequestFixture.TITLE, request.getDmndCn(), null, null));
+        request.edit(WorkRequestFixture.TITLE, request.getDmndCn(), null, 7L);
+
+        service.updateRequest(1L, new WorkRequestUpdateRequest(3, WorkRequestFixture.TITLE, request.getDmndCn(), null, 7L));
 
         assertThat(given.written).isEmpty();
-        verify(attachments, never()).lockMastersInOrder(any());
+        verify(attachments, never()).lockMastersInOrder(any(Long[].class));
+        verify(attachments, never()).assertAssignable(any());
     }
 
     @Test
@@ -226,9 +229,36 @@ class WorkRequestServiceTest {
         assertThat(given.eventTo("H1").linkUrl()).isNull();
         assertCode(() -> service.getRequest(1L), CommonErrorCode.RESOURCE_NOT_FOUND);
         assertCode(() -> service.rejectRequest(1L, because("x")), CommonErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("번호가 큰 창구에서 작은 창구로 넘겨도 창구는 번호 순으로 잠근다")
+    void locksDesksInOrder() {
+        request.transfer(2L);
+        signIn("F1", MEMBER);
+        service.transferRequest(1L, move(1));
+
         InOrder order = inOrder(given.desks);
         order.verify(given.desks).findByIdForUpdate(1L);
         order.verify(given.desks).findByIdForUpdate(2L);
+    }
+
+    @Test
+    @DisplayName("기다리는 사이 담당자가 모두 바뀌었어도 처리할 사람이 있으면 받고, 잠그지 못한 새 담당자에게는 알리지 않는다")
+    void acceptsWhenTheWholeRosterChangedWhileWaiting() {
+        given.completed(ServiceTime.now());
+        given.replaceRosterOnceLocked(1L, "F1");
+        assertThat(service.createRequest(ask(1, null))).isEqualTo(9L);
+        assertThat(given.told()).isEmpty();
+
+        given.replaceRosterOnceLocked(1L, "H1", "H2");
+        given.rosters.put(1L, List.of("F1"));
+        request.reopen(false);
+        request.assign("F1", ServiceTime.now());
+        request.complete(ServiceTime.now());
+        service.reopenRequest(1L, because("다시"));
+        assertThat(request).extracting(WorkRequest::status, WorkRequest::getPicId).containsExactly(WorkRequestStatus.WAIT, null);
+        assertThat(given.told()).isEmpty();
     }
 
     @Test

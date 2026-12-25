@@ -279,7 +279,7 @@ public class WorkRequestService {
             throw WorkRequestLocks.conflict("완료한 지 " + WorkRequest.REOPEN_DAYS + "일이 지나 다시 열 수 없습니다. 새로 요청해 주세요.");
         }
         List<String> ready = people.readyHandlers(desk.getDmndCnterSn(), users);
-        if (ready.isEmpty()) {
+        if (!people.staffed(desk.getDmndCnterSn())) {
             throw WorkRequestLocks.conflict("지금은 이 창구에 요청을 처리할 담당자가 없습니다. 다른 창구에 새로 요청해 주세요.");
         }
         String handler = request.getPicId();
@@ -335,13 +335,12 @@ public class WorkRequestService {
         }
     }
 
-    /** 요청을 받을 수 있는 창구의 처리할 수 있는 담당자. 창구 행을 잠근 뒤에 부른다. */
+    /** 요청을 받을 수 있는 창구인지 보고 알릴 담당자를 돌려준다. 기다리는 사이 명단이 통째로 바뀌었으면 알릴 사람은 없을 수 있다. */
     private List<String> readyDesk(RequestDesk desk, LockedUsers users) {
-        List<String> ready = desk.usable() ? people.readyHandlers(desk.getDmndCnterSn(), users) : List.of();
-        if (ready.isEmpty()) {
+        if (!desk.usable() || !people.staffed(desk.getDmndCnterSn())) {
             throw WorkRequestLocks.conflict("지금은 요청을 받지 않는 창구입니다. 창구를 다시 골라 주세요.");
         }
-        return ready;
+        return people.readyHandlers(desk.getDmndCnterSn(), users);
     }
 
     /**

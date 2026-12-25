@@ -9,7 +9,7 @@ export const request = (overrides: Partial<WorkRequest> = {}): WorkRequest => ({
 
 export const record = (overrides: Partial<WorkRequestRecord>): WorkRequestRecord => ({
   taskDmndPrcsHstrySn: 1, prcsSeCd: 'TALK', dmndCnterNm: '전산 지원', crtDt: '2026-12-25T10:00:00',
-  fromRequester: false, mine: false, erased: false, erasable: false, ...overrides,
+  selfAssigned: false, fromRequester: false, mine: false, erased: false, erasable: false, ...overrides,
 });
 
 export const failure = (status: number, message: string) => Object.assign(new Error('request failed'), { isAxiosError: true, response: { status, data: { message } } });

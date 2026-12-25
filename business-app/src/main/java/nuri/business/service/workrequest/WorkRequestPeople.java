@@ -108,7 +108,15 @@ final class WorkRequestPeople {
         return ready;
     }
 
-    /** 지금 창구 명단에 있고 요청을 처리할 수 있으며 이 저장이 잠근 사람. 창구 행을 잠근 뒤에 부른다. */
+    /**
+     * 지금 창구에 요청을 처리할 사람이 있는가. 창구 행을 잠근 뒤에 부른다. 기다리는 사이 명단이 통째로 바뀌면 새 담당자는 이 저장이 잠근
+     * 사람이 아니지만 요청은 받을 수 있으므로, 잠갔는지는 묻지 않는다.
+     */
+    boolean staffed(Long deskSn) {
+        return !ready(handlerRepository.findPicIds(deskSn)).isEmpty();
+    }
+
+    /** 지금 창구 명단에 있고 요청을 처리할 수 있으며 이 저장이 잠근 사람. 새로 가리키거나 알릴 사람은 이 안에서만 고른다. */
     List<String> readyHandlers(Long deskSn, LockedUsers users) {
         List<String> locked = handlerRepository.findPicIds(deskSn).stream().filter(users::isActive).toList();
         Set<String> ready = ready(locked);

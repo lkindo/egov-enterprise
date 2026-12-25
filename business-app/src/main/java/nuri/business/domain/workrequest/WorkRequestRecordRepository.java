@@ -13,12 +13,12 @@ import org.springframework.data.repository.query.Param;
 public interface WorkRequestRecordRepository extends JpaRepository<WorkRequestRecord, Long> {
 
     /** 기록 한 줄. 이름은 지금의 것이고, 계정이 지워졌으면 비어 있다. */
-    record Line(Long taskDmndPrcsHstrySn, String prcsSeCd, String prcsCn, String actorId, String actorNm, String handlerNm,
+    record Line(Long taskDmndPrcsHstrySn, String prcsSeCd, String prcsCn, String actorId, String actorNm, String handlerId, String handlerNm,
                 String dmndCnterNm, LocalDateTime crtDt, LocalDateTime delDt) {
     }
 
     @Query(value = "SELECT new nuri.business.domain.workrequest.WorkRequestRecordRepository$Line(h.taskDmndPrcsHstrySn, h.prcsSeCd, "
-            + "h.prcsCn, h.userInsdIdntfr, a.userNm, p.userNm, d.dmndCnterNm, h.crtDt, h.delDt) FROM WorkRequestRecord h "
+            + "h.prcsCn, h.userInsdIdntfr, a.userNm, h.picId, p.userNm, d.dmndCnterNm, h.crtDt, h.delDt) FROM WorkRequestRecord h "
             + "JOIN RequestDesk d ON d.dmndCnterSn = h.dmndCnterSn LEFT JOIN User a ON a.esntlId = h.userInsdIdntfr "
             + "LEFT JOIN User p ON p.esntlId = h.picId WHERE h.taskDmndSn = :taskDmndSn ORDER BY h.taskDmndPrcsHstrySn DESC",
             countQuery = "SELECT count(h) FROM WorkRequestRecord h WHERE h.taskDmndSn = :taskDmndSn")

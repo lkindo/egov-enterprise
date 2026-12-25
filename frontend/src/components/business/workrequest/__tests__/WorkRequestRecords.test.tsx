@@ -1,6 +1,9 @@
+import { useContext } from 'react';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { UnsavedChangesProvider } from '@/contexts/UnsavedChangesContext';
 import type * as WorkRequestServiceModule from '@/services/business/workrequest/workRequestService';
 import { WorkRequestRecords } from '../WorkRequestRecords';
 import { failure, record, request } from './work-request-fixture';
@@ -33,8 +36,8 @@ describe('대화와 처리 기록', () => {
       record({ taskDmndPrcsHstrySn: 6, prcsSeCd: 'TALK', prcsCn: '확인하겠습니다.' }),
       record({ taskDmndPrcsHstrySn: 5, prcsSeCd: 'RELEASE' }),
       record({ taskDmndPrcsHstrySn: 4, prcsSeCd: 'TRANSFER', actorNm: '박담당', dmndCnterNm: '시설 관리', prcsCn: '시설 쪽 일입니다.' }),
-      record({ taskDmndPrcsHstrySn: 3, prcsSeCd: 'ASSIGN', actorNm: '박담당', handlerNm: '이담당' }),
-      record({ taskDmndPrcsHstrySn: 2, prcsSeCd: 'ASSIGN', actorNm: '박담당', handlerNm: '박담당' }),
+      record({ taskDmndPrcsHstrySn: 3, prcsSeCd: 'ASSIGN', actorNm: '박담당', handlerNm: '박담당' }),
+      record({ taskDmndPrcsHstrySn: 2, prcsSeCd: 'ASSIGN', actorNm: '박담당', handlerNm: '박담당', selfAssigned: true }),
       record({ taskDmndPrcsHstrySn: 1, prcsSeCd: 'RQST', actorNm: '김요청', fromRequester: true }),
     ] });
     render(view());
@@ -44,7 +47,7 @@ describe('대화와 처리 기록', () => {
     expect(shown[1]).toContain('삭제된 사용자');
     expect(shown[2]).toContain('계정이 지워져 접수 대기로 돌아왔습니다.');
     expect(shown[3]).toMatch(/박담당님이 「시설 관리」 창구로 넘겼습니다\..*시설 쪽 일입니다\./);
-    expect(shown[4]).toContain('박담당님이 이담당님에게 맡겼습니다.');
+    expect(shown[4], '이름이 같은 다른 담당자다').toContain('박담당님이 박담당님에게 맡겼습니다.');
     expect(shown[5]).toContain('박담당님이 맡았습니다.');
     expect(shown[6]).toContain('김요청님이 「전산 지원」 창구에 요청했습니다.');
   });
@@ -71,6 +74,35 @@ describe('대화와 처리 기록', () => {
     await act(async () => finish());
     await waitFor(() => expect(screen.getByLabelText(/^남길 말/)).toHaveValue(''));
     expect(mocks.getRecords).toHaveBeenCalledTimes(2);
+  });
+
+  it('첫 조회가 저장보다 늦게 와도 방금 남긴 말이 빠지지 않는다', async () => {
+    let arrive!: (page: object) => void;
+    mocks.getRecords.mockReset();
+    mocks.getRecords.mockReturnValueOnce(new Promise((resolve) => { arrive = resolve; }))
+      .mockResolvedValue({ list: [record({ prcsCn: '방금 남긴 말' })], total: 1 });
+    mocks.createTalk.mockResolvedValue(undefined);
+    render(view());
+    write('방금 남긴 말');
+    fireEvent.click(screen.getByRole('button', { name: '말 남기기' }));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('말을 남겼습니다.', 'success'));
+    await act(async () => arrive({ list: [], total: 0 }));
+    expect((await rows())[0]).toHaveTextContent('방금 남긴 말');
+  });
+
+  it('처음 쓰던 말을 두고 떠나려 하면 확인한다', async () => {
+    mocks.confirm.mockResolvedValue(false);
+    const router = { bfcacheId: 'test-page', push: vi.fn(), replace: vi.fn(), back: vi.fn(), forward: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() };
+    function Leave() {
+      const guarded = useContext(AppRouterContext);
+      return <button type="button" onClick={() => guarded?.push('/requests')}>떠나기</button>;
+    }
+    render(<AppRouterContext.Provider value={router}><UnsavedChangesProvider>{view()}<Leave /></UnsavedChangesProvider></AppRouterContext.Provider>);
+    await rows();
+    write('쓰던 말');
+    fireEvent.click(screen.getByRole('button', { name: '떠나기' }));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it('쓰는 사이 창구가 바뀌면 쓰던 말을 남기고, 새 창구로 보낼지 확인받은 뒤에만 보낸다', async () => {

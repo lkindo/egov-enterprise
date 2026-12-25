@@ -53,10 +53,10 @@ export default function RequestInboxClient() {
 
   const columns: Column<WorkRequestSummary>[] = [
     { header: '제목', accessor: (item) => <Link href={`/requests/${item.taskDmndSn}`} className="font-medium text-foreground underline-offset-4 hover:underline wrap-anywhere">{item.dmndTtl}</Link> },
-    ...(mine.length > 1 ? [{ header: '창구', accessor: (item: WorkRequestSummary) => item.dmndCnterNm }] : []),
+    ...(mine.length > 1 ? [{ header: '창구', className: 'break-keep lg:w-32', accessor: (item: WorkRequestSummary) => item.dmndCnterNm }] : []),
     { header: '상태', className: 'w-28', accessor: (item) => <WorkRequestStatusBadge status={item.dmndSttsCd} /> },
-    { header: '요청한 사람', accessor: (item) => (item.requesterDeptNm ? `${personName(item.requesterNm)} (${item.requesterDeptNm})` : personName(item.requesterNm)) },
-    { header: '담당자', className: 'w-32', accessor: (item) => (item.handling ? <span className="font-semibold">나</span> : item.handlerNm ?? '-') },
+    { header: '요청한 사람', className: 'break-keep lg:w-36', accessor: (item) => (item.requesterDeptNm ? `${personName(item.requesterNm)} (${item.requesterDeptNm})` : personName(item.requesterNm)) },
+    { header: '담당자', className: 'w-32 break-keep', accessor: (item) => (item.handling ? <span className="font-semibold">나</span> : item.handlerNm ?? '-') },
     { header: '희망일', className: 'w-32', accessor: (item) => <span className="tabular-nums">{ymdToInput(item.hopeYmd) || '-'}</span> },
     { header: '요청한 때', className: 'w-40', accessor: (item) => <span className="tabular-nums">{toSeoulDisplayDateTime(item.crtDt).slice(0, 16)}</span> },
   ];

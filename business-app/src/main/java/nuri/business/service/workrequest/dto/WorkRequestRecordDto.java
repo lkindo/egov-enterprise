@@ -11,6 +11,7 @@ public record WorkRequestRecordDto(
         @Schema(description = "말이나 사유. 지운 말이면 비어 있다") String prcsCn,
         @Schema(description = "쓰거나 처리한 사람. 계정이 지워졌으면 비어 있다") String actorNm,
         @Schema(description = "맡게 된 담당자. 계정이 지워졌으면 비어 있다") String handlerNm,
+        @Schema(description = "맡긴 사람과 맡게 된 담당자가 같은 사람인가. 이름이 같은 다른 사람과 구분한다") boolean selfAssigned,
         @Schema(description = "이 기록 뒤에 요청이 있던 창구") String dmndCnterNm,
         @Schema(description = "일어난 때") LocalDateTime crtDt,
         @Schema(description = "요청자가 쓰거나 한 일인가") boolean fromRequester,

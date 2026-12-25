@@ -102,6 +102,14 @@ final class WorkRequestFixture {
         lenient().when(users.findActiveEsntlIdsHoldingPermissionAmong(eq("TASK_DMND_UPDATE"), anyCollection())).thenAnswer(call -> among(call.getArgument(1), updaters));
     }
 
+    /** 창구 행을 기다리는 사이 다른 저장이 명단을 통째로 바꾼 것처럼 둔다. */
+    void replaceRosterOnceLocked(Long deskSn, String... picIds) {
+        lenient().when(desks.findByIdForUpdate(deskSn)).thenAnswer(call -> {
+            rosters.put(deskSn, List.of(picIds));
+            return Optional.of(deskRows.get(deskSn));
+        });
+    }
+
     private static List<String> among(Collection<String> candidates, Set<String> holders) {
         return candidates.stream().filter(holders::contains).toList();
     }

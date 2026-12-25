@@ -62,7 +62,7 @@ public class WorkRequestRecordService {
             boolean mine = standing.me().equals(line.actorId());
             boolean erased = line.delDt() != null;
             return new WorkRequestRecordDto(line.taskDmndPrcsHstrySn(), line.prcsSeCd(), line.prcsCn(), line.actorNm(), line.handlerNm(),
-                    line.dmndCnterNm(), line.crtDt(), line.actorId() != null && line.actorId().equals(read.dmndUserId()), mine, erased,
+                    line.actorId() != null && line.actorId().equals(line.handlerId()), line.dmndCnterNm(), line.crtDt(), line.actorId() != null && line.actorId().equals(read.dmndUserId()), mine, erased,
                     mine && !erased && standing.talks() && WorkRequestRecordType.TALK.name().equals(line.prcsSeCd()));
         });
     }
