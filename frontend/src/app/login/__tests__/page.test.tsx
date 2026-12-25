@@ -60,6 +60,7 @@ describe('LoginPage Component', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     document.querySelector('[data-login-test-shell]')?.remove();
   });
@@ -80,7 +81,9 @@ describe('LoginPage Component', () => {
   });
 
   it('renders login page correctly', () => {
+    vi.stubEnv('NEXT_PUBLIC_ENABLE_I18N', undefined);
     render(<LoginPage />);
+    expect(screen.queryByRole('group', { name: '언어' })).not.toBeInTheDocument();
     expect(screen.getByText(SITE_IDENTITY.siteShortName)).toBeInTheDocument();
     expect(screen.getByText(/아이디/i)).toBeInTheDocument();
     expect(screen.getAllByText(/비밀번호/i).length).toBeGreaterThan(0);
@@ -220,6 +223,7 @@ describe('LoginPage Component', () => {
   });
 
   it('restores focus only after the failed-login form is no longer inert', async () => {
+    vi.stubEnv('NEXT_PUBLIC_ENABLE_I18N', 'true');
     let rejectLogin: ((reason?: unknown) => void) | undefined;
     mockLogin.mockImplementationOnce(() => new Promise<void>((_, reject) => {
       rejectLogin = reject;
@@ -282,6 +286,7 @@ describe('LoginPage Component', () => {
   });
 
   it('announces submission progress and makes the covered form inert', async () => {
+    vi.stubEnv('NEXT_PUBLIC_ENABLE_I18N', 'true');
     mockLogin.mockImplementationOnce(() => new Promise(() => undefined));
     render(<LoginPage />);
     const localeButtons = within(screen.getByRole('group', { name: '언어' })).getAllByRole('button');

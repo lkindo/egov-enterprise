@@ -44,6 +44,7 @@ function unmarkedHangul(root: HTMLElement): string[] {
 }
 
 function englishLogin() {
+  vi.stubEnv('NEXT_PUBLIC_ENABLE_I18N', 'true');
   document.documentElement.lang = 'en';
   return render(
     <LocaleBoundary preferred="en" messages={messagesFor('en')} koreanMessages={messagesFor('ko')}>
@@ -57,6 +58,7 @@ function englishLogin() {
 describe('영어 로그인 화면의 완결성 (ADR-0063)', () => {
   it('처음 그린 화면과 빈 제출 뒤의 오류까지 lang 표지 없는 한글이 없다', async () => {
     const { container } = englishLogin();
+    expect(screen.getByRole('group', { name: 'Language' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Sign in/ })).toBeInTheDocument();
     expect(unmarkedHangul(container)).toEqual([]);
 
@@ -67,7 +69,10 @@ describe('영어 로그인 화면의 완결성 (ADR-0063)', () => {
     expect(unmarkedHangul(container)).toEqual([]);
   });
 
-  afterEach(() => z.setErrorMap(undefined as never));
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    z.setErrorMap(undefined as never);
+  });
 
   it('비밀번호 길이 상한(전역 오류 맵의 한국어 문장)도 영어 화면에서는 영어 안내로 바꾼다', async () => {
     // 앱의 전역 오류 맵(providers.tsx)처럼 한국어 문장을 준다 — 영어 화면이 그 문장을 그대로 보이면 안 된다.

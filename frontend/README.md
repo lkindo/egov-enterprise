@@ -33,6 +33,8 @@ pnpm type-check
 pnpm build
 ```
 
+기본 빌드에서는 언어 선택을 숨기고 이전에 영어를 선택한 브라우저에도 한국어 화면을 표시한다. 다국어를 쓰려면 `frontend/.env.local` 또는 빌드 환경에 `NEXT_PUBLIC_ENABLE_I18N=true`를 설정하고 개발 서버를 다시 시작하거나 다시 빌드한다. Docker로 직접 빌드할 때는 `--build-arg NEXT_PUBLIC_ENABLE_I18N=true`를 전달한다. 영어로 제공하는 화면은 [화면 번역 원장](src/i18n/surfaces.ts)에서 확인할 수 있다.
+
 ### 4. UI 기본 컴포넌트 추가(shadcn CLI)
 `src/components/ui` 의 기본 컴포넌트는 shadcn CLI 로 가져온 소스를 저장소가 직접 소유한다. CLI 는 의존성으로 두지 않는다 — 상시 설치하면 쓰지 않는 하위 트리가 보안 override 를 늘린다(2026-10-07 제거). 컴포넌트를 추가할 때만 버전을 고정해 실행한다. 설정은 `components.json` 이다.
 ```bash

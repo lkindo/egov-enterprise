@@ -226,6 +226,7 @@ function renderShellAndHome(preferred: AppLocale, initialMenus: Parameters<typeo
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.clearAllMocks();
   document.documentElement.lang = 'ko';
   nav.pathname = '/';
@@ -235,7 +236,17 @@ afterEach(() => {
 });
 
 describe('공통 쉘·업무 홈 영어 완결성 (ADR-0063 2단계)', () => {
+  it('기본 설정에서는 헤더와 모바일 서랍에 언어 선택기를 렌더링하지 않는다', async () => {
+    vi.stubEnv('NEXT_PUBLIC_ENABLE_I18N', undefined);
+    await act(async () => {
+      renderShellAndHome('ko', []);
+    });
+    expect(screen.getByRole('heading', { name: '업무 홈' })).toBeInTheDocument();
+    expect(screen.queryAllByRole('group', { name: '언어', hidden: true })).toHaveLength(0);
+  });
+
   it('unmarkedHangul 빨간 검증: lang="ko" 표지가 없는 한글 텍스트·속성은 적발하고 표지가 있으면 통과한다', () => {
+    document.documentElement.lang = 'en';
     const view = render(
       <div>
         <span>미표지 텍스트</span>
@@ -247,6 +258,7 @@ describe('공통 쉘·업무 홈 영어 완결성 (ADR-0063 2단계)', () => {
   });
 
   it('영어 로케일의 업무 홈(/)·헤더·사이드바·바닥글은 고정 문구를 영어로 그리고 DB 데이터는 lang="ko" 표지를 달아 표지 없는 한글이 없다', async () => {
+    vi.stubEnv('NEXT_PUBLIC_ENABLE_I18N', 'true');
     nav.pathname = '/';
     const initialMenus = [
       { menuNo: 1000000, menuNm: '워크스페이스', upperMenuNo: 0, chkUrl: '/', modernRoute: '/', menuOrdr: 1 },
@@ -265,6 +277,7 @@ describe('공통 쉘·업무 홈 영어 완결성 (ADR-0063 2단계)', () => {
     );
 
     expect(document.documentElement.lang).toBe('en');
+    expect(screen.getAllByRole('group', { name: 'Language', hidden: true })).toHaveLength(2);
     expect(screen.getByText('Skip to main content')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Service areas' })).toBeInTheDocument();
     const nameMatches = screen.getAllByText('홍길동');
@@ -288,6 +301,7 @@ describe('공통 쉘·업무 홈 영어 완결성 (ADR-0063 2단계)', () => {
   });
 
   it('generateHomeMetadata 는 영어·한국어 및 임시 비밀번호 관문 상태를 구분해 제목을 낸다', async () => {
+    vi.stubEnv('NEXT_PUBLIC_ENABLE_I18N', 'true');
     reqState.locale = 'en';
     reqState.pathname = '/';
     reqState.passwordChangeRequired = false;

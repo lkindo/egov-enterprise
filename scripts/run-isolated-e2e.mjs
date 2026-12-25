@@ -608,7 +608,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
     const environment = { ...clean, NODE_ENV: 'production', NODE_OPTIONS: '--max-old-space-size=8192',
       NEXT_PUBLIC_API_URL: apiUrl, BACKEND_API_URL: `${apiUrl}/`, BACKEND_ACTUATOR_URL: `http://127.0.0.1:${apiPort}/actuator`,
       NEXT_PUBLIC_WEB_URL: webUrl, JWT_VERIFY_KEYS_JSON: jwtVerifyKeysJson,
-      NEXT_PUBLIC_APP_ENV: 'test', TRUSTED_EDGE_PROXY: '',
+      NEXT_PUBLIC_APP_ENV: 'test', NEXT_PUBLIC_ENABLE_I18N: 'true', TRUSTED_EDGE_PROXY: '',
       ALLOW_INSECURE_LOOPBACK_AUTH_COOKIE: 'true',
       E2E_ISOLATION_MANIFEST: manifestFile, NO_PROXY: '127.0.0.1,localhost' };
     const next = require.resolve('next/dist/bin/next');
