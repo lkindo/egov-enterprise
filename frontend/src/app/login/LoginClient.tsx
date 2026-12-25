@@ -257,12 +257,9 @@ function LoginContent() {
                         </div>
                     )}
 
-                    <CardHeader className="relative space-y-2 text-center pt-10">
-                        {/* 제출 중에는 언어 선택기도 진행 덮개 아래에 있다 — 폼처럼 inert 로 잠가 Tab 초점이 덮개 밑으로 숨지 않게 한다.
-                            머리 전체를 숨기지 않는 이유: h1 이 루트 aria-labelledby 의 대상이다. */}
-                        <div className="absolute right-4 top-4" inert={isSubmitting || undefined}>
-                            <LocaleSwitcher />
-                        </div>
+                    <CardHeader className="relative space-y-2 text-center has-[[role=group]]:pt-10">
+                        {/* 제출 중 덮개 아래로 초점이 들어가지 않도록 선택기만 잠근다. h1은 루트의 접근 가능한 이름이다. */}
+                        <LocaleSwitcher className="absolute right-4 top-4" inert={isSubmitting} />
                         <div className="w-12 h-12 bg-primary/10 rounded-[var(--radius-hub-item)] mx-auto flex items-center justify-center mb-2">
                             <Zap className="text-primary w-6 h-6 fill-primary" />
                         </div>

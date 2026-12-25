@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 const dockerStandalone = process.env.NEXT_DOCKER_STANDALONE === 'true';
 
 const nextConfig: NextConfig = {
+  // 미설정도 빌드 때 고정해야 서버 기동 환경이 달라져도 브라우저와 같은 언어로 그린다.
+  env: { NEXT_PUBLIC_ENABLE_I18N: process.env.NEXT_PUBLIC_ENABLE_I18N ?? 'false' },
   // [csp Phase 4 · 2026-08-20] PPR/정적 셸 비활성 — nonce CSP 의 전제 조건.
   //   nonce 는 요청마다 다른데 cacheComponents(PPR)는 페이지 셸을 빌드타임에 정적 프리렌더한다.
   //   그 셸에 구워진 Next 부트스트랩 inline <script> 에는 nonce 가 없어, 런타임 CSP 의

@@ -5,7 +5,7 @@ import { LOCALE_COOKIE, resolveLocale, type AppLocale } from './locales';
 import { messagesFor } from './messages';
 import { effectiveLocale, REQUEST_PATHNAME_HEADER } from './surfaces';
 
-/** 사용자가 고른 로케일 — 쿠키만 본다(ADR-0063 결정 2). */
+/** 다국어를 켰을 때만 저장된 언어 선택을 반영한다(ADR-0063 결정 2). */
 export async function requestLocale(): Promise<AppLocale> {
   return resolveLocale((await cookies()).get(LOCALE_COOKIE)?.value);
 }

@@ -120,10 +120,13 @@ describe('API 클라이언트 인터셉터', () => {
     });
 
     it('[ADR-0063] Accept-Language 는 지금 화면의 로케일이고, 호출부가 대소문자와 무관하게 이미 실었으면 덮지 않는다', async () => {
+      vi.stubEnv('NEXT_PUBLIC_ENABLE_I18N', undefined);
       const { captured } = await loadClient();
       document.cookie = 'NEXT_LOCALE=en; path=/';
       try {
         Object.defineProperty(globalThis, 'window', { value: { location: { pathname: '/login', href: '' } }, configurable: true, writable: true });
+        expect(await captured.requestOk!({ url: '/auth/me', headers: {} })).toMatchObject({ headers: { 'Accept-Language': 'ko' } });
+        vi.stubEnv('NEXT_PUBLIC_ENABLE_I18N', 'true');
         expect(await captured.requestOk!({ url: '/auth/me', headers: {} })).toMatchObject({ headers: { 'Accept-Language': 'en' } });
         // 번역을 마치지 않은 화면은 영어를 골랐어도 한국어로 그린다 — 서버 문구도 한국어다.
         Object.defineProperty(globalThis, 'window', { value: { location: { pathname: '/admin', href: '' } }, configurable: true, writable: true });
@@ -131,6 +134,7 @@ describe('API 클라이언트 인터셉터', () => {
         const lower = await captured.requestOk!({ url: '/admin/system/users', headers: { 'accept-language': 'en' } }) as { headers: Record<string, string> };
         expect(lower.headers).toEqual({ 'accept-language': 'en' });
       } finally {
+        vi.unstubAllEnvs();
         document.cookie = 'NEXT_LOCALE=; path=/; max-age=0';
       }
     });

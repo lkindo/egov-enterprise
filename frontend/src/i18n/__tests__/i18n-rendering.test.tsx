@@ -47,6 +47,7 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   document.documentElement.lang = 'ko';
   nav.refresh.mockClear();
   z.setErrorMap(undefined as never);
@@ -108,6 +109,7 @@ describe('i18n 렌더링', () => {
   });
 
   it('미번역 화면의 언어 선택기는 고른 로케일(영어)을 눌린 상태로 보이고, 한국어를 고르면 한국어로 돌아간다', () => {
+    vi.stubEnv('NEXT_PUBLIC_ENABLE_I18N', 'true');
     nav.pathname = '/approvals';
     document.cookie = 'NEXT_LOCALE=en; path=/';
     render(<Boundary preferred="en"><LocaleSwitcher /></Boundary>);
@@ -124,6 +126,7 @@ describe('i18n 렌더링', () => {
   });
 
   it('번역 화면의 언어 선택기는 언어 이름을 그 언어로 보이고, 고르면 쿠키를 쓰고 서버 렌더를 다시 받는다', () => {
+    vi.stubEnv('NEXT_PUBLIC_ENABLE_I18N', 'true');
     nav.pathname = '/login';
     document.cookie = 'NEXT_LOCALE=; path=/; max-age=0';
     render(<Boundary preferred="ko"><LocaleSwitcher /></Boundary>);

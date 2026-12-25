@@ -36,6 +36,7 @@ RUN node scripts/validate-api-build-urls.mjs
 ENV BACKEND_API_URL=$BACKEND_API_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ENV NEXT_DOCKER_STANDALONE=true
+ARG NEXT_PUBLIC_ENABLE_I18N=false
 RUN pnpm run build
 
 # Stage 3: Runner

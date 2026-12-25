@@ -13,7 +13,7 @@
 
 ## 1. 규칙의 우선순위와 범위
 
-1. 프런트엔드 UI 는 한국어(기본·정본)와 영어를 화면 단위로 제공한다 — [ADR-0063](../02-architecture/decisions/ADR-0063-korean-english-ui-with-screen-completeness.md)이 [한국어 우선 ADR](../02-architecture/decisions/ADR-0002-korean-first-frontend.md)의 한국어 단일 언어 부분을 대체했다. 이 문서의 규칙은 한국어 문구(정본 카탈로그 `frontend/messages/ko.json` 과 아직 번역하지 않은 화면의 문구)에 적용하고, 영어 문구는 같은 의미를 옮긴 번역이다.
+1. 프런트엔드 UI는 한국어가 기본이며 다국어를 켠 경우에만 번역을 마친 화면을 영어로 제공한다 — [ADR-0063](../02-architecture/decisions/ADR-0063-korean-english-ui-with-screen-completeness.md)이 [한국어 우선 ADR](../02-architecture/decisions/ADR-0002-korean-first-frontend.md)의 한국어 단일 언어 부분을 대체했다. 이 문서의 규칙은 한국어 문구(정본 카탈로그 `frontend/messages/ko.json` 과 아직 번역하지 않은 화면의 문구)에 적용하고, 영어 문구는 같은 의미를 옮긴 번역이다.
 2. [프런트엔드 헌법](../../.agent/knowledge/frontend-ux-constitution/artifacts/constitution.md)은 내부 구현 용어, 출처 없는 수치, 비동작 action을 실제 기능처럼 노출하지 못하게 한다. 개인정보성 업무 검색어의 URL 경계는 [ADR-0009](../02-architecture/decisions/ADR-0009-controlled-url-search-state.md)를 따른다.
 3. [route capability manifest](../../config/ui-route-capabilities.json)는 route·role·기능 상태의 증거 경계다. 콘텐츠는 `demo`, `partial`, `unavailable`을 `live`처럼 바꿔 말할 수 없다.
 4. 이 문서는 사용자 언어와 표현 구조를 소유하고, 도메인 정책·인가·데이터 보존·법률 판단을 대신하지 않는다.
@@ -42,7 +42,7 @@
 - `ID`, `IP`, `URL`, `API`, `CSV`, `CPU`처럼 역할에 필요한 표준 약어는 첫 사용 설명, audience, 접근 가능한 이름을 검토한다. `ID`는 종류를 밝히고(`로그인 ID`), 사용자 화면은 한국어나 첫 사용 병기(`웹 주소(URL)`)를 쓰며, 한국어 label에 같은 뜻의 영문을 덧붙이지 않는다.
 - 제품명·기관명·법정 명칭은 번역하지 않을 수 있지만 제품 소유자 또는 기관 owner가 표기를 승인해야 한다.
 - 코드값이나 저장 형식은 사용자가 입력·판단해야 할 때만 설명하고, 내부 field 이름을 label로 그대로 노출하지 않는다.
-- 미래 다국어는 ADR-0002의 재도입 조건을 모두 충족하는 별도 제품 기능이다.
+- 다국어를 켜도 번역을 마치지 않은 화면은 한국어로 표시하고, 영어를 선택한 사용자에게 그 사실을 영어로 안내한다(ADR-0063).
 
 ### 2.4 쉬운 한국어와 접근 가능한 이름을 함께 설계한다
 

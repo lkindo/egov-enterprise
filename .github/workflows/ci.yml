@@ -1520,8 +1520,7 @@ jobs:
         if: strategy.job-index == 0
         run: node --test tools/migration-workspace/browser/ui.test.mjs
 
-      # 프론트 빌드·기동·테스트를 분리해 각 실패와 소요시간을 독립적으로 관측한다.
-      # E2E는 개발 서버 전용 transport 변동을 피하도록 프로덕션 빌드로 실행한다.
+      # E2E는 언어 전환까지 검증하도록 다국어를 켠 프로덕션 빌드로 실행한다.
       - name: Build frontend (production)
         id: e2e-fe-build
         run: |
@@ -1530,6 +1529,7 @@ jobs:
         working-directory: frontend
         env:
           CI: "true"
+          NEXT_PUBLIC_ENABLE_I18N: "true"
           NEXT_PUBLIC_API_URL: http://127.0.0.1:8080/api/v1
           BACKEND_API_URL: http://127.0.0.1:8080/api/v1/
           NEXT_PUBLIC_WEB_URL: http://127.0.0.1:3001
