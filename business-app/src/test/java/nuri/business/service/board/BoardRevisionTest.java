@@ -83,6 +83,7 @@ class BoardRevisionTest {
     @DisplayName("켜진 게시판에서 고치기 직전의 제목과 본문, 고친 사람을 남긴다")
     void recordsTheContentBeforeTheEdit() {
         actAs(OPERATOR);
+        security.when(() -> SecurityUtil.hasPermission("BOARD_READ")).thenReturn(true);
 
         revisions.recordBefore(board(true), post(AUTHOR, "N"), "새 제목", "<p>새 본문</p>", "N", TODAY);
 
@@ -96,14 +97,17 @@ class BoardRevisionTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
-            "예약 글을 조회 권한 없이         | 20261226 |          | false | false",
-            "종료된 글을 조회 권한 없이       | 20261201 | 20261224 | false | false",
-            "게시 중인 글을 조회 권한 없이    | 20261201 | 20261225 | false | true",
-            "예약 글을 조회 권한으로          | 20261226 |          | true  | true",
+            "예약 글을 조회 대행 권한 없이        | 20261226 |          | true  | false | false",
+            "종료된 글을 조회 대행 권한 없이      | 20261201 | 20261224 | true  | false | false",
+            "게시 중인 글을 조회 대행 권한 없이   | 20261201 | 20261225 | true  | false | true",
+            "예약 글을 조회 대행 권한으로         | 20261226 |          | true  | true  | true",
+            "게시 중인 글을 조회 권한 없이        | 20261201 | 20261225 | false | false | false",
+            "게시 중인 글을 조회 대행 권한만으로  | 20261201 | 20261225 | false | true  | false",
     })
     @DisplayName("🔐 볼 수 없는 채로 고친 사람은 고친 사람으로 적지 않는다 — 이력으로 이전 내용을 받아 가지 못한다")
-    void editorWhoCouldNotReadIsNotNamed(String name, String from, String to, boolean readAll, boolean named) {
+    void editorWhoCouldNotReadIsNotNamed(String name, String from, String to, boolean read, boolean readAll, boolean named) {
         actAs(OPERATOR);
+        security.when(() -> SecurityUtil.hasPermission("BOARD_READ")).thenReturn(read);
         security.when(() -> SecurityUtil.hasPermission("BOARD_READ_ALL")).thenReturn(readAll);
         Board post = Board.builder().pstSn(7L).bbsId("BBS_01").userId(AUTHOR).pstTtl("옛 제목").pstCn("<p>옛 본문</p>").scrtYn("N")
                 .pstBgngYmd(from).pstEndYmd(to).build();

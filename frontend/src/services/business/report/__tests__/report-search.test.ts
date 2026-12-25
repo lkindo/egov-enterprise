@@ -30,6 +30,12 @@ describe('통합 검색의 보고 칸', () => {
     expect(getReports).toHaveBeenCalledWith({ box: 'SENT', unread: false, searchKeyword: '보고', page: 1, size: 10 });
   });
 
+  it('등록 시각이 같으면 보고함처럼 업무 보고를 먼저, 같은 종류는 번호가 큰 것을 먼저 보인다', async () => {
+    answer({ list: [item('WORK', 5, '2026-12-24')] }, { list: [item('WORK', 7, '2026-12-24'), item('MEMO', 9, '2026-12-24')] });
+
+    expect((await searchReports('보고')).hits.map((hit) => hit.key)).toEqual(['WORK-7', 'WORK-5', 'MEMO-9']);
+  });
+
   it('열 건까지만 보이고, 어느 보고함에든 더 있으면 더 있다고 알린다', async () => {
     const many = Array.from({ length: 10 }, (_, index) => item('WORK', index + 1, '2026-12-24'));
     answer({ list: many }, { list: [item('WORK', 99, '2026-12-23')] });

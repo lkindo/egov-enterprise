@@ -68,7 +68,8 @@ describe('수정 이력 창', () => {
 
   it('🔐 작성자에게만 삭제를 보이고, 확인을 받은 뒤에만 지우고 목록을 다시 읽는다', async () => {
     mocks.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-    const { dialog, invalidate, drop } = show();
+    const { dialog, invalidate, drop, client } = show();
+    client.setQueryData(boardPostKeys.revisions('BBS_01', 7), [LATEST, FIRST]);
     const remove = dialog.getByRole('button', { name: '이 이력 삭제' });
 
     fireEvent.click(remove);
@@ -80,6 +81,8 @@ describe('수정 이력 창', () => {
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith('BBS_01', 7, 9));
     expect(mocks.confirm.mock.calls[1]![0].message).toContain('되살릴 수 없습니다');
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: boardPostKeys.revisions('BBS_01', 7), exact: true }));
+    // 다시 읽기가 실패해도 지운 이력의 제목이 남지 않는다.
+    expect(client.getQueryData(boardPostKeys.revisions('BBS_01', 7))).toEqual([FIRST]);
     // 지운 내용은 읽어 둔 것도 버린다.
     await waitFor(() => expect(drop).toHaveBeenCalledWith({ queryKey: boardPostKeys.revision('BBS_01', 7, 9) }));
   });

@@ -238,29 +238,35 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                 if (!searchTextAvailable()) {
                         return List.of();
                 }
+                Predicate[] publicMatch = {
+                                BoardPredicate.searchTextContains(keyword),
+                                // 제목이 없는 글(NULL)은 부정 조건의 결과도 NULL 이라 따로 받는다.
+                                board.pstTtl.isNull().or(BoardPredicate.pstTtlContains(keyword).not()),
+                                board.useYn.eq("Y"),
+                                BoardPredicate.notSecret(),
+                                BoardPredicate.postingWithin(today),
+                                boardMaster.useYn.eq("Y"),
+                                boardMaster.cmntySn.isNull() };
                 List<BoardSearchResult> found = selectArticles()
-                                .where(BoardPredicate.searchTextContains(keyword),
-                                                // 제목이 없는 글(NULL)은 부정 조건의 결과도 NULL 이라 따로 받는다.
-                                                board.pstTtl.isNull().or(BoardPredicate.pstTtlContains(keyword).not()),
-                                                board.useYn.eq("Y"),
-                                                BoardPredicate.notSecret(),
-                                                BoardPredicate.postingWithin(today),
-                                                boardMaster.useYn.eq("Y"),
-                                                boardMaster.cmntySn.isNull())
+                                .where(publicMatch)
                                 .orderBy(BoardPredicate.postingOrder(indexedOrdering()))
                                 .limit(limit)
                                 .fetch();
                 if (found.isEmpty()) {
                         return List.of();
                 }
-                // 발췌에 쓸 글자는 고른 글만 따로 읽는다. 위 질의에 넣으면 DB 가 정렬하기 전에 걸린 글 모두의 태그를 다시 걷을 수 있다.
+                // 발췌에 쓸 글자는 고른 글만 따로 읽는다. 위 질의에 넣으면 DB 가 정렬하기 전에 걸린 글 모두의 태그를 다시 걷는다.
+                //   두 질의 사이에 비밀글이 되거나 내려간 글의 새 본문을 보이지 않게 같은 조건을 다시 걸고, 맞지 않는 글은 결과에서 뺀다.
                 StringExpression text = BoardPredicate.displayText();
                 Map<Long, String> texts = queryFactory.select(board.pstSn, text).from(board)
+                                .innerJoin(boardMaster).on(board.bbsId.eq(boardMaster.bbsId))
+                                .where(publicMatch)
                                 .where(board.pstSn.in(found.stream().map(BoardSearchResult::getPstSn).toList()))
                                 .fetch().stream()
                                 .collect(Collectors.toMap(row -> row.get(board.pstSn), row -> Objects.requireNonNullElse(row.get(text), "")));
                 return found.stream()
-                                .map(article -> new BoardBodyMatch(article, texts.getOrDefault(article.getPstSn(), "")))
+                                .filter(article -> texts.containsKey(article.getPstSn()))
+                                .map(article -> new BoardBodyMatch(article, texts.get(article.getPstSn())))
                                 .toList();
         }
 

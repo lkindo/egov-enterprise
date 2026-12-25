@@ -215,5 +215,5 @@ test('투영 픽스처는 원본 번들과 계약을 바꾸지 않는다', () =>
   for (const path of MESSAGE_BUNDLES) assert.ok(keysOf(read(path)).includes('B001'), path);
   for (const path of MESSAGE_BUNDLES) assert.ok(keysOf(read(path)).includes('validation.pattern'), path);
   assert.equal(floorOf(read(MESSAGE_CONTRACT), 'MIN_ERROR_CODES'), 39);
-  assert.equal(floorOf(read(MESSAGE_CONTRACT), 'MIN_BEAN_VALIDATION_REFS'), 33);
+  assert.equal(floorOf(read(MESSAGE_CONTRACT), 'MIN_BEAN_VALIDATION_REFS'), 34);
 });

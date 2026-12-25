@@ -1018,7 +1018,7 @@ test('a projection accepts zero attribution only with evidence that the drawing 
 /*
   [10단계 10a] 원본의 슬롯 노출 술어 귀속표. 항목마다 그 항목을 그리는 셸의 화면이다 — 쪽지·스크랩 허브 탭은 협업 허브 두 화면뿐이고
   (지식·감시 허브 화면이 아니다), 설문 통계 탭은 통계 셸 다섯 화면뿐이며(통계 요약 /admin/stats 가 아니다), 머리글 알림은 레이아웃이다.
-  원본 화면 목록에 더해진 표시 권한은 14건/10화면이다(메일·문자 ADBK_READ, 협업 허브 NOTE_READ·SCRAP_READ, 통계 셸 SURVEY_READ_ALL,
+  원본 화면 목록에 더해진 표시 권한은 18건/11화면이다(통합 검색 BOARD_READ·SCHEDULE_READ·APPROVAL_READ·WORK_RPT_READ, 메일·문자 ADBK_READ, 협업 허브 NOTE_READ·SCRAP_READ, 통계 셸 SURVEY_READ_ALL,
   업무 홈 APPROVAL_READ·BANNER_READ·POPUP_READ — DASHBOARD_READ·NOTE_READ·STATS_ADMIN_READ·SCRAP_CREATE 는 이미 있었다).
 */
 test('the source slot predicates are attributed item by item to the screens that draw them', () => {
@@ -1031,11 +1031,13 @@ test('the source slot predicates are attributed item by item to the screens that
     'board/home-sections.ts board-task-total BOARD_READ·DASHBOARD_READ → /',
     'board/home-sections.ts board-notice-total BOARD_READ·DASHBOARD_READ → /',
     'board/home-sections.ts board-lists BOARD_READ·DASHBOARD_READ → /',
+    'board/search-sources.ts articles BOARD_READ → /search',
     'board/stats-panels.ts TOTAL_POSTS STATS_ADMIN_READ → /admin/stats',
     'dashboard/home-sections.ts realtime DASHBOARD_READ → /',
     'informalsanction/home-sections.ts approval-open APPROVAL_READ → /',
     'informalsanction/home-sections.ts approval-pending APPROVAL_READ → /',
     'informalsanction/notification-actions.ts approval-approve APPROVAL_APPROVE·APPROVAL_READ → layout',
+    'informalsanction/search-sources.ts approvals APPROVAL_READ → /search',
     // [2026-10-20] 업무 홈의 처리 대기 카드 — 메모 보고·일정·설문 기여(부서 업무 카드는 core 셸의 canPermission 리터럴이다).
     'memoreport/home-sections.ts memo-reports-received MEMO_RPT_READ → /',
     'note/home-sections.ts unread-notes NOTE_READ → /',
@@ -1043,7 +1045,9 @@ test('the source slot predicates are attributed item by item to the screens that
     'notification/header-widgets.ts notification-bell NOTI_READ → layout',
     'promotion/home-sections.ts popup POPUP_READ → /',
     'promotion/home-sections.ts banner BANNER_READ → /',
+    'report/search-sources.ts reports WORK_RPT_READ → /search',
     'schedule/home-sections.ts schedule-today SCHEDULE_READ → /',
+    'schedule/search-sources.ts schedules SCHEDULE_READ → /search',
     `scrap/hub-tabs-collaboration.ts SCRAPS SCRAP_READ → ${collaboration}`,
     'scrap/post-actions.ts scrap SCRAP_CREATE → /admin/community/boards/detail',
     'survey/home-sections.ts surveys-to-answer SURVEY_READ → /',

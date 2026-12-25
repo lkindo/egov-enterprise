@@ -63,6 +63,9 @@ export function BoardRevisionsDialog({ bbsId, pstSn, revisions, atchFileSn, atta
         });
         if (!confirmed) return;
         await boardUserService.deletePostRevision(bbsId, pstSn, target.pstRvsnSn);
+        // 아래 다시 읽기가 실패해도 지운 이력의 제목을 남기지 않는다.
+        queryClient.setQueryData<BoardRevision[]>(boardPostKeys.revisions(bbsId, pstSn),
+          (rows) => rows?.filter((row) => row.pstRvsnSn !== target.pstRvsnSn));
         toast('수정 이력을 지웠습니다.', 'success');
       } catch (error) {
         toast(extractErrorMessage(error, '수정 이력을 지우지 못했습니다. 잠시 후 다시 시도해 주세요.'), 'error');

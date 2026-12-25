@@ -106,6 +106,34 @@ describe('수정 이력 불러오기', () => {
     expect(boardDraftMemoryStorage.getItem(KEY)).not.toBeNull();
   });
 
+  it('첨부만 읽지 못한 뒤 다시 시도하면 이력도 새로 읽는다. 그 사이 지운 이력으로 시작하지 않는다', async () => {
+    draft();
+    mocks.files.mockRejectedValueOnce(new Error('down')).mockResolvedValue([]);
+    show(900);
+    expect(await screen.findByRole('alert')).toHaveTextContent('이전 내용과 첨부 목록을 불러오지 못했습니다.');
+
+    mocks.get.mockRejectedValue({ response: { status: 404 } });
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('지워졌거나 볼 수 없는 이전 내용입니다.'));
+    expect(screen.queryByTestId('editor')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(boardDraftMemoryStorage.getItem(KEY)).not.toBeNull();
+  });
+
+  it('새로 읽은 첨부 목록을 수정 화면이 쓰는 자리에 둔다', async () => {
+    const client = createAppQueryClient();
+    client.setQueryData(boardPostKeys.files(900), []);
+    mocks.files.mockResolvedValue([{ orignlFileNm: 'media-a.png' }]);
+    mocks.get.mockResolvedValue({ pstRvsnSn: 3, pstTtl: '옛 제목', pstCn: `<p>글</p>${figure('media-a.png')}` });
+    show(900, client);
+
+    expect((await opened()).content).toContain('media-a.png');
+    expect(client.getQueryData(boardPostKeys.files(900))).toEqual([{ orignlFileNm: 'media-a.png' }]);
+    // 수정 화면은 이 목록이 새것이라 다시 묻지 않는다.
+    expect(client.getQueryState(boardPostKeys.files(900))!.dataUpdatedAt).toBeGreaterThan(Date.now() - 30_000);
+  });
+
   it('초안이 있으면 셋 중 하나를 한 번만 묻고, 취소하면 초안을 두고 글로 돌아간다', async () => {
     draft();
     show();

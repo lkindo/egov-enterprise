@@ -1,5 +1,8 @@
 package nuri.api.schema;
 
+import jakarta.persistence.EntityManager;
+import nuri.business.domain.board.BoardBodyMatch;
+import nuri.business.domain.board.BoardRepositoryImpl;
 import nuri.business.service.board.BoardService;
 import nuri.business.service.board.dto.BoardDto;
 import nuri.business.service.board.dto.BoardRevisionDto;
@@ -8,6 +11,7 @@ import nuri.business.service.board.dto.BoardSearchHit;
 import nuri.business.service.user.event.UserDeletionEvent;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.persistence.VendorSqlDialect;
 import nuri.foundation.core.util.ServiceTime;
 import nuri.foundation.security.service.CustomUserDetails;
 import org.junit.jupiter.api.AfterEach;
@@ -17,6 +21,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
@@ -29,10 +34,13 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -52,6 +60,8 @@ class BoardSearchAndRevisionIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ApplicationEventPublisher events;
     @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired private EntityManager entityManager;
+    @Autowired private ObjectProvider<VendorSqlDialect> vendorSql;
 
     private String suffix;
     private String bbsId;
@@ -202,6 +212,37 @@ class BoardSearchAndRevisionIntegrationTest {
         assertThat(titles(word)).as("되돌리면 다시 찾는다").containsExactly("공개");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+            "그대로 두면 발췌와 함께 나온다            | UPDATE tb_bbs_item SET inq_cnt = 1 WHERE pst_sn = ?                       | 1",
+            "비밀글로 바꾸며 본문도 고침              | UPDATE tb_bbs_item SET scrt_yn = 'Y', pst_cn = '<p>새 비밀 %s</p>' WHERE pst_sn = ? | 0",
+            "공개인 채로 그 말을 지움                 | UPDATE tb_bbs_item SET pst_cn = '<p>다른 말</p>' WHERE pst_sn = ?          | 0",
+            "글을 내림                                | UPDATE tb_bbs_item SET use_yn = 'N' WHERE pst_sn = ?                     | 0",
+    })
+    @DisplayName("🔐 글을 고른 뒤 발췌를 읽기 전에 바뀐 글은 새 본문을 보이지 않고 결과에서 빠진다")
+    void excerptIsReadUnderTheSameConditions(String name, String change, int expected) {
+        String word = "사이" + suffix;
+        Long post = write("공개 글", "<p>" + word + " 원래 본문</p>");
+        AtomicInteger queries = new AtomicInteger();
+        EntityManager changedBetween = (EntityManager) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] { EntityManager.class },
+                (proxy, method, args) -> {
+                    if (method.getName().equals("createQuery") && queries.incrementAndGet() == 2) {
+                        jdbc.update(change.formatted(word), post);
+                    }
+                    try {
+                        return method.invoke(entityManager, args);
+                    } catch (InvocationTargetException failure) {
+                        throw failure.getCause();
+                    }
+                });
+
+        List<BoardBodyMatch> found = new BoardRepositoryImpl(changedBetween, vendorSql)
+                .findBodyMatches(word, ymd(LocalDate.now(ServiceTime.clock())), 20);
+
+        assertThat(queries).as("고르는 질의와 발췌를 읽는 질의").hasValue(2);
+        assertThat(found).hasSize(expected).allSatisfy(match -> assertThat(match.text()).isEqualTo(word + " 원래 본문"));
+    }
+
     @Test
     @DisplayName("게시판 목록의 본문 검색도 보이는 글자로 찾되 볼 수 있는 범위는 그대로다")
     void boardListContentSearchUsesTheSameText() {
@@ -225,7 +266,7 @@ class BoardSearchAndRevisionIntegrationTest {
     void revisionsAreKeptAndShownToTheAuthorAndTheEditor() {
         Long post = write("첫 제목", "<p>첫 본문</p>");
         edit(post, "둘째 제목", "<p>둘째 본문</p>", "N");
-        actAs(operator, "BOARD_UPDATE_ALL");
+        actAs(operator, "BOARD_READ", "BOARD_UPDATE_ALL");
         edit(post, "셋째 제목", "<p>셋째 본문</p>", "N");
 
         assertThat(boards.getPostRevisions(bbsId, post)).as("운영자는 자기가 고친 것만").singleElement().satisfies(row -> {
@@ -243,7 +284,7 @@ class BoardSearchAndRevisionIntegrationTest {
         Long byAuthor = rows.get(1).pstRvsnSn();
         assertThat(boards.getPostRevision(bbsId, post, byAuthor).pstCn()).isEqualTo("<p>첫 본문</p>");
 
-        actAs(operator, "BOARD_UPDATE_ALL");
+        actAs(operator, "BOARD_READ", "BOARD_UPDATE_ALL");
         assertCode(() -> boards.getPostRevision(bbsId, post, byAuthor), CommonErrorCode.RESOURCE_NOT_FOUND);
         assertCode(() -> boards.deletePostRevision(bbsId, post, byOperator), CommonErrorCode.ACCESS_DENIED);
         actAs(operator);
@@ -291,7 +332,7 @@ class BoardSearchAndRevisionIntegrationTest {
     @DisplayName("🔐 작성자 계정을 지우면 그 글의 이력도 지운다 — 고친 사람의 계정만 지우면 남는다")
     void deletingTheAuthorAccountRemovesTheRevisions() {
         Long post = write("첫 제목", "<p>첫 본문</p>");
-        actAs(operator, "BOARD_UPDATE_ALL");
+        actAs(operator, "BOARD_READ", "BOARD_UPDATE_ALL");
         edit(post, "둘째 제목", "<p>둘째 본문</p>", "N");
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
 
@@ -305,7 +346,7 @@ class BoardSearchAndRevisionIntegrationTest {
     @DisplayName("🔐 계정을 지우는 사이에 저장하던 남의 수정은 거부되고, 그 수정이 남기려던 이력도 남지 않는다")
     void anEditInFlightCannotLeaveARevisionBehindTheAccountDeletion() {
         Long post = write("첫 제목", "<p>첫 본문</p>");
-        actAs(operator, "BOARD_UPDATE_ALL");
+        actAs(operator, "BOARD_READ", "BOARD_UPDATE_ALL");
         TransactionTemplate editing = new TransactionTemplate(transactionManager);
         TransactionTemplate deleting = new TransactionTemplate(transactionManager);
         deleting.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
@@ -325,7 +366,7 @@ class BoardSearchAndRevisionIntegrationTest {
     void blindEditDoesNotRevealTheOldContent() {
         jdbc.update("UPDATE tb_bbs_master SET rsvt_pstg_psblty_yn = 'Y' WHERE bbs_id = ?", bbsId);
         Long post = write("예약 제목", "<p>예약 본문</p>", ymd(LocalDate.now(ServiceTime.clock()).plusDays(2)), null, "N");
-        actAs(operator, "BOARD_UPDATE_ALL");
+        actAs(operator, "BOARD_READ", "BOARD_UPDATE_ALL");
         edit(post, "덮어쓴 제목", "<p>x</p>", "N");
         assertThat(boards.getPostRevisions(bbsId, post)).isEmpty();
 
@@ -335,8 +376,21 @@ class BoardSearchAndRevisionIntegrationTest {
             assertThat(row.pstTtl()).isEqualTo("예약 제목");
             assertThat(row.editorName()).isNull();
         });
-        actAs(operator, "BOARD_UPDATE_ALL");
+        actAs(operator, "BOARD_READ", "BOARD_UPDATE_ALL");
         assertCode(() -> boards.getPostRevision(bbsId, post, rows.get(0).pstRvsnSn()), CommonErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("버전이 비어 있는 옛 글은 작성자 계정을 지워도 비어 있는 채로 남아 계속 고칠 수 없다")
+    void accountDeletionKeepsUnversionedPostsLocked() {
+        Long post = write("옛 글", "<p>본문</p>");
+        jdbc.update("UPDATE tb_bbs_item SET version = NULL WHERE pst_sn = ?", post);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> events.publishEvent(new UserDeletionEvent(List.of(author))));
+
+        assertThat(jdbc.queryForObject("SELECT version FROM tb_bbs_item WHERE pst_sn = ?", Integer.class, post)).isNull();
+        actAs(operator, "BOARD_READ", "BOARD_UPDATE_ALL");
+        assertCode(() -> edit(post, "고침", "<p>본문</p>", "N"), CommonErrorCode.INVALID_STATE);
     }
 
     private void edit(Long post, String title, String html, String secretYn) {

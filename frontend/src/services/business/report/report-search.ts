@@ -16,7 +16,9 @@ export async function searchReports(keyword: string): Promise<SearchHits> {
   const found = new Map<string, { item: ReportBoxItem; route: string; person: string }>();
   for (const item of sent!.list) found.set(reportKey(item), { item, route: '/reports/sent', person: '받는 사람' });
   for (const item of received!.list) found.set(reportKey(item), { item, route: '/reports', person: '보낸 사람' });
-  const reports = [...found].sort(([, left], [, right]) => (right.item.registeredAt ?? '').localeCompare(left.item.registeredAt ?? ''));
+  // 서버(ReportBoxKey.NEWEST_FIRST)와 같은 순서 — 등록 시각이 같으면 업무 보고가 먼저이고, 같은 종류는 번호가 큰 것이 먼저다.
+  const reports = [...found].sort(([, { item: left }], [, { item: right }]) => (right.registeredAt ?? '').localeCompare(left.registeredAt ?? '')
+    || Number(right.kind === 'WORK') - Number(left.kind === 'WORK') || right.reportSn - left.reportSn);
   return {
     hits: reports.slice(0, MAX_RESULTS).map(([key, { item, route, person }]) => ({
       key,

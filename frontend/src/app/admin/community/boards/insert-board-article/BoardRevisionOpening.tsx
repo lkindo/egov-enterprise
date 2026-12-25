@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { StandardModal } from '@/app/components/ui/standard-modal';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAutoSaveDraft } from '@/hooks/use-auto-save-draft';
@@ -12,6 +11,7 @@ import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { boardPostKeys } from '@/queries/board-post-keys';
 import { boardUserService } from '@/services/business/user/board/BoardUserService';
 import { fileService } from '@/services/foundation/file/FileService';
+import { BoardRevisionDraftPrompt } from '../detail/BoardRevisionDraftPrompt';
 import { BoardRegistClient } from './BoardRegistClient';
 import { draftDiffersFromSaved, type BoardInitialData, type BoardOpening } from './board-regist-form';
 
@@ -37,39 +37,42 @@ export function BoardRevisionOpening({ initialData, bbsId, pstSn, pstRvsnSn }: {
   const userKey = user?.esntlId ?? user?.id;
   const [choice, setChoice] = useState<BoardOpening['kind'] | null>(null);
   const atchFileSn = initialData.atchFileSn ?? undefined;
-  // 화면을 열 때마다 따로 읽는다. 이력 창에서 읽어 둔 것을 쓰면 그 사이 지운 이력을 되살리고 쓰던 초안까지 지운다.
-  const [openedAt] = useState(() => Date.now());
+  // 읽어 둔 것이 있어도 화면을 열 때 다시 읽는다. 이력 창에서 읽어 둔 것을 쓰면 그 사이 지운 이력을 되살리고 쓰던 초안까지 지운다. 새로 읽은
+  // 첨부 목록은 수정 화면이 저장을 검사할 때 쓰는 목록과 같은 자리에 둔다.
   const revision = useQuery({
-    queryKey: [...boardPostKeys.revision(bbsId, pstSn, pstRvsnSn), openedAt],
+    queryKey: boardPostKeys.revision(bbsId, pstSn, pstRvsnSn),
     queryFn: () => boardUserService.getPostRevision(bbsId, pstSn, pstRvsnSn),
-    gcTime: 0,
+    refetchOnMount: 'always',
     throwOnError: false,
   });
   const files = useQuery({
-    queryKey: [...boardPostKeys.files(atchFileSn), openedAt],
+    queryKey: boardPostKeys.files(atchFileSn),
     queryFn: () => fileService.getFileList(atchFileSn!),
     enabled: atchFileSn !== undefined,
-    gcTime: 0,
+    refetchOnMount: 'always',
     throwOnError: false,
   });
+  const reading = revision.isFetching || files.isFetching;
   const draftScope = useMemo(() => (userKey
     ? { ownerId: String(userKey), boardId: bbsId, action: 'update' as const, recordId: String(pstSn) } : null), [userKey, bbsId, pstSn]);
   const { peekDraft } = useAutoSaveDraft({ scope: draftScope, enabled: false, getData: NO_DRAFT });
 
-  const loaded = useMemo((): BoardOpening | null => {
-    if (!revision.data || (atchFileSn !== undefined && !files.data)) return null;
-    const { html, removed } = removeMissingBoardMedia(revision.data.pstCn ?? '', (files.data ?? []).map((file) => file.orignlFileNm));
-    return {
+  // 이력과 첨부를 함께 새로 읽은 때에만 한 번 정한다. 그 뒤 수정 화면이 첨부 목록을 다시 읽어도 바꾸지 않는다.
+  const [loaded, setLoaded] = useState<BoardOpening | null>(null);
+  const isFresh = (query: { isFetchedAfterMount: boolean; isSuccess: boolean }) => query.isFetchedAfterMount && query.isSuccess;
+  if (loaded === null && !reading && isFresh(revision) && (atchFileSn === undefined || isFresh(files))) {
+    const { html, removed } = removeMissingBoardMedia(revision.data!.pstCn ?? '', (files.data ?? []).map((file) => file.orignlFileNm));
+    setLoaded({
       kind: 'revision',
-      title: revision.data.pstTtl ?? '',
+      title: revision.data!.pstTtl ?? '',
       content: html,
       notice: [
         '고치기 전의 제목과 본문을 불러왔습니다. 저장해야 글에 반영됩니다.',
         removed > 0 && `지금 첨부에 없는 그림·영상 ${removed}개는 뺐습니다.`,
         isBlank(html) && '본문이 비어 있습니다. 내용을 써야 저장할 수 있습니다.',
       ].filter(Boolean).join(' '),
-    };
-  }, [revision.data, files.data, atchFileSn]);
+    });
+  }
 
   const back = () => router.replace(`/admin/community/boards/detail?bbsId=${encodeURIComponent(bbsId)}&pstSn=${pstSn}`);
 
@@ -83,27 +86,12 @@ export function BoardRevisionOpening({ initialData, bbsId, pstSn, pstRvsnSn }: {
     return (
       <>
         <h1 className="text-xl font-bold tracking-tight text-foreground">게시글 수정</h1>
-        <StandardModal
-          isOpen
-          onClose={back}
-          title="수정하던 초안이 있습니다"
-          footer={(
-            <>
-              <Button type="button" variant="outline" onClick={back}>취소</Button>
-              <Button type="button" variant="outline" onClick={() => setChoice('draft')}>초안으로 수정</Button>
-              <Button type="button" onClick={() => setChoice('revision')}>이전 내용 불러오기</Button>
-            </>
-          )}
-        >
-          <p className="pt-2 text-sm text-muted-foreground">
-            이 글을 수정하던 초안이 현재 탭에 있습니다. 이전 내용을 불러오면 초안은 사라집니다. 취소하면 초안을 그대로 두고 글로 돌아갑니다.
-          </p>
-        </StandardModal>
+        <BoardRevisionDraftPrompt onCancel={back} onDraft={() => setChoice('draft')} onRevision={() => setChoice('revision')} />
       </>
     );
   }
 
-  const failed = revision.isError || files.isError;
+  const failed = !reading && (revision.isError || files.isError);
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold tracking-tight text-foreground">게시글 수정</h1>
@@ -115,7 +103,7 @@ export function BoardRevisionOpening({ initialData, bbsId, pstSn, pstRvsnSn }: {
               : '이전 내용과 첨부 목록을 불러오지 못했습니다. 수정하던 초안이 있으면 그대로 있습니다.'}
           </p>
           <div className="flex gap-2">
-            <Button type="button" onClick={() => { if (revision.isError) void revision.refetch(); if (files.isError) void files.refetch(); }}>다시 시도</Button>
+            <Button type="button" onClick={() => { void revision.refetch(); if (atchFileSn !== undefined) void files.refetch(); }}>다시 시도</Button>
             <Button type="button" variant="outline" onClick={back}>글로 돌아가기</Button>
           </div>
         </div>
