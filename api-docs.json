@@ -12092,7 +12092,7 @@
           "Request Desk Admin"
         ],
         "summary": "요청 창구 수정",
-        "description": "자기 자신은 담당자로 새로 넣지 못하고, 처리 중인 요청을 맡은 담당자는 빼지 못합니다. 사용 안 함으로 바꾸면 새 요청과 넘기기를 막고 이미 받은 요청은 끝까지 처리합니다.",
+        "description": "자기 자신은 담당자로 새로 넣지 못하고, 진행 중인 요청을 맡은 담당자는 빼지 못합니다. 사용 안 함으로 바꾸면 새 요청과 넘기기를 막고 이미 받은 요청은 끝까지 처리합니다.",
         "operationId": "updateRequestDesk",
         "parameters": [
           {
@@ -12167,7 +12167,7 @@
             }
           },
           "409": {
-            "description": "읽은 버전과 다름 (code: C013), 같은 이름의 창구가 있음 (code: C008), 빼려는 담당자가 처리 중인 요청을 맡고 있음 (code: C014)",
+            "description": "읽은 버전과 다름 (code: C013), 같은 이름의 창구가 있음 (code: C008), 빼려는 담당자가 진행 중인 요청을 맡고 있음 (code: C014)",
             "content": {
               "application/json": {
                 "schema": {
