@@ -2,9 +2,11 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import type { Editor } from '@tiptap/react';
 import DOMPurify from 'isomorphic-dompurify';
+import { useEffect, useState } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import RichTextEditor from '../RichTextEditor';
+import { createRichTextTableExtension } from '../tiptap-table-extensions';
 
 // Keep the editor, its extensions, and the popover real. Only browser layout is
 // missing in JSDOM; the existing toolbar mock cannot prove table persistence.
@@ -208,6 +210,21 @@ describe('RichTextEditor actual table editing', () => {
     view.rerender(<RichTextEditor enableTables value={savedTable} onChange={onChange} aria-label="게시글 본문" />);
     await waitFor(() => expect(within(editor.view.dom).getByRole('cell', { name: '사무용품' })).toBeInTheDocument());
     expect(editor.view.dom).not.toHaveTextContent('이전 본문');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('편집기가 만들어지는 바로 그때 바뀐 값도 본문에 보인다', async () => {
+    // 표 확장을 이미 받아 둔 탭에서 여는 화면이다 — 편집기가 첫 렌더의 값으로 만들어진 뒤 부모 effect 가 이전 내용을 채운다.
+    const onChange = vi.fn();
+    const tableExtension = createRichTextTableExtension();
+    function FilledOnMount() {
+      const [value, setValue] = useState('<p>지금 본문</p>');
+      useEffect(() => { setValue('<p>불러온 이전 본문</p>'); }, []);
+      return <RichTextEditor enableTables tableExtension={tableExtension} value={value} onChange={onChange} aria-label="게시글 본문" />;
+    }
+    render(<FilledOnMount />);
+    const editor = await getEditor();
+    await waitFor(() => expect(editor.getHTML()).toBe('<p>불러온 이전 본문</p>'));
     expect(onChange).not.toHaveBeenCalled();
   });
 
