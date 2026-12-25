@@ -84,3 +84,4 @@
 | [ADR-0075](ADR-0075-notification-kinds-and-receive-settings.md) | 알림의 종류는 보내는 업무가 코드로 선언해 저장하고, 놓치면 안 되는 종류를 뺀 나머지는 받는 사람이 끄며 끈 알림은 만들지 않는다 | Accepted |
 | [ADR-0076](ADR-0076-integrated-search-over-work-and-post-body.md) | 태그를 걷은 본문 열로 게시글 본문까지 찾고, 업무·일정·결재·보고는 업무마다 자기 권한과 범위 그대로의 검색을 통합 검색 화면에 꽂는다 | Accepted |
 | [ADR-0077](ADR-0077-post-edit-history.md) | 게시판 설정으로 켠 곳에서만 글의 이전 제목과 본문을 남기고, 작성자와 그 내용을 고친 사람만 보고 수정 화면에 불러와 되돌린다 | Accepted |
+| [ADR-0078](ADR-0078-work-request-desks.md) | 업무 요청은 사람이 아니라 창구로 받고, 요청한 사람과 그 창구의 담당자만 보며, 누가 한 번 맡으면 내용과 첨부를 고정한다 | Accepted |
