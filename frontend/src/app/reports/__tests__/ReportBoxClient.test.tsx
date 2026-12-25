@@ -5,7 +5,8 @@ import { announceNotificationsChanged } from '@/lib/notifications/notification-s
 import type * as ReportBoxServiceModule from '@/services/business/report/reportBoxService';
 import ReportBoxClient from '../ReportBoxClient';
 
-const mocks = vi.hoisted(() => ({ permissions: ['WORK_RPT_READ', 'WORK_RPT_UPDATE'], getReports: vi.fn(), open: vi.fn(), saveOpinion: vi.fn(), toast: vi.fn(), confirm: vi.fn() }));
+const mocks = vi.hoisted(() => ({ permissions: ['WORK_RPT_READ', 'WORK_RPT_UPDATE'], getReports: vi.fn(), open: vi.fn(), saveOpinion: vi.fn(), toast: vi.fn(), confirm: vi.fn(), search: '' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/reports', useSearchParams: () => new URLSearchParams(mocks.search) }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'member', authorizationVersion: '1', permissions: mocks.permissions } }),
   useOptionalAuth: () => ({ user: { id: 'member', authorizationVersion: '1', permissions: mocks.permissions } }),
@@ -31,6 +32,7 @@ describe('보고함', () => {
   beforeEach(() => {
     for (const mock of Object.values(mocks)) if (vi.isMockFunction(mock)) mock.mockReset();
     mocks.permissions = ['WORK_RPT_READ', 'WORK_RPT_UPDATE'];
+    mocks.search = '';
     mocks.getReports.mockResolvedValue({ list: [WORK, MEMO], total: 2 });
     mocks.open.mockResolvedValue(DETAIL);
   });
@@ -52,6 +54,38 @@ describe('보고함', () => {
     fireEvent.click(await screen.findByRole('button', { name: '메모 보고 장비 현황 열기' }));
     await waitFor(() => expect(mocks.open).toHaveBeenCalledTimes(1));
     expect(mocks.open.mock.calls[0]![0]).toMatchObject({ kind: 'MEMO', reportSn: 5 });
+  });
+
+  it('통합 검색이 준 주소로 들어오면 목록에 없는 보고도 바로 열고, 주소를 지워 새로고침에 다시 열리지 않게 한다', async () => {
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    mocks.search = 'report=MEMO-77';
+    show('RECEIVED');
+
+    await waitFor(() => expect(mocks.open).toHaveBeenCalledTimes(1));
+    expect(mocks.open.mock.calls[0]![0]).toEqual({ kind: 'MEMO', reportSn: 77 });
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/reports');
+    replaceState.mockRestore();
+  });
+
+  it('창을 열어 둔 채 다른 보고의 주소로 바뀌면 쓰던 의견을 지키려고 창을 바꾸지 않는다', async () => {
+    mocks.search = 'report=WORK-5';
+    mocks.open.mockResolvedValue({ ...DETAIL, attachments: [] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = show('RECEIVED', client);
+    fireEvent.change(await screen.findByRole('textbox', { name: /의견/ }), { target: { value: '쓰던 의견' } });
+
+    mocks.search = 'report=MEMO-77';
+    view.rerender(<QueryClientProvider client={client}><ReportBoxClient box="RECEIVED" /></QueryClientProvider>);
+
+    expect(screen.getByRole('textbox', { name: /의견/ })).toHaveValue('쓰던 의견');
+    expect(mocks.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('주소의 보고 값이 형식에 맞지 않으면 아무 보고도 열지 않는다', async () => {
+    mocks.search = 'report=MEMO-0';
+    show('RECEIVED');
+    await screen.findByText('주간 업무');
+    expect(mocks.open).not.toHaveBeenCalled();
   });
 
   it('안 읽은 것만 고르면 첫 쪽부터 다시 읽는다', async () => {

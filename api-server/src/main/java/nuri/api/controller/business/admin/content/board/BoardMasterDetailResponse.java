@@ -44,6 +44,8 @@ public record BoardMasterDetailResponse(
                 allowableValues = { "NONE", "OPTIONAL", "REQUIRED" }, requiredMode = Schema.RequiredMode.REQUIRED) String prvtPstPlcyCd,
         @Schema(description = "추천 받기 — N 이면 새 추천을 받지 않는다. 이미 받은 추천 수는 그대로이고 자기 추천 취소는 받는다(ADR-0040 결정 6)",
                 allowableValues = { "Y", "N" }, requiredMode = Schema.RequiredMode.REQUIRED) String rcmdtnUseYn,
+        @Schema(description = "수정 이력 남기기 — Y 면 글을 고칠 때 고치기 전 제목과 본문을 남긴다(ADR-0077)",
+                allowableValues = { "Y", "N" }, requiredMode = Schema.RequiredMode.REQUIRED) String hstryMngYn,
         String authFlag,
         String tmplatCours,
         @Schema(description = "낙관적 잠금 버전. 설정 수정 요청에 그대로 돌려보낸다",
@@ -70,6 +72,7 @@ public record BoardMasterDetailResponse(
                 dto.getUpendFixUplmtNocs(), dto.getUpendFixBscDayCnt(),
                 dto.getPrvtPstPlcyCd() != null ? dto.getPrvtPstPlcyCd() : "NONE",
                 "N".equals(dto.getRcmdtnUseYn()) ? "N" : "Y",
+                "Y".equals(dto.getHstryMngYn()) ? "Y" : "N",
                 dto.getAuthFlag(), dto.getTmplatCours(),
                 dto.getVersion(), List.copyOf(designations), community);
     }

@@ -9,7 +9,8 @@
       "hand-assembled-segment",
       "opaque",
       "content-page-path",
-      "status-filter"
+      "status-filter",
+      "opened-record"
     ],
     "classRegistryStatus": "class-governed",
     "accountableOwner": "repository-owner",
@@ -29,13 +30,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "0161af62799ede111b948933d1cd0f0d237e1d569733bbe8b16ea4947d05b814"
+    "inventoryHash": "7b3623566e0c69d7bb2cb7d7dd8f8575a6b85bbe01a6d83811d004eea355978d"
   },
   "summary": {
-    "records": 529,
-    "syntaxOccurrences": 625,
-    "ambiguousRecords": 479,
-    "unverifiedRecords": 529,
+    "records": 537,
+    "syntaxOccurrences": 635,
+    "ambiguousRecords": 487,
+    "unverifiedRecords": 537,
     "exactPopulations": {
       "filesystemRoutes": 120,
       "dynamicRoutePatterns": 13,
@@ -46,16 +47,16 @@
       "config-redirect": 11,
       "dynamic-segment": 13,
       "form-producer": 75,
-      "navigation-producer": 256,
+      "navigation-producer": 263,
       "page-redirect": 15,
       "query-builder": 30,
-      "query-consumer": 63,
+      "query-consumer": 64,
       "query-producer": 58,
       "request-query-producer": 4,
       "url-observer": 4
     },
     "bySurface": {
-      "navigation": 521,
+      "navigation": 529,
       "request-telemetry": 8
     }
   },
@@ -2756,6 +2757,74 @@
       }
     },
     {
+      "id": "URL-D23B9BA1F32748",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "router.push",
+      "source": "frontend/src/app/admin/community/boards/detail/BoardDetailClient.tsx",
+      "producerFile": "frontend/src/app/admin/community/boards/detail/BoardDetailClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/community/boards/detail",
+      "targetCandidate": "/admin/community/boards/insert-board-article?bbsId=[computed]&pstSn=[computed]&revision=[computed]",
+      "stateItems": [
+        {
+          "name": "bbsId",
+          "dataClass": "unverified",
+          "recommendation": "deny",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": [
+            "record-locator-name-signal"
+          ]
+        },
+        {
+          "name": "pstSn",
+          "dataClass": "unverified",
+          "recommendation": "deny",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": [
+            "record-locator-name-signal"
+          ]
+        },
+        {
+          "name": "revision",
+          "dataClass": "unverified",
+          "recommendation": "deny-until-reviewed",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/admin/community/boards/insert-board-article",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/community/boards/detail/BoardDetailClient.tsx",
+        "detector": "router-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
       "id": "URL-141C78F3D9C058",
       "surface": "navigation",
       "kind": "navigation-producer",
@@ -3291,6 +3360,66 @@
       }
     },
     {
+      "id": "URL-7903DC1775A956",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "router.replace",
+      "source": "frontend/src/app/admin/community/boards/insert-board-article/BoardRevisionOpening.tsx",
+      "producerFile": "frontend/src/app/admin/community/boards/insert-board-article/BoardRevisionOpening.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/community/boards/insert-board-article",
+      "targetCandidate": "/admin/community/boards/detail?bbsId=[computed]&pstSn=[computed]",
+      "stateItems": [
+        {
+          "name": "bbsId",
+          "dataClass": "unverified",
+          "recommendation": "deny",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": [
+            "record-locator-name-signal"
+          ]
+        },
+        {
+          "name": "pstSn",
+          "dataClass": "unverified",
+          "recommendation": "deny",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": [
+            "record-locator-name-signal"
+          ]
+        }
+      ],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/admin/community/boards/detail",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/community/boards/insert-board-article/BoardRevisionOpening.tsx",
+        "detector": "router-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
       "id": "URL-5BD3CA4BD33455",
       "surface": "navigation",
       "kind": "navigation-producer",
@@ -3485,7 +3614,54 @@
       "evidence": {
         "source": "frontend/src/app/admin/community/boards/insert-board-article/page.tsx",
         "detector": "server-search-param-property",
-        "occurrenceCount": 2
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-33987467865D1F",
+      "surface": "navigation",
+      "kind": "query-consumer",
+      "operation": "read",
+      "source": "frontend/src/app/admin/community/boards/insert-board-article/page.tsx",
+      "producerFile": null,
+      "consumerFile": "frontend/src/app/admin/community/boards/insert-board-article/page.tsx",
+      "routePattern": "/admin/community/boards/insert-board-article",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "revision",
+          "dataClass": "unverified",
+          "recommendation": "deny-until-reviewed",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "Server page reads a named URL search parameter property.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/community/boards/insert-board-article/page.tsx",
+        "detector": "server-search-param-property",
+        "occurrenceCount": 1
       }
     },
     {
@@ -18462,6 +18638,45 @@
       }
     },
     {
+      "id": "URL-85930B1737B4CA",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "window.history.replaceState",
+      "source": "frontend/src/app/reports/ReportBoxClient.tsx",
+      "producerFile": "frontend/src/app/reports/ReportBoxClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/reports",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/reports/ReportBoxClient.tsx",
+        "detector": "history-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
       "id": "URL-DD3367F3D53DA6",
       "surface": "navigation",
       "kind": "navigation-producer",
@@ -18587,66 +18802,6 @@
       }
     },
     {
-      "id": "URL-A002FBBCCAD90B",
-      "surface": "navigation",
-      "kind": "navigation-producer",
-      "operation": "jsx-href",
-      "source": "frontend/src/app/search/SearchClient.tsx",
-      "producerFile": "frontend/src/app/search/SearchClient.tsx",
-      "consumerFile": null,
-      "routePattern": "/search",
-      "targetCandidate": "/admin/community/boards/detail?bbsId=[computed]&pstSn=[computed]",
-      "stateItems": [
-        {
-          "name": "bbsId",
-          "dataClass": "unverified",
-          "recommendation": "deny",
-          "approvalStatus": "unverified",
-          "exception": "none-proposed",
-          "riskSignals": [
-            "record-locator-name-signal"
-          ]
-        },
-        {
-          "name": "pstSn",
-          "dataClass": "unverified",
-          "recommendation": "deny",
-          "approvalStatus": "unverified",
-          "exception": "none-proposed",
-          "riskSignals": [
-            "record-locator-name-signal"
-          ]
-        }
-      ],
-      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
-      "riskSignals": [],
-      "ambiguityReasons": [
-        "computed-navigation-target",
-        "producer-consumer-join-unresolved"
-      ],
-      "resolutionStatus": "ambiguous",
-      "canonical": {
-        "routeCandidate": "/admin/community/boards/detail",
-        "status": "unverified"
-      },
-      "authorizationBoundary": {
-        "shellAccessEvidence": "authenticated",
-        "capabilityRoles": "unverified",
-        "objectAuthorization": "unverified"
-      },
-      "review": {
-        "status": "unverified",
-        "decisionSafe": false,
-        "owner": "security/privacy + FE/domain owner",
-        "reviewBy": "2026-12-31"
-      },
-      "evidence": {
-        "source": "frontend/src/app/search/SearchClient.tsx",
-        "detector": "href-navigation",
-        "occurrenceCount": 1
-      }
-    },
-    {
       "id": "URL-EDF250AE514FAE",
       "surface": "navigation",
       "kind": "navigation-producer",
@@ -18682,7 +18837,7 @@
       "evidence": {
         "source": "frontend/src/app/search/SearchClient.tsx",
         "detector": "href-navigation",
-        "occurrenceCount": 1
+        "occurrenceCount": 3
       }
     },
     {
@@ -18731,6 +18886,45 @@
       "evidence": {
         "source": "frontend/src/app/search/SearchResultsSlot.tsx",
         "detector": "server-search-param-destructure",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-54BF5AAD0D0926",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "href-field",
+      "source": "frontend/src/app/search/work-search-source.ts",
+      "producerFile": "frontend/src/app/search/work-search-source.ts",
+      "consumerFile": null,
+      "routePattern": "/search",
+      "targetCandidate": "/smart-toolkit/dept-job/[computed]",
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/smart-toolkit/dept-job/[computed]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/search/work-search-source.ts",
+        "detector": "href-navigation",
         "occurrenceCount": 1
       }
     },
@@ -21670,7 +21864,7 @@
       "evidence": {
         "source": "frontend/src/extensions/slots.ts",
         "detector": "href-navigation",
-        "occurrenceCount": 2
+        "occurrenceCount": 3
       }
     },
     {
@@ -22208,6 +22402,66 @@
       "evidence": {
         "source": "frontend/src/lib/board/board-menu-links.ts",
         "detector": "url-search-param-method",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-A5C5666F867C9A",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "href-field",
+      "source": "frontend/src/lib/board/board-search.ts",
+      "producerFile": "frontend/src/lib/board/board-search.ts",
+      "consumerFile": null,
+      "routePattern": "/search",
+      "targetCandidate": "/admin/community/boards/detail?bbsId=[computed]&pstSn=[computed]",
+      "stateItems": [
+        {
+          "name": "bbsId",
+          "dataClass": "unverified",
+          "recommendation": "deny",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": [
+            "record-locator-name-signal"
+          ]
+        },
+        {
+          "name": "pstSn",
+          "dataClass": "unverified",
+          "recommendation": "deny",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": [
+            "record-locator-name-signal"
+          ]
+        }
+      ],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/admin/community/boards/detail",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/lib/board/board-search.ts",
+        "detector": "href-navigation",
         "occurrenceCount": 1
       }
     },
@@ -22912,6 +23166,141 @@
         "source": "frontend/src/proxy.ts",
         "detector": "url-observer",
         "occurrenceCount": 2
+      }
+    },
+    {
+      "id": "URL-7115ECF0F23158",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "href-field",
+      "source": "frontend/src/queries/approval-search.ts",
+      "producerFile": "frontend/src/queries/approval-search.ts",
+      "consumerFile": null,
+      "routePattern": "/search",
+      "targetCandidate": "/approvals?doc=[computed]",
+      "stateItems": [
+        {
+          "name": "doc",
+          "dataClass": "unverified",
+          "recommendation": "deny-until-reviewed",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/approvals",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/queries/approval-search.ts",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-521088979256EB",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "href-field",
+      "source": "frontend/src/queries/schedule-search.ts",
+      "producerFile": "frontend/src/queries/schedule-search.ts",
+      "consumerFile": null,
+      "routePattern": "/search",
+      "targetCandidate": "/smart-toolkit/schedule/[computed]",
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/smart-toolkit/schedule/[computed]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/queries/schedule-search.ts",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-0EE332507A75CC",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "href-field",
+      "source": "frontend/src/services/business/report/report-search.ts",
+      "producerFile": "frontend/src/services/business/report/report-search.ts",
+      "consumerFile": null,
+      "routePattern": "/search",
+      "targetCandidate": "[computed]?report=[computed]",
+      "stateItems": [
+        {
+          "name": "report",
+          "dataClass": "unverified",
+          "recommendation": "deny-until-reviewed",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "[computed]",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/services/business/report/report-search.ts",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
       }
     },
     {

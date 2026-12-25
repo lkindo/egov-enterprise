@@ -134,6 +134,27 @@ export const ApiResponseScheduleDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type ApiResponseScheduleDto = z.infer<typeof ApiResponseScheduleDtoSchema>;
 
+export const ApiResponseListScheduleSearchItemDtoSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => ScheduleSearchItemDtoSchema)).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponseListScheduleSearchItemDto = z.infer<typeof ApiResponseListScheduleSearchItemDtoSchema>;
+
+export const ScheduleSearchItemDtoSchema = /*#__PURE__*/ (() => z.object({
+  schdlSn: z.number().int(),
+  schdlNm: z.string(),
+  schdlSeCd: z.string().optional().nullable(),
+  schdlBgngYmd: z.string().optional().nullable(),
+  schdlEndYmd: z.string().optional().nullable(),
+  repeated: z.boolean(),
+}))();
+export type ScheduleSearchItemDto = z.infer<typeof ScheduleSearchItemDtoSchema>;
+
 export const ApiResponseListScheduleDtoSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
@@ -362,6 +383,44 @@ export const ApiResponseScheduleDtoResponseSchema = /*#__PURE__*/ (() => z.objec
   data: z.lazy(() => ScheduleDtoResponseSchema).optional().nullable(),
   timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const ApiResponseListScheduleSearchItemDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => ScheduleSearchItemDtoRequestSchema.strict())).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponseListScheduleSearchItemDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.array(z.lazy(() => ScheduleSearchItemDtoResponseSchema)).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const ScheduleSearchItemDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  schdlSn: z.number().int(),
+  schdlNm: z.string(),
+  schdlSeCd: z.string().optional().nullable(),
+  schdlBgngYmd: z.string().optional().nullable(),
+  schdlEndYmd: z.string().optional().nullable(),
+  repeated: z.boolean(),
+}))();
+
+export const ScheduleSearchItemDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  schdlSn: z.number().int(),
+  schdlNm: z.string(),
+  schdlSeCd: z.string().optional().nullable(),
+  schdlBgngYmd: z.string().optional().nullable(),
+  schdlEndYmd: z.string().optional().nullable(),
+  repeated: z.boolean(),
 }))();
 
 export const ApiResponseListScheduleDtoRequestSchema = /*#__PURE__*/ (() => z.object({

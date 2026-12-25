@@ -222,6 +222,70 @@ test.describe('게시판과 커뮤니티', () => {
             await adminRequest.post('/api/v1/admin/system/board-masters/batch/status', { data: { bbsIds: [bbsId], useYn: 'N' } });
         }
     });
+    test('이력을 남기는 게시판의 작성자는 고치기 전 내용을 불러와 저장하고 지울 수 있고, 다른 사람에게는 이력이 보이지 않는다', async ({ adminPage, userPage, adminRequest, userRequest }) => {
+        const marker = `E2E이력${Date.now()}`;
+        const masters = '/api/v1/admin/system/board-masters';
+        const setting = { bbsTtl: `E2E_수정이력_${marker}`, atchPsbltyFileSz: 0, useYn: 'Y' };
+        const createdBoard = await adminRequest.post(masters, {
+            data: { ...setting, bbsTypeCd: 'BBST02', bbsAtrbCd: 'BBSA01', tmpltId: 'TMPLT_LIST', fileAtchPsbltyYn: 'N', atchPsbltyFileQty: 0 },
+        });
+        expect(createdBoard.status()).toBe(201);
+        const bbsId = (await createdBoard.json()).data as string;
+        let pstSn = 0;
+        try {
+            const { version } = (await (await adminRequest.get(`${masters}/${bbsId}`)).json()).data as { version: number };
+            expect((await adminRequest.put(`${masters}/${bbsId}`, { data: { ...setting, version, hstryMngYn: 'Y' } })).status()).toBe(200);
+            const written = await userRequest.post('/api/v1/boards/posts', { data: { bbsId, pstTtl: `${marker} 첫 제목`, pstCn: '<p>첫 본문</p>' } });
+            expect(written.status()).toBe(201);
+            pstSn = (await written.json()).data as number;
+            const post = `/api/v1/boards/${bbsId}/posts/${pstSn}`;
+            for (const order of ['둘째', '셋째']) {
+                const current = (await (await userRequest.get(`${post}?countView=false`)).json()).data as { version: number };
+                const edited = await userRequest.put(post, { data: { bbsId, pstTtl: `${marker} ${order} 제목`, pstCn: `<p>${order} 본문</p>`, version: current.version } });
+                expect(edited.status(), await edited.text()).toBe(200);
+            }
+
+            const address = `/admin/community/boards/detail?bbsId=${bbsId}&pstSn=${pstSn}`;
+            await userPage.goto(address);
+            const history = userPage.getByRole('button', { name: /^수정 이력/ });
+            await expect(history).toHaveText(/수정 이력\s*2$/);
+            await waitForHydration(history);
+            await history.click();
+            const opened = userPage.getByRole('dialog', { name: '수정 이력', exact: true });
+            await expect(opened.getByRole('region', { name: '고치기 전 내용', exact: true })).toContainText('둘째 본문');
+            await opened.getByRole('button', { name: new RegExp(`${marker} 첫 제목`) }).click();
+            await expect(opened.getByRole('region', { name: '고치기 전 내용', exact: true })).toContainText('첫 본문');
+            await opened.getByRole('button', { name: '이 내용 불러오기', exact: true }).click();
+
+            const title = userPage.getByRole('textbox', { name: '게시글 제목', exact: true });
+            await expect(title).toHaveValue(`${marker} 첫 제목`);
+            await expect(userPage.getByText('고치기 전의 제목과 본문을 불러왔습니다. 저장해야 글에 반영됩니다.')).toBeVisible();
+            await expect(userPage.locator('.ProseMirror')).toContainText('첫 본문');
+            const save = userPage.getByRole('button', { name: '게시글 수정', exact: true });
+            await waitForHydration(save);
+            await save.click();
+            await expect(userPage.getByRole('heading', { name: `${marker} 첫 제목`, exact: true })).toBeVisible({ timeout: 30_000 });
+            await expect(history).toHaveText(/수정 이력\s*3$/);
+
+            await history.click();
+            await opened.getByRole('button', { name: '이 이력 삭제', exact: true }).click();
+            await userPage.getByRole('dialog', { name: '수정 이력 삭제', exact: true }).getByRole('button', { name: '삭제', exact: true }).click();
+            await expect(opened.getByRole('listitem')).toHaveCount(2);
+
+            // 모든 글을 고칠 수 있는 운영자라도 자기가 고친 적이 없으면 이력이 있는지 알 수 없다.
+            const [seen] = await Promise.all([
+                adminPage.waitForResponse((response) => new URL(response.url()).pathname === `${post}/revisions`),
+                adminPage.goto(address),
+            ]);
+            expect((await seen.json()).data).toEqual([]);
+            await expect(adminPage.getByRole('button', { name: '게시글 수정', exact: true })).toBeVisible();
+            await expect(adminPage.getByRole('button', { name: /^수정 이력/ })).toHaveCount(0);
+        } finally {
+            await Promise.allSettled([userPage.goto('about:blank'), adminPage.goto('about:blank')]);
+            if (pstSn) expect((await userRequest.delete(`/api/v1/boards/${bbsId}/posts/${pstSn}`)).status()).toBe(200);
+            await adminRequest.post(`${masters}/batch/status`, { data: { bbsIds: [bbsId], useYn: 'N' } });
+        }
+    });
     test.describe('Board & Community (Business Flow)', () => {
         // [2026-08-10 제거] `test.describe.configure({ mode: 'parallel' })`.
         //   playwright.config 는 `workers: 1` 이라(공유 DB 오염·OOM 방지) 이 선언은 **아무 효과가 없었다**.

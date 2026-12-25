@@ -95,6 +95,21 @@ class ScheduleApiControllerTest extends ControllerTestSupport {
     }
 
     @Test
+    @DisplayName("일정 통합 검색은 /search 로 잡혀 로그인한 사람의 ID 와 검색어를 넘기고, 검색어가 없거나 너무 길면 400 이다")
+    void searchSchedules() throws Exception {
+        setMockUser("USER_01");
+        given(egovScheduleService.searchCalendar("USER_01", "회의")).willReturn(List.of(
+                new nuri.business.service.schedule.dto.ScheduleSearchItemDto(5L, "주간 회의", "1", "20261228", null, true)));
+
+        mockMvc.perform(get("/api/v1/schedules/search").param("keyword", "회의"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].schdlSn").value(5))
+                .andExpect(jsonPath("$.data[0].repeated").value(true));
+        mockMvc.perform(get("/api/v1/schedules/search")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/schedules/search").param("keyword", "가".repeat(201))).andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("하이픈이 들어간 월은 서비스의 실제 형식 검사를 거쳐 400으로 응답한다")
     void getMonthlySchedule_RejectsHyphenatedMonth() throws Exception {
         setMockUser("USER_01");

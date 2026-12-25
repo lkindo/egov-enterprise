@@ -200,6 +200,7 @@ export function BoardSettingsTab({ detail, onReload }: {
       upendFixBscDayCnt: validated.upendFixBscDayCnt,
       prvtPstPlcyCd: toPrivatePostPolicy(value('prvtPstPlcyCd')),
       rcmdtnUseYn: value('rcmdtnUseYn') === 'N' ? 'N' : 'Y',
+      hstryMngYn: value('hstryMngYn') === 'Y' ? 'Y' : 'N',
       version: detail.version,
     };
     pendingRef.current = true;

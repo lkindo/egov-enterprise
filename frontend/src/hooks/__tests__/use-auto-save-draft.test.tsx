@@ -384,6 +384,22 @@ describe('useAutoSaveDraft', () => {
       expect(boardDraftMemoryStorage.getItem(FULL_KEY)).toBeNull();
     });
 
+    it('초안만 버린 뒤에는 같은 내용으로 되돌려도 계속 보관한다 — 앞서 보관한 다른 내용이 남지 않는다', () => {
+      let data = LONG;
+      const { result } = setup({ getData: () => data });
+      act(() => result.current.saveDraft());
+      act(() => result.current.discardDraft());
+      expect(result.current.hasDraft).toBe(false);
+      expect(boardDraftMemoryStorage.getItem(FULL_KEY)).toBeNull();
+
+      data = { title: '고친 제목', content: '불러온 뒤에 고친 본문입니다' };
+      act(() => result.current.saveDraft());
+      data = LONG;
+      act(() => result.current.saveDraft());
+
+      expect(JSON.parse(boardDraftMemoryStorage.getItem(FULL_KEY)!)).toMatchObject(LONG);
+    });
+
     it('정상 제출 후 초안을 지우고 상태도 되돌린다', () => {
       boardDraftMemoryStorage.setItem(FULL_KEY, JSON.stringify(storedDraft({ title: 'T', content: 'C' })));
       const { result } = setup();

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '../fixtures/browser-test';
 import { trackApiRequests } from '../fixtures/hydration';
+import { screenDate, screenYmd } from '../helpers/screen-date';
+import { deleteOwnedVersionedFixture } from '../helpers/versioned-cleanup';
 import { SearchPage } from '../pages/SearchPage';
 
 test.describe('전역 검색', () => {
@@ -18,6 +20,54 @@ test.describe('전역 검색', () => {
             console.log('>>> Verifying empty state message');
             await search.verifyNoResults();
             await resultRequests.settled(page.getByLabel('통합검색어'));
+        });
+
+        test('본문에만 있는 말과 일정·보고를 함께 찾아 그 자료를 바로 연다', async ({ page, adminRequest, userRequest }) => {
+            const bbsId = 'BBSMSTR_DDDDDDDDDDDD';
+            const marker = `찾기${randomUUID().slice(0, 8)}`;
+            const postTitle = `E2E 본문검색 ${Date.now()}`;
+            const owned: { path: string; versioned: boolean }[] = [];
+            const create = async (path: string, data: object) => {
+                const response = await adminRequest.post(path, { data });
+                expect(response.status(), await response.text()).toBe(201);
+                return (await response.json()).data as number;
+            };
+            const section = (name: string) => page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) });
+            const searchAgain = async (keyword: string) => {
+                await page.goto(`/search?q=${encodeURIComponent(keyword)}`);
+            };
+            try {
+                // 서식이 낱말 가운데를 가르고, 태그 이름과 링크 주소가 본문에 있다.
+                const post = await create('/api/v1/boards/posts', { bbsId, pstTtl: postTitle,
+                    pstCn: `<p>회의실 <strong>${marker.slice(0, 4)}</strong>${marker.slice(4)} 규정은 <a href="https://example.com/hidden-${marker}">여기</a></p>` });
+                owned.push({ path: `/api/v1/boards/${bbsId}/posts/${post}`, versioned: false });
+                const schedule = await create('/api/v1/schedules', { schdlNm: `일정 ${marker}`, schdlSeCd: '2', schdlBgngYmd: screenYmd() });
+                owned.push({ path: `/api/v1/schedules/${schedule}`, versioned: true });
+                const receiver = (await (await userRequest.get('/api/v1/users/me')).json()).data as { esntlId: string };
+                const memo = await create('/api/v1/memo-reports', { rptTtl: `보고 ${marker}`, memoRptYmd: screenYmd(), rptrId: receiver.esntlId, rptCn: '메모 내용' });
+                owned.push({ path: `/api/v1/memo-reports/${memo}`, versioned: true });
+
+                await searchAgain(`${marker} 규정`);
+                const found = section('게시글').getByRole('link').filter({ hasText: postTitle });
+                await expect(found).toContainText(`회의실 ${marker} 규정은 여기`);
+                for (const name of ['업무', '일정', '결재', '보고']) await expect(page.getByRole('tab', { name: new RegExp(`^${name} \\d+ ?건$`) })).toBeVisible();
+                await searchAgain(`hidden-${marker}`);
+                await expect(page.getByText('일치하는 결과가 없습니다.')).toBeVisible();
+
+                await searchAgain(marker);
+                const event = section('일정').getByRole('link').filter({ hasText: `일정 ${marker}` });
+                await expect(event).toContainText(screenDate());
+                await expect(event).toHaveAttribute('href', `/smart-toolkit/schedule/${schedule}`);
+                await section('보고').getByRole('link').filter({ hasText: `보고 ${marker}` }).click();
+                await expect(page.getByRole('dialog', { name: `보고 ${marker}`, exact: true })).toContainText('메모 내용');
+                await expect(page).toHaveURL(/\/reports\/sent$/);
+            } finally {
+                await page.goto('about:blank');
+                for (const { path, versioned } of owned.reverse()) {
+                    const removed = versioned ? await deleteOwnedVersionedFixture(adminRequest, path) : await adminRequest.delete(path);
+                    expect(removed.status(), `이 시험이 만든 자료를 지운다: ${path}`).toBe(200);
+                }
+            }
         });
 
         test('통합 검색에서 게시글·임직원·권한 범위 메뉴 바로가기를 조회하고 이동한다', async ({ page, userPage, adminRequest }) => {

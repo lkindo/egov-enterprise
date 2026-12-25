@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardRegistClient } from '../BoardRegistClient';
+import type { BoardOpening } from '../board-regist-form';
 
 /**
  * 📝 편집 모드의 임시 저장 복구 제안(2026-09-27 DIP B5 F9).
@@ -23,6 +24,7 @@ import { BoardRegistClient } from '../BoardRegistClient';
 const mocks = vi.hoisted(() => ({
   back: vi.fn(),
   clearDraft: vi.fn(),
+  discardDraft: vi.fn(),
   confirm: vi.fn(),
   deleteFile: vi.fn(),
   getFileList: vi.fn(),
@@ -65,6 +67,7 @@ vi.mock('@/app/actions/boardActions', () => ({
 vi.mock('@/hooks/use-auto-save-draft', () => ({
   useAutoSaveDraft: () => ({
     clearDraft: mocks.clearDraft,
+    discardDraft: mocks.discardDraft,
     hasDraft: mocks.draft.hasDraft,
     restoreDraft: mocks.restoreDraft,
     peekDraft: () => mocks.draft.data,
@@ -108,11 +111,11 @@ vi.mock('@/app/components/ui/standard-file-uploader', () => ({
 
 const BBS_ID = 'BBSMSTR_AAAAAAAAAAAA';
 
-function renderSubject(props: { pstSn?: number; initialData?: { pstSn?: number; pstTtl?: string; pstCn?: string; atchFileSn?: number; scrtYn?: 'Y' | 'N' } | null } = {}) {
+function renderSubject(props: { pstSn?: number; initialData?: { pstSn?: number; pstTtl?: string; pstCn?: string; atchFileSn?: number; scrtYn?: 'Y' | 'N' } | null; opening?: BoardOpening } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <BoardRegistClient bbsId={BBS_ID} pstSn={props.pstSn} initialData={props.initialData ? { ...props.initialData, userId: 'writer-owner' } : null} />
+      <BoardRegistClient bbsId={BBS_ID} pstSn={props.pstSn} initialData={props.initialData ? { ...props.initialData, userId: 'writer-owner' } : null} opening={props.opening} />
     </QueryClientProvider>,
   );
 }
@@ -166,6 +169,27 @@ describe('BoardRegistClient draft restore (DIP B5 F9)', () => {
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
     expect(mocks.restoreDraft).not.toHaveBeenCalled();
     expect(screen.getByRole('textbox', { name: '게시글 제목' })).toHaveValue('저장된 제목');
+  });
+
+  it('수정 이력을 불러오면 묻지 않고 제목과 본문만 바꿔 채운 뒤 초안을 지운다', async () => {
+    mocks.draft = { hasDraft: true, data: { title: '고치던 제목', content: '<p>고치던 본문</p>' } };
+    renderSubject({ pstSn: 7, initialData: saved, opening: { kind: 'revision', title: '옛 제목', content: '<p>옛 본문</p>', notice: '불러왔습니다.' } });
+
+    await waitFor(() => expect(mocks.discardDraft).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('textbox', { name: '게시글 제목' })).toHaveValue('옛 제목');
+    expect(screen.getByDisplayValue('<p>옛 본문</p>')).toBeInTheDocument();
+    expect(screen.getByText('불러왔습니다.')).toBeInTheDocument();
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(mocks.restoreDraft).not.toHaveBeenCalled();
+  });
+
+  it('초안으로 수정하기로 하고 들어오면 다시 묻지 않고 초안을 복원한다', async () => {
+    mocks.draft = { hasDraft: true, data: { title: '고치던 제목', content: '<p>고치던 본문</p>' } };
+    renderSubject({ pstSn: 7, initialData: saved, opening: { kind: 'draft' } });
+
+    await waitFor(() => expect(mocks.restoreDraft).toHaveBeenCalledTimes(1));
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(mocks.discardDraft).not.toHaveBeenCalled();
   });
 
   it('새 글은 종전처럼 빈 폼에서 복구를 묻는다', async () => {

@@ -60,7 +60,7 @@ function selectReferencedMediaFiles(pendingFiles: File[], html: string): File[] 
   return pendingFiles.filter((file) => referencedNames.has(file.name));
 }
 
-export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClientProps) {
+export function BoardRegistClient({ initialData, bbsId, pstSn, opening }: BoardRegistClientProps) {
   const router = useRouter();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -217,6 +217,7 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
       pendingMediaFilesRef.current = files;
       setMediaCache({ scope: mediaScope, files });
     },
+    opening,
   });
 
   const onSubmit = async (values: BoardFormValues) => {
@@ -274,6 +275,7 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
             }));
           }
           refreshes.push(queryClient.invalidateQueries({ queryKey: boardPostKeys.article(bbsId, activePstSn), refetchType: 'all' }));
+          void queryClient.invalidateQueries({ queryKey: boardPostKeys.revisions(bbsId, activePstSn) });
         }
         if (existingAtchFileSn) {
           refreshes.push(queryClient.invalidateQueries({ queryKey: boardPostKeys.files(existingAtchFileSn), refetchType: 'all' }));
@@ -350,6 +352,15 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
             <p className="text-sm text-muted-foreground">
               초안 임시 보관은 현재 탭에서만 유효합니다. 새로고침하거나 탭을 닫으면 사라지므로 게시글을 등록해 주세요.
             </p>
+            {opening?.kind === 'revision' && (
+              <p role="status" className="rounded-md border border-border bg-muted/40 p-3 text-[length:var(--font-size-body)] text-foreground">{opening.notice}</p>
+            )}
+            {activeRecordId !== undefined && boardMeta?.hstryMngYn === 'Y' && !deletedPost && initialData?.scrtYn !== 'Y'
+              && privatePostPolicy !== 'REQUIRED' && !secretSelected && (
+              <p role="note" className="text-sm text-muted-foreground">
+                이 게시판은 글을 고치면 고치기 전 제목과 본문을 남깁니다. 글의 작성자와 그 내용을 고친 사람만 보고, 작성자가 지울 수 있습니다.
+              </p>
+            )}
             <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
               {lastSavedAt ? '현재 탭에 초안을 임시 보관했습니다.' : ''}
             </p>

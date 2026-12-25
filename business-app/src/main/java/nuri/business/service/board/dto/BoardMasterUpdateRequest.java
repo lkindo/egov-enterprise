@@ -107,6 +107,13 @@ public class BoardMasterUpdateRequest {
     @Size(max = 1)
     private String rcmdtnUseYn;
 
+    @Schema(description = "수정 이력 남기기 — Y 면 글을 고칠 때 고치기 전 제목과 본문을 남긴다. 작성자가 지우려고 고친 내용도 남는다. "
+            + "N 으로 바꾸면 그때부터 남기지 않고, 이미 남은 이력은 그대로다",
+            allowableValues = { "Y", "N" })
+    @Pattern(regexp = "^(?:Y|N)$", message = "{validation.pattern}")
+    @Size(max = 1)
+    private String hstryMngYn;
+
     @Schema(description = "화면이 읽은 게시판 버전. 다르면 다른 사람이 먼저 고친 것이라 409 다")
     @NotNull
     @Min(0)

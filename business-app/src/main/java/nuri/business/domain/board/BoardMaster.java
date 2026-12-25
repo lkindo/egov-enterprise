@@ -127,6 +127,13 @@ public class BoardMaster extends BaseEntity {
     @Column(name = "rcmdtn_use_yn", length = 1, nullable = false)
     private String rcmdtnUseYn = "Y";
 
+    /**
+     * 수정 이력 남기기(V2_183, 기존 용어 HSTRY_MNG_YN, ADR-0077). Y 면 글을 고칠 때 고치기 전 제목과 본문을 남긴다. 작성자가 지우려고 고친
+     * 내용까지 남으므로 새 게시판도 N 으로 시작하고 설정 화면에서만 켠다. 꺼도 이미 남은 이력은 그대로다.
+     */
+    @Column(name = "hstry_mng_yn", length = 1, nullable = false)
+    private String hstryMngYn = "N";
+
     private BoardMaster(String bbsId, String bbsTtl, String bbsExpln, String bbsTypeCd, String bbsAtrbCd,
             String ansPsbltyYn, String fileAtchPsbltyYn, Integer atchPsbltyFileQty, Long atchPsbltyFileSz,
             String useYn, String tmpltId, Long cmntySn,
@@ -254,6 +261,18 @@ public class BoardMaster extends BaseEntity {
         if (rcmdtnUseYn != null) {
             this.rcmdtnUseYn = "N".equals(rcmdtnUseYn) ? "N" : "Y";
         }
+    }
+
+    /** 수정 이력 남기기를 바꾼다(ADR-0077). null 이면 지금 값을 둔다. 이미 남은 이력은 손대지 않는다. */
+    public void changeRevisionHistory(String hstryMngYn) {
+        if (hstryMngYn != null) {
+            this.hstryMngYn = "Y".equals(hstryMngYn) ? "Y" : "N";
+        }
+    }
+
+    /** 이 게시판의 글을 고칠 때 고치기 전 내용을 남기는가. */
+    public boolean keepsRevisions() {
+        return "Y".equals(hstryMngYn);
     }
 
     /** 서버가 이 게시판의 글을 늘 비밀글로 저장하는가(비밀글 정책 REQUIRED, ADR-0040 결정 7). */

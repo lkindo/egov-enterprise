@@ -327,6 +327,45 @@ export interface DeliveryChannel extends SlotEntry {
   readonly visibleWhen: { readonly always: string };
 }
 
+/** 통합 검색 결과 하나. 셸이 모든 칸을 같은 모양의 카드로 그린다. */
+export interface SearchHit {
+  /** 그 칸 안에서 유일한 값. */
+  readonly key: string;
+  readonly title: string;
+  /** 누르면 그 자료가 바로 열리는 내부 주소. */
+  readonly href: string;
+  /** 제목 앞 배지. kind 는 화면 낭독기가 배지 앞에 읽는 낱말이다(예: 게시판). */
+  readonly badge?: { readonly kind: string; readonly label: string };
+  /** 본문에서 검색어가 나온 자리. 셸은 글자로만 그린다. */
+  readonly excerpt?: string;
+  /** 제목 아래에 이어 적는 사실(작성자, 날짜 등). 없는 값은 빼고 넘긴다. */
+  readonly facts: readonly string[];
+}
+
+/** more 는 돌려준 것 말고 더 있을 수 있는가다. 참이면 셸이 목록 화면으로 가는 길을 안내한다. */
+export interface SearchHits {
+  readonly hits: readonly SearchHit[];
+  readonly more: boolean;
+}
+
+/**
+ * search-sources — 통합 검색(/search)의 칸 하나(ADR-0076). 셸이 칸마다 따로 조회해, 하나가 실패하거나 늦어도 나머지를 보인다. 검색 함수는
+ * 기능 소유 모듈에 두고 기여는 그 이름만 가리킨다(기여는 데이터다). 함수는 두 글자 이상, 200자 이하의 다듬은 검색어를 받고, 그 업무의 화면에서
+ * 볼 수 있는 것만 돌려주는 API 를 부른다. 노출은 그 API 의 권한으로 정한다 — 보이지 않는 칸은 요청도 보내지 않는다.
+ */
+export interface SearchSource extends SlotEntry {
+  /** 탭과 묶음의 순서(작은 값 먼저). core 의 업무 칸은 20 이다. */
+  readonly order: number;
+  /** 탭과 묶음의 이름. 안내 문장이 이 이름에 조사를 붙이므로 한글로 끝나야 한다. */
+  readonly label: string;
+  readonly icon: LucideIcon;
+  /** 찾는 값(예: 제목과 본문). 안내 문장이 같은 값을 찾는 칸끼리 묶어 말한다. */
+  readonly field: string;
+  /** 더 찾을 때 여는 목록 화면. */
+  readonly listHref: string;
+  readonly search: (keyword: string) => Promise<SearchHits>;
+}
+
 export interface SlotMap {
   'delivery-channels': DeliveryChannel;
   'hub-tabs-collaboration': HubTab<'collaboration'>;
@@ -338,6 +377,7 @@ export interface SlotMap {
   'post-actions': PostAction;
   'home-sections': HomeSection;
   'notification-actions': NotificationAction;
+  'search-sources': SearchSource;
 }
 export type SlotId = keyof SlotMap;
 /** 한 기능이 한 슬롯에 기여하는 항목들. 레지스트리는 이것을 기능(owner) 코드 포인트 순으로 모은 배열이다. */

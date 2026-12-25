@@ -42,6 +42,9 @@ public record BoardMetaDto(
         @Schema(description = "추천 받기(ADR-0040 결정 6). N 이면 서버가 새 추천을 거부한다(자기 추천 취소는 받는다). 목록·상세 화면이 이 값으로 추천 단추를 정한다.",
                 allowableValues = { "Y", "N" }, requiredMode = Schema.RequiredMode.REQUIRED)
         String rcmdtnUseYn,
+        @Schema(description = "수정 이력 남기기(ADR-0077). Y 면 글을 고칠 때 고치기 전 제목과 본문이 남는다. 작성 화면이 이 값으로 알린다.",
+                allowableValues = { "Y", "N" }, requiredMode = Schema.RequiredMode.REQUIRED)
+        String hstryMngYn,
         @Schema(description = "귀속 커뮤니티 요약(ADR-0043 1차 UX-09). 귀속이 없으면 null 이다 — 작성 화면이 '누가 이 글을 보는지'를 말한다. "
                 + "커뮤니티 기능이 없거나 찾지 못하면 이름·이용 가능 여부가 null 인 요약이다(확인 불가).",
                 nullable = true, types = {"object", "null"})
@@ -66,6 +69,7 @@ public record BoardMetaDto(
                 "Y".equals(master.getUpendFixPsbltyYn()) ? "Y" : "N",
                 master.getPrvtPstPlcyCd() != null ? master.getPrvtPstPlcyCd() : BoardMaster.PRIVATE_POST_NONE,
                 master.acceptsRecommendations() ? "Y" : "N",
+                master.keepsRevisions() ? "Y" : "N",
                 community);
     }
 }

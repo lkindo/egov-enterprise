@@ -25,7 +25,8 @@
       "src/services/business/schedule",
       "src/types/business/schedule.ts",
       "src/extensions/schedule",
-      "src/app/components/dashboard/ScheduleHome.tsx"
+      "src/app/components/dashboard/ScheduleHome.tsx",
+      "src/queries/schedule-search.ts"
     ],
     "frontendAny": [],
     "routes": [
@@ -75,6 +76,10 @@
       {
         "path": "frontend/src/extensions/schedule/home-sections.ts",
         "reason": "일정 기능이 없으면 업무 홈의 오늘 일정 카드만 사라지고 업무 홈은 그대로입니다."
+      },
+      {
+        "path": "frontend/src/extensions/schedule/search-sources.ts",
+        "reason": "일정 기능이 없으면 통합 검색의 일정 칸만 사라지고 다른 칸은 그대로입니다."
       }
     ],
     "ports": []

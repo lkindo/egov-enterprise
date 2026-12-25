@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { SITE_IDENTITY } from '@/config/site-identity';
 import { BoardRegistClient } from './BoardRegistClient';
+import { BoardRevisionOpening } from './BoardRevisionOpening';
 import { BoardWritePicker } from './BoardWritePicker';
 import { knowledgeService } from '@/services/business/knowledge/knowledgeService';
 
@@ -25,8 +26,8 @@ export default async function InsertBoardArticlePage({ searchParams }: PageProps
     화면을 열지 않고 같은 선택에서 시작한다(게시판을 추정해 엉뚱한 글을 고치지 않는다 — H4).
   */
   if (!bbsId) return <BoardWritePicker />;
-  const pstSnValue = params.pstSn ? Number(params.pstSn) : undefined;
-  const pstSn = pstSnValue && Number.isSafeInteger(pstSnValue) && pstSnValue > 0 ? pstSnValue : undefined;
+  const pstSn = positiveInteger(params.pstSn);
+  const pstRvsnSn = positiveInteger(params.revision);
 
   let initialData = null;
   if (pstSn) {
@@ -43,6 +44,10 @@ export default async function InsertBoardArticlePage({ searchParams }: PageProps
     }
   }
 
+  if (initialData && pstSn && pstRvsnSn) {
+    return <BoardRevisionOpening key={pstRvsnSn} initialData={initialData} bbsId={bbsId} pstSn={pstSn} pstRvsnSn={pstRvsnSn} />;
+  }
+
   return (
     <BoardRegistClient
       initialData={initialData}
@@ -50,6 +55,11 @@ export default async function InsertBoardArticlePage({ searchParams }: PageProps
       pstSn={pstSn}
     />
   );
+}
+
+function positiveInteger(value: string | string[] | undefined): number | undefined {
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 /** 권한으로 막힌 글은 장애가 아니다 — '다시 시도' 대신 이유와 돌아갈 길만 준다(게시글 상세의 같은 안내). */

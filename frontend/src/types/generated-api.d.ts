@@ -508,7 +508,7 @@ export interface paths {
         post?: never;
         /**
          * 게시글 삭제
-         * @description 게시글을 삭제합니다.
+         * @description 게시글을 삭제합니다. 그 글의 수정 이력도 함께 지웁니다.
          */
         delete: operations["deletePost"];
         options?: never;
@@ -3930,6 +3930,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/schedules/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 일정 통합 검색
+         * @description 월별 캘린더에 보이는 일정(본인·소속 부서 공유·전사·내가 참석자)을 이름으로 찾습니다. 끝나지 않은 일정이 가까운 날부터 먼저이고 지난 일정이 뒤를 잇습니다. 반복 일정은 한 건으로 묶습니다. 검색어는 2자 이상이며(모자라면 빈 목록) 최대 10건입니다.
+         */
+        get: operations["searchSchedules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/schedules/range": {
         parameters: {
             query?: never;
@@ -4817,6 +4837,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/boards/{bbsId}/posts/{pstSn}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 게시글 수정 이력 조회
+         * @description 글을 고치기 전 제목과 고친 사람, 고친 때를 최신순으로 돌려줍니다(본문 제외, 글마다 최대 30건). 지금 그 글을 고칠 수 있는 사람만 부를 수 있고, 글의 작성자는 모두, 그 밖의 사람은 자기가 고친 것만 받습니다. 비밀글의 수정과 이력을 남기지 않는 게시판의 수정은 이력이 없습니다.
+         */
+        get: operations["getPostRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/boards/{bbsId}/posts/{pstSn}/revisions/{pstRvsnSn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 게시글 수정 이력 상세 조회
+         * @description 글을 고치기 전 제목과 본문 하나를 돌려줍니다. 글의 작성자와 그 내용을 고친 사람만 볼 수 있고, 그 밖의 사람에게는 없는 이력과 같은 404 입니다.
+         */
+        get: operations["getPostRevision"];
+        put?: never;
+        post?: never;
+        /**
+         * 게시글 수정 이력 삭제
+         * @description 글의 작성자가 이력 하나를 지웁니다. 되살릴 수 없습니다. 작성자가 아니면 403 입니다.
+         */
+        delete: operations["deletePostRevision"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/boards/{bbsId}/meta": {
         parameters: {
             query?: never;
@@ -4846,9 +4910,9 @@ export interface paths {
         };
         /**
          * 게시글 통합 검색
-         * @description 활성 게시판 전체에서 게시글 **제목**을 검색합니다. 본문은 검색하지 않습니다 (본문은 에디터 HTML 원문이라 태그·속성이 그대로 매칭됩니다).
+         * @description 활성 게시판 전체에서 게시글을 찾습니다. 제목이 맞는 글이 먼저이고, 20건이 안 되면 본문만 맞는 글을 이어 싣습니다. 대소문자를 가리지 않으며, 본문은 서식 태그와 그림·영상의 설명을 뺀 글자에서 찾습니다.
          *     검색어는 2자 이상이어야 하며(미달 시 빈 목록), 최대 20건까지 반환합니다.
-         *     비밀글은 작성자 본인과 관리자에게만 보입니다.
+         *     비밀글은 작성자 본인과 관리자에게만 제목으로 보입니다. 본문으로는 누구에게나 지금 게시 중인 공개 글만 찾아 주고 excerpt 에 맞은 자리의 앞뒤 글자를 싣습니다.
          */
         get: operations["searchPosts"];
         put?: never;
@@ -5009,6 +5073,26 @@ export interface paths {
          * @description 기안 시 고르는 업무 구분(공통코드 COM075 의 사용 중 상세코드)입니다. 등록된 코드가 없으면 빈 목록입니다.
          */
         get: operations["getTaskTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search My Approvals
+         * @description 내가 올린·처리할(오늘의 대리결재 포함)·처리한·참조된 결재를 제목과 문서 번호로 찾습니다. 아직 내 차례가 오지 않은 문서는 나오지 않습니다. 검색어는 2자 이상이며(모자라면 빈 목록) 최근 요청일 순으로 최대 10건입니다.
+         */
+        get: operations["searchApprovals"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8143,6 +8227,11 @@ export interface components {
              */
             rcmdtnUseYn?: "Y" | "N";
             /**
+             * @description 수정 이력 남기기 — Y 면 글을 고칠 때 고치기 전 제목과 본문을 남긴다. 작성자가 지우려고 고친 내용도 남는다. N 으로 바꾸면 그때부터 남기지 않고, 이미 남은 이력은 그대로다
+             * @enum {string}
+             */
+            hstryMngYn?: "Y" | "N";
+            /**
              * Format: int32
              * @description 화면이 읽은 게시판 버전. 다르면 다른 사람이 먼저 고친 것이라 409 다
              */
@@ -9955,6 +10044,35 @@ export interface components {
             /** Format: date-time */
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        ApiResponseListScheduleSearchItemDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["ScheduleSearchItemDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 통합 검색의 일정 */
+        ScheduleSearchItemDto: {
+            /**
+             * Format: int64
+             * @description 일정 번호. 반복 일정이면 다음 회차, 모두 지났으면 마지막 회차다
+             */
+            schdlSn: number;
+            /** @description 일정 이름 */
+            schdlNm: string;
+            /** @description 공유 범위(1 부서·2 개인·3 전사) */
+            schdlSeCd?: string | null;
+            /** @description 시작일(yyyyMMdd) */
+            schdlBgngYmd?: string | null;
+            /** @description 종료일(yyyyMMdd). 비면 시작일과 같다 */
+            schdlEndYmd?: string | null;
+            /** @description 반복 일정인가 */
+            repeated: boolean;
         };
         ApiResponseListScheduleDto: {
             success?: boolean;
@@ -11910,6 +12028,59 @@ export interface components {
              */
             average?: number | null;
         };
+        ApiResponseListBoardRevisionDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["BoardRevisionDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 글을 고치기 전 내용 한 건(본문 제외) */
+        BoardRevisionDto: {
+            /**
+             * Format: int64
+             * @description 수정 이력 번호
+             */
+            pstRvsnSn: number;
+            /** @description 고치기 전 제목 */
+            pstTtl?: string | null;
+            /** @description 고친 사람 이름. 계정이 없으면 null */
+            editorName?: string | null;
+            /**
+             * Format: date-time
+             * @description 고친 일시
+             */
+            crtDt: string;
+            /** @description 지금 사용자가 지울 수 있는가(글의 작성자만) */
+            deletable: boolean;
+        };
+        ApiResponseBoardRevisionDetailDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["BoardRevisionDetailDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 글을 고치기 전 제목과 본문 */
+        BoardRevisionDetailDto: {
+            /**
+             * Format: int64
+             * @description 수정 이력 번호
+             */
+            pstRvsnSn: number;
+            /** @description 고치기 전 제목 */
+            pstTtl?: string | null;
+            /** @description 고치기 전 본문(HTML) */
+            pstCn?: string | null;
+        };
         ApiResponseBoardMetaDto: {
             success?: boolean;
             /** Format: int32 */
@@ -11999,6 +12170,11 @@ export interface components {
              * @enum {string}
              */
             rcmdtnUseYn: "Y" | "N";
+            /**
+             * @description 수정 이력 남기기(ADR-0077). Y 면 글을 고칠 때 고치기 전 제목과 본문이 남는다. 작성 화면이 이 값으로 알린다.
+             * @enum {string}
+             */
+            hstryMngYn: "Y" | "N";
             /** @description 귀속 커뮤니티 요약(ADR-0043 1차 UX-09). 귀속이 없으면 null 이다 — 작성 화면이 '누가 이 글을 보는지'를 말한다. 커뮤니티 기능이 없거나 찾지 못하면 이름·이용 가능 여부가 null 인 요약이다(확인 불가). */
             community?: components["schemas"]["BoardMasterCommunity"];
         };
@@ -12037,6 +12213,8 @@ export interface components {
              * @description 등록일시
              */
             crtDt?: string | null;
+            /** @description 본문에서 검색어가 나온 자리의 앞뒤 글자. 제목으로 찾은 글은 null 이다 */
+            excerpt?: string | null;
         };
         ApiResponsePageResponsePublicFaqListItemResponse: {
             success?: boolean;
@@ -12484,6 +12662,33 @@ export interface components {
             dtlCdExpln?: string;
             /** @description 사용여부 */
             useYn: string;
+        };
+        ApiResponseListApprovalSearchItemDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["ApprovalSearchItemDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 통합 검색의 결재 문서 */
+        ApprovalSearchItemDto: {
+            /**
+             * Format: int64
+             * @description 결재 문서 번호
+             */
+            ifmlAtrzSn: number;
+            /** @description 문서 제목 */
+            docTtl?: string | null;
+            /** @description 기안자 이름 */
+            aplcntNm?: string | null;
+            /** @description 요청일(yyyyMMdd) */
+            reqYmd?: string | null;
+            /** @description 문서의 지금 상태(A 대기·C 승인·R 반려·W 회수) */
+            aprvYn?: string | null;
         };
         ApiResponseListApprovalSavedLineSummaryDto: {
             success?: boolean;
@@ -14303,6 +14508,11 @@ export interface components {
              * @enum {string}
              */
             rcmdtnUseYn: "Y" | "N";
+            /**
+             * @description 수정 이력 남기기 — Y 면 글을 고칠 때 고치기 전 제목과 본문을 남긴다(ADR-0077)
+             * @enum {string}
+             */
+            hstryMngYn: "Y" | "N";
             authFlag?: string;
             tmplatCours?: string;
             /**
@@ -36876,6 +37086,65 @@ export interface operations {
             };
         };
     };
+    searchSchedules: {
+        parameters: {
+            query: {
+                /** @description 일정 이름 검색어(2자 이상) */
+                keyword: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListScheduleSearchItemDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     getScheduleByDateRange: {
         parameters: {
             query: {
@@ -39855,6 +40124,244 @@ export interface operations {
             };
         };
     };
+    getPostRevisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 게시판 ID
+                 * @example BBS_000000000001
+                 */
+                bbsId: string;
+                /**
+                 * @description 게시글 ID
+                 * @example 1
+                 */
+                pstSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListBoardRevisionDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getPostRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 게시판 ID
+                 * @example BBS_000000000001
+                 */
+                bbsId: string;
+                /**
+                 * @description 게시글 ID
+                 * @example 1
+                 */
+                pstSn: number;
+                /**
+                 * @description 수정 이력 번호
+                 * @example 1
+                 */
+                pstRvsnSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseBoardRevisionDetailDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    deletePostRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description 게시판 ID
+                 * @example BBS_000000000001
+                 */
+                bbsId: string;
+                /**
+                 * @description 게시글 ID
+                 * @example 1
+                 */
+                pstSn: number;
+                /**
+                 * @description 수정 이력 번호
+                 * @example 1
+                 */
+                pstRvsnSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     getBoardMeta: {
         parameters: {
             query?: never;
@@ -39929,7 +40436,7 @@ export interface operations {
     searchPosts: {
         parameters: {
             query?: {
-                /** @description 제목 검색어(2자 이상) */
+                /** @description 검색어(2자 이상) */
                 keyword?: string;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
@@ -40507,6 +41014,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseListCommonCodeDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    searchApprovals: {
+        parameters: {
+            query: {
+                keyword: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListApprovalSearchItemDto"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */

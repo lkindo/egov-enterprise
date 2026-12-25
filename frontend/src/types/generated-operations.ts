@@ -417,6 +417,7 @@ export { searchAssignableUsersOperation } from './generated-operations/user';
 export { checkIdDplctOperation } from './generated-operations/user';
 export { getStatsOperation } from './generated-operations/surveysubmission';
 export { exportStatsOperation } from './generated-operations/surveysubmission';
+export { searchSchedulesOperation } from './generated-operations/schedule';
 export { getScheduleByDateRangeOperation } from './generated-operations/schedule';
 export { getMonthlyScheduleOperation } from './generated-operations/schedule';
 export { getDeptScheduleListOperation } from './generated-operations/schedule';
@@ -464,6 +465,9 @@ export { getActiveCodesOperation } from './generated-operations/common-code-look
 export { getPostsOperation } from './generated-operations/board';
 export { getStats_1Operation } from './generated-operations/board';
 export { getAverageOperation } from './generated-operations/satisfaction';
+export { getPostRevisionsOperation } from './generated-operations/board';
+export { getPostRevisionOperation } from './generated-operations/board';
+export { deletePostRevisionOperation } from './generated-operations/board';
 export { getBoardMetaOperation } from './generated-operations/board';
 export { searchPostsOperation } from './generated-operations/board';
 export { getPublicFaqsOperation } from './generated-operations/board';
@@ -475,6 +479,7 @@ export { getCurrentUserOperation } from './generated-operations/auth-api-control
 export { getApprovalDetailOperation } from './generated-operations/approval';
 export { cancelApprovalOperation } from './generated-operations/approval';
 export { getTaskTypesOperation } from './generated-operations/approval';
+export { searchApprovalsOperation } from './generated-operations/approval';
 export { getReferencedOperation } from './generated-operations/approval';
 export { getProcessedOperation } from './generated-operations/approval';
 export { getPendingOperation } from './generated-operations/approval';

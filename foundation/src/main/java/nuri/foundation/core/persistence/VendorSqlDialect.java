@@ -160,4 +160,13 @@ public interface VendorSqlDialect {
     default boolean supportsReviewedOrderingIndexes() {
         return false;
     }
+
+    /**
+     * 이 벤더 스키마에 PostgreSQL 전용으로 검토한 생성 열(V2_182 의 게시물검색내용)이 있는가. 벤더 번역기는 그 열을 옮기지 않으므로
+     * ({@code REVIEWED_POSTGRESQL_ONLY_COLUMNS}) 다른 벤더는 거짓이고, 질의가 그 열을 부르지 않는다. 엔티티에 매핑하지 않은 열이라 벤더를
+     * 모르는 채 부르면 다른 DB 에서 질의가 실패한다.
+     */
+    default boolean supportsReviewedGeneratedColumns() {
+        return false;
+    }
 }

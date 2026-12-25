@@ -601,6 +601,31 @@ class BoardMasterApiControllerTest extends ControllerTestSupport {
                         && "N".equals(request.getRcmdtnUseYn())));
     }
 
+    @Test
+    @DisplayName("[ADR-0077] 게시판 상세는 수정 이력 남기기를 싣고(기본 N), 수정 요청은 Y·N 만 서비스까지 넘기며, 생성 요청의 값은 버린다")
+    void revisionHistorySetting() throws Exception {
+        given(boardMasterService.getBoardMaster(anyString())).willReturn(
+                BoardMasterDto.builder().bbsId("BBS_001").hstryMngYn("Y").version(1).build(),
+                BoardMasterDto.builder().bbsId("BBS_001").version(1).build());
+        given(boardMasterService.designationsOf("BBS_001")).willReturn(List.of());
+        for (String expected : List.of("Y", "N")) {
+            mockMvc.perform(get("/api/v1/admin/system/board-masters/BBS_001").accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.hstryMngYn").value(expected));
+        }
+        String body = "{\"bbsTtl\":\"T\", \"atchPsbltyFileSz\":100, \"useYn\":\"Y\", \"version\":2, \"hstryMngYn\":\"%s\"}";
+        mockMvc.perform(put("/api/v1/admin/system/board-masters/BBS_001").contentType(MediaType.APPLICATION_JSON)
+                .content(body.formatted("Y"))).andExpect(status().isOk());
+        mockMvc.perform(put("/api/v1/admin/system/board-masters/BBS_001").contentType(MediaType.APPLICATION_JSON)
+                .content(body.formatted("y"))).andExpect(status().isBadRequest());
+        org.mockito.Mockito.verify(boardMasterService).updateBoardMaster(anyString(), eq("BBS_001"),
+                argThat((BoardMasterUpdateRequest request) -> "Y".equals(request.getHstryMngYn())));
+
+        mockMvc.perform(post("/api/v1/admin/system/board-masters").contentType(MediaType.APPLICATION_JSON)
+                .content(createBody(",\"tmpltId\":\"TMPLT_LIST\",\"hstryMngYn\":\"Y\""))).andExpect(status().isCreated());
+        org.mockito.Mockito.verify(boardMasterService).createBoardMaster(anyString(),
+                argThat((BoardMasterDto request) -> request.getHstryMngYn() == null));
+    }
+
     @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
     @org.junit.jupiter.params.provider.ValueSource(strings = {
             "\"prvtPstPlcyCd\":\"SECRET\"",

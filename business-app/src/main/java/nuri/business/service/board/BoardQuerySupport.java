@@ -8,6 +8,7 @@ import nuri.business.domain.board.BoardMasterRepository;
 import nuri.business.domain.board.BoardRecommendationRepository;
 import nuri.business.domain.board.BoardRepository;
 import nuri.business.domain.board.BoardSearchCondition;
+import nuri.business.domain.board.BoardSearchResult;
 import nuri.business.domain.board.BoardStatsResult;
 import nuri.business.domain.board.exception.BoardErrorCode;
 import nuri.business.security.util.SecurityUtil;
@@ -16,6 +17,7 @@ import nuri.business.service.board.dto.BoardMapper;
 import nuri.business.service.board.dto.BoardMasterCommunity;
 import nuri.business.service.board.dto.BoardMetaDto;
 import nuri.business.service.board.dto.BoardPostListFilter;
+import nuri.business.service.board.dto.BoardSearchHit;
 import nuri.business.service.board.dto.BoardStatsResponse;
 import nuri.foundation.core.community.CommunityBoardAccessPort;
 import nuri.foundation.core.exception.BusinessException;
@@ -27,6 +29,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -105,18 +108,30 @@ final class BoardQuerySupport {
         return withRecommendedMarks(page);
     }
 
-    Page<BoardDto> searchAcrossBoards(String keyword, Pageable pageable) {
+    /**
+     * 통합 검색(ADR-0076). 제목이 맞는 글을 먼저 채우고, 상한이 남으면 본문만 맞는 글로 채운다. 제목 단계는 뷰어의 열람 범위(자기 비밀글,
+     * 조회 대행 권한)를 그대로 쓰고, 본문 단계는 누구에게나 지금 게시 중인 공개 글만 본다.
+     */
+    List<BoardSearchHit> searchAcrossBoards(String keyword, int size) {
         String today = todaySupplier.get();
         String trimmed = keyword == null ? "" : keyword.trim();
-        Pageable capped = capGlobalSearchPageable(
-                ValidationUtils.required(pageable, "pageable 는 null 일 수 없습니다"),
-                BoardService.GLOBAL_SEARCH_MAX_RESULTS);
-        if (trimmed.length() < BoardService.GLOBAL_SEARCH_MIN_KEYWORD_LENGTH) {
-            return Page.empty(capped);
+        int limit = Math.min(size, BoardService.GLOBAL_SEARCH_MAX_RESULTS);
+        if (trimmed.length() < BoardService.GLOBAL_SEARCH_MIN_KEYWORD_LENGTH || limit < 1) {
+            return List.of();
         }
-        BoardSearchCondition condition = buildGlobalSearchCondition(trimmed, today);
-        return boardRepository.searchArticles(condition, capped)
-                .map(result -> boardMapper.toDto(result).toBuilder().bbsTtl(result.getBbsTtl()).build());
+        List<BoardSearchHit> hits = new ArrayList<>(limit);
+        boardRepository.findTitleMatches(buildGlobalSearchCondition(trimmed, today), limit)
+                .forEach(result -> hits.add(new BoardSearchHit(searchedPost(result), null)));
+        if (hits.size() < limit) {
+            boardRepository.findBodyMatches(trimmed, today, limit - hits.size())
+                    .forEach(match -> hits.add(new BoardSearchHit(
+                            searchedPost(match.post()), BoardSearchExcerpt.of(match.text(), trimmed))));
+        }
+        return List.copyOf(hits);
+    }
+
+    private BoardDto searchedPost(BoardSearchResult result) {
+        return boardMapper.toDto(result).toBuilder().bbsTtl(result.getBbsTtl()).build();
     }
 
     Page<BoardDto> getPublicFaqPosts(String searchWrd, Pageable pageable) {

@@ -1321,7 +1321,7 @@ test('the tokenizer reads the same module specifiers as the TypeScript AST in ev
 
 test('a projector keeps no marker block of an excluded feature and rejects malformed or unknown markers for presets and direct selections', () => {
   const projector = createFrontendProjector({ composition: presetComposition('core') });
-  const file = 'src/app/search/SearchClient.tsx';
+  const file = 'src/app/admin/user/user-org-hub-model.ts';
   const projected = projector.project(file, readFileSync(join(repoRoot, 'frontend', file), 'utf8'));
   assert.ok(projected.strippedBlocks > 0);
   assert.deepEqual(parseMarkerBlocks(projected.source, { label: file }).blocks, []);

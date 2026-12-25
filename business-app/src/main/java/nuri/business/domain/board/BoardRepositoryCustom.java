@@ -13,6 +13,20 @@ public interface BoardRepositoryCustom {
 
     Page<BoardSearchResult> searchArticles(BoardSearchCondition condition, @NonNull Pageable pageable);
 
+    /**
+     * 통합 검색의 제목 단계. 사용 중인 게시판에서 조건에 맞는 글을 게시 기준일 순으로 상한까지만 읽는다. 전체 건수는 세지 않는다 — 세면 흔한
+     * 검색어도 상한에서 멈추지 못한다.
+     */
+    List<BoardSearchResult> findTitleMatches(@NonNull BoardSearchCondition condition, int limit);
+
+    /**
+     * 통합 검색의 본문 단계(ADR-0076). 제목에는 없고 본문에만 검색어가 있는 글이다. <b>누가 부르든 지금 게시 중인 공개 글만</b> 본다 —
+     * 작성자 본인과 조회 대행 권한자도 예외가 아니므로 뷰어를 받지 않는다. 태그를 걷은 본문 열이 없는 벤더에서는 빈 목록이다.
+     *
+     * @param today 게시 기간 판정 기준일(yyyyMMdd, Asia/Seoul)
+     */
+    List<BoardBodyMatch> findBodyMatches(@NonNull String keyword, @NonNull String today, int limit);
+
     BoardStatsResult aggregateVisibleStats(@NonNull BoardSearchCondition condition);
 
     /** @param today 게시 기간(시작일·종료일) 판정 기준일(yyyyMMdd, Asia/Seoul) */

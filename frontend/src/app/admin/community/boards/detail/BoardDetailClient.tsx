@@ -8,7 +8,7 @@ import {
   Download,
   Calendar, Eye, User,
   FileText, Quote, AlertTriangle,
-  Package, ThumbsUp, CircleCheck, Tag
+  Package, ThumbsUp, CircleCheck, Tag, History
 } from 'lucide-react';
 import { BoardRichTextContent } from '@/components/ui/BoardRichTextContent';
 import { cn } from '@/lib/utils';
@@ -47,6 +47,7 @@ import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { useServerInitialData } from '@/hooks/api/use-server-initial-data';
 import type { InitialDataPrincipal } from '@/lib/auth/initial-data-principal';
 import { BOARD_DETAIL_ERROR, BOARD_DETAIL_FORBIDDEN } from './board-detail-messages';
+import { BoardRevisionsDialog } from './BoardRevisionsDialog';
 
 /**
  * 게시글 상세로 들어오는 목록 화면들. 여기서 왔으면 뒤로 가서 목록의 조건·스크롤을 살린다.
@@ -193,6 +194,17 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
     throwOnError: false,
   });
 
+  // 볼 수 있는 수정 이력이 있을 때만 단추를 둔다. 읽지 못해도 글을 보는 데는 지장이 없어 따로 알리지 않는다.
+  const { data: revisions = [] } = useQuery({
+    queryKey: boardPostKeys.revisions(bbsId, pstSn),
+    queryFn: () => boardUserService.getPostRevisions(bbsId!, pstSn),
+    enabled: Boolean(bbsId) && hasValidPstSn && canUpdateArticle,
+    throwOnError: false,
+  });
+  const showsRevisions = canUpdateArticle && revisions.length > 0;
+  // 다른 글은 같은 화면에서 질의만 바꿔 열리므로 연 글의 키를 기억한다.
+  const [revisionsOpenFor, setRevisionsOpenFor] = useState<string | null>(null);
+
   const tmpltId = masterInfo?.tmpltId || 'TMPLT_LIST';
 
   /*
@@ -315,7 +327,7 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
     try {
       const isConfirmed = await confirm({
         title: '게시글 삭제',
-        message: `[${article?.pstTtl || '제목 없음'}] 게시글을 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.`,
+        message: `[${article?.pstTtl || '제목 없음'}] 게시글을 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다. 남아 있는 수정 이력이 있으면 함께 지웁니다.`,
         confirmText: '삭제',
         variant: 'destructive'
       });
@@ -482,6 +494,11 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
               <Edit3 size={16} className="text-primary" aria-hidden="true" /> 수정
             </Button>
           )}
+          {showsRevisions && (
+            <Button variant="outline" size="sm" onClick={() => setRevisionsOpenFor(postKey)} className="gap-1.5">
+              <History size={16} className="text-primary" aria-hidden="true" /> 수정 이력 <span className="tabular-nums">{revisions.length}</span>
+            </Button>
+          )}
           {/*
             [2026-08-28] '답글' 버튼 제거.
 
@@ -578,6 +595,19 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
           )}
         </div>
       </div>
+
+      {showsRevisions && revisionsOpenFor === postKey && (
+        <BoardRevisionsDialog
+          bbsId={bbsId!}
+          pstSn={pstSn}
+          revisions={revisions}
+          atchFileSn={atchFileSn}
+          attachments={attachments}
+          onLoad={(pstRvsnSn) => router.push(
+            `/admin/community/boards/insert-board-article?bbsId=${encodeURIComponent(bbsId!)}&pstSn=${pstSn}&revision=${pstRvsnSn}`)}
+          onClose={() => setRevisionsOpenFor(null)}
+        />
+      )}
 
       {/* --- Meta Info Bar --- */}
       {/* 감사 P1-5: 'Integrity: Verified Node' 는 어떤 검증도 수행하지 않는 고정 문구라 카드 자체를 삭제하고,

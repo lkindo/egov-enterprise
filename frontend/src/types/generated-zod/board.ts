@@ -72,6 +72,44 @@ export const ApiResponseBoardDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type ApiResponseBoardDto = z.infer<typeof ApiResponseBoardDtoSchema>;
 
+export const ApiResponseListBoardRevisionDtoSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => BoardRevisionDtoSchema)).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponseListBoardRevisionDto = z.infer<typeof ApiResponseListBoardRevisionDtoSchema>;
+
+export const BoardRevisionDtoSchema = /*#__PURE__*/ (() => z.object({
+  pstRvsnSn: z.number().int(),
+  pstTtl: z.string().optional().nullable(),
+  editorName: z.string().optional().nullable(),
+  crtDt: z.iso.datetime({ offset: true, local: true }),
+  deletable: z.boolean(),
+}))();
+export type BoardRevisionDto = z.infer<typeof BoardRevisionDtoSchema>;
+
+export const ApiResponseBoardRevisionDetailDtoSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => BoardRevisionDetailDtoSchema).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponseBoardRevisionDetailDto = z.infer<typeof ApiResponseBoardRevisionDetailDtoSchema>;
+
+export const BoardRevisionDetailDtoSchema = /*#__PURE__*/ (() => z.object({
+  pstRvsnSn: z.number().int(),
+  pstTtl: z.string().optional().nullable(),
+  pstCn: z.string().optional().nullable(),
+}))();
+export type BoardRevisionDetailDto = z.infer<typeof BoardRevisionDetailDtoSchema>;
+
 export const ApiResponseBoardMetaDtoSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
@@ -101,6 +139,7 @@ export const BoardMetaDtoSchema = /*#__PURE__*/ (() => z.object({
   upendFixPsbltyYn: z.enum(["Y","N"]),
   prvtPstPlcyCd: z.enum(["NONE","OPTIONAL","REQUIRED"]),
   rcmdtnUseYn: z.enum(["Y","N"]),
+  hstryMngYn: z.enum(["Y","N"]),
   community: z.lazy(() => BoardMasterCommunitySchema).optional().nullable(),
 }))();
 export type BoardMetaDto = z.infer<typeof BoardMetaDtoSchema>;
@@ -124,6 +163,7 @@ export const BoardSearchItemResponseSchema = /*#__PURE__*/ (() => z.object({
   userNm: z.string().optional().nullable(),
   inqCnt: z.number().int().optional().nullable(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  excerpt: z.string().optional().nullable(),
 }))();
 export type BoardSearchItemResponse = z.infer<typeof BoardSearchItemResponseSchema>;
 
@@ -318,6 +358,74 @@ export const ApiResponseBoardDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
 }))();
 
+export const ApiResponseListBoardRevisionDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => BoardRevisionDtoRequestSchema.strict())).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponseListBoardRevisionDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.array(z.lazy(() => BoardRevisionDtoResponseSchema)).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const BoardRevisionDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  pstRvsnSn: z.number().int(),
+  pstTtl: z.string().optional().nullable(),
+  editorName: z.string().optional().nullable(),
+  crtDt: z.iso.datetime({ offset: true, local: true }),
+  deletable: z.boolean(),
+}))();
+
+export const BoardRevisionDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  pstRvsnSn: z.number().int(),
+  pstTtl: z.string().optional().nullable(),
+  editorName: z.string().optional().nullable(),
+  crtDt: z.iso.datetime({ offset: true, local: true }),
+  deletable: z.boolean(),
+}))();
+
+export const ApiResponseBoardRevisionDetailDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => BoardRevisionDetailDtoRequestSchema.strict()).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponseBoardRevisionDetailDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.lazy(() => BoardRevisionDetailDtoResponseSchema).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const BoardRevisionDetailDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  pstRvsnSn: z.number().int(),
+  pstTtl: z.string().optional().nullable(),
+  pstCn: z.string().optional().nullable(),
+}))();
+
+export const BoardRevisionDetailDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  pstRvsnSn: z.number().int(),
+  pstTtl: z.string().optional().nullable(),
+  pstCn: z.string().optional().nullable(),
+}))();
+
 export const ApiResponseBoardMetaDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
@@ -356,6 +464,7 @@ export const BoardMetaDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   upendFixPsbltyYn: z.enum(["Y","N"]),
   prvtPstPlcyCd: z.enum(["NONE","OPTIONAL","REQUIRED"]),
   rcmdtnUseYn: z.enum(["Y","N"]),
+  hstryMngYn: z.enum(["Y","N"]),
   community: z.lazy(() => BoardMasterCommunityRequestSchema.strict()).optional().nullable(),
 }))();
 
@@ -377,6 +486,7 @@ export const BoardMetaDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   upendFixPsbltyYn: z.enum(["Y","N"]),
   prvtPstPlcyCd: z.enum(["NONE","OPTIONAL","REQUIRED"]),
   rcmdtnUseYn: z.enum(["Y","N"]),
+  hstryMngYn: z.enum(["Y","N"]),
   community: z.lazy(() => BoardMasterCommunityResponseSchema).optional().nullable(),
 }))();
 
@@ -408,6 +518,7 @@ export const BoardSearchItemResponseRequestSchema = /*#__PURE__*/ (() => z.objec
   userNm: z.string().optional().nullable(),
   inqCnt: z.number().int().optional().nullable(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  excerpt: z.string().optional().nullable(),
 }))();
 
 export const BoardSearchItemResponseResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -418,6 +529,7 @@ export const BoardSearchItemResponseResponseSchema = /*#__PURE__*/ (() => z.obje
   userNm: z.string().optional().nullable(),
   inqCnt: z.number().int().optional().nullable(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  excerpt: z.string().optional().nullable(),
 }))();
 
 export const ApiResponsePageResponsePublicFaqListItemResponseRequestSchema = /*#__PURE__*/ (() => z.object({

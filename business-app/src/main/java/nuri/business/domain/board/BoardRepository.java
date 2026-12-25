@@ -223,6 +223,15 @@ public interface BoardRepository extends JpaRepository<Board, Long>, BoardReposi
                         @Param("pstSn") Long pstSn,
                         @Param("delta") int delta);
 
+        /**
+         * 그 사람들이 쓴 글의 버전을 올린다. 글의 행을 잠그므로, 앞서 저장 중이던 수정은 끝날 때까지 기다리고 그 뒤에 오는 수정은 버전이
+         * 달라 거부된다. 계정을 지우는 동안 그 글에 수정 이력이 새로 생기지 않게 이력을 지우기 전에 부른다(ADR-0077). 버전이 비어 있는
+         * 옛 글은 비운 채로 둔다 — 고칠 수 없는 글이라 이력도 생기지 않고, 값을 채우면 막아 둔 수정이 열린다.
+         */
+        @Modifying(clearAutomatically = true, flushAutomatically = true)
+        @Query("UPDATE Board b SET b.version = b.version + 1 WHERE b.userId IN :userIds")
+        int advanceVersionByUserIdIn(@Param("userIds") List<String> userIds);
+
         // [V2_12 결속] 사용자 삭제 시 게시글 저자를 시스템 계정으로 재귀속 — 콘텐츠 보존 정책
         // (fk_tb_bbs_item_tb_user_info NO ACTION 하에서 저자 행 삭제 전 필수)
         @Modifying(clearAutomatically = true, flushAutomatically = true)

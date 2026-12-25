@@ -163,7 +163,8 @@ class SchemaValidationIntegrationTest {
                     assertThat(rs.getString(4)).as(rs.getString(1)).contains("USING gin (").contains("gin_trgm_ops)");
                 }
                 assertThat(names).containsExactly(
-                        "ix_tb_bbs_item_pst_cn_trgm", "ix_tb_bbs_item_pst_ttl_trgm", "ix_tb_bbs_item_user_nm_trgm");
+                        "ix_tb_bbs_item_pst_cn_trgm", "ix_tb_bbs_item_pst_srch_cn_trgm", "ix_tb_bbs_item_pst_ttl_trgm",
+                        "ix_tb_bbs_item_user_nm_trgm");
             }
         }
     }

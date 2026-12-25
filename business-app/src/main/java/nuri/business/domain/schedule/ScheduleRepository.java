@@ -21,6 +21,35 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, Sched
     String DISPLAY_ORDER = "ORDER BY s.schdlBgngYmd ASC, CASE WHEN s.schdlBgngHm IS NULL THEN 0 ELSE 1 END ASC, "
             + "s.schdlBgngHm ASC, s.schdlSn ASC";
 
+    /**
+     * 캘린더에 보이는 범위 — 내 일정, 우리 부서 일정, 전사 일정, 내가 참석자인 일정. 월별 캘린더와 통합 검색이 함께 쓴다. 상세 화면의 전체 조회
+     * 권한 예외는 여기에 없다. 담당자는 로그인 ID, 참석자는 esntlId 라 사용자 행으로 잇는다.
+     */
+    String CALENDAR_VISIBLE = "(s.schdlPicId = :userId OR (s.schdlSeCd = '1' AND s.schdlDeptId = :deptId) OR s.schdlSeCd = '3' "
+            + "OR EXISTS (SELECT 1 FROM ScheduleAttendee a, User u WHERE a.id.schdlSn = s.schdlSn "
+            + "  AND a.id.userInsdIdntfr = u.esntlId AND u.userId = :userId)) ";
+
+    /** 통합 검색이 읽는 일정. 반복의 회차는 같은 {@code reptSchdlSn} 을 가지며 한 번짜리는 비어 있다. */
+    record SearchRow(Long schdlSn, Long reptSchdlSn, String schdlNm, String schdlSeCd, String schdlBgngYmd, String schdlEndYmd) {
+    }
+
+    /**
+     * 캘린더에 보이는 일정을 이름으로 찾는다. 끝나지 않은 일정이 가까운 날부터 먼저이고, 지난 일정이 최근 것부터 뒤를 잇는다. 회차를 묶는 일은
+     * 부르는 쪽이 한다.
+     *
+     * @param pattern 소문자로 바꾸고 LIKE 의 특수 글자를 {@code !} 로 이스케이프한 검색식
+     * @param today   오늘(yyyyMMdd, 한국 날짜)
+     */
+    @Query("SELECT new nuri.business.domain.schedule.ScheduleRepository$SearchRow(s.schdlSn, s.reptSchdlSn, s.schdlNm, s.schdlSeCd, "
+            + "s.schdlBgngYmd, s.schdlEndYmd) FROM Schedule s WHERE " + CALENDAR_VISIBLE
+            // 시작일이 없는 옛 일정은 캘린더에 놓이지 않는다.
+            + "AND s.schdlBgngYmd IS NOT NULL AND LOWER(s.schdlNm) LIKE :pattern ESCAPE '!' "
+            + "ORDER BY CASE WHEN COALESCE(NULLIF(s.schdlEndYmd, ''), s.schdlBgngYmd) >= :today THEN 0 ELSE 1 END ASC, "
+            + "CASE WHEN COALESCE(NULLIF(s.schdlEndYmd, ''), s.schdlBgngYmd) >= :today THEN s.schdlBgngYmd ELSE '' END ASC, "
+            + "s.schdlBgngYmd DESC, s.schdlSn ASC")
+    List<SearchRow> searchCalendar(@Param("userId") String userId, @Param("deptId") String deptId,
+                                   @Param("pattern") String pattern, @Param("today") String today, Limit limit);
+
     /** 같은 반복의 회차. 회차는 날짜 순으로 등록하므로 번호 순이 처음의 순서다. */
     List<Schedule> findByReptSchdlSnAndSchdlSnGreaterThanEqualOrderBySchdlSnAsc(Long reptSchdlSn, Long schdlSn);
 
@@ -82,9 +111,7 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, Sched
     // '시작 또는 종료가 구간 안'만 보던 기존 조건은 구간을 완전히 감싸는 장기 일정을 누락했다.
     // [범위] 캘린더는 '내 일정 + 우리 부서 일정 + 전사 일정 + 내가 참석자인 일정'을 함께 보여준다. 한 조건으로 거르므로 여러
     //   근거에 걸리는 일정도 한 번만 나온다. 담당자는 로그인 ID, 참석자는 esntlId 라 사용자 행으로 잇는다.
-    @Query("SELECT s FROM Schedule s WHERE (s.schdlPicId = :userId OR (s.schdlSeCd = '1' AND s.schdlDeptId = :deptId) OR s.schdlSeCd = '3' "
-            + "OR EXISTS (SELECT 1 FROM ScheduleAttendee a, User u WHERE a.id.schdlSn = s.schdlSn "
-            + "  AND a.id.userInsdIdntfr = u.esntlId AND u.userId = :userId)) "
+    @Query("SELECT s FROM Schedule s WHERE " + CALENDAR_VISIBLE
             + "AND s.schdlBgngYmd <= CONCAT(:yearMonth, '31') AND COALESCE(NULLIF(s.schdlEndYmd, ''), s.schdlBgngYmd) >= CONCAT(:yearMonth, '01') "
             + DISPLAY_ORDER)
     List<Schedule> findMonthlySchedules(@Param("userId") String userId, @Param("deptId") String deptId,

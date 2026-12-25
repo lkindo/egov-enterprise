@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseLongResponseSchema, ApiResponseVoidResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseListScheduleDtoResponseSchema, ApiResponsePageResponseScheduleDtoResponseSchema, ApiResponseScheduleDtoResponseSchema, PageResponseScheduleDtoResponseSchema, ScheduleAttendanceRequestRequestSchema, ScheduleDtoRequestSchema, ScheduleDtoResponseSchema, ScheduleFollowingAttendanceRequestRequestSchema, ScheduleFollowingRequestRequestSchema, ScheduleFollowingUpdateRequestRequestSchema } from '../generated-zod/schedule';
+import { ApiResponseListScheduleDtoResponseSchema, ApiResponseListScheduleSearchItemDtoResponseSchema, ApiResponsePageResponseScheduleDtoResponseSchema, ApiResponseScheduleDtoResponseSchema, PageResponseScheduleDtoResponseSchema, ScheduleAttendanceRequestRequestSchema, ScheduleDtoRequestSchema, ScheduleDtoResponseSchema, ScheduleFollowingAttendanceRequestRequestSchema, ScheduleFollowingRequestRequestSchema, ScheduleFollowingUpdateRequestRequestSchema, ScheduleSearchItemDtoResponseSchema } from '../generated-zod/schedule';
 
 export const getScheduleOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -174,6 +174,25 @@ export const respondFollowingAttendanceOperation = /*#__PURE__*/ (() => {
   requestSchema: ScheduleFollowingAttendanceRequestRequestSchema.strict(),
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const searchSchedulesOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "searchSchedules",
+  method: "get",
+  path: "/api/v1/schedules/search",
+  requestKind: "none",
+  responseKind: "json",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: null,
+  querySchema: z.object({ "keyword": z.string().min(0).max(200) }).strict(),
+  requestSchema: null,
+  responseSchema: z.array(z.lazy(() => ScheduleSearchItemDtoResponseSchema)),
+  envelopeSchema: ApiResponseListScheduleSearchItemDtoResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });

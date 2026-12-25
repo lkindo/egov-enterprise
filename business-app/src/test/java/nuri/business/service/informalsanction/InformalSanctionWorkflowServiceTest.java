@@ -775,6 +775,35 @@ class InformalSanctionWorkflowServiceTest {
     }
 
     @Test
+    @DisplayName("🔐 통합 검색은 이전 차수만 본 결재자에게 새 제목을 돌려주지도, 새 제목으로 찾게 하지도 않는다")
+    void searchShowsOnlyTheTitleTheApproverMaySee() {
+        InformalSanction document = header("R");
+        InformalSanctionHistory previous = InformalSanctionHistory.create(document);
+        document.resubmit("TASK", "20260917", "원래 안의 감축 대상 명단", "새 본문", "second");
+        InformalSanctionDetail previousLine = line(1, 1, "first", true);
+        previousLine.decide(false, "이전 사유", LocalDateTime.of(2026, 9, 16, 10, 0));
+        given(informalSanctionRepository.searchListed(any(), any(), any(), any(), any())).willReturn(List.of(document));
+        given(detailRepository.findVisibleForDocuments(List.of(7L), "first")).willReturn(List.of(previousLine));
+        given(historyRepository.findVisibleForDocuments(List.of(7L), "first")).willReturn(List.of(previous));
+        actor("first");
+
+        assertThat(service.searchApprovals("first", "감축")).as("보이지 않는 새 제목으로는 찾을 수 없다").isEmpty();
+        assertThat(service.searchApprovals("first", " 원래 ")).singleElement()
+                .satisfies(item -> assertThat(item.docTtl()).isEqualTo("원래 제목"));
+        verify(informalSanctionRepository).searchListed("first", List.of(""), List.of("C", "R"), "%원래%",
+                org.springframework.data.domain.Limit.of(InformalSanctionService.SEARCH_MAX_RESULTS));
+    }
+
+    @Test
+    @DisplayName("통합 검색은 본인만, 두 글자부터 한다")
+    void searchIsForTheActorOnly() {
+        assertThat(service.searchApprovals("owner", " 원 ")).isEmpty();
+        assertThatThrownBy(() -> service.searchApprovals("first", "원래")).isInstanceOf(BusinessException.class);
+
+        verifyNoInteractions(informalSanctionRepository);
+    }
+
+    @Test
     @DisplayName("현재 차수의 미래 단계 참여자는 문서를 읽되 승인 버튼 권한은 받지 않는다")
     void currentWaitingParticipantCanReadWithoutActionPermission() {
         InformalSanction document = header("A");

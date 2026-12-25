@@ -285,6 +285,28 @@ class ScheduleCalendarQueryIntegrationTest {
         assertThat(countSchedule(id)).isZero();
     }
 
+    @Test
+    @DisplayName("🔐 통합 검색은 월별 캘린더에 보이는 일정만 이름으로 찾고, 부서가 없는 사람끼리의 공유 범위도 캘린더와 같다")
+    void searchFindsExactlyWhatTheCalendarShows() throws Exception {
+        String word = "검색" + owner;
+        long mine = createThroughApi(owner, word + " 내 일정", "20310105", "");
+        long shared = createSharedSchedule(colleague, word + " 우리 부서", "20310104");
+        createThroughApi(colleague, word + " 동료 개인", "20310104", "");
+        createSharedSchedule(outsider, word + " 다른 부서", "20310104");
+        long loose = createSharedSchedule(unassigned, word + " 부서 없음", "20310104");
+
+        assertThat(searched(owner, word)).containsExactly(shared, mine)
+                .containsExactlyInAnyOrderElementsOf(monthly(owner, "203101"));
+        assertThat(searched(unassignedPeer, word)).containsExactly(loose)
+                .containsExactlyInAnyOrderElementsOf(monthly(unassignedPeer, "203101"));
+        assertThat(searched(owner, word.toLowerCase())).as("대소문자를 가리지 않는다").containsExactly(shared, mine);
+        assertThat(searched(owner, word + "%")).isEmpty();
+    }
+
+    private List<Long> searched(String actor, String keyword) throws Exception {
+        return ids(get("/api/v1/schedules/search").param("keyword", keyword), actor);
+    }
+
     private long createSharedSchedule(String actor, String name, String start) throws Exception {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("schdlNm", name);

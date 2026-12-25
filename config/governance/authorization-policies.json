@@ -942,6 +942,15 @@
       "guardRef": "BoardService#deletePost"
     },
     {
+      "method": "DELETE",
+      "path": "/api/v1/boards/{bbsId}/posts/{pstSn}/revisions/{pstRvsnSn}",
+      "handler": "nuri.api.controller.business.board.BoardApiController#deletePostRevision",
+      "policy": "STRICT_OWNER",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#deletePostRevision')",
+      "routeGate": "OPERATION_PERMISSION",
+      "guardRef": "BoardRevisionSupport#delete"
+    },
+    {
       "method": "PUT",
       "path": "/api/v1/boards/{bbsId}/posts/{pstSn}",
       "handler": "nuri.api.controller.business.board.BoardApiController#updatePost",
@@ -5116,6 +5125,71 @@
       ]
     },
     {
+      "target": "BoardRevisionSupport#delete",
+      "source": "business-app/src/main/java/nuri/business/service/board/BoardRevisionSupport.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "visible(post, pstRvsnSn)",
+        "!isAuthor(post, currentUser())",
+        "CommonErrorCode.ACCESS_DENIED"
+      ],
+      "forbiddenTokens": [
+        "hasPermission"
+      ]
+    },
+    {
+      "target": "BoardRevisionSupport#list",
+      "source": "business-app/src/main/java/nuri/business/service/board/BoardRevisionSupport.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "isAuthor(post, viewer)",
+        "findAllRows(post.getPstSn())",
+        "findRowsEditedBy(post.getPstSn(), viewer)"
+      ],
+      "forbiddenTokens": [
+        "hasPermission"
+      ]
+    },
+    {
+      "target": "BoardRevisionSupport#visible",
+      "source": "business-app/src/main/java/nuri/business/service/board/BoardRevisionSupport.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "isAuthor(post, viewer) || viewer.equals(revision.getChgUserIdntfr())",
+        "CommonErrorCode.RESOURCE_NOT_FOUND"
+      ],
+      "forbiddenTokens": [
+        "hasPermission"
+      ]
+    },
+    {
+      "target": "BoardRevisionSupport#isAuthor",
+      "source": "business-app/src/main/java/nuri/business/service/board/BoardRevisionSupport.java",
+      "policy": "STRICT_OWNER",
+      "denyReferences": 0,
+      "requiredTokens": [
+        "viewer.equals(post.getUserId())",
+        "!Constants.User.SYSTEM_ADMIN_ESNTL_ID.equals(viewer)"
+      ],
+      "forbiddenTokens": [
+        "hasPermission"
+      ]
+    },
+    {
+      "target": "BoardRevisionSupport#currentUser",
+      "source": "business-app/src/main/java/nuri/business/service/board/BoardRevisionSupport.java",
+      "policy": "AUTHENTICATED",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "SecurityUtil.getCurrentEsntlId()",
+        "CommonErrorCode.ACCESS_DENIED"
+      ],
+      "forbiddenTokens": []
+    },
+    {
       "target": "BoardPostOperationService#applyPins",
       "source": "business-app/src/main/java/nuri/business/service/board/BoardPostOperationService.java",
       "policy": "ADMIN_OR_SYSTEM",
@@ -7776,6 +7850,13 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/approvals/search",
+      "handler": "nuri.api.controller.business.approval.ApprovalApiController#searchApprovals",
+      "access": "PERMISSION",
+      "permission": "APPROVAL_READ"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/approvals/task-types",
       "handler": "nuri.api.controller.business.approval.ApprovalApiController#getTaskTypes",
       "access": "PERMISSION",
@@ -7899,6 +7980,27 @@
       "handler": "nuri.api.controller.business.board.BoardApiController#deletePost",
       "access": "PERMISSION",
       "permission": "BOARD_DELETE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/boards/{bbsId}/posts/{pstSn}/revisions",
+      "handler": "nuri.api.controller.business.board.BoardApiController#getPostRevisions",
+      "access": "PERMISSION",
+      "permission": "BOARD_UPDATE"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/boards/{bbsId}/posts/{pstSn}/revisions/{pstRvsnSn}",
+      "handler": "nuri.api.controller.business.board.BoardApiController#getPostRevision",
+      "access": "PERMISSION",
+      "permission": "BOARD_UPDATE"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/boards/{bbsId}/posts/{pstSn}/revisions/{pstRvsnSn}",
+      "handler": "nuri.api.controller.business.board.BoardApiController#deletePostRevision",
+      "access": "PERMISSION",
+      "permission": "BOARD_UPDATE"
     },
     {
       "method": "GET",
@@ -8660,6 +8762,13 @@
       "method": "GET",
       "path": "/api/v1/schedules/monthly",
       "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#getMonthlySchedule",
+      "access": "PERMISSION",
+      "permission": "SCHEDULE_READ"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/schedules/search",
+      "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#searchSchedules",
       "access": "PERMISSION",
       "permission": "SCHEDULE_READ"
     },

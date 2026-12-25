@@ -70,11 +70,13 @@ class MessageBundleContractTest {
      * 일괄 변경의 필수 사용 여부가 참조 4개를 더해 실측이 33 → 37 이 됐다(하한을 잠시 999 로 올려 '발견=37' 을 확인했다). 모두
      * 게시판 소유라 게시판을 걷는 투영도 그만큼 더 내린다 — 하한을 33 으로 올려 여유 폭 4 를 그대로 둔다. 게시판 오류 코드 B007(지정
      * 게시판 영구 삭제 거부)로 ErrorCode 실측은 42 가 됐고 그 하한은 그대로다.
+     *
+     * <p>게시판 설정의 이력관리여부까지 실측은 38 이고, 여유 폭 4 를 둔 하한은 34 다.
      */
     private static final int MIN_ERROR_CODE_SOURCES = 4;
     private static final int MIN_ERROR_CODES = 39;
     private static final int MIN_HANDLER_KEYS = 7;
-    private static final int MIN_BEAN_VALIDATION_REFS = 33;
+    private static final int MIN_BEAN_VALIDATION_REFS = 34;
 
     private static final Pattern ERROR_CODE = Pattern.compile("\"([A-Z]{1,3}\\d{2,3})\"\\s*,\\s*\"");
     private static final Pattern HANDLER_KEY = Pattern.compile("resolve\\(\\s*\"([a-z][a-z0-9_.]*)\"");

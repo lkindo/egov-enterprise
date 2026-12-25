@@ -1384,7 +1384,12 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "dynamic": false,
     "demo": false,
     "entry": {"permissions":[],"mode":"ANY"},
-    "permissions": []
+    "permissions": [
+      {"code":"APPROVAL_READ","action":"READ","source":"display"},
+      {"code":"BOARD_READ","action":"READ","source":"display"},
+      {"code":"SCHEDULE_READ","action":"READ","source":"display"},
+      {"code":"WORK_RPT_READ","action":"READ","source":"display"}
+    ]
   },
   {
     "route": "/smart-toolkit/dept-job",

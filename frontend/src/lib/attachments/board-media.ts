@@ -77,6 +77,20 @@ export function getBoardMediaReferences(html: string): BoardMediaReference[] {
     .map(readBoardMediaReference).filter(reference => reference !== null);
 }
 
+/** 본문의 그림·영상 가운데 지금 첨부에 없는 것을 뺀다. 남겨 두면 저장 검사가 거부한다. */
+export function removeMissingBoardMedia(html: string, attachedNames: readonly string[]): { html: string; removed: number } {
+  const fragment = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
+  if (!fragment) throw new Error('게시판 본문을 해석하지 못해 첨부 참조를 확인할 수 없습니다.');
+  const attached = new Set(attachedNames);
+  const missing = Array.from(fragment.querySelectorAll('figure[data-board-file]'))
+    .filter((figure) => !attached.has(figure.getAttribute('data-board-file') ?? ''));
+  if (missing.length === 0) return { html, removed: 0 };
+  missing.forEach((figure) => figure.remove());
+  const holder = fragment.ownerDocument.createElement('div');
+  holder.append(fragment);
+  return { html: holder.innerHTML, removed: missing.length };
+}
+
 /** Stored media markers never supply URLs. Preserve safe formatting while stripping style/form/vector payloads. */
 export function sanitizeBoardRichText(html: string): string {
   const fragment = DOMPurify.sanitize(html, {

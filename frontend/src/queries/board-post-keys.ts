@@ -19,6 +19,11 @@ export const boardPostKeys = {
   details: (bbsId: string | null) => [...boardPostKeys.detailRoot, bbsId] as const,
   /** 게시글 한 건의 상세. */
   detail: (bbsId: string | null, pstSn: number) => [...boardPostKeys.details(bbsId), pstSn] as const,
+  /** 글 한 건의 수정 이력 목록. 볼 수 있는 이력이 사람마다 다르다. */
+  revisions: (bbsId: string | null, pstSn: number) => ['article-revisions', bbsId, pstSn] as const,
+  /** 수정 이력 하나의 제목과 본문. */
+  revision: (bbsId: string | null, pstSn: number, pstRvsnSn: number) =>
+    [...boardPostKeys.revisions(bbsId, pstSn), pstRvsnSn] as const,
   /** 첨부 목록 뿌리. */
   filesRoot: ['article-files'] as const,
   /** 첨부 묶음 하나의 파일 목록. 글에 첨부가 없으면 undefined 가 온다(조회는 꺼져 있다). */

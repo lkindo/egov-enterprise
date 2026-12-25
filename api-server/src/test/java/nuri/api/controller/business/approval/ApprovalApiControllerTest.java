@@ -53,6 +53,22 @@ class ApprovalApiControllerTest extends ControllerTestSupport {
     }
 
     @Test
+    @WithMockCustomUser(username = "user01", esntlId = "ESNTL_01")
+    @DisplayName("결재 통합 검색은 로그인한 사람의 고유번호와 검색어를 넘기고, 검색어가 너무 길면 400 이다")
+    void searchesMyApprovals() throws Exception {
+        org.mockito.BDDMockito.given(approvalService.searchApprovals("ESNTL_01", "예산")).willReturn(java.util.List.of(
+                new nuri.business.service.informalsanction.dto.ApprovalSearchItemDto(7L, "예산 요청", "홍길동", "20261225", "A")));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/approvals/search")
+                        .param("keyword", "예산"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data[0].docTtl").value("예산 요청"));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/approvals/search")
+                        .param("keyword", "가".repeat(201)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @WithMockCustomUser
     @DisplayName("상태 코드가 없거나 승인·반려 코드가 아니면 서비스 전에 400")
     void rejectsMissingOrUnknownStatus() throws Exception {

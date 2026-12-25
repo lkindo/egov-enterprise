@@ -93,6 +93,35 @@ class ScheduleServiceTest {
     }
 
     @Test
+    @DisplayName("통합 검색은 같은 반복의 회차를 하나로 묶어 먼저 온 회차를 남기고, 열 건까지만 돌려준다")
+    void searchFoldsOccurrencesOfTheSameRepeat() {
+        given(scheduleRepository.searchCalendar(any(), any(), any(), any(), any())).willReturn(java.util.stream.Stream.concat(
+                java.util.stream.Stream.of(row(5L, 3L), row(6L, 3L), row(9L, null)),
+                java.util.stream.LongStream.range(100, 120).mapToObj(sn -> row(sn, null))).toList());
+
+        var found = scheduleService.searchCalendar("user1", " 50%_회의 ");
+
+        assertThat(found).hasSize(ScheduleService.SEARCH_MAX_RESULTS);
+        assertThat(found.subList(0, 2)).extracting("schdlSn", "repeated")
+                .containsExactly(org.assertj.core.api.Assertions.tuple(5L, true), org.assertj.core.api.Assertions.tuple(9L, false));
+        verify(scheduleRepository).searchCalendar(eq("user1"), any(), eq("%50!%!_회의%"), any(), any());
+    }
+
+    @Test
+    @DisplayName("담당자를 모르거나 검색어가 두 글자보다 짧으면 일정을 찾지 않는다")
+    void searchNeedsAnOwnerAndTwoLetters() {
+        assertThat(scheduleService.searchCalendar(null, "회의")).isEmpty();
+        assertThat(scheduleService.searchCalendar("user1", " 회 ")).isEmpty();
+        assertThat(scheduleService.searchCalendar("user1", null)).isEmpty();
+
+        org.mockito.Mockito.verifyNoInteractions(scheduleRepository);
+    }
+
+    private static ScheduleRepository.SearchRow row(Long schdlSn, Long repeat) {
+        return new ScheduleRepository.SearchRow(schdlSn, repeat, "회의", "2", "20260920", "20260920");
+    }
+
+    @Test
     @DisplayName("[DIP B4 P5] 등록자·전체 수정 권한자에게만 수정·삭제 힌트를 연다 — 같은 부서의 남의 일정은 닫힌다")
     void listCarriesEditHints() {
         Schedule mine = Schedule.builder().schdlSn(1L).schdlNm("내 일정").build();

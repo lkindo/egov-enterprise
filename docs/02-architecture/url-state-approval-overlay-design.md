@@ -52,6 +52,7 @@ record를 일일이 복제하지 않고 같은 의미와 경계를 가진 state 
 | `opaque` | `blocked-input` | detector가 의미를 식별하기 전 승인 금지 |
 | `content-page-path` | `proposed` | 콘텐츠 주소와 게시 상태별 열람 검토 |
 | `status-filter` | `proposed` | 후속 작업 상태 필터 값과 오류 처리 검토 |
+| `opened-record` | `proposed` | 결재·보고·게시글 수정 이력의 번호와 서버 열람 판정 검토 |
 
 record의 모든 state item이 승인된 부류로 덮일 때만 전체 승인으로 집계한다. 승인된 항목과
 미승인 항목이 섞인 record는 미검토 항목을 계속 보유한다. 날짜가 지났다는 이유만으로 기술 오류가

@@ -87,6 +87,7 @@ export const BOARD_SETTING_TEXT = {
   upendFixBscDayCnt: count('일'),
   prvtPstPlcyCd: privatePolicyLabel,
   rcmdtnUseYn: received,
+  hstryMngYn: yesNo('남김', '남기지 않음'),
 } as const satisfies Readonly<Record<string, SettingValueText>>;
 
 /**
@@ -109,6 +110,7 @@ const BOARD_CHANGE_ITEMS: Readonly<Record<string, { label: string; text: Setting
   '상단 고정 기본 일수': { label: '상단 고정 기본 일수', text: BOARD_SETTING_TEXT.upendFixBscDayCnt },
   '비밀글 정책': { label: '비밀글 정책', text: privatePolicyOption },
   '추천 받기': { label: '추천 받기', text: BOARD_SETTING_TEXT.rcmdtnUseYn },
+  '수정 이력 남기기': { label: '수정 이력 남기기', text: BOARD_SETTING_TEXT.hstryMngYn },
   // 게시글 행(운영 화면의 게시 기간·상단 고정 처리)
   '게시 시작일': { label: '게시 시작일', text: ymd },
   '게시 종료일': { label: '게시 종료일', text: ymd },

@@ -12,6 +12,7 @@ import {
   getScheduleOperation,
   respondAttendanceOperation,
   respondFollowingAttendanceOperation,
+  searchSchedulesOperation,
   updateFollowingSchedulesOperation,
   updateScheduleOperation,
 } from '@/types/generated-operations';
@@ -47,6 +48,11 @@ class DeptScheduleService extends ApiService {
    */
   public async getDeptScheduleMonthList(params: { yearMonth: string }): Promise<DeptSchedule[]> {
     return this.executeGenerated(getMonthlyScheduleOperation, { query: params }) as Promise<DeptSchedule[]>;
+  }
+
+  /** 월별 캘린더에 보이는 일정을 이름으로 찾는다(통합 검색). 반복 일정은 서버가 한 건으로 묶는다. */
+  public async searchSchedules(keyword: string) {
+    return this.executeGenerated(searchSchedulesOperation, { query: { keyword } });
   }
 
   /**

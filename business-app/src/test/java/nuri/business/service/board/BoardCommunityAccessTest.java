@@ -108,7 +108,7 @@ class BoardCommunityAccessTest {
         return new BoardService(boardRepository, boardMasterRepository, userService, fileService,
                 attachmentAssignmentPolicy, eventPublisher, new SimpleMeterRegistry(), viewCountService,
                 new BoardMapperImpl(), new nuri.business.core.config.BoardIdProperties(), recommendationRepository,
-                port);
+                org.mockito.Mockito.mock(nuri.business.domain.board.BoardRevisionRepository.class), port);
     }
 
     /** [2026-11-25] 운영 화면의 게시 기간·상단 고정은 BoardPostOperationService 로 옮겼다 — 게시판 서비스와 같은 목을 쓴다. */
@@ -389,10 +389,10 @@ class BoardCommunityAccessTest {
         @DisplayName("커뮤니티 귀속 게시판을 결과에서 제외한다 — 회원 여부를 술어로 나르지 않는다")
         void excludesCommunityBoards() {
             ArgumentCaptor<BoardSearchCondition> captor = ArgumentCaptor.forClass(BoardSearchCondition.class);
-            given(boardRepository.searchArticles(captor.capture(), any(Pageable.class)))
-                    .willReturn(new PageImpl<>(List.of()));
+            given(boardRepository.findTitleMatches(captor.capture(), org.mockito.ArgumentMatchers.anyInt()))
+                    .willReturn(List.of());
 
-            boardService(communityBoardAccess).searchAcrossBoards("공지사항", PageRequest.of(0, 10));
+            boardService(communityBoardAccess).searchAcrossBoards("공지사항", 10);
 
             assertThat(captor.getValue().isExcludeCommunityBoards()).isTrue();
         }

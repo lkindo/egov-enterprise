@@ -36,29 +36,49 @@ export const REVIEWED_POSTGRESQL_ONLY_INDEXES = Object.freeze({
       + '(bbs_id, fn_bbs_pst_base_ymd(crt_dt, pst_bgng_ymd) DESC, crt_dt DESC, sort_ordr DESC, ans_sn, pst_sn)',
     functions: Object.freeze({ fn_bbs_pst_base_ymd: '9de20d9fc6644b88fc06f220feda93285b2b39155982e014174e4c8e49b60e9b' }),
   }),
+  ix_tb_bbs_item_pst_srch_cn_trgm: Object.freeze({
+    definition: 'CREATE INDEX ix_tb_bbs_item_pst_srch_cn_trgm ON public.tb_bbs_item USING gin (pst_srch_cn gin_trgm_ops)',
+    functions: Object.freeze({}),
+  }),
 });
 
-const REVIEWED_INDEX_FUNCTIONS = Object.values(REVIEWED_POSTGRESQL_ONLY_INDEXES).flatMap(reviewed => Object.keys(reviewed.functions));
+/**
+ * PostgreSQL 에만 두는 것으로 검토한 생성 열 — 검토 원칙은 위 인덱스와 같다. 앱은 이 열을 엔티티에 두지 않고 PostgreSQL 에서만 읽으며
+ * (VendorSqlDialect.supportsReviewedGeneratedColumns), 이 목록에 없는 생성 열은 여전히 번역하지 않고 멈춘다.
+ */
+export const REVIEWED_POSTGRESQL_ONLY_COLUMNS = Object.freeze({
+  'tb_bbs_item.pst_srch_cn': Object.freeze({
+    definition: 'lower(fn_bbs_pst_srch_cn(pst_cn))',
+    functions: Object.freeze({ fn_bbs_pst_srch_cn: '4e9c3d9f2faaa2401e7884ea25abf52a78096d22d4fc5aaa3f7bab2b3112c2a9' }),
+  }),
+});
 
-function postgresqlOnlyIndex(row, functions) {
-  const reviewed = REVIEWED_POSTGRESQL_ONLY_INDEXES[row.name];
+const REVIEWED_POSTGRESQL_ONLY_FUNCTIONS = [REVIEWED_POSTGRESQL_ONLY_INDEXES, REVIEWED_POSTGRESQL_ONLY_COLUMNS]
+  .flatMap(Object.values).flatMap(reviewed => Object.keys(reviewed.functions));
+
+function postgresqlOnly(kind, name, definition, reviewed, functions) {
   if (reviewed === undefined) return false;
-  if (row.definition !== reviewed.definition) gap(`PostgreSQL 전용으로 검토한 인덱스 ${row.name} 의 정의가 바뀌었다 — 다시 검토한다: ${row.definition}`);
-  for (const [name, hash] of Object.entries(reviewed.functions)) {
-    const body = functions.get(name);
-    if (body === undefined) gap(`PostgreSQL 전용으로 검토한 인덱스 ${row.name} 의 함수 본문을 읽지 못했다: ${name}`);
+  if (definition !== reviewed.definition) gap(`PostgreSQL 전용으로 검토한 ${kind} ${name} 의 정의가 바뀌었다 — 다시 검토한다: ${definition}`);
+  for (const [functionName, hash] of Object.entries(reviewed.functions)) {
+    const body = functions.get(functionName);
+    if (body === undefined) gap(`PostgreSQL 전용으로 검토한 ${kind} ${name} 의 함수 본문을 읽지 못했다: ${functionName}`);
     const current = functionHash(body);
-    if (current !== hash) gap(`PostgreSQL 전용으로 검토한 인덱스 ${row.name} 의 함수 ${name} 본문이 바뀌었다 — 다시 검토한다(현재 해시 ${current})`);
+    if (current !== hash) gap(`PostgreSQL 전용으로 검토한 ${kind} ${name} 의 함수 ${functionName} 본문이 바뀌었다 — 다시 검토한다(현재 해시 ${current})`);
   }
   return true;
 }
+
+const postgresqlOnlyIndex = (row, functions) =>
+  postgresqlOnly('인덱스', row.name, row.definition, REVIEWED_POSTGRESQL_ONLY_INDEXES[row.name], functions);
+const postgresqlOnlyColumn = (row, functions) => row.is_generated !== 'NEVER' && postgresqlOnly('생성 열',
+  `${row.table_name}.${row.column_name}`, row.generation_expression, REVIEWED_POSTGRESQL_ONLY_COLUMNS[`${row.table_name}.${row.column_name}`], functions);
 
 /** schemaSnapshotSql 은 PostgreSQL 번들 해시의 입력이라 건드리지 않고, 모델에만 필요한 사실을 따로 읽는다. */
 export function vendorSnapshotSql() {
   return `SELECT json_build_object(
     'functions', COALESCE((SELECT json_agg(json_build_object('name',p.proname,'definition',pg_get_functiondef(p.oid)) ORDER BY p.proname)
       FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public'
-        AND (p.prorettype='trigger'::regtype OR p.proname IN (${REVIEWED_INDEX_FUNCTIONS.map(name => `'${name}'`).join(',')}))),'[]'::json),
+        AND (p.prorettype='trigger'::regtype OR p.proname IN (${REVIEWED_POSTGRESQL_ONLY_FUNCTIONS.map(name => `'${name}'`).join(',')}))),'[]'::json),
     'comments', COALESCE((SELECT json_agg(json_build_object('table',c.relname,'column',a.attname,'comment',d.description) ORDER BY c.relname,a.attnum)
       FROM pg_description d JOIN pg_class c ON c.oid=d.objoid JOIN pg_namespace n ON n.oid=c.relnamespace
       LEFT JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum=d.objsubid AND d.objsubid>0
@@ -374,7 +394,7 @@ export function buildVendorModel({ snapshot, extras }) {
   const names = [...new Set(snapshot.columns.map(row => row.table_name))].sort();
   const constraintNames = new Set(snapshot.constraints.map(row => row.name));
   const tables = names.map(name => {
-    const rows = snapshot.columns.filter(row => row.table_name === name).sort((a, b) => a.ordinal_position - b.ordinal_position);
+    const rows = snapshot.columns.filter(row => row.table_name === name && !postgresqlOnlyColumn(row, functions)).sort((a, b) => a.ordinal_position - b.ordinal_position);
     const columnNames = rows.map(row => row.column_name);
     const kinds = new Map(rows.map(row => [row.column_name, logicalType(row).kind]));
     const owned = type => snapshot.constraints.filter(row => row.table_name === name && row.type === type).map(row => parseConstraint(row, columnNames, kinds));

@@ -36,6 +36,10 @@ const BOARD_OPERATIONS = [
   ['DELETE', '/api/v1/boards/{bbsId}/posts/{pstSn}', 'deletePost', 'BOARD_DELETE'],
   ['GET', '/api/v1/boards/{bbsId}/posts/{pstSn}', 'getPost', 'BOARD_READ'],
   ['PUT', '/api/v1/boards/{bbsId}/posts/{pstSn}', 'updatePost', 'BOARD_UPDATE'],
+  // 글의 수정 이력(ADR-0077) — 게시글 수정과 같은 권한·같은 소유자 가드(findOwnedPost). 작성자와 고친 사람만 보는 판정은 서비스가 한다.
+  ['GET', '/api/v1/boards/{bbsId}/posts/{pstSn}/revisions', 'getPostRevisions', 'BOARD_UPDATE'],
+  ['GET', '/api/v1/boards/{bbsId}/posts/{pstSn}/revisions/{pstRvsnSn}', 'getPostRevision', 'BOARD_UPDATE'],
+  ['DELETE', '/api/v1/boards/{bbsId}/posts/{pstSn}/revisions/{pstRvsnSn}', 'deletePostRevision', 'BOARD_UPDATE'],
   ['PATCH', '/api/v1/boards/{bbsId}/posts/{pstSn}/like', 'likePost', 'BOARD_LIKE'],
   // [2026-10-23 ADR-0040 결정 6] 내 추천 취소 — 추천과 같은 권한. 열람 판정(assertCommentAccess)과 본인 이력만 지우는 판정은 서비스가 한다.
   ['DELETE', '/api/v1/boards/{bbsId}/posts/{pstSn}/like', 'cancelLikePost', 'BOARD_LIKE'],

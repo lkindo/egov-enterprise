@@ -153,8 +153,11 @@
     {
       "path": "business-app/src/main/java/nuri/business/domain/board/BoardPredicate.java",
       "treatment": "portable-as-is",
-      "reason": "isNull 가지가 있어 Oracle 의 eq(\"\") UNKNOWN 이 결과를 바꾸지 않는다",
-      "test": "business-app/src/test/java/nuri/business/domain/board/BoardRepositoryTest.java"
+      "reason": "isNull 가지가 있어 Oracle 의 eq(\"\") UNKNOWN 이 결과를 바꾸지 않는다. ilike 는 HQL 이라 Hibernate 가 벤더마다 lower()·like 로 옮긴다(ADR-0076)",
+      "test": "business-app/src/test/java/nuri/business/domain/board/BoardRepositoryTest.java",
+      "frozen": {
+        "ilike": 1
+      }
     },
     {
       "path": "business-app/src/main/java/nuri/business/domain/cms/CmsContentRevisionRepository.java",

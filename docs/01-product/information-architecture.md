@@ -708,6 +708,7 @@ URL에 둘 상태 `s`는 다음 세 질문이 모두 `yes`일 때만 허용한�
 | `hand-assembled-segment` | 미해결 | `[type]`; 조립·검증·canonicalization 계약을 별도 판정한다. |
 | `content-page-path` | 미해결 | 콘텐츠 주소 `[slug]`의 형식과 게시 상태별 접근을 확인한다. |
 | `status-filter` | 미해결 | 후속 작업의 `status` 허용 값과 화면·서버의 잘못된 값 처리를 확인한다. |
+| `opened-record` | 미해결 | 바로 열 자료의 번호 `doc`(결재 문서)·`report`(보고)·`revision`(게시글 수정 이력). 형식 검사와 서버의 열람 판정을 확인한다. |
 
 정확한 record와 source 결속은 승인 registry가 정본이다. 이름이 같거나 비슷하다는 이유만으로 새 route/key를 위 승인에 포함하지 않는다.
 

@@ -51,8 +51,10 @@ class PostgresqlSqlDialectTest {
     @DisplayName("검토한 정렬 함수·식 인덱스(V2_167)는 기준 스키마인 PostgreSQL 에만 있다 — 다른 벤더는 이식 가능한 식으로 정렬한다")
     void onlyPostgresqlHasTheReviewedOrderingIndexes() {
         assertThat(dialect.supportsReviewedOrderingIndexes()).isTrue();
+        assertThat(dialect.supportsReviewedGeneratedColumns()).isTrue();
         for (VendorSqlDialect other : List.of(new OracleSqlDialect(), new MariaDbSqlDialect(), new MySqlSqlDialect(),
                 new SqlServerSqlDialect(), new CubridSqlDialect())) {
+            assertThat(other.supportsReviewedGeneratedColumns()).as(other.databaseProductName()).isFalse();
             assertThat(other.supportsReviewedOrderingIndexes()).as(other.databaseProductName()).isFalse();
         }
     }

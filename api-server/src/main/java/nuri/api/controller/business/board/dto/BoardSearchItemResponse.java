@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import nuri.business.service.board.dto.BoardDto;
+import nuri.business.service.board.dto.BoardSearchHit;
 
 /**
  * 통합 검색 결과 1건.
@@ -28,9 +29,13 @@ public record BoardSearchItemResponse(
         @Schema(description = "조회수", nullable = true, types = {"integer", "null"})
         Integer inqCnt,
         @Schema(description = "등록일시", nullable = true, types = {"string", "null"})
-        LocalDateTime crtDt) {
+        LocalDateTime crtDt,
+        @Schema(description = "본문에서 검색어가 나온 자리의 앞뒤 글자. 제목으로 찾은 글은 null 이다", nullable = true,
+                types = {"string", "null"})
+        String excerpt) {
 
-    public static BoardSearchItemResponse from(BoardDto source) {
+    public static BoardSearchItemResponse from(BoardSearchHit hit) {
+        BoardDto source = hit.post();
         return new BoardSearchItemResponse(
                 source.bbsId(),
                 source.bbsTtl(),
@@ -38,6 +43,7 @@ public record BoardSearchItemResponse(
                 source.pstTtl(),
                 source.userNm(),
                 source.inqCnt(),
-                source.crtDt());
+                source.crtDt(),
+                hit.excerpt());
     }
 }

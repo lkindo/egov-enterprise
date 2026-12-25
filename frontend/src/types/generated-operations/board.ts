@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseIntegerResponseSchema, ApiResponseLongResponseSchema, ApiResponseVoidResponseSchema, BoardDtoResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseBoardDtoResponseSchema, ApiResponseBoardMetaDtoResponseSchema, ApiResponseBoardStatsResponseResponseSchema, ApiResponseListBoardOptionDtoResponseSchema, ApiResponseListBoardSearchItemResponseResponseSchema, ApiResponsePageResponseBoardDtoResponseSchema, ApiResponsePageResponsePublicFaqListItemResponseResponseSchema, ApiResponsePublicFaqDetailResponseResponseSchema, BoardMetaDtoResponseSchema, BoardOptionDtoResponseSchema, BoardSaveRequestRequestSchema, BoardSearchItemResponseResponseSchema, BoardStatsResponseResponseSchema, PageResponseBoardDtoResponseSchema, PageResponsePublicFaqListItemResponseResponseSchema, PublicFaqDetailResponseResponseSchema } from '../generated-zod/board';
+import { ApiResponseBoardDtoResponseSchema, ApiResponseBoardMetaDtoResponseSchema, ApiResponseBoardRevisionDetailDtoResponseSchema, ApiResponseBoardStatsResponseResponseSchema, ApiResponseListBoardOptionDtoResponseSchema, ApiResponseListBoardRevisionDtoResponseSchema, ApiResponseListBoardSearchItemResponseResponseSchema, ApiResponsePageResponseBoardDtoResponseSchema, ApiResponsePageResponsePublicFaqListItemResponseResponseSchema, ApiResponsePublicFaqDetailResponseResponseSchema, BoardMetaDtoResponseSchema, BoardOptionDtoResponseSchema, BoardRevisionDetailDtoResponseSchema, BoardRevisionDtoResponseSchema, BoardSaveRequestRequestSchema, BoardSearchItemResponseResponseSchema, BoardStatsResponseResponseSchema, PageResponseBoardDtoResponseSchema, PageResponsePublicFaqListItemResponseResponseSchema, PublicFaqDetailResponseResponseSchema } from '../generated-zod/board';
 
 export const getPostOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -218,6 +218,63 @@ export const getStats_1Operation = /*#__PURE__*/ (() => {
   requestSchema: null,
   responseSchema: z.lazy(() => BoardStatsResponseResponseSchema),
   envelopeSchema: ApiResponseBoardStatsResponseResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const getPostRevisionsOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "getPostRevisions",
+  method: "get",
+  path: "/api/v1/boards/{bbsId}/posts/{pstSn}/revisions",
+  requestKind: "none",
+  responseKind: "json",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: z.object({ "bbsId": z.string(), "pstSn": z.number().int() }).strict(),
+  querySchema: null,
+  requestSchema: null,
+  responseSchema: z.array(z.lazy(() => BoardRevisionDtoResponseSchema)),
+  envelopeSchema: ApiResponseListBoardRevisionDtoResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const getPostRevisionOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "getPostRevision",
+  method: "get",
+  path: "/api/v1/boards/{bbsId}/posts/{pstSn}/revisions/{pstRvsnSn}",
+  requestKind: "none",
+  responseKind: "json",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: z.object({ "bbsId": z.string(), "pstSn": z.number().int(), "pstRvsnSn": z.number().int() }).strict(),
+  querySchema: null,
+  requestSchema: null,
+  responseSchema: z.lazy(() => BoardRevisionDetailDtoResponseSchema),
+  envelopeSchema: ApiResponseBoardRevisionDetailDtoResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const deletePostRevisionOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "deletePostRevision",
+  method: "delete",
+  path: "/api/v1/boards/{bbsId}/posts/{pstSn}/revisions/{pstRvsnSn}",
+  requestKind: "none",
+  responseKind: "void",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: z.object({ "bbsId": z.string(), "pstSn": z.number().int(), "pstRvsnSn": z.number().int() }).strict(),
+  querySchema: null,
+  requestSchema: null,
+  responseSchema: null,
+  envelopeSchema: ApiResponseVoidResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });

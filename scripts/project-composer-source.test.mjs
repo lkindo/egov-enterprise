@@ -870,10 +870,10 @@ test('the marker ratchet is red for an added or removed block, an undeclared blo
   // 로더도 한 기능 파일 안의 같은 파일 선언 둘을 거부한다. 경로 접두로 소유를 짐작하지 않는다 — 소유는 토큰이다.
   const files = readComposerModuleFiles(root);
   const board = files['board.json'];
-  const duplicate = board.owns.markerBlocks.find(row => row.file === 'src/app/search/SearchClient.tsx');
-  assert.ok(duplicate, 'the duplicate probe targets the declared board search marker');
+  const duplicate = board.owns.markerBlocks.find(row => row.file === 'src/app/admin/user/user-org-hub-model.ts');
+  assert.ok(duplicate, 'the duplicate probe targets a declared board marker');
   const twice = { ...files, 'board.json': { ...board, owns: { ...board.owns, markerBlocks: [...board.owns.markerBlocks, duplicate] } } };
-  assert.throws(() => composerMarkerDeclarations(twice), /marker blocks are declared twice: src\/app\/search\/SearchClient\.tsx\/board/);
+  assert.throws(() => composerMarkerDeclarations(twice), /marker blocks are declared twice: src\/app\/admin\/user\/user-org-hub-model\.ts\/board/);
 });
 
 test('dashboard, notifications and optional address book blocks follow their domains rather than coarse packs', () => {
@@ -1099,7 +1099,7 @@ test('every route literal in a marker block survives in every composition that k
       }
     }
   }
-  // 마커 블록 안의 경로 literal 은 주석을 세지 않는다. 지금 남은 것은 통합 검색 블록이다 — 통계 셸 탭 경로와 업무 홈 링크는 기여 파일의
+  // 마커 블록 안의 경로 literal 은 주석을 세지 않는다. 지금 남은 것은 게시판 블록의 링크다 — 통계 셸 탭 경로, 업무 홈 링크, 통합 검색의 목록 링크는 기여 파일의
   //   href 로 옮겨, 경계 계약의 stats-panels 규칙(href = page 술어)·관리 링크 census·리다이렉트 가드가 본다. 이력은 git 에 있다.
   assert.ok(checked >= 1, `route literals checked: ${checked}`);
   assert.deepEqual(violations, []);
