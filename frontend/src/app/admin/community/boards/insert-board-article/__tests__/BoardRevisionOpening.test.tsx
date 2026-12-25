@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardDraftMemoryStorage, buildBoardDraftStorageKey } from '@/lib/drafts/board-draft-storage';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
@@ -30,6 +30,7 @@ const show = (atchFileSn?: number, client = new QueryClient({ defaultOptions: { 
   );
   return client;
 };
+const chooseRevision = async () => fireEvent.click(await screen.findByRole('button', { name: '이전 내용 불러오기' }));
 const opened = async () => JSON.parse((await screen.findByTestId('editor')).textContent!) as BoardOpening & Record<string, string>;
 
 describe('수정 이력 불러오기', () => {
@@ -53,8 +54,10 @@ describe('수정 이력 불러오기', () => {
     mocks.get.mockResolvedValue({ pstRvsnSn: 3, pstTtl: '옛 제목', pstCn: `<p>글</p>${figure('media-a.png')}${figure('media-b.png')}` });
     show(900);
 
-    await waitFor(() => expect(mocks.get).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.files).toHaveBeenCalled());
     expect(screen.getByRole('status')).toHaveTextContent('이전 내용을 불러오는 중입니다.');
+    // 이력은 맨 나중에 읽는다. 첨부를 기다리는 사이 지운 이력으로 시작하지 않는다.
+    expect(mocks.get).not.toHaveBeenCalled();
     answer([{ orignlFileNm: 'media-a.png' }]);
     const { content, notice } = await opened();
     expect(content).toContain('media-a.png');
@@ -77,6 +80,7 @@ describe('수정 이력 불러오기', () => {
     draft();
     fail();
     show(atchFileSn);
+    await chooseRevision();
 
     expect(await screen.findByRole('alert')).toHaveTextContent('이전 내용과 첨부 목록을 불러오지 못했습니다.');
     expect(screen.queryByTestId('editor')).not.toBeInTheDocument();
@@ -84,12 +88,12 @@ describe('수정 이력 불러오기', () => {
     mocks.get.mockResolvedValue({ pstRvsnSn: 3, pstTtl: '옛 제목', pstCn: '<p>옛 본문</p>' });
     mocks.files.mockResolvedValue([]);
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
-    expect(await screen.findByRole('dialog', { name: '수정하던 초안이 있습니다' })).toBeInTheDocument();
+    expect(await opened()).toMatchObject({ kind: 'revision', title: '옛 제목' });
   });
 
   it.each([
     ['지운 이력', () => mocks.get.mockRejectedValue({ response: { status: 404 } }), '지워졌거나 볼 수 없는 이전 내용입니다.'],
-    ['첨부 목록', () => mocks.files.mockRejectedValue(new Error('down')), '이전 내용과 첨부 목록을 불러오지 못했습니다.'],
+    ['첨부 목록', () => mocks.files.mockRejectedValue({ response: { status: 404 } }), '이전 내용과 첨부 목록을 불러오지 못했습니다.'],
   ] as const)('%s을 다시 읽지 못하면 이력 창에서 읽어 둔 것으로 수정을 시작하지 않는다', async (_label, fail, message) => {
     const client = createAppQueryClient();
     client.setQueryData(boardPostKeys.revision('BBS_01', 7, 3), { pstRvsnSn: 3, pstTtl: '옛 제목', pstCn: '<p>옛 본문</p>' });
@@ -98,27 +102,50 @@ describe('수정 이력 불러오기', () => {
     draft();
     fail();
     client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+    // 이력 창이 같은 이력을 다시 읽는 중이어도 그 답을 이어 쓰지 않는다.
+    void client.fetchQuery({ queryKey: boardPostKeys.revision('BBS_01', 7, 3), queryFn: () => new Promise(() => undefined), staleTime: 0 });
     show(900, client);
-
+    await chooseRevision();
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
     expect(screen.queryByTestId('editor')).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(boardDraftMemoryStorage.getItem(KEY)).not.toBeNull();
   });
 
-  it('첨부만 읽지 못한 뒤 다시 시도하면 이력도 새로 읽는다. 그 사이 지운 이력으로 시작하지 않는다', async () => {
+  it.each(['자동으로', '단추로'])('첨부만 읽지 못해 %s 다시 시도하면 이력도 새로 읽는다. 그 사이 지운 이력으로 시작하지 않는다', async (how) => {
+    const client = createAppQueryClient();
+    const automatic = how === '자동으로';
+    client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retryDelay: 1, ...(automatic ? {} : { retry: false }) } });
     draft();
     mocks.files.mockRejectedValueOnce(new Error('down')).mockResolvedValue([]);
-    show(900);
-    expect(await screen.findByRole('alert')).toHaveTextContent('이전 내용과 첨부 목록을 불러오지 못했습니다.');
-
     mocks.get.mockRejectedValue({ response: { status: 404 } });
-    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    show(900, client);
+    await chooseRevision();
+    if (!automatic) {
+      expect(await screen.findByRole('alert')).toHaveTextContent('이전 내용과 첨부 목록을 불러오지 못했습니다.');
+      fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    }
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('지워졌거나 볼 수 없는 이전 내용입니다.'));
     expect(screen.queryByTestId('editor')).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(boardDraftMemoryStorage.getItem(KEY)).not.toBeNull();
+  });
+
+  it('떠난 화면의 늦은 응답이 그 뒤에 바뀐 첨부 목록을 덮지 않는다', async () => {
+    let answer: (revision: unknown) => void = () => undefined;
+    mocks.files.mockResolvedValue([{ orignlFileNm: '지운 첨부.txt' }]);
+    mocks.get.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const client = createAppQueryClient();
+    show(900, client);
+    await waitFor(() => expect(mocks.get).toHaveBeenCalled());
+
+    cleanup();
+    client.setQueryData(boardPostKeys.files(900), []);
+    answer({ pstRvsnSn: 3, pstTtl: '옛 제목', pstCn: '<p>옛 본문</p>' });
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+
+    expect(client.getQueryData(boardPostKeys.files(900))).toEqual([]);
   });
 
   it('새로 읽은 첨부 목록을 수정 화면이 쓰는 자리에 둔다', async () => {
@@ -132,14 +159,20 @@ describe('수정 이력 불러오기', () => {
     expect(client.getQueryData(boardPostKeys.files(900))).toEqual([{ orignlFileNm: 'media-a.png' }]);
     // 수정 화면은 이 목록이 새것이라 다시 묻지 않는다.
     expect(client.getQueryState(boardPostKeys.files(900))!.dataUpdatedAt).toBeGreaterThan(Date.now() - 30_000);
+    expect(mocks.files).toHaveBeenCalledTimes(1);
   });
 
   it('초안이 있으면 셋 중 하나를 한 번만 묻고, 취소하면 초안을 두고 글로 돌아간다', async () => {
     draft();
-    show();
+    const client = show();
+    client.setQueryData(boardPostKeys.revision('BBS_01', 7, 3), { pstRvsnSn: 3, pstTtl: '옛 제목', pstCn: '<p>옛 본문</p>' });
 
     fireEvent.click(await screen.findByRole('button', { name: '취소' }));
+    // 고르기 전에는 읽지 않는다. 기다리는 동안 지운 이력이나 첨부가 남을 자리가 없다.
+    expect(mocks.get).not.toHaveBeenCalled();
     expect(mocks.replace).toHaveBeenCalledWith('/admin/community/boards/detail?bbsId=BBS_01&pstSn=7');
+    // 글 상세의 이력 창은 다시 읽는다.
+    expect(client.getQueryData(boardPostKeys.revision('BBS_01', 7, 3))).toBeUndefined();
     expect(boardDraftMemoryStorage.getItem(KEY)).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '초안으로 수정' }));
     expect(await opened()).toEqual({ kind: 'draft' });

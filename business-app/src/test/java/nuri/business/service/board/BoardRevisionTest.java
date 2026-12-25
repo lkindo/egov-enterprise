@@ -70,7 +70,7 @@ class BoardRevisionTest {
     }
 
     private static Board post(String userId, String secretYn) {
-        return Board.builder().pstSn(7L).bbsId("BBS_01").userId(userId).pstTtl("옛 제목").pstCn("<p>옛 본문</p>").scrtYn(secretYn).build();
+        return Board.builder().pstSn(7L).bbsId("BBS_01").userId(userId).pstTtl("옛 제목").pstCn("<p>옛 본문</p>").scrtYn(secretYn).useYn("Y").build();
     }
 
     private static BoardRevision revision(long sn, String editor) {
@@ -109,7 +109,7 @@ class BoardRevisionTest {
         actAs(OPERATOR);
         security.when(() -> SecurityUtil.hasPermission("BOARD_READ")).thenReturn(read);
         security.when(() -> SecurityUtil.hasPermission("BOARD_READ_ALL")).thenReturn(readAll);
-        Board post = Board.builder().pstSn(7L).bbsId("BBS_01").userId(AUTHOR).pstTtl("옛 제목").pstCn("<p>옛 본문</p>").scrtYn("N")
+        Board post = Board.builder().pstSn(7L).bbsId("BBS_01").userId(AUTHOR).pstTtl("옛 제목").pstCn("<p>옛 본문</p>").scrtYn("N").useYn("Y")
                 .pstBgngYmd(from).pstEndYmd(to).build();
 
         revisions.recordBefore(board(true), post, "새 제목", "<p>새 본문</p>", "N", TODAY);
@@ -118,6 +118,22 @@ class BoardRevisionTest {
         verify(repository).save(saved.capture());
         assertThat(saved.getValue().getChgUserIdntfr()).isEqualTo(named ? OPERATOR : null);
         assertThat(saved.getValue().getPstTtl()).as("작성자는 되찾는다").isEqualTo("옛 제목");
+    }
+
+    @ParameterizedTest
+    @CsvSource({ OPERATOR + "," + AUTHOR, Constants.User.SYSTEM_ADMIN_ESNTL_ID + "," + Constants.User.SYSTEM_ADMIN_ESNTL_ID })
+    @DisplayName("🔐 사용 여부가 빈 옛 글은 상세로 열 수 없으므로, 고친 사람을 적지 않는다 — 탈퇴한 사람의 글을 넘겨받은 시스템 계정도 같다")
+    void editorOfAPostWithoutUseFlagIsNotNamed(String editor, String owner) {
+        actAs(editor);
+        security.when(() -> SecurityUtil.hasPermission("BOARD_READ")).thenReturn(true);
+        Board post = post(owner, "N");
+        ReflectionTestUtils.setField(post, "useYn", null);
+
+        revisions.recordBefore(board(true), post, "새 제목", "<p>새 본문</p>", "N", TODAY);
+
+        ArgumentCaptor<BoardRevision> saved = ArgumentCaptor.forClass(BoardRevision.class);
+        verify(repository).save(saved.capture());
+        assertThat(saved.getValue().getChgUserIdntfr()).isNull();
     }
 
     @ParameterizedTest(name = "{0}")

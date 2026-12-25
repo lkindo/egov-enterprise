@@ -38,7 +38,7 @@ final class BoardRevisionSupport {
      * 저장하기 직전에 부른다. 이력을 남기는 게시판에서 제목이나 본문이 달라질 때만 남긴다. 저장하기 전이나 후 어느 한쪽이라도 비밀글이면
      * 남기지 않는다. 글을 쓰는 트랜잭션 안에서 부르므로 저장이 거부되면 이력도 남지 않는다.
      *
-     * <p>전체 수정 권한이 있어도 조회 권한이 없거나 게시 기간 밖의 글이면 열지 못하는 채로 고칠 수 있다. 그때는 고친 사람을 비워, 덮어쓴
+     * <p>전체 수정 권한이 있어도 조회 권한이 없거나, 게시 기간 밖이거나, 사용 여부가 빈 옛 글이면 열지 못하는 채로 고칠 수 있다. 그때는 고친 사람을 비워, 덮어쓴
      * 내용을 이력으로 받아 가지 못하게 한다. 작성자는 그대로 되찾는다.
      */
     void recordBefore(BoardMaster master, Board post, String nextTitle, String nextContent, String nextSecretYn, String today) {
@@ -47,7 +47,7 @@ final class BoardRevisionSupport {
             return;
         }
         String editor = currentUser();
-        boolean readable = editor.equals(post.getUserId()) || SecurityUtil.hasPermission("BOARD_READ")
+        boolean readable = isAuthor(post, editor) || SecurityUtil.hasPermission("BOARD_READ") && "Y".equals(post.getUseYn())
                 && (SecurityUtil.hasPermission("BOARD_READ_ALL")
                 || BoardPolicySupport.postingStatusOf(post.getPstBgngYmd(), post.getPstEndYmd(), today) == PostingStatus.POSTING);
         revisions.save(BoardRevision.before(post, readable ? editor : null,
