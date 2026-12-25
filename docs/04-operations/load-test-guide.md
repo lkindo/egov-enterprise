@@ -151,7 +151,8 @@ secret 미설정 fallback은 개발 compose용일 뿐 운영 성능 계정 정�
 
 - `k6-results-<run-id>`: 개별 k6 측정값, 원본 지표 JSON(`summary-*.json`), backend log. 임계값 실패 때도 업로드한다. 요약 JSON과 HTML에는 지표·검사·실행 옵션과 상태만 전달한다.
 - `k6-html-report-<run-id>`: HTML report
-- virtual-thread pinning 경고와 compose 실패 진단
+- 로컬 API의 가상 스레드 고정 횟수와 Compose 실패 진단. JDK 25에서 JVM 종료 후 JFR 조각을 합쳐 `jdk.VirtualThreadPinned` 이벤트를 센다. 고정이 발생하면 k6 산출물의 `pinning.log`에 해당 이벤트만 남긴다. 외부 대상은 측정하지 않으며, 기록 수집이나 판독에 실패하면 해당 단계가 실패한다.
+- 로컬에서 `./gradlew :api-server:bootRun -Ptrace-pinned=full`로 재현하면 정상 종료 후 `api-server/build/bootRun-pinning/`의 실행별 하위 폴더에서 `jfr print --events jdk.VirtualThreadPinned <기록 파일.jfr>`로 원인과 스택을 확인할 수 있다.
 
 스케줄 잡이므로 초록이라고 PR 품질을 보증하지 않고, 오래 실행되지 않았거나 artifact가 없으면
 [검증 사각지대 런북](verification-blindspots.md)에 따라 `not-run`/`unverified`로 판정한다.

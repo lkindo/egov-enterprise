@@ -127,7 +127,7 @@ export function generateMigrationProduct({ sourceRoot, outputRoot, dbBundle } = 
     environmentApproval: 'pending', onlineGovernance: 'not-applicable', durationProfileProvenance,
     ...(projectedCatalog ? { targetCatalog: { tables: projectedCatalog.tables, source: 'db-bundle' } } : {}) }, null, 2)}\n`);
   write('README.md', '# eGov migration tool\n\n독립 CLI 소스 산출물이다. 생성 성공은 기술 검증이나 운영 이관 승인이 아니다.\n\n'
-    + 'Node 22, JDK 21, Docker가 필요하다. 프론트엔드와 npm 설치는 필요하지 않다.\n\n'
+    + 'Node 22, JDK 25, Docker가 필요하다. 프론트엔드와 npm 설치는 필요하지 않다.\n\n'
     + '```sh\nnode scripts/verify.mjs migration\nnode --test scripts/adoption-execute.test.mjs\n'
     + 'node scripts/governance-review.mjs --product migration-tool --mode report\n```\n\n'
     + '`discover → plan → validate → load` 절차와 기존 plan·endpoint·driver·schema·freeze 검증이 유지된다. '

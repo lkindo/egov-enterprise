@@ -22,12 +22,12 @@
 
 ## 1. 사전 요구사항
 
-- **JDK 21**, **Node ≥ 22 + pnpm**, **Docker**(로컬 DB), **PowerShell**(Windows) 또는 bash.
+- **JDK 25 LTS**, **Node ≥ 22 + pnpm**, **Docker**(로컬 DB), **PowerShell**(Windows) 또는 bash.
 - Gradle/wrapper는 저장소에 포함(`./gradlew`).
 
 ### Java IDE 진단
 
-VS Code/Antigravity의 Java 확장은 Eclipse JDT로, Gradle은 JDK 21의 javac로 소스를 검사한다. 따라서 Gradle 컴파일이 통과해도 IDE의 null 계약·미사용 항목 진단은 남을 수 있다. 로컬 `java.compile.nullAnalysis.mode`는 `automatic`으로 유지하고, 수정한 파일에 이전 진단이 남으면 명령 팔레트에서 `Java: Reload Projects`를 실행한다.
+VS Code/Antigravity의 Java 확장은 Eclipse JDT로, Gradle은 JDK 25의 javac로 소스를 검사한다. 따라서 Gradle 컴파일이 통과해도 IDE의 null 계약·미사용 항목 진단은 남을 수 있다. 로컬 `java.compile.nullAnalysis.mode`는 `automatic`으로 유지하고, 수정한 파일에 이전 진단이 남으면 명령 팔레트에서 `Java: Reload Projects`를 실행한다.
 
 외부 라이브러리의 null 계약을 추가 인식시키는 설정은 전체 소스에 영향을 준다. 적용 전후에 같은 컴파일러로 전체 진단을 비교하고, 메서드 참조의 입력 계약을 확인한다. 경고 개수만 줄이기 위한 분석 비활성화나 일괄 람다 치환은 하지 않는다.
 
@@ -366,7 +366,7 @@ npm run review:migration
 
 ### 6.6 재사용 프로필과 기관 도입
 
-원본 저장소에서 `npm run base:verify -- --profile core`를 실행하면 새 일회용 DB와 소스 산출물을 만들어 실제 프로필을 검증한다. `collaboration`·`demo`·`survey`·`approval`(시작 구성 선언 `config/modules/presets.json`)도 각각 실행하며 Docker·Java 21·Node·pnpm이 필요하다. 이 명령의 개발 검증 산출물과 공식 릴리스 태그 산출물의 경계는 [재사용 Base 가이드](reusable-base-guide.md)를 따른다.
+원본 저장소에서 `npm run base:verify -- --profile core`를 실행하면 새 일회용 DB와 소스 산출물을 만들어 실제 프로필을 검증한다. `collaboration`·`demo`·`survey`·`approval`(시작 구성 선언 `config/modules/presets.json`)도 각각 실행하며 Docker·Java 25·Node·pnpm이 필요하다. 이 명령의 개발 검증 산출물과 공식 릴리스 태그 산출물의 경계는 [재사용 Base 가이드](reusable-base-guide.md)를 따른다.
 
 생성물의 `npm run verify`는 해당 프로필의 계약·하네스·스키마·프런트를 검증한다. 원본 제품의 회귀 테스트는 생산 저장소에서 계속 실행한다. 기술 검증 통과, 일반 검토 일정의 최신성, 실제 기관 운영 승인은 서로 다른 판정이다. 생성물의 온라인·이관 승인 원장은 모두 `pending`에서 시작하고, 원본 운영 메모리는 upstream 이력으로만 보존한다.
 

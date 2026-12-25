@@ -22,7 +22,7 @@ PR CI 실패의 절반가량이 E2E 라 그 비용을 앞당기려는 것이다.
   링크(junction)로 빌린 작업 트리는 Turbopack 이 링크를 풀지 못해 빌드가 실패한다(SOP §6.6).
 - **겹치는 무거운 실행이 없다.** Gradle 전체 시험·전체 Vitest·다른 격리 E2E 가 돌고 있으면 기다린다(§6.3). 겹쳐 실행한 결과는
   red 든 green 이든 증거로 쓰지 않는다.
-- Docker·Java 21 이 있는지 `docker version`·`java -version` 으로 확인한다.
+- Docker·Java 25가 있는지 `docker version`·`java -version` 으로 확인한다.
 
 ## 2. Launch — 새 격리 스택
 
