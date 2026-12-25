@@ -161,7 +161,11 @@ subprojects { subproject ->
         useJUnitPlatform()
         // 데몬의 user.dir을 복사하면 JaCoCo 상대 경로가 루트로 모여 모듈별 실행 데이터를 덮어쓴다.
         // OpenAPI 출력 경로는 API 시험만 읽으므로 다른 시험의 캐시 키에 섞지 않는다.
-        systemProperties System.properties.findAll { key, ignored -> key != 'user.dir' && key != 'openapi.export.path' }
+        // 시험은 toolchain 의 JDK 로, 데몬은 JAVA_HOME 의 JDK 로 뜬다. 데몬이 제 JDK 를 적은 값(java.home 등)까지 넘기면 둘이 다를 때
+        // 시험 JVM 이 남의 JDK 파일을 읽다 시작하지 못한다.
+        systemProperties System.properties.findAll { key, ignored ->
+            key != 'user.dir' && key != 'openapi.export.path' && !key.startsWith('java.') && !key.startsWith('sun.')
+        }
         // [운영 패리티] 앱은 어디서 돌든 JVM 기본 시간대를 한국 표준시로 고정한다. 시험도 러너의 시간대가 아니라
         // 같은 값으로 고정해 로컬·CI·운영이 같은 조건이 된다. UTC 로 돌리던 때는 DB 의 CURRENT_DATE 가 한국 날짜보다 하루 뒤처지는
         // 한국 0시~9시마다 날짜 경계 시험이 붉었고, 낮에 도는 CI 는 그것을 보지 못했다. 다른 시간대 확인: -Dtest.timezone=UTC
