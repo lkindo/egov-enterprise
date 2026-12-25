@@ -1,5 +1,5 @@
 /**
- * 화면 로케일(ADR-0063). 기본·정본은 한국어이고 영어를 함께 제공한다. URL 은 바꾸지 않고 쿠키로 고른다.
+ * 화면 로케일(ADR-0063). 한국어가 기본이며 다국어를 켠 빌드에서만 쿠키로 영어를 고른다.
  */
 export const LOCALES = ['ko', 'en'] as const;
 export type AppLocale = (typeof LOCALES)[number];
@@ -9,9 +9,13 @@ export const LOCALE_COOKIE = 'NEXT_LOCALE';
 /** 날짜·시각은 언제나 한국 표준시다(CTX-025). */
 export const APP_TIME_ZONE = 'Asia/Seoul';
 
-/** 쿠키·입력 값을 지원 로케일로 좁힌다. 모르거나 빈 값은 한국어다. */
+export function isI18nEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_ENABLE_I18N === 'true';
+}
+
+/** 선택기가 없는 배포에서는 예전에 저장한 영어 설정도 무시한다. 서버와 브라우저가 같은 기준을 쓴다. */
 export function resolveLocale(value: string | null | undefined): AppLocale {
-  return value === 'en' ? 'en' : DEFAULT_LOCALE;
+  return isI18nEnabled() && value === 'en' ? 'en' : DEFAULT_LOCALE;
 }
 
 /** 쿠키 값의 퍼센트 인코딩을 푼다. 깨진 인코딩(다른 앱이 쓴 같은 이름 쿠키 등)은 모르는 값으로 본다 — 화면을 깨뜨리지 않는다. */

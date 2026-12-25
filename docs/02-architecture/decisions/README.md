@@ -69,7 +69,7 @@
 | [ADR-0060](ADR-0060-asymmetric-jwt-signing.md) | 접근·재발급 토큰을 ES256 키링으로 서명하고 Next 에는 공개키만 둔다 — 두 번 배포로 전환, 구현은 재기록 묶음 | Accepted |
 | [ADR-0061](ADR-0061-pit-selection-and-test-targets.md) | 미지 경로는 PIT 가 읽을 때만 PIT 를 고르고(PIT 입력 census), 제품 PIT 시험 대상은 대상 패키지와 실제 탐지 시험으로 좁힌다 | Accepted |
 | [ADR-0062](ADR-0062-exclude-migration-tool-from-generated-projects.md) | 모든 생성 애플리케이션 프로젝트에서 오프라인 이관 도구를 제외하고 원본 독립 `migration:export` 로 분리한다 | Accepted |
-| [ADR-0063](ADR-0063-korean-english-ui-with-screen-completeness.md) | 프런트 UI 를 한국어·영어로 제공하되 번역을 마친 화면만 영어로 그리고(화면 단위 완결성) 나머지는 한국어 영역으로 단계 도입 | Accepted |
+| [ADR-0063](ADR-0063-korean-english-ui-with-screen-completeness.md) | 프런트 UI는 기본으로 한국어를 제공하고 다국어를 켠 경우 번역을 마친 화면만 영어로 제공 | Accepted |
 | [ADR-0064](ADR-0064-per-user-attachment-quota.md) | 사람당 첨부 저장 한도(기본 100MB, 관리자 포함, 사용자 행 잠금 아래 재판정)와 등록자 인덱스 | Accepted |
 | [ADR-0065](ADR-0065-site-wide-mfa-switch.md) | 사이트 전체 2단계 인증 스위치(끄면 모든 계정이 비밀번호만으로 로그인, 자격 보존, 다시 켜면 대상 계정 재로그인) | Accepted |
 | [ADR-0066](ADR-0066-adopter-detach-and-upstream-upgrade.md) | 생성 프로젝트의 원본 결속 해제(승인 원장에 승계 포기 기록, CI 는 일반 검증, 해시 덮어쓰기 없음)와 원본 업그레이드 방향(재생성 또는 이행 노트, 비교 도구·자동 키트 보류) | Accepted |

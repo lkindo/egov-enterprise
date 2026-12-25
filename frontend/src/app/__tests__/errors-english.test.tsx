@@ -77,6 +77,7 @@ function renderWithEnglishProvider(ui: ReactNode) {
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   document.cookie = 'NEXT_LOCALE=; path=/; max-age=0';
   document.documentElement.lang = 'ko';
@@ -137,7 +138,15 @@ describe('오류 및 404 화면 영어 완결성 (ADR-0063)', () => {
     expect(koFirst.getByRole('link', { name: '홈으로 이동' })).toBeInTheDocument();
   });
 
+  it('기본 설정에서는 영어 쿠키가 있어도 전역 오류가 한국어다', () => {
+    vi.stubEnv('NEXT_PUBLIC_ENABLE_I18N', undefined);
+    writeBrowserLocale('en');
+    render(<GlobalError error={new Error('global crash')} reset={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: '일시적인 오류가 발생했습니다' })).toBeInTheDocument();
+  });
+
   it('GlobalError 는 I18nProvider 없이도 쿠키 로케일(en/ko)과 오류 참조 번호를 그린다', () => {
+    vi.stubEnv('NEXT_PUBLIC_ENABLE_I18N', 'true');
     writeBrowserLocale('en');
     const enErr = Object.assign(new Error('global crash'), { digest: '7654321' });
     const enView = render(<GlobalError error={enErr} reset={vi.fn()} />);
