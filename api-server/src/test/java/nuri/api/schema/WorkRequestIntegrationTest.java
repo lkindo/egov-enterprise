@@ -201,6 +201,16 @@ class WorkRequestIntegrationTest {
     }
 
     @Test
+    @DisplayName("잠근 사람이 겹치지 않는 저장도 창구 행에서 기다려, 그 사이 닫힌 창구에는 요청하지 못한다")
+    void savesSharingNoPersonStillWaitForTheDesk() throws Exception {
+        assertCode(whileFirstIsSaving("tb_dmnd_cnter_info",
+                () -> jdbc.update("UPDATE tb_dmnd_cnter_info SET use_yn = 'N' WHERE dmnd_cnter_sn = ?", computers), () -> {
+            signIn(asker, MEMBER);
+            requests.createRequest(ask(computers, "늦은 요청", null));
+        }), CommonErrorCode.RESOURCE_IN_USE);
+    }
+
+    @Test
     @DisplayName("명단만 바꿔도 창구의 버전이 올라 옛 화면의 저장이 뺀 담당자를 되살리지 못한다")
     void staleScreensCannotRestoreARemovedHandler() {
         signIn(manager, MANAGER);

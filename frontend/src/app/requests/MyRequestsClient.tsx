@@ -13,6 +13,7 @@ import { WorkRequestNav } from '@/components/business/workrequest/WorkRequestNav
 import { WorkRequestStatusBadge, ymdToInput } from '@/components/business/workrequest/work-request-status';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
+import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
@@ -24,7 +25,7 @@ import { workRequestKeys, workRequestService, type WorkRequestFilter, type WorkR
 const FILTERS: readonly { value: WorkRequestFilter; label: string }[] = [
   { value: 'ALL', label: '전체' }, { value: 'OPEN', label: '끝나지 않음' }, { value: 'CLOSED', label: '끝남' },
 ];
-const LIST_DEFAULTS = { status: 'ALL', page: 1, pageSize: 20 };
+const LIST_DEFAULTS = { status: 'ALL', page: 1, size: 20 };
 
 /** 내가 한 요청. 상세에 다녀와도 고른 상태와 쪽이 그대로 남는다. */
 export default function MyRequestsClient() {
@@ -34,12 +35,12 @@ export default function MyRequestsClient() {
   const canAsk = canPermission(user, 'TASK_DMND_CREATE');
   const [asking, setAsking] = useState(false);
   const [state, setState] = useSessionListState('work-requests:mine', LIST_DEFAULTS);
-  const { page, pageSize } = state;
+  const { page, size } = state;
   const status = FILTERS.find((filter) => filter.value === state.status)?.value ?? 'ALL';
   const desks = useQuery({ queryKey: workRequestKeys.desks, queryFn: () => workRequestService.getDesks(), throwOnError: false });
   const mine = useQuery({
-    queryKey: [...workRequestKeys.mine(status), page, pageSize],
-    queryFn: () => workRequestService.getMine({ status, page, size: pageSize }),
+    queryKey: [...workRequestKeys.mine(status), page, size],
+    queryFn: () => workRequestService.getMine({ status, page, size }),
     staleTime: 0,
     refetchOnWindowFocus: true,
     placeholderData: (previous: Awaited<ReturnType<typeof workRequestService.getMine>> | undefined, query) => (query?.queryKey[2] === status
@@ -50,7 +51,7 @@ export default function MyRequestsClient() {
     void queryClient.invalidateQueries({ queryKey: workRequestKeys.root });
   }), [queryClient]);
   const recovering = useQueryPageClamp({
-    query: mine, page, size: pageSize, keyForPage: (next) => [...workRequestKeys.mine(status), next, pageSize] as const, onPageChange: (next) => setState({ page: next }),
+    query: mine, page, size, keyForPage: (next) => [...workRequestKeys.mine(status), next, size] as const, onPageChange: (next) => setState({ page: next }),
   });
   const total = mine.data?.total ?? 0;
   const noDesk = desks.data !== undefined && !desks.data.some((desk) => desk.accepting);
@@ -79,7 +80,7 @@ export default function MyRequestsClient() {
       scopeSettings={noDesk && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-muted px-4 py-3 text-sm">
           <p>지금 요청을 받는 창구가 없습니다.</p>
-          {canPermission(user, 'DMND_CNTER_READ') && <Link href="/admin/operation/request-desks" className="font-medium text-primary underline-offset-4 hover:underline">요청 창구 관리</Link>}
+          {canOpenPage(user, '/admin/operation/request-desks') && <Link href="/admin/operation/request-desks" className="font-medium text-primary underline-offset-4 hover:underline">요청 창구 관리</Link>}
         </div>
       )}
       toolbarActions={(
@@ -104,10 +105,10 @@ export default function MyRequestsClient() {
         emptyMessage={status === 'ALL' ? '아직 요청한 일이 없습니다.' : status === 'OPEN' ? '끝나지 않은 요청이 없습니다.' : '끝난 요청이 없습니다.'}
         pagination={{
           currentPage: page,
-          totalPages: Math.ceil(total / pageSize),
+          totalPages: Math.ceil(total / size),
           onPageChange: (next) => setState({ page: next }),
-          pageSize,
-          onPageSizeChange: (size) => setState({ pageSize: size, page: 1 }),
+          pageSize: size,
+          onPageSizeChange: (next) => setState({ size: next, page: 1 }),
         }}
       />
       {asking && <WorkRequestFormDialog onClose={() => setAsking(false)} onCreated={(created) => router.push(`/requests/${created}`)} />}

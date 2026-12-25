@@ -1371,7 +1371,6 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["TASK_DMND_READ"],"mode":"ANY"},
     "permissions": [
-      {"code":"DMND_CNTER_READ","action":"READ","source":"display"},
       {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
       {"code":"FILE_READ","action":"READ","source":"display"},
       {"code":"FILE_UPLOAD","action":"UPLOAD","source":"write"},

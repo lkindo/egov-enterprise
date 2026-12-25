@@ -22,21 +22,21 @@ const FILTERS: readonly { value: WorkRequestFilter; label: string }[] = [
 const EMPTY: Record<WorkRequestFilter, string> = {
   OPEN: '처리할 요청이 없습니다.', WAIT: '접수를 기다리는 요청이 없습니다.', DOING: '진행 중인 요청이 없습니다.', CLOSED: '끝난 요청이 없습니다.', ALL: '들어온 요청이 없습니다.',
 };
-const LIST_DEFAULTS = { status: 'OPEN', desk: 0, page: 1, pageSize: 20 };
+const LIST_DEFAULTS = { status: 'OPEN', desk: 0, page: 1, size: 20 };
 
 /** 내가 담당하는 창구의 요청. 끝나지 않은 것은 오래 기다린 것부터 보인다. */
 export default function RequestInboxClient() {
   const queryClient = useQueryClient();
   const [state, setState] = useSessionListState('work-requests:inbox', LIST_DEFAULTS);
-  const { page, pageSize } = state;
+  const { page, size } = state;
   const status = FILTERS.find((filter) => filter.value === state.status)?.value ?? 'OPEN';
   const desks = useQuery({ queryKey: workRequestKeys.desks, queryFn: () => workRequestService.getDesks(), throwOnError: false });
   const mine = (desks.data ?? []).filter((desk) => desk.inInbox);
   // 담당에서 빠진 창구를 기억하고 있으면 전체로 되돌린다.
   const desk = desks.data === undefined || mine.some((item) => item.dmndCnterSn === state.desk) ? state.desk : 0;
   const inbox = useQuery({
-    queryKey: [...workRequestKeys.inbox(desk, status), page, pageSize],
-    queryFn: () => workRequestService.getInbox({ status, page, size: pageSize, ...(desk > 0 ? { dmndCnterSn: desk } : {}) }),
+    queryKey: [...workRequestKeys.inbox(desk, status), page, size],
+    queryFn: () => workRequestService.getInbox({ status, page, size, ...(desk > 0 ? { dmndCnterSn: desk } : {}) }),
     staleTime: 0,
     refetchOnWindowFocus: true,
     placeholderData: (previous: Awaited<ReturnType<typeof workRequestService.getInbox>> | undefined, query) => (query?.queryKey[2] === desk && query.queryKey[3] === status
@@ -47,7 +47,7 @@ export default function RequestInboxClient() {
     void queryClient.invalidateQueries({ queryKey: workRequestKeys.root });
   }), [queryClient]);
   const recovering = useQueryPageClamp({
-    query: inbox, page, size: pageSize, keyForPage: (next) => [...workRequestKeys.inbox(desk, status), next, pageSize] as const, onPageChange: (next) => setState({ page: next }),
+    query: inbox, page, size, keyForPage: (next) => [...workRequestKeys.inbox(desk, status), next, size] as const, onPageChange: (next) => setState({ page: next }),
   });
   const total = inbox.data?.total ?? 0;
 
@@ -98,10 +98,10 @@ export default function RequestInboxClient() {
         emptyMessage={desks.data !== undefined && mine.length === 0 ? '담당하는 창구가 없습니다.' : EMPTY[status]}
         pagination={{
           currentPage: page,
-          totalPages: Math.ceil(total / pageSize),
+          totalPages: Math.ceil(total / size),
           onPageChange: (next) => setState({ page: next }),
-          pageSize,
-          onPageSizeChange: (size) => setState({ pageSize: size, page: 1 }),
+          pageSize: size,
+          onPageSizeChange: (next) => setState({ size: next, page: 1 }),
         }}
       />
     </WorkListPage>
