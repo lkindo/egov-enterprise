@@ -253,24 +253,25 @@ test.describe('게시판과 커뮤니티', () => {
             await history.click();
             const opened = userPage.getByRole('dialog', { name: '수정 이력', exact: true });
             await expect(opened.getByRole('region', { name: '고치기 전 내용', exact: true })).toContainText('둘째 본문');
-            await opened.getByRole('button', { name: new RegExp(`${marker} 첫 제목`) }).click();
-            await expect(opened.getByRole('region', { name: '고치기 전 내용', exact: true })).toContainText('첫 본문');
-            await opened.getByRole('button', { name: '이 내용 불러오기', exact: true }).click();
+            // 같은 탭에서 두 번 불러온다 — 두 번째는 표 확장을 이미 받아 둬 편집기가 첫 렌더에 만들어진다.
+            for (const [order, saved] of [['첫', 3], ['둘째', 4]] as const) {
+                await opened.getByRole('button', { name: new RegExp(`${marker} ${order} 제목`) }).click();
+                await expect(opened.getByRole('region', { name: '고치기 전 내용', exact: true })).toContainText(`${order} 본문`);
+                await opened.getByRole('button', { name: '이 내용 불러오기', exact: true }).click();
 
-            const title = userPage.getByRole('textbox', { name: '게시글 제목', exact: true });
-            await expect(title).toHaveValue(`${marker} 첫 제목`);
-            await expect(userPage.getByText('고치기 전의 제목과 본문을 불러왔습니다. 저장해야 글에 반영됩니다.')).toBeVisible();
-            await expect(userPage.locator('.ProseMirror')).toContainText('첫 본문');
-            const save = userPage.getByRole('button', { name: '게시글 수정', exact: true });
-            await waitForHydration(save);
-            await save.click();
-            await expect(userPage.getByRole('heading', { name: `${marker} 첫 제목`, exact: true })).toBeVisible({ timeout: 30_000 });
-            await expect(history).toHaveText(/수정 이력\s*3$/);
-
-            await history.click();
+                await expect(userPage.getByRole('textbox', { name: '게시글 제목', exact: true })).toHaveValue(`${marker} ${order} 제목`);
+                await expect(userPage.getByText('고치기 전의 제목과 본문을 불러왔습니다. 저장해야 글에 반영됩니다.')).toBeVisible();
+                await expect(userPage.locator('.ProseMirror')).toHaveText(`${order} 본문`);
+                const save = userPage.getByRole('button', { name: '게시글 수정', exact: true });
+                await waitForHydration(save);
+                await save.click();
+                await expect(userPage.getByRole('heading', { name: `${marker} ${order} 제목`, exact: true })).toBeVisible({ timeout: 30_000 });
+                await expect(history).toHaveText(new RegExp(`수정 이력\\s*${saved}$`));
+                await history.click();
+            }
             await opened.getByRole('button', { name: '이 이력 삭제', exact: true }).click();
             await userPage.getByRole('dialog', { name: '수정 이력 삭제', exact: true }).getByRole('button', { name: '삭제', exact: true }).click();
-            await expect(opened.getByRole('listitem')).toHaveCount(2);
+            await expect(opened.getByRole('listitem')).toHaveCount(3);
 
             // 모든 글을 고칠 수 있는 운영자라도 자기가 고친 적이 없으면 이력이 있는지 알 수 없다.
             const [seen] = await Promise.all([

@@ -438,15 +438,16 @@ function RichTextEditorInstance({
   // Tiptap 3 does not rerender useEditor on selection changes by default.
   useEditorState({ editor, selector: ({ transactionNumber }) => transactionNumber });
 
-  const lastSyncedValue = React.useRef<{ editor: typeof editor; value: string } | null>(null);
+  const lastSyncedValue = React.useRef<string | null>(null);
 
   // Initial content is already parsed by useEditor. Reapplying normalized HTML
   // (including '' -> <p></p>) would create an undo step before the user edits.
+  // useEditor creates the instance in an effect with this render's value, so record that value
+  // even while editor is still null: a parent effect may replace it before the instance arrives.
   React.useEffect(() => {
-    if (!editor) return;
     const previous = lastSyncedValue.current;
-    lastSyncedValue.current = { editor, value };
-    if (previous?.editor === editor && previous.value !== value && value !== editor.getHTML()) {
+    lastSyncedValue.current = value;
+    if (editor && previous !== null && previous !== value && value !== editor.getHTML()) {
       editor.commands.setContent(value, { emitUpdate: false });
     }
   }, [value, editor]);
