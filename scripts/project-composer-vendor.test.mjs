@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildVendorModel, parseExpression, REVIEWED_POSTGRESQL_ONLY_INDEXES, tablesInDependencyOrder, VendorTranslationGap } from './project-composer-vendor-model.mjs';
+import { buildVendorModel, parseExpression, REVIEWED_POSTGRESQL_ONLY_COLUMNS, REVIEWED_POSTGRESQL_ONLY_INDEXES, tablesInDependencyOrder, VendorTranslationGap } from './project-composer-vendor-model.mjs';
 import { assertCatalogParity, assertCoverage, assertUniqueColumns, createEmission, emitRows, exactNumber, nextValues, renderExpression, violationExpression } from './project-composer-vendor-sql.mjs';
 import { degradationKind, fixedDegradations, loadVendorLedger, MODEL_DEGRADATION_KINDS, selectableVendors, translateForAllVendors, unshownDegradations, VENDOR_ADAPTERS, VENDOR_IDS, VENDOR_LEDGER_PATH, vendorChoices, vendorDegradationNotes, vendorNoticeProblems } from './project-composer-vendors.mjs';
 import { clobLiteral, oracleAdapter } from './project-composer-vendor-oracle.mjs';
@@ -171,6 +171,28 @@ test('a reviewed PostgreSQL-only index is left out of the vendor model only whil
   error => isGap(error) && /본문이 바뀌었다/.test(error.message), '함수 본문이 바뀌면 멈춘다');
   assert.throws(() => buildVendorModel({ snapshot: withIndex(reviewed), extras: withBody(undefined) }),
     error => isGap(error) && /본문을 읽지 못했다/.test(error.message), '함수 본문을 못 읽으면 멈춘다');
+});
+
+test('a reviewed PostgreSQL-only generated column is left out of the vendor model only while its expression and function body are the reviewed ones', () => {
+  const definition = readFileSync(resolve(ROOT, 'api-server/src/main/resources/db/migration/V2_182__add_board_post_search_text.sql'), 'utf8')
+    .replace(/\r\n/g, '\n').match(/AS \$fn\$\n([\s\S]*?)\n\$fn\$;/)[1];
+  // PostgreSQL 17 의 pg_get_functiondef 가 마이그레이션 본문을 싸는 모양이다 — 검토 목록의 해시가 지금 마이그레이션의 것이어야 한다.
+  const reviewedBody = ['CREATE OR REPLACE FUNCTION public.fn_bbs_pst_srch_cn(p_pst_cn text)', ' RETURNS text', ' LANGUAGE sql',
+    ' IMMUTABLE PARALLEL SAFE STRICT', 'AS $function$', definition, '$function$', ''].join('\n');
+  const build = ({ expression = REVIEWED_POSTGRESQL_ONLY_COLUMNS['tb_bbs_item.pst_srch_cn'].definition, name = 'pst_srch_cn', body = reviewedBody } = {}) => {
+    const shape = snapshot();
+    shape.columns.push(column('tb_bbs_item', 'pst_cn', 'text'),
+      { ...column('tb_bbs_item', name, 'text', { position: 2 }), is_generated: 'ALWAYS', generation_expression: expression });
+    shape.indexes.push({ table_name: 'tb_bbs_item', name: 'ix_tb_bbs_item_pst_srch_cn_trgm',
+      definition: REVIEWED_POSTGRESQL_ONLY_INDEXES.ix_tb_bbs_item_pst_srch_cn_trgm.definition });
+    return buildVendorModel({ snapshot: shape, extras: { ...extras, functions: body === null ? [] : [{ name: 'fn_bbs_pst_srch_cn', definition: body }] } });
+  };
+  const translated = build().tables.find(table => table.name === 'tb_bbs_item');
+  assert.deepEqual([translated.columns.map(row => row.name), translated.indexes], [['pst_cn'], []], '열과 그 색인을 함께 뺀다');
+  assert.throws(() => build({ name: 'other_cn' }), error => isGap(error) && /생성 컬럼은 문법 밖이다/.test(error.message), '검토하지 않은 생성 열');
+  assert.throws(() => build({ expression: 'lower(pst_cn)' }), error => isGap(error) && /정의가 바뀌었다/.test(error.message));
+  assert.throws(() => build({ body: reviewedBody.replace("'&nbsp;', ' '", "'&nbsp;', ''") }), error => isGap(error) && /본문이 바뀌었다/.test(error.message));
+  assert.throws(() => build({ body: null }), error => isGap(error) && /본문을 읽지 못했다/.test(error.message));
 });
 
 test('a trigger is translated only while its function body is the reviewed one', () => {

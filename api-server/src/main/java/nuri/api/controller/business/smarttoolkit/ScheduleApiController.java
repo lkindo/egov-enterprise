@@ -18,6 +18,7 @@ import nuri.business.service.schedule.ScheduleService;
 import nuri.business.service.schedule.dto.ScheduleDto;
 import nuri.business.service.schedule.dto.ScheduleInvitationDto;
 import nuri.business.service.schedule.dto.ScheduleOccurrenceDto;
+import nuri.business.service.schedule.dto.ScheduleSearchItemDto;
 import nuri.business.security.util.SecurityUtil;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
@@ -72,6 +73,16 @@ public class ScheduleApiController {
         // schdlSeCd = "1" is Dept in eGov. 필터축은 담당자가 아니라 부서(schdlDeptId)다.
         Page<ScheduleDto> pageResult = egovScheduleService.getDeptScheduleList("1", userId, schdlNm, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(pageResult)));
+    }
+
+    @Operation(summary = "일정 통합 검색",
+            description = "월별 캘린더에 보이는 일정(본인·소속 부서 공유·전사·내가 참석자)을 이름으로 찾습니다. 끝나지 않은 일정이 가까운 날부터 "
+                    + "먼저이고 지난 일정이 뒤를 잇습니다. 반복 일정은 한 건으로 묶습니다. 검색어는 2자 이상이며(모자라면 빈 목록) 최대 10건입니다.")
+    @GetMapping("/search")
+    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#searchSchedules')")
+    public ResponseEntity<ApiResponse<List<ScheduleSearchItemDto>>> searchSchedules(
+            @Parameter(description = "일정 이름 검색어(2자 이상)") @RequestParam @Size(max = 200) String keyword) {
+        return ResponseEntity.ok(ApiResponse.success(egovScheduleService.searchCalendar(currentLoginId(), keyword)));
     }
 
     @Operation(summary = "월별 일정 조회", description = "사용자의 월별 일정 목록을 조회합니다.")

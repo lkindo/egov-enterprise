@@ -57,6 +57,8 @@ class BoardServiceUploadTransactionBoundaryTest {
     private final BoardViewCountService viewCountService = mock(BoardViewCountService.class);
     private final CommunityBoardAccessPort communityBoardAccess = mock(CommunityBoardAccessPort.class);
     private final BoardRecommendationRepository recommendationRepository = mock(BoardRecommendationRepository.class);
+    private final nuri.business.domain.board.BoardRevisionRepository revisionRepository =
+            mock(nuri.business.domain.board.BoardRevisionRepository.class);
     private final RecordingTransactionManager txManager = new RecordingTransactionManager();
 
     private BoardService boardService;
@@ -72,7 +74,7 @@ class BoardServiceUploadTransactionBoundaryTest {
                 boardRepository, boardMasterRepository, userService, fileService,
                 attachmentAssignmentPolicy, eventPublisher, new SimpleMeterRegistry(),
                 viewCountService, new BoardMapperImpl(), new BoardIdProperties(),
-                recommendationRepository, communityBoardAccess, txManager);
+                recommendationRepository, revisionRepository, communityBoardAccess, txManager);
     }
 
     @AfterEach
@@ -110,6 +112,32 @@ class BoardServiceUploadTransactionBoundaryTest {
         assertThat(txManager.commits).isEqualTo(1);
         verify(fileService).compensatePreparedBoardUpload(eq(prepared), any(RuntimeException.class));
         verify(boardRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updatePostWithFiles 는 이력을 남기는 게시판에서 쓰기 단계에 한 번만 고치기 전 내용을 남긴다")
+    void updatePostWithFilesKeepsOneRevision() throws IOException {
+        BoardMaster master = BoardMaster.builder().bbsId("BBS_01").fileAtchPsbltyYn("Y").build();
+        master.changeRevisionHistory("Y");
+        given(boardMasterRepository.findById("BBS_01")).willReturn(Optional.of(master));
+        Board board = Board.builder().bbsId("BBS_01").pstSn(1L).userId("user1").atchFileSn(88L).pstTtl("옛 제목").pstCn("옛 본문").build();
+        ReflectionTestUtils.setField(board, "version", 0);
+        given(boardRepository.findById(1L)).willReturn(Optional.of(board));
+        List<MultipartFile> files = List.of(mock(MultipartFile.class));
+        FileService.PreparedBoardUpload prepared = mock(FileService.PreparedBoardUpload.class);
+        given(fileService.prepareBoardFiles(88L, files)).willReturn(prepared);
+        given(fileService.commitPreparedBoardUpload(prepared)).willReturn(88L);
+        List<Boolean> readOnlyWhenSaved = new ArrayList<>();
+        given(revisionRepository.save(any())).willAnswer(call -> {
+            readOnlyWhenSaved.add(TransactionSynchronizationManager.isCurrentTransactionReadOnly());
+            return call.getArgument(0);
+        });
+
+        boardService.updatePostWithFiles("BBS_01", 1L, new BoardSaveRequest(
+                "BBS_01", "새 제목", "새 본문", null, null, null, null, null, null, null, null, null, 0), files);
+
+        assertThat(readOnlyWhenSaved).containsExactly(false);
+        assertThat(board.getPstTtl()).isEqualTo("새 제목");
     }
 
     @Test

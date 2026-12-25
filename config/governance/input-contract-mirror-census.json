@@ -207,7 +207,8 @@
         "rsvtPstgPsbltyYn",
         "upendFixPsbltyYn",
         "prvtPstPlcyCd",
-        "rcmdtnUseYn"
+        "rcmdtnUseYn",
+        "hstryMngYn"
       ]
     },
     {
@@ -979,6 +980,14 @@
     {
       "dto": "nuri.business.service.board.dto.BoardMasterUpdateRequest",
       "field": "rcmdtnUseYn",
+      "allowedValues": [
+        "Y",
+        "N"
+      ]
+    },
+    {
+      "dto": "nuri.business.service.board.dto.BoardMasterUpdateRequest",
+      "field": "hstryMngYn",
       "allowedValues": [
         "Y",
         "N"

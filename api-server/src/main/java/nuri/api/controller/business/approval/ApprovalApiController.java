@@ -22,6 +22,7 @@ import nuri.business.service.informalsanction.dto.ApprovalReferenceAddRequest;
 import nuri.business.service.informalsanction.dto.ApprovalSavedLineDto;
 import nuri.business.service.informalsanction.dto.ApprovalSavedLineRequest;
 import nuri.business.service.informalsanction.dto.ApprovalSavedLineSummaryDto;
+import nuri.business.service.informalsanction.dto.ApprovalSearchItemDto;
 import nuri.business.service.informalsanction.dto.ApprovalSuggestionsDto;
 import nuri.business.service.informalsanction.dto.ApprovalTemporaryDraftDto;
 import nuri.business.service.informalsanction.dto.ApprovalTemporaryDraftRequest;
@@ -149,6 +150,17 @@ public class ApprovalApiController {
                 ApprovalListFilter.of(keyword, fromYmd, toYmd, status),
                 PageRequests.unsorted(pageable).withSort(approvalSort(sortBy, sortDir)));
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(result)));
+    }
+
+    @Operation(summary = "Search My Approvals",
+            description = "내가 올린·처리할(오늘의 대리결재 포함)·처리한·참조된 결재를 제목과 문서 번호로 찾습니다. 아직 내 차례가 오지 않은 "
+                    + "문서는 나오지 않습니다. 검색어는 2자 이상이며(모자라면 빈 목록) 최근 요청일 순으로 최대 10건입니다.")
+    @GetMapping("/search")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#searchApprovals')")
+    public ResponseEntity<ApiResponse<List<ApprovalSearchItemDto>>> searchApprovals(
+            @LoginUser CustomUserDetails userDetails,
+            @RequestParam @Size(max = 200) String keyword) {
+        return ResponseEntity.ok(ApiResponse.success(approvalService.searchApprovals(userDetails.getEsntlId(), keyword)));
     }
 
     /**

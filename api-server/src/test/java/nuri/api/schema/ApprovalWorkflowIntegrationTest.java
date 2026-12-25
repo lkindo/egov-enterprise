@@ -183,6 +183,7 @@ class ApprovalWorkflowIntegrationTest {
         assertThat(oldParticipant.getHistory()).hasSize(1);
         assertThat(oldParticipant.getVersion()).isNull();
         assertThat(oldParticipant.isCanApprove()).isFalse();
+        assertThat(service.searchApprovals(FIRST, "수정한 제목")).as("통합 검색도 볼 수 없는 새 제목으로 찾아 주지 않는다").isEmpty();
         var processed = service.getProcessedApprovalList(FIRST, PageRequest.of(0, 10));
         assertThat(processed.getContent()).anySatisfy(document -> {
             assertThat(document.getIfmlAtrzSn()).isEqualTo(id);
@@ -370,7 +371,14 @@ class ApprovalWorkflowIntegrationTest {
                 String.valueOf(other), null, null, null), PageRequest.of(0, 50)).getContent())
                 .extracting(InformalSanctionDto::getIfmlAtrzSn).contains(other);
 
+        // 통합 검색 — 네 목록을 한 번에 보고, 위임자가 없는 빈 자리 값과 문서 번호 비교가 PostgreSQL 에서 그대로 풀린다.
+        assertThat(service.searchApprovals(OWNER, "할인 100%")).extracting("ifmlAtrzSn").containsExactly(discount);
+        assertThat(service.searchApprovals(OWNER, "할인 100")).extracting("ifmlAtrzSn").containsExactly(other, discount);
+        assertThat(service.searchApprovals(OWNER, "%" + other)).isEmpty();
+        authenticate(SECOND);
+        assertThat(service.searchApprovals(SECOND, "할인 100")).as("결재선에 없는 사람").isEmpty();
         authenticate(FIRST);
+        assertThat(service.searchApprovals(FIRST, "할인 100")).extracting("ifmlAtrzSn").containsExactly(other, discount);
         assertThat(service.getPendingApprovalList(FIRST, nuri.business.service.informalsanction.ApprovalListFilter.of(
                 "할인 1000", null, null, null), PageRequest.of(0, 50)).getContent())
                 .extracting(InformalSanctionDto::getIfmlAtrzSn).containsExactly(other);

@@ -52,6 +52,8 @@ export const SLOT_REGISTRY_CONSUMERS = Object.freeze({
   'notification-actions': ['frontend/src/app/components/ui/app-notification-drawer.tsx'],
   'post-actions': ['frontend/src/app/admin/community/boards/detail/BoardDetailClient.tsx'],
   'recipient-picker-sources': ['frontend/src/app/components/ui/recipient-picker-sources.ts'],
+  // 통합 검색(ADR-0076): 기능마다 칸 하나를 기여하고 검색 화면 하나가 그린다.
+  'search-sources': ['frontend/src/app/search/SearchClient.tsx'],
   // 나의 업무 탭 줄·업무 보고 머리 링크는 core 도우미 하나가 읽는다(업무 허브 분해 W1) — 기능 화면은 레지스트리를 직접 읽지 않는다.
   'shell-links': ['frontend/src/app/components/layout/footer.tsx', 'frontend/src/app/components/layout/header.tsx',
     'frontend/src/app/error.tsx', 'frontend/src/app/components/ui/global-command-center.tsx',
@@ -93,6 +95,7 @@ export const SLOT_CONSUMER_KINDS = Object.freeze({
   'hub-tabs-collaboration': { 'frontend/src/app/admin/collaboration/CollaborationHubClient.tsx': SHELL },
   'hub-tabs-knowledge': { 'frontend/src/app/admin/help/KnowledgeHubClient.tsx': SHELL },
   'notification-actions': { 'frontend/src/app/components/ui/app-notification-drawer.tsx': SHELL },
+  'search-sources': { 'frontend/src/app/search/SearchClient.tsx': SHELL },
   'post-actions': { 'frontend/src/app/admin/community/boards/detail/BoardDetailClient.tsx': SHELL },
   'recipient-picker-sources': {
     // 메일·문자 화면이 채널에 맞는 출처를 값으로 받는다. 채널 판정은 실행 때라 기여 전부를 읽는다.

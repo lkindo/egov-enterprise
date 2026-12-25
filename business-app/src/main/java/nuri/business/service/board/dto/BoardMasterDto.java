@@ -136,6 +136,10 @@ public class BoardMasterDto {
     @Size(max = 1)
     private String rcmdtnUseYn;
 
+    /** 수정 이력 남기기(V2_183, ADR-0077). 상세 응답이 싣고 생성 요청에서는 받지 않는다 — 새 게시판은 늘 꺼진 채로 시작하고 설정 화면에서 켠다. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String hstryMngYn;
+
     // Additional fields for completeness
     private String authFlag;
     private String tmplatCours;

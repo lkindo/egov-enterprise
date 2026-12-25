@@ -51,11 +51,11 @@ class BoardApiControllerTest extends ControllerTestSupport {
     @WithMockCustomUser(username = "user01", esntlId = "user01")
     @DisplayName("통합 검색은 /search 리터럴 경로로 잡히고 게시판 목록 조회로 새지 않는다")
     void searchPosts_resolvesLiteralPathNotBbsId() throws Exception {
-        Page<BoardDto> page = new PageImpl<>(List.of(BoardDto.builder()
-                .pstSn(7L).bbsId("BBS_001").bbsTtl("업무게시판").pstTtl("연차 신청 안내").userNm("홍길동").inqCnt(3)
-                .pstCn("<p>본문</p>").pswd("secret")
-                .build()));
-        given(boardService.searchAcrossBoards(any(), any(Pageable.class))).willReturn(page);
+        given(boardService.searchAcrossBoards(any(), org.mockito.ArgumentMatchers.anyInt())).willReturn(List.of(
+                new nuri.business.service.board.dto.BoardSearchHit(BoardDto.builder()
+                        .pstSn(7L).bbsId("BBS_001").bbsTtl("업무게시판").pstTtl("연차 신청 안내").userNm("홍길동").inqCnt(3)
+                        .pstCn("<p>본문</p>").pswd("secret")
+                        .build(), "남은 연차는 넘어가지 않습니다.")));
 
         mockMvc.perform(get("/api/v1/boards/search")
                         .param("keyword", "연차")
@@ -69,6 +69,7 @@ class BoardApiControllerTest extends ControllerTestSupport {
                 .andExpect(jsonPath("$.data[0].inqCnt").value(3))
                 // [2026-10-26 ADR-0043, NAV-10] 어느 게시판의 글인지 게시판 이름을 싣는다.
                 .andExpect(jsonPath("$.data[0].bbsTtl").value("업무게시판"))
+                .andExpect(jsonPath("$.data[0].excerpt").value("남은 연차는 넘어가지 않습니다."))
                 // 좁힌 projection — 본문 HTML 과 게시글 비밀번호는 목록 표면에 실리지 않는다.
                 .andExpect(jsonPath("$.data[0].pstCn").doesNotExist())
                 .andExpect(jsonPath("$.data[0].pswd").doesNotExist())
@@ -77,7 +78,7 @@ class BoardApiControllerTest extends ControllerTestSupport {
 
         // 검색어가 그대로 서비스에 도달한다.
         org.mockito.ArgumentCaptor<String> keyword = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(boardService).searchAcrossBoards(keyword.capture(), any(Pageable.class));
+        verify(boardService).searchAcrossBoards(keyword.capture(), org.mockito.ArgumentMatchers.eq(20));
         org.assertj.core.api.Assertions.assertThat(keyword.getValue()).isEqualTo("연차");
         // "/search" 가 bbsId 로 잡혔다면 이쪽이 불렸을 것이다.
         verify(boardService, org.mockito.Mockito.never()).getBoardPosts(
@@ -115,7 +116,7 @@ class BoardApiControllerTest extends ControllerTestSupport {
     @WithMockCustomUser(username = "user01", esntlId = "user01")
     @DisplayName("통합 검색은 검색어가 없어도 400 이 아니라 빈 목록이다 — 판정은 서비스가 한다")
     void searchPosts_withoutKeywordDelegatesToService() throws Exception {
-        given(boardService.searchAcrossBoards(any(), any(Pageable.class))).willReturn(Page.empty());
+        given(boardService.searchAcrossBoards(any(), org.mockito.ArgumentMatchers.anyInt())).willReturn(List.of());
 
         mockMvc.perform(get("/api/v1/boards/search").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
@@ -310,7 +311,7 @@ class BoardApiControllerTest extends ControllerTestSupport {
     void getBoardMeta_ReturnsReadOnlyMeta() throws Exception {
         given(boardService.getBoardMeta("BBS_001")).willReturn(new nuri.business.service.board.dto.BoardMetaDto(
                 "BBS_001", "자유게시판", "설명", "BBST01", "TMPLT_FAQ", "Y", "Y", 3, 1048576L, "N", "Y", java.util.List.of(), false, "Y", "Y",
-                "REQUIRED", "N", null));
+                "REQUIRED", "N", "Y", null));
 
         mockMvc.perform(get("/api/v1/boards/BBS_001/meta")
                         .accept(MediaType.APPLICATION_JSON))
@@ -330,10 +331,36 @@ class BoardApiControllerTest extends ControllerTestSupport {
                 // [ADR-0040 결정 6·7] 작성 화면이 비밀글 선택·안내를, 목록·상세가 추천 단추를 정할 설정.
                 .andExpect(jsonPath("$.data.prvtPstPlcyCd").value("REQUIRED"))
                 .andExpect(jsonPath("$.data.rcmdtnUseYn").value("N"))
+                // [ADR-0077] 작성 화면이 고치기 전 내용이 남는다고 알릴 설정.
+                .andExpect(jsonPath("$.data.hstryMngYn").value("Y"))
                 .andExpect(jsonPath("$.data.frstRgtrId").doesNotExist())
                 .andExpect(jsonPath("$.data.useYn").doesNotExist());
 
         verify(boardService).getBoardMeta("BBS_001");
+    }
+
+    @Test
+    @WithMockCustomUser(username = "user01", esntlId = "user01")
+    @DisplayName("[ADR-0077] 수정 이력은 목록에 본문 없이, 상세에 제목과 본문을 싣고, 삭제는 글과 이력 번호를 그대로 넘긴다")
+    void postRevisions() throws Exception {
+        given(boardService.getPostRevisions("BBS_001", 7L)).willReturn(List.of(new nuri.business.service.board.dto.BoardRevisionDto(
+                3L, "옛 제목", "홍길동", java.time.LocalDateTime.of(2026, 12, 25, 14, 3), true)));
+        given(boardService.getPostRevision("BBS_001", 7L, 3L)).willReturn(
+                new nuri.business.service.board.dto.BoardRevisionDetailDto(3L, "옛 제목", "<p>옛 본문</p>"));
+
+        mockMvc.perform(get("/api/v1/boards/BBS_001/posts/7/revisions").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].pstRvsnSn").value(3))
+                .andExpect(jsonPath("$.data[0].editorName").value("홍길동"))
+                .andExpect(jsonPath("$.data[0].deletable").value(true))
+                .andExpect(jsonPath("$.data[0].pstCn").doesNotExist());
+        mockMvc.perform(get("/api/v1/boards/BBS_001/posts/7/revisions/3").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pstCn").value("<p>옛 본문</p>"));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/boards/BBS_001/posts/7/revisions/3").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        verify(boardService).deletePostRevision("BBS_001", 7L, 3L);
     }
 
     @Test

@@ -20,7 +20,7 @@ import {
 } from './board-settings-schema';
 
 type SettingsValidation = ReturnType<typeof useManualFormValidation<typeof settingsSchema>>;
-type SwitchKey = 'useYn' | 'ansYn' | 'stsfdgYn' | 'fileAtchPsbltyYn' | 'rsvtPstgPsbltyYn' | 'upendFixPsbltyYn' | 'rcmdtnUseYn';
+type SwitchKey = 'useYn' | 'ansYn' | 'stsfdgYn' | 'fileAtchPsbltyYn' | 'rsvtPstgPsbltyYn' | 'upendFixPsbltyYn' | 'rcmdtnUseYn' | 'hstryMngYn';
 
 export function BoardSettingsFormSections({
   detail,
@@ -190,6 +190,8 @@ export function BoardSettingsFormSections({
         </div>
         {switchRow('rcmdtnUseYn', '추천 받기',
           '끄면 새 추천만 막습니다. 쌓인 추천 수는 그대로이고 각자 자기 추천은 거둘 수 있습니다. 기존 게시판 기본값: 받음.')}
+        {switchRow('hstryMngYn', '수정 이력 남기기',
+          '켜면 글을 고칠 때 고치기 전 제목과 본문이 글마다 최근 30개까지 남습니다. 글의 작성자와 그 내용을 고친 사람만 봅니다. 비밀글은 남기지 않습니다. 기본값: 남기지 않음.')}
         {switchRow('ansYn', '댓글 받기')}
         {switchRow('stsfdgYn', '만족도 평가 받기')}
         {switchRow('fileAtchPsbltyYn', '파일 첨부 허용')}

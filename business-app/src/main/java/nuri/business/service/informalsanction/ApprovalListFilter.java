@@ -32,8 +32,12 @@ public record ApprovalListFilter(String keywordPattern, String fromYmd, String t
         if (normalizedStatus != null && !STATUSES.contains(normalizedStatus)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "알 수 없는 결재 상태입니다.");
         }
-        return new ApprovalListFilter(trimmed.isEmpty() ? null : "%" + escapeLike(trimmed.toLowerCase(Locale.ROOT)) + "%",
-                from, to, normalizedStatus);
+        return new ApprovalListFilter(trimmed.isEmpty() ? null : keywordPattern(trimmed), from, to, normalizedStatus);
+    }
+
+    /** 제목·문서 번호를 찾는 LIKE 식. 목록과 통합 검색이 같은 식을 쓴다. */
+    static String keywordPattern(String trimmed) {
+        return "%" + escapeLike(trimmed.toLowerCase(Locale.ROOT)) + "%";
     }
 
     /** 대기함은 늘 대기 문서라 상태 조건을 받지 않는다. */

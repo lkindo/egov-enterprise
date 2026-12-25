@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { renderToString } from 'react-dom/server';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { SearchResultsContent } from '../SearchClient';
 
 /**
@@ -43,18 +45,20 @@ vi.mock('@/services/business/user/UserSearchService', () => ({
 }));
 
 describe('/search 하이드레이션 불변식', () => {
-    const emptyResults = { articles: [], users: [], menus: [] };
+    const ui = (query: string) => (
+        <QueryClientProvider client={createAppQueryClient()}><SearchResultsContent query={query} /></QueryClientProvider>
+    );
 
     it('렌더 도중 useSearchParams() 를 읽지 않는다', () => {
         // renderToString 은 effect 이전, 즉 **하이드레이션이 비교하는 바로 그 시점**을 잡는다.
         expect(() =>
-            renderToString(<SearchResultsContent initialResults={emptyResults} query="관리자" />),
+            renderToString(ui('관리자')),
         ).not.toThrow();
     });
 
     it('서버가 준 검색어가 첫 렌더에 그대로 실린다 — 서버 HTML 과 클라이언트 첫 렌더가 같은 입력을 쓴다', () => {
         const html = renderToString(
-            <SearchResultsContent initialResults={emptyResults} query="관리자" />,
+            ui('관리자'),
         );
 
         // 서버도 클라이언트도 같은 prop 을 쓰므로, 검색어가 들어 있는 것이 **정상**이다.
@@ -64,7 +68,7 @@ describe('/search 하이드레이션 불변식', () => {
 
     it('검색 폼은 hydration 전에도 동작하는 GET 계약을 사용한다', () => {
         const html = renderToString(
-            <SearchResultsContent initialResults={emptyResults} query="관리자" />,
+            ui('관리자'),
         );
 
         const container = document.createElement('div');
@@ -79,7 +83,7 @@ describe('/search 하이드레이션 불변식', () => {
 
     it('검색어가 없으면 첫 렌더에도 없다 — 셸과 동일하다', () => {
         const html = renderToString(
-            <SearchResultsContent initialResults={emptyResults} query="" />,
+            ui(''),
         );
 
         expect(html).not.toContain('관리자');

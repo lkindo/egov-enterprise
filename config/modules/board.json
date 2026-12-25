@@ -15,6 +15,7 @@
     "tables": [
       "tb_bbs_chg_hstry",
       "tb_bbs_item",
+      "tb_bbs_item_rvsn",
       "tb_bbs_master",
       "tb_bbs_master_optn",
       "tb_bbs_rcmdtn_hstry",
@@ -81,6 +82,10 @@
       {
         "file": "api-server/src/test/java/nuri/api/schema/BoardOperationsPostgresIntegrationTest.java",
         "alsoRequires": []
+      },
+      {
+        "file": "api-server/src/test/java/nuri/api/schema/BoardSearchAndRevisionIntegrationTest.java",
+        "alsoRequires": []
       }
     ],
     "rbacMatrix": null,
@@ -96,12 +101,6 @@
         "blocks": 1,
         "step": "게시판 미리보기 안내",
         "reason": "게시판 미리보기 안내 링크의 접근 권한 검증은 게시판이 포함된 구성에서만 실행한다."
-      },
-      {
-        "file": "src/app/search/SearchClient.tsx",
-        "blocks": 7,
-        "step": "검색 이행(별도 PR, ADR-0009 승인 바인딩)",
-        "reason": "통합 검색이 게시글 검색 결과를 직접 조립한다. 이 파일은 /search 검색어 승인 바인딩의 원천이다."
       },
       {
         "file": "src/app/admin/user/user-org-hub-model.ts",
@@ -172,6 +171,10 @@
       {
         "path": "frontend/src/extensions/board/home-sections.ts",
         "reason": "게시판 기능이 없으면 업무 홈의 게시판 글 수 카드·최근 글 목록·새 게시글 작성 단추만 사라지고 업무 홈은 그대로입니다."
+      },
+      {
+        "path": "frontend/src/extensions/board/search-sources.ts",
+        "reason": "게시판 기능이 없으면 통합 검색의 게시글 칸만 사라지고 다른 칸은 그대로입니다."
       },
       {
         "path": "frontend/src/extensions/board/stats-panels.ts",

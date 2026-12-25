@@ -16,10 +16,10 @@ import { canPermission } from '@/lib/auth/permissions';
 import { toDisplayYmd, toSeoulDisplayDateTime } from '@/lib/format-date';
 import { getHttpStatus, isConflictError } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
+import { reportKindLabel } from '@/services/business/report/report-reference';
 import { reportBoxKeys, reportBoxService, type ReportBoxDetail, type ReportReference } from '@/services/business/report/reportBoxService';
 import { ReportOpinionRequestSchema } from '@/types/generated-zod';
 
-export const reportKindLabel = (kind: string) => (kind === 'MEMO' ? '메모 보고' : '업무 보고');
 /** 메모 보고는 받은 사람이 남기는 것을 지시라고 부른다. */
 export const opinionLabel = (kind: string) => (kind === 'MEMO' ? '지시' : '의견');
 

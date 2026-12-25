@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 467,
-    "generatedDescriptorCount": 467
+    "openApiOperationCount": 472,
+    "generatedDescriptorCount": 472
   },
   "target": {
     "generatedPercent": 100,
@@ -28,12 +28,12 @@
     ]
   },
   "summary": {
-    "total": 449,
-    "eligible": 425,
+    "total": 454,
+    "eligible": 430,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 425,
+      "generated": 430,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "6b72432ddbf22e40b6e208d4117cd651de6a4271e2f19eb1297778bc2a8e7472",
+  "inventoryHash": "ad12cadf3b434dce02a1341a096fd5a09a45a431576beeb5eb8cbd519e25181f",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -1811,6 +1811,22 @@
     },
     {
       "file": "frontend/src/services/business/schedule/deptScheduleService.ts",
+      "owner": "DeptScheduleService.searchSchedules",
+      "ordinal": 1,
+      "enclosingMethod": "searchSchedules",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "get",
+      "target": "/api/v1/schedules/search",
+      "operationId": "searchSchedules",
+      "descriptorName": "searchSchedulesOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "8065a345919770aebdbe"
+    },
+    {
+      "file": "frontend/src/services/business/schedule/deptScheduleService.ts",
       "owner": "DeptScheduleService.getDeptScheduleByRange",
       "ordinal": 1,
       "enclosingMethod": "getDeptScheduleByRange",
@@ -2112,6 +2128,22 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "8a6087c9544e3d4fff5c"
+    },
+    {
+      "file": "frontend/src/services/business/user/approval/ApprovalUserService.ts",
+      "owner": "ApprovalUserService.search",
+      "ordinal": 1,
+      "enclosingMethod": "search",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "get",
+      "target": "/api/v1/approvals/search",
+      "operationId": "searchApprovals",
+      "descriptorName": "searchApprovalsOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "af8792145d3b478f5e03"
     },
     {
       "file": "frontend/src/services/business/user/approval/ApprovalUserService.ts",
@@ -2608,6 +2640,54 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "cf03655fdfa229062c5b"
+    },
+    {
+      "file": "frontend/src/services/business/user/board/BoardUserService.ts",
+      "owner": "BoardUserService.getPostRevisions",
+      "ordinal": 1,
+      "enclosingMethod": "getPostRevisions",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "get",
+      "target": "/api/v1/boards/{bbsId}/posts/{pstSn}/revisions",
+      "operationId": "getPostRevisions",
+      "descriptorName": "getPostRevisionsOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "4f24c77aa93f273969fa"
+    },
+    {
+      "file": "frontend/src/services/business/user/board/BoardUserService.ts",
+      "owner": "BoardUserService.getPostRevision",
+      "ordinal": 1,
+      "enclosingMethod": "getPostRevision",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "get",
+      "target": "/api/v1/boards/{bbsId}/posts/{pstSn}/revisions/{pstRvsnSn}",
+      "operationId": "getPostRevision",
+      "descriptorName": "getPostRevisionOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "08ea1899f1fd26f49a4b"
+    },
+    {
+      "file": "frontend/src/services/business/user/board/BoardUserService.ts",
+      "owner": "BoardUserService.deletePostRevision",
+      "ordinal": 1,
+      "enclosingMethod": "deletePostRevision",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "delete",
+      "target": "/api/v1/boards/{bbsId}/posts/{pstSn}/revisions/{pstRvsnSn}",
+      "operationId": "deletePostRevision",
+      "descriptorName": "deletePostRevisionOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "61247a85860630d441bb"
     },
     {
       "file": "frontend/src/services/business/user/board/BoardUserService.ts",

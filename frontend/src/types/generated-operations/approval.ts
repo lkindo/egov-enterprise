@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseIntegerResponseSchema, ApiResponseLongResponseSchema, ApiResponseVoidResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseApprovalSavedLineDtoResponseSchema, ApiResponseApprovalSavedLineSummaryDtoResponseSchema, ApiResponseApprovalSuggestionsDtoResponseSchema, ApiResponseApprovalTemporaryDraftDtoResponseSchema, ApiResponseApprovalTemporaryDraftSummaryDtoResponseSchema, ApiResponseInformalSanctionDtoResponseSchema, ApiResponseListApprovalFormDefinitionResponseSchema, ApiResponseListApprovalSavedLineSummaryDtoResponseSchema, ApiResponseListApprovalTemporaryDraftSummaryDtoResponseSchema, ApiResponseListApproverProfileDtoResponseSchema, ApiResponseListCommonCodeDtoResponseSchema, ApiResponsePageResponseInformalSanctionDtoResponseSchema, ApprovalConfirmRequestRequestSchema, ApprovalDraftRequestRequestSchema, ApprovalFormDefinitionResponseSchema, ApprovalReferenceAddRequestRequestSchema, ApprovalResubmissionRequestRequestSchema, ApprovalSavedLineDtoResponseSchema, ApprovalSavedLineRequestRequestSchema, ApprovalSavedLineSummaryDtoResponseSchema, ApprovalSuggestionsDtoResponseSchema, ApprovalSupplementAnswerRequestRequestSchema, ApprovalSupplementRequestRequestSchema, ApprovalTemporaryDraftDtoResponseSchema, ApprovalTemporaryDraftRequestRequestSchema, ApprovalTemporaryDraftSummaryDtoResponseSchema, ApproverCheckRequestRequestSchema, ApproverProfileDtoResponseSchema, ApproverReplaceRequestRequestSchema, CommonCodeDtoResponseSchema, InformalSanctionDtoResponseSchema, PageResponseInformalSanctionDtoResponseSchema } from '../generated-zod/approval';
+import { ApiResponseApprovalSavedLineDtoResponseSchema, ApiResponseApprovalSavedLineSummaryDtoResponseSchema, ApiResponseApprovalSuggestionsDtoResponseSchema, ApiResponseApprovalTemporaryDraftDtoResponseSchema, ApiResponseApprovalTemporaryDraftSummaryDtoResponseSchema, ApiResponseInformalSanctionDtoResponseSchema, ApiResponseListApprovalFormDefinitionResponseSchema, ApiResponseListApprovalSavedLineSummaryDtoResponseSchema, ApiResponseListApprovalSearchItemDtoResponseSchema, ApiResponseListApprovalTemporaryDraftSummaryDtoResponseSchema, ApiResponseListApproverProfileDtoResponseSchema, ApiResponseListCommonCodeDtoResponseSchema, ApiResponsePageResponseInformalSanctionDtoResponseSchema, ApprovalConfirmRequestRequestSchema, ApprovalDraftRequestRequestSchema, ApprovalFormDefinitionResponseSchema, ApprovalReferenceAddRequestRequestSchema, ApprovalResubmissionRequestRequestSchema, ApprovalSavedLineDtoResponseSchema, ApprovalSavedLineRequestRequestSchema, ApprovalSavedLineSummaryDtoResponseSchema, ApprovalSearchItemDtoResponseSchema, ApprovalSuggestionsDtoResponseSchema, ApprovalSupplementAnswerRequestRequestSchema, ApprovalSupplementRequestRequestSchema, ApprovalTemporaryDraftDtoResponseSchema, ApprovalTemporaryDraftRequestRequestSchema, ApprovalTemporaryDraftSummaryDtoResponseSchema, ApproverCheckRequestRequestSchema, ApproverProfileDtoResponseSchema, ApproverReplaceRequestRequestSchema, CommonCodeDtoResponseSchema, InformalSanctionDtoResponseSchema, PageResponseInformalSanctionDtoResponseSchema } from '../generated-zod/approval';
 
 export const confirmOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -421,6 +421,25 @@ export const getTaskTypesOperation = /*#__PURE__*/ (() => {
   requestSchema: null,
   responseSchema: z.array(z.lazy(() => CommonCodeDtoResponseSchema)),
   envelopeSchema: ApiResponseListCommonCodeDtoResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const searchApprovalsOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "searchApprovals",
+  method: "get",
+  path: "/api/v1/approvals/search",
+  requestKind: "none",
+  responseKind: "json",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: null,
+  querySchema: z.object({ "keyword": z.string().min(0).max(200) }).strict(),
+  requestSchema: null,
+  responseSchema: z.array(z.lazy(() => ApprovalSearchItemDtoResponseSchema)),
+  envelopeSchema: ApiResponseListApprovalSearchItemDtoResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });

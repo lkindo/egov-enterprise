@@ -19,7 +19,9 @@ import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.ServiceTime;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -139,6 +141,34 @@ public class InformalSanctionService {
         ApprovalListFilter f = Objects.requireNonNull(filter);
         return toDtoPage(informalSanctionRepository.findReferenced(userId, f.keywordPattern(), f.fromYmd(), f.toYmd(),
                 f.status(), Objects.requireNonNull(pageable)), userId);
+    }
+
+    /** 통합 검색이 한 번에 돌려주는 문서 수. */
+    public static final int SEARCH_MAX_RESULTS = 10;
+    private static final int SEARCH_MIN_KEYWORD_LENGTH = 2;
+    /** 오늘 나에게 결재를 맡긴 사람이 없을 때 넘기는 값. 사용자 고유번호는 비어 있지 않으므로 아무도 맞지 않는다. */
+    private static final List<String> NO_DELEGATOR = List.of("");
+
+    /** 통합 검색(ADR-0076). 내가 올린·처리할·처리한·참조된 문서를 제목과 문서 번호로 찾는다. 같은 문서는 한 번만 나온다. */
+    public List<ApprovalSearchItemDto> searchApprovals(String userId, String keyword) {
+        assertCurrentParticipant(userId);
+        String trimmed = keyword == null ? "" : keyword.trim();
+        if (trimmed.length() < SEARCH_MIN_KEYWORD_LENGTH) {
+            return List.of();
+        }
+        List<String> delegators = delegatorsToday(userId);
+        List<InformalSanction> found = informalSanctionRepository.searchListed(userId,
+                delegators.isEmpty() ? NO_DELEGATOR : delegators, PROCESSED_STATUS_CODES,
+                ApprovalListFilter.keywordPattern(trimmed), Limit.of(SEARCH_MAX_RESULTS));
+        // 이전 차수에만 참여한 결재자는 그 차수의 제목을 본다. 목록과 같은 변환을 거치고, 그 사람에게 보이는 제목에 검색어가 없으면 뺀다 —
+        //   남겨 두면 볼 수 없는 새 제목에 어떤 말이 있는지 검색으로 알아낼 수 있다.
+        String needle = trimmed.toLowerCase(Locale.ROOT);
+        return toDtoPage(new PageImpl<>(found), userId, Set.copyOf(delegators)).stream()
+                .filter(dto -> (dto.getDocTtl() != null && dto.getDocTtl().toLowerCase(Locale.ROOT).contains(needle))
+                        || String.valueOf(dto.getIfmlAtrzSn()).contains(needle))
+                .map(dto -> new ApprovalSearchItemDto(
+                        dto.getIfmlAtrzSn(), dto.getDocTtl(), dto.getAplcntNm(), dto.getReqYmd(), dto.getAprvYn()))
+                .toList();
     }
 
     public List<CommonCodeDto> getTaskTypes() {

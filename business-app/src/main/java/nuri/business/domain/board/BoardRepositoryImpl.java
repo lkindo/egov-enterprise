@@ -7,6 +7,7 @@ import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.Projections;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.NumberExpression;
+import com.querydsl.core.types.dsl.StringExpression;
 import com.querydsl.jpa.impl.JPAQuery;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManager;
@@ -21,7 +22,10 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import nuri.foundation.core.board.BoardPostAccessPort.PostRef;
 import nuri.foundation.core.persistence.VendorSqlDialect;
 
@@ -49,6 +53,15 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
          */
         static boolean indexedOrdering(VendorSqlDialect dialect) {
                 return dialect != null && dialect.supportsReviewedOrderingIndexes();
+        }
+
+        /** 태그를 걷은 본문 열(V2_182)이 있는 벤더(PostgreSQL)인가. 포트가 없으면 아니다 — {@link #indexedOrdering} 과 같은 까닭이다. */
+        static boolean searchTextAvailable(VendorSqlDialect dialect) {
+                return dialect != null && dialect.supportsReviewedGeneratedColumns();
+        }
+
+        private boolean searchTextAvailable() {
+                return searchTextAvailable(vendorSql.getIfAvailable());
         }
 
         @Override
@@ -167,13 +180,11 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
 
         @Override
         public Page<BoardSearchResult> searchArticles(BoardSearchCondition condition, @NonNull Pageable pageable) {
-                BooleanBuilder builder = BoardPredicate.searchBoard(condition);
+                BooleanBuilder builder = BoardPredicate.searchBoard(condition, searchTextAvailable());
                 // 커뮤니티 귀속 게시판 제외 축(PD-CMTY-001). 술어를 QBoard 가 아니라
                 //   조인된 QBoardMaster 에 걸어야 하므로 BoardPredicate 가 아닌 여기서 더한다.
                 //   꺼져 있으면 null 이라 where 절에 아무 조건도 붙지 않는다.
-                BooleanExpression communityScope = condition.isExcludeCommunityBoards()
-                                ? boardMaster.cmntySn.isNull()
-                                : null;
+                BooleanExpression communityScope = communityScope(condition);
                 // 사용 중인 게시판만 싣는다(ADR-0040 결정 1). 조회 대행 권한자가 사용 안 함 게시판의 목록을 여는
                 //   경우에만 호출부가 축을 켜고, 그때는 이 조건을 걸지 않는다(null 은 where 에서 빠진다).
                 BooleanExpression boardInUse = condition.isIncludeInactiveBoard()
@@ -206,6 +217,51 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                                 .fetch();
 
                 return new PageImpl<>(results, pageable, countWhere(builder, boardInUse, communityScope));
+        }
+
+        private static BooleanExpression communityScope(BoardSearchCondition condition) {
+                return condition.isExcludeCommunityBoards() ? boardMaster.cmntySn.isNull() : null;
+        }
+
+        @Override
+        public List<BoardSearchResult> findTitleMatches(@NonNull BoardSearchCondition condition, int limit) {
+                return selectArticles()
+                                .where(BoardPredicate.searchBoard(condition),
+                                                boardMaster.useYn.eq("Y"), communityScope(condition))
+                                .orderBy(BoardPredicate.postingOrder(indexedOrdering()))
+                                .limit(limit)
+                                .fetch();
+        }
+
+        @Override
+        public List<BoardBodyMatch> findBodyMatches(@NonNull String keyword, @NonNull String today, int limit) {
+                if (!searchTextAvailable()) {
+                        return List.of();
+                }
+                List<BoardSearchResult> found = selectArticles()
+                                .where(BoardPredicate.searchTextContains(keyword),
+                                                // 제목이 없는 글(NULL)은 부정 조건의 결과도 NULL 이라 따로 받는다.
+                                                board.pstTtl.isNull().or(BoardPredicate.pstTtlContains(keyword).not()),
+                                                board.useYn.eq("Y"),
+                                                BoardPredicate.notSecret(),
+                                                BoardPredicate.postingWithin(today),
+                                                boardMaster.useYn.eq("Y"),
+                                                boardMaster.cmntySn.isNull())
+                                .orderBy(BoardPredicate.postingOrder(indexedOrdering()))
+                                .limit(limit)
+                                .fetch();
+                if (found.isEmpty()) {
+                        return List.of();
+                }
+                // 발췌에 쓸 글자는 고른 글만 따로 읽는다. 위 질의에 넣으면 DB 가 정렬하기 전에 걸린 글 모두의 태그를 다시 걷을 수 있다.
+                StringExpression text = BoardPredicate.displayText();
+                Map<Long, String> texts = queryFactory.select(board.pstSn, text).from(board)
+                                .where(board.pstSn.in(found.stream().map(BoardSearchResult::getPstSn).toList()))
+                                .fetch().stream()
+                                .collect(Collectors.toMap(row -> row.get(board.pstSn), row -> Objects.requireNonNullElse(row.get(text), "")));
+                return found.stream()
+                                .map(article -> new BoardBodyMatch(article, texts.getOrDefault(article.getPstSn(), "")))
+                                .toList();
         }
 
         private static OrderSpecifier<?>[] applyOrderBy(String orderBy, OrderSpecifier<?>[] base) {
@@ -403,7 +459,7 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                                 .and(BoardPredicate.postingWithin(today))
                                 .and(boardMaster.useYn.eq("Y"));
                 if (StringUtils.hasText(keyword)) {
-                        visibility.and(board.pstTtl.contains(keyword));
+                        visibility.and(BoardPredicate.pstTtlContains(keyword));
                 }
 
                 List<BoardSearchResult> results = queryFactory

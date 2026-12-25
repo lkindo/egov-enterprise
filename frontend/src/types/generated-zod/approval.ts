@@ -367,6 +367,26 @@ export const CommonCodeDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type CommonCodeDto = z.infer<typeof CommonCodeDtoSchema>;
 
+export const ApiResponseListApprovalSearchItemDtoSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => ApprovalSearchItemDtoSchema)).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponseListApprovalSearchItemDto = z.infer<typeof ApiResponseListApprovalSearchItemDtoSchema>;
+
+export const ApprovalSearchItemDtoSchema = /*#__PURE__*/ (() => z.object({
+  ifmlAtrzSn: z.number().int(),
+  docTtl: z.string().optional().nullable(),
+  aplcntNm: z.string().optional().nullable(),
+  reqYmd: z.string().optional().nullable(),
+  aprvYn: z.string().optional().nullable(),
+}))();
+export type ApprovalSearchItemDto = z.infer<typeof ApprovalSearchItemDtoSchema>;
+
 export const ApiResponseListApprovalSavedLineSummaryDtoSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
@@ -1131,6 +1151,42 @@ export const CommonCodeDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   dtlCdNm: z.string().min(0).max(100),
   dtlCdExpln: z.string().min(0).max(4000).optional().nullable(),
   useYn: z.string().min(0).max(1),
+}))();
+
+export const ApiResponseListApprovalSearchItemDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => ApprovalSearchItemDtoRequestSchema.strict())).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponseListApprovalSearchItemDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.array(z.lazy(() => ApprovalSearchItemDtoResponseSchema)).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const ApprovalSearchItemDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  ifmlAtrzSn: z.number().int(),
+  docTtl: z.string().optional().nullable(),
+  aplcntNm: z.string().optional().nullable(),
+  reqYmd: z.string().optional().nullable(),
+  aprvYn: z.string().optional().nullable(),
+}))();
+
+export const ApprovalSearchItemDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  ifmlAtrzSn: z.number().int(),
+  docTtl: z.string().optional().nullable(),
+  aplcntNm: z.string().optional().nullable(),
+  reqYmd: z.string().optional().nullable(),
+  aprvYn: z.string().optional().nullable(),
 }))();
 
 export const ApiResponseListApprovalSavedLineSummaryDtoRequestSchema = /*#__PURE__*/ (() => z.object({

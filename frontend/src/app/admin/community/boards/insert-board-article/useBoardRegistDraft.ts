@@ -5,7 +5,7 @@ import type { UseFormReturn } from 'react-hook-form';
 import { useAutoSaveDraft } from '@/hooks/use-auto-save-draft';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
-import type { BoardFormValues, BoardInitialData } from './board-regist-form';
+import { draftDiffersFromSaved, type BoardFormValues, type BoardInitialData, type BoardOpening } from './board-regist-form';
 
 export function useBoardRegistDraft({
   userKey,
@@ -17,6 +17,7 @@ export function useBoardRegistDraft({
   selectedMediaFiles,
   getSelectedMediaFiles,
   onRestoreFiles,
+  opening,
 }: {
   userKey: string | number | null | undefined;
   bbsId: string;
@@ -28,6 +29,7 @@ export function useBoardRegistDraft({
   selectedMediaFiles: File[];
   getSelectedMediaFiles?: () => File[];
   onRestoreFiles: (files: File[]) => void;
+  opening?: BoardOpening;
 }) {
   const { toast } = useToast();
   const confirm = useConfirm();
@@ -41,7 +43,7 @@ export function useBoardRegistDraft({
     recordId: activeRecordId ? String(activeRecordId) : 'new',
   } : null), [activeRecordId, bbsId, userKey]);
 
-  const { restoreDraft, clearDraft, hasDraft, lastSavedAt, peekDraft } = useAutoSaveDraft({
+  const { restoreDraft, clearDraft, discardDraft, hasDraft, lastSavedAt, peekDraft } = useAutoSaveDraft({
     scope: draftScope,
     enabled: !draftRestorePending,
     getData: () => ({
@@ -66,12 +68,21 @@ export function useBoardRegistDraft({
     if (!draftScope || draftPromptedRef.current) return;
     draftPromptedRef.current = true;
     const checkDraft = async () => {
+      if (opening?.kind === 'revision') {
+        form.setValue('pstTtl', opening.title, { shouldDirty: true });
+        form.setValue('pstCn', opening.content, { shouldDirty: true });
+        // 불러온 내용이 화면에 놓인 뒤에만 초안을 지운다. 불러온 내용도 저장하지 않은 입력이라 자동 저장은 이어진다.
+        discardDraft();
+        return;
+      }
       if (!hasDraft) return;
+      if (opening?.kind === 'draft') {
+        if (restoreDraft()) toast('임시저장 데이터를 복구했습니다.', 'success');
+        return;
+      }
       const editing = Boolean(activeRecordId);
       if (editing) {
-        const draft = peekDraft();
-        if (!draft || (draft.title === (initialData?.pstTtl ?? '') && draft.content === (initialData?.pstCn ?? '')
-          && !(draft.secret && !secretRequired && initialData?.scrtYn !== 'Y'))) return;
+        if (!draftDiffersFromSaved(peekDraft(), initialData, secretRequired)) return;
       } else if (form.getValues('pstTtl') || form.getValues('pstCn')) {
         return;
       }
@@ -89,7 +100,7 @@ export function useBoardRegistDraft({
       if (restore && restoreDraft()) toast('임시저장 데이터를 복구했습니다.', 'success');
     };
     void checkDraft().finally(() => setDraftRestorePending(false));
-  }, [confirm, hasDraft, restoreDraft, peekDraft, toast, activeRecordId, initialData, form, draftScope, secretRequired]);
+  }, [confirm, hasDraft, restoreDraft, discardDraft, peekDraft, toast, activeRecordId, initialData, form, draftScope, secretRequired, opening]);
 
   return { clearDraft, lastSavedAt };
 }

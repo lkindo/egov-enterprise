@@ -38,8 +38,8 @@
       "route": "/search",
       "verdict": "excluded-not-resource-input",
       "conditions": [],
-      "reason": "통합 검색의 네이티브 GET 폼이며 자원의 등록·수정 입력이 아니다(SearchClient.tsx:242 `<form action=\"/search\" method=\"get\">`). 이 폼이 GET·SSR·공유·새로고침 복원을 보존하는 것은 DEC-OPS-029 Q1 이 확정한 설계다.",
-      "evidence": "frontend/src/app/search/SearchClient.tsx:242 — `<form action=\"/search\" method=\"get\">` 네이티브 GET 검색 폼이다. 결과는 .map() 렌더이며 자원 등록·수정 mutation 이 없다. 이 형태가 GET·SSR·공유·새로고침 복원을 보존하는 것은 DEC-OPS-029 Q1 이 확정한 설계다.",
+      "reason": "통합 검색의 네이티브 GET 폼이며 자원의 등록·수정 입력이 아니다(SearchClient.tsx:203 `<form action=\"/search\" method=\"get\">`). 이 폼이 GET·SSR·공유·새로고침 복원을 보존하는 것은 DEC-OPS-029 Q1 이 확정한 설계다.",
+      "evidence": "frontend/src/app/search/SearchClient.tsx:203 — `<form action=\"/search\" method=\"get\">` 네이티브 GET 검색 폼이다. 결과는 .map() 렌더이며 자원 등록·수정 mutation 이 없다. 이 형태가 GET·SSR·공유·새로고침 복원을 보존하는 것은 DEC-OPS-029 Q1 이 확정한 설계다.",
       "remedy": ""
     }
   ]

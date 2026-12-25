@@ -1007,6 +1007,10 @@
           "source": "api-server/src/test/java/nuri/api/schema/BoardOperationsPostgresIntegrationTest.java"
         },
         {
+          "id": "DB-BOARD-SEARCH-REVISION",
+          "source": "api-server/src/test/java/nuri/api/schema/BoardSearchAndRevisionIntegrationTest.java"
+        },
+        {
           "id": "DB-MIG-USER-SURVEY-ADMIN-NAVIGATION-RETIREMENT",
           "source": "api-server/src/test/java/nuri/api/schema/UserSurveyAdminNavigationRetirementMigrationIntegrationTest.java"
         },

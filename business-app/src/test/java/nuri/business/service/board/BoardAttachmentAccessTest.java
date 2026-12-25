@@ -114,7 +114,7 @@ class BoardAttachmentAccessTest {
         boards = new BoardService(repository, masters, mock(UserService.class), mock(FileService.class),
                 mock(AttachmentAssignmentPolicy.class), mock(ApplicationEventPublisher.class), new SimpleMeterRegistry(),
                 mock(BoardViewCountService.class), mapper, new BoardIdProperties(),
-                mock(BoardRecommendationRepository.class), null);
+                mock(BoardRecommendationRepository.class), mock(nuri.business.domain.board.BoardRevisionRepository.class), null);
         boards.useClock(FIXED);
 
         AttachmentSourceContributor source = () -> List.of(AttachmentSource.BOARD);

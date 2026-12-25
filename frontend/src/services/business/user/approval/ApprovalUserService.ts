@@ -40,6 +40,7 @@ import {
   updateApprovalTemporaryDraftOperation,
   deleteApprovalTemporaryDraftOperation,
   addReferencesOperation,
+  searchApprovalsOperation,
   getApprovalSavedLinesOperation,
   getApprovalSavedLineOperation,
   createApprovalSavedLineOperation,
@@ -172,6 +173,11 @@ class ApprovalUserService extends ApiService {
   async getReferenced(params: ApprovalListQueryWithStatus): Promise<PageResponse<InformalSanctionDto>> {
     const response = await this.executeGenerated(getReferencedOperation, { query: params });
     return requirePageResponse<InformalSanctionDto>(response, '결재');
+  }
+
+  /** 네 결재함에 있는 문서를 제목과 문서 번호로 찾는다(통합 검색). 최대 10건이다. */
+  async search(keyword: string) {
+    return this.executeGenerated(searchApprovalsOperation, { query: { keyword } });
   }
 
   async getDetail(ifmlAtrzSn: number): Promise<InformalSanctionDto> {

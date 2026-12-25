@@ -9,6 +9,8 @@ import nuri.business.service.board.dto.BoardDto;
 import nuri.business.service.board.dto.BoardMetaDto;
 import nuri.business.service.board.dto.BoardOptionDto;
 import nuri.business.service.board.dto.BoardPostListFilter;
+import nuri.business.service.board.dto.BoardRevisionDetailDto;
+import nuri.business.service.board.dto.BoardRevisionDto;
 import nuri.business.service.board.dto.BoardSaveRequest;
 import nuri.business.service.board.dto.BoardStatsResponse;
 import nuri.api.controller.business.board.dto.BoardSearchItemResponse;
@@ -88,18 +90,19 @@ public class BoardApiController {
      */
     @Operation(summary = "게시글 통합 검색",
             description = """
-                    활성 게시판 전체에서 게시글 **제목**을 검색합니다. 본문은 검색하지 않습니다 \
-                    (본문은 에디터 HTML 원문이라 태그·속성이 그대로 매칭됩니다).
+                    활성 게시판 전체에서 게시글을 찾습니다. 제목이 맞는 글이 먼저이고, 20건이 안 되면 본문만 맞는 글을 이어 싣습니다. \
+                    대소문자를 가리지 않으며, 본문은 서식 태그와 그림·영상의 설명을 뺀 글자에서 찾습니다.
                     검색어는 2자 이상이어야 하며(미달 시 빈 목록), 최대 20건까지 반환합니다.
-                    비밀글은 작성자 본인과 관리자에게만 보입니다.""")
+                    비밀글은 작성자 본인과 관리자에게만 제목으로 보입니다. 본문으로는 누구에게나 지금 게시 중인 공개 글만 찾아 주고 \
+                    excerpt 에 맞은 자리의 앞뒤 글자를 싣습니다.""")
     @GetMapping("/search")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#searchPosts')")
     public ResponseEntity<ApiResponse<List<BoardSearchItemResponse>>> searchPosts(
-            @Parameter(description = "제목 검색어(2자 이상)") @RequestParam(required = false) String keyword,
+            @Parameter(description = "검색어(2자 이상)") @RequestParam(required = false) String keyword,
             @PageableDefault(size = 20) Pageable pageable) {
-        List<BoardSearchItemResponse> result = boardService.searchAcrossBoards(keyword, pageable)
+        List<BoardSearchItemResponse> result = boardService.searchAcrossBoards(keyword, pageable.getPageSize()).stream()
                 .map(BoardSearchItemResponse::from)
-                .getContent();
+                .toList();
         return ResponseEntity.ok(ApiResponse.success(result));
     }
 
@@ -259,7 +262,7 @@ public class BoardApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "게시글 삭제", description = "게시글을 삭제합니다.")
+    @Operation(summary = "게시글 삭제", description = "게시글을 삭제합니다. 그 글의 수정 이력도 함께 지웁니다.")
     @DeleteMapping("/{bbsId}/posts/{pstSn}")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#deletePost')")
     public ResponseEntity<ApiResponse<Void>> deletePost(
@@ -267,6 +270,42 @@ public class BoardApiController {
             @Parameter(description = "게시판 ID", example = "BBS_000000000001") @PathVariable String bbsId,
             @Parameter(description = "게시글 ID", example = "1") @PathVariable Long pstSn) {
         boardService.deletePost(bbsId, pstSn, userDetails.getUsername());
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    @Operation(summary = "게시글 수정 이력 조회",
+            description = "글을 고치기 전 제목과 고친 사람, 고친 때를 최신순으로 돌려줍니다(본문 제외, 글마다 최대 30건). "
+                    + "지금 그 글을 고칠 수 있는 사람만 부를 수 있고, 글의 작성자는 모두, 그 밖의 사람은 자기가 고친 것만 받습니다. "
+                    + "비밀글의 수정과 이력을 남기지 않는 게시판의 수정은 이력이 없습니다.")
+    @GetMapping("/{bbsId}/posts/{pstSn}/revisions")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getPostRevisions')")
+    public ResponseEntity<ApiResponse<List<BoardRevisionDto>>> getPostRevisions(
+            @Parameter(description = "게시판 ID", example = "BBS_000000000001") @PathVariable String bbsId,
+            @Parameter(description = "게시글 ID", example = "1") @PathVariable Long pstSn) {
+        return ResponseEntity.ok(ApiResponse.success(boardService.getPostRevisions(bbsId, pstSn)));
+    }
+
+    @Operation(summary = "게시글 수정 이력 상세 조회",
+            description = "글을 고치기 전 제목과 본문 하나를 돌려줍니다. 글의 작성자와 그 내용을 고친 사람만 볼 수 있고, 그 밖의 사람에게는 "
+                    + "없는 이력과 같은 404 입니다.")
+    @GetMapping("/{bbsId}/posts/{pstSn}/revisions/{pstRvsnSn}")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#getPostRevision')")
+    public ResponseEntity<ApiResponse<BoardRevisionDetailDto>> getPostRevision(
+            @Parameter(description = "게시판 ID", example = "BBS_000000000001") @PathVariable String bbsId,
+            @Parameter(description = "게시글 ID", example = "1") @PathVariable Long pstSn,
+            @Parameter(description = "수정 이력 번호", example = "1") @PathVariable Long pstRvsnSn) {
+        return ResponseEntity.ok(ApiResponse.success(boardService.getPostRevision(bbsId, pstSn, pstRvsnSn)));
+    }
+
+    @Operation(summary = "게시글 수정 이력 삭제",
+            description = "글의 작성자가 이력 하나를 지웁니다. 되살릴 수 없습니다. 작성자가 아니면 403 입니다.")
+    @DeleteMapping("/{bbsId}/posts/{pstSn}/revisions/{pstRvsnSn}")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.board.BoardApiController#deletePostRevision')")
+    public ResponseEntity<ApiResponse<Void>> deletePostRevision(
+            @Parameter(description = "게시판 ID", example = "BBS_000000000001") @PathVariable String bbsId,
+            @Parameter(description = "게시글 ID", example = "1") @PathVariable Long pstSn,
+            @Parameter(description = "수정 이력 번호", example = "1") @PathVariable Long pstRvsnSn) {
+        boardService.deletePostRevision(bbsId, pstSn, pstRvsnSn);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 

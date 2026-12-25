@@ -14,6 +14,7 @@ import nuri.business.domain.board.BoardRecommendation;
 import nuri.business.domain.board.BoardRecommendationId;
 import nuri.business.domain.board.BoardRecommendationRepository;
 import nuri.business.domain.board.BoardRepository;
+import nuri.business.domain.board.BoardRevisionRepository;
 import nuri.business.domain.board.exception.BoardErrorCode;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.board.dto.BoardDto;
@@ -21,7 +22,10 @@ import nuri.business.service.board.dto.BoardMapper;
 import nuri.business.service.board.dto.BoardMetaDto;
 import nuri.business.service.board.dto.BoardOptionDto;
 import nuri.business.service.board.dto.BoardPostListFilter;
+import nuri.business.service.board.dto.BoardRevisionDetailDto;
+import nuri.business.service.board.dto.BoardRevisionDto;
 import nuri.business.service.board.dto.BoardSaveRequest;
+import nuri.business.service.board.dto.BoardSearchHit;
 import nuri.business.service.board.dto.BoardStatsResponse;
 import nuri.business.service.file.AttachmentAssignmentPolicy;
 import nuri.business.service.file.FileService;
@@ -75,6 +79,7 @@ public class BoardService extends BaseAbstractService {
     private final BoardAccessService accessGate;
     private final BoardQuerySupport querySupport;
     private final BoardWriteHelper writeHelper;
+    private final BoardRevisionSupport revisions;
 
     /** 게시 기간 판정의 시계(ADR-0040 결정 3). 생성자 인자가 아니다 — Clock 빈이 없고 직접 생성하는 시험이 많다. */
     private Clock clock = Clock.system(BoardPolicySupport.SERVICE_ZONE);
@@ -84,10 +89,11 @@ public class BoardService extends BaseAbstractService {
             AttachmentAssignmentPolicy attachmentAssignmentPolicy, ApplicationEventPublisher eventPublisher,
             MeterRegistry meterRegistry, BoardViewCountService viewCountService, BoardMapper boardMapper,
             BoardIdProperties boardIdProperties, BoardRecommendationRepository recommendationRepository,
+            BoardRevisionRepository revisionRepository,
             @Nullable CommunityBoardAccessPort communityBoardAccess) {
         this(boardRepository, boardMasterRepository, userService, fileService, attachmentAssignmentPolicy,
                 eventPublisher, meterRegistry, viewCountService, boardMapper, boardIdProperties,
-                recommendationRepository, communityBoardAccess, null);
+                recommendationRepository, revisionRepository, communityBoardAccess, null);
     }
 
     @Autowired
@@ -96,6 +102,7 @@ public class BoardService extends BaseAbstractService {
             AttachmentAssignmentPolicy attachmentAssignmentPolicy, ApplicationEventPublisher eventPublisher,
             MeterRegistry meterRegistry, BoardViewCountService viewCountService, BoardMapper boardMapper,
             BoardIdProperties boardIdProperties, BoardRecommendationRepository recommendationRepository,
+            BoardRevisionRepository revisionRepository,
             @Nullable CommunityBoardAccessPort communityBoardAccess,
             @Nullable PlatformTransactionManager transactionManager) {
         this.boardRepository = required(boardRepository, "boardRepository 는 null 일 수 없습니다");
@@ -116,6 +123,7 @@ public class BoardService extends BaseAbstractService {
                 this.viewCountService, this.boardMapper, validatedBoardIds, communityBoardAccess,
                 this.recommendationRepository, this.accessGate, this::today);
         this.writeHelper = new BoardWriteHelper(validatedUserService, this.fileService, transactionManager, this::today);
+        this.revisions = new BoardRevisionSupport(required(revisionRepository, "revisionRepository 는 null 일 수 없습니다"));
     }
 
     /** 날짜 경계 회귀 시험에서 운영과 같은 시간대의 시계를 고정한다(ADR-0040 결정 3). 접근 판정도 같은 시계를 쓴다. */
@@ -144,10 +152,10 @@ public class BoardService extends BaseAbstractService {
                 qnaStatus, qnaCategory, dateBasis, pageable, filter);
     }
 
-    /** 활성 게시판 전체에서 게시글 제목을 검색한다(통합 검색 전용). */
+    /** 활성 게시판 전체에서 게시글을 제목, 본문 순으로 찾는다(통합 검색 전용). 페이지를 받지 않고 상한까지만 돌려준다. */
     @Transactional(readOnly = true)
-    public Page<BoardDto> searchAcrossBoards(String keyword, @NonNull Pageable pageable) {
-        return querySupport.searchAcrossBoards(keyword, pageable);
+    public List<BoardSearchHit> searchAcrossBoards(String keyword, int size) {
+        return querySupport.searchAcrossBoards(keyword, size);
     }
 
     @Transactional(readOnly = true)
@@ -313,6 +321,8 @@ public class BoardService extends BaseAbstractService {
             writeHelper.assertGroupAttachable(master, request.atchFileSn());
         }
         var fields = writeHelper.normalizePostFields(request);
+        String secretYn = resolveSecretYn(master, request.scrtYn(), board.getScrtYn());
+        revisions.recordBefore(master, board, request.pstTtl(), fields.sanitizedContent(), secretYn, today());
         board.update(request.pstTtl(), fields.sanitizedContent(),
                 board.getUserId(), board.getUserNm(), board.getPswd(),
                 fields.startYmd() != null ? fields.startYmd() : board.getPstBgngYmd(),
@@ -321,7 +331,7 @@ public class BoardService extends BaseAbstractService {
                 fields.eventDate() != null ? fields.eventDate() : board.getEvntDt(),
                 request.qnaSttsCd() != null ? request.qnaSttsCd() : board.getQnaSttsCd(),
                 request.qnaCatCd() != null ? request.qnaCatCd() : board.getQnaCatCd(),
-                resolveSecretYn(master, request.scrtYn(), board.getScrtYn()));
+                secretYn);
     }
 
     @Transactional(propagation = Propagation.SUPPORTS)
@@ -401,6 +411,28 @@ public class BoardService extends BaseAbstractService {
         Board board = accessGate.findPostInBoard(bbsId, pstSn);
         SecurityUtil.assertOwnerOrPermissionByEsntlId(board.getUserId(), "BOARD_DELETE_ALL");
         board.delete();
+        revisions.deleteAll(pstSn);
+    }
+
+    /** 글을 고치기 전 내용의 목록(ADR-0077). 지금 그 글을 고칠 수 있는 사람 가운데 작성자는 모두, 남은 자기가 고친 것만 받는다. */
+    @Transactional(readOnly = true)
+    public List<BoardRevisionDto> getPostRevisions(@NonNull String bbsId, @NonNull Long pstSn) {
+        accessGate.loadWritableMaster(bbsId, false);
+        return revisions.list(findOwnedPost(bbsId, pstSn));
+    }
+
+    /** 고치기 전 제목과 본문 하나. 볼 수 없는 이력은 없는 이력과 같다(404). */
+    @Transactional(readOnly = true)
+    public BoardRevisionDetailDto getPostRevision(@NonNull String bbsId, @NonNull Long pstSn, @NonNull Long pstRvsnSn) {
+        accessGate.loadWritableMaster(bbsId, false);
+        return revisions.get(findOwnedPost(bbsId, pstSn), pstRvsnSn);
+    }
+
+    /** 글의 작성자가 이력 하나를 지운다. */
+    @Transactional
+    public void deletePostRevision(@NonNull String bbsId, @NonNull Long pstSn, @NonNull Long pstRvsnSn) {
+        accessGate.loadWritableMaster(bbsId, false);
+        revisions.delete(findOwnedPost(bbsId, pstSn), pstRvsnSn);
     }
 
     private void assertCreatablePostPolicy(

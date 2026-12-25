@@ -8,7 +8,7 @@ import { helpCenterAvailable } from '../board-usage';
 import { BOARD_SETTING_TEXT, type PrivatePostPolicy, type SettingValueText } from './board-setting-values';
 
 export type FieldKey = 'bbsTtl' | 'bbsExpln' | 'useYn' | 'ansYn' | 'stsfdgYn' | 'fileAtchPsbltyYn' | 'atchPsbltyFileQty' | 'atchPsbltyFileSz'
-  | 'rsvtPstgPsbltyYn' | 'upendFixPsbltyYn' | 'upendFixUplmtNocs' | 'upendFixBscDayCnt' | 'prvtPstPlcyCd' | 'rcmdtnUseYn';
+  | 'rsvtPstgPsbltyYn' | 'upendFixPsbltyYn' | 'upendFixUplmtNocs' | 'upendFixBscDayCnt' | 'prvtPstPlcyCd' | 'rcmdtnUseYn' | 'hstryMngYn';
 export type Draft = Partial<Record<FieldKey, string | number>>;
 
 /** 지금 유효한 상단 고정 수(서버 값). 상한을 낮출 때만 읽는다. */
@@ -128,6 +128,12 @@ export const FIELDS: readonly {
     key: 'rcmdtnUseYn', label: '추천 받기', format: shown(BOARD_SETTING_TEXT.rcmdtnUseYn),
     impact: (value) => (value === 'N' ? '새 추천만 막습니다. 쌓인 추천 수는 그대로이고, 각자 자기 추천은 거둘 수 있습니다.' : null),
   },
+  {
+    key: 'hstryMngYn', label: '수정 이력 남기기', format: shown(BOARD_SETTING_TEXT.hstryMngYn),
+    impact: (value) => (value === 'Y'
+      ? '앞으로 글을 고칠 때마다 고치기 전 제목과 본문이 남습니다. 작성자가 지우려고 고친 내용도 남습니다.'
+      : '앞으로 고치는 글은 남기지 않습니다. 이미 남은 이력은 그대로이고, 작성자가 하나씩 지울 수 있습니다.'),
+  },
 ];
 
 export const DESIGNATION_PURPOSES: Readonly<Record<string, string>> = {
@@ -186,6 +192,7 @@ export function baselineOf(detail: BoardMasterDetail): Record<FieldKey, string |
     upendFixBscDayCnt: detail.upendFixBscDayCnt,
     prvtPstPlcyCd: toPrivatePostPolicy(detail.prvtPstPlcyCd),
     rcmdtnUseYn: detail.rcmdtnUseYn === 'N' ? 'N' : 'Y',
+    hstryMngYn: detail.hstryMngYn === 'Y' ? 'Y' : 'N',
   };
 }
 

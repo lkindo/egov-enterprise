@@ -3,13 +3,17 @@ import { Page, expect } from '@playwright/test';
 export class SearchPage {
     constructor(private page: Page) {}
 
+    private input() {
+        return this.page.getByRole('textbox', { name: '통합검색어', exact: true });
+    }
+
     async navigate() {
         await this.page.goto('/search', { waitUntil: 'domcontentloaded' });
-        await expect(this.page.getByPlaceholder(/임직원 또는 바로가기 이름을 입력하세요/)).toBeVisible();
+        await expect(this.input()).toBeVisible();
     }
 
     async performSearch(query: string) {
-        const input = this.page.getByPlaceholder(/임직원 또는 바로가기 이름을 입력하세요/);
+        const input = this.input();
         await input.fill(query);
         await Promise.all([
             this.page.waitForURL((url) => (

@@ -212,8 +212,10 @@ class BoardOpenApiDocumentationTest {
     for (String schema : java.util.List.of("BoardMasterDetailResponse", "BoardMetaDto")) {
       assertThat(schemas.path(schema).path("required").valueStream()
           .map(tools.jackson.databind.JsonNode::asString).toList())
-          .as(schema).contains("prvtPstPlcyCd", "rcmdtnUseYn");
+          .as(schema).contains("prvtPstPlcyCd", "rcmdtnUseYn", "hstryMngYn");
     }
+    assertThat(schemas.path("BoardMasterDto").path("properties").has("hstryMngYn"))
+        .as("새 게시판은 이력을 남기지 않는 채로 시작한다 — 생성 요청은 값을 받지 않는다").isFalse();
     for (String schema : java.util.List.of("BoardMasterUpdateRequest", "BoardMasterDto", "BoardMetaDto",
         "BoardMasterDetailResponse")) {
       tools.jackson.databind.JsonNode properties = schemas.path(schema).path("properties");

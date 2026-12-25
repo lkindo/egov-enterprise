@@ -57,10 +57,28 @@ export type BoardInitialData = Omit<Partial<BoardFormValues>, 'version' | 'qnaSt
   postingStatus?: BoardPostingStatus | null;
 };
 
+/** 수정 화면을 무엇으로 열지. 정해 두면 초안 복구를 다시 묻지 않는다. */
+export type BoardOpening =
+  | { readonly kind: 'draft' }
+  /** 수정 이력의 제목과 본문. notice 는 무엇을 불러왔는지 알리는 문장이다. */
+  | { readonly kind: 'revision'; readonly title: string; readonly content: string; readonly notice: string };
+
 export interface BoardRegistClientProps {
   initialData?: BoardInitialData | null;
   bbsId: string;
   pstSn?: number;
+  opening?: BoardOpening;
+}
+
+/** 초안이 저장된 글과 다른가. 공개였던 글을 비밀글로 쓰던 초안도 다르다. */
+export function draftDiffersFromSaved(
+  draft: { title: string; content: string; secret?: boolean } | null,
+  saved: BoardInitialData | null | undefined,
+  secretRequired: boolean,
+): boolean {
+  if (!draft) return false;
+  return draft.title !== (saved?.pstTtl ?? '') || draft.content !== (saved?.pstCn ?? '')
+    || (draft.secret === true && !secretRequired && saved?.scrtYn !== 'Y');
 }
 
 export type AttachmentItem = Awaited<ReturnType<typeof fileService.getFileList>>[number];

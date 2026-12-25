@@ -57,9 +57,9 @@ function boundaryErrors(source, profile, feature, moderation = moderationSource)
   const domains = new Set(presetComposition(profile).resolvedDomains);
   const errors = [];
   if (feature === 'search') {
-    if (!text.includes('userSearchService.searchAssignableUsers(query)') || !text.includes('menuService.getHeadMenus()')) errors.push('core search was removed');
-    if (!domains.has('board') && /boardUserService|ArticleResultItem|ArrowRight|MessageSquare|id: ['"]articles['"]/.test(text)) errors.push(`excluded board search leaked into ${profile}`);
-    if (domains.has('board') && !text.includes('boardUserService.searchPosts(query)')) errors.push('included board search was removed');
+    if (!text.includes('userSearchService.searchAssignableUsers(keyword)') || !text.includes('menuService.getHeadMenus()')) errors.push('core search was removed');
+    // 게시글·일정·결재·보고의 칸은 search-sources 기여다(ADR-0076). 검색 화면은 어느 구성에서도 기능의 검색을 직접 부르지 않는다.
+    if (/boardUserService|searchBoardPosts|searchSchedules|searchApprovals|searchReports/.test(text)) errors.push('a feature search returned to the shell');
   }
   if (feature === 'monitoring') {
     for (const call of ['auditAdminService.getAuditLogs', 'systemLogAdminService.getSystemLogs', 'systemLogAdminService.getLoginLogs']) {
@@ -133,9 +133,9 @@ test('a page marker block cannot carry a redirect call or a return, and next.con
 });
 
 test('unscoped optional imports and removed shared service calls are reproducible reds', () => {
-  const importLeak = sources.search.replace('/* reusable-base:board:start */', '').replace('/* reusable-base:board:end */', '');
-  assert.match(boundaryErrors(importLeak, 'core', 'search').join('\n'), /excluded board search/);
-  const deletedCoreSearch = sources.search.replace('userSearchService.searchAssignableUsers(query)', 'Promise.resolve([])');
+  const leakedSearch = `${sources.search}\nexport const leaked = searchBoardPosts;\n`;
+  assert.match(boundaryErrors(leakedSearch, 'core', 'search').join('\n'), /a feature search returned to the shell/);
+  const deletedCoreSearch = sources.search.replace('userSearchService.searchAssignableUsers(keyword)', 'Promise.resolve([])');
   assert.match(boundaryErrors(deletedCoreSearch, 'core', 'search').join('\n'), /core search was removed/);
   // [허브 분해 H6] 확인 뒤 대행 삭제 통제는 감시 허브가 아니라 댓글 및 평가 관리 화면에 있다 — 그 화면의 소스를 바꿔 본다.
   if (moderationSource !== null) {

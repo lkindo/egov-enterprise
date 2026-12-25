@@ -204,6 +204,25 @@ class BoardMasterServiceTest {
     }
 
     @Test
+    @DisplayName("[ADR-0077] 새 게시판은 수정 이력을 남기지 않고, 설정에서 켜고 끈 것이 설정 변경 이력에 남는다")
+    void revisionHistoryStartsOffAndRecordsTheChange() {
+        BoardMaster entity = BoardMaster.builder().bbsId("BBS_WIKI").bbsTtl("위키").useYn("Y").build();
+        ReflectionTestUtils.setField(entity, "version", 0);
+        given(boardMasterRepository.findById("BBS_WIKI")).willReturn(Optional.of(entity));
+        assertThat(entity.keepsRevisions()).isFalse();
+
+        boardMasterService.updateBoardMaster("user1", "BBS_WIKI",
+                BoardMasterUpdateRequest.builder().useYn("Y").hstryMngYn("Y").version(0).build());
+
+        assertThat(entity.keepsRevisions()).isTrue();
+        assertThat(entity.getLastMdfrId()).isEqualTo("user1");
+        verify(changeRecorder).recordBoard("BBS_WIKI", SETTING, "수정 이력 남기기", "N", "Y");
+
+        boardMasterService.updateBoardMaster("user1", "BBS_WIKI", BoardMasterUpdateRequest.builder().useYn("Y").version(0).build());
+        assertThat(entity.keepsRevisions()).as("보내지 않으면 저장값을 둔다").isTrue();
+    }
+
+    @Test
     @DisplayName("[ADR-0040 결정 6·7·10] 읽은 버전이 다르면 비밀글 정책·추천 받기도 덮지 않는다")
     void updateBoardMaster_staleVersionDoesNotOverwritePostPolicies() {
         BoardMaster entity = BoardMaster.builder().bbsId("BBS_02").bbsTtl("Current").useYn("Y").build();
@@ -526,6 +545,7 @@ class BoardMasterServiceTest {
         assertThat(entity.getRcmdtnUseYn()).isEqualTo("N");
         verify(changeRecorder).recordBoard(id, SETTING, "비밀글 정책", "NONE", "REQUIRED");
         verify(changeRecorder).recordBoard(id, SETTING, "추천 받기", "Y", "N");
+        verify(changeRecorder).recordBoard(id, SETTING, "수정 이력 남기기", "N", "N");
         verifyNoMoreInteractions(changeRecorder);
     }
 

@@ -472,7 +472,7 @@ class BoardRepositoryTest {
         // 2. Content search (1)
         condition.setSearchWrd("Special");
         condition.setSearchCnd("1");
-        results = boardRepository.searchArticles(condition, PageRequest.of(0, 10));
+        results = withoutSearchText().searchArticles(condition, PageRequest.of(0, 10));
         assertThat(results.getContent()).hasSize(1);
         assertThat(results.getContent().get(0).getPstTtl()).isEqualTo("Other Topic");
 
@@ -715,7 +715,7 @@ class BoardRepositoryTest {
 
         nonOwner.setSearchCnd("1");
         nonOwner.setSearchWrd("secret-content-oracle-marker");
-        Page<BoardSearchResult> contentOracle = boardRepository.searchArticles(
+        Page<BoardSearchResult> contentOracle = withoutSearchText().searchArticles(
                 nonOwner, PageRequest.of(0, 10));
         assertThat(contentOracle.getContent()).isEmpty();
         assertThat(contentOracle.getTotalElements()).isZero();
@@ -723,7 +723,7 @@ class BoardRepositoryTest {
         BoardSearchCondition owner = visibleCondition("ESNTL_SECRET_OWNER", false);
         owner.setSearchCnd("1");
         owner.setSearchWrd("secret-content-oracle-marker");
-        assertThat(boardRepository.searchArticles(owner, PageRequest.of(0, 10)).getContent())
+        assertThat(withoutSearchText().searchArticles(owner, PageRequest.of(0, 10)).getContent())
                 .extracting(BoardSearchResult::getPstTtl)
                 .containsExactly("Secret title oracle marker");
 
@@ -733,6 +733,62 @@ class BoardRepositoryTest {
         assertThat(boardRepository.searchArticles(admin, PageRequest.of(0, 10)).getContent())
                 .extracting(BoardSearchResult::getPstTtl)
                 .containsExactly("Secret title oracle marker");
+    }
+
+    /** 태그를 걷은 본문 열(V2_182)은 PostgreSQL 에만 있다. H2 에서는 그 열이 없는 벤더의 본문 검색(원문)을 본다. */
+    private BoardRepositoryImpl withoutSearchText() {
+        return new BoardRepositoryImpl(em, new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                .getBeanProvider(nuri.foundation.core.persistence.VendorSqlDialect.class));
+    }
+
+    @Test
+    @DisplayName("통합 검색의 제목 단계는 대소문자를 가리지 않고, 검색어의 % 와 _ 를 글자 그대로 찾으며, 상한까지만 읽는다")
+    void titleMatchesIgnoreCaseAndTreatWildcardsLiterally() {
+        for (String title : List.of("VPN 접속 안내", "vpn 신청서", "진행률 100% 달성", "진행률 1000 달성", "a_b 규격", "acb 규격")) {
+            boardRepository.save(Board.builder().bbsId(testMaster.getBbsId()).pstTtl(title).pstCn("b").useYn("Y").build());
+        }
+        em.flush();
+        em.clear();
+
+        assertThat(titleMatches("Vpn", 10)).containsExactlyInAnyOrder("VPN 접속 안내", "vpn 신청서");
+        assertThat(titleMatches("100%", 10)).containsExactly("진행률 100% 달성");
+        assertThat(titleMatches("a_b", 10)).containsExactly("a_b 규격");
+        assertThat(titleMatches("진행률", 1)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("통합 검색의 제목 단계는 커뮤니티 게시판과 사용 안 함 게시판의 글을 뺀다")
+    void titleMatchesExcludeCommunityAndInactiveBoards() {
+        boardMasterRepository.save(BoardMaster.builder().bbsId("BBS_SRCH_CMNTY").bbsTtl("커뮤니티").bbsTypeCd("COM004")
+                .bbsAtrbCd("COM009").useYn("Y").cmntySn(78L).build());
+        boardMasterRepository.save(BoardMaster.builder().bbsId("BBS_SRCH_OFF").bbsTtl("닫힘").bbsTypeCd("COM004")
+                .bbsAtrbCd("COM009").useYn("N").build());
+        for (String board : List.of(testMaster.getBbsId(), "BBS_SRCH_CMNTY", "BBS_SRCH_OFF")) {
+            boardRepository.save(Board.builder().bbsId(board).pstTtl("범위확인 " + board).pstCn("b").useYn("Y").build());
+        }
+        em.flush();
+        em.clear();
+
+        assertThat(titleMatches("범위확인", 10)).containsExactly("범위확인 " + testMaster.getBbsId());
+    }
+
+    @Test
+    @DisplayName("태그를 걷은 본문 열이 없는 벤더는 본문 단계에서 아무것도 찾지 않는다")
+    void bodyMatchesAreEmptyWithoutTheSearchText() {
+        assertThat(withoutSearchText().findBodyMatches("본문", "20261023", 10)).isEmpty();
+        assertThat(BoardRepositoryImpl.searchTextAvailable(null)).isFalse();
+        assertThat(BoardRepositoryImpl.searchTextAvailable(new nuri.foundation.core.persistence.PostgresqlSqlDialect())).isTrue();
+        assertThat(BoardRepositoryImpl.searchTextAvailable(new nuri.foundation.core.persistence.OracleSqlDialect())).isFalse();
+    }
+
+    private List<String> titleMatches(String keyword, int limit) {
+        BoardSearchCondition condition = new BoardSearchCondition();
+        condition.setUseYn("Y");
+        condition.setExcludeCommunityBoards(true);
+        condition.setSearchCnd("0");
+        condition.setSearchWrd(keyword);
+        condition.setSecretPostAdminOverride(true);
+        return boardRepository.findTitleMatches(condition, limit).stream().map(BoardSearchResult::getPstTtl).toList();
     }
 
     private BoardSearchCondition visibleCondition(String viewerEsntlId, boolean secretPostAdminOverride) {

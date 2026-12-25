@@ -20,11 +20,13 @@ import nuri.business.service.schedule.dto.ScheduleInvitationDto;
 import nuri.business.service.schedule.dto.ScheduleMapper;
 import nuri.business.service.schedule.dto.ScheduleOccurrenceDto;
 import nuri.business.service.schedule.dto.ScheduleRepeatDto;
+import nuri.business.service.schedule.dto.ScheduleSearchItemDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.util.EntityVersions;
 import nuri.foundation.core.util.ServiceTime;
 import nuri.foundation.core.validation.Ymd;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.orm.ObjectRetrievalFailureException;
@@ -41,7 +43,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -121,6 +125,32 @@ public class ScheduleService {
             return raw;
         }
         return raw.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+    }
+
+    /** 통합 검색이 한 번에 돌려주는 일정 수. */
+    public static final int SEARCH_MAX_RESULTS = 10;
+    private static final int SEARCH_MIN_KEYWORD_LENGTH = 2;
+    /** 회차를 묶기 전에 읽는 행 수. 반복 하나의 회차 상한({@link ScheduleRepeat#MAX_OCCURRENCES})이 결과를 다 차지하지 않을 만큼 둔다. */
+    private static final int SEARCH_SCAN_ROWS = ScheduleRepeat.MAX_OCCURRENCES * SEARCH_MAX_RESULTS;
+
+    /**
+     * 통합 검색(ADR-0076). 월별 캘린더에 보이는 일정을 이름으로 찾는다. 같은 반복의 회차는 하나로 묶어 다음 회차를, 모두 지났으면 마지막
+     * 회차를 돌려준다.
+     */
+    public List<ScheduleSearchItemDto> searchCalendar(String userId, String keyword) {
+        String trimmed = keyword == null ? "" : keyword.trim();
+        if (!hasText(userId) || trimmed.length() < SEARCH_MIN_KEYWORD_LENGTH) {
+            return List.of();
+        }
+        String pattern = "%" + escapeLike(trimmed.toLowerCase(Locale.ROOT)) + "%";
+        Set<Long> seenRepeats = new HashSet<>();
+        return scheduleRepository.searchCalendar(userId, resolveDeptId(userId), pattern,
+                        LocalDate.now(ServiceTime.clock()).format(DateTimeFormatter.BASIC_ISO_DATE), Limit.of(SEARCH_SCAN_ROWS)).stream()
+                .filter(row -> row.reptSchdlSn() == null || seenRepeats.add(row.reptSchdlSn()))
+                .limit(SEARCH_MAX_RESULTS)
+                .map(row -> new ScheduleSearchItemDto(row.schdlSn(), row.schdlNm(), row.schdlSeCd(), row.schdlBgngYmd(),
+                        row.schdlEndYmd(), row.reptSchdlSn() != null))
+                .toList();
     }
 
     /** 캘린더용 월별 조회 — 내 일정·우리 부서 일정·전사 일정과 내가 참석자인 일정을 합쳐서 돌려준다. */

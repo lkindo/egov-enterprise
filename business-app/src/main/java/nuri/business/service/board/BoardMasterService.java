@@ -340,6 +340,7 @@ public class BoardMasterService extends BaseAbstractService {
         entity.changePostPolicies(
                 coalesce(request.getPrvtPstPlcyCd(), entity.getPrvtPstPlcyCd()),
                 coalesce(request.getRcmdtnUseYn(), entity.getRcmdtnUseYn()));
+        entity.changeRevisionHistory(coalesce(request.getHstryMngYn(), entity.getHstryMngYn()));
 
         SettingSnapshot after = SettingSnapshot.of(entity);
         // 바뀐 값이 없으면 수정자도 쓰지 않는다 — 수정자만 바뀌어도 행이 고쳐져 버전이 올라, 그 사이 설정을 연 다른 운영자가
@@ -404,7 +405,7 @@ public class BoardMasterService extends BaseAbstractService {
     private record SettingSnapshot(String bbsTtl, String bbsExpln, String ansPsbltyYn, String fileAtchPsbltyYn,
             Integer atchPsbltyFileQty, Long atchPsbltyFileSz, String ansYn, String stsfdgYn, String useYn,
             String rsvtPstgPsbltyYn, String upendFixPsbltyYn, BigInteger upendFixUplmtNocs,
-            BigInteger upendFixBscDayCnt, String prvtPstPlcyCd, String rcmdtnUseYn) {
+            BigInteger upendFixBscDayCnt, String prvtPstPlcyCd, String rcmdtnUseYn, String hstryMngYn) {
         static final String USE_ITEM = "게시판 사용";
 
         static SettingSnapshot of(BoardMaster master) {
@@ -412,7 +413,7 @@ public class BoardMasterService extends BaseAbstractService {
                     master.getFileAtchPsbltyYn(), master.getAtchPsbltyFileQty(), master.getAtchPsbltyFileSz(),
                     master.getAnsYn(), master.getStsfdgYn(), master.getUseYn(), master.getRsvtPstgPsbltyYn(),
                     master.getUpendFixPsbltyYn(), master.getUpendFixUplmtNocs(), master.getUpendFixBscDayCnt(),
-                    master.getPrvtPstPlcyCd(), master.getRcmdtnUseYn());
+                    master.getPrvtPstPlcyCd(), master.getRcmdtnUseYn(), master.getHstryMngYn());
         }
 
         void recordChangesTo(SettingSnapshot after, String bbsId, BoardChangeRecorder recorder) {
@@ -431,6 +432,7 @@ public class BoardMasterService extends BaseAbstractService {
             recorder.recordBoard(bbsId, setting, "상단 고정 기본 일수", upendFixBscDayCnt, after.upendFixBscDayCnt);
             recorder.recordBoard(bbsId, setting, "비밀글 정책", prvtPstPlcyCd, after.prvtPstPlcyCd);
             recorder.recordBoard(bbsId, setting, "추천 받기", rcmdtnUseYn, after.rcmdtnUseYn);
+            recorder.recordBoard(bbsId, setting, "수정 이력 남기기", hstryMngYn, after.hstryMngYn);
             recorder.recordBoard(bbsId, BoardChangeRecorder.ChangeType.USE, USE_ITEM, useYn, after.useYn);
         }
     }

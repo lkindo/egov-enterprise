@@ -1358,6 +1358,13 @@
   },
   {
     "method": "GET",
+    "path": "/api/v1/approvals/search",
+    "handler": "nuri.api.controller.business.approval.ApprovalApiController#searchApprovals",
+    "access": "PERMISSION",
+    "permission": "APPROVAL_READ"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/approvals/task-types",
     "handler": "nuri.api.controller.business.approval.ApprovalApiController#getTaskTypes",
     "access": "PERMISSION",
@@ -1481,6 +1488,27 @@
     "handler": "nuri.api.controller.business.board.BoardApiController#deletePost",
     "access": "PERMISSION",
     "permission": "BOARD_DELETE"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/boards/{bbsId}/posts/{pstSn}/revisions",
+    "handler": "nuri.api.controller.business.board.BoardApiController#getPostRevisions",
+    "access": "PERMISSION",
+    "permission": "BOARD_UPDATE"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/boards/{bbsId}/posts/{pstSn}/revisions/{pstRvsnSn}",
+    "handler": "nuri.api.controller.business.board.BoardApiController#getPostRevision",
+    "access": "PERMISSION",
+    "permission": "BOARD_UPDATE"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/boards/{bbsId}/posts/{pstSn}/revisions/{pstRvsnSn}",
+    "handler": "nuri.api.controller.business.board.BoardApiController#deletePostRevision",
+    "access": "PERMISSION",
+    "permission": "BOARD_UPDATE"
   },
   {
     "method": "GET",
@@ -2242,6 +2270,13 @@
     "method": "GET",
     "path": "/api/v1/schedules/monthly",
     "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#getMonthlySchedule",
+    "access": "PERMISSION",
+    "permission": "SCHEDULE_READ"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/schedules/search",
+    "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#searchSchedules",
     "access": "PERMISSION",
     "permission": "SCHEDULE_READ"
   },

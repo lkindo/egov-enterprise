@@ -58,7 +58,7 @@ const DETAIL = {
   // [2026-10-23 ADR-0040 결정 5·6] 상세 응답의 필수 필드(NOT NULL DEFAULT 'N'·5·30 컬럼)다.
   upendFixPsbltyYn: 'N', upendFixUplmtNocs: 5, upendFixBscDayCnt: 30,
   // [2026-10-23 ADR-0040 결정 6·7] 상세 응답의 필수 필드(NOT NULL DEFAULT 'NONE'·'Y' 컬럼)다.
-  prvtPstPlcyCd: 'NONE', rcmdtnUseYn: 'Y',
+  prvtPstPlcyCd: 'NONE', rcmdtnUseYn: 'Y', hstryMngYn: 'N',
 };
 
 // 메뉴 원장·그룹 스냅숏(메뉴·접근 탭과 같은 판정 — board-menu-links). 활성 메뉴 하나는 일반 그룹에 보이고, 하나는 비활성이다.
@@ -401,6 +401,21 @@ describe('BoardSettingsTab', () => {
     fireEvent.click(within(review).getByRole('button', { name: '설정 저장' }));
     await waitFor(() => expect(mocks.updateBoardMaster).toHaveBeenCalledOnce());
     expect(mocks.updateBoardMaster.mock.calls[0]![1]).toMatchObject({ prvtPstPlcyCd: 'REQUIRED', rcmdtnUseYn: 'Y', version: 4 });
+  });
+
+  it('수정 이력 남기기를 켜면 지우려고 고친 내용도 남는다고 말하고 설정 요청에 싣는다', async () => {
+    renderTab();
+    const history = screen.getByRole('switch', { name: /수정 이력 남기기/ });
+    expect(history).not.toBeChecked();
+    fireEvent.click(history);
+
+    const review = await openReview();
+    expect(reviewRows(review)).toEqual([
+      '수정 이력 남기기남기지 않음남김앞으로 글을 고칠 때마다 고치기 전 제목과 본문이 남습니다. 작성자가 지우려고 고친 내용도 남습니다.',
+    ]);
+    fireEvent.click(within(review).getByRole('button', { name: '설정 저장' }));
+    await waitFor(() => expect(mocks.updateBoardMaster).toHaveBeenCalledOnce());
+    expect(mocks.updateBoardMaster.mock.calls[0]![1]).toMatchObject({ hstryMngYn: 'Y', rcmdtnUseYn: 'Y' });
   });
 
   // [2026-10-23 ADR-0040 결정 6] 추천 받기를 꺼도 쌓인 수는 그대로이고 자기 추천은 거둘 수 있다.

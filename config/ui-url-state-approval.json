@@ -200,8 +200,8 @@
           "URL-96F20A970F7EE9",
           "URL-982EF0338E4075",
           "URL-9BB87E67660E37",
-          "URL-A002FBBCCAD90B",
           "URL-A522ED7EDB6F9D",
+          "URL-A5C5666F867C9A",
           "URL-A7235A35B2F19D",
           "URL-B2646326350E73",
           "URL-B5A56C7D3A385E",
@@ -461,6 +461,27 @@
       "selector": {
         "stateItemNames": [
           "status"
+        ]
+      },
+      "reviewState": "proposed",
+      "dataClass": "unverified",
+      "privacyReview": "unverified",
+      "authorizationReview": "unverified",
+      "owner": "security/privacy + FE/domain owner",
+      "reviewBy": "2027-03-31",
+      "approvals": {
+        "securityPrivacy": null,
+        "domain": null
+      }
+    },
+    {
+      "classId": "opened-record",
+      "description": "doc·report·revision — 목록이나 수정 화면이 바로 열 자료의 번호. 결재 문서 번호, 보고의 종류와 번호(WORK-12), 게시글 수정 이력 번호다. 화면은 형식에 맞는 값만 읽고, 볼 수 있는지는 서버가 그 자료의 조회에서 판정한다. 보고함은 연 뒤 주소에서 지운다. 사람 검토 전이다.",
+      "selector": {
+        "stateItemNames": [
+          "doc",
+          "report",
+          "revision"
         ]
       },
       "reviewState": "proposed",

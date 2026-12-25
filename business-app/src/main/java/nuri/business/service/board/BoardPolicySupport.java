@@ -14,8 +14,6 @@ import nuri.business.service.board.dto.PostingStatus;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.validation.Ymd;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -85,12 +83,6 @@ final class BoardPolicySupport {
         condition.setPinFirst(false);
         bindCurrentViewerVisibility(condition, today);
         return condition;
-    }
-
-    /** 통합 검색은 첫 페이지 상한만 제공한다 — 페이지를 넘겨 가며 전량 수집하는 경로를 만들지 않는다. */
-    static Pageable capGlobalSearchPageable(Pageable pageable, int maxResults) {
-        int size = Math.min(pageable.getPageSize(), maxResults);
-        return PageRequest.of(0, size);
     }
 
     static BoardStatsResponse toStatsResponse(BoardStatsResult stats) {

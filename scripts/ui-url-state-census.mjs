@@ -52,7 +52,7 @@ const DEFAULT_REPO_ROOT = resolve(dirname(SCRIPT_PATH), '..');
 const DEFAULT_MANIFEST_PATH = join(DEFAULT_REPO_ROOT, 'config', 'ui-url-state-census.json');
 const CENSUS_AUTHORITY = 'generated-url-state-census-not-policy';
 const URL_STATE_DECISION_REF = 'docs/02-architecture/decisions/ADR-0009-controlled-url-search-state.md';
-const UNRESOLVED_CLASSES = ['path-intent', 'hand-assembled-segment', 'opaque', 'content-page-path', 'status-filter'];
+const UNRESOLVED_CLASSES = ['path-intent', 'hand-assembled-segment', 'opaque', 'content-page-path', 'status-filter', 'opened-record'];
 const URL_STATE_OVERLAY_AUTHORITY = 'non-normative-url-state-class-registry';
 const URL_SEARCH_STATE_ITEM_NAMES = ['q', 'searchCnd', 'searchWrd'];
 // ADR-0018: 기존 검토 일정은 보존한다. 날짜 경과는 별도 운영 검토에서 보고하며,

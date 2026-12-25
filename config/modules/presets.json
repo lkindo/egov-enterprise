@@ -76,6 +76,10 @@
             "reason": "게시판 운영 질의(게시 기간 집행·게시 기준일 정렬·뒤 배치의 상단 고정·추천 취소)를 실제 PostgreSQL 로 본다 — HQL 날짜 번역과 NULL 정렬은 H2 와 다르다. 게시판 기능이 없는 구성에서는 대상 저장소·서비스와 게시판 표가 없다."
           },
           {
+            "file": "api-server/src/test/java/nuri/api/schema/BoardSearchAndRevisionIntegrationTest.java",
+            "reason": "글 본문 검색(태그를 걷은 생성 열)과 글의 수정 이력을 실제 PostgreSQL 로 본다 — 생성 열은 H2 에 없다. 게시판 기능이 없는 구성에서는 대상 서비스와 게시판 표가 없다."
+          },
+          {
             "file": "api-server/src/test/java/nuri/api/schema/SurveySubmissionConcurrencyIntegrationTest.java",
             "reason": "survey 응답 동시성 통합 테스트. 설문 기능이 없는 구성에서는 검사 대상 자체가 없다."
           },
@@ -635,6 +639,10 @@
             "reason": "게시판 운영 질의(게시 기간 집행·게시 기준일 정렬·뒤 배치의 상단 고정·추천 취소)를 실제 PostgreSQL 로 본다 — HQL 날짜 번역과 NULL 정렬은 H2 와 다르다. 게시판 기능이 없는 구성에서는 대상 저장소·서비스와 게시판 표가 없다."
           },
           {
+            "file": "api-server/src/test/java/nuri/api/schema/BoardSearchAndRevisionIntegrationTest.java",
+            "reason": "글 본문 검색(태그를 걷은 생성 열)과 글의 수정 이력을 실제 PostgreSQL 로 본다 — 생성 열은 H2 에 없다. 게시판 기능이 없는 구성에서는 대상 서비스와 게시판 표가 없다."
+          },
+          {
             "file": "api-server/src/test/java/nuri/api/schema/SmsDeliveryStateIntegrationTest.java",
             "reason": "SMS 수신 행의 발송 claim·commit 콜백·확정 영수증·중복 발송 방지 검증이다. 문자 기능이 없는 구성에서는 대상 서비스와 테이블이 없다."
           },
@@ -891,6 +899,10 @@
           {
             "file": "api-server/src/test/java/nuri/api/schema/BoardOperationsPostgresIntegrationTest.java",
             "reason": "게시판 운영 질의(게시 기간 집행·게시 기준일 정렬·뒤 배치의 상단 고정·추천 취소)를 실제 PostgreSQL 로 본다 — HQL 날짜 번역과 NULL 정렬은 H2 와 다르다. 게시판 기능이 없는 구성에서는 대상 저장소·서비스와 게시판 표가 없다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/BoardSearchAndRevisionIntegrationTest.java",
+            "reason": "글 본문 검색(태그를 걷은 생성 열)과 글의 수정 이력을 실제 PostgreSQL 로 본다 — 생성 열은 H2 에 없다. 게시판 기능이 없는 구성에서는 대상 서비스와 게시판 표가 없다."
           },
           {
             "file": "api-server/src/test/java/nuri/api/schema/SmsDeliveryStateIntegrationTest.java",

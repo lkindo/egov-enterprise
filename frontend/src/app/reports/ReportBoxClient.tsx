@@ -1,18 +1,20 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
-import { ReportBoxDetailDialog, opinionLabel, reportKindLabel } from '@/components/business/report/ReportBoxDetailDialog';
+import { ReportBoxDetailDialog, opinionLabel } from '@/components/business/report/ReportBoxDetailDialog';
 import { ReportBoxNav } from '@/components/business/report/ReportBoxNav';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { toDisplayYmd } from '@/lib/format-date';
 import { subscribeNotificationsChanged } from '@/lib/notifications/notification-sync';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { linkedReport, reportKey, reportKindLabel } from '@/services/business/report/report-reference';
 import { reportBoxKeys, reportBoxService, type ReportBox, type ReportBoxItem, type ReportReference } from '@/services/business/report/reportBoxService';
 
 /** 서버(ReportBoxService)가 앞에서부터 넘겨 주는 건수의 한도. */
@@ -34,7 +36,19 @@ export default function ReportBoxClient({ box }: { box: ReportBox }) {
   const [unread, setUnread] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [opened, setOpened] = useState<ReportReference | null>(null);
+  const pathname = usePathname();
+  const link = useSearchParams()?.get('report') ?? null;
+  const [opened, setOpened] = useState<ReportReference | null>(() => linkedReport(link));
+  const [appliedLink, setAppliedLink] = useState(link);
+  if (appliedLink !== link) {
+    // 같은 화면에서 다른 보고의 주소로 옮겨 왔을 때. 열어 둔 창은 바꾸지 않는다 — 쓰던 의견이 확인 없이 사라진다.
+    setAppliedLink(link);
+    if (!opened) setOpened(linkedReport(link));
+  }
+  // 연 뒤에는 주소에서 지운다. 남겨 두면 새로고침할 때마다 다시 열리고, 같은 보고를 다시 찾아 눌러도 주소가 그대로라 열리지 않는다.
+  useEffect(() => {
+    if (link !== null) window.history.replaceState(null, '', pathname ?? '/reports');
+  }, [link, pathname]);
   const condition = { box, unread, searchKeyword: keyword || undefined };
   const keyForPage = (next: number) => [...reportBoxKeys.list(condition), next, pageSize] as const;
   const reports = useQuery({
@@ -53,7 +67,7 @@ export default function ReportBoxClient({ box }: { box: ReportBox }) {
   const total = reports.data?.total ?? 0;
   const beyondDepth = total > MAX_DEPTH;
   // 번호는 종류 안에서만 하나다.
-  const rows = (reports.data?.list ?? []).map((item) => ({ ...item, rowId: `${item.kind}-${item.reportSn}` }));
+  const rows = (reports.data?.list ?? []).map((item) => ({ ...item, rowId: reportKey(item) }));
 
   const columns: Column<ReportBoxItem & { rowId: string }>[] = [
     { header: '종류', className: 'whitespace-nowrap lg:w-28', accessor: (item) => reportKindLabel(item.kind) },
@@ -115,7 +129,7 @@ export default function ReportBoxClient({ box }: { box: ReportBox }) {
         }}
       />
       {beyondDepth && <p className="text-xs text-muted-foreground">최근 1만 건까지만 넘겨 볼 수 있습니다. 그보다 오래된 보고는 제목으로 찾아 주세요.</p>}
-      {opened && <ReportBoxDetailDialog key={`${opened.kind}-${opened.reportSn}`} reference={opened} onClose={close} />}
+      {opened && <ReportBoxDetailDialog key={reportKey(opened)} reference={opened} onClose={close} />}
     </WorkListPage>
   );
 }

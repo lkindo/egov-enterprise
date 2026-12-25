@@ -68,6 +68,8 @@ class BoardServiceTest {
     @Mock
     private nuri.business.domain.board.BoardRecommendationRepository recommendationRepository;
     @Mock
+    private nuri.business.domain.board.BoardRevisionRepository revisionRepository;
+    @Mock
     private BoardChangeRecorder changeRecorder;
     @Mock
     private Timer timer;
@@ -105,6 +107,7 @@ class BoardServiceTest {
                 // 아래 FAQ 테스트들의 기존 리터럴 기대값을 그대로 두어 기본값 동작 불변을 검증한다.
                 new nuri.business.core.config.BoardIdProperties(),
                 recommendationRepository,
+                revisionRepository,
                 // [2026-09-08 PD-CMTY-001] 커뮤니티 접근 포트. 대부분의 시나리오는 귀속 없는 게시판이라
                 //   호출되지 않으며, 귀속 게시판 테스트만 이 목의 응답을 지정한다.
                 communityBoardAccess);
@@ -1794,17 +1797,16 @@ class BoardServiceTest {
     @Test
     @DisplayName("통합 검색 - 게시판을 한정하지 않고 제목으로 활성 글을 찾는다")
     void searchAcrossBoards_searchesTitlesWithoutBoardFilter() {
-        Pageable pageable = PageRequest.of(0, 20);
         org.mockito.ArgumentCaptor<BoardSearchCondition> captor =
                 org.mockito.ArgumentCaptor.forClass(BoardSearchCondition.class);
-        given(boardRepository.searchArticles(captor.capture(), any(Pageable.class)))
-                .willReturn(new PageImpl<>(Collections.singletonList(
-                        BoardSearchResult.builder().pstSn(7L).pstTtl("연차 신청 안내").build())));
+        given(boardRepository.findTitleMatches(captor.capture(), eq(20))).willReturn(Collections.singletonList(
+                BoardSearchResult.builder().pstSn(7L).pstTtl("연차 신청 안내").build()));
 
-        Page<BoardDto> result = boardService.searchAcrossBoards("연차", pageable);
+        var result = boardService.searchAcrossBoards("연차", 20);
 
-        assertThat(result.getContent()).hasSize(1);
-        assertThat(result.getContent().get(0).pstSn()).isEqualTo(7L);
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).post().pstSn()).isEqualTo(7L);
+        assertThat(result.get(0).excerpt()).as("제목으로 찾은 글에는 본문을 싣지 않는다").isNull();
 
         BoardSearchCondition condition = captor.getValue();
         // 게시판 한정 술어가 빠져야 전 게시판을 훑는다. 활성 게시판 조인은 저장소 쪽에 있다.
@@ -1819,47 +1821,57 @@ class BoardServiceTest {
     }
 
     /**
-     * 본문은 에디터 HTML 원문이라 검색하면 태그·속성이 매칭된다. 검색 대상이 제목임을
-     * 계약으로 고정해, 나중에 조용히 본문 검색으로 넓히지 못하게 한다.
+     * 본문만 맞는 글은 제목이 맞는 글을 밀어내지 않고, 제목 단계가 상한을 채우면 찾지 않는다(ADR-0076 결정 2).
      */
     @Test
-    @DisplayName("통합 검색 - 본문(searchCnd=1)으로 넓히지 않는다")
-    void searchAcrossBoards_neverSearchesContent() {
-        org.mockito.ArgumentCaptor<BoardSearchCondition> captor =
-                org.mockito.ArgumentCaptor.forClass(BoardSearchCondition.class);
-        given(boardRepository.searchArticles(captor.capture(), any(Pageable.class)))
-                .willReturn(new PageImpl<>(Collections.emptyList()));
+    @DisplayName("통합 검색 - 제목이 맞는 글 뒤에 본문만 맞는 글을 남은 수만큼 채우고 맞은 자리의 앞뒤를 싣는다")
+    void searchAcrossBoards_fillsTheRestWithBodyMatches() {
+        given(boardRepository.findTitleMatches(any(BoardSearchCondition.class), eq(3))).willReturn(java.util.List.of(
+                BoardSearchResult.builder().pstSn(1L).pstTtl("연차 안내").build()));
+        given(boardRepository.findBodyMatches("연차", TODAY, 2)).willReturn(java.util.List.of(
+                new nuri.business.domain.board.BoardBodyMatch(BoardSearchResult.builder().pstSn(2L).pstTtl("휴가 규정").bbsTtl("규정집").build(),
+                        "남은 연차는 다음 해로 넘어가지 않습니다.")));
 
-        boardService.searchAcrossBoards("공지", PageRequest.of(0, 20));
+        var result = boardService.searchAcrossBoards(" 연차 ", 3);
 
-        assertThat(captor.getValue().getSearchCnd()).isNotEqualTo("1");
+        assertThat(result).extracting(hit -> hit.post().pstSn()).containsExactly(1L, 2L);
+        assertThat(result.get(1).excerpt()).isEqualTo("남은 연차는 다음 해로 넘어가지 않습니다.");
+        assertThat(result.get(1).post().bbsTtl()).isEqualTo("규정집");
+        assertThat(result.get(1).post().pstCn()).as("본문 전체는 응답에 싣지 않는다").isNull();
+    }
+
+    @Test
+    @DisplayName("통합 검색 - 제목이 맞는 글로 상한이 차면 본문을 찾지 않는다")
+    void searchAcrossBoards_skipsBodyWhenTitlesFillTheLimit() {
+        given(boardRepository.findTitleMatches(any(BoardSearchCondition.class), eq(1))).willReturn(java.util.List.of(
+                BoardSearchResult.builder().pstSn(1L).pstTtl("연차 안내").build()));
+
+        assertThat(boardService.searchAcrossBoards("연차", 1)).hasSize(1);
+
+        verify(boardRepository, never()).findBodyMatches(anyString(), anyString(), anyInt());
     }
 
     @Test
     @DisplayName("통합 검색 - 검색어가 2자 미만이면 저장소를 조회하지 않고 빈 결과를 준다")
     void searchAcrossBoards_rejectsTooShortKeyword() {
-        assertThat(boardService.searchAcrossBoards("가", PageRequest.of(0, 20)).getContent()).isEmpty();
-        assertThat(boardService.searchAcrossBoards("", PageRequest.of(0, 20)).getContent()).isEmpty();
-        assertThat(boardService.searchAcrossBoards(null, PageRequest.of(0, 20)).getContent()).isEmpty();
-        assertThat(boardService.searchAcrossBoards("  ", PageRequest.of(0, 20)).getContent()).isEmpty();
+        assertThat(boardService.searchAcrossBoards("가", 20)).isEmpty();
+        assertThat(boardService.searchAcrossBoards("", 20)).isEmpty();
+        assertThat(boardService.searchAcrossBoards(null, 20)).isEmpty();
+        assertThat(boardService.searchAcrossBoards("  ", 20)).isEmpty();
 
-        verify(boardRepository, never()).searchArticles(any(BoardSearchCondition.class), any(Pageable.class));
+        verifyNoInteractions(boardRepository);
     }
 
     /**
      * 페이지를 넘겨 가며 전량 수집하는 경로를 만들지 않는다 — 담당자 검색 API 와 같은 이유다.
      */
     @Test
-    @DisplayName("통합 검색 - 요청 페이지·크기와 무관하게 첫 페이지 20건으로 상한을 건다")
-    void searchAcrossBoards_capsPageSizeAndPageNumber() {
-        org.mockito.ArgumentCaptor<Pageable> captor = org.mockito.ArgumentCaptor.forClass(Pageable.class);
-        given(boardRepository.searchArticles(any(BoardSearchCondition.class), captor.capture()))
-                .willReturn(new PageImpl<>(Collections.emptyList()));
+    @DisplayName("통합 검색 - 더 많이 요청해도 20건으로 상한을 건다")
+    void searchAcrossBoards_capsRequestedSize() {
+        boardService.searchAcrossBoards("공지", 500);
 
-        boardService.searchAcrossBoards("공지", PageRequest.of(9, 500));
-
-        assertThat(captor.getValue().getPageNumber()).isZero();
-        assertThat(captor.getValue().getPageSize()).isEqualTo(BoardService.GLOBAL_SEARCH_MAX_RESULTS);
+        verify(boardRepository).findTitleMatches(any(BoardSearchCondition.class), eq(BoardService.GLOBAL_SEARCH_MAX_RESULTS));
+        verify(boardRepository).findBodyMatches("공지", TODAY, BoardService.GLOBAL_SEARCH_MAX_RESULTS);
     }
 
     /**
@@ -1873,10 +1885,9 @@ class BoardServiceTest {
                 .thenReturn(Optional.of("USRCNFRM_0001"));
         org.mockito.ArgumentCaptor<BoardSearchCondition> captor =
                 org.mockito.ArgumentCaptor.forClass(BoardSearchCondition.class);
-        given(boardRepository.searchArticles(captor.capture(), any(Pageable.class)))
-                .willReturn(new PageImpl<>(Collections.emptyList()));
+        given(boardRepository.findTitleMatches(captor.capture(), anyInt())).willReturn(java.util.List.of());
 
-        boardService.searchAcrossBoards("공지", PageRequest.of(0, 20));
+        boardService.searchAcrossBoards("공지", 20);
 
         assertThat(captor.getValue().isSecretPostAdminOverride()).isFalse();
         assertThat(captor.getValue().getViewerEsntlId()).isEqualTo("USRCNFRM_0001");
@@ -1889,10 +1900,9 @@ class BoardServiceTest {
                 .hasPermission("BOARD_READ_ALL")).thenReturn(true);
         org.mockito.ArgumentCaptor<BoardSearchCondition> captor =
                 org.mockito.ArgumentCaptor.forClass(BoardSearchCondition.class);
-        given(boardRepository.searchArticles(captor.capture(), any(Pageable.class)))
-                .willReturn(new PageImpl<>(Collections.emptyList()));
+        given(boardRepository.findTitleMatches(captor.capture(), anyInt())).willReturn(java.util.List.of());
 
-        boardService.searchAcrossBoards("공지", PageRequest.of(0, 20));
+        boardService.searchAcrossBoards("공지", 20);
 
         assertThat(captor.getValue().isSecretPostAdminOverride()).isTrue();
         assertThat(captor.getValue().getViewerEsntlId()).isNull();
@@ -2479,10 +2489,12 @@ class BoardServiceTest {
         assertThat(captor.getValue().getPinned()).isTrue();
         assertThat(captor.getValue().getBaseYmd()).isEqualTo(TODAY);
 
-        Page<BoardDto> found = boardService.searchAcrossBoards("공지", PageRequest.of(0, 20));
+        given(boardRepository.findTitleMatches(captor.capture(), anyInt())).willReturn(java.util.List.of(
+                BoardSearchResult.builder().pstSn(9L).upendFixYn("Y").upendFixEndYmd(TOMORROW).build()));
+        var found = boardService.searchAcrossBoards("공지", 20);
         assertThat(captor.getValue().isPinFirst()).as("고정은 게시판 단위 개념이라 통합 검색에는 두지 않는다").isFalse();
-        assertThat(found.getContent()).extracting(BoardDto::pinned).containsOnlyNulls();
-        assertThat(found.getContent()).extracting(BoardDto::upendFixEndYmd).containsOnlyNulls();
+        assertThat(found).extracting(hit -> hit.post().pinned()).containsOnlyNulls();
+        assertThat(found).extracting(hit -> hit.post().upendFixEndYmd()).containsOnlyNulls();
     }
 
     // ── [2026-10-23 ADR-0040 B3] 비밀글 정책(결정 7)·추천 받기와 추천 취소(결정 6) ─────────────────────────────
@@ -2629,8 +2641,8 @@ class BoardServiceTest {
                 .extracting(BoardDto::scrtYn).containsExactly("N");
         assertThat(boardService.getBoardPosts("BBSMSTR_AAAAAAAAAAAA", PageRequest.of(0, 10)).getContent())
                 .extracting(BoardDto::scrtYn).containsExactly("N");
-        assertThat(boardService.searchAcrossBoards("옛 FAQ", PageRequest.of(0, 20)).getContent())
-                .extracting(BoardDto::scrtYn).containsExactly("N");
+        given(boardRepository.findTitleMatches(any(BoardSearchCondition.class), anyInt())).willReturn(java.util.List.of(legacy));
+        assertThat(boardService.searchAcrossBoards("옛 FAQ", 20)).extracting(hit -> hit.post().scrtYn()).containsExactly("N");
     }
 
     @Test
@@ -2988,10 +3000,9 @@ class BoardServiceTest {
     @DisplayName("[ADR-0043, NAV-10] 통합 검색은 결과마다 게시판 이름을 싣고, 게시판 목록은 싣지 않는다(매퍼가 옮기지 않는다)")
     void searchAcrossBoardsCarriesBoardNameOnlyInSearch() {
         BoardSearchResult row = BoardSearchResult.builder().pstSn(7L).bbsId("BBS_01").bbsTtl("업무게시판").pstTtl("연차 신청 안내").build();
-        given(boardRepository.searchArticles(any(BoardSearchCondition.class), any(Pageable.class)))
-                .willReturn(new PageImpl<>(Collections.singletonList(row)));
+        given(boardRepository.findTitleMatches(any(BoardSearchCondition.class), anyInt())).willReturn(java.util.List.of(row));
 
-        assertThat(boardService.searchAcrossBoards("연차", PageRequest.of(0, 20)).getContent().get(0).bbsTtl())
+        assertThat(boardService.searchAcrossBoards("연차", 20).get(0).post().bbsTtl())
                 .isEqualTo("업무게시판");
         assertThat(new BoardMapperImpl().toDto(row).bbsTtl()).as("목록·상세 경로는 게시판 이름을 싣지 않는다").isNull();
     }

@@ -22,6 +22,7 @@ export const BoardMasterUpdateRequestSchema = /*#__PURE__*/ (() => z.object({
   upendFixBscDayCnt: z.number().int().min(1).max(365).optional(),
   prvtPstPlcyCd: z.enum(["NONE","OPTIONAL","REQUIRED"]).optional(),
   rcmdtnUseYn: z.enum(["Y","N"]).optional(),
+  hstryMngYn: z.enum(["Y","N"]).optional(),
   version: z.number().int().min(0),
 }))();
 export type BoardMasterUpdateRequest = z.infer<typeof BoardMasterUpdateRequestSchema>;
@@ -166,6 +167,7 @@ export const BoardMasterDetailResponseSchema = /*#__PURE__*/ (() => z.object({
   upendFixBscDayCnt: z.number().int(),
   prvtPstPlcyCd: z.enum(["NONE","OPTIONAL","REQUIRED"]),
   rcmdtnUseYn: z.enum(["Y","N"]),
+  hstryMngYn: z.enum(["Y","N"]),
   authFlag: z.string().optional(),
   tmplatCours: z.string().optional(),
   version: z.number().int(),
@@ -223,6 +225,7 @@ export const BoardMasterUpdateRequestRequestSchema = /*#__PURE__*/ (() => z.obje
   upendFixBscDayCnt: z.number().int().min(1).max(365).optional(),
   prvtPstPlcyCd: z.enum(["NONE","OPTIONAL","REQUIRED"]).optional(),
   rcmdtnUseYn: z.enum(["Y","N"]).optional(),
+  hstryMngYn: z.enum(["Y","N"]).optional(),
   version: z.number().int().min(0),
 }))();
 
@@ -242,6 +245,7 @@ export const BoardMasterUpdateRequestResponseSchema = /*#__PURE__*/ (() => z.obj
   upendFixBscDayCnt: z.number().int().min(1).max(365).optional().nullable(),
   prvtPstPlcyCd: z.enum(["NONE","OPTIONAL","REQUIRED"]).optional().nullable(),
   rcmdtnUseYn: z.enum(["Y","N"]).optional().nullable(),
+  hstryMngYn: z.enum(["Y","N"]).optional().nullable(),
   version: z.number().int().min(0),
 }))();
 
@@ -477,6 +481,7 @@ export const BoardMasterDetailResponseRequestSchema = /*#__PURE__*/ (() => z.obj
   upendFixBscDayCnt: z.number().int(),
   prvtPstPlcyCd: z.enum(["NONE","OPTIONAL","REQUIRED"]),
   rcmdtnUseYn: z.enum(["Y","N"]),
+  hstryMngYn: z.enum(["Y","N"]),
   authFlag: z.string().optional(),
   tmplatCours: z.string().optional(),
   version: z.number().int(),
@@ -510,6 +515,7 @@ export const BoardMasterDetailResponseResponseSchema = /*#__PURE__*/ (() => z.ob
   upendFixBscDayCnt: z.number().int(),
   prvtPstPlcyCd: z.enum(["NONE","OPTIONAL","REQUIRED"]),
   rcmdtnUseYn: z.enum(["Y","N"]),
+  hstryMngYn: z.enum(["Y","N"]),
   authFlag: z.string().optional().nullable(),
   tmplatCours: z.string().optional().nullable(),
   version: z.number().int(),

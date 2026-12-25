@@ -96,6 +96,42 @@ class ScheduleRepositoryOrderTest {
         assertThat(ownerRange).containsExactlyElementsOf(expected);
     }
 
+    @Test
+    @DisplayName("🔐 이름 검색은 월별 캘린더와 같은 범위만 찾고, 끝나지 않은 일정이 가까운 날부터 먼저다")
+    void calendarSearchUsesTheMonthlyScopeAndPutsUpcomingFirst() {
+        saveUser("ESNTL_A", "USER_A", "DEPT_A");
+        saveUser("ESNTL_B", "USER_B", "DEPT_B");
+        save("회의 — 지난 지 오래", "20260905");
+        save("회의 — 얼마 전", "20260910");
+        save("회의 — 다음 달", "20261015");
+        save("회의 — 이번 주", "20260922");
+        save("다른 일정", "20260923");
+        for (String scope : List.of("1", "2", "3")) {
+            scheduleRepository.save(Schedule.builder().schdlNm("회의 — 남의 " + scope).schdlSeCd(scope)
+                    .schdlBgngYmd("20260930").schdlEndYmd("").schdlPicId("USER_B").schdlDeptId("DEPT_B").build());
+        }
+        scheduleRepository.save(Schedule.builder().schdlNm("회의 — 시작일이 없는 옛 전사 일정").schdlSeCd("3").schdlPicId("USER_A").build());
+        Schedule invited = scheduleRepository.saveAndFlush(Schedule.builder().schdlNm("회의 — 초대받은 개인 일정").schdlSeCd("2")
+                .schdlBgngYmd("20260925").schdlEndYmd("20260925").schdlPicId("USER_B").schdlDeptId("DEPT_B").build());
+        entityManager.persist(ScheduleAttendee.invite(invited.getSchdlSn(), "ESNTL_A"));
+        entityManager.flush();
+
+        List<String> found = search("USER_A", "DEPT_A", "%회의%");
+
+        assertThat(found).containsExactly("회의 — 이번 주", "회의 — 초대받은 개인 일정", "회의 — 남의 3", "회의 — 다음 달",
+                "회의 — 얼마 전", "회의 — 지난 지 오래");
+        assertThat(found).as("월별 캘린더가 보여 주는 것과 같다").containsExactlyInAnyOrderElementsOf(
+                java.util.stream.Stream.of("202609", "202610")
+                        .flatMap(month -> scheduleRepository.findMonthlySchedules("USER_A", "DEPT_A", month).stream())
+                        .map(Schedule::getSchdlNm).filter(name -> name.startsWith("회의")).toList());
+        assertThat(search("USER_A", "DEPT_A", "%회의!%%")).as("검색어의 % 는 글자 그대로 찾는다").isEmpty();
+    }
+
+    private List<String> search(String userId, String deptId, String pattern) {
+        return scheduleRepository.searchCalendar(userId, deptId, pattern, "20260920", org.springframework.data.domain.Limit.of(50))
+                .stream().map(ScheduleRepository.SearchRow::schdlNm).toList();
+    }
+
     @ParameterizedTest
     @NullAndEmptySource
     @DisplayName("NULL·빈 종료일은 월·두 기간 조회에서 시작일 하루로 판정한다")

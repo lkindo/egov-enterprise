@@ -15,7 +15,13 @@ import static nuri.business.domain.board.QBoard.board;
 
 public class BoardPredicate {
 
+    /** 본문 조건이 없거나 태그를 걷은 본문 열이 없는 벤더의 조건. */
     public static BooleanBuilder searchBoard(BoardSearchCondition condition) {
+        return searchBoard(condition, false);
+    }
+
+    /** @param searchText 태그를 걷은 본문 열({@link #searchTextContains})로 본문을 찾을 수 있는 벤더인가 */
+    public static BooleanBuilder searchBoard(BoardSearchCondition condition, boolean searchText) {
         BooleanBuilder builder = new BooleanBuilder();
 
         // 검색어는 사용자 입력이라 로그에 평문으로 남기지 않는다.
@@ -57,7 +63,7 @@ public class BoardPredicate {
             String searchWrd = condition.getSearchWrd();
             BooleanExpression keywordPredicate = switch (condition.getSearchCnd()) {
                 case "0" -> pstTtlContains(searchWrd);
-                case "1" -> pstCnContains(searchWrd);
+                case "1" -> searchText ? searchTextContains(searchWrd) : pstCnContains(searchWrd);
                 case "2" -> userNmContains(searchWrd);
                 case null, default -> null;
             };
@@ -216,12 +222,52 @@ public class BoardPredicate {
         return board.bbsId.eq(bbsId);
     }
 
+    /**
+     * 제목에 검색어가 있는 글. 대소문자를 가리지 않는다. {@code lower(열) like} 로 쓰면 PostgreSQL 이 제목에 건 글자 묶음 인덱스를 쓰지
+     * 못하므로 {@code ilike} 를 부른다.
+     */
     public static BooleanExpression pstTtlContains(String pstTtl) {
-        return board.pstTtl.contains(pstTtl);
+        if (tooShortForTrigrams(pstTtl)) {
+            return Expressions.booleanTemplate("locate(lower({0}), lower({1})) > 0", pstTtl, board.pstTtl);
+        }
+        return Expressions.booleanTemplate("{0} ilike {1} escape '!'", board.pstTtl, containsPattern(pstTtl));
     }
 
+    /** 저장된 본문(편집기 HTML) 원문에 검색어가 있는 글 — 태그를 걷은 열이 없는 벤더만 쓴다. 태그 이름에도 걸린다. */
     public static BooleanExpression pstCnContains(String pstCn) {
         return board.pstCn.contains(pstCn);
+    }
+
+    /**
+     * 본문에서 서식 태그를 걷고 소문자로 바꾼 글자({@code pst_srch_cn}, V2_182 의 생성 열)에 검색어가 있는 글. 대소문자를 가리지 않는다.
+     * 열이 이미 소문자라 {@code like} 로 견준다 — 긴 본문에 {@code ilike} 를 쓰면 글마다 본문 전체를 소문자로 바꾸느라 수십 배 느리다.
+     *
+     * <p>이 열은 엔티티에 매핑하지 않는다 — 매핑하면 저장할 때 값을 쓰려 하고 이 열이 없는 벤더에서는 기동 검증이 실패한다.
+     * {@code VendorSqlDialect#supportsReviewedGeneratedColumns()} 가 참일 때만 쓴다.
+     */
+    public static BooleanExpression searchTextContains(String keyword) {
+        if (tooShortForTrigrams(keyword)) {
+            return Expressions.booleanTemplate("locate(lower({1}), column({0}.pst_srch_cn as String)) > 0", board, keyword);
+        }
+        return Expressions.booleanTemplate("column({0}.pst_srch_cn as String) like lower({1}) escape '!'", board, containsPattern(keyword));
+    }
+
+    /** 본문에서 서식 태그만 걷은 글자. 글마다 DB 가 계산하므로 고른 글에만 쓴다. {@link #searchTextContains} 와 같은 벤더에서만 쓴다. */
+    public static StringExpression displayText() {
+        return Expressions.stringTemplate("cast(function('fn_bbs_pst_srch_cn', {0}) as String)", board.pstCn);
+    }
+
+    /**
+     * 글자 묶음(세 글자) 인덱스가 도울 수 없는 검색어인가. {@code like} 로 쓰면 PostgreSQL 이 그 인덱스를 처음부터 끝까지 읽고 글도 모두
+     * 다시 견주어 두 배 느리다. {@code locate} 는 인덱스를 타지 않아 최신순으로 읽다가 필요한 만큼에서 멈춘다.
+     */
+    private static boolean tooShortForTrigrams(String keyword) {
+        return keyword.length() < 3;
+    }
+
+    /** 부분 일치 검색식. 검색어의 {@code %}·{@code _} 는 글자 그대로 찾는다({@code escape '!'}). */
+    private static String containsPattern(String keyword) {
+        return "%" + keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 
     public static BooleanExpression userNmContains(String userNm) {

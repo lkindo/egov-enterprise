@@ -54,7 +54,8 @@ class ConfiguredBoardEditPolicyTest {
         ids.setNoticeId("NOTICE");
         ids.setFaqId("NOTICE");
         service = new BoardService(posts, boards, users, files, attachments, events, new SimpleMeterRegistry(),
-                views, new BoardMapperImpl(), ids, recommendations, communities);
+                views, new BoardMapperImpl(), ids, recommendations,
+                org.mockito.Mockito.mock(nuri.business.domain.board.BoardRevisionRepository.class), communities);
         operations = new BoardPostOperationService(posts, boards, ids, changes, communities);
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }

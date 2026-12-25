@@ -6,8 +6,11 @@ import type { components } from '@/types/generated-api';
 
 import {
   cancelLikePostOperation,
+  deletePostRevisionOperation,
   getBoardMetaOperation,
   getBoardOptionsOperation,
+  getPostRevisionOperation,
+  getPostRevisionsOperation,
   getPostsOperation,
   likePostOperation,
   markQuestionSolvedOperation,
@@ -35,27 +38,23 @@ export type BoardMeta = components['schemas']['BoardMetaDto'];
 /** 이용 화면의 게시판 선택지 한 건(ID·이름). 사용 여부·커뮤니티 귀속은 서버가 이미 걸렀다(ADR-0040 결정 11). */
 export type BoardOptionItem = components['schemas']['BoardOptionDto'];
 
-export interface BoardSearchResultItem {
-  bbsId: string;
-  pstSn: number;
-  pstTtl?: string;
-  userNm?: string;
-  inqCnt?: number;
-  crtDt?: string;
-}
+/** 글을 고치기 전 내용 한 건(목록). 본문은 {@link BoardUserService.getPostRevision} 으로 따로 읽는다. */
+export type BoardRevision = components['schemas']['BoardRevisionDto'];
+export type BoardRevisionDetail = components['schemas']['BoardRevisionDetailDto'];
+
+export type BoardSearchResultItem = components['schemas']['BoardSearchItemResponse'];
 
 class BoardUserService extends ApiService {
   /**
-   * 활성 게시판 전체에서 게시글 **제목**을 검색한다(통합 검색 전용).
+   * 활성 게시판 전체에서 게시글을 제목과 본문으로 찾는다(통합 검색 전용).
    *
    * 서버가 검색어 2자 미만이면 빈 목록을, 그 이상이면 최대 20건을 돌려준다.
    * 페이징이 없는 것은 의도다 — 담당자 검색과 같은 이유로 호출부에서 page 를 넘기지 말 것.
-   * 본문은 검색하지 않는다(에디터 HTML 원문이라 태그·속성이 그대로 매칭된다).
    */
   async searchPosts(keyword: string): Promise<BoardSearchResultItem[]> {
     return this.executeGenerated(searchPostsOperation, {
       query: { keyword },
-    }) as Promise<BoardSearchResultItem[]>;
+    });
   }
 
   /**
@@ -127,6 +126,22 @@ class BoardUserService extends ApiService {
     await this.executeGenerated(markQuestionSolvedOperation, {
       path: { bbsId, pstSn },
     });
+  }
+
+  /**
+   * 글을 고치기 전 내용의 목록, 최신순. 지금 그 글을 고칠 수 있는 사람만 부른다. 작성자는 모두, 그 밖의 사람은 자기가 고친 것만 받는다.
+   */
+  async getPostRevisions(bbsId: string, pstSn: number): Promise<BoardRevision[]> {
+    return this.executeGenerated(getPostRevisionsOperation, { path: { bbsId, pstSn } });
+  }
+
+  async getPostRevision(bbsId: string, pstSn: number, pstRvsnSn: number): Promise<BoardRevisionDetail> {
+    return this.executeGenerated(getPostRevisionOperation, { path: { bbsId, pstSn, pstRvsnSn } });
+  }
+
+  /** 글의 작성자가 이력 하나를 지운다. 되살릴 수 없다. */
+  async deletePostRevision(bbsId: string, pstSn: number, pstRvsnSn: number): Promise<void> {
+    await this.executeGenerated(deletePostRevisionOperation, { path: { bbsId, pstSn, pstRvsnSn } });
   }
 
   async likePost(bbsId: string, pstSn: number): Promise<number> {

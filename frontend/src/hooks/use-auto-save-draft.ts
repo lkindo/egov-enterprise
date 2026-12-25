@@ -155,14 +155,20 @@ export function useAutoSaveDraft(options: AutoSaveOptions) {
     return data;
   }, [readDraft, fullKey]);
 
-  // 삭제 (정상 제출 시 호출)
-  const clearDraft = useCallback(() => {
+  // 보관한 초안만 버린다. 지금 입력은 아직 저장하지 않은 것이라 다시 보관된다.
+  const discardDraft = useCallback(() => {
     if (epoch.value !== getBoardDraftEpoch()) return;
     if (fullKey) boardDraftMemoryStorage.removeItem(fullKey);
-    clearedDataRef.current = JSON.stringify(getDataRef.current());
     setHasDraft(false);
     setLastSavedAt(null);
   }, [fullKey, epoch]);
+
+  // 삭제 (정상 제출 시 호출)
+  const clearDraft = useCallback(() => {
+    if (epoch.value !== getBoardDraftEpoch()) return;
+    discardDraft();
+    clearedDataRef.current = JSON.stringify(getDataRef.current());
+  }, [discardDraft, epoch]);
 
   // fullKey 변경 시 임시저장 상태 동기화
   const [prevFullKey, setPrevFullKey] = useState(fullKey);
@@ -223,6 +229,8 @@ export function useAutoSaveDraft(options: AutoSaveOptions) {
     peekDraft: readDraft,
     /** 임시저장 데이터 삭제 (정상 제출 시 호출) */
     clearDraft,
+    /** 임시저장 데이터만 버리고 지금 입력은 계속 보관 (다른 내용을 불러와 편집을 이어 갈 때 호출) */
+    discardDraft,
     /** 수동으로 즉시 저장 */
     saveDraft,
     /** 마지막 저장 시각 (ISO string) */
