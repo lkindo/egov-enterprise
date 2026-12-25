@@ -317,8 +317,8 @@ test('the default projects retain all measured CI specs while the frozen serial 
   const inventory = partitionPlaywrightSpecs([...ciSpecs, manualSpec], repositorySpecOwnership());
   assert.deepEqual(inventory, { ciSpecs, manualSpecs: [manualSpec] });
   assert.deepEqual(discoverSpecs(), ciSpecs);
-  // ADR-0049 baseline (50) + journeys/notes.spec.ts + Wave 3 journeys (approval-attachments·community-operators·event-applications) + journeys/reservations.spec.ts + journeys/report-box.spec.ts.
-  assert.equal(ciSpecs.length, 56);
+  // ADR-0049 baseline (50) + journeys/notes.spec.ts + Wave 3 journeys (approval-attachments·community-operators·event-applications) + journeys/reservations.spec.ts + journeys/report-box.spec.ts + journeys/work-requests.spec.ts.
+  assert.equal(ciSpecs.length, 57);
 });
 
 test('new ordinary specs still require measured durations and unowned or ambiguous specs are red', () => {

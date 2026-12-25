@@ -883,6 +883,14 @@
           "source": "api-server/src/test/java/nuri/api/schema/ReservationMigrationIntegrationTest.java"
         },
         {
+          "id": "DB-WORK-REQUEST",
+          "source": "api-server/src/test/java/nuri/api/schema/WorkRequestIntegrationTest.java"
+        },
+        {
+          "id": "DB-WORK-REQUEST-MIGRATION",
+          "source": "api-server/src/test/java/nuri/api/schema/WorkRequestMigrationIntegrationTest.java"
+        },
+        {
           "id": "DB-SCHEDULE-WORKFLOW",
           "source": "api-server/src/test/java/nuri/api/schema/ScheduleWorkflowIntegrationTest.java"
         },

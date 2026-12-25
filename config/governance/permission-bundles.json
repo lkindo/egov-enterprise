@@ -31,6 +31,7 @@
         "SCRAP_CREATE", "SCRAP_DELETE", "SCRAP_READ", "SCRAP_UPDATE",
         "STATS_READ",
         "SURVEY_READ", "SURVEY_SUBMIT",
+        "TASK_DMND_CREATE", "TASK_DMND_READ", "TASK_DMND_UPDATE",
         "WORK_RPT_CREATE", "WORK_RPT_DELETE", "WORK_RPT_READ", "WORK_RPT_UPDATE"
       ]
     },
@@ -202,6 +203,15 @@
       "permissions": [
         "RSRC_CREATE", "RSRC_READ", "RSRC_UPDATE", "RSVT_READ", "RSVT_READ_ALL", "RSVT_UPDATE", "RSVT_UPDATE_ALL"
       ]
+    },
+    {
+      "id": "request-desk-management",
+      "name": "업무 요청 창구 관리",
+      "description": "업무 지원 담당자에게 업무 요청을 받는 창구의 등록과 수정, 창구 담당자 지정을 맡깁니다. 요청의 내용은 볼 수 없고, 자기 자신을 담당자로 넣을 수도 없습니다. 담당자가 된 사람은 그 창구의 지난 요청까지 보므로 믿을 수 있는 사람에게만 주세요.",
+      "protected": false,
+      "permissions": [
+        "DMND_CNTER_CREATE", "DMND_CNTER_READ", "DMND_CNTER_UPDATE"
+      ]
     }
   ],
   "excluded": [
@@ -224,6 +234,10 @@
     {
       "code": "FILE_READ_ALL",
       "reason": "첨부파일 관리자 열람 권한이다. FileAccessPolicy.assertReadable 은 연결된 업무의 조회 권한도 요구한다. BOARD_READ와 함께 있으면 비밀글·회원 전용 커뮤니티 게시판·논리 삭제된 글의 첨부까지 열 수 있다. 사용 중지 파일, 아직 어디에도 붙지 않은 남의 업로드, 개인 귀속 첨부, 열람할 수 없는 일정·임시저장 결재 첨부는 대행 권한으로 열 수 없다. 그래서 '다른 사람 업무 자료 대행'에 넣으면 대행할 자료의 첨부는 열지 못하면서 게시판 비밀글 첨부를 여는, 묶음 설명과 반대인 권한이 된다. 필요한 그룹에 기능별 권한 표에서 따로 준다."
+    },
+    {
+      "code": "TASK_DMND_READ_ALL",
+      "reason": "모든 창구의 업무 요청과 대화를 여는 권한이다. 업무 요청은 요청한 사람과 그 창구의 담당자만 보게 정했다(ADR-0078). '업무 요청 창구 관리'에 넣으면 창구만 관리해야 할 사람이 요청 내용을 보고, '다른 사람 업무 자료 대행'에 넣으면 요청을 처리하지도 첨부를 열지도 못하는 권한이 이미 그 묶음을 받은 사람에게까지 넓어진다. 필요한 그룹에 기능별 권한 표에서 따로 준다."
     },
     {
       "code": "WORKFLOW_READ",

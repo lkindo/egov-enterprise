@@ -159,6 +159,7 @@ export const IMPACT_RULES = [
   { prefixes: ['frontend/src/app/admin/operation/events/'], specs: ['journeys/event-administration.spec.ts'] },
   { prefixes: ['frontend/src/app/reports/'], specs: ['journeys/report-box.spec.ts'] },
   { prefixes: ['frontend/src/app/reservations/', 'frontend/src/app/admin/operation/resources/'], specs: ['journeys/reservations.spec.ts'] },
+  { prefixes: ['frontend/src/app/requests/', 'frontend/src/app/admin/operation/request-desks/'], specs: ['journeys/work-requests.spec.ts'] },
   { prefixes: ['frontend/src/app/admin/notifications/'], specs: ['journeys/notifications.spec.ts'] },
   { prefixes: ['frontend/src/app/smart-toolkit/schedule/'], specs: ['contracts/schedules.spec.ts', 'journeys/schedules.spec.ts', 'journeys/approvals.spec.ts'] },
   { prefixes: ['frontend/src/app/admin/system/common-code/'], specs: ['journeys/common-codes.spec.ts', 'quality/visual-baselines.spec.ts'] },

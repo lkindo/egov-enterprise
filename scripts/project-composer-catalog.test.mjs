@@ -352,6 +352,7 @@ test('selective integrations are declared exactly and every evidence line points
     'schedule -> notification via event:NotificationRequestedEvent',
     'sms -> addressbook via port:RecipientAddressBookSource',
     'sms -> notification via event:NotificationRequestedEvent',
+    'workrequest -> notification via event:NotificationRequestedEvent',
   ]);
   for (const edge of catalog.integrates) {
     const [kind, target] = edge.via.split(/:(.+)/);
@@ -611,11 +612,13 @@ test('every computed Java port connection is an integration or a registration-on
     'core>report (AttachmentSourceContributor)', 'core>report (LoginIdReferenceContributor)',
     'core>reward (AttachmentSourceContributor)', 'core>reward (LoginIdReferenceContributor)',
     'core>schedule (AttachmentSourceContributor)', 'core>schedule (LoginIdReferenceContributor)', 'core>scrap (LoginIdReferenceContributor)',
-    'core>sms (DurableWorkHandler)', 'core>survey (LoginIdReferenceContributor)', 'dashboard>board (PostStatisticsContributor)',
+    'core>sms (DurableWorkHandler)', 'core>survey (LoginIdReferenceContributor)',
+    'core>workrequest (AttachmentSourceContributor)', 'dashboard>board (PostStatisticsContributor)',
     'notification>board (NotificationTopicProvider)', 'notification>community (NotificationTopicProvider)', 'notification>event (NotificationTopicProvider)',
     'notification>informalsanction (NotificationTopicProvider)', 'notification>mail (NotificationTopicProvider)', 'notification>memoreport (NotificationTopicProvider)',
     'notification>note (NotificationTopicProvider)', 'notification>report (NotificationTopicProvider)', 'notification>reservation (NotificationTopicProvider)',
     'notification>schedule (NotificationTopicProvider)', 'notification>sms (NotificationTopicProvider)',
+    'notification>workrequest (NotificationTopicProvider)',
     'report>memoreport (ReportBoxSource)', 'scrap>board (BoardPostAccessPort)',
     'template>board (TemplateReferenceContributor)', 'template>community (TemplateReferenceContributor)',
   ]);

@@ -472,6 +472,20 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     ]
   },
   {
+    "route": "/admin/operation/request-desks",
+    "label": "요청 창구 관리",
+    "labelSource": "menu",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["DMND_CNTER_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"DMND_CNTER_CREATE","action":"CREATE","source":"write"},
+      {"code":"DMND_CNTER_READ","action":"READ","source":"entry"},
+      {"code":"DMND_CNTER_UPDATE","action":"UPDATE","source":"write"}
+    ]
+  },
+  {
     "route": "/admin/operation/resources",
     "label": "예약 자원 관리",
     "labelSource": "menu",
@@ -1349,6 +1363,53 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     ]
   },
   {
+    "route": "/requests",
+    "label": "업무 요청",
+    "labelSource": "menu",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["TASK_DMND_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"DMND_CNTER_READ","action":"READ","source":"display"},
+      {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
+      {"code":"FILE_READ","action":"READ","source":"display"},
+      {"code":"FILE_UPLOAD","action":"UPLOAD","source":"write"},
+      {"code":"TASK_DMND_CREATE","action":"CREATE","source":"write"},
+      {"code":"TASK_DMND_READ","action":"READ","source":"entry"},
+      {"code":"TASK_DMND_UPDATE","action":"UPDATE","source":"write"}
+    ]
+  },
+  {
+    "route": "/requests/[id]",
+    "label": "업무 요청 상세",
+    "labelSource": "route-ledger",
+    "shellAccess": "admin-system",
+    "dynamic": true,
+    "demo": false,
+    "entry": {"permissions":["TASK_DMND_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
+      {"code":"FILE_READ","action":"READ","source":"display"},
+      {"code":"FILE_UPLOAD","action":"UPLOAD","source":"write"},
+      {"code":"TASK_DMND_CREATE","action":"CREATE","source":"write"},
+      {"code":"TASK_DMND_READ","action":"READ","source":"entry"},
+      {"code":"TASK_DMND_UPDATE","action":"UPDATE","source":"write"}
+    ]
+  },
+  {
+    "route": "/requests/desk",
+    "label": "업무 요청 접수함",
+    "labelSource": "route-ledger",
+    "shellAccess": "admin-system",
+    "dynamic": false,
+    "demo": false,
+    "entry": {"permissions":["TASK_DMND_READ"],"mode":"ANY"},
+    "permissions": [
+      {"code":"TASK_DMND_READ","action":"READ","source":"entry"}
+    ]
+  },
+  {
     "route": "/reservations",
     "label": "회의실·차량 예약",
     "labelSource": "menu",
@@ -1685,6 +1746,9 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "STATS_READ",
       "SURVEY_READ",
       "SURVEY_SUBMIT",
+      "TASK_DMND_CREATE",
+      "TASK_DMND_READ",
+      "TASK_DMND_UPDATE",
       "WORK_RPT_CREATE",
       "WORK_RPT_DELETE",
       "WORK_RPT_READ",
@@ -1696,6 +1760,9 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "/events",
       "/reports",
       "/reports/sent",
+      "/requests",
+      "/requests/[id]",
+      "/requests/desk",
       "/reservations",
       "/reservations/mine"
     ],
@@ -2214,6 +2281,21 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "/admin/operation/resources",
       "/reservations",
       "/reservations/mine"
+    ],
+    "relatedScreens": []
+  },
+  {
+    "id": "request-desk-management",
+    "name": "업무 요청 창구 관리",
+    "description": "업무 지원 담당자에게 업무 요청을 받는 창구의 등록과 수정, 창구 담당자 지정을 맡깁니다. 요청의 내용은 볼 수 없고, 자기 자신을 담당자로 넣을 수도 없습니다. 담당자가 된 사람은 그 창구의 지난 요청까지 보므로 믿을 수 있는 사람에게만 주세요.",
+    "protected": false,
+    "permissions": [
+      "DMND_CNTER_CREATE",
+      "DMND_CNTER_READ",
+      "DMND_CNTER_UPDATE"
+    ],
+    "screens": [
+      "/admin/operation/request-desks"
     ],
     "relatedScreens": []
   }

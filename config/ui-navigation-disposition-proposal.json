@@ -5,7 +5,7 @@
   "schemaRef": "config/ui-navigation-disposition.schema.json",
   "manifestRef": {
     "path": "config/ui-route-capabilities.json",
-    "sha256": "35ea19778890b8fd070cf7e76bb576d809e7fdde3b0787f98495d991b5a1e7c9"
+    "sha256": "066f722f507b280f193bd790016077e7b32e4c6203d72ca7fa802b1bcb7b1410"
   },
   "provisionalDirection": {
     "status": "accepted-provisional-direction",
@@ -1490,6 +1490,24 @@
             "처분은 화면 구조·제목·키보드 흐름을 바꾸지 않는다 — 화면 접근성 측정은 UI 품질 원장(config/ui-quality-scenarios.json, GAP-UIQ-001)이 따로 추적한다"
           ]
         }
+      }
+    },
+    {
+      "route": "/admin/operation/request-desks",
+      "reviewState": "proposed",
+      "disposition": "retain-canonical",
+      "authorizationReview": "unverified",
+      "privacyReview": "unverified",
+      "effectiveMenuExposureReview": "unverified",
+      "capabilityReview": "unverified",
+      "profileOwnershipReview": "unverified",
+      "owner": "product/UX + domain owner",
+      "reviewBy": "2027-03-05",
+      "approvals": {
+        "domain": null,
+        "productIa": null,
+        "securityPrivacy": null,
+        "accessibility": null
       }
     },
     {
@@ -4552,6 +4570,60 @@
     },
     {
       "route": "/reports/sent",
+      "reviewState": "proposed",
+      "disposition": "non-menu-child",
+      "authorizationReview": "unverified",
+      "privacyReview": "unverified",
+      "effectiveMenuExposureReview": "unverified",
+      "capabilityReview": "unverified",
+      "profileOwnershipReview": "unverified",
+      "owner": "product/UX + domain owner",
+      "reviewBy": "2027-03-05",
+      "approvals": {
+        "domain": null,
+        "productIa": null,
+        "securityPrivacy": null,
+        "accessibility": null
+      }
+    },
+    {
+      "route": "/requests",
+      "reviewState": "proposed",
+      "disposition": "retain-canonical",
+      "authorizationReview": "unverified",
+      "privacyReview": "unverified",
+      "effectiveMenuExposureReview": "unverified",
+      "capabilityReview": "unverified",
+      "profileOwnershipReview": "unverified",
+      "owner": "product/UX + domain owner",
+      "reviewBy": "2027-03-05",
+      "approvals": {
+        "domain": null,
+        "productIa": null,
+        "securityPrivacy": null,
+        "accessibility": null
+      }
+    },
+    {
+      "route": "/requests/[id]",
+      "reviewState": "proposed",
+      "disposition": "non-menu-child",
+      "authorizationReview": "unverified",
+      "privacyReview": "unverified",
+      "effectiveMenuExposureReview": "unverified",
+      "capabilityReview": "unverified",
+      "profileOwnershipReview": "unverified",
+      "owner": "product/UX + domain owner",
+      "reviewBy": "2027-03-05",
+      "approvals": {
+        "domain": null,
+        "productIa": null,
+        "securityPrivacy": null,
+        "accessibility": null
+      }
+    },
+    {
+      "route": "/requests/desk",
       "reviewState": "proposed",
       "disposition": "non-menu-child",
       "authorizationReview": "unverified",

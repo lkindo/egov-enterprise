@@ -3,7 +3,7 @@ const DOMAIN_LABELS: Readonly<Record<string, string>> = {
   ABSENCE: '부재 관리', ADBK: '주소록', ADMCODE: '행정 코드', ADT_LOG: '민감 작업 감사', APPROVAL: '전자 결재',
   AUTHRT: '권한 관리', BANNER: '배너', BBS_MST: '게시판 설정', BOARD: '게시글',
   CLASS_GRP: '사용자 분류 그룹', CMS: '콘텐츠 페이지', CODE: '공통 코드', COMMENT: '댓글', COMMUNITY: '커뮤니티',
-  DASHBOARD: '대시보드', DEPT: '조직·부서', DEPT_BOX: '부서 업무함', DEPT_JOB: '부서 업무', DWORK: '후속 작업',
+  DASHBOARD: '대시보드', DEPT: '조직·부서', DEPT_BOX: '부서 업무함', DEPT_JOB: '부서 업무', DMND_CNTER: '요청 창구', DWORK: '후속 작업',
   EVENT: '행사', EXT_HR: '외부 인사 연계', FAQ: 'FAQ', FILE: '파일', HELP: '도움말',
   INST_CODE: '기관 코드', LOGIN_LOG: '로그인 이력', LOGIN_POL: '로그인 정책',
   MAIL: '메일', MEMO_RPT: '메모 보고', MENU: '메뉴', MFA: '추가 인증',
@@ -11,7 +11,7 @@ const DOMAIN_LABELS: Readonly<Record<string, string>> = {
   POLL: '투표', POPUP: '팝업', PRIVACY: '개인정보 조회 이력',
   REWARD: '포상', RSRC: '예약 자원', RSVT: '회의실·차량 예약', SATISFY: '만족도', SCHEDULE: '일정', SCRAP: '스크랩',
   SMS: '문자', STATS: '통계', SURVEY: '설문',
-  SURVEY_RSP: '설문 응답', SYS_LOG: '시스템 이력', TEMPLATE: '서식', USER: '사용자',
+  SURVEY_RSP: '설문 응답', SYS_LOG: '시스템 이력', TASK_DMND: '업무 요청', TEMPLATE: '서식', USER: '사용자',
   USER_LOG: '사용자 활동 이력', WEB_LOG: '웹 요청 이력', WORK_RPT: '업무 보고', WORKFLOW: '워크플로우',
 };
 const ACTION_LABELS: Readonly<Record<string, string>> = {
@@ -39,7 +39,7 @@ export interface PermissionDomainCategory {
   readonly domains: readonly string[];
 }
 export const PERMISSION_DOMAIN_CATEGORIES: readonly PermissionDomainCategory[] = [
-  { key: 'MY_WORK', label: '내 업무·결재', domains: ['DASHBOARD', 'APPROVAL', 'WORKFLOW', 'DEPT_JOB', 'DEPT_BOX', 'SCHEDULE', 'RSVT', 'RSRC', 'WORK_RPT', 'MEMO_RPT', 'ABSENCE'] },
+  { key: 'MY_WORK', label: '내 업무·결재', domains: ['DASHBOARD', 'APPROVAL', 'WORKFLOW', 'DEPT_JOB', 'DEPT_BOX', 'SCHEDULE', 'RSVT', 'RSRC', 'TASK_DMND', 'DMND_CNTER', 'WORK_RPT', 'MEMO_RPT', 'ABSENCE'] },
   { key: 'COMMUNICATION', label: '소통·연락', domains: ['NOTE', 'MAIL', 'SMS', 'NOTI', 'ADBK', 'SCRAP'] },
   { key: 'CONTENT', label: '게시·지식·커뮤니티', domains: ['BOARD', 'BBS_MST', 'NOTICE', 'FAQ', 'COMMENT', 'SATISFY', 'TEMPLATE', 'HELP', 'COMMUNITY', 'CMS', 'FILE'] },
   { key: 'SURVEY_EVENT', label: '설문·행사', domains: ['SURVEY', 'SURVEY_RSP', 'POLL', 'EVENT', 'EXT_HR', 'REWARD'] },

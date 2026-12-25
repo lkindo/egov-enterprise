@@ -244,10 +244,17 @@ export const PERMISSION_CODES = [
   "RSVT_UPDATE_ALL",
   "RSRC_CREATE",
   "RSRC_READ",
-  "RSRC_UPDATE"
+  "RSRC_UPDATE",
+  "TASK_DMND_CREATE",
+  "TASK_DMND_READ",
+  "TASK_DMND_READ_ALL",
+  "TASK_DMND_UPDATE",
+  "DMND_CNTER_CREATE",
+  "DMND_CNTER_READ",
+  "DMND_CNTER_UPDATE"
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
-export const PERMISSION_CATALOG_VERSION = "352fa6ce3669f77bfe89d61f17df3ce5a27f5f4b5f97f50f0ff1c0fa0cb0ae87";
+export const PERMISSION_CATALOG_VERSION = "051bb759dc6f4a14eeea65220ebf7bcb9f7be5ae89f992afa077759a420f7bfc";
 export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]>> = {
   "/": [],
   "/admin": [
@@ -305,6 +312,9 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   ],
   "/admin/operation/memo-reports": [
     "MEMO_RPT_READ"
+  ],
+  "/admin/operation/request-desks": [
+    "DMND_CNTER_READ"
   ],
   "/admin/operation/resources": [
     "RSRC_READ"
@@ -514,6 +524,15 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   ],
   "/reports/sent": [
     "WORK_RPT_READ"
+  ],
+  "/requests": [
+    "TASK_DMND_READ"
+  ],
+  "/requests/[id]": [
+    "TASK_DMND_READ"
+  ],
+  "/requests/desk": [
+    "TASK_DMND_READ"
   ],
   "/reservations": [
     "RSVT_READ"
