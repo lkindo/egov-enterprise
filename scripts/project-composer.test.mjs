@@ -647,7 +647,7 @@ test('preflight compares the commit each request names with HEAD and bounds ever
   const run = async (command, args, options) => {
     calls.push({ command, args, options });
     const key = `${command.split(/[\/]/).pop()} ${args.find(arg => !arg.startsWith('--') || arg === '--version')}`;
-    return { 'docker version': 'linux 29.1.3', 'java --version': 'openjdk 21.0.9', 'javac --version': 'javac 21.0.9',
+    return { 'docker version': 'linux 29.1.3', 'java --version': 'openjdk 25.0.5.1', 'javac --version': 'javac 25.0.5.1',
       'pnpm --version': '9.15.0', 'git status': '', 'git rev-parse': head, 'docker image': 'sha256:1' }[key] ?? '';
   };
   const engine = createComposerEngine({ outputRoot, run });

@@ -143,7 +143,7 @@ subprojects { subproject ->
 
     java {
         toolchain {
-            languageVersion = JavaLanguageVersion.of(21)
+            languageVersion = JavaLanguageVersion.of(25)
         }
     }
 
@@ -177,14 +177,18 @@ subprojects { subproject ->
     }
 
     // 실행 시(bootRun 포함) UTF-8 인코딩 강제 설정
-    def tracePinned = project.findProperty('trace-pinned') ?: System.getenv('TRACE_PINNED')
+    def tracePinned = (project.findProperty('trace-pinned') ?: System.getenv('TRACE_PINNED'))?.toLowerCase(Locale.ROOT)
+    if (tracePinned && !(tracePinned in ['true', 'full', 'short', 'false'])) {
+        throw new GradleException('trace-pinned requires full, short, true or false')
+    }
     tasks.withType(JavaExec).configureEach {
         systemProperty 'file.encoding', 'UTF-8'
         systemProperty 'sun.jnu.encoding', 'UTF-8'
-        // 가상 스레드 pinning 관측(기본 off): -Ptrace-pinned=full 또는 TRACE_PINNED=full 로 활성화.
-        // JDK 21 진단 플래그로, 가상 스레드가 캐리어에 고정될 때 스택트레이스를 stdout 에 출력한다.
-        if (tracePinned) {
-            systemProperty 'jdk.tracePinnedThreads', (tracePinned == 'true' ? 'full' : tracePinned)
+        // -Ptrace-pinned=full 또는 TRACE_PINNED=full 로 실행하면 종료 시 이 태스크의 pinning 이벤트만 남긴다.
+        if (tracePinned && tracePinned != 'false') {
+            def repository = layout.buildDirectory.dir("${name}-pinning").get().asFile
+            jvmArgs "-XX:FlightRecorderOptions=repository=${repository},preserve-repository=true",
+                    '-XX:StartFlightRecording=settings=none,+jdk.VirtualThreadPinned#enabled=true,+jdk.VirtualThreadPinned#threshold=0ms,+jdk.VirtualThreadPinned#stackTrace=true'
         }
     }
 

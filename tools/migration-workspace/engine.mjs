@@ -337,7 +337,7 @@ export function createEngine({ store, jarPath, javaPath, gitPath, spawnImpl = sp
     let checkedJar, checkedJava;
     try { if (extname(jarPath ?? '').toLowerCase() !== '.jar') throw new Error(); checkedJar = await regularPath(jarPath); }
     catch { fail('CLI_JAR_UNAVAILABLE', '실행할 기존 migration-tool JAR의 전체 경로를 지정하세요.'); }
-    try { checkedJava = await regularPath(javaPath); } catch { fail('JAVA_UNAVAILABLE', 'Java 21 실행 파일의 전체 경로를 지정하세요.'); }
+    try { checkedJava = await regularPath(javaPath); } catch { fail('JAVA_UNAVAILABLE', 'Java 25 실행 파일의 전체 경로를 지정하세요.'); }
     let jarBytes;
     try { jarBytes = await readBoundedFile(checkedJar, 128 * 1024 * 1024); }
     catch { fail('CLI_JAR_INVALID', '변경 중이지 않은 128 MiB 이하의 migration-tool JAR가 필요합니다.'); }
@@ -350,7 +350,7 @@ export function createEngine({ store, jarPath, javaPath, gitPath, spawnImpl = sp
       const done = error => { if (finished) return; finished = true; clearTimeout(timer); error ? reject(error) : resolveVersion(); };
       for (const stream of [child.stdout, child.stderr]) stream?.on('data', bytes => { if (output.length < 4096) output += bytes.toString().slice(0, 4096 - output.length); });
       child.once('error', () => done(new WorkspaceError('JAVA_UNAVAILABLE', 'Java 실행 파일을 시작하지 못했습니다.')));
-      child.once('close', code => done(code === 0 && /(?:openjdk|java) version "21(?:\.|"|\s)/.test(output) ? null : new WorkspaceError('JAVA_VERSION_UNSUPPORTED', 'Java 21 런타임이 필요합니다.')));
+      child.once('close', code => done(code === 0 && /(?:openjdk|java) version "25(?:\.|"|\s)/.test(output) ? null : new WorkspaceError('JAVA_VERSION_UNSUPPORTED', 'Java 25 런타임이 필요합니다.')));
     });
     return { jarPath: checkedJar, javaPath: checkedJava, jarDigest: digest(jarBytes) };
   }

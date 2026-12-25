@@ -31,7 +31,7 @@ Nuri SDLC는 전자정부 표준프레임워크의 공통 컴포넌트를 최신
 - **Icons**: Lucide React
 
 ### Backend
-- **Core**: Spring Boot 4.2(Spring Framework 7), Java 21 (LTS)
+- **Core**: Spring Boot 4.2(Spring Framework 7), Java 25 (LTS)
 - **Database**: PostgreSQL (JPA/Hibernate)
 - **Architecture**: 멀티 모듈 (`foundation` / `business-core` / `business-app` / `api-server`). 단방향 의존·도메인 격리(ArchUnit)
 - **Mapping**: MapStruct (엔티티↔DTO 컴파일타임 매핑 표준)
@@ -175,7 +175,7 @@ pnpm dev
 ### 로컬 개발 환경 설정
 
 #### 1. 필수 요구사항
-- **Java**: 21 (LTS)
+- **Java**: 25 (LTS)
 - **Node.js**: 22+ (`.nvmrc` = 22, 루트·`frontend` `package.json` 의 `engines.node` = `>=22.13.0`)
 - **Package Manager**: 루트 npm(`package-lock.json`), 프런트엔드 pnpm 9(`frontend/pnpm-lock.yaml`)
 - **Database**: Docker 또는 PostgreSQL 17

@@ -193,7 +193,7 @@ function fakeCli(facts, { failWith, versionDelta = 0 } = {}) {
     child.kill = () => { setImmediate(() => child.emit('close', null, 'SIGTERM')); return true; };
     setImmediate(async () => {
       try {
-        if (args[0] === '-version') { child.stderr.write('openjdk version "21.0.8"'); child.emit('close', 0, null); return; }
+        if (args[0] === '-version') { child.stderr.write('openjdk version "25.0.5.1"'); child.emit('close', 0, null); return; }
         if (args.includes('-C')) {
           const cwd = args[args.indexOf('-C') + 1];
           if (args.includes('--show-toplevel')) child.stdout.write(cwd + '\n');

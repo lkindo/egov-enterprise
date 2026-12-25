@@ -50,7 +50,7 @@
 - CI는 프론트엔드 3001 / 백엔드 8080을 사용한다. 로컬 runner는 빈 loopback 임시 포트에 새 DB와 앱을 만들고 백엔드 CORS 허용 Origin도 자기 프런트엔드 주소로 고정한다. 이미 열린 개발 서버를 재사용하지 않는다.
 - CI의 `--ci-compose` 경로는 해당 job이 만든 Compose DB/API의 연결과 소유권을 확인하고 Next 프로세스를 소유한다. `.env`나 외부 DB 연결을 전달하는 직접 Playwright 실행은 사용하지 않는다.
 
-공식 로컬 실행은 `.env`가 없는 격리 worktree에서 시작한다. Docker와 Java 21 및 설치된 프런트엔드 의존성이 필요하다.
+공식 로컬 실행은 `.env`가 없는 격리 worktree에서 시작한다. Docker와 Java 25 및 설치된 프런트엔드 의존성이 필요하다.
 
 ```powershell
 npm run test:e2e:isolated

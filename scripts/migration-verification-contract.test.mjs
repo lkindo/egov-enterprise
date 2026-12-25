@@ -283,8 +283,8 @@ function validateWorkflow(source) {
     errors.push('migration cache must preserve the pinned basic provider and its producer reader or standalone writer');
   }
   if (!/^          node-version: '22'\s*$/m.test(job)
-      || !/^          java-version: '21'\s*$/m.test(job)
-      || !/^          distribution: temurin\s*$/m.test(job)) errors.push('migration verification requires Node 22 and Temurin JDK 21');
+      || !/^          java-version: '25'\s*$/m.test(job)
+      || !/^          distribution: temurin\s*$/m.test(job)) errors.push('migration verification requires Node 22 and Temurin JDK 25');
   const artifact = steps.find((step) => step.includes('uses: actions/upload-artifact@')) ?? '';
   if (!/^          path: migration-tool\/build\/libs\/\*\.jar\s*$/m.test(artifact)
       || !/^          if-no-files-found: error\s*$/m.test(artifact)
