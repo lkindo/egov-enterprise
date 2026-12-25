@@ -106,7 +106,7 @@ const updateRequest: BoardMasterUpdateRequest = {
 // [2026-10-23 ADR-0040 결정 3·5·6·7] 게시·고정·비밀글·추천 설정은 NOT NULL DEFAULT 컬럼이라 상세 응답에 늘 있다.
 const boardDetail = {
   ...board, bbsId: board.bbsId!, version: 3, designations: [],
-  rsvtPstgPsbltyYn: 'N', upendFixPsbltyYn: 'N', upendFixUplmtNocs: 5, upendFixBscDayCnt: 30, prvtPstPlcyCd: 'NONE', rcmdtnUseYn: 'Y',
+  rsvtPstgPsbltyYn: 'N', upendFixPsbltyYn: 'N', upendFixUplmtNocs: 5, upendFixBscDayCnt: 30, prvtPstPlcyCd: 'NONE', rcmdtnUseYn: 'Y', hstryMngYn: 'N',
 };
 
 const boardPage = {
