@@ -90,7 +90,7 @@ export function BoardRevisionOpening({ initialData, bbsId, pstSn, pstRvsnSn }: {
 
   const back = () => {
     // 여기서 지워졌다고 안내한 이력이 글 상세의 이력 창에 남지 않게 한다.
-    queryClient.removeQueries({ queryKey: boardPostKeys.revisions(bbsId, pstSn) });
+    void queryClient.resetQueries({ queryKey: boardPostKeys.revisions(bbsId, pstSn) });
     router.replace(`/admin/community/boards/detail?bbsId=${encodeURIComponent(bbsId)}&pstSn=${pstSn}`);
   };
   return (

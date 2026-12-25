@@ -8,8 +8,8 @@
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 28,
-    "secondaryActionBoundaries": 110,
-    "candidateCount": 223
+    "secondaryActionBoundaries": 111,
+    "candidateCount": 224
   },
   "entries": [
     {
@@ -2267,6 +2267,26 @@
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
         "frontend/src/app/admin/community/boards/detail/__tests__/BoardDetailClient.pending.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/admin/community/boards/detail/BoardRevisionsDialog.tsx#BoardRevisionsDialog.handleDelete[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/community/boards/detail/BoardRevisionsDialog.tsx",
+      "owner": "BoardRevisionsDialog",
+      "handler": "handleDelete",
+      "writeSinks": [
+        "boardUserService.deletePostRevision"
+      ],
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/community/boards/detail/__tests__/BoardRevisionsDialog.test.tsx"
       ]
     },
     {

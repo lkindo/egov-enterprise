@@ -17,13 +17,12 @@ const FIRST: BoardRevision = { pstRvsnSn: 3, pstTtl: '첫 제목', editorName: '
 const show = (revisions = [LATEST, FIRST]) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const invalidate = vi.spyOn(client, 'invalidateQueries');
-  const drop = vi.spyOn(client, 'removeQueries');
   render(
     <QueryClientProvider client={client}>
       <BoardRevisionsDialog bbsId="BBS_01" pstSn={7} revisions={revisions} atchFileSn={undefined} attachments={[]} onLoad={mocks.load} onClose={mocks.close} />
     </QueryClientProvider>,
   );
-  return { dialog: within(screen.getByRole('dialog', { name: '수정 이력' })), invalidate, drop, client };
+  return { dialog: within(screen.getByRole('dialog', { name: '수정 이력' })), invalidate, client };
 };
 
 describe('수정 이력 창', () => {
@@ -68,7 +67,7 @@ describe('수정 이력 창', () => {
 
   it('🔐 작성자에게만 삭제를 보이고, 확인을 받은 뒤에만 지우고 목록을 다시 읽는다', async () => {
     mocks.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-    const { dialog, invalidate, drop, client } = show();
+    const { dialog, invalidate, client } = show();
     client.setQueryData(boardPostKeys.revisions('BBS_01', 7), [LATEST, FIRST]);
     const remove = dialog.getByRole('button', { name: '이 이력 삭제' });
 
@@ -83,8 +82,33 @@ describe('수정 이력 창', () => {
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: boardPostKeys.revisions('BBS_01', 7), exact: true }));
     // 다시 읽기가 실패해도 지운 이력의 제목이 남지 않는다.
     expect(client.getQueryData(boardPostKeys.revisions('BBS_01', 7))).toEqual([FIRST]);
-    // 지운 내용은 읽어 둔 것도 버린다.
-    await waitFor(() => expect(drop).toHaveBeenCalledWith({ queryKey: boardPostKeys.revision('BBS_01', 7, 9) }));
+    // 읽어 둔 내용을 버리고 다시 묻는다. 여기서는 목록을 바꾸지 않아 지운 것이 아직 골라져 있다.
+    await waitFor(() => expect(mocks.get.mock.calls.filter(([, , sn]) => sn === 9)).toHaveLength(2));
+  });
+
+  it('같은 tick 의 삭제 재요청을 막고, 실패하면 이력을 남긴 채 알린다', async () => {
+    let rejectDelete!: (reason?: unknown) => void;
+    mocks.confirm.mockResolvedValue(true);
+    mocks.remove.mockReturnValue(new Promise<void>((_, reject) => { rejectDelete = reject; }));
+    const { dialog, client } = show();
+    client.setQueryData(boardPostKeys.revisions('BBS_01', 7), [LATEST, FIRST]);
+    const remove = dialog.getByRole('button', { name: '이 이력 삭제' });
+
+    act(() => {
+      fireEvent.click(remove);
+      fireEvent.click(remove);
+    });
+
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalledTimes(1));
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    expect(remove).toBeDisabled();
+    expect(remove).toHaveAttribute('aria-busy', 'true');
+
+    rejectDelete(new Error('삭제 서버 오류'));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
+    expect(client.getQueryData(boardPostKeys.revisions('BBS_01', 7))).toEqual([LATEST, FIRST]);
+    await waitFor(() => expect(remove).toBeEnabled());
   });
 
   it('고친 사람에게는 삭제를 두지 않는다', () => {

@@ -72,7 +72,7 @@ export function BoardRevisionsDialog({ bbsId, pstSn, revisions, atchFileSn, atta
       }
       // 실패했어도 다시 읽는다 — 다른 창에서 이미 지웠을 수 있다. 읽어 둔 내용은 목록에서 빠진 뒤에 버린다.
       await queryClient.invalidateQueries({ queryKey: boardPostKeys.revisions(bbsId, pstSn), exact: true });
-      queryClient.removeQueries({ queryKey: boardPostKeys.revision(bbsId, pstSn, target.pstRvsnSn) });
+      await queryClient.resetQueries({ queryKey: boardPostKeys.revision(bbsId, pstSn, target.pstRvsnSn) });
     });
   };
 
@@ -86,7 +86,8 @@ export function BoardRevisionsDialog({ bbsId, pstSn, revisions, atchFileSn, atta
       footer={(
         <>
           {canPermission(user, 'BOARD_UPDATE') && selected.deletable && (
-            <Button type="button" variant="outline" disabled={deletion.pendingKey !== null} onClick={() => { void handleDelete(); }}>이 이력 삭제</Button>
+            <Button type="button" variant="outline" disabled={deletion.pendingKey !== null} aria-busy={deletion.pendingKey !== null || undefined}
+              onClick={() => { void handleDelete(); }}>이 이력 삭제</Button>
           )}
           <Button type="button" disabled={deletion.pendingKey !== null || !content.isSuccess} onClick={() => onLoad(selected.pstRvsnSn)}>
             이 내용 불러오기
