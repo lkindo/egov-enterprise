@@ -24,7 +24,7 @@ concurrency:
 env:
   # 공통 환경 변수
   NODE_VERSION: "22"
-  JAVA_VERSION: "21"
+  JAVA_VERSION: "25"
   PLAYWRIGHT_BROWSERS_PATH: /tmp/playwright-browsers
 
 jobs:
@@ -544,11 +544,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - &temurin-21
-        name: Set up JDK 21
+      - &temurin-25
+        name: Set up JDK 25
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          java-version: "21"
+          java-version: "25"
           distribution: "temurin"
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1
@@ -697,7 +697,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - *temurin-21
+      - *temurin-25
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1
         with:
@@ -764,7 +764,7 @@ jobs:
         with:
           node-version: '22'
 
-      - *temurin-21
+      - *temurin-25
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1
         with:
           cache-provider: basic
@@ -816,7 +816,7 @@ jobs:
         with:
           node-version: '22'
 
-      - *temurin-21
+      - *temurin-25
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1
         with:
           cache-provider: basic
@@ -1066,7 +1066,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: '22'
-      - *temurin-21
+      - *temurin-25
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
         with:
           version: '9.15.0'
@@ -1118,7 +1118,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: '22'
-      - *temurin-21
+      - *temurin-25
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
         with:
           version: '9.15.0'
@@ -1176,7 +1176,7 @@ jobs:
           node-version: '22'
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: temurin
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
         with:
@@ -1906,7 +1906,7 @@ jobs:
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          java-version: "21"
+          java-version: "25"
           distribution: "temurin"
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1
@@ -2059,7 +2059,7 @@ jobs:
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          java-version: "21"
+          java-version: "25"
           distribution: "temurin"
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1

@@ -27,7 +27,7 @@ const source = { vendor: 'postgresql', host: '127.0.0.1', port: 5432, database: 
 const target = { ...source, database: 'standard', username: 'writer' };
 const standardColumns = [{ table_name: 'public.tb_synthetic', column_name: 'synthetic_id' }];
 const evidence = (artifactType, payload, versionKey = 'envelopeVersion', version = 1) => JSON.stringify({ [versionKey]: version, artifactType, digestAlgorithm: 'SHA-256', payloadDigest: hash(JSON.stringify(payload)), payload });
-function fakeCli({ hold = false, noArtifact = false, badDigest = false, failure = false, leaking = false, diagnosticChunks = [], diagnosticStream = 'stderr', uniqueLoadEvidence = false, failedLoadEvidence = false, gitBlobMismatch = false, gitIndexMismatch = false, draftStatus = 'PROPOSED', draftHistory = [] } = {}) {
+function fakeCli({ javaVersion = '25.0.5.1', hold = false, noArtifact = false, badDigest = false, failure = false, leaking = false, diagnosticChunks = [], diagnosticStream = 'stderr', uniqueLoadEvidence = false, failedLoadEvidence = false, gitBlobMismatch = false, gitIndexMismatch = false, draftStatus = 'PROPOSED', draftHistory = [] } = {}) {
   const calls = [], children = [], loadEvidencePaths = [];
   const failingOperations = new Set();
   let loadSequence = 0;
@@ -36,7 +36,7 @@ function fakeCli({ hold = false, noArtifact = false, badDigest = false, failure 
     child.kill = () => { setImmediate(() => child.emit('close', null, 'SIGTERM')); return true; };
     children.push(child); calls.push({ command, args, options });
     setImmediate(async () => {
-      if (args[0] === '-version') { child.stderr.write('openjdk version "21.0.8"'); child.emit('close', 0, null); return; }
+      if (args[0] === '-version') { child.stderr.write(`openjdk version "${javaVersion}"`); child.emit('close', 0, null); return; }
       if (args.includes('-C')) {
         const cwd = args[args.indexOf('-C') + 1];
         if (args.includes('--show-toplevel')) child.stdout.write(cwd + '\n');
@@ -117,6 +117,12 @@ async function importColumns(engine, root, columns = standardColumns) {
   await writeFile(path, JSON.stringify(columns));
   return engine.importArtifact('standard-columns', path, (await engine.state()).revision);
 }
+
+test('Java runtime preflight accepts Java 25 and rejects the former Java 21 runtime', async t => {
+  await (await fixture(t)).engine.preflight();
+  const old = await fixture(t, { javaVersion: '21.0.9' });
+  await assert.rejects(old.engine.preflight(), { code: 'JAVA_VERSION_UNSUPPORTED' });
+});
 
 test('vendor URL templates reject option injection and unsupported target/TLS/Oracle modes', () => {
   assert.equal(buildJdbcProfile('source', source).url, 'jdbc:postgresql://127.0.0.1:5432/legacy?sslmode=disable');

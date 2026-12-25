@@ -10,8 +10,8 @@ import { VENDOR_ENGINES } from './project-composer-vendor-engine.mjs';
 const HEAD = 'a'.repeat(40);
 const healthy = {
   'docker version': 'linux 29.1.3',
-  'java --version': 'openjdk 21.0.9 2025-10-21 LTS\nOpenJDK Runtime Environment Temurin-21.0.9+10 (build 21.0.9+10-LTS)',
-  'javac --version': 'javac 21.0.9',
+  'java --version': 'openjdk 25.0.5.1 2026-11-17 LTS\nOpenJDK Runtime Environment Temurin-25.0.5.1+2 (build 25.0.5.1+2-LTS)',
+  'javac --version': 'javac 25.0.5.1',
   'pnpm --version': '10.13.1',
   'git status': '',
   'git rev-parse': HEAD,
@@ -39,7 +39,7 @@ test('a healthy computer passes every check and reports only parsed versions', a
   assert.equal(result.blocked, false);
   assert.deepEqual(result.checks.map(check => [check.id, check.status]), [
     ['docker', 'pass'], ['java', 'pass'], ['node', 'pass'], ['pnpm', 'pass'], ['frontend', 'pass'], ['image', 'pass'], ['worktree', 'pass'], ['source', 'pass'], ['disk', 'pass']]);
-  assert.deepEqual(result.checks.map(check => check.detail ?? null), ['29.1.3', '21.0.9', '22.17.1', '10.13.1', null, null, null, HEAD.slice(0, 12), '250.0GB']);
+  assert.deepEqual(result.checks.map(check => check.detail ?? null), ['29.1.3', '25.0.5.1', '22.17.1', '10.13.1', null, null, null, HEAD.slice(0, 12), '250.0GB']);
   assert.equal(byId(result, 'disk').label, '출력 위치의 남은 공간이 충분합니다');
   assert.ok(result.calls.some(call => call.join(' ') === `docker image inspect --format {{.Id}} ${PREFLIGHT_IMAGE}`));
   assert.doesNotMatch(JSON.stringify(result.checks), /Temurin|OpenJDK Runtime|sha256|linux/);
@@ -76,22 +76,23 @@ test('missing source frontend tools block with the install command, because the 
   assert.equal(byId(await preflightWith({}, { missingFrontendTools: undefined }), 'frontend').status, 'block');
 });
 
-test('Java 21 with a JDK passes, a missing JDK or another Java warns, and an old or missing Java blocks', async () => {
+test('Java 25 with a JDK passes, a missing JDK or another Java warns, and an old or missing Java blocks', async () => {
   const jre = byId(await preflightWith({ 'javac --version': missing() }), 'java');
   assert.equal(jre.status, 'warn');
-  assert.equal(jre.label, 'Java 21은 있지만 JDK(javac)를 찾지 못했습니다. 빌드는 이 컴퓨터에 설치된 JDK 21을 찾아 쓰며, 없으면 실패합니다.');
-  const other = byId(await preflightWith({ 'java --version': 'openjdk 25.0.1 2025-10-21' }), 'java');
+  assert.equal(jre.label, 'Java 25는 있지만 JDK 25의 javac를 확인할 수 없습니다. 빌드는 이 컴퓨터에 설치된 JDK 25를 찾아 쓰며, 없으면 실패합니다.');
+  assert.equal(byId(await preflightWith({ 'javac --version': 'javac 21.0.9' }), 'java').status, 'warn');
+  const other = byId(await preflightWith({ 'java --version': 'openjdk 21.0.9 2025-10-21' }), 'java');
   assert.equal(other.status, 'warn');
-  assert.equal(other.label, 'Gradle을 실행하는 Java가 25입니다. 빌드는 이 컴퓨터에 설치된 JDK 21을 찾아 쓰며, 없으면 실패합니다.');
+  assert.equal(other.label, 'Gradle을 실행하는 Java가 21입니다. 빌드는 이 컴퓨터에 설치된 JDK 25를 찾아 쓰며, 없으면 실패합니다.');
   assert.equal(byId(await preflightWith({ 'java --version': 'openjdk 17.0.2 2022-01-18' }), 'java').status, 'warn');
   assert.equal(byId(await preflightWith({ 'java --version': 'openjdk 11.0.2 2019-01-15' }), 'java').status, 'block');
   // Java 8 은 --version 을 몰라 실패한다. 찾지 못한 것과 같이 막는다.
   const old = byId(await preflightWith({ 'java --version': new Error('Unrecognized option') }), 'java');
-  assert.equal(old.label, 'Java 21을 찾지 못했습니다. JDK 21을 설치하고 JAVA_HOME을 맞춘 뒤 생성기를 다시 시작하세요.');
+  assert.equal(old.label, 'Java 25를 찾지 못했습니다. JDK 25를 설치하고 JAVA_HOME을 맞춘 뒤 생성기를 다시 시작하세요.');
   // Gradle 은 JAVA_HOME 의 Java 로 돈다. gradlew.bat 처럼 큰따옴표와 앞뒤 공백을 걷고 그 실행 파일을 묻는다.
-  const home = await preflightWith({}, { javaHome: ' "C:/Program Files/jdk-21" ' });
-  assert.ok(home.calls.some(call => call[0] === 'C:/Program Files/jdk-21/bin/java' && call[1] === '--version'));
-  assert.ok(home.calls.some(call => call[0] === 'C:/Program Files/jdk-21/bin/javac'));
+  const home = await preflightWith({}, { javaHome: ' "C:/Program Files/jdk-25" ' });
+  assert.ok(home.calls.some(call => call[0] === 'C:/Program Files/jdk-25/bin/java' && call[1] === '--version'));
+  assert.ok(home.calls.some(call => call[0] === 'C:/Program Files/jdk-25/bin/javac'));
   assert.equal(byId(home, 'java').status, 'pass');
 });
 

@@ -83,7 +83,7 @@ jobs:
       - name: Set up Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          java-version: "21"
+          java-version: "25"
           distribution: "temurin"
           cache: "gradle"
 
@@ -146,7 +146,7 @@ jobs:
           services:
             api:
               environment:
-                JAVA_OPTS: "-Xms512m -Xmx512m -XX:+UseParallelGC -Djdk.tracePinnedThreads=full"
+                JAVA_OPTS: "-Xms512m -Xmx512m -XX:+UseParallelGC -XX:FlightRecorderOptions=repository=/tmp/pinning,preserve-repository=true -XX:StartFlightRecording=settings=none,+jdk.VirtualThreadPinned#enabled=true,+jdk.VirtualThreadPinned#threshold=0ms,+jdk.VirtualThreadPinned#stackTrace=true,maxage=2h"
           EOF
           export COMPOSE_FILE="${COMPOSE_FILE}:/tmp/load-test-pinning.yml"
           if [ "${{ github.event_name }}" == "workflow_dispatch" ] && [ "${{ github.event.inputs.target_path }}" == "edge-bff" ] && [ "${{ github.event.inputs.rate_limit_mode }}" != "realistic" ]; then
@@ -154,7 +154,7 @@ jobs:
           else
             docker compose up -d --wait db api 2>&1 | tee /tmp/lt-compose.log
           fi
-          docker compose exec -T api sh -c 'case " $JAVA_OPTS " in *" -Djdk.tracePinnedThreads=full "*) ;; *) echo "ERROR: -Djdk.tracePinnedThreads=full missing from api JAVA_OPTS" >&2; exit 1 ;; esac'
+          docker compose exec -T api sh -c 'grep -Fq -- "-XX:StartFlightRecording=settings=none,+jdk.VirtualThreadPinned#enabled=true," /proc/1/cmdline'
 
       - name: Diagnose on failure
         if: failure()
@@ -251,30 +251,28 @@ jobs:
       - name: Report Virtual Thread Pinning
         if: always()
         run: |
-          echo "=== Virtual thread pinning events during load test (jdk.tracePinnedThreads=full) ==="
-          # 외부 대상(LOAD_TEST_BASE_URL)이면 로컬 compose 로그는 대상 서버가 아니므로 관측 없음으로 구분한다.
+          set -eo pipefail
           if [ "${LOAD_TEST_SEED_EMPTY_BOARDS:-false}" != "true" ] || ! printf '%s\n' "${BASE_URL:-http://localhost:8080}" | grep -Eiq '^https?://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$)'; then
-            echo "external target: local compose api logs do not cover the target; virtual thread pinning was not observed"
+            echo "external target: virtual thread pinning was not observed"
             exit 0
           fi
-          # [2026-08-08] backend 를 compose 로 띄우므로 backend.log 파일이 생기지 않는다.
-          #   컨테이너 로그를 같은 이름으로 뽑아 이후 로직(pinning grep·아티팩트 업로드)을 그대로 쓴다.
-          if ! docker compose logs --no-color api > backend.log 2>/dev/null; then
-            echo "::warning::Failed to collect compose api logs; virtual thread pinning was not observed."
-            rm -f backend.log
-            exit 0
+          # 종료 로그는 압력 요약에서 뺀다. Alpine에서 종료 시 단일 파일 덤프가 비는 경우가 있어 원본 조각을 모은다.
+          docker compose logs --no-color api > backend.log
+          test -s backend.log
+          api=$(docker compose ps -q api)
+          docker compose stop -t 45 api
+          docker cp "$api:/tmp/pinning" "$RUNNER_TEMP/pinning"
+          recording="$RUNNER_TEMP/pinning.jfr"
+          jfr assemble "$RUNNER_TEMP/pinning"/* "$recording"
+          if grep -Eq '\[warning\]\[jfr,startup\]' backend.log || ! pinned=$(jfr summary "$recording" | awk '$1 == "jdk.VirtualThreadPinned" {print $2}'); then
+            echo "::error::JFR pinning observation failed"
+            exit 1
           fi
-          if [ ! -s backend.log ]; then
-            echo "::warning::backend.log is empty; virtual thread pinning was not observed."
-            exit 0
-          fi
-          PINNED=$(grep -ic "pinned" backend.log || true)
-          echo "Pinning-related log lines: ${PINNED:-0}"
-          if [ "${PINNED:-0}" -gt 0 ]; then
-            echo "::warning::Virtual thread pinning detected during load test (${PINNED} lines). Review backend.log artifact; consider ReentrantLock on hot I/O or Hikari pool tuning."
-            grep -i -A 15 "pinned" backend.log | head -120 || true
-          else
-            echo "No virtual thread pinning detected under this load level."
+          [[ "$pinned" =~ ^[0-9]+$ ]] || exit 1
+          echo "jdk.VirtualThreadPinned events: $pinned"
+          if (( pinned > 0 )); then
+            echo "::warning::Virtual thread pinning detected ($pinned events)"
+            jfr print --events jdk.VirtualThreadPinned "$recording" > test-results/k6/pinning.log
           fi
 
       # [2026-11-10] 실패 요청이 어디서 났는지 실행 화면에 바로 남긴다. 종전에는 산출물의 backend.log 를 내려받아야 알 수 있었다 —

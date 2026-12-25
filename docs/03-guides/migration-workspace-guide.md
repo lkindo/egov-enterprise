@@ -4,7 +4,7 @@
 
 ## 시작
 
-Node.js 22와 Java 21이 필요하다. 저장소 루트에서 기존 이관 JAR를 만든 뒤 로컬 실행기를 시작한다. 작업공간은 Git 밖의 사용자 전용 디렉터리를 지정한다.
+Node.js 22와 Java 25가 필요하다. 저장소 루트에서 기존 이관 JAR를 만든 뒤 로컬 실행기를 시작한다. 작업공간은 Git 밖의 사용자 전용 디렉터리를 지정한다.
 
 ```powershell
 ./gradlew :migration-tool:bootJar

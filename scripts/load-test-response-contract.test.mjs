@@ -269,10 +269,10 @@ test('login load accounts are always separated from the setup session account', 
   assert.match(scenario, /LOGIN_TEST_ACCOUNTS\.length === 0 \|\| LOGIN_TEST_ACCOUNTS\.some/);
 });
 
-test('weekly load workflow injects and verifies tracePinnedThreads and provisions distinct login accounts', () => {
+test('weekly load workflow records and checks JFR pinning events and provisions distinct login accounts', () => {
   assert.match(workflow, /LOAD_TEST_LOGIN_ACCOUNTS:\s*\$\{\{\s*secrets\.LOAD_TEST_LOGIN_ACCOUNTS\s*\}\}/);
-  assert.match(workflow, /-Djdk\.tracePinnedThreads=full/);
-  assert.match(workflow, /docker compose exec -T api sh -c[\s\S]*?-Djdk\.tracePinnedThreads=full/);
+  assert.match(workflow, /-XX:FlightRecorderOptions=repository=\/tmp\/pinning,preserve-repository=true -XX:StartFlightRecording=settings=none,\+jdk\.VirtualThreadPinned#enabled=true,\+jdk\.VirtualThreadPinned#threshold=0ms,/);
+  assert.match(workflow, /docker compose exec -T api sh -c.*StartFlightRecording[\s\S]*?docker compose stop .* api\s+docker cp "\$api:\/tmp\/pinning"[\s\S]*?jfr assemble [^\n]*\n[\s\S]*?jfr summary .*jdk\.VirtualThreadPinned[\s\S]*?exit 1/);
   assert.match(workflow, /k6login/);
   assert.match(workflow, /FROM tb_user_info WHERE esntl_id = 'USRCNFRM_00000000002'/);
   assert.match(workflow, /ON CONFLICT \(esntl_id\) DO NOTHING RETURNING esntl_id/);

@@ -155,7 +155,7 @@ jobs:
           node-version: '22'
       - uses: ${pin['actions/setup-java']}
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: temurin
       - uses: ${pin['pnpm/action-setup']}
         with:

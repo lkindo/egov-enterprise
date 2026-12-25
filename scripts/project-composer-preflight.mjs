@@ -3,7 +3,7 @@ import { FRONTEND_INSTALL_COMMAND } from './reusable-contract-projection.mjs';
 import { VENDOR_ENGINES } from './project-composer-vendor-engine.mjs';
 
 /*
- * 생성 전 환경 점검(설계서 14장·19장, E5). 생성은 Docker·Java 21·Node.js 22·pnpm 과 작업 트리를 쓰는데,
+ * 생성 전 환경 점검(설계서 14장·19장, E5). 생성은 Docker·Java 25·Node.js 22·pnpm 과 작업 트리를 쓰는데,
  * 무엇이 빠졌는지 몇 분 뒤 실패로 알게 되면 산출물 잔재만 남는다. 점검은 그 전에 사실만 말한다.
  * 명령 출력 원문은 내보내지 않는다. 판정에 쓴 버전 번호와 개수만 싣는다.
  *
@@ -63,14 +63,14 @@ export async function composerPreflight({ outputRoot, sourceCommit, vendor, prob
   else if (docker.missing) check('docker', 'block', 'Docker를 찾지 못했습니다. Docker를 설치한 뒤 생성기를 다시 시작하세요.', { code: 'TOOL_UNAVAILABLE' });
   else check('docker', 'block', 'Docker 엔진에 연결할 수 없습니다. Docker를 시작하거나 접근 권한을 확인한 뒤 다시 점검하세요.', { code: 'TOOL_UNAVAILABLE' });
 
-  // Gradle 은 JAVA_HOME(없으면 PATH)의 Java 로 돌고, 빌드는 이 컴퓨터에 설치된 JDK 21 툴체인을 찾아 쓴다.
+  // Gradle 은 JAVA_HOME(없으면 PATH)의 Java 로 돌고, 빌드는 이 컴퓨터에 설치된 JDK 25 툴체인을 찾아 쓴다.
   const javaVersion = java.ok ? versionOf(java.out.split(/\r?\n/)[0]) : null;
-  if (javaVersion?.major === 21 && javac.ok) check('java', 'pass', 'Java 21', { detail: javaVersion.text });
-  else if (javaVersion?.major === 21) {
-    check('java', 'warn', 'Java 21은 있지만 JDK(javac)를 찾지 못했습니다. 빌드는 이 컴퓨터에 설치된 JDK 21을 찾아 쓰며, 없으면 실패합니다.', { detail: javaVersion.text });
+  if (javaVersion?.major === 25 && javac.ok && versionOf(javac.out)?.major === 25) check('java', 'pass', 'Java 25', { detail: javaVersion.text });
+  else if (javaVersion?.major === 25) {
+    check('java', 'warn', 'Java 25는 있지만 JDK 25의 javac를 확인할 수 없습니다. 빌드는 이 컴퓨터에 설치된 JDK 25를 찾아 쓰며, 없으면 실패합니다.', { detail: javaVersion.text });
   } else if (javaVersion && javaVersion.major >= 17) {
-    check('java', 'warn', `Gradle을 실행하는 Java가 ${javaVersion.major}입니다. 빌드는 이 컴퓨터에 설치된 JDK 21을 찾아 쓰며, 없으면 실패합니다.`, { detail: javaVersion.text });
-  } else check('java', 'block', 'Java 21을 찾지 못했습니다. JDK 21을 설치하고 JAVA_HOME을 맞춘 뒤 생성기를 다시 시작하세요.', { code: 'TOOL_UNAVAILABLE' });
+    check('java', 'warn', `Gradle을 실행하는 Java가 ${javaVersion.major}입니다. 빌드는 이 컴퓨터에 설치된 JDK 25를 찾아 쓰며, 없으면 실패합니다.`, { detail: javaVersion.text });
+  } else check('java', 'block', 'Java 25를 찾지 못했습니다. JDK 25를 설치하고 JAVA_HOME을 맞춘 뒤 생성기를 다시 시작하세요.', { code: 'TOOL_UNAVAILABLE' });
 
   const nodeMajor = versionOf(nodeVersion);
   if (nodeMajor && nodeMajor.major >= 22) check('node', 'pass', 'Node.js 22 이상', { detail: nodeMajor.text });
