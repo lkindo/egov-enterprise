@@ -51,7 +51,8 @@ try {
     const parsers = await import('kordoc');
     const method = ({ hwp: 'parse', hwpx: 'parseHwpx', docx: 'parseDocx', xlsx: 'parseXlsx', xls: 'parseXls', pptx: 'parsePptx' })[format];
     if (!method) fail('FILE_TYPE_UNSUPPORTED');
-    const result = await parsers[method](bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), { ocr: false, plain: false, removeHeaderFooter: false, memos: true });
+    // 조판 정보가 없는 한글 문서의 쪽은 다시 계산한 추정이다. 근거 위치에 실제 쪽처럼 적지 않게 섹션으로 둔다.
+    const result = await parsers[method](bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), { reflowPages: false, ocr: false, plain: false, removeHeaderFooter: false, memos: true });
     if (!result.success) fail(/PASSWORD|ENCRYPT/i.test(result.code ?? '') ? 'FILE_ENCRYPTED' : 'FILE_EXTRACTION_FAILED');
     // Include parser metadata in the sensitive-input check, but never serialize
     // arbitrary binary image buffers into that text scan.

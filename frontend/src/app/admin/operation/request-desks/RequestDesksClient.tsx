@@ -168,7 +168,11 @@ function DeskForm({ desk, onClose }: { desk?: RequestDeskDetail; onClose: () => 
             <FormField control={form.control} name="handlerIds" required render={() => (
               <FormItem>
                 <fieldset className="space-y-2 rounded-md border border-border px-4 pb-4 pt-2">
-                  <legend className="px-1 text-sm font-medium">{`담당자 (${handlerIds.length}명)`}</legend>
+                  <legend className="px-1 text-sm font-medium">
+                    {`담당자 (${handlerIds.length}명)`}
+                    <span aria-hidden="true" className="ml-1 text-destructive-emphasis">*</span>
+                    <span className="sr-only">필수</span>
+                  </legend>
                   {handlerIds.length > 0 && (
                     <ul aria-label="담당자 목록" className="flex flex-wrap gap-2">
                       {handlerIds.map((id) => {
