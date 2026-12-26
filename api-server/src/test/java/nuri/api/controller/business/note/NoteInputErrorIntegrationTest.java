@@ -68,9 +68,10 @@ class NoteInputErrorIntegrationTest {
     @DisplayName("쪽지 목록 검색은 빈·공백 검색어를 null 로 정규화하고 %, _, ! 를 리터럴로 이스케이프한다")
     @WithMockCustomUser(username = "note_search_tester", esntlId = "USR_NOTE_TEST", role = "ADMIN")
     void searchNormalizesBlankAndEscapesWildcards() throws Exception {
-        savePair("note_search_tester", null, null);
-        savePair("note_search_tester", "진척 100%_점검!끝", "일반");
-        savePair("note_search_tester", "진척 1000X점검", "일반");
+        // CustomUserDetails.getUsername() 은 로그인 ID 가 아니라 esntlId 를 반환한다.
+        savePair("USR_NOTE_TEST", null, null);
+        savePair("USR_NOTE_TEST", "진척 100%_점검!끝", "일반");
+        savePair("USR_NOTE_TEST", "진척 1000X점검", "일반");
         noteRecptnRepository.flush();
 
         for (String endpoint : new String[] {RECEIVED, SENT}) {
