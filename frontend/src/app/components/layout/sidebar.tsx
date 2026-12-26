@@ -217,7 +217,10 @@ export function Sidebar({
           {/* [2026-11-26 ADR-0063] 서랍으로 쓰는 폭(lg 미만, 머리글에 언어 선택기를 둘 자리가 없는 폭)은 서랍 맨 위에서 언어를 고른다. */}
           <LocaleSwitcher className="mb-6 self-start lg:hidden" />
 
-          <nav className="flex-1 space-y-1" aria-label={t('sidebarNavLabel')}>
+          <nav
+            className={cn('flex-1 space-y-1', sections.length > 0 && 'xl:space-y-0')}
+            aria-label={t('sidebarNavLabel')}
+          >
             <div
               role="group"
               aria-labelledby="sidebar-domain-heading"
