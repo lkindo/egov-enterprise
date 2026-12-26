@@ -61,7 +61,7 @@ export function useApprovalFocusMode({
     // 의견 칸에서는 글자를 단축키로 보지 않는다. Esc 는 집중 모드를 끝내지 않고 목록으로 돌아가며,
     //   Ctrl+Enter(맥은 ⌘+Enter)는 R·Q 로 시작한 반려·보완 요청을 마친다 — 칸 안에서 R 을 다시 누르면 글자가 된다.
     if (event.target === rejectReasonRef.current) {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) {
         event.preventDefault();
         focusIntentRef.current = null;
         itemButtonRefs.current.get(selectedKey)?.focus();
@@ -79,6 +79,7 @@ export function useApprovalFocusMode({
       return;
     }
     if (event.key === 'Escape') {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       setFocusMode(false);
       setAnnouncement('집중 모드를 끝냈습니다.');
       return;

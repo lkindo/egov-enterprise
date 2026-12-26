@@ -75,6 +75,7 @@ const listTable = () => screen.getByRole('table', { name: '문자 발송 이력'
 
 describe('문자 발송 이력 — 쪽을 옮기는 동안의 갱신 표시', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     vi.clearAllMocks();
     mocks.getDeliveryStatus.mockResolvedValue({ deliveryConfigured: false, defaultSenderTelno: null });
   });

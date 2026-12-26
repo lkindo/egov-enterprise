@@ -3,18 +3,19 @@
 import { useCallback, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, RefreshCcw, RotateCw, Search, Trash2, X } from 'lucide-react';
+import { AlertCircle, Plus, RefreshCcw, RotateCw, Search, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { PagePagination } from '@/components/common/PagePagination';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
+import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { MasterDetailPage } from '@/app/components/patterns/master-detail-page';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { mailService, type SentMail, MAIL_SEND_RESULT } from '@/services/business/mail/MailService';
-import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -92,25 +93,27 @@ export default function MailHistoryHubClient() {
   const mailButtonRefs = useRef(new Map<number, HTMLButtonElement>());
   const deleteRequestRef = useRef(false);
   const resendRequestRef = useRef(false);
-  const [searchKeyword, setSearchKeyword] = useState('');
-  const [searchField, setSearchField] = useState<'1' | '2' | '3'>('1');
+  const [draftKeyword, setDraftKeyword] = useState('');
+  const [appliedKeyword, setAppliedKeyword] = useState('');
+  const [draftField, setDraftField] = useState<'1' | '2' | '3'>('1');
+  const [appliedField, setAppliedField] = useState<'1' | '2' | '3'>('1');
   const [page, setPage] = useState(1);
   const [selectedMailId, setSelectedMailId] = useState<number | null>(null);
-  // [2026-10-01] 결과로 좁힌다 — 실패한 메일을 찾으려고 페이지를 넘기지 않게 한다.
+  // 결과 필터는 즉시 적용해 실패한 메일을 바로 좁힌다. 검색어·검색 대상은 명시 제출(조회/Enter) 시 함께 반영한다.
   const [resultFilter, setResultFilter] = useState<ResultFilter>('');
-  const debouncedKeyword = useDebouncedValue(searchKeyword, 300);
+  const isSearchDirty = draftKeyword.trim() !== appliedKeyword.trim() || draftField !== appliedField;
   // 대기 이력을 다시 읽는 기한. 화면을 연 때와 다시 보낸 때부터 잰다.
   const pollUntilRef = useRef<number | null>(null);
 
-  const keyForPage = (next: number) => mailHistoryKeys.list(searchField, debouncedKeyword, resultFilter, next);
+  const keyForPage = (next: number) => mailHistoryKeys.list(appliedField, appliedKeyword, resultFilter, next);
   const history = useQuery({
     queryKey: keyForPage(page),
     queryFn: () => mailService.getSentMails({
       page,
       size: PAGE_SIZE,
-      searchKeyword: debouncedKeyword,
-      // 백엔드 SentMailRepositoryImpl 계약상 '1'은 제목, '3'은 발신자 검색이다.
-      searchCondition: searchField,
+      searchKeyword: appliedKeyword,
+      // 백엔드 SentMailRepositoryImpl 계약상 '1'은 제목, '2'는 본문(발신자 한정), '3'은 발신자 검색이다.
+      searchCondition: appliedField,
       ...(resultFilter ? { resultCode: resultFilter } : {}),
     }),
     // [2026-10-01] 발송은 비동기라 보낸 직후의 이력은 '대기' 다. 대기가 보이면 기한 안에서 다시 읽어 결과를 반영한다 —
@@ -202,14 +205,25 @@ export default function MailHistoryHubClient() {
     }
   }, [confirm, deleteMutation]);
 
-  const handleSearchChange = (value: string) => {
-    setSearchKeyword(value);
+  const handleSubmitSearch = () => {
+    const trimmed = draftKeyword.trim();
+    const unchanged = trimmed === appliedKeyword && draftField === appliedField && page === 1;
+    setDraftKeyword(trimmed);
+    setAppliedKeyword(trimmed);
+    setAppliedField(draftField);
     setPage(1);
     setSelectedMailId(null);
+    if (unchanged) {
+      void refetch();
+    }
   };
 
-  const handleSearchFieldChange = (value: '1' | '2' | '3') => {
-    setSearchField(value);
+  const handleReset = () => {
+    setDraftKeyword('');
+    setAppliedKeyword('');
+    setDraftField('1');
+    setAppliedField('1');
+    setResultFilter('');
     setPage(1);
     setSelectedMailId(null);
   };
@@ -224,6 +238,24 @@ export default function MailHistoryHubClient() {
     setPage(nextPage);
     setSelectedMailId(null);
   };
+
+  const recoveryActions: EmptyRecoveryAction[] = [
+    ...(resultFilter ? [{
+      id: 'clear-result',
+      label: '결과 전체 보기',
+      onClick: () => handleResultFilterChange(''),
+    }] : []),
+    ...(appliedField !== '1' && appliedKeyword ? [{
+      id: 'switch-title',
+      label: '제목으로 검색',
+      onClick: () => {
+        setDraftField('1');
+        setAppliedField('1');
+        setPage(1);
+        setSelectedMailId(null);
+      },
+    }] : []),
+  ];
 
   const recovering = useQueryPageClamp({
     query: history, page, size: PAGE_SIZE, keyForPage, onPageChange: handlePageChange,
@@ -281,7 +313,7 @@ export default function MailHistoryHubClient() {
       masterTitle="발신 이력"
       masterDescription={masterDescription}
       masterTools={(
-        <div className="w-full min-w-52 space-y-2">
+        <div role="search" aria-label="메일 발신 이력 검색" className="w-full min-w-52 space-y-2">
           <div className="relative">
             <Search
               aria-hidden="true"
@@ -290,18 +322,41 @@ export default function MailHistoryHubClient() {
             <Input
               ref={searchInputRef}
               aria-label="메일 검색"
-              value={searchKeyword}
-              onChange={(event) => handleSearchChange(event.target.value)}
-              className="pl-9"
-              placeholder={searchField === '3' ? '발신자 이름 검색' : searchField === '2' ? '본문 검색(내 발송 건만)' : '메일 제목 검색'}
+              value={draftKeyword}
+              onChange={(event) => setDraftKeyword(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  handleSubmitSearch();
+                } else if (event.key === 'Escape') {
+                  event.preventDefault();
+                  handleReset();
+                }
+              }}
+              className={draftKeyword ? 'pl-9 pr-8' : 'pl-9'}
+              placeholder={draftField === '3' ? '발신자 이름 검색' : draftField === '2' ? '본문 검색(내 발송 건만)' : '메일 제목 검색'}
             />
+            {draftKeyword && (
+              <button
+                type="button"
+                aria-label="검색어 지우기"
+                onClick={() => {
+                  setDraftKeyword('');
+                  searchInputRef.current?.focus();
+                }}
+                className="absolute right-1.5 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            )}
           </div>
           {/* 발신자 칸에 이름이 저장되므로 발신자로도 찾는다. 이전 이력은 식별자가 남아 있어 이름으로 찾아지지 않는다. */}
           <div className="flex flex-wrap items-center gap-2">
             <NativeSelect
               aria-label="검색 대상"
-              value={searchField}
-              onChange={(event) => handleSearchFieldChange(event.target.value === '3' ? '3' : event.target.value === '2' ? '2' : '1')}
+              value={draftField}
+              onChange={(event) => setDraftField(event.target.value === '3' ? '3' : event.target.value === '2' ? '2' : '1')}
               className="h-[var(--control-h-sm)] px-2 text-xs"
             >
               <option value="1">제목</option>
@@ -320,7 +375,41 @@ export default function MailHistoryHubClient() {
               <option value="P">대기만</option>
               <option value="S">성공만</option>
             </NativeSelect>
+            <Button
+              type="button"
+              size="sm"
+              aria-describedby={isSearchDirty ? 'mail-history-draft-notice' : undefined}
+              onClick={handleSubmitSearch}
+              className={isSearchDirty ? 'gap-1.5' : undefined}
+            >
+              {isSearchDirty && (
+                <span
+                  aria-hidden="true"
+                  className="size-2 shrink-0 rounded-full bg-warning ring-1 ring-primary-foreground"
+                />
+              )}
+              조회
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={handleReset}>
+              초기화
+            </Button>
           </div>
+          <p
+            id="mail-history-draft-notice"
+            role="status"
+            className={
+              isSearchDirty
+                ? 'flex items-center gap-1.5 rounded-md border border-warning/40 bg-warning/15 px-2.5 py-1.5 text-xs font-medium text-foreground'
+                : 'sr-only'
+            }
+          >
+            {isSearchDirty && (
+              <>
+                <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.
+              </>
+            )}
+          </p>
         </div>
       )}
       master={(
@@ -342,13 +431,22 @@ export default function MailHistoryHubClient() {
               </Button>
             </div>
           ) : mails.length === 0 ? (
-            <div role="status" className="rounded-md border border-dashed border-border p-6 text-center">
-              <p className="text-sm font-semibold text-foreground">
-                {debouncedKeyword || resultFilter ? '조건에 맞는 메일이 없습니다.' : '발신 이력이 없습니다.'}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {debouncedKeyword || resultFilter ? '검색어나 발송 결과 조건을 바꿔 보세요.' : '메일을 발송하면 이곳에서 결과를 확인할 수 있습니다.'}
-              </p>
+            <div className="space-y-3">
+              <div role="status" className="rounded-md border border-dashed border-border p-6 text-center">
+                <p className="text-sm font-semibold text-foreground">
+                  {emptyResultMessage(appliedKeyword, resultFilter ? '조건에 맞는 메일이 없습니다.' : '발신 이력이 없습니다.')}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {appliedKeyword || resultFilter ? '검색어나 발송 결과 조건을 바꿔 보세요.' : '메일을 발송하면 이곳에서 결과를 확인할 수 있습니다.'}
+                </p>
+              </div>
+              {(Boolean(appliedKeyword) || Boolean(resultFilter)) && (
+                <EmptyRecoveryBar
+                  actions={recoveryActions}
+                  onResetAll={handleReset}
+                  focusTargetRef={searchInputRef}
+                />
+              )}
             </div>
           ) : (
             <ul aria-label="메일 발신 이력 목록" className="space-y-2">

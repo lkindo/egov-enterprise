@@ -77,7 +77,10 @@ vi.mock('@/contexts/AuthContext', () => {
   const current = () => ({ user: { permissions: auth.permissions, authorizationVersion: 'v1' } });
   return { useAuth: current, useOptionalAuth: current };
 });
-beforeEach(() => { auth.permissions = ['SMS_READ', 'SMS_SEND', 'ADBK_READ']; });
+beforeEach(() => {
+  window.sessionStorage.clear();
+  auth.permissions = ['SMS_READ', 'SMS_SEND', 'ADBK_READ'];
+});
 vi.mock('@/app/components/patterns/empty-result-message', () => ({ emptyResultMessage: (_value: string, fallback: string) => fallback }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
   WorkListPage: ({ actions, filter, children }: React.PropsWithChildren<{ actions?: React.ReactNode; filter?: React.ReactNode }>) => (
@@ -257,7 +260,7 @@ describe('SmsAdminClient 발송 권한 표시', () => {
     render(<SmsAdminClient initialSmsList={null} />);
 
     expect(screen.queryByRole('button', { name: /새 메시지 구성/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('문자를 보낼 권한이 없습니다.');
+    expect(screen.getByText('문자를 보낼 권한이 없습니다.')).toHaveAttribute('role', 'status');
     expect(screen.getByRole('button', { name: /새로고침/ })).toBeInTheDocument();
   });
 

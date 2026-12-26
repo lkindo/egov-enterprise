@@ -192,6 +192,7 @@ test.describe('Enterprise Mail System E2E', () => {
             const searchInput = page.getByRole('textbox', { name: '메일 검색' });
             await searchInput.clear();
             await searchInput.fill(laterMailSubject);
+            await searchInput.press('Enter');
             const [refreshedRes] = await Promise.all([
                 page.waitForResponse(res => new URL(res.url()).pathname === '/api/v1/mails'
                     && res.request().method() === 'GET'),

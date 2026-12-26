@@ -49,6 +49,23 @@ class MailApiControllerTest extends ControllerTestSupport {
 
     @Test
     @WithMockCustomUser
+    @DisplayName("발신 메일 목록 조회 - 잘못된 검색 조건은 400 을 반환한다")
+    void getSentMailsRejectsInvalidSearchCondition() throws Exception {
+        given(mailService.getSentMailList(
+                org.mockito.ArgumentMatchers.eq("9"),
+                org.mockito.ArgumentMatchers.eq("test"),
+                org.mockito.ArgumentMatchers.isNull(),
+                any()))
+                .willThrow(new nuri.foundation.core.exception.BusinessException(
+                        nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,
+                        "검색 조건은 1(제목), 2(본문), 3(발신자) 중 하나여야 합니다."));
+
+        mockMvc.perform(get("/api/v1/mails").param("searchCondition", "9").param("searchKeyword", "test"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockCustomUser
     @DisplayName("발신 메일 상세 조회")
     void getSentMail() throws Exception {
         SentMailDto dto = SentMailDto.builder().emlDsptchSn(1L).sj("Subject").build();
