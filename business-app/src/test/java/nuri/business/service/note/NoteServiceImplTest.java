@@ -358,6 +358,24 @@ class NoteServiceImplTest {
         assertThat(recptn.getOpenYn()).isEqualTo("N");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("받은 쪽지가 삭제됐거나 쪽지 번호가 다르면 읽음 처리 없이 404를 반환한다")
+    void getNoteDetail_missingReceivedCopyStaysUnread(boolean deleted) {
+        Note note = Note.builder().noteSn(1L).noteTtl("제목").noteCn("내용").build();
+        NoteRecptn copy = NoteRecptn.builder().noteRcptnSn(3L).note(note).rcvrId("user2").openYn("N").build();
+        if (deleted) {
+            copy.markDeleted();
+        }
+        long requestedNoteSn = deleted ? 1L : 2L;
+        given(noteRecptnRepository.findById(3L)).willReturn(Optional.of(copy));
+
+        assertThatThrownBy(() -> noteService.getNoteDetail(requestedNoteSn, "recv", 3L, "user2"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(copy.getOpenYn()).isEqualTo("N");
+    }
+
     @Test
     @DisplayName("받은 쪽지 상세 조회 실패 - 존재하지 않음")
     void getNoteDetail_received_notFound() {

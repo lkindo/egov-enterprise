@@ -178,6 +178,24 @@ class WorkReportServiceTest {
     }
 
     @Test
+    @DisplayName("개인 업무보고를 수정하면서 받는 사람을 추가할 수 없다")
+    void updateWorkReport_rejectsAddingReceiversToPersonalReport() {
+        authenticateAs("user01", "ROLE_USER");
+        WorkReport report = WorkReport.builder().rptpSn(1L).rptTtl("개인 기록").userId("user01").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(report, "version", 0);
+        org.springframework.test.util.ReflectionTestUtils.setField(report, "frstRgtrId", "user01");
+        when(workReportRepository.findById(1L)).thenReturn(Optional.of(report));
+        WorkReportDto request = WorkReportDto.builder().rptpSn(1L).rptTtl("공유할 보고")
+                .receiverIds(List.of("user02")).version(0).build();
+
+        BusinessException error = assertThrows(BusinessException.class, () -> workReportService.updateWorkReport(request));
+
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE, error.getErrorCode());
+        assertEquals("개인 기록", report.getRptTtl());
+        verify(workReportRepository, never()).flush();
+    }
+
+    @Test
     @DisplayName("업무보고 수정 - 새 첨부 할당 거부 시 기존 엔티티를 변경하지 않는다")
     void updateWorkReport_deniedAttachmentDoesNotMutate() {
         WorkReport report = WorkReport.builder()

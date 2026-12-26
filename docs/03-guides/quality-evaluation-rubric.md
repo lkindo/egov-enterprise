@@ -91,7 +91,7 @@
 | 운영 프로필에서도 루프백 출처를 받는다 | 허용 목록과 별도의 예외로, 요청 출처와 서버 이름이 모두 루프백일 때만 통과한다 — [OriginValidationFilter](../../foundation/src/main/java/nuri/foundation/security/filter/OriginValidationFilter.java) |
 | 일괄 부서 이동이 보호 계정을 막지 않는다 | 일반 사용자 관리자가 보호 관리자의 부서를 바꿀 수 있는 권한 의미를 유지한다 — [decisions.md](../../.agent/memory/decisions.md#do-not-break-체크리스트-자동-게이트-미커버-확정-규칙) 3항 |
 | 시간대 없는 날짜·시각 컬럼을 쓰고 한국 벽시계로 해석한다, 적용된 마이그레이션을 고치지 않는다 | 같은 체크리스트 7항(KST)·4항(적용된 Flyway 불변) |
-| 게시판 답글을 등록할 수 없다, 업무 보고에 승인·수신자가 없다 | 같은 체크리스트 19항의 답글 퇴역, 업무 보고는 개인 기록 |
+| 게시판 답글을 등록할 수 없다, 업무 보고에 승인·반려 단계가 없다 | 같은 체크리스트 19항의 답글 퇴역. 업무 보고는 받는 사람을 정하면 보고함으로 보내고, 정하지 않으면 개인 기록으로 남긴다. 승인·반려는 전자결재에서 처리한다([ADR-0073](../02-architecture/decisions/ADR-0073-work-reports-with-recipients-and-report-box.md)) |
 | 기간을 한쪽만 준 요청을 로그 5종은 조건 없음으로, 감사 원장은 400 으로 본다 | 양쪽 의도가 코드에 있다(로그: [LogSearchPeriodTest](../../business-core/src/test/java/nuri/business/domain/log/LogSearchPeriodTest.java) '조건 없음이지 오류가 아니다', 감사: [SensitiveAuditQueryService](../../business-core/src/main/java/nuri/business/service/log/SensitiveAuditQueryService.java)). 화면은 한쪽만 보내지 않는다 |
 | 부서 계층 저장이 409 를 받으면 조직도를 자동으로 다시 읽지 않는다 | 끌어 옮긴 저장 전 편집이 다시 읽기로 사라지므로 서버 안내(다시 불러온 뒤 고치기)대로 사용자가 고른다 — 부서 정보 수정은 409 뒤 다시 읽는다 |
 | 감사 원장 열람(`ADT_LOG_READ`)만 가진 계정은 보호 계정으로 분류하지 않는다 | 보호 계정을 가르는 권한은 셋(`USER_PASSWORD`·`AUTHRT_GRANT`·`AUTHRT_ASSIGN`)이고, 감사 열람은 그 분류를 바꾸지 않은 채 부여·회수에만 같은 관리 경계를 요구한다 — [ProtectedPermissions](../../business-core/src/main/java/nuri/business/security/authorization/ProtectedPermissions.java), [AuthorizationAdministrationService](../../business-core/src/main/java/nuri/business/service/auth/AuthorizationAdministrationService.java) 주석 |
@@ -104,7 +104,7 @@
 
 ### 5.2 알려진 한계 — 점수에는 반영하되 새 발견으로 세지 않는다
 
-- [known-gaps.md](../../.agent/memory/known-gaps.md)의 활성 항목에는 [설문 집중 제출 시 대기 초과](../04-operations/deployment-topology-boundary.md#인증을-포함한-단일-api-노드-http-실측), 이관 원천 6종의 전환 자격 미검증, 기관코드 앱 쓰기 경로 부재, 생성 프로젝트의 도메인 일괄 생성 한계, `style-src 'unsafe-inline'` 등이 있다. §5.3의 결정에 해당하는 항목은 빼고 본다.
+- [known-gaps.md](../../.agent/memory/known-gaps.md)의 활성 항목에는 이관 원천 6종의 전환 자격 미검증, 기관코드 앱 쓰기 경로 부재, 생성 프로젝트의 도메인 일괄 생성 한계, `style-src 'unsafe-inline'` 등이 있다. §5.3의 결정에 해당하는 항목은 빼고 본다.
 - 다중 API 노드 경계(대시보드 접속 수는 노드별, 요청 한도 기본 저장소는 메모리 등) — [배포 토폴로지 경계](../04-operations/deployment-topology-boundary.md).
 - 아래는 known-gaps 밖의 한계다. 고치는 변경에서 지운다.
 
@@ -123,6 +123,7 @@
 | 결정(날짜·근거) | 항목 |
 |---|---|
 | 확정 경계(체크리스트 11항) | 단일 세션 유지 — 중복 로그인 허용 컬럼을 읽지 않는다. [로그인 완료 시 이전 차수 무효화](../02-architecture/domain-resilience.md#동시성과-데이터-무결성)를 확인한다. |
+| 2026-12-26 | 사용자가 재평가를 요청할 때까지 설문 동시 제출 성능은 평가·감점·개선 권고에서 제외한다. [격리 시험 결과](../04-operations/deployment-topology-boundary.md#인증을-포함한-단일-api-노드-http-실측)는 운영 참고용으로 보존한다. 응답 저장의 정확성은 계속 평가한다. |
 | 2026-12-07 | 포매터·정적 분석 도입, 부서 폐지 이력, 행정구역 일괄 적재, 무중단(블루그린) 배포, 자동 업그레이드 키트, 공통코드 표시 순서 컬럼 |
 | 2026-12-06 | 배포 때 이미지 출처 증명 검증 — 다시 넣을 조건은 known-gaps `GAP-DEPLOY-001` |
 | 2026-11-28 | `UserService` 분할, 시연 화면 둘(패턴 갤러리·테마) 제거 |

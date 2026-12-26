@@ -29529,7 +29529,7 @@ export interface operations {
                 scope?: string;
                 /** @description 상태 구분. open(미완료, 마감 빠른 순)·done(완료, 최근 완료 순)·all(전체, 최근 등록 순). 생략하면 all 과 같고 다른 값은 400 입니다. */
                 status?: "open" | "done" | "all";
-                /** @description 기한 필터(한국 날짜 기준, 완료 업무 제외). urgent(기한 지남·오늘·내일)·OVERDUE·TODAY·TOMORROW 중 하나이며 다른 값은 400 입니다. */
+                /** @description 기한 필터(한국 날짜 기준, 완료 업무 제외). urgent(기한 지남·오늘·내일)·OVERDUE·TODAY·TOMORROW 중 하나입니다. 다른 값을 보내거나 status=done 또는 taskStatus=DONE과 함께 보내면 400입니다. */
                 dueState?: "urgent" | "OVERDUE" | "TODAY" | "TOMORROW";
                 /** @description 우선순위 필터. 1(높음)·2(보통)·3(낮음) 중 하나이며 다른 값은 400 입니다. */
                 priority?: "1" | "2" | "3";
