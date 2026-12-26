@@ -79,7 +79,7 @@ export class DeptJobPage {
      * 데스크톱 표의 행. 모바일 카드는 <div> 라 <tr> 스코프에 걸리지 않는다(위 주석 참조).
      */
     row(text: string): Locator {
-        return this.page.locator('tr', { hasText: text });
+        return this.page.locator('tr', { hasText: text }).filter({ hasNot: this.page.getByTestId('empty-table-msg') });
     }
 
     /** 행의 '수정' 버튼 (업무 보고 탭). */

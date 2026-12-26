@@ -55,15 +55,24 @@ public class DeptJobBoxService {
     }
 
     public Page<DeptJobBoxDto> getDeptJobBoxListByDept(String deptId, boolean assignableOnly, Pageable pageable) {
+        return getDeptJobBoxListByDept(deptId, "", assignableOnly, pageable);
+    }
+
+    public Page<DeptJobBoxDto> getDeptJobBoxListByDept(String deptId, String keyword, boolean assignableOnly, Pageable pageable) {
         Pageable requested = Objects.requireNonNull(pageable);
+        String normalizedKeyword = keyword == null ? "" : keyword;
         if (canReadAllBoxes(assignableOnly)) {
-            return toDtos(deptJobBoxRepository.findByDeptId(deptId, requested));
+            return toDtos(normalizedKeyword.isEmpty()
+                    ? deptJobBoxRepository.findByDeptId(deptId, requested)
+                    : deptJobBoxRepository.findByDeptIdAndKeyword(deptId, normalizedKeyword, requested));
         }
         String esntlId = SecurityUtil.getCurrentEsntlId().filter(id -> !id.isBlank()).orElse(null);
         if (esntlId == null || deptId == null || deptId.isBlank()) {
             return Page.empty(requested);
         }
-        return toDtos(deptJobBoxRepository.findAccessibleByUserAndDeptId(esntlId, deptId, requested));
+        return toDtos(normalizedKeyword.isEmpty()
+                ? deptJobBoxRepository.findAccessibleByUserAndDeptId(esntlId, deptId, requested)
+                : deptJobBoxRepository.findSameDeptByUserAndDeptIdAndKeyword(esntlId, deptId, normalizedKeyword, requested));
     }
 
     public DeptJobBoxDto getDeptJobBox(Long deptTaskBoxSn, boolean assignableOnly) {

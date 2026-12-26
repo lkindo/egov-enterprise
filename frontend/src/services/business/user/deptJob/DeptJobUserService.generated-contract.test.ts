@@ -316,4 +316,42 @@ describe('DeptJobUserService generated contract', () => {
     await expect(deptJobUserService.getDeptJob(5)).resolves.toMatchObject({ prrtyRnk: '01' });
     await expect(deptJobUserService.getDeptJobList({})).resolves.toMatchObject({ list: [{ prrtyRnk: '01' }] });
   });
+
+  it('확장 목록 필터·정렬 파라미터를 직렬화하고 허용 밖 값은 전송 전에 거부한다', async () => {
+    client.getRaw.mockResolvedValueOnce(successEnvelope({ list: [], total: 0, page: 1, size: 10, totalPage: 1 }));
+    await deptJobUserService.getDeptJobList({
+      scope: 'dept',
+      status: 'open',
+      searchCondition: '2',
+      searchWrd: '홍길동',
+      unassignedBox: true,
+      dueState: 'urgent',
+      priority: '1',
+      taskStatus: 'DOING',
+      sortBy: 'ddlnYmd',
+      sortDir: 'asc',
+    });
+    expect(client.getRaw).toHaveBeenCalledWith('dept-jobs', {
+      params: {
+        page: 1,
+        size: 10,
+        scope: 'dept',
+        status: 'open',
+        searchCondition: '2',
+        searchWrd: '홍길동',
+        unassignedBox: true,
+        dueState: 'urgent',
+        priority: '1',
+        taskStatus: 'DOING',
+        sortBy: 'ddlnYmd',
+        sortDir: 'asc',
+      },
+    });
+
+    await expect(deptJobUserService.getDeptJobList({ dueState: 'soon' as never })).rejects.toThrow();
+    await expect(deptJobUserService.getDeptJobList({ priority: '4' as never })).rejects.toThrow();
+    await expect(deptJobUserService.getDeptJobList({ taskStatus: 'HOLD' as never })).rejects.toThrow();
+    await expect(deptJobUserService.getDeptJobList({ sortBy: 'prrtyRnk' as never })).rejects.toThrow();
+    expect(client.getRaw).toHaveBeenCalledTimes(1);
+  });
 });

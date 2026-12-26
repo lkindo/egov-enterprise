@@ -92,7 +92,7 @@ beforeEach(() => {
 });
 
 describe.each(ROUTES)('$route 동등성', (route) => {
-  it('문서 제목과 h1·설명·현재 위치·목록을 고정한다', async () => {
+  it('문서 제목과 h1·현재 위치·목록을 고정한다', async () => {
     expect(route.route === '/admin/work-hub' ? workHubMetadata.title : deptJobMetadata.title).toBe(route.title);
     await renderScreen(route);
     expect(screen.getByRole('heading', { level: 1, name: '업무 관리' })).toBeInTheDocument();

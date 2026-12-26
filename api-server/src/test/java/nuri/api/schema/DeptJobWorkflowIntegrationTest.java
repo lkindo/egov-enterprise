@@ -7,6 +7,8 @@ import nuri.business.domain.notification.NotificationRepository;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.service.deptjob.DeptJobCommentService;
 import nuri.business.service.deptjob.DeptJobDeadlineReminderScheduler;
+import nuri.business.service.deptjob.DeptJobDueFilter;
+import nuri.business.service.deptjob.DeptJobListFilter;
 import nuri.business.service.deptjob.DeptJobListStatus;
 import nuri.business.service.deptjob.DeptJobService;
 import nuri.business.service.deptjob.dto.DeptJobCommentDto;
@@ -145,6 +147,48 @@ class DeptJobWorkflowIntegrationTest {
                 .containsExactly(doneLaterSecond, doneLaterFirst, doneEarlier, doneUnknown);
         assertThat(minePages(DeptJobListStatus.ALL)).containsExactly(doneLaterSecond, doneLaterFirst, doneEarlier,
                 doneUnknown, sameDaySecond, sameDayFirst, noDeadline, late);
+    }
+
+    @Test
+    @DisplayName("실제 PostgreSQL 에서 우선순위·기한(URGENT)·세부 상태 필터와 마감일 정렬이 동작한다")
+    void extendedFiltersAndDeadlineSortWorkOnRealSchema() {
+        LocalDate today = LocalDate.now(ServiceTime.clock());
+        long overdueHigh = insertTask("지남 높음", registrar, ymd(today.minusDays(1)), "DOING", null);
+        long tomorrowNormal = insertTask("내일 보통", registrar, ymd(today.plusDays(1)), "DOING", null);
+        long nextWeekHigh = insertTask("다음주 높음", registrar, ymd(today.plusDays(7)), "TODO", null);
+        long noDeadlineDoing = insertTask("마감없음 진행", registrar, null, "DOING", null);
+        long doneUrgentHigh = insertTask("완료 오늘 높음", registrar, ymd(today), "DONE", LocalDateTime.of(2026, 1, 5, 12, 0));
+        jdbc.update("UPDATE tb_dept_task_info SET prrty_rnk = 1 WHERE dept_task_sn IN (?, ?, ?)",
+                overdueHigh, nextWeekHigh, doneUrgentHigh);
+        jdbc.update("UPDATE tb_dept_task_info SET prrty_rnk = 2 WHERE dept_task_sn = ?", tomorrowNormal);
+        jdbc.update("UPDATE tb_dept_task_info SET prrty_rnk = 3 WHERE dept_task_sn = ?", noDeadlineDoing);
+
+        signIn(registrar, registrarLogin);
+
+        var byPriority = service.getDeptJobList(
+                DeptJobListFilter.of(null, null, false, "0", null, true, DeptJobListStatus.OPEN, null, "1", null),
+                PageRequest.of(0, 10));
+        assertThat(byPriority.getContent()).extracting(DeptJobDto::getDeptTaskSn)
+                .containsExactly(overdueHigh, nextWeekHigh);
+
+        var urgentDoing = service.getDeptJobList(
+                DeptJobListFilter.of(null, null, false, "0", null, true, DeptJobListStatus.OPEN,
+                        DeptJobDueFilter.URGENT, null, "DOING"),
+                PageRequest.of(0, 10));
+        assertThat(urgentDoing.getContent()).extracting(DeptJobDto::getDeptTaskSn)
+                .containsExactly(overdueHigh, tomorrowNormal);
+
+        var ascDeadline = service.getDeptJobList(
+                DeptJobListFilter.of(null, null, false, "0", null, true, DeptJobListStatus.OPEN, null, null, null),
+                PageRequest.of(0, 10, Sort.by(Sort.Order.asc("ddlnYmd").nullsLast(), Sort.Order.desc("deptTaskSn"))));
+        assertThat(ascDeadline.getContent()).extracting(DeptJobDto::getDeptTaskSn)
+                .containsExactly(overdueHigh, tomorrowNormal, nextWeekHigh, noDeadlineDoing);
+
+        var descDeadline = service.getDeptJobList(
+                DeptJobListFilter.of(null, null, false, "0", null, true, DeptJobListStatus.OPEN, null, null, null),
+                PageRequest.of(0, 10, Sort.by(Sort.Order.desc("ddlnYmd").nullsLast(), Sort.Order.desc("deptTaskSn"))));
+        assertThat(descDeadline.getContent()).extracting(DeptJobDto::getDeptTaskSn)
+                .containsExactly(nextWeekHigh, tomorrowNormal, overdueHigh, noDeadlineDoing);
     }
 
     @Test

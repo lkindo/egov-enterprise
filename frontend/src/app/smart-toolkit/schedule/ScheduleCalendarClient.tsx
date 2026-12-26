@@ -218,12 +218,12 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       title="일정"
       description="월간 일정을 조회합니다. 날짜를 선택하면 그 날짜의 일정만 표시합니다."
       breadcrumbItems={[{ label: '나의 업무' }, { label: '일정' }]}
+      navigation={tabs.strip}
       filterStateKey="work-hub"
       /* 일정은 월 단위 조회라 서버 총계가 없다 — 현재 월 건수임을 툴바 문구가 밝힌다. */
       totalCount={!canReadSchedules || isScheduleError || scheduleData === undefined ? undefined : schedules.length}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          {tabs.strip}
           {canReadSchedules && (
             <Button asChild size="sm" variant="outline">
               <Link href="/smart-toolkit/schedule/dept">부서 일정 관리</Link>

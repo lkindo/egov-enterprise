@@ -67,12 +67,12 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
     }
 
     @Test
-    @DisplayName("부서 업무함 목록 조회 — assignableOnly=true 와 deptId 를 서비스에 전달한다")
+    @DisplayName("부서 업무함 목록 조회 — assignableOnly=true 와 deptId·searchWrd 를 함께 서비스에 전달한다")
     @WithMockCustomUser
     void getDeptJobBoxList_forwardsAssignableOnlyAndDeptId() throws Exception {
         Page<DeptJobBoxDto> page = new PageImpl<>(List.of(DeptJobBoxDto.builder().deptTaskBoxSn(1L).build()));
         given(egovDeptJobBoxService.getDeptJobBoxList(eq(""), eq(true), any(Pageable.class))).willReturn(page);
-        given(egovDeptJobBoxService.getDeptJobBoxListByDept(eq("DEPT1"), eq(true), any(Pageable.class))).willReturn(page);
+        given(egovDeptJobBoxService.getDeptJobBoxListByDept(eq("DEPT1"), eq("예산"), eq(true), any(Pageable.class))).willReturn(page);
 
         mockMvc.perform(get("/api/v1/dept-jobs/boxes")
                         .param("assignableOnly", "true")
@@ -82,10 +82,11 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
 
         mockMvc.perform(get("/api/v1/dept-jobs/boxes")
                         .param("deptId", "DEPT1")
+                        .param("searchWrd", "예산")
                         .param("assignableOnly", "true")
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
-        verify(egovDeptJobBoxService).getDeptJobBoxListByDept(eq("DEPT1"), eq(true), any(Pageable.class));
+        verify(egovDeptJobBoxService).getDeptJobBoxListByDept(eq("DEPT1"), eq("예산"), eq(true), any(Pageable.class));
     }
 
     @Test
@@ -208,7 +209,7 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
     @WithMockCustomUser
     void getDeptJobList_Success() throws Exception {
         Page<DeptJobDto> page = new PageImpl<>(List.of(DeptJobDto.builder().deptTaskSn(1L).build()));
-        given(deptJobService.getDeptJobList(any(), any(), any(), any(), anyBoolean(), any(DeptJobListStatus.class), any(Pageable.class)))
+        given(deptJobService.getDeptJobList(any(nuri.business.service.deptjob.DeptJobListFilter.class), any(Pageable.class)))
                 .willReturn(page);
 
         mockMvc.perform(get("/api/v1/dept-jobs"))
@@ -219,10 +220,8 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
     @DisplayName("[소유 스코프] scope 미지정이면 '내 업무만'(mineOnly=true)으로 조회한다")
     @WithMockCustomUser
     void getDeptJobList_defaultsToMineOnly() throws Exception {
-        // 기본값이 전체로 새면 토글을 달아도 실제 노출은 부서 전체가 된다.
-        // eq(true) 로만 스텁했으므로, 컨트롤러가 false 를 넘기면 스텁이 매칭되지 않아 실패한다.
         Page<DeptJobDto> page = new PageImpl<>(List.of(DeptJobDto.builder().deptTaskSn(1L).build()));
-        given(deptJobService.getDeptJobList(any(), any(), any(), any(), eq(true), any(DeptJobListStatus.class), any(Pageable.class)))
+        given(deptJobService.getDeptJobList(argThat(filter -> filter != null && filter.mineOnly()), any(Pageable.class)))
                 .willReturn(page);
 
         mockMvc.perform(get("/api/v1/dept-jobs"))
@@ -235,7 +234,7 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
     @WithMockCustomUser
     void getDeptJobList_deptScopeWidens() throws Exception {
         Page<DeptJobDto> page = new PageImpl<>(List.of(DeptJobDto.builder().deptTaskSn(1L).build()));
-        given(deptJobService.getDeptJobList(any(), any(), any(), any(), eq(false), any(DeptJobListStatus.class), any(Pageable.class)))
+        given(deptJobService.getDeptJobList(argThat(filter -> filter != null && !filter.mineOnly()), any(Pageable.class)))
                 .willReturn(page);
 
         mockMvc.perform(get("/api/v1/dept-jobs").param("scope", "dept"))
@@ -248,13 +247,92 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
     @DisplayName("status 는 목록 구분으로 바꿔 전달하고 생략하면 전체다")
     @WithMockCustomUser
     void getDeptJobList_forwardsStatus(String status, DeptJobListStatus expected) throws Exception {
-        given(deptJobService.getDeptJobList(any(), any(), any(), any(), eq(true), eq(expected), any(Pageable.class)))
+        given(deptJobService.getDeptJobList(argThat(filter -> filter != null && filter.mineOnly() && filter.status() == expected), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(DeptJobDto.builder().deptTaskSn(1L).build())));
 
         var request = get("/api/v1/dept-jobs");
         mockMvc.perform(status == null ? request : request.param("status", status))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.list[0].deptTaskSn").value(1));
+    }
+
+    @Test
+    @DisplayName("확장 필터(unassignedBox·dueState·priority·taskStatus)와 허용 목록 정렬(ddlnYmd·deptTaskSn)을 서비스에 전달한다")
+    @WithMockCustomUser
+    void getDeptJobList_forwardsExtendedFiltersAndAllowedSort() throws Exception {
+        given(deptJobService.getDeptJobList(any(nuri.business.service.deptjob.DeptJobListFilter.class), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(DeptJobDto.builder().deptTaskSn(1L).build())));
+
+        mockMvc.perform(get("/api/v1/dept-jobs")
+                        .param("scope", "dept")
+                        .param("unassignedBox", "true")
+                        .param("dueState", "urgent")
+                        .param("priority", "1")
+                        .param("taskStatus", "DOING")
+                        .param("sortBy", "ddlnYmd")
+                        .param("sortDir", "asc"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<nuri.business.service.deptjob.DeptJobListFilter> filterCaptor =
+                ArgumentCaptor.forClass(nuri.business.service.deptjob.DeptJobListFilter.class);
+        ArgumentCaptor<Pageable> pageCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(deptJobService).getDeptJobList(filterCaptor.capture(), pageCaptor.capture());
+        var filter = filterCaptor.getValue();
+        org.assertj.core.api.Assertions.assertThat(filter.mineOnly()).isFalse();
+        org.assertj.core.api.Assertions.assertThat(filter.unassignedBox()).isTrue();
+        org.assertj.core.api.Assertions.assertThat(filter.dueFilter()).isEqualTo(nuri.business.service.deptjob.DeptJobDueFilter.URGENT);
+        org.assertj.core.api.Assertions.assertThat(filter.priority()).isEqualTo("1");
+        org.assertj.core.api.Assertions.assertThat(filter.taskStatus()).isEqualTo("DOING");
+        org.assertj.core.api.Assertions.assertThat(pageCaptor.getValue().getSort().toString())
+                .isEqualTo("ddlnYmd: ASC, NULLS_LAST,deptTaskSn: DESC");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "dueState,soon",
+            "priority,4",
+            "taskStatus,HOLD",
+            "searchCondition,9",
+            "sortBy,prrtyRnk",
+            "sortDir,up"
+    })
+    @DisplayName("허용되지 않은 필터·정렬 값은 400 으로 거부한다")
+    @WithMockCustomUser
+    void getDeptJobList_rejectsInvalidExtendedParams(String param, String value) throws Exception {
+        mockMvc.perform(get("/api/v1/dept-jobs").param(param, value))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(deptJobService);
+    }
+
+    @Test
+    @DisplayName("unassignedBox=true 와 deptTaskBoxSn 을 함께 보내면 400 으로 거부한다")
+    @WithMockCustomUser
+    void getDeptJobList_rejectsUnassignedBoxWithBoxSn() throws Exception {
+        mockMvc.perform(get("/api/v1/dept-jobs")
+                        .param("unassignedBox", "true")
+                        .param("deptTaskBoxSn", "5"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(deptJobService);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "done,urgent,",
+            "open,,DONE",
+            "done,,TODO",
+            "done,,DOING"
+    })
+    @DisplayName("모순된 status·dueState·taskStatus 조합은 서비스 호출 전에 400 으로 거부한다")
+    @WithMockCustomUser
+    void getDeptJobList_rejectsContradictoryStatusFilters(String status, String dueState, String taskStatus) throws Exception {
+        var req = get("/api/v1/dept-jobs").param("status", status);
+        if (dueState != null) req = req.param("dueState", dueState);
+        if (taskStatus != null) req = req.param("taskStatus", taskStatus);
+        mockMvc.perform(req).andExpect(status().isBadRequest());
+
+        verifyNoInteractions(deptJobService);
     }
 
     @ParameterizedTest

@@ -2024,7 +2024,7 @@ export interface paths {
         };
         /**
          * 부서 업무 목록 조회
-         * @description 부서 업무 목록을 페이징하여 조회합니다. 기본값은 '내가 담당자인 업무'이며, scope=dept 는 내 소속 부서 업무함의 업무와 내 업무를 조회합니다(전체 수정 권한자는 모든 부서).
+         * @description 부서 업무 목록을 페이징하여 조회합니다. 기본값은 '내가 담당자인 업무'이며, scope=dept 는 내 소속 부서 업무함의 업무와 내 업무를 조회합니다(전체 수정 권한자는 모든 부서). sortBy 는 인덱스가 있는 ddlnYmd(마감일)와 deptTaskSn(등록번호)만 허용합니다.
          */
         get: operations["getDeptJobList"];
         put?: never;
@@ -2072,7 +2072,7 @@ export interface paths {
         };
         /**
          * 부서 업무함 목록 조회
-         * @description 부서 업무함 목록을 페이징하여 조회합니다. 일반 사용자는 본인 소속 부서의 업무함만 조회되며, assignableOnly=true 는 실제 업무 배정 가능 범위(전체 수정 권한자 외 본인 부서)만 반환합니다.
+         * @description 부서 업무함 목록을 페이징하여 조회합니다. 일반 사용자는 본인 소속 부서의 업무함만 조회되며, assignableOnly=true 는 실제 업무 배정 가능 범위(전체 수정 권한자 외 본인 부서)만 반환합니다. deptId 와 searchWrd 는 함께 적용됩니다.
          */
         get: operations["getDeptJobBoxList"];
         put?: never;
@@ -29521,11 +29521,24 @@ export interface operations {
             query?: {
                 deptId?: string;
                 deptTaskBoxSn?: number;
-                searchCondition?: string;
+                /** @description true 이면 업무함이 지정되지 않은 업무만 조회합니다. deptTaskBoxSn·deptId 와 함께 지정하면 400 입니다. */
+                unassignedBox?: boolean;
+                /** @description 검색 기준. 0(업무명, 기본)·1(업무 내용)·2(담당자 이름·로그인 ID·고유 ID). */
+                searchCondition?: "0" | "1" | "2";
                 searchWrd?: string;
                 scope?: string;
                 /** @description 상태 구분. open(미완료, 마감 빠른 순)·done(완료, 최근 완료 순)·all(전체, 최근 등록 순). 생략하면 all 과 같고 다른 값은 400 입니다. */
                 status?: "open" | "done" | "all";
+                /** @description 기한 필터(한국 날짜 기준, 완료 업무 제외). urgent(기한 지남·오늘·내일)·OVERDUE·TODAY·TOMORROW 중 하나이며 다른 값은 400 입니다. */
+                dueState?: "urgent" | "OVERDUE" | "TODAY" | "TOMORROW";
+                /** @description 우선순위 필터. 1(높음)·2(보통)·3(낮음) 중 하나이며 다른 값은 400 입니다. */
+                priority?: "1" | "2" | "3";
+                /** @description 세부 상태 필터. TODO(할 일)·DOING(진행 중)·DONE(완료) 중 하나이며 다른 값은 400 입니다. */
+                taskStatus?: "TODO" | "DOING" | "DONE";
+                /** @description 정렬 기준(인덱스 허용 목록). ddlnYmd(마감일)·deptTaskSn(등록번호)만 허용하며 다른 값은 400 입니다. */
+                sortBy?: "ddlnYmd" | "deptTaskSn";
+                /** @description 정렬 방향. asc 또는 desc 이며 다른 값은 400 입니다. */
+                sortDir?: "asc" | "desc";
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */

@@ -118,17 +118,24 @@ public class DeptJobService extends BaseAbstractService {
      */
     public Page<DeptJobDto> getDeptJobList(String deptId, Long deptTaskBoxSn, String searchCondition, String keyword,
             boolean mineOnly, DeptJobListStatus status, Pageable pageable) {
+        return getDeptJobList(DeptJobListFilter.of(
+                deptId, deptTaskBoxSn, false, searchCondition, keyword, mineOnly, status, null, null, null), pageable);
+    }
+
+    public Page<DeptJobDto> getDeptJobList(DeptJobListFilter filter, Pageable pageable) {
+        DeptJobListFilter criteria = required(filter, "filter 는 null 일 수 없습니다");
+        Pageable requested = required(pageable, "pageable 는 null 일 수 없습니다");
         QDeptJob deptJob = QDeptJob.deptJob;
         BooleanBuilder builder = new BooleanBuilder();
 
-        if (mineOnly) {
+        if (criteria.mineOnly()) {
             BooleanBuilder mine = mineCondition(deptJob);
 
             // 신원을 확정할 수 없으면 fail-closed. 조건을 붙이지 않으면 "내 업무만" 요청이
             // 전체 목록으로 조용히 승격되어 스코프가 무력화된다(이 엔드포인트는 인증 필수라
             // 정상 경로에서는 도달하지 않는다).
             if (!mine.hasValue()) {
-                return Page.empty(required(pageable, "pageable 는 null 일 수 없습니다"));
+                return Page.empty(requested);
             }
             builder.and(mine);
         } else if (!isDeptJobAdmin()) {
@@ -147,26 +154,46 @@ public class DeptJobService extends BaseAbstractService {
                 visible.or(deptJob.deptTaskBoxSn.in(myBoxSns));
             }
             if (!visible.hasValue()) {
-                return Page.empty(required(pageable, "pageable 는 null 일 수 없습니다"));
+                return Page.empty(requested);
             }
             builder.and(visible);
         }
 
-        if (deptTaskBoxSn != null) {
-            builder.and(deptJob.deptTaskBoxSn.eq(deptTaskBoxSn));
-        } else if (deptId != null && !deptId.isEmpty()) {
-            List<Long> boxSns = deptJobBoxRepository.findByDeptId(deptId).stream()
+        if (criteria.unassignedBox()) {
+            builder.and(deptJob.deptTaskBoxSn.isNull());
+        } else if (criteria.deptTaskBoxSn() != null) {
+            // 부서와 업무함을 함께 지정했을 때 소속이 다르면 조용히 업무함만 보지 않고 빈 결과를 돌려준다.
+            if (criteria.deptId() != null) {
+                List<String> boxDeptIds = deptJobBoxRepository.findDeptIdByBoxSn(criteria.deptTaskBoxSn());
+                if (boxDeptIds.isEmpty() || !criteria.deptId().equals(boxDeptIds.getFirst())) {
+                    return Page.empty(requested);
+                }
+            }
+            builder.and(deptJob.deptTaskBoxSn.eq(criteria.deptTaskBoxSn()));
+        } else if (criteria.deptId() != null) {
+            List<Long> boxSns = deptJobBoxRepository.findByDeptId(criteria.deptId()).stream()
                     .map(box -> box.getDeptTaskBoxSn())
                     .collect(Collectors.toList());
             if (!boxSns.isEmpty()) {
                 builder.and(deptJob.deptTaskBoxSn.in(boxSns));
             } else {
-                return Page.empty(required(pageable, "pageable 는 null 일 수 없습니다"));
+                return Page.empty(requested);
             }
         }
 
-        builder.and(status.condition(deptJob));
+        builder.and(criteria.status().condition(deptJob));
+        if (criteria.taskStatus() != null) {
+            builder.and(deptJob.deptTaskSttsCd.eq(criteria.taskStatus()));
+        }
+        if (criteria.priority() != null) {
+            builder.and(deptJob.prrtyRnk.eq(criteria.priority()));
+        }
+        if (criteria.dueFilter() != null) {
+            builder.and(criteria.dueFilter().condition(deptJob, LocalDate.now(ServiceTime.clock())));
+        }
 
+        String keyword = criteria.keyword();
+        String searchCondition = criteria.searchCondition();
         if (keyword != null && !keyword.isEmpty()) {
             if ("0".equals(searchCondition)) { // 부서업무명
                 builder.and(deptJob.deptTaskNm.contains(keyword));
@@ -179,11 +206,10 @@ public class DeptJobService extends BaseAbstractService {
                 builder.and(deptJob.picId.contains(keyword).or(deptJob.picId.in(matchingAssignees)));
             }
         }
-        Pageable requested = required(pageable, "pageable 는 null 일 수 없습니다");
         // 정렬 없는 페이지 조회는 DB 가 순서를 보장하지 않아 페이지 사이에 같은 업무가 겹치거나 빠질 수 있다.
         //   요청이 정렬을 주지 않으면 상태 구분이 정한 순서로 둔다.
         Pageable ordered = requested.getSort().isSorted() ? requested
-                : PageRequest.of(requested.getPageNumber(), requested.getPageSize(), status.sort());
+                : PageRequest.of(requested.getPageNumber(), requested.getPageSize(), criteria.status().sort());
         // 업무함·부서·담당자 이름은 페이지 단위로 한 번에 읽는다(행마다 조회하면 N+1).
         Page<DeptJob> page = deptJobRepository.findAll(builder, ordered);
         return new PageImpl<>(toDtos(page.getContent()), page.getPageable(),

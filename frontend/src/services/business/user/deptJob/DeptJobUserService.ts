@@ -4,8 +4,13 @@ import {
   type DeptJobBoxInput,
   type DeptJobBxVO,
   type DeptJobCommentVO,
+  type DeptJobDueFilter,
   type DeptJobInput,
   type DeptJobListStatus,
+  type DeptJobPriorityCode,
+  type DeptJobSearchCondition,
+  type DeptJobSortBy,
+  type DeptJobSortDir,
   type DeptJobStatusCode,
   type DeptJobVO,
 } from '@/types/business/deptJob';
@@ -116,16 +121,13 @@ class DeptJobUserService extends ApiService {
       size?: number;
       searchWrd?: string;
       /**
-       * '0' 업무명 · '1' 업무내용 · '2' 담당자ID.
-       *
-       * ⚠ [2026-08-29 정정] 종전 주석은 "미지정 시 서버가 업무명으로 처리한다" 였는데
-       * **사실이 아니다.** DeptJobService 는 조건이 위 셋 중 하나일 때만 술어를 붙이고,
-       * 미지정이면 아무것도 거르지 않는다 — 즉 검색어를 넣어도 전체 목록이 돌아온다.
-       * 이 잘못된 주석 때문에 호출부가 조건을 생략한 채로 남아 있었다.
-       * 검색을 의도하면 반드시 조건을 함께 보낸다.
+       * '0' 업무명 · '1' 업무 내용 · '2' 담당자(이름·로그인 ID·고유 ID).
+       * 생략 시 컨트롤러가 '0'(업무명)으로 처리하지만 호출 의도가 드러나도록 검색 시 함께 보낸다.
        */
-      searchCondition?: string;
+      searchCondition?: DeptJobSearchCondition;
       deptTaskBoxSn?: number;
+      /** true 이면 업무함 미지정 업무만 조회한다(deptTaskBoxSn·deptId 와 병행 불가). */
+      unassignedBox?: boolean;
       deptId?: string;
       /**
        * 소유 스코프. 'mine'(기본) = 내가 담당자인 업무만, 'dept' = 부서 전체.
@@ -135,6 +137,16 @@ class DeptJobUserService extends ApiService {
       scope?: 'mine' | 'dept';
       /** 상태 구분. 생략하면 서버가 전체를 최근 등록 순으로 준다. */
       status?: DeptJobListStatus;
+      /** 기한 필터(한국 날짜 기준, 완료 업무 제외). */
+      dueState?: DeptJobDueFilter;
+      /** 우선순위 필터('1' 높음 · '2' 보통 · '3' 낮음). */
+      priority?: DeptJobPriorityCode;
+      /** 세부 상태 필터('TODO' · 'DOING' · 'DONE'). */
+      taskStatus?: DeptJobStatusCode;
+      /** 서버 정렬 기준(인덱스 허용 목록: ddlnYmd · deptTaskSn). */
+      sortBy?: DeptJobSortBy;
+      /** 서버 정렬 방향('asc' · 'desc'). sortBy 없이 단독으로 보내면 400 이다. */
+      sortDir?: DeptJobSortDir;
     },
     config?: AxiosRequestConfig
   ): Promise<PageResponse<DeptJobVO>> {
@@ -147,8 +159,14 @@ class DeptJobUserService extends ApiService {
         ...(params.status ? { status: params.status } : {}),
         ...(params.searchWrd ? { searchWrd: params.searchWrd } : {}),
         ...(params.searchCondition ? { searchCondition: params.searchCondition } : {}),
+        ...(params.unassignedBox ? { unassignedBox: true } : {}),
         ...(params.deptTaskBoxSn ? { deptTaskBoxSn: params.deptTaskBoxSn } : {}),
         ...(params.deptId ? { deptId: params.deptId } : {}),
+        ...(params.dueState ? { dueState: params.dueState } : {}),
+        ...(params.priority ? { priority: params.priority } : {}),
+        ...(params.taskStatus ? { taskStatus: params.taskStatus } : {}),
+        ...(params.sortBy ? { sortBy: params.sortBy } : {}),
+        ...(params.sortBy && params.sortDir ? { sortDir: params.sortDir } : {}),
       },
       config,
     }) as Promise<PageResponse<DeptJobVO>>;

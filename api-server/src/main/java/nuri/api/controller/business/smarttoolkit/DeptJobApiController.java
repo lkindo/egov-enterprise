@@ -9,13 +9,17 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import nuri.api.support.PageRequests;
 import nuri.api.support.UnsortedPageable;
+import nuri.business.domain.common.ServerSortWhitelist;
 import nuri.business.domain.deptjob.DeptJobStatus;
 import nuri.business.security.annotation.LoginUser;
 import nuri.business.service.deptjob.DeptJobBoxService;
 import nuri.business.service.deptjob.DeptJobCommentService;
+import nuri.business.service.deptjob.DeptJobDueFilter;
+import nuri.business.service.deptjob.DeptJobListFilter;
 import nuri.business.service.deptjob.DeptJobListStatus;
 import nuri.business.service.deptjob.DeptJobService;
 import nuri.business.service.deptjob.dto.DeptJobBoxDto;
@@ -28,6 +32,7 @@ import nuri.foundation.security.service.CustomUserDetails;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -45,7 +50,7 @@ public class DeptJobApiController {
     private final DeptJobCommentService deptJobCommentService;
 
     @Operation(summary = "부서 업무함 목록 조회",
-            description = "부서 업무함 목록을 페이징하여 조회합니다. 일반 사용자는 본인 소속 부서의 업무함만 조회되며, assignableOnly=true 는 실제 업무 배정 가능 범위(전체 수정 권한자 외 본인 부서)만 반환합니다.")
+            description = "부서 업무함 목록을 페이징하여 조회합니다. 일반 사용자는 본인 소속 부서의 업무함만 조회되며, assignableOnly=true 는 실제 업무 배정 가능 범위(전체 수정 권한자 외 본인 부서)만 반환합니다. deptId 와 searchWrd 는 함께 적용됩니다.")
     @GetMapping("/boxes")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#getDeptJobBoxList')")
     public ResponseEntity<ApiResponse<PageResponse<DeptJobBoxDto>>> getDeptJobBoxList(
@@ -56,7 +61,7 @@ public class DeptJobApiController {
 
         PageRequest pageable = PageRequests.unsorted(requestedPage);
         Page<DeptJobBoxDto> pageResult = (deptId != null && !deptId.isEmpty())
-                ? egovDeptJobBoxService.getDeptJobBoxListByDept(deptId, assignableOnly, pageable)
+                ? egovDeptJobBoxService.getDeptJobBoxListByDept(deptId, searchWrd, assignableOnly, pageable)
                 : egovDeptJobBoxService.getDeptJobBoxList(searchWrd, assignableOnly, pageable);
 
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(pageResult)));
@@ -116,14 +121,39 @@ public class DeptJobApiController {
     //   업무는 개인에게 배정되는 항목이라 인가 수준이 다르다.
     // ─────────────────────────────────────────────────────────────────────────
 
+    /**
+     * 부서 업무 목록 정렬 허용 목록(DEC-OPS-433). {@code ddlnYmd ASC NULLS LAST} 는
+     * {@code ix_tb_dept_task_info_ddln_ymd} 와 정렬 방향이 맞고, {@code DESC NULLS LAST} 는 범위가 좁혀진 작업 집합
+     * 정렬용으로 허용한다. 기본키({@code deptTaskSn}) 외 인덱스가 없는 우선순위 등은 400 으로 거부한다.
+     */
+    private static final ServerSortWhitelist DEPT_JOB_LIST_SORT = ServerSortWhitelist.of(
+            Map.of("ddlnYmd", "ddlnYmd", "deptTaskSn", "deptTaskSn"));
+
+    private static Sort resolveJobSort(String sortBy, String sortDir) {
+        Sort sort = DEPT_JOB_LIST_SORT.resolve(sortBy, sortDir);
+        if (!sort.isSorted()) {
+            return sort;
+        }
+        Sort.Order primary = sort.iterator().next();
+        if ("ddlnYmd".equals(primary.getProperty())) {
+            return Sort.by(primary.nullsLast(), Sort.Order.desc("deptTaskSn"));
+        }
+        return sort;
+    }
+
     @Operation(summary = "부서 업무 목록 조회",
             description = "부서 업무 목록을 페이징하여 조회합니다. 기본값은 '내가 담당자인 업무'이며, "
-                    + "scope=dept 는 내 소속 부서 업무함의 업무와 내 업무를 조회합니다(전체 수정 권한자는 모든 부서).")
+                    + "scope=dept 는 내 소속 부서 업무함의 업무와 내 업무를 조회합니다(전체 수정 권한자는 모든 부서). "
+                    + "sortBy 는 인덱스가 있는 ddlnYmd(마감일)와 deptTaskSn(등록번호)만 허용합니다.")
     @GetMapping
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#getDeptJobList')")
     public ResponseEntity<ApiResponse<PageResponse<DeptJobDto>>> getDeptJobList(
             @RequestParam(required = false) String deptId,
             @RequestParam(required = false) Long deptTaskBoxSn,
+            @Parameter(description = "true 이면 업무함이 지정되지 않은 업무만 조회합니다. deptTaskBoxSn·deptId 와 함께 지정하면 400 입니다.")
+            @RequestParam(defaultValue = "false") boolean unassignedBox,
+            @Parameter(description = "검색 기준. 0(업무명, 기본)·1(업무 내용)·2(담당자 이름·로그인 ID·고유 ID).",
+                    schema = @Schema(allowableValues = {"0", "1", "2"}))
             @RequestParam(required = false) String searchCondition,
             // 파라미터명은 형제 엔드포인트(/boxes)와 동일하게 searchWrd 로 맞춘다.
             // 프론트 ApiService 가 만들어 보내는 이름과 어긋나면 검색이 조용히 무력화된다.
@@ -135,6 +165,21 @@ public class DeptJobApiController {
             @Parameter(description = "상태 구분. open(미완료, 마감 빠른 순)·done(완료, 최근 완료 순)·all(전체, 최근 등록 순). 생략하면 all 과 같고 다른 값은 400 입니다.",
                     schema = @Schema(allowableValues = {"open", "done", "all"}))
             @RequestParam(required = false) String status,
+            @Parameter(description = "기한 필터(한국 날짜 기준, 완료 업무 제외). urgent(기한 지남·오늘·내일)·OVERDUE·TODAY·TOMORROW 중 하나이며 다른 값은 400 입니다.",
+                    schema = @Schema(allowableValues = {"urgent", "OVERDUE", "TODAY", "TOMORROW"}))
+            @RequestParam(required = false) String dueState,
+            @Parameter(description = "우선순위 필터. 1(높음)·2(보통)·3(낮음) 중 하나이며 다른 값은 400 입니다.",
+                    schema = @Schema(allowableValues = {"1", "2", "3"}))
+            @RequestParam(required = false) String priority,
+            @Parameter(description = "세부 상태 필터. TODO(할 일)·DOING(진행 중)·DONE(완료) 중 하나이며 다른 값은 400 입니다.",
+                    schema = @Schema(allowableValues = {"TODO", "DOING", "DONE"}))
+            @RequestParam(required = false) String taskStatus,
+            @Parameter(description = "정렬 기준(인덱스 허용 목록). ddlnYmd(마감일)·deptTaskSn(등록번호)만 허용하며 다른 값은 400 입니다.",
+                    schema = @Schema(allowableValues = {"ddlnYmd", "deptTaskSn"}))
+            @RequestParam(required = false) String sortBy,
+            @Parameter(description = "정렬 방향. asc 또는 desc 이며 다른 값은 400 입니다.",
+                    schema = @Schema(allowableValues = {"asc", "desc"}))
+            @RequestParam(required = false) String sortDir,
             @PageableDefault(size = 10) @UnsortedPageable Pageable requestedPage) {
 
         // DeptJobService 는 searchCondition 이 "0"(업무명)/"1"(내용)/"2"(담당자) 중 하나일 때만
@@ -146,9 +191,11 @@ public class DeptJobApiController {
         //   반대로("mine 일 때만 좁힌다") 쓰면 오타 한 글자가 조용히 전체 공개로 떨어진다.
         boolean mineOnly = !"dept".equalsIgnoreCase(scope);
 
-        PageRequest pageable = PageRequests.unsorted(requestedPage);
-        Page<DeptJobDto> pageResult = deptJobService.getDeptJobList(
-                deptId, deptTaskBoxSn, condition, searchWrd, mineOnly, DeptJobListStatus.from(status), pageable);
+        PageRequest pageable = PageRequests.unsorted(requestedPage).withSort(resolveJobSort(sortBy, sortDir));
+        DeptJobListFilter filter = DeptJobListFilter.of(
+                deptId, deptTaskBoxSn, unassignedBox, condition, searchWrd, mineOnly,
+                DeptJobListStatus.from(status), DeptJobDueFilter.from(dueState), priority, taskStatus);
+        Page<DeptJobDto> pageResult = deptJobService.getDeptJobList(filter, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(pageResult)));
     }
 
