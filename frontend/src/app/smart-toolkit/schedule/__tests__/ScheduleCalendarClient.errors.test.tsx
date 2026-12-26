@@ -96,6 +96,8 @@ import ScheduleCalendarClient from '../ScheduleCalendarClient';
 describe('ScheduleCalendarClient composed write contract', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     mocks.confirm.mockResolvedValue(true);
     mocks.createSchedule.mockResolvedValue(undefined);
     mocks.updateSchedule.mockResolvedValue(undefined);

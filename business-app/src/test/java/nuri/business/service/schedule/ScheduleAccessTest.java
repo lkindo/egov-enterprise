@@ -75,11 +75,11 @@ class ScheduleAccessTest {
     @CsvSource({"DEPT1,DEPT1", "'',ORGNZT_0000000000000"})
     void departmentAndMonthlyQueriesUseResolvedMembership(String department, String expected) {
         when(users.findByUserId("owner")).thenReturn(Optional.of(User.builder().userId("owner").ognzId(department).build()));
-        when(repository.searchDeptSchedules(any(), any(), any(), any())).thenReturn(Page.empty());
+        when(repository.searchDeptSchedules(any(), any(), any(), any(), any(), any())).thenReturn(Page.empty());
         assertThat(service.getDeptScheduleList("1", "owner", "search", PageRequest.of(0, 10))).isEmpty();
         assertThat(service.getMonthlySchedule("owner", "202609")).isEmpty();
         assertThat(service.getScheduleListByDateRange("owner", "20260901", "20260930")).isEmpty();
-        verify(repository).searchDeptSchedules(eq("1"), eq(expected), eq("search"), any());
+        verify(repository).searchDeptSchedules(eq("1"), eq(expected), eq("search"), isNull(), isNull(), any());
         verify(repository).findMonthlySchedules("owner", expected, "202609");
         verify(repository).findVisibleSchedulesByDateRange("owner", "ORGNZT_0000000000000", "20260901", "20260930");
         verify(users, times(2)).findByUserId("owner");
@@ -162,18 +162,18 @@ class ScheduleAccessTest {
 
     @Test
     void missingMembershipUsesDefaultDepartment() {
-        when(repository.searchDeptSchedules(any(), any(), any(), any())).thenReturn(Page.empty());
+        when(repository.searchDeptSchedules(any(), any(), any(), any(), any(), any())).thenReturn(Page.empty());
         service.getDeptScheduleList("1", "missing", null, PageRequest.of(0, 10));
-        verify(repository).searchDeptSchedules(eq("1"), eq("ORGNZT_0000000000000"), isNull(), any());
+        verify(repository).searchDeptSchedules(eq("1"), eq("ORGNZT_0000000000000"), isNull(), isNull(), isNull(), any());
     }
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.NullAndEmptySource
     @org.junit.jupiter.params.provider.ValueSource(strings = {"   "})
     void absentLoginUsesDefaultDepartmentWithoutLookingUpUser(String loginId) {
-        when(repository.searchDeptSchedules(any(), any(), any(), any())).thenReturn(Page.empty());
+        when(repository.searchDeptSchedules(any(), any(), any(), any(), any(), any())).thenReturn(Page.empty());
         service.getDeptScheduleList("1", loginId, null, PageRequest.of(0, 10));
-        verify(repository).searchDeptSchedules(eq("1"), eq("ORGNZT_0000000000000"), isNull(), any());
+        verify(repository).searchDeptSchedules(eq("1"), eq("ORGNZT_0000000000000"), isNull(), isNull(), isNull(), any());
         verifyNoInteractions(users);
     }
 

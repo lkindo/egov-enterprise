@@ -106,6 +106,8 @@ import WorkReportClient from '../WorkReportClient';
 describe('WorkReportClient composed write contract', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     mocks.confirm.mockResolvedValue(true);
     mocks.createReport.mockResolvedValue(undefined);
     mocks.updateReport.mockResolvedValue(undefined);

@@ -75,6 +75,8 @@ const tabs = () => within(screen.getByRole('tablist', { name: '업무 영역 선
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.sessionStorage.clear();
+  window.localStorage.clear();
   mocks.getMonth.mockResolvedValue([
     { schdlSn: 7, schdlNm: '분기 점검 회의', schdlBgngYmd: '20260910', schdlEndYmd: '20260910', editable: true, deletable: true },
   ]);
@@ -116,12 +118,47 @@ describe('일정 화면 동등성', () => {
     }
   });
 
-  it('머리 동작: 일정 등록만 있고 검색·보고 등록·메모보고 관리·업무함 관리는 없다', async () => {
+  it('머리 동작: 일정 등록과 월간 클라이언트 필터가 있고 보고 등록·메모보고 관리·업무함 관리는 없다', async () => {
     await renderScreen();
     expect(screen.getByRole('button', { name: '일정 등록' })).toBeInTheDocument();
-    expect(screen.queryByTestId('work-list-filter')).toBeNull();
+    const filter = screen.getByTestId('work-list-filter');
+    expect(within(filter).getByRole('group', { name: '일정 구분' })).toBeInTheDocument();
+    expect(within(filter).getByRole('button', { name: '참석 요청' })).toBeInTheDocument();
+    expect(within(filter).getByPlaceholderText('이 달 일정에서 검색해 주세요')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '보고 등록' })).toBeNull();
     expect(screen.queryByRole('link', { name: '메모보고 관리' })).toBeNull();
     expect(screen.queryByRole('button', { name: '업무함 관리' })).toBeNull();
+  });
+
+  it('월간 클라이언트 구분·검색 필터와 선택 날짜 0건 빈 상태 복구가 동작한다', async () => {
+    mocks.getMonth.mockResolvedValue([
+      { schdlSn: 7, schdlNm: '개인 회의', schdlSeCd: '2', schdlPlcNm: '소회의실', authorNm: '홍길동', schdlBgngYmd: '20260910', schdlEndYmd: '20260910', editable: true, deletable: true },
+      { schdlSn: 8, schdlNm: '부서 워크숍', schdlSeCd: '1', schdlPlcNm: '대회의실', authorNm: '김철수', schdlBgngYmd: '20260911', schdlEndYmd: '20260911', editable: false, deletable: false },
+    ]);
+    await renderScreen();
+    expect(await screen.findByText('개인 회의')).toBeInTheDocument();
+    expect(screen.getByText('부서 워크숍')).toBeInTheDocument();
+
+    fireEvent.click(within(screen.getByRole('group', { name: '일정 구분' })).getByRole('button', { name: '부서' }));
+    expect(screen.queryByText('개인 회의')).toBeNull();
+    expect(screen.getByText('부서 워크숍')).toBeInTheDocument();
+    expect(screen.getByText('2026년 9월 기준 (전체 2건 중 1건)')).toBeInTheDocument();
+
+    // 일정이 없는 날짜(2026-09-15) 선택 시 날짜 인지 빈 상태 + 월 전체 일정 보기 복구
+    fireEvent.click(screen.getByRole('button', { name: /^15 ?일 .*2026년 9월/ }));
+    expect(screen.getByText('2026년 9월 15일 (화)에 조건에 맞는 일정이 없습니다.')).toBeInTheDocument();
+    expect(screen.getByText('2026년 9월 기준 (전체 2건 중 0건)')).toBeInTheDocument();
+    const recovery = screen.getByTestId('empty-recovery-bar');
+    fireEvent.click(within(recovery).getByRole('button', { name: '월 전체 일정 보기' }));
+    expect(screen.getByText('부서 워크숍')).toBeInTheDocument();
+
+    // 키워드 필터 0건 복구
+    const input = screen.getByPlaceholderText('이 달 일정에서 검색해 주세요');
+    fireEvent.change(input, { target: { value: '없는 일정' } });
+    fireEvent.submit(input.closest('form')!);
+    expect(screen.getByText('"없는 일정"에 대한 검색 결과가 없습니다.')).toBeInTheDocument();
+    fireEvent.click(within(screen.getByTestId('empty-recovery-bar')).getByRole('button', { name: '조건 모두 지우기' }));
+    expect(screen.getByText('개인 회의')).toBeInTheDocument();
+    expect(screen.getByText('부서 워크숍')).toBeInTheDocument();
   });
 });

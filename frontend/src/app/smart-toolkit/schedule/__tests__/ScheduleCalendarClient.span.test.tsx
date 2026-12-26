@@ -57,6 +57,8 @@ const scheduleFields = { schdlSeCd: '2', schdlDeptId: 'TEST_DEPT', schdlCn: '' }
 describe('ScheduleCalendarClient 장기 일정 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     // 달별 응답을 흉내 낸 시험이 구현을 바꾸므로 매번 되돌린다.
     mocks.query.mockReset();
     mocks.rows = [];
@@ -111,6 +113,7 @@ describe('ScheduleCalendarClient 장기 일정 표시', () => {
       ['2027-01-31', '202701', ['장기 점검', '전달 경계 점검']],
       ['2027-03-01', '202703', ['장기 점검', '다음 달 경계 점검']],
     ] as const) {
+      window.sessionStorage.clear();
       const view = render(<ScheduleCalendarClient initialYmd="20270201" />);
       const cell = view.container.querySelector<HTMLElement>(`[role="gridcell"][data-day="${day}"]`);
       expect(cell).not.toBeNull();

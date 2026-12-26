@@ -84,6 +84,7 @@ const ADOPTER_SCREENS = [
   'src/app/requests/desk/RequestInboxClient.tsx',
   'src/app/reservations/mine/MyReservationsClient.tsx',
   'src/app/smart-toolkit/schedule/ScheduleCalendarClient.tsx',
+  'src/app/smart-toolkit/schedule/dept/ScheduleDeptClient.tsx',
   'src/app/smart-toolkit/work-report/WorkReportClient.tsx',
   'src/app/survey/SurveyClient.tsx',
 ];

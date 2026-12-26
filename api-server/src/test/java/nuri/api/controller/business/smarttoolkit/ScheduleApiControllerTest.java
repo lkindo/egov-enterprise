@@ -126,17 +126,55 @@ class ScheduleApiControllerTest extends ControllerTestSupport {
         // Given
         setMockUser("USER_01");
         Page<ScheduleDto> page = new PageImpl<>(List.of(ScheduleDto.builder().schdlSn(2L).schdlNm("Dept Meeting").build()));
-        given(egovScheduleService.getDeptScheduleList(eq("1"), eq("USER_01"), nullable(String.class), any(PageRequest.class))).willReturn(page);
+        given(egovScheduleService.getDeptScheduleList(
+                eq("1"), eq("USER_01"), nullable(String.class), nullable(String.class), nullable(String.class),
+                anyBoolean(), any(PageRequest.class))).willReturn(page);
 
         // When & Then
         mockMvc.perform(get("/api/v1/schedules/dept")
                 .param("page", "1")
                 .param("size", "10")
+                .param("startDate", "2026-09-01")
+                .param("endDate", "2026-09-30")
+                .param("sortBy", "schdlBgngYmd")
+                .param("sortDir", "desc")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.list[0].schdlSn").value(2));
-        
+
+        verify(egovScheduleService).getDeptScheduleList(
+                eq("1"), eq("USER_01"), isNull(), eq("2026-09-01"), eq("2026-09-30"), eq(true), any(PageRequest.class));
+
+        mockMvc.perform(get("/api/v1/schedules/dept")
+                .param("page", "1")
+                .param("size", "10")
+                .param("sortBy", "schdlBgngYmd")
+                .param("sortDir", "asc")
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+
+        verify(egovScheduleService).getDeptScheduleList(
+                eq("1"), eq("USER_01"), isNull(), isNull(), isNull(), eq(false), any(PageRequest.class));
+
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "sortBy=schdlNm&sortDir=asc",
+            "sortBy=schdlSn&sortDir=desc",
+            "sortDir=desc",
+            "sortBy=schdlBgngYmd&sortDir=up"
+    })
+    @DisplayName("부서 일정 목록 조회는 허용 목록 밖 정렬 키·방향을 400 으로 거부한다")
+    void getDeptScheduleList_RejectsInvalidSort(String query) throws Exception {
+        setMockUser("USER_01");
+
+        mockMvc.perform(get("/api/v1/schedules/dept?" + query).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(egovScheduleService);
         org.springframework.security.core.context.SecurityContextHolder.clearContext();
     }
 

@@ -1,13 +1,17 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { Inbox, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
+import { useFilterDraft } from '@/lib/hooks/use-filter-draft';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { reportService, type WorkReport } from '@/services/business/user/ReportService';
 import { workReportKeys } from '@/queries/work-report-keys';
@@ -41,26 +45,53 @@ interface WorkReportClientProps {
 
 const ROUTE = '/smart-toolkit/work-report';
 
+type WorkReportSearchCondition = '0' | '1' | '2';
+
+const WORK_REPORT_LIST_DEFAULTS = {
+  searchKeyword: '',
+  searchCondition: '0',
+  reportPage: 1,
+  pageUnit: 10,
+  reportScope: 'all',
+};
+
+const WORK_REPORT_SEARCH_CONDITIONS: ReadonlyArray<{ value: WorkReportSearchCondition; label: string }> = [
+  { value: '0', label: '보고 제목' },
+  { value: '1', label: '보고 내용' },
+  { value: '2', label: '제목+내용' },
+];
+
+function normalizeSearchCondition(value: string): WorkReportSearchCondition {
+  return value === '1' || value === '2' ? value : '0';
+}
+
+function searchConditionLabel(condition: WorkReportSearchCondition): string {
+  return WORK_REPORT_SEARCH_CONDITIONS.find((option) => option.value === condition)?.label ?? '보고 제목';
+}
+
 export default function WorkReportClient({ initialYmd }: WorkReportClientProps) {
   const queryClient = useQueryClient();
   const tabs = useWorkHubTabStrip(ROUTE);
   const links = useWorkReportLinks();
   const { user } = useAuth();
-  /*
-    [2026-11-24] 쓰기 버튼은 그 동작의 기능 권한으로 보인다. 등록은 기능 권한 하나로 정해지고, 수정·삭제는 작성자 본인 또는
-    전체 권한이 함께 필요해 서버가 행마다 싣는 힌트(editable·deletable)로 그린다 — 일정·부서 업무와 같은 방식.
-    종전에는 권한이 없거나 전체 열람 권한만 가진 사람에게도 단추가 보여 누르면 403 이었다. 인가는 서버가 그대로 집행한다.
-  */
+  // 쓰기 단추는 기능 권한으로 보이고, 수정·삭제는 작성자 본인 또는 전체 권한이 함께 필요해 서버 힌트로 그린다.
   const canCreateReport = canPermission(user, 'WORK_RPT_CREATE');
+  const canReadAllReports = canPermission(user, 'WORK_RPT_READ_ALL');
 
-  // 조회어. KeywordFilter 는 '조회' 버튼·Enter 로만 제출하는 명시 제출 컴포넌트이므로
-  // 이 값은 타이핑이 아니라 onSearch 에서만 갱신된다 — 디바운스가 필요 없고 실제로도 없다.
-  const [searchKeyword, setSearchKeyword] = useState('');
-  // 목록 페이지(1-based). 종전에는 페이저가 없어 상위 N건만 보이고 나머지는 도달할 수 없었다.
-  const [reportPage, setReportPage] = useState(1);
-  /** 페이지당 건수 기본값(A1 필수 — 사용자가 바꿀 수 있다). URL 에는 싣지 않는다. */
-  const [pageUnit, setPageUnit] = useState(10);
-  // 업무 보고 등록 다이얼로그. 종전에는 이 탭의 '새 업무 생성' 버튼에 onClick 이 없었다.
+  const keywordInputRef = useRef<HTMLInputElement>(null);
+  const [resetToken, setResetToken] = useState(0);
+  const [listState, updateListState] = useSessionListState('work-report-list', WORK_REPORT_LIST_DEFAULTS);
+  const searchKeyword = listState.searchKeyword;
+  const searchCondition = normalizeSearchCondition(listState.searchCondition);
+  const reportPage = listState.reportPage;
+  const pageUnit = listState.pageUnit;
+  const effectiveScope: 'all' | 'mine' = canReadAllReports && listState.reportScope === 'mine' ? 'mine' : 'all';
+
+  const { draft, isDirty: isDraftDirty, updateDraft, resetDraft } = useFilterDraft({
+    searchCondition: searchCondition as WorkReportSearchCondition,
+  });
+
+  // 업무 보고 등록 다이얼로그.
   const [isReportModalOpen, setReportModalOpen] = useState(false);
   const [editingReport, setEditingReport] = useState<WorkReport | null>(null);
   const [conflictReportId, setConflictReportId] = useState<number | null>(null);
@@ -81,7 +112,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
     setEditingReport(null);
     setConflictReportId(null);
     setReportForm({ dirty: false, pending: false });
-  }, []);
+  }, [setReportModalOpen, setReportForm]);
   // 미저장 입력을 들고 닫으려 하면 확인을 받는다 — 전용 페이지(DeptJobCreateClient)가 라우터
   // 가드로 받는 것과 같은 보호를, 같은 문구로 모달에도 준다.
   const requestCloseReport = useDirtyCloseGuard(reportForm.dirty, closeReportModal);
@@ -95,12 +126,17 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
     isPlaceholderData,
     isFetching,
   } = useQuery({
-    queryKey: [...workReportKeys.all, searchKeyword, reportPage, pageUnit],
-    queryFn: () => reportService.getReports({ page: reportPage, size: pageUnit, searchWrd: searchKeyword }),
+    queryKey: [...workReportKeys.all, searchKeyword, searchCondition, effectiveScope, reportPage, pageUnit],
+    queryFn: () => reportService.getReports({
+      page: reportPage,
+      size: pageUnit,
+      searchCondition,
+      searchWrd: searchKeyword,
+      ...(canReadAllReports ? { scope: effectiveScope } : {}),
+    }),
   });
   const reports = reportData?.list || [];
   const reportTotalPages = reportData?.totalPage ?? 1;
-  const reportTotal = reportData?.total ?? 0;
   /*
     [2026-11-24] 상세 창은 연 시점의 행을 들고 있다. 수정 단추와 수정 창이 쓰는 힌트·버전은 지금 목록의 같은 행에서 읽는다 — 권한이
     바뀌면 인증 문맥이 조회를 다시 읽게 하므로, 연 시점의 값으로 그리면 회수된 권한의 단추가 남아 저장 때 403 이었다. 목록을 다시
@@ -199,16 +235,42 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
     }
   };
 
+  const handleSubmitFilters = (keyword: string) => {
+    updateListState({
+      searchKeyword: keyword,
+      searchCondition: draft.searchCondition,
+      reportPage: 1,
+    });
+  };
+
+  const handleResetFilters = () => {
+    updateListState({
+      searchKeyword: '',
+      searchCondition: '0',
+      reportScope: 'all',
+      reportPage: 1,
+    });
+    resetDraft({ searchCondition: '0' });
+    setResetToken((prev) => prev + 1);
+  };
+
+  const activeFilterChips: ActiveFilterChip[] = [];
+  if (canReadAllReports && effectiveScope === 'mine') {
+    activeFilterChips.push({
+      id: 'scope',
+      label: '조회 범위: 내 보고',
+      onClear: () => updateListState({ reportScope: 'all', reportPage: 1 }),
+    });
+  }
+  if (searchKeyword.trim()) {
+    activeFilterChips.push({
+      id: 'keyword',
+      label: `${searchConditionLabel(searchCondition)}: ${searchKeyword.trim()}`,
+      onClear: () => updateListState({ searchKeyword: '', reportPage: 1 }),
+    });
+  }
+
   const reportColumns: Column<WorkReport>[] = [
-    {
-      /*
-        [2026-09-26 DIP V9] 번호가 페이지 안 순번(01·02…)이라 페이지마다 다시 01 이 됐다. 서버가 최신순으로 주므로
-        다른 목록과 같이 전체 건수에서 거꾸로 센다.
-      */
-      header: '번호',
-      accessor: (_, index) => <span className="font-mono text-xs font-bold text-muted-foreground">{reportTotal - (reportPage - 1) * pageUnit - (index ?? 0)}</span>,
-      className: 'w-20 text-center'
-    },
     {
       header: '보고서 제목',
       accessor: (item) => (
@@ -261,8 +323,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
             <Button
               variant="ghost"
               size="sm"
-              // palette-frozen: text-rose-600 text-rose-700 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-              className="font-bold text-rose-600 hover:text-rose-700 h-[var(--control-h)]"
+              className="h-[var(--control-h)] font-bold text-destructive-emphasis hover:bg-destructive hover:text-destructive-foreground"
               aria-label={`${item.rptTtl || '제목 없음'} 보고 ${reportAction?.type === 'delete' && reportAction.id === item.rptpSn ? '삭제 중' : '삭제'}`}
               aria-busy={reportAction?.type === 'delete' && reportAction.id === item.rptpSn || undefined}
               disabled={reportAction !== null}
@@ -291,6 +352,45 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
     '관리자 권한이면 전체 보고가 조회됩니다.',
   ].join(' ');
 
+  const hasKeyword = Boolean(searchKeyword.trim());
+  const isMineScoped = canReadAllReports && effectiveScope === 'mine';
+  const emptyMessage = hasKeyword
+    ? emptyResultMessage(searchKeyword, '등록된 업무 보고가 없습니다.')
+    : isMineScoped
+      ? '내가 작성한 업무 보고가 없습니다.'
+      : '등록된 업무 보고가 없습니다.';
+
+  const recoveryActions: EmptyRecoveryAction[] = [];
+  if (isMineScoped) {
+    recoveryActions.push({
+      id: 'scope-all',
+      label: '전체 보고에서 찾기',
+      onClick: () => updateListState({ reportScope: 'all', reportPage: 1 }),
+    });
+  }
+  if (hasKeyword && searchCondition !== '2') {
+    recoveryActions.push({
+      id: 'cond-both',
+      label: '제목+내용으로 찾기',
+      onClick: () => {
+        updateDraft({ searchCondition: '2' });
+        updateListState({ searchCondition: '2', reportPage: 1 });
+      },
+    });
+  }
+  if (hasKeyword && searchCondition !== '1') {
+    recoveryActions.push({
+      id: 'cond-body',
+      label: '보고 내용으로 찾기',
+      onClick: () => {
+        updateDraft({ searchCondition: '1' });
+        updateListState({ searchCondition: '1', reportPage: 1 });
+      },
+    });
+  }
+  const isEmptyRefreshing = isPlaceholderData && isFetching && reports.length === 0;
+  const showEmptyRecovery = !isReportLoading && !isEmptyRefreshing && !isReportError && reports.length === 0 && (hasKeyword || isMineScoped);
+
   return (
     <>
     <WorkListPage
@@ -298,7 +398,8 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
       description={description}
       breadcrumbItems={[{ label: '나의 업무' }, { label: '업무 보고' }]}
       navigation={tabs.strip}
-      filterStateKey="work-hub"
+      filterStateKey="work-report"
+      activeFilters={activeFilterChips}
       totalCount={isReportError ? undefined : reportData?.total}
       actions={
         <div className="flex flex-wrap items-center gap-2">
@@ -327,44 +428,78 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
       }
       filter={
         <KeywordFilter
-          /*
-            [2026-08-29] 라벨을 실제 검색 축으로 고친다.
-            업무 보고: WorkReportRepositoryImpl 의 술어는 `rptTtl.contains(searchWrd)`
-            하나뿐이라 작성자로는 좁혀지지 않는다.
-          */
-          label="보고 제목"
+          label={searchConditionLabel(draft.searchCondition)}
+          landmarkLabel="업무 보고 조회 조건"
           placeholder="검색어를 입력해 주세요"
           value={searchKeyword}
-          onSearch={(keyword) => { setSearchKeyword(keyword); setReportPage(1); }}
+          resetToken={resetToken}
+          inputRef={keywordInputRef}
+          onSearch={handleSubmitFilters}
+          onReset={handleResetFilters}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          isDirty={isDraftDirty}
+          searchConditions={{
+            value: draft.searchCondition,
+            options: WORK_REPORT_SEARCH_CONDITIONS,
+            onChange: (value) => updateDraft({ searchCondition: normalizeSearchCondition(value) }),
+          }}
+          leading={canReadAllReports ? (
+            <div role="group" aria-label="조회 범위" className={SEGMENT_LIST_CLASS}>
+              {(['all', 'mine'] as const).map((scope) => (
+                <button
+                  key={scope}
+                  type="button"
+                  aria-pressed={effectiveScope === scope}
+                  onClick={() => updateListState({ reportScope: scope, reportPage: 1 })}
+                  className={segmentItemClass(effectiveScope === scope)}
+                >
+                  {scope === 'all' ? '전체 보고' : '내 보고'}
+                </button>
+              ))}
+            </div>
+          ) : undefined}
         />
       }
       toolbarActions={
-        /* 지표 카드 3장을 한 줄 요약으로 수렴한다. */
-        <span className="text-[length:var(--font-size-body)] text-muted-foreground">내가 작성한 보고(관리자는 전체)</span>
+        <span className="text-[length:var(--font-size-body)] text-muted-foreground">
+          {isMineScoped ? '내가 작성한 보고' : '내가 작성한 보고(관리자는 전체)'}
+        </span>
       }
     >
       {tabs.panel(
-        <StandardDataTable
-          columns={reportColumns}
-          data={reports}
-          accessibleLabel="업무 보고 목록"
-          loading={isReportLoading}
-          refreshing={isPlaceholderData && isFetching}
-          onRowClick={(item) => setDetailReport(item)}
-          rowActionLabel={(item) => `${item.rptTtl || '제목 없음'} 업무 보고 상세 보기`}
-          rowActionText="상세 보기"
-          emptyMessage={emptyResultMessage(searchKeyword, '등록된 업무 보고가 없습니다.')}
-          error={isReportError ? (reportError instanceof Error ? reportError : new Error('업무 보고를 불러오지 못했습니다.')) : null}
-          onRetry={() => void refetchReports()}
-          pagination={{
-            currentPage: reportPage,
-            totalPages: Math.max(1, reportTotalPages),
-            onPageChange: setReportPage,
-            // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
-            pageSize: pageUnit,
-            onPageSizeChange: (size) => { setPageUnit(size); setReportPage(1); },
-          }}
-        />,
+        <div className="space-y-3">
+          <StandardDataTable
+            columns={reportColumns}
+            data={reports}
+            accessibleLabel="업무 보고 목록"
+            keyField="rptpSn"
+            loading={isReportLoading || isEmptyRefreshing}
+            refreshing={isPlaceholderData && isFetching}
+            onRowClick={(item) => setDetailReport(item)}
+            rowActionLabel={(item) => `${item.rptTtl || '제목 없음'} 업무 보고 상세 보기`}
+            rowActionText="상세 보기"
+            emptyMessage={emptyMessage}
+            error={isReportError ? (reportError instanceof Error ? reportError : new Error('업무 보고를 불러오지 못했습니다.')) : null}
+            onRetry={() => void refetchReports()}
+            pagination={{
+              currentPage: reportPage,
+              totalPages: Math.max(1, reportTotalPages),
+              onPageChange: (nextPage) => updateListState({ reportPage: nextPage }),
+              // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
+              pageSize: pageUnit,
+              onPageSizeChange: (size) => updateListState({ pageUnit: size, reportPage: 1 }),
+            }}
+          />
+          {showEmptyRecovery && (
+            <EmptyRecoveryBar
+              actions={recoveryActions}
+              onResetAll={handleResetFilters}
+              focusTargetRef={keywordInputRef}
+            />
+          )}
+        </div>,
       )}
     </WorkListPage>
 

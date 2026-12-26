@@ -48,6 +48,8 @@ function renderCalendar() {
 describe('ScheduleCalendarClient 조회 권한 가드', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     mocks.version = 'v1';
     mocks.loading = false;
     mocks.getDeptScheduleMonthList.mockResolvedValue([]);

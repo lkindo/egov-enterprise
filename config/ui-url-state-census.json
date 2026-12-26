@@ -30,13 +30,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "6d0148278d1f83622be591d18489ba4f3297277a9a8a39ff65f1cd56355eb0f4"
+    "inventoryHash": "51c751bdc3eeb2c448b8a5391fc24ffceda341ca4c3b37094a8c17d41d68c836"
   },
   "summary": {
-    "records": 552,
-    "syntaxOccurrences": 650,
-    "ambiguousRecords": 502,
-    "unverifiedRecords": 552,
+    "records": 553,
+    "syntaxOccurrences": 651,
+    "ambiguousRecords": 503,
+    "unverifiedRecords": 553,
     "exactPopulations": {
       "filesystemRoutes": 124,
       "dynamicRoutePatterns": 14,
@@ -47,7 +47,7 @@
       "config-redirect": 11,
       "dynamic-segment": 14,
       "form-producer": 79,
-      "navigation-producer": 273,
+      "navigation-producer": 274,
       "page-redirect": 15,
       "query-builder": 30,
       "query-consumer": 64,
@@ -56,7 +56,7 @@
       "url-observer": 4
     },
     "bySurface": {
-      "navigation": 544,
+      "navigation": 545,
       "request-telemetry": 8
     }
   },
@@ -19588,10 +19588,10 @@
       }
     },
     {
-      "id": "URL-D5F3E6829074FB",
+      "id": "URL-2AFB2891E100FB",
       "surface": "navigation",
       "kind": "navigation-producer",
-      "operation": "jsx-href",
+      "operation": "href-field",
       "source": "frontend/src/app/smart-toolkit/schedule/dept/ScheduleDeptClient.tsx",
       "producerFile": "frontend/src/app/smart-toolkit/schedule/dept/ScheduleDeptClient.tsx",
       "consumerFile": null,
@@ -19606,6 +19606,45 @@
       "resolutionStatus": "ambiguous",
       "canonical": {
         "routeCandidate": "/smart-toolkit/schedule",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/smart-toolkit/schedule/dept/ScheduleDeptClient.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-E5A6B12EA4A02F",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/smart-toolkit/schedule/dept/ScheduleDeptClient.tsx",
+      "producerFile": "frontend/src/app/smart-toolkit/schedule/dept/ScheduleDeptClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/smart-toolkit/schedule/dept",
+      "targetCandidate": "/smart-toolkit/schedule/[computed]",
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/smart-toolkit/schedule/[computed]",
         "status": "unverified"
       },
       "authorizationBoundary": {

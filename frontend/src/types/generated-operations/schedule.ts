@@ -246,7 +246,7 @@ export const getDeptScheduleListOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: null,
-  querySchema: z.object({ "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional(), "schdlNm": z.string().optional() }).strict(),
+  querySchema: z.object({ "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional(), "schdlNm": z.string().optional(), "startDate": z.string().optional(), "endDate": z.string().optional(), "sortBy": z.enum(["schdlBgngYmd"]).optional(), "sortDir": z.enum(["asc","desc"]).optional() }).strict(),
   requestSchema: null,
   responseSchema: z.lazy(() => PageResponseScheduleDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponseScheduleDtoResponseSchema,

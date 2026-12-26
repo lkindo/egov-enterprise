@@ -11,6 +11,7 @@ import nuri.api.support.ConflictResponse;
 import nuri.api.support.PageRequests;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
+import nuri.business.domain.common.ServerSortWhitelist;
 import nuri.business.domain.schedule.AttendanceResponse;
 import nuri.business.domain.schedule.ScheduleRepeat;
 import nuri.business.service.schedule.ScheduleAttendanceService;
@@ -28,11 +29,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
+import java.util.Map;
 
 @Tag(name = "Schedule", description = "일정 관리 API")
 @Slf4j
@@ -43,6 +46,13 @@ public class ScheduleApiController {
 
     /** 지금 일정을 뺀 이후 회차의 수. */
     private static final int MAX_FOLLOWING = ScheduleRepeat.MAX_OCCURRENCES - 1;
+
+    /**
+     * 부서 일정 목록 정렬 허용 목록(DEC-OPS-433). {@code ix_tb_schdl_info_schdl_dept_id(schdl_dept_id, schdl_bgng_ymd, schdl_sn)}
+     * 가 받치는 {@code schdlBgngYmd} 만 허용한다 — 기본키 단독 정렬과 미인덱스 열은 400 으로 거부한다.
+     */
+    private static final ServerSortWhitelist DEPT_SCHEDULE_LIST_SORT = ServerSortWhitelist.of(
+            Map.of("schdlBgngYmd", "schdlBgngYmd"));
 
     private final ScheduleService egovScheduleService;
     private final ScheduleAttendanceService scheduleAttendanceService;
@@ -61,17 +71,30 @@ public class ScheduleApiController {
     }
 
     @Operation(summary = "부서 일정 목록 조회",
-            description = "로그인 사용자와 같은 부서의 일정 목록을 페이징하여 조회합니다. schdlNm 으로 부분일치 검색할 수 있습니다.")
+            description = "로그인 사용자와 같은 부서의 일정 목록을 페이징하여 조회합니다. schdlNm 으로 부분일치 검색하고, startDate·endDate 로 기간 겹침 필터, sortBy=schdlBgngYmd 로 시작일 정렬을 할 수 있습니다.")
     @GetMapping("/dept")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#getDeptScheduleList')")
     public ResponseEntity<ApiResponse<PageResponse<ScheduleDto>>> getDeptScheduleList(
             @org.springframework.data.web.PageableDefault(size = 10) @nuri.api.support.UnsortedPageable
             org.springframework.data.domain.Pageable requestedPage,
-            @RequestParam(required = false) String schdlNm) {
+            @RequestParam(required = false) String schdlNm,
+            @Parameter(description = "조회 시작일(yyyyMMdd 또는 yyyy-MM-dd). 종료일보다 늦을 수 없습니다.")
+            @RequestParam(required = false) String startDate,
+            @Parameter(description = "조회 종료일(yyyyMMdd 또는 yyyy-MM-dd). 시작일보다 빠를 수 없습니다.")
+            @RequestParam(required = false) String endDate,
+            @Parameter(description = "정렬 기준(인덱스 허용 목록). schdlBgngYmd(시작일)만 허용하며 다른 값은 400 입니다.",
+                    schema = @Schema(allowableValues = {"schdlBgngYmd"}))
+            @RequestParam(required = false) String sortBy,
+            @Parameter(description = "정렬 방향. asc 또는 desc 이며 다른 값은 400 입니다.",
+                    schema = @Schema(allowableValues = {"asc", "desc"}))
+            @RequestParam(required = false) String sortDir) {
         String userId = currentLoginId();
+        Sort sort = DEPT_SCHEDULE_LIST_SORT.resolve(sortBy, sortDir);
+        boolean latestFirst = sort.isSorted() && sort.iterator().next().isDescending();
         PageRequest pageable = PageRequests.unsorted(requestedPage);
         // schdlSeCd = "1" is Dept in eGov. 필터축은 담당자가 아니라 부서(schdlDeptId)다.
-        Page<ScheduleDto> pageResult = egovScheduleService.getDeptScheduleList("1", userId, schdlNm, pageable);
+        Page<ScheduleDto> pageResult = egovScheduleService.getDeptScheduleList(
+                "1", userId, schdlNm, startDate, endDate, latestFirst, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(pageResult)));
     }
 

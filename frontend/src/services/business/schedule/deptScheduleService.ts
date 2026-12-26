@@ -37,6 +37,10 @@ class DeptScheduleService extends ApiService {
         ...(params.page !== undefined ? { page: params.page } : {}),
         ...(params.size !== undefined ? { size: params.size } : {}),
         ...(params.schdlNm !== undefined ? { schdlNm: params.schdlNm } : {}),
+        ...(params.startDate ? { startDate: params.startDate } : {}),
+        ...(params.endDate ? { endDate: params.endDate } : {}),
+        ...(params.sortBy ? { sortBy: params.sortBy } : {}),
+        ...(params.sortDir ? { sortDir: params.sortDir } : {}),
       },
     }) as Promise<PageResponse<DeptSchedule>>;
   }

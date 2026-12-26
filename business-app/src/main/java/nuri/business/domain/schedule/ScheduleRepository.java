@@ -21,6 +21,16 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, Sched
     String DISPLAY_ORDER = "ORDER BY s.schdlBgngYmd ASC, CASE WHEN s.schdlBgngHm IS NULL THEN 0 ELSE 1 END ASC, "
             + "s.schdlBgngHm ASC, s.schdlSn ASC";
 
+    /** 최신 시작일 순 — 시작일 없는 일정은 뒤로 보내고, 같은 날은 종일 일정 먼저, 시작 시각 오름차순, 등록번호 내림차순. */
+    String DISPLAY_ORDER_DESC = "ORDER BY CASE WHEN s.schdlBgngYmd IS NULL THEN 1 ELSE 0 END ASC, s.schdlBgngYmd DESC, "
+            + "CASE WHEN s.schdlBgngHm IS NULL THEN 0 ELSE 1 END ASC, s.schdlBgngHm ASC, s.schdlSn DESC";
+
+    /** 부서 일정 목록 조회 공통 조건(부서 범위·일정명 검색·기간 겹침). */
+    String DEPT_SCHEDULE_WHERE = "WHERE (:schdlSeCd IS NULL OR s.schdlSeCd = :schdlSeCd) AND s.schdlDeptId = :deptId "
+            + "AND (:searchWrd IS NULL OR :searchWrd = '' OR LOWER(s.schdlNm) LIKE LOWER(CONCAT('%', :searchWrd, '%')) ESCAPE '!') "
+            + "AND (:startDate IS NULL OR COALESCE(NULLIF(s.schdlEndYmd, ''), s.schdlBgngYmd) >= :startDate) "
+            + "AND (:endDate IS NULL OR s.schdlBgngYmd <= :endDate) ";
+
     /**
      * 캘린더에 보이는 범위 — 내 일정, 우리 부서 일정, 전사 일정, 내가 참석자인 일정. 월별 캘린더와 통합 검색이 함께 쓴다. 상세 화면의 전체 조회
      * 권한 예외는 여기에 없다. 담당자는 로그인 ID, 참석자는 esntlId 라 사용자 행으로 잇는다.
@@ -101,11 +111,15 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, Sched
     // [부서 축] 같은 부서(schdlDeptId)의 일정을 함께 본다.
     //   종전에는 '부서 일정' 목록도 s.schdlPicId = 내 loginId 로 걸러 사실상 '내가 만든 일정'만 보였다.
     //   화면명(부서 일정 관리)·스키마(schdlSeCd '1'=부서, schdlDeptId)와 동작이 어긋나 있던 것을 바로잡는다.
-    @Query("SELECT s FROM Schedule s WHERE (:schdlSeCd IS NULL OR s.schdlSeCd = :schdlSeCd) AND s.schdlDeptId = :deptId "
-            + "AND (:searchWrd IS NULL OR :searchWrd = '' OR LOWER(s.schdlNm) LIKE LOWER(CONCAT('%', :searchWrd, '%')) ESCAPE '!') "
-            + DISPLAY_ORDER)
+    @Query("SELECT s FROM Schedule s " + DEPT_SCHEDULE_WHERE + DISPLAY_ORDER)
     Page<Schedule> searchDeptSchedules(@Param("schdlSeCd") String schdlSeCd, @Param("deptId") String deptId,
-                                       @Param("searchWrd") String searchWrd, Pageable pageable);
+                                       @Param("searchWrd") String searchWrd, @Param("startDate") String startDate,
+                                       @Param("endDate") String endDate, Pageable pageable);
+
+    @Query("SELECT s FROM Schedule s " + DEPT_SCHEDULE_WHERE + DISPLAY_ORDER_DESC)
+    Page<Schedule> searchDeptSchedulesLatestFirst(@Param("schdlSeCd") String schdlSeCd, @Param("deptId") String deptId,
+                                                  @Param("searchWrd") String searchWrd, @Param("startDate") String startDate,
+                                                  @Param("endDate") String endDate, Pageable pageable);
 
     // 기간 겹침(overlap) 조건: bgng <= 구간끝 AND end(NULL·기존 빈 문자열이면 bgng) >= 구간시작.
     // '시작 또는 종료가 구간 안'만 보던 기존 조건은 구간을 완전히 감싸는 장기 일정을 누락했다.

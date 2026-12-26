@@ -141,6 +141,8 @@ const TODAY_YMD = '20260906';
 describe('WorkReportClient 모달 기본 일자와 미저장 이탈 보호', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     mocks.confirm.mockResolvedValue(true);
     mocks.createReport.mockResolvedValue(undefined);
     mocks.updateReport.mockResolvedValue(undefined);
@@ -210,8 +212,7 @@ describe('WorkReportClient 모달 기본 일자와 미저장 이탈 보호', () 
     expect(await screen.findByRole('dialog', { name: '업무 보고 수정' })).toBeInTheDocument();
   });
 
-  it('보고 번호는 페이지 안 순번이 아니라 전체 건수에서 거꾸로 세고, 보고 일자를 날짜 형식으로 보인다', () => {
-    // [2026-09-26 DIP V9] 번호가 페이지마다 01 부터 다시 시작했고, 날짜는 저장 형식(yyyyMMdd) 그대로였다.
+  it('레거시 역순 번호 열을 제거하고 보고 일자를 날짜 형식으로 보인다', () => {
     mocks.reportTotal = 23;
     mocks.reportRows = [
       { rptpSn: 30, rptTtl: '셋째 보고', rptYmd: '20260915', userId: 'u1', userNm: '홍길동' },
@@ -220,9 +221,8 @@ describe('WorkReportClient 모달 기본 일자와 미저장 이탈 보호', () 
     render(<WorkReportClient initialYmd={TODAY_YMD} />);
 
     const table = screen.getByTestId('data-table');
-    expect(within(table).getByText('23')).toBeInTheDocument();
-    expect(within(table).getByText('22')).toBeInTheDocument();
-    expect(within(table).queryByText('01')).not.toBeInTheDocument();
+    expect(within(table).queryByText('23')).not.toBeInTheDocument();
+    expect(within(table).queryByText('22')).not.toBeInTheDocument();
     expect(within(table).getByText('보고 일자: 2026-09-15')).toBeInTheDocument();
     expect(within(table).queryByText(/20260915/)).not.toBeInTheDocument();
   });

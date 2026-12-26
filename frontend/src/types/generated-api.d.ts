@@ -4295,7 +4295,7 @@ export interface paths {
         };
         /**
          * 부서 일정 목록 조회
-         * @description 로그인 사용자와 같은 부서의 일정 목록을 페이징하여 조회합니다. schdlNm 으로 부분일치 검색할 수 있습니다.
+         * @description 로그인 사용자와 같은 부서의 일정 목록을 페이징하여 조회합니다. schdlNm 으로 부분일치 검색하고, startDate·endDate 로 기간 겹침 필터, sortBy=schdlBgngYmd 로 시작일 정렬을 할 수 있습니다.
          */
         get: operations["getDeptScheduleList"];
         put?: never;
@@ -27713,6 +27713,8 @@ export interface operations {
                 size?: number;
                 searchKeywordFrom?: string;
                 searchKeywordTo?: string;
+                /** @description 조회 범위. all(기본, 전체 열람 권한자는 전체·일반 사용자는 본인)·mine(내 보고만). 다른 값은 400 입니다. */
+                scope?: "all" | "mine";
             };
             header?: never;
             path?: never;
@@ -39401,6 +39403,14 @@ export interface operations {
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 size?: number;
                 schdlNm?: string;
+                /** @description 조회 시작일(yyyyMMdd 또는 yyyy-MM-dd). 종료일보다 늦을 수 없습니다. */
+                startDate?: string;
+                /** @description 조회 종료일(yyyyMMdd 또는 yyyy-MM-dd). 시작일보다 빠를 수 없습니다. */
+                endDate?: string;
+                /** @description 정렬 기준(인덱스 허용 목록). schdlBgngYmd(시작일)만 허용하며 다른 값은 400 입니다. */
+                sortBy?: "schdlBgngYmd";
+                /** @description 정렬 방향. asc 또는 desc 이며 다른 값은 400 입니다. */
+                sortDir?: "asc" | "desc";
             };
             header?: never;
             path?: never;

@@ -59,5 +59,31 @@ class WorkReportRepositoryTest extends PersistenceTestSupport {
                 .getContent()).extracting(WorkReport::getRptTtl).containsExactly("Daily Summary");
         assertThat(workReportRepository.searchWorkReports("user1", "0", "일치하는결과없음", null, PageRequest.of(0, 10))
                 .getTotalElements()).isZero();
+
+        // LIKE 특수 문자(%, _, !)는 와일드카드가 아니라 리터럴로 찾고, 공백 전용 검색어는 무시한다.
+        WorkReport special = WorkReport.builder()
+                .rptTtl("달성률 100% 점검!")
+                .rptCn("코드 A_B 확인")
+                .rptSeCd("1")
+                .userId("user1")
+                .build();
+        workReportRepository.save(special);
+        workReportRepository.save(WorkReport.builder()
+                .rptTtl("달성률 1000 점검")
+                .rptCn("코드 AXB 확인")
+                .rptSeCd("1")
+                .userId("user1")
+                .build());
+
+        assertThat(workReportRepository.searchWorkReports("user1", "0", "100%", null, PageRequest.of(0, 10))
+                .getContent()).extracting(WorkReport::getRptTtl).containsExactly("달성률 100% 점검!");
+        assertThat(workReportRepository.searchWorkReports("user1", "0", "점검!", null, PageRequest.of(0, 10))
+                .getContent()).extracting(WorkReport::getRptTtl).containsExactly("달성률 100% 점검!");
+        assertThat(workReportRepository.searchWorkReports("user1", "1", "A_B", null, PageRequest.of(0, 10))
+                .getContent()).extracting(WorkReport::getRptTtl).containsExactly("달성률 100% 점검!");
+        assertThat(workReportRepository.searchWorkReports("user1", "2", "100%", null, PageRequest.of(0, 10))
+                .getContent()).extracting(WorkReport::getRptTtl).containsExactly("달성률 100% 점검!");
+        assertThat(workReportRepository.searchWorkReports("user1", "2", "   ", null, PageRequest.of(0, 10))
+                .getTotalElements()).isEqualTo(5);
     }
 }

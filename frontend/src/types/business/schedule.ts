@@ -82,6 +82,10 @@ export interface ScheduleSearchParams {
   schdlBgngYmd?: string;
   schdlEndYmd?: string;
   schdlNm?: string;
+  startDate?: string;
+  endDate?: string;
+  sortBy?: 'schdlBgngYmd';
+  sortDir?: 'asc' | 'desc';
   /** 페이지 번호(1부터, ADR-0036). */
   page?: number;
   size?: number;

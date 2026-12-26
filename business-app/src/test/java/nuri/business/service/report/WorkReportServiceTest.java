@@ -573,6 +573,30 @@ class WorkReportServiceTest {
     }
 
     @Test
+    @DisplayName("전체 열람 권한자도 mineOnly=true 면 본인 loginId 로 제한하고, 잘못된 searchCnd 는 400 이다")
+    void getWorkReportList_honorsMineOnlyAndRejectsInvalidSearchCondition() {
+        Pageable pageable = PageRequest.of(0, 10);
+        authenticateWithPermissions("reader01", "WORK_RPT_READ", "WORK_RPT_READ_ALL");
+        when(workReportRepository.searchWorkReports(eq("reader01"), isNull(), eq("핵심"), isNull(), eq(pageable)))
+                .thenReturn(Page.empty(pageable));
+
+        workReportService.getWorkReportList("otherUser", null, " ", "핵심", true, pageable);
+        verify(workReportRepository).searchWorkReports("reader01", null, "핵심", null, pageable);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                workReportService.getWorkReportList(null, null, "9", "핵심", false, pageable))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+
+        // 비보유자는 mineOnly=false 여도 본인 loginId 로 강제 스코프된다.
+        authenticateWithPermissions("writer01", "WORK_RPT_READ");
+        when(workReportRepository.searchWorkReports(eq("writer01"), eq("2"), eq("키"), isNull(), eq(pageable)))
+                .thenReturn(Page.empty(pageable));
+        workReportService.getWorkReportList("otherUser", null, "2", "키", false, pageable);
+        verify(workReportRepository).searchWorkReports("writer01", "2", "키", null, pageable);
+    }
+
+    @Test
     void deleteWorkReport_rejectsStaleOrMissingVersion() {
         authenticateWithPermissions("writer", "WORK_RPT_DELETE");
         WorkReport entity = WorkReport.builder().rptpSn(1L).build();

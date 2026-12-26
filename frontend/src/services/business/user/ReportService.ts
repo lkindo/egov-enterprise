@@ -25,17 +25,26 @@ class ReportService extends ApiService {
    * 보고 목록 조회
    */
   async getReports(
-    params: { page?: number; size?: number; searchWrd?: string },
+    params: {
+      page?: number;
+      size?: number;
+      searchCondition?: '0' | '1' | '2';
+      searchWrd?: string;
+      scope?: 'all' | 'mine';
+    },
     config?: AxiosRequestConfig
   ): Promise<PageResponse<WorkReport>> {
     // ⚠ 서버는 @ModelAttribute BaseSearchDto 로 받아 searchKeyword 와 page(1부터)·size 를 읽는다(ADR-0036).
     //   검색어는 searchWrd 로 보내면 어떤 필드에도 바인딩되지 않아 검색이 서버에 도달하지 못한다(무음 실패).
     //   호출부의 어휘(searchWrd)는 유지하되 여기서 서버 이름으로 옮겨 담는다.
+    const trimmedKeyword = params.searchWrd?.trim();
     const response = await this.executeGenerated(getWorkReportListOperation, {
       query: {
         page: params.page ?? 1,
         size: params.size ?? 10,
-        ...(params.searchWrd ? { searchKeyword: params.searchWrd } : {}),
+        ...(params.searchCondition ? { searchCondition: params.searchCondition } : {}),
+        ...(trimmedKeyword ? { searchKeyword: trimmedKeyword } : {}),
+        ...(params.scope ? { scope: params.scope } : {}),
       },
       config,
     });

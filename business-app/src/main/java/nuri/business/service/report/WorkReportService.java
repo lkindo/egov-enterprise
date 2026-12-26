@@ -263,13 +263,19 @@ public class WorkReportService extends BaseAbstractService {
      * 무제한 공개로 되돌리지 말 것.
      */
     public Page<WorkReportDto> getWorkReportList(String searchId, String searchSe, String searchWrd, @NonNull Pageable pageable) {
-        return getWorkReportList(searchId, searchSe, null, searchWrd, pageable);
+        return getWorkReportList(searchId, searchSe, null, searchWrd, false, pageable);
     }
 
     public Page<WorkReportDto> getWorkReportList(String searchId, String searchSe, String searchCnd, String searchWrd,
             @NonNull Pageable pageable) {
+        return getWorkReportList(searchId, searchSe, searchCnd, searchWrd, false, pageable);
+    }
+
+    public Page<WorkReportDto> getWorkReportList(String searchId, String searchSe, String searchCnd, String searchWrd,
+            boolean mineOnly, @NonNull Pageable pageable) {
+        String normalizedCnd = normalizeSearchCondition(searchCnd);
         String scopedId = searchId;
-        if (!SecurityUtil.hasPermission("WORK_RPT_READ_ALL")) {
+        if (mineOnly || !SecurityUtil.hasPermission("WORK_RPT_READ_ALL")) {
             scopedId = SecurityUtil.getCurrentLoginId().orElse(null);
             if (scopedId == null) {
                 // 인증 주체를 알 수 없으면 열지 않는다(무인증 전량 조회 방지).
@@ -277,10 +283,22 @@ public class WorkReportService extends BaseAbstractService {
             }
         }
         Page<WorkReport> page = workReportRepository.searchWorkReports(
-                scopedId, searchCnd, searchWrd, searchSe, Objects.requireNonNull(pageable));
+                scopedId, normalizedCnd, searchWrd, searchSe, Objects.requireNonNull(pageable));
         Map<String, String> authorNames = resolveAuthorNames(page.getContent());
         Map<Long, WorkReportTally> tallies = tallies(page.getContent());
         return page.map(entity -> toDto(entity, lookupName(authorNames, entity.getUserId()), tallies));
+    }
+
+    private static String normalizeSearchCondition(String searchCnd) {
+        if (searchCnd == null || searchCnd.isBlank()) {
+            return null;
+        }
+        String trimmed = searchCnd.trim();
+        if ("0".equals(trimmed) || "1".equals(trimmed) || "2".equals(trimmed)) {
+            return trimmed;
+        }
+        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                "검색 기준은 0(제목), 1(내용), 2(제목+내용) 중 하나여야 합니다.");
     }
 
     /**
