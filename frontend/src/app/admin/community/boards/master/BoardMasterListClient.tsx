@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,11 +14,15 @@ import {
   boardAdminService,
   type BoardMasterSummary,
 } from '@/services/foundation/system/BoardAdminService';
-import { boardMasterQueryOptions, invalidateBoardCaches } from '@/queries/board-master-query-options';
+import { boardMasterKeys, boardMasterQueryOptions, invalidateBoardCaches } from '@/queries/board-master-query-options';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { useFilterDraft } from '@/lib/hooks/use-filter-draft';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -68,6 +72,22 @@ const MENU_FILTER_OPTIONS: readonly { value: MenuFilter; label: string }[] = [
   { value: 'unknown', label: '확인 불가' },
 ];
 
+const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
+
+// pageSize 식별자는 page-size-adoption-census 의 리터럴 정규식과 충돌하므로 pageUnit 으로 둔다.
+const BOARD_MASTER_LIST_DEFAULTS = {
+  page: 1,
+  pageUnit: 10,
+  searchWrd: '',
+  useFilter: '',
+  menuFilter: '',
+};
+
+const asUseFilter = (value: string): UseFilter => (value === 'Y' || value === 'N' ? value : '');
+const asMenuFilter = (value: string): MenuFilter => (
+  MENU_FILTER_OPTIONS.some((option) => option.value === value) ? value as MenuFilter : ''
+);
+
 function basisShort(link: BoardMenuLink): string {
   if (link.basis.kind === 'board-address') return '게시판 주소';
   if (link.basis.kind === 'hub-tab') return `허브 탭 ?tab=${link.basis.tab}`;
@@ -102,20 +122,36 @@ export function BoardMasterListClient() {
   const canUpdate = canPermission(user, 'BBS_MST_UPDATE');
   const confirm = useConfirm();
   const { toast } = useToast();
-  const [searchWrd, setSearchWrd] = useState('');
-  const [useFilter, setUseFilter] = useState<UseFilter>('');
-  const [useDraft, setUseDraft] = useState<UseFilter>('');
-  const [menuFilter, setMenuFilter] = useState<MenuFilter>('');
-  const [menuDraft, setMenuDraft] = useState<MenuFilter>('');
-  // [2026-10-23 ADR-0040 A0] 서버는 1 기반 page·size 로 나눠 준다(ADR-0036).
-  const [page, setPage] = useState(1);
-  const [size, setSize] = useState(10);
+  const [listState, updateListState] = useSessionListState('community-board-master', BOARD_MASTER_LIST_DEFAULTS);
+  const page = Number.isSafeInteger(listState.page) && listState.page > 0 ? listState.page : 1;
+  const size = (PAGE_SIZE_OPTIONS as readonly number[]).includes(listState.pageUnit)
+    ? listState.pageUnit
+    : BOARD_MASTER_LIST_DEFAULTS.pageUnit;
+  const searchWrd = listState.searchWrd;
+  const useFilter = asUseFilter(listState.useFilter);
+  const menuFilter = asMenuFilter(listState.menuFilter);
+  const { draft, isDirty, updateDraft, resetDraft } = useFilterDraft({ useFilter, menuFilter });
+  const [resetToken, setResetToken] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const bulkFlight = useSingleFlight<BulkPendingAction>();
 
   const queryClient = useQueryClient();
   const canReadAllPosts = canPermission(user, 'BOARD_READ_ALL');
-  const { data: boardData, isPending: isListPending, isError, error, refetch, dataUpdatedAt, isPlaceholderData, isFetching } = useQuery({
+  const boardQuery = useQuery({
     ...boardMasterQueryOptions.list({ searchKeyword: searchWrd, searchUseYn: useFilter || undefined, page, size }),
+  });
+  const { data: boardData, isPending: isListPending, isError, error, refetch, dataUpdatedAt, isPlaceholderData, isFetching } = boardQuery;
+  const isClamping = useQueryPageClamp({
+    query: boardQuery,
+    page,
+    size,
+    keyForPage: (targetPage) => boardMasterKeys.list({
+      searchKeyword: searchWrd,
+      searchUseYn: useFilter || undefined,
+      page: targetPage,
+      size,
+    }),
+    onPageChange: (nextPage) => updateListState({ page: nextPage }),
   });
   const { menuSource, groupSource } = useBoardAccessSources();
   const boardList = useMemo(() => boardData?.list ?? [], [boardData]);
@@ -143,6 +179,42 @@ export function BoardMasterListClient() {
   const rows = menuFilterActive
     ? boardList.filter((board) => menuLinksByBoard.get(board.bbsId)?.summary.kind === menuFilter)
     : boardList;
+
+  const handleResetAll = () => {
+    resetDraft({ useFilter: '', menuFilter: '' });
+    setResetToken((token) => token + 1);
+    updateListState({ page: 1, searchWrd: '', useFilter: '', menuFilter: '' });
+  };
+
+  const activeFilters: ActiveFilterChip[] = [
+    ...(searchWrd
+      ? [{
+          id: 'keyword',
+          label: `게시판명: ${searchWrd}`,
+          onClear: () => {
+            updateListState({ page: 1, searchWrd: '' });
+            setResetToken((token) => token + 1);
+          },
+        }]
+      : []),
+    ...(useFilter
+      ? [{
+          id: 'useFilter',
+          label: `게시판 사용: ${USE_FILTER_OPTIONS.find((option) => option.value === useFilter)?.label ?? useFilter}`,
+          onClear: () => updateListState({ page: 1, useFilter: '' }),
+        }]
+      : []),
+    ...(menuFilter !== '' && !menuFilterUnavailable
+      ? [{
+          id: 'menuFilter',
+          label: `메뉴 연결(현재 쪽): ${MENU_FILTER_OPTIONS.find((option) => option.value === menuFilter)?.label ?? menuFilter}`,
+          onClear: () => updateListState({ page: 1, menuFilter: '' }),
+        }]
+      : []),
+  ];
+
+  const hasAppliedFilter = searchWrd !== '' || useFilter !== '' || menuFilterActive;
+  const showRecovery = !isListPending && !isClamping && !isError && boardData !== undefined && rows.length === 0 && hasAppliedFilter;
 
   const handleBulkStatusChange = async (items: BoardMasterSummary[], status: 'Y' | 'N', action: BulkPendingAction) => {
     if (!canUpdate) return;
@@ -368,6 +440,7 @@ export function BoardMasterListClient() {
       description="게시판의 사용 여부와 메뉴 연결을 조회하고, 운영 화면에서 설정·메뉴·접근을 관리합니다."
       breadcrumbItems={[{ label: '관리 센터' }, { label: '콘텐츠 운영' }, { label: '게시판 관리' }]}
       filterStateKey="community-board-master"
+      activeFilters={activeFilters}
       totalCount={listUnknown ? undefined : totalCount}
       actions={
         // 생성 기능권한과 마법사 라우트 진입을 함께 본다(DIP B4 P1 — 라우트 게이트와 같은 판정).
@@ -389,15 +462,26 @@ export function BoardMasterListClient() {
             label="게시판명"
             placeholder="게시판명 검색"
             value={searchWrd}
-            onSearch={(keyword) => { setPage(1); setSearchWrd(keyword); setUseFilter(useDraft); setMenuFilter(menuDraft); }}
-            onReset={() => { setPage(1); setSearchWrd(''); setUseDraft(''); setUseFilter(''); setMenuDraft(''); setMenuFilter(''); }}
+            resetToken={resetToken}
+            inputRef={searchInputRef}
+            clearable
+            resetOnEscape
+            showDraftNotice
+            isDirty={isDirty}
+            onSearch={(keyword) => updateListState({
+              page: 1,
+              searchWrd: keyword,
+              useFilter: draft.useFilter,
+              menuFilter: menuFilterUnavailable ? '' : draft.menuFilter,
+            })}
+            onReset={handleResetAll}
           >
             <div className="space-y-1">
               <label htmlFor="board-master-use-filter" className="block text-[length:var(--font-size-body)] font-medium">게시판 사용</label>
               <NativeSelect
                 id="board-master-use-filter"
-                value={useDraft}
-                onChange={(event) => setUseDraft(event.target.value as UseFilter)}
+                value={draft.useFilter}
+                onChange={(event) => updateDraft({ useFilter: asUseFilter(event.target.value) })}
                 className="bg-card"
               >
                 {USE_FILTER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -407,8 +491,8 @@ export function BoardMasterListClient() {
               <label htmlFor="board-master-menu-filter" className="block text-[length:var(--font-size-body)] font-medium">메뉴 연결</label>
               <NativeSelect
                 id="board-master-menu-filter"
-                value={menuFilterUnavailable ? '' : menuDraft}
-                onChange={(event) => setMenuDraft(event.target.value as MenuFilter)}
+                value={menuFilterUnavailable ? '' : draft.menuFilter}
+                onChange={(event) => updateDraft({ menuFilter: asMenuFilter(event.target.value) })}
                 disabled={menuFilterUnavailable}
                 aria-describedby="board-master-menu-filter-help"
                 className="bg-card disabled:opacity-60"
@@ -448,7 +532,7 @@ export function BoardMasterListClient() {
         <StandardDataTable<BoardMasterSummary>
           columns={columns}
           data={rows}
-          loading={isListPending}
+          loading={Boolean(isListPending) || isClamping}
           refreshing={isPlaceholderData && isFetching}
           error={isError ? error : null}
           onRetry={() => refetch()}
@@ -459,11 +543,11 @@ export function BoardMasterListClient() {
           pagination={{
             currentPage: page,
             totalPages,
-            onPageChange: setPage,
+            onPageChange: (nextPage) => updateListState({ page: nextPage }),
             // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
             pageSize: size,
-            onPageSizeChange: (next) => { setSize(next); setPage(1); },
-            pageSizeOptions: [10, 20, 50],
+            onPageSizeChange: (next) => updateListState({ pageUnit: next, page: 1 }),
+            pageSizeOptions: [...PAGE_SIZE_OPTIONS],
           }}
           bulkActions={canUpdate ? [
             {
@@ -492,6 +576,31 @@ export function BoardMasterListClient() {
             ? '이 페이지에는 메뉴 연결 조건에 맞는 게시판이 없습니다.'
             : emptyResultMessage(searchWrd, useFilter ? '조회 조건에 맞는 게시판이 없습니다.' : '등록된 게시판이 없습니다.')}
         />
+        {showRecovery && (
+          <EmptyRecoveryBar
+            className="mt-3"
+            focusTargetRef={searchInputRef}
+            onResetAll={handleResetAll}
+            actions={[
+              ...(menuFilterActive
+                ? [{ id: 'clear-menu', label: '메뉴 연결 조건 해제', onClick: () => updateListState({ page: 1, menuFilter: '' }) }]
+                : []),
+              ...(useFilter
+                ? [{ id: 'all-use', label: '전체 사용 상태로 보기', onClick: () => updateListState({ page: 1, useFilter: '' }) }]
+                : []),
+              ...(searchWrd
+                ? [{
+                    id: 'clear-keyword',
+                    label: '검색어 없이 찾기',
+                    onClick: () => {
+                      updateListState({ page: 1, searchWrd: '' });
+                      setResetToken((token) => token + 1);
+                    },
+                  }]
+                : []),
+            ]}
+          />
+        )}
     </WorkListPage>
   );
 }

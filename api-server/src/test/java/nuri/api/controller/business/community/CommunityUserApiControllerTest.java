@@ -46,13 +46,34 @@ class CommunityUserApiControllerTest extends ControllerTestSupport {
     @DisplayName("커뮤니티 목록 조회 성공")
     void getCommunities_Success() throws Exception {
         Page<CommunityDto> page = new PageImpl<>(List.of(CommunityDto.builder().cmntySn(101L).cmntyNm("Test Comm").build()));
-        given(communityService.getActiveCommunityList(any(), any(), org.mockito.ArgumentMatchers.eq(false), any(Pageable.class))).willReturn(page);
+        given(communityService.getActiveCommunityList(any(), any(), org.mockito.ArgumentMatchers.eq(false),
+                org.mockito.ArgumentMatchers.eq(false), any(Pageable.class))).willReturn(page);
 
         mockMvc.perform(get("/api/v1/communities")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.list[0].cmntySn").value(101));
+    }
+
+    @Test
+    @DisplayName("커뮤니티 목록 조회 — managed·joined·searchCnd=1 조건을 서비스까지 그대로 전달한다")
+    void getCommunities_forwardsManagedJoinedAndSearchCondition() throws Exception {
+        Page<CommunityDto> page = new PageImpl<>(List.of(CommunityDto.builder().cmntySn(202L).cmntyNm("Managed").build()));
+        given(communityService.getActiveCommunityList(eq("1"), eq("소개키워드"), eq(true), eq(true), any(Pageable.class)))
+                .willReturn(page);
+
+        mockMvc.perform(get("/api/v1/communities")
+                .param("searchCnd", "1")
+                .param("searchWrd", "소개키워드")
+                .param("joined", "true")
+                .param("managed", "true")
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.list[0].cmntySn").value(202));
+
+        org.mockito.Mockito.verify(communityService)
+                .getActiveCommunityList(eq("1"), eq("소개키워드"), eq(true), eq(true), any(Pageable.class));
     }
 
     /**

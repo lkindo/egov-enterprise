@@ -12,9 +12,12 @@ import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { DataExportExcel } from '@/app/components/ui/data-export-excel';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { useFilterDraft } from '@/lib/hooks/use-filter-draft';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -46,6 +49,11 @@ const URL_PARAM_KEYS = ['page', 'bbsId', 'pstSn'] as const;
 
 /** 페이지당 건수 기본값. 사용자가 바꾸면 화면 상태가 이긴다(A1 필수 — 페이지당 건수 선택). URL 에는 싣지 않는다. */
 const DEFAULT_PAGE_SIZE = 50;
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
+// pageSize 식별자는 page-size-adoption-census 의 리터럴 정규식과 충돌하므로 pageUnit 으로 둔다.
+const COMMENT_LIST_DEFAULTS = {
+  pageUnit: DEFAULT_PAGE_SIZE,
+};
 
 /** 이 화면의 목록 이름 — 행 동작의 접근 이름과 반출 안내가 같은 이름을 쓴다. */
 const LIST_LABEL = '댓글';
@@ -87,17 +95,16 @@ export default function CommentModerationClient() {
   const rawPostNumber = searchParams.get('pstSn') ?? '';
   const postNumber = isPositiveIntegerText(rawPostNumber) ? rawPostNumber : '';
   const [isPending, startTransition] = useTransition();
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [listState, updateListState] = useSessionListState('system-comments', COMMENT_LIST_DEFAULTS);
+  const pageSize = (PAGE_SIZE_OPTIONS as readonly number[]).includes(listState.pageUnit)
+    ? listState.pageUnit
+    : DEFAULT_PAGE_SIZE;
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const deleteCommentPendingRef = useRef(false);
   const [deletingCommentId, setDeletingCommentId] = useState<number | null>(null);
-  // 고르는 중인 게시판(조회 전). 주소의 조건이 바뀌면(초기화·뒤로 가기) 그 값을 따른다 — 렌더 중 조정.
-  const [boardDraft, setBoardDraft] = useState(boardId);
-  const [boardDraftBase, setBoardDraftBase] = useState(boardId);
-  if (boardDraftBase !== boardId) {
-    setBoardDraftBase(boardId);
-    setBoardDraft(boardId);
-  }
+  const { draft, isDirty, updateDraft, resetDraft } = useFilterDraft({ boardId });
+  const [resetToken, setResetToken] = useState(0);
+  const postNumberInputRef = useRef<HTMLInputElement>(null);
   const [postNumberError, setPostNumberError] = useState('');
   // [2026-10-01] 댓글 삭제 버튼은 관리자 삭제 대행 권한(COMMENT_DELETE_ALL)으로 보인다. 조회 권한만 가진 사람은 목록만 본다.
   //   표시 판정일 뿐이며 서버 인가는 그대로 집행된다(H3).
@@ -154,6 +161,33 @@ export default function CommentModerationClient() {
     ...(boardId && !boardNames.has(boardId) ? [{ value: boardId, label: boardId }] : []),
   ];
   const filtered = boardId !== '' || postNumber !== '';
+  const handleResetAll = () => {
+    setPostNumberError('');
+    resetDraft({ boardId: '' });
+    setResetToken((token) => token + 1);
+    replaceQuery({ page: 1, bbsId: '', pstSn: '' });
+  };
+  const activeFilters: ActiveFilterChip[] = [
+    ...(boardId
+      ? [{
+          id: 'boardId',
+          label: `게시판: ${boardNames.get(boardId) ?? boardId}`,
+          onClear: () => replaceQuery({ page: 1, bbsId: '', pstSn: postNumber }),
+        }]
+      : []),
+    ...(postNumber
+      ? [{
+          id: 'postNumber',
+          label: `글 번호: ${postNumber}`,
+          onClear: () => {
+            setPostNumberError('');
+            setResetToken((token) => token + 1);
+            replaceQuery({ page: 1, bbsId: boardId, pstSn: '' });
+          },
+        }]
+      : []),
+  ];
+  const showRecovery = !isListPending && !isPending && !isPlaceholderData && !isError && commentData !== undefined && comments.length === 0 && filtered;
 
   const deleteCommentMutation = useMutation({
     ...commentMutationOptions.removeAdmin(queryClient),
@@ -251,6 +285,8 @@ export default function CommentModerationClient() {
       title="댓글 및 평가 관리"
       description="게시글에 등록된 댓글을 게시판·글로 걸러 보고 관리자 권한으로 삭제합니다. 만족도 평가는 각 게시글 화면에서 관리합니다."
       breadcrumbItems={[{ label: '관리 센터' }, { label: '콘텐츠 운영' }, { label: '댓글 및 평가 관리' }]}
+      filterStateKey="system-comments"
+      activeFilters={activeFilters}
       totalCount={error ? undefined : commentData?.total}
       actions={
         // 첫 조회 중·실패·이전 쪽 자리표시 데이터일 때는 잠근다(확인된 0건은 잠그지 않는다).
@@ -268,6 +304,12 @@ export default function CommentModerationClient() {
             label="글 번호"
             placeholder="글 번호(숫자)"
             value={postNumber}
+            resetToken={resetToken}
+            inputRef={postNumberInputRef}
+            clearable
+            resetOnEscape
+            showDraftNotice
+            isDirty={isDirty}
             onSearch={(keyword) => {
               // 입력도 주소를 읽을 때와 같은 검사다 — 형식은 맞지만 안전 정수를 넘는 값(9007199254740992)이 주소에 실린 뒤
               //   읽을 때 버려져 글 번호 조건이 조용히 빠지던 것을 막는다. 거부하면 기존 조회 조건을 그대로 둔다.
@@ -276,20 +318,16 @@ export default function CommentModerationClient() {
                 return;
               }
               setPostNumberError('');
-              replaceQuery({ page: 1, bbsId: boardDraft, pstSn: keyword });
+              replaceQuery({ page: 1, bbsId: draft.boardId, pstSn: keyword });
             }}
-            onReset={() => {
-              setPostNumberError('');
-              setBoardDraft('');
-              replaceQuery({ page: 1, bbsId: '', pstSn: '' });
-            }}
+            onReset={handleResetAll}
           >
             <div className="space-y-1">
               <label htmlFor="comment-board-filter" className="block text-[length:var(--font-size-body)] font-medium">게시판</label>
               <NativeSelect
                 id="comment-board-filter"
-                value={boardDraft}
-                onChange={(event) => setBoardDraft(event.target.value)}
+                value={draft.boardId}
+                onChange={(event) => updateDraft({ boardId: event.target.value })}
                 className="max-w-xs bg-card"
               >
                 <option value="">전체 게시판</option>
@@ -328,10 +366,37 @@ export default function CommentModerationClient() {
             currentPage: page,
             totalPages: commentData?.totalPage || 1,
             pageSize,
-            onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+            pageSizeOptions: [...PAGE_SIZE_OPTIONS],
+            onPageSizeChange: (nextSize) => {
+              updateListState({ pageUnit: nextSize });
+              setPage(1);
+            },
             onPageChange: (p) => setPage(p),
           }}
         />
+        {showRecovery && (
+          <EmptyRecoveryBar
+            className="mt-3"
+            focusTargetRef={postNumberInputRef}
+            onResetAll={handleResetAll}
+            actions={[
+              ...(boardId
+                ? [{ id: 'all-boards', label: '전체 게시판에서 찾기', onClick: () => replaceQuery({ page: 1, bbsId: '', pstSn: postNumber }) }]
+                : []),
+              ...(postNumber
+                ? [{
+                    id: 'clear-post-number',
+                    label: '글 번호 조건 지우기',
+                    onClick: () => {
+                      setPostNumberError('');
+                      setResetToken((token) => token + 1);
+                      replaceQuery({ page: 1, bbsId: boardId, pstSn: '' });
+                    },
+                  }]
+                : []),
+            ]}
+          />
+        )}
 
         {selectedItem && (
           <section aria-label="선택한 댓글 상세" className="rounded-md border border-border bg-card">

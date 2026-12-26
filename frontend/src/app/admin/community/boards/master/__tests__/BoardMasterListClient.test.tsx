@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   permissions: ['BBS_MST_READ', 'BBS_MST_CREATE', 'BBS_MST_UPDATE', 'BBS_MST_DELETE'] as string[],
   /** 화면이 마지막으로 요청한 목록 조회 키. 조회 조건이 서버 조회에 실리는지 본다. */
   lastQueryKey: undefined as unknown,
+  queryError: null as Error | null,
   pageInfo: { total: 2, totalPage: 1 },
   access: {
     menuSource: { status: 'no-permission' } as unknown,
@@ -56,8 +57,8 @@ vi.mock('@tanstack/react-query', () => ({
     return {
       data: { list: mocks.boards, ...mocks.pageInfo },
       isLoading: false,
-      isError: false,
-      error: null,
+      isError: mocks.queryError !== null,
+      error: mocks.queryError,
       refetch: mocks.refetch,
       dataUpdatedAt: Date.UTC(2026, 9, 23, 1, 2, 3),
     };
@@ -103,10 +104,13 @@ const rowOf = (name: string) => within(table()).getByText(name).closest('tr') as
 describe('BoardMasterListClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     mocks.permissions = ['BBS_MST_READ', 'BBS_MST_CREATE', 'BBS_MST_UPDATE', 'BBS_MST_DELETE'];
     mocks.pageInfo = { total: 2, totalPage: 1 };
     mocks.boards = INITIAL_BOARDS;
     mocks.lastQueryKey = undefined;
+    mocks.queryError = null;
     mocks.access = { menuSource: { status: 'no-permission' }, groupSource: { status: 'no-permission' }, retry: () => undefined };
     mocks.batchUpdateBoardMasterStatus.mockResolvedValue(undefined);
     mocks.confirm.mockResolvedValue(true);
@@ -420,5 +424,56 @@ describe('BoardMasterListClient', () => {
     expect(mocks.lastQueryKey).toEqual(['board-masters', 'list', { searchKeyword: '', searchUseYn: undefined, page: 2, size: 10 }]);
     await user.type(screen.getByRole('textbox', { name: '게시판명' }), '공지{Enter}');
     expect(mocks.lastQueryKey).toEqual(['board-masters', 'list', { searchKeyword: '공지', searchUseYn: undefined, page: 1, size: 10 }]);
+  });
+
+  it('미적용 초안 배너, IME 보호 Esc 초기화, 접힘 칩 해제, 0건 복구 막대를 제공하고 오류 시 복구 막대를 숨긴다', async () => {
+    mocks.access = READY_ACCESS;
+    mocks.boards = [];
+    mocks.pageInfo = { total: 0, totalPage: 1 };
+    const user = userEvent.setup();
+    const { unmount } = render(<BoardMasterListClient />);
+
+    // 미적용 초안 배너
+    await user.selectOptions(screen.getByRole('combobox', { name: '게시판 사용' }), 'N');
+    expect(screen.getByRole('status')).toHaveTextContent('아직 적용하지 않은 조건이 있습니다.');
+    await user.click(screen.getByRole('button', { name: '조회' }));
+
+    // 접힘 시 activeFilters 칩 해제
+    const filterDetails = screen.getByTestId('work-list-filter') as HTMLDetailsElement;
+    filterDetails.open = false;
+    fireEvent(filterDetails, new Event('toggle'));
+    const chips = screen.getByTestId('work-list-active-filters');
+    expect(within(chips).getByText('게시판 사용: 사용 안 함')).toBeInTheDocument();
+    await user.click(within(chips).getByRole('button', { name: '게시판 사용: 사용 안 함 해제' }));
+    expect(mocks.lastQueryKey).toEqual(['board-masters', 'list', { searchKeyword: '', searchUseYn: undefined, page: 1, size: 10 }]);
+
+    // 다시 조건 적용 후 Esc(IME 조합 중은 무시, 일반 Esc 는 초기화)
+    filterDetails.open = true;
+    await user.type(screen.getByRole('textbox', { name: '게시판명' }), '없는게시판{Enter}');
+    expect(screen.getByTestId('empty-recovery-bar')).toBeInTheDocument();
+    const input = screen.getByRole('textbox', { name: '게시판명' });
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
+    expect(mocks.lastQueryKey).toEqual(['board-masters', 'list', { searchKeyword: '없는게시판', searchUseYn: undefined, page: 1, size: 10 }]);
+    await user.click(within(screen.getByTestId('empty-recovery-bar')).getByRole('button', { name: '검색어 없이 찾기' }));
+    expect(mocks.lastQueryKey).toEqual(['board-masters', 'list', { searchKeyword: '', searchUseYn: undefined, page: 1, size: 10 }]);
+
+    await user.type(input, '다시검색{Enter}');
+    expect(screen.getByTestId('empty-recovery-bar')).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(mocks.lastQueryKey).toEqual(['board-masters', 'list', { searchKeyword: '', searchUseYn: undefined, page: 1, size: 10 }]);
+
+    // 재마운트 후 세션 복원 확인
+    await user.selectOptions(screen.getByRole('combobox', { name: '게시판 사용' }), 'Y');
+    await user.click(screen.getByRole('button', { name: '조회' }));
+    unmount();
+    render(<BoardMasterListClient />);
+    expect(mocks.lastQueryKey).toEqual(['board-masters', 'list', { searchKeyword: '', searchUseYn: 'Y', page: 1, size: 10 }]);
+    expect(screen.getByRole('combobox', { name: '게시판 사용' })).toHaveValue('Y');
+
+    // 조회 오류 상태에서는 0건 복구 막대를 숨긴다.
+    mocks.queryError = new Error('조회 실패');
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+    expect(await screen.findByRole('button', { name: /^다시 시도/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('empty-recovery-bar')).toBeNull();
   });
 });

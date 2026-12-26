@@ -8,8 +8,9 @@ import { CalendarClock, CalendarX, History, Loader2, MessageSquare, Pin, PinOff,
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
@@ -21,8 +22,10 @@ import { canEditConfiguredBoard } from '@/lib/auth/board-edit-permissions';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { QNA_STATUS_LABELS, type QnaStatusCode } from '@/lib/board/qna-status';
 import { toDisplayDateTime, toDisplayYmd } from '@/lib/format-date';
+import { useFilterDraft } from '@/lib/hooks/use-filter-draft';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
-import { boardMasterQueryOptions, invalidateBoardOperationPosts } from '@/queries/board-master-query-options';
+import { boardMasterKeys, boardMasterQueryOptions, invalidateBoardOperationPosts } from '@/queries/board-master-query-options';
 import { boardAdminService, type BoardMasterDetail } from '@/services/foundation/system/BoardAdminService';
 import type { BoardPost, BoardPostingStatus } from '@/types/business/board';
 import { PostingStatusLabel, QnaStatusLabel } from '../../components/PostingStatusBadge';
@@ -130,20 +133,14 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
   };
   const appliedKey = filterKey(applied);
   const setPage = (next: number) => updateListState({ page: next });
-  const [statusDraft, setStatusDraft] = useState<PostingStatusFilter>(applied.postingStatus);
-  const [pinnedDraft, setPinnedDraft] = useState<PinnedFilter>(applied.pinned);
-  const [searchCndDraft, setSearchCndDraft] = useState<SearchCondition>(applied.searchCnd);
-  const [qnaStatusDraft, setQnaStatusDraft] = useState<QnaStatusFilter>(applied.qnaStatus);
-  // 적용한 조건이 바깥에서 바뀌면(하이드레이션 뒤 세션 상태 복원·초기화) 고르는 중인 값도 그 조건을 따른다 — effect 가 아니라
-  // 렌더 중 조정이다(React 'prop 이 바뀔 때 state 조정' 패턴). 입력창은 KeywordFilter 가 value 로 같은 일을 한다.
-  const [draftBase, setDraftBase] = useState(appliedKey);
-  if (draftBase !== appliedKey) {
-    setDraftBase(appliedKey);
-    setStatusDraft(applied.postingStatus);
-    setPinnedDraft(applied.pinned);
-    setSearchCndDraft(applied.searchCnd);
-    setQnaStatusDraft(applied.qnaStatus);
-  }
+  const { draft, isDirty, updateDraft, resetDraft } = useFilterDraft({
+    searchCnd: applied.searchCnd,
+    postingStatus: applied.postingStatus,
+    pinned: applied.pinned,
+    qnaStatus: applied.qnaStatus,
+  });
+  const [resetToken, setResetToken] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   // 일괄 처리가 성공할 때마다 올린다 — 선택 범위에 넣어 처리한 글을 다시 고른 채로 두지 않는다.
   const [selectionEpoch, setSelectionEpoch] = useState(0);
   const selectedCountRef = useRef(0);
@@ -167,6 +164,13 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
   const posts = useQuery({
     ...boardMasterQueryOptions.operationPosts(bbsId, { page, size, ...listFilters }),
     placeholderData: keepPreviousData,
+  });
+  const isClamping = useQueryPageClamp({
+    query: posts,
+    page,
+    size,
+    keyForPage: (targetPage) => boardMasterKeys.operationPosts(bbsId, { page: targetPage, size, ...listFilters }),
+    onPageChange: setPage,
   });
   /*
     [2026-10-26 ADR-0043 1차 OPS-10] 유효 고정 수 — 화면이 세지 않는다(결정 5). 같은 목록 API 의 '지금 고정 중인 글' 조건(pinned=true)
@@ -422,7 +426,52 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
 
   // 열린 대화상자는 지금 목록의 같은 글을 본다 — 충돌 뒤 다시 읽으면 새 버전·저장값으로 비교한다.
   const livePeriodTarget = periodTarget ? rows.find((row) => row.pstSn === periodTarget.pstSn) ?? periodTarget : null;
-  const searchLabel = SEARCH_CONDITION_OPTIONS.find((option) => option.value === searchCndDraft)?.label ?? '제목';
+  const searchLabel = SEARCH_CONDITION_OPTIONS.find((option) => option.value === draft.searchCnd)?.label ?? '제목';
+  const appliedSearchLabel = SEARCH_CONDITION_OPTIONS.find((option) => option.value === applied.searchCnd)?.label ?? '제목';
+  const handleResetAll = () => {
+    resetDraft({
+      searchCnd: '0',
+      postingStatus: '',
+      pinned: '',
+      qnaStatus: '',
+    });
+    setResetToken((token) => token + 1);
+    applyFilter(NO_FILTER);
+  };
+  const activeFilters: ActiveFilterChip[] = [
+    ...(applied.searchWrd
+      ? [{
+          id: 'keyword',
+          label: `${appliedSearchLabel}: ${applied.searchWrd}`,
+          onClear: () => {
+            applyFilter({ ...applied, searchWrd: '' });
+            setResetToken((token) => token + 1);
+          },
+        }]
+      : []),
+    ...(applied.postingStatus
+      ? [{
+          id: 'postingStatus',
+          label: `게시 상태: ${POSTING_STATUS_OPTIONS.find((option) => option.value === applied.postingStatus)?.label ?? applied.postingStatus}`,
+          onClear: () => applyFilter({ ...applied, postingStatus: '' }),
+        }]
+      : []),
+    ...(applied.pinned
+      ? [{
+          id: 'pinned',
+          label: `상단 고정: ${PINNED_OPTIONS.find((option) => option.value === applied.pinned)?.label ?? applied.pinned}`,
+          onClear: () => applyFilter({ ...applied, pinned: '' }),
+        }]
+      : []),
+    ...(isQna && applied.qnaStatus
+      ? [{
+          id: 'qnaStatus',
+          label: `해결 상태: ${QNA_STATUS_LABELS[applied.qnaStatus]}`,
+          onClear: () => applyFilter({ ...applied, qnaStatus: '' }),
+        }]
+      : []),
+  ];
+  const showRecovery = !posts.isPending && !isClamping && !posts.isError && posts.data !== undefined && rows.length === 0 && filtered;
   // 기억한 쪽이 지금 마지막 쪽보다 뒤면(그사이 글이 줄었다) 이 게시판에 글이 없다거나 조건에 맞는 글이 없다고 말하지 않는다.
   const emptyFallback = page > 1
     ? '이 쪽에는 글이 없습니다. 앞 쪽으로 이동하세요.'
@@ -452,6 +501,8 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
       title="게시물"
       headingLevel={2}
       showBreadcrumb={false}
+      filterStateKey="board-operations-posts"
+      activeFilters={activeFilters}
       description="이 게시판의 글입니다. 게시 상태와 상단 고정은 서버가 오늘 기준으로 정합니다. 본문·첨부 수정은 글 상세의 작성 화면에서 합니다."
       actions={canWrite ? (
         <Button asChild size="sm" className="gap-1.5">
@@ -471,61 +522,56 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
           label="검색어"
           placeholder={`${searchLabel} 검색`}
           value={applied.searchWrd}
+          resetToken={resetToken}
+          inputRef={searchInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          isDirty={isDirty}
+          searchConditions={{
+            value: draft.searchCnd,
+            options: SEARCH_CONDITION_OPTIONS,
+            onChange: (value) => updateDraft({ searchCnd: asSearchCondition(value) }),
+            ariaLabel: '검색 구분',
+          }}
           onSearch={(keyword) => applyFilter({
             searchWrd: keyword,
-            searchCnd: searchCndDraft,
-            postingStatus: statusDraft,
-            pinned: pinnedDraft,
-            qnaStatus: isQna ? qnaStatusDraft : '',
+            searchCnd: draft.searchCnd,
+            postingStatus: draft.postingStatus,
+            pinned: draft.pinned,
+            qnaStatus: isQna ? draft.qnaStatus : '',
           })}
-          onReset={() => {
-            setStatusDraft('');
-            setPinnedDraft('');
-            setSearchCndDraft('0');
-            setQnaStatusDraft('');
-            applyFilter(NO_FILTER);
-          }}
+          onReset={handleResetAll}
         >
-          <div className="space-y-1">
-            <label htmlFor="board-posts-search-condition" className="block text-[length:var(--font-size-body)] font-medium">검색 구분</label>
-            <NativeSelect
-              id="board-posts-search-condition"
-              value={searchCndDraft}
-              onChange={(event) => setSearchCndDraft(asSearchCondition(event.target.value))}
-              className="bg-card"
-            >
-              {SEARCH_CONDITION_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </NativeSelect>
-          </div>
-          <div className="space-y-1">
-            <label htmlFor="board-posts-status-filter" className="block text-[length:var(--font-size-body)] font-medium">게시 상태</label>
+          <div className="flex items-center gap-1.5">
+            <label htmlFor="board-posts-status-filter" className="shrink-0 text-xs font-medium text-muted-foreground">게시 상태</label>
             <NativeSelect
               id="board-posts-status-filter"
-              value={statusDraft}
-              onChange={(event) => setStatusDraft(event.target.value as PostingStatusFilter)}
+              value={draft.postingStatus}
+              onChange={(event) => updateDraft({ postingStatus: asPostingStatus(event.target.value) })}
               className="bg-card"
             >
               {POSTING_STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </NativeSelect>
           </div>
-          <div className="space-y-1">
-            <label htmlFor="board-posts-pinned-filter" className="block text-[length:var(--font-size-body)] font-medium">상단 고정</label>
+          <div className="flex items-center gap-1.5">
+            <label htmlFor="board-posts-pinned-filter" className="shrink-0 text-xs font-medium text-muted-foreground">상단 고정</label>
             <NativeSelect
               id="board-posts-pinned-filter"
-              value={pinnedDraft}
-              onChange={(event) => setPinnedDraft(event.target.value as PinnedFilter)}
+              value={draft.pinned}
+              onChange={(event) => updateDraft({ pinned: asPinned(event.target.value) })}
               className="bg-card"
             >
               {PINNED_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </NativeSelect>
           </div>
           {isQna && (
-            <div className="space-y-1">
-              <label htmlFor="board-posts-qna-status-filter" className="block text-[length:var(--font-size-body)] font-medium">해결 상태</label>
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="board-posts-qna-status-filter" className="shrink-0 text-xs font-medium text-muted-foreground">해결 상태</label>
               <NativeSelect
                 id="board-posts-qna-status-filter"
-                value={qnaStatusDraft}
-                onChange={(event) => setQnaStatusDraft(asQnaStatus(event.target.value))}
+                value={draft.qnaStatus}
+                onChange={(event) => updateDraft({ qnaStatus: asQnaStatus(event.target.value) })}
                 className="bg-card"
               >
                 {QNA_STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -551,7 +597,7 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
       <StandardDataTable<BoardPost>
         columns={columns}
         data={rows}
-        loading={posts.isPending}
+        loading={posts.isPending || isClamping}
         refreshing={posts.isPlaceholderData && posts.isFetching}
         error={posts.isError ? posts.error : null}
         onRetry={() => posts.refetch()}
@@ -575,6 +621,34 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
         accessibleLabel={`${detail.bbsTtl} 게시물 목록`}
         emptyMessage={emptyResultMessage(applied.searchWrd, emptyFallback)}
       />
+      {showRecovery && (
+        <EmptyRecoveryBar
+          className="mt-3"
+          focusTargetRef={searchInputRef}
+          onResetAll={handleResetAll}
+          actions={[
+            ...(applied.postingStatus
+              ? [{ id: 'all-status', label: '전체 게시 상태로 보기', onClick: () => applyFilter({ ...applied, postingStatus: '' }) }]
+              : []),
+            ...(applied.pinned
+              ? [{ id: 'all-pinned', label: '전체 고정 상태로 보기', onClick: () => applyFilter({ ...applied, pinned: '' }) }]
+              : []),
+            ...(isQna && applied.qnaStatus
+              ? [{ id: 'all-qna', label: '전체 해결 상태로 보기', onClick: () => applyFilter({ ...applied, qnaStatus: '' }) }]
+              : []),
+            ...(applied.searchWrd
+              ? [{
+                  id: 'clear-keyword',
+                  label: '검색어 없이 찾기',
+                  onClick: () => {
+                    applyFilter({ ...applied, searchWrd: '' });
+                    setResetToken((token) => token + 1);
+                  },
+                }]
+              : []),
+          ]}
+        />
+      )}
 
       {livePeriodTarget && (
         <BoardPostPeriodDialog

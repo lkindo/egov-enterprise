@@ -26,7 +26,7 @@ vi.mock('@/services/business/user/community/CommunityUserService', () => ({
 }));
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import CommunityHubClient from '../cmy/selectCommunityList/CommunityHubClient';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -39,18 +39,21 @@ vi.mock('@/components/ui/hub/HubSectionCard', () => ({
   HubSectionCard: ({ title, children }: any) => <div><h2>{title}</h2>{children}</div>
 }));
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ columns, data }: any) => (
-    <table>
-      <tbody>
-        {data.map((item: any) => (
-          <tr key={item.cmntySn}>
-            {columns.map((column: any, index: number) => (
-              <td key={`${item.cmntySn}-${index}`}>{column.accessor(item)}</td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+  StandardDataTable: ({ columns, data, error }: any) => (
+    <div>
+      {error ? <div role="alert">{String(error)}</div> : null}
+      <table>
+        <tbody>
+          {data.map((item: any) => (
+            <tr key={item.cmntySn}>
+              {columns.map((column: any, index: number) => (
+                <td key={`${item.cmntySn}-${index}`}>{column.accessor(item)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }));
 vi.mock('@/app/components/layout/page-header', () => ({
@@ -98,6 +101,8 @@ describe('CommunityHubClient', () => {
   };
 
   beforeEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     getCommunityListMock.mockReset();
     getCommunityListMock.mockResolvedValue(mockInitialData);
   });
@@ -113,18 +118,39 @@ describe('CommunityHubClient', () => {
     expect(screen.getByText('등록된 소개 정보가 없습니다.', { exact: false })).toBeInTheDocument();
   });
 
-  it('filters the current page to communities managed by the signed-in user', () => {
+  it('filters managed communities via server managed=true instead of current-page slice', async () => {
+    let resolveManaged: ((value: typeof mockInitialData) => void) | undefined;
+    getCommunityListMock.mockImplementationOnce(
+      () => new Promise<typeof mockInitialData>((resolve) => {
+        resolveManaged = resolve;
+      }),
+    );
     renderWithClient(<CommunityHubClient initialData={mockInitialData} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /관리 중인 공간/ }));
+    const managed = within(screen.getByRole('group', { name: '조회 범위' })).getByRole('button', { name: '관리 중인 공간' });
+    fireEvent.click(managed);
+    expect(managed).toHaveAttribute('aria-pressed', 'true');
 
-    expect(screen.getByText('개발자 커뮤니티')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(getCommunityListMock).toHaveBeenCalledWith({
+        page: 1,
+        size: 10,
+        searchCnd: '0',
+        searchWrd: '',
+        managed: true,
+      });
+    });
+    // 범위 전환 응답 대기 중에는 이전 범위('전체 목록') 행이 자리표시 데이터로 남지 않아야 한다.
     expect(screen.queryByText('보안 커뮤니티')).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveManaged?.(mockInitialData);
+    });
   });
 
   it('[GAP-CMTY-001] 내 가입 커뮤니티는 서버에 joined=true 로 묻는다 — 현재 페이지만 거르지 않는다', async () => {
     renderWithClient(<CommunityHubClient initialData={mockInitialData} />);
-    const joined = screen.getByRole('button', { name: '내 가입 커뮤니티' });
+    const joined = within(screen.getByRole('group', { name: '조회 범위' })).getByRole('button', { name: '내 가입 커뮤니티' });
     expect(joined).toBeEnabled();
     fireEvent.click(joined);
     expect(joined).toHaveAttribute('aria-pressed', 'true');
@@ -135,6 +161,60 @@ describe('CommunityHubClient', () => {
         searchCnd: '0',
         searchWrd: '',
         joined: true,
+      });
+    });
+  });
+
+  it('검색 기준(소개)·초안 배너·Esc 초기화·접힘 칩·0건 복구 막대를 제공하고 오류 시 복구 막대를 숨긴다', async () => {
+    getCommunityListMock.mockResolvedValue({ list: [], total: 0, totalPage: 1, page: 1, size: 10 });
+    renderWithClient(<CommunityHubClient initialData={mockInitialData} />);
+
+    // 이름 검색(searchCnd='0') 0건일 때 '소개에서 찾기' 복구 액션이 searchCnd='1' 로 재조회한다.
+    const input = screen.getByPlaceholderText('커뮤니티 검색');
+    fireEvent.change(input, { target: { value: '지식' } });
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+    await waitFor(() => {
+      expect(getCommunityListMock).toHaveBeenCalledWith({
+        page: 1,
+        size: 10,
+        searchCnd: '0',
+        searchWrd: '지식',
+      });
+    });
+    const introRecovery = await screen.findByTestId('empty-recovery-bar');
+    fireEvent.click(within(introRecovery).getByRole('button', { name: '소개에서 찾기' }));
+    await waitFor(() => {
+      expect(getCommunityListMock).toHaveBeenCalledWith({
+        page: 1,
+        size: 10,
+        searchCnd: '1',
+        searchWrd: '지식',
+      });
+    });
+
+    // 검색 기준 초안 변경 시 배너 노출
+    fireEvent.change(screen.getByRole('combobox', { name: '검색 기준' }), { target: { value: '0' } });
+    expect(screen.getByText('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.')).toBeInTheDocument();
+    expect(within(screen.getByTestId('work-list-active-filters')).getByText('소개: 지식')).toBeInTheDocument();
+
+    // 캐시된 0건 데이터가 남은 상태에서 재조회가 실패하면 !error 가드가 복구 막대를 숨겨야 한다.
+    getCommunityListMock.mockRejectedValueOnce(new Error('재조회 실패'));
+    fireEvent.click(screen.getByRole('button', { name: '커뮤니티 목록 새로고침' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByTestId('empty-recovery-bar')).toBeNull();
+
+    // IME 조합 중 Esc 무시, 일반 Esc 초기화
+    getCommunityListMock.mockResolvedValueOnce({ list: [], total: 0, totalPage: 1, page: 1, size: 10 });
+    getCommunityListMock.mockClear();
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
+    expect(getCommunityListMock).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    await waitFor(() => {
+      expect(getCommunityListMock).toHaveBeenCalledWith({
+        page: 1,
+        size: 10,
+        searchCnd: '0',
+        searchWrd: '',
       });
     });
   });

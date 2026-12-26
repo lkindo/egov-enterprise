@@ -69,6 +69,7 @@ const listTable = () => screen.getByRole('table', { name: '댓글 목록' });
 describe('댓글 목록 — 조회 조건을 바꾸는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
   });
 
   it('페이지당 건수를 바꾼 뒤 응답을 기다리는 동안 직전 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {

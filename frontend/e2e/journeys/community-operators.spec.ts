@@ -106,6 +106,15 @@ test.describe('커뮤니티 운영자', () => {
       ]);
       expect(designated.ok()).toBe(true);
       expect(await readMembership()).toMatchObject({ status: 'MEMBER', operator: true });
+      // 개설자가 아닌 승인 운영자도 '관리 중인 공간'(서버 managed=true)에서 자기 커뮤니티만 본다.
+      const [managedList] = await Promise.all([
+        applicantPage.waitForResponse(response => response.request().method() === 'GET'
+          && new URL(response.url()).pathname === '/api/v1/communities' && new URL(response.url()).searchParams.get('managed') === 'true'),
+        applicantPage.getByRole('button', { name: '관리 중인 공간', exact: true }).click(),
+      ]);
+      expect(managedList.ok()).toBe(true);
+      await expect(applicantPage.getByText(ownName, { exact: true })).toBeVisible();
+      await expect(applicantPage.getByText(otherName, { exact: true })).toHaveCount(0);
       // 운영자는 먼저 해제해야 탈퇴시킬 수 있다 — 해제는 관리자가 하고 다시 일반 회원으로 돌아간다.
       expect((await adminRequest.put(`${own}/operator/members/${applicant.esntlId}/manager`, { data: { manager: false } })).ok()).toBe(true);
 

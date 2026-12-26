@@ -15,6 +15,7 @@ vi.mock('@/app/components/patterns/work-list-page', () => ({ WorkListPage: ({ ch
 describe('community detail navigation semantics', () => {
   it.each([['개발 커뮤니티', '개발 커뮤니티 상세 보기'], ['', '커뮤니티 상세 보기']])(
     '%s 상세 이동은 이름 있는 단일 링크이며 키보드 포커스가 한 번만 머문다', async (name, label) => {
+      window.sessionStorage.clear();
       const initialData: PageResponse<CommunityVO> = {
         list: [{ cmntySn: 17, cmntyNm: name, cmntyIntroCn: '공유 공간', useYn: 'Y' }],
         total: 1, page: 1, size: 10, totalPage: 1,

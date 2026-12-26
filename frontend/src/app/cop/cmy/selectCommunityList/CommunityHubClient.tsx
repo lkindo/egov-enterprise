@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
-;
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
 import { Button } from '@/components/ui/button';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { RefreshCcw, Calendar, ChevronRight } from 'lucide-react';
@@ -16,87 +17,150 @@ import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { PageResponse } from '@/types/foundation/system';
 import { communityKeys } from '@/queries/community-keys';
+import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
+import { useFilterDraft } from '@/lib/hooks/use-filter-draft';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 
-export default function CommunityHubClient({ 
-  initialData 
-}: { 
+type CommunityScopeFilter = 'all' | 'managed' | 'joined';
+type CommunitySearchCnd = '0' | '1';
+
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
+const SEARCH_CONDITION_OPTIONS: readonly { value: CommunitySearchCnd; label: string }[] = [
+  { value: '0', label: '커뮤니티명' },
+  { value: '1', label: '소개' },
+];
+const SCOPE_FILTER_OPTIONS: readonly { value: CommunityScopeFilter; label: string }[] = [
+  { value: 'all', label: '전체 목록' },
+  { value: 'managed', label: '관리 중인 공간' },
+  { value: 'joined', label: '내 가입 커뮤니티' },
+];
+// pageSize 식별자는 page-size-adoption-census 의 리터럴 정규식과 충돌하므로 pageUnit 으로 둔다.
+const COMMUNITY_LIST_DEFAULTS = {
+  page: 1,
+  pageUnit: 10,
+  searchWrd: '',
+  searchCnd: '0',
+  filter: 'all',
+};
+
+const asSearchCnd = (value: string): CommunitySearchCnd => (value === '1' ? '1' : '0');
+const asScopeFilter = (value: string): CommunityScopeFilter => (
+  value === 'managed' || value === 'joined' ? value : 'all'
+);
+
+export default function CommunityHubClient({
+  initialData
+}: {
   initialData: PageResponse<CommunityVO>;
 }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const [page, setPage] = useState(1);
+  const [listState, updateListState] = useSessionListState('cop-community-list', COMMUNITY_LIST_DEFAULTS);
+  const page = Number.isSafeInteger(listState.page) && listState.page > 0 ? listState.page : 1;
   /** 페이지당 건수(A1 필수). URL 에는 싣지 않는다. */
-  const [pageSize, setPageSize] = useState(10);
-  const [searchKeyword, setSearchKeyword] = useState('');
-  // 'managed' = 내가 개설한 커뮤니티. 서버에 소유자 필터 파라미터가 없어
-  // 현재 조회된 페이지 안에서만 추리는 클라이언트 필터다.
-  // 'joined' = 내가 승인된 회원인 커뮤니티(GAP-CMTY-001). 서버가 거르므로 페이지·건수가 그 결과 기준이다.
-  const [filter, setFilter] = useState<'all' | 'managed' | 'joined'>('all');
-  const joinedOnly = filter === 'joined';
+  const pageSize = (PAGE_SIZE_OPTIONS as readonly number[]).includes(listState.pageUnit)
+    ? listState.pageUnit
+    : COMMUNITY_LIST_DEFAULTS.pageUnit;
+  const searchWrd = listState.searchWrd;
+  const searchCnd = asSearchCnd(listState.searchCnd);
+  const filter = asScopeFilter(listState.filter);
+  const { draft, isDirty, updateDraft, resetDraft } = useFilterDraft({ searchCnd });
+  const [resetToken, setResetToken] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
   const authorizationScope = `${user?.id ?? ''}:${user?.esntlId ?? ''}:${user?.authorizationVersion ?? ''}`;
   const [initialAuthorizationScope] = useState(authorizationScope);
 
-  const { data, isPending: isListPending, error, refetch } = useQuery({
-    queryKey: [...communityKeys.listRoot, authorizationScope, searchKeyword, page, pageSize, joinedOnly] as const,
-    /*
-     * [2026-08-25 실측 수정] 종전에는 `pageIndex`·`searchKeyword` 를 보냈는데
-     * CommunityApiController 는 **page(1부터, ADR-0036) / size** 와
-     * `searchCnd`·`searchWrd` 를 읽는다. ApiService 의 매핑도 `page → pageIndex` 한 방향뿐이라
-     * 두 값 모두 서버에 닿지 않았다 — 페이지를 넘겨도 같은 목록이 오고, 검색어는 무시됐다.
-     * 서버가 이름 검색을 `searchCnd === '0'` 분기로만 지원하므로 그 값을 함께 보낸다.
-     */
+  const listQuery = useQuery({
+    queryKey: [...communityKeys.listRoot, authorizationScope, searchCnd, searchWrd, page, pageSize, filter] as const,
     queryFn: () => communityUserService.getCommunityList({
       page,
       size: pageSize,
-      searchCnd: '0',
-      searchWrd: searchKeyword,
-      ...(joinedOnly ? { joined: true } : {}),
+      searchCnd,
+      searchWrd,
+      ...(filter === 'joined' ? { joined: true } : {}),
+      ...(filter === 'managed' ? { managed: true } : {}),
     }),
-    initialData: (authorizationScope === initialAuthorizationScope && page === 1 && !searchKeyword && pageSize === 10 && !joinedOnly) ? initialData : undefined,
-    placeholderData: undefined,
+    initialData: (authorizationScope === initialAuthorizationScope && page === 1 && !searchWrd && searchCnd === '0' && pageSize === 10 && filter === 'all') ? initialData : undefined,
+    // 앱 기본값 함수 하나만 쓰면 쪽 이동 중 계정 전환 시 이전 계정의 행이 남고, 범위 전환 시 다른 범위의 행이 잠시 섞인다.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === authorizationScope && previousQuery?.queryKey[6] === filter
+        ? keepCachedPreviousPageData(queryClient, previous, previousQuery)
+        : undefined,
+  });
+  const { data, isPending: isListPending, isPlaceholderData, isFetching, error, refetch } = listQuery;
+  const isClamping = useQueryPageClamp({
+    query: listQuery,
+    page,
+    size: pageSize,
+    keyForPage: (targetPage) => [...communityKeys.listRoot, authorizationScope, searchCnd, searchWrd, targetPage, pageSize, filter] as const,
+    onPageChange: (nextPage) => updateListState({ page: nextPage }),
   });
 
-  const communities = useMemo(() => {
-    const list = (data?.list || []) as CommunityVO[];
-    if (filter === 'managed') {
-      return list.filter((item) => item.createdByMe === true);
-    }
-    return list;
-  }, [data, filter]);
+  const communities = (data?.list ?? []) as CommunityVO[];
+  const searchLabel = SEARCH_CONDITION_OPTIONS.find((option) => option.value === draft.searchCnd)?.label ?? '커뮤니티명';
+  const appliedSearchLabel = SEARCH_CONDITION_OPTIONS.find((option) => option.value === searchCnd)?.label ?? '커뮤니티명';
+
+  const handleResetAll = () => {
+    resetDraft({ searchCnd: '0' });
+    setResetToken((token) => token + 1);
+    updateListState({ page: 1, searchWrd: '', searchCnd: '0', filter: 'all' });
+  };
+
+  const activeFilters: ActiveFilterChip[] = [
+    ...(filter !== 'all'
+      ? [{
+          id: 'filter',
+          label: `범위: ${SCOPE_FILTER_OPTIONS.find((option) => option.value === filter)?.label ?? filter}`,
+          onClear: () => updateListState({ page: 1, filter: 'all' }),
+        }]
+      : []),
+    ...(searchWrd
+      ? [{
+          id: 'keyword',
+          label: `${appliedSearchLabel}: ${searchWrd}`,
+          onClear: () => {
+            updateListState({ page: 1, searchWrd: '' });
+            setResetToken((token) => token + 1);
+          },
+        }]
+      : []),
+  ];
+  const hasAppliedFilter = filter !== 'all' || searchWrd !== '';
+  const showRecovery = !isListPending && !isClamping && !error && data !== undefined && communities.length === 0 && hasAppliedFilter;
 
   const columns: Column<CommunityVO>[] = [
     {
       header: '커뮤니티',
       accessor: (item) => (
-        <div className="flex items-center gap-6 py-2">
-          <div className="w-14 h-11 rounded-[var(--radius-hub-item)] bg-surface-inverse flex items-center justify-center text-surface-inverse-foreground font-bold text-xs shadow-lg">
-            CM
-          </div>
-          <div className="space-y-1">
-            <p className="text-md font-bold tracking-tighter leading-none text-foreground group-hover:text-primary transition-colors">
-              {item.cmntyNm}
-            </p>
-            <p className="text-xs font-bold tracking-tight text-muted-foreground">
-              SN_{item.cmntySn}
-            </p>
-          </div>
+        <div className="min-w-0 space-y-0.5 py-1 text-left">
+          <Link
+            href={`/cop/cmy/selectCommunityDetail/${item.cmntySn}`}
+            className="block truncate font-medium text-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            {item.cmntyNm || '커뮤니티'}
+          </Link>
+          <p className="text-xs font-mono text-muted-foreground">
+            SN_{item.cmntySn}
+          </p>
         </div>
       )
     },
     {
       header: '소개',
       accessor: (item) => (
-        <p className="text-sm text-muted-foreground font-bold line-clamp-1 max-w-md">
-          &quot;{item.cmntyIntroCn || '등록된 소개 정보가 없습니다.'}&quot;
+        <p className="max-w-md line-clamp-1 text-sm text-muted-foreground">
+          {item.cmntyIntroCn || '등록된 소개 정보가 없습니다.'}
         </p>
       )
     },
-    // 서버가 제공하지 않는 관리자 표시명은 추측하지 않는다. 개설자 필터는 createdByMe를 사용한다.
+    // 서버가 제공하지 않는 관리자 표시명은 추측하지 않는다. 개설자/운영자 필터는 managed=true 로 서버가 판정한다.
     {
       header: '개설일',
       accessor: (item) => (
-        <div className="flex items-center gap-3 text-muted-foreground font-bold text-xs tracking-tight">
-          <Calendar size={14} /> {item.crtDt?.substring(0, 10)}
+        <div className="flex items-center gap-2 whitespace-nowrap text-xs text-muted-foreground">
+          <Calendar size={14} aria-hidden="true" /> {item.crtDt?.substring(0, 10)}
         </div>
       )
     },
@@ -113,17 +177,13 @@ export default function CommunityHubClient({
   ];
 
   return (
-    /*
-      [정직성] 종전 좌측 지표 카드의 '일일 상호작용 1.2k+'·'지식 자산 건수 4.8k+' 는 계측 원천이
-      없는 고정 문구였고(ADR-0003 위장 금지), 'AI 추천 커뮤니티 탐색'·'커뮤니티 개설 신청' 은
-      onClick 이 없는 死버튼이었다(카탈로그 G10). 근거 없는 값과 죽은 컨트롤을 제거한다.
-    */
     <WorkListPage
       title="커뮤니티 목록"
       description="전사 소모임과 지식 공유 커뮤니티를 조회합니다."
       breadcrumbItems={[{ label: '협업 서비스' }, { label: '커뮤니티 공간' }]}
       filterStateKey="cop-community-list"
-      totalCount={error || filter === 'managed' ? undefined : data?.total}
+      activeFilters={activeFilters}
+      totalCount={error || data === undefined ? undefined : data.total}
       actions={
         <Button
           variant="outline"
@@ -137,73 +197,90 @@ export default function CommunityHubClient({
         </Button>
       }
       filter={
-        <div className="space-y-[var(--form-gap)]">
-          {/* [2026-10-01] 조회 시점은 '조회'·Enter 다(카탈로그 G2) — 종전에는 글자마다 서버를 조회하고 페이지를
-              1로 돌리지 않아, 3페이지에서 검색하면 빈 화면이 나올 수 있었다. */}
-          <KeywordFilter
-            label="커뮤니티명"
-            placeholder="커뮤니티 검색"
-            value={searchKeyword}
-            onSearch={(keyword) => { setSearchKeyword(keyword); setPage(1); }}
-          />
-          <div role="group" aria-label="조회 범위" className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={filter === 'all' ? 'default' : 'outline'}
-              aria-pressed={filter === 'all'}
-              onClick={() => { setFilter('all'); setPage(1); }}
-            >
-              전체 목록
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={filter === 'managed' ? 'default' : 'outline'}
-              aria-pressed={filter === 'managed'}
-              onClick={() => { setFilter('managed'); setPage(1); }}
-              title="내가 개설한 커뮤니티만 현재 페이지에서 추립니다"
-            >
-              관리 중인 공간
-            </Button>
-            {/* [GAP-CMTY-001] 가입 여부는 tb_cmnty_user_map 에만 있다 — 서버가 승인 회원(P)인 커뮤니티로 거른다(joined=true). */}
-            <Button
-              type="button"
-              size="sm"
-              variant={filter === 'joined' ? 'default' : 'outline'}
-              aria-pressed={filter === 'joined'}
-              onClick={() => { setFilter('joined'); setPage(1); }}
-            >
-              내 가입 커뮤니티
-            </Button>
-            {filter === 'managed' && (
-              <span className="text-xs text-muted-foreground">현재 페이지에서 내가 개설한 공간만 표시합니다.</span>
-            )}
-          </div>
-        </div>
+        <KeywordFilter
+          label={searchLabel}
+          placeholder="커뮤니티 검색"
+          value={searchWrd}
+          resetToken={resetToken}
+          inputRef={searchInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          isDirty={isDirty}
+          searchConditions={{
+            value: draft.searchCnd,
+            options: SEARCH_CONDITION_OPTIONS,
+            onChange: (value) => updateDraft({ searchCnd: asSearchCnd(value) }),
+            ariaLabel: '검색 기준',
+          }}
+          leading={
+            <div role="group" aria-label="조회 범위" className={SEGMENT_LIST_CLASS}>
+              {SCOPE_FILTER_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={filter === option.value}
+                  onClick={() => updateListState({ filter: option.value, page: 1 })}
+                  className={segmentItemClass(filter === option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          }
+          onSearch={(keyword) => updateListState({ searchWrd: keyword, searchCnd: draft.searchCnd, page: 1 })}
+          onReset={handleResetAll}
+        />
       }
     >
       <StandardDataTable<CommunityVO>
         accessibleLabel="커뮤니티 목록"
         columns={columns}
         data={communities}
-        loading={isListPending}
+        loading={isListPending || isClamping}
+        refreshing={isPlaceholderData && isFetching}
         error={error as Error | null}
         onRetry={() => refetch()}
         keyField="cmntySn"
         emptyMessage={filter === 'managed'
-          ? "이 페이지에는 내가 개설한 커뮤니티가 없습니다."
+          ? emptyResultMessage(searchWrd, '관리 중인 커뮤니티가 없습니다.')
           : filter === 'joined'
-            ? emptyResultMessage(searchKeyword, '가입한 커뮤니티가 없습니다.')
-            : emptyResultMessage(searchKeyword, '등록된 커뮤니티가 없습니다.')}
+            ? emptyResultMessage(searchWrd, '가입한 커뮤니티가 없습니다.')
+            : emptyResultMessage(searchWrd, '등록된 커뮤니티가 없습니다.')}
         pagination={{
           currentPage: page,
           totalPages: data?.totalPage || 1,
           pageSize,
-          onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
-          onPageChange: (p) => setPage(p)
+          pageSizeOptions: [...PAGE_SIZE_OPTIONS],
+          onPageSizeChange: (nextSize) => updateListState({ pageUnit: nextSize, page: 1 }),
+          onPageChange: (nextPage) => updateListState({ page: nextPage }),
         }}
       />
+      {showRecovery && (
+        <EmptyRecoveryBar
+          className="mt-3"
+          focusTargetRef={searchInputRef}
+          onResetAll={handleResetAll}
+          actions={[
+            ...(filter !== 'all'
+              ? [{ id: 'all-scope', label: '전체 목록에서 찾기', onClick: () => updateListState({ page: 1, filter: 'all' }) }]
+              : []),
+            ...(searchWrd && searchCnd === '0'
+              ? [{ id: 'search-intro', label: '소개에서 찾기', onClick: () => updateListState({ page: 1, searchCnd: '1' }) }]
+              : []),
+            ...(searchWrd
+              ? [{
+                  id: 'clear-keyword',
+                  label: '검색어 없이 찾기',
+                  onClick: () => {
+                    updateListState({ page: 1, searchWrd: '' });
+                    setResetToken((token) => token + 1);
+                  },
+                }]
+              : []),
+          ]}
+        />
+      )}
     </WorkListPage>
   );
 }

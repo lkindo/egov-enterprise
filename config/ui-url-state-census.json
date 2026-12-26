@@ -30,11 +30,11 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "db965099a7078e57a8539800d0904b793d5452e82fd31387857869287edc0812"
+    "inventoryHash": "b08f55322d54e23c965183332c1ec4dd7e0ecd1488f65082940bde44c7b7a957"
   },
   "summary": {
     "records": 553,
-    "syntaxOccurrences": 651,
+    "syntaxOccurrences": 652,
     "ambiguousRecords": 503,
     "unverifiedRecords": 553,
     "exactPopulations": {
@@ -17614,7 +17614,7 @@
       "evidence": {
         "source": "frontend/src/app/cop/cmy/selectCommunityList/CommunityHubClient.tsx",
         "detector": "href-navigation",
-        "occurrenceCount": 1
+        "occurrenceCount": 2
       }
     },
     {
