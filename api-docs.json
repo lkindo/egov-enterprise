@@ -17023,7 +17023,7 @@
           {
             "name": "dueState",
             "in": "query",
-            "description": "기한 필터(한국 날짜 기준, 완료 업무 제외). urgent(기한 지남·오늘·내일)·OVERDUE·TODAY·TOMORROW 중 하나이며 다른 값은 400 입니다.",
+            "description": "기한 필터(한국 날짜 기준, 완료 업무 제외). urgent(기한 지남·오늘·내일)·OVERDUE·TODAY·TOMORROW 중 하나입니다. 다른 값을 보내거나 status=done 또는 taskStatus=DONE과 함께 보내면 400입니다.",
             "required": false,
             "schema": {
               "type": "string",

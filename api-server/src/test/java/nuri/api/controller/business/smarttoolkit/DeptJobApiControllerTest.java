@@ -317,9 +317,22 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
         verifyNoInteractions(deptJobService);
     }
 
+    @Test
+    @DisplayName("기한 조건 없이 완료 세부 상태만 지정하면 목록을 조회한다")
+    @WithMockCustomUser
+    void getDeptJobList_acceptsDoneTaskWithoutDueFilter() throws Exception {
+        given(deptJobService.getDeptJobList(argThat(filter -> "DONE".equals(filter.taskStatus())), any(Pageable.class)))
+                .willReturn(Page.empty());
+
+        mockMvc.perform(get("/api/v1/dept-jobs").param("taskStatus", "DONE"))
+                .andExpect(status().isOk());
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
             "done,urgent,",
+            "all,urgent,DONE",
+            ",TODAY,DONE",
             "open,,DONE",
             "done,,TODO",
             "done,,DOING"
@@ -327,7 +340,10 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
     @DisplayName("모순된 status·dueState·taskStatus 조합은 서비스 호출 전에 400 으로 거부한다")
     @WithMockCustomUser
     void getDeptJobList_rejectsContradictoryStatusFilters(String status, String dueState, String taskStatus) throws Exception {
-        var req = get("/api/v1/dept-jobs").param("status", status);
+        given(deptJobService.getDeptJobList(any(nuri.business.service.deptjob.DeptJobListFilter.class), any(Pageable.class)))
+                .willReturn(Page.empty());
+        var req = get("/api/v1/dept-jobs");
+        if (status != null) req = req.param("status", status);
         if (dueState != null) req = req.param("dueState", dueState);
         if (taskStatus != null) req = req.param("taskStatus", taskStatus);
         mockMvc.perform(req).andExpect(status().isBadRequest());

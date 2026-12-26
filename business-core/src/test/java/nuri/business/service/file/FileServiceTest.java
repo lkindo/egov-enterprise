@@ -5,7 +5,9 @@ import nuri.business.domain.file.FileDetail;
 import nuri.business.domain.file.FileDetailRepository;
 import nuri.business.domain.file.FileMaster;
 import nuri.business.domain.file.FileMasterRepository;
+import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.file.dto.FileDto;
+import nuri.business.service.file.dto.MyAttachmentUsage.UsageItem;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.storage.FileStorageService;
@@ -26,6 +28,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -35,6 +39,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -70,6 +76,33 @@ class FileServiceTest {
 
     @Mock private DurableWorkPort durableWork;
     @Spy private ObjectMapper objectMapper = JsonMapper.builder().build();
+
+    @Test
+    @DisplayName("내 첨부 사용량은 회수 가능한 파일에만 파일명과 식별자를 포함한다")
+    void getMyAttachmentUsage_onlyIdentifiesReclaimableFiles() {
+        record Row(Long getMasterId, String getUploaderId, UUID getDetailId, String getOriginalName,
+                   Long getSizeBytes) implements FileDetailRepository.UsageRow {}
+        var pageable = PageRequest.of(1, 3);
+        UUID unused = UUID.randomUUID();
+        var rows = new PageImpl<FileDetailRepository.UsageRow>(List.of(
+                new Row(1L, "me", unused, "미사용.pdf", 10L),
+                new Row(2L, "me", UUID.randomUUID(), "업무.pdf", 20L),
+                new Row(3L, "other", UUID.randomUUID(), "기타.pdf", null)), pageable, 6);
+        given(fileDetailRepository.findUsageByUploader("me", pageable)).willReturn(rows);
+        given(fileDetailRepository.sumFileSizeByUploader("me")).willReturn(100L);
+        given(accessPolicy.unreferenced(Set.of(1L, 2L, 3L))).willReturn(Set.of(1L, 3L));
+
+        try (var auth = mockStatic(SecurityUtil.class)) {
+            auth.when(SecurityUtil::getCurrentLoginId).thenReturn(Optional.of("me"));
+            var usage = fileService.getMyAttachmentUsage(pageable);
+            assertThat(usage.getUsedBytes()).isEqualTo(100L);
+            assertThat(usage.getTotal()).isEqualTo(6);
+            assertThat(usage.getList()).containsExactly(
+                    new UsageItem(unused, "미사용.pdf", 10L),
+                    new UsageItem(null, null, 20L),
+                    new UsageItem(null, null, 0L));
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
