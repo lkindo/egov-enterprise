@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "sourceMigrationHash": "b8a4390b1d21ce5f32e47770586927ebebc53175af098bb659bcef6623cb67d6",
+  "sourceMigrationHash": "ad67f16e9255e7f68daa4d88850520b86a420498c1ee70247f809d1985e4fb0a",
   "menus": [
     {
       "menu_sn": 1000000,
@@ -15,7 +15,7 @@
     {
       "menu_sn": 1000001,
       "up_menu_sn": 1000000,
-      "menu_ordr": 7,
+      "menu_ordr": 11,
       "menu_nm": "통합 검색",
       "menu_expln": "",
       "modern_route": "/search",
@@ -35,7 +35,7 @@
     {
       "menu_sn": 1020100,
       "up_menu_sn": 1020000,
-      "menu_ordr": 1,
+      "menu_ordr": 4,
       "menu_nm": "문자메시지",
       "menu_expln": "",
       "modern_route": "/admin/uss/ion/sms",
@@ -65,7 +65,7 @@
     {
       "menu_sn": 1020400,
       "up_menu_sn": 1020000,
-      "menu_ordr": 4,
+      "menu_ordr": 1,
       "menu_nm": "쪽지함",
       "menu_expln": "",
       "modern_route": "/note",
@@ -85,7 +85,7 @@
     {
       "menu_sn": 1050100,
       "up_menu_sn": 1000000,
-      "menu_ordr": 4,
+      "menu_ordr": 5,
       "menu_nm": "내 결재함",
       "menu_expln": "",
       "modern_route": "/approvals",
@@ -105,7 +105,7 @@
     {
       "menu_sn": 1060200,
       "up_menu_sn": 1000000,
-      "menu_ordr": 2,
+      "menu_ordr": 3,
       "menu_nm": "일정",
       "menu_expln": "",
       "modern_route": "/smart-toolkit/schedule",
@@ -115,7 +115,7 @@
     {
       "menu_sn": 1060300,
       "up_menu_sn": 1000000,
-      "menu_ordr": 3,
+      "menu_ordr": 6,
       "menu_nm": "업무 보고",
       "menu_expln": "",
       "modern_route": "/smart-toolkit/work-report",
@@ -225,7 +225,7 @@
     {
       "menu_sn": 2020100,
       "up_menu_sn": 1000000,
-      "menu_ordr": 5,
+      "menu_ordr": 10,
       "menu_nm": "내 스크랩",
       "menu_expln": "",
       "modern_route": "/admin/collaboration/scraps",
@@ -245,7 +245,7 @@
     {
       "menu_sn": 2030200,
       "up_menu_sn": 2030000,
-      "menu_ordr": 1,
+      "menu_ordr": 2,
       "menu_nm": "행사 외부인사 관리",
       "menu_expln": "",
       "modern_route": "/admin/operation/external-hr",
@@ -255,7 +255,7 @@
     {
       "menu_sn": 2030300,
       "up_menu_sn": 2030000,
-      "menu_ordr": 2,
+      "menu_ordr": 5,
       "menu_nm": "포상 기록 관리",
       "menu_expln": "",
       "modern_route": "/admin/operation/rewards",
@@ -265,7 +265,7 @@
     {
       "menu_sn": 2030400,
       "up_menu_sn": 1000000,
-      "menu_ordr": 6,
+      "menu_ordr": 9,
       "menu_nm": "알림 센터",
       "menu_expln": "",
       "modern_route": "/admin/notifications",
@@ -295,7 +295,7 @@
     {
       "menu_sn": 2050000,
       "up_menu_sn": 2000000,
-      "menu_ordr": 4,
+      "menu_ordr": 6,
       "menu_nm": "온라인 매뉴얼 관리",
       "menu_expln": "",
       "modern_route": "/admin/uss/olh/online-manual",
@@ -305,7 +305,7 @@
     {
       "menu_sn": 2060000,
       "up_menu_sn": 2000000,
-      "menu_ordr": 5,
+      "menu_ordr": 4,
       "menu_nm": "자주 묻는 질문",
       "menu_expln": "",
       "modern_route": "/admin/help/faq?tab=FAQ",
@@ -315,7 +315,7 @@
     {
       "menu_sn": 2070000,
       "up_menu_sn": 2000000,
-      "menu_ordr": 6,
+      "menu_ordr": 5,
       "menu_nm": "질의응답",
       "menu_expln": "",
       "modern_route": "/admin/help/faq?tab=QNA",
@@ -565,7 +565,7 @@
     {
       "menu_sn": 9030400,
       "up_menu_sn": 2030000,
-      "menu_ordr": 3,
+      "menu_ordr": 1,
       "menu_nm": "행사 정보 관리",
       "menu_expln": "",
       "modern_route": "/admin/operation/events",
@@ -575,7 +575,7 @@
     {
       "menu_sn": 9030600,
       "up_menu_sn": 1000000,
-      "menu_ordr": 8,
+      "menu_ordr": 7,
       "menu_nm": "메모보고 관리",
       "menu_expln": "",
       "modern_route": "/admin/operation/memo-reports",
@@ -585,7 +585,7 @@
     {
       "menu_sn": 9030700,
       "up_menu_sn": 9030000,
-      "menu_ordr": 4,
+      "menu_ordr": 6,
       "menu_nm": "도움말 콘텐츠 관리",
       "menu_expln": "도움말 및 온라인 매뉴얼 통합 관리",
       "modern_route": "/admin/system/hpcm",
@@ -635,7 +635,7 @@
     {
       "menu_sn": 9040310,
       "up_menu_sn": 9040000,
-      "menu_ordr": 1,
+      "menu_ordr": 3,
       "menu_nm": "보안 감사 로그",
       "menu_expln": "",
       "modern_route": "/admin/system/monitoring/hub?tab=security",
@@ -645,7 +645,7 @@
     {
       "menu_sn": 9040320,
       "up_menu_sn": 9040000,
-      "menu_ordr": 2,
+      "menu_ordr": 6,
       "menu_nm": "시스템 감사 로그",
       "menu_expln": "",
       "modern_route": "/admin/system/monitoring/hub?tab=system",
@@ -655,7 +655,7 @@
     {
       "menu_sn": 9040330,
       "up_menu_sn": 9040000,
-      "menu_ordr": 3,
+      "menu_ordr": 2,
       "menu_nm": "시스템 상태 모니터링",
       "menu_expln": "",
       "modern_route": "/admin/system/monitoring/hub?tab=observability",
@@ -675,7 +675,7 @@
     {
       "menu_sn": 9040350,
       "up_menu_sn": 9040000,
-      "menu_ordr": 5,
+      "menu_ordr": 9,
       "menu_nm": "시스템 로그",
       "menu_expln": "",
       "modern_route": "/admin/system/logs/system",
@@ -685,7 +685,7 @@
     {
       "menu_sn": 9040360,
       "up_menu_sn": 9040000,
-      "menu_ordr": 6,
+      "menu_ordr": 1,
       "menu_nm": "로그 통합 대시보드",
       "menu_expln": "",
       "modern_route": "/admin/system/logs",
@@ -695,7 +695,7 @@
     {
       "menu_sn": 9040370,
       "up_menu_sn": 9040000,
-      "menu_ordr": 7,
+      "menu_ordr": 8,
       "menu_nm": "웹 로그",
       "menu_expln": "",
       "modern_route": "/admin/system/logs/web",
@@ -705,7 +705,7 @@
     {
       "menu_sn": 9040380,
       "up_menu_sn": 9040000,
-      "menu_ordr": 8,
+      "menu_ordr": 7,
       "menu_nm": "사용자 로그",
       "menu_expln": "",
       "modern_route": "/admin/system/logs/user",
@@ -715,7 +715,7 @@
     {
       "menu_sn": 9040390,
       "up_menu_sn": 9040000,
-      "menu_ordr": 9,
+      "menu_ordr": 5,
       "menu_nm": "개인정보 조회 로그",
       "menu_expln": "",
       "modern_route": "/admin/system/logs/privacy",
@@ -745,7 +745,7 @@
     {
       "menu_sn": 9040403,
       "up_menu_sn": 9030000,
-      "menu_ordr": 6,
+      "menu_ordr": 4,
       "menu_nm": "콘텐츠 페이지",
       "menu_expln": "안내 페이지 작성·게시와 업무 홈 소개",
       "modern_route": "/admin/system/content-pages",
@@ -765,7 +765,7 @@
     {
       "menu_sn": 9040405,
       "up_menu_sn": 1000000,
-      "menu_ordr": 9,
+      "menu_ordr": 4,
       "menu_nm": "회의실·차량 예약",
       "menu_expln": "비어 있는 시간을 보고 회의실과 차량을 예약",
       "modern_route": "/reservations",
@@ -775,7 +775,7 @@
     {
       "menu_sn": 9040406,
       "up_menu_sn": 2030000,
-      "menu_ordr": 4,
+      "menu_ordr": 3,
       "menu_nm": "예약 자원 관리",
       "menu_expln": "예약해서 쓰는 회의실과 차량의 등록·수정",
       "modern_route": "/admin/operation/resources",
@@ -785,7 +785,7 @@
     {
       "menu_sn": 9040407,
       "up_menu_sn": 1000000,
-      "menu_ordr": 10,
+      "menu_ordr": 8,
       "menu_nm": "보고함",
       "menu_expln": "받은 보고와 보낸 보고를 한곳에서 확인",
       "modern_route": "/reports",
@@ -795,7 +795,7 @@
     {
       "menu_sn": 9040408,
       "up_menu_sn": 1000000,
-      "menu_ordr": 11,
+      "menu_ordr": 2,
       "menu_nm": "업무 요청",
       "menu_expln": "전산·시설처럼 다른 부서의 도움이 필요한 일을 창구에 요청",
       "modern_route": "/requests",
@@ -805,7 +805,7 @@
     {
       "menu_sn": 9040409,
       "up_menu_sn": 2030000,
-      "menu_ordr": 5,
+      "menu_ordr": 4,
       "menu_nm": "요청 창구 관리",
       "menu_expln": "업무 요청을 받는 창구와 담당자의 등록·수정",
       "modern_route": "/admin/operation/request-desks",
