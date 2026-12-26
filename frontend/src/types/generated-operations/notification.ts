@@ -56,7 +56,7 @@ export const getNotificationsOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: null,
-  querySchema: z.object({ "searchWrd": z.string().optional(), "readYn": z.string().optional(), "category": z.string().optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
+  querySchema: z.object({ "searchWrd": z.string().optional(), "readYn": z.string().optional(), "category": z.string().optional(), "sortBy": z.enum(["crtDt"]).optional(), "sortDir": z.enum(["asc","desc"]).optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
   requestSchema: null,
   responseSchema: z.lazy(() => PageResponseNotificationDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponseNotificationDtoResponseSchema,

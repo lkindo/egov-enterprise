@@ -30,7 +30,7 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "51c751bdc3eeb2c448b8a5391fc24ffceda341ca4c3b37094a8c17d41d68c836"
+    "inventoryHash": "db965099a7078e57a8539800d0904b793d5452e82fd31387857869287edc0812"
   },
   "summary": {
     "records": 553,
@@ -6861,6 +6861,45 @@
       "evidence": {
         "source": "frontend/src/app/admin/notifications/NotificationDispatchDialog.tsx",
         "detector": "jsx-form",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-DA374EE4097395",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "router.push",
+      "source": "frontend/src/app/admin/notifications/smart-notification-hub.tsx",
+      "producerFile": "frontend/src/app/admin/notifications/smart-notification-hub.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/notifications",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/notifications/smart-notification-hub.tsx",
+        "detector": "router-navigation",
         "occurrenceCount": 1
       }
     },
@@ -17279,46 +17318,6 @@
       "evidence": {
         "source": "frontend/src/app/components/ui/session-expiry-warning.tsx",
         "detector": "url-observer",
-        "occurrenceCount": 1
-      }
-    },
-    {
-      "id": "URL-1EB732D7F36B2C",
-      "surface": "navigation",
-      "kind": "navigation-producer",
-      "operation": "router.push",
-      "source": "frontend/src/app/components/ui/smart-notification-hub.tsx",
-      "producerFile": "frontend/src/app/components/ui/smart-notification-hub.tsx",
-      "consumerFile": null,
-      "routePattern": "unresolved",
-      "targetCandidate": null,
-      "stateItems": [],
-      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
-      "riskSignals": [],
-      "ambiguityReasons": [
-        "computed-navigation-target",
-        "producer-consumer-join-unresolved",
-        "route-context-unresolved"
-      ],
-      "resolutionStatus": "ambiguous",
-      "canonical": {
-        "routeCandidate": null,
-        "status": "unverified"
-      },
-      "authorizationBoundary": {
-        "shellAccessEvidence": "unverified",
-        "capabilityRoles": "unverified",
-        "objectAuthorization": "unverified"
-      },
-      "review": {
-        "status": "unverified",
-        "decisionSafe": false,
-        "owner": "security/privacy + FE/domain owner",
-        "reviewBy": "2026-12-31"
-      },
-      "evidence": {
-        "source": "frontend/src/app/components/ui/smart-notification-hub.tsx",
-        "detector": "router-navigation",
         "occurrenceCount": 1
       }
     },

@@ -160,7 +160,7 @@ export const IMPACT_RULES = [
   { prefixes: ['frontend/src/app/reports/'], specs: ['journeys/report-box.spec.ts'] },
   { prefixes: ['frontend/src/app/reservations/', 'frontend/src/app/admin/operation/resources/'], specs: ['journeys/reservations.spec.ts'] },
   { prefixes: ['frontend/src/app/requests/', 'frontend/src/app/admin/operation/request-desks/'], specs: ['journeys/work-requests.spec.ts'] },
-  { prefixes: ['frontend/src/app/admin/notifications/'], specs: ['journeys/notifications.spec.ts'] },
+  { prefixes: ['frontend/src/app/admin/notifications/'], specs: ['journeys/notifications.spec.ts', 'journeys/report-box.spec.ts', 'journeys/reservations.spec.ts', 'journeys/schedules.spec.ts', 'journeys/work-requests.spec.ts'] },
   { prefixes: ['frontend/src/app/smart-toolkit/schedule/'], specs: ['contracts/schedules.spec.ts', 'journeys/schedules.spec.ts', 'journeys/approvals.spec.ts'] },
   { prefixes: ['frontend/src/app/admin/system/common-code/'], specs: ['journeys/common-codes.spec.ts', 'quality/visual-baselines.spec.ts'] },
   // 패턴 갤러리(정적 표본) — 렌더 검사(axe·반응형)가 방문한다. 기존 파일 수정만 좁히고 새 표본 파일은 전수다.

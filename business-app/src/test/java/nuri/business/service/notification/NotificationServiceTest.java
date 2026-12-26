@@ -77,14 +77,41 @@ class NotificationServiceTest {
     @DisplayName("알림 목록 조회 - 성공")
     void getNotificationList_success() {
         PageRequest pageable = PageRequest.of(0, 10);
-        when(notificationRepository.searchNotificationsByReceiver("user123", "test", null, true, List.of(), pageable))
+        when(notificationRepository.searchNotificationsByReceiver("user123", "%test%", null, true, List.of(), pageable))
                 .thenReturn(new PageImpl<>(List.of(createMockEntity(1L))));
 
         Page<NotificationDto> result = notificationService.getNotificationList("user123", " test ", "", " ", pageable);
 
         assertNotNull(result);
         assertEquals(1, result.getTotalElements());
-        verify(notificationRepository).searchNotificationsByReceiver("user123", "test", null, true, List.of(), pageable);
+        verify(notificationRepository).searchNotificationsByReceiver("user123", "%test%", null, true, List.of(), pageable);
+    }
+
+    @Test
+    @DisplayName("검색어의 LIKE 와일드카드와 이스케이프 문자를 소문자화해 이스케이프한다")
+    void getNotificationList_escapesLikeWildcards() {
+        PageRequest pageable = PageRequest.of(0, 10);
+        when(notificationRepository.searchNotificationsByReceiver("user123", "%100!%!_alert!!%", null, true, List.of(), pageable))
+                .thenReturn(new PageImpl<>(List.of(createMockEntity(1L))));
+
+        Page<NotificationDto> result = notificationService.getNotificationList("user123", " 100%_ALERT! ", null, null, pageable);
+
+        assertEquals(1, result.getTotalElements());
+        verify(notificationRepository).searchNotificationsByReceiver("user123", "%100!%!_alert!!%", null, true, List.of(), pageable);
+    }
+
+    @Test
+    @DisplayName("오래된순 정렬 요청은 역방향 조회 메서드를 호출한다")
+    void getNotificationList_oldestFirstUsesAscendingQuery() {
+        PageRequest pageable = PageRequest.of(0, 10);
+        when(notificationRepository.searchNotificationsByReceiverOldestFirst("user123", null, null, true, List.of(), pageable))
+                .thenReturn(new PageImpl<>(List.of(createMockEntity(1L))));
+
+        Page<NotificationDto> result = notificationService.getNotificationList("user123", null, null, null, true, pageable);
+
+        assertEquals(1, result.getTotalElements());
+        verify(notificationRepository).searchNotificationsByReceiverOldestFirst("user123", null, null, true, List.of(), pageable);
+        verify(notificationRepository, never()).searchNotificationsByReceiver(any(), any(), any(), anyBoolean(), any(), any());
     }
 
     @Test

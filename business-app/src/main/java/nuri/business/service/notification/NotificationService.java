@@ -23,6 +23,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -46,16 +47,32 @@ public class NotificationService {
      * {@code category} 는 비우면 모든 분류다. 그 밖의 값은 조건을 조용히 버리지 않고 거부한다 — 버리면 거른 목록이 전체를 보인다.
      */
     public Page<NotificationDto> getNotificationList(String userId, String keyword, String readYn, String category, Pageable pageable) {
+        return getNotificationList(userId, keyword, readYn, category, false, pageable);
+    }
+
+    /** 받은 알림 목록(정렬 방향 선택). {@code oldestFirst} 가 참이면 {@code crtDt ASC, notiSn ASC} 로 조회한다. */
+    public Page<NotificationDto> getNotificationList(
+            String userId, String keyword, String readYn, String category, boolean oldestFirst, Pageable pageable) {
         requireUserId(userId);
         String readFilter = normalizeReadFilter(readYn);
-        String keywordFilter = hasText(keyword) ? keyword.trim() : null;
+        String keywordPattern = hasText(keyword)
+                ? "%" + escapeLike(keyword.trim().toLowerCase(Locale.ROOT)) + "%"
+                : null;
         boolean anyCategory = !hasText(category);
         List<String> kinds = anyCategory ? List.of() : topics.codesIn(category.trim())
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "모르는 알림 분류입니다."));
-        log.debug("Fetching notification list (keywordPresent={}, readFilter={}, categoryPresent={})",
-                keywordFilter != null, readFilter, !anyCategory);
-        return notificationRepository.searchNotificationsByReceiver(userId, keywordFilter, readFilter, anyCategory, kinds, pageable)
-                .map(notificationMapper::toDto);
+        log.debug("Fetching notification list (keywordPresent={}, readFilter={}, categoryPresent={}, oldestFirst={})",
+                keywordPattern != null, readFilter, !anyCategory, oldestFirst);
+        Page<Notification> page = oldestFirst
+                ? notificationRepository.searchNotificationsByReceiverOldestFirst(
+                        userId, keywordPattern, readFilter, anyCategory, kinds, pageable)
+                : notificationRepository.searchNotificationsByReceiver(
+                        userId, keywordPattern, readFilter, anyCategory, kinds, pageable);
+        return page.map(notificationMapper::toDto);
+    }
+
+    private static String escapeLike(String raw) {
+        return raw.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     /** 받은 값을 돌려주지 않고 상수를 돌려준다 — 요청 문자열이 조회 조건과 로그로 흘러가지 않게 한다. */

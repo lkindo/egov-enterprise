@@ -1039,10 +1039,10 @@ describe('생성 마법사가 만드는 상태를 사실대로 말한다', () =>
   });
 
   if (repoPresent(
-    'frontend/src/app/components/ui/smart-notification-hub.tsx',
+    'frontend/src/app/admin/notifications/smart-notification-hub.tsx',
     'business-app/src/main/java/nuri/business/service/notification/dto/NotificationDto.java',
   )) it('알림 표가 서버에 없는 우선순위를 보여 주지 않는다', () => {
-    const hub = codeOfSrc('app/components/ui/smart-notification-hub.tsx');
+    const hub = codeOfSrc('app/admin/notifications/smart-notification-hub.tsx');
     expect(hub, '알림 허브를 찾지 못했다 — 계약이 vacuous 하다').toContain('SmartNotificationHub');
     expect(hub).not.toContain('우선순위');
     expect(hub).not.toContain("'critical'");

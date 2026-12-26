@@ -92,6 +92,74 @@ class NotificationServicePaginationTest extends BusinessIntegrationTestSupport {
 
         assertThat(ids).hasSize(25)
                 .isSortedAccordingTo(Comparator.reverseOrder());
+
+        List<Long> oldestFirstIds = notificationService
+                .getNotificationList("testUser", null, null, null, true, PageRequest.of(0, 25))
+                .getContent().stream()
+                .map(NotificationDto::getNotiSn)
+                .toList();
+
+        assertThat(oldestFirstIds).hasSize(25)
+                .isSortedAccordingTo(Comparator.naturalOrder());
+
+        // 가장 큰 일련번호 행만 더 과거 시각으로 내려 crtDt 와 notiSn 순서가 반대일 때도 crtDt 를 우선함을 고정한다.
+        Long newestId = ids.getFirst();
+        entityManager.createNativeQuery("""
+                UPDATE tb_user_noti
+                   SET crt_dt = TIMESTAMP '2026-09-01 00:00:00'
+                 WHERE noti_sn = :id
+                """).setParameter("id", newestId).executeUpdate();
+        // 타 사용자 알림은 오래된순 조회에서도 섞이지 않아야 한다.
+        notificationRepository.save(Notification.builder()
+                .notiTtlNm("Other Oldest").notiCn("Other").rcvrId("otherUser").readYn("N").build());
+        entityManager.flush();
+        entityManager.clear();
+        entityManager.createNativeQuery("""
+                UPDATE tb_user_noti
+                   SET crt_dt = TIMESTAMP '2026-08-01 00:00:00'
+                 WHERE rcvr_id = 'otherUser'
+                """).executeUpdate();
+        entityManager.clear();
+
+        List<Long> descByCrtDt = notificationService
+                .getNotificationList("testUser", null, null, null, false, PageRequest.of(0, 50))
+                .getContent().stream().map(NotificationDto::getNotiSn).toList();
+        assertThat(descByCrtDt).hasSize(25).endsWith(newestId);
+
+        List<Long> ascByCrtDt = notificationService
+                .getNotificationList("testUser", null, null, null, true, PageRequest.of(0, 50))
+                .getContent().stream().map(NotificationDto::getNotiSn).toList();
+        assertThat(ascByCrtDt).hasSize(25).startsWith(newestId);
+    }
+
+    @Test
+    @DisplayName("검색어의 % 와 _ 는 와일드카드가 아니라 리터럴 문자로만 일치하고 대소문자를 무시하며 타인을 제외한다")
+    void getNotificationList_matchesLikeMetaCharactersLiterally() {
+        notificationRepository.save(Notification.builder()
+                .notiTtlNm("진행률 100% 달성").notiCn("정상 처리").rcvrId("testUser").readYn("N").build());
+        notificationRepository.save(Notification.builder()
+                .notiTtlNm("타인 100% 알림").notiCn("타인 본문").rcvrId("otherUser").readYn("N").build());
+        notificationRepository.save(Notification.builder()
+                .notiTtlNm("안내").notiCn("코드 A_B 확인").rcvrId("testUser").readYn("N").build());
+        notificationRepository.save(Notification.builder()
+                .notiTtlNm("코드 AXB 일반").notiCn("진행률 1000").rcvrId("testUser").readYn("N").build());
+        entityManager.flush();
+        entityManager.clear();
+
+        List<String> percentHits = notificationService
+                .getNotificationList("testUser", "%", null, null, PageRequest.of(0, 50))
+                .getContent().stream().map(NotificationDto::getNotiTtlNm).toList();
+        assertThat(percentHits).containsExactly("진행률 100% 달성");
+
+        List<String> underscoreHits = notificationService
+                .getNotificationList("testUser", "_", null, null, PageRequest.of(0, 50))
+                .getContent().stream().map(NotificationDto::getNotiCn).toList();
+        assertThat(underscoreHits).containsExactly("코드 A_B 확인");
+
+        List<String> caseInsensitiveHits = notificationService
+                .getNotificationList("testUser", "test notification 10", null, null, PageRequest.of(0, 50))
+                .getContent().stream().map(NotificationDto::getNotiTtlNm).toList();
+        assertThat(caseInsensitiveHits).containsExactly("Test Notification 10");
     }
 
     @Test

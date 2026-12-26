@@ -28503,6 +28503,10 @@ export interface operations {
                 readYn?: string;
                 /** @description 분류(수신 설정 조회가 주는 category. 비우면 전체) */
                 category?: string;
+                /** @description 정렬 기준(인덱스 허용 목록). crtDt(발생 일시)만 허용하며 다른 값은 400 입니다. */
+                sortBy?: "crtDt";
+                /** @description 정렬 방향. asc 또는 desc 이며 다른 값은 400 입니다. */
+                sortDir?: "asc" | "desc";
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */

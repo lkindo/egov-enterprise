@@ -15,15 +15,30 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
 
-    /** {@code anyKind} 가 거짓이면 {@code notiSeCds} 의 종류만 찾는다. */
-    @Query("SELECT n FROM Notification n WHERE n.rcvrId = :rcvrId "
-            + "AND (:keyword IS NULL OR n.notiTtlNm LIKE %:keyword% OR n.notiCn LIKE %:keyword%) "
+    /** 수신자 범위·검색·읽음·분류 공통 조건. 검색어는 호출부에서 소문자화·{@code !} 이스케이프한 {@code %…%} 패턴으로 넘긴다. */
+    String RECEIVER_SEARCH_WHERE = "WHERE n.rcvrId = :rcvrId "
+            + "AND (:keywordPattern IS NULL OR LOWER(n.notiTtlNm) LIKE :keywordPattern ESCAPE '!' "
+            + "OR LOWER(n.notiCn) LIKE :keywordPattern ESCAPE '!') "
             + "AND (:readYn IS NULL OR n.readYn = :readYn) "
-            + "AND (:anyKind = TRUE OR n.notiSeCd IN :notiSeCds) "
+            + "AND (:anyKind = TRUE OR n.notiSeCd IN :notiSeCds) ";
+
+    /** {@code anyKind} 가 거짓이면 {@code notiSeCds} 의 종류만 찾는다. 최신순({@code ix_tb_user_noti_rcvr_crt_dt}). */
+    @Query("SELECT n FROM Notification n " + RECEIVER_SEARCH_WHERE
             + "ORDER BY n.crtDt DESC, n.notiSn DESC")
     Page<Notification> searchNotificationsByReceiver(
             @Param("rcvrId") String rcvrId,
-            @Param("keyword") String keyword,
+            @Param("keywordPattern") String keywordPattern,
+            @Param("readYn") String readYn,
+            @Param("anyKind") boolean anyKind,
+            @Param("notiSeCds") List<String> notiSeCds,
+            Pageable pageable);
+
+    /** 오래된순 정렬 — {@code ix_tb_user_noti_rcvr_crt_dt (rcvr_id, crt_dt DESC, noti_sn DESC)} 역방향 스캔. */
+    @Query("SELECT n FROM Notification n " + RECEIVER_SEARCH_WHERE
+            + "ORDER BY n.crtDt ASC, n.notiSn ASC")
+    Page<Notification> searchNotificationsByReceiverOldestFirst(
+            @Param("rcvrId") String rcvrId,
+            @Param("keywordPattern") String keywordPattern,
             @Param("readYn") String readYn,
             @Param("anyKind") boolean anyKind,
             @Param("notiSeCds") List<String> notiSeCds,
