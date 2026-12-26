@@ -78,6 +78,13 @@ public enum AttachmentSource {
             "atch_file_sn = ?", "EXISTS (SELECT 1 FROM tb_rpt_rcvr r WHERE r.rptp_sn = tb_rpt_info.rptp_sn AND r.rcvr_id = ?)"),
 
     /**
+     * 업무 요청. 개인 귀속 — 요청자(소유자)와 지금 그 창구의 담당자만 연다(ADR-0078). 담당자는 업무 보고를 받은 사람처럼 <b>열람 전용
+     * 당사자</b>다. 두 축 모두 esntlId 다. 다른 창구로 넘기면 앞 창구의 담당자는 바로 열 수 없다.
+     */
+    WORK_REQUEST("tb_task_dmnd_info", Sensitivity.PERSONAL, null, null, "dmnd_user_id = ?",
+            "atch_file_sn = ?", "EXISTS (SELECT 1 FROM tb_dmnd_cnter_pic p WHERE p.dmnd_cnter_sn = tb_task_dmnd_info.dmnd_cnter_sn AND p.pic_id = ?)"),
+
+    /**
      * 메모보고. 개인 귀속 — 작성자(소유자)와 보고를 받은 수신자만 연다.
      *
      * <p>수신자({@code rptr_id}, esntlId 축 — {@code MemoReportService.createMemoReport} 가 활성 사용자의

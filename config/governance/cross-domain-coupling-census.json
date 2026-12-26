@@ -668,6 +668,76 @@
       "types": [
         "nuri.business.domain.user.repository.UserRepository"
       ]
+    },
+    {
+      "file": "workrequest/RequestDeskService.java",
+      "owner": "workrequest",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.entity.User",
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
+      "file": "workrequest/WorkRequestPeople.java",
+      "owner": "workrequest",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
+      "file": "workrequest/WorkRequestRecordService.java",
+      "owner": "workrequest",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
+      "file": "workrequest/WorkRequestService.java",
+      "owner": "workrequest",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.entity.User",
+        "nuri.business.domain.user.repository.UserRepository",
+        "nuri.business.service.user.NotificationReceivers"
+      ]
+    },
+    {
+      "file": "workrequest/listener/WorkRequestUserDeletionListener.java",
+      "owner": "workrequest",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.user.event.UserDeletionEvent"
+      ]
+    },
+    {
+      "file": "workrequest/WorkRequestService.java",
+      "owner": "workrequest",
+      "target": "file",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.file.AttachmentAssignmentPolicy"
+      ]
+    },
+    {
+      "file": "workrequest/attachment/WorkRequestAttachmentSourceContributor.java",
+      "owner": "workrequest",
+      "target": "file",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.file.AttachmentSource",
+        "nuri.business.service.file.AttachmentSourceContributor"
+      ]
     }
   ]
 }

@@ -225,11 +225,11 @@ public class FileAccessPolicy {
         }
     }
 
-    /** 한 업무만 쓰는 묶음이 아닌지 확인한다. 다른 업무에 붙이면 보고를 받지 않은 사람에게 파일이 열린다. */
+    /** 한 업무만 쓰는 묶음이 아닌지 확인한다. 다른 업무에 붙이면 보고를 받지 않았거나 요청을 볼 수 없는 사람에게 파일이 열린다. */
     public void assertShareable(Long atchFileSn) {
         if (referenceResolver.exclusive(atchFileSn)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "받는 사람에게 보낸 업무 보고의 첨부는 다른 업무에 붙일 수 없습니다. 파일을 새로 올려 주세요.");
+                    "업무 보고나 업무 요청으로 이미 보낸 첨부는 다른 업무에 붙일 수 없습니다. 파일을 새로 올려 주세요.");
         }
     }
 

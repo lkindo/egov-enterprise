@@ -4,6 +4,30 @@
  */
 
 export interface paths {
+    "/api/v1/work-requests/{taskDmndSn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 업무 요청 상세
+         * @description 요청자이거나 지금 그 창구의 담당자이거나 전체 조회 권한이 있어야 합니다. 아니면 없는 요청과 같은 404 입니다. 첨부는 요청자와 담당자에게만 싣습니다.
+         */
+        get: operations["getWorkRequest"];
+        /**
+         * 업무 요청 수정
+         * @description 아무도 맡은 적이 없는 내 요청의 제목·내용·희망일·첨부를 고칩니다.
+         */
+        put: operations["updateWorkRequest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-reports/{rptpSn}": {
         parameters: {
             query?: never;
@@ -1294,6 +1318,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/operation/request-desks/{dmndCnterSn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 요청 창구 관리 상세
+         * @description 담당자 명단과 담당자를 넣고 뺀 최근 기록 50건을 함께 돌려줍니다.
+         */
+        get: operations["getRequestDesk"];
+        /**
+         * 요청 창구 수정
+         * @description 자기 자신은 담당자로 새로 넣지 못하고, 진행 중인 요청을 맡은 담당자는 빼지 못합니다. 사용 안 함으로 바꾸면 새 요청과 넘기기를 막고 이미 받은 요청은 끝까지 처리합니다.
+         */
+        put: operations["updateRequestDesk"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/operation/external-hr/{evntSn}/{otsdHrId}": {
         parameters: {
             query?: never;
@@ -1513,6 +1561,50 @@ export interface paths {
          * @description 주소록을 삭제(사용중지) 상태로 변경 처리합니다.
          */
         delete: operations["deleteAddressBook"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 업무 요청
+         * @description 창구를 골라 요청합니다. 요청자는 로그인한 사람입니다. 첨부는 다른 업무가 쓰지 않는 묶음이어야 합니다.
+         */
+        post: operations["createWorkRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-requests/{taskDmndSn}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 업무 요청의 대화와 처리 기록
+         * @description 최근 순입니다. 볼 수 있는 조건은 상세와 같습니다.
+         */
+        get: operations["getWorkRequestRecords"];
+        put?: never;
+        /**
+         * 업무 요청에 말 남기기
+         * @description 요청자와 창구 담당자가 씁니다. 쓰기 시작할 때 보던 창구를 함께 보냅니다.
+         */
+        post: operations["createWorkRequestTalk"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3275,6 +3367,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/operation/request-desks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 요청 창구 관리 목록
+         * @description 사용 중인 창구를 먼저, 이름 순으로 돌려줍니다.
+         */
+        get: operations["getRequestDesks"];
+        put?: never;
+        /**
+         * 요청 창구 등록
+         * @description 자기 자신은 담당자로 넣지 못합니다.
+         */
+        post: operations["createRequestDesk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/system/files": {
         parameters: {
             query?: never;
@@ -3504,6 +3620,126 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-requests/{taskDmndSn}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 업무 요청 넘기기
+         * @description 창구 담당자가 요청을 다른 창구로 넘깁니다. 넘긴 뒤에는 앞 창구의 담당자가 볼 수 없습니다.
+         */
+        patch: operations["transferWorkRequest"];
+        trace?: never;
+    };
+    "/api/v1/work-requests/{taskDmndSn}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 업무 요청 다시 열기
+         * @description 완료한 날부터 7일 안에 요청자가 사유를 적어 다시 엽니다.
+         */
+        patch: operations["reopenWorkRequest"];
+        trace?: never;
+    };
+    "/api/v1/work-requests/{taskDmndSn}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 업무 요청 반려
+         * @description 창구 담당자가 사유를 적어 반려합니다.
+         */
+        patch: operations["rejectWorkRequest"];
+        trace?: never;
+    };
+    "/api/v1/work-requests/{taskDmndSn}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 업무 요청 완료
+         * @description 창구 담당자가 처리한 내용을 적어 완료합니다.
+         */
+        patch: operations["completeWorkRequest"];
+        trace?: never;
+    };
+    "/api/v1/work-requests/{taskDmndSn}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 업무 요청 취소
+         * @description 아무도 맡은 적이 없는 내 요청을 취소합니다.
+         */
+        patch: operations["cancelWorkRequest"];
+        trace?: never;
+    };
+    "/api/v1/work-requests/{taskDmndSn}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 업무 요청 맡기
+         * @description 창구 담당자가 요청을 맡거나 같은 창구의 다른 담당자에게 맡깁니다.
+         */
+        patch: operations["assignWorkRequest"];
         trace?: never;
     };
     "/api/v1/schedules/{schdlSn}/attendance": {
@@ -3846,6 +4082,66 @@ export interface paths {
         head?: never;
         /** 그룹 구성원 일괄 추가·회수 */
         patch: operations["authzChangeGroupMembers"];
+        trace?: never;
+    };
+    "/api/v1/work-requests/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 내 업무 요청 목록
+         * @description 내가 한 요청을 최근 순으로 돌려줍니다.
+         */
+        get: operations["getMyWorkRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-requests/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 업무 요청 접수함
+         * @description 내가 담당하는 창구의 요청입니다. 끝나지 않은 요청은 오래된 순, 끝난 요청을 함께 보면 최근 순입니다. 전체 조회 권한이 있으면 모든 창구의 요청이 보입니다.
+         */
+        get: operations["getWorkRequestInbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-requests/desks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 요청 창구 목록
+         * @description 지금 요청을 받는 창구와 내 접수함에서 보는 창구입니다.
+         */
+        get: operations["getWorkRequestDesks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/users/search": {
@@ -6541,6 +6837,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-requests/{taskDmndSn}/records/{recordSn}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 업무 요청에 남긴 말 지우기
+         * @description 자기가 쓴 말만 지웁니다. 내용은 저장소에서도 지우고, 지웠다는 사실만 남깁니다.
+         */
+        delete: operations["deleteWorkRequestTalk"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notes/relations/{relationSn}": {
         parameters: {
             query?: never;
@@ -6802,6 +7118,40 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description 업무 요청 수정 요청. 창구는 바꾸지 못한다 */
+        WorkRequestUpdateRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전
+             */
+            version: number;
+            /** @description 요청제목 */
+            dmndTtl: string;
+            /** @description 요청내용 */
+            dmndCn: string;
+            /** @description 희망일자(yyyyMMdd) */
+            hopeYmd?: string;
+            /**
+             * Format: int64
+             * @description 첨부파일일련번호. 바꿀 때는 새 묶음을 보낸다
+             */
+            atchFileSn?: number;
+        };
+        ApiResponseVoid: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: unknown;
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        FieldErrorItem: {
+            field?: string;
+            message?: string;
+        };
         WorkReportDto: {
             /** Format: int64 */
             readonly rptpSn?: number | null;
@@ -6841,21 +7191,6 @@ export interface components {
             esntlId?: string;
             /** @description 이름 */
             userNm?: string;
-        };
-        ApiResponseVoid: {
-            success?: boolean;
-            /** Format: int32 */
-            status?: number;
-            code?: string;
-            message?: string;
-            data?: unknown;
-            /** Format: date-time */
-            timestamp?: string;
-            errors?: components["schemas"]["FieldErrorItem"][];
-        };
-        FieldErrorItem: {
-            field?: string;
-            message?: string;
         };
         UserSelfProfileUpdateRequest: {
             userNm: string;
@@ -8348,6 +8683,25 @@ export interface components {
              */
             version?: number;
         };
+        /** @description 요청 창구 등록·수정 요청 */
+        RequestDeskRequest: {
+            /** @description 요청창구명. 창구끼리 겹치지 않는다 */
+            dmndCnterNm: string;
+            /** @description 요청하는 사람에게 보이는 안내글 */
+            dmndCnterExpln?: string;
+            /** @description 담당자의 내부 번호. 저장하는 본인을 새로 넣지 못한다 */
+            handlerIds: string[];
+            /**
+             * @description 사용여부
+             * @enum {string}
+             */
+            useYn: "Y" | "N";
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전. 수정할 때 필수
+             */
+            version?: number;
+        };
         ExternalHrDto: {
             /** Format: int64 */
             evntSn: number;
@@ -8685,6 +9039,25 @@ export interface components {
              */
             faxNo?: string;
         };
+        /** @description 업무 요청 등록 요청 */
+        WorkRequestCreateRequest: {
+            /**
+             * Format: int64
+             * @description 요청할 창구
+             */
+            dmndCnterSn: number;
+            /** @description 요청제목 */
+            dmndTtl: string;
+            /** @description 요청내용 */
+            dmndCn: string;
+            /** @description 희망일자(yyyyMMdd) */
+            hopeYmd?: string;
+            /**
+             * Format: int64
+             * @description 첨부파일일련번호. 다른 업무가 쓰지 않는 묶음이어야 한다
+             */
+            atchFileSn?: number;
+        };
         ApiResponseLong: {
             success?: boolean;
             /** Format: int32 */
@@ -8696,6 +9069,16 @@ export interface components {
             /** Format: date-time */
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 업무 요청에 말을 남기는 요청 */
+        WorkRequestTalkRequest: {
+            /**
+             * Format: int64
+             * @description 쓰기 시작할 때 보던 창구. 그 사이 창구가 바뀌었으면 저장하지 않는다
+             */
+            dmndCnterSn: number;
+            /** @description 남길 말 */
+            prcsCn: string;
         };
         /** @description 회원가입 요청 DTO */
         UserSignupRequest: {
@@ -9720,6 +10103,49 @@ export interface components {
             description?: string | null;
             sourceVersion: string;
         };
+        /** @description 업무 요청을 다른 창구로 넘기는 요청 */
+        WorkRequestTransferRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전
+             */
+            version: number;
+            /**
+             * Format: int64
+             * @description 넘겨받을 창구
+             */
+            dmndCnterSn: number;
+            /** @description 넘기는 사유. 요청자와 새 창구의 담당자가 본다 */
+            prcsCn: string;
+        };
+        /** @description 업무 요청의 반려·완료·다시 열기 요청 */
+        WorkRequestReasonRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전
+             */
+            version: number;
+            /** @description 반려나 다시 여는 사유, 완료하면 처리한 내용 */
+            prcsCn: string;
+        };
+        /** @description 업무 요청 취소 요청 */
+        WorkRequestVersionRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전
+             */
+            version: number;
+        };
+        /** @description 업무 요청의 담당자를 정하는 요청 */
+        WorkRequestAssignRequest: {
+            /**
+             * Format: int32
+             * @description 화면이 읽은 버전
+             */
+            version: number;
+            /** @description 맡을 담당자의 내부 번호 */
+            picId: string;
+        };
         ScheduleAttendanceRequest: {
             /** @enum {string} */
             atndRspnsCd: "ACCEPT" | "DECLINE";
@@ -9841,6 +10267,261 @@ export interface components {
             userId: string;
             userNm: string;
             departmentId: string | null;
+        };
+        ApiResponseWorkRequestDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["WorkRequestDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 업무 요청 상세 */
+        WorkRequestDto: {
+            /**
+             * Format: int64
+             * @description 업무요청일련번호
+             */
+            taskDmndSn?: number;
+            /**
+             * Format: int32
+             * @description 버전
+             */
+            version?: number;
+            /**
+             * Format: int64
+             * @description 지금 요청이 있는 창구
+             */
+            dmndCnterSn?: number;
+            /** @description 요청창구명 */
+            dmndCnterNm?: string;
+            /** @description 요청제목 */
+            dmndTtl?: string;
+            /** @description 요청내용 */
+            dmndCn?: string;
+            /**
+             * @description 요청상태코드
+             * @enum {string}
+             */
+            dmndSttsCd?: "WAIT" | "DOING" | "DONE" | "RJCT" | "RTRCN";
+            /** @description 희망일자(yyyyMMdd) */
+            hopeYmd?: string;
+            /**
+             * Format: int64
+             * @description 첨부파일일련번호. 요청자와 창구 담당자에게만 싣는다
+             */
+            atchFileSn?: number;
+            /** @description 첨부가 있는가 */
+            attached?: boolean;
+            /** @description 요청자명. 계정이 지워졌으면 비어 있다 */
+            requesterNm?: string;
+            /** @description 요청자의 부서명 */
+            requesterDeptNm?: string;
+            /** @description 담당자명. 맡은 사람이 없거나 계정이 지워졌으면 비어 있다 */
+            handlerNm?: string;
+            /**
+             * Format: date-time
+             * @description 요청한 때
+             */
+            crtDt?: string;
+            /**
+             * Format: date-time
+             * @description 처음 맡은 때
+             */
+            rcptDt?: string;
+            /**
+             * Format: date-time
+             * @description 완료일시
+             */
+            cmptnDt?: string;
+            /** @description 내가 한 요청인가 */
+            mine?: boolean;
+            /** @description 지금 내가 할 수 있는 일 */
+            actions?: ("EDIT" | "CANCEL" | "ASSIGN" | "TRANSFER" | "REJECT" | "COMPLETE" | "REOPEN" | "TALK")[];
+            /** @description 맡길 수 있는 담당자. 맡길 수 있을 때만 싣는다 */
+            candidates?: components["schemas"]["WorkRequestHandler"][];
+        };
+        /** @description 맡길 수 있는 담당자 */
+        WorkRequestHandler: {
+            /** @description 담당자의 내부 번호 */
+            picId?: string;
+            /** @description 담당자명 */
+            picNm?: string;
+            /** @description 나인가 */
+            me?: boolean;
+        };
+        ApiResponsePageResponseWorkRequestRecordDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PageResponseWorkRequestRecordDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        PageResponseWorkRequestRecordDto: {
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["WorkRequestRecordDto"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
+        };
+        /** @description 업무 요청의 대화와 처리 기록 한 줄 */
+        WorkRequestRecordDto: {
+            /**
+             * Format: int64
+             * @description 업무요청처리이력일련번호
+             */
+            taskDmndPrcsHstrySn?: number;
+            /**
+             * @description 처리구분코드
+             * @enum {string}
+             */
+            prcsSeCd?: "TALK" | "RQST" | "EDIT" | "ASSIGN" | "TRANSFER" | "RELEASE" | "RJCT" | "DONE" | "REOPEN" | "RTRCN";
+            /** @description 말이나 사유. 지운 말이면 비어 있다 */
+            prcsCn?: string;
+            /** @description 쓰거나 처리한 사람. 계정이 지워졌으면 비어 있다 */
+            actorNm?: string;
+            /** @description 맡게 된 담당자. 계정이 지워졌으면 비어 있다 */
+            handlerNm?: string;
+            /** @description 맡긴 사람과 맡게 된 담당자가 같은 사람인가. 이름이 같은 다른 사람과 구분한다 */
+            selfAssigned?: boolean;
+            /** @description 이 기록 뒤에 요청이 있던 창구 */
+            dmndCnterNm?: string;
+            /**
+             * Format: date-time
+             * @description 일어난 때
+             */
+            crtDt?: string;
+            /** @description 요청자가 쓰거나 한 일인가 */
+            fromRequester?: boolean;
+            /** @description 내가 쓰거나 한 일인가 */
+            mine?: boolean;
+            /** @description 지운 말인가 */
+            erased?: boolean;
+            /** @description 지금 내가 지울 수 있는 말인가 */
+            erasable?: boolean;
+        };
+        ApiResponsePageResponseWorkRequestSummaryDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PageResponseWorkRequestSummaryDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        PageResponseWorkRequestSummaryDto: {
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["WorkRequestSummaryDto"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
+        };
+        /** @description 업무 요청 목록의 한 줄 */
+        WorkRequestSummaryDto: {
+            /**
+             * Format: int64
+             * @description 업무요청일련번호
+             */
+            taskDmndSn?: number;
+            /** @description 요청창구명 */
+            dmndCnterNm?: string;
+            /** @description 요청제목 */
+            dmndTtl?: string;
+            /**
+             * @description 요청상태코드
+             * @enum {string}
+             */
+            dmndSttsCd?: "WAIT" | "DOING" | "DONE" | "RJCT" | "RTRCN";
+            /** @description 요청자명. 계정이 지워졌으면 비어 있다 */
+            requesterNm?: string;
+            /** @description 요청자의 부서명 */
+            requesterDeptNm?: string;
+            /** @description 담당자명. 맡은 사람이 없거나 계정이 지워졌으면 비어 있다 */
+            handlerNm?: string;
+            /** @description 내가 맡고 있는가 */
+            handling?: boolean;
+            /** @description 희망일자(yyyyMMdd) */
+            hopeYmd?: string;
+            /**
+             * Format: date-time
+             * @description 요청한 때
+             */
+            crtDt?: string;
+            /**
+             * Format: date-time
+             * @description 완료일시
+             */
+            cmptnDt?: string;
+        };
+        ApiResponseListWorkRequestDeskDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["WorkRequestDeskDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 요청할 수 있거나 내가 접수함에서 보는 창구 */
+        WorkRequestDeskDto: {
+            /**
+             * Format: int64
+             * @description 요청창구일련번호
+             */
+            dmndCnterSn?: number;
+            /** @description 요청창구명 */
+            dmndCnterNm?: string;
+            /** @description 요청할 때 적을 내용을 알리는 안내글 */
+            dmndCnterExpln?: string;
+            /** @description 지금 요청을 받는가 */
+            accepting?: boolean;
+            /** @description 이 창구의 요청을 내 접수함에서 보는가 */
+            inInbox?: boolean;
         };
         ApiResponsePageResponseWorkReportDto: {
             success?: boolean;
@@ -14997,6 +15678,134 @@ export interface components {
              */
             useYn?: "Y" | "N";
         };
+        ApiResponsePageResponseRequestDeskDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PageResponseRequestDeskDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        PageResponseRequestDeskDto: {
+            /** @description 현재 페이지의 항목 */
+            list: components["schemas"]["RequestDeskDto"][];
+            /**
+             * Format: int64
+             * @description 전체 건수
+             */
+            total: number;
+            /**
+             * Format: int32
+             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
+             */
+            page: number;
+            /**
+             * Format: int32
+             * @description 페이지당 건수
+             */
+            size: number;
+            /**
+             * Format: int32
+             * @description 전체 페이지 수
+             */
+            totalPage: number;
+        };
+        /** @description 요청 창구 목록의 한 줄 */
+        RequestDeskDto: {
+            /**
+             * Format: int64
+             * @description 요청창구일련번호
+             */
+            dmndCnterSn?: number;
+            /** @description 요청창구명 */
+            dmndCnterNm?: string;
+            /**
+             * @description 사용여부
+             * @enum {string}
+             */
+            useYn?: "Y" | "N";
+            /**
+             * Format: int32
+             * @description 담당자 수
+             */
+            handlerCount?: number;
+            /**
+             * Format: int32
+             * @description 지금 요청을 처리할 수 있는 담당자 수. 0이면 요청을 받지 못한다
+             */
+            readyCount?: number;
+            /**
+             * Format: int64
+             * @description 끝나지 않은 요청 건수
+             */
+            openCount?: number;
+        };
+        ApiResponseRequestDeskDetailDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["RequestDeskDetailDto"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 담당자를 넣거나 뺀 기록 */
+        RequestDeskChangeDto: {
+            /**
+             * @description 변경유형코드
+             * @enum {string}
+             */
+            chgTypeCd?: "ADD" | "REMOVE";
+            /** @description 넣거나 뺀 담당자명. 계정이 지워졌으면 비어 있다 */
+            picNm?: string;
+            /** @description 바꾼 사람. 계정이 지워졌으면 비어 있다 */
+            changedByNm?: string;
+            /**
+             * Format: date-time
+             * @description 바꾼 때
+             */
+            crtDt?: string;
+        };
+        /** @description 요청 창구 상세 */
+        RequestDeskDetailDto: {
+            /**
+             * Format: int64
+             * @description 요청창구일련번호
+             */
+            dmndCnterSn?: number;
+            /**
+             * Format: int32
+             * @description 버전
+             */
+            version?: number;
+            /** @description 요청창구명 */
+            dmndCnterNm?: string;
+            /** @description 안내글 */
+            dmndCnterExpln?: string;
+            /**
+             * @description 사용여부
+             * @enum {string}
+             */
+            useYn?: "Y" | "N";
+            /** @description 담당자 */
+            handlers?: components["schemas"]["RequestDeskHandlerDto"][];
+            /** @description 담당자를 넣고 뺀 최근 기록 50건, 최근 순 */
+            changes?: components["schemas"]["RequestDeskChangeDto"][];
+        };
+        /** @description 창구의 담당자 */
+        RequestDeskHandlerDto: {
+            /** @description 담당자의 내부 번호 */
+            picId?: string;
+            /** @description 담당자명 */
+            picNm?: string;
+            /** @description 지금 요청을 처리할 수 있는가. 계정을 쓰지 않거나 권한이 없으면 거짓이다 */
+            ready?: boolean;
+        };
         ApiResponseListFileDto: {
             success?: boolean;
             /** Format: int32 */
@@ -15634,6 +16443,153 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getWorkRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskDmndSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseWorkRequestDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    updateWorkRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskDmndSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkRequestUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 이미 담당자가 맡은 적이 있거나 끝난 요청임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     getWorkReport: {
         parameters: {
             query?: never;
@@ -24795,6 +25751,153 @@ export interface operations {
             };
         };
     };
+    getRequestDesk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dmndCnterSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseRequestDeskDetailDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    updateRequestDesk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dmndCnterSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestDeskRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 같은 이름의 창구가 있음 (code: C008), 빼려는 담당자가 진행 중인 요청을 맡고 있음 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     getExternalHr: {
         parameters: {
             query?: never;
@@ -26359,6 +27462,227 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    createWorkRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkRequestCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLong"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청을 받지 않는 창구임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getWorkRequestRecords: {
+        parameters: {
+            query?: {
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                taskDmndSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseWorkRequestRecordDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    createWorkRequestTalk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskDmndSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkRequestTalkRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLong"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 그 사이 요청이 다른 창구로 넘어감 (code: C013) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34445,6 +35769,136 @@ export interface operations {
             };
         };
     };
+    getRequestDesks: {
+        parameters: {
+            query?: {
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseRequestDeskDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    createRequestDesk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestDeskRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLong"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 같은 이름의 창구가 있음 (code: C008) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
     uploadFiles_1: {
         parameters: {
             query?: never;
@@ -35433,6 +36887,486 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    transferWorkRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskDmndSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkRequestTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 요청을 받지 않는 창구이거나 끝난 요청임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    reopenWorkRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskDmndSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkRequestReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 완료한 요청이 아니거나, 7일이 지났거나, 처리할 담당자가 없음 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    rejectWorkRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskDmndSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkRequestReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 이미 끝난 요청임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    completeWorkRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskDmndSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkRequestReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 아직 맡은 담당자가 없거나 끝난 요청임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    cancelWorkRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskDmndSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkRequestVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 이미 담당자가 맡은 적이 있거나 끝난 요청임 (code: C014) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    assignWorkRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskDmndSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkRequestAssignRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 읽은 버전과 다름 (code: C013), 이미 맡고 있는 담당자이거나 끝난 요청임 (code: C014) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -36817,6 +38751,190 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getMyWorkRequests: {
+        parameters: {
+            query?: {
+                /** @description 상태로 거르기. OPEN 은 끝나지 않은 요청, CLOSED 는 완료·반려·취소 */
+                status?: "OPEN" | "WAIT" | "DOING" | "CLOSED" | "ALL";
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseWorkRequestSummaryDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getWorkRequestInbox: {
+        parameters: {
+            query?: {
+                /** @description 창구로 거르기 */
+                dmndCnterSn?: number;
+                /** @description 상태로 거르기. OPEN 은 끝나지 않은 요청, CLOSED 는 완료·반려·취소 */
+                status?: "OPEN" | "WAIT" | "DOING" | "CLOSED" | "ALL";
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseWorkRequestSummaryDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getWorkRequestDesks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListWorkRequestDeskDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -46193,6 +48311,74 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    deleteWorkRequestTalk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskDmndSn: number;
+                recordSn: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

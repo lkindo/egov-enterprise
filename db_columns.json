@@ -1864,6 +1864,102 @@
     "column_name": "atch_file_sn"
   },
   {
+    "table_name": "tb_dmnd_cnter_chg_hstry",
+    "column_name": "dmnd_cnter_chg_hstry_sn"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_chg_hstry",
+    "column_name": "dmnd_cnter_sn"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_chg_hstry",
+    "column_name": "chg_type_cd"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_chg_hstry",
+    "column_name": "pic_id"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_chg_hstry",
+    "column_name": "chg_user_idntfr"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_chg_hstry",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_chg_hstry",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_chg_hstry",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_chg_hstry",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_info",
+    "column_name": "dmnd_cnter_sn"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_info",
+    "column_name": "dmnd_cnter_nm"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_info",
+    "column_name": "dmnd_cnter_expln"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_info",
+    "column_name": "use_yn"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_info",
+    "column_name": "version"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_info",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_info",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_info",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_info",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_pic",
+    "column_name": "dmnd_cnter_sn"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_pic",
+    "column_name": "pic_id"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_pic",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_pic",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_pic",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_dmnd_cnter_pic",
+    "column_name": "mdfcn_dt"
+  },
+  {
     "table_name": "tb_dta_use_stats",
     "column_name": "bbs_id"
   },
@@ -4609,6 +4705,118 @@
   },
   {
     "table_name": "tb_sys_rate_lmt",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "task_dmnd_sn"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "dmnd_cnter_sn"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "dmnd_user_id"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "pic_id"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "dmnd_ttl"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "dmnd_cn"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "hope_ymd"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "atch_file_sn"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "dmnd_stts_cd"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "rcpt_dt"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "cmptn_dt"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "version"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_task_dmnd_info",
+    "column_name": "mdfcn_dt"
+  },
+  {
+    "table_name": "tb_task_dmnd_prcs_hstry",
+    "column_name": "task_dmnd_prcs_hstry_sn"
+  },
+  {
+    "table_name": "tb_task_dmnd_prcs_hstry",
+    "column_name": "task_dmnd_sn"
+  },
+  {
+    "table_name": "tb_task_dmnd_prcs_hstry",
+    "column_name": "prcs_se_cd"
+  },
+  {
+    "table_name": "tb_task_dmnd_prcs_hstry",
+    "column_name": "prcs_cn"
+  },
+  {
+    "table_name": "tb_task_dmnd_prcs_hstry",
+    "column_name": "user_insd_idntfr"
+  },
+  {
+    "table_name": "tb_task_dmnd_prcs_hstry",
+    "column_name": "pic_id"
+  },
+  {
+    "table_name": "tb_task_dmnd_prcs_hstry",
+    "column_name": "dmnd_cnter_sn"
+  },
+  {
+    "table_name": "tb_task_dmnd_prcs_hstry",
+    "column_name": "del_dt"
+  },
+  {
+    "table_name": "tb_task_dmnd_prcs_hstry",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_task_dmnd_prcs_hstry",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_task_dmnd_prcs_hstry",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_task_dmnd_prcs_hstry",
     "column_name": "mdfcn_dt"
   },
   {

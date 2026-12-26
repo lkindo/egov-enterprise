@@ -72,6 +72,7 @@ const SINGLE_DELETIONS = {
   report: ['report'],
   reward: ['reward'],
   reservation: ['reservation'],
+  workrequest: ['workrequest'],
   schedule: ['schedule'],
   // 스크랩은 게시판을 요구하지만 게시판은 스크랩 없이 선다.
   scrap: ['scrap'],

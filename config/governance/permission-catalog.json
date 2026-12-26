@@ -2488,6 +2488,76 @@
         "ROLE_ADMIN",
         "ROLE_SYSTEM"
       ]
+    },
+    {
+      "code": "TASK_DMND_CREATE",
+      "domain": "TASK_DMND",
+      "action": "CREATE",
+      "name": "업무 요청 · 등록",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "TASK_DMND_READ",
+      "domain": "TASK_DMND",
+      "action": "READ",
+      "name": "업무 요청 · 조회",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "TASK_DMND_READ_ALL",
+      "domain": "TASK_DMND",
+      "action": "READ_ALL",
+      "name": "업무 요청 · 조회 대행",
+      "defaultGroups": []
+    },
+    {
+      "code": "TASK_DMND_UPDATE",
+      "domain": "TASK_DMND",
+      "action": "UPDATE",
+      "name": "업무 요청 · 수정",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM",
+        "ROLE_USER"
+      ]
+    },
+    {
+      "code": "DMND_CNTER_CREATE",
+      "domain": "DMND_CNTER",
+      "action": "CREATE",
+      "name": "요청 창구 · 등록",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM"
+      ]
+    },
+    {
+      "code": "DMND_CNTER_READ",
+      "domain": "DMND_CNTER",
+      "action": "READ",
+      "name": "요청 창구 · 조회",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM"
+      ]
+    },
+    {
+      "code": "DMND_CNTER_UPDATE",
+      "domain": "DMND_CNTER",
+      "action": "UPDATE",
+      "name": "요청 창구 · 수정",
+      "defaultGroups": [
+        "ROLE_ADMIN",
+        "ROLE_SYSTEM"
+      ]
     }
   ],
   "pagePermissionModes": {
@@ -2551,6 +2621,9 @@
     ],
     "/admin/operation/memo-reports": [
       "MEMO_RPT_READ"
+    ],
+    "/admin/operation/request-desks": [
+      "DMND_CNTER_READ"
     ],
     "/admin/operation/resources": [
       "RSRC_READ"
@@ -2760,6 +2833,15 @@
     ],
     "/reports/sent": [
       "WORK_RPT_READ"
+    ],
+    "/requests": [
+      "TASK_DMND_READ"
+    ],
+    "/requests/[id]": [
+      "TASK_DMND_READ"
+    ],
+    "/requests/desk": [
+      "TASK_DMND_READ"
     ],
     "/reservations": [
       "RSVT_READ"

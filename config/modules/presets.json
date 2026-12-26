@@ -146,6 +146,10 @@
           {
             "file": "api-server/src/test/java/nuri/api/schema/SmsFailureNoticeIntegrationTest.java",
             "reason": "SMS의 저장된 초기 거절 집계·알림 재시도·미완료 선점 유보를 실제 PostgreSQL로 검증한다. sms와 notification이 함께 있는 구성에서 유지하며 기존 sms-only 영수증·발송 상태 검증은 별도로 보존한다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/WorkRequestIntegrationTest.java",
+            "reason": "겹친 맡기·넘기기·담당자 변경·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 업무 요청 기능이 없으면 tb_task_dmnd_info·tb_dmnd_cnter_info가 없어 검사 대상이 없다."
           }
         ],
         "gateRemovalRules": [
@@ -215,6 +219,8 @@
           "api-server/src/main/java/nuri/api/controller/business/smarttoolkit/ScheduleApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/smarttoolkit/ScrapApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/sms/SmsApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/workrequest/RequestDeskAdminApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/workrequest/WorkRequestApiController.java",
           "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyApiController.java",
           "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyResponseAdminApiController.java",
           "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveySubmissionApiController.java",
@@ -265,6 +271,7 @@
           "api-server/src/test/java/nuri/api/controller/business/smarttoolkit/ScheduleApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/smarttoolkit/ScrapApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/sms/SmsApiControllerTest.java",
+          "api-server/src/test/java/nuri/api/controller/business/workrequest/WorkRequestApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyResponseAuthorizationTest.java",
           "api-server/src/test/java/nuri/api/controller/foundation/controller/system/service/survey/SurveySubmissionApiControllerTest.java",
@@ -389,6 +396,10 @@
           {
             "file": "api-server/src/test/java/nuri/api/schema/PopupInputPolicyIntegrationTest.java",
             "reason": "팝업 크기 입력 정책과 기존 비정규 값의 보존·정정을 실제 PostgreSQL에서 검증한다. 배너·팝업 기능이 없는 구성에는 대상 서비스와 팝업 표가 없어 이 시험만 제외한다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/WorkRequestIntegrationTest.java",
+            "reason": "겹친 맡기·넘기기·담당자 변경·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 업무 요청 기능이 없으면 tb_task_dmnd_info·tb_dmnd_cnter_info가 없어 검사 대상이 없다."
           }
         ],
         "gateRemovalRules": [
@@ -440,6 +451,8 @@
           "api-server/src/main/java/nuri/api/controller/business/reservation/ReservationApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/reservation/ReservationResourceAdminApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/smarttoolkit/ScheduleApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/workrequest/RequestDeskAdminApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/workrequest/WorkRequestApiController.java",
           "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyApiController.java",
           "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyResponseAdminApiController.java",
           "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveySubmissionApiController.java",
@@ -471,6 +484,7 @@
           "api-server/src/test/java/nuri/api/controller/business/report/WorkReportApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/reservation/ReservationApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/smarttoolkit/ScheduleApiControllerTest.java",
+          "api-server/src/test/java/nuri/api/controller/business/workrequest/WorkRequestApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyResponseAuthorizationTest.java",
           "api-server/src/test/java/nuri/api/controller/foundation/controller/system/service/survey/SurveySubmissionApiControllerTest.java",
@@ -510,7 +524,8 @@
         "showcase",
         "sms",
         "survey",
-        "template"
+        "template",
+        "workrequest"
       ],
       "ci": {
         "pr": "single-module"
@@ -677,6 +692,10 @@
           {
             "file": "api-server/src/test/java/nuri/api/schema/SmsFailureNoticeIntegrationTest.java",
             "reason": "SMS의 저장된 초기 거절 집계·알림 재시도·미완료 선점 유보를 실제 PostgreSQL로 검증한다. sms와 notification이 함께 있는 구성에서 유지하며 기존 sms-only 영수증·발송 상태 검증은 별도로 보존한다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/WorkRequestIntegrationTest.java",
+            "reason": "겹친 맡기·넘기기·담당자 변경·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 업무 요청 기능이 없으면 tb_task_dmnd_info·tb_dmnd_cnter_info가 없어 검사 대상이 없다."
           }
         ],
         "gateRemovalRules": [
@@ -745,6 +764,8 @@
           "api-server/src/main/java/nuri/api/controller/business/smarttoolkit/ScheduleApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/smarttoolkit/ScrapApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/sms/SmsApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/workrequest/RequestDeskAdminApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/workrequest/WorkRequestApiController.java",
           "api-server/src/main/java/nuri/api/controller/foundation/controller/system/template/TemplateApiController.java",
           "api-server/src/main/java/nuri/api/integration/sms/NaverSensSmsConfiguration.java",
           "api-server/src/main/java/nuri/api/integration/sms/NaverSensSmsSender.java",
@@ -791,6 +812,7 @@
           "api-server/src/test/java/nuri/api/controller/business/smarttoolkit/ScheduleApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/smarttoolkit/ScrapApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/sms/SmsApiControllerTest.java",
+          "api-server/src/test/java/nuri/api/controller/business/workrequest/WorkRequestApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/foundation/controller/system/template/TemplateApiControllerTest.java",
           "api-server/src/test/java/nuri/api/integration/sms/NaverSensSmsSenderTest.java",
           "api-server/src/test/java/nuri/api/websocket/DashboardStatsEventListenerTest.java",
@@ -947,6 +969,10 @@
           {
             "file": "api-server/src/test/java/nuri/api/schema/SmsFailureNoticeIntegrationTest.java",
             "reason": "SMS의 저장된 초기 거절 집계·알림 재시도·미완료 선점 유보를 실제 PostgreSQL로 검증한다. sms와 notification이 함께 있는 구성에서 유지하며 기존 sms-only 영수증·발송 상태 검증은 별도로 보존한다."
+          },
+          {
+            "file": "api-server/src/test/java/nuri/api/schema/WorkRequestIntegrationTest.java",
+            "reason": "겹친 맡기·넘기기·담당자 변경·계정 삭제와 첨부 판정을 실제 PostgreSQL 잠금으로 검증한다. 업무 요청 기능이 없으면 tb_task_dmnd_info·tb_dmnd_cnter_info가 없어 검사 대상이 없다."
           }
         ],
         "gateRemovalRules": [
@@ -1012,6 +1038,8 @@
           "api-server/src/main/java/nuri/api/controller/business/smarttoolkit/ScheduleApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/smarttoolkit/ScrapApiController.java",
           "api-server/src/main/java/nuri/api/controller/business/sms/SmsApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/workrequest/RequestDeskAdminApiController.java",
+          "api-server/src/main/java/nuri/api/controller/business/workrequest/WorkRequestApiController.java",
           "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyApiController.java",
           "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyResponseAdminApiController.java",
           "api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveySubmissionApiController.java",
@@ -1061,6 +1089,7 @@
           "api-server/src/test/java/nuri/api/controller/business/smarttoolkit/ScheduleApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/smarttoolkit/ScrapApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/business/sms/SmsApiControllerTest.java",
+          "api-server/src/test/java/nuri/api/controller/business/workrequest/WorkRequestApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyApiControllerTest.java",
           "api-server/src/test/java/nuri/api/controller/foundation/controller/system/service/survey/SurveyResponseAuthorizationTest.java",
           "api-server/src/test/java/nuri/api/controller/foundation/controller/system/service/survey/SurveySubmissionApiControllerTest.java",
