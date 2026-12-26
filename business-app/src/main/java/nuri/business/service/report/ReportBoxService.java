@@ -40,8 +40,16 @@ public class ReportBoxService {
     }
 
     public Page<ReportBoxItem> getReports(boolean received, boolean unread, String keyword, Pageable pageable) {
-        ReportBoxQuery query = new ReportBoxQuery(received, received && unread, titlePattern(keyword));
-        List<ReportBoxSource> readable = sources.stream().filter(ReportBoxSource::readable).toList();
+        return getReports(received, unread, null, null, keyword, pageable);
+    }
+
+    public Page<ReportBoxItem> getReports(boolean received, boolean unread, ReportBoxKind kind, Boolean answered,
+            String keyword, Pageable pageable) {
+        ReportBoxQuery query = new ReportBoxQuery(received, received && unread, answered, titlePattern(keyword));
+        List<ReportBoxSource> readable = sources.stream()
+                .filter(ReportBoxSource::readable)
+                .filter(source -> kind == null || source.kind() == kind)
+                .toList();
         long total = readable.stream().mapToLong(source -> source.count(query)).sum();
         if (pageable.getOffset() >= total) {
             return new PageImpl<>(List.of(), pageable, total);

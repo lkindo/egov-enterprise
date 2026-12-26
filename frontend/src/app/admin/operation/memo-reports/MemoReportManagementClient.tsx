@@ -5,8 +5,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { memoReportService, MemoReportInfo } from '@/services/business/memoreport/memoReportService';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { StandardDataTable } from '@/app/components/ui/standard-data-table';
@@ -18,6 +20,8 @@ import { StandardFileUploader } from '@/app/components/ui/standard-file-uploader
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { isConflictError, keepPreviousPageData } from '@/lib/query/list-query-defaults';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { fileService } from '@/services/foundation/file/FileService';
 import { getTodayYmd } from '@/lib/date/today-ymd';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
@@ -59,6 +63,13 @@ import { useMemoReportDetailSession } from './useMemoReportDetailSession';
  * (ui-url-state-census 가 파일 내부 상수 선언에서 허용 목록을 정적 해석하므로 이 파일에 둔다.)
  */
 const LIST_PARAM_KEYS = ['page', 'tab'] as const;
+
+const MEMO_REPORT_LIST_DEFAULTS = {
+  searchKeyword: '',
+  unreadOnly: 'N',
+  instructed: '',
+  pageUnit: DEFAULT_PAGE_SIZE,
+};
 
 export default function MemoReportManagementClient() {
   const { user } = useAuth();
@@ -555,23 +566,40 @@ export default function MemoReportManagementClient() {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }, [router, pathname, searchParams, activeTab, page]);
 
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  // [2026-09-26 DIP C9] 검색어는 `조회`/Enter 로 적용된 값이다(카탈로그 G2). 종전에는 타이핑을 디바운스해 조회했다.
-  const [searchKeyword, setSearchKeyword] = useState('');
+  const keywordInputRef = useRef<HTMLInputElement>(null);
+  const [resetToken, setResetToken] = useState(0);
+  const [listState, updateListState] = useSessionListState('operation-memo-reports', MEMO_REPORT_LIST_DEFAULTS);
+  const searchKeyword = listState.searchKeyword;
+  const unreadOnly = listState.unreadOnly === 'Y';
+  const instructedFilter: 'Y' | 'N' | '' = listState.instructed === 'Y' || listState.instructed === 'N' ? listState.instructed : '';
+  const instructed = instructedFilter === 'Y' ? true : instructedFilter === 'N' ? false : undefined;
+  const pageUnit = listState.pageUnit;
 
   const handleTabChange = (tab: ReportTab) => updateUrl({ tab, page: 1 });
 
   const handleSearchChange = (value: string) => {
-    setSearchKeyword(value);
-    // 3페이지에서 검색해 빈 화면이 되는 것을 막는다.
+    updateListState({ searchKeyword: value });
+    if (page !== 1) updateUrl({ page: 1 });
+  };
+
+  const handleResetFilters = () => {
+    updateListState({ searchKeyword: '', unreadOnly: 'N', instructed: '' });
+    setResetToken((prev) => prev + 1);
     if (page !== 1) updateUrl({ page: 1 });
   };
 
   // --- Data Fetching ---
-  const { data: reportsData, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
-    queryKey: ['memo-reports', activeTab, searchKeyword, page, pageSize],
+  const keyForPage = (next: number) => ['memo-reports', activeTab, searchKeyword, unreadOnly, instructedFilter, next, pageUnit] as const;
+  const reportsQuery = useQuery({
+    queryKey: ['memo-reports', activeTab, searchKeyword, unreadOnly, instructedFilter, page, pageUnit],
     queryFn: () => {
-      const params = { searchKeyword, page, size: pageSize };
+      const params = {
+        searchKeyword,
+        ...(unreadOnly ? { unreadOnly: true } : {}),
+        ...(instructed !== undefined ? { instructed } : {}),
+        page,
+        size: pageUnit,
+      };
       if (activeTab === 'MY') return memoReportService.getMyReports(params);
       if (activeTab === 'RECEIVED') return memoReportService.getReceivedReports(params);
       return memoReportService.getMemoReports(params);
@@ -581,6 +609,15 @@ export default function MemoReportManagementClient() {
     // 쪽·검색어를 바꾸는 동안은 이전 목록을 두되, 다른 탭의 행·건수를 이 탭의 것처럼 보이지 않게 한다.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === activeTab ? keepPreviousPageData(previous) : undefined,
+  });
+  const { data: reportsData, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = reportsQuery;
+  const recovering = useQueryPageClamp({
+    query: reportsQuery,
+    page,
+    size: pageUnit,
+    keyForPage,
+    onPageChange: (next) => updateUrl({ page: next }),
+    enabled: activeTab !== 'ALL' || isAdmin,
   });
 
   // 받은 사람이 보고를 처음 열면 서버가 열람 시각을 남긴다. 목록의 그 행은 열기 전 값이라, 다시 읽지 않으면 방금 읽은 보고가
@@ -593,16 +630,76 @@ export default function MemoReportManagementClient() {
 
   const displayItems: MemoReportInfo[] = reportsData?.list ?? [];
   const totalItems = reportsData?.total ?? 0;
-  const totalPages = Math.ceil(totalItems / pageSize);
+  const totalPages = Math.ceil(totalItems / pageUnit);
   const unreadOnPage = displayItems.filter((r) => !r.rptrInqDt).length;
-  // [2026-11-08 화면 용어 원장 후속] 받은 목록이 없으면(첫 조회 중·오프라인 멈춤·실패) 총 건수도 미열람 수도 0 이 아니라 '알 수 없음'이다.
-  //   isLoading 이 아니라 data 로 본다 — 오프라인으로 멈춘 조회는 isLoading 이 false 다.
+  // 받은 목록이 없으면(첫 조회 중·오프라인 멈춤·실패) 총 건수도 미열람 수도 0 이 아니라 '알 수 없음'이다.
+  // isLoading 이 아니라 data 로 본다 — 오프라인으로 멈춘 조회는 isLoading 이 false 다.
   const listCountsUnknown = isError || reportsData === undefined;
+  const hasExtraFilter = unreadOnly || instructed !== undefined;
+  const emptyMessage = searchKeyword.trim()
+    ? (hasExtraFilter ? `"${searchKeyword.trim()}" 및 선택한 조건에 맞는 메모 보고가 없습니다.` : emptyResultMessage(searchKeyword, '등록된 메모 보고가 없습니다.'))
+    : (hasExtraFilter ? '선택한 조건에 맞는 메모 보고가 없습니다.' : emptyResultMessage(searchKeyword, '등록된 메모 보고가 없습니다.'));
+  const isEmptyRefreshing = isPlaceholderData && isFetching && displayItems.length === 0;
+
+  const activeFilters: ActiveFilterChip[] = [];
+  if (unreadOnly) {
+    activeFilters.push({
+      id: 'unreadOnly',
+      label: '미열람만',
+      onClear: () => {
+        updateListState({ unreadOnly: 'N' });
+        if (page !== 1) updateUrl({ page: 1 });
+      },
+    });
+  }
+  if (instructedFilter) {
+    activeFilters.push({
+      id: 'instructed',
+      label: `지시: ${instructedFilter === 'Y' ? '지시 있음' : '지시 없음'}`,
+      onClear: () => {
+        updateListState({ instructed: '' });
+        if (page !== 1) updateUrl({ page: 1 });
+      },
+    });
+  }
+  if (searchKeyword.trim()) {
+    activeFilters.push({
+      id: 'searchKeyword',
+      label: `보고 제목: "${searchKeyword.trim()}"`,
+      onClear: () => {
+        updateListState({ searchKeyword: '' });
+        setResetToken((prev) => prev + 1);
+        if (page !== 1) updateUrl({ page: 1 });
+      },
+    });
+  }
+
+  const recoveryActions: EmptyRecoveryAction[] = [];
+  if (unreadOnly) {
+    recoveryActions.push({
+      id: 'clear-unread',
+      label: '미열람만 해제',
+      onClick: () => {
+        updateListState({ unreadOnly: 'N' });
+        if (page !== 1) updateUrl({ page: 1 });
+      },
+    });
+  }
+  if (instructed !== undefined) {
+    recoveryActions.push({
+      id: 'clear-instructed',
+      label: '지시 여부 조건 해제',
+      onClick: () => {
+        updateListState({ instructed: '' });
+        if (page !== 1) updateUrl({ page: 1 });
+      },
+    });
+  }
 
   const detailDirty = (isEditing && (editForm.formState.isDirty || editFilesCount > 0 || clearExistingAttachment)) || instructionForm.formState.isDirty;
   const requestCloseDetail = useDirtyCloseGuard(detailDirty, closeDetail);
 
-  const columns = buildMemoReportColumns(page, pageSize);
+  const columns = buildMemoReportColumns();
 
   return (
     <WorkListPage
@@ -612,14 +709,13 @@ export default function MemoReportManagementClient() {
         : '수신·발신한 보고와 지시사항을 확인합니다.'}
       breadcrumbItems={[{ label: '운영 지원' }, { label: '메모 보고 관리' }]}
       filterStateKey="operation-memo-reports"
+      activeFilters={activeFilters}
       // 조회 실패나 받은 값이 없을 때의 총 건수는 0 이 아니라 '알 수 없음'이다.
       totalCount={listCountsUnknown ? undefined : totalItems}
-      actions={
-        <>
-        {canCreate && (
-          <Button size="sm" onClick={() => composeModalRef.current?.openCompose()} className="gap-2">보고 작성</Button>
-        )}
-        {/* 탭은 조회 조건이 아니라 조회 범위 전환이라 헤더에 둔다(수신함·발신함·전체). */}
+      actions={canCreate ? (
+        <Button size="sm" onClick={() => composeModalRef.current?.openCompose()} className="gap-2">보고 작성</Button>
+      ) : undefined}
+      navigation={(
         <TabList className={SEGMENT_LIST_CLASS} aria-label="메모 보고 구분">
           {TABS.filter((tab) => tab !== 'ALL' || isAdmin).map((tab) => (
             <Tab
@@ -634,23 +730,51 @@ export default function MemoReportManagementClient() {
             </Tab>
           ))}
         </TabList>
-        </>
-      }
-      filter={
-        /*
-          [2026-08-29] '작성자' 축을 걷는다. 서버의 검색 술어는 제목뿐이다 —
-          관리자 목록은 `rptTtl LIKE`(MemoReportRepository.searchByTitle), 발신함·수신함은
-          이번에 추가한 `findBy…AndRptTtlContaining` 이다. 게다가 MemoReportMapper 가
-          wrterNm·rptrNm 을 ignore 해 DTO 의 작성자명 자체가 null 이라, 작성자 축은 만들
-          데이터도 없다.
-        */
+      )}
+      filter={(
         <KeywordFilter
           label="보고 제목"
           placeholder="보고 제목으로 검색"
           value={searchKeyword}
+          resetToken={resetToken}
+          inputRef={keywordInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
           onSearch={handleSearchChange}
+          onReset={handleResetFilters}
+          leading={(
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="group" aria-label="지시 여부" className={SEGMENT_LIST_CLASS}>
+                {([['', '전체'], ['Y', '지시 있음'], ['N', '지시 없음']] as const).map(([value, label]) => (
+                  <button
+                    key={value || 'all'}
+                    type="button"
+                    aria-pressed={instructedFilter === value}
+                    className={segmentItemClass(instructedFilter === value)}
+                    onClick={() => {
+                      updateListState({ instructed: value });
+                      if (page !== 1) updateUrl({ page: 1 });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <label className="flex items-center gap-2 whitespace-nowrap text-sm">
+                <Checkbox
+                  checked={unreadOnly}
+                  onCheckedChange={(checked) => {
+                    updateListState({ unreadOnly: checked === true ? 'Y' : 'N' });
+                    if (page !== 1) updateUrl({ page: 1 });
+                  }}
+                />
+                미열람만
+              </label>
+            </div>
+          )}
         />
-      }
+      )}
       toolbarActions={listCountsUnknown ? undefined : (
         <span className="text-[length:var(--font-size-body)] text-muted-foreground">
           현재 페이지 미열람 <span className="font-bold text-foreground">{unreadOnPage}</span>건
@@ -663,11 +787,11 @@ export default function MemoReportManagementClient() {
           accessibleLabel="메모 보고 목록"
           columns={columns}
           data={displayItems}
-          loading={isListPending}
+          loading={isListPending || recovering}
           refreshing={isPlaceholderData && isFetching}
           error={isError ? (error as Error) : null}
           onRetry={() => refetch()}
-          emptyMessage={emptyResultMessage(searchKeyword, '등록된 메모 보고가 없습니다.')}
+          emptyMessage={emptyMessage}
           onRowClick={openDetail}
           rowActionLabel={(report) => `${report.rptTtl || `${report.memoRptSn}번`} 보고 열기`}
           rowActionText="보고 열기"
@@ -676,13 +800,20 @@ export default function MemoReportManagementClient() {
             currentPage: page,
             totalPages: totalPages,
             // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
-            pageSize,
+            pageSize: pageUnit,
             onPageChange: (p) => updateUrl({ page: p }),
             // 페이지당 건수는 URL 계약 밖의 화면 상태다 — 바꾸면 1페이지로 되돌린다.
-            onPageSizeChange: (size) => { setPageSize(size); updateUrl({ page: 1 }); },
+            onPageSizeChange: (size) => { updateListState({ pageUnit: size }); updateUrl({ page: 1 }); },
             pageSizeOptions: PAGE_SIZE_OPTIONS,
           }}
         />
+        {!isListPending && !recovering && !isError && !isEmptyRefreshing && displayItems.length === 0 && (Boolean(searchKeyword.trim()) || hasExtraFilter) && (
+          <EmptyRecoveryBar
+            actions={recoveryActions}
+            onResetAll={handleResetFilters}
+            focusTargetRef={keywordInputRef}
+          />
+        )}
       </TabPanel>
 
       {detailTarget !== null && (

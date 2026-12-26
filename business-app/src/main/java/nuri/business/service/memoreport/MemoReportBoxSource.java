@@ -54,14 +54,20 @@ public class MemoReportBoxSource implements ReportBoxSource {
 
     @Override
     public long count(ReportBoxQuery query) {
-        return query.received() ? memoReportRepository.countReceived(me(), query.unread(), query.titlePattern())
-                : memoReportRepository.countSent(me(), query.titlePattern());
+        String answeredFilter = answeredFilter(query.answered());
+        return query.received() ? memoReportRepository.countReceived(me(), query.unread(), answeredFilter, query.titlePattern())
+                : memoReportRepository.countSent(me(), answeredFilter, query.titlePattern());
     }
 
     @Override
     public List<ReportBoxKey> newest(ReportBoxQuery query, int limit) {
-        return query.received() ? memoReportRepository.findReceivedKeys(me(), query.unread(), query.titlePattern(), Limit.of(limit))
-                : memoReportRepository.findSentKeys(me(), query.titlePattern(), Limit.of(limit));
+        String answeredFilter = answeredFilter(query.answered());
+        return query.received() ? memoReportRepository.findReceivedKeys(me(), query.unread(), answeredFilter, query.titlePattern(), Limit.of(limit))
+                : memoReportRepository.findSentKeys(me(), answeredFilter, query.titlePattern(), Limit.of(limit));
+    }
+
+    private static String answeredFilter(Boolean answered) {
+        return answered == null ? "ALL" : (answered ? "Y" : "N");
     }
 
     @Override

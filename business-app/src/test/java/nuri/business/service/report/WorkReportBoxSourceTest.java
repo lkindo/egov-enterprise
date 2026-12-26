@@ -266,4 +266,18 @@ class WorkReportBoxSourceTest {
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.ACCESS_DENIED));
         assertThat(kim.answered()).isFalse();
     }
+
+    @Test
+    @DisplayName("의견 여부 필터를 센티널 값으로 저장소에 전달한다")
+    void forwardsAnsweredSentinelToRepository() {
+        signIn("kim");
+        source.count(new ReportBoxQuery(true, false, true, "%%"));
+        source.newest(new ReportBoxQuery(true, false, false, "%%"), 5);
+        verify(reports).countReceived("E_kim", false, "Y", "%%");
+        verify(reports).findReceivedKeys(eq("E_kim"), eq(false), eq("N"), eq("%%"), any());
+
+        signIn("writer");
+        source.count(new ReportBoxQuery(false, false, null, "%%"));
+        verify(reports).countSent("writer", "ALL", "%%");
+    }
 }

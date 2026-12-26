@@ -19,6 +19,8 @@ export type ReportReference = Pick<ReportBoxItem, 'kind' | 'reportSn'>;
 interface ReportBoxCondition {
   box: ReportBox;
   unread: boolean;
+  kind?: 'WORK' | 'MEMO';
+  answered?: boolean;
   searchKeyword?: string;
 }
 interface ReportBoxSearch extends ReportBoxCondition {

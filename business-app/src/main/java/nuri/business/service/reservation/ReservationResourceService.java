@@ -1,5 +1,6 @@
 package nuri.business.service.reservation;
 
+import java.util.Locale;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import nuri.business.domain.reservation.ReservationResource;
@@ -25,9 +26,23 @@ public class ReservationResourceService {
 
     private final ReservationResourceRepository resourceRepository;
 
-    public Page<ReservationResourceDto> getResources(String keyword, Pageable pageable) {
+    public Page<ReservationResourceDto> getResources(ReservationResourceType rsrcSeCd, String useYn, String keyword, Pageable pageable) {
         SecurityUtil.assertPermission("RSRC_READ");
-        return resourceRepository.search(namePattern(keyword), Objects.requireNonNull(pageable)).map(ReservationResourceDto::from);
+        String typeFilter = rsrcSeCd == null ? "ALL" : rsrcSeCd.name();
+        String useYnFilter = normalizeUseYn(useYn);
+        return resourceRepository.search(typeFilter, useYnFilter, namePattern(keyword), Objects.requireNonNull(pageable))
+                .map(ReservationResourceDto::from);
+    }
+
+    private static String normalizeUseYn(String useYn) {
+        if (!StringUtils.hasText(useYn)) {
+            return "ALL";
+        }
+        String trimmed = useYn.trim();
+        if ("Y".equals(trimmed) || "N".equals(trimmed)) {
+            return trimmed;
+        }
+        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "사용 여부는 Y 또는 N만 지정할 수 있습니다.");
     }
 
     @Transactional
@@ -67,7 +82,7 @@ public class ReservationResourceService {
 
     /** 검색어를 글자 그대로 찾는 LIKE 식. 검색어가 없으면 모두 맞는다(이름은 비지 않는다). */
     private static String namePattern(String keyword) {
-        String text = keyword == null ? "" : keyword.trim();
+        String text = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
         return "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 }

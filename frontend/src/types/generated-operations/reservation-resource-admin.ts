@@ -37,7 +37,7 @@ export const getReservationResourcesOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: null,
-  querySchema: z.object({ "rsrcNm": z.string().optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
+  querySchema: z.object({ "rsrcSeCd": z.enum(["ROOM","VHCL"]).optional(), "useYn": z.string().optional(), "rsrcNm": z.string().optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
   requestSchema: null,
   responseSchema: z.lazy(() => PageResponseReservationResourceDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponseReservationResourceDtoResponseSchema,

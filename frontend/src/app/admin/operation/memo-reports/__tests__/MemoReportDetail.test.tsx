@@ -74,7 +74,7 @@ const channels = vi.hoisted(() => ({ notification: true }));
 vi.mock('@/extensions/generated-delivery-channels', () => ({
   get deliveryChannels() { return channels.notification ? [[{ id: 'notification', visibleWhen: { always: '시험' } }]] : []; },
 }));
-beforeEach(() => { channels.notification = true; });
+beforeEach(() => { channels.notification = true; window.sessionStorage.clear(); window.localStorage.clear(); });
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => mocks.toastApi }));
 vi.mock('@/app/components/ui/user-picker', () => ({
@@ -116,6 +116,8 @@ function renderClient() {
 
 describe('읽은 본문·첨부에 결속된 지시', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     vi.clearAllMocks();
     mocks.user = { role: 'ROLE_USER', esntlId: 'USR_B', permissions: ['MEMO_RPT_READ', 'MEMO_RPT_INSTRUCT', 'FILE_DOWNLOAD'], authorizationVersion: 'v1' };
     mocks.getReceivedReports.mockResolvedValue({ list: [ROW], total: 1 });

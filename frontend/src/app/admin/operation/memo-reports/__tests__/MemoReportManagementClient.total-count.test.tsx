@@ -60,6 +60,7 @@ function renderList() {
 describe('메모 보고 — 셸 툴바의 총 건수와 미열람 수', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     window.localStorage.clear();
   });
 

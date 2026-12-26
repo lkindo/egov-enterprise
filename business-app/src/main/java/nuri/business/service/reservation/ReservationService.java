@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -15,6 +16,7 @@ import nuri.business.domain.reservation.ReservationPeriod;
 import nuri.business.domain.reservation.ReservationRepository;
 import nuri.business.domain.reservation.ReservationResource;
 import nuri.business.domain.reservation.ReservationResourceRepository;
+import nuri.business.domain.reservation.ReservationResourceType;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.reservation.dto.ReservationCancelRequest;
@@ -93,10 +95,25 @@ public class ReservationService {
 
     /** 내 예약. 앞으로의 예약은 이른 순, 지난 예약은 최근 순이다. 취소한 예약도 함께 보인다. */
     public Page<ReservationDto> getMyReservations(boolean past, Pageable pageable) {
+        return getMyReservations(past, null, null, null, pageable);
+    }
+
+    public Page<ReservationDto> getMyReservations(boolean past, ReservationResourceType rsrcSeCd, Boolean cancelled,
+            String searchKeyword, Pageable pageable) {
         String me = currentUser();
         LocalDateTime now = ServiceTime.now();
-        Page<Reservation> page = past ? reservationRepository.findPast(me, now, pageable) : reservationRepository.findUpcoming(me, now, pageable);
+        String typeFilter = rsrcSeCd == null ? "ALL" : rsrcSeCd.name();
+        String cancelledFilter = cancelled == null ? "ALL" : (cancelled ? "Y" : "N");
+        String pattern = likePattern(searchKeyword);
+        Page<Reservation> page = past
+                ? reservationRepository.findPast(me, now, typeFilter, cancelledFilter, pattern, pageable)
+                : reservationRepository.findUpcoming(me, now, typeFilter, cancelledFilter, pattern, pageable);
         return describe(page, now);
+    }
+
+    private static String likePattern(String keyword) {
+        String text = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        return "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 
     public ReservationDto getReservation(Long rsvtSn) {

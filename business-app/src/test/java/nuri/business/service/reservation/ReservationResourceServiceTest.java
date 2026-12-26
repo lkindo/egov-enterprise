@@ -83,10 +83,23 @@ class ReservationResourceServiceTest {
     }
 
     @Test
+    @DisplayName("자원 구분과 사용 여부 필터를 정규화해 전달하고, 잘못된 사용 여부는 400 이다")
+    void filtersResourcesAndRejectsInvalidUseYn() {
+        var pageable = PageRequest.of(0, 10);
+        when(resources.search("ROOM", "Y", "%100!%!_실!!%", pageable)).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(hall)));
+        when(resources.search("ALL", "ALL", "%%", pageable)).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(hall)));
+
+        assertThat(service.getResources(ReservationResourceType.ROOM, "Y", " 100%_실! ", pageable).getContent()).hasSize(1);
+        assertThat(service.getResources(null, " ", null, pageable).getContent()).hasSize(1);
+        assertCode(() -> service.getResources(null, "X", null, pageable), CommonErrorCode.INVALID_INPUT_VALUE);
+        assertCode(() -> service.getResources(null, "y", null, pageable), CommonErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
     @DisplayName("예약 담당 권한만으로는 자원을 보거나 고치지 못한다")
     void needsResourcePermissions() {
         signIn("RSVT_READ_ALL", "RSVT_UPDATE_ALL");
-        assertCode(() -> service.getResources(null, PageRequest.of(0, 10)), CommonErrorCode.ACCESS_DENIED);
+        assertCode(() -> service.getResources(null, null, null, PageRequest.of(0, 10)), CommonErrorCode.ACCESS_DENIED);
         assertCode(() -> service.createResource(request("ROOM", "대회의실", "Y", null)), CommonErrorCode.ACCESS_DENIED);
         assertCode(() -> service.updateResource(1L, request("ROOM", "대회의실", "Y", 2)), CommonErrorCode.ACCESS_DENIED);
         verifyNoInteractions(resources);

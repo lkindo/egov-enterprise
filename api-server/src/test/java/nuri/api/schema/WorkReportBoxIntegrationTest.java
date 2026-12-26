@@ -120,8 +120,20 @@ class WorkReportBoxIntegrationTest {
         signIn(first, USER);
         assertThat(box.getReports(true, true, "하나_", PageRequest.of(0, 10)).getContent()).as("밑줄은 글자다").isEmpty();
         assertThat(box.getReports(true, true, null, PageRequest.of(0, 10)).getTotalElements()).isEqualTo(3);
-        box.openReport(ReportBoxKind.WORK, both);
+        ReportBoxDetail opened = box.openReport(ReportBoxKind.WORK, both);
         assertThat(box.getReports(true, true, null, PageRequest.of(0, 10)).getContent()).extracting(ReportBoxItem::reportSn).containsExactly(newest, older);
+
+        // 의견 여부 필터(Y/N)가 받은 보고와 보낸 보고(exists / not exists) 모두 PostgreSQL에서 정확히 동작한다.
+        box.leaveOpinion(ReportBoxKind.WORK, both, "확인했습니다.", opened.readToken());
+        assertThat(box.getReports(true, false, ReportBoxKind.WORK, true, null, PageRequest.of(0, 10)).getContent())
+                .extracting(ReportBoxItem::reportSn).containsExactly(both);
+        assertThat(box.getReports(true, false, ReportBoxKind.WORK, false, null, PageRequest.of(0, 10)).getContent())
+                .extracting(ReportBoxItem::reportSn).containsExactly(newest, older);
+        signIn(writer, USER);
+        assertThat(box.getReports(false, false, ReportBoxKind.WORK, true, null, PageRequest.of(0, 10)).getContent())
+                .extracting(ReportBoxItem::reportSn).containsExactly(both);
+        assertThat(box.getReports(false, false, ReportBoxKind.WORK, false, null, PageRequest.of(0, 10)).getContent())
+                .extracting(ReportBoxItem::reportSn).containsExactly(newest, older);
 
         signIn(manager, MANAGER);
         assertThat(box.getReports(true, false, null, PageRequest.of(0, 10)).getTotalElements()).as("전체 조회 권한은 보고함을 넓히지 않는다").isZero();

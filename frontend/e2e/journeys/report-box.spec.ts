@@ -66,8 +66,8 @@ test.describe('보고함', () => {
       await expect(row(memberPage, `${title}_메모`)).toBeVisible();
       await expect(row(memberPage, title)).toHaveCount(0);
       await memberPage.getByRole('button', { name: '초기화', exact: true }).click();
-      // 읽으면 이 조건에서 빠지므로 끄고 연다.
-      await memberPage.getByRole('checkbox', { name: '안 읽은 것만', exact: true }).click();
+      // 초기화는 안 읽은 것만 필터까지 함께 해제한다.
+      await expect(memberPage.getByRole('checkbox', { name: '안 읽은 것만', exact: true })).not.toBeChecked();
       await row(memberPage, title).getByRole('button', { name: `업무 보고 ${title} 열기`, exact: true }).click();
       const opened = memberPage.getByRole('dialog', { name: title, exact: true });
       await expect(opened.getByText('이번 주에 한 일입니다.', { exact: true })).toBeVisible();

@@ -78,6 +78,7 @@ const listTable = () => screen.getByRole('table', { name: '메모 보고 목록'
 describe('메모 보고 목록 — 조회 조건을 바꾸는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     window.localStorage.clear();
     mocks.query = '';
   });

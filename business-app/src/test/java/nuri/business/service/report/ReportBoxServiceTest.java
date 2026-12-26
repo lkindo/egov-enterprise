@@ -182,7 +182,24 @@ class ReportBoxServiceTest {
         service.getReports(true, true, " 100%_A! ", PageRequest.of(0, 10));
         service.getReports(false, true, "  ", PageRequest.of(0, 10));
 
-        assertThat(works.queries).containsExactly(new ReportBoxQuery(true, true, "%100!%!_a!!%"), new ReportBoxQuery(false, false, "%%"));
+        assertThat(works.queries).containsExactly(new ReportBoxQuery(true, true, null, "%100!%!_a!!%"), new ReportBoxQuery(false, false, null, "%%"));
+    }
+
+    @Test
+    @DisplayName("종류와 의견·지시 여부 필터를 원천 선택과 조회 조건에 반영한다")
+    void filtersByKindAndAnswered() {
+        Source works = new Source(ReportBoxKind.WORK, work(1, 1));
+        Source memos = new Source(ReportBoxKind.MEMO, memo(2, 2));
+        ReportBoxService service = new ReportBoxService(List.of(works, memos));
+
+        assertThat(titles(service.getReports(true, false, ReportBoxKind.WORK, true, null, PageRequest.of(0, 10))))
+                .containsExactly("WORK-1");
+        assertThat(works.queries).containsExactly(new ReportBoxQuery(true, false, true, "%%"));
+        assertThat(memos.queries).isEmpty();
+
+        memos.readable = false;
+        assertThat(service.getReports(true, false, ReportBoxKind.MEMO, false, null, PageRequest.of(0, 10)).getTotalElements()).isZero();
+        assertThat(memos.queries).isEmpty();
     }
 
     @Test

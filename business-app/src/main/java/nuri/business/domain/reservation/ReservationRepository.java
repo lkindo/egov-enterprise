@@ -42,9 +42,20 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             + "WHERE r.rsvtRtrcnDt IS NULL AND r.rsvtBgngDt < :end AND r.rsvtEndDt > :begin ORDER BY r.rsvtBgngDt ASC, r.rsvtSn ASC")
     List<Booking> findBookings(@Param("begin") LocalDateTime begin, @Param("end") LocalDateTime end);
 
-    @Query("SELECT r FROM Reservation r WHERE r.bkrId = :bkrId AND r.rsvtEndDt > :now ORDER BY r.rsvtBgngDt ASC, r.rsvtSn ASC")
-    Page<Reservation> findUpcoming(@Param("bkrId") String bkrId, @Param("now") LocalDateTime now, Pageable pageable);
+    String MINE_BASE = "SELECT r FROM Reservation r JOIN ReservationResource res ON res.rsrcSn = r.rsrcSn "
+            + "WHERE r.bkrId = :bkrId "
+            + "AND (:rsrcSeCd = 'ALL' OR res.rsrcSeCd = :rsrcSeCd) "
+            + "AND (:cancelledFilter = 'ALL' OR (:cancelledFilter = 'Y' AND r.rsvtRtrcnDt IS NOT NULL) "
+            + "OR (:cancelledFilter = 'N' AND r.rsvtRtrcnDt IS NULL)) "
+            + "AND (LOWER(r.rsvtNm) LIKE :keyword ESCAPE '!' OR LOWER(res.rsrcNm) LIKE :keyword ESCAPE '!') ";
 
-    @Query("SELECT r FROM Reservation r WHERE r.bkrId = :bkrId AND r.rsvtEndDt <= :now ORDER BY r.rsvtBgngDt DESC, r.rsvtSn DESC")
-    Page<Reservation> findPast(@Param("bkrId") String bkrId, @Param("now") LocalDateTime now, Pageable pageable);
+    @Query(MINE_BASE + "AND r.rsvtEndDt > :now ORDER BY r.rsvtBgngDt ASC, r.rsvtSn ASC")
+    Page<Reservation> findUpcoming(@Param("bkrId") String bkrId, @Param("now") LocalDateTime now,
+            @Param("rsrcSeCd") String rsrcSeCd, @Param("cancelledFilter") String cancelledFilter,
+            @Param("keyword") String keywordPattern, Pageable pageable);
+
+    @Query(MINE_BASE + "AND r.rsvtEndDt <= :now ORDER BY r.rsvtBgngDt DESC, r.rsvtSn DESC")
+    Page<Reservation> findPast(@Param("bkrId") String bkrId, @Param("now") LocalDateTime now,
+            @Param("rsrcSeCd") String rsrcSeCd, @Param("cancelledFilter") String cancelledFilter,
+            @Param("keyword") String keywordPattern, Pageable pageable);
 }
