@@ -152,7 +152,7 @@ CREATE TABLE tb_task_dmnd_info (
     CONSTRAINT ck_tb_task_dmnd_info_dmnd_ttl CHECK (btrim(dmnd_ttl) <> ''),
     CONSTRAINT ck_tb_task_dmnd_info_dmnd_stts_cd CHECK (dmnd_stts_cd IN ('WAIT', 'DOING', 'DONE', 'RJCT', 'RTRCN')),
     CONSTRAINT ck_tb_task_dmnd_info_pic_id CHECK ((dmnd_stts_cd <> 'WAIT' OR pic_id IS NULL) AND (dmnd_stts_cd <> 'DOING' OR pic_id IS NOT NULL)),
-    CONSTRAINT ck_tb_task_dmnd_info_rcpt_dt CHECK (dmnd_stts_cd NOT IN ('DOING', 'DONE') OR rcpt_dt IS NOT NULL),
+    CONSTRAINT ck_tb_task_dmnd_info_rcpt_dt CHECK ((dmnd_stts_cd <> 'DOING' AND dmnd_stts_cd <> 'DONE') OR rcpt_dt IS NOT NULL),
     CONSTRAINT ck_tb_task_dmnd_info_cmptn_dt CHECK ((dmnd_stts_cd = 'DONE' AND cmptn_dt IS NOT NULL) OR (dmnd_stts_cd <> 'DONE' AND cmptn_dt IS NULL)),
     CONSTRAINT ck_tb_task_dmnd_info_version CHECK (version >= 0)
 );
@@ -181,7 +181,8 @@ CREATE TABLE tb_task_dmnd_prcs_hstry (
 );
 
 -- 접수함은 창구의 끝나지 않은 요청을 오래된 순으로 읽는다. 끝난 요청이 쌓여도 부분 색인이 작게 남는다.
-CREATE INDEX ix_tb_task_dmnd_info_open ON tb_task_dmnd_info (dmnd_cnter_sn, task_dmnd_sn) WHERE dmnd_stts_cd IN ('WAIT', 'DOING');
+-- 조건에 IN 을 쓰면 뽑은 정의를 다시 적용할 때 표기가 달라져, 생성 구성의 스키마 대조가 색인이 바뀐 것으로 본다.
+CREATE INDEX ix_tb_task_dmnd_info_open ON tb_task_dmnd_info (dmnd_cnter_sn, task_dmnd_sn) WHERE dmnd_stts_cd = 'WAIT' OR dmnd_stts_cd = 'DOING';
 CREATE INDEX ix_tb_task_dmnd_info_dmnd_cnter_sn ON tb_task_dmnd_info (dmnd_cnter_sn, task_dmnd_sn);
 CREATE INDEX ix_tb_task_dmnd_info_dmnd_user_id ON tb_task_dmnd_info (dmnd_user_id, task_dmnd_sn);
 CREATE INDEX ix_tb_task_dmnd_info_pic_id ON tb_task_dmnd_info (pic_id);
