@@ -95,6 +95,38 @@ describe('GlobalCommandCenter accessibility contract', () => {
     expect(en.shell.commandCenterDialogLabel).toBe(en.shell.quickNav);
   });
 
+  it('띄어쓰기를 보정해 정확한 메뉴부터 보이고 허용된 메뉴의 별칭과 묶음만 찾는다', async () => {
+    mocks.user = { id: 'staff01' };
+    mocks.getHeadMenus.mockResolvedValue([
+      { menuNo: 1, menuNm: '나의 업무', children: [
+        { menuNo: 2, menuNm: '업무 요청', modernRoute: '/requests', menuOrdr: 2 },
+        { menuNo: 3, menuNm: '회의실·차량 예약', modernRoute: '/reservations', menuOrdr: 4 },
+        { menuNo: 4, menuNm: '메모보고 관리', modernRoute: '/admin/operation/memo-reports', menuOrdr: 7 },
+      ] },
+      { menuNo: 5, menuNm: '메일 발송 이력', modernRoute: '/admin/collaboration/mail-history' },
+      { menuNo: 6, menuNm: '메일발송', modernRoute: '/admin/collaboration/mail-send' },
+    ]);
+    const user = userEvent.setup();
+    renderCommandCenter();
+    await openFromTrigger(user);
+    await screen.findByRole('option', { name: '메일발송' });
+    const input = screen.getByRole('combobox');
+    const searchMenus = (value: string) => {
+      fireEvent.change(input, { target: { value } });
+      return screen.getAllByRole('option').slice(0, -1).map(option => option.getAttribute('aria-label'));
+    };
+    expect(searchMenus('메일 발송')).toEqual(['메일발송', '메일 발송 이력']);
+    expect(searchMenus('업무요청')).toEqual(['나의 업무 > 업무 요청']);
+    expect(searchMenus('메모 보고')).toEqual(['나의 업무 > 메모보고 관리']);
+    expect(searchMenus('회의실 예약')).toEqual(['나의 업무 > 회의실·차량 예약']);
+    expect(searchMenus('업무·일정')).toEqual(['나의 업무 > 업무 요청', '나의 업무 > 회의실·차량 예약']);
+    expect(searchMenus('받은 보고')).toEqual([]);
+    expect(searchMenus('·')).toEqual([]);
+    searchMenus('메일 발송');
+    await user.keyboard('{Enter}');
+    expect(mocks.push).toHaveBeenCalledWith('/admin/collaboration/mail-send');
+  });
+
   it('열린 명령센터도 메뉴 무효화 시 과거 항목을 감추고 회수된 응답을 반영한다', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     mocks.getHeadMenus.mockResolvedValueOnce([{ menuNo: 88, menuNm: '회수될 메뉴', modernRoute: '/old-menu' }]);

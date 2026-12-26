@@ -238,6 +238,33 @@ class MenuInformationArchitectureMigrationIntegrationTest extends SharedPostgres
         }
     }
 
+    @Test
+    @DisplayName("업무별 배치는 기본 구역만 정렬하고, 이름·순서·탭을 바꾼 구역과 표시 배정을 보존한다")
+    void v2185OrdersOnlyUnmodifiedSiblingSets() throws Exception {
+        resetPublicSchema();
+        try {
+            AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.184")));
+            try (var connection = openConnection(); var statement = connection.createStatement()) {
+                statement.executeUpdate("UPDATE tb_menu_info SET menu_nm='기관 쪽지' WHERE modern_route='/note'");
+                statement.executeUpdate("UPDATE tb_menu_info SET menu_ordr=12 WHERE modern_route='/admin/operation/events'");
+                statement.executeUpdate("UPDATE tb_menu_info SET modern_route='/admin/help/faq?tab=LOCAL' WHERE modern_route='/admin/help/faq?tab=QNA'");
+                String grants = digest(statement, "tb_authrt_grnt_map", "");
+                String custom = "WHERE up_menu_sn IN (SELECT menu_sn FROM tb_menu_info WHERE menu_nm IN ('메시지·연락처','업무 지원','소통·지식')) OR use_yn='N'";
+                String preserved = digest(statement, "tb_menu_info", custom);
+                flyway(MigrationVersion.fromVersion("2.185")).migrate();
+
+                assertThat(digest(statement, "tb_authrt_grnt_map", "")).isEqualTo(grants);
+                assertThat(digest(statement, "tb_menu_info", custom)).isEqualTo(preserved);
+                assertThat(number(statement, "SELECT menu_ordr FROM tb_menu_info WHERE modern_route='/requests'")).isEqualTo(2);
+                assertThat(number(statement, "SELECT menu_ordr FROM tb_menu_info WHERE modern_route='/reports'")).isEqualTo(8);
+                assertThat(number(statement, "SELECT menu_ordr FROM tb_menu_info WHERE modern_route='/admin/system/logs'")).isEqualTo(1);
+                assertThat(number(statement, "SELECT menu_ordr FROM tb_menu_info WHERE modern_route='/admin/system/hpcm'")).isEqualTo(6);
+            }
+        } finally {
+            resetPublicSchema();
+        }
+    }
+
     private void resetPublicSchema() throws SQLException {
         try (Connection connection=openConnection(); Statement statement=connection.createStatement()) {
             connection.setAutoCommit(true);

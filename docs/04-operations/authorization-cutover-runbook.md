@@ -352,6 +352,22 @@ SELECT count(*) AS menus, count(*) FILTER (WHERE use_yn = 'Y') AS active_menus F
 - 즐겨찾기: 백업이나 기록한 출력 없이는 되살릴 수 없다.
 - 배정: `migration:2.163` 이력의 `authrt_cd`와 `authrt_type_cd` `'NAVIGATION'`, `authrt_grnt_cd`로 넣고, 그 배정마다 `GROUP_GRANT`/`ADD` 이력을 남긴다.
 
+## 기본 메뉴 순서 조정(V2_185)
+
+[업무별 순서 이관](../../api-server/src/main/resources/db/migration/V2_185__group_default_menu_order_by_task.sql)은 상위 경로와 활성 형제 전체의 이름·주소(탭 포함)·순서가 기본 구성에 맞는 구역에서만 순서와 수정자·수정일시를 갱신한다. 변경한 구역은 통째로 건너뛴다. 환경별 메뉴 번호를 유지하며 권한과 즐겨찾기는 바꾸지 않는다.
+
+- 적용 전에는 다른 메뉴 편집과 배포를 멈추고 백업한다. Flyway 대기 목록과 해당 환경의 메뉴·권한 배정·즐겨찾기를 확인한다. SQL의 `WITH sections`부터 마지막 `UPDATE` 직전까지 읽고 아래 조회를 이어 붙여 구역별 대상 행을 확인한다. 기본값은 나의 업무 10, 소통·지식 직속 3, 메시지·연락처 2, 콘텐츠 운영 2, 업무 지원 5, 로그·모니터링 8건이다. 승인 내역과 다르면 멈춘다.
+
+```sql
+SELECT s.section_nm, count(*)
+  FROM siblings s JOIN unchanged u ON u.up_menu_sn = s.up_menu_sn
+ WHERE s.menu_ordr <> s.new_ordr
+ GROUP BY s.section_nm;
+```
+
+- 다른 쓰기와 충돌해 `NOWAIT` 잠금이 실패하면 작업 종료를 확인하고 대상 조회와 백업부터 다시 진행한다. 적용 후에는 Flyway 검증과 같은 조회의 결과가 0행인지 확인한다. 백업과 메뉴 번호별로 대조해 대상 행의 `menu_ordr`, `last_mdfr_id`, `mdfcn_dt` 외 차이가 없고 배정과 즐겨찾기가 그대로인지 확인한다.
+- 복구가 필요하면 백업을 격리 DB에 복원한다. 이후 편집이 없는지 확인하고 해당 환경의 메뉴 번호로 변경된 행의 세 열만 되돌리는 후속 이관을 승인받는다. 이미 적용된 파일과 Flyway 이력은 직접 고치지 않는다.
+
 ## 2026-09-11 OCI 메뉴 재편 적용 결과
 
 사용자가 승인한 [ADR-0017](../02-architecture/decisions/ADR-0017-task-oriented-menu-navigation.md)의 메뉴 재편을 2026-09-11 13:09 KST에 적용했다. 실행 전 OCI에서 V2_99, 구 6개 테이블 부재와 기존 Contract 감사 1건을 확인했다. 이번 실행은 이미 완료된 Contract나 계정 활성화를 반복하지 않았다.

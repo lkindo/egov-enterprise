@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useEffect, useMemo, useRef } from 'react';
+import { Fragment, use, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'use-intl';
@@ -18,6 +18,7 @@ import { NavBookmarkSlot, NavItem, NavQueryScope, RecentMenuRecorder } from './N
 import { NavBookmarkToggle } from './NavBookmarkToggle';
 import { useAuth } from '@/contexts/AuthContext';
 import { openableMenus } from '@/lib/navigation/openable-menus';
+import { workSections } from '@/lib/navigation/menu-sections';
 import { findActiveMenu, walkMenuTree } from '@/lib/navigation/active-menu';
 import { resolveMenuInternalRoute } from '@/lib/navigation/internal-route';
 import { useMenuBookmarkCleanup, useMenuBookmarks } from '@/hooks/api/use-menu-bookmarks';
@@ -135,6 +136,7 @@ export function Sidebar({
   });
   const assignedMenus = queriedLeftMenus ?? prefetchedLeftMenus;
   const menus = useMemo(() => openableMenus(assignedMenus, user), [assignedMenus, user]);
+  const sections = workSections(activeTopMenu, menus);
   const menuTree = useMemo(() => topMenus.map((menu) => menu.menuNo === effectiveActiveMenuNo
     ? { ...menu, children: menus } : menu), [topMenus, effectiveActiveMenuNo, menus]);
 
@@ -215,7 +217,10 @@ export function Sidebar({
           {/* [2026-11-26 ADR-0063] 서랍으로 쓰는 폭(lg 미만, 머리글에 언어 선택기를 둘 자리가 없는 폭)은 서랍 맨 위에서 언어를 고른다. */}
           <LocaleSwitcher className="mb-6 self-start lg:hidden" />
 
-          <nav className="flex-1 space-y-1" aria-label={t('sidebarNavLabel')}>
+          <nav
+            className={cn('flex-1 space-y-1', sections.length > 0 && 'xl:space-y-0')}
+            aria-label={t('sidebarNavLabel')}
+          >
             <div
               role="group"
               aria-labelledby="sidebar-domain-heading"
@@ -329,7 +334,14 @@ export function Sidebar({
                 <RecentMenuRecorder userKey={user?.id} />
                 <NavBookmarkSlot value={renderNavBookmark}>
                   {menus.map((item, index) => (
-                    <NavItem key={item.menuNo || `menu-${index}`} item={item} />
+                    <Fragment key={item.menuNo || `menu-${index}`}>
+                      {sections[index] && sections[index] !== sections[index - 1] && (
+                        <h2 className={cn('px-3 pb-1 text-xs font-semibold text-muted-foreground', index > 0 && 'pt-3')}>
+                          {t(sections[index])}
+                        </h2>
+                      )}
+                      <NavItem item={item} />
+                    </Fragment>
                   ))}
                 </NavBookmarkSlot>
               </NavQueryScope>
