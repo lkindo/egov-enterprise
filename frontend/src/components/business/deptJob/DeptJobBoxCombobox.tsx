@@ -44,6 +44,15 @@ export function DeptJobBoxCombobox({
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
 
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) {
+      setSearchInput('');
+      setDebouncedSearch('');
+      setPage(1);
+    }
+  };
+
   useEffect(() => {
     const trimmed = searchInput.trim();
     const timer = setTimeout(() => {
@@ -93,17 +102,7 @@ export function DeptJobBoxCombobox({
       : String(box.deptTaskBoxNm ?? box.deptTaskBoxSn);
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) {
-          setSearchInput('');
-          setDebouncedSearch('');
-          setPage(1);
-        }
-      }}
-    >
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <button
           id={id}
@@ -154,7 +153,7 @@ export function DeptJobBoxCombobox({
                 type="button"
                 role="option"
                 aria-selected={value === 0}
-                onClick={() => { onChange(0, null); setOpen(false); }}
+                onClick={() => { onChange(0, null); handleOpenChange(false); }}
                 className={cn(
                   'flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-muted hover:text-foreground',
                   value === 0 ? 'bg-primary/10 font-bold text-foreground' : 'font-medium text-foreground',
@@ -169,7 +168,7 @@ export function DeptJobBoxCombobox({
                 type="button"
                 role="option"
                 aria-selected={value === UNASSIGNED_BOX_SN}
-                onClick={() => { onChange(UNASSIGNED_BOX_SN, null); setOpen(false); }}
+                onClick={() => { onChange(UNASSIGNED_BOX_SN, null); handleOpenChange(false); }}
                 className={cn(
                   'flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-muted hover:text-foreground',
                   value === UNASSIGNED_BOX_SN ? 'bg-primary/10 font-bold text-foreground' : 'font-medium text-foreground',
@@ -188,7 +187,7 @@ export function DeptJobBoxCombobox({
                     type="button"
                     role="option"
                     aria-selected={selected}
-                    onClick={() => { onChange(box.deptTaskBoxSn, box); setOpen(false); }}
+                    onClick={() => { onChange(box.deptTaskBoxSn, box); handleOpenChange(false); }}
                     className={cn(
                       'flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-muted hover:text-foreground',
                       selected ? 'bg-primary/10 font-bold text-foreground' : 'font-medium text-foreground',

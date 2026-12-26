@@ -369,6 +369,31 @@ describe('DeptJobListSection 고도화 조회조건(v2)', () => {
     await waitFor(() => expect(lastQuery()).toMatchObject({ unassignedBox: true }));
     expect(lastQuery().deptTaskBoxSn).toBeUndefined();
     expect(lastQuery().deptId).toBeUndefined();
+    await user.click(screen.getByTestId('dept-job-box-combobox'));
+    expect(screen.getByPlaceholderText('업무함 이름 검색')).toHaveValue('');
+  });
+
+  it('업무함을 두 번째 쪽에서 선택한 뒤 다른 부서의 업무함은 첫 쪽부터 보여 준다', async () => {
+    mocks.permissions = ['DEPT_JOB_READ', 'DEPT_JOB_UPDATE_ALL', 'DEPT_READ', 'DEPT_BOX_READ'];
+    window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({ jobScope: 'dept' }));
+    mocks.getDeptJobBoxes.mockImplementation(async ({ page, deptId }) => {
+      const box = { deptTaskBoxSn: 101, deptTaskBoxNm: '회계 업무함', deptId: 'D1' };
+      if (deptId === 'D2') {
+        return pageOf(page === 1 ? [{ deptTaskBoxSn: 8, deptTaskBoxNm: '인사 업무함', deptId }] : [], { page, total: 1 });
+      }
+      return pageOf(page === 2 ? [box] : [{ deptTaskBoxSn: 1, deptTaskBoxNm: '기획 업무함' }], { page, total: 101, totalPage: 2 });
+    });
+    const user = setup();
+    await screen.findByText('예산 점검');
+    await user.click(screen.getByRole('button', { name: /상세 조건/ }));
+    await user.click(screen.getByTestId('dept-job-box-combobox'));
+    await user.click(await screen.findByRole('button', { name: '다음' }));
+    await user.click(await screen.findByRole('option', { name: /회계 업무함/ }));
+    await user.selectOptions(screen.getByLabelText('부서'), 'D2');
+    await user.click(screen.getByTestId('dept-job-box-combobox'));
+
+    expect(mocks.getDeptJobBoxes.mock.lastCall?.[0]).toMatchObject({ deptId: 'D2', page: 1 });
+    expect(await screen.findByRole('option', { name: '인사 업무함' })).toBeVisible();
   });
 
   it('관리자 부서 전체에서 부서를 바꾸면 선택한 업무함을 함께 초기화한다', async () => {
@@ -411,7 +436,7 @@ describe('DeptJobListSection 고도화 조회조건(v2)', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
-  it('타 부서 업무함 403 은 보이는 행이 있으면 유지하고 프리필은 막으며 0건이면 해제한다', async () => {
+  it('타 부서 업무함 403 은 보이는 행이 있으면 조건을 유지하고 등록 화면에 미리 채우지 않는다', async () => {
     window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({ deptTaskBoxSn: 77 }));
     mocks.getDeptJobBox.mockRejectedValue({ response: { status: 403 } });
     const user = setup();
