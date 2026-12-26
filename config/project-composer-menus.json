@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "sourceMigrationHash": "f22ad78982c5e2e81058d5db7670394ca3573fd010b0e1cda5642d345243bf9f",
+  "sourceMigrationHash": "b8a4390b1d21ce5f32e47770586927ebebc53175af098bb659bcef6623cb67d6",
   "menus": [
     {
       "menu_sn": 1000000,
@@ -791,6 +791,26 @@
       "modern_route": "/reports",
       "use_yn": "Y",
       "del_yn": "N"
+    },
+    {
+      "menu_sn": 9040408,
+      "up_menu_sn": 1000000,
+      "menu_ordr": 11,
+      "menu_nm": "업무 요청",
+      "menu_expln": "전산·시설처럼 다른 부서의 도움이 필요한 일을 창구에 요청",
+      "modern_route": "/requests",
+      "use_yn": "Y",
+      "del_yn": "N"
+    },
+    {
+      "menu_sn": 9040409,
+      "up_menu_sn": 2030000,
+      "menu_ordr": 5,
+      "menu_nm": "요청 창구 관리",
+      "menu_expln": "업무 요청을 받는 창구와 담당자의 등록·수정",
+      "modern_route": "/admin/operation/request-desks",
+      "use_yn": "Y",
+      "del_yn": "N"
     }
   ],
   "navigation": [
@@ -1103,6 +1123,14 @@
       "menu_sn": 9040407
     },
     {
+      "authrt_cd": "ROLE_ADMIN",
+      "menu_sn": 9040408
+    },
+    {
+      "authrt_cd": "ROLE_ADMIN",
+      "menu_sn": 9040409
+    },
+    {
       "authrt_cd": "ROLE_USER",
       "menu_sn": 1000000
     },
@@ -1201,6 +1229,10 @@
     {
       "authrt_cd": "ROLE_USER",
       "menu_sn": 9040407
+    },
+    {
+      "authrt_cd": "ROLE_USER",
+      "menu_sn": 9040408
     }
   ]
 }

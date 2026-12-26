@@ -3413,5 +3413,138 @@
     "handler": "nuri.api.controller.business.reservation.ReservationResourceAdminApiController#updateReservationResource",
     "access": "PERMISSION",
     "permission": "RSRC_UPDATE"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-requests/desks",
+    "handler": "nuri.api.controller.business.workrequest.WorkRequestApiController#getWorkRequestDesks",
+    "access": "PERMISSION",
+    "permission": "TASK_DMND_READ"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-requests/mine",
+    "handler": "nuri.api.controller.business.workrequest.WorkRequestApiController#getMyWorkRequests",
+    "access": "PERMISSION",
+    "permission": "TASK_DMND_READ"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-requests/inbox",
+    "handler": "nuri.api.controller.business.workrequest.WorkRequestApiController#getWorkRequestInbox",
+    "access": "PERMISSION",
+    "permission": "TASK_DMND_READ"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-requests/{taskDmndSn}",
+    "handler": "nuri.api.controller.business.workrequest.WorkRequestApiController#getWorkRequest",
+    "access": "PERMISSION",
+    "permission": "TASK_DMND_READ"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-requests",
+    "handler": "nuri.api.controller.business.workrequest.WorkRequestApiController#createWorkRequest",
+    "access": "PERMISSION",
+    "permission": "TASK_DMND_CREATE"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/work-requests/{taskDmndSn}",
+    "handler": "nuri.api.controller.business.workrequest.WorkRequestApiController#updateWorkRequest",
+    "access": "PERMISSION",
+    "permission": "TASK_DMND_UPDATE"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/work-requests/{taskDmndSn}/cancel",
+    "handler": "nuri.api.controller.business.workrequest.WorkRequestApiController#cancelWorkRequest",
+    "access": "PERMISSION",
+    "permission": "TASK_DMND_UPDATE"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/work-requests/{taskDmndSn}/assign",
+    "handler": "nuri.api.controller.business.workrequest.WorkRequestApiController#assignWorkRequest",
+    "access": "PERMISSION",
+    "permission": "TASK_DMND_UPDATE"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/work-requests/{taskDmndSn}/transfer",
+    "handler": "nuri.api.controller.business.workrequest.WorkRequestApiController#transferWorkRequest",
+    "access": "PERMISSION",
+    "permission": "TASK_DMND_UPDATE"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/work-requests/{taskDmndSn}/reject",
+    "handler": "nuri.api.controller.business.workrequest.WorkRequestApiController#rejectWorkRequest",
+    "access": "PERMISSION",
+    "permission": "TASK_DMND_UPDATE"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/work-requests/{taskDmndSn}/complete",
+    "handler": "nuri.api.controller.business.workrequest.WorkRequestApiController#completeWorkRequest",
+    "access": "PERMISSION",
+    "permission": "TASK_DMND_UPDATE"
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/v1/work-requests/{taskDmndSn}/reopen",
+    "handler": "nuri.api.controller.business.workrequest.WorkRequestApiController#reopenWorkRequest",
+    "access": "PERMISSION",
+    "permission": "TASK_DMND_UPDATE"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/work-requests/{taskDmndSn}/records",
+    "handler": "nuri.api.controller.business.workrequest.WorkRequestApiController#getWorkRequestRecords",
+    "access": "PERMISSION",
+    "permission": "TASK_DMND_READ"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/work-requests/{taskDmndSn}/records",
+    "handler": "nuri.api.controller.business.workrequest.WorkRequestApiController#createWorkRequestTalk",
+    "access": "PERMISSION",
+    "permission": "TASK_DMND_UPDATE"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/work-requests/{taskDmndSn}/records/{recordSn}",
+    "handler": "nuri.api.controller.business.workrequest.WorkRequestApiController#deleteWorkRequestTalk",
+    "access": "PERMISSION",
+    "permission": "TASK_DMND_UPDATE"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/operation/request-desks",
+    "handler": "nuri.api.controller.business.workrequest.RequestDeskAdminApiController#getRequestDesks",
+    "access": "PERMISSION",
+    "permission": "DMND_CNTER_READ"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/admin/operation/request-desks/{dmndCnterSn}",
+    "handler": "nuri.api.controller.business.workrequest.RequestDeskAdminApiController#getRequestDesk",
+    "access": "PERMISSION",
+    "permission": "DMND_CNTER_READ"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/admin/operation/request-desks",
+    "handler": "nuri.api.controller.business.workrequest.RequestDeskAdminApiController#createRequestDesk",
+    "access": "PERMISSION",
+    "permission": "DMND_CNTER_CREATE"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/admin/operation/request-desks/{dmndCnterSn}",
+    "handler": "nuri.api.controller.business.workrequest.RequestDeskAdminApiController#updateRequestDesk",
+    "access": "PERMISSION",
+    "permission": "DMND_CNTER_UPDATE"
   }
 ]

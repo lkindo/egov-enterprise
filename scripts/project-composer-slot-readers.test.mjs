@@ -178,7 +178,7 @@ test('in this repository three contributions are read as values by another featu
     'frontend/src/extensions/memoreport/shell-links.ts': ['report <- frontend/src/components/business/work-hub/work-hub-tabs.tsx'],
     'frontend/src/extensions/notification/delivery-channels.ts': ['core <- frontend/src/lib/delivery-channels.ts',
       'informalsanction <- frontend/src/lib/delivery-channels.ts', 'memoreport <- frontend/src/lib/delivery-channels.ts',
-      'schedule <- frontend/src/lib/delivery-channels.ts'],
+      'schedule <- frontend/src/lib/delivery-channels.ts', 'workrequest <- frontend/src/lib/delivery-channels.ts'],
   });
 });
 

@@ -4462,6 +4462,86 @@
       "unverifiedFields": []
     },
     {
+      "route": "/admin/operation/request-desks",
+      "source": "frontend/src/app/admin/operation/request-desks/page.tsx",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
+      "roles": [
+        "ADMIN",
+        "SYSTEM"
+      ],
+      "surface": "admin-console",
+      "status": "live",
+      "dataSource": "work-requests-api",
+      "supportedActions": [
+        "create",
+        "edit",
+        "view-list"
+      ],
+      "profileOwners": [
+        "demo"
+      ],
+      "directProjectionProfiles": [
+        "demo"
+      ],
+      "journeys": [],
+      "visibleLabel": "요청 창구 관리",
+      "menuExposure": "visible",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "work-request.desks",
+          "status": "live",
+          "dataSource": "work-requests-api",
+          "actions": [
+            "create",
+            "edit",
+            "view-list"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "ADMIN|SYSTEM",
+          "visibleLabel": "요청 창구 등록·수정·조회",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-26",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/work-requests.spec.ts",
+              "test": "창구에 요청하면 담당자가 맡아 대화하고 넘기며, 새 담당자가 완료한 뒤 요청자가 다시 연다",
+              "actions": [
+                "create",
+                "edit",
+                "view-list"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/workrequest/RequestDeskAdminApiController.java",
+            "api-server/src/test/java/nuri/api/controller/business/workrequest/WorkRequestApiControllerTest.java",
+            "business-app/src/main/java/nuri/business/service/workrequest/RequestDeskService.java",
+            "business-app/src/test/java/nuri/business/service/workrequest/RequestDeskServiceTest.java",
+            "frontend/e2e/journeys/work-requests.spec.ts",
+            "frontend/src/app/admin/operation/request-desks/RequestDesksClient.tsx",
+            "frontend/src/app/admin/operation/request-desks/page.tsx"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/admin/operation/request-desks/page.tsx",
+        "frontend/src/proxy.ts"
+      ],
+      "unverifiedFields": []
+    },
+    {
       "route": "/admin/operation/resources",
       "source": "frontend/src/app/admin/operation/resources/page.tsx",
       "sourceShellAccess": "admin-system",
@@ -13188,6 +13268,314 @@
         "config/modules/presets.json",
         "frontend/next.config.ts",
         "frontend/src/app/reports/sent/page.tsx",
+        "frontend/src/proxy.ts"
+      ],
+      "unverifiedFields": []
+    },
+    {
+      "route": "/requests",
+      "source": "frontend/src/app/requests/page.tsx",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
+      "roles": [
+        "USER",
+        "ADMIN",
+        "SYSTEM"
+      ],
+      "surface": "admin-console",
+      "status": "live",
+      "dataSource": "work-requests-api",
+      "supportedActions": [
+        "create",
+        "view-list"
+      ],
+      "profileOwners": [
+        "demo"
+      ],
+      "directProjectionProfiles": [
+        "demo"
+      ],
+      "journeys": [],
+      "visibleLabel": "업무 요청",
+      "menuExposure": "visible",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "work-request.mine",
+          "status": "live",
+          "dataSource": "work-requests-api",
+          "actions": [
+            "view-list"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "ADMIN|SYSTEM|USER",
+          "visibleLabel": "내 업무 요청 목록",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-26",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/work-requests.spec.ts",
+              "test": "창구에 요청하면 담당자가 맡아 대화하고 넘기며, 새 담당자가 완료한 뒤 요청자가 다시 연다",
+              "actions": [
+                "view-list"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/workrequest/WorkRequestApiController.java",
+            "business-app/src/main/java/nuri/business/service/workrequest/WorkRequestService.java",
+            "business-app/src/test/java/nuri/business/service/workrequest/WorkRequestServiceTest.java",
+            "frontend/e2e/journeys/work-requests.spec.ts",
+            "frontend/src/app/requests/MyRequestsClient.tsx",
+            "frontend/src/app/requests/page.tsx"
+          ]
+        },
+        {
+          "id": "work-request.create",
+          "status": "live",
+          "dataSource": "work-requests-api",
+          "actions": [
+            "create"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "ADMIN|SYSTEM|USER",
+          "visibleLabel": "요청하기",
+          "primaryTask": false,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-26",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/work-requests.spec.ts",
+              "test": "창구에 요청하면 담당자가 맡아 대화하고 넘기며, 새 담당자가 완료한 뒤 요청자가 다시 연다",
+              "actions": [
+                "create"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/workrequest/WorkRequestApiController.java",
+            "api-server/src/test/java/nuri/api/controller/business/workrequest/WorkRequestApiControllerTest.java",
+            "business-app/src/main/java/nuri/business/service/workrequest/WorkRequestService.java",
+            "frontend/e2e/journeys/work-requests.spec.ts",
+            "frontend/src/app/requests/page.tsx",
+            "frontend/src/components/business/workrequest/WorkRequestFormDialog.tsx"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/requests/page.tsx",
+        "frontend/src/proxy.ts"
+      ],
+      "unverifiedFields": []
+    },
+    {
+      "route": "/requests/[id]",
+      "source": "frontend/src/app/requests/[id]/page.tsx",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
+      "roles": [
+        "USER",
+        "ADMIN",
+        "SYSTEM"
+      ],
+      "surface": "admin-console",
+      "status": "live",
+      "dataSource": "work-requests-api",
+      "supportedActions": [
+        "assign",
+        "cancel",
+        "edit",
+        "reject",
+        "reply",
+        "submit",
+        "view-detail"
+      ],
+      "profileOwners": [
+        "demo"
+      ],
+      "directProjectionProfiles": [
+        "demo"
+      ],
+      "journeys": [],
+      "visibleLabel": "업무 요청 상세",
+      "menuExposure": "not-menued",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "work-request.detail",
+          "status": "live",
+          "dataSource": "work-requests-api",
+          "actions": [
+            "reply",
+            "view-detail"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "owner|OPERATOR",
+          "visibleLabel": "요청 상세와 대화",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-26",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/work-requests.spec.ts",
+              "test": "창구에 요청하면 담당자가 맡아 대화하고 넘기며, 새 담당자가 완료한 뒤 요청자가 다시 연다",
+              "actions": [
+                "reply",
+                "view-detail"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/workrequest/WorkRequestApiController.java",
+            "business-app/src/main/java/nuri/business/service/workrequest/WorkRequestRecordService.java",
+            "business-app/src/test/java/nuri/business/service/workrequest/WorkRequestRecordServiceTest.java",
+            "frontend/e2e/journeys/work-requests.spec.ts",
+            "frontend/src/app/requests/[id]/WorkRequestDetailClient.tsx",
+            "frontend/src/app/requests/[id]/page.tsx",
+            "frontend/src/components/business/workrequest/WorkRequestRecords.tsx"
+          ]
+        },
+        {
+          "id": "work-request.process",
+          "status": "live",
+          "dataSource": "work-requests-api",
+          "actions": [
+            "assign",
+            "cancel",
+            "edit",
+            "reject",
+            "submit"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "owner|OPERATOR",
+          "visibleLabel": "맡기·넘기기·반려·완료와 요청자의 수정·취소·다시 열기",
+          "primaryTask": false,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-26",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/work-requests.spec.ts",
+              "test": "창구에 요청하면 담당자가 맡아 대화하고 넘기며, 새 담당자가 완료한 뒤 요청자가 다시 연다",
+              "actions": [
+                "assign",
+                "cancel",
+                "edit",
+                "reject",
+                "submit"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/workrequest/WorkRequestApiController.java",
+            "api-server/src/test/java/nuri/api/controller/business/workrequest/WorkRequestApiControllerTest.java",
+            "business-app/src/main/java/nuri/business/service/workrequest/WorkRequestService.java",
+            "business-app/src/test/java/nuri/business/service/workrequest/WorkRequestServiceTest.java",
+            "frontend/e2e/journeys/work-requests.spec.ts",
+            "frontend/src/app/requests/[id]/WorkRequestDetailClient.tsx",
+            "frontend/src/app/requests/[id]/page.tsx",
+            "frontend/src/components/business/workrequest/WorkRequestStepDialog.tsx"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/requests/[id]/page.tsx",
+        "frontend/src/proxy.ts"
+      ],
+      "unverifiedFields": []
+    },
+    {
+      "route": "/requests/desk",
+      "source": "frontend/src/app/requests/desk/page.tsx",
+      "sourceShellAccess": "admin-system",
+      "shellAccess": "admin-system",
+      "roles": [
+        "USER",
+        "ADMIN",
+        "SYSTEM"
+      ],
+      "surface": "admin-console",
+      "status": "live",
+      "dataSource": "work-requests-api",
+      "supportedActions": [
+        "view-list"
+      ],
+      "profileOwners": [
+        "demo"
+      ],
+      "directProjectionProfiles": [
+        "demo"
+      ],
+      "journeys": [],
+      "visibleLabel": "업무 요청 접수함",
+      "menuExposure": "not-menued",
+      "decisionSafe": false,
+      "routing": {
+        "kind": "page"
+      },
+      "observedPageRedirectCalls": [],
+      "owner": "product/UX + domain owner",
+      "capabilities": [
+        {
+          "id": "work-request.inbox",
+          "status": "live",
+          "dataSource": "work-requests-api",
+          "actions": [
+            "view-list"
+          ],
+          "unsupportedVisibleActions": [],
+          "actorScope": "OPERATOR",
+          "visibleLabel": "담당하는 창구의 요청 목록",
+          "primaryTask": true,
+          "decisionSafe": false,
+          "evidenceLevel": "E4",
+          "lastVerifiedAt": "2026-12-26",
+          "owner": "product/UX + domain owner",
+          "roundtrips": [
+            {
+              "spec": "frontend/e2e/journeys/work-requests.spec.ts",
+              "test": "창구에 요청하면 담당자가 맡아 대화하고 넘기며, 새 담당자가 완료한 뒤 요청자가 다시 연다",
+              "actions": [
+                "view-list"
+              ]
+            }
+          ],
+          "evidence": [
+            "api-server/src/main/java/nuri/api/controller/business/workrequest/WorkRequestApiController.java",
+            "business-app/src/main/java/nuri/business/service/workrequest/WorkRequestService.java",
+            "business-app/src/test/java/nuri/business/service/workrequest/WorkRequestServiceTest.java",
+            "frontend/e2e/journeys/work-requests.spec.ts",
+            "frontend/src/app/requests/desk/RequestInboxClient.tsx",
+            "frontend/src/app/requests/desk/page.tsx"
+          ]
+        }
+      ],
+      "evidence": [
+        "config/modules/presets.json",
+        "frontend/next.config.ts",
+        "frontend/src/app/requests/desk/page.tsx",
         "frontend/src/proxy.ts"
       ],
       "unverifiedFields": []

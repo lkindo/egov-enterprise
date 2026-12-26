@@ -59,6 +59,10 @@
       "description": "게시글 만족도 API"
     },
     {
+      "name": "Work Request",
+      "description": "업무 요청 API"
+    },
+    {
       "name": "Department Management",
       "description": "시스템 부서 관리 API (Admin)"
     },
@@ -89,6 +93,10 @@
     {
       "name": "LoginLog",
       "description": "로그인 로그 관리 API (Admin)"
+    },
+    {
+      "name": "Request Desk Admin",
+      "description": "요청 창구 관리 API"
     },
     {
       "name": "MenuAdmin",
@@ -300,6 +308,190 @@
     }
   ],
   "paths": {
+    "/api/v1/work-requests/{taskDmndSn}": {
+      "get": {
+        "tags": [
+          "Work Request"
+        ],
+        "summary": "업무 요청 상세",
+        "description": "요청자이거나 지금 그 창구의 담당자이거나 전체 조회 권한이 있어야 합니다. 아니면 없는 요청과 같은 404 입니다. 첨부는 요청자와 담당자에게만 싣습니다.",
+        "operationId": "getWorkRequest",
+        "parameters": [
+          {
+            "name": "taskDmndSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseWorkRequestDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Work Request"
+        ],
+        "summary": "업무 요청 수정",
+        "description": "아무도 맡은 적이 없는 내 요청의 제목·내용·희망일·첨부를 고칩니다.",
+        "operationId": "updateWorkRequest",
+        "parameters": [
+          {
+            "name": "taskDmndSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkRequestUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013), 이미 담당자가 맡은 적이 있거나 끝난 요청임 (code: C014)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/work-reports/{rptpSn}": {
       "get": {
         "tags": [
@@ -11813,6 +12005,190 @@
         }
       }
     },
+    "/api/v1/admin/operation/request-desks/{dmndCnterSn}": {
+      "get": {
+        "tags": [
+          "Request Desk Admin"
+        ],
+        "summary": "요청 창구 관리 상세",
+        "description": "담당자 명단과 담당자를 넣고 뺀 최근 기록 50건을 함께 돌려줍니다.",
+        "operationId": "getRequestDesk",
+        "parameters": [
+          {
+            "name": "dmndCnterSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseRequestDeskDetailDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Request Desk Admin"
+        ],
+        "summary": "요청 창구 수정",
+        "description": "자기 자신은 담당자로 새로 넣지 못하고, 진행 중인 요청을 맡은 담당자는 빼지 못합니다. 사용 안 함으로 바꾸면 새 요청과 넘기기를 막고 이미 받은 요청은 끝까지 처리합니다.",
+        "operationId": "updateRequestDesk",
+        "parameters": [
+          {
+            "name": "dmndCnterSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDeskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013), 같은 이름의 창구가 있음 (code: C008), 빼려는 담당자가 진행 중인 요청을 맡고 있음 (code: C014)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/operation/external-hr/{evntSn}/{otsdHrId}": {
       "get": {
         "tags": [
@@ -13808,6 +14184,295 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-requests": {
+      "post": {
+        "tags": [
+          "Work Request"
+        ],
+        "summary": "업무 요청",
+        "description": "창구를 골라 요청합니다. 요청자는 로그인한 사람입니다. 첨부는 다른 업무가 쓰지 않는 묶음이어야 합니다.",
+        "operationId": "createWorkRequest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkRequestCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseLong"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "요청을 받지 않는 창구임 (code: C014)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-requests/{taskDmndSn}/records": {
+      "get": {
+        "tags": [
+          "Work Request"
+        ],
+        "summary": "업무 요청의 대화와 처리 기록",
+        "description": "최근 순입니다. 볼 수 있는 조건은 상세와 같습니다.",
+        "operationId": "getWorkRequestRecords",
+        "parameters": [
+          {
+            "name": "taskDmndSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageResponseWorkRequestRecordDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Work Request"
+        ],
+        "summary": "업무 요청에 말 남기기",
+        "description": "요청자와 창구 담당자가 씁니다. 쓰기 시작할 때 보던 창구를 함께 보냅니다.",
+        "operationId": "createWorkRequestTalk",
+        "parameters": [
+          {
+            "name": "taskDmndSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkRequestTalkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseLong"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "그 사이 요청이 다른 창구로 넘어감 (code: C013)",
             "content": {
               "application/json": {
                 "schema": {
@@ -24759,6 +25424,173 @@
         }
       }
     },
+    "/api/v1/admin/operation/request-desks": {
+      "get": {
+        "tags": [
+          "Request Desk Admin"
+        ],
+        "summary": "요청 창구 관리 목록",
+        "description": "사용 중인 창구를 먼저, 이름 순으로 돌려줍니다.",
+        "operationId": "getRequestDesks",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 10,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageResponseRequestDeskDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Request Desk Admin"
+        ],
+        "summary": "요청 창구 등록",
+        "description": "자기 자신은 담당자로 넣지 못합니다.",
+        "operationId": "createRequestDesk",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDeskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseLong"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "같은 이름의 창구가 있음 (code: C008)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/system/files": {
       "post": {
         "tags": [
@@ -26084,6 +26916,624 @@
           },
           "403": {
             "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-requests/{taskDmndSn}/transfer": {
+      "patch": {
+        "tags": [
+          "Work Request"
+        ],
+        "summary": "업무 요청 넘기기",
+        "description": "창구 담당자가 요청을 다른 창구로 넘깁니다. 넘긴 뒤에는 앞 창구의 담당자가 볼 수 없습니다.",
+        "operationId": "transferWorkRequest",
+        "parameters": [
+          {
+            "name": "taskDmndSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkRequestTransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013), 요청을 받지 않는 창구이거나 끝난 요청임 (code: C014)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-requests/{taskDmndSn}/reopen": {
+      "patch": {
+        "tags": [
+          "Work Request"
+        ],
+        "summary": "업무 요청 다시 열기",
+        "description": "완료한 날부터 7일 안에 요청자가 사유를 적어 다시 엽니다.",
+        "operationId": "reopenWorkRequest",
+        "parameters": [
+          {
+            "name": "taskDmndSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkRequestReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013), 완료한 요청이 아니거나, 7일이 지났거나, 처리할 담당자가 없음 (code: C014)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-requests/{taskDmndSn}/reject": {
+      "patch": {
+        "tags": [
+          "Work Request"
+        ],
+        "summary": "업무 요청 반려",
+        "description": "창구 담당자가 사유를 적어 반려합니다.",
+        "operationId": "rejectWorkRequest",
+        "parameters": [
+          {
+            "name": "taskDmndSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkRequestReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013), 이미 끝난 요청임 (code: C014)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-requests/{taskDmndSn}/complete": {
+      "patch": {
+        "tags": [
+          "Work Request"
+        ],
+        "summary": "업무 요청 완료",
+        "description": "창구 담당자가 처리한 내용을 적어 완료합니다.",
+        "operationId": "completeWorkRequest",
+        "parameters": [
+          {
+            "name": "taskDmndSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkRequestReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013), 아직 맡은 담당자가 없거나 끝난 요청임 (code: C014)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-requests/{taskDmndSn}/cancel": {
+      "patch": {
+        "tags": [
+          "Work Request"
+        ],
+        "summary": "업무 요청 취소",
+        "description": "아무도 맡은 적이 없는 내 요청을 취소합니다.",
+        "operationId": "cancelWorkRequest",
+        "parameters": [
+          {
+            "name": "taskDmndSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkRequestVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013), 이미 담당자가 맡은 적이 있거나 끝난 요청임 (code: C014)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-requests/{taskDmndSn}/assign": {
+      "patch": {
+        "tags": [
+          "Work Request"
+        ],
+        "summary": "업무 요청 맡기",
+        "description": "창구 담당자가 요청을 맡거나 같은 창구의 다른 담당자에게 맡깁니다.",
+        "operationId": "assignWorkRequest",
+        "parameters": [
+          {
+            "name": "taskDmndSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkRequestAssignRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "읽은 버전과 다름 (code: C013), 이미 맡고 있는 담당자이거나 끝난 요청임 (code: C014)",
             "content": {
               "application/json": {
                 "schema": {
@@ -27874,6 +29324,286 @@
           },
           "404": {
             "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-requests/mine": {
+      "get": {
+        "tags": [
+          "Work Request"
+        ],
+        "summary": "내 업무 요청 목록",
+        "description": "내가 한 요청을 최근 순으로 돌려줍니다.",
+        "operationId": "getMyWorkRequests",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "상태로 거르기. OPEN 은 끝나지 않은 요청, CLOSED 는 완료·반려·취소",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "ALL",
+              "enum": [
+                "OPEN",
+                "WAIT",
+                "DOING",
+                "CLOSED",
+                "ALL"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageResponseWorkRequestSummaryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-requests/inbox": {
+      "get": {
+        "tags": [
+          "Work Request"
+        ],
+        "summary": "업무 요청 접수함",
+        "description": "내가 담당하는 창구의 요청입니다. 끝나지 않은 요청은 오래된 순, 끝난 요청을 함께 보면 최근 순입니다. 전체 조회 권한이 있으면 모든 창구의 요청이 보입니다.",
+        "operationId": "getWorkRequestInbox",
+        "parameters": [
+          {
+            "name": "dmndCnterSn",
+            "in": "query",
+            "description": "창구로 거르기",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "상태로 거르기. OPEN 은 끝나지 않은 요청, CLOSED 는 완료·반려·취소",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "OPEN",
+              "enum": [
+                "OPEN",
+                "WAIT",
+                "DOING",
+                "CLOSED",
+                "ALL"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageResponseWorkRequestSummaryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/work-requests/desks": {
+      "get": {
+        "tags": [
+          "Work Request"
+        ],
+        "summary": "요청 창구 목록",
+        "description": "지금 요청을 받는 창구와 내 접수함에서 보는 창구입니다.",
+        "operationId": "getWorkRequestDesks",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListWorkRequestDeskDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
             "content": {
               "application/json": {
                 "schema": {
@@ -41230,6 +42960,98 @@
         }
       }
     },
+    "/api/v1/work-requests/{taskDmndSn}/records/{recordSn}": {
+      "delete": {
+        "tags": [
+          "Work Request"
+        ],
+        "summary": "업무 요청에 남긴 말 지우기",
+        "description": "자기가 쓴 말만 지웁니다. 내용은 저장소에서도 지우고, 지웠다는 사실만 남깁니다.",
+        "operationId": "deleteWorkRequestTalk",
+        "parameters": [
+          {
+            "name": "taskDmndSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "recordSn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "대상을 찾을 수 없음 (code: C003/C007)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류 (code: C004/S001)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/notes/relations/{relationSn}": {
       "delete": {
         "tags": [
@@ -42401,6 +44223,85 @@
   },
   "components": {
     "schemas": {
+      "WorkRequestUpdateRequest": {
+        "type": "object",
+        "description": "업무 요청 수정 요청. 창구는 바꾸지 못한다",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "화면이 읽은 버전",
+            "minimum": 0
+          },
+          "dmndTtl": {
+            "type": "string",
+            "description": "요청제목",
+            "maxLength": 256,
+            "minLength": 0
+          },
+          "dmndCn": {
+            "type": "string",
+            "description": "요청내용",
+            "maxLength": 4000,
+            "minLength": 0
+          },
+          "hopeYmd": {
+            "type": "string",
+            "description": "희망일자(yyyyMMdd)",
+            "pattern": "^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])"
+          },
+          "atchFileSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "첨부파일일련번호. 바꿀 때는 새 묶음을 보낸다"
+          }
+        },
+        "required": [
+          "dmndCn",
+          "dmndTtl",
+          "version"
+        ]
+      },
+      "ApiResponseVoid": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {},
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "FieldErrorItem": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "WorkReportDto": {
         "type": "object",
         "properties": {
@@ -42521,46 +44422,6 @@
           "userNm": {
             "type": "string",
             "description": "이름"
-          }
-        }
-      },
-      "ApiResponseVoid": {
-        "type": "object",
-        "properties": {
-          "success": {
-            "type": "boolean"
-          },
-          "status": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "code": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "data": {},
-          "timestamp": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "errors": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FieldErrorItem"
-            }
-          }
-        }
-      },
-      "FieldErrorItem": {
-        "type": "object",
-        "properties": {
-          "field": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
           }
         }
       },
@@ -46373,6 +48234,55 @@
           "useYn"
         ]
       },
+      "RequestDeskRequest": {
+        "type": "object",
+        "description": "요청 창구 등록·수정 요청",
+        "properties": {
+          "dmndCnterNm": {
+            "type": "string",
+            "description": "요청창구명. 창구끼리 겹치지 않는다",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "dmndCnterExpln": {
+            "type": "string",
+            "description": "요청하는 사람에게 보이는 안내글",
+            "maxLength": 4000,
+            "minLength": 0
+          },
+          "handlerIds": {
+            "type": "array",
+            "description": "담당자의 내부 번호. 저장하는 본인을 새로 넣지 못한다",
+            "items": {
+              "type": "string",
+              "maxLength": 20,
+              "minLength": 0
+            },
+            "maxItems": 20,
+            "minItems": 1
+          },
+          "useYn": {
+            "type": "string",
+            "description": "사용여부",
+            "enum": [
+              "Y",
+              "N"
+            ],
+            "pattern": "^(?:Y|N)$"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "화면이 읽은 버전. 수정할 때 필수",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "dmndCnterNm",
+          "handlerIds",
+          "useYn"
+        ]
+      },
       "ExternalHrDto": {
         "type": "object",
         "properties": {
@@ -47181,6 +49091,44 @@
           }
         }
       },
+      "WorkRequestCreateRequest": {
+        "type": "object",
+        "description": "업무 요청 등록 요청",
+        "properties": {
+          "dmndCnterSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "요청할 창구"
+          },
+          "dmndTtl": {
+            "type": "string",
+            "description": "요청제목",
+            "maxLength": 256,
+            "minLength": 0
+          },
+          "dmndCn": {
+            "type": "string",
+            "description": "요청내용",
+            "maxLength": 4000,
+            "minLength": 0
+          },
+          "hopeYmd": {
+            "type": "string",
+            "description": "희망일자(yyyyMMdd)",
+            "pattern": "^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])"
+          },
+          "atchFileSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "첨부파일일련번호. 다른 업무가 쓰지 않는 묶음이어야 한다"
+          }
+        },
+        "required": [
+          "dmndCn",
+          "dmndCnterSn",
+          "dmndTtl"
+        ]
+      },
       "ApiResponseLong": {
         "type": "object",
         "properties": {
@@ -47212,6 +49160,27 @@
             }
           }
         }
+      },
+      "WorkRequestTalkRequest": {
+        "type": "object",
+        "description": "업무 요청에 말을 남기는 요청",
+        "properties": {
+          "dmndCnterSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "쓰기 시작할 때 보던 창구. 그 사이 창구가 바뀌었으면 저장하지 않는다"
+          },
+          "prcsCn": {
+            "type": "string",
+            "description": "남길 말",
+            "maxLength": 4000,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "dmndCnterSn",
+          "prcsCn"
+        ]
       },
       "UserSignupRequest": {
         "type": "object",
@@ -49867,6 +51836,93 @@
           "sourceVersion"
         ]
       },
+      "WorkRequestTransferRequest": {
+        "type": "object",
+        "description": "업무 요청을 다른 창구로 넘기는 요청",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "화면이 읽은 버전",
+            "minimum": 0
+          },
+          "dmndCnterSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "넘겨받을 창구"
+          },
+          "prcsCn": {
+            "type": "string",
+            "description": "넘기는 사유. 요청자와 새 창구의 담당자가 본다",
+            "maxLength": 4000,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "dmndCnterSn",
+          "prcsCn",
+          "version"
+        ]
+      },
+      "WorkRequestReasonRequest": {
+        "type": "object",
+        "description": "업무 요청의 반려·완료·다시 열기 요청",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "화면이 읽은 버전",
+            "minimum": 0
+          },
+          "prcsCn": {
+            "type": "string",
+            "description": "반려나 다시 여는 사유, 완료하면 처리한 내용",
+            "maxLength": 4000,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "prcsCn",
+          "version"
+        ]
+      },
+      "WorkRequestVersionRequest": {
+        "type": "object",
+        "description": "업무 요청 취소 요청",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "화면이 읽은 버전",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "WorkRequestAssignRequest": {
+        "type": "object",
+        "description": "업무 요청의 담당자를 정하는 요청",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "화면이 읽은 버전",
+            "minimum": 0
+          },
+          "picId": {
+            "type": "string",
+            "description": "맡을 담당자의 내부 번호",
+            "maxLength": 20,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "picId",
+          "version"
+        ]
+      },
       "ScheduleAttendanceRequest": {
         "type": "object",
         "properties": {
@@ -50261,6 +52317,496 @@
           "userId",
           "userNm"
         ]
+      },
+      "ApiResponseWorkRequestDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WorkRequestDto"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "WorkRequestDto": {
+        "type": "object",
+        "description": "업무 요청 상세",
+        "properties": {
+          "taskDmndSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "업무요청일련번호"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "버전"
+          },
+          "dmndCnterSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "지금 요청이 있는 창구"
+          },
+          "dmndCnterNm": {
+            "type": "string",
+            "description": "요청창구명"
+          },
+          "dmndTtl": {
+            "type": "string",
+            "description": "요청제목"
+          },
+          "dmndCn": {
+            "type": "string",
+            "description": "요청내용"
+          },
+          "dmndSttsCd": {
+            "type": "string",
+            "description": "요청상태코드",
+            "enum": [
+              "WAIT",
+              "DOING",
+              "DONE",
+              "RJCT",
+              "RTRCN"
+            ]
+          },
+          "hopeYmd": {
+            "type": "string",
+            "description": "희망일자(yyyyMMdd)"
+          },
+          "atchFileSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "첨부파일일련번호. 요청자와 창구 담당자에게만 싣는다"
+          },
+          "attached": {
+            "type": "boolean",
+            "description": "첨부가 있는가"
+          },
+          "requesterNm": {
+            "type": "string",
+            "description": "요청자명. 계정이 지워졌으면 비어 있다"
+          },
+          "requesterDeptNm": {
+            "type": "string",
+            "description": "요청자의 부서명"
+          },
+          "handlerNm": {
+            "type": "string",
+            "description": "담당자명. 맡은 사람이 없거나 계정이 지워졌으면 비어 있다"
+          },
+          "crtDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "요청한 때"
+          },
+          "rcptDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "처음 맡은 때"
+          },
+          "cmptnDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "완료일시"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "내가 한 요청인가"
+          },
+          "actions": {
+            "type": "array",
+            "description": "지금 내가 할 수 있는 일",
+            "items": {
+              "type": "string",
+              "enum": [
+                "EDIT",
+                "CANCEL",
+                "ASSIGN",
+                "TRANSFER",
+                "REJECT",
+                "COMPLETE",
+                "REOPEN",
+                "TALK"
+              ]
+            }
+          },
+          "candidates": {
+            "type": "array",
+            "description": "맡길 수 있는 담당자. 맡길 수 있을 때만 싣는다",
+            "items": {
+              "$ref": "#/components/schemas/WorkRequestHandler"
+            }
+          }
+        }
+      },
+      "WorkRequestHandler": {
+        "type": "object",
+        "description": "맡길 수 있는 담당자",
+        "properties": {
+          "picId": {
+            "type": "string",
+            "description": "담당자의 내부 번호"
+          },
+          "picNm": {
+            "type": "string",
+            "description": "담당자명"
+          },
+          "me": {
+            "type": "boolean",
+            "description": "나인가"
+          }
+        }
+      },
+      "ApiResponsePageResponseWorkRequestRecordDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PageResponseWorkRequestRecordDto"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "PageResponseWorkRequestRecordDto": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "description": "현재 페이지의 항목",
+            "items": {
+              "$ref": "#/components/schemas/WorkRequestRecordDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "전체 건수"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "현재 페이지 번호(1부터, 요청의 page 와 같다)"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "페이지당 건수"
+          },
+          "totalPage": {
+            "type": "integer",
+            "format": "int32",
+            "description": "전체 페이지 수"
+          }
+        },
+        "required": [
+          "list",
+          "page",
+          "size",
+          "total",
+          "totalPage"
+        ]
+      },
+      "WorkRequestRecordDto": {
+        "type": "object",
+        "description": "업무 요청의 대화와 처리 기록 한 줄",
+        "properties": {
+          "taskDmndPrcsHstrySn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "업무요청처리이력일련번호"
+          },
+          "prcsSeCd": {
+            "type": "string",
+            "description": "처리구분코드",
+            "enum": [
+              "TALK",
+              "RQST",
+              "EDIT",
+              "ASSIGN",
+              "TRANSFER",
+              "RELEASE",
+              "RJCT",
+              "DONE",
+              "REOPEN",
+              "RTRCN"
+            ]
+          },
+          "prcsCn": {
+            "type": "string",
+            "description": "말이나 사유. 지운 말이면 비어 있다"
+          },
+          "actorNm": {
+            "type": "string",
+            "description": "쓰거나 처리한 사람. 계정이 지워졌으면 비어 있다"
+          },
+          "handlerNm": {
+            "type": "string",
+            "description": "맡게 된 담당자. 계정이 지워졌으면 비어 있다"
+          },
+          "selfAssigned": {
+            "type": "boolean",
+            "description": "맡긴 사람과 맡게 된 담당자가 같은 사람인가. 이름이 같은 다른 사람과 구분한다"
+          },
+          "dmndCnterNm": {
+            "type": "string",
+            "description": "이 기록 뒤에 요청이 있던 창구"
+          },
+          "crtDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "일어난 때"
+          },
+          "fromRequester": {
+            "type": "boolean",
+            "description": "요청자가 쓰거나 한 일인가"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "내가 쓰거나 한 일인가"
+          },
+          "erased": {
+            "type": "boolean",
+            "description": "지운 말인가"
+          },
+          "erasable": {
+            "type": "boolean",
+            "description": "지금 내가 지울 수 있는 말인가"
+          }
+        }
+      },
+      "ApiResponsePageResponseWorkRequestSummaryDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PageResponseWorkRequestSummaryDto"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "PageResponseWorkRequestSummaryDto": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "description": "현재 페이지의 항목",
+            "items": {
+              "$ref": "#/components/schemas/WorkRequestSummaryDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "전체 건수"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "현재 페이지 번호(1부터, 요청의 page 와 같다)"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "페이지당 건수"
+          },
+          "totalPage": {
+            "type": "integer",
+            "format": "int32",
+            "description": "전체 페이지 수"
+          }
+        },
+        "required": [
+          "list",
+          "page",
+          "size",
+          "total",
+          "totalPage"
+        ]
+      },
+      "WorkRequestSummaryDto": {
+        "type": "object",
+        "description": "업무 요청 목록의 한 줄",
+        "properties": {
+          "taskDmndSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "업무요청일련번호"
+          },
+          "dmndCnterNm": {
+            "type": "string",
+            "description": "요청창구명"
+          },
+          "dmndTtl": {
+            "type": "string",
+            "description": "요청제목"
+          },
+          "dmndSttsCd": {
+            "type": "string",
+            "description": "요청상태코드",
+            "enum": [
+              "WAIT",
+              "DOING",
+              "DONE",
+              "RJCT",
+              "RTRCN"
+            ]
+          },
+          "requesterNm": {
+            "type": "string",
+            "description": "요청자명. 계정이 지워졌으면 비어 있다"
+          },
+          "requesterDeptNm": {
+            "type": "string",
+            "description": "요청자의 부서명"
+          },
+          "handlerNm": {
+            "type": "string",
+            "description": "담당자명. 맡은 사람이 없거나 계정이 지워졌으면 비어 있다"
+          },
+          "handling": {
+            "type": "boolean",
+            "description": "내가 맡고 있는가"
+          },
+          "hopeYmd": {
+            "type": "string",
+            "description": "희망일자(yyyyMMdd)"
+          },
+          "crtDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "요청한 때"
+          },
+          "cmptnDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "완료일시"
+          }
+        }
+      },
+      "ApiResponseListWorkRequestDeskDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkRequestDeskDto"
+            }
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "WorkRequestDeskDto": {
+        "type": "object",
+        "description": "요청할 수 있거나 내가 접수함에서 보는 창구",
+        "properties": {
+          "dmndCnterSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "요청창구일련번호"
+          },
+          "dmndCnterNm": {
+            "type": "string",
+            "description": "요청창구명"
+          },
+          "dmndCnterExpln": {
+            "type": "string",
+            "description": "요청할 때 적을 내용을 알리는 안내글"
+          },
+          "accepting": {
+            "type": "boolean",
+            "description": "지금 요청을 받는가"
+          },
+          "inInbox": {
+            "type": "boolean",
+            "description": "이 창구의 요청을 내 접수함에서 보는가"
+          }
+        }
       },
       "ApiResponsePageResponseWorkReportDto": {
         "type": "object",
@@ -62024,6 +64570,236 @@
               "Y",
               "N"
             ]
+          }
+        }
+      },
+      "ApiResponsePageResponseRequestDeskDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PageResponseRequestDeskDto"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "PageResponseRequestDeskDto": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "description": "현재 페이지의 항목",
+            "items": {
+              "$ref": "#/components/schemas/RequestDeskDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "전체 건수"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "현재 페이지 번호(1부터, 요청의 page 와 같다)"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "페이지당 건수"
+          },
+          "totalPage": {
+            "type": "integer",
+            "format": "int32",
+            "description": "전체 페이지 수"
+          }
+        },
+        "required": [
+          "list",
+          "page",
+          "size",
+          "total",
+          "totalPage"
+        ]
+      },
+      "RequestDeskDto": {
+        "type": "object",
+        "description": "요청 창구 목록의 한 줄",
+        "properties": {
+          "dmndCnterSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "요청창구일련번호"
+          },
+          "dmndCnterNm": {
+            "type": "string",
+            "description": "요청창구명"
+          },
+          "useYn": {
+            "type": "string",
+            "description": "사용여부",
+            "enum": [
+              "Y",
+              "N"
+            ]
+          },
+          "handlerCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "담당자 수"
+          },
+          "readyCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "지금 요청을 처리할 수 있는 담당자 수. 0이면 요청을 받지 못한다"
+          },
+          "openCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "끝나지 않은 요청 건수"
+          }
+        }
+      },
+      "ApiResponseRequestDeskDetailDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/RequestDeskDetailDto"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
+          }
+        }
+      },
+      "RequestDeskChangeDto": {
+        "type": "object",
+        "description": "담당자를 넣거나 뺀 기록",
+        "properties": {
+          "chgTypeCd": {
+            "type": "string",
+            "description": "변경유형코드",
+            "enum": [
+              "ADD",
+              "REMOVE"
+            ]
+          },
+          "picNm": {
+            "type": "string",
+            "description": "넣거나 뺀 담당자명. 계정이 지워졌으면 비어 있다"
+          },
+          "changedByNm": {
+            "type": "string",
+            "description": "바꾼 사람. 계정이 지워졌으면 비어 있다"
+          },
+          "crtDt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "바꾼 때"
+          }
+        }
+      },
+      "RequestDeskDetailDto": {
+        "type": "object",
+        "description": "요청 창구 상세",
+        "properties": {
+          "dmndCnterSn": {
+            "type": "integer",
+            "format": "int64",
+            "description": "요청창구일련번호"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "버전"
+          },
+          "dmndCnterNm": {
+            "type": "string",
+            "description": "요청창구명"
+          },
+          "dmndCnterExpln": {
+            "type": "string",
+            "description": "안내글"
+          },
+          "useYn": {
+            "type": "string",
+            "description": "사용여부",
+            "enum": [
+              "Y",
+              "N"
+            ]
+          },
+          "handlers": {
+            "type": "array",
+            "description": "담당자",
+            "items": {
+              "$ref": "#/components/schemas/RequestDeskHandlerDto"
+            }
+          },
+          "changes": {
+            "type": "array",
+            "description": "담당자를 넣고 뺀 최근 기록 50건, 최근 순",
+            "items": {
+              "$ref": "#/components/schemas/RequestDeskChangeDto"
+            }
+          }
+        }
+      },
+      "RequestDeskHandlerDto": {
+        "type": "object",
+        "description": "창구의 담당자",
+        "properties": {
+          "picId": {
+            "type": "string",
+            "description": "담당자의 내부 번호"
+          },
+          "picNm": {
+            "type": "string",
+            "description": "담당자명"
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "지금 요청을 처리할 수 있는가. 계정을 쓰지 않거나 권한이 없으면 거짓이다"
           }
         }
       },

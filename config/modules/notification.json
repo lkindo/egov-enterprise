@@ -132,6 +132,11 @@
         "to": "sms",
         "port": "NotificationTopicProvider",
         "reason": "이 기능이 없으면 그 기능이 보내는 알림도 없어, 수신 설정과 알림 센터의 분류에서 문자 항목만 보이지 않습니다."
+      },
+      {
+        "to": "workrequest",
+        "port": "NotificationTopicProvider",
+        "reason": "이 기능이 없으면 그 기능이 보내는 알림도 없어, 수신 설정과 알림 센터의 분류에서 업무 요청 항목만 보이지 않습니다."
       }
     ]
   },

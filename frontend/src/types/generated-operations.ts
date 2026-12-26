@@ -100,6 +100,8 @@ export type GeneratedOperationResponse<Descriptor extends GeneratedOperationDesc
     : Descriptor['responseKind'] extends 'binary' ? Blob
       : GeneratedOperationData<Descriptor['id']>;
 
+export { getWorkRequestOperation } from './generated-operations/work-request';
+export { updateWorkRequestOperation } from './generated-operations/work-request';
 export { getWorkReportOperation } from './generated-operations/workreport';
 export { updateWorkReportOperation } from './generated-operations/workreport';
 export { deleteWorkReportOperation } from './generated-operations/workreport';
@@ -230,6 +232,8 @@ export { deleteBannerOperation } from './generated-operations/banner';
 export { updateRewardOperation } from './generated-operations/rewardmanage';
 export { deleteRewardOperation } from './generated-operations/rewardmanage';
 export { updateReservationResourceOperation } from './generated-operations/reservation-resource-admin';
+export { getRequestDeskOperation } from './generated-operations/request-desk-admin';
+export { updateRequestDeskOperation } from './generated-operations/request-desk-admin';
 export { getExternalHrOperation } from './generated-operations/externalhr';
 export { updateExternalHrOperation } from './generated-operations/externalhr';
 export { deleteExternalHrOperation } from './generated-operations/externalhr';
@@ -252,6 +256,9 @@ export { authzUpdateDepartmentMembershipsOperation } from './generated-operation
 export { getAddressBookOperation } from './generated-operations/addressbook';
 export { updateAddressBookOperation } from './generated-operations/addressbook';
 export { deleteAddressBookOperation } from './generated-operations/addressbook';
+export { createWorkRequestOperation } from './generated-operations/work-request';
+export { getWorkRequestRecordsOperation } from './generated-operations/work-request';
+export { createWorkRequestTalkOperation } from './generated-operations/work-request';
 export { getWorkReportListOperation } from './generated-operations/workreport';
 export { createWorkReportOperation } from './generated-operations/workreport';
 export { signupOperation } from './generated-operations/user';
@@ -378,6 +385,8 @@ export { getAllRewardsOperation } from './generated-operations/rewardmanage';
 export { createRewardOperation } from './generated-operations/rewardmanage';
 export { getReservationResourcesOperation } from './generated-operations/reservation-resource-admin';
 export { createReservationResourceOperation } from './generated-operations/reservation-resource-admin';
+export { getRequestDesksOperation } from './generated-operations/request-desk-admin';
+export { createRequestDeskOperation } from './generated-operations/request-desk-admin';
 export { uploadFiles_1Operation } from './generated-operations/file';
 export { uploadFiles_2Operation } from './generated-operations/file';
 export { uploadFiles_3Operation } from './generated-operations/file';
@@ -394,6 +403,12 @@ export { authzCreateGroupOperation } from './generated-operations/authorization'
 export { authzCopyGroupOperation } from './generated-operations/authorization';
 export { getAddressBooksOperation } from './generated-operations/addressbook';
 export { createAddressBookOperation } from './generated-operations/addressbook';
+export { transferWorkRequestOperation } from './generated-operations/work-request';
+export { reopenWorkRequestOperation } from './generated-operations/work-request';
+export { rejectWorkRequestOperation } from './generated-operations/work-request';
+export { completeWorkRequestOperation } from './generated-operations/work-request';
+export { cancelWorkRequestOperation } from './generated-operations/work-request';
+export { assignWorkRequestOperation } from './generated-operations/work-request';
 export { respondAttendanceOperation } from './generated-operations/schedule';
 export { respondFollowingAttendanceOperation } from './generated-operations/schedule';
 export { cancelReservationOperation } from './generated-operations/reservation';
@@ -413,6 +428,9 @@ export { withdrawMemberOperation } from './generated-operations/community';
 export { approveMemberOperation } from './generated-operations/community';
 export { authzGroupMembersOperation } from './generated-operations/authorization';
 export { authzChangeGroupMembersOperation } from './generated-operations/authorization';
+export { getMyWorkRequestsOperation } from './generated-operations/work-request';
+export { getWorkRequestInboxOperation } from './generated-operations/work-request';
+export { getWorkRequestDesksOperation } from './generated-operations/work-request';
 export { searchAssignableUsersOperation } from './generated-operations/user';
 export { checkIdDplctOperation } from './generated-operations/user';
 export { getStatsOperation } from './generated-operations/surveysubmission';
@@ -559,6 +577,7 @@ export { authzGrantMatrixOperation } from './generated-operations/authorization'
 export { authzDepartmentsOperation } from './generated-operations/authorization';
 export { authzCatalogOperation } from './generated-operations/authorization';
 export { searchUserSelectionsOperation } from './generated-operations/addressbook';
+export { deleteWorkRequestTalkOperation } from './generated-operations/work-request';
 export { deleteNoteOperation } from './generated-operations/note';
 export { reclaimUnusedFileOperation } from './generated-operations/file';
 export { cancelEventApplicationOperation } from './generated-operations/event-participation';

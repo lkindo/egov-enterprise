@@ -141,6 +141,7 @@
     "journeys/system-observability.spec.ts": 13314,
     "journeys/user-administration.spec.ts": 10768,
     "journeys/work-reports.spec.ts": 8983,
+    "journeys/work-requests.spec.ts": 32693,
     "quality/admin-accessibility.spec.ts": 4652,
     "quality/board-draft-recovery.spec.ts": 8091,
     "quality/error-recovery.spec.ts": 10821,
@@ -258,6 +259,23 @@
       "reportPath": "build/isolated-e2e/52a780293c5d73172f1d2863/results.json",
       "reportSha256": "2e0d4b1acf240681761d6f7c2042e596d56e76d48e048c3105cb1936fef625e1",
       "note": "보고함의 새 업무 흐름 시험만 로컬에서 재었다. 다음 성공한 CI 관측으로 바꾼다."
+    },
+    {
+      "scope": [
+        "journeys/work-requests.spec.ts"
+      ],
+      "status": "provisional-local-supplement",
+      "executionKind": "local-isolated",
+      "runId": "d3632f0f8bf4e932a9da496b",
+      "sourceCommit": "730094e778358bb05eea84e54101fcfc07e009e8",
+      "capturedAt": "2026-12-25T16:30:39.567Z",
+      "runner": "Windows / local isolated Playwright",
+      "workers": 1,
+      "weightMethod": "observed-passed-attempt-duration-sum",
+      "observedPassedAttemptDurationMs": 32693,
+      "reportPath": "build/isolated-e2e/d3632f0f8bf4e932a9da496b/results.json",
+      "reportSha256": "018ae84fc82e794ff22dbc65dbc754bea64e0539c80e774214e72cc215b049a0",
+      "note": "업무 요청의 새 업무 흐름 시험만 로컬에서 재었다. 다음 성공한 CI 관측으로 바꾼다."
     }
   ]
 }

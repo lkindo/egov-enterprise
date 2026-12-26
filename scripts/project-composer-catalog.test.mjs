@@ -352,6 +352,7 @@ test('selective integrations are declared exactly and every evidence line points
     'schedule -> notification via event:NotificationRequestedEvent',
     'sms -> addressbook via port:RecipientAddressBookSource',
     'sms -> notification via event:NotificationRequestedEvent',
+    'workrequest -> notification via event:NotificationRequestedEvent',
   ]);
   for (const edge of catalog.integrates) {
     const [kind, target] = edge.via.split(/:(.+)/);
@@ -611,11 +612,13 @@ test('every computed Java port connection is an integration or a registration-on
     'core>report (AttachmentSourceContributor)', 'core>report (LoginIdReferenceContributor)',
     'core>reward (AttachmentSourceContributor)', 'core>reward (LoginIdReferenceContributor)',
     'core>schedule (AttachmentSourceContributor)', 'core>schedule (LoginIdReferenceContributor)', 'core>scrap (LoginIdReferenceContributor)',
-    'core>sms (DurableWorkHandler)', 'core>survey (LoginIdReferenceContributor)', 'dashboard>board (PostStatisticsContributor)',
+    'core>sms (DurableWorkHandler)', 'core>survey (LoginIdReferenceContributor)',
+    'core>workrequest (AttachmentSourceContributor)', 'dashboard>board (PostStatisticsContributor)',
     'notification>board (NotificationTopicProvider)', 'notification>community (NotificationTopicProvider)', 'notification>event (NotificationTopicProvider)',
     'notification>informalsanction (NotificationTopicProvider)', 'notification>mail (NotificationTopicProvider)', 'notification>memoreport (NotificationTopicProvider)',
     'notification>note (NotificationTopicProvider)', 'notification>report (NotificationTopicProvider)', 'notification>reservation (NotificationTopicProvider)',
     'notification>schedule (NotificationTopicProvider)', 'notification>sms (NotificationTopicProvider)',
+    'notification>workrequest (NotificationTopicProvider)',
     'report>memoreport (ReportBoxSource)', 'scrap>board (BoardPostAccessPort)',
     'template>board (TemplateReferenceContributor)', 'template>community (TemplateReferenceContributor)',
   ]);
@@ -818,10 +821,10 @@ test('a generated tree leaves an orphaned contribution unclassified only while n
 });
 
 test('the real repository covers the value-read contributions with integrations and the catalog refuses the old classification', t => {
-  // 실제 선언: 알림 채널 기여는 core(대리결재 지정 창·후속 작업 화면)·결재·메모 보고·일정의 알림 연동이 덮고, 주소록 기여는 메일·문자 연동이 anchor 로 덮는다.
+  // 실제 선언: 알림 채널 기여는 core(대리결재 지정 창·후속 작업 화면)·결재·메모 보고·일정·업무 요청의 알림 연동이 덮고, 주소록 기여는 메일·문자 연동이 anchor 로 덮는다.
   const delivery = 'frontend/src/extensions/notification/delivery-channels.ts';
   const covering = declaredIntegrations.filter(edge => (edge.contributions ?? []).includes(delivery));
-  assert.deepEqual(covering.map(edge => `${edge.from}>${edge.to}`).sort(), ['core>notification', 'informalsanction>notification', 'memoreport>notification', 'schedule>notification']);
+  assert.deepEqual(covering.map(edge => `${edge.from}>${edge.to}`).sort(), ['core>notification', 'informalsanction>notification', 'memoreport>notification', 'schedule>notification', 'workrequest>notification']);
   assert.ok(!modules.declarations.registrationOnlyContributions.some(row => row.path === delivery));
   // 소스를 모두 가진 트리에서 선언을 되돌리면 카탈로그가 만들어지지 않는다.
   const root = fixture(t);

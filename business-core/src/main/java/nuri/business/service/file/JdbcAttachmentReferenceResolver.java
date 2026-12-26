@@ -143,6 +143,7 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
             case SCHEDULE -> SecurityUtil.hasPermission("SCHEDULE_READ");
             case DEPT_TASK -> SecurityUtil.hasPermission("DEPT_JOB_READ");
             case WORK_REPORT -> SecurityUtil.hasPermission("WORK_RPT_READ");
+            case WORK_REQUEST -> SecurityUtil.hasPermission("TASK_DMND_READ");
             case MEMO_REPORT -> SecurityUtil.hasPermission("MEMO_RPT_READ");
             case REWARD -> SecurityUtil.hasPermission("REWARD_READ");
             case APPROVAL, APPROVAL_REVISION -> SecurityUtil.hasPermission("APPROVAL_READ");
@@ -208,8 +209,8 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
                     if (sentWorkReport(atchFileSn)) {
                         return true;
                     }
-                } else if ((source == AttachmentSource.APPROVAL || source == AttachmentSource.APPROVAL_REVISION)
-                        && query(source, atchFileSn, null, null).referenced()) {
+                } else if ((source == AttachmentSource.APPROVAL || source == AttachmentSource.APPROVAL_REVISION
+                        || source == AttachmentSource.WORK_REQUEST) && query(source, atchFileSn, null, null).referenced()) {
                     return true;
                 }
             } catch (DataAccessException ex) {
@@ -223,11 +224,11 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
 
     @Override
     public boolean exclusive(Long atchFileSn) {
-        if (!sources.contains(AttachmentSource.WORK_REPORT)) {
-            return false;
-        }
         try {
-            return sentWorkReport(atchFileSn);
+            // 두 업무는 서로 다른 선택 기능이라 하나만 있는 구성에서도 저마다 판정한다.
+            return sources.contains(AttachmentSource.WORK_REPORT) && sentWorkReport(atchFileSn)
+                    || sources.contains(AttachmentSource.WORK_REQUEST)
+                            && query(AttachmentSource.WORK_REQUEST, atchFileSn, null, null).referenced();
         } catch (DataAccessException ex) {
             log.error("[FileAccess] 참조원 조회 실패 — 다른 업무에 붙일 수 없는 묶음으로 본다. atchFileSn={}", atchFileSn, ex);
             return true;
