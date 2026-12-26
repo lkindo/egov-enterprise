@@ -3,7 +3,6 @@
 import { useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Loader2, ArrowLeft } from 'lucide-react';
@@ -46,14 +45,10 @@ function StatsContent() {
         </div>
       </div>
 
-      <details open={!hasSelection} className="rounded-lg border p-4">
-      <summary className="cursor-pointer font-medium">{hasSelection ? '다른 설문지 선택' : '설문지 선택'}</summary>
-      <Card className="mt-4 shadow-sm">
-        <CardHeader className="bg-primary/5">
-          <CardTitle className="text-lg">설문지 선택</CardTitle>
-          <CardDescription>제목을 검색한 뒤 결과를 확인할 설문지를 선택하세요.</CardDescription>
-        </CardHeader>
-        <CardContent className="pt-6">
+      <details open={!hasSelection} className="rounded-lg border bg-card">
+        <summary className="cursor-pointer px-query-x py-2 font-medium">{hasSelection ? '다른 설문지 선택' : '설문지 선택'}</summary>
+        <div className="border-t px-query-x py-query-y">
+          <p className="mb-2 text-sm text-muted-foreground">제목을 검색한 뒤 결과를 확인할 설문지를 선택하세요.</p>
           <label htmlFor="survey-stats-keyword" className="mb-2 block text-sm font-medium">설문 제목</label>
           <Input id="survey-stats-keyword" value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="제목 검색" />
           {surveys.isPending || recovering ? <p role="status" className="py-4">설문지를 불러오는 중입니다…</p>
@@ -61,8 +56,7 @@ function StatsContent() {
             : <><ul className="my-4 divide-y">{surveys.data.list.map((survey) => <li key={survey.srvySn}><Button variant="ghost" className="h-auto w-full justify-start whitespace-normal py-3 text-left" onClick={() => router.push(`/survey/stats?srvySn=${survey.srvySn}`)} aria-current={survey.srvySn === initialSrvySn ? 'true' : undefined}>{survey.srvyTtl || `제목 없는 설문지 (${survey.srvySn})`}</Button></li>)}</ul>
             {surveys.data.list.length === 0 && <p role="status">{search ? '검색 결과가 없습니다.' : '등록된 설문지가 없습니다.'}</p>}
             <PagePagination total={surveys.data.total} page={page} size={10} onPageChange={changePage} /></>}
-        </CardContent>
-      </Card>
+        </div>
       </details>
 
       <SurveyStatsPanel

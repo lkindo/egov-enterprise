@@ -30,6 +30,8 @@ describe('ReportPage navigation 슬롯', () => {
     const heading = screen.getByRole('heading', { level: 1, name: '사용자 통계 분석' });
     const navigation = screen.getByTestId('report-navigation');
     const filter = screen.getByRole('heading', { level: 2, name: '조회 조건' });
+    expect(filter).toHaveClass('px-query-x', 'py-2');
+    expect(screen.getByText('기간').parentElement).toHaveClass('px-query-x', 'py-query-y');
     expect(navigation).toContainElement(screen.getByRole('navigation', { name: '통계 분석 뷰' }));
     expect(heading.compareDocumentPosition(navigation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(navigation.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

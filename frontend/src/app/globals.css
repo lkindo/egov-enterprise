@@ -92,6 +92,10 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-full: 9999px;
 
+  /* 조회 조건의 안쪽 여백은 폼·상세 패널의 밀도와 독립적이다. */
+  --spacing-query-x: calc(var(--spacing) * 4);
+  --spacing-query-y: calc(var(--spacing) * 3);
+
   /* Custom Animations */
   --animate-shake: shake 0.2s ease-in-out;
   @keyframes shake {

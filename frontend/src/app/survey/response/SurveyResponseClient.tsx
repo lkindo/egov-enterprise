@@ -186,9 +186,9 @@ export default function SurveyResponseClient() {
         </div>
       </div>
 
-      <Card className="shadow-sm">
-        <CardHeader className="pb-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <Card className="gap-0 pt-0 shadow-sm">
+        <CardHeader className="grid-rows-[auto] px-query-x py-query-y">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle ref={listTitleRef} tabIndex={-1} className="text-lg font-medium">응답 목록</CardTitle>
             <div className="w-full sm:w-auto">
               {/* 입력할 때마다가 아니라 조회·Enter 로 찾는다 — 글자마다 요청을 보내지 않는다. */}
@@ -217,7 +217,7 @@ export default function SurveyResponseClient() {
             </div>
           ) : null}
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-query-x">
           <div className="rounded-md border bg-card overflow-hidden">
             <Table scrollRegionLabel="설문 응답 표 스크롤 영역" scrollHint="표를 좌우로 움직여 응답 내용과 관리 항목을 확인하세요.">
               <TableHeader>

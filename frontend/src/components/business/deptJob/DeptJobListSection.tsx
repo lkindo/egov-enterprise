@@ -825,7 +825,7 @@ export function DeptJobListSection({
                           jobPage: 1,
                         });
                       }}
-                      className={segmentItemClass(jobScope === scope)}
+                      className={cn(segmentItemClass(jobScope === scope), 'px-2')}
                     >
                       {scope === 'mine' ? '내 업무' : '부서 전체'}
                     </button>
@@ -846,7 +846,7 @@ export function DeptJobListSection({
                           jobPage: 1,
                         });
                       }}
-                      className={segmentItemClass(jobStatus === value)}
+                      className={cn(segmentItemClass(jobStatus === value), 'px-2')}
                     >
                       {label}
                     </button>
@@ -862,7 +862,7 @@ export function DeptJobListSection({
                     updateListState({ urgentOnly: urgentOnly ? 0 : 1, jobPage: 1 });
                   }}
                   className={cn(
-                    'inline-flex h-[var(--control-h-sm)] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs transition-colors',
+                    'inline-flex h-[var(--control-h-sm)] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs transition-colors',
                     'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
                     urgentOnly
                       ? 'border-destructive/50 bg-destructive/15 font-bold text-destructive-emphasis'
@@ -878,7 +878,7 @@ export function DeptJobListSection({
             advanced={
               <>
                 {showDeptFilter && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex max-w-full items-center gap-2">
                     <label htmlFor={deptSelectId} className="whitespace-nowrap text-xs font-semibold text-foreground">
                       부서
                     </label>
@@ -898,7 +898,7 @@ export function DeptJobListSection({
                   </div>
                 )}
 
-                <div className="flex items-center gap-2">
+                <div className="flex max-w-full items-center gap-2">
                   <label htmlFor={boxComboId} className="whitespace-nowrap text-xs font-semibold text-foreground">
                     업무함
                   </label>
