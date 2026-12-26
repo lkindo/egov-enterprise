@@ -64,6 +64,7 @@ describe('요청 창구 관리', () => {
     show();
     await screen.findByRole('button', { name: '시설 관리 수정' });
     press('요청 창구 등록');
+    expect(screen.getByRole('group', { name: /^담당자 \(0명\).*필수$/ })).toBeInTheDocument();
     fireEvent.change(screen.getByRole('textbox', { name: /^창구 이름/ }), { target: { value: ' 총무 지원 ' } });
     press('등록');
     expect(await screen.findAllByText('담당자를 한 명 이상 정하세요.')).not.toHaveLength(0);

@@ -19,7 +19,8 @@ try {
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
   const parser = ({ hwpx: 'parseHwpx', docx: 'parseDocx', xlsx: 'parseXlsx', xls: 'parseXls', pdf: 'parsePdf', pptx: 'parsePptx', png: 'parseImage', jpg: 'parseImage', jpeg: 'parseImage', webp: 'parseImage', tif: 'parseImage', tiff: 'parseImage', hwp: 'parse' })[input.format];
   if (!parser) throw new Error('FILE_TYPE_UNSUPPORTED');
-  const result = await parsers[parser](buffer, { ocr: input.ocr === true, ocrLines: true, ocrDet: 'mobile', plain: true, removeHeaderFooter: false, memos: false });
+  // 조판 정보가 없는 한글 문서의 쪽은 다시 계산한 추정이다. 근거 위치에 실제 쪽처럼 적지 않게 섹션으로 둔다.
+  const result = await parsers[parser](buffer, { reflowPages: false, ocr: input.ocr === true, ocrLines: true, ocrDet: 'mobile', plain: true, removeHeaderFooter: false, memos: false });
   if (!result.success) throw new Error(/PASSWORD|ENCRYPT/i.test(result.code ?? '') ? 'FILE_ENCRYPTED' : 'FILE_EXTRACTION_FAILED');
   const decoded = { metadata: [], memos: [], blocks: [] }; let decodedBytes = 0; const seen = new Set();
   function collect(value, bucket, depth = 0) {

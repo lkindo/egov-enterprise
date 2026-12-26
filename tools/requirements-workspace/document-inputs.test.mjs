@@ -56,6 +56,7 @@ test('heterogeneous Office and Korean documents retain their native evidence eve
     const result = await prepareDocumentInputs({ filename, bytes: readFileSync(new URL(`./test-fixtures/${filename}`, import.meta.url)) }, { cwd });
     assert.ok(result.units.some(unit => unit.text?.includes('접수')), `${extension}: native evidence must survive rendering`);
     assert.ok(result.units.every(unit => unit.locator && (unit.text || unit.attachment)));
+    if (extension === 'hwp') assert.ok(result.units.some(unit => unit.locator === '섹션 1' && unit.text), '추정한 쪽을 실제 쪽으로 적지 않는다');
   }
 });
 

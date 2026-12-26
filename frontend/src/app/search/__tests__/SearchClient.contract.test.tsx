@@ -17,15 +17,16 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/contexts/AuthContext', () => ({ useOptionalAuth: () => mocks.auth }));
 
-// 확장 자리의 칸은 가짜 둘로 본다 — 기능의 검색 함수는 그 기능의 시험이 본다. 기능이 빠진 구성에서도 셸의 계약은 같다.
+// 확장 자리의 칸은 가짜 둘로 본다 — 기능의 검색 함수는 그 기능의 시험이 본다. 권한은 모든 구성에 있는 것으로 둔다. 화면은 그 구성에
+// 등록된 권한만 인정하므로, 게시판·결재 권한을 쓰면 그 기능이 빠진 구성에서 칸이 사라진다.
 vi.mock('@/extensions/generated-search-sources', async () => {
   const { FileText } = await import('lucide-react');
   const source = (id: string, order: number, label: string, field: string, search: () => unknown, permission: string) =>
     ({ id, order, label, field, icon: FileText, listHref: `/${id}`, search, visibleWhen: { permissions: [permission] } });
   return {
     searchSources: [
-      [source('approvals', 40, '결재', '제목과 문서 번호', mocks.searchDocuments, 'APPROVAL_READ')],
-      [source('articles', 10, '게시글', '제목과 본문', mocks.searchPosts, 'BOARD_READ')],
+      [source('approvals', 40, '결재', '제목과 문서 번호', mocks.searchDocuments, 'MENU_READ')],
+      [source('articles', 10, '게시글', '제목과 본문', mocks.searchPosts, 'CODE_READ')],
     ],
   };
 });
@@ -56,12 +57,12 @@ describe('통합 검색 화면', () => {
     mocks.getDeptJobList.mockResolvedValue({ list: [], total: 0 });
     mocks.searchAssignableUsers.mockResolvedValue(users);
     mocks.getHeadMenus.mockResolvedValue([]);
-    mocks.auth = signedIn('BOARD_READ', 'APPROVAL_READ', 'DEPT_JOB_READ');
+    mocks.auth = signedIn('CODE_READ', 'MENU_READ', 'DEPT_JOB_READ');
   });
 
   describe('칸', () => {
     it('순서대로 탭을 두고, 권한이 없는 칸은 탭도 두지 않고 요청도 보내지 않는다', async () => {
-      mocks.auth = signedIn('BOARD_READ');
+      mocks.auth = signedIn('CODE_READ');
       show('연차');
 
       expect(await screen.findByText('홍길동')).toBeInTheDocument();

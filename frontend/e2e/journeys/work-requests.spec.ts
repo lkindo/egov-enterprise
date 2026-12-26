@@ -67,7 +67,7 @@ test.describe('업무 요청', () => {
       await picker.getByRole('textbox', { name: '사용자 검색어 입력' }).fill('최고관리자');
       await picker.getByRole('button', { name: '검색', exact: true }).click();
       await picker.getByRole('button').filter({ has: page.getByText(`고유 ID: ${first.esntlId}`, { exact: true }) }).click();
-      await expect(form.getByRole('group', { name: '담당자 (1명)', exact: true })).toBeVisible();
+      await expect(form.getByRole('group', { name: /^담당자 \(1명\)/ })).toBeVisible();
       const [opened] = await Promise.all([saved(page, 'POST', DESK_API), form.getByRole('button', { name: '등록', exact: true }).click()]);
       expect(opened.status(), '창구 등록이 성공해야 한다').toBe(201);
       desks.push({ sn: (await opened.json()).data as number, name: computers, handlerId: first.esntlId });

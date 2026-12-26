@@ -7,7 +7,7 @@
   },
   "dependencies": {
     "@napi-rs/canvas": "1.2.1",
-    "kordoc": "4.26.3",
+    "kordoc": "4.26.4",
     "pdfjs-dist": "6.5.438",
     "sharp": "0.35.6"
   }
