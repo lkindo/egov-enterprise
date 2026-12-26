@@ -113,6 +113,8 @@ jobs:
         run: pnpm run build
         working-directory: frontend
         env:
+          # ci.yml 의 E2E 빌드와 같은 값이어야 한다. 다르면 언어 선택이 없는 화면이 기준선이 되어 CI 비교가 붉어진다.
+          NEXT_PUBLIC_ENABLE_I18N: "true"
           NEXT_PUBLIC_API_URL: http://127.0.0.1:8080/api/v1
           BACKEND_API_URL: http://127.0.0.1:8080/api/v1/
           NEXT_PUBLIC_WEB_URL: http://127.0.0.1:3001
