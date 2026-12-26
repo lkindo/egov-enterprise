@@ -1,6 +1,12 @@
 package nuri.api.controller.business.note;
 
 import nuri.api.support.ApiHttpIntegrationTest;
+import nuri.business.domain.note.Note;
+import nuri.business.domain.note.NoteDomainRepository;
+import nuri.business.domain.note.NoteRecptn;
+import nuri.business.domain.note.NoteRecptnDomainRepository;
+import nuri.business.domain.note.NoteTrnsmit;
+import nuri.business.domain.note.NoteTrnsmitDomainRepository;
 import nuri.business.security.annotation.WithMockCustomUser;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,9 +34,19 @@ class NoteInputErrorIntegrationTest {
 
     /** 받은 쪽지 목록. 경로를 컨트롤러에서 읽어 이 클래스가 쪽지 컨트롤러와 함께 남고 빠지게 한다. */
     private static final String RECEIVED = NoteApiController.class.getAnnotation(RequestMapping.class).value()[0] + "/received";
+    private static final String SENT = NoteApiController.class.getAnnotation(RequestMapping.class).value()[0] + "/sent";
 
     @Autowired
     MockMvc mvc;
+
+    @Autowired
+    NoteDomainRepository noteRepository;
+
+    @Autowired
+    NoteTrnsmitDomainRepository noteTrnsmitRepository;
+
+    @Autowired
+    NoteRecptnDomainRepository noteRecptnRepository;
 
     /**
      * [2026-11-25 품질 평가] 쪽지 목록은 클라이언트 정렬을 받지 않는다(정렬 허용 목록 없음, 화면이 보내지 않는다) — 형식이 맞는
@@ -46,5 +62,37 @@ class NoteInputErrorIntegrationTest {
         }
         mvc.perform(get(RECEIVED).param("page", "1").param("size", "10"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("쪽지 목록 검색은 빈·공백 검색어를 null 로 정규화하고 %, _, ! 를 리터럴로 이스케이프한다")
+    @WithMockCustomUser(username = "note_search_tester", esntlId = "USR_NOTE_TEST", role = "ADMIN")
+    void searchNormalizesBlankAndEscapesWildcards() throws Exception {
+        savePair("note_search_tester", null, null);
+        savePair("note_search_tester", "진척 100%_점검!끝", "일반");
+        savePair("note_search_tester", "진척 1000X점검", "일반");
+        noteRecptnRepository.flush();
+
+        for (String endpoint : new String[] {RECEIVED, SENT}) {
+            for (String blank : new String[] {"", "   "}) {
+                mvc.perform(get(endpoint).param("page", "1").param("size", "10").param("searchWrd", blank))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.total").value(3));
+            }
+            for (String literal : new String[] {"100%_점검!끝", "%"}) {
+                mvc.perform(get(endpoint).param("page", "1").param("size", "10").param("searchWrd", literal))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.total").value(1))
+                        .andExpect(jsonPath("$.data.list[0].noteSj").value("진척 100%_점검!끝"));
+            }
+        }
+    }
+
+    private void savePair(String userId, String title, String content) {
+        Note note = noteRepository.save(Note.builder().noteTtl(title).noteCn(content).build());
+        NoteTrnsmit trnsmit = noteTrnsmitRepository.save(
+                NoteTrnsmit.builder().note(note).sndrId(userId).delYn("N").build());
+        noteRecptnRepository.save(NoteRecptn.builder()
+                .note(note).noteDsptch(trnsmit).rcvrId(userId).openYn("N").rcptnSeCd("0").build());
     }
 }
