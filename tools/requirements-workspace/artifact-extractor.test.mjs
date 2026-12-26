@@ -64,6 +64,7 @@ test('local HWP/HWPX, DOCX, XLS/XLSX, PPTX and PDF parsers preserve known synthe
     assert.equal(result.format, extension);
     assert.match(result.segments.map(segment => segment.text).join('\n'), extension === 'pdf' ? /SYNTHETIC RECEIPT/ : /본인 접수/);
     assert.ok(result.segments.every(segment => segment.locator.includes(filename)));
+    if (extension === 'hwp') assert.ok(result.segments.every(segment => segment.locator.includes('섹션 1')), '추정한 쪽을 실제 쪽으로 적지 않는다');
   }
 });
 
