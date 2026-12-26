@@ -58,6 +58,21 @@ public class ScrapService {
         this(scrapRepository, scrapMapper, null);
     }
 
+    static @Nullable String toLikePattern(@Nullable String searchWrd) {
+        if (searchWrd == null) {
+            return null;
+        }
+        String trimmed = searchWrd.strip();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        String escaped = trimmed.toLowerCase(Locale.ROOT)
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
+        return "%" + escaped + "%";
+    }
+
     /**
      * 내 스크랩 목록. 게시판 글을 가리키는 스크랩에는 지금도 열 수 있는지({@code targetAvailable})를 함께 알린다 — 글이 삭제·비밀글·
      * 게시 기간 밖이 되었거나, 게시글 열람 권한(BOARD_READ)이 없거나, 게시판 기능이 빠진 생성물이면 false, 외부·일반 주소는 판정 대상이 아니라 null 이다.
@@ -68,9 +83,18 @@ public class ScrapService {
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Page<ScrapDto> getScrapList(String userId, @NonNull Pageable pageable) {
-        Page<ScrapDto> page = scrapRepository
-                .findByFrstRgtrIdAndUseYnOrderByScrapSnDesc(Objects.requireNonNull(userId), "Y", Objects.requireNonNull(pageable))
-                .map(scrapMapper::toDto);
+        return getScrapList(userId, null, pageable);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Page<ScrapDto> getScrapList(String userId, @Nullable String searchWrd, @NonNull Pageable pageable) {
+        String searchPattern = toLikePattern(searchWrd);
+        Page<Scrap> entityPage = searchPattern == null
+                ? scrapRepository.findByFrstRgtrIdAndUseYnOrderByScrapSnDesc(
+                        Objects.requireNonNull(userId), "Y", Objects.requireNonNull(pageable))
+                : scrapRepository.searchByOwnerAndUseYn(
+                        Objects.requireNonNull(userId), "Y", searchPattern, Objects.requireNonNull(pageable));
+        Page<ScrapDto> page = entityPage.map(scrapMapper::toDto);
         if (page.isEmpty()) {
             return page;
         }
@@ -106,7 +130,12 @@ public class ScrapService {
     /** getMyScrapList 별칭 — getScrapList 위임(하위호환). */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Page<ScrapDto> getMyScrapList(String userId, @NonNull Pageable pageable) {
-        return getScrapList(userId, pageable);
+        return getScrapList(userId, null, pageable);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Page<ScrapDto> getMyScrapList(String userId, @Nullable String searchWrd, @NonNull Pageable pageable) {
+        return getScrapList(userId, searchWrd, pageable);
     }
 
     private @Nullable BoardTarget parseBoardTargetOrNull(@Nullable String storedUrl) {

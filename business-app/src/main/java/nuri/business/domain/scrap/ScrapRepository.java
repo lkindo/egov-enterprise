@@ -1,5 +1,6 @@
 package nuri.business.domain.scrap;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -25,6 +26,21 @@ public interface ScrapRepository extends JpaRepository<Scrap, Long> {
      * 정해진다.
      */
     Page<Scrap> findByFrstRgtrIdAndUseYnOrderByScrapSnDesc(String frstRgtrId, String useYn, Pageable pageable);
+
+    @Query(value = "SELECT s FROM Scrap s WHERE s.frstRgtrId = :frstRgtrId AND s.useYn = :useYn "
+            + "AND (:searchPattern IS NULL OR LOWER(s.scrapNm) LIKE :searchPattern ESCAPE '!' "
+            + "OR LOWER(s.scrapUrl) LIKE :searchPattern ESCAPE '!' "
+            + "OR LOWER(s.scrapExpln) LIKE :searchPattern ESCAPE '!') "
+            + "ORDER BY s.scrapSn DESC",
+           countQuery = "SELECT count(s) FROM Scrap s WHERE s.frstRgtrId = :frstRgtrId AND s.useYn = :useYn "
+            + "AND (:searchPattern IS NULL OR LOWER(s.scrapNm) LIKE :searchPattern ESCAPE '!' "
+            + "OR LOWER(s.scrapUrl) LIKE :searchPattern ESCAPE '!' "
+            + "OR LOWER(s.scrapExpln) LIKE :searchPattern ESCAPE '!')")
+    Page<Scrap> searchByOwnerAndUseYn(
+            @Param("frstRgtrId") String frstRgtrId,
+            @Param("useYn") String useYn,
+            @Param("searchPattern") @Nullable String searchPattern,
+            Pageable pageable);
 
     /**
      * 한 사용자가 같은 주소로 남긴 스크랩 — 사용 여부와 무관하다. DB 유일 제약

@@ -17,10 +17,12 @@ public interface NoteRecptnDomainRepository extends JpaRepository<NoteRecptn, Lo
     // note·noteDsptch 모두 @ManyToOne(to-one)이라 다중 join fetch + 페이지네이션 안전(HHH000104 무관). 레거시 null 대비 LEFT.
     // [V2_21] 수신자 논리삭제된 사본(del_yn='Y')은 수신함에서 제외.
     // ORDER BY 를 명시한다 — 없으면 수신함 순서가 DB 임의 순서라 새로고침마다 달라질 수 있다. 일련번호는 IDENTITY 라 최신순과 같다.
-    @Query(value = "SELECT r FROM NoteRecptn r JOIN FETCH r.note n LEFT JOIN FETCH r.noteDsptch d WHERE r.rcvrId = :rcverId AND r.delYn = 'N' AND (:searchWrd IS NULL OR n.noteTtl LIKE :searchWrd ESCAPE '!' OR n.noteCn LIKE :searchWrd ESCAPE '!') ORDER BY r.noteRcptnSn DESC",
-           countQuery = "SELECT count(r) FROM NoteRecptn r WHERE r.rcvrId = :rcverId AND r.delYn = 'N' AND (:searchWrd IS NULL OR r.note.noteTtl LIKE :searchWrd ESCAPE '!' OR r.note.noteCn LIKE :searchWrd ESCAPE '!')")
+    @Query(value = "SELECT r FROM NoteRecptn r JOIN FETCH r.note n LEFT JOIN FETCH r.noteDsptch d WHERE r.rcvrId = :rcverId AND r.delYn = 'N' AND (:searchWrd IS NULL OR n.noteTtl LIKE :searchWrd ESCAPE '!' OR n.noteCn LIKE :searchWrd ESCAPE '!') AND (:unreadOnly = false OR r.openYn IS NULL OR r.openYn <> 'Y') ORDER BY r.noteRcptnSn DESC",
+           countQuery = "SELECT count(r) FROM NoteRecptn r WHERE r.rcvrId = :rcverId AND r.delYn = 'N' AND (:searchWrd IS NULL OR r.note.noteTtl LIKE :searchWrd ESCAPE '!' OR r.note.noteCn LIKE :searchWrd ESCAPE '!') AND (:unreadOnly = false OR r.openYn IS NULL OR r.openYn <> 'Y')")
     Page<NoteRecptn> searchNoteRecptns(@Param("searchWrd") String searchWrd,
-            @Param("rcverId") String rcverId, Pageable pageable);
+            @Param("rcverId") String rcverId,
+            @Param("unreadOnly") boolean unreadOnly,
+            Pageable pageable);
 
     // ── [V2_21 물리 수거 GC 지원] ──
     /** 특정 발신 건에 딸린 수신 사본 중 지정 삭제상태(del_yn) 개수. 양측 삭제 판정용. */

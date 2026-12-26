@@ -29,10 +29,11 @@ public class ScrapApiController {
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScrapApiController#getMyScrapList')")
     public ResponseEntity<ApiResponse<PageResponse<ScrapDto>>> getMyScrapList(
+            @RequestParam(required = false) String searchWrd,
             @org.springframework.data.web.PageableDefault(size = 10) @nuri.api.support.UnsortedPageable Pageable pageable) {
 
         String userId = currentLoginId();
-        Page<ScrapDto> pageResult = egovScrapService.getMyScrapList(userId, PageRequests.unsorted(pageable));
+        Page<ScrapDto> pageResult = egovScrapService.getMyScrapList(userId, searchWrd, PageRequests.unsorted(pageable));
 
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(pageResult)));
     }

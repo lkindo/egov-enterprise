@@ -95,6 +95,7 @@ async function renderWithTwoPendingRequests() {
  */
 describe('AddressBookListClient 늦게 온 조회 응답', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     mocks.getAddressBooks.mockReset();
     mocks.deleteAddressBook.mockReset();
     mocks.confirm.mockReset();

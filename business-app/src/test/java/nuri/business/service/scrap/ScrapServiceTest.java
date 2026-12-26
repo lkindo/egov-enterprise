@@ -87,13 +87,34 @@ class ScrapServiceTest {
         // Given
         PageRequest pageable = PageRequest.of(0, 10);
         Scrap entity = Scrap.builder().scrapSn(1L).scrapNm("Title").build();
-        given(scrapRepository.findByFrstRgtrIdAndUseYnOrderByScrapSnDesc(eq("user1"), eq("Y"), eq(pageable))).willReturn(new PageImpl<>(List.of(entity)));
+        given(scrapRepository.findByFrstRgtrIdAndUseYnOrderByScrapSnDesc(eq("user1"), eq("Y"), eq(pageable)))
+                .willReturn(new PageImpl<>(List.of(entity)));
 
         // When
         Page<ScrapDto> result = scrapService.getScrapList("user1", pageable);
 
         // Then
         assertThat(result.getContent()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("스크랩 검색어는 공백이면 null 로 정규화하고 소문자·ESCAPE '!' 패턴으로 전달한다")
+    void getScrapList_normalizesAndEscapesSearchWrd() {
+        PageRequest pageable = PageRequest.of(0, 10);
+        given(scrapRepository.findByFrstRgtrIdAndUseYnOrderByScrapSnDesc(eq("user1"), eq("Y"), eq(pageable)))
+                .willReturn(Page.empty());
+        given(scrapRepository.searchByOwnerAndUseYn(eq("user1"), eq("Y"), eq("%abc!%!_!!%"), eq(pageable)))
+                .willReturn(Page.empty());
+
+        for (String blank : new String[] {null, "", "   "}) {
+            scrapService.getMyScrapList("user1", blank, pageable);
+        }
+        verify(scrapRepository, org.mockito.Mockito.times(3))
+                .findByFrstRgtrIdAndUseYnOrderByScrapSnDesc(eq("user1"), eq("Y"), eq(pageable));
+
+        scrapService.getMyScrapList("user1", "  AbC%_!  ", pageable);
+        verify(scrapRepository)
+                .searchByOwnerAndUseYn(eq("user1"), eq("Y"), eq("%abc!%!_!!%"), eq(pageable));
     }
 
     @Test

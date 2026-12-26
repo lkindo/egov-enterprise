@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
   push: vi.fn(),
   replace: vi.fn(),
+  listScraps: vi.fn(),
   createScrap: vi.fn(),
   updateScrap: vi.fn(),
   deleteMutation: vi.fn(),
@@ -42,11 +43,11 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@/queries/scrap-query-options', () => ({
-  scrapKeys: { all: ['scraps'], lists: () => ['scraps', 'list'] },
+  scrapKeys: { all: ['scraps'], lists: () => ['scraps', 'list'], list: (params: unknown) => ['scraps', 'list', params] },
   scrapQueryOptions: {
-    list: () => ({
-      queryKey: ['scraps', 'list'],
-      queryFn: async () => ({ list: mocks.scrapRows, totalCount: mocks.scrapRows.length }),
+    list: (params: unknown) => ({
+      queryKey: ['scraps', 'list', params],
+      queryFn: () => mocks.listScraps(params),
     }),
   },
   scrapMutationOptions: {
@@ -93,6 +94,7 @@ beforeEach(() => {
       useYn: 'Y',
     },
   ];
+  mocks.listScraps.mockImplementation(async () => ({ list: mocks.scrapRows, total: mocks.scrapRows.length, totalPage: 1 }));
 });
 
 describe('협업 허브 스크랩 탭: 등록·수정은 라우트 이동이 아니라 모달이다', () => {
@@ -171,5 +173,27 @@ describe('협업 허브 스크랩 탭: 표 이름', () => {
 
     rejectDelete(new Error('삭제 실패'));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('삭제 실패', 'error'));
+  });
+
+  it('검색 필터가 query 파라미터로 전달되고 0건 복구 막대가 조건을 초기화한다', async () => {
+    const user = userEvent.setup();
+    renderHub();
+
+    expect(await screen.findByText('참고 자료')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: '번호' })).toBeNull();
+
+    mocks.listScraps.mockResolvedValue({ list: [], total: 0, totalPage: 0 });
+    const searchInput = screen.getByRole('textbox', { name: '스크랩명·URL·설명' });
+    await user.type(searchInput, '가이드');
+    await user.click(screen.getByRole('button', { name: '조회' }));
+
+    await waitFor(() => expect(mocks.listScraps).toHaveBeenLastCalledWith({ page: 1, size: 10, searchWrd: '가이드' }));
+    expect(await screen.findByRole('button', { name: '스크랩명·URL·설명: "가이드" 해제' })).toBeInTheDocument();
+    const recovery = await screen.findByTestId('empty-recovery-bar');
+    const resetBtn = recovery.querySelector('button');
+    expect(resetBtn).not.toBeNull();
+    await user.click(resetBtn!);
+    await waitFor(() => expect(mocks.listScraps).toHaveBeenLastCalledWith({ page: 1, size: 10 }));
+    expect(searchInput).toHaveValue('');
   });
 });

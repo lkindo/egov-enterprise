@@ -34,8 +34,9 @@ public class NoteApiController {
     public ResponseEntity<ApiResponse<PageResponse<NoteDto>>> getReceivedNotes(
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestParam(required = false) String searchWrd,
+            @RequestParam(required = false) Boolean unreadOnly,
             @PageableDefault(size = 10) Pageable pageable) {
-        Page<NoteDto> result = noteService.getReceivedNotes(userDetails.getUsername(), searchWrd, pageable);
+        Page<NoteDto> result = noteService.getReceivedNotes(userDetails.getUsername(), searchWrd, unreadOnly, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(result)));
     }
 

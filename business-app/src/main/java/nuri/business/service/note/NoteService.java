@@ -72,8 +72,12 @@ public class NoteService {
     }
 
     public Page<NoteDto> getReceivedNotes(String userId, String searchWrd, Pageable pageable) {
+        return getReceivedNotes(userId, searchWrd, Boolean.FALSE, pageable);
+    }
+
+    public Page<NoteDto> getReceivedNotes(String userId, String searchWrd, Boolean unreadOnly, Pageable pageable) {
         Page<NoteRecptn> page = noteRecptnRepository
-                .searchNoteRecptns(toLikePattern(searchWrd), userId, Objects.requireNonNull(pageable));
+                .searchNoteRecptns(toLikePattern(searchWrd), userId, Boolean.TRUE.equals(unreadOnly), Objects.requireNonNull(pageable));
         Map<String, String> names = userNames(page.getContent().stream()
                 .map(r -> r.getNoteDsptch() != null ? r.getNoteDsptch().getSndrId() : null)
                 .toList());

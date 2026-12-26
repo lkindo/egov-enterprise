@@ -94,8 +94,8 @@ vi.mock('@/app/components/ui/toast', () => ({
 }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ actions, children }: { actions: React.ReactNode; children: React.ReactNode }) => (
-    <main>{actions}{children}</main>
+  WorkListPage: ({ actions, navigation, children }: { actions: React.ReactNode; navigation?: React.ReactNode; children: React.ReactNode }) => (
+    <main>{actions}{navigation}{children}</main>
   ),
 }));
 vi.mock('@/app/components/patterns/keyword-filter', () => ({

@@ -20,8 +20,14 @@ export const NOTE_LIST_ROOT = ['notes', 'list'] as const;
 
 export type NoteListTab = 'received' | 'sent';
 
-export function noteListKey(tab: NoteListTab, page: number, pageSize: number, searchKeyword: string) {
-  return [...NOTE_LIST_ROOT, tab, page, pageSize, searchKeyword] as const;
+export function noteListKey(
+  tab: NoteListTab,
+  page: number,
+  pageSize: number,
+  searchKeyword: string,
+  unreadOnly = false,
+) {
+  return [...NOTE_LIST_ROOT, tab, page, pageSize, searchKeyword, unreadOnly] as const;
 }
 
 export function noteListTabKey(tab: NoteListTab) {

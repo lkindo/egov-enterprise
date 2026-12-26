@@ -511,15 +511,19 @@ class ScrapServiceOwnershipTest {
      * 예외를 잡아도 응답이 UnexpectedRollbackException 으로 실패하므로, 두 목록 진입점은 트랜잭션 밖(NOT_SUPPORTED)에서 돈다.
      */
     @Test
-    @DisplayName("목록 진입점 둘은 트랜잭션 밖에서 판정한다(NOT_SUPPORTED) — 별칭도 자기 호출이라 따로 선언한다")
+    @DisplayName("목록 진입점은 2인자·3인자 모두 트랜잭션 밖에서 판정한다(NOT_SUPPORTED)")
     void listEntryPointsRunOutsideTransactions() throws NoSuchMethodException {
         for (String name : List.of("getScrapList", "getMyScrapList")) {
-            org.springframework.transaction.annotation.Transactional tx = ScrapService.class
-                    .getMethod(name, String.class, org.springframework.data.domain.Pageable.class)
-                    .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
-            assertThat(tx).as(name).isNotNull();
-            assertThat(tx.propagation()).as(name)
-                    .isEqualTo(org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED);
+            for (Class<?>[] params : List.of(
+                    new Class<?>[]{String.class, org.springframework.data.domain.Pageable.class},
+                    new Class<?>[]{String.class, String.class, org.springframework.data.domain.Pageable.class})) {
+                org.springframework.transaction.annotation.Transactional tx = ScrapService.class
+                        .getMethod(name, params)
+                        .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+                assertThat(tx).as("%s(%d)", name, params.length).isNotNull();
+                assertThat(tx.propagation()).as("%s(%d)", name, params.length)
+                        .isEqualTo(org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED);
+            }
         }
     }
 }

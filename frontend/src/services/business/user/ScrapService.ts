@@ -20,7 +20,7 @@ type GeneratedScrapListParams = NonNullable<
 /** 1부터 세는 `page` 와 `size`(ADR-0036). */
 export type ScrapListParams = Required<
   Pick<GeneratedScrapListParams, 'page' | 'size'>
->;
+> & Pick<GeneratedScrapListParams, 'searchWrd'>;
 
 class ScrapService extends ApiService {
   /**

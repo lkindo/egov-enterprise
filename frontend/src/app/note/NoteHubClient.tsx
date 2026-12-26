@@ -4,10 +4,14 @@ import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { segmentItemClass } from '@/app/components/ui/segment-styles';
 import { StandardDataTable } from '@/app/components/ui/standard-data-table';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { noteService, type Note } from '@/services/business/user/NoteService';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
@@ -35,10 +39,13 @@ import { NoteComposeModal, type NoteComposeModalHandle } from './NoteComposeModa
 import { NoteDetailModal } from './NoteDetailModal';
 import { NOTE_TABPANEL_ID, noteTabId, TabButton } from './NoteTabButton';
 
+const NOTE_HUB_SESSION_DEFAULTS = { pageUnit: 20 };
+
 export default function NoteHubClient() {
   const { toast } = useToast();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
+  const keywordInputRef = useRef<HTMLInputElement>(null);
   const user = useOptionalAuth()?.user;
   const canSend = canPermission(user, 'NOTE_SEND');
   const canDelete = canPermission(user, 'NOTE_DELETE');
@@ -56,16 +63,17 @@ export default function NoteHubClient() {
   }, [canDelete, user?.id, user?.authorizationVersion]);
   const canUploadAttachments = canPermission(user, 'FILE_UPLOAD');
 
+  // 알림이 대상 번호 없이 쪽지함을 열고 상세가 모달이므로 페이지당 건수만 세션에 남기고 탭·조건·쪽 번호는 매번 기본값으로 연다.
   const [tab, setTab] = useState<NoteTab>('received');
-  /*
-   * [2026-09-05] 종전에는 `{ page: 0, size: 20 }` 한 페이지만 받고 페이저가 없어 21번째 쪽지부터
-   * 영구히 도달 불가였다. 서버(NoteApiController)는 처음부터 Pageable 을 받는다.
-   * 페이지 상태는 URL 에 싣지 않는다 — 쪽지 페이지는 승인된 URL-state 부류가 아니다(헌법 제4조 2항).
-   */
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
-  // [2026-09-06 감사 D09-01 후속] 서버는 제목·내용 부분일치(searchWrd)를 받는데 페이징만 붙어 있었다. 로컬 상태다(URL 미승인).
+  const [sessionState, updateSessionState] = useSessionListState('note-hub', NOTE_HUB_SESSION_DEFAULTS);
+  const pageSize = Number.isInteger(sessionState.pageUnit) && sessionState.pageUnit > 0
+    ? sessionState.pageUnit
+    : NOTE_HUB_SESSION_DEFAULTS.pageUnit;
   const [searchKeyword, setSearchKeyword] = useState('');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [resetToken, setResetToken] = useState(0);
+  const effectiveUnreadOnly = tab === 'received' && unreadOnly;
   const [unreadEnabled, setUnreadEnabled] = useState(false);
   const unreadEnabledRef = useRef(false);
   const lastUnreadSyncAtRef = useRef(0);
@@ -80,21 +88,33 @@ export default function NoteHubClient() {
   const composeRef = useRef<NoteComposeModalHandle>(null);
   const deleteFlight = useSingleFlight<number>();
 
+  const keyForPage = useCallback(
+    (targetPage: number) => [...noteListKey(tab, targetPage, pageSize, searchKeyword, effectiveUnreadOnly)] as const,
+    [tab, pageSize, searchKeyword, effectiveUnreadOnly],
+  );
   const listQuery = useQuery({
     // 키는 읽음 반영(setQueryData)과 같은 팩토리에서 만든다. 배열로 펼쳐 적어 페이지 크기 census 가 크기 결속을 본다.
-    queryKey: [...noteListKey(tab, page, pageSize, searchKeyword)],
+    queryKey: [...noteListKey(tab, page, pageSize, searchKeyword, effectiveUnreadOnly)],
     queryFn: async () => {
-      const query = searchKeyword
+      const baseQuery = searchKeyword
         ? { page, size: pageSize, searchWrd: searchKeyword }
         : { page, size: pageSize };
       return tab === 'received'
-        ? noteService.getReceivedNotes(query)
-        : noteService.getSentNotes(query);
+        ? noteService.getReceivedNotes(effectiveUnreadOnly ? { ...baseQuery, unreadOnly: true } : baseQuery)
+        : noteService.getSentNotes(baseQuery);
     },
     // 쪽·검색어를 바꾸는 동안은 이전 목록을 두되, 다른 쪽지함의 행을 이 쪽지함의 것처럼 보이지 않게 한다.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2] === tab ? keepPreviousPageData(previous) : undefined,
     retry: false,
+  });
+  const recovering = useQueryPageClamp({
+    query: listQuery,
+    page,
+    size: pageSize,
+    keyForPage,
+    onPageChange: setPage,
+    enabled: !listQuery.isPending && !listQuery.isError,
   });
 
   const unreadQuery = useQuery({
@@ -173,8 +193,16 @@ export default function NoteHubClient() {
   const handleTabChange = (nextTab: NoteTab) => {
     if (nextTab === tab) return;
     setPage(1);
+    setUnreadOnly(false);
     closeDetailModal();
     setTab(nextTab);
+  };
+
+  const handleReset = () => {
+    setSearchKeyword('');
+    setUnreadOnly(false);
+    setPage(1);
+    setResetToken((prev) => prev + 1);
   };
 
   const handleSearch = (keyword: string) => {
@@ -217,6 +245,11 @@ export default function NoteHubClient() {
           }, { updatedAt: state?.dataUpdatedAt });
           if (state?.fetchStatus === 'fetching') void queryClient.refetchQueries({ queryKey: key, exact: true });
         }
+        // 미열람 필터 목록에서는 방금 읽은 행이 빠져야 한다 — setQueryData 뒤에 무효화해야 무효화 표시가 남는다.
+        void queryClient.invalidateQueries({
+          queryKey: noteListTabKey('received'),
+          predicate: (query) => query.queryKey[6] === true,
+        });
       }
       if (requestId !== detailRequestRef.current) return;
 
@@ -283,7 +316,7 @@ export default function NoteHubClient() {
         await queryClient.cancelQueries({ queryKey: noteListTabKey(deleteTab) });
         const isDeletedRow = (row: Note) => (deleteTab === 'received' ? row.noteRcptnSn : row.noteSndngSn) === relationSn;
         const cached = queryClient.getQueriesData<{ list?: Note[]; total?: number }>({ queryKey: noteListTabKey(deleteTab) });
-        const scopeOf = (key: readonly unknown[]) => JSON.stringify(key.slice(4)); // [쪽 크기, 검색어]
+        const scopeOf = (key: readonly unknown[]) => JSON.stringify(key.slice(4)); // [쪽 크기, 검색어, 미열람 필터]
         const scopes = new Set(cached.filter(([, page]) => page?.list?.some(isDeletedRow)).map(([key]) => scopeOf(key)));
         for (const [key, page] of cached) {
           if (!page?.list || !scopes.has(scopeOf(key))) continue;
@@ -303,6 +336,42 @@ export default function NoteHubClient() {
 
   // 이 보기의 목록 응답을 받기 전(불러오는 중)이나 실패했으면 총 건수를 0 으로 말하지 않는다 — 표도 그동안 비운다.
   const knownTotal = loading || listError ? undefined : total;
+  const isEmptyRefreshing = listQuery.isPlaceholderData && listQuery.isFetching && notes.length === 0;
+  const baseEmpty = tab === 'received' ? '받은 쪽지가 없습니다.' : '보낸 쪽지가 없습니다.';
+  const emptyMessage = effectiveUnreadOnly
+    ? (searchKeyword.trim()
+      ? `"${searchKeyword.trim()}" 조건의 안 읽은 쪽지가 없습니다.`
+      : '안 읽은 쪽지가 없습니다.')
+    : emptyResultMessage(searchKeyword, baseEmpty);
+
+  const activeFilters: ActiveFilterChip[] = [];
+  if (effectiveUnreadOnly) {
+    activeFilters.push({
+      id: 'unreadOnly',
+      label: '읽음 상태: 안 읽은 쪽지만',
+      onClear: () => { setUnreadOnly(false); setPage(1); },
+    });
+  }
+  if (searchKeyword.trim()) {
+    activeFilters.push({
+      id: 'keyword',
+      label: `제목·내용: "${searchKeyword.trim()}"`,
+      onClear: () => {
+        setSearchKeyword('');
+        setPage(1);
+        setResetToken((prev) => prev + 1);
+      },
+    });
+  }
+
+  const recoveryActions: EmptyRecoveryAction[] = [];
+  if (effectiveUnreadOnly) {
+    recoveryActions.push({
+      id: 'clear-unread',
+      label: '전체 받은 쪽지 보기',
+      onClick: () => { setUnreadOnly(false); setPage(1); },
+    });
+  }
 
   const columns = [
     /*
@@ -369,17 +438,11 @@ export default function NoteHubClient() {
       title="쪽지함"
       description={canSend ? '받은 쪽지와 보낸 쪽지를 조회하고 새 쪽지를 보냅니다.' : '받은 쪽지와 보낸 쪽지를 조회합니다.'}
       breadcrumbItems={[{ label: '협업지원' }, { label: '쪽지관리' }]}
+      filterStateKey="note-hub"
+      activeFilters={activeFilters}
       totalCount={knownTotal}
-      filter={
-        <KeywordFilter
-          label="제목·내용"
-          placeholder="제목 또는 내용으로 검색"
-          value={searchKeyword}
-          onSearch={handleSearch}
-        />
-      }
-      actions={
-        <>
+      navigation={(
+        <div className="flex flex-wrap items-center gap-3">
           <TabList aria-label="쪽지함 구분" className={SEGMENT_LIST_CLASS}>
             <TabButton
               id={noteTabId('received')}
@@ -398,33 +461,67 @@ export default function NoteHubClient() {
               count={tab === 'sent' ? knownTotal : undefined}
             />
           </TabList>
-          {/* [2026-09-26 DIP V3] 받은 쪽지 미읽음 수. tablist 에는 탭만 두므로 바깥에 둔다. 조회 실패(null)는 0 으로 말하지 않는다. */}
+          {/* 받은 쪽지 미읽음 수. tablist 에는 탭만 두므로 바깥에 둔다. 조회 실패(null)는 0 으로 말하지 않는다. */}
           {unreadCount !== null && unreadCount > 0 && (
             <span className="self-center text-xs font-semibold text-primary" aria-live="polite">
               읽지 않음 {unreadCount}건
             </span>
           )}
-          {canSend && (
-            <Button size="sm" onClick={() => composeRef.current?.openNewCompose()} className="gap-2">
-              <SendHorizonal size={16} aria-hidden="true" /> 새 쪽지 쓰기
-            </Button>
-          )}
-        </>
+        </div>
+      )}
+      filter={
+        <KeywordFilter
+          label="제목·내용"
+          placeholder="제목 또는 내용으로 검색"
+          value={searchKeyword}
+          resetToken={resetToken}
+          inputRef={keywordInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          onSearch={handleSearch}
+          onReset={handleReset}
+          leading={tab === 'received' ? (
+            <div role="group" aria-label="읽음 상태" className={SEGMENT_LIST_CLASS}>
+              <button
+                type="button"
+                aria-pressed={!unreadOnly}
+                className={segmentItemClass(!unreadOnly)}
+                onClick={() => { setUnreadOnly(false); setPage(1); }}
+              >
+                전체
+              </button>
+              <button
+                type="button"
+                aria-pressed={unreadOnly}
+                className={segmentItemClass(unreadOnly)}
+                onClick={() => { setUnreadOnly(true); setPage(1); }}
+              >
+                안 읽은 쪽지만
+              </button>
+            </div>
+          ) : undefined}
+        />
       }
+      actions={canSend ? (
+        <Button size="sm" onClick={() => composeRef.current?.openNewCompose()} className="gap-2">
+          <SendHorizonal size={16} aria-hidden="true" /> 새 쪽지 쓰기
+        </Button>
+      ) : undefined}
     >
       <TabPanel id={NOTE_TABPANEL_ID} aria-labelledby={noteTabId(tab)}>
         <StandardDataTable
           accessibleLabel={tab === 'received' ? '받은 쪽지 목록' : '보낸 쪽지 목록'}
           columns={columns}
           data={notes}
-          loading={loading}
+          loading={loading || recovering}
           refreshing={listQuery.isPlaceholderData && listQuery.isFetching}
           error={listError}
           onRetry={() => { void loadNotes(); }}
           onRowClick={handleDetail}
           rowActionLabel={(item) => `${item.noteSj || `${item.noteSn}번`} 쪽지 열기`}
           rowActionText="쪽지 열기"
-          emptyMessage={emptyResultMessage(searchKeyword, tab === 'received' ? '받은 쪽지가 없습니다.' : '보낸 쪽지가 없습니다.')}
+          emptyMessage={emptyMessage}
           pagination={{
             currentPage: page,
             totalPages: Math.max(1, Math.ceil(total / pageSize)),
@@ -436,11 +533,18 @@ export default function NoteHubClient() {
             pageSize,
             onPageSizeChange: (size) => {
               if (size === pageSize && page === 1) return;
-              setPageSize(size);
+              updateSessionState({ pageUnit: size });
               setPage(1);
             },
           }}
         />
+        {!loading && !recovering && !listError && !isEmptyRefreshing && notes.length === 0 && (Boolean(searchKeyword.trim()) || effectiveUnreadOnly) && (
+          <EmptyRecoveryBar
+            actions={recoveryActions}
+            onResetAll={handleReset}
+            focusTargetRef={keywordInputRef}
+          />
+        )}
       </TabPanel>
 
       {canSend && <NoteComposeModal ref={composeRef} canUploadAttachments={canUploadAttachments} />}

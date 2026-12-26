@@ -61,6 +61,7 @@ const listTable = () => screen.getByRole('table', { name: '스크랩 목록' });
 
 describe('스크랩 목록 — 쪽을 옮기는 동안의 갱신 표시', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     vi.clearAllMocks();
   });
 
