@@ -163,8 +163,10 @@ class PolicyServiceTest {
     @DisplayName("정책 목록 조회 성공")
     void getPolicies_Success() {
         // given
+        org.springframework.data.domain.Sort expectedSort = org.springframework.data.domain.Sort.by(
+                org.springframework.data.domain.Sort.Direction.ASC, "plcyTypeCd");
         SystemPolicy policy = SystemPolicy.builder().plcyTypeCd("COPYRIGHT").plcyTtl("Title").build();
-        given(systemPolicyRepository.findAll()).willReturn(List.of(policy));
+        given(systemPolicyRepository.findAll(expectedSort)).willReturn(List.of(policy));
 
         // when
         List<PolicyService.Policy> result = policyService.getPolicies();
@@ -172,6 +174,7 @@ class PolicyServiceTest {
         // then
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getPlcyTypeCd()).isEqualTo("COPYRIGHT");
+        verify(systemPolicyRepository).findAll(expectedSort);
     }
 
     @Test
