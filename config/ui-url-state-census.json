@@ -30,13 +30,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "e9d99c2fb4e1f84e61db0cda3a3b771264f11b3b7ae38303acb1efa1638975f4"
+    "inventoryHash": "6d0148278d1f83622be591d18489ba4f3297277a9a8a39ff65f1cd56355eb0f4"
   },
   "summary": {
-    "records": 553,
-    "syntaxOccurrences": 651,
-    "ambiguousRecords": 503,
-    "unverifiedRecords": 553,
+    "records": 552,
+    "syntaxOccurrences": 650,
+    "ambiguousRecords": 502,
+    "unverifiedRecords": 552,
     "exactPopulations": {
       "filesystemRoutes": 124,
       "dynamicRoutePatterns": 14,
@@ -46,7 +46,7 @@
     "byKind": {
       "config-redirect": 11,
       "dynamic-segment": 14,
-      "form-producer": 80,
+      "form-producer": 79,
       "navigation-producer": 273,
       "page-redirect": 15,
       "query-builder": 30,
@@ -56,7 +56,7 @@
       "url-observer": 4
     },
     "bySurface": {
-      "navigation": 545,
+      "navigation": 544,
       "request-telemetry": 8
     }
   },
@@ -8263,44 +8263,6 @@
       },
       "evidence": {
         "source": "frontend/src/app/admin/patterns/MasterDetailSample.tsx",
-        "detector": "jsx-form",
-        "occurrenceCount": 1
-      }
-    },
-    {
-      "id": "URL-7FB4D816E80E2D",
-      "surface": "navigation",
-      "kind": "form-producer",
-      "operation": "intercepted-submit",
-      "source": "frontend/src/app/admin/patterns/PatternGalleryClient.tsx",
-      "producerFile": "frontend/src/app/admin/patterns/PatternGalleryClient.tsx",
-      "consumerFile": null,
-      "routePattern": "/admin/patterns",
-      "targetCandidate": null,
-      "stateItems": [],
-      "currentBehavior": "Form submission is intercepted before native navigation (prevent-default); no URL state is emitted.",
-      "riskSignals": [],
-      "ambiguityReasons": [
-        "producer-consumer-join-unresolved"
-      ],
-      "resolutionStatus": "ambiguous",
-      "canonical": {
-        "routeCandidate": null,
-        "status": "unverified"
-      },
-      "authorizationBoundary": {
-        "shellAccessEvidence": "admin-system",
-        "capabilityRoles": "unverified",
-        "objectAuthorization": "unverified"
-      },
-      "review": {
-        "status": "unverified",
-        "decisionSafe": false,
-        "owner": "security/privacy + FE/domain owner",
-        "reviewBy": "2026-12-31"
-      },
-      "evidence": {
-        "source": "frontend/src/app/admin/patterns/PatternGalleryClient.tsx",
         "detector": "jsx-form",
         "occurrenceCount": 1
       }

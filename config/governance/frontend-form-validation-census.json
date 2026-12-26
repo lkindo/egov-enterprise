@@ -3,13 +3,13 @@
   "authority": "frontend-form-validation-census",
   "generatedAt": "2026-08-26",
   "expected": {
-    "nativeFormOccurrences": 90,
-    "nativeFormFiles": 84,
+    "nativeFormOccurrences": 89,
+    "nativeFormFiles": 83,
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 28,
     "secondaryActionBoundaries": 114,
-    "candidateCount": 232
+    "candidateCount": 231
   },
   "entries": [
     {
@@ -1026,20 +1026,6 @@
       "testEvidence": [
         "frontend/src/app/admin/patterns/__tests__/pattern-gallery-samples.test.tsx"
       ]
-    },
-    {
-      "key": "native-form:frontend/src/app/admin/patterns/PatternGalleryClient.tsx#PatternGalleryClient[1]",
-      "kind": "native-form",
-      "file": "frontend/src/app/admin/patterns/PatternGalleryClient.tsx",
-      "owner": "PatternGalleryClient",
-      "classification": "primitive",
-      "status": "compliant",
-      "validationMode": "not-applicable",
-      "schemaSource": "not-applicable",
-      "errorNavigation": "not-applicable",
-      "serverErrors": "not-applicable",
-      "pendingGuard": "not-applicable",
-      "testEvidence": []
     },
     {
       "key": "native-form:frontend/src/app/admin/security/authority/components/AuthorizationGroupForm.tsx#AuthorizationGroupForm[1]",
