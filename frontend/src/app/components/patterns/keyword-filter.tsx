@@ -34,7 +34,7 @@ export interface KeywordFilterSearchConditions {
  *   때리는 화면과 섞이면 "언제 결과가 바뀌는가"가 화면마다 달라진다. 디바운스가 필요한 화면은
  *   이 컴포넌트 대신 자체 폼을 쓴다.
  * ⚠ Radix Dialog/Modal/Popover 안에서는 `resetOnEscape` 를 켜지 않는다 — `defaultPrevented` 로
- *   일차 방어하지만, 모달 내부Esc 는 모달 닫기 계약이 소유해야 한다.
+ *   일차 방어하지만, 모달 내부 Esc 는 모달 닫기 계약이 소유해야 한다.
  */
 export interface KeywordFilterProps {
   /** 입력 라벨. 무엇으로 검색되는지 적는다(예: `제목·작성자`). */
@@ -160,7 +160,7 @@ export function KeywordFilter({
       placeholder={placeholder}
       maxLength={maxLength}
       className={cn(
-        searchConditions && 'h-[var(--control-h)] rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0',
+        searchConditions && 'h-[var(--control-h)] rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:-outline-offset-2',
         clearable && 'pr-8',
       )}
     />
@@ -245,7 +245,7 @@ export function KeywordFilter({
       // 조회 조건이다 — 저장할 변경이 아니므로 모달의 미저장 확인이 이 입력을 세지 않는다(useUnsavedCloseGuard).
       role="search"
       aria-label={landmarkLabel}
-      className={isHybrid ? 'space-y-2.5' : 'flex flex-wrap items-end gap-[var(--form-gap)]'}
+      className={isHybrid ? 'flex flex-col gap-2.5' : 'flex flex-wrap items-end gap-[var(--form-gap)]'}
       onSubmit={(event) => {
         event.preventDefault();
         onSearch(draft.trim());

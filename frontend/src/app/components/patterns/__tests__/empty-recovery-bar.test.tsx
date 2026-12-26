@@ -44,4 +44,27 @@ describe('EmptyRecoveryBar', () => {
     // 조회 바의 `초기화` 와 이름이 겹치면 E2E strict 위반이 난다.
     expect(screen.queryByRole('button', { name: '초기화' })).not.toBeInTheDocument();
   });
+
+  it('초점 대상이 닫힌 <details> 안에 있으면 summary 로 초점을 옮긴다', async () => {
+    const user = userEvent.setup();
+    const resetAll = vi.fn();
+
+    function CollapsedWrapper() {
+      const targetRef = React.useRef<HTMLInputElement>(null);
+      return (
+        <>
+          <details>
+            <summary>조회 조건</summary>
+            <input ref={targetRef} aria-label="숨겨진 입력" />
+          </details>
+          <EmptyRecoveryBar onResetAll={resetAll} focusTargetRef={targetRef} />
+        </>
+      );
+    }
+
+    render(<CollapsedWrapper />);
+    await user.click(screen.getByRole('button', { name: '조건 모두 지우기' }));
+    expect(resetAll).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByText('조회 조건')).toHaveFocus());
+  });
 });

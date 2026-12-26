@@ -43,7 +43,11 @@ export function EmptyRecoveryBar({
   const runWithFocusRestore = (callback: () => void) => {
     callback();
     if (focusTargetRef) {
-      requestAnimationFrame(() => focusTargetRef.current?.focus());
+      requestAnimationFrame(() => {
+        const target = focusTargetRef.current;
+        const summary = target?.closest('details:not([open])')?.querySelector<HTMLElement>('summary');
+        (summary ?? target)?.focus();
+      });
     }
   };
 
