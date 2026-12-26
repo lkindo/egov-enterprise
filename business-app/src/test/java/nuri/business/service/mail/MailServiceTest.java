@@ -340,6 +340,18 @@ class MailServiceTest {
     }
 
     @Test
+    @DisplayName("공백이 붙은 본문 조건(\" 2 \")도 정규화 뒤 본인 발송으로 제한한다")
+    void getSentMailList_paddedBodySearch_adminScopedToSelf() {
+        Pageable pageable = PageRequest.of(0, 1);
+        given(sentMailRepository.searchSentMails(eq("admin"), eq("2"), eq("본문 단서"), isNull(), eq(pageable)))
+                .willReturn(Page.empty(pageable));
+
+        mailService.getSentMailList(" 2 ", " 본문 단서 ", pageable);
+
+        verify(sentMailRepository).searchSentMails("admin", "2", "본문 단서", null, pageable);
+    }
+
+    @Test
     @DisplayName("일반 사용자는 계속 본인 메일 본문을 검색할 수 있다")
     void getSentMailList_bodySearch_userScopedToSelf() {
         asUser("sender");
@@ -386,12 +398,12 @@ class MailServiceTest {
     @DisplayName("본문 조건이어도 검색어가 없으면 본문을 판정하지 않으므로 관리자 이력 범위를 유지한다")
     void getSentMailList_emptyBodySearch_keepsAdminScope(String keyword) {
         Pageable pageable = PageRequest.of(0, 10);
-        given(sentMailRepository.searchSentMails(nullable(String.class), eq("2"), eq(keyword), isNull(), eq(pageable)))
+        given(sentMailRepository.searchSentMails(nullable(String.class), eq("2"), isNull(), isNull(), eq(pageable)))
                 .willReturn(Page.empty(pageable));
 
         mailService.getSentMailList("2", keyword, pageable);
 
-        verify(sentMailRepository).searchSentMails(null, "2", keyword, null, pageable);
+        verify(sentMailRepository).searchSentMails(null, "2", null, null, pageable);
     }
 
     @Test
@@ -677,9 +689,44 @@ class MailServiceTest {
         given(sentMailRepository.searchSentMails(nullable(String.class), anyString(), anyString(), isNull(), eq(pageable)))
                 .willReturn(Page.empty());
 
-        mailService.getSentMailList("sj", "key", pageable);
+        mailService.getSentMailList("1", "key", pageable);
+        mailService.getSentMailList("3", "홍", pageable);
 
-        verify(sentMailRepository).searchSentMails(nullable(String.class), anyString(), anyString(), isNull(), eq(pageable));
+        verify(sentMailRepository).searchSentMails(isNull(), eq("1"), eq("key"), isNull(), eq(pageable));
+        verify(sentMailRepository).searchSentMails(isNull(), eq("3"), eq("홍"), isNull(), eq(pageable));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"sj", "4", "0"})
+    @DisplayName("보낸 메일 목록 조회 - 미지원 searchCondition 은 필터를 무시하지 않고 400 으로 거부한다")
+    void getSentMailList_rejectsUnknownSearchCondition(String invalidCondition) {
+        assertThatThrownBy(() -> mailService.getSentMailList(invalidCondition, "key", PageRequest.of(0, 10)))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        verifyNoInteractions(sentMailRepository);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"   "})
+    @DisplayName("보낸 메일 목록 조회 - 검색어만 있고 searchCondition 이 없으면 400 으로 거부한다")
+    void getSentMailList_rejectsKeywordWithoutSearchCondition(String missingCondition) {
+        assertThatThrownBy(() -> mailService.getSentMailList(missingCondition, "key", PageRequest.of(0, 10)))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        verifyNoInteractions(sentMailRepository);
+    }
+
+    @Test
+    @DisplayName("보낸 메일 목록 조회 - 검색어와 조건이 모두 없으면 정상 조회한다")
+    void getSentMailList_allowsNullConditionWithoutKeyword() {
+        Pageable pageable = PageRequest.of(0, 10);
+        given(sentMailRepository.searchSentMails(isNull(), isNull(), isNull(), isNull(), eq(pageable)))
+                .willReturn(Page.empty());
+
+        mailService.getSentMailList(null, "   ", null, pageable);
+
+        verify(sentMailRepository).searchSentMails(isNull(), isNull(), isNull(), isNull(), eq(pageable));
     }
 
     @Test
@@ -736,7 +783,7 @@ class MailServiceTest {
     void getSentMailList_EmptyKeyword() {
         Pageable pageable = PageRequest.of(0, 10);
         SentMail mail = SentMail.builder().emlDsptchSn(1L).emlTtl("Subject").build();
-        given(sentMailRepository.searchSentMails(isNull(), eq("1"), eq(""), isNull(), eq(pageable)))
+        given(sentMailRepository.searchSentMails(isNull(), eq("1"), isNull(), isNull(), eq(pageable)))
                 .willReturn(new PageImpl<>(List.of(mail)));
 
         Page<SentMailDto> result = mailService.getSentMailList("", pageable);

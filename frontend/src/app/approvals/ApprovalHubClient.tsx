@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { FormErrorSummary } from '@/components/ui/form';
 import { Check, X, Plus, Trash2, MessageSquareReply, Copy, PencilLine } from 'lucide-react';
 import { useToast } from '@/app/components/ui/toast';
@@ -20,6 +21,7 @@ import {
 import { usePageClamp } from '@/lib/hooks/use-page-clamp';
 import { MasterDetailPage } from '@/app/components/patterns/master-detail-page';
 import { TabPanel } from '@/app/components/ui/standard-tabs';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { PeriodFilter, EMPTY_PERIOD, type PeriodValue } from '@/app/components/patterns/period-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
@@ -160,7 +162,7 @@ function useApprovalQueue({
   };
   // 정렬은 조건이 아니다 — 빈 목록 문구가 '조건에 맞는 문서가 없다' 로 바뀌지 않게 센 수에서 뺀다.
   const hasListFilter = Object.keys(listFilters).some((key) => key !== 'sortDir');
-  const { data: approvalData, dataUpdatedAt, isPending: isLoading, isFetching, error: approvalsError, refetch: refetchApprovals } = useQuery({
+  const { data: approvalData, dataUpdatedAt, isPending: isLoading, isFetching, isPlaceholderData, error: approvalsError, refetch: refetchApprovals } = useQuery({
     ...approvalQueryOptions.list(activeTab, { page, size: PAGE_SIZE, ...listFilters }, authScopeKey),
     enabled: canReadApprovals,
     // 쪽·조건을 바꾸는 동안은 이전 목록을 두되, 다른 결재함·다른 인증 주체의 문서와 건수를 보이지 않게 한다.
@@ -181,6 +183,7 @@ function useApprovalQueue({
 
   // 권한이 회수되면 QueryObserver 의 placeholderData 와 이전 건수·선택 문서·상세를 모두 즉시 가린다.
   const list = canReadApprovals ? (approvalData?.list || EMPTY_APPROVALS) : EMPTY_APPROVALS;
+  const isEmptyRefreshing = Boolean(isPlaceholderData && isFetching && list.length === 0);
   const effectivePendingTotal = canReadApprovals ? pendingTotal : undefined;
   /*
     [2026-08-29] '총 N건' 이 전체가 아니라 **불러온 한 페이지의 길이**였다. 서버 응답에는 전체
@@ -268,7 +271,7 @@ function useApprovalQueue({
 
   return {
     activeTab, page, keyword, setKeyword, period, setPeriod, statusFilter, setStatusFilter, sortDir, setSortDir, setSelectedItemId, linkedId,
-    bulkSelected, setBulkSelected, hasListFilter, list, total, totalPages, isLoading, isFetching, approvalsError, refetchApprovals,
+    bulkSelected, setBulkSelected, hasListFilter, list, total, totalPages, isLoading, isFetching, isEmptyRefreshing, approvalsError, refetchApprovals,
     pendingTotal: effectivePendingTotal, selectedListItem, detailQuery, selectedItem, hasVisibleSelection, turnReference,
     applyListFilter, handleTabChange, handlePageChange, handleDraftCreated,
   };
@@ -357,6 +360,8 @@ export default function ApprovalHubClient() {
     return controller.signal;
   };
   const itemButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+  const keywordInputRef = useRef<HTMLInputElement>(null);
+  const [resetToken, setResetToken] = useState(0);
   const rejectReasonRef = useRef<HTMLTextAreaElement>(null);
   // 집중 모드에서 R·Q 로 의견 칸에 들어왔을 때 Ctrl+Enter 로 마칠 동작.
   const focusIntent = useRef<'REJECT' | 'ASK' | null>(null);
@@ -394,7 +399,7 @@ export default function ApprovalHubClient() {
 
   const {
     activeTab, page, keyword, setKeyword, period, setPeriod, statusFilter, setStatusFilter, sortDir, setSortDir, setSelectedItemId, linkedId,
-    bulkSelected, setBulkSelected, hasListFilter, list, total, totalPages, isLoading, isFetching, approvalsError, refetchApprovals,
+    bulkSelected, setBulkSelected, hasListFilter, list, total, totalPages, isLoading, isFetching, isEmptyRefreshing, approvalsError, refetchApprovals,
     pendingTotal, selectedListItem, detailQuery, selectedItem, hasVisibleSelection, turnReference,
     applyListFilter, handleTabChange, handlePageChange, handleDraftCreated,
   } = useApprovalQueue({ queryClient, navigate, resetDecision, pendingActionRef, rejectReason, opinionDocument, setRejectReason, setOpinionDocument, canReadApprovals, authKey, authScopeKey });
@@ -605,8 +610,19 @@ export default function ApprovalHubClient() {
             label="제목·번호"
             placeholder="결재 문서 제목 또는 번호"
             value={keyword}
+            resetToken={resetToken}
+            inputRef={keywordInputRef}
+            clearable
+            resetOnEscape
+            showDraftNotice
             onSearch={(next) => applyListFilter(() => setKeyword(next))}
-            onReset={() => applyListFilter(() => { setKeyword(''); setPeriod(EMPTY_PERIOD); setStatusFilter(''); setSortDir(''); })}
+            onReset={() => applyListFilter(() => {
+              setKeyword('');
+              setPeriod(EMPTY_PERIOD);
+              setStatusFilter('');
+              setSortDir('');
+              setResetToken((prev) => prev + 1);
+            })}
           >
             <PeriodFilter label="요청일" value={period} onChange={(next) => applyListFilter(() => setPeriod(next))} />
             {activeTab !== 'PENDING' && (
@@ -693,6 +709,33 @@ export default function ApprovalHubClient() {
             totalPages={totalPages}
             onPageChange={handlePageChange}
           />
+          {!isLoading && !approvalsError && !isEmptyRefreshing && list.length === 0 && total === 0 && hasListFilter && (() => {
+            const recoveryActions: EmptyRecoveryAction[] = [
+              ...(period.from && period.to ? [{
+                id: 'clear-period',
+                label: '기간 해제',
+                onClick: () => applyListFilter(() => setPeriod(EMPTY_PERIOD)),
+              }] : []),
+              ...(activeTab !== 'PENDING' && statusFilter ? [{
+                id: 'clear-status',
+                label: '전체 상태 보기',
+                onClick: () => applyListFilter(() => setStatusFilter('')),
+              }] : []),
+            ];
+            return (
+              <EmptyRecoveryBar
+                actions={recoveryActions}
+                onResetAll={() => applyListFilter(() => {
+                  setKeyword('');
+                  setPeriod(EMPTY_PERIOD);
+                  setStatusFilter('');
+                  setSortDir('');
+                  setResetToken((prev) => prev + 1);
+                })}
+                focusTargetRef={keywordInputRef}
+              />
+            );
+          })()}
           </>
           )}
         </TabPanel>
@@ -736,7 +779,7 @@ export default function ApprovalHubClient() {
               <p id="reject-reason-help" className="text-xs text-muted-foreground">
                 승인 의견은 선택입니다. 반려하면 문서 전체가 종료되고, 보완 요청은 문서를 진행 중으로 둔 채 기안자에게 묻습니다. 입력한 의견은 문서 이력에 남습니다.
               </p>
-              <textarea
+              <Textarea
                 id="reject-reason"
                 ref={rejectReasonRef}
                 {...rejectReasonFieldProps}
@@ -752,7 +795,7 @@ export default function ApprovalHubClient() {
                 }}
                 maxLength={4000}
                 rows={3}
-                className="w-full rounded-md border border-input bg-background p-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="w-full"
                 placeholder="검토 의견을 적어 주세요. 반려나 보완 요청은 무엇을 고쳐야 하는지 알려 주세요."
               />
               {decisionValidation.errors.reason ? (

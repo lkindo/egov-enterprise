@@ -4,10 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
+import { useFilterDraft } from '@/lib/hooks/use-filter-draft';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { smsAdminService, SmsDto } from '@/services/foundation/operation/SmsAdminService';
 import { smsKeys } from '@/queries/sms-keys';
 import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
@@ -16,7 +19,6 @@ import { Send,
   RefreshCcw,
   Plus,
   Phone,
-  Calendar,
   AlertTriangle,
   Users,
   X } from 'lucide-react';
@@ -121,8 +123,9 @@ function smsRecipientKey(recipient: RecipientSelection): string {
   });
 }
 
-/** 페이지당 건수 기본값(A1 필수 — 사용자가 바꿀 수 있다). URL 에는 싣지 않는다. */
+/** 페이지당 건수 기본값(A1 필수 — 사용자가 바꿀 수 있다). URL 에는 싣지 않고 세션에 건수만 유지한다. */
 const DEFAULT_PAGE_SIZE = 10;
+const SMS_SESSION_DEFAULTS = { pageUnit: DEFAULT_PAGE_SIZE };
 
 /** 발송 일시 표시. 서버 필드는 crtDt(LocalDateTime)다. */
 function formatSentAt(value?: string): { date: string; time: string } {
@@ -166,18 +169,25 @@ export default function SmsAdminClient({
   /** 수신자 찾기·직접 추가로 모은 수신자. 수신 번호 입력란의 값은 제출 시점에 여기에 합쳐진다. */
   const [recipients, setRecipients] = useState<RecipientSelection[]>([]);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const keywordInputRef = useRef<HTMLInputElement>(null);
+  const [resetToken, setResetToken] = useState(0);
   const [searchKeyword, setSearchKeyword] = useState('');
   /**
    * 검색 축. 서버가 해석하는 값은 둘뿐이다 — '0' 수신전화번호(rcptnTelno), '1' 전송내용(sndngCn).
-   * (SmsRepositoryImpl.searchExpression) 그 밖의 값은 필터 없음이 되므로 화면도 둘만 제공한다.
+   * 그 밖의 값은 서버가 400 으로 거부한다(SmsService.getSmsList).
    */
   const [searchCondition, setSearchCondition] = useState<'0' | '1'>('1');
+  const filterDraft = useFilterDraft({ searchCondition });
 
   const [page, setPage] = useState(() => {
     const raw = Number(searchParams.get('page'));
     return Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 1;
   });
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  // 수신번호·전송내용 검색어는 개인정보 탐색 흔적이므로 세션에 남기지 않고 페이지당 건수만 유지한다.
+  const [sessionState, updateSessionState] = useSessionListState('uss-sms', SMS_SESSION_DEFAULTS);
+  const pageSize = Number.isInteger(sessionState.pageUnit) && sessionState.pageUnit > 0
+    ? sessionState.pageUnit
+    : DEFAULT_PAGE_SIZE;
 
   /** 페이지는 URL 에 반영한다 — 새로고침·공유·뒤로가기 복원(감사 P1-7). */
   const goToPage = useCallback((next: number) => {
@@ -193,11 +203,7 @@ export default function SmsAdminClient({
     queryKey: [...smsKeys.all, searchCondition, searchKeyword, page, pageSize],
     // 서버는 1부터 세는 page 를 읽는다(ADR-0036).
     queryFn: () => smsAdminService.getSmsList({
-      // [2026-08-29] searchCondition 을 함께 보낸다.
-      //   종전에는 키워드만 보냈는데, 서버의 SmsRepositoryImpl.searchExpression 은 조건이
-      //   '0'(수신전화번호)·'1'(전송내용) 이 아니면 **null(= 필터 없음)** 을 돌려준다. 즉
-      //   무엇을 입력해도 전체 목록이 그대로 나왔고, 화면은 그것을 검색 결과처럼 보여 줬다.
-      //   관리자는 "그 번호로 보낸 이력이 이만큼" 이라고 잘못 읽는다.
+      // searchCondition 은 '0'(수신전화번호)·'1'(전송내용)만 허용된다 — 그 밖의 값은 서버가 400 으로 거부한다.
       searchCondition: searchKeyword ? searchCondition : undefined,
       searchKeyword: searchKeyword || undefined,
       page,
@@ -376,14 +382,9 @@ export default function SmsAdminClient({
         // 종전 코드는 백엔드에 존재하지 않는 trnsmitPnttm 을 읽어 전건 'N/A' 였다.
         const { date, time } = formatSentAt(item.crtDt);
         return (
-          <div className="flex items-center gap-4 py-2">
-            <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center text-muted-foreground border border-border shadow-inner">
-              <Calendar size={16} aria-hidden="true" />
-            </div>
-            <div className="flex flex-col text-left">
-              <span className="font-mono font-bold text-foreground tracking-tighter leading-none">{date}</span>
-              {time && <span className="text-xs font-bold text-muted-foreground mt-1 tracking-widest">{time}</span>}
-            </div>
+          <div className="flex flex-col py-1 text-left">
+            <span className="font-mono text-sm font-bold leading-none text-foreground tabular-nums">{date}</span>
+            {time && <span className="mt-1 text-xs font-medium text-muted-foreground tabular-nums">{time}</span>}
           </div>
         );
       }
@@ -445,12 +446,38 @@ export default function SmsAdminClient({
     return { label: rsltCd || '알 수 없음', tone: 'text-muted-foreground' };
   };
 
+  const handleReset = () => {
+    setSearchKeyword('');
+    setSearchCondition('1');
+    filterDraft.resetDraft({ searchCondition: '1' });
+    setResetToken((prev) => prev + 1);
+    if (page !== 1) goToPage(1);
+  };
+
+  const activeFilters: ActiveFilterChip[] = searchKeyword.trim() ? [{
+    id: 'keyword',
+    label: `${searchCondition === '0' ? '수신번호' : '내용'}: "${searchKeyword.trim()}"`,
+    onClear: handleReset,
+  }] : [];
+
+  const recoveryActions: EmptyRecoveryAction[] = searchKeyword.trim() ? [{
+    id: 'switch-condition',
+    label: searchCondition === '0' ? '내용으로 검색' : '수신번호로 검색',
+    onClick: () => {
+      const next: '0' | '1' = searchCondition === '0' ? '1' : '0';
+      setSearchCondition(next);
+      filterDraft.resetDraft({ searchCondition: next });
+      if (page !== 1) goToPage(1);
+    },
+  }] : [];
+
   return (
     <WorkListPage
         title="문자 메시지 발송 관리"
         description="시스템 알림·인증 문자 발송 이력을 조회하고 새 메시지를 발송합니다."
         breadcrumbItems={[{ label: '메시지·연락처' }, { label: '문자메시지' }]}
         filterStateKey="uss-sms"
+        activeFilters={activeFilters}
         totalCount={isError || data === undefined ? undefined : totalCount}
         actions={
           <>
@@ -476,12 +503,23 @@ export default function SmsAdminClient({
           */
           <KeywordFilter
             label="문자 발송 이력 검색어"
-            placeholder={searchCondition === '0' ? '수신번호 검색' : '전송 내용 검색'}
+            placeholder={filterDraft.draft.searchCondition === '0' ? '수신번호 검색' : '전송 내용 검색'}
             value={searchKeyword}
+            resetToken={resetToken}
+            inputRef={keywordInputRef}
+            clearable
+            resetOnEscape
+            showDraftNotice
+            isDirty={filterDraft.isDirty}
             onSearch={(next) => {
+              setSearchCondition(filterDraft.draft.searchCondition);
               setSearchKeyword(next);
               if (page !== 1) goToPage(1);
             }}
+            onReset={handleReset}
+            footer={(
+              <p className="text-xs text-muted-foreground">검색은 내가 발송한 문자만 조회합니다.</p>
+            )}
           >
             <div className="space-y-1">
               <label htmlFor="sms-search-condition" className="text-[length:var(--font-size-body)] font-medium">
@@ -491,17 +529,16 @@ export default function SmsAdminClient({
                 id="sms-search-condition"
                 aria-label="문자 발송 이력 검색 조건"
                 className="block rounded-[var(--radius-control)] bg-card px-2"
-                value={searchCondition}
+                value={filterDraft.draft.searchCondition}
                 onChange={(e) => {
-                  setSearchCondition(e.target.value as '0' | '1');
-                  if (page !== 1) goToPage(1);
+                  const next: '0' | '1' = e.target.value === '0' ? '0' : '1';
+                  filterDraft.updateDraft({ searchCondition: next });
                 }}
               >
                 <option value="1">내용</option>
                 <option value="0">수신번호</option>
               </NativeSelect>
             </div>
-            <p className="self-end pb-2 text-xs text-muted-foreground">검색은 내가 발송한 문자만 조회합니다.</p>
           </KeywordFilter>
         }
       >
@@ -551,10 +588,17 @@ export default function SmsAdminClient({
             currentPage: page,
             totalPages: Math.max(1, data?.totalPage ?? 1),
             pageSize,
-            onPageSizeChange: (size) => { setPageSize(size); goToPage(1); },
+            onPageSizeChange: (size) => { updateSessionState({ pageUnit: size }); goToPage(1); },
             onPageChange: goToPage,
           }}
         />
+        {!isListPending && !isError && !(isPlaceholderData && isFetching) && smsList.length === 0 && totalCount === 0 && Boolean(searchKeyword.trim()) && (
+          <EmptyRecoveryBar
+            actions={recoveryActions}
+            onResetAll={handleReset}
+            focusTargetRef={keywordInputRef}
+          />
+        )}
 
       {/* Send Message Composition Dialog */}
       <Dialog open={isSendOpen} onOpenChange={(open) => { if (open) handleSendOpenChange(true); else unsavedGuard.requestClose(); }}>
@@ -566,8 +610,6 @@ export default function SmsAdminClient({
                 void form.handleSubmit(handleSend)(event);
               }}
             >
-              <div className="absolute top-[-20%] right-[-20%] w-64 h-64 bg-primary/10 blur-[80px] rounded-lg pointer-events-none" />
-
               <DialogHeader className="p-12 pb-0 space-y-6 relative z-10">
                 <div className="w-20 h-11 bg-surface-inverse text-surface-inverse-foreground rounded-lg flex items-center justify-center shadow-2xl shadow-primary/30 mx-auto border-4 border-white/20">
                   <Send size={32} aria-hidden="true" />
@@ -643,7 +685,7 @@ export default function SmsAdminClient({
                                   type="button"
                                   aria-label={`${recipient.name} 수신자 제외`}
                                   onClick={() => setRecipients((prev) => prev.filter((r) => recipientKey(r) !== key))}
-                                  className="w-5 h-5 rounded-md flex items-center justify-center hover:bg-destructive/10"
+                                  className="min-h-6 min-w-6 rounded-md flex items-center justify-center hover:bg-destructive/10"
                                 >
                                   <X size={12} aria-hidden="true" />
                                 </button>
@@ -733,7 +775,7 @@ export default function SmsAdminClient({
                   variant="outline"
                   onClick={() => handleSendOpenChange(false)}
                   disabled={isSending || form.formState.isSubmitting}
-                  className="px-10 rounded-lg border-2 border-border font-bold text-xs tracking-widest hover:bg-muted hover:text-foreground transition-all hover:border-border"
+                  className="px-10 rounded-lg border-2 border-border font-bold text-xs hover:bg-muted hover:text-foreground transition-all hover:border-border"
                 >
                   취소
                 </Button>
@@ -741,7 +783,7 @@ export default function SmsAdminClient({
                   type="submit"
                   disabled={!canSendSms || isSending || form.formState.isSubmitting}
                   aria-busy={isSending || form.formState.isSubmitting}
-                  className="px-16 bg-surface-inverse border-none text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground rounded-lg font-bold text-xs tracking-[0.3em] shadow-2xl hover:bg-primary hover:text-primary-foreground transition-colors flex items-center gap-3 flex-1"
+                  className="px-16 bg-surface-inverse border-none text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground rounded-lg font-bold text-xs shadow-2xl hover:bg-primary hover:text-primary-foreground transition-colors flex items-center gap-3 flex-1"
                 >
                   {isSending ? <RefreshCcw size={18} className="animate-spin" aria-hidden="true" /> : <Send size={18} aria-hidden="true" />}
                   {isSending ? '발송 중…' : '발송'}

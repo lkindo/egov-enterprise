@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -91,15 +92,28 @@ public class SmsService {
                 senderTelnoLocked);
     }
 
+    /** 검색 조건의 어휘 — 0(수신번호), 1(내용). */
+    private static final Set<String> SEARCH_CONDITIONS = Set.of("0", "1");
+
     public Page<SmsResponseDto> getSmsList(String keyword, Pageable pageable) {
         log.debug("Fetching SMS list");
         return getSmsList("1", keyword, pageable); // Default to content search
     }
 
     public Page<SmsResponseDto> getSmsList(String searchCondition, String searchKeyword, Pageable pageable) {
+        String condition = hasText(searchCondition) ? searchCondition.trim() : null;
+        String keyword = hasText(searchKeyword) ? searchKeyword.trim() : null;
+        if (condition != null && !SEARCH_CONDITIONS.contains(condition)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "검색 조건은 0(수신번호) 또는 1(내용) 중 하나여야 합니다.");
+        }
+        if (keyword != null && condition == null) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "검색어를 입력할 때는 검색 조건(0: 수신번호, 1: 내용)을 지정해야 합니다.");
+        }
         log.debug("Searching SMS");
         String currentLoginId = SecurityUtil.getCurrentLoginId().orElse(null);
-        Page<SmsResponseDto> page = smsRepository.searchSms(searchCondition, searchKeyword, currentLoginId, pageable)
+        Page<SmsResponseDto> page = smsRepository.searchSms(condition, keyword, currentLoginId, pageable)
                 .map(this::toResponseDto);
         attachResultCounts(page.getContent());
         return page;
