@@ -40,16 +40,19 @@ class ScrapApiControllerTest extends ControllerTestSupport {
     void getMyScrapList_Success() throws Exception {
         // Given
         Page<ScrapDto> page = new PageImpl<>(List.of(ScrapDto.builder().scrapSn(1L).scrapNm("Scrap").build()));
-        given(egovScrapService.getMyScrapList(anyString(), any(Pageable.class))).willReturn(page);
+        given(egovScrapService.getMyScrapList(anyString(), eq("guide"), any(Pageable.class))).willReturn(page);
 
         // When & Then
         mockMvc.perform(get("/api/v1/scraps")
                 .param("page", "1")
                 .param("size", "10")
+                .param("searchWrd", "guide")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.list[0].scrapSn").value(1));
+
+        verify(egovScrapService).getMyScrapList(anyString(), eq("guide"), any(Pageable.class));
     }
 
     @Test

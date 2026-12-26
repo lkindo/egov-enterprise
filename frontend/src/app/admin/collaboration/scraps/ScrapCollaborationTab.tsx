@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -14,16 +14,19 @@ import { failureMessage } from '@/lib/safe-error-log';
 import type { Scrap } from '@/services/business/user/ScrapService';
 import { scrapKeys, scrapMutationOptions, scrapQueryOptions } from '@/queries/scrap-query-options';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
+import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
-import { CollaborationHubFrame } from '@/app/admin/collaboration/collaboration-hub-frame';
+import { CollaborationHubFrame, type ActiveFilterChip } from '@/app/admin/collaboration/collaboration-hub-frame';
 import { ScrapFormDialog, type ScrapFormValues } from './ScrapFormDialog';
 import { parseScrapUrl } from './scrap-url';
 
 const DEFAULT_PAGE_SIZE = 10;
 
 /**
- * 협업 허브의 스크랩 탭(스크랩 소유 hub-tabs-collaboration 기여의 뷰, 허브 분해 H1). 내 스크랩을 조회하고, 등록·수정·삭제는 목록 위 모달로 한다.
- * 스크랩 API 는 검색 파라미터가 없어 조회 조건 칸을 두지 않는다 — 동작하지 않는 입력을 만들지 않는다.
+ * 협업 허브의 스크랩 탭(스크랩 소유 hub-tabs-collaboration 기여의 뷰, 허브 분해 H1). 내 스크랩을 조회·검색하고,
+ * 등록·수정·삭제는 목록 위 모달로 한다. 검색어는 로컬 상태라 탭을 바꾸면 뷰가 다시 마운트되어 비워진다.
  */
 export function ScrapCollaborationTab() {
   const { user } = useAuth();
@@ -34,13 +37,28 @@ export function ScrapCollaborationTab() {
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const deleteFlight = useSingleFlight<number>();
+  const keywordInputRef = useRef<HTMLInputElement>(null);
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const [resetToken, setResetToken] = useState(0);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const scrapsQuery = useQuery(scrapQueryOptions.list({ page, size: pageSize }));
-  const keyForPage = useCallback((targetPage: number) => scrapKeys.list({ page: targetPage, size: pageSize }), [pageSize]);
+  const scrapsQuery = useQuery(scrapQueryOptions.list({
+    page,
+    size: pageSize,
+    ...(searchKeyword ? { searchWrd: searchKeyword } : {}),
+  }));
+  const keyForPage = useCallback(
+    (targetPage: number) => scrapKeys.list({
+      page: targetPage,
+      size: pageSize,
+      ...(searchKeyword ? { searchWrd: searchKeyword } : {}),
+    }),
+    [pageSize, searchKeyword],
+  );
   const recovering = useQueryPageClamp({ query: scrapsQuery, page, size: pageSize, keyForPage, onPageChange: setPage });
   const scraps: Scrap[] = scrapsQuery.data?.list ?? [];
   const totalPages = Math.max(1, scrapsQuery.data?.totalPage ?? 1);
+  const isEmptyRefreshing = scrapsQuery.isPlaceholderData && scrapsQuery.isFetching && scraps.length === 0;
 
   const [scrapFormMode, setScrapFormMode] = useState<'create' | 'edit' | null>(null);
   const [scrapEditTarget, setScrapEditTarget] = useState<{ scrapSn: number; values: ScrapFormValues } | null>(null);
@@ -50,6 +68,12 @@ export function ScrapCollaborationTab() {
     onSuccess: () => toast('스크랩이 삭제되었습니다.', 'success'),
     onError: (err: Error) => toast(failureMessage(err, '삭제에 실패했습니다.'), 'error'),
   });
+
+  const handleReset = useCallback(() => {
+    setSearchKeyword('');
+    setPage(1);
+    setResetToken((prev) => prev + 1);
+  }, []);
 
   const handleDelete = useCallback(async (item: Scrap) => {
     const { scrapSn } = item;
@@ -89,20 +113,24 @@ export function ScrapCollaborationTab() {
   const refetch = scrapsQuery.refetch;
   const handleRetry = useCallback(() => { void refetch(); }, [refetch]);
 
+  const activeFilters: ActiveFilterChip[] = [];
+  if (searchKeyword.trim()) {
+    activeFilters.push({
+      id: 'keyword',
+      label: `스크랩명·URL·설명: "${searchKeyword.trim()}"`,
+      onClear: handleReset,
+    });
+  }
+
   const columns: Column<Scrap>[] = useMemo(() => {
     const cols: Column<Scrap>[] = [
-      {
-        header: '번호',
-        accessor: (_, index) => <span className="font-mono text-xs font-bold text-muted-foreground">{(((page - 1) * pageSize) + (index ?? 0) + 1).toString().padStart(2, '0')}</span>,
-        className: 'w-20 text-center',
-      },
       {
         header: '스크랩 제목',
         accessor: (item) => {
           const parsed = parseScrapUrl(item.scrapUrl);
           return (
             <div className="min-w-0">
-              <span className="block truncate text-sm font-bold text-foreground group-hover:text-primary transition-colors tracking-tight">{item.scrapNm}</span>
+              <span className="block truncate text-sm font-bold text-foreground transition-colors group-hover:text-primary">{item.scrapNm}</span>
               {parsed && <span className="block truncate text-xs text-muted-foreground">{item.scrapUrl}</span>}
             </div>
           );
@@ -110,7 +138,7 @@ export function ScrapCollaborationTab() {
       },
       {
         header: '등록일자',
-        accessor: (item) => <span className="text-xs font-bold text-muted-foreground tabular-nums tracking-tighter">{item.crtDt?.substring(0, 10)}</span>,
+        accessor: (item) => <span className="text-xs font-bold text-muted-foreground tabular-nums">{item.crtDt?.substring(0, 10)}</span>,
         className: 'w-48',
       },
     ];
@@ -135,12 +163,28 @@ export function ScrapCollaborationTab() {
       });
     }
     return cols;
-  }, [canDelete, deleteFlight.pendingKey, handleDelete, page, pageSize]);
+  }, [canDelete, deleteFlight.pendingKey, handleDelete]);
 
   return (
     <CollaborationHubFrame
       description="내가 저장한 스크랩을 조회합니다. 전체 목록에서 원본 링크와 설명을 확인할 수 있습니다."
-      totalCount={tableError ? undefined : scrapsQuery.data?.total}
+      totalCount={tableError || scrapsQuery.data === undefined ? undefined : scrapsQuery.data?.total}
+      activeFilters={activeFilters}
+      filter={
+        <KeywordFilter
+          label="스크랩명·URL·설명"
+          placeholder="스크랩명, URL 또는 설명 검색"
+          maxLength={100}
+          value={searchKeyword}
+          resetToken={resetToken}
+          inputRef={keywordInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          onSearch={(keyword) => { setSearchKeyword(keyword); setPage(1); }}
+          onReset={handleReset}
+        />
+      }
       primaryAction={canCreate && (
         <Button size="sm" onClick={() => { setScrapEditTarget(null); setScrapFormMode('create'); }}>
           <Plus size={16} aria-hidden="true" /> 스크랩 등록
@@ -163,6 +207,7 @@ export function ScrapCollaborationTab() {
         data={scraps}
         keyField="scrapSn"
         loading={scrapsQuery.isLoading || recovering}
+        refreshing={scrapsQuery.isPlaceholderData && scrapsQuery.isFetching}
         error={tableError}
         onRetry={handleRetry}
         {...(canUpdate ? {
@@ -170,7 +215,7 @@ export function ScrapCollaborationTab() {
           rowActionLabel: (item: Scrap) => `${item.scrapNm || `${item.scrapSn}번`} 스크랩 열기`,
           rowActionText: '스크랩 열기',
         } : { onRowClick: undefined })}
-        emptyMessage="저장된 스크랩이 없습니다."
+        emptyMessage={emptyResultMessage(searchKeyword, '저장된 스크랩이 없습니다.')}
         pagination={{
           currentPage: page,
           totalPages,
@@ -179,6 +224,12 @@ export function ScrapCollaborationTab() {
           onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
         }}
       />
+      {!scrapsQuery.isLoading && !recovering && !tableError && !isEmptyRefreshing && scraps.length === 0 && Boolean(searchKeyword.trim()) && (
+        <EmptyRecoveryBar
+          onResetAll={handleReset}
+          focusTargetRef={keywordInputRef}
+        />
+      )}
       {scrapFormMode && (scrapFormMode === 'edit' ? canUpdate : canCreate) ? (
         <ScrapFormDialog
           isOpen

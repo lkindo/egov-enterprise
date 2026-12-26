@@ -45,8 +45,8 @@ vi.mock('next/dynamic', () => ({
 }));
 
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ actions, filter, children }: { actions: React.ReactNode; filter?: React.ReactNode; children: React.ReactNode }) => (
-    <main>{actions}{filter}{children}</main>
+  WorkListPage: ({ actions, navigation, filter, children }: { actions: React.ReactNode; navigation?: React.ReactNode; filter?: React.ReactNode; children: React.ReactNode }) => (
+    <main>{actions}{navigation}{filter}{children}</main>
   ),
 }));
 
@@ -132,6 +132,7 @@ vi.mock('@/app/components/ui/confirm-modal', () => ({
 
 describe('NotePage validation contract', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     vi.clearAllMocks();
     mocks.permissions = ['NOTE_READ', 'NOTE_SEND', 'NOTE_DELETE'];
     mocks.getReceivedNotes.mockResolvedValue({ list: [] });

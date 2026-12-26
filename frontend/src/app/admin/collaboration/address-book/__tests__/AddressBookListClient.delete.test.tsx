@@ -102,6 +102,7 @@ function renderClient() {
 
 describe('AddressBookListClient delete guard', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     vi.clearAllMocks();
     mocks.userId = 'user-1';
     mocks.authVersion = 'v1';
@@ -130,7 +131,7 @@ describe('AddressBookListClient delete guard', () => {
   it('목록 표와 내보내기에 공개 범위 열을 두지 않는다', () => {
     renderClient();
     expect(screen.getByText('보존할 주소록')).toBeInTheDocument();
-    expect(mocks.columnHeaders).toEqual(['번호', '주소록 명칭', '등록일자', '관리']);
+    expect(mocks.columnHeaders).toEqual(['주소록 명칭', '등록일자', '관리']);
     expect(mocks.exportHeaders.map((header) => header.key)).toEqual(['adbkSn', 'adbkNm', 'crtDt']);
     expect(screen.queryByText('G')).toBeNull();
   });
@@ -179,7 +180,7 @@ describe('AddressBookListClient delete guard', () => {
 
     await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledWith(expect.objectContaining({ scope: 'all', page: 1 })));
     expect(await screen.findByText('타인 주소록')).toBeInTheDocument();
-    expect(mocks.columnHeaders).toEqual(['번호', '주소록 명칭', '소유자', '등록일자', '관리']);
+    expect(mocks.columnHeaders).toEqual(['주소록 명칭', '소유자', '등록일자', '관리']);
     expect(mocks.exportHeaders.map((header) => header.key)).toEqual(['adbkSn', 'adbkNm', 'frstRgtrId', 'crtDt']);
     expect(screen.getByRole('button', { name: '내 주소록 주소록 삭제' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '타인 주소록 주소록 삭제' })).not.toBeInTheDocument();

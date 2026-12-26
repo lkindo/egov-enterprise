@@ -37,12 +37,13 @@ vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.to
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 // 셸과 표의 계약은 각자의 시험이 본다. 여기서는 이 화면이 셸에 넘기는 총 건수와 탭(actions)·조회 조건만 그린다.
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ totalCount, actions, filter, children }: React.PropsWithChildren<{
-    totalCount?: number; actions?: React.ReactNode; filter?: React.ReactNode;
+  WorkListPage: ({ totalCount, actions, navigation, filter, children }: React.PropsWithChildren<{
+    totalCount?: number; actions?: React.ReactNode; navigation?: React.ReactNode; filter?: React.ReactNode;
   }>) => (
     <main>
       <output data-testid="shell-total-count">{totalCount === undefined ? '없음' : String(totalCount)}</output>
       {actions}
+      {navigation}
       {filter}
       {children}
     </main>
@@ -62,6 +63,7 @@ const tabCount = (name: '받은 쪽지함' | '보낸 쪽지함') =>
 
 describe('쪽지함 — 셸 툴바와 탭의 총 건수', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     vi.clearAllMocks();
     mocks.getUnreadReceivedCount.mockResolvedValue(0);
   });

@@ -1,8 +1,10 @@
 'use client';
 
 import { createContext, useContext, type ReactNode } from 'react';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { TabPanel } from '@/app/components/ui/standard-tabs';
+
+export type { ActiveFilterChip };
 
 /**
  * 협업 허브의 core 틀(허브 분해 H1). 제목·경로 표시·조회 조건 저장 키·탭 패널은 틀이 소유하고, 탭 목록과 허브 머리 링크는 셸이
@@ -26,6 +28,7 @@ export function CollaborationHubFrame({
   totalCount,
   primaryAction,
   filter,
+  activeFilters,
   toolbarActions,
   children,
 }: {
@@ -33,6 +36,7 @@ export function CollaborationHubFrame({
   totalCount?: number;
   primaryAction?: ReactNode;
   filter?: ReactNode;
+  activeFilters?: ActiveFilterChip[];
   toolbarActions?: ReactNode;
   children: ReactNode;
 }) {
@@ -44,10 +48,10 @@ export function CollaborationHubFrame({
       breadcrumbItems={[{ label: '협업관리' }, { label: '협업 허브' }]}
       filterStateKey="collaboration-hub"
       totalCount={totalCount}
+      navigation={tabList}
+      activeFilters={activeFilters}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          {/* 탭은 조회 조건이 아니라 조회 대상 전환이라 헤더에 둔다(기관 코드 화면과 같은 규약). */}
-          {tabList}
           {hubLinks}
           {primaryAction}
         </div>

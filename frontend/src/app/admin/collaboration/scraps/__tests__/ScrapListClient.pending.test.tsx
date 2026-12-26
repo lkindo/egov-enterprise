@@ -26,6 +26,11 @@ vi.mock('@/lib/api/client', () => ({
 }));
 
 vi.mock('@/queries/scrap-query-options', () => ({
+  scrapKeys: {
+    all: ['scraps'],
+    lists: () => ['scraps', 'list'],
+    list: (params: unknown) => ['scraps', 'list', params],
+  },
   scrapQueryOptions: {
     list: () => ({ queryKey: ['scraps', 'list'], queryFn: vi.fn() }),
   },
@@ -95,6 +100,7 @@ describe('ScrapListClient delete pending contract', () => {
   });
 
   beforeEach(() => {
+    window.sessionStorage.clear();
     mocks.permissions = ['SCRAP_READ', 'SCRAP_DELETE'];
     vi.clearAllMocks();
     mocks.confirm.mockResolvedValue(true);

@@ -46,10 +46,11 @@ class NoteApiControllerTest extends ControllerTestSupport {
     @DisplayName("수신 쪽지 목록 조회 테스트")
     void getReceivedNotesTest() throws Exception {
         Page<NoteDto> page = new PageImpl<>(List.of(NoteDto.builder().noteSn(1L).build()));
-        given(noteService.getReceivedNotes(eq("testuser"), any(), any())).willReturn(page);
+        given(noteService.getReceivedNotes(eq("testuser"), eq("word"), eq(Boolean.TRUE), any())).willReturn(page);
 
         mockMvc.perform(get("/api/v1/notes/received")
-                        .param("searchWrd", "word"))
+                        .param("searchWrd", "word")
+                        .param("unreadOnly", "true"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.list[0].noteSn").value(1));
     }

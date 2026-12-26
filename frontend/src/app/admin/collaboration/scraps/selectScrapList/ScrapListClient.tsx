@@ -1,33 +1,41 @@
 'use client';
 
-import React from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { ScrapFormDialog, type ScrapFormValues } from '../ScrapFormDialog';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Scrap } from '@/services/business/user/ScrapService';
-import { scrapMutationOptions, scrapQueryOptions } from '@/queries/scrap-query-options';
+import { scrapKeys, scrapMutationOptions, scrapQueryOptions } from '@/queries/scrap-query-options';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { Button } from "@/components/ui/button";
 import { Plus, Pencil, Trash2, ExternalLink, RefreshCcw } from "lucide-react";
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
+import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { parseScrapUrl } from '../scrap-url';
 import { useSingleFlight } from '@/hooks/use-single-flight';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { failureMessage } from '@/lib/safe-error-log';
 
 export { parseScrapUrl } from '../scrap-url';
 
 const DEFAULT_PAGE_UNIT = 10;
+const SCRAP_LIST_DEFAULTS = {
+    searchWrd: '',
+    pageNo: 1,
+    pageUnit: DEFAULT_PAGE_UNIT,
+};
 
 /**
  * A1(조회형 목록) archetype 이행 — docs/02-architecture/work-screen-grammar-catalog.md §5 A1.
  *
- * 종전에는 Card + 그라데이션 헤더 + 장식 카운트 칩이 표를 감싸고, 총 건수가 상단 칩과 표 하단
- * 요약에 두 번 나왔다. 셸로 옮기면서 장식을 걷어내고 총 건수 출처를 툴바 한 곳으로 모았으며,
- * A1 필수인 열 정렬과 페이지당 건수 선택을 채웠다.
+ * 총 건수 출처를 툴바 한 곳으로 모으고, 검색·페이지·쪽당 건수를 탭 세션에 유지한다.
  */
 const ScrapListClient = () => {
     const { user } = useAuth();
@@ -37,8 +45,16 @@ const ScrapListClient = () => {
     const { toast } = useToast();
     const confirm = useConfirm();
     const queryClient = useQueryClient();
-    const [pageNo, setPageNo] = React.useState(1);
-    const [pageUnit, setPageUnit] = React.useState(DEFAULT_PAGE_UNIT);
+    const keywordInputRef = useRef<HTMLInputElement>(null);
+    const [resetToken, setResetToken] = useState(0);
+    const [listState, updateListState] = useSessionListState('scrap-list', SCRAP_LIST_DEFAULTS);
+    const searchWrd = listState.searchWrd;
+    const pageNo = Number.isInteger(listState.pageNo) && listState.pageNo >= 1
+        ? listState.pageNo
+        : SCRAP_LIST_DEFAULTS.pageNo;
+    const pageUnit = Number.isInteger(listState.pageUnit) && listState.pageUnit > 0
+        ? listState.pageUnit
+        : DEFAULT_PAGE_UNIT;
     const deleteFlight = useSingleFlight<number>();
     const [formMode, setFormMode] = React.useState<'create' | 'edit' | null>(null);
     const [editTarget, setEditTarget] = React.useState<{ scrapSn: number; values: ScrapFormValues } | null>(null);
@@ -57,14 +73,46 @@ const ScrapListClient = () => {
         setFormMode('edit');
     };
 
-    // 백엔드(ScrapApiController)는 page(1부터)·size 를 읽는다(ADR-0036).
-    const { data, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = useQuery(
-        scrapQueryOptions.list({ page: pageNo, size: pageUnit }),
+    const listQuery = useQuery(scrapQueryOptions.list({
+        page: pageNo,
+        size: pageUnit,
+        ...(searchWrd.trim() ? { searchWrd: searchWrd.trim() } : {}),
+    }));
+    const { data, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = listQuery;
+    const keyForPage = useCallback(
+        (targetPage: number) => scrapKeys.list({
+            page: targetPage,
+            size: pageUnit,
+            ...(searchWrd.trim() ? { searchWrd: searchWrd.trim() } : {}),
+        }),
+        [pageUnit, searchWrd],
     );
+    const recovering = useQueryPageClamp({
+        query: listQuery,
+        page: pageNo,
+        size: pageUnit,
+        keyForPage,
+        onPageChange: (next) => updateListState({ pageNo: next }),
+    });
 
     const list: Scrap[] = data?.list ?? [];
     const totalCount = data?.total ?? 0;
     const totalPages = data?.totalPage ?? 0;
+    const isEmptyRefreshing = Boolean(isPlaceholderData && isFetching && list.length === 0);
+
+    const handleReset = useCallback(() => {
+        updateListState({ searchWrd: '', pageNo: 1 });
+        setResetToken((prev) => prev + 1);
+    }, [updateListState]);
+
+    const activeFilters: ActiveFilterChip[] = [];
+    if (searchWrd.trim()) {
+        activeFilters.push({
+            id: 'keyword',
+            label: `스크랩명·URL·설명: "${searchWrd.trim()}"`,
+            onClear: handleReset,
+        });
+    }
 
     const deleteMutation = useMutation({
         ...scrapMutationOptions.remove(queryClient),
@@ -98,15 +146,6 @@ const ScrapListClient = () => {
 
     const columns: Column<Scrap>[] = [
         {
-            header: '번호',
-            accessor: (_, index) => (
-                <span className="font-mono text-xs font-bold text-muted-foreground">
-                    {totalCount - ((pageNo - 1) * pageUnit) - (index ?? 0)}
-                </span>
-            ),
-            className: 'w-20 text-center'
-        },
-        {
             header: '스크랩명',
             accessor: (item) => canUpdate ? (
                 <button
@@ -135,7 +174,7 @@ const ScrapListClient = () => {
                             parsed.isInternal ? (
                                 <Link
                                     href={parsed.resolvedHref}
-                                    className="text-sm text-hub-blue hover:underline flex items-center gap-1.5 font-medium group/link"
+                                    className="text-sm text-primary hover:underline flex items-center gap-1.5 font-medium group/link"
                                 >
                                     {displayUrl}
                                 </Link>
@@ -144,7 +183,7 @@ const ScrapListClient = () => {
                                     href={parsed.resolvedHref}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-sm text-hub-blue hover:underline flex items-center gap-1.5 font-medium group/link"
+                                    className="text-sm text-primary hover:underline flex items-center gap-1.5 font-medium group/link"
                                 >
                                     {displayUrl}
                                     <ExternalLink className="w-3.5 h-3.5 opacity-0 group-hover/link:opacity-100 transition-opacity" />
@@ -216,9 +255,26 @@ const ScrapListClient = () => {
         <WorkListPage
             title="스크랩 목록"
             description="나중에 다시 볼 중요한 페이지와 정보를 관리합니다."
+            filterStateKey="scrap-list"
+            activeFilters={activeFilters}
             // 조회 실패 시 총 건수는 0 이 아니라 '알 수 없음'이다 — 숫자를 찍으면 빈 결과와 구분되지 않는다.
             // 받은 값이 없을 때(첫 조회 중·오프라인 멈춤)도 같다 — isLoading 은 오프라인 멈춤에서 false 다.
             totalCount={isError || data === undefined ? undefined : totalCount}
+            filter={(
+                <KeywordFilter
+                    label="스크랩명·URL·설명"
+                    placeholder="스크랩명, URL 또는 설명 검색"
+                    maxLength={100}
+                    value={searchWrd}
+                    resetToken={resetToken}
+                    inputRef={keywordInputRef}
+                    clearable
+                    resetOnEscape
+                    showDraftNotice
+                    onSearch={(next) => updateListState({ searchWrd: next, pageNo: 1 })}
+                    onReset={handleReset}
+                />
+            )}
             actions={
                 <>
                     <Button
@@ -244,23 +300,26 @@ const ScrapListClient = () => {
                 columns={columns}
                 data={list}
                 keyField="scrapSn"
-                loading={isListPending}
-                refreshing={isPlaceholderData && isFetching}
+                loading={Boolean(isListPending) || recovering}
+                refreshing={Boolean(isPlaceholderData && isFetching)}
                 error={isError ? (error as Error) : null}
                 onRetry={() => { void refetch(); }}
-                emptyMessage="저장된 스크랩이 없습니다. 유익한 정보를 저장해보세요."
+                emptyMessage={emptyResultMessage(searchWrd, '저장된 스크랩이 없습니다. 유익한 정보를 저장해보세요.')}
                 pagination={{
                     currentPage: pageNo,
                     totalPages,
-                    onPageChange: setPageNo,
+                    onPageChange: (next) => updateListState({ pageNo: next }),
                     // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
                     pageSize: pageUnit,
-                    onPageSizeChange: (size) => {
-                        setPageUnit(size);
-                        setPageNo(1);
-                    },
+                    onPageSizeChange: (size) => updateListState({ pageUnit: size, pageNo: 1 }),
                 }}
             />
+            {!isListPending && !recovering && !isError && !isEmptyRefreshing && list.length === 0 && Boolean(searchWrd.trim()) && (
+                <EmptyRecoveryBar
+                    onResetAll={handleReset}
+                    focusTargetRef={keywordInputRef}
+                />
+            )}
             {formMode && (formMode === 'edit' ? canUpdate : canCreate) ? (
                 <ScrapFormDialog
                     isOpen

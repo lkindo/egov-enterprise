@@ -75,7 +75,7 @@ export const getReceivedNotesOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: null,
-  querySchema: z.object({ "searchWrd": z.string().optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
+  querySchema: z.object({ "searchWrd": z.string().optional(), "unreadOnly": z.boolean().optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
   requestSchema: null,
   responseSchema: z.lazy(() => PageResponseNoteDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponseNoteDtoResponseSchema,

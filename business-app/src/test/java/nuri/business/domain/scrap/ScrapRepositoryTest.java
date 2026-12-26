@@ -67,4 +67,33 @@ class ScrapRepositoryTest {
                 .containsExactly(first.getScrapSn());
         assertThat(firstPage.getTotalElements()).isEqualTo(3);
     }
+
+    @Test
+    @DisplayName("검색은 이름·URL·설명의 대소문자를 무시하고 %, _, ! 와일드카드와 NULL 열·타 소유자·비활성 행을 안전하게 처리한다")
+    void searchByOwnerAndUseYn_filtersCaseInsensitiveAndEscapesWildcards() {
+        Scrap byName = scrapRepository.saveAndFlush(Scrap.builder()
+                .scrapNm("Spring Guide").scrapUrl("https://example.org/a").scrapExpln(null).useYn("Y").build());
+        Scrap byUrl = scrapRepository.saveAndFlush(Scrap.builder()
+                .scrapNm("문서").scrapUrl("https://EXAMPLE.com/docs/100%_a!b").scrapExpln(null).useYn("Y").build());
+        Scrap byExpln = scrapRepository.saveAndFlush(Scrap.builder()
+                .scrapNm("메모").scrapUrl(null).scrapExpln("중요 참고 자료").useYn("Y").build());
+        scrapRepository.saveAndFlush(Scrap.builder()
+                .scrapNm("Spring Hidden").scrapUrl("https://example.org/h").scrapExpln("참고").useYn("N").build());
+        String owner = byName.getFrstRgtrId();
+
+        assertThat(scrapRepository.searchByOwnerAndUseYn(owner, "Y", null, PageRequest.of(0, 10)).getContent())
+                .extracting(Scrap::getScrapSn)
+                .containsExactly(byExpln.getScrapSn(), byUrl.getScrapSn(), byName.getScrapSn());
+        assertThat(scrapRepository.searchByOwnerAndUseYn(owner, "Y", "%spring%", PageRequest.of(0, 10)).getContent())
+                .extracting(Scrap::getScrapSn)
+                .containsExactly(byName.getScrapSn());
+        assertThat(scrapRepository.searchByOwnerAndUseYn(owner, "Y", "%100!%!_a!!b%", PageRequest.of(0, 10)).getContent())
+                .extracting(Scrap::getScrapSn)
+                .containsExactly(byUrl.getScrapSn());
+        assertThat(scrapRepository.searchByOwnerAndUseYn(owner, "Y", "%참고%", PageRequest.of(0, 10)).getContent())
+                .extracting(Scrap::getScrapSn)
+                .containsExactly(byExpln.getScrapSn());
+        assertThat(scrapRepository.searchByOwnerAndUseYn("other-owner", "Y", null, PageRequest.of(0, 10)).getContent())
+                .isEmpty();
+    }
 }

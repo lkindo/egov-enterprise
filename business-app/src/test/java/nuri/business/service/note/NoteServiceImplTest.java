@@ -126,7 +126,7 @@ class NoteServiceImplTest {
     void getReceivedNotes_fillsSenderName() {
         NoteTrnsmit dsptch = NoteTrnsmit.builder().noteSndngSn(5L).sndrId("ESNTL_SENDER").build();
         NoteRecptn recptn = NoteRecptn.builder().noteRcptnSn(1L).noteDsptch(dsptch).rcvrId("me").openYn("N").build();
-        given(noteRecptnRepository.searchNoteRecptns(any(), eq("me"), any())).willReturn(new PageImpl<>(List.of(recptn)));
+        given(noteRecptnRepository.searchNoteRecptns(any(), eq("me"), eq(false), any())).willReturn(new PageImpl<>(List.of(recptn)));
         given(userRepository.findByEsntlIdIn(List.of("ESNTL_SENDER"))).willReturn(List.of(user("ESNTL_SENDER", "홍발신")));
 
         Page<NoteDto> result = noteService.getReceivedNotes("me", null, PageRequest.of(0, 10));
@@ -211,33 +211,48 @@ class NoteServiceImplTest {
         NoteRecptn recptn = NoteRecptn.builder().noteRcptnSn(1L).build();
         Page<NoteRecptn> page = new PageImpl<>(List.of(recptn));
 
-        given(noteRecptnRepository.searchNoteRecptns(eq("%" + searchWrd + "%"), eq(userId), eq(pageable))).willReturn(page);
+        given(noteRecptnRepository.searchNoteRecptns(eq("%" + searchWrd + "%"), eq(userId), eq(false), eq(pageable))).willReturn(page);
 
         // when
         Page<NoteDto> result = noteService.getReceivedNotes(userId, searchWrd, pageable);
 
         // then
         assertThat(result.getContent()).hasSize(1);
-        verify(noteRecptnRepository, times(1)).searchNoteRecptns(eq("%" + searchWrd + "%"), eq(userId), eq(pageable));
+        verify(noteRecptnRepository, times(1)).searchNoteRecptns(eq("%" + searchWrd + "%"), eq(userId), eq(false), eq(pageable));
+    }
+
+    @Test
+    @DisplayName("받은 쪽지 unreadOnly 는 true 일 때만 미열람 조건을 켜고 null/false 는 전체로 조회한다")
+    void getReceivedNotes_forwardsUnreadOnlyFlag() {
+        Pageable pageable = PageRequest.of(0, 10);
+        given(noteRecptnRepository.searchNoteRecptns(isNull(), eq("user1"), anyBoolean(), eq(pageable)))
+                .willReturn(Page.empty());
+
+        noteService.getReceivedNotes("user1", null, Boolean.TRUE, pageable);
+        noteService.getReceivedNotes("user1", null, Boolean.FALSE, pageable);
+        noteService.getReceivedNotes("user1", null, null, pageable);
+
+        verify(noteRecptnRepository, times(1)).searchNoteRecptns(isNull(), eq("user1"), eq(true), eq(pageable));
+        verify(noteRecptnRepository, times(2)).searchNoteRecptns(isNull(), eq("user1"), eq(false), eq(pageable));
     }
 
     @Test
     @DisplayName("빈·공백 검색어는 null 로 정규화하고 %, _, ! 와일드카드는 ESCAPE '!' 로 감싼다")
     void search_normalizesBlankAndEscapesWildcards() {
         Pageable pageable = PageRequest.of(0, 10);
-        given(noteRecptnRepository.searchNoteRecptns(any(), eq("user1"), eq(pageable))).willReturn(Page.empty());
+        given(noteRecptnRepository.searchNoteRecptns(any(), eq("user1"), eq(false), eq(pageable))).willReturn(Page.empty());
         given(noteTrnsmitRepository.searchNoteTrnsmits(any(), eq("user1"), eq(pageable))).willReturn(Page.empty());
 
         for (String blank : new String[] {null, "", "   "}) {
             noteService.getReceivedNotes("user1", blank, pageable);
             noteService.getSentNotes("user1", blank, pageable);
         }
-        verify(noteRecptnRepository, times(3)).searchNoteRecptns(isNull(), eq("user1"), eq(pageable));
+        verify(noteRecptnRepository, times(3)).searchNoteRecptns(isNull(), eq("user1"), eq(false), eq(pageable));
         verify(noteTrnsmitRepository, times(3)).searchNoteTrnsmits(isNull(), eq("user1"), eq(pageable));
 
         noteService.getReceivedNotes("user1", "  100%_a!b  ", pageable);
         noteService.getSentNotes("user1", "  100%_a!b  ", pageable);
-        verify(noteRecptnRepository).searchNoteRecptns(eq("%100!%!_a!!b%"), eq("user1"), eq(pageable));
+        verify(noteRecptnRepository).searchNoteRecptns(eq("%100!%!_a!!b%"), eq("user1"), eq(false), eq(pageable));
         verify(noteTrnsmitRepository).searchNoteTrnsmits(eq("%100!%!_a!!b%"), eq("user1"), eq(pageable));
     }
 
@@ -252,7 +267,7 @@ class NoteServiceImplTest {
     @DisplayName("수신·발신 목록 질의는 최신순 ORDER BY 를 명시한다")
     void listQueries_declareDeterministicOrdering() throws NoSuchMethodException {
         var receivedQuery = nuri.business.domain.note.NoteRecptnDomainRepository.class
-                .getMethod("searchNoteRecptns", String.class, String.class,
+                .getMethod("searchNoteRecptns", String.class, String.class, boolean.class,
                         org.springframework.data.domain.Pageable.class)
                 .getAnnotation(org.springframework.data.jpa.repository.Query.class);
         var sentQuery = nuri.business.domain.note.NoteTrnsmitDomainRepository.class

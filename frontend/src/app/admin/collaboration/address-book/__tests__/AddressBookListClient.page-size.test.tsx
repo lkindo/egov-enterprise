@@ -37,6 +37,7 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
  */
 describe('AddressBookListClient 페이지당 건수', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     mocks.getAddressBooks.mockReset();
     mocks.getAddressBooks.mockResolvedValue({ list: [], total: 0, totalPage: 3 });
   });

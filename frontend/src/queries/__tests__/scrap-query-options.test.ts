@@ -33,19 +33,26 @@ describe('scrap query ownership', () => {
     expect(scrapQueryOptions.list({ page: 2, size: 20 }).queryKey).toEqual([
       'scraps', 'list', { page: 2, size: 20 },
     ]);
+    expect(scrapQueryOptions.list({ page: 1, size: 10, searchWrd: 'guide' }).queryKey).toEqual([
+      'scraps', 'list', { page: 1, size: 10, searchWrd: 'guide' },
+    ]);
     expectPageSizeInQueryKey((size) => scrapQueryOptions.list({ page: 2, size }));
   });
 
   it('목록·상세 query options가 service 호출까지 소유한다', async () => {
     service.getMyScraps.mockResolvedValueOnce({ list: [], total: 0 });
+    service.getMyScraps.mockResolvedValueOnce({ list: [], total: 0 });
     service.getScrap.mockResolvedValueOnce({ scrapSn: 17, useYn: 'Y' });
 
     const list = scrapQueryOptions.list({ page: 2, size: 20 });
+    const filteredList = scrapQueryOptions.list({ page: 1, size: 10, searchWrd: 'spring' });
     const detail = scrapQueryOptions.detail(17);
     await list.queryFn?.({ queryKey: list.queryKey } as never);
+    await filteredList.queryFn?.({ queryKey: filteredList.queryKey } as never);
     await detail.queryFn?.({ queryKey: detail.queryKey } as never);
 
     expect(service.getMyScraps).toHaveBeenCalledWith({ page: 2, size: 20 });
+    expect(service.getMyScraps).toHaveBeenCalledWith({ page: 1, size: 10, searchWrd: 'spring' });
     expect(service.getScrap).toHaveBeenCalledWith(17);
   });
 

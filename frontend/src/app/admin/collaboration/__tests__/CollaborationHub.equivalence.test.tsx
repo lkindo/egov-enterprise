@@ -167,11 +167,10 @@ describe('협업 허브 동등성', () => {
     expect(mocks.push).toHaveBeenCalledWith('/note');
   });
 
-  if (bothTabsInProjection) it('스크랩 탭: 설명·검색 없음·머리 동작·도구 막대 링크·행은 수정 모달', async () => {
+  if (bothTabsInProjection) it('스크랩 탭: 설명·검색·머리 동작·도구 막대 링크·행은 수정 모달', async () => {
     renderHub('tab=SCRAPS');
     expect(screen.getByText('내가 저장한 스크랩을 조회합니다. 전체 목록에서 원본 링크와 설명을 확인할 수 있습니다.')).toBeInTheDocument();
-    // 스크랩 API 는 검색 파라미터가 없어 검색 칸을 두지 않는다.
-    expect(screen.queryByRole('search')).toBeNull();
+    expect(screen.getByLabelText('스크랩명·URL·설명')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /스크랩 등록/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '스크랩 전체 목록' })).toHaveAttribute('href', '/admin/collaboration/scraps/selectScrapList');
     if (pageInProjection(ADDRESS_BOOK_LIST)) {

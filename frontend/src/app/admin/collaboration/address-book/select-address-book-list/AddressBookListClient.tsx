@@ -8,9 +8,10 @@ import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Loader2, Plus, Trash2, RefreshCcw } from "lucide-react";
+import { AlertCircle, Loader2, Plus, Trash2, RefreshCcw, X } from "lucide-react";
 import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { DataExportExcel } from '@/app/components/ui/data-export-excel';
@@ -19,8 +20,10 @@ import { logErrorSafely } from '@/lib/safe-error-log';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { useSingleFlight } from '@/hooks/use-single-flight';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 
 const DEFAULT_PAGE_UNIT = 10;
+const ADDRESS_BOOK_SESSION_DEFAULTS = { pageUnit: DEFAULT_PAGE_UNIT };
 
 interface AddressBookListClientProps {
   dataPromise: Promise<AddressBookInitialData>;
@@ -70,11 +73,16 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
   const [totalCount, setTotalCount] = useState(initialDataPrincipalMatches ? initialData.total : 0);
   const [totalPages, setTotalPages] = useState(initialDataPrincipalMatches ? initialData.totalPage : 0);
   const [pageNo, setPageNo] = useState(initialParams.pageNo);
-  const [pageUnit, setPageUnit] = useState(DEFAULT_PAGE_UNIT);
+  // 주소록 명칭·범위는 개인정보 탐색 흔적이므로 세션에 남기지 않고 페이지당 건수만 유지한다.
+  const [sessionState, updateSessionState] = useSessionListState('collaboration-address-book', ADDRESS_BOOK_SESSION_DEFAULTS);
+  const pageUnit = Number.isInteger(sessionState.pageUnit) && sessionState.pageUnit > 0
+    ? sessionState.pageUnit
+    : DEFAULT_PAGE_UNIT;
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [searchWrd, setSearchWrd] = useState(initialParams.searchWrd);
-  // [2026-10-01] 조회에 쓴 검색어. 입력칸 값(searchWrd)과 나눈다 — 종전에는 입력만 하고 조회하지 않은 검색어가
-  //   페이지 이동·재조회·삭제 뒤 새로고침에 조용히 적용돼, 화면의 결과와 조건이 어긋났다.
+  // 입력만 하고 조회하지 않은 검색어가 쪽 이동·재조회·삭제 뒤 새로고침에 섞이지 않도록 적용된 검색어와 분리한다.
   const [appliedSearchWrd, setAppliedSearchWrd] = useState(initialParams.searchWrd);
+  const isSearchDirty = searchWrd.trim() !== appliedSearchWrd.trim();
   const [loading, setLoading] = useState(false);
   // 삭제는 한 번에 한 주소록만 — 동기 잠금·행별 처리 중 표시·finally 해제는 공용 훅이 맡는다.
   const deleteFlight = useSingleFlight<number>();
@@ -184,7 +192,9 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
   useEffect(() => {
     if (!didMountAuthRef.current) {
       didMountAuthRef.current = true;
-      if (!initialDataPrincipalMatches && canReadAddressBook) {
+      const needsSessionPageUnitSync = pageUnit !== DEFAULT_PAGE_UNIT;
+      if ((!initialDataPrincipalMatches || needsSessionPageUnitSync) && canReadAddressBook) {
+        shownRef.current = { ...shownRef.current, pageUnit };
         const expectedSeq = ++fetchSeqRef.current;
         void Promise.resolve().then(() => {
           if (
@@ -192,7 +202,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
             || !authGuardRef.current.canRead
             || authGuardRef.current.authKey !== authKey
           ) return;
-          return fetchList(initialParams.pageNo, initialParams.searchWrd, DEFAULT_PAGE_UNIT, 'mine');
+          return fetchList(initialParams.pageNo, initialParams.searchWrd, pageUnit, 'mine');
         });
       }
       return;
@@ -201,7 +211,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
     deleteConfirmAbortRef.current = null;
     const expectedSeq = ++fetchSeqRef.current;
     const nextScope: 'mine' | 'all' = canReadAllAddressBooks ? shownRef.current.scope : 'mine';
-    shownRef.current = { ...shownRef.current, pageNo: 1, scope: nextScope };
+    shownRef.current = { ...shownRef.current, pageNo: 1, pageUnit, scope: nextScope };
     if (!canReadAddressBook) return;
     // 이전 권한의 응답이 이미 비워졌으므로 현재 허용된 범위로 다시 읽는다(effect 동기 setState 없이 비동기 호출).
     void Promise.resolve().then(() => {
@@ -214,6 +224,23 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- authKey 변경 시에만 진행 중 요청 무효화 및 재조회한다.
   }, [authKey, canReadAddressBook, canReadAllAddressBooks]);
+
+  // 하이드레이션 뒤 세션에 저장된 페이지당 건수가 기본값과 다르면 한 번 동기화해 다시 읽는다.
+  useEffect(() => {
+    if (!didMountAuthRef.current || !canReadAddressBook || pageUnit === shownRef.current.pageUnit) return;
+    const expectedSeq = ++fetchSeqRef.current;
+    shownRef.current = { ...shownRef.current, pageNo: 1, pageUnit };
+    void Promise.resolve().then(() => {
+      if (
+        fetchSeqRef.current !== expectedSeq
+        || !authGuardRef.current.canRead
+        || authGuardRef.current.authKey !== authKey
+      ) return;
+      setPageNo(1);
+      return fetchList(1, shownRef.current.searchWrd, pageUnit, shownRef.current.scope);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 세션에서 복원된 pageUnit 변화에만 동기화한다.
+  }, [pageUnit]);
 
   useEffect(() => () => {
     deleteConfirmAbortRef.current?.abort();
@@ -242,16 +269,37 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
     setLoadedScope(null);
     setScope(nextScope);
     setPageNo(1);
-    shownRef.current = { ...shownRef.current, pageNo: 1, scope: nextScope };
+    shownRef.current = { ...shownRef.current, pageNo: 1, pageUnit, scope: nextScope };
     void fetchList(1, appliedSearchWrd, pageUnit, nextScope);
   };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    setPageNo(1); // [P1-8] 3페이지에서 검색 시 빈 화면이 되는 결함 방지
-    setAppliedSearchWrd(searchWrd);
-    shownRef.current = { ...shownRef.current, pageNo: 1, searchWrd, scope: activeScope };
-    void fetchList(1, searchWrd, pageUnit, activeScope);
+    const applied = searchWrd.trim();
+    setPageNo(1);
+    setSearchWrd(applied);
+    setAppliedSearchWrd(applied);
+    shownRef.current = { ...shownRef.current, pageNo: 1, searchWrd: applied, scope: activeScope };
+    void fetchList(1, applied, pageUnit, activeScope);
+  };
+
+  const handleReset = () => {
+    setSearchWrd('');
+    setAppliedSearchWrd('');
+    setPageNo(1);
+    if (activeScope !== 'mine') {
+      deleteConfirmAbortRef.current?.abort();
+      deleteConfirmAbortRef.current = null;
+      fetchSeqRef.current += 1;
+      setList([]);
+      setTotalCount(0);
+      setTotalPages(0);
+      setFetchError(null);
+      setLoadedScope(null);
+      setScope('mine');
+    }
+    shownRef.current = { ...shownRef.current, pageNo: 1, searchWrd: '', scope: 'mine' };
+    void fetchList(1, '', pageUnit, 'mine');
   };
 
   /** 페이지 이동은 반드시 재조회를 동반해야 한다(과거에는 상태만 바뀌고 목록이 그대로였다). */
@@ -263,9 +311,9 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
 
   /** 페이지당 건수를 바꾸면 현재 페이지 번호는 의미가 달라지므로 1페이지부터 다시 조회한다. */
   const handlePageSizeChange = (size: number) => {
-    setPageUnit(size);
     setPageNo(1);
     shownRef.current = { ...shownRef.current, pageNo: 1, pageUnit: size, scope: activeScope };
+    updateSessionState({ pageUnit: size });
     void fetchList(1, appliedSearchWrd, size, activeScope);
   };
 
@@ -309,16 +357,44 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
     });
   };
 
+  const handleClearScope = () => {
+    handleScopeChange('mine');
+  };
+
+  const handleClearKeyword = () => {
+    setSearchWrd('');
+    setAppliedSearchWrd('');
+    setPageNo(1);
+    shownRef.current = { ...shownRef.current, pageNo: 1, searchWrd: '', scope: activeScope };
+    void fetchList(1, '', pageUnit, activeScope);
+  };
+
+  const activeFilters: ActiveFilterChip[] = [
+    ...(activeScope === 'all' ? [{
+      id: 'scope',
+      label: '조회 범위: 전체 주소록',
+      onClear: handleClearScope,
+    }] : []),
+    ...(appliedSearchWrd.trim() ? [{
+      id: 'keyword',
+      label: `주소록 명칭: "${appliedSearchWrd.trim()}"`,
+      onClear: handleClearKeyword,
+    }] : []),
+  ];
+
+  const recoveryActions: EmptyRecoveryAction[] = activeScope === 'all' ? [{
+    id: 'clear-scope',
+    label: '내 주소록 보기',
+    onClick: handleClearScope,
+  }] : [];
+
+  const emptyMessage = activeScope === 'all'
+    ? (appliedSearchWrd.trim()
+      ? `"${appliedSearchWrd.trim()}"에 맞는 전체 주소록이 없습니다.`
+      : '등록된 전체 주소록이 없습니다.')
+    : emptyResultMessage(appliedSearchWrd, '등록된 주소록이 없습니다.');
+
   const columns: Column<AddressBook>[] = [
-    {
-      header: '번호',
-      accessor: (_, index) => (
-        <span className="font-mono text-xs font-bold text-muted-foreground">
-          {index !== undefined ? (index + 1 + (pageNo - 1) * pageUnit).toString().padStart(2, '0') : '-'}
-        </span>
-      ),
-      className: 'w-20 text-center'
-    },
     {
       // G4 — 행을 식별하고 상세로 들어가는 진입점은 이 열이다.
       header: '주소록 명칭',
@@ -341,11 +417,9 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
       className: 'w-28 text-center whitespace-nowrap',
     }] : []),
     {
-      // 목록 응답(AddressBookDto)에는 연락처·이메일이 없다(구성원은 상세 조회에서만 내려온다). 공개 범위도 열로 두지 않는다 —
-      //   서버가 저장만 하고 목록(소유자 스코프)·상세(assertOwnerOrPermission) 어느 판정에도 쓰지 않아, 보이면 조직에 공유된다고 읽힌다.
       header: '등록일자',
       accessor: (item) => (
-        <span className="text-xs font-bold text-muted-foreground tabular-nums tracking-widest">
+        <span className="text-xs font-bold text-muted-foreground tabular-nums">
           {(item.crtDt || '').substring(0, 10).replace(/-/g, '.')}
         </span>
       ),
@@ -388,30 +462,11 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
         : '내가 등록한 연락처 목록입니다. 다른 사용자에게는 공유되지 않습니다.'}
       breadcrumbItems={[{ label: '협업관리' }, { label: '주소록' }]}
       filterStateKey="collaboration-address-book"
+      activeFilters={activeFilters}
       // 조회 실패·권한 불일치·전환 중에는 총 건수를 '알 수 없음'으로 둔다.
       totalCount={scopeAligned ? totalCount : undefined}
       actions={
         <>
-          {canReadAllAddressBooks && (
-            <div className={SEGMENT_LIST_CLASS}>
-              <button
-                type="button"
-                aria-pressed={activeScope === 'mine'}
-                onClick={() => handleScopeChange('mine')}
-                className={segmentItemClass(activeScope === 'mine')}
-              >
-                내 주소록
-              </button>
-              <button
-                type="button"
-                aria-pressed={activeScope === 'all'}
-                onClick={() => handleScopeChange('all')}
-                className={segmentItemClass(activeScope === 'all')}
-              >
-                전체 주소록
-              </button>
-            </div>
-          )}
           <Button
             variant="outline"
             size="sm"
@@ -422,29 +477,109 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
             <RefreshCcw size={16} aria-hidden="true" />
             새로고침
           </Button>
-          {/* [2026-09-12 §A3-1] 종전에는 전용 등록 페이지로 보내는 링크였다. 그 이동에서 목록의
- pageNo·searchWrd·pageUnit(전부 useState, URL 미탑재)이 전손돼 1페이지·빈 검색어로
- 돌아왔다. 모달은 맥락을 잃지 않으므로 버튼이 옳은 역할이다. */}
           {canCreateAddressBook && <Button size="sm" className="gap-2" onClick={() => setCreateOpen(true)}>
             <Plus size={16} aria-hidden="true" /> 주소록 등록
           </Button>}
         </>
       }
       filter={
-        <form onSubmit={handleSearch} className="flex flex-wrap items-end gap-[var(--form-gap)]">
-          <div className="min-w-[min(15rem,100%)] flex-1 space-y-1">
-            <label htmlFor="address-book-search" className="text-[length:var(--font-size-body)] font-medium">
-              주소록 명칭
-            </label>
-            <Input
-              id="address-book-search"
-              aria-label="주소록 검색"
-              value={searchWrd}
-              onChange={(e) => setSearchWrd(e.target.value)}
-              placeholder="주소록 명칭으로 검색"
-            />
+        <form role="search" onSubmit={handleSearch} className="flex flex-col gap-2.5">
+          <div className="flex flex-wrap items-end gap-[var(--form-gap)]">
+            {canReadAllAddressBooks && (
+              <div role="group" aria-label="조회 범위" className={SEGMENT_LIST_CLASS}>
+                <button
+                  type="button"
+                  aria-pressed={activeScope === 'mine'}
+                  onClick={() => handleScopeChange('mine')}
+                  className={segmentItemClass(activeScope === 'mine')}
+                >
+                  내 주소록
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={activeScope === 'all'}
+                  onClick={() => handleScopeChange('all')}
+                  className={segmentItemClass(activeScope === 'all')}
+                >
+                  전체 주소록
+                </button>
+              </div>
+            )}
+            <div className="min-w-[min(15rem,100%)] flex-1 space-y-1">
+              <label htmlFor="address-book-search" className="text-[length:var(--font-size-body)] font-medium">
+                주소록 명칭
+              </label>
+              <div className="relative flex items-center">
+                <Input
+                  ref={searchInputRef}
+                  id="address-book-search"
+                  aria-label="주소록 검색"
+                  value={searchWrd}
+                  onChange={(e) => setSearchWrd(e.target.value)}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key === 'Escape'
+                      && !event.defaultPrevented
+                      && !event.nativeEvent.isComposing
+                      && event.nativeEvent.keyCode !== 229
+                    ) {
+                      event.preventDefault();
+                      handleReset();
+                    }
+                  }}
+                  placeholder="주소록 명칭으로 검색"
+                  className="pr-8"
+                />
+                {searchWrd && (
+                  <button
+                    type="button"
+                    aria-label="검색어 지우기"
+                    onClick={() => {
+                      setSearchWrd('');
+                      searchInputRef.current?.focus();
+                    }}
+                    className="absolute right-1.5 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="flex items-end gap-2">
+              <Button
+                type="submit"
+                aria-describedby={isSearchDirty ? 'address-book-draft-notice' : undefined}
+                className={isSearchDirty ? 'gap-1.5' : undefined}
+              >
+                {isSearchDirty && (
+                  <span
+                    aria-hidden="true"
+                    className="size-2 shrink-0 rounded-full bg-warning ring-1 ring-primary-foreground"
+                  />
+                )}
+                검색
+              </Button>
+              <Button type="button" variant="outline" onClick={handleReset}>
+                초기화
+              </Button>
+            </div>
           </div>
-          <Button type="submit">검색</Button>
+          <p
+            id="address-book-draft-notice"
+            role="status"
+            className={
+              isSearchDirty
+                ? 'flex items-center gap-1.5 rounded-md border border-warning/40 bg-warning/15 px-2.5 py-1.5 text-xs font-medium text-foreground'
+                : 'sr-only'
+            }
+          >
+            {isSearchDirty && (
+              <>
+                <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                아직 적용하지 않은 조건이 있습니다. 검색을 눌러 주세요.
+              </>
+            )}
+          </p>
         </form>
       }
       toolbarActions={
@@ -475,7 +610,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
         loading={loading}
         error={fetchError}
         onRetry={() => { void fetchList(pageNo, appliedSearchWrd, pageUnit, activeScope); }}
-        emptyMessage={emptyResultMessage(appliedSearchWrd, '등록된 주소록이 없습니다.')}
+        emptyMessage={emptyMessage}
         pagination={{
           currentPage: pageNo,
           totalPages: totalPages,
@@ -485,6 +620,13 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
           onPageSizeChange: handlePageSizeChange
         }}
       />
+      {scopeAligned && visibleList.length === 0 && totalCount === 0 && (Boolean(appliedSearchWrd.trim()) || activeScope === 'all') && (
+        <EmptyRecoveryBar
+          actions={recoveryActions}
+          onResetAll={handleReset}
+          focusTargetRef={searchInputRef}
+        />
+      )}
       {createOpen ? (
         <AddressBookCreateDialog
           isOpen={createOpen}

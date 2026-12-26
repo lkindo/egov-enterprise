@@ -19,7 +19,7 @@ class NoteService extends ApiService {
  /**
  * 받은 쪽지 목록 조회
  */
- async getReceivedNotes(params: { page?: number; size?: number; searchWrd?: string }): Promise<PageResponse<Note>> {
+ async getReceivedNotes(params: { page?: number; size?: number; searchWrd?: string; unreadOnly?: boolean }): Promise<PageResponse<Note>> {
  const response = await this.executeGenerated(getReceivedNotesOperation, { query: params });
  return response as PageResponse<Note>;
  }
