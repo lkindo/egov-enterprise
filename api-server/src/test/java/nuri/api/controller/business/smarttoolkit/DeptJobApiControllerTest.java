@@ -318,6 +318,24 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
     }
 
     @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "done,urgent,",
+            "open,,DONE",
+            "done,,TODO",
+            "done,,DOING"
+    })
+    @DisplayName("모순된 status·dueState·taskStatus 조합은 서비스 호출 전에 400 으로 거부한다")
+    @WithMockCustomUser
+    void getDeptJobList_rejectsContradictoryStatusFilters(String status, String dueState, String taskStatus) throws Exception {
+        var req = get("/api/v1/dept-jobs").param("status", status);
+        if (dueState != null) req = req.param("dueState", dueState);
+        if (taskStatus != null) req = req.param("taskStatus", taskStatus);
+        mockMvc.perform(req).andExpect(status().isBadRequest());
+
+        verifyNoInteractions(deptJobService);
+    }
+
+    @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"opne", "OPEN", ""})
     @DisplayName("모르는 status 는 전체로 넓히지 않고 400 으로 거부한다")
     @WithMockCustomUser

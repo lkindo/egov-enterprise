@@ -2107,5 +2107,17 @@ class DeptJobServiceTest {
         assertEquals(CommonErrorCode.INVALID_INPUT_VALUE,
                 assertThrows(BusinessException.class, () -> DeptJobListFilter.of(
                         null, null, false, "9", null, false, DeptJobListStatus.ALL, null, null, null)).getErrorCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE,
+                assertThrows(BusinessException.class, () -> DeptJobListFilter.of(
+                        null, null, false, "0", null, false, DeptJobListStatus.DONE, DeptJobDueFilter.URGENT, null, null)).getErrorCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE,
+                assertThrows(BusinessException.class, () -> DeptJobListFilter.of(
+                        null, null, false, "0", null, false, DeptJobListStatus.OPEN, null, null, "DONE")).getErrorCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE,
+                assertThrows(BusinessException.class, () -> DeptJobListFilter.of(
+                        null, null, false, "0", null, false, DeptJobListStatus.DONE, null, null, "TODO")).getErrorCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE,
+                assertThrows(BusinessException.class, () -> DeptJobListFilter.of(
+                        null, null, false, "0", null, false, DeptJobListStatus.DONE, null, null, "DOING")).getErrorCode());
     }
 }

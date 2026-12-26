@@ -122,8 +122,9 @@ public class DeptJobApiController {
     // ─────────────────────────────────────────────────────────────────────────
 
     /**
-     * 부서 업무 목록 정렬 허용 목록(DEC-OPS-433). 인덱스가 받치는 마감일(ix_tb_dept_task_info_ddln_ymd)과 기본키(deptTaskSn)만
-     * 허용하고, 인덱스가 없는 우선순위 등은 400 으로 거부한다.
+     * 부서 업무 목록 정렬 허용 목록(DEC-OPS-433). {@code ddlnYmd ASC NULLS LAST} 는
+     * {@code ix_tb_dept_task_info_ddln_ymd} 와 정렬 방향이 맞고, {@code DESC NULLS LAST} 는 범위가 좁혀진 작업 집합
+     * 정렬용으로 허용한다. 기본키({@code deptTaskSn}) 외 인덱스가 없는 우선순위 등은 400 으로 거부한다.
      */
     private static final ServerSortWhitelist DEPT_JOB_LIST_SORT = ServerSortWhitelist.of(
             Map.of("ddlnYmd", "ddlnYmd", "deptTaskSn", "deptTaskSn"));

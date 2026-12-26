@@ -96,7 +96,7 @@ describe.each(ROUTES)('$route 동등성', (route) => {
     expect(route.route === '/admin/work-hub' ? workHubMetadata.title : deptJobMetadata.title).toBe(route.title);
     await renderScreen(route);
     expect(screen.getByRole('heading', { level: 1, name: '업무 관리' })).toBeInTheDocument();
-    // [안 1 고도화] 탭 줄을 navigation 슬롯으로 옮긴 세로 높이를 상쇄하기 위해 중복 보조 설명을 제거했다.
+    expect(screen.getByText('부서 업무의 상태·마감일·담당자를 조회합니다.')).toBeInTheDocument();
     expect(crumbs()).toEqual(['홈', '나의 업무', '업무 관리']);
     expect(await screen.findByText('예산 집행 점검')).toBeInTheDocument();
   });

@@ -63,6 +63,18 @@ public record DeptJobListFilter(
                     "세부 상태는 TODO, DOING, DONE 중 하나여야 합니다.");
         }
         DeptJobListStatus resolvedStatus = status == null ? DeptJobListStatus.ALL : status;
+        if (resolvedStatus == DeptJobListStatus.DONE && dueFilter != null) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "완료 업무 조회에는 기한 필터를 함께 지정할 수 없습니다.");
+        }
+        if (resolvedStatus == DeptJobListStatus.OPEN && "DONE".equals(taskStatus)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "미완료 업무 조회에는 완료 세부 상태를 함께 지정할 수 없습니다.");
+        }
+        if (resolvedStatus == DeptJobListStatus.DONE && ("TODO".equals(taskStatus) || "DOING".equals(taskStatus))) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "완료 업무 조회에는 미완료 세부 상태를 함께 지정할 수 없습니다.");
+        }
         return new DeptJobListFilter(
                 normalizedDeptId,
                 deptTaskBoxSn,

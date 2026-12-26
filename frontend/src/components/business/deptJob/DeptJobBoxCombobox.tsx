@@ -71,6 +71,8 @@ export function DeptJobBoxCombobox({
       ),
     enabled: open && canReadBoxes,
     staleTime: 30_000,
+    placeholderData: () => undefined,
+    throwOnError: false,
   });
 
   const boxes = (data?.list ?? []).filter(
@@ -118,7 +120,7 @@ export function DeptJobBoxCombobox({
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-2" onKeyDown={(event) => event.stopPropagation()}>
+      <PopoverContent align="start" aria-label="업무함 선택" className="w-72 p-2" onKeyDown={(event) => event.stopPropagation()}>
         <div className="space-y-2">
           {canReadBoxes && (
             <div className="relative flex items-center">
@@ -147,7 +149,7 @@ export function DeptJobBoxCombobox({
           )}
 
           <ul role="listbox" aria-label="업무함 목록" className="max-h-56 space-y-0.5 overflow-y-auto">
-            <li>
+            <li role="none">
               <button
                 type="button"
                 role="option"
@@ -162,7 +164,7 @@ export function DeptJobBoxCombobox({
                 {value === 0 && <Check className="size-3.5 shrink-0 text-primary" aria-hidden="true" />}
               </button>
             </li>
-            <li>
+            <li role="none">
               <button
                 type="button"
                 role="option"
@@ -178,23 +180,10 @@ export function DeptJobBoxCombobox({
               </button>
             </li>
 
-            {canReadBoxes && isFetching && boxes.length === 0 && (
-              <li className="px-2.5 py-2 text-xs text-muted-foreground">불러오는 중…</li>
-            )}
-
-            {canReadBoxes && isError && (
-              <li className="flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-xs text-foreground">
-                <span>업무함 목록을 불러오지 못했습니다.</span>
-                <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => void refetch()}>
-                  다시 시도
-                </Button>
-              </li>
-            )}
-
             {canReadBoxes && !isError && boxes.map((box) => {
               const selected = value === box.deptTaskBoxSn;
               return (
-                <li key={box.deptTaskBoxSn}>
+                <li key={box.deptTaskBoxSn} role="none">
                   <button
                     type="button"
                     role="option"
@@ -211,11 +200,24 @@ export function DeptJobBoxCombobox({
                 </li>
               );
             })}
-
-            {canReadBoxes && !isFetching && !isError && boxes.length === 0 && (
-              <li className="px-2.5 py-2 text-xs text-muted-foreground">일치하는 업무함이 없습니다.</li>
-            )}
           </ul>
+
+          {canReadBoxes && isFetching && boxes.length === 0 && (
+            <p role="status" className="px-2.5 py-2 text-xs text-muted-foreground">불러오는 중…</p>
+          )}
+
+          {canReadBoxes && isError && (
+            <div role="alert" className="flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-xs text-foreground">
+              <span>업무함 목록을 불러오지 못했습니다.</span>
+              <Button type="button" variant="outline" size="sm" className="h-[var(--control-h-sm)] px-2 text-xs" onClick={() => void refetch()}>
+                다시 시도
+              </Button>
+            </div>
+          )}
+
+          {canReadBoxes && !isFetching && !isError && boxes.length === 0 && (
+            <p role="status" className="px-2.5 py-2 text-xs text-muted-foreground">일치하는 업무함이 없습니다.</p>
+          )}
 
           {canReadBoxes && totalPages > 1 && (
             <div className="flex items-center justify-between border-t border-border pt-2 text-xs text-muted-foreground">
@@ -223,7 +225,7 @@ export function DeptJobBoxCombobox({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-6 px-2 text-xs"
+                className="h-[var(--control-h-sm)] px-2 text-xs"
                 disabled={isFetching || page <= 1}
                 onClick={() => setPage((prev) => Math.max(1, prev - 1))}
               >
@@ -234,7 +236,7 @@ export function DeptJobBoxCombobox({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-6 px-2 text-xs"
+                className="h-[var(--control-h-sm)] px-2 text-xs"
                 disabled={isFetching || page >= totalPages}
                 onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
               >

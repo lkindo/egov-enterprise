@@ -104,33 +104,3 @@ export function defaultSortLabel(status: DeptJobListStatus): string {
   if (status === 'done') return '최근 완료 순';
   return '최근 등록 순';
 }
-
-export interface DeptJobDraftFilters {
-  searchKeyword: string;
-  searchCondition: DeptJobSearchCondition;
-  deptTaskBoxSn: number;
-  deptId: string;
-  priority: DeptJobPriorityCode | '';
-  taskStatus: DeptJobStatusCode | '';
-}
-
-export function isDraftDirty(
-  draft: DeptJobDraftFilters,
-  applied: {
-    searchKeyword: string;
-    searchCondition: DeptJobSearchCondition;
-    deptTaskBoxSn: number;
-    deptId: string;
-    priority: DeptJobPriorityCode | '';
-    taskStatus: DeptJobStatusCode | '';
-  },
-): boolean {
-  return (
-    draft.searchKeyword.trim() !== applied.searchKeyword.trim()
-    || draft.searchCondition !== applied.searchCondition
-    || draft.deptTaskBoxSn !== applied.deptTaskBoxSn
-    || draft.deptId !== applied.deptId
-    || draft.priority !== applied.priority
-    || draft.taskStatus !== applied.taskStatus
-  );
-}

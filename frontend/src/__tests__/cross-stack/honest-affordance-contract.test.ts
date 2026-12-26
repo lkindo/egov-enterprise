@@ -1066,7 +1066,9 @@ describe('생성 마법사가 만드는 상태를 사실대로 말한다', () =>
     // 담당자·작성자 축은 서버에 없다(업무는 picId, 보고는 rptTtl 단일).
     expect(jobList).not.toContain('업무명·담당자');
     // 조건을 보내지 않으면 서버가 아무것도 거르지 않는다.
-    expect(jobList, '부서업무 조회가 다시 조건 없이 나간다 — 검색어가 무시된다').toContain("searchCondition: '0'");
+    expect(jobList, '부서업무 조회가 다시 조건 없이 나간다 — 검색어가 무시된다').toMatch(
+      /getDeptJobList\(\{[^}]*\bsearchCondition\b/,
+    );
 
     // 업무 보고 화면과 업무 보고 저장소는 업무 보고 기능과 함께 빠진다.
     const hub = readRepoInProjection('frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx');
