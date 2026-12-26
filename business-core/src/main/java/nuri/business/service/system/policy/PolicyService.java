@@ -24,6 +24,7 @@ import nuri.foundation.core.util.EntityVersions;
 import nuri.foundation.core.util.RichTextHtmlSanitizer;
 import nuri.foundation.core.util.ServiceTime;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +38,7 @@ public class PolicyService {
 
     /** 이전 판 열람이 한 번에 돌려주는 최대 개수. 정책 본문은 4,000자까지라 응답이 커지지 않게 둔다. */
     public static final int MAX_PREVIOUS_REVISIONS = 50;
+    private static final Sort POLICIES_ORDER = Sort.by(Sort.Direction.ASC, "plcyTypeCd");
 
     private final SystemPolicyRepository systemPolicyRepository;
     private final SensitiveAuditPort sensitiveAudit;
@@ -85,8 +87,9 @@ public class PolicyService {
     }
 
     // 늦은 reader가 writer의 evict 뒤에 옛 값을 다시 넣을 수 있어 정책은 DB에서 읽는다.
+    // PostgreSQL 은 수정 시 행 위치가 바뀌므로 PK 오름차순으로 고정한다.
     public List<Policy> getPolicies() {
-        return systemPolicyRepository.findAll().stream()
+        return systemPolicyRepository.findAll(POLICIES_ORDER).stream()
                 .map(PolicyService::toPolicy)
                 .collect(Collectors.toList());
     }

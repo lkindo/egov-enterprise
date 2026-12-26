@@ -112,6 +112,32 @@ class BusinessPolicyIntegrityIntegrationTest {
     }
 
     @Test
+    void getPoliciesReturnsDeterministicOrderEvenAfterUpdate() {
+        String keyA = "BA" + key.substring(2);
+        String keyB = "BB" + key.substring(2);
+        try {
+            policies.createPolicy(keyB, "정책 B", "본문 B");
+            policies.createPolicy(keyA, "정책 A", "본문 A");
+            Integer versionA = policies.getPolicy(keyA).orElseThrow().getVersion();
+            policies.updatePolicy(keyA, "정책 A 수정", "본문 A 수정", versionA);
+
+            List<String> ordered = policies.getPolicies().stream()
+                    .map(PolicyService.Policy::getPlcyTypeCd)
+                    .filter(code -> keyA.equals(code) || keyB.equals(code))
+                    .toList();
+            assertThat(ordered).containsExactly(keyA, keyB);
+        } finally {
+            for (String code : List.of(keyA, keyB)) {
+                AuditLedgerFixtures.delete(jdbc,
+                        "DELETE FROM tb_sys_adt_log WHERE job_nm IN ('POLICY_CREATE', 'POLICY_UPDATE') AND adt_cn LIKE ?",
+                        "%\"" + code + "\"%");
+                AuditLedgerFixtures.delete(jdbc, "DELETE FROM tb_plcy_rvsn WHERE plcy_type_cd=?", code);
+                jdbc.update("DELETE FROM tb_plcy_manage WHERE plcy_type_cd=?", code);
+            }
+        }
+    }
+
+    @Test
     void simultaneousPolicyInsertCannotMergeAndOverwriteTheWinningDocument() throws Exception {
         String application = "policy-create-" + key;
         try (var executor = Executors.newSingleThreadExecutor(); var blocker = dataSource.getConnection()) {
@@ -263,7 +289,8 @@ class BusinessPolicyIntegrityIntegrationTest {
                 new Class<?>[]{SystemPolicyRepository.class}, (proxy, method, arguments) -> {
                     Object result = invokeRepository(method, arguments);
                     boolean selectedRead = readKind == ReadKind.LIST
-                            ? method.getName().equals("findAll") && method.getParameterCount() == 0
+                            ? method.getName().equals("findAll") && method.getParameterCount() == 1
+                                    && arguments[0] instanceof org.springframework.data.domain.Sort
                             : method.getName().equals("findById") && method.getParameterCount() == 1 && key.equals(arguments[0]);
                     if (selectedRead && gate.armed.compareAndSet(true, false)) {
                         // SQL and entity materialization have completed, but the service/cache advice has not returned.

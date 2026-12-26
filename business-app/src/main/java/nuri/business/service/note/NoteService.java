@@ -60,9 +60,20 @@ public class NoteService {
     private final UserRepository userRepository;
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
 
+    static String toLikePattern(String searchWrd) {
+        if (searchWrd == null) {
+            return null;
+        }
+        String trimmed = searchWrd.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return "%" + trimmed.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+    }
+
     public Page<NoteDto> getReceivedNotes(String userId, String searchWrd, Pageable pageable) {
         Page<NoteRecptn> page = noteRecptnRepository
-                .searchNoteRecptns(searchWrd, userId, Objects.requireNonNull(pageable));
+                .searchNoteRecptns(toLikePattern(searchWrd), userId, Objects.requireNonNull(pageable));
         Map<String, String> names = userNames(page.getContent().stream()
                 .map(r -> r.getNoteDsptch() != null ? r.getNoteDsptch().getSndrId() : null)
                 .toList());
@@ -91,7 +102,7 @@ public class NoteService {
      */
     public Page<NoteDto> getSentNotes(String userId, String searchWrd, Pageable pageable) {
         Page<NoteTrnsmit> page = noteTrnsmitRepository
-                .searchNoteTrnsmits(searchWrd, userId, Objects.requireNonNull(pageable));
+                .searchNoteTrnsmits(toLikePattern(searchWrd), userId, Objects.requireNonNull(pageable));
         if (page.isEmpty()) {
             return page.map(this::convertTrnsmitToDto);
         }
