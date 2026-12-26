@@ -20,7 +20,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/api/generated-api-client', () => ({ executeGeneratedOperation: mocks.execute }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mocks.push }),
+  usePathname: () => '/admin/notifications',
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 
@@ -72,6 +76,8 @@ function calls(id: string) {
 describe('SmartNotificationHub', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     mocks.confirm.mockResolvedValue(true);
     serve();
   });
@@ -98,19 +104,20 @@ describe('SmartNotificationHub', () => {
     const user = userEvent.setup();
     renderHub();
     await screen.findByText('결재 요청');
-    expect(calls('getNotifications')[0]?.[1]).toEqual({ query: { page: 1, size: 20 } });
+    expect(calls('getNotifications')[0]?.[1]).toEqual({ query: { page: 1, size: 20 }, config: { suppressErrorToast: true } });
 
-    await user.click(screen.getByRole('button', { name: /읽지 않은 알림/ }));
-    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1]).toEqual({ query: { readYn: 'N', page: 1, size: 20 } }));
-    expect(screen.getByRole('button', { name: /읽지 않은 알림/ })).toHaveAttribute('aria-pressed', 'true');
+    const readGroup = screen.getByRole('group', { name: '읽음 조건' });
+    await user.click(within(readGroup).getByRole('button', { name: /^읽지 않은 알림/ }));
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1]).toEqual({ query: { readYn: 'N', page: 1, size: 20 }, config: { suppressErrorToast: true } }));
+    expect(within(readGroup).getByRole('button', { name: /^읽지 않은 알림/ })).toHaveAttribute('aria-pressed', 'true');
 
     // 검색어는 입력만으로 조회하지 않고 조회(Enter)로 적용한다(G2).
     const input = screen.getByRole('textbox', { name: '알림 검색어' });
     await user.type(input, '결재');
-    expect(calls('getNotifications').at(-1)?.[1]).toEqual({ query: { readYn: 'N', page: 1, size: 20 } });
+    expect(calls('getNotifications').at(-1)?.[1]).toEqual({ query: { readYn: 'N', page: 1, size: 20 }, config: { suppressErrorToast: true } });
     await user.type(input, '{Enter}');
     await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
-      .toEqual({ query: { searchWrd: '결재', readYn: 'N', page: 1, size: 20 } }));
+      .toEqual({ query: { searchWrd: '결재', readYn: 'N', page: 1, size: 20 }, config: { suppressErrorToast: true } }));
   });
 
   it('분류는 서버 조건으로 거르고 첫 쪽부터 다시 읽으며, 없으면 그 분류에 없다고 말한다', async () => {
@@ -120,12 +127,12 @@ describe('SmartNotificationHub', () => {
       : { list: [UNREAD, READ], total: 45, page: 0, size: 20, totalPage: 3 }) });
     renderHub();
     await user.click(await screen.findByRole('button', { name: '다음 페이지' }));
-    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1]).toEqual({ query: { page: 2, size: 20 } }));
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1]).toEqual({ query: { page: 2, size: 20 }, config: { suppressErrorToast: true } }));
 
     await user.click(screen.getByRole('combobox', { name: '알림 분류' }));
     await user.click(await screen.findByRole('option', { name: '게시판' }));
 
-    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1]).toEqual({ query: { category: 'BOARD', page: 1, size: 20 } }));
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1]).toEqual({ query: { category: 'BOARD', page: 1, size: 20 }, config: { suppressErrorToast: true } }));
     expect(await screen.findByText('이 분류에 알림이 없습니다.')).toBeInTheDocument();
     // 앞 목록의 쪽 번호로 새 분류를 묻지 않는다. 표가 빈 쪽을 첫 쪽으로 되돌려도 그 전에 없는 쪽을 한 번 묻는다.
     expect(calls('getNotifications').map(([, args]) => (args as Args).query).filter(query => query?.category && query.page !== 1)).toEqual([]);
@@ -137,7 +144,7 @@ describe('SmartNotificationHub', () => {
 
     await user.click(screen.getByRole('combobox', { name: '알림 분류' }));
     await user.click(await screen.findByRole('option', { name: '모든 분류' }));
-    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1]).toEqual({ query: { page: 1, size: 20 } }));
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1]).toEqual({ query: { page: 1, size: 20 }, config: { suppressErrorToast: true } }));
   });
 
   it('저장된 분류와 종류를 보이고, 종류가 없던 때의 알림은 제목에 무엇이 들었든 분류 없음이다', async () => {
@@ -355,5 +362,182 @@ describe('SmartNotificationHub', () => {
     const input = await screen.findByRole('textbox', { name: '알림 검색어' });
     await user.type(input, '없는 알림{Enter}');
     expect(await screen.findByText('"없는 알림"에 대한 검색 결과가 없습니다.')).toBeInTheDocument();
+  });
+
+  it('읽은 알림 필터는 readYn=Y 로 조회하고 0건 문구를 구분한다', async () => {
+    const user = userEvent.setup();
+    serve({
+      getNotifications: ({ query }) => (query?.readYn === 'Y'
+        ? { list: [], total: 0, page: 0, size: 20, totalPage: 0 }
+        : { list: [UNREAD, READ], total: 2, page: 0, size: 20, totalPage: 1 }),
+    });
+    renderHub();
+    await screen.findByText('결재 요청');
+
+    await user.click(screen.getByRole('button', { name: '읽은 알림' }));
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
+      .toEqual({ query: { readYn: 'Y', page: 1, size: 20 }, config: { suppressErrorToast: true } }));
+    expect(await screen.findByText('읽은 알림이 없습니다.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('combobox', { name: '알림 분류' }));
+    await user.click(await screen.findByRole('option', { name: '게시판' }));
+    expect(await screen.findByText('이 분류에 읽은 알림이 없습니다.')).toBeInTheDocument();
+  });
+
+  it('정렬 기준 오래된순 선택 시 crtDt asc 로 조회하고 최신순 복귀 시 생략한다', async () => {
+    const user = userEvent.setup();
+    renderHub();
+    await screen.findByText('결재 요청');
+
+    const sortSelect = screen.getByRole('combobox', { name: '정렬 기준' });
+    await user.selectOptions(sortSelect, 'asc');
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
+      .toEqual({ query: { sortBy: 'crtDt', sortDir: 'asc', page: 1, size: 20 }, config: { suppressErrorToast: true } }));
+
+    await user.selectOptions(sortSelect, 'desc');
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
+      .toEqual({ query: { page: 1, size: 20 }, config: { suppressErrorToast: true } }));
+  });
+
+  it('레거시 번호 열을 제거하고 링크가 있는 제목 버튼 클릭 시 읽음 처리 후 이동한다', async () => {
+    const user = userEvent.setup();
+    renderHub();
+    const table = await screen.findByRole('table', { name: '받은 알림 목록' });
+    const openButtons = await within(table).findAllByRole('button', { name: '결재 요청 열기' });
+    expect(openButtons).toHaveLength(1);
+    const titleButton = openButtons[0]!;
+    const firstRowCells = within(titleButton.closest('tr')!).getAllByRole('cell');
+    expect(firstRowCells[0]).toContainElement(titleButton);
+    expect(within(table).queryByRole('columnheader', { name: '번호' })).not.toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: '알림' })).toBeInTheDocument();
+    expect(within(table).queryByRole('button', { name: '공지 등록 열기' })).not.toBeInTheDocument();
+
+    await user.click(titleButton);
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/approvals'));
+    expect(calls('markAsRead')[0]?.[1]).toEqual({ path: { notiSn: 11 } });
+  });
+
+  it('필터 적용 0건 시 원클릭 복구 막대를 노출하고 조회 중·오류 시 숨긴다', async () => {
+    const user = userEvent.setup();
+    let fail = false;
+    serve({
+      getNotifications: ({ query }) => {
+        if (fail) throw new Error('서버 오류');
+        if (query?.searchWrd || query?.readYn === 'N' || query?.category) {
+          return { list: [], total: 0, page: 0, size: 20, totalPage: 0 };
+        }
+        return { list: [UNREAD, READ], total: 2, page: 0, size: 20, totalPage: 1 };
+      },
+    });
+    renderHub();
+    await screen.findByText('결재 요청');
+    expect(screen.queryByTestId('empty-recovery-bar')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '읽지 않은 알림 1건' }));
+    await user.click(screen.getByRole('combobox', { name: '알림 분류' }));
+    await user.click(await screen.findByRole('option', { name: '게시판' }));
+    const input = screen.getByRole('textbox', { name: '알림 검색어' });
+    await user.type(input, '없음{Enter}');
+
+    const bar = await screen.findByTestId('empty-recovery-bar');
+    expect(within(bar).getByRole('button', { name: '전체 알림에서 찾기' })).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: '모든 분류에서 찾기' })).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: '검색어 없이 찾기' })).toBeInTheDocument();
+
+    await user.click(within(bar).getByRole('button', { name: '전체 알림에서 찾기' }));
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
+      .toEqual({ query: { searchWrd: '없음', category: 'BOARD', page: 1, size: 20 }, config: { suppressErrorToast: true } }));
+
+    await user.click(within(screen.getByTestId('empty-recovery-bar')).getByRole('button', { name: '모든 분류에서 찾기' }));
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
+      .toEqual({ query: { searchWrd: '없음', page: 1, size: 20 }, config: { suppressErrorToast: true } }));
+
+    await user.click(within(screen.getByTestId('empty-recovery-bar')).getByRole('button', { name: '검색어 없이 찾기' }));
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
+      .toEqual({ query: { page: 1, size: 20 }, config: { suppressErrorToast: true } }));
+    expect(screen.queryByTestId('empty-recovery-bar')).not.toBeInTheDocument();
+
+    // 조건 모두 지우기
+    await user.type(input, '또없음{Enter}');
+    const bar2 = await screen.findByTestId('empty-recovery-bar');
+    await user.click(within(bar2).getByRole('button', { name: '조건 모두 지우기' }));
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
+      .toEqual({ query: { page: 1, size: 20 }, config: { suppressErrorToast: true } }));
+
+    // 오류 상태가 실제로 그려진 뒤 복구 막대가 없음을 확인한다.
+    fail = true;
+    await user.type(input, '오류{Enter}');
+    await screen.findByRole('button', { name: /^다시 시도/ });
+    expect(screen.queryByTestId('empty-recovery-bar')).not.toBeInTheDocument();
+  });
+
+  it('미제출 초안 배너·X 지우기·IME 안전 Esc 초기화를 지원한다', async () => {
+    const user = userEvent.setup();
+    renderHub();
+    const input = await screen.findByRole('textbox', { name: '알림 검색어' });
+
+    await user.type(input, '초안');
+    expect(screen.getByRole('status')).toHaveTextContent('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.');
+
+    // IME 조합 중 Esc 는 초기화하지 않는다.
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
+    expect(input).toHaveValue('초안');
+
+    // X 지우기 버튼
+    await user.click(screen.getByRole('button', { name: '검색어 지우기' }));
+    expect(input).toHaveValue('');
+
+    // 적용 후 일반 Esc 는 조건을 초기화한다.
+    await user.type(input, '검색{Enter}');
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
+      .toEqual({ query: { searchWrd: '검색', page: 1, size: 20 }, config: { suppressErrorToast: true } }));
+    fireEvent.keyDown(input, { key: 'Escape' });
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
+      .toEqual({ query: { page: 1, size: 20 }, config: { suppressErrorToast: true } }));
+    expect(input).toHaveValue('');
+  });
+
+  it('세션 필터를 복원한다', async () => {
+    window.sessionStorage.setItem(
+      'egov.list-session.v1:notifications-center',
+      JSON.stringify({ readFilter: 'read', category: 'BOARD', keyword: '결재', sortDir: 'asc', page: 2, pageUnit: 50 }),
+    );
+    renderHub();
+    await waitFor(() => expect(calls('getNotifications')[0]?.[1]).toEqual({
+      query: { searchWrd: '결재', readYn: 'Y', category: 'BOARD', sortBy: 'crtDt', sortDir: 'asc', page: 2, size: 50 },
+      config: { suppressErrorToast: true },
+    }));
+  });
+
+  it('서버가 저장된 분류를 400 으로 거부하면 자동 해제하고 안내한다', async () => {
+    window.sessionStorage.setItem(
+      'egov.list-session.v1:notifications-center',
+      JSON.stringify({ readFilter: 'all', category: 'BOARD', keyword: '', sortDir: 'desc', page: 1, pageUnit: 20 }),
+    );
+    serve({
+      getNotifications: ({ query }) => {
+        if (query?.category === 'BOARD') {
+          const err = new Error('모르는 알림 분류입니다.');
+          Object.assign(err, { response: { status: 400 } });
+          throw err;
+        }
+        return { list: [UNREAD, READ], total: 2, page: 0, size: 20, totalPage: 1 };
+      },
+    });
+    renderHub();
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
+      .toEqual({ query: { page: 1, size: 20 }, config: { suppressErrorToast: true } }));
+    expect(mocks.toast).toHaveBeenCalledWith('선택한 알림 분류를 찾을 수 없어 조건을 해제했습니다.', 'info');
+  });
+
+  it('수신 설정 목록에 없는 저장 분류는 자동 해제하고 안내한다', async () => {
+    window.sessionStorage.setItem(
+      'egov.list-session.v1:notifications-center',
+      JSON.stringify({ readFilter: 'all', category: 'REMOVED', keyword: '', sortDir: 'desc', page: 1, pageUnit: 20 }),
+    );
+    renderHub();
+    await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
+      .toEqual({ query: { page: 1, size: 20 }, config: { suppressErrorToast: true } }));
+    expect(mocks.toast).toHaveBeenCalledWith('선택한 알림 분류를 찾을 수 없어 조건을 해제했습니다.', 'info');
   });
 });

@@ -15625,6 +15625,31 @@
             }
           },
           {
+            "name": "sortBy",
+            "in": "query",
+            "description": "정렬 기준(인덱스 허용 목록). crtDt(발생 일시)만 허용하며 다른 값은 400 입니다.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "crtDt"
+              ]
+            }
+          },
+          {
+            "name": "sortDir",
+            "in": "query",
+            "description": "정렬 방향. asc 또는 desc 이며 다른 값은 400 입니다.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "description": "1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
