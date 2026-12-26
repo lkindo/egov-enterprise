@@ -127,7 +127,7 @@ export class CollabPage {
 
         await searchInput.fill(name);
         await this.page.getByRole('button', { name: '검색', exact: true }).click();
-        await expect(this.page.getByText(name).first()).toBeVisible({ timeout: 60000 });
+        await expect(this.page.getByRole('link', { name, exact: true }).first()).toBeVisible({ timeout: 60000 });
     }
 
     async deleteNote(subject?: string) {

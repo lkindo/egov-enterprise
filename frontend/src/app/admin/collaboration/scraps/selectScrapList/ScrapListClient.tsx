@@ -186,7 +186,7 @@ const ScrapListClient = () => {
                                     className="text-sm text-primary hover:underline flex items-center gap-1.5 font-medium group/link"
                                 >
                                     {displayUrl}
-                                    <ExternalLink className="w-3.5 h-3.5 opacity-0 group-hover/link:opacity-100 transition-opacity" />
+                                    <ExternalLink className="w-3.5 h-3.5 opacity-0 group-hover/link:opacity-100 transition-opacity" aria-hidden="true" />
                                 </a>
                             )
                         ) : (

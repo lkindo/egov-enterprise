@@ -42,7 +42,7 @@ describe('ScrapListClient 하이브리드 필터·세션·0건 복구', () => {
 
   it('번호 열을 제거하고 시맨틱 text-primary 링크와 검색·0건 복구·세션 유지를 제공한다', async () => {
     const view = renderList();
-    const link = await screen.findByRole('link', { name: /https:\/\/example\.com\/guide/ });
+    const link = await screen.findByRole('link', { name: 'https://example.com/guide' });
     expect(link).toHaveClass('text-primary');
     expect(link).not.toHaveClass('text-hub-blue');
     expect(screen.queryByRole('columnheader', { name: '번호' })).toBeNull();
