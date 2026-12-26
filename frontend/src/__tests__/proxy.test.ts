@@ -338,6 +338,25 @@ describe('proxy 인증 게이트', () => {
     expect(allowed.status).toBe(200);
   });
 
+  it.each([
+    ['true', '198.51.100.7'],
+    ['false', undefined],
+  ])('화면 진입을 확인하는 권한 조회도 같은 경계를 따른다(신뢰 앞단 %s)', async (flag, expected) => {
+    vi.stubEnv('TRUSTED_EDGE_PROXY', flag);
+    try {
+      await proxy(new NextRequestCtor('http://localhost:3001/admin/system/menus', { headers: {
+        cookie: `accessToken=${signToken({ sub: SUBJECT, role: 'USER', exp: futureExp() })}`,
+        'x-forwarded-for': '198.51.100.7',
+      } }));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toMatch(/\/auth\/me$/);
+      expect((init.headers as Record<string, string>)['X-Forwarded-For']).toBe(expected);
+    } finally {
+      vi.stubEnv('TRUSTED_EDGE_PROXY', undefined);
+    }
+  });
+
   // /admin 밖 등록 화면과 문자 관리 정본 모두 역할 대신 현재 기능 권한으로 판정한다.
   for (const [route, permission] of [
     ['/events', 'EVENT_APPLY'], ['/admin/uss/ion/sms', 'SMS_READ'],
