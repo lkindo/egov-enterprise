@@ -456,7 +456,11 @@ export function MasterDetailPage({
           aria-labelledby={masterHeadingId}
           className="flex min-h-0 min-w-0 flex-col rounded-md border border-border bg-card"
         >
-          <header className={cn('border-b border-border p-[var(--filter-pad)]', fill && WORK_FILL_PANE_HEAD_CLASS)}>
+          <header className={cn(
+            'border-b border-border p-[var(--filter-pad)]',
+            masterTools && 'has-[input]:px-query-x has-[input]:py-query-y',
+            fill && WORK_FILL_PANE_HEAD_CLASS,
+          )}>
             <div className={cn('flex flex-wrap items-start justify-between gap-2', fill && WORK_FILL_PANE_HEAD_ROW_CLASS)}>
               <div className={cn('min-w-0', fill && WORK_FILL_TITLE_ROW_CLASS)}>
                 <SectionHeading id={masterHeadingId} className="text-sm font-semibold text-foreground">{masterTitle}</SectionHeading>

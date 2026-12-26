@@ -105,11 +105,11 @@ export function ReportPage({
         <section aria-labelledby={filterHeadingId} className="rounded-md border border-border bg-card">
           <SectionHeading
             id={filterHeadingId}
-            className="border-b border-border px-[var(--filter-pad)] py-2 text-[length:var(--font-size-body)] font-semibold text-foreground"
+            className="border-b border-border px-query-x py-2 text-[length:var(--font-size-body)] font-semibold text-foreground"
           >
             {filterLabel}
           </SectionHeading>
-          <div className="p-[var(--filter-pad)]">{filter}</div>
+          <div className="px-query-x py-query-y">{filter}</div>
         </section>
       )}
 

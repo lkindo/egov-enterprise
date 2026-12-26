@@ -62,6 +62,12 @@ describe('WorkListPage — A1 archetype 문법', () => {
     expect(precedes(toolbar, table)).toBe(true);
   });
 
+  it('조회 조건만 상하 여백을 줄이고 제목과 본문의 시작선을 맞춘다', () => {
+    renderPage();
+    expect(screen.getByTestId('work-list-filter').querySelector('summary')).toHaveClass('px-query-x', 'py-2');
+    expect(screen.getByLabelText('검색어').parentElement).toHaveClass('px-query-x', 'py-query-y');
+  });
+
   it('G3 — 총 건수는 표 위 툴바에 한 번만 나온다', () => {
     const { container } = renderPage();
 

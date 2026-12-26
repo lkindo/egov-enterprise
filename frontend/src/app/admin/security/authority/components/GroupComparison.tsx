@@ -120,10 +120,10 @@ export function GroupComparison({ selection, onSelectionChange, onEdit }: {
   const differsPresence = (cell: ComparedOperationCell | null) => cell?.presence === 'A만' || cell?.presence === 'B만';
 
   return (
-    <section aria-label="그룹 비교" className="space-y-4 rounded-lg border border-border bg-card p-5">
+    <section aria-label="그룹 비교" className="space-y-4 rounded-lg border border-border bg-card px-query-x py-query-y">
       <h2 className="text-lg font-semibold">그룹 비교</h2>
       <p className="text-sm text-muted-foreground">두 그룹의 저장된 기능권한과 메뉴 표시를 나란히 봅니다. 이 화면에서는 바꾸지 않습니다 — 고칠 줄의 편집 버튼으로 그 그룹의 권한 설정으로 옮기세요.</p>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-2">
         <label className="block space-y-1 text-sm">A 그룹
           <NativeSelect className={SELECT_CLASS} value={aCode} onChange={(event) => update({ a: event.target.value })}>
             <option value="">그룹 고르기</option>

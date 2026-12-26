@@ -483,8 +483,8 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
         </>
       }
       filter={
-        <form role="search" onSubmit={handleSearch} className="flex flex-col gap-2.5">
-          <div className="flex flex-wrap items-end gap-[var(--form-gap)]">
+        <form role="search" onSubmit={handleSearch} className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-end gap-2">
             {canReadAllAddressBooks && (
               <div role="group" aria-label="조회 범위" className={SEGMENT_LIST_CLASS}>
                 <button

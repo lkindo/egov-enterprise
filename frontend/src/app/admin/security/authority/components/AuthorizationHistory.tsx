@@ -89,7 +89,7 @@ export function AuthorizationHistory({ initialUserId = '', fill = false }: { ini
         <p className="text-sm text-muted-foreground">추가·제거 및 변경 전후 값을 보여 줍니다.</p>
       </div>
       {history.error && <p role="alert">{extractErrorMessage(history.error, '이력을 불러오지 못했습니다.')}</p>}
-      <form role="search" aria-label="권한 변경 이력 검색" className="grid items-end gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6" onSubmit={(event) => {
+      <form role="search" aria-label="권한 변경 이력 검색" className="grid items-end gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6" onSubmit={(event) => {
         event.preventDefault();
         if (historyInput.fromDate && historyInput.toDate && historyInput.fromDate > historyInput.toDate) { setHistoryFilterError('시작일은 종료일보다 늦을 수 없습니다.'); return; }
         setHistoryFilterError(''); setHistoryPage(1);

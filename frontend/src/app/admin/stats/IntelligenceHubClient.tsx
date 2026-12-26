@@ -360,7 +360,7 @@ export default function IntelligenceHubClient({
       }
       filter={
         <div className="space-y-2">
-          <div className="flex flex-wrap items-end gap-4">
+          <div className="flex flex-wrap items-end gap-2">
             {activeTab === 'USER_STATS' && <UserSeriesPicker value={userSeries} onChange={setUserSeries} />}
             <PeriodFilter label="집계 기간" value={period} onChange={setPeriod} presets={['1d', '1w', '1m']} />
           </div>

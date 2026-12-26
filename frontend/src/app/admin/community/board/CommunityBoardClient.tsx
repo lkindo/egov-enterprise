@@ -107,7 +107,7 @@ function CommunityBoardContent() {
 
       {/* 2. Search & Filter Matrix */}
       <div className="px-2">
-        <div className="hub-glass-premium p-8 rounded-lg border-2 border-border/50 shadow-2xl">
+        <div className="hub-glass-premium px-query-x py-query-y rounded-lg border-2 border-border/50 shadow-2xl">
           <KeywordFilter
             label="제목"
             placeholder="제목으로 게시글 검색"
@@ -118,14 +118,14 @@ function CommunityBoardContent() {
               setPage(1);
             }}
           >
-            <div className="flex items-end gap-3">
+            <div className="flex min-w-0 flex-wrap items-end gap-2">
               <NativeSelect
                 value={bbsId}
                 onChange={(e) => {
                   setBbsId(e.target.value);
                   setPage(1);
                 }}
-                className="px-8 bg-card border-2 rounded-lg font-bold text-xs tracking-widest focus:border-ring transition-all shadow-sm"
+                className="max-w-full px-3 bg-card border-2 rounded-lg font-bold text-xs tracking-widest focus:border-ring transition-all shadow-sm"
                 aria-label="게시판 선택"
               >
                 {/* 현재 선택값(주소의 bbsId·기본값)이 선택지에 없으면 선택이 풀린 것처럼 보이므로 그 값을 남겨 둔다.
