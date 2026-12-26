@@ -195,7 +195,7 @@ test.describe('사용자와 권한 관리', () => {
                 // --- Step 6: Search ---
                 console.log('>>> Step 6: Searching for created user');
                 await expect(page.locator('text=신규 사용자 등록')).not.toBeVisible({ timeout: 5000 });
-                const searchInput = page.locator('input[placeholder*="검색"], input[placeholder*="identity"]').first();
+                const searchInput = page.getByRole('textbox', { name: '사용자 검색', exact: true });
                 // 등록 직후의 전체 목록에 이미 새 사용자 행이 있어 아래 '상세 열기' 단추는 검색 응답 전에도 보인다. 첫 조회가
                 //   진행 중일 때 누른 새로고침은 그 조회에 합쳐져 재조회 요청이 나가지 않으므로, 검색어 응답을 받고 표의
                 //   조회 중 표지(aria-busy)가 걷힌 뒤에 새로고침을 누른다.

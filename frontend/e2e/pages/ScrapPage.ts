@@ -12,7 +12,7 @@ export class ScrapPage {
 
     async searchScrap(keyword: string) {
         console.log(`[E2E] Searching scrap with keyword: ${keyword}`);
-        const searchInput = this.page.locator('input[placeholder*="검색"], #search-input').first();
+        const searchInput = this.page.getByRole('textbox', { name: '스크랩명·URL·설명', exact: true });
         await searchInput.fill(keyword);
         await this.page.keyboard.press('Enter');
         await expect(searchInput).toHaveValue(keyword);
