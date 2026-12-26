@@ -48,12 +48,13 @@ public class WorkReportRepositoryImpl implements WorkReportRepositoryCustom {
         }
 
         if (StringUtils.hasText(searchWrd)) {
+            String likePattern = "%" + escapeLike(searchWrd.trim()) + "%";
             if ("1".equals(searchCnd)) {
-                builder.and(workReport.rptCn.contains(searchWrd));
+                builder.and(workReport.rptCn.like(likePattern, '!'));
             } else if ("2".equals(searchCnd)) {
-                builder.and(workReport.rptTtl.contains(searchWrd).or(workReport.rptCn.contains(searchWrd)));
+                builder.and(workReport.rptTtl.like(likePattern, '!').or(workReport.rptCn.like(likePattern, '!')));
             } else {
-                builder.and(workReport.rptTtl.contains(searchWrd));
+                builder.and(workReport.rptTtl.like(likePattern, '!'));
             }
         }
 
@@ -73,5 +74,9 @@ public class WorkReportRepositoryImpl implements WorkReportRepositoryCustom {
         long total = totalResult != null ? totalResult : 0L;
 
         return new PageImpl<>(Objects.requireNonNull(results), pageable, total);
+    }
+
+    private static String escapeLike(String raw) {
+        return raw.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 }

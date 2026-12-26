@@ -82,6 +82,35 @@ class ScheduleServiceTest {
     }
 
     @Test
+    @DisplayName("부서 일정 목록 조회는 기간 검증·공백 검색어 정규화·시작일 최신순 분기를 수행한다")
+    void getDeptScheduleList_validatesDatesAndDispatchesSort() {
+        Pageable pageable = PageRequest.of(0, 10);
+        given(userRepository.findByUserId("user1")).willReturn(Optional.empty());
+        given(scheduleRepository.searchDeptSchedulesLatestFirst(any(), any(), any(), any(), any(), any()))
+                .willReturn(Page.empty(pageable));
+        given(scheduleRepository.searchDeptSchedules(any(), any(), any(), any(), any(), any()))
+                .willReturn(Page.empty(pageable));
+
+        scheduleService.getDeptScheduleList("1", "user1", "  50%_회의  ", "2026-09-01", "2026-09-30", true, pageable);
+        verify(scheduleRepository).searchDeptSchedulesLatestFirst(
+                "1", "ORGNZT_0000000000000", "50!%!_회의", "20260901", "20260930", pageable);
+
+        scheduleService.getDeptScheduleList("1", "user1", "   ", "20260901", null, false, pageable);
+        verify(scheduleRepository).searchDeptSchedules(
+                "1", "ORGNZT_0000000000000", null, "20260901", null, pageable);
+
+        assertThatThrownBy(() ->
+                scheduleService.getDeptScheduleList("1", "user1", null, "2026-02-30", null, false, pageable))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+
+        assertThatThrownBy(() ->
+                scheduleService.getDeptScheduleList("1", "user1", null, "2026-09-10", "2026-09-01", false, pageable))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    @Test
     @DisplayName("담당자를 알 수 없으면 조회하지 않고 빈 목록을 돌려준다(전체 조회로 새지 않는다)")
     void getScheduleListWithoutOwnerDoesNotQuery() {
         Pageable pageable = PageRequest.of(0, 10);

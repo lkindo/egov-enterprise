@@ -72,6 +72,8 @@ const tabs = () => within(screen.getByRole('tablist', { name: '업무 영역 선
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.sessionStorage.clear();
+  window.localStorage.clear();
   mocks.permissions = [...BASE_PERMISSIONS, 'MEMO_RPT_READ'];
   mocks.getReports.mockResolvedValue({
     list: [{ rptpSn: 31, rptTtl: '주간 업무 정리', rptYmd: '20260905', userId: 'writer', userNm: '홍길동' }],
@@ -185,6 +187,55 @@ describe('업무 보고 화면 동등성', () => {
 
     await waitFor(() => expect(mocks.getReports).toHaveBeenLastCalledWith(expect.objectContaining({ searchWrd: '내 보고' })));
     await waitFor(() => expect(within(detail).queryByRole('button', { name: '보고 수정' })).toBeNull());
+  });
+
+  it('검색 기준(제목/내용/제목+내용)을 선택해 조회하고, 0건이면 원클릭 복구 막대를 제공한다', async () => {
+    await renderScreen();
+    await screen.findByText('주간 업무 정리');
+    expect(screen.queryByRole('group', { name: '조회 범위' })).toBeNull();
+
+    const filter = screen.getByTestId('work-list-filter');
+    fireEvent.change(within(filter).getByRole('combobox', { name: '검색 기준' }), { target: { value: '1' } });
+    expect(within(filter).getByRole('status')).toHaveTextContent('아직 적용하지 않은 조건이 있습니다.');
+
+    const keyword = within(filter).getByLabelText('보고 내용');
+    fireEvent.change(keyword, { target: { value: '없는 키워드' } });
+    mocks.getReports.mockResolvedValue({ list: [], total: 0, totalPage: 1 });
+    fireEvent.submit(keyword.closest('form')!);
+
+    await waitFor(() => expect(mocks.getReports).toHaveBeenLastCalledWith(
+      expect.objectContaining({ searchCondition: '1', searchWrd: '없는 키워드', page: 1 }),
+    ));
+    const recovery = await screen.findByTestId('empty-recovery-bar');
+    expect(within(recovery).getByRole('button', { name: '제목+내용으로 찾기' })).toBeInTheDocument();
+    expect(within(recovery).queryByRole('button', { name: '보고 내용으로 찾기' })).toBeNull();
+
+    fireEvent.click(within(recovery).getByRole('button', { name: '제목+내용으로 찾기' }));
+    await waitFor(() => expect(mocks.getReports).toHaveBeenLastCalledWith(
+      expect.objectContaining({ searchCondition: '2', searchWrd: '없는 키워드', page: 1 }),
+    ));
+  });
+
+  it('WORK_RPT_READ_ALL 권한자는 전체/내 보고 범위를 즉시 전환할 수 있고 0건에서 전체 보고로 복구한다', async () => {
+    mocks.permissions = [...BASE_PERMISSIONS, 'WORK_RPT_READ_ALL'];
+    await renderScreen();
+    await screen.findByText('주간 업무 정리');
+
+    const scopeGroup = screen.getByRole('group', { name: '조회 범위' });
+    mocks.getReports.mockResolvedValue({ list: [], total: 0, totalPage: 1 });
+    fireEvent.click(within(scopeGroup).getByRole('button', { name: '내 보고' }));
+
+    await waitFor(() => expect(mocks.getReports).toHaveBeenLastCalledWith(
+      expect.objectContaining({ scope: 'mine', page: 1 }),
+    ));
+    expect(await screen.findByText('내가 작성한 업무 보고가 없습니다.')).toBeInTheDocument();
+    expect(screen.getByText('내가 작성한 보고')).toBeInTheDocument();
+
+    const recovery = await screen.findByTestId('empty-recovery-bar');
+    fireEvent.click(within(recovery).getByRole('button', { name: '전체 보고에서 찾기' }));
+    await waitFor(() => expect(mocks.getReports).toHaveBeenLastCalledWith(
+      expect.objectContaining({ scope: 'all', page: 1 }),
+    ));
   });
 
   // 메모 보고가 없는 구성에서도 같다 — 링크 기여가 기능과 함께 지워진다.

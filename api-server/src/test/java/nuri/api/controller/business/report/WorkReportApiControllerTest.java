@@ -62,12 +62,14 @@ class WorkReportApiControllerTest {
     @DisplayName("업무보고 목록 조회")
     void getWorkReportList() throws Exception {
         Page<WorkReportDto> page = new PageImpl<>(Collections.emptyList(), PageRequest.of(0, 10), 0);
-        when(workReportService.getWorkReportList(nullable(String.class), nullable(String.class), nullable(String.class), any(), any()))
+        when(workReportService.getWorkReportList(
+                nullable(String.class), nullable(String.class), nullable(String.class), any(), any(Boolean.class), any()))
                 .thenReturn(page);
 
         mockMvc.perform(get("/api/v1/work-reports")
                         .param("searchCondition", "1")
                         .param("searchKeyword", "test")
+                        .param("scope", "mine")
                         .param("page", "1")
                         .param("size", "10"))
                 .andExpect(status().isOk())
@@ -78,7 +80,34 @@ class WorkReportApiControllerTest {
                 org.mockito.ArgumentMatchers.isNull(),
                 org.mockito.ArgumentMatchers.eq("1"),
                 org.mockito.ArgumentMatchers.eq("test"),
+                org.mockito.ArgumentMatchers.eq(true),
                 any());
+
+        mockMvc.perform(get("/api/v1/work-reports")
+                        .param("scope", "all")
+                        .param("page", "1")
+                        .param("size", "10"))
+                .andExpect(status().isOk());
+
+        verify(workReportService).getWorkReportList(
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq(""),
+                org.mockito.ArgumentMatchers.eq(""),
+                org.mockito.ArgumentMatchers.eq(false),
+                any());
+    }
+
+    @Test
+    @DisplayName("업무보고 목록 조회는 허용되지 않은 scope 를 400 으로 거부한다")
+    void getWorkReportList_rejectsInvalidScope() throws Exception {
+        mockMvc.perform(get("/api/v1/work-reports")
+                        .param("scope", "other")
+                        .param("page", "1")
+                        .param("size", "10"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(workReportService);
     }
 
     @Test

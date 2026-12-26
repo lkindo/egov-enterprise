@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 function render(ui: React.ReactElement) {
-  const client = new QueryClient();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const result = renderView(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
   return {
     ...result,
@@ -60,6 +60,8 @@ const detailFromList = async (schdlSn: number) => {
 describe('ScheduleDeptClient 조회 실패 정직성', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     harness.getDeptScheduleList.mockResolvedValue({ list: [] });
     harness.getDeptSchedule.mockImplementation(detailFromList);
     harness.createDeptSchedule.mockResolvedValue(undefined);
@@ -100,19 +102,20 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     await screen.findByText('부서 일정 1');
     expect(screen.queryByText('부서 일정 11')).toBeNull();
     for (let page = 2; page <= Math.ceil(11 / pageSize); page++) {
-      await user.click(screen.getByRole('button', { name: '다음 페이지로 이동' }));
+      await user.click(screen.getByRole('button', { name: '다음 페이지' }));
       await screen.findByText(`부서 일정 ${(page - 1) * pageSize + 1}`);
-      expect(harness.getDeptScheduleList).toHaveBeenLastCalledWith(expect.objectContaining({ page, size: pageSize }));
+      expect(harness.getDeptScheduleList).toHaveBeenLastCalledWith(expect.objectContaining({ page }));
     }
+    expect(screen.queryByRole('columnheader', { name: '번호' })).toBeNull();
     const lastRow = screen.getByText('부서 일정 11').closest('tr')!;
-    expect(within(lastRow).getByRole('cell', { name: /^11$/ })).toBeVisible();
-    expect(screen.getByRole('button', { name: '다음 페이지로 이동' })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(lastRow).getByRole('link', { name: '부서 일정 11' })).toHaveAttribute('href', '/smart-toolkit/schedule/11');
+    expect(screen.getByRole('button', { name: '다음 페이지' })).toHaveAttribute('aria-disabled', 'true');
 
     fireEvent.change(screen.getByPlaceholderText('일정명으로 검색하세요'), { target: { value: '일정 11' } });
     await user.click(screen.getByRole('button', { name: '조회' }));
     await waitFor(() => expect(harness.getDeptScheduleList).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, schdlNm: '일정 11' })));
     expect(await screen.findByText('부서 일정 11')).toBeVisible();
-    expect(screen.queryByRole('button', { name: '다음 페이지로 이동' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '다음 페이지' })).toBeNull();
   });
 
   it('페이지 탐색: 이전 페이지의 늦은 응답이 새 검색 결과를 덮어쓰지 않는다', async () => {
@@ -125,7 +128,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     const user = userEvent.setup();
     render(<ScheduleDeptClient />);
     await screen.findByText('첫 페이지');
-    await user.click(screen.getByRole('button', { name: '다음 페이지로 이동' }));
+    await user.click(screen.getByRole('button', { name: '다음 페이지' }));
     fireEvent.change(screen.getByPlaceholderText('일정명으로 검색하세요'), { target: { value: '새 검색' } });
     await user.click(screen.getByRole('button', { name: '조회' }));
     await screen.findByText('새 검색 결과');
@@ -141,9 +144,9 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     const user = userEvent.setup();
     render(<ScheduleDeptClient />);
     await screen.findByText('첫 페이지');
-    await user.click(screen.getByRole('button', { name: '다음 페이지로 이동' }));
+    await user.click(screen.getByRole('button', { name: '다음 페이지' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('후속 페이지 장애');
-    await user.click(screen.getByRole('button', { name: '다시 시도' }));
+    await user.click(screen.getByRole('button', { name: /다시 시도/ }));
     expect(await screen.findByText('열한 번째 일정')).toBeVisible();
     expect(harness.getDeptScheduleList).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
   });
@@ -154,9 +157,9 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     render(<ScheduleDeptClient />);
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('부서 일정 목록을 불러오지 못했습니다.');
+    expect(alert).toHaveTextContent('데이터를 불러오지 못했습니다');
     expect(alert).toHaveTextContent('서버 연결에 실패했습니다.');
-    expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /다시 시도/ })).toBeInTheDocument();
     // 실패가 빈 목록 문구로 표시되면 이 계약의 존재 이유가 사라진다.
     expect(screen.queryByText('등록된 부서 일정이 존재하지 않습니다.')).not.toBeInTheDocument();
   });
@@ -167,8 +170,8 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     const { unmount } = render(<ScheduleDeptClient />);
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('부서 일정 목록을 불러오지 못했습니다.');
-    expect(alert).toHaveTextContent('잠시 뒤 다시 시도해 주세요.');
+    expect(alert).toHaveTextContent('데이터를 불러오지 못했습니다');
+    expect(alert).toHaveTextContent('다시 시도해 주세요.');
     expect(alert).not.toHaveTextContent('Network Error');
     unmount();
 
@@ -192,9 +195,10 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     const { unmount } = render(<ScheduleDeptClient />);
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('조회할 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.');
+    expect(alert).toHaveTextContent('조회할 권한이 없습니다.');
+    expect(alert).toHaveTextContent('필요하면 시스템 관리자에게 문의해 주세요.');
     expect(alert).not.toHaveTextContent('잠시 뒤 다시 시도해 주세요.');
-    expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /다시 시도/ })).not.toBeInTheDocument();
     unmount();
 
     harness.getDeptScheduleList.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 403'), {
@@ -205,7 +209,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
 
     const serverAlert = await screen.findByRole('alert');
     expect(serverAlert).toHaveTextContent('소속 부서의 일정만 볼 수 있습니다.');
-    expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /다시 시도/ })).not.toBeInTheDocument();
   });
 
   it('재시도 버튼이 실제로 재조회해 성공 데이터를 렌더한다', async () => {
@@ -226,7 +230,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     render(<ScheduleDeptClient />);
     await screen.findByRole('alert');
 
-    await userEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    await userEvent.click(screen.getByRole('button', { name: /다시 시도/ }));
 
     expect(await screen.findByText('주간 부서 회의')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -250,13 +254,72 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
 
     render(<ScheduleDeptClient />);
 
-    expect(screen.getByText('부서 일정을 불러오는 중')).toBeInTheDocument();
+    expect(screen.getByText('부서 일정 목록 불러오는 중…')).toBeInTheDocument();
     expect(screen.queryByText('등록된 부서 일정이 존재하지 않습니다.')).not.toBeInTheDocument();
 
     resolveList({ list: [] });
     await waitFor(() =>
-      expect(screen.queryByText('부서 일정을 불러오는 중')).not.toBeInTheDocument(),
+      expect(screen.queryByText('부서 일정 목록 불러오는 중…')).not.toBeInTheDocument(),
     );
+  });
+
+  it('상세 조건 기간 필터·정렬 전환·역전 차단·0건 복구 및 탭 세션 상태 복원이 동작한다', async () => {
+    harness.getDeptScheduleList.mockResolvedValue({ list: [], total: 0, size: 10, totalPage: 1 });
+    const user = userEvent.setup();
+    const { unmount } = render(<ScheduleDeptClient />);
+    await screen.findByText('등록된 부서 일정이 존재하지 않습니다.');
+
+    // 정렬 즉시 적용
+    await user.selectOptions(screen.getByRole('combobox', { name: '정렬 기준' }), 'desc');
+    await waitFor(() => expect(harness.getDeptScheduleList).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sortBy: 'schdlBgngYmd', sortDir: 'desc', page: 1 }),
+    ));
+
+    // 상세 조건 열기 → 역전 기간 차단
+    await user.click(screen.getByRole('button', { name: /상세 조건/ }));
+    const startInput = screen.getByLabelText('조회 시작일');
+    const endInput = screen.getByLabelText('조회 종료일');
+    fireEvent.change(startInput, { target: { value: '2026-09-20' } });
+    fireEvent.change(endInput, { target: { value: '2026-09-10' } });
+    const callsBefore = harness.getDeptScheduleList.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: '조회' }));
+    expect(harness.toast).toHaveBeenCalledWith('종료일은 시작일보다 빠를 수 없습니다.', 'error');
+    expect(harness.getDeptScheduleList).toHaveBeenCalledTimes(callsBefore);
+
+    // 정상 기간 조회 → 0건 복구 막대 노출
+    fireEvent.change(endInput, { target: { value: '2026-09-30' } });
+    await user.click(screen.getByRole('button', { name: '조회' }));
+    await waitFor(() => expect(harness.getDeptScheduleList).toHaveBeenLastCalledWith(
+      expect.objectContaining({ startDate: '20260920', endDate: '20260930', page: 1 }),
+    ));
+    expect(screen.getByText('선택한 기간에 해당하는 결과가 없습니다. 기간을 넓히거나 초기화해 보세요.')).toBeInTheDocument();
+
+    // 재마운트 시 sessionStorage 상태 복원 확인
+    unmount();
+    render(<ScheduleDeptClient />);
+    await waitFor(() => expect(harness.getDeptScheduleList).toHaveBeenLastCalledWith(
+      expect.objectContaining({ startDate: '20260920', endDate: '20260930', sortBy: 'schdlBgngYmd', sortDir: 'desc' }),
+    ));
+
+    // 0건 복구 막대 기간 제한 해제
+    await user.click(within(await screen.findByTestId('empty-recovery-bar')).getByRole('button', { name: '기간 제한 해제' }));
+    await waitFor(() => expect(harness.getDeptScheduleList).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ startDate: expect.anything(), endDate: expect.anything() }),
+    ));
+  });
+
+  it('페이지당 항목 수 변경 시 page=1 과 선택한 size 로 재조회한다', async () => {
+    harness.getDeptScheduleList.mockResolvedValue({ list: [], total: 25, size: 10, totalPage: 3 });
+    const user = userEvent.setup();
+    render(<ScheduleDeptClient />);
+    await screen.findByText('등록된 부서 일정이 존재하지 않습니다.');
+
+    await user.click(screen.getByRole('combobox', { name: '페이지당 항목 수' }));
+    await user.click(await screen.findByRole('option', { name: '20개씩' }));
+
+    await waitFor(() => expect(harness.getDeptScheduleList).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, size: 20 }),
+    ));
   });
 
   // [2026-10-20] schdlImprtCd 는 일정 중요도(COM019)이지 공개 범위가 아니다. 이 화면은 중요도를 묻지 않으므로 새 일정에 값을
@@ -268,7 +331,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     await screen.findByText('등록된 부서 일정이 존재하지 않습니다.');
     await userEvent.click(screen.getByRole('button', { name: /일정 등록/ }));
     fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox', { name: /일정명/ }), { target: { value: '부서 회의' } });
-    await userEvent.click(screen.getByRole('button', { name: '일정 등록' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '일정 등록' }));
 
     await waitFor(() => expect(harness.createDeptSchedule).toHaveBeenCalledTimes(1));
     const [body] = harness.createDeptSchedule.mock.calls[0] as [Record<string, unknown>];
@@ -299,7 +362,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox', { name: /일정명/ }), {
       target: { value: '정상 일정' },
     });
-    const save = screen.getByRole('button', { name: '일정 등록' });
+    const save = within(screen.getByRole('dialog')).getByRole('button', { name: '일정 등록' });
 
     fireEvent.click(save);
     fireEvent.click(save);
@@ -410,7 +473,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     fireEvent.click(screen.getByRole('button', { name: /일정 등록/ }));
     const title = within(screen.getByRole('dialog')).getByRole('textbox', { name: /일정명/ });
     fireEvent.change(title, { target: { value: '보존할 신규 일정' } });
-    const save = screen.getByRole('button', { name: '일정 등록' });
+    const save = within(screen.getByRole('dialog')).getByRole('button', { name: '일정 등록' });
     const cancel = screen.getByRole('button', { name: '취소' });
     const remove = screen.getByRole('button', { name: '기존 일정 삭제', hidden: true });
 
@@ -490,6 +553,8 @@ const FORBIDDEN_REQUEST_KEYS = updateScheduleOperation.requestForbiddenPaths.map
 describe('ScheduleDeptClient 수정 본문 계약', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     harness.permissions = ['SCHEDULE_READ', 'SCHEDULE_UPDATE'];
     harness.version = 'v1';
     harness.getDeptScheduleList.mockResolvedValue({ list: [SERVER_SHAPED_ROW] });

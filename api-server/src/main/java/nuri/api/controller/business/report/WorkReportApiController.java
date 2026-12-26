@@ -4,11 +4,14 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import nuri.business.service.report.WorkReportService;
 import nuri.business.service.report.dto.WorkReportDto;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.domain.common.BaseSearchDto;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -28,8 +31,12 @@ public class WorkReportApiController {
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.report.WorkReportApiController#getWorkReportList')")
     public ResponseEntity<ApiResponse<PageResponse<WorkReportDto>>> getWorkReportList(
-            @Valid @ModelAttribute BaseSearchDto searchDto) {
+            @Valid @ModelAttribute BaseSearchDto searchDto,
+            @Parameter(description = "조회 범위. all(기본, 전체 열람 권한자는 전체·일반 사용자는 본인)·mine(내 보고만). 다른 값은 400 입니다.",
+                    schema = @Schema(allowableValues = {"all", "mine"}))
+            @RequestParam(required = false) String scope) {
         Pageable pageable = searchDto.toPageable();
+        boolean mineOnly = parseScope(scope);
 
         // ⚠ 종전에는 searchKeyword 를 첫 인자(searchId)에도 함께 넘겼다. searchId 는
         //   WorkReportRepositoryImpl 에서 userId.eq(...) 즉 **작성자 완전일치**로 쓰이므로,
@@ -37,8 +44,22 @@ public class WorkReportApiController {
         //   제목 검색(rptTtl.contains)만 하도록 작성자 필터는 비워 둔다.
         //   (작성자로 좁히는 기능이 필요해지면 별도 파라미터로 받아야 한다.)
         Page<WorkReportDto> page = workReportService.getWorkReportList(
-                null, null, searchDto.getSearchCondition(), searchDto.getSearchKeyword(), pageable);
+                null, null, searchDto.getSearchCondition(), searchDto.getSearchKeyword(), mineOnly, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(page)));
+    }
+
+    private static boolean parseScope(String scope) {
+        if (scope == null || scope.isBlank()) {
+            return false;
+        }
+        String normalized = scope.trim();
+        if ("all".equals(normalized)) {
+            return false;
+        }
+        if ("mine".equals(normalized)) {
+            return true;
+        }
+        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "조회 범위는 all 또는 mine 중 하나여야 합니다.");
     }
 
     @Operation(summary = "작업보고 상세 조회")

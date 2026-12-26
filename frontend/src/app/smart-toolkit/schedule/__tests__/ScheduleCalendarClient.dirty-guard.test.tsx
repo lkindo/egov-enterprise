@@ -117,6 +117,8 @@ const TODAY_YMD = '20260906';
 describe('ScheduleCalendarClient 모달 기본 일자와 미저장 이탈 보호', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     mocks.confirm.mockResolvedValue(true);
     mocks.createSchedule.mockResolvedValue(undefined);
     mocks.updateSchedule.mockResolvedValue(undefined);

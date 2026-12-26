@@ -241,13 +241,49 @@ class ScheduleRepositoryOrderTest {
                 .schdlSeCd("1").schdlDeptId("DEPT_A").schdlBgngYmd("20260905").build());
         scheduleRepository.flush();
 
-        var page1 = scheduleRepository.searchDeptSchedules("1", "DEPT_A", "회의", PageRequest.of(0, 2));
-        var page2 = scheduleRepository.searchDeptSchedules("1", "DEPT_A", "회의", PageRequest.of(1, 2));
+        var page1 = scheduleRepository.searchDeptSchedules("1", "DEPT_A", "회의", null, null, PageRequest.of(0, 2));
+        var page2 = scheduleRepository.searchDeptSchedules("1", "DEPT_A", "회의", null, null, PageRequest.of(1, 2));
 
         assertThat(page1.getTotalElements()).isEqualTo(3);
         assertThat(page1.getContent()).extracting(Schedule::getSchdlSn)
                 .containsExactly(first.getSchdlSn(), second.getSchdlSn());
         assertThat(page2.getContent()).extracting(Schedule::getSchdlSn).containsExactly(later.getSchdlSn());
+    }
+
+    @Test
+    @DisplayName("부서 일정 최신순 정렬(종일 우선)과 기간 겹침 필터(빈 종료일·장기 일정 포함)가 정확히 동작한다")
+    void departmentLatestFirstAndDateRangeOverlap() {
+        Schedule allDayEarly = scheduleRepository.save(Schedule.builder().schdlNm("이른 종일")
+                .schdlSeCd("1").schdlDeptId("DEPT_A").schdlBgngYmd("20260901").schdlEndYmd("").build());
+        Schedule longSpan = scheduleRepository.save(Schedule.builder().schdlNm("장기 회의")
+                .schdlSeCd("1").schdlDeptId("DEPT_A").schdlBgngYmd("20260825").schdlEndYmd("20260920").build());
+        Schedule sameDayTimedEntity = Schedule.builder().schdlNm("늦은 날 오전")
+                .schdlSeCd("1").schdlDeptId("DEPT_A").schdlBgngYmd("20260910").schdlEndYmd("20260910").build();
+        sameDayTimedEntity.changeTimes("0900", "1000");
+        Schedule sameDayTimed = scheduleRepository.save(sameDayTimedEntity);
+        Schedule sameDayAllDay = scheduleRepository.save(Schedule.builder().schdlNm("늦은 날 종일")
+                .schdlSeCd("1").schdlDeptId("DEPT_A").schdlBgngYmd("20260910").schdlEndYmd(null).build());
+        scheduleRepository.save(Schedule.builder().schdlNm("범위 밖 일정")
+                .schdlSeCd("1").schdlDeptId("DEPT_A").schdlBgngYmd("20261001").schdlEndYmd("20261005").build());
+        scheduleRepository.flush();
+
+        var latest = scheduleRepository.searchDeptSchedulesLatestFirst(
+                "1", "DEPT_A", null, "20260901", "20260930", PageRequest.of(0, 10));
+
+        assertThat(latest.getContent()).extracting(Schedule::getSchdlSn)
+                .containsExactly(sameDayAllDay.getSchdlSn(), sameDayTimed.getSchdlSn(), allDayEarly.getSchdlSn(), longSpan.getSchdlSn());
+
+        var narrowed = scheduleRepository.searchDeptSchedules(
+                "1", "DEPT_A", null, "20260905", "20260909", PageRequest.of(0, 10));
+        assertThat(narrowed.getContent()).extracting(Schedule::getSchdlSn).containsExactly(longSpan.getSchdlSn());
+
+        Schedule undated = scheduleRepository.save(Schedule.builder().schdlNm("시작일 없는 옛 일정")
+                .schdlSeCd("1").schdlDeptId("DEPT_A").build());
+        scheduleRepository.flush();
+        var latestAll = scheduleRepository.searchDeptSchedulesLatestFirst(
+                "1", "DEPT_A", null, null, null, PageRequest.of(0, 10));
+        assertThat(latestAll.getContent()).extracting(Schedule::getSchdlSn)
+                .endsWith(undated.getSchdlSn());
     }
 
     @Test

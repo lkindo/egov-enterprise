@@ -117,7 +117,35 @@ public class ScheduleService {
 
     /** 부서 축 목록 — 로그인 사용자와 같은 부서의 일정. */
     public Page<ScheduleDto> getDeptScheduleList(String schdlSeCd, String loginId, String searchWrd, @NonNull Pageable pageable) {
-        return convertPageToDto(scheduleRepository.searchDeptSchedules(schdlSeCd, resolveDeptId(loginId), escapeLike(searchWrd), Objects.requireNonNull(pageable)));
+        return getDeptScheduleList(schdlSeCd, loginId, searchWrd, null, null, false, pageable);
+    }
+
+    /** 부서 축 목록 — 기간 겹침과 시작일 정렬 방향(인덱스 허용)을 함께 받는다. */
+    public Page<ScheduleDto> getDeptScheduleList(String schdlSeCd, String loginId, String searchWrd,
+            String startDate, String endDate, boolean latestFirst, @NonNull Pageable pageable) {
+        String normalizedStart = normalizeOptionalYmd(startDate, "시작일");
+        String normalizedEnd = normalizeOptionalYmd(endDate, "종료일");
+        if (normalizedStart != null && normalizedEnd != null && normalizedEnd.compareTo(normalizedStart) < 0) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "종료일은 시작일보다 빠를 수 없습니다.");
+        }
+        String keyword = hasText(searchWrd) ? escapeLike(searchWrd.trim()) : null;
+        String deptId = resolveDeptId(loginId);
+        Pageable target = Objects.requireNonNull(pageable);
+        Page<Schedule> page = latestFirst
+                ? scheduleRepository.searchDeptSchedulesLatestFirst(schdlSeCd, deptId, keyword, normalizedStart, normalizedEnd, target)
+                : scheduleRepository.searchDeptSchedules(schdlSeCd, deptId, keyword, normalizedStart, normalizedEnd, target);
+        return convertPageToDto(page);
+    }
+
+    private static String normalizeOptionalYmd(String raw, String label) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return Ymd.compact(raw.trim());
+        } catch (BusinessException ex) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, label + ": " + ex.getMessage());
+        }
     }
 
     private static String escapeLike(String raw) {

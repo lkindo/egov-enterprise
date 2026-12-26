@@ -99,7 +99,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       fullPage: true,
       badges: [
         { num: '②', locator: userPage.getByRole('button', { name: '일정 등록', exact: true }), anchor: 'top-right' },
-        { num: '④', locator: userPage.getByRole('table', { name: '일정 목록' }).first() },
+        { num: '⑤', locator: userPage.getByRole('table', { name: '일정 목록' }).first() },
       ],
     });
 

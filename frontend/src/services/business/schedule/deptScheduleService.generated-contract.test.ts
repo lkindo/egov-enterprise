@@ -43,6 +43,10 @@ describe('deptScheduleService generated contract', () => {
       page: 2,
       size: 25,
       schdlNm: '회의',
+      startDate: '20260901',
+      endDate: '20260930',
+      sortBy: 'schdlBgngYmd',
+      sortDir: 'desc',
     })).resolves.toMatchObject({ list: [schedule], total: 1 });
     await expect(deptScheduleService.getDeptScheduleMonthList({ yearMonth: '202608' }))
       .resolves.toEqual([schedule]);
@@ -54,7 +58,15 @@ describe('deptScheduleService generated contract', () => {
     await expect(deptScheduleService.deleteDeptSchedule(7, 2)).resolves.toBeUndefined();
 
     expect(client.getRaw).toHaveBeenNthCalledWith(1, 'schedules/dept', {
-      params: { page: 2, size: 25, schdlNm: '회의' },
+      params: {
+        page: 2,
+        size: 25,
+        schdlNm: '회의',
+        startDate: '20260901',
+        endDate: '20260930',
+        sortBy: 'schdlBgngYmd',
+        sortDir: 'desc',
+      },
     });
     expect(client.getRaw).toHaveBeenNthCalledWith(2, 'schedules/monthly', {
       params: { yearMonth: '202608' },
@@ -119,6 +131,16 @@ describe('deptScheduleService generated contract', () => {
       '생성 API 쿼리 파라미터가 OpenAPI 계약과 일치하지 않습니다.',
     );
     expect(client.requestRaw).not.toHaveBeenCalled();
+  });
+
+  it('허용 목록 밖 sortBy/sortDir 는 transport 전에 거부한다', async () => {
+    await expect(deptScheduleService.getDeptScheduleList({ sortBy: 'schdlNm' as never })).rejects.toThrow(
+      '생성 API 쿼리 파라미터가 OpenAPI 계약과 일치하지 않습니다.',
+    );
+    await expect(deptScheduleService.getDeptScheduleList({ sortBy: 'schdlBgngYmd', sortDir: 'up' as never })).rejects.toThrow(
+      '생성 API 쿼리 파라미터가 OpenAPI 계약과 일치하지 않습니다.',
+    );
+    expect(client.getRaw).not.toHaveBeenCalled();
   });
 
   it.each(['schdlSn', 'attendees', 'attendeeCount', 'myAtndRspnsCd', 'schdlPicId', 'schdlDeptId', 'schdlIpAddr', 'frstRgtrId', 'crtDt', 'lastMdfrId', 'mdfcnDt'])(

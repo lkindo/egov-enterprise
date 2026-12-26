@@ -257,6 +257,7 @@ describe('app shell accessibility source contract', () => {
       //   로그인 정책 관리는 아래 standaloneHubSources 에서 함께 제거했다(같은 불변식의 소유자 이동).
       ['admin', 'security', 'login-policy', 'LoginPolicyAdminClient.tsx'],
       ['admin', 'system', 'menus', 'by-authority', 'MenuByAuthorityClient.tsx'],
+      ['smart-toolkit', 'schedule', 'dept', 'ScheduleDeptClient.tsx'],
     ];
 
     // A7(현황) 셸로 이행한 화면은 제목을 ReportPage 에 위임한다 — 자체 h1 을 다시 만들지 않는다.
@@ -287,7 +288,6 @@ describe('app shell accessibility source contract', () => {
       // 공통코드 하위 화면(CommonCodeCodesClient)은 서버 리다이렉트로 바꿨다 — 아래 '정본 통합' 검사로 옮겼다.
       ['smart-toolkit', 'dept-job', 'create', 'DeptJobCreateClient.tsx'],
       ['smart-toolkit', 'dept-job', '[id]', 'DeptJobDetailClient.tsx'],
-      ['smart-toolkit', 'schedule', 'dept', 'ScheduleDeptClient.tsx'],
       ['admin', 'community', 'boards', 'maker', 'components', 'BoardMakerWizard.tsx'],
     ];
 

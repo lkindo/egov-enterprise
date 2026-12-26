@@ -1577,6 +1577,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
       {"code":"FILE_UPLOAD","action":"UPLOAD","source":"write"},
       {"code":"WORK_RPT_CREATE","action":"CREATE","source":"write"},
       {"code":"WORK_RPT_DELETE","action":"DELETE","source":"write"},
+      {"code":"WORK_RPT_READ_ALL","action":"READ_ALL","source":"display"},
       {"code":"WORK_RPT_UPDATE","action":"UPDATE","source":"write"}
     ]
   },

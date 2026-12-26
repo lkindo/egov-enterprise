@@ -1,12 +1,17 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
+import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
+import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calendar } from '@/components/ui/calendar';
 import { StandardModal } from '@/app/components/ui/standard-modal';
@@ -42,6 +47,29 @@ interface ScheduleCalendarClientProps {
 
 const ROUTE = '/smart-toolkit/schedule';
 
+type ScheduleScopeFilter = 'all' | '2' | '1' | '3' | 'attending';
+
+const SCHEDULE_CALENDAR_DEFAULTS = {
+  scheduleScope: 'all',
+  searchKeyword: '',
+};
+
+const SCHEDULE_SCOPE_FILTER_OPTIONS: ReadonlyArray<{ value: ScheduleScopeFilter; label: string }> = [
+  { value: 'all', label: '전체' },
+  { value: '2', label: '개인' },
+  { value: '1', label: '부서' },
+  { value: '3', label: '전사' },
+  { value: 'attending', label: '참석 요청' },
+];
+
+function normalizeScheduleScope(value: string): ScheduleScopeFilter {
+  return value === '1' || value === '2' || value === '3' || value === 'attending' ? value : 'all';
+}
+
+function scheduleScopeFilterLabel(value: ScheduleScopeFilter): string {
+  return SCHEDULE_SCOPE_FILTER_OPTIONS.find((option) => option.value === value)?.label ?? '전체';
+}
+
 /** 일정 날짜 컬럼(schdlBgngYmd/schdlEndYmd)은 varchar(8) 'yyyyMMdd' 다. */
 function parseYmd(ymd?: string | null): Date | null {
   if (!ymd || ymd.length < 8) return null;
@@ -65,14 +93,20 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   const authKey = `${user?.id ?? ''}:${user?.authorizationVersion ?? ''}:${canReadSchedules ? '1' : '0'}`;
   const [prevAuthKey, setPrevAuthKey] = useState(authKey);
 
-  // 표시 기준 월. 월 이동 시 해당 월의 일정을 다시 조회한다.
+  // 표시 기준 월·선택 날짜는 진입 시 항상 오늘 기준으로 시작하고, 구분·검색어만 탭 세션에 둔다.
   const initialDate = parseYmd(initialYmd);
   if (!initialDate) {
     throw new Error(`ScheduleCalendarClient initialYmd는 yyyyMMdd 실재 날짜여야 합니다: ${initialYmd}`);
   }
+  const keywordInputRef = useRef<HTMLInputElement>(null);
+  const [resetToken, setResetToken] = useState(0);
   const [currentDate, setCurrentDate] = useState(initialDate);
   // 캘린더에서 선택한 날짜(미선택 시 그 달 전체 일정을 목록에 보여준다).
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
+  const [listState, updateListState] = useSessionListState('schedule-calendar-list', SCHEDULE_CALENDAR_DEFAULTS);
+  const scheduleScope = normalizeScheduleScope(listState.scheduleScope);
+  const searchKeyword = listState.searchKeyword;
+  const trimmedKeyword = searchKeyword.trim().toLowerCase();
   const [detailSchedule, setDetailSchedule] = useState<DeptSchedule | null>(null);
   if (prevAuthKey !== authKey) {
     setPrevAuthKey(authKey);
@@ -105,6 +139,22 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   // /monthly 는 PageResponse 가 아니라 배열을 그대로 반환한다. 권한 회수 시 placeholderData/캐시를 즉시 차단한다.
   const schedules: DeptSchedule[] = useMemo(() => (canReadSchedules ? scheduleData || [] : []), [canReadSchedules, scheduleData]);
 
+  /** 월별 응답 배열에 클라이언트 구분·검색어 필터를 적용한다(Tier A, 0-DB). */
+  const filteredMonthSchedules = useMemo(() => {
+    return schedules.filter((item) => {
+      if (scheduleScope === 'attending') {
+        if (!item.myAtndRspnsCd) return false;
+      } else if (scheduleScope !== 'all' && item.schdlSeCd !== scheduleScope) {
+        return false;
+      }
+      if (!trimmedKeyword) return true;
+      const name = item.schdlNm?.toLowerCase() ?? '';
+      const place = item.schdlPlcNm?.toLowerCase() ?? '';
+      const author = item.authorNm?.toLowerCase() ?? '';
+      return name.includes(trimmedKeyword) || place.includes(trimmedKeyword) || author.includes(trimmedKeyword);
+    });
+  }, [schedules, scheduleScope, trimmedKeyword]);
+
   /** 일정이 하나라도 있는 날짜들 — 캘린더 셀에 마커를 찍는 데 쓴다. */
   const scheduleDates = useMemo(() => {
     // ko 달력은 일요일 시작·6주 고정이다. 선택 가능한 앞뒤 달 칸도 같은 일정 표시를 받는다.
@@ -112,8 +162,8 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
     start.setDate(1 - start.getDay());
     const end = new Date(start);
     end.setDate(end.getDate() + 41);
-    return schedules.flatMap((s) => scheduleSpanDates(s.schdlBgngYmd, s.schdlEndYmd, { start, end }));
-  }, [schedules, currentDate]);
+    return filteredMonthSchedules.flatMap((s) => scheduleSpanDates(s.schdlBgngYmd, s.schdlEndYmd, { start, end }));
+  }, [filteredMonthSchedules, currentDate]);
 
   /**
    * 날짜 선택. 앞뒤 달(회색) 칸을 고르면 그 달로 넘어간다 — 일정은 보이는 달과 겹치는 것만 받으므로, 넘어가지 않으면 다음 달에만
@@ -128,14 +178,70 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
 
   /** 선택한 날짜의 일정(미선택이면 그 달 전체). 여러 날 일정은 걸치는 날마다 나온다. */
   const visibleSchedules = useMemo(() => {
-    if (!selectedDate) return schedules;
+    if (!selectedDate) return filteredMonthSchedules;
     const key = formatYmdCompact(selectedDate);
-    return schedules.filter((s) => {
+    return filteredMonthSchedules.filter((s) => {
       const begin = s.schdlBgngYmd?.slice(0, 8);
       const end = (s.schdlEndYmd || s.schdlBgngYmd)?.slice(0, 8);
       return !!begin && !!end && begin <= key && key <= end;
     });
-  }, [schedules, selectedDate]);
+  }, [filteredMonthSchedules, selectedDate]);
+
+  const handleResetFilters = () => {
+    updateListState({ searchKeyword: '', scheduleScope: 'all' });
+    setSelectedDate(undefined);
+    setResetToken((prev) => prev + 1);
+  };
+
+  const activeFilterChips: ActiveFilterChip[] = [];
+  if (scheduleScope !== 'all') {
+    activeFilterChips.push({
+      id: 'scope',
+      label: `구분: ${scheduleScopeFilterLabel(scheduleScope)}`,
+      onClear: () => updateListState({ scheduleScope: 'all' }),
+    });
+  }
+  if (searchKeyword.trim()) {
+    activeFilterChips.push({
+      id: 'keyword',
+      label: `검색어: ${searchKeyword.trim()}`,
+      onClear: () => updateListState({ searchKeyword: '' }),
+    });
+  }
+  if (selectedDate) {
+    activeFilterChips.push({
+      id: 'date',
+      label: `날짜: ${formatKoreanMonthDayWeekday(selectedDate)}`,
+      onClear: () => setSelectedDate(undefined),
+    });
+  }
+
+  const isMonthFiltered = scheduleScope !== 'all' || Boolean(trimmedKeyword);
+  const hasAnyFilter = Boolean(selectedDate) || isMonthFiltered;
+  const fallbackEmptyMessage = selectedDate
+    ? `${formatKoreanMonthDayWeekday(selectedDate)}에 ${scheduleScope !== 'all' ? '조건에 맞는' : '등록된'} 일정이 없습니다.`
+    : scheduleScope !== 'all'
+      ? `${formatKoreanYearMonth(currentDate)}에 조건에 맞는 일정이 없습니다.`
+      : '등록된 일정이 없습니다.';
+  const emptyMessage = emptyResultMessage(searchKeyword, fallbackEmptyMessage);
+
+  const recoveryActions: EmptyRecoveryAction[] = [];
+  if (selectedDate) {
+    recoveryActions.push({
+      id: 'clear-date',
+      label: '월 전체 일정 보기',
+      onClick: () => setSelectedDate(undefined),
+    });
+  }
+  if (scheduleScope !== 'all') {
+    recoveryActions.push({
+      id: 'clear-scope',
+      label: '전체 구분에서 찾기',
+      onClick: () => updateListState({ scheduleScope: 'all' }),
+    });
+  }
+  const showEmptyRecovery = !permissionPending && canReadSchedules && !isScheduleLoading && !isScheduleError
+    && visibleSchedules.length === 0 && hasAnyFilter;
 
   const scheduleColumns: Column<DeptSchedule>[] = [
     {
@@ -219,9 +325,10 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       description="월간 일정을 조회합니다. 날짜를 선택하면 그 날짜의 일정만 표시합니다."
       breadcrumbItems={[{ label: '나의 업무' }, { label: '일정' }]}
       navigation={tabs.strip}
-      filterStateKey="work-hub"
+      filterStateKey="schedule"
+      activeFilters={canReadSchedules ? activeFilterChips : undefined}
       /* 일정은 월 단위 조회라 서버 총계가 없다 — 현재 월 건수임을 툴바 문구가 밝힌다. */
-      totalCount={!canReadSchedules || isScheduleError || scheduleData === undefined ? undefined : schedules.length}
+      totalCount={!canReadSchedules || isScheduleError || scheduleData === undefined ? undefined : visibleSchedules.length}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {canReadSchedules && (
@@ -240,11 +347,41 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
           )}
         </div>
       }
-      /* 일정은 월 단위 조회라 키워드 검색 대상이 아니다 — 동작하지 않는 입력을 만들지 않는다. */
+      filter={canReadSchedules ? (
+        <KeywordFilter
+          label="일정명·장소·작성자"
+          landmarkLabel="월간 일정 조회 조건"
+          placeholder="이 달 일정에서 검색해 주세요"
+          value={searchKeyword}
+          resetToken={resetToken}
+          inputRef={keywordInputRef}
+          onSearch={(keyword) => updateListState({ searchKeyword: keyword })}
+          onReset={handleResetFilters}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          leading={
+            <div role="group" aria-label="일정 구분" className={SEGMENT_LIST_CLASS}>
+              {SCHEDULE_SCOPE_FILTER_OPTIONS.map(({ value, label }) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={scheduleScope === value}
+                  onClick={() => updateListState({ scheduleScope: value })}
+                  className={segmentItemClass(scheduleScope === value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          }
+        />
+      ) : undefined}
       toolbarActions={
-        /* 지표 카드 3장을 한 줄 요약으로 수렴한다. 일정은 서버 총계가 없어 범위를 문구로 밝힌다. */
         <span className="text-[length:var(--font-size-body)] text-muted-foreground">
-          {`${formatKoreanYearMonth(currentDate)} 기준`}
+          {hasAnyFilter && scheduleData !== undefined && !isScheduleError
+            ? `${formatKoreanYearMonth(currentDate)} 기준 (전체 ${schedules.length}건 중 ${visibleSchedules.length}건)`
+            : `${formatKoreanYearMonth(currentDate)} 기준`}
         </span>
       }
     >
@@ -294,20 +431,29 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
                 일정 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
               </p>
             ) : (
-            <StandardDataTable
-              columns={scheduleColumns}
-              data={visibleSchedules}
-              accessibleLabel="일정 목록"
-              loading={permissionPending || isScheduleLoading}
-              keyField="schdlSn"
-              onRowClick={(item) => setDetailSchedule(item)}
-              rowActionLabel={(item) => `${item.schdlNm || '제목 없음'} 일정 상세 보기`}
-              rowActionText="상세 보기"
-              emptyMessage="등록된 일정이 없습니다."
-              // 조회 실패를 '데이터 없음'으로 위장하지 않는다.
-              error={isScheduleError ? (scheduleError instanceof Error ? scheduleError : new Error('일정을 불러오지 못했습니다.')) : null}
-              onRetry={() => void refetchSchedules()}
-            />
+            <div className="space-y-3">
+              <StandardDataTable
+                columns={scheduleColumns}
+                data={visibleSchedules}
+                accessibleLabel="일정 목록"
+                loading={permissionPending || isScheduleLoading}
+                keyField="schdlSn"
+                onRowClick={(item) => setDetailSchedule(item)}
+                rowActionLabel={(item) => `${item.schdlNm || '제목 없음'} 일정 상세 보기`}
+                rowActionText="상세 보기"
+                emptyMessage={emptyMessage}
+                // 조회 실패를 '데이터 없음'으로 위장하지 않는다.
+                error={isScheduleError ? (scheduleError instanceof Error ? scheduleError : new Error('일정을 불러오지 못했습니다.')) : null}
+                onRetry={() => void refetchSchedules()}
+              />
+              {showEmptyRecovery && (
+                <EmptyRecoveryBar
+                  actions={recoveryActions}
+                  onResetAll={handleResetFilters}
+                  focusTargetRef={keywordInputRef}
+                />
+              )}
+            </div>
             )}
           </div>
         </div>,

@@ -62,6 +62,8 @@ function renderWithQuery(ui: React.ReactElement) {
 describe('WorkReport attachments', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     mocks.permissions = ['FILE_UPLOAD', 'FILE_READ', 'FILE_DOWNLOAD'];
     mocks.uploadFiles.mockResolvedValue(64);
     mocks.getFileList.mockResolvedValue([
