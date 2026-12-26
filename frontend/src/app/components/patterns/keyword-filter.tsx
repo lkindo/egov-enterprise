@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useId, useRef, useState } from 'react';
-import { AlertCircle, ChevronDown, SlidersHorizontal, X } from 'lucide-react';
+import { AlertCircle, ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
+import { ClearSearchButton, InlineSearchField } from './inline-search-field';
 
 export interface KeywordFilterConditionOption {
   readonly value: string;
@@ -40,6 +41,10 @@ export interface KeywordFilterProps {
   /** 입력 라벨. 무엇으로 검색되는지 적는다(예: `제목·작성자`). */
   label: string;
   placeholder?: string;
+  /** 검색 대상이나 일치 방식에 추가 설명이 필요한 경우에만 지정한다. */
+  searchHint?: string;
+  /** 글 번호처럼 숫자만으로 의미를 구분하기 어려운 조건은 라벨을 계속 표시한다. */
+  showLabel?: boolean;
   /** 입력 최대 길이(서버 파라미터 상한이 있는 화면만 지정). */
   maxLength?: number;
   /** 현재 적용된 검색어. 외부에서 초기화하면 입력값도 따라간다. */
@@ -83,6 +88,8 @@ export interface KeywordFilterProps {
 export function KeywordFilter({
   label,
   placeholder,
+  searchHint,
+  showLabel = false,
   maxLength,
   value,
   resetToken = 0,
@@ -103,6 +110,7 @@ export function KeywordFilter({
 }: KeywordFilterProps) {
   const inputId = useId();
   const conditionSelectId = useId();
+  const hintId = useId();
   const draftNoticeId = useId();
   const internalInputRef = useRef<HTMLInputElement>(null);
   const inputRef = externalInputRef ?? internalInputRef;
@@ -126,6 +134,8 @@ export function KeywordFilter({
     || advanced !== undefined
     || showDraftNotice
     || footer !== undefined;
+  const inlineSearch = !searchConditions && !showLabel;
+  const rowAlignment = searchConditions || (inlineSearch && !children) ? 'items-center' : 'items-end';
   const effectiveDirty = Boolean(showDraftNotice && (draft.trim() !== value.trim() || isDirty));
 
   const handleReset = () => {
@@ -157,33 +167,29 @@ export function KeywordFilter({
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={handleKeyDown}
-      placeholder={placeholder}
+      placeholder={placeholder ?? searchHint ?? label}
+      aria-describedby={inlineSearch && searchHint ? hintId : undefined}
       maxLength={maxLength}
       className={cn(
         searchConditions && 'h-[var(--control-h)] rounded-none border-0 bg-transparent px-2 shadow-none focus-visible:ring-0 focus-visible:-outline-offset-2',
-        clearable && draft && 'pr-8',
+        clearable && draft && !inlineSearch && 'pr-9',
       )}
     />
   );
 
-  const clearButton = clearable && draft ? (
-    <button
-      type="button"
-      aria-label="검색어 지우기"
-      onClick={() => {
-        setDraft('');
-        inputRef.current?.focus();
-      }}
-      className="absolute right-1.5 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <X className="size-3.5" aria-hidden="true" />
-    </button>
-  ) : null;
+  const onClear = clearable && draft ? () => {
+    setDraft('');
+    inputRef.current?.focus();
+  } : undefined;
 
   const fieldInput = clearable ? (
     <div className={cn('relative flex items-center', searchConditions && 'min-w-0 flex-1')}>
       {inputElement}
-      {clearButton}
+      {onClear && (
+        <div className="absolute inset-y-0.5 right-0.5">
+          <ClearSearchButton onClear={onClear} />
+        </div>
+      )}
     </div>
   ) : inputElement;
 
@@ -231,14 +237,25 @@ export function KeywordFilter({
       <label htmlFor={inputId} className="sr-only">{label}</label>
       {fieldInput}
     </div>
-  ) : (
-    /* 하한은 입력을 단추와 다른 줄로 내리되 그릇 폭은 넘지 않는다(min-w-0 이면 flex-1 칸이 단추 옆으로 올라와 좁아진다). */
+  ) : showLabel ? (
     <div className="min-w-[min(15rem,100%)] flex-1 space-y-1">
       <label htmlFor={inputId} className="text-[length:var(--font-size-body)] font-medium">
         {label}
       </label>
       {fieldInput}
     </div>
+  ) : (
+    /* 하한은 입력을 단추와 다른 줄로 내리되 그릇 폭은 넘지 않는다. */
+    <InlineSearchField
+      inputId={inputId}
+      label={label}
+      hint={searchHint}
+      onClear={onClear}
+      className="min-w-[min(15rem,100%)] flex-1"
+    >
+      {inputElement}
+      {searchHint && <span id={hintId} className="sr-only">{searchHint}</span>}
+    </InlineSearchField>
   );
 
   return (
@@ -254,12 +271,12 @@ export function KeywordFilter({
     >
       {isHybrid ? (
         <>
-          <div className={cn('flex flex-wrap gap-2', searchConditions ? 'items-center' : 'items-end')}>
+          <div className={cn('flex flex-wrap gap-2', rowAlignment)}>
             {leading}
             {/* 검색창과 단추가 함께 다음 줄로 넘어가되, 그보다 좁은 창에서는 묶음 안에서도 줄을 바꾼다. */}
             <div className={cn(
               'flex min-w-0 grow flex-wrap gap-2',
-              searchConditions ? 'items-center' : 'items-end',
+              rowAlignment,
               // 입력 하한과 실행 단추에 상세 조건 단추·적용 건수만큼 여유를 둔다.
               !advanced ? 'basis-[26rem]' : advancedAppliedCount > 0 ? 'basis-[35rem]' : 'basis-[33rem]',
             )}>

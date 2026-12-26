@@ -393,7 +393,7 @@ test.describe('계정과 권한의 변경 결과', () => {
       dept = await writeData(adminApi, sys + '/departments', { ognzNm: name });
     const pick = async () => {
       await openScreen(page, '/admin/user/manage');
-      await search(page.getByPlaceholder('검색어를 입력하세요...'), '실측' + tag);
+      await search(page.getByRole('textbox', { name: '사용자 검색', exact: true }), '실측' + tag);
       await expect(row(page, z.userNm)).toBeVisible();
       for (const user of [x, y]) await row(page, user.userNm).getByRole('checkbox').check();
     };

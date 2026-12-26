@@ -8,7 +8,8 @@ import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AlertCircle, Loader2, Plus, Trash2, RefreshCcw, X } from "lucide-react";
+import { AlertCircle, Loader2, Plus, Trash2, RefreshCcw } from "lucide-react";
+import { InlineSearchField } from "@/app/components/patterns/inline-search-field";
 import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
 import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
@@ -484,7 +485,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
       }
       filter={
         <form role="search" onSubmit={handleSearch} className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-end gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {canReadAllAddressBooks && (
               <div role="group" aria-label="조회 범위" className={SEGMENT_LIST_CLASS}>
                 <button
@@ -505,46 +506,35 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
                 </button>
               </div>
             )}
-            <div className="min-w-[min(15rem,100%)] flex-1 space-y-1">
-              <label htmlFor="address-book-search" className="text-[length:var(--font-size-body)] font-medium">
-                주소록 명칭
-              </label>
-              <div className="relative flex items-center">
-                <Input
-                  ref={searchInputRef}
-                  id="address-book-search"
-                  aria-label="주소록 검색"
-                  value={searchWrd}
-                  onChange={(e) => setSearchWrd(e.target.value)}
-                  onKeyDown={(event) => {
-                    if (
-                      event.key === 'Escape'
-                      && !event.defaultPrevented
-                      && !event.nativeEvent.isComposing
-                      && event.nativeEvent.keyCode !== 229
-                    ) {
-                      event.preventDefault();
-                      handleReset();
-                    }
-                  }}
-                  placeholder="주소록 명칭으로 검색"
-                  className="pr-8"
-                />
-                {searchWrd && (
-                  <button
-                    type="button"
-                    aria-label="검색어 지우기"
-                    onClick={() => {
-                      setSearchWrd('');
-                      searchInputRef.current?.focus();
-                    }}
-                    className="absolute right-1.5 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <X className="size-3.5" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-            </div>
+            <InlineSearchField
+              inputId="address-book-search"
+              label="주소록 명칭"
+              className="min-w-[min(15rem,100%)] flex-1"
+              onClear={searchWrd ? () => {
+                setSearchWrd('');
+                searchInputRef.current?.focus();
+              } : undefined}
+            >
+              <Input
+                ref={searchInputRef}
+                id="address-book-search"
+                aria-label="주소록 검색"
+                value={searchWrd}
+                onChange={(e) => setSearchWrd(e.target.value)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === 'Escape'
+                    && !event.defaultPrevented
+                    && !event.nativeEvent.isComposing
+                    && event.nativeEvent.keyCode !== 229
+                  ) {
+                    event.preventDefault();
+                    handleReset();
+                  }
+                }}
+                placeholder="주소록 명칭으로 검색"
+              />
+            </InlineSearchField>
             <div className="flex items-end gap-2">
               <Button
                 type="submit"

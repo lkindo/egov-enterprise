@@ -366,7 +366,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
           </TabList>
         }
         filter={
-          <KeywordFilter label="지식 검색어" placeholder="제목 검색..." value={searchQuery} onSearch={setSearchQuery}>
+          <KeywordFilter label="지식 검색어" searchHint="제목" placeholder="제목 검색..." value={searchQuery} onSearch={setSearchQuery}>
             <div className="space-y-1">
               <span className="block text-[length:var(--font-size-body)] font-medium">정렬</span>
               <div role="group" aria-label="문서 정렬" className="flex flex-wrap items-center gap-2">

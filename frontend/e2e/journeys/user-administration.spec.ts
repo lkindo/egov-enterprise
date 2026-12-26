@@ -339,8 +339,7 @@ test.describe('인증 경계', () => {
         test('user search with guaranteed-nonexistent term shows a real empty state', async ({ page }) => {
             await page.goto('/admin/user/manage');
             await expect(page.getByRole('heading', { name: '사용자 관리' }).first()).toBeVisible({ timeout: 20000 });
-            // /admin/user/manage 는 조직 통합 허브(UserOrgHubClient)를 렌더한다. 실제 사용자 목록 검색창 placeholder는 '검색어를 입력하세요...'.
-            const searchInput = page.getByPlaceholder('검색어를 입력하세요...').first();
+            const searchInput = page.getByRole('textbox', { name: '사용자 검색', exact: true });
             await expect(searchInput).toBeVisible({ timeout: 15000 });
             await searchInput.fill('ZZZ_NONEXISTENT_USER_9x8y7z');
             await page.keyboard.press('Enter');

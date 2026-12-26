@@ -30,6 +30,46 @@ describe('KeywordFilter 검색 랜드마크', () => {
   });
 });
 
+describe('KeywordFilter 검색 범위 안내', () => {
+  it('검색 대상이 바뀌면 입력 안내와 스크린 리더 설명을 함께 갱신한다', () => {
+    const { rerender } = render(
+      <KeywordFilter label="사용자 검색" searchHint="사용자 이름 또는 로그인 ID" value="" onSearch={vi.fn()} />,
+    );
+    const input = screen.getByLabelText('사용자 검색');
+    expect(input).toHaveAttribute('placeholder', '사용자 이름 또는 로그인 ID');
+    expect(input).toHaveAccessibleDescription('사용자 이름 또는 로그인 ID');
+    rerender(<KeywordFilter label="부서 검색" searchHint="부서명" value="" onSearch={vi.fn()} />);
+    expect(input).toHaveAccessibleName('부서 검색');
+    expect(input).toHaveAttribute('placeholder', '부서명');
+    expect(input).toHaveAccessibleDescription('부서명');
+  });
+
+  it('숫자처럼 구분이 필요한 조건은 레이블을 계속 표시한다', () => {
+    render(<KeywordFilter label="글 번호" showLabel value="123" onSearch={vi.fn()} />);
+    expect(screen.getByText('글 번호')).not.toHaveClass('sr-only');
+    expect(screen.queryByRole('button', { name: '검색 범위 안내' })).not.toBeInTheDocument();
+  });
+
+  it('입력한 뒤에도 검색 범위를 확인하고 Esc로 안내만 닫을 수 있다', async () => {
+    const user = userEvent.setup();
+    const onSearch = vi.fn();
+    render(<KeywordFilter label="코드·이름" value="" onSearch={onSearch} clearable resetOnEscape />);
+
+    const input = screen.getByRole('textbox', { name: '코드·이름' });
+    expect(screen.getByText('코드·이름')).toHaveClass('sr-only');
+    expect(input).toHaveAttribute('placeholder', '코드·이름');
+    await user.type(input, '기획');
+    const info = screen.getByRole('button', { name: '검색 범위 안내' });
+    await user.click(info);
+    expect(screen.getByRole('dialog', { name: '검색 범위' })).toHaveTextContent('코드·이름');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(info).toHaveFocus();
+    expect(input).toHaveValue('기획');
+    expect(onSearch).not.toHaveBeenCalled();
+  });
+});
+
 describe('KeywordFilter 좁은 폭', () => {
   it('입력 칸의 하한은 그릇 폭을 넘지 않고, 넓은 폭에서는 단추와 다른 줄로 내리는 15rem 을 지킨다', () => {
     render(<KeywordFilter label="제목" value="" onSearch={() => undefined} />);
@@ -162,6 +202,7 @@ describe('KeywordFilter opt-in 하이브리드 확장', () => {
 
     expect(screen.getByTestId('leading-slot')).toBeInTheDocument();
     // 폭이 부족할 때 검색창과 실행 단추가 앞쪽 범위 선택과 독립적으로 줄을 바꾼다.
+    expect(screen.queryByRole('button', { name: '검색 범위 안내' })).not.toBeInTheDocument();
     const row = screen.getByLabelText('검색 기준').parentElement!.parentElement!;
     expect(row).toHaveClass('flex-wrap', 'gap-2');
     expect(row).toContainElement(screen.getByRole('button', { name: '조회' }));

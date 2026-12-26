@@ -320,6 +320,7 @@ export function SmartNotificationHub() {
 
       <KeywordFilter
         label="알림 검색어"
+        searchHint="알림 제목 또는 내용"
         placeholder="알림 제목 또는 내용 검색"
         value={keyword}
         onSearch={(next) => { setKeyword(next.trim()); setPage(1); }}

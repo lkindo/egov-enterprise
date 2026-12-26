@@ -236,7 +236,7 @@ export default function PatternGalleryClient() {
           <KeywordFilter
             label="검색어"
             landmarkLabel="업무 요청 조회 조건"
-            placeholder="제목·부서·요청번호"
+            searchHint="제목·부서·요청번호"
             value={keyword}
             resetToken={resetToken}
             inputRef={keywordInputRef}

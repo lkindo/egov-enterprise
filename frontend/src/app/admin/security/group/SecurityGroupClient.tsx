@@ -354,6 +354,7 @@ export default function SecurityGroupClient() {
         <KeywordFilter
           label="분류 그룹 이름"
           placeholder="이름 앞부분으로 검색"
+          searchHint="분류 그룹 이름의 앞부분을 검색합니다."
           value={searchKeyword}
           onSearch={(next) => { setSearchKeyword(next); setPage(1); }}
         />

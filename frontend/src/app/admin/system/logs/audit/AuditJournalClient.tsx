@@ -234,6 +234,7 @@ export default function AuditJournalClient() {
         <KeywordFilter
           label="행위자 로그인 ID"
           placeholder="로그인 ID를 정확히 입력 (최대 20자)"
+          searchHint="행위자의 로그인 ID와 정확히 일치하는 기록을 검색합니다. 최대 20자까지 입력할 수 있습니다."
           maxLength={20}
           value={actorId}
           onSearch={(keyword) => { setActorId(keyword.trim()); setPage(1); }}
