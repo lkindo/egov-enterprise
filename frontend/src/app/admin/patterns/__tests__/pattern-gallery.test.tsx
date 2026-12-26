@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import PatternGalleryClient from '../PatternGalleryClient';
@@ -64,7 +64,7 @@ describe('업무 화면 패턴 갤러리', () => {
     expect(screen.getAllByTestId(/^pattern-gallery-row/)).toHaveLength(2);
   });
 
-  it('조회 결과가 없으면 빈 상태 문구를 구분해 보여준다(G15)', async () => {
+  it('조회 결과가 없으면 검색어를 포함한 빈 상태 문구와 조건 모두 지우기 복구 막대를 보여준다(G15)', async () => {
     const user = userEvent.setup();
     render(<PatternGalleryClient />);
 
@@ -74,7 +74,59 @@ describe('업무 화면 패턴 갤러리', () => {
 
     expect(screen.getByTestId('work-list-toolbar')).toHaveTextContent('총 0건');
     const table = screen.getByRole('table', { name: '업무 요청 표본 목록' });
-    expect(within(table).getByText('조회 조건에 맞는 요청이 없습니다.')).toBeInTheDocument();
+    expect(within(table).getByText('"존재하지않는키워드"에 대한 검색 결과가 없습니다.')).toBeInTheDocument();
+
+    const recovery = a1.getByTestId('empty-recovery-bar');
+    await user.click(within(recovery).getByRole('button', { name: '조건 모두 지우기' }));
+    expect(screen.getByTestId('work-list-toolbar')).toHaveTextContent('총 12건');
+  });
+
+  it('상세 조건 담당부서와 미적용 알림·검색어 지우기가 함께 동작한다', async () => {
+    const user = userEvent.setup();
+    render(<PatternGalleryClient />);
+
+    const a1 = within(screen.getByTestId('work-list-page'));
+    await user.type(a1.getByLabelText('검색어'), '민원');
+    expect(a1.getByRole('status')).toHaveTextContent('아직 적용하지 않은 조건이 있습니다.');
+    await user.click(a1.getByRole('button', { name: '검색어 지우기' }));
+    expect(a1.getByLabelText('검색어')).toHaveValue('');
+
+    await user.click(a1.getByRole('button', { name: '상세 조건' }));
+    const advanced = within(a1.getByRole('group', { name: '상세 조회 조건' }));
+    await user.selectOptions(advanced.getByLabelText('담당부서'), '정보화담당관');
+    await user.click(a1.getByRole('button', { name: '조회' }));
+    expect(screen.getByTestId('work-list-toolbar')).toHaveTextContent('총 3건');
+    expect(a1.getByRole('button', { name: '상세 조건 (1)' })).toBeInTheDocument();
+  });
+
+  it('외부 초기화(조건 모두 지우기·표본 초기화)는 미제출 검색어 초안도 지우고 포커스를 입력창으로 돌려준다', async () => {
+    const user = userEvent.setup();
+    render(<PatternGalleryClient />);
+
+    const a1 = within(screen.getByTestId('work-list-page'));
+    await user.click(a1.getByRole('combobox', { name: '상태' }));
+    await user.click(await screen.findByRole('option', { name: '대기' }));
+    await user.click(a1.getByRole('button', { name: '상세 조건' }));
+    const advanced = within(a1.getByRole('group', { name: '상세 조회 조건' }));
+    await user.selectOptions(advanced.getByLabelText('담당부서'), '감사담당관');
+    await user.click(a1.getByRole('button', { name: '조회' }));
+    expect(screen.getByTestId('work-list-toolbar')).toHaveTextContent('총 0건');
+
+    const keywordInput = a1.getByLabelText('검색어');
+    await user.type(keywordInput, '민원');
+    expect(a1.getByRole('status')).toHaveTextContent('아직 적용하지 않은 조건이 있습니다.');
+
+    const recovery = a1.getByTestId('empty-recovery-bar');
+    await user.click(within(recovery).getByRole('button', { name: '조건 모두 지우기' }));
+    expect(screen.getByTestId('work-list-toolbar')).toHaveTextContent('총 12건');
+    expect(keywordInput).toHaveValue('');
+    expect(a1.getByRole('status')).toBeEmptyDOMElement();
+    await waitFor(() => expect(keywordInput).toHaveFocus());
+
+    await user.type(keywordInput, '임시초안');
+    await user.click(a1.getByRole('button', { name: '표본 초기화' }));
+    expect(keywordInput).toHaveValue('');
+    expect(a1.getByRole('status')).toBeEmptyDOMElement();
   });
 
   it('상태 선택은 조회 클릭 시에만 적용되고 초기화로 복원된다', async () => {
