@@ -35,6 +35,7 @@ export function InlineSearchField({
       <label htmlFor={inputId} className="sr-only">{label}</label>
       <Search aria-hidden="true" className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
       {children}
+      {hint && <span id={`${inputId}-hint`} className="sr-only">{hint}</span>}
       <div className="absolute inset-y-0.5 right-1 flex items-center">
         {onClear && <ClearSearchButton onClear={onClear} />}
         <Popover>

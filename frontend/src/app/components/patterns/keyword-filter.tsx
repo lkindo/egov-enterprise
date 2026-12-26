@@ -110,7 +110,6 @@ export function KeywordFilter({
 }: KeywordFilterProps) {
   const inputId = useId();
   const conditionSelectId = useId();
-  const hintId = useId();
   const draftNoticeId = useId();
   const internalInputRef = useRef<HTMLInputElement>(null);
   const inputRef = externalInputRef ?? internalInputRef;
@@ -169,7 +168,7 @@ export function KeywordFilter({
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={handleKeyDown}
       placeholder={placeholder ?? searchHint ?? label}
-      aria-describedby={inlineSearch && searchHint ? hintId : undefined}
+      aria-describedby={inlineSearch && searchHint ? `${inputId}-hint` : undefined}
       maxLength={maxLength}
       className={cn(
         searchConditions && 'h-[var(--control-h)] rounded-none border-0 bg-transparent px-2 shadow-none focus-visible:ring-0 focus-visible:-outline-offset-2',
@@ -255,7 +254,6 @@ export function KeywordFilter({
       className="min-w-[min(15rem,100%)] flex-1"
     >
       {inputElement}
-      {searchHint && <span id={hintId} className="sr-only">{searchHint}</span>}
     </InlineSearchField>
   );
 

@@ -365,7 +365,7 @@ export default function InstitutionCodeClient({
       filter={
         <KeywordFilter
           label="기관명 · 코드"
-          placeholder="기관명 또는 코드를 입력하세요"
+          placeholder="기관명 또는 코드"
           value={keyword}
           onSearch={handleKeywordChange}
         />
