@@ -43,6 +43,7 @@ const ADOPTER_SCREENS = [
   'src/app/admin/community/boards/master/[id]/BoardPostsTab.tsx',
   'src/app/admin/community/templates/TemplateAdminClient.tsx',
   'src/app/admin/help/KnowledgeHubClient.tsx',
+  'src/app/admin/notifications/smart-notification-hub.tsx',
   'src/app/admin/operation/events/EventManagementClient.tsx',
   'src/app/admin/operation/external-hr/ExternalHrClient.tsx',
   'src/app/admin/operation/memo-reports/MemoReportManagementClient.tsx',
@@ -88,9 +89,7 @@ const ADOPTER_SCREENS = [
   'src/app/smart-toolkit/work-report/WorkReportClient.tsx',
   'src/app/survey/SurveyClient.tsx',
 ];
-const DIRECT_ONLY_SCREENS = [
-  'src/app/components/ui/smart-notification-hub.tsx',
-];
+const DIRECT_ONLY_SCREENS: string[] = [];
 const inProjectionScreens = (screens: string[]) => keepInProjection(screens, (screen) => join(FRONTEND_DIR, screen));
 
 const TABLE_IMPORT = 'components/ui/standard-data-table';

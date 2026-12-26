@@ -1,6 +1,9 @@
 package nuri.api.controller.business.notification;
 
 import jakarta.validation.Valid;
+import nuri.api.support.PageRequests;
+import nuri.api.support.UnsortedPageable;
+import nuri.business.domain.common.ServerSortWhitelist;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.service.notification.NotificationService;
@@ -10,11 +13,15 @@ import nuri.business.service.notification.dto.NotificationSettingGroupDto;
 import nuri.business.service.notification.dto.NotificationSettingRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import java.util.List;
+import java.util.Map;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import nuri.business.security.annotation.LoginUser;
 import nuri.foundation.security.service.CustomUserDetails;
@@ -27,6 +34,13 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class NotificationApiController {
 
+    /**
+     * 알림 목록 정렬 허용 목록(DEC-OPS-433). {@code ix_tb_user_noti_rcvr_crt_dt(rcvr_id, crt_dt DESC, noti_sn DESC)}
+     * 가 받치는 {@code crtDt} 만 허용한다 — 기본키 단독 정렬과 미인덱스 열은 400 으로 거부한다.
+     */
+    private static final ServerSortWhitelist NOTIFICATION_LIST_SORT = ServerSortWhitelist.of(
+            Map.of("crtDt", "crtDt"));
+
     private final NotificationService notificationService;
     private final NotificationSettingService notificationSettingService;
 
@@ -38,9 +52,18 @@ public class NotificationApiController {
             @Parameter(description = "검색어") @RequestParam(required = false) String searchWrd,
             @Parameter(description = "읽음 조건(비우면 전체, N 읽지 않음, Y 읽음)") @RequestParam(required = false) String readYn,
             @Parameter(description = "분류(수신 설정 조회가 주는 category. 비우면 전체)") @RequestParam(required = false) String category,
-            @PageableDefault(size = 10) Pageable pageable) {
+            @Parameter(description = "정렬 기준(인덱스 허용 목록). crtDt(발생 일시)만 허용하며 다른 값은 400 입니다.",
+                    schema = @Schema(allowableValues = {"crtDt"}))
+            @RequestParam(required = false) String sortBy,
+            @Parameter(description = "정렬 방향. asc 또는 desc 이며 다른 값은 400 입니다.",
+                    schema = @Schema(allowableValues = {"asc", "desc"}))
+            @RequestParam(required = false) String sortDir,
+            @PageableDefault(size = 10) @UnsortedPageable Pageable requestedPage) {
+        Sort sort = NOTIFICATION_LIST_SORT.resolve(sortBy, sortDir);
+        boolean oldestFirst = sort.isSorted() && sort.iterator().next().isAscending();
+        PageRequest pageable = PageRequests.unsorted(requestedPage);
         Page<NotificationDto> result = notificationService.getNotificationList(
-                userDetails.getUsername(), searchWrd, readYn, category, pageable);
+                userDetails.getUsername(), searchWrd, readYn, category, oldestFirst, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(result)));
     }
 

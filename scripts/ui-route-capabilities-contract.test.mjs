@@ -362,7 +362,7 @@ test('retired workflow demos stay absent while real approvals and templates rema
 
 test('notification stream separates API failure from empty and the dispatch demo stays removed', () => {
   const hub = fs.readFileSync(
-    path.join(ROOT, 'frontend', 'src', 'app', 'components', 'ui', 'smart-notification-hub.tsx'),
+    path.join(ROOT, 'frontend', 'src', 'app', 'admin', 'notifications', 'smart-notification-hub.tsx'),
     'utf8',
   );
   const client = fs.readFileSync(
@@ -384,7 +384,7 @@ test('notification stream separates API failure from empty and the dispatch demo
   // 주석은 걷어낸 이유를 기록하므로 검사 대상이 아니다 — 코드만 본다.
   const clientCode = client.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   assert.doesNotMatch(clientCode, /view=dispatch|NotificationSender|useSearchParams|<Bell\b[^>]*size=\{260\}/);
-  assert.match(client, /<SmartNotificationHub \/>/);
+  assert.match(client, /<SmartNotificationHub\b/);
   const notification = currentAnalysis().manifest.routes.find(({ route }) => route === '/admin/notifications');
   assert.equal(notification.capabilities.some(({ id }) => id === 'notifications.dispatch-preview'), false);
   // 'send' 는 데모의 부활이 아니라 실기능이다 — POST /api/v1/admin/notifications/dispatch

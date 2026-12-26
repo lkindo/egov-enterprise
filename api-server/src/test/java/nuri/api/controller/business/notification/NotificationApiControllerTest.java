@@ -62,7 +62,7 @@ class NotificationApiControllerTest extends BaseControllerTest {
     @Test
     @DisplayName("알림 목록 조회 - 성공")
     void getNotifications_success() throws Exception {
-        when(notificationService.getNotificationList(eq("testUser"), eq("test"), eq("N"), eq("DIRECT"), any()))
+        when(notificationService.getNotificationList(eq("testUser"), eq("test"), eq("N"), eq("DIRECT"), eq(false), any()))
                 .thenReturn(new PageImpl<>(Collections.emptyList()));
 
         mockMvc.perform(get("/api/v1/notifications")
@@ -71,7 +71,43 @@ class NotificationApiControllerTest extends BaseControllerTest {
                 .param("category", "DIRECT"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
-        verify(notificationService).getNotificationList(eq("testUser"), eq("test"), eq("N"), eq("DIRECT"), any());
+        verify(notificationService).getNotificationList(eq("testUser"), eq("test"), eq("N"), eq("DIRECT"), eq(false), any());
+    }
+
+    @Test
+    @DisplayName("알림 목록 조회는 허용된 crtDt 정렬 방향을 서비스에 전달한다")
+    void getNotifications_forwardsAllowedSortDirection() throws Exception {
+        when(notificationService.getNotificationList(eq("testUser"), isNull(), isNull(), isNull(), anyBoolean(), any()))
+                .thenReturn(new PageImpl<>(Collections.emptyList()));
+
+        mockMvc.perform(get("/api/v1/notifications")
+                .param("sortBy", "crtDt")
+                .param("sortDir", "asc"))
+                .andExpect(status().isOk());
+        verify(notificationService).getNotificationList(eq("testUser"), isNull(), isNull(), isNull(), eq(true), any());
+
+        mockMvc.perform(get("/api/v1/notifications")
+                .param("sortBy", "crtDt")
+                .param("sortDir", "desc"))
+                .andExpect(status().isOk());
+        verify(notificationService).getNotificationList(eq("testUser"), isNull(), isNull(), isNull(), eq(false), any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "notiSn,asc",
+            "notiTtlNm,desc",
+            "crtDt,up",
+            ",asc"
+    })
+    @DisplayName("알림 목록 조회는 허용 목록 밖 정렬 키·방향과 기준 없는 방향을 400으로 거부한다")
+    void getNotifications_rejectsInvalidSort(String sortBy, String sortDir) throws Exception {
+        var req = get("/api/v1/notifications");
+        if (sortBy != null && !sortBy.isEmpty()) req.param("sortBy", sortBy);
+        if (sortDir != null && !sortDir.isEmpty()) req.param("sortDir", sortDir);
+
+        mockMvc.perform(req).andExpect(status().isBadRequest());
+        verifyNoInteractions(notificationService);
     }
 
     @Test

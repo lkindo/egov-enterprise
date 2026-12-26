@@ -177,7 +177,7 @@ Windows/macOS에서는 Linux 기준선을 비교하는 `quality/visual-baselines
 | `admin/help/`, `help/`, `admin/uss/olh/online-manual/` | `help-content`, `public-navigation`, `community-navigation` |
 | `admin/operation/rewards/` | `rewards` |
 | `admin/operation/events/` | `event-administration` |
-| `admin/notifications/` | `notifications` |
+| `admin/notifications/` | `notifications`, `report-box`, `reservations`, `schedules`, `work-requests` |
 | `smart-toolkit/schedule/` | `schedules`, `approvals`, `contracts/schedules` |
 | `admin/system/common-code/` | `common-codes`; 외부 import 소비자가 있으면 전수 |
 | `admin/patterns/` | `quality/route-accessibility`, `quality/responsive-shell`(패턴 갤러리 정적 표본, 기존 파일 수정만. 표본 파일을 더하면 전수) |

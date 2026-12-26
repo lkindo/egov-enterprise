@@ -3756,9 +3756,9 @@
           "evidence": [
             "frontend/e2e/journeys/notifications.spec.ts",
             "frontend/src/app/admin/notifications/NotificationsClient.tsx",
+            "frontend/src/app/admin/notifications/__tests__/smart-notification-hub.test.tsx",
             "frontend/src/app/admin/notifications/page.tsx",
-            "frontend/src/app/components/ui/__tests__/smart-notification-hub.test.tsx",
-            "frontend/src/app/components/ui/smart-notification-hub.tsx",
+            "frontend/src/app/admin/notifications/smart-notification-hub.tsx",
             "frontend/src/lib/hooks/use-notifications.ts"
           ],
           "decisionSafe": false,
