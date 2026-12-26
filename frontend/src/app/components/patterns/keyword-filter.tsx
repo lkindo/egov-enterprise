@@ -160,8 +160,8 @@ export function KeywordFilter({
       placeholder={placeholder}
       maxLength={maxLength}
       className={cn(
-        searchConditions && 'h-[var(--control-h)] rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:-outline-offset-2',
-        clearable && 'pr-8',
+        searchConditions && 'h-[var(--control-h)] rounded-none border-0 bg-transparent px-2 shadow-none focus-visible:ring-0 focus-visible:-outline-offset-2',
+        clearable && draft && 'pr-8',
       )}
     />
   );
@@ -192,7 +192,7 @@ export function KeywordFilter({
       <Button
         type="submit"
         aria-describedby={effectiveDirty ? draftNoticeId : undefined}
-        className={effectiveDirty ? 'gap-1.5' : undefined}
+        className={cn('px-2.5', effectiveDirty && 'gap-1.5')}
       >
         {effectiveDirty && (
           <span
@@ -205,6 +205,7 @@ export function KeywordFilter({
       <Button
         type="button"
         variant="outline"
+        className="px-2.5"
         onClick={handleReset}
       >
         초기화
@@ -221,7 +222,7 @@ export function KeywordFilter({
         id={conditionSelectId}
         value={searchConditions.value}
         onChange={(event) => searchConditions.onChange(event.target.value)}
-        className="h-[var(--control-h)] rounded-none border-0 border-r border-input bg-muted/60 px-2.5 text-xs font-semibold shadow-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="h-[var(--control-h)] rounded-none border-0 border-r border-input bg-muted/60 px-2.5 max-sm:px-1 text-xs font-semibold shadow-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         {searchConditions.options.map((option) => (
           <option key={option.value} value={option.value}>{option.label}</option>
@@ -245,7 +246,7 @@ export function KeywordFilter({
       // 조회 조건이다 — 저장할 변경이 아니므로 모달의 미저장 확인이 이 입력을 세지 않는다(useUnsavedCloseGuard).
       role="search"
       aria-label={landmarkLabel}
-      className={isHybrid ? 'flex flex-col gap-2.5' : 'flex flex-wrap items-end gap-[var(--form-gap)]'}
+      className={isHybrid ? 'flex flex-col gap-2' : 'flex flex-wrap items-end gap-2'}
       onSubmit={(event) => {
         event.preventDefault();
         onSearch(draft.trim());
@@ -253,37 +254,45 @@ export function KeywordFilter({
     >
       {isHybrid ? (
         <>
-          <div className={cn('flex flex-wrap', searchConditions ? 'items-center gap-2' : 'items-end gap-[var(--form-gap)]')}>
+          <div className={cn('flex flex-wrap gap-2', searchConditions ? 'items-center' : 'items-end')}>
             {leading}
-            {keywordControl}
-            {children}
-            {advanced && (
-              <Button
-                type="button"
-                variant="outline"
-                aria-expanded={advancedOpen}
-                onClick={() => setAdvancedOpen((prev) => !prev)}
-                className={cn(
-                  'shrink-0 gap-1.5',
-                  (advancedOpen || advancedAppliedCount > 0) && 'border-primary/50 bg-primary/10 font-bold text-foreground',
-                )}
-              >
-                <SlidersHorizontal className="size-3.5 shrink-0" aria-hidden="true" />
-                상세 조건{advancedAppliedCount > 0 ? ` (${advancedAppliedCount})` : ''}
-                <ChevronDown
-                  className={cn('size-3.5 shrink-0 transition-transform', advancedOpen && 'rotate-180')}
-                  aria-hidden="true"
-                />
-              </Button>
-            )}
-            {submitActions}
+            {/* 검색창과 단추가 함께 다음 줄로 넘어가되, 그보다 좁은 창에서는 묶음 안에서도 줄을 바꾼다. */}
+            <div className={cn(
+              'flex min-w-0 grow flex-wrap gap-2',
+              searchConditions ? 'items-center' : 'items-end',
+              // 입력 하한과 실행 단추에 상세 조건 단추·적용 건수만큼 여유를 둔다.
+              !advanced ? 'basis-[26rem]' : advancedAppliedCount > 0 ? 'basis-[35rem]' : 'basis-[33rem]',
+            )}>
+              {keywordControl}
+              {children}
+              {advanced && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-expanded={advancedOpen}
+                  onClick={() => setAdvancedOpen((prev) => !prev)}
+                  className={cn(
+                    'shrink-0 gap-1.5 px-2.5',
+                    (advancedOpen || advancedAppliedCount > 0) && 'border-primary/50 bg-primary/10 font-bold text-foreground',
+                  )}
+                >
+                  <SlidersHorizontal className="size-3.5 shrink-0" aria-hidden="true" />
+                  상세 조건{advancedAppliedCount > 0 ? ` (${advancedAppliedCount})` : ''}
+                  <ChevronDown
+                    className={cn('size-3.5 shrink-0 transition-transform', advancedOpen && 'rotate-180')}
+                    aria-hidden="true"
+                  />
+                </Button>
+              )}
+              {submitActions}
+            </div>
           </div>
 
           {advanced && advancedOpen && (
             <div
               role="group"
               aria-label="상세 조회 조건"
-              className="flex flex-wrap items-center gap-x-4 gap-y-2.5 border-t border-dashed border-border pt-2.5"
+              className="flex flex-wrap items-center gap-2 border-t border-dashed border-border pt-2"
             >
               {advanced}
             </div>

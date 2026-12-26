@@ -161,6 +161,12 @@ describe('KeywordFilter opt-in 하이브리드 확장', () => {
     );
 
     expect(screen.getByTestId('leading-slot')).toBeInTheDocument();
+    // 폭이 부족할 때 검색창과 실행 단추가 앞쪽 범위 선택과 독립적으로 줄을 바꾼다.
+    const row = screen.getByLabelText('검색 기준').parentElement!.parentElement!;
+    expect(row).toHaveClass('flex-wrap', 'gap-2');
+    expect(row).toContainElement(screen.getByRole('button', { name: '조회' }));
+    expect(row).toContainElement(screen.getByRole('button', { name: '초기화' }));
+    expect(row).not.toContainElement(screen.getByTestId('leading-slot'));
     expect(screen.getByText('보조 안내')).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('검색 기준'), '1');
     expect(onConditionChange).toHaveBeenCalledWith('1');

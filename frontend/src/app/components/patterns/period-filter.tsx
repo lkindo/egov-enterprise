@@ -2,6 +2,7 @@
 
 import { useId } from 'react';
 import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import { koreanToday } from '@/lib/date/today-ymd';
 import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
 
@@ -116,7 +117,7 @@ export function PeriodFilter({ value, onChange, label, presets }: PeriodFilterPr
               type="button"
               aria-pressed={activePreset === preset.key}
               onClick={() => onChange(presetToPeriod(preset.key, koreanToday()))}
-              className={segmentItemClass(activePreset === preset.key)}
+              className={cn(segmentItemClass(activePreset === preset.key), 'px-2')}
             >
               {preset.label}
             </button>
@@ -127,7 +128,7 @@ export function PeriodFilter({ value, onChange, label, presets }: PeriodFilterPr
         <Input
           id={fromId}
           type="date"
-          className="w-40"
+          className="w-40 md:w-36 md:px-2"
           value={value.from}
           max={value.to || undefined}
           onChange={(event) => onChange({ ...value, from: event.target.value })}
@@ -140,7 +141,7 @@ export function PeriodFilter({ value, onChange, label, presets }: PeriodFilterPr
           <Input
             id={toId}
             type="date"
-            className="w-40"
+            className="w-40 md:w-36 md:px-2"
             value={value.to}
             min={value.from || undefined}
             onChange={(event) => onChange({ ...value, to: event.target.value })}

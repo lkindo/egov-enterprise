@@ -27,7 +27,7 @@ import { WORK_FILL_CONTENT_CLASS, WORK_FILL_ROOT_CLASS } from './work-fill';
  *   브라우저가 이미 구현해 둔 것을 그대로 쓴다.
  *
  * 이 셸은 장식을 소유하지 않는다 — 진입 애니메이션·장식 도트·히어로는 카탈로그 §3 금지 목록이다.
- * 밀도는 전부 토큰(--filter-pad·--font-size-body)에서 오므로 data-density 축이 그대로 관통한다.
+ * 조회 조건의 여백은 보고서와 공유하며 컨트롤 높이와 본문 크기는 배포 밀도를 따른다.
  */
 /** 접힌 조회조건 바 아래에 요약으로 보여주는 개별 적용 조건 칩. */
 export interface ActiveFilterChip {
@@ -235,7 +235,7 @@ export function WorkListPage({
           >
             <summary
               ref={filterSummaryRef}
-              className="flex cursor-pointer list-none items-center gap-2 px-[var(--filter-pad)] py-2 marker:content-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="flex cursor-pointer list-none items-center gap-2 px-query-x py-2 marker:content-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <FilterHeading
                 id={filterHeadingId}
@@ -253,7 +253,7 @@ export function WorkListPage({
                 className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
               />
             </summary>
-            <div className="border-t border-border p-[var(--filter-pad)]">{filter}</div>
+            <div className="border-t border-border px-query-x py-query-y">{filter}</div>
           </details>
           {activeFilters && activeFilters.length > 0 && (
             <ul

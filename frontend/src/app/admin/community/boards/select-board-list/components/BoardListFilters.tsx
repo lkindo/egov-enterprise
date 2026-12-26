@@ -51,11 +51,11 @@ export const BoardListFilters = ({
   showPeriod = true,
 }: BoardListFiltersProps) => {
   return (
-    <div className="flex flex-row items-center gap-3 mb-4 bg-muted/50 p-6 rounded-lg border border-border shadow-inner">
-      <form onSubmit={onSearch} className="flex flex-col gap-3 w-full">
-        <div className="flex flex-col md:flex-row items-center gap-3 w-full">
+    <div className="mb-4 bg-muted/50 px-query-x py-query-y rounded-lg border border-border shadow-inner">
+      <form onSubmit={onSearch} className="flex flex-col gap-2 md:flex-row md:flex-wrap">
+        <div className="flex min-w-0 flex-col items-center gap-2 md:flex-[1_1_21rem] md:flex-row">
           <Select value={searchCnd} onValueChange={setSearchCnd}>
-              <SelectTrigger className="w-full md:w-[220px] !h-[var(--filter-control-h)] rounded-lg border border-input bg-card font-bold shadow-sm flex items-center leading-none" aria-label="검색 조건 선택">
+              <SelectTrigger className="w-full md:w-28 !h-[var(--filter-control-h)] rounded-lg border border-input bg-card font-bold shadow-sm flex items-center leading-none" aria-label="검색 조건 선택">
                 <SelectValue placeholder="검색 조건">{SEARCH_CND_LABELS[searchCnd]}</SelectValue>
               </SelectTrigger>
               {/*
@@ -70,7 +70,7 @@ export const BoardListFilters = ({
                 <SelectItem value="2">작성자</SelectItem>
               </SelectContent>
           </Select>
-          <div className="relative flex-1 group !h-[var(--filter-control-h)]">
+          <div className="relative w-full min-w-0 md:flex-1 group !h-[var(--filter-control-h)]">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground z-10 group-focus-within:text-primary transition-colors" />
             <Input
               id="board-search-input"
@@ -96,20 +96,20 @@ export const BoardListFilters = ({
           </div>
         </div>
 
-        <div className="flex flex-col md:flex-row items-center gap-3 w-full">
-          <div className="flex items-center gap-2 flex-1 w-full overflow-x-auto">
+        <div className="flex min-w-0 grow flex-col items-center gap-2 md:flex-row">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 md:w-auto md:grow">
             {showPeriod && (
             <Popover>
                 <PopoverTrigger asChild>
                   <Button
                     variant="outline"
                     className={cn(
-                      "!h-[var(--filter-control-h)] px-5 justify-start text-left font-bold rounded-lg border border-border bg-card shadow-sm w-full md:w-[220px] flex items-center leading-none",
+                      "!h-[var(--filter-control-h)] px-3 justify-start text-left font-bold rounded-lg border border-border bg-card shadow-sm w-full md:w-60 flex items-center leading-none",
                       !startDate && "text-muted-foreground"
                     )}
                     aria-label="기간 선택"
                   >
-                    <CalendarIcon className="mr-3 h-4 w-4 text-primary opacity-50 shrink-0" />
+                    <CalendarIcon className="h-4 w-4 text-primary opacity-50 shrink-0" />
                     <span className="text-sm truncate">
                       {startDate ? (
                         endDate ? (
@@ -166,7 +166,7 @@ export const BoardListFilters = ({
             )}
 
             <Select value={orderBy} onValueChange={setOrderBy}>
-                <SelectTrigger data-testid="board-sort-select" className="w-full md:w-[140px] !h-[var(--filter-control-h)] rounded-lg border border-input bg-card font-bold shadow-sm text-sm flex items-center leading-none" aria-label="정렬 방식 선택">
+                <SelectTrigger data-testid="board-sort-select" className="w-full md:w-36 !h-[var(--filter-control-h)] rounded-lg border border-input bg-card font-bold shadow-sm text-sm flex items-center leading-none" aria-label="정렬 방식 선택">
                   <ArrowUpDown className="mr-2 h-3.5 w-3.5 text-primary opacity-50 shrink-0" />
                   <SelectValue placeholder="정렬 방식">{ORDER_BY_LABELS[orderBy]}</SelectValue>
                 </SelectTrigger>
@@ -180,10 +180,10 @@ export const BoardListFilters = ({
 
           <div className="flex gap-2 w-full md:w-auto">
              {/* 색·호버는 다른 화면의 조회 막대(KeywordFilter)와 같은 버튼 변형이 정한다 — 높이만 이 막대의 입력 칸에 맞춘다. */}
-             <Button type="button" variant="outline" size="lg" onClick={onReset} className="!h-[var(--filter-control-h)] px-6" aria-label="필터 초기화">
+             <Button type="button" variant="outline" size="lg" onClick={onReset} className="!h-[var(--filter-control-h)] px-4" aria-label="필터 초기화">
                초기화
              </Button>
-             <Button type="submit" size="lg" className="flex-1 md:flex-none !h-[var(--filter-control-h)] px-6">
+             <Button type="submit" size="lg" className="flex-1 md:flex-none !h-[var(--filter-control-h)] px-4">
                <Search className="w-4 h-4 shrink-0" aria-hidden="true" /> 조회
              </Button>
           </div>
