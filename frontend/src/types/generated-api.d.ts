@@ -28876,6 +28876,10 @@ export interface operations {
         parameters: {
             query?: {
                 searchKeyword?: string;
+                /** @description 미열람 보고만 조회 */
+                unreadOnly?: boolean;
+                /** @description 지시 여부(true 지시 있음·false 지시 없음). 비우면 전체 */
+                instructed?: boolean;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
@@ -35665,6 +35669,10 @@ export interface operations {
     getReservationResources: {
         parameters: {
             query?: {
+                /** @description 자원 구분(ROOM 회의실·VHCL 차량). 비우면 전체 */
+                rsrcSeCd?: "ROOM" | "VHCL";
+                /** @description 사용 여부(Y 사용·N 사용 안 함). 비우면 전체 */
+                useYn?: string;
                 rsrcNm?: string;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
@@ -39528,6 +39536,12 @@ export interface operations {
         parameters: {
             query?: {
                 past?: boolean;
+                /** @description 자원 구분(ROOM 회의실·VHCL 차량). 비우면 전체 */
+                rsrcSeCd?: "ROOM" | "VHCL";
+                /** @description 취소 여부(true 취소됨·false 유효 예약). 비우면 전체 */
+                cancelled?: boolean;
+                /** @description 자원명 또는 사용 목적 검색어 */
+                searchKeyword?: string;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
@@ -39593,6 +39607,10 @@ export interface operations {
                 box: "RECEIVED" | "SENT";
                 /** @description 아직 읽지 않은 받은 보고만 */
                 unread?: boolean;
+                /** @description 보고 종류(WORK 업무 보고·MEMO 메모 보고). 비우면 전체 */
+                kind?: "WORK" | "MEMO";
+                /** @description 의견·지시 여부(true 있음·false 없음). 비우면 전체 */
+                answered?: boolean;
                 searchCondition?: string;
                 searchKeyword?: string;
                 searchUseYn?: string;
@@ -40722,6 +40740,10 @@ export interface operations {
         parameters: {
             query?: {
                 searchKeyword?: string;
+                /** @description 미열람 보고만 조회 */
+                unreadOnly?: boolean;
+                /** @description 지시 여부(true 지시 있음·false 지시 없음). 비우면 전체 */
+                instructed?: boolean;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
@@ -40784,6 +40806,10 @@ export interface operations {
         parameters: {
             query?: {
                 searchKeyword?: string;
+                /** @description 미열람 보고만 조회 */
+                unreadOnly?: boolean;
+                /** @description 지시 여부(true 지시 있음·false 지시 없음). 비우면 전체 */
+                instructed?: boolean;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */

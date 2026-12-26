@@ -1,20 +1,12 @@
 'use client';
 
 import { Badge } from '@/components/ui/badge';
+import { toDisplayYmd } from '@/lib/format-date';
 import { MemoReportInfo } from '@/services/business/memoreport/memoReportService';
 import { Column } from '@/app/components/ui/standard-data-table';
 
-export function buildMemoReportColumns(page: number, pageSize: number): Column<MemoReportInfo>[] {
+export function buildMemoReportColumns(): Column<MemoReportInfo>[] {
   return [
-    {
-      header: '번호',
-      accessor: (_, index) => (
-        <span className="font-mono text-xs font-bold text-muted-foreground">
-          {index !== undefined ? (index + 1 + (page - 1) * pageSize).toString().padStart(2, '0') : '-'}
-        </span>
-      ),
-      className: 'w-20 text-center'
-    },
     {
       header: '보고 제목',
       accessor: (report) => (
@@ -25,8 +17,8 @@ export function buildMemoReportColumns(page: number, pageSize: number): Column<M
               {report.rptTtl}
             </span>
           </div>
-          <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">
-            {report.memoRptYmd}
+          <span className="text-xs font-medium text-muted-foreground tabular-nums">
+            {toDisplayYmd(report.memoRptYmd)}
           </span>
         </div>
       )

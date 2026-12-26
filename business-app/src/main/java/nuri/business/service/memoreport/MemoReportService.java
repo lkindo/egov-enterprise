@@ -34,6 +34,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -69,28 +70,35 @@ public class MemoReportService {
      *
      * <p>일반 사용자는 {@code /my}(작성) · {@code /received}(수신) 경로를 쓴다.</p>
      */
-    public Page<MemoReportDto> getMemoReportList(String keyword, @NonNull Pageable pageable) {
+    public Page<MemoReportDto> getMemoReportList(String keyword, Boolean unreadOnly, Boolean instructed, @NonNull Pageable pageable) {
         Objects.requireNonNull(pageable);
         SecurityUtil.assertPermission("MEMO_RPT_READ_ALL");
-        return toDtoPage(memoReportRepository.searchByTitle(keyword != null ? keyword : "", newestFirst(pageable)));
+        return toDtoPage(memoReportRepository.searchAll(
+                titlePattern(keyword), Boolean.TRUE.equals(unreadOnly), instructedFilter(instructed), newestFirst(pageable)));
     }
 
-    /** 발신함. 검색어가 있으면 소유 스코프(userId) 안에서 제목 조건만 더한다 — 인가 범위는 넓어지지 않는다. */
+    /** 발신함. 검색어·열람·지시 조건은 소유 스코프(userId) 안에서만 좁힌다 — 인가 범위는 넓어지지 않는다. */
     public Page<MemoReportDto> getMyReportList(String writerId, String keyword, @NonNull Pageable pageable) {
-        Objects.requireNonNull(pageable);
-        Page<MemoReport> page = hasKeyword(keyword)
-                ? memoReportRepository.findByUserIdAndRptTtlContaining(writerId, keyword.trim(), newestFirst(pageable))
-                : memoReportRepository.findByUserId(writerId, newestFirst(pageable));
-        return toDtoPage(page);
+        return getMyReportList(writerId, keyword, null, null, pageable);
     }
 
-    /** 수신함. 발신함과 같이 제목 검색을 지원한다(소유 스코프는 rptrId 로 유지). */
-    public Page<MemoReportDto> getReceivedReportList(String rptUserId, String keyword, @NonNull Pageable pageable) {
+    public Page<MemoReportDto> getMyReportList(String writerId, String keyword, Boolean unreadOnly, Boolean instructed,
+            @NonNull Pageable pageable) {
         Objects.requireNonNull(pageable);
-        Page<MemoReport> page = hasKeyword(keyword)
-                ? memoReportRepository.findByRptrIdAndRptTtlContaining(rptUserId, keyword.trim(), newestFirst(pageable))
-                : memoReportRepository.findByRptrId(rptUserId, newestFirst(pageable));
-        return toDtoPage(page);
+        return toDtoPage(memoReportRepository.searchByWriter(
+                writerId, titlePattern(keyword), Boolean.TRUE.equals(unreadOnly), instructedFilter(instructed), newestFirst(pageable)));
+    }
+
+    /** 수신함. 발신함과 같이 소유 스코프(rptrId) 안에서만 제목·열람·지시 조건을 적용한다. */
+    public Page<MemoReportDto> getReceivedReportList(String rptUserId, String keyword, @NonNull Pageable pageable) {
+        return getReceivedReportList(rptUserId, keyword, null, null, pageable);
+    }
+
+    public Page<MemoReportDto> getReceivedReportList(String rptUserId, String keyword, Boolean unreadOnly, Boolean instructed,
+            @NonNull Pageable pageable) {
+        Objects.requireNonNull(pageable);
+        return toDtoPage(memoReportRepository.searchByRecipient(
+                rptUserId, titlePattern(keyword), Boolean.TRUE.equals(unreadOnly), instructedFilter(instructed), newestFirst(pageable)));
     }
 
     /**
@@ -102,8 +110,13 @@ public class MemoReportService {
                 : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(Sort.Direction.DESC, "memoRptSn"));
     }
 
-    private static boolean hasKeyword(String keyword) {
-        return keyword != null && !keyword.trim().isEmpty();
+    private static String titlePattern(String keyword) {
+        String trimmed = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        return "%" + trimmed.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+    }
+
+    private static String instructedFilter(Boolean instructed) {
+        return instructed == null ? "ALL" : (instructed ? "Y" : "N");
     }
 
     /**

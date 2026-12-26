@@ -65,14 +65,20 @@ public class WorkReportBoxSource implements ReportBoxSource {
 
     @Override
     public long count(ReportBoxQuery query) {
-        return query.received() ? reportRepository.countReceived(me(), query.unread(), query.titlePattern())
-                : reportRepository.countSent(myLoginId(), query.titlePattern());
+        String answeredFilter = answeredFilter(query.answered());
+        return query.received() ? reportRepository.countReceived(me(), query.unread(), answeredFilter, query.titlePattern())
+                : reportRepository.countSent(myLoginId(), answeredFilter, query.titlePattern());
     }
 
     @Override
     public List<ReportBoxKey> newest(ReportBoxQuery query, int limit) {
-        return query.received() ? reportRepository.findReceivedKeys(me(), query.unread(), query.titlePattern(), Limit.of(limit))
-                : reportRepository.findSentKeys(myLoginId(), query.titlePattern(), Limit.of(limit));
+        String answeredFilter = answeredFilter(query.answered());
+        return query.received() ? reportRepository.findReceivedKeys(me(), query.unread(), answeredFilter, query.titlePattern(), Limit.of(limit))
+                : reportRepository.findSentKeys(myLoginId(), answeredFilter, query.titlePattern(), Limit.of(limit));
+    }
+
+    private static String answeredFilter(Boolean answered) {
+        return answered == null ? "ALL" : (answered ? "Y" : "N");
     }
 
     @Override

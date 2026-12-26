@@ -83,22 +83,22 @@ describe('memoReportService generated instruction contract', () => {
       .mockResolvedValueOnce({ success: true, code: 'S000', message: '성공', data: null })
       .mockResolvedValueOnce({ success: true, code: 'S000', message: '성공', data: null });
 
-    await memoReportService.getMemoReports({ searchKeyword: '보고', page: 1, size: 10 });
-    await memoReportService.getMyReports({ page: 1, size: 10 });
-    await memoReportService.getReceivedReports({ page: 1, size: 10 });
+    await memoReportService.getMemoReports({ searchKeyword: '보고', unreadOnly: true, instructed: false, page: 1, size: 10 });
+    await memoReportService.getMyReports({ unreadOnly: true, page: 1, size: 10 });
+    await memoReportService.getReceivedReports({ instructed: true, page: 1, size: 10 });
     await memoReportService.getMemoReport(17);
     await memoReportService.createMemoReport(requestReport);
     await memoReportService.updateMemoReport(17, requestReport);
     await memoReportService.deleteMemoReport(17, 5);
 
     expect(client.getRaw).toHaveBeenNthCalledWith(1, 'memo-reports', {
-      params: { searchKeyword: '보고', page: 1, size: 10 },
+      params: { searchKeyword: '보고', unreadOnly: true, instructed: false, page: 1, size: 10 },
     });
     expect(client.getRaw).toHaveBeenNthCalledWith(2, 'memo-reports/my', {
-      params: { page: 1, size: 10 },
+      params: { unreadOnly: true, page: 1, size: 10 },
     });
     expect(client.getRaw).toHaveBeenNthCalledWith(3, 'memo-reports/received', {
-      params: { page: 1, size: 10 },
+      params: { instructed: true, page: 1, size: 10 },
     });
     expect(client.getRaw).toHaveBeenNthCalledWith(4, 'memo-reports/17', undefined);
     expect(client.requestRaw).toHaveBeenNthCalledWith(1, {

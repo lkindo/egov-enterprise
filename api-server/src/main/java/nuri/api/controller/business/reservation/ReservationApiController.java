@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import nuri.api.support.ConflictResponse;
 import nuri.api.support.PageRequests;
 import nuri.api.support.UnsortedPageable;
+import nuri.business.domain.reservation.ReservationResourceType;
 import nuri.business.service.reservation.ReservationService;
 import nuri.business.service.reservation.dto.ReservationCancelRequest;
 import nuri.business.service.reservation.dto.ReservationDto;
@@ -53,9 +54,12 @@ public class ReservationApiController {
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.reservation.ReservationApiController#getMyReservations')")
     public ResponseEntity<ApiResponse<PageResponse<ReservationDto>>> getMyReservations(
             @RequestParam(defaultValue = "false") boolean past,
+            @Parameter(description = "자원 구분(ROOM 회의실·VHCL 차량). 비우면 전체") @RequestParam(required = false) ReservationResourceType rsrcSeCd,
+            @Parameter(description = "취소 여부(true 취소됨·false 유효 예약). 비우면 전체") @RequestParam(required = false) Boolean cancelled,
+            @Parameter(description = "자원명 또는 사용 목적 검색어") @RequestParam(required = false) String searchKeyword,
             @PageableDefault(size = 20) @UnsortedPageable Pageable requestedPage) {
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(
-                reservationService.getMyReservations(past, PageRequests.unsorted(requestedPage)))));
+                reservationService.getMyReservations(past, rsrcSeCd, cancelled, searchKeyword, PageRequests.unsorted(requestedPage)))));
     }
 
     @Operation(summary = "예약 상세 조회", description = "예약자이거나 전체 조회 권한이 있어야 합니다. 아니면 없는 예약과 같은 404 입니다.")

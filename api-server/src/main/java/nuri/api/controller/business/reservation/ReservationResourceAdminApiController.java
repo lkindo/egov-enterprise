@@ -1,12 +1,14 @@
 package nuri.api.controller.business.reservation;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import nuri.api.support.ConflictResponse;
 import nuri.api.support.PageRequests;
 import nuri.api.support.UnsortedPageable;
+import nuri.business.domain.reservation.ReservationResourceType;
 import nuri.business.service.reservation.ReservationResourceService;
 import nuri.business.service.reservation.dto.ReservationResourceDto;
 import nuri.business.service.reservation.dto.ReservationResourceRequest;
@@ -40,10 +42,12 @@ public class ReservationResourceAdminApiController {
     @GetMapping
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.reservation.ReservationResourceAdminApiController#getReservationResources')")
     public ResponseEntity<ApiResponse<PageResponse<ReservationResourceDto>>> getReservationResources(
+            @Parameter(description = "자원 구분(ROOM 회의실·VHCL 차량). 비우면 전체") @RequestParam(required = false) ReservationResourceType rsrcSeCd,
+            @Parameter(description = "사용 여부(Y 사용·N 사용 안 함). 비우면 전체") @RequestParam(required = false) String useYn,
             @RequestParam(required = false) String rsrcNm,
             @PageableDefault(size = 10) @UnsortedPageable Pageable requestedPage) {
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(
-                resourceService.getResources(rsrcNm, PageRequests.unsorted(requestedPage)))));
+                resourceService.getResources(rsrcSeCd, useYn, rsrcNm, PageRequests.unsorted(requestedPage)))));
     }
 
     @Operation(summary = "예약 자원 등록")

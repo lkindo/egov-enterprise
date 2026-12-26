@@ -113,7 +113,7 @@ export const getMyReservationsOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: null,
-  querySchema: z.object({ "past": z.boolean().optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
+  querySchema: z.object({ "past": z.boolean().optional(), "rsrcSeCd": z.enum(["ROOM","VHCL"]).optional(), "cancelled": z.boolean().optional(), "searchKeyword": z.string().optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
   requestSchema: null,
   responseSchema: z.lazy(() => PageResponseReservationDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponseReservationDtoResponseSchema,

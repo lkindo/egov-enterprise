@@ -30,10 +30,15 @@ interface Page<T> {
 }
 interface MyReservationSearch {
   past: boolean;
+  rsrcSeCd?: 'ROOM' | 'VHCL';
+  cancelled?: boolean;
+  searchKeyword?: string;
   page: number;
   size: number;
 }
 interface ResourceSearch {
+  rsrcSeCd?: 'ROOM' | 'VHCL';
+  useYn?: 'Y' | 'N';
   rsrcNm?: string;
   page: number;
   size: number;

@@ -1,11 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { useToast } from '@/app/components/ui/toast';
@@ -21,6 +23,7 @@ import { useAppForm } from '@/hooks/useAppForm';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { canPermission } from '@/lib/auth/permissions';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { failureMessage } from '@/lib/safe-error-log';
 import { reservationKeys, reservationService, type ReservationResource } from '@/services/business/reservation/reservationService';
 import { ReservationResourceRequestSchema } from '@/types/generated-zod';
@@ -155,23 +158,80 @@ function ResourceFormDialog({ resource, onClose }: { resource?: ReservationResou
   );
 }
 
+const RESERVATION_RESOURCES_DEFAULTS = {
+  keyword: '',
+  rsrcSeCd: '',
+  useYn: '',
+  page: 1,
+  pageUnit: 10,
+};
+
 /** 예약해서 쓰는 회의실과 차량의 목록. 지난 예약이 가리키므로 지우는 기능은 없다. */
 export default function ReservationResourcesClient() {
   const { user } = useAuth();
   const canCreate = canPermission(user, 'RSRC_CREATE');
   const canUpdate = canPermission(user, 'RSRC_UPDATE');
-  const [keyword, setKeyword] = useState('');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const keywordInputRef = useRef<HTMLInputElement>(null);
+  const [resetToken, setResetToken] = useState(0);
+  const [listState, updateListState] = useSessionListState('reservation-resources', RESERVATION_RESOURCES_DEFAULTS);
+  const keyword = listState.keyword;
+  const rsrcSeCd: 'ROOM' | 'VHCL' | '' = listState.rsrcSeCd === 'ROOM' || listState.rsrcSeCd === 'VHCL' ? listState.rsrcSeCd : '';
+  const useYn: 'Y' | 'N' | '' = listState.useYn === 'Y' || listState.useYn === 'N' ? listState.useYn : '';
+  const page = listState.page;
+  const pageUnit = listState.pageUnit;
   const [editing, setEditing] = useState<ReservationResource | 'new' | null>(null);
-  const keyForPage = (next: number) => [...reservationKeys.resources, keyword, next, pageSize] as const;
+  const keyForPage = (next: number) => [...reservationKeys.resources, rsrcSeCd, useYn, keyword, next, pageUnit] as const;
   const resources = useQuery({
-    queryKey: [...reservationKeys.resources, keyword, page, pageSize],
-    queryFn: () => reservationService.getResources({ rsrcNm: keyword || undefined, page, size: pageSize }),
+    queryKey: [...reservationKeys.resources, rsrcSeCd, useYn, keyword, page, pageUnit],
+    queryFn: () => reservationService.getResources({
+      ...(rsrcSeCd ? { rsrcSeCd } : {}),
+      ...(useYn ? { useYn } : {}),
+      rsrcNm: keyword || undefined,
+      page,
+      size: pageUnit,
+    }),
     throwOnError: false,
   });
-  const recovering = useQueryPageClamp({ query: resources, page, size: pageSize, keyForPage, onPageChange: setPage });
+  const recovering = useQueryPageClamp({ query: resources, page, size: pageUnit, keyForPage, onPageChange: (next) => updateListState({ page: next }) });
   const total = resources.data?.total ?? 0;
+  const rows = resources.data?.list ?? [];
+  const hasExtraFilter = Boolean(rsrcSeCd) || Boolean(useYn);
+  const baseEmpty = '등록된 회의실이나 차량이 없습니다.';
+  const emptyMessage = keyword.trim()
+    ? (hasExtraFilter ? `"${keyword.trim()}" 및 선택한 조건에 맞는 예약 자원이 없습니다.` : emptyResultMessage(keyword, baseEmpty))
+    : (hasExtraFilter ? '선택한 조건에 맞는 예약 자원이 없습니다.' : emptyResultMessage(keyword, baseEmpty));
+  const isEmptyRefreshing = resources.isPlaceholderData && resources.isFetching && rows.length === 0;
+
+  const handleReset = () => {
+    updateListState({ keyword: '', rsrcSeCd: '', useYn: '', page: 1 });
+    setResetToken((prev) => prev + 1);
+  };
+
+  const activeFilters: ActiveFilterChip[] = [];
+  if (rsrcSeCd) {
+    activeFilters.push({ id: 'rsrcSeCd', label: `구분: ${resourceTypeLabel(rsrcSeCd)}`, onClear: () => updateListState({ rsrcSeCd: '', page: 1 }) });
+  }
+  if (useYn) {
+    activeFilters.push({ id: 'useYn', label: `사용 여부: ${useYn === 'Y' ? '사용' : '사용 안 함'}`, onClear: () => updateListState({ useYn: '', page: 1 }) });
+  }
+  if (keyword.trim()) {
+    activeFilters.push({
+      id: 'keyword',
+      label: `이름: "${keyword.trim()}"`,
+      onClear: () => {
+        updateListState({ keyword: '', page: 1 });
+        setResetToken((prev) => prev + 1);
+      },
+    });
+  }
+
+  const recoveryActions: EmptyRecoveryAction[] = [];
+  if (rsrcSeCd) {
+    recoveryActions.push({ id: 'clear-type', label: '전체 구분에서 찾기', onClick: () => updateListState({ rsrcSeCd: '', page: 1 }) });
+  }
+  if (useYn) {
+    recoveryActions.push({ id: 'clear-use-yn', label: '사용 여부 조건 해제', onClick: () => updateListState({ useYn: '', page: 1 }) });
+  }
 
   const columns: Column<ReservationResource>[] = [
     { header: '구분', className: 'w-24', accessor: (item) => resourceTypeLabel(item.rsrcSeCd) },
@@ -194,27 +254,80 @@ export default function ReservationResourcesClient() {
       description="예약해서 쓰는 회의실과 차량을 등록하고 고칩니다."
       breadcrumbItems={[{ label: '관리 센터' }, { label: '업무 지원' }, { label: '예약 자원 관리' }]}
       filterStateKey="reservation-resources"
+      activeFilters={activeFilters}
       totalCount={resources.data === undefined ? undefined : total}
       actions={canCreate && <Button type="button" size="sm" onClick={() => setEditing('new')}><Plus size={16} aria-hidden="true" /> 예약 자원 등록</Button>}
-      filter={<KeywordFilter label="이름" placeholder="이름으로 검색" value={keyword} onSearch={(next) => { setPage(1); setKeyword(next); }} />}
+      filter={(
+        <KeywordFilter
+          label="이름"
+          placeholder="이름으로 검색"
+          maxLength={300}
+          value={keyword}
+          resetToken={resetToken}
+          inputRef={keywordInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          onSearch={(next) => updateListState({ keyword: next, page: 1 })}
+          onReset={handleReset}
+          leading={(
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="group" aria-label="자원 구분" className={SEGMENT_LIST_CLASS}>
+                {[{ value: '', label: '전체 구분' }, ...RESOURCE_TYPES].map((option) => (
+                  <button
+                    key={option.value || 'all'}
+                    type="button"
+                    aria-pressed={rsrcSeCd === option.value}
+                    className={segmentItemClass(rsrcSeCd === option.value)}
+                    onClick={() => updateListState({ rsrcSeCd: option.value, page: 1 })}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <div role="group" aria-label="사용 여부" className={SEGMENT_LIST_CLASS}>
+                {([['', '전체 상태'], ['Y', '사용'], ['N', '사용 안 함']] as const).map(([value, label]) => (
+                  <button
+                    key={value || 'all'}
+                    type="button"
+                    aria-pressed={useYn === value}
+                    className={segmentItemClass(useYn === value)}
+                    onClick={() => updateListState({ useYn: value, page: 1 })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        />
+      )}
     >
       <StandardDataTable
         accessibleLabel="예약 자원 목록"
         columns={columns}
-        data={resources.data?.list ?? []}
+        data={rows}
         keyField="rsrcSn"
         loading={resources.isPending || recovering}
+        refreshing={resources.isPlaceholderData && resources.isFetching}
         error={resources.isError ? resources.error : null}
         onRetry={() => { void resources.refetch(); }}
-        emptyMessage={emptyResultMessage(keyword, '등록된 회의실이나 차량이 없습니다.')}
+        emptyMessage={emptyMessage}
         pagination={{
           currentPage: page,
-          totalPages: Math.ceil(total / pageSize),
-          onPageChange: setPage,
-          pageSize,
-          onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+          totalPages: Math.ceil(total / pageUnit),
+          onPageChange: (next) => updateListState({ page: next }),
+          pageSize: pageUnit,
+          onPageSizeChange: (size) => updateListState({ pageUnit: size, page: 1 }),
         }}
       />
+      {!resources.isPending && !recovering && !resources.isError && !isEmptyRefreshing && rows.length === 0 && (Boolean(keyword.trim()) || hasExtraFilter) && (
+        <EmptyRecoveryBar
+          actions={recoveryActions}
+          onResetAll={handleReset}
+          focusTargetRef={keywordInputRef}
+        />
+      )}
       {editing && <ResourceFormDialog key={editing === 'new' ? 'new' : editing.rsrcSn} resource={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
     </WorkListPage>
   );

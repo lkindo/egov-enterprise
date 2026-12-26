@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -163,5 +164,15 @@ class MemoReportBoxSourceTest {
             assertThat(item.answered()).isTrue();
         });
         verify(service, never()).getMemoReport(anyLong());
+    }
+
+    @Test
+    @DisplayName("지시 여부 필터를 센티널 값으로 저장소에 전달한다")
+    void forwardsAnsweredSentinelToRepository() {
+        signIn("boss", "MEMO_RPT_READ");
+        source.count(new ReportBoxQuery(true, true, true, "%%"));
+        source.newest(new ReportBoxQuery(false, false, false, "%%"), 5);
+        verify(reports).countReceived("E_boss", true, "Y", "%%");
+        verify(reports).findSentKeys(eq("E_boss"), eq("N"), eq("%%"), any());
     }
 }

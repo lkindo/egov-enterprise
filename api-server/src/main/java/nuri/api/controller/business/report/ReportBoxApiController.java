@@ -42,9 +42,11 @@ public class ReportBoxApiController {
     public ResponseEntity<ApiResponse<PageResponse<ReportBoxItem>>> getReportBox(
             @Parameter(description = "받은 보고(RECEIVED)나 보낸 보고(SENT)") @RequestParam Box box,
             @Parameter(description = "아직 읽지 않은 받은 보고만") @RequestParam(defaultValue = "false") boolean unread,
+            @Parameter(description = "보고 종류(WORK 업무 보고·MEMO 메모 보고). 비우면 전체") @RequestParam(required = false) ReportBoxKind kind,
+            @Parameter(description = "의견·지시 여부(true 있음·false 없음). 비우면 전체") @RequestParam(required = false) Boolean answered,
             @Valid @ModelAttribute BaseSearchDto searchDto) {
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(
-                reportBoxService.getReports(box == Box.RECEIVED, unread, searchDto.getSearchKeyword(), searchDto.toPageable()))));
+                reportBoxService.getReports(box == Box.RECEIVED, unread, kind, answered, searchDto.getSearchKeyword(), searchDto.toPageable()))));
     }
 
     @Operation(summary = "보고함 상세", description = "받은 사람이 처음 열면 읽은 때를 적습니다. 내가 보내거나 받은 보고가 아니면 404 입니다.")

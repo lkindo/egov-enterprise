@@ -24,6 +24,8 @@ const show = () => render(
 
 describe('예약 자원 관리', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     for (const mock of Object.values(mocks)) if (vi.isMockFunction(mock)) mock.mockReset();
     mocks.permissions = ['RSRC_READ', 'RSRC_CREATE', 'RSRC_UPDATE'];
     mocks.getResources.mockResolvedValue({ list: [VAN], total: 1 });
@@ -85,5 +87,34 @@ describe('예약 자원 관리', () => {
     show();
     expect(await screen.findByText('승합차 12가3456')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /등록|수정/ })).not.toBeInTheDocument();
+  });
+
+  it('자원 구분·사용 여부 즉시 필터, 초안 안내, 0건 복구 및 Esc 초기화를 제공한다', async () => {
+    show();
+    await screen.findByRole('cell', { name: '승합차 12가3456' });
+
+    fireEvent.click(screen.getByRole('button', { name: '차량' }));
+    await waitFor(() => expect(mocks.getResources).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rsrcSeCd: 'VHCL', page: 1, size: 10 }),
+    ));
+    fireEvent.click(screen.getByRole('button', { name: '사용 안 함' }));
+    await waitFor(() => expect(mocks.getResources).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rsrcSeCd: 'VHCL', useYn: 'N', page: 1, size: 10 }),
+    ));
+
+    mocks.getResources.mockResolvedValue({ list: [], total: 0 });
+    fireEvent.change(screen.getByRole('textbox', { name: '이름' }), { target: { value: '없는차량' } });
+    expect(await screen.findByText('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+
+    expect(await screen.findByText('"없는차량" 및 선택한 조건에 맞는 예약 자원이 없습니다.')).toBeInTheDocument();
+    const recovery = await screen.findByTestId('empty-recovery-bar');
+    expect(within(recovery).getByRole('button', { name: '전체 구분에서 찾기' })).toBeInTheDocument();
+    expect(within(recovery).getByRole('button', { name: '사용 여부 조건 해제' })).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole('textbox', { name: '이름' }), { key: 'Escape' });
+    await waitFor(() => expect(mocks.getResources).toHaveBeenLastCalledWith(
+      { rsrcNm: undefined, page: 1, size: 10 },
+    ));
   });
 });

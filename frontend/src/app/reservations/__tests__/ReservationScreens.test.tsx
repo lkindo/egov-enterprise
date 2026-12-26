@@ -36,6 +36,8 @@ const row = (name: string) => screen.findByRole('listitem', { name });
 
 describe('시간표', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     for (const mock of Object.values(mocks)) if (vi.isMockFunction(mock)) mock.mockReset();
     mocks.permissions = ['RSVT_READ'];
     mocks.today = '20261224';
@@ -114,10 +116,32 @@ describe('시간표', () => {
     show(<ReservationTimetableClient todayYmd="20261224" />);
     expect(await screen.findByRole('link', { name: '예약 자원 관리' })).toHaveAttribute('href', '/admin/operation/resources');
   });
+
+  it('예약 내비게이션을 헤더 아래로 분리하고 구분 필터는 유지하되 날짜는 유지하지 않으며 0건 복구를 제공한다', async () => {
+    mocks.getTimetable.mockResolvedValue({ ymd: '20261224', rows: [ROOM] });
+    const view = show(<ReservationTimetableClient todayYmd="20261224" />);
+    await row('대회의실');
+    expect(within(screen.getByTestId('work-list-navigation')).getByRole('navigation', { name: '예약 화면' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '차량' }));
+    expect(await screen.findByText('등록된 차량이 없습니다.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '다음 날' }));
+    await waitFor(() => expect(mocks.getTimetable).toHaveBeenLastCalledWith('20261225'));
+
+    view.unmount();
+    show(<ReservationTimetableClient todayYmd="20261224" />);
+    expect(await screen.findByText('등록된 차량이 없습니다.')).toBeInTheDocument();
+    expect(screen.getByLabelText('조회할 날짜')).toHaveValue('2026-12-24');
+
+    fireEvent.click(screen.getByRole('button', { name: '전체 구분 보기' }));
+    expect(await row('대회의실')).toBeInTheDocument();
+  });
 });
 
 describe('내 예약', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     for (const mock of Object.values(mocks)) if (vi.isMockFunction(mock)) mock.mockReset();
     mocks.getMine.mockImplementation(async ({ past }: { past: boolean }) => (past
       ? { list: [{ ...DETAIL, rsvtSn: 7, rsvtNm: '취소한 회의', changeable: false, rsvtRtrcnDt: '2026-12-01T10:00:00' }], total: 1 }
@@ -165,5 +189,54 @@ describe('내 예약', () => {
     fireEvent.click(await screen.findByRole('button', { name: /대회의실 .* 상세$/ }));
     expect(await screen.findByRole('dialog', { name: '회의실 예약' })).toBeInTheDocument();
     expect(mocks.get).toHaveBeenCalledWith(31);
+  });
+
+  it('내 예약 전환을 navigation 슬롯에 두고 구분·취소 상태·키워드 필터와 0건 복구 막대를 제공한다', async () => {
+    show(<MyReservationsClient />);
+    await screen.findByText('주간 회의');
+    expect(within(screen.getByTestId('work-list-navigation')).getByRole('navigation', { name: '예약 화면' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '차량' }));
+    await waitFor(() => expect(mocks.getMine).toHaveBeenLastCalledWith(
+      expect.objectContaining({ past: false, rsrcSeCd: 'VHCL', page: 1, size: 20 }),
+    ));
+    fireEvent.click(screen.getByRole('button', { name: '취소 예약' }));
+    await waitFor(() => expect(mocks.getMine).toHaveBeenLastCalledWith(
+      expect.objectContaining({ past: false, rsrcSeCd: 'VHCL', cancelled: true, page: 1, size: 20 }),
+    ));
+
+    mocks.getMine.mockResolvedValue({ list: [], total: 0 });
+    fireEvent.change(screen.getByRole('textbox', { name: '자원·목적' }), { target: { value: '출장' } });
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+
+    expect(await screen.findByText('"출장" 및 선택한 조건에 맞는 예약이 없습니다.')).toBeInTheDocument();
+    const recovery = await screen.findByTestId('empty-recovery-bar');
+    expect(within(recovery).getByRole('button', { name: '전체 구분에서 찾기' })).toBeInTheDocument();
+    expect(within(recovery).getByRole('button', { name: '예약 상태 조건 해제' })).toBeInTheDocument();
+
+    fireEvent.click(within(recovery).getByRole('button', { name: '조건 모두 지우기' }));
+    await waitFor(() => expect(mocks.getMine).toHaveBeenLastCalledWith({ past: false, page: 1, size: 20 }));
+  });
+
+  it('지난 예약·2쪽·유효 예약 상태에서 나갔다 다시 들어오면 앞으로의 예약 1쪽부터 기본 조건으로 연다', async () => {
+    mocks.getMine.mockImplementation(async () => ({
+      list: [{ ...DETAIL, started: false }],
+      total: 40,
+    }));
+    const view = show(<MyReservationsClient />);
+    await screen.findByText('주간 회의');
+
+    fireEvent.click(screen.getByRole('button', { name: '지난 예약' }));
+    fireEvent.click(screen.getByRole('button', { name: '유효 예약' }));
+    await waitFor(() => expect(mocks.getMine).toHaveBeenLastCalledWith({ past: true, cancelled: false, page: 1, size: 20 }));
+
+    fireEvent.click(await screen.findByRole('button', { name: '다음 페이지' }));
+    await waitFor(() => expect(mocks.getMine).toHaveBeenLastCalledWith({ past: true, cancelled: false, page: 2, size: 20 }));
+
+    view.unmount();
+    mocks.getMine.mockClear();
+
+    show(<MyReservationsClient />);
+    await waitFor(() => expect(mocks.getMine).toHaveBeenCalledWith({ past: false, page: 1, size: 20 }));
   });
 });

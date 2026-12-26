@@ -426,7 +426,7 @@ class MemoReportServiceTest {
         __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_INSTRUCT"))
                 .thenReturn(instruct);
         Pageable pageable = PageRequest.of(0, 10, NEWEST_FIRST);
-        given(memoReportRepository.findByRptrId("recipient", pageable)).willReturn(new PageImpl<>(List.of(report)));
+        given(memoReportRepository.searchByRecipient("recipient", "%%", false, "ALL", pageable)).willReturn(new PageImpl<>(List.of(report)));
 
         MemoReportDto dto = memoReportService.getReceivedReportList("recipient", null, pageable).getContent().getFirst();
 
@@ -498,16 +498,16 @@ class MemoReportServiceTest {
                 .rptrId(scope.equals("received") ? "esntl-reader" : "esntl-deleted").build();
         var page = new PageImpl<>(List.of(first, second), pageable, 7);
         switch (scope) {
-            case "all" -> given(memoReportRepository.searchByTitle("보고", pageable)).willReturn(page);
-            case "my" -> given(memoReportRepository.findByUserIdAndRptTtlContaining("esntl-writer", "보고", pageable)).willReturn(page);
-            case "received" -> given(memoReportRepository.findByRptrIdAndRptTtlContaining("esntl-reader", "보고", pageable)).willReturn(page);
+            case "all" -> given(memoReportRepository.searchAll("%보고%", false, "ALL", pageable)).willReturn(page);
+            case "my" -> given(memoReportRepository.searchByWriter("esntl-writer", "%보고%", false, "ALL", pageable)).willReturn(page);
+            case "received" -> given(memoReportRepository.searchByRecipient("esntl-reader", "%보고%", false, "ALL", pageable)).willReturn(page);
             default -> throw new IllegalArgumentException(scope);
         }
         given(userDisplayNameLookup.findDisplayNames(anyCollection())).willReturn(Map.of(
                 "esntl-writer", "보고 작성자", "esntl-reader", "보고 수신자"));
 
         Page<MemoReportDto> result = switch (scope) {
-            case "all" -> memoReportService.getMemoReportList("보고", pageable);
+            case "all" -> memoReportService.getMemoReportList("보고", null, null, pageable);
             case "my" -> memoReportService.getMyReportList("esntl-writer", "보고", pageable);
             default -> memoReportService.getReceivedReportList("esntl-reader", "보고", pageable);
         };
@@ -556,7 +556,7 @@ class MemoReportServiceTest {
         __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.assertPermission("MEMO_RPT_READ_ALL"))
                 .thenThrow(new BusinessException(CommonErrorCode.ACCESS_DENIED));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> memoReportService.getMemoReportList(null, PageRequest.of(0, 10)))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> memoReportService.getMemoReportList(null, null, null, PageRequest.of(0, 10)))
                 .isInstanceOf(BusinessException.class);
 
         org.mockito.Mockito.verifyNoInteractions(memoReportRepository, userDisplayNameLookup);
@@ -567,102 +567,83 @@ class MemoReportServiceTest {
     void listsDefaultToNewestFirst() {
         // 정렬 없는 페이지 조회는 DB 가 순서를 보장하지 않아 페이지 사이에 같은 보고가 겹치거나 빠졌다.
         Pageable newest = PageRequest.of(1, 10, NEWEST_FIRST);
-        given(memoReportRepository.searchByTitle(eq(""), eq(newest))).willReturn(new PageImpl<>(List.of()));
-        given(memoReportRepository.findByUserId(eq("u1"), eq(newest))).willReturn(new PageImpl<>(List.of()));
-        given(memoReportRepository.findByRptrId(eq("u1"), eq(newest))).willReturn(new PageImpl<>(List.of()));
+        given(memoReportRepository.searchAll(eq("%%"), eq(false), eq("ALL"), eq(newest))).willReturn(new PageImpl<>(List.of()));
+        given(memoReportRepository.searchByWriter(eq("u1"), eq("%%"), eq(false), eq("ALL"), eq(newest))).willReturn(new PageImpl<>(List.of()));
+        given(memoReportRepository.searchByRecipient(eq("u1"), eq("%%"), eq(false), eq("ALL"), eq(newest))).willReturn(new PageImpl<>(List.of()));
 
-        memoReportService.getMemoReportList(null, PageRequest.of(1, 10));
+        memoReportService.getMemoReportList(null, null, null, PageRequest.of(1, 10));
         memoReportService.getMyReportList("u1", null, PageRequest.of(1, 10));
         memoReportService.getReceivedReportList("u1", null, PageRequest.of(1, 10));
 
-        org.mockito.Mockito.verify(memoReportRepository).searchByTitle("", newest);
-        org.mockito.Mockito.verify(memoReportRepository).findByUserId("u1", newest);
-        org.mockito.Mockito.verify(memoReportRepository).findByRptrId("u1", newest);
+        org.mockito.Mockito.verify(memoReportRepository).searchAll("%%", false, "ALL", newest);
+        org.mockito.Mockito.verify(memoReportRepository).searchByWriter("u1", "%%", false, "ALL", newest);
+        org.mockito.Mockito.verify(memoReportRepository).searchByRecipient("u1", "%%", false, "ALL", newest);
 
         Pageable byTitle = PageRequest.of(0, 10, Sort.by("rptTtl"));
-        given(memoReportRepository.findByUserId(eq("u1"), eq(byTitle))).willReturn(new PageImpl<>(List.of()));
+        given(memoReportRepository.searchByWriter(eq("u1"), eq("%%"), eq(false), eq("ALL"), eq(byTitle))).willReturn(new PageImpl<>(List.of()));
         memoReportService.getMyReportList("u1", null, byTitle);
-        org.mockito.Mockito.verify(memoReportRepository).findByUserId("u1", byTitle);
+        org.mockito.Mockito.verify(memoReportRepository).searchByWriter("u1", "%%", false, "ALL", byTitle);
         org.mockito.Mockito.verifyNoInteractions(userDisplayNameLookup);
     }
 
     @Test
     @DisplayName("메모보고 전체 목록 조회 - 관리자 가드 통과 시 제목 검색으로 위임")
     void getMemoReportList() {
-        // given
         Pageable pageable = PageRequest.of(0, 10, NEWEST_FIRST);
         MemoReport entity = MemoReport.builder().memoRptSn(1L).build();
-        // 검색어 null 은 빈 문자열로 정규화되어 전달된다(널이면 LIKE 가 전건 누락된다)
-        given(memoReportRepository.searchByTitle(eq(""), eq(pageable))).willReturn(new PageImpl<>(List.of(entity)));
+        given(memoReportRepository.searchAll(eq("%%"), eq(false), eq("ALL"), eq(pageable))).willReturn(new PageImpl<>(List.of(entity)));
 
-        // when
-        Page<MemoReportDto> result = memoReportService.getMemoReportList(null, pageable);
+        Page<MemoReportDto> result = memoReportService.getMemoReportList(null, null, null, pageable);
 
-        // then
         assertThat(result.getContent()).hasSize(1);
-        // 조직 전체 열람은 관리자 전용이어야 한다(컨트롤러 @PreAuthorize 와 짝을 이루는 2차 가드)
         __secUtilMock.verify(() -> nuri.business.security.util.SecurityUtil.assertPermission("MEMO_RPT_READ_ALL"));
     }
 
     @Test
     @DisplayName("내가 작성한 메모보고 목록 조회")
     void getMyReportList() {
-        // given
         String writerId = "user1";
         Pageable pageable = PageRequest.of(0, 10, NEWEST_FIRST);
         MemoReport entity = MemoReport.builder().memoRptSn(1L).userId(writerId).build();
-        given(memoReportRepository.findByUserId(eq(writerId), eq(pageable))).willReturn(new PageImpl<>(List.of(entity)));
+        given(memoReportRepository.searchByWriter(eq(writerId), eq("%%"), eq(false), eq("ALL"), eq(pageable))).willReturn(new PageImpl<>(List.of(entity)));
 
-        // when
         Page<MemoReportDto> result = memoReportService.getMyReportList(writerId, null, pageable);
 
-        // then
         assertThat(result.getContent()).hasSize(1);
     }
 
     @Test
-    @DisplayName("발신함·수신함 검색어가 실제로 제목을 좁힌다 — 소유 스코프는 유지된다")
+    @DisplayName("발신함·수신함 검색어와 미열람·지시 여부 필터가 소유 스코프 안에서 전달된다")
     void scopedListsApplyTitleSearch() {
-        /*
-         * [2026-08-29] 종전에는 두 목록에 검색 변형이 없었고 컨트롤러도 searchKeyword 를
-         * 선언하지 않아, 화면이 보낸 검색어를 Spring 이 조용히 버렸다 — 기본 탭(수신함)에서
-         * 무엇을 입력해도 목록이 그대로였다. 오류가 아니라 '변하지 않음' 이라 사용자는 검색이
-         * 된 줄 안다.
-         *
-         * 소유 스코프(userId/rptrId)가 유지되는지도 함께 본다 — 검색을 붙이며 인가 범위가
-         * 넓어지면 안 된다.
-         */
         Pageable pageable = PageRequest.of(0, 10, NEWEST_FIRST);
         MemoReport mine = MemoReport.builder().memoRptSn(1L).userId("user1").build();
         MemoReport received = MemoReport.builder().memoRptSn(2L).rptrId("user1").build();
 
-        given(memoReportRepository.findByUserIdAndRptTtlContaining(eq("user1"), eq("보고"), eq(pageable)))
+        given(memoReportRepository.searchByWriter(eq("user1"), eq("%보고%"), eq(false), eq("ALL"), eq(pageable)))
                 .willReturn(new PageImpl<>(List.of(mine)));
-        given(memoReportRepository.findByRptrIdAndRptTtlContaining(eq("user1"), eq("보고"), eq(pageable)))
+        given(memoReportRepository.searchByRecipient(eq("user1"), eq("%보고%"), eq(false), eq("ALL"), eq(pageable)))
                 .willReturn(new PageImpl<>(List.of(received)));
+        given(memoReportRepository.searchByRecipient(eq("user1"), eq("%100!%!_a!!%"), eq(true), eq("N"), eq(pageable)))
+                .willReturn(new PageImpl<>(List.of(received)));
+        given(memoReportRepository.searchByWriter(eq("user1"), eq("%%"), eq(false), eq("Y"), eq(pageable)))
+                .willReturn(new PageImpl<>(List.of(mine)));
 
         assertThat(memoReportService.getMyReportList("user1", "보고", pageable).getContent()).hasSize(1);
         assertThat(memoReportService.getReceivedReportList("user1", "보고", pageable).getContent()).hasSize(1);
-
-        // 공백만 있는 검색어는 조건으로 보지 않는다 — 전체 목록과 같아야 한다.
-        given(memoReportRepository.findByUserId(eq("user1"), eq(pageable)))
-                .willReturn(new PageImpl<>(List.of(mine)));
-        assertThat(memoReportService.getMyReportList("user1", "   ", pageable).getContent()).hasSize(1);
+        assertThat(memoReportService.getReceivedReportList("user1", " 100%_A! ", true, false, pageable).getContent()).hasSize(1);
+        assertThat(memoReportService.getMyReportList("user1", "   ", false, true, pageable).getContent()).hasSize(1);
     }
 
     @Test
     @DisplayName("내가 받은 메모보고 목록 조회")
     void getReceivedReportList() {
-        // given
         String reportrId = "user1";
         Pageable pageable = PageRequest.of(0, 10, NEWEST_FIRST);
         MemoReport entity = MemoReport.builder().memoRptSn(1L).rptrId(reportrId).build();
-        given(memoReportRepository.findByRptrId(eq(reportrId), eq(pageable))).willReturn(new PageImpl<>(List.of(entity)));
+        given(memoReportRepository.searchByRecipient(eq(reportrId), eq("%%"), eq(false), eq("ALL"), eq(pageable))).willReturn(new PageImpl<>(List.of(entity)));
 
-        // when
         Page<MemoReportDto> result = memoReportService.getReceivedReportList(reportrId, null, pageable);
 
-        // then
         assertThat(result.getContent()).hasSize(1);
     }
 
@@ -1327,7 +1308,7 @@ class MemoReportServiceTest {
         Pageable pageable = PageRequest.of(0, 10, NEWEST_FIRST);
         MemoReport entity = MemoReport.builder().memoRptSn(1L).userId("esntl-me").build();
         entity.setFrstRgtrId("login-me");
-        given(memoReportRepository.findByUserId(eq("esntl-me"), eq(pageable)))
+        given(memoReportRepository.searchByWriter(eq("esntl-me"), eq("%%"), eq(false), eq("ALL"), eq(pageable)))
                 .willReturn(new PageImpl<>(List.of(entity)));
         __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_READ_ALL")).thenReturn(false);
         __secUtilMock.when(nuri.business.security.util.SecurityUtil::getCurrentLoginId)
@@ -1346,7 +1327,7 @@ class MemoReportServiceTest {
         Pageable pageable = PageRequest.of(0, 10, NEWEST_FIRST);
         MemoReport entity = MemoReport.builder().memoRptSn(1L).rptrId("esntl-me").build();
         entity.setFrstRgtrId("login-someone-else");
-        given(memoReportRepository.findByRptrId(eq("esntl-me"), eq(pageable)))
+        given(memoReportRepository.searchByRecipient(eq("esntl-me"), eq("%%"), eq(false), eq("ALL"), eq(pageable)))
                 .willReturn(new PageImpl<>(List.of(entity)));
         __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_READ_ALL")).thenReturn(false);
         __secUtilMock.when(nuri.business.security.util.SecurityUtil::getCurrentLoginId)
@@ -1365,13 +1346,13 @@ class MemoReportServiceTest {
         Pageable pageable = PageRequest.of(0, 10, NEWEST_FIRST);
         MemoReport entity = MemoReport.builder().memoRptSn(1L).build();
         entity.setFrstRgtrId("login-someone-else");
-        given(memoReportRepository.searchByTitle(eq(""), eq(pageable)))
+        given(memoReportRepository.searchAll(eq("%%"), eq(false), eq("ALL"), eq(pageable)))
                 .willReturn(new PageImpl<>(List.of(entity)));
         __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_READ_ALL")).thenReturn(true);
 
         __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_UPDATE_ALL")).thenReturn(true);
 
-        Page<MemoReportDto> result = memoReportService.getMemoReportList(null, pageable);
+        Page<MemoReportDto> result = memoReportService.getMemoReportList(null, null, null, pageable);
 
         assertThat(result.getContent().get(0).getEditable()).isTrue();
     }
@@ -1384,7 +1365,7 @@ class MemoReportServiceTest {
         Pageable pageable = PageRequest.of(0, 10, NEWEST_FIRST);
         // 감사 컬럼이 비어 있으면 assertOwnerOrPermission 도 통과시키지 않는다(현재 loginId 와 null 은 같을 수 없다).
         MemoReport entity = MemoReport.builder().memoRptSn(1L).userId("esntl-me").build();
-        given(memoReportRepository.findByUserId(eq("esntl-me"), eq(pageable)))
+        given(memoReportRepository.searchByWriter(eq("esntl-me"), eq("%%"), eq(false), eq("ALL"), eq(pageable)))
                 .willReturn(new PageImpl<>(List.of(entity)));
         __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_READ_ALL")).thenReturn(false);
         __secUtilMock.when(nuri.business.security.util.SecurityUtil::getCurrentLoginId)

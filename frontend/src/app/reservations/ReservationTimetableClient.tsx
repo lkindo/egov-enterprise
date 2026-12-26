@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { PageHeader } from '@/app/components/layout/page-header';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
 import { ReservationDetailDialog } from '@/components/business/reservation/ReservationDetailDialog';
 import { ReservationFormDialog, type NewReservation } from '@/components/business/reservation/ReservationFormDialog';
@@ -28,11 +29,13 @@ import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
 import { getTodayYmd } from '@/lib/date/today-ymd';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { cn } from '@/lib/utils';
 import { reservationKeys, reservationService, type TimetableBooking, type TimetableRow } from '@/services/business/reservation/reservationService';
 
 const HOURS = [0, 3, 6, 9, 12, 15, 18, 21];
 const TYPE_FILTERS = [{ value: '', label: '전체' }, ...RESOURCE_TYPES] as const;
+const TIMETABLE_DEFAULTS = { type: '' };
 
 /** 볼 수 있는 사람에게만 예약자와 목적이 실려 온다. 나머지는 예약된 시간만 보인다. */
 function bookingLabel(booking: TimetableBooking): string {
@@ -109,7 +112,9 @@ export default function ReservationTimetableClient({ todayYmd }: { todayYmd: str
   const canBook = canPermission(user, 'RSVT_CREATE');
   const canManageResources = canOpenPage(user, '/admin/operation/resources');
   const [date, setDate] = useState(toDate(todayYmd));
-  const [type, setType] = useState<string>('');
+  const allTypeButtonRef = useRef<HTMLButtonElement>(null);
+  const [listState, updateListState] = useSessionListState('reservation-timetable', TIMETABLE_DEFAULTS);
+  const type = listState.type === 'ROOM' || listState.type === 'VHCL' ? listState.type : '';
   const [openSn, setOpenSn] = useState<number | null>(null);
   const [creating, setCreating] = useState<NewReservation | null>(null);
   const timetable = useQuery({
@@ -120,7 +125,8 @@ export default function ReservationTimetableClient({ todayYmd }: { todayYmd: str
     refetchOnWindowFocus: true,
     throwOnError: false,
   });
-  const rows = (timetable.data?.rows ?? []).filter((row) => !type || row.rsrcSeCd === type);
+  const allRows = timetable.data?.rows ?? [];
+  const rows = allRows.filter((row) => !type || row.rsrcSeCd === type);
   // 화면을 켜 둔 채 자정이 지날 수 있어 누를 때 오늘을 다시 센다.
   const book = (rsrcSn?: number) => {
     const today = toDate(getTodayYmd());
@@ -128,17 +134,16 @@ export default function ReservationTimetableClient({ todayYmd }: { todayYmd: str
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
+        className="mb-0"
         title="회의실·차량 예약"
         breadcrumbs={[{ label: '나의 업무' }, { label: '회의실·차량 예약' }]}
-        actions={(
-          <div className="flex flex-wrap items-center gap-2">
-            <ReservationNav current="/reservations" />
-            {canBook && <Button type="button" size="sm" onClick={() => book()}><Plus size={16} aria-hidden="true" /> 예약</Button>}
-          </div>
-        )}
+        actions={canBook ? <Button type="button" size="sm" onClick={() => book()}><Plus size={16} aria-hidden="true" /> 예약</Button> : undefined}
       />
+      <div data-testid="work-list-navigation">
+        <ReservationNav current="/reservations" />
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" size="icon" aria-label="이전 날" onClick={() => setDate(shiftDate(date, -1))}><ChevronLeft size={16} aria-hidden="true" /></Button>
@@ -148,7 +153,14 @@ export default function ReservationTimetableClient({ todayYmd }: { todayYmd: str
         </div>
         <div role="group" aria-label="구분" className={SEGMENT_LIST_CLASS}>
           {TYPE_FILTERS.map((option) => (
-            <button key={option.value} type="button" aria-pressed={type === option.value} className={segmentItemClass(type === option.value)} onClick={() => setType(option.value)}>
+            <button
+              key={option.value}
+              ref={option.value === '' ? allTypeButtonRef : undefined}
+              type="button"
+              aria-pressed={type === option.value}
+              className={segmentItemClass(type === option.value)}
+              onClick={() => updateListState({ type: option.value })}
+            >
               {option.label}
             </button>
           ))}
@@ -164,10 +176,18 @@ export default function ReservationTimetableClient({ todayYmd }: { todayYmd: str
             <Button type="button" variant="outline" size="sm" onClick={() => { void timetable.refetch(); }}>다시 시도</Button>
           </div>
         ) : rows.length === 0 ? (
-          <p className="py-6 text-sm text-muted-foreground">
-            {type ? `등록된 ${resourceTypeLabel(type)}이 없습니다.` : '예약할 회의실이나 차량이 아직 등록되지 않았습니다.'}
-            {canManageResources && <> <Link href="/admin/operation/resources" className="text-primary underline underline-offset-4">예약 자원 관리</Link>에서 등록하세요.</>}
-          </p>
+          <div className="space-y-3 py-6">
+            <p className="text-sm text-muted-foreground">
+              {type ? `등록된 ${resourceTypeLabel(type)}이 없습니다.` : '예약할 회의실이나 차량이 아직 등록되지 않았습니다.'}
+              {canManageResources && <> <Link href="/admin/operation/resources" className="text-primary underline underline-offset-4">예약 자원 관리</Link>에서 등록하세요.</>}
+            </p>
+            {type !== '' && allRows.length > 0 && (
+              <EmptyRecoveryBar
+                actions={[{ id: 'show-all-types', label: '전체 구분 보기', onClick: () => updateListState({ type: '' }) }]}
+                focusTargetRef={allTypeButtonRef}
+              />
+            )}
+          </div>
         ) : (
           <>
             <div aria-hidden="true" className="hidden pt-3 lg:grid lg:grid-cols-[14rem_1fr] lg:gap-4">

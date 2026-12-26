@@ -318,4 +318,20 @@ class ReservationServiceTest {
                 .containsExactly("인사 회의", "감사 회의");
         assertCode(() -> service.getTimetable(""), CommonErrorCode.INVALID_INPUT_VALUE);
     }
+
+    @Test
+    @DisplayName("내 예약 목록은 본인 범위 안에서 자원 구분·취소 여부·이스케이프 검색어를 전달한다")
+    void filtersMyReservationsWithinOwnerScope() {
+        var pageable = org.springframework.data.domain.PageRequest.of(0, 20);
+        when(reservations.findUpcoming(eq("A"), any(), eq("ROOM"), eq("N"), eq("%100!%!_회의!!%"), eq(pageable)))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(booked)));
+        when(reservations.findPast(eq("A"), any(), eq("ALL"), eq("Y"), eq("%%"), eq(pageable)))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of()));
+
+        assertThat(service.getMyReservations(false, ReservationResourceType.ROOM, false, " 100%_회의! ", pageable).getContent())
+                .hasSize(1);
+        assertThat(service.getMyReservations(true, null, true, "  ", pageable).getContent()).isEmpty();
+        verify(reservations).findUpcoming(eq("A"), any(), eq("ROOM"), eq("N"), eq("%100!%!_회의!!%"), eq(pageable));
+        verify(reservations).findPast(eq("A"), any(), eq("ALL"), eq("Y"), eq("%%"), eq(pageable));
+    }
 }

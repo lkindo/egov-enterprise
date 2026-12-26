@@ -1,24 +1,38 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
 import { ReportBoxDetailDialog, opinionLabel } from '@/components/business/report/ReportBoxDetailDialog';
 import { ReportBoxNav } from '@/components/business/report/ReportBoxNav';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
+import { useAuth } from '@/contexts/AuthContext';
+import { canOpenPage } from '@/lib/auth/page-access';
 import { toDisplayYmd } from '@/lib/format-date';
 import { subscribeNotificationsChanged } from '@/lib/notifications/notification-sync';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { linkedReport, reportKey, reportKindLabel } from '@/services/business/report/report-reference';
 import { reportBoxKeys, reportBoxService, type ReportBox, type ReportBoxItem, type ReportReference } from '@/services/business/report/reportBoxService';
 
 /** 서버(ReportBoxService)가 앞에서부터 넘겨 주는 건수의 한도. */
 const MAX_DEPTH = 10_000;
+
+const REPORT_BOX_DEFAULTS = {
+  keyword: '',
+  unread: 'N',
+  kind: '',
+  answered: '',
+  page: 1,
+  pageUnit: 20,
+};
 
 function statusOf(item: ReportBoxItem, box: ReportBox) {
   if (box === 'RECEIVED' && !item.read) return <Badge>안 읽음</Badge>;
@@ -31,11 +45,21 @@ function statusOf(item: ReportBoxItem, box: ReportBox) {
 /** 받은 보고함과 보낸 보고함. 업무 보고와 메모 보고가 등록한 순서로 섞여 보인다. */
 export default function ReportBoxClient({ box }: { box: ReportBox }) {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const canReadMemo = canOpenPage(user, '/admin/operation/memo-reports');
   const received = box === 'RECEIVED';
-  const [keyword, setKeyword] = useState('');
-  const [unread, setUnread] = useState(false);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const keywordInputRef = useRef<HTMLInputElement>(null);
+  const [resetToken, setResetToken] = useState(0);
+  const [listState, updateListState] = useSessionListState(`report-box:${box}`, REPORT_BOX_DEFAULTS);
+  const keyword = listState.keyword;
+  const unread = received && listState.unread === 'Y';
+  const effectiveKind: 'WORK' | 'MEMO' | '' = canReadMemo && (listState.kind === 'WORK' || listState.kind === 'MEMO')
+    ? listState.kind
+    : '';
+  const answeredFilter: 'Y' | 'N' | '' = listState.answered === 'Y' || listState.answered === 'N' ? listState.answered : '';
+  const answered = answeredFilter === 'Y' ? true : answeredFilter === 'N' ? false : undefined;
+  const page = listState.page;
+  const pageUnit = listState.pageUnit;
   const pathname = usePathname();
   const link = useSearchParams()?.get('report') ?? null;
   const [opened, setOpened] = useState<ReportReference | null>(() => linkedReport(link));
@@ -49,11 +73,17 @@ export default function ReportBoxClient({ box }: { box: ReportBox }) {
   useEffect(() => {
     if (link !== null) window.history.replaceState(null, '', pathname ?? '/reports');
   }, [link, pathname]);
-  const condition = { box, unread, searchKeyword: keyword || undefined };
-  const keyForPage = (next: number) => [...reportBoxKeys.list(condition), next, pageSize] as const;
+  const condition = {
+    box,
+    unread,
+    ...(effectiveKind ? { kind: effectiveKind } : {}),
+    ...(answered !== undefined ? { answered } : {}),
+    searchKeyword: keyword || undefined,
+  };
+  const keyForPage = (next: number) => [...reportBoxKeys.list(condition), next, pageUnit] as const;
   const reports = useQuery({
-    queryKey: [...reportBoxKeys.list(condition), page, pageSize],
-    queryFn: () => reportBoxService.getReports({ ...condition, page, size: pageSize }),
+    queryKey: [...reportBoxKeys.list(condition), page, pageUnit],
+    queryFn: () => reportBoxService.getReports({ ...condition, page, size: pageUnit }),
     // 도착 알림이 여는 화면이라 들어오거나 돌아올 때마다 다시 읽는다.
     staleTime: 0,
     refetchOnWindowFocus: true,
@@ -63,11 +93,61 @@ export default function ReportBoxClient({ box }: { box: ReportBox }) {
   useEffect(() => subscribeNotificationsChanged('center', () => {
     void queryClient.invalidateQueries({ queryKey: reportBoxKeys.lists });
   }), [queryClient]);
-  const recovering = useQueryPageClamp({ query: reports, page, size: pageSize, keyForPage, onPageChange: setPage });
+  const recovering = useQueryPageClamp({ query: reports, page, size: pageUnit, keyForPage, onPageChange: (next) => updateListState({ page: next }) });
   const total = reports.data?.total ?? 0;
   const beyondDepth = total > MAX_DEPTH;
   // 번호는 종류 안에서만 하나다.
   const rows = (reports.data?.list ?? []).map((item) => ({ ...item, rowId: reportKey(item) }));
+
+  const answeredGroupLabel = canReadMemo ? '의견·지시 여부' : '의견 여부';
+  const answeredYesLabel = canReadMemo ? '의견·지시 있음' : '의견 있음';
+  const answeredNoLabel = canReadMemo ? '의견·지시 없음' : '의견 없음';
+  const hasExtraFilter = unread || Boolean(effectiveKind) || answered !== undefined;
+  const baseEmpty = received
+    ? (unread ? '안 읽은 보고가 없습니다.' : '받은 보고가 없습니다.')
+    : '받는 사람을 정해 보낸 보고가 없습니다.';
+  const emptyMessage = keyword.trim()
+    ? (hasExtraFilter ? `"${keyword.trim()}" 및 선택한 조건에 맞는 보고가 없습니다.` : emptyResultMessage(keyword, baseEmpty))
+    : (hasExtraFilter ? '선택한 조건에 맞는 보고가 없습니다.' : emptyResultMessage(keyword, baseEmpty));
+  const isEmptyRefreshing = reports.isPlaceholderData && reports.isFetching && rows.length === 0;
+
+  const handleReset = () => {
+    updateListState({ keyword: '', unread: 'N', kind: '', answered: '', page: 1 });
+    setResetToken((prev) => prev + 1);
+  };
+
+  const activeFilters: ActiveFilterChip[] = [];
+  if (unread) {
+    activeFilters.push({ id: 'unread', label: '안 읽은 것만', onClear: () => updateListState({ unread: 'N', page: 1 }) });
+  }
+  if (effectiveKind) {
+    activeFilters.push({ id: 'kind', label: `종류: ${reportKindLabel(effectiveKind)}`, onClear: () => updateListState({ kind: '', page: 1 }) });
+  }
+  if (answeredFilter) {
+    activeFilters.push({
+      id: 'answered',
+      label: `${answeredGroupLabel}: ${answeredFilter === 'Y' ? answeredYesLabel : answeredNoLabel}`,
+      onClear: () => updateListState({ answered: '', page: 1 }),
+    });
+  }
+  if (keyword.trim()) {
+    activeFilters.push({ id: 'keyword', label: `제목: "${keyword.trim()}"`, onClear: () => { updateListState({ keyword: '', page: 1 }); setResetToken((prev) => prev + 1); } });
+  }
+
+  const recoveryActions: EmptyRecoveryAction[] = [];
+  if (unread) {
+    recoveryActions.push({ id: 'clear-unread', label: '안 읽은 것만 해제', onClick: () => updateListState({ unread: 'N', page: 1 }) });
+  }
+  if (effectiveKind) {
+    recoveryActions.push({ id: 'clear-kind', label: '전체 종류에서 찾기', onClick: () => updateListState({ kind: '', page: 1 }) });
+  }
+  if (answered !== undefined) {
+    recoveryActions.push({
+      id: 'clear-answered',
+      label: canReadMemo ? '의견·지시 조건 해제' : '의견 조건 해제',
+      onClick: () => updateListState({ answered: '', page: 1 }),
+    });
+  }
 
   const columns: Column<ReportBoxItem & { rowId: string }>[] = [
     { header: '종류', className: 'whitespace-nowrap lg:w-28', accessor: (item) => reportKindLabel(item.kind) },
@@ -96,15 +176,62 @@ export default function ReportBoxClient({ box }: { box: ReportBox }) {
       title={received ? '받은 보고' : '보낸 보고'}
       description={received ? '나에게 온 업무 보고와 메모 보고를 읽고 의견을 남깁니다.' : '받는 사람을 정해 보낸 보고를 누가 읽었고 무엇을 남겼는지 봅니다.'}
       breadcrumbItems={[{ label: '나의 업무' }, { label: '보고함', href: received ? undefined : '/reports' }, ...(received ? [] : [{ label: '보낸 보고' }])]}
-      filterStateKey="report-box"
+      filterStateKey={`report-box:${box}`}
+      activeFilters={activeFilters}
       totalCount={reports.data === undefined ? undefined : total}
-      actions={<ReportBoxNav current={received ? '/reports' : '/reports/sent'} />}
-      filter={<KeywordFilter label="제목" placeholder="제목으로 검색" value={keyword} onSearch={(next) => { setPage(1); setKeyword(next); }} />}
-      toolbarActions={received && (
-        <label className="flex items-center gap-2 text-sm">
-          <Checkbox checked={unread} onCheckedChange={(checked) => { setPage(1); setUnread(checked === true); }} />
-          안 읽은 것만
-        </label>
+      navigation={<ReportBoxNav current={received ? '/reports' : '/reports/sent'} />}
+      filter={(
+        <KeywordFilter
+          label="제목"
+          placeholder="제목으로 검색"
+          maxLength={255}
+          value={keyword}
+          resetToken={resetToken}
+          inputRef={keywordInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          onSearch={(next) => updateListState({ keyword: next, page: 1 })}
+          onReset={handleReset}
+          leading={(
+            <div className="flex flex-wrap items-center gap-2">
+              {canReadMemo && (
+                <div role="group" aria-label="보고 종류" className={SEGMENT_LIST_CLASS}>
+                  {([['', '전체 종류'], ['WORK', '업무 보고'], ['MEMO', '메모 보고']] as const).map(([value, label]) => (
+                    <button
+                      key={value || 'all'}
+                      type="button"
+                      aria-pressed={effectiveKind === value}
+                      className={segmentItemClass(effectiveKind === value)}
+                      onClick={() => updateListState({ kind: value, page: 1 })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div role="group" aria-label={answeredGroupLabel} className={SEGMENT_LIST_CLASS}>
+                {([['', '전체 상태'], ['Y', answeredYesLabel], ['N', answeredNoLabel]] as const).map(([value, label]) => (
+                  <button
+                    key={value || 'all'}
+                    type="button"
+                    aria-pressed={answeredFilter === value}
+                    className={segmentItemClass(answeredFilter === value)}
+                    onClick={() => updateListState({ answered: value, page: 1 })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {received && (
+                <label className="flex items-center gap-2 whitespace-nowrap text-sm">
+                  <Checkbox checked={unread} onCheckedChange={(checked) => updateListState({ unread: checked === true ? 'Y' : 'N', page: 1 })} />
+                  안 읽은 것만
+                </label>
+              )}
+            </div>
+          )}
+        />
       )}
     >
       <StandardDataTable
@@ -119,15 +246,22 @@ export default function ReportBoxClient({ box }: { box: ReportBox }) {
         onRowClick={(item) => setOpened(item)}
         rowActionLabel={(item) => `${reportKindLabel(item.kind)} ${item.title ?? ''} 열기`}
         rowActionText="열기"
-        emptyMessage={emptyResultMessage(keyword, received ? (unread ? '안 읽은 보고가 없습니다.' : '받은 보고가 없습니다.') : '받는 사람을 정해 보낸 보고가 없습니다.')}
+        emptyMessage={emptyMessage}
         pagination={{
           currentPage: page,
-          totalPages: beyondDepth ? Math.floor(MAX_DEPTH / pageSize) : Math.ceil(total / pageSize),
-          onPageChange: setPage,
-          pageSize,
-          onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+          totalPages: beyondDepth ? Math.floor(MAX_DEPTH / pageUnit) : Math.ceil(total / pageUnit),
+          onPageChange: (next) => updateListState({ page: next }),
+          pageSize: pageUnit,
+          onPageSizeChange: (size) => updateListState({ pageUnit: size, page: 1 }),
         }}
       />
+      {!reports.isPending && !recovering && !reports.isError && !isEmptyRefreshing && rows.length === 0 && (Boolean(keyword.trim()) || hasExtraFilter) && (
+        <EmptyRecoveryBar
+          actions={recoveryActions}
+          onResetAll={handleReset}
+          focusTargetRef={keywordInputRef}
+        />
+      )}
       {beyondDepth && <p className="text-xs text-muted-foreground">최근 1만 건까지만 넘겨 볼 수 있습니다. 그보다 오래된 보고는 제목으로 찾아 주세요.</p>}
       {opened && <ReportBoxDetailDialog key={reportKey(opened)} reference={opened} onClose={close} />}
     </WorkListPage>

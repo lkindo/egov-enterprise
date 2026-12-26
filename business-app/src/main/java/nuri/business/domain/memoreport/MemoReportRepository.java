@@ -42,38 +42,48 @@ public interface MemoReportRepository extends JpaRepository<MemoReport, Long> {
     @Query("select new nuri.business.domain.memoreport.MemoReportParties(m.userId, m.rptrId) from MemoReport m where m.memoRptSn = :memoRptSn")
     Optional<MemoReportParties> findParties(@Param("memoRptSn") Long memoRptSn);
 
-    Page<MemoReport> findByUserId(String userId, Pageable pageable);
-    Page<MemoReport> findByRptrId(String rptrId, Pageable pageable);
+    String LIST_FILTER = "lower(m.rptTtl) like :title escape '!'"
+            + " and (:unreadOnly = false or m.rptrInqDt is null)"
+            + " and (:instructedFilter = 'ALL'"
+            + " or (:instructedFilter = 'Y' and coalesce(length(trim(m.drctnMttr)), 0) > 0)"
+            + " or (:instructedFilter = 'N' and coalesce(length(trim(m.drctnMttr)), 0) = 0))";
 
-    /* 발신함·수신함의 제목 검색 — 소유 스코프(userId/rptrId)는 그대로 두고 제목 조건만 더한다. */
-    Page<MemoReport> findByUserIdAndRptTtlContaining(String userId, String rptTtl, Pageable pageable);
-    Page<MemoReport> findByRptrIdAndRptTtlContaining(String rptrId, String rptTtl, Pageable pageable);
+    @Query("select m from MemoReport m where " + LIST_FILTER)
+    Page<MemoReport> searchAll(@Param("title") String titlePattern, @Param("unreadOnly") boolean unreadOnly,
+            @Param("instructedFilter") String instructedFilter, Pageable pageable);
 
-    /**
-     * 제목 부분일치 검색(관리자 전용 전건 조회 경로에서 사용).
-     *
-     * @param keyword 제목 부분일치. 빈 문자열이면 전체(널은 전달하지 않는다)
-     */
-    @Query("SELECT m FROM MemoReport m WHERE m.rptTtl LIKE CONCAT('%', :keyword, '%')")
-    Page<MemoReport> searchByTitle(@Param("keyword") String keyword, Pageable pageable);
+    @Query("select m from MemoReport m where m.userId = :userId and " + LIST_FILTER)
+    Page<MemoReport> searchByWriter(@Param("userId") String userId, @Param("title") String titlePattern,
+            @Param("unreadOnly") boolean unreadOnly, @Param("instructedFilter") String instructedFilter, Pageable pageable);
+
+    @Query("select m from MemoReport m where m.rptrId = :rptrId and " + LIST_FILTER)
+    Page<MemoReport> searchByRecipient(@Param("rptrId") String rptrId, @Param("title") String titlePattern,
+            @Param("unreadOnly") boolean unreadOnly, @Param("instructedFilter") String instructedFilter, Pageable pageable);
 
     /* ---- 보고함(ADR-0073) — 내가 받거나 보낸 것만, 등록 시각 순으로 번호를 내준다 */
 
     String BOX_KEY = "select new nuri.foundation.core.report.ReportBoxKey(nuri.foundation.core.report.ReportBoxKind.MEMO, m.memoRptSn, m.crtDt) ";
     String BOX_RECEIVED = "from MemoReport m where m.rptrId = :me and (:unread = false or m.rptrInqDt is null)";
     String BOX_SENT = "from MemoReport m where m.userId = :me";
+    String BOX_ANSWERED = " and (:answeredFilter = 'ALL'"
+            + " or (:answeredFilter = 'Y' and coalesce(length(trim(m.drctnMttr)), 0) > 0)"
+            + " or (:answeredFilter = 'N' and coalesce(length(trim(m.drctnMttr)), 0) = 0))";
     String BOX_TITLE = " and lower(m.rptTtl) like :title escape '!'";
     String BOX_ORDER = " order by case when m.crtDt is null then 1 else 0 end, m.crtDt desc, m.memoRptSn desc";
 
-    @Query(BOX_KEY + BOX_RECEIVED + BOX_TITLE + BOX_ORDER)
-    List<ReportBoxKey> findReceivedKeys(@Param("me") String esntlId, @Param("unread") boolean unread, @Param("title") String titlePattern, Limit limit);
+    @Query(BOX_KEY + BOX_RECEIVED + BOX_ANSWERED + BOX_TITLE + BOX_ORDER)
+    List<ReportBoxKey> findReceivedKeys(@Param("me") String esntlId, @Param("unread") boolean unread,
+            @Param("answeredFilter") String answeredFilter, @Param("title") String titlePattern, Limit limit);
 
-    @Query("select count(m) " + BOX_RECEIVED + BOX_TITLE)
-    long countReceived(@Param("me") String esntlId, @Param("unread") boolean unread, @Param("title") String titlePattern);
+    @Query("select count(m) " + BOX_RECEIVED + BOX_ANSWERED + BOX_TITLE)
+    long countReceived(@Param("me") String esntlId, @Param("unread") boolean unread,
+            @Param("answeredFilter") String answeredFilter, @Param("title") String titlePattern);
 
-    @Query(BOX_KEY + BOX_SENT + BOX_TITLE + BOX_ORDER)
-    List<ReportBoxKey> findSentKeys(@Param("me") String esntlId, @Param("title") String titlePattern, Limit limit);
+    @Query(BOX_KEY + BOX_SENT + BOX_ANSWERED + BOX_TITLE + BOX_ORDER)
+    List<ReportBoxKey> findSentKeys(@Param("me") String esntlId,
+            @Param("answeredFilter") String answeredFilter, @Param("title") String titlePattern, Limit limit);
 
-    @Query("select count(m) " + BOX_SENT + BOX_TITLE)
-    long countSent(@Param("me") String esntlId, @Param("title") String titlePattern);
+    @Query("select count(m) " + BOX_SENT + BOX_ANSWERED + BOX_TITLE)
+    long countSent(@Param("me") String esntlId,
+            @Param("answeredFilter") String answeredFilter, @Param("title") String titlePattern);
 }

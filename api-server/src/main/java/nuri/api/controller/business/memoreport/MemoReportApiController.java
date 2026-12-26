@@ -33,8 +33,10 @@ public class MemoReportApiController {
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.memoreport.MemoReportApiController#getMemoReports')")
     public ResponseEntity<ApiResponse<PageResponse<MemoReportDto>>> getMemoReports(
             @RequestParam(required = false) String searchKeyword,
+            @Parameter(description = "미열람 보고만 조회") @RequestParam(required = false) Boolean unreadOnly,
+            @Parameter(description = "지시 여부(true 지시 있음·false 지시 없음). 비우면 전체") @RequestParam(required = false) Boolean instructed,
             @PageableDefault(size = 10) Pageable pageable) {
-        Page<MemoReportDto> result = memoReportService.getMemoReportList(searchKeyword, pageable);
+        Page<MemoReportDto> result = memoReportService.getMemoReportList(searchKeyword, unreadOnly, instructed, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(result)));
     }
 
@@ -43,10 +45,11 @@ public class MemoReportApiController {
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.memoreport.MemoReportApiController#getMyReports')")
     public ResponseEntity<ApiResponse<PageResponse<MemoReportDto>>> getMyReports(
             @AuthenticationPrincipal UserDetails userDetails,
-            // [2026-08-29] 화면이 보내던 검색어를 실제로 받는다 — 종전에는 선언이 없어 조용히 버려졌다.
             @RequestParam(required = false) String searchKeyword,
+            @Parameter(description = "미열람 보고만 조회") @RequestParam(required = false) Boolean unreadOnly,
+            @Parameter(description = "지시 여부(true 지시 있음·false 지시 없음). 비우면 전체") @RequestParam(required = false) Boolean instructed,
             @PageableDefault(size = 10) Pageable pageable) {
-        Page<MemoReportDto> result = memoReportService.getMyReportList(userDetails.getUsername(), searchKeyword, pageable);
+        Page<MemoReportDto> result = memoReportService.getMyReportList(userDetails.getUsername(), searchKeyword, unreadOnly, instructed, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(result)));
     }
 
@@ -56,8 +59,10 @@ public class MemoReportApiController {
     public ResponseEntity<ApiResponse<PageResponse<MemoReportDto>>> getReceivedReports(
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestParam(required = false) String searchKeyword,
+            @Parameter(description = "미열람 보고만 조회") @RequestParam(required = false) Boolean unreadOnly,
+            @Parameter(description = "지시 여부(true 지시 있음·false 지시 없음). 비우면 전체") @RequestParam(required = false) Boolean instructed,
             @PageableDefault(size = 10) Pageable pageable) {
-        Page<MemoReportDto> result = memoReportService.getReceivedReportList(userDetails.getUsername(), searchKeyword, pageable);
+        Page<MemoReportDto> result = memoReportService.getReceivedReportList(userDetails.getUsername(), searchKeyword, unreadOnly, instructed, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(result)));
     }
 

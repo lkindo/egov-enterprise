@@ -37,7 +37,7 @@ export const getReportBoxOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: null,
-  querySchema: z.object({ "box": z.enum(["RECEIVED","SENT"]), "unread": z.boolean().optional(), "searchCondition": z.string().min(0).max(255).optional(), "searchKeyword": z.string().min(0).max(255).optional(), "searchUseYn": z.string().min(0).max(1).optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional(), "searchKeywordFrom": z.string().optional(), "searchKeywordTo": z.string().optional() }).strict(),
+  querySchema: z.object({ "box": z.enum(["RECEIVED","SENT"]), "unread": z.boolean().optional(), "kind": z.enum(["WORK","MEMO"]).optional(), "answered": z.boolean().optional(), "searchCondition": z.string().min(0).max(255).optional(), "searchKeyword": z.string().min(0).max(255).optional(), "searchUseYn": z.string().min(0).max(1).optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional(), "searchKeywordFrom": z.string().optional(), "searchKeywordTo": z.string().optional() }).strict(),
   requestSchema: null,
   responseSchema: z.lazy(() => PageResponseReportBoxItemResponseSchema),
   envelopeSchema: ApiResponsePageResponseReportBoxItemResponseSchema,

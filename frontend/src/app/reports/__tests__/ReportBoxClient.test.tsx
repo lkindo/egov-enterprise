@@ -5,8 +5,11 @@ import { announceNotificationsChanged } from '@/lib/notifications/notification-s
 import type * as ReportBoxServiceModule from '@/services/business/report/reportBoxService';
 import ReportBoxClient from '../ReportBoxClient';
 
-const mocks = vi.hoisted(() => ({ permissions: ['WORK_RPT_READ', 'WORK_RPT_UPDATE'], getReports: vi.fn(), open: vi.fn(), saveOpinion: vi.fn(), toast: vi.fn(), confirm: vi.fn(), search: '' }));
+const mocks = vi.hoisted(() => ({ permissions: ['WORK_RPT_READ', 'WORK_RPT_UPDATE'], canOpenMemoReports: false, getReports: vi.fn(), open: vi.fn(), saveOpinion: vi.fn(), toast: vi.fn(), confirm: vi.fn(), search: '' }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/reports', useSearchParams: () => new URLSearchParams(mocks.search) }));
+vi.mock('@/lib/auth/page-access', () => ({
+  canOpenPage: (_user: unknown, href: string) => href === '/admin/operation/memo-reports' && mocks.canOpenMemoReports,
+}));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'member', authorizationVersion: '1', permissions: mocks.permissions } }),
   useOptionalAuth: () => ({ user: { id: 'member', authorizationVersion: '1', permissions: mocks.permissions } }),
@@ -30,8 +33,11 @@ const show = (box: 'RECEIVED' | 'SENT', client = new QueryClient({ defaultOption
 
 describe('보고함', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     for (const mock of Object.values(mocks)) if (vi.isMockFunction(mock)) mock.mockReset();
     mocks.permissions = ['WORK_RPT_READ', 'WORK_RPT_UPDATE'];
+    mocks.canOpenMemoReports = false;
     mocks.search = '';
     mocks.getReports.mockResolvedValue({ list: [WORK, MEMO], total: 2 });
     mocks.open.mockResolvedValue(DETAIL);
@@ -148,5 +154,49 @@ describe('보고함', () => {
     mocks.getReports.mockResolvedValue({ list: [{ ...WORK, reportSn: 6, title: '새로 온 보고' }, WORK, MEMO], total: 3 });
     act(() => { announceNotificationsChanged('header'); });
     expect(await screen.findByText('새로 온 보고')).toBeInTheDocument();
+  });
+
+  it('보고함 전환은 navigation 슬롯에 배치하고 MEMO_RPT_READ 가 없으면 종류 필터를 숨긴다', async () => {
+    show('RECEIVED');
+    await screen.findByText('주간 업무');
+    const navSlot = screen.getByTestId('work-list-navigation');
+    expect(within(navSlot).getByRole('navigation', { name: '보고함' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: '보고 종류' })).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: '의견 여부' })).toBeInTheDocument();
+  });
+
+  it('MEMO_RPT_READ 보유 시 종류·의견·지시·안 읽음 필터와 0건 복구 막대를 제공하고 초기화가 모든 조건을 비운다', async () => {
+    mocks.canOpenMemoReports = true;
+    show('RECEIVED');
+    await screen.findByText('주간 업무');
+    expect(screen.getByRole('group', { name: '보고 종류' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '메모 보고' }));
+    await waitFor(() => expect(mocks.getReports).toHaveBeenLastCalledWith(
+      expect.objectContaining({ box: 'RECEIVED', kind: 'MEMO', page: 1 }),
+    ));
+    fireEvent.click(screen.getByRole('button', { name: '의견·지시 있음' }));
+    await waitFor(() => expect(mocks.getReports).toHaveBeenLastCalledWith(
+      expect.objectContaining({ box: 'RECEIVED', kind: 'MEMO', answered: true, page: 1 }),
+    ));
+    fireEvent.click(screen.getByRole('checkbox', { name: '안 읽은 것만' }));
+
+    mocks.getReports.mockResolvedValue({ list: [], total: 0 });
+    fireEvent.change(screen.getByRole('textbox', { name: '제목' }), { target: { value: '없는제목' } });
+    expect(await screen.findByText('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+
+    expect(await screen.findByText('"없는제목" 및 선택한 조건에 맞는 보고가 없습니다.')).toBeInTheDocument();
+    const recovery = await screen.findByTestId('empty-recovery-bar');
+    expect(within(recovery).getByRole('button', { name: '안 읽은 것만 해제' })).toBeInTheDocument();
+    expect(within(recovery).getByRole('button', { name: '전체 종류에서 찾기' })).toBeInTheDocument();
+    expect(within(recovery).getByRole('button', { name: '의견·지시 조건 해제' })).toBeInTheDocument();
+
+    // Esc(IME 비조합)로 전체 초기화
+    fireEvent.keyDown(screen.getByRole('textbox', { name: '제목' }), { key: 'Escape' });
+    await waitFor(() => expect(mocks.getReports).toHaveBeenLastCalledWith(
+      { box: 'RECEIVED', unread: false, searchKeyword: undefined, page: 1, size: 20 },
+    ));
+    expect(screen.getByRole('checkbox', { name: '안 읽은 것만' })).not.toBeChecked();
   });
 });

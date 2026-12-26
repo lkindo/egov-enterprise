@@ -66,41 +66,50 @@ class MemoReportApiControllerTest {
     @Test
     @DisplayName("메모보고 목록 조회 - 성공")
     void getMemoReports_success() throws Exception {
-        when(memoReportService.getMemoReportList(any(), any())).thenReturn(new PageImpl<>(Collections.emptyList()));
+        when(memoReportService.getMemoReportList(any(), any(), any(), any())).thenReturn(new PageImpl<>(Collections.emptyList()));
         mockMvc.perform(get("/api/v1/memo-reports")).andExpect(status().isOk());
     }
 
     @Test
     @DisplayName("나의 메모보고 목록 조회 - 성공")
     void getMyReports_success() throws Exception {
-        when(memoReportService.getMyReportList(anyString(), any(), any())).thenReturn(new PageImpl<>(Collections.emptyList()));
+        when(memoReportService.getMyReportList(anyString(), any(), any(), any(), any())).thenReturn(new PageImpl<>(Collections.emptyList()));
         mockMvc.perform(get("/api/v1/memo-reports/my")).andExpect(status().isOk());
     }
 
     @Test
     @DisplayName("수신 메모보고 목록 조회 - 성공")
     void getReceivedReports_success() throws Exception {
-        when(memoReportService.getReceivedReportList(anyString(), any(), any())).thenReturn(new PageImpl<>(Collections.emptyList()));
+        when(memoReportService.getReceivedReportList(anyString(), any(), any(), any(), any())).thenReturn(new PageImpl<>(Collections.emptyList()));
         mockMvc.perform(get("/api/v1/memo-reports/received")).andExpect(status().isOk());
     }
 
-    /**
-     * [2026-08-29] 발신함·수신함이 검색어를 실제로 서비스까지 넘긴다.
-     *
-     * 종전에는 두 엔드포인트가 searchKeyword 를 선언하지 않아 Spring 이 조용히 버렸다 —
-     * 화면의 조회 조건이 기본 탭에서 무동작이었다. 파라미터가 다시 사라지면 여기서 red 다.
-     */
     @Test
-    @DisplayName("발신함·수신함이 검색어를 서비스로 전달한다")
+    @DisplayName("전체·발신함·수신함이 검색어·미열람·지시 여부 필터를 서비스로 전달한다")
     void scopedLists_passSearchKeyword() throws Exception {
-        when(memoReportService.getMyReportList(anyString(), any(), any())).thenReturn(new PageImpl<>(Collections.emptyList()));
-        when(memoReportService.getReceivedReportList(anyString(), any(), any())).thenReturn(new PageImpl<>(Collections.emptyList()));
+        when(memoReportService.getMemoReportList(any(), any(), any(), any())).thenReturn(new PageImpl<>(Collections.emptyList()));
+        when(memoReportService.getMyReportList(anyString(), any(), any(), any(), any())).thenReturn(new PageImpl<>(Collections.emptyList()));
+        when(memoReportService.getReceivedReportList(anyString(), any(), any(), any(), any())).thenReturn(new PageImpl<>(Collections.emptyList()));
 
-        mockMvc.perform(get("/api/v1/memo-reports/my").param("searchKeyword", "보고")).andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/memo-reports/received").param("searchKeyword", "보고")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/memo-reports").param("searchKeyword", "보고").param("unreadOnly", "true").param("instructed", "false"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/memo-reports/my").param("searchKeyword", "보고").param("unreadOnly", "true").param("instructed", "true"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/memo-reports/received").param("searchKeyword", "보고").param("unreadOnly", "false").param("instructed", "false"))
+                .andExpect(status().isOk());
 
-        verify(memoReportService).getMyReportList(anyString(), eq("보고"), any());
-        verify(memoReportService).getReceivedReportList(anyString(), eq("보고"), any());
+        verify(memoReportService).getMemoReportList(eq("보고"), eq(true), eq(false), any());
+        verify(memoReportService).getMyReportList(anyString(), eq("보고"), eq(true), eq(true), any());
+        verify(memoReportService).getReceivedReportList(anyString(), eq("보고"), eq(false), eq(false), any());
+    }
+
+    @Test
+    @DisplayName("잘못된 unreadOnly·instructed boolean 값은 400으로 거절한다")
+    void listFilters_rejectInvalidBooleans() throws Exception {
+        mockMvc.perform(get("/api/v1/memo-reports").param("unreadOnly", "invalid")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/memo-reports/my").param("instructed", "invalid")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/memo-reports/received").param("unreadOnly", "maybe")).andExpect(status().isBadRequest());
+        verifyNoInteractions(memoReportService);
     }
 
     @Test

@@ -37,16 +37,24 @@ export interface PageResponse<T> {
   total: number;
 }
 
+export interface MemoReportListParams {
+  searchKeyword?: string;
+  unreadOnly?: boolean;
+  instructed?: boolean;
+  page?: number;
+  size?: number;
+}
+
 export const memoReportService = {
-  getMemoReports: async (params: { searchKeyword?: string; page?: number; size?: number } = {}) => {
+  getMemoReports: async (params: MemoReportListParams = {}) => {
     return executeGeneratedOperation(getMemoReportsOperation, { query: params }) as
       Promise<PageResponse<MemoReportInfo>>;
   },
-  getMyReports: async (params: { searchKeyword?: string; page?: number; size?: number } = {}) => {
+  getMyReports: async (params: MemoReportListParams = {}) => {
     return executeGeneratedOperation(getMyReportsOperation, { query: params }) as
       Promise<PageResponse<MemoReportInfo>>;
   },
-  getReceivedReports: async (params: { searchKeyword?: string; page?: number; size?: number } = {}) => {
+  getReceivedReports: async (params: MemoReportListParams = {}) => {
     return executeGeneratedOperation(getReceivedReportsOperation, { query: params }) as
       Promise<PageResponse<MemoReportInfo>>;
   },

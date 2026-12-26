@@ -122,13 +122,17 @@ class ReservationConcurrencyIntegrationTest {
         Long percent = resourceService.createResource(resource("50%_할인!실", "Y", null));
 
         for (String nothing : new String[] {null, "", "  "}) {
-            assertThat(resourceService.getResources(nothing, PageRequest.of(0, 1000))).extracting(ReservationResourceDto::rsrcSn)
+            assertThat(resourceService.getResources(null, null, nothing, PageRequest.of(0, 1000))).extracting(ReservationResourceDto::rsrcSn)
                     .contains(room, percent);
         }
-        assertThat(resourceService.getResources(fixture + "50%_", PageRequest.of(0, 10))).extracting(ReservationResourceDto::rsrcSn)
+        assertThat(resourceService.getResources(null, null, fixture + "50%_", PageRequest.of(0, 10))).extracting(ReservationResourceDto::rsrcSn)
                 .containsExactly(percent);
-        assertThat(resourceService.getResources("할인!", PageRequest.of(0, 10))).extracting(ReservationResourceDto::rsrcSn).contains(percent);
-        assertThat(resourceService.getResources(fixture + "%실", PageRequest.of(0, 10))).isEmpty();
+        assertThat(resourceService.getResources(null, null, "할인!", PageRequest.of(0, 10))).extracting(ReservationResourceDto::rsrcSn).contains(percent);
+        assertThat(resourceService.getResources(null, null, fixture + "%실", PageRequest.of(0, 10))).isEmpty();
+        assertThat(resourceService.getResources(nuri.business.domain.reservation.ReservationResourceType.ROOM, "Y", fixture + "50%_", PageRequest.of(0, 10)))
+                .extracting(ReservationResourceDto::rsrcSn).containsExactly(percent);
+        assertThat(resourceService.getResources(nuri.business.domain.reservation.ReservationResourceType.VHCL, "Y", fixture + "50%_", PageRequest.of(0, 10))).isEmpty();
+        assertThat(resourceService.getResources(nuri.business.domain.reservation.ReservationResourceType.ROOM, "N", fixture + "50%_", PageRequest.of(0, 10))).isEmpty();
     }
 
     @Test
@@ -153,6 +157,10 @@ class ReservationConcurrencyIntegrationTest {
         assertThat(service.getTimetable(ymd(tomorrow)).rows()).extracting(ReservationTimetableDto.Row::rsrcSn).doesNotContain(room);
         assertThat(service.getMyReservations(false, PageRequest.of(0, 10)).getContent()).singleElement()
                 .extracting(ReservationDto::rsvtSn, row -> row.rsvtRtrcnDt() != null, ReservationDto::changeable).containsExactly(booked, true, false);
+        assertThat(service.getMyReservations(false, nuri.business.domain.reservation.ReservationResourceType.ROOM, true, fixture, PageRequest.of(0, 10)).getContent())
+                .extracting(ReservationDto::rsvtSn).containsExactly(booked);
+        assertThat(service.getMyReservations(false, nuri.business.domain.reservation.ReservationResourceType.ROOM, false, fixture, PageRequest.of(0, 10))).isEmpty();
+        assertThat(service.getMyReservations(false, nuri.business.domain.reservation.ReservationResourceType.VHCL, true, fixture, PageRequest.of(0, 10))).isEmpty();
     }
 
     @Test
@@ -200,7 +208,7 @@ class ReservationConcurrencyIntegrationTest {
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.DUPLICATE_RESOURCE);
         assertThatThrownBy(() -> jdbc.update("INSERT INTO tb_rsrc_info(rsrc_se_cd, rsrc_nm, crt_dt, mdfcn_dt) "
                 + "SELECT rsrc_se_cd, rsrc_nm, crt_dt, mdfcn_dt FROM tb_rsrc_info WHERE rsrc_sn=?", room)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(resourceService.getResources(fixture, PageRequest.of(0, 10)).getTotalElements()).isEqualTo(1);
+        assertThat(resourceService.getResources(null, null, fixture, PageRequest.of(0, 10)).getTotalElements()).isEqualTo(1);
     }
 
     /**

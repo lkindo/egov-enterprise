@@ -71,6 +71,7 @@ function renderList(query: string, permissions: string[] = ['MEMO_RPT_READ']) {
 describe('메모 보고 — 페이지를 바꿀 때 주소에 싣는 값', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     window.localStorage.clear();
     mocks.getReceivedReports.mockReturnValue(new Promise(() => undefined));
   });
