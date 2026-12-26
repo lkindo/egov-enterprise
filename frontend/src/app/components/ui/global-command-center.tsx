@@ -16,6 +16,8 @@ import { useCommandMenuData } from '@/hooks/api/use-command-menu-data';
 import { readRecentMenuNos } from '@/lib/navigation/recent-menus';
 import { COMMAND_CENTER_OPEN_EVENT } from '@/lib/navigation/command-center-bridge';
 import { walkMenuTree } from '@/lib/navigation/active-menu';
+import { workSections } from '@/lib/navigation/menu-sections';
+import { searchCommands } from '@/lib/navigation/command-menu-search';
 import { SEARCH_URL_STATE, parseSearchUrlState, serializeSearchQuery } from '@/lib/navigation/search-url-state';
 import {
   normalizeInternalRoute,
@@ -32,6 +34,7 @@ interface CommandItem {
   id: string;
   name: string;
   displayName?: string;
+  section?: string;
   parentPath?: string;
   url?: string;
   action?: () => void | Promise<void>;
@@ -95,6 +98,15 @@ export function GlobalCommandCenter() {
     const byNo = new Map<number, CommandItem>();
     const allHead: CommandItem[] = [];
     const subItems: CommandItem[] = [];
+    const sectionLabels = new Map<number, string>();
+    for (const head of headMenus) {
+      const children = head.children ?? [];
+      const sections = workSections(head, children);
+      children.forEach((child, index) => {
+        const key = sections[index];
+        if (key) sectionLabels.set(child.menuNo, t(key));
+      });
+    }
     for (const { item: node, ancestors } of walkMenuTree(headMenus)) {
       const url = resolveMenuInternalRoute(node);
       if (!url) continue;
@@ -103,6 +115,7 @@ export function GlobalCommandCenter() {
         id: isHead ? `cmd-head-${node.menuNo}` : `cmd-left-${[...ancestors, node].map(menu => menu.menuNo).join('-')}`,
         name: [...ancestors, node].map(menu => menu.menuNm).join(' > '),
         displayName: node.menuNm,
+        section: sectionLabels.get(node.menuNo),
         parentPath: ancestors.length > 0 ? ancestors.map(menu => menu.menuNm).join(' > ') : undefined,
         url,
         category: 'menus',
@@ -112,7 +125,7 @@ export function GlobalCommandCenter() {
       (isHead ? allHead : subItems).push(item);
     }
     return { menus: [...allHead, ...subItems], menuByNo: byNo };
-  }, [headMenus]);
+  }, [headMenus, t]);
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
@@ -192,10 +205,7 @@ export function GlobalCommandCenter() {
 
     // 검색어가 있을 경우 필터링
     const results = search
-      ? combined.filter(item =>
-        ((item.name || '')).toLowerCase().includes(search.toLowerCase()) ||
-        t(`commandCategory_${item.category}`).toLowerCase().includes(search.toLowerCase())
-      )
+      ? searchCommands(combined, search, item => t(`commandCategory_${item.category}`))
       : combined;
 
     // [2026-09-26 DIP V9] 통합 검색 제안은 검색어가 있으면 **항상** 마지막에 둔다. 종전에는 일치하는 메뉴가

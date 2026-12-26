@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, createContext, useContext, useEffect } from 'react';
+import { Fragment, useState, useMemo, createContext, useContext, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -12,6 +12,7 @@ import { MenuInfo } from '@/types/foundation/menu';
 import { resolveMenuInternalRoute } from '@/lib/navigation/internal-route';
 import { findActiveMenu, type ActiveMenuMatch } from '@/lib/navigation/active-menu';
 import { recordRecentMenu } from '@/lib/navigation/recent-menus';
+import { logSections } from '@/lib/navigation/menu-sections';
 import { contentLang } from '@/i18n/content-lang';
 import { navIconForMenu } from './nav-icon-map';
 
@@ -67,6 +68,7 @@ export function NavItem({ item, depth = 0 }: NavItemProps) {
   const renderBookmark = useContext(NavBookmarkSlotContext);
   const { setSidebarOpen } = useLayout();
   const hasChildren = item.children && item.children.length > 0;
+  const sections = logSections(item);
 
   // URL normalization and mapping
   const href = resolveMenuInternalRoute(item);
@@ -202,7 +204,10 @@ export function NavItem({ item, depth = 0 }: NavItemProps) {
             depth === 0 && "ml-5 border-l border-border/40"
           )}>
             {item.children?.map((child, idx) => (
-              <NavItem key={child.menuNo || `child-${idx}`} item={child} depth={depth + 1} />
+              <Fragment key={child.menuNo || `child-${idx}`}>
+                {idx > 0 && sections[idx] !== sections[idx - 1] && <hr className="mx-4 my-2 border-border" />}
+                <NavItem item={child} depth={depth + 1} />
+              </Fragment>
             ))}
           </div>
         )}
