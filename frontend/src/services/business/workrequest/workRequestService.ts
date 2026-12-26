@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { executeGeneratedOperation } from '@/lib/api/generated-api-client';
 import type { components } from '@/types/generated-api';
 import {
@@ -105,3 +106,12 @@ export const workRequestKeys = {
   managed: ['work-requests', 'managed'] as const,
   managedDetail: (dmndCnterSn: number) => ['work-requests', 'managed-detail', dmndCnterSn] as const,
 };
+
+/**
+ * 요청에 일을 남긴 뒤 다시 읽는다. 기록의 첫 조회가 아직 오는 중이면 다시 읽기가 그 응답을 그대로 쓰므로, 저장하기 전 목록이 늦게 와
+ * 방금 한 일이 빠지지 않게 먼저 거둔다.
+ */
+export async function refreshWorkRequest(queryClient: QueryClient, taskDmndSn: number): Promise<void> {
+  await queryClient.cancelQueries({ queryKey: workRequestKeys.recordsRoot(taskDmndSn) });
+  await queryClient.invalidateQueries({ queryKey: workRequestKeys.root });
+}

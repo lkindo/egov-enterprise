@@ -39,6 +39,52 @@ export const deskFormSchema = RequestDeskRequestSchema.omit({ version: true }).e
 });
 type DeskFormValues = z.infer<typeof deskFormSchema>;
 
+function DeskChanges({ desk }: { desk?: RequestDeskDetail }) {
+  if (!desk?.changes?.length) return null;
+  return (
+    <details className="rounded-md border border-border px-4 py-2 text-sm">
+      <summary className="cursor-pointer font-medium">담당자 변경 기록</summary>
+      <ul aria-label="담당자 변경 기록" className="mt-2 space-y-1">
+        {desk.changes.map((change, index) => (
+          <li key={`${change.crtDt}-${index}`} className="flex flex-wrap gap-x-2">
+            <span className="tabular-nums text-muted-foreground">{toSeoulDisplayDateTime(change.crtDt).slice(0, 16)}</span>
+            <span>{`${personName(change.changedByNm)}님이 ${personName(change.picNm)}님을 ${change.chgTypeCd === 'ADD' ? '넣었습니다.' : '뺐습니다.'}`}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** 수정 권한이 없는 사람이 읽기만 하는 창구 정보. */
+function DeskInfo({ desk, onClose }: { desk: RequestDeskDetail; onClose: () => void }) {
+  return (
+    <StandardModal isOpen onClose={onClose} title="요청 창구 정보" maxWidth="lg" footer={<Button type="button" variant="ghost" onClick={onClose}>닫기</Button>}>
+      <div className="space-y-4 text-left text-sm">
+        <dl className="space-y-3">
+          <div><dt className="text-muted-foreground">{LABELS.dmndCnterNm}</dt><dd className="font-medium wrap-anywhere">{desk.dmndCnterNm}</dd></div>
+          <div><dt className="text-muted-foreground">{LABELS.dmndCnterExpln}</dt><dd className="whitespace-pre-wrap wrap-anywhere">{desk.dmndCnterExpln || '없음'}</dd></div>
+          <div>
+            <dt className="text-muted-foreground">{`${LABELS.handlerIds} (${desk.handlers?.length ?? 0}명)`}</dt>
+            <dd>
+              <ul aria-label="담당자 목록" className="mt-1 flex flex-wrap gap-2">
+                {desk.handlers?.map((handler) => (
+                  <li key={handler.picId} className="flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1">
+                    {personName(handler.picNm)}
+                    {!handler.ready && <Badge variant="warning-soft" size="sm">처리할 수 없음</Badge>}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+          <div><dt className="text-muted-foreground">{LABELS.useYn}</dt><dd>{desk.useYn === 'Y' ? '사용' : '사용 안 함'}</dd></div>
+        </dl>
+        <DeskChanges desk={desk} />
+      </div>
+    </StandardModal>
+  );
+}
+
 function DeskForm({ desk, onClose }: { desk?: RequestDeskDetail; onClose: () => void }) {
   const { toast } = useToast();
   const { user } = useAuth();
@@ -163,19 +209,7 @@ function DeskForm({ desk, onClose }: { desk?: RequestDeskDetail; onClose: () => 
                 <FormMessage />
               </FormItem>
             )} />
-            {(desk?.changes ?? []).length > 0 && (
-              <details className="rounded-md border border-border px-4 py-2 text-sm">
-                <summary className="cursor-pointer font-medium">담당자 변경 기록</summary>
-                <ul aria-label="담당자 변경 기록" className="mt-2 space-y-1">
-                  {desk?.changes?.map((change, index) => (
-                    <li key={`${change.crtDt}-${index}`} className="flex flex-wrap gap-x-2">
-                      <span className="tabular-nums text-muted-foreground">{toSeoulDisplayDateTime(change.crtDt).slice(0, 16)}</span>
-                      <span>{`${personName(change.changedByNm)}님이 ${personName(change.picNm)}님을 ${change.chgTypeCd === 'ADD' ? '넣었습니다.' : '뺐습니다.'}`}</span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
+            <DeskChanges desk={desk} />
           </fieldset>
         </form>
       </Form>
@@ -185,10 +219,10 @@ function DeskForm({ desk, onClose }: { desk?: RequestDeskDetail; onClose: () => 
 }
 
 /**
- * 고칠 창구를 지금 상태로 읽어 연다. 연 뒤에는 다시 읽혀도 폼을 바꾸지 않는다 — 거절된 저장이 목록을 다시 읽을 때 고치던 내용이
+ * 고른 창구를 지금 상태로 읽어, 수정 권한이 있으면 고치는 창으로 없으면 읽는 창으로 연다. 연 뒤에는 다시 읽혀도 폼을 바꾸지 않는다 — 거절된 저장이 목록을 다시 읽을 때 고치던 내용이
  * 사라지지 않고, 그 사이 바뀐 명단은 처음 읽은 버전이 409 로 막는다.
  */
-function DeskEditor({ dmndCnterSn, onClose }: { dmndCnterSn: number; onClose: () => void }) {
+function DeskOpening({ dmndCnterSn, editable, onClose }: { dmndCnterSn: number; editable: boolean; onClose: () => void }) {
   const detail = useQuery({
     queryKey: workRequestKeys.managedDetail(dmndCnterSn),
     queryFn: () => workRequestService.getManagedDesk(dmndCnterSn),
@@ -199,9 +233,9 @@ function DeskEditor({ dmndCnterSn, onClose }: { dmndCnterSn: number; onClose: ()
   });
   const [opened, setOpened] = useState<RequestDeskDetail | null>(null);
   if (!opened && detail.data && !detail.isFetching) setOpened(detail.data);
-  if (opened) return <DeskForm desk={opened} onClose={onClose} />;
+  if (opened) return editable ? <DeskForm desk={opened} onClose={onClose} /> : <DeskInfo desk={opened} onClose={onClose} />;
   return (
-    <StandardModal isOpen onClose={onClose} title="요청 창구 수정" maxWidth="lg">
+    <StandardModal isOpen onClose={onClose} title={editable ? '요청 창구 수정' : '요청 창구 정보'} maxWidth="lg">
       {detail.isError ? <ErrorStateDisplay error={detail.error} onRetry={() => { void detail.refetch(); }} />
         : <p role="status" className="py-8 text-center text-sm text-muted-foreground">창구를 불러오는 중입니다…</p>}
     </StandardModal>
@@ -215,7 +249,7 @@ export default function RequestDesksClient() {
   const canUpdate = canPermission(user, 'DMND_CNTER_UPDATE');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [editing, setEditing] = useState<number | 'new' | null>(null);
+  const [opening, setOpening] = useState<number | 'new' | null>(null);
   const desks = useQuery({
     queryKey: [...workRequestKeys.managed, page, pageSize],
     queryFn: () => workRequestService.getManagedDesks({ page, size: pageSize }),
@@ -227,8 +261,8 @@ export default function RequestDesksClient() {
   const total = desks.data?.total ?? 0;
 
   const columns: Column<RequestDesk>[] = [
-    { header: '창구 이름', accessor: (item) => <span className="font-medium text-foreground wrap-anywhere">{item.dmndCnterNm}</span> },
-    { header: '담당자', className: 'w-56', accessor: (item) => (
+    { header: '창구 이름', className: 'min-w-[10rem]', accessor: (item) => <span className="font-medium text-foreground wrap-anywhere">{item.dmndCnterNm}</span> },
+    { header: '담당자', className: 'lg:w-56', accessor: (item) => (
       <span className="flex flex-wrap items-center gap-2">
         {`${item.handlerCount ?? 0}명`}
         {(item.readyCount ?? 0) === 0 && <Badge variant="warning-soft">처리할 담당자 없음</Badge>}
@@ -236,13 +270,9 @@ export default function RequestDesksClient() {
     ) },
     { header: '끝나지 않은 요청', className: 'w-36', accessor: (item) => `${item.openCount ?? 0}건` },
     { header: '사용 여부', className: 'w-28', accessor: (item) => (item.useYn === 'Y' ? '사용' : <Badge variant="outline">사용 안 함</Badge>) },
-    ...(canUpdate ? [{
-      header: '관리',
-      className: 'w-24 text-right',
-      accessor: (item: RequestDesk) => (
-        <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(item.dmndCnterSn)}><span className="sr-only">{item.dmndCnterNm}</span> 수정</Button>
-      ),
-    }] : []),
+    { header: canUpdate ? '관리' : '상세', className: 'w-24 text-right', accessor: (item) => (
+      <Button type="button" variant="ghost" size="sm" onClick={() => setOpening(item.dmndCnterSn)}><span className="sr-only">{item.dmndCnterNm}</span> {canUpdate ? '수정' : '보기'}</Button>
+    ) },
   ];
 
   return (
@@ -251,7 +281,7 @@ export default function RequestDesksClient() {
       description="업무 요청을 받는 창구와 담당자를 정합니다. 요청의 내용은 보이지 않습니다."
       breadcrumbItems={[{ label: '관리 센터' }, { label: '업무 지원' }, { label: '요청 창구 관리' }]}
       totalCount={desks.data === undefined ? undefined : total}
-      actions={canCreate && <Button type="button" size="sm" onClick={() => setEditing('new')}><Plus size={16} aria-hidden="true" /> 요청 창구 등록</Button>}
+      actions={canCreate && <Button type="button" size="sm" onClick={() => setOpening('new')}><Plus size={16} aria-hidden="true" /> 요청 창구 등록</Button>}
     >
       <StandardDataTable
         accessibleLabel="요청 창구 목록"
@@ -270,8 +300,8 @@ export default function RequestDesksClient() {
           onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
         }}
       />
-      {editing === 'new' && <DeskForm onClose={() => setEditing(null)} />}
-      {typeof editing === 'number' && <DeskEditor key={editing} dmndCnterSn={editing} onClose={() => setEditing(null)} />}
+      {opening === 'new' && <DeskForm onClose={() => setOpening(null)} />}
+      {typeof opening === 'number' && <DeskOpening key={opening} dmndCnterSn={opening} editable={canUpdate} onClose={() => setOpening(null)} />}
     </WorkListPage>
   );
 }

@@ -13,7 +13,7 @@ import { canPermission } from '@/lib/auth/permissions';
 import { hasDeliveryChannel } from '@/lib/delivery-channels';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
-import { workRequestKeys, workRequestService, type WorkRequest } from '@/services/business/workrequest/workRequestService';
+import { refreshWorkRequest, workRequestService, type WorkRequest } from '@/services/business/workrequest/workRequestService';
 import { WorkRequestAssignRequestSchema } from '@/types/generated-zod';
 
 const LABELS = { picId: '담당자' };
@@ -40,7 +40,7 @@ export function WorkRequestAssignDialog({ request, onClose }: { request: WorkReq
       if (!form.applyServerErrors(error)) toast(failureMessage(error, '담당자를 정하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');
       if ([404, 409].includes(getHttpStatus(error) ?? 0)) onClose();
     } finally {
-      void queryClient.invalidateQueries({ queryKey: workRequestKeys.root });
+      void refreshWorkRequest(queryClient, request.taskDmndSn);
     }
   };
 

@@ -52,7 +52,7 @@ export default function RequestInboxClient() {
   const total = inbox.data?.total ?? 0;
 
   const columns: Column<WorkRequestSummary>[] = [
-    { header: '제목', accessor: (item) => <Link href={`/requests/${item.taskDmndSn}`} className="font-medium text-foreground underline-offset-4 hover:underline wrap-anywhere">{item.dmndTtl}</Link> },
+    { header: '제목', className: 'min-w-[12rem]', accessor: (item) => <Link href={`/requests/${item.taskDmndSn}`} className="font-medium text-foreground underline-offset-4 hover:underline wrap-anywhere">{item.dmndTtl}</Link> },
     ...(mine.length > 1 ? [{ header: '창구', className: 'break-keep lg:w-32', accessor: (item: WorkRequestSummary) => item.dmndCnterNm }] : []),
     { header: '상태', className: 'w-28', accessor: (item) => <WorkRequestStatusBadge status={item.dmndSttsCd} /> },
     { header: '요청한 사람', className: 'break-keep lg:w-36', accessor: (item) => (item.requesterDeptNm ? `${personName(item.requesterNm)} (${item.requesterDeptNm})` : personName(item.requesterNm)) },

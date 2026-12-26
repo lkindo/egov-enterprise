@@ -15,7 +15,7 @@ import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { canPermission } from '@/lib/auth/permissions';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
-import { workRequestKeys, workRequestService, type WorkRequest } from '@/services/business/workrequest/workRequestService';
+import { refreshWorkRequest, workRequestKeys, workRequestService, type WorkRequest } from '@/services/business/workrequest/workRequestService';
 import { WorkRequestTransferRequestSchema } from '@/types/generated-zod';
 
 export type WorkRequestStep = 'transfer' | 'reject' | 'complete' | 'reopen';
@@ -86,7 +86,8 @@ export function WorkRequestStepDialog({ step, request, onClose, onTransferred }:
       if (getHttpStatus(error) === 404) onClose();
     } finally {
       // 넘긴 요청은 더 볼 수 없어, 떠나는 화면이 상세와 기록을 다시 물으면 404 다. 낡았다고만 적어 두고 접수함이 열리면서 새로 읽게 한다.
-      void queryClient.invalidateQueries({ queryKey: workRequestKeys.root, refetchType: left ? 'none' : 'active' });
+      if (left) void queryClient.invalidateQueries({ queryKey: workRequestKeys.root, refetchType: 'none' });
+      else void refreshWorkRequest(queryClient, taskDmndSn);
     }
   };
 

@@ -37,11 +37,26 @@ describe('요청 창구 관리', () => {
   it('건수와 처리할 담당자가 없는 창구를 보이고, 권한이 없으면 등록·수정 단추가 없다', async () => {
     mocks.permissions = ['DMND_CNTER_READ'];
     show();
-    const row = (await screen.findByText('시설 관리')).closest('tr') as HTMLElement;
+    const row = (await screen.findByRole('button', { name: '시설 관리 보기' })).closest('tr') as HTMLElement;
     expect(within(row).getByText('처리할 담당자 없음')).toBeInTheDocument();
     expect(within(row).getByText('사용 안 함')).toBeInTheDocument();
     expect(screen.getByText('4건')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /수정|등록/ })).not.toBeInTheDocument();
+  });
+
+  it('조회 권한만 있으면 담당자와 변경 기록을 읽기만 한다', async () => {
+    mocks.permissions = ['DMND_CNTER_READ'];
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: '전산 지원 보기' }));
+    await screen.findByText('자산 번호를 적어 주세요.');
+    const dialog = screen.getByRole('dialog', { name: '요청 창구 정보' });
+    const handlers = within(within(dialog).getByRole('list', { name: '담당자 목록' })).getAllByRole('listitem');
+    expect(handlers.map((handler) => handler.textContent)).toEqual(['박담당', '이담당처리할 수 없음']);
+    expect(within(dialog).getByText('삭제된 사용자님이 이담당님을 넣었습니다.')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /저장|빼기|추가/ })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getAllByRole('button', { name: '닫기' })[0]!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('자기 자신은 고를 수 없고, 담당자를 정해야 등록된다', async () => {

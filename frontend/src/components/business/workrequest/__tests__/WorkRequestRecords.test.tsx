@@ -16,8 +16,9 @@ vi.mock('@/services/business/workrequest/workRequestService', async (load) => ({
 
 const TALKABLE = request({ actions: ['TALK'] });
 const onChanged = vi.fn();
+const onDraftChange = vi.fn();
 let client: QueryClient;
-const view = (shown = TALKABLE) => <QueryClientProvider client={client}><WorkRequestRecords request={shown} onChanged={onChanged} /></QueryClientProvider>;
+const view = (shown = TALKABLE) => <QueryClientProvider client={client}><WorkRequestRecords request={shown} onChanged={onChanged} onDraftChange={onDraftChange} /></QueryClientProvider>;
 const rows = async () => within(await screen.findByRole('list', { name: '대화와 처리 기록' })).getAllByRole('listitem');
 const write = (value: string) => fireEvent.change(screen.getByLabelText(/^남길 말/), { target: { value } });
 

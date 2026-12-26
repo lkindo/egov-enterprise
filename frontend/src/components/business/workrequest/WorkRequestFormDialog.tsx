@@ -20,7 +20,7 @@ import { useAttachmentSelection } from '@/lib/attachments/use-attachment-selecti
 import { canPermission } from '@/lib/auth/permissions';
 import { hasDeliveryChannel } from '@/lib/delivery-channels';
 import { failureMessage } from '@/lib/safe-error-log';
-import { workRequestKeys, workRequestService, type WorkRequest } from '@/services/business/workrequest/workRequestService';
+import { refreshWorkRequest, workRequestKeys, workRequestService, type WorkRequest } from '@/services/business/workrequest/workRequestService';
 import { fileService } from '@/services/foundation/file/FileService';
 import { WorkRequestCreateRequestSchema } from '@/types/generated-zod';
 import { inputToYmd, ymdToInput } from './work-request-status';
@@ -89,7 +89,8 @@ export function WorkRequestFormDialog({ request, onClose, onCreated }: WorkReque
       if (!form.applyServerErrors(error)) toast(failureMessage(error, '요청을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');
     } finally {
       // 거절됐을 때도 다시 읽어, 그 사이 요청을 받지 않게 된 창구나 이미 담당자가 맡은 사실이 보이게 한다.
-      void queryClient.invalidateQueries({ queryKey: workRequestKeys.root });
+      if (request) void refreshWorkRequest(queryClient, request.taskDmndSn);
+      else void queryClient.invalidateQueries({ queryKey: workRequestKeys.root });
     }
   };
 

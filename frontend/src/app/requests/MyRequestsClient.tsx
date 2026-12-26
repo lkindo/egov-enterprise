@@ -57,7 +57,7 @@ export default function MyRequestsClient() {
   const noDesk = desks.data !== undefined && !desks.data.some((desk) => desk.accepting);
 
   const columns: Column<WorkRequestSummary>[] = [
-    { header: '제목', accessor: (item) => <Link href={`/requests/${item.taskDmndSn}`} className="font-medium text-foreground underline-offset-4 hover:underline wrap-anywhere">{item.dmndTtl}</Link> },
+    { header: '제목', className: 'min-w-[12rem]', accessor: (item) => <Link href={`/requests/${item.taskDmndSn}`} className="font-medium text-foreground underline-offset-4 hover:underline wrap-anywhere">{item.dmndTtl}</Link> },
     { header: '창구', className: 'break-keep lg:w-32', accessor: (item) => item.dmndCnterNm },
     { header: '상태', className: 'w-28', accessor: (item) => <WorkRequestStatusBadge status={item.dmndSttsCd} /> },
     { header: '담당자', className: 'w-32 break-keep', accessor: (item) => item.handlerNm ?? '-' },

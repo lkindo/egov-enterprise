@@ -125,12 +125,14 @@ test.describe('업무 요청', () => {
       await expect(steps(asker.page)).toHaveCount(0);
       await say(asker.page, '콘센트도 나간 것 같습니다.');
 
-      // 담당자 — 시설 창구로 넘기면 더 볼 수 없다.
+      // 담당자 — 쓰던 말을 버리고 시설 창구로 넘기면 옛 화면에 머물지 않고, 더 볼 수 없다.
       await first.page.goto(`/requests/${taskDmndSn}`);
       const transfer = steps(first.page).getByRole('button', { name: '다른 창구로 넘기기', exact: true });
       await waitForHydration(transfer);
       await expect(history(first.page).getByText('콘센트도 나간 것 같습니다.', { exact: true })).toBeVisible();
+      await first.page.getByLabel(/^남길 말/).fill('보내지 않은 말');
       await transfer.click();
+      await first.page.getByRole('dialog', { name: '쓰던 말이 있습니다', exact: true }).getByRole('button', { name: '계속 넘기기', exact: true }).click();
       const moving = first.page.getByRole('dialog', { name: '다른 창구로 넘기기', exact: true });
       await moving.getByLabel(/^넘길 창구/).selectOption({ label: building });
       await moving.getByLabel(/^넘기는 사유/).fill('콘센트 수리가 필요합니다.');
@@ -168,7 +170,7 @@ test.describe('업무 요청', () => {
       expect(rejected.status(), '반려가 성공해야 한다').toBe(200);
 
       // 요청자 — 새로 요청했다가 아무도 맡기 전에 취소한다.
-      const again = await memberRequest.post(REQUEST_API, { headers: asker.authorization, data: { dmndCnterSn: desks[1].sn, dmndTtl: `${title}_취소`, dmndCn: '취소할 요청입니다.' } });
+      const again = await memberRequest.post(REQUEST_API, { headers: asker.authorization, data: { dmndCnterSn: desks[1]!.sn, dmndTtl: `${title}_취소`, dmndCn: '취소할 요청입니다.' } });
       expect(again.status(), await again.text()).toBe(201);
       const cancelSn = (await again.json()).data as number;
       await asker.page.goto(`/requests/${cancelSn}`);

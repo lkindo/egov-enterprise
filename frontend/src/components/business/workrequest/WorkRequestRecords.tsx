@@ -20,7 +20,7 @@ import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
-import { workRequestKeys, workRequestService, type WorkRequest, type WorkRequestRecord } from '@/services/business/workrequest/workRequestService';
+import { refreshWorkRequest, workRequestKeys, workRequestService, type WorkRequest, type WorkRequestRecord } from '@/services/business/workrequest/workRequestService';
 import { WorkRequestTalkRequestSchema } from '@/types/generated-zod';
 import { personName } from './work-request-status';
 
@@ -51,10 +51,12 @@ interface WorkRequestRecordsProps {
   request: WorkRequest;
   /** 요청이 더 보이지 않게 됐거나 창구가 바뀌었다. 상세를 다시 읽게 한다. */
   onChanged: () => void;
+  /** 보내지 않은 말이 있는지. 요청을 떠나보내는 일이 먼저 물을 수 있게 한다. */
+  onDraftChange: (drafting: boolean) => void;
 }
 
 /** 요청자와 담당자가 주고받은 말과 처리 기록. 최근 것부터 보인다. */
-export function WorkRequestRecords({ request, onChanged }: WorkRequestRecordsProps) {
+export function WorkRequestRecords({ request, onChanged, onDraftChange }: WorkRequestRecordsProps) {
   const { taskDmndSn } = request;
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -72,6 +74,7 @@ export function WorkRequestRecords({ request, onChanged }: WorkRequestRecordsPro
   const talkable = canWrite && request.actions.includes('TALK');
   const moved = writingTo !== null && writingTo !== request.dmndCnterSn;
   useUnsavedChanges({ dirty, pending: saving });
+  useEffect(() => { onDraftChange(dirty); }, [dirty, onDraftChange]);
 
   const query = useQuery({
     queryKey: workRequestKeys.records(taskDmndSn, page),
@@ -91,12 +94,6 @@ export function WorkRequestRecords({ request, onChanged }: WorkRequestRecordsPro
     queryClient.removeQueries({ queryKey: workRequestKeys.recordsRoot(taskDmndSn), type: 'inactive' });
     onChanged();
   }, [accessLost, onChanged, queryClient, taskDmndSn]);
-  const refresh = async () => {
-    const queryKey = workRequestKeys.recordsRoot(taskDmndSn);
-    // 첫 조회가 아직 오는 중이면 다시 읽기가 그 응답을 그대로 쓴다. 저장하기 전 목록이 늦게 와 방금 남긴 말이 빠지지 않게 먼저 거둔다.
-    await queryClient.cancelQueries({ queryKey });
-    await queryClient.invalidateQueries({ queryKey });
-  };
 
   const handleTalk = async ({ prcsCn }: { prcsCn: string }) => {
     if (moved || eraseFlight.isRunning()) return;
@@ -106,7 +103,7 @@ export function WorkRequestRecords({ request, onChanged }: WorkRequestRecordsPro
       setWritingTo(null);
       toast('말을 남겼습니다.', 'success');
       setPage(1);
-      await refresh();
+      await refreshWorkRequest(queryClient, taskDmndSn);
     } catch (talkError) {
       if (!form.applyServerErrors(talkError)) toast(failureMessage(talkError, '말을 남기지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');
       // 쓰던 말은 남긴 채 상세를 다시 읽어, 바뀐 창구나 더 볼 수 없게 된 사실을 보인다.
@@ -126,7 +123,7 @@ export function WorkRequestRecords({ request, onChanged }: WorkRequestRecordsPro
       try {
         await workRequestService.deleteTalk(taskDmndSn, recordSn);
         toast('말을 지웠습니다.', 'success');
-        await refresh();
+        await refreshWorkRequest(queryClient, taskDmndSn);
       } catch (eraseError) {
         toast(failureMessage(eraseError, '지우지 못했습니다. 잠시 뒤 다시 시도해 주세요.'), 'error');
         if (getHttpStatus(eraseError) === 404) onChanged();

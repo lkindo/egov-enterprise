@@ -1,8 +1,10 @@
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReactElement } from 'react';
-import { failure, request } from '@/components/business/workrequest/__tests__/work-request-fixture';
+import { useContext, type ReactElement } from 'react';
+import { failure, record, request } from '@/components/business/workrequest/__tests__/work-request-fixture';
+import { UnsavedChangesProvider } from '@/contexts/UnsavedChangesContext';
 import { announceNotificationsChanged } from '@/lib/notifications/notification-sync';
 import type * as WorkRequestServiceModule from '@/services/business/workrequest/workRequestService';
 import WorkRequestDetailClient from '../[id]/WorkRequestDetailClient';
@@ -11,9 +13,9 @@ import MyRequestsClient from '../MyRequestsClient';
 
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[], push: vi.fn(), leave: vi.fn(), getDesks: vi.fn(), getMine: vi.fn(), getInbox: vi.fn(), get: vi.fn(), getRecords: vi.fn(),
-  assign: vi.fn(), cancel: vi.fn(), create: vi.fn(), transfer: vi.fn(), toast: vi.fn(), confirm: vi.fn(),
+  assign: vi.fn(), cancel: vi.fn(), create: vi.fn(), update: vi.fn(), transfer: vi.fn(), reject: vi.fn(), complete: vi.fn(), reopen: vi.fn(), toast: vi.fn(), confirm: vi.fn(),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, back: vi.fn() }), usePathname: () => '/requests', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => useContext(AppRouterContext) ?? { push: mocks.push, back: vi.fn() }, usePathname: () => '/requests', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/navigation/use-return-to-list', () => ({ useReturnToList: () => mocks.leave }));
 vi.mock('@/app/components/patterns/page-breadcrumb-slot', () => ({ PageBreadcrumbSlot: () => null }));
 vi.mock('@/app/components/ui/attachment-file-list', () => ({ AttachmentFileList: ({ atchFileSn }: { atchFileSn: number }) => <p>{`첨부 묶음 ${atchFileSn}`}</p> }));
@@ -111,21 +113,79 @@ describe('접수함', () => {
 describe('요청 상세', () => {
   const buttons = () => within(screen.getByRole('group', { name: '요청 처리' })).getAllByRole('button').map((button) => button.textContent);
 
-  it('넘긴 요청은 더 볼 수 없으므로 상세와 기록을 다시 읽지 않고 접수함으로 간다', async () => {
+  const fill = async (dialog: string, fields: [RegExp, string][], action: string) => {
+    const opened = await screen.findByRole('dialog', { name: dialog });
+    for (const [name, value] of fields) fireEvent.change(await within(opened).findByLabelText(name), { target: { value } });
+    fireEvent.click(within(opened).getByRole('button', { name: action }));
+  };
+  const transferable = () => {
     mocks.get.mockResolvedValue(request({ actions: ['TRANSFER', 'TALK'] }));
     mocks.getDesks.mockResolvedValue([DESK, { ...DESK, dmndCnterSn: 2, dmndCnterNm: '시설 관리' }]);
     mocks.transfer.mockResolvedValue(undefined);
+  };
+  const transfer = async () => {
+    await screen.findByRole('option', { name: '시설 관리' });
+    await fill('다른 창구로 넘기기', [[/^넘길 창구/, '2'], [/^넘기는 사유/, '시설 쪽 일입니다.']], '넘기기');
+  };
+
+  it('쓰던 말이 있으면 넘기기 전에 묻고, 넘긴 뒤에는 되묻지 않고 떠난다', async () => {
+    transferable();
+    mocks.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true).mockResolvedValue(false);
+    const router = { bfcacheId: 'test-page', push: vi.fn(), replace: vi.fn(), back: vi.fn(), forward: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() };
+    show(<AppRouterContext.Provider value={router}><UnsavedChangesProvider><WorkRequestDetailClient taskDmndSn={7} /></UnsavedChangesProvider></AppRouterContext.Provider>);
+    const open = await screen.findByRole('button', { name: '다른 창구로 넘기기' });
+    fireEvent.change(screen.getByLabelText(/^남길 말/), { target: { value: '쓰던 말' } });
+    fireEvent.click(open);
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('쓰던 말') }));
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^남길 말/)).toHaveValue('쓰던 말');
+
+    fireEvent.click(open);
+    await transfer();
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/requests/desk'));
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(mocks.confirm, '이미 넘긴 요청에 남아 있을 길을 주지 않는다').toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('group', { name: '요청 처리' })).not.toBeInTheDocument();
+    expect(screen.queryByText('어제부터 그렇습니다.')).not.toBeInTheDocument();
+  });
+
+  it('넘긴 요청은 더 볼 수 없으므로 상세와 기록을 다시 읽지 않고 접수함으로 간다', async () => {
+    transferable();
     show(<WorkRequestDetailClient taskDmndSn={7} />);
     fireEvent.click(await screen.findByRole('button', { name: '다른 창구로 넘기기' }));
-    const dialog = await screen.findByRole('dialog', { name: '다른 창구로 넘기기' });
-    await within(dialog).findByRole('option', { name: '시설 관리' });
-    fireEvent.change(within(dialog).getByLabelText(/^넘길 창구/), { target: { value: '2' } });
-    fireEvent.change(within(dialog).getByLabelText(/^넘기는 사유/), { target: { value: '시설 쪽 일입니다.' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: '넘기기' }));
+    await transfer();
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/requests/desk'));
+    expect(mocks.confirm).not.toHaveBeenCalled();
     await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0); }); });
     expect(mocks.get).toHaveBeenCalledTimes(1);
     expect(mocks.getRecords).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['내가 맡기', mocks.assign, undefined],
+    ['요청 취소', mocks.cancel, undefined],
+    ['담당자 정하기', mocks.assign, () => fill('담당자 정하기', [[/^담당자/, 'H2']], '맡기기')],
+    ['수정', mocks.update, () => fill('요청 수정', [], '수정 저장')],
+    ['완료', mocks.complete, () => fill('요청 완료', [[/^처리한 내용/, '고쳤습니다.']], '완료')],
+    ['반려', mocks.reject, () => fill('요청 반려', [[/^반려 사유/, '받지 않는 일입니다.']], '반려')],
+    ['다시 열기', mocks.reopen, () => fill('요청 다시 열기', [[/^다시 여는 사유/, '또 그렇습니다.']], '다시 열기')],
+  ] as const)('%s 가 기록의 첫 조회보다 먼저 끝나도 방금 한 일이 기록에서 빠지지 않는다', async (action, save, submit) => {
+    let arrive!: (records: object) => void;
+    mocks.getRecords.mockReset();
+    mocks.getRecords.mockReturnValueOnce(new Promise((resolve) => { arrive = resolve; }))
+      .mockResolvedValue(page([record({ prcsCn: '방금 한 일' })]));
+    mocks.get.mockResolvedValue(request({ actions: ['ASSIGN', 'CANCEL', 'EDIT', 'COMPLETE', 'REJECT', 'REOPEN'], candidates: [{ picId: 'H1', picNm: '박담당', me: true }, { picId: 'H2', picNm: '이담당', me: false }] }));
+    mocks.confirm.mockResolvedValue(true);
+    save.mockResolvedValue(undefined);
+    show(<WorkRequestDetailClient taskDmndSn={7} />);
+    fireEvent.click(await screen.findByRole('button', { name: action }));
+    await submit?.();
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'success'));
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => arrive(page([])));
+    expect(await screen.findByText('방금 한 일')).toBeInTheDocument();
   });
 
   it('화면의 쓰기 권한이 없으면 서버가 준 일도 단추로 보이지 않는다', async () => {

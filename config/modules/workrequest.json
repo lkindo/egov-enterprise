@@ -55,7 +55,10 @@
     {
       "to": "notification",
       "via": "event:NotificationRequestedEvent",
-      "reason": "알림 기능이 없으면 새 요청이 오거나 요청이 처리되거나 말이 남아도 알림이 가지 않습니다. 요청자는 내 요청에서, 담당자는 접수함에서 상태를 확인합니다."
+      "reason": "알림 기능이 없으면 새 요청이 오거나 요청이 처리되거나 말이 남아도 알림이 가지 않습니다. 요청자는 내 요청에서, 담당자는 접수함에서 상태를 확인합니다.",
+      "contributions": [
+        "frontend/src/extensions/notification/delivery-channels.ts"
+      ]
     }
   ],
   "registrationOnly": {
