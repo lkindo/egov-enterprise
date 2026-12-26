@@ -15,7 +15,7 @@ const LIMIT_ERRORS = ['STUDIO_CAPACITY', 'STUDIO_ISSUE_CAPACITY', 'REQUIREMENTS_
 
 // Text documents are split into clauses on this PC; anything that has to be looked at (scans, images, office files) is read by the model.
 const LOCAL_TEXT = /\.(?:txt|md|html?)$/i;
-const IMPORT_ERRORS = { FILE_NO_TEXT: '읽을 수 있는 본문이 없습니다', FILE_ENCODING_INVALID: '글자 인코딩을 읽지 못했습니다(UTF-8로 저장해 주세요)', FILE_TEXT_TOO_LARGE: '본문이 한도를 넘습니다(파일을 나누어 주세요)', FILE_TIMEOUT: '읽는 시간이 초과되었습니다', FILE_EXTRACTION_FAILED: '문서를 읽지 못했습니다', FILE_TYPE_UNSUPPORTED: '지원하지 않는 형식입니다', FILE_ENCRYPTED: '암호가 걸린 문서입니다', AI_DOCUMENT_UNREADABLE: 'AI가 본문을 읽지 못했습니다', AI_DOCUMENT_OUTPUT_INVALID: 'AI 판독 결과를 검증하지 못했습니다', AI_CLI_FAILED: 'Claude CLI 실행이 끝나지 않았습니다', AI_CLI_UNAVAILABLE: 'Claude CLI를 찾지 못했습니다', AI_TIMEOUT: 'AI 응답 시간이 초과되었습니다', interrupted: '실행기가 멈춰 중단되었습니다', cancelled: '취소되었습니다' };
+const IMPORT_ERRORS = { FILE_NO_TEXT: '읽을 수 있는 본문이 없습니다', FILE_ENCODING_INVALID: '글자 인코딩을 읽지 못했습니다(UTF-8로 저장해 주세요)', FILE_TEXT_TOO_LARGE: '본문이 한도를 넘습니다(파일을 나누어 주세요)', FILE_TIMEOUT: '읽는 시간이 초과되었습니다', FILE_EXTRACTION_FAILED: '문서를 읽지 못했습니다', FILE_TYPE_UNSUPPORTED: '지원하지 않는 형식입니다', FILE_ENCRYPTED: '암호가 걸린 문서입니다', AI_DOCUMENT_UNREADABLE: 'AI가 본문을 읽지 못했습니다', AI_DOCUMENT_OUTPUT_INVALID: 'AI 판독 결과를 검증하지 못했습니다', AI_CLI_FAILED: 'Claude CLI 실행이 끝나지 않았습니다', AI_CLI_UNAVAILABLE: 'Claude CLI를 찾지 못했습니다', AI_TIMEOUT: 'AI 응답 시간이 초과되었습니다', interrupted: '실행기가 멈춰 중단되었습니다', stale: '읽는 동안 등록 정보가 바뀌어 결과를 쓰지 않았습니다(다시 넣어 주세요)', cancelled: '취소되었습니다' };
 const ANALYZE_STAGES = ['조각 분류와 요구사항 후보 추출', '켜 둔 산출물의 항목 추출', '기존 요구사항·항목과 대조', '같은 질문 묶기'];
 const QUESTION_PAGE = 30;
 
@@ -126,7 +126,7 @@ const elapsedSince = since => clock(Math.max(0, (Date.now() - Date.parse(since))
 // assistive technology, which would otherwise announce it every second.
 const ticking = since => `<span class="st-num" data-since="${esc(since)}" aria-hidden="true">${elapsedSince(since)}</span>`;
 const FILE_STATUS = { waiting: ['대기', 'outline'], reading: ['읽는 중', 'blue'], done: ['완료', 'green'], failed: ['실패', 'red'] };
-const fileRows = files => `<ul class="st-files">${files.map(file => `<li><span class="st-name">${esc(file.name)}</span>${badge(FILE_STATUS[file.status][0], FILE_STATUS[file.status][1])}<span class="muted st-small">${esc(file.note)}</span></li>`).join('')}</ul>`;
+const fileRows = files => `<ul class="st-files" data-keep-scroll="files">${files.map(file => `<li><span class="st-name">${esc(file.name)}</span>${badge(FILE_STATUS[file.status][0], FILE_STATUS[file.status][1])}<span class="muted st-small">${esc(file.note)}</span></li>`).join('')}</ul>`;
 /** What is being registered right now, file by file, and what the last registration ended with. */
 function uploadPanel() {
   if (uploading) {
@@ -172,9 +172,9 @@ function viewSources() {
   ${uploadPanel()}${uploading ? '' : jobPanel()}
   <section class="panel"><div class="panel-head"><div><h2>등록한 문서</h2><small>문서는 언제든 더 넣을 수 있습니다. 넣은 문서만 새로 읽고, 앞서 만든 요구사항과 산출물에 이어 붙입니다.</small></div>
       <div class="row-actions">${pending ? `<button type="button" class="button secondary" data-a="run" ${view.active || uploading ? 'disabled' : ''}>AI 분석 진행 (대기 ${pending})</button>` : ''}<button type="button" class="button" data-a="upload" ${view.active || uploading ? 'disabled' : ''}>문서 추가</button></div></div>
-    ${view.sources.length ? `<div class="table-wrap"><table><thead><tr><th>문서</th><th>조각</th><th>분류</th><th>요구사항 관련</th><th>산출물 종류별 관련 조각 (파란색은 작성 중인 산출물)</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">아직 문서가 없습니다. 제안요청서, 회의록, 화면 캡처, 메모 등 어떤 문서든 넣을 수 있습니다.</div>'}
+    ${view.sources.length ? `<div class="table-wrap" data-keep-scroll="sources"><table><thead><tr><th>문서</th><th>조각</th><th>분류</th><th>요구사항 관련</th><th>산출물 종류별 관련 조각 (파란색은 작성 중인 산출물)</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">아직 문서가 없습니다. 제안요청서, 회의록, 화면 캡처, 메모 등 어떤 문서든 넣을 수 있습니다.</div>'}
     <div class="panel-body st-stack">${pending ? `<p class="st-small">분석 대기 — 분류할 조각 ${view.pending.classify}개${enabledWaiting.length ? ` · 산출물 항목 추출 ${enabledWaiting.map(([type, count]) => `${typeOf(type).name} ${count}`).join(', ')}` : ''}${view.pending.merge ? ` · 대조할 후보 ${view.pending.merge}건` : ''}${view.pending.questions ? ` · 앞선 질문과 견줄 질문 ${view.pending.questions}건` : ''}</p>` : ''}
-      ${failedImports.length ? `<div class="st-note st-warn"><strong>판독하지 못한 문서</strong><ul class="st-list">${failedImports.map(job => `<li>${esc(job.filename)} — ${esc(job.errorCode ?? job.status)}</li>`).join('')}</ul><span class="st-small">원본은 보존되어 있습니다. 읽을 수 있는 PDF·이미지 사본으로 다시 넣어 주세요.</span></div>` : ''}
+      ${failedImports.length ? `<div class="st-note st-warn"><strong>판독하지 못한 문서</strong><ul class="st-list">${failedImports.map(job => `<li>${esc(job.filename)} — ${esc(IMPORT_ERRORS[job.errorCode] ?? IMPORT_ERRORS[job.status] ?? job.errorCode ?? job.status)}</li>`).join('')}</ul><span class="st-small">원본은 보존되어 있습니다. 읽을 수 있는 PDF·이미지 사본으로 다시 넣어 주세요.</span></div>` : ''}
       ${view.sensitivityWarnings.length ? `<p class="st-small muted">민감정보 패턴 안내 — 요구사항·산출물 내용에서 ${view.sensitivityWarnings.reduce((sum, warning) => sum + warning.count, 0)}곳이 감지되었습니다. 문서를 밖으로 보내기 전에 내용을 확인해 주세요. 감지 여부가 완전한 검사는 아닙니다.</p>` : ''}
       <p class="muted st-small">조각마다 요구사항 분류와 관련 산출물 종류를 표시해 둡니다. 꺼 둔 산출물의 표시도 남으므로, 나중에 켜면 문서를 다시 읽지 않고 초안을 만듭니다.</p></div></section>`;
 }
@@ -341,6 +341,8 @@ function render() {
   const focus = document.activeElement?.id, caret = focus === 'filter-query' ? document.activeElement.selectionStart : null;
   $('#project-name').textContent = view.project?.name === PLACEHOLDER_PROJECT ? '프로젝트 이름 없음' : view.project?.name ?? '';
   $('#stages').innerHTML = stages.map(([id, name, sub]) => `<button type="button" class="st-stage" data-a="tab" data-v="${id}" aria-current="${tab === id}"><strong>${esc(name)}</strong><span>${esc(sub)}</span></button>`).join('');
+  // The screen is redrawn every poll while work goes on. A list a person scrolled stays where it was.
+  const scrolled = new Map([...$('#main').querySelectorAll('[data-keep-scroll]')].map(element => [element.dataset.keepScroll, [element.scrollLeft, element.scrollTop]]));
   $('#main').innerHTML = tab === 'sources' ? viewSources() : tab === 'requirements' ? viewRequirements() : tab === 'artifacts' ? viewArtifacts() : viewPlan();
   // What is running is shown on every stage, not only where it was started.
   const job = lastJob()?.status === 'running' ? lastJob() : null, activity = $('#activity');
@@ -352,6 +354,7 @@ function render() {
     : job ? `${JOB_NAMES[job.kind]} ${job.stage} ${job.done} / ${job.total}` : lastJob() ? `${JOB_NAMES[lastJob().kind]} ${JOB_STATUS[lastJob().status]}` : '';
   if ($('#announce').textContent !== spoken) $('#announce').textContent = spoken;
   paint($('#main'));
+  for (const element of $('#main').querySelectorAll('[data-keep-scroll]')) element.scrollTo(...scrolled.get(element.dataset.keepScroll) ?? [0, 0]);
   if (focus && ['filter-query', 'filter-category'].includes(focus)) { const element = document.getElementById(focus); element?.focus(); if (caret !== null) element?.setSelectionRange(caret, caret); }
 }
 // The page's CSP has no inline styles, so widths are set through the CSSOM after each render.

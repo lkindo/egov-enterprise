@@ -68,7 +68,8 @@ test('documents become requirements, deliverables and stories through the studio
       await page.getByLabel(/모델 서비스로 보내는 데 동의합니다/).check();
       if (whileReading) { reading.hold = true; await page.getByLabel(/글자 문서\(TXT·Markdown·HTML\)는 AI 판독 없이/).uncheck(); }
       await page.getByRole('button', { name: '등록 시작', exact: true }).click();
-      if (whileReading) { await whileReading(); reading.hold = false; reading.release(); }
+      // Released on failure too: a held reading would keep the server from closing and hide why the test failed.
+      if (whileReading) try { await whileReading(); } finally { reading.hold = false; reading.release?.(); }
       await page.getByRole('cell', { name: new RegExp(name) }).waitFor();
       await page.getByRole('button', { name: result }).waitFor();
       await page.getByRole('heading', { name: '문서 분석 — 완료', exact: true }).waitFor();
@@ -96,6 +97,13 @@ test('documents become requirements, deliverables and stories through the studio
       await page.getByRole('heading', { name: '문서 등록 — 0 / 1건 끝남', exact: true }).waitFor();
       await page.getByText(/AI가 문서를 읽는 중/).first().waitFor();
       await page.locator('.st-files').getByText('읽는 중', { exact: true }).waitFor();
+      // One file does not overflow the list, so the list is made short. The redraw that follows replaces the element, which the mark shows.
+      // The page's CSP refuses an inline style element; a constructed sheet is allowed.
+      await page.evaluate(() => { const sheet = new CSSStyleSheet(); sheet.replaceSync('.st-files{max-height:20px!important}'); document.adoptedStyleSheets = [sheet]; });
+      await page.locator('.st-files').evaluate(list => { list.scrollTop = 9; list.dataset.before = ''; });
+      await page.waitForFunction(() => { const list = document.querySelector('.st-files'); return list && !('before' in list.dataset); });
+      assert.equal(await page.locator('.st-files').evaluate(list => list.scrollTop), 9, 'a redraw keeps the place a person scrolled to');
+      await page.evaluate(() => { document.adoptedStyleSheets = []; });
       await audit(page, 'studio-registering');
       await page.getByRole('button', { name: /^2\. 요구사항/ }).click();
       await page.locator('#activity').getByText(/문서 등록 중 · 0 \/ 1건 끝남 · 합성-회의록\.txt · 경과 \d\d:\d\d/).waitFor();
