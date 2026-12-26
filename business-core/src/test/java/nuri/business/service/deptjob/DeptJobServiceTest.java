@@ -1197,11 +1197,12 @@ class DeptJobServiceTest {
     }
 
     @Test
-    @DisplayName("boxId 가 있으면 deptId 조회는 하지 않는다 (else-if 우선순위)")
-    void boxIdTakesPrecedenceOverDeptId() {
+    @DisplayName("boxId 와 deptId 가 함께 있으면 소속 부서를 확인하고 부서 전체 박스 조회는 하지 않는다")
+    void boxIdChecksMatchingDeptIdWithoutListingAllDeptBoxes() {
+        when(deptJobBoxRepository.findDeptIdByBoxSn(1L)).thenReturn(List.of("DEPT1"));
         String p = capturePredicate("DEPT1", 1L, null, null).toString();
         assertTrue(p.contains("1"), "boxSn 조건이 걸려야 한다: " + p);
-        // else-if 를 if 로 바꾼 뮤턴트는 여기서 죽는다 — deptId 분기가 함께 실행되면 조회가 발생한다.
+        verify(deptJobBoxRepository).findDeptIdByBoxSn(1L);
         verify(deptJobBoxRepository, never()).findByDeptId(anyString());
     }
 
@@ -2012,5 +2013,99 @@ class DeptJobServiceTest {
         org.assertj.core.api.Assertions.assertThat(pages.getAllValues()).extracting(page -> page.getSort().toString())
                 .containsExactly("deptTaskSn: DESC", "ddlnYmd: ASC, NULLS_LAST,deptTaskSn: DESC",
                         "cmptnDt: DESC, NULLS_LAST,deptTaskSn: DESC");
+    }
+
+    @Test
+    @DisplayName("목록 필터: 기한(urgent/OVERDUE/TODAY/TOMORROW)·우선순위·세부 상태·업무함 미지정을 조합해 조건을 만든다")
+    void getDeptJobList_appliesExtendedFilters() {
+        authenticateAsAdmin();
+        when(deptJobRepository.findAll(any(Predicate.class), any(PageRequest.class)))
+                .thenAnswer(invocation -> new PageImpl<>(List.of(), invocation.getArgument(1), 0));
+
+        DeptJobListFilter filter = DeptJobListFilter.of(
+                null, null, true, "0", null, false, DeptJobListStatus.OPEN,
+                DeptJobDueFilter.URGENT, "1", "DOING");
+        deptJobService.getDeptJobList(filter, PageRequest.of(0, 10));
+
+        ArgumentCaptor<Predicate> condition = ArgumentCaptor.forClass(Predicate.class);
+        verify(deptJobRepository).findAll(condition.capture(), any(PageRequest.class));
+        String expr = condition.getValue().toString();
+        assertTrue(expr.contains("deptJob.deptTaskBoxSn is null"), expr);
+        assertTrue(expr.contains("deptJob.deptTaskSttsCd = DOING"), expr);
+        assertTrue(expr.contains("deptJob.prrtyRnk = 1"), expr);
+        assertTrue(expr.contains("deptJob.ddlnYmd <= "), expr);
+        assertTrue(expr.contains("deptJob.ddlnYmd is not null"), expr);
+
+        // OVERDUE·TODAY·TOMORROW 각 분기도 한국 날짜 기준으로 정확히 비교식을 만든다.
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 26);
+        var q = nuri.business.domain.deptjob.QDeptJob.deptJob;
+        assertTrue(DeptJobDueFilter.OVERDUE.condition(q, today).toString().contains("< 20261226"));
+        assertTrue(DeptJobDueFilter.TODAY.condition(q, today).toString().contains("= 20261226"));
+        assertTrue(DeptJobDueFilter.TOMORROW.condition(q, today).toString().contains("= 20261227"));
+        assertTrue(DeptJobDueFilter.URGENT.condition(q, today).toString().contains("<= 20261227"));
+        assertNull(DeptJobDueFilter.from(null));
+        assertEquals("urgent", DeptJobDueFilter.from("urgent").code());
+    }
+
+    @Test
+    @DisplayName("목록 필터: 부서와 업무함을 함께 지정했을 때 소속이 다르면 빈 페이지를 반환한다")
+    void getDeptJobList_deptAndBoxMismatchReturnsEmpty() {
+        authenticateAsAdmin();
+        when(deptJobBoxRepository.findDeptIdByBoxSn(10L)).thenReturn(List.of("DEPT_OTHER"));
+
+        DeptJobListFilter filter = DeptJobListFilter.of(
+                "DEPT_PLAN", 10L, false, "0", null, false, DeptJobListStatus.ALL, null, null, null);
+        Page<DeptJobDto> result = deptJobService.getDeptJobList(filter, PageRequest.of(0, 10));
+
+        assertTrue(result.isEmpty());
+        verify(deptJobRepository, never()).findAll(any(Predicate.class), any(PageRequest.class));
+    }
+
+    @Test
+    @DisplayName("목록 필터: 일반 사용자의 업무함 미지정 조회도 본인 열람 범위(mine/등록/부서) 안에 머문다")
+    void getDeptJobList_unassignedBoxPreservesNonAdminScope() {
+        authenticateAs("worker", "ESNTL_WORKER");
+        givenMemberOf("ESNTL_WORKER", "DEPT1");
+        when(deptJobBoxRepository.findByDeptId("DEPT1")).thenReturn(List.of(deptJobBox));
+        when(deptJobRepository.findAll(any(Predicate.class), any(PageRequest.class)))
+                .thenAnswer(invocation -> new PageImpl<>(List.of(), invocation.getArgument(1), 0));
+
+        DeptJobListFilter filter = DeptJobListFilter.of(
+                null, null, true, "0", null, false, DeptJobListStatus.OPEN, null, null, null);
+        deptJobService.getDeptJobList(filter, PageRequest.of(0, 10));
+
+        ArgumentCaptor<Predicate> condition = ArgumentCaptor.forClass(Predicate.class);
+        verify(deptJobRepository).findAll(condition.capture(), any(PageRequest.class));
+        String expr = condition.getValue().toString();
+        assertTrue(expr.contains("deptJob.picId = ESNTL_WORKER"), expr);
+        assertTrue(expr.contains("deptJob.frstRgtrId = worker"), expr);
+        assertTrue(expr.contains("deptJob.deptTaskBoxSn is null"), expr);
+    }
+
+    @Test
+    @DisplayName("목록 필터: 잘못된 기한·우선순위·세부 상태·모순 조합은 400 으로 거부한다")
+    void getDeptJobListFilter_rejectsInvalidAndContradictoryValues() {
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE,
+                assertThrows(BusinessException.class, () -> DeptJobDueFilter.from("soon")).getErrorCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE,
+                assertThrows(BusinessException.class, () -> DeptJobDueFilter.from("")).getErrorCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE,
+                assertThrows(BusinessException.class, () -> DeptJobListFilter.of(
+                        "DEPT1", null, true, "0", null, false, DeptJobListStatus.ALL, null, null, null)).getErrorCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE,
+                assertThrows(BusinessException.class, () -> DeptJobListFilter.of(
+                        null, 1L, true, "0", null, false, DeptJobListStatus.ALL, null, null, null)).getErrorCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE,
+                assertThrows(BusinessException.class, () -> DeptJobListFilter.of(
+                        null, 0L, false, "0", null, false, DeptJobListStatus.ALL, null, null, null)).getErrorCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE,
+                assertThrows(BusinessException.class, () -> DeptJobListFilter.of(
+                        null, null, false, "0", null, false, DeptJobListStatus.ALL, null, "4", null)).getErrorCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE,
+                assertThrows(BusinessException.class, () -> DeptJobListFilter.of(
+                        null, null, false, "0", null, false, DeptJobListStatus.ALL, null, null, "HOLD")).getErrorCode());
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE,
+                assertThrows(BusinessException.class, () -> DeptJobListFilter.of(
+                        null, null, false, "9", null, false, DeptJobListStatus.ALL, null, null, null)).getErrorCode());
     }
 }

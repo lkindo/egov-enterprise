@@ -10,15 +10,49 @@
 export const deptJobKeys = {
   /** 업무 목록 뿌리 — 업무·업무함을 바꾼 뒤 전체를 무효화하는 접두. */
   jobsRoot: ['work-jobs'] as const,
-  /** 업무 목록 한 쪽(검색어·쪽·조회 범위·쪽당 건수·상태 구분). */
-  jobs: (searchKeyword: string, page: number, scope: string, pageUnit: number, status: string) =>
-    [...deptJobKeys.jobsRoot, searchKeyword, page, scope, pageUnit, status] as const,
+  /** 업무 목록 한 쪽(검색·범위·상태·확장 필터·정렬). */
+  jobs: (
+    searchKeyword: string,
+    page: number,
+    scope: string,
+    pageUnit: number,
+    status: string,
+    extra: {
+      searchCondition?: string;
+      deptTaskBoxSn?: number;
+      deptId?: string;
+      urgentOnly?: boolean;
+      priority?: string;
+      taskStatus?: string;
+      sortKey?: string;
+    } = {},
+  ) =>
+    [
+      ...deptJobKeys.jobsRoot,
+      searchKeyword,
+      page,
+      scope,
+      pageUnit,
+      status,
+      extra.searchCondition ?? '0',
+      extra.deptTaskBoxSn ?? 0,
+      extra.deptId ?? '',
+      extra.urgentOnly ? 'urgent' : '',
+      extra.priority ?? '',
+      extra.taskStatus ?? '',
+      extra.sortKey ?? '',
+    ] as const,
   /** 업무함 뿌리 — 업무함을 바꾼 뒤 관리 목록·선택지 전체를 무효화한다. */
   boxesRoot: ['dept-job-boxes'] as const,
   /** 배정 가능 업무함 선택지 목록 접두. */
   boxesAssignableRoot: ['dept-job-boxes', 'assignable'] as const,
   /** 업무 등록·수정 폼의 배정 가능 업무함 선택지(검색어·쪽; 서버가 일반 사용자는 본인 부서만 반환). */
-  boxesAssignable: (searchWrd = '', page = 1) => [...deptJobKeys.boxesAssignableRoot, searchWrd, page] as const,
+  boxesAssignable: (searchWrd = '', page = 1, deptId = '') =>
+    (deptId
+      ? ([...deptJobKeys.boxesAssignableRoot, searchWrd, page, deptId] as const)
+      : ([...deptJobKeys.boxesAssignableRoot, searchWrd, page] as const)),
+  /** 저장된 업무함 번호 유효성·표시명 확인용 단건 키(업무함 변경 시 함께 무효화). */
+  boxDetail: (deptTaskBoxSn: number) => [...deptJobKeys.boxesRoot, 'detail', deptTaskBoxSn] as const,
   /** 업무함 관리 대화상자의 한 쪽. */
   boxesManage: (page: number) => [...deptJobKeys.boxesRoot, 'manage', page] as const,
   /** 부서 업무 단건 상세 조회 키. */

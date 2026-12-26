@@ -455,4 +455,23 @@ class DeptJobBoxServiceTest {
         deptJobBoxService.updateDeptJobBox(10L, "admin", updateDto);
         assertNull(existing.getDeptId());
     }
+
+    @Test
+    @DisplayName("부서함 목록 조회 — 부서 ID 와 키워드를 함께 적용한다(관리자·일반 사용자 인가 유지)")
+    void getDeptJobBoxListByDeptAndKeyword() {
+        Page<DeptJobBox> page = new PageImpl<>(Collections.singletonList(deptJobBox), PageRequest.of(0, 10), 1);
+        when(deptJobBoxRepository.findByDeptIdAndKeyword("DEPT1", "예산", PageRequest.of(0, 10))).thenReturn(page);
+
+        Page<DeptJobBoxDto> adminResult = deptJobBoxService.getDeptJobBoxListByDept("DEPT1", "예산", true, PageRequest.of(0, 10));
+        assertEquals(1, adminResult.getTotalElements());
+        verify(deptJobBoxRepository).findByDeptIdAndKeyword("DEPT1", "예산", PageRequest.of(0, 10));
+
+        setPermissions("ESNTL_USER", PermissionCodes.DEPT_BOX_READ);
+        when(deptJobBoxRepository.findSameDeptByUserAndDeptIdAndKeyword("ESNTL_USER", "DEPT1", "예산", PageRequest.of(0, 10)))
+                .thenReturn(page);
+
+        Page<DeptJobBoxDto> userResult = deptJobBoxService.getDeptJobBoxListByDept("DEPT1", "예산", true, PageRequest.of(0, 10));
+        assertEquals(1, userResult.getTotalElements());
+        verify(deptJobBoxRepository).findSameDeptByUserAndDeptIdAndKeyword("ESNTL_USER", "DEPT1", "예산", PageRequest.of(0, 10));
+    }
 }

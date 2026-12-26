@@ -1,50 +1,56 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { FolderCog, Plus } from 'lucide-react';
-import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
+import { Check, ChevronDown, Folder, FolderCog, Plus } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
-import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { deptJobKeys } from '@/queries/dept-job-keys';
 import { deptJobUserService } from '@/services/business/user/deptJob/DeptJobUserService';
+import { deptAdminService } from '@/services/foundation/system/DeptAdminService';
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { DeptJobForm, PRIORITY_LABEL, type DeptJobFormValues } from '@/components/business/deptJob/DeptJobForm';
-// sonner 직접 호출은 문자열 정규화 페일세이프가 없어 객체가 들어오면 '[object Object]' 가 노출된다.
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { DeptJobBoxManageDialog } from '@/components/business/deptJob/DeptJobBoxManageDialog';
 import { useWorkHubTabStrip } from '@/components/business/work-hub/work-hub-tabs';
-import { DeptJobDeadline, DeptJobStatusBadge } from '@/components/business/deptJob/dept-job-status';
-import { type DeptJobListStatus, type DeptJobStatusCode, type DeptJobVO } from '@/types/business/deptJob';
+import {
+  DEPT_JOB_STATUS_OPTIONS,
+  DeptJobDeadline,
+  DeptJobStatusBadge,
+} from '@/components/business/deptJob/dept-job-status';
+import { DeptJobFilterBar } from '@/components/business/deptJob/DeptJobFilterBar';
+import {
+  DEPT_JOB_LIST_DEFAULTS,
+  DEPT_JOB_SORT_OPTIONS,
+  UNASSIGNED_BOX_SN,
+  defaultSortLabel,
+  isDraftDirty,
+  normalizeListStatus,
+  normalizePriorityFilter,
+  normalizeSearchCondition,
+  normalizeTaskStatusFilter,
+  parseDeptJobSortKey,
+  searchConditionLabel,
+  type DeptJobDraftFilters,
+} from '@/components/business/deptJob/dept-job-list-state';
+import { type DeptJobBxVO, type DeptJobStatusCode, type DeptJobVO } from '@/types/business/deptJob';
 import { failureMessage } from '@/lib/safe-error-log';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
+import { cn } from '@/lib/utils';
 
-/**
- * A1 — 부서 업무 목록 섹션(조회·등록·완료·삭제).
- *
- * [왜 core 컴포넌트인가] 부서 업무 테이블(tb_dept_task_info·tb_dept_job_bx)은 **core 소유**인데
- * 이 목록 UI 는 `src/app/admin/work-hub/WorkHubClient.tsx`(demo pack 소유) 안에 있었다. 재사용
- * base 생성기의 frontend projection 은 removePaths 를 전이적으로 cascade 제거하므로,
- * `/smart-toolkit/dept-job` 목록 라우트가 그 파일을 import 한다는 이유만으로 core·collaboration
- * 프로필에서 함께 빠졌다 — 기능(테이블·API)은 있는데 목록 화면이 없는 불일치였다.
- * 일정·보고는 테이블도 demo 소유라 일관되며, 어긋난 것은 부서 업무 하나뿐이었다.
- *
- * 이 디렉터리(`src/components/business/deptJob`)는 어느 pack 의 removePaths 에도 없으므로
- * 이 파일은 모든 프로필에 남는다. 그래서 여기에는 **기능 소유 모듈을 import 하지 않는다** —
- * 보고(`components/business/report`)·일정(`components/business/schedule`) 어느 쪽도 참조하지 않는다.
- * [업무 허브 분해 W1] 나의 업무 탭 줄은 core 도우미(useWorkHubTabStrip)가 그린다 — 업무 보고·일정 탭은 그 기능의 링크 기여라
- * 기능이 빠진 구성에서는 탭만 사라지고, 기여 탭이 하나도 없으면 탭 줄도 tabpanel 도 그리지 않는다.
- */
 export interface DeptJobListSectionProps {
   breadcrumbItems?: { label: string }[];
   /** 조회조건 접힘 상태 저장 키(A1 G2). 화면마다 달라야 하므로 소비자가 명시한다. */
@@ -53,89 +59,93 @@ export interface DeptJobListSectionProps {
 
 const DEFAULT_BREADCRUMB_ITEMS = [{ label: '나의 업무' }, { label: '업무 관리' }];
 
-const LIST_STATE_DEFAULTS = { searchKeyword: '', jobPage: 1, jobScope: 'mine', jobStatus: 'open', pageUnit: 10 };
-
-const LIST_STATUS_OPTIONS: ReadonlyArray<{ value: DeptJobListStatus; label: string }> = [
-  { value: 'open', label: '미완료' },
-  { value: 'done', label: '완료' },
-  { value: 'all', label: '전체' },
-];
-
 export function DeptJobListSection({
   breadcrumbItems = DEFAULT_BREADCRUMB_ITEMS,
   filterStateKey = 'dept-job',
 }: DeptJobListSectionProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  // 업무 관리는 나의 업무의 core 탭이다 — 지금 화면의 경로가 core 탭 경로다.
   const tabs = useWorkHubTabStrip('/smart-toolkit/dept-job');
 
-  // 조회어. KeywordFilter 는 '조회' 버튼·Enter 로만 제출하는 명시 제출 컴포넌트이므로
-  // 이 값은 타이핑이 아니라 onSearch 에서만 갱신된다 — 디바운스가 필요 없고 실제로도 없다.
-  // (이 화면에서 디바운스가 실재하는 곳은 DeptJobForm 의 담당자 검색 피커뿐이다.)
-  /*
-    조회 조건(검색어·페이지·조회 범위·상태·페이지당 건수)을 이 탭이 살아 있는 동안 화면 키로 기억한다 — 상세의
-    '목록으로' 가 뒤로 가도 목록은 새로 마운트되므로 컴포넌트 상태만으로는 조건이 사라진다. URL 에는 싣지 않는다(PD-UX-002).
-  */
-  const [listState, updateListState] = useSessionListState(`dept-job-list:${filterStateKey}`, LIST_STATE_DEFAULTS);
+  const [listState, updateListState] = useSessionListState(`dept-job-list:${filterStateKey}`, DEPT_JOB_LIST_DEFAULTS);
   const searchKeyword = listState.searchKeyword;
-  const setSearchKeyword = (keyword: string) => updateListState({ searchKeyword: keyword });
-  // 목록 페이지(1-based). 종전에는 페이저가 없어 상위 N건만 보이고 나머지는 도달할 수 없었다.
+  const searchCondition = normalizeSearchCondition(listState.searchCondition);
   const jobPage = listState.jobPage;
-  const setJobPage = (page: number) => updateListState({ jobPage: page });
-  // 업무 목록의 소유 스코프. 기본은 '내 업무'(내가 담당자인 업무)이고, 토글로 부서 전체를 볼 수 있다.
-  // 서버도 scope 미지정을 'mine' 으로 해석하므로 기본값이 양쪽에서 일치한다.
   const jobScope: 'mine' | 'dept' = listState.jobScope === 'dept' ? 'dept' : 'mine';
-  const setJobScope = (scope: 'mine' | 'dept') => updateListState({ jobScope: scope });
-  // 끝나지 않은 업무를 먼저 보인다. 순서는 상태 구분마다 서버가 정한다.
-  const storedStatus = listState.jobStatus;
-  const jobStatus: DeptJobListStatus = storedStatus === 'done' || storedStatus === 'all' ? storedStatus : 'open';
-  const setJobStatus = (status: DeptJobListStatus) => updateListState({ jobStatus: status });
-  /** 페이지당 건수 기본값(A1 필수 — 사용자가 바꿀 수 있다). URL 에는 싣지 않는다. */
+  const jobStatus = normalizeListStatus(listState.jobStatus);
   const pageUnit = listState.pageUnit;
-  const setPageUnit = (size: number) => updateListState({ pageUnit: size });
-  /*
-    업무 등록 다이얼로그.
+  const deptTaskBoxSn = listState.deptTaskBoxSn;
+  const deptId = jobScope === 'dept' ? listState.deptId : '';
+  const urgentOnly = listState.urgentOnly === 1;
+  const priority = normalizePriorityFilter(listState.priority);
+  const taskStatus = normalizeTaskStatusFilter(listState.taskStatus, jobStatus);
+  const sortKey = listState.sortKey;
+  const parsedSort = parseDeptJobSortKey(sortKey);
 
-    [왜 모달인가] 카탈로그 A3-1 의 기본 규칙이다 — 부서 업무 폼은 첨부·리치에디터도,
-    다단계 마법사도, 공유 대상 URL 도 아니다. 반면 이 화면의 조회 상태(검색어·페이지·
-    조회범위·페이지당 건수)는 전부 이 컴포넌트의 useState 라 라우트를 떠나면 전손된다.
-    '부서 전체 · 3페이지 · 키워드' 로 좁혀 둔 사용자가 업무 하나를 등록하면 그 조건이
-    통째로 사라지던 것이 종전 동작이다.
+  // 입력·선택 초안(명시 제출 전까지 조회를 보내지 않는다).
+  const [draft, setDraft] = useState<DeptJobDraftFilters>({
+    searchKeyword,
+    searchCondition,
+    deptTaskBoxSn,
+    deptId,
+    priority,
+    taskStatus,
+  });
+  // 필드별로 직전 적용값과 비교해 바뀐 축만 초안에 반영한다(칩 하나 해제·범위 전환 시 다른 미제출 초안은 유지).
+  const [prevApplied, setPrevApplied] = useState<DeptJobDraftFilters>({
+    searchKeyword,
+    searchCondition,
+    deptTaskBoxSn,
+    deptId,
+    priority,
+    taskStatus,
+  });
+  if (
+    prevApplied.searchKeyword !== searchKeyword
+    || prevApplied.searchCondition !== searchCondition
+    || prevApplied.deptTaskBoxSn !== deptTaskBoxSn
+    || prevApplied.deptId !== deptId
+    || prevApplied.priority !== priority
+    || prevApplied.taskStatus !== taskStatus
+  ) {
+    const patch: Partial<DeptJobDraftFilters> = {};
+    if (prevApplied.searchKeyword !== searchKeyword) patch.searchKeyword = searchKeyword;
+    if (prevApplied.searchCondition !== searchCondition) patch.searchCondition = searchCondition;
+    if (prevApplied.deptTaskBoxSn !== deptTaskBoxSn) patch.deptTaskBoxSn = deptTaskBoxSn;
+    if (prevApplied.deptId !== deptId) patch.deptId = deptId;
+    if (prevApplied.priority !== priority) patch.priority = priority;
+    if (prevApplied.taskStatus !== taskStatus) patch.taskStatus = taskStatus;
+    setPrevApplied({ searchKeyword, searchCondition, deptTaskBoxSn, deptId, priority, taskStatus });
+    setDraft((prev) => ({ ...prev, ...patch }));
+  }
 
-    [`/create` 페이지는 그대로 둔다] 같은 DeptJobForm 을 쓰는 서로 다른 컨테이너이며
-    전용 등록 화면은 독립 URL 이 필요한 진입(북마크·딥링크)을 계속 받는다.
-  */
+  // 선택한 업무함 표시명 캐시(등록 모달 프리필·칩·트리거에서 사용).
+  const [boxLabelCache, setBoxLabelCache] = useState<Record<number, string>>({});
+
   const [isJobModalOpen, setJobModalOpen] = useState(false);
   const [jobDirty, setJobDirty] = useState(false);
   const [jobFormPending, setJobFormPending] = useState(false);
-  // 진행 중인 동작의 종류와 대상 행을 함께 들고 행별 aria-busy 를 정확히 찍는다.
   const [jobAction, setJobAction] = useState<{ type: 'save' | 'delete' | 'status'; id?: number } | null>(null);
+  const [statusMenuSn, setStatusMenuSn] = useState<number | null>(null);
   const jobActionPendingRef = React.useRef(false);
   const isJobSavePending = jobAction?.type === 'save' || jobFormPending;
   const confirm = useConfirm();
   const { user } = useAuth();
   const canCreateJob = canPermission(user, 'DEPT_JOB_CREATE');
-  // 완료 단추의 기능 권한. 어느 업무를 바꿀 수 있는지는 서버 힌트(editable)가 정한다.
   const canUpdateJob = canPermission(user, 'DEPT_JOB_UPDATE');
-  // '업무함 관리' 버튼은 업무함 조회 권한(DEPT_BOX_READ) 보유자에게 보인다 — 기본 배정상
-  //   ROLE_USER 도 이 권한을 가지므로 일반 사용자에게도 보인다. 다이얼로그 안의 등록·수정·삭제 버튼은 각 쓰기
-  //   권한(DEPT_BOX_CREATE·UPDATE·DELETE)으로 가리고, 서버도 같은 권한을 집행한다. 표시 판정일 뿐 인가가 아니다(H3).
+  const canUpdateAll = canPermission(user, 'DEPT_JOB_UPDATE_ALL');
   const canManageBoxes = canPermission(user, 'DEPT_BOX_READ');
+  const canReadDepts = canPermission(user, 'DEPT_READ');
   const [boxManageOpen, setBoxManageOpen] = useState(false);
   const { toast } = useToast();
 
-  // 모달 닫기. 성공 저장은 이 함수를 직접 부르고(이미 저장했으므로 물어볼 것이 없다),
-  // 사용자의 닫기 요청은 아래 가드를 거친다.
   const closeJobModal = React.useCallback(() => {
     setJobModalOpen(false);
     setJobDirty(false);
     setJobFormPending(false);
   }, []);
-  // 권한이 다시 생겨도 닫힌 폼과 저장 대기 상태를 되살리지 않는다.
   if (!canCreateJob && isJobModalOpen) closeJobModal();
-  // 미저장 입력을 들고 닫으려 하면 확인을 받는다 — 전용 페이지(DeptJobCreateClient)가 라우터
-  // 가드로 받는 것과 같은 보호를, 같은 문구로 모달에도 준다.
+
   const confirmCloseJob = useDirtyCloseGuard(jobDirty, closeJobModal);
   const requestCloseJob = React.useCallback(() => {
     if (isJobSavePending) return;
@@ -146,10 +156,35 @@ export function DeptJobListSection({
     setJobFormPending(s.pending);
   }, []);
 
-  // ⚠ 종전에는 getDeptJobBoxes(업무'함')를 조회했다. 그런데 이 화면의 '업무 등록' 버튼은
-  //   부서 업무(DeptJob)를 만든다 — 서로 다른 엔티티라, 등록한 업무가 목록에 영원히 나타나지 않았다.
-  //   업무함은 부서 단위 구조물이고 '업무함 관리' 다이얼로그가 따로 다루므로(쓰기는 DEPT_BOX_CREATE·UPDATE·DELETE
-  //   권한) 이 목록의 대상이 아니다.
+  // 관리자 부서 필터용 조직도(권한과 부서 전체 범위일 때만 조회).
+  const { data: deptTree } = useQuery({
+    queryKey: ['dept-tree-for-job-filter'],
+    queryFn: ({ signal }) => deptAdminService.getDeptTree(undefined, { signal, suppressErrorToast: true }),
+    enabled: canUpdateAll && canReadDepts && jobScope === 'dept',
+    staleTime: 5 * 60_000,
+  });
+  const departments = deptTree ?? [];
+
+  // sessionStorage 에 저장된 업무함 번호가 삭제됐거나 권한이 회수됐으면(404/403) 조용히 0건을 띄우지 않고 해제한다.
+  const { data: storedBox, error: storedBoxError } = useQuery({
+    queryKey: deptJobKeys.boxDetail(deptTaskBoxSn),
+    queryFn: ({ signal }) =>
+      deptJobUserService.getDeptJobBox(deptTaskBoxSn, { assignableOnly: true, signal, suppressErrorToast: true }),
+    enabled: deptTaskBoxSn > 0 && canManageBoxes,
+    retry: false,
+    staleTime: 60_000,
+  });
+
+  useEffect(() => {
+    if (deptTaskBoxSn <= 0 || !storedBoxError) return;
+    const status = getHttpStatus(storedBoxError);
+    if (status === 404 || status === 403) {
+      updateListState({ deptTaskBoxSn: 0, jobPage: 1 });
+      toast('선택한 업무함을 찾을 수 없어 조건을 해제했습니다.', 'info');
+    }
+  }, [deptTaskBoxSn, storedBoxError, toast, updateListState]);
+
+  const effectiveDeptId = canUpdateAll && jobScope === 'dept' ? deptId : '';
   const {
     data: jobData,
     isPending: isJobLoading,
@@ -159,52 +194,104 @@ export function DeptJobListSection({
     isPlaceholderData,
     isFetching,
   } = useQuery({
-    // jobScope·jobStatus 를 queryKey 에 포함해야 토글 시 재조회된다. 빠뜨리면 캐시된 이전 결과가
-    // 그대로 남아 "토글이 먹지 않는" 것처럼 보인다.
-    queryKey: deptJobKeys.jobs(searchKeyword, jobPage, jobScope, pageUnit, jobStatus),
-    // [2026-08-29] searchCondition 을 함께 보낸다. 서버(DeptJobService)는 조건이
-    //   '0'(부서업무명)·'1'(내용)·'2'(담당자ID) 일 때만 술어를 붙이고, 그 밖에는 **아무것도
-    //   거르지 않는다**. 종전에는 조건 없이 키워드만 보내 무엇을 입력해도 전체 목록이 그대로
-    //   나왔고, 화면은 그것을 검색 결과처럼 보여 줬다.
-    queryFn: () => deptJobUserService.getDeptJobList({ searchCondition: '0', searchWrd: searchKeyword, page: jobPage, size: pageUnit, scope: jobScope, status: jobStatus }),
+    queryKey: deptJobKeys.jobs(searchKeyword, jobPage, jobScope, pageUnit, jobStatus, {
+      searchCondition,
+      deptTaskBoxSn,
+      deptId: effectiveDeptId,
+      urgentOnly,
+      priority,
+      taskStatus,
+      sortKey,
+    }),
+    queryFn: () =>
+      deptJobUserService.getDeptJobList({
+        searchCondition,
+        searchWrd: searchKeyword,
+        page: jobPage,
+        size: pageUnit,
+        scope: jobScope,
+        status: jobStatus,
+        ...(deptTaskBoxSn === UNASSIGNED_BOX_SN ? { unassignedBox: true } : {}),
+        ...(deptTaskBoxSn > 0 ? { deptTaskBoxSn } : {}),
+        ...(effectiveDeptId && deptTaskBoxSn !== UNASSIGNED_BOX_SN ? { deptId: effectiveDeptId } : {}),
+        ...(urgentOnly ? { dueState: 'urgent' } : {}),
+        ...(priority ? { priority } : {}),
+        ...(taskStatus ? { taskStatus } : {}),
+        ...(parsedSort.sortBy ? { sortBy: parsedSort.sortBy, sortDir: parsedSort.sortDir } : {}),
+      }),
   });
   const jobs = jobData?.list || [];
   const jobTotalPages = jobData?.totalPage ?? 1;
-  // 번호는 목록에 놓인 차례를 전체 건수에서 거꾸로 센다. 기준은 표가 그리는 행과 **같은 응답**의
-  // total·page·size 다 — 요청 값(jobPage·pageUnit)으로 세면 쪽을 옮기는 사이 이전 쪽 행에 새 쪽 번호가 섞여 0·음수가 나온다.
-  const jobRowNumberBase = jobData ? jobData.total - (jobData.page - 1) * jobData.size : 0;
 
-  /**
-   * 부서 업무 등록. 저장 후 목록에 그대로 머물러 조회 조건(검색어·페이지·조회범위)을 보존한다.
-   * 담당자·업무함·PK 는 서버가 판정하거나 채번하므로 폼 값만 그대로 보낸다.
-   */
+  const rememberBoxMeta = React.useCallback((meta?: DeptJobBxVO | null) => {
+    if (!meta || typeof meta.deptTaskBoxSn !== 'number' || !meta.deptTaskBoxNm) return;
+    const sn = meta.deptTaskBoxSn;
+    const name = meta.deptTaskBoxNm;
+    setBoxLabelCache((prev) => (prev[sn] === name ? prev : { ...prev, [sn]: name }));
+  }, []);
+
+  const handleSubmitFilters = () => {
+    const nextBoxSn = draft.deptTaskBoxSn;
+    const nextDeptId = nextBoxSn === UNASSIGNED_BOX_SN ? '' : (canUpdateAll && jobScope === 'dept' ? draft.deptId : '');
+    updateListState({
+      searchKeyword: draft.searchKeyword.trim(),
+      searchCondition: draft.searchCondition,
+      deptTaskBoxSn: nextBoxSn,
+      deptId: nextDeptId,
+      priority: draft.priority,
+      taskStatus: jobStatus === 'done' ? '' : draft.taskStatus,
+      jobPage: 1,
+    });
+  };
+
+  const handleResetAllFilters = () => {
+    updateListState({
+      searchKeyword: '',
+      searchCondition: '0',
+      jobPage: 1,
+      jobScope: 'mine',
+      jobStatus: 'open',
+      deptTaskBoxSn: 0,
+      deptId: '',
+      urgentOnly: 0,
+      priority: '',
+      taskStatus: '',
+      sortKey: '',
+    });
+    setDraft({
+      searchKeyword: '',
+      searchCondition: '0',
+      deptTaskBoxSn: 0,
+      deptId: '',
+      priority: '',
+      taskStatus: '',
+    });
+  };
+
+  const handleFilterByBox = React.useCallback((item: DeptJobVO) => {
+    if (typeof item.deptTaskBoxSn !== 'number') return;
+    if (item.deptTaskBoxNm) {
+      setBoxLabelCache((prev) => (prev[item.deptTaskBoxSn!] === item.deptTaskBoxNm ? prev : { ...prev, [item.deptTaskBoxSn!]: item.deptTaskBoxNm! }));
+    }
+    updateListState({ deptTaskBoxSn: item.deptTaskBoxSn, deptId: '', jobPage: 1 });
+    toast(`'${item.deptTaskBoxNm || `업무함 #${item.deptTaskBoxSn}`}' 업무함으로 좁혔습니다.`, 'info');
+  }, [toast, updateListState]);
+
   const handleSubmitJob = async (values: DeptJobFormValues) => {
-    // [상호 잠금] 이 섹션의 write 는 셋(업무 등록·상태 변경·업무 삭제)이며 같은 `['work-jobs']` 를
-    //   무효화하므로 서로 막는다 — handleChangeStatus·handleDeleteJob 도 대칭으로 같은 ref 를 본다
-    //   (폼 검증 census 의 상호 잠금 계약).
+    // 이 섹션의 write 는 등록·상태 변경·삭제 셋이며 같은 `['work-jobs']` 를 무효화하므로 상호 잠근다.
     if (jobActionPendingRef.current) return;
     jobActionPendingRef.current = true;
     setJobAction({ type: 'save' });
     try {
       await deptJobUserService.createDeptJob(values);
       toast('업무가 등록되었습니다.', 'success');
-      // 저장에 성공했으므로 가드를 거치지 않고 곧장 닫는다.
       closeJobModal();
       await queryClient.invalidateQueries({ queryKey: deptJobKeys.jobsRoot });
-      /*
-        [조회범위 안내] 서버의 'mine' 술어는 `picId = 나 OR (담당자 없음 AND 내가 등록)` 이다
-        (DeptJobService#searchDeptJobs). 담당자를 **타인으로 지정**하면 방금 만든 업무가
-        이 목록에 나타나지 않는다. 종전에는 등록 후 상세 화면으로 떠났기 때문에 이 사실이
-        가려져 있었지만, 목록에 머무는 지금은 사용자에게 '등록이 실패했다'로 읽힌다.
-        화면이 사실을 말하고 어디서 볼 수 있는지 알려 준다(G10 죽은 어포던스 금지의 반대 방향 —
-        일어난 일을 숨기지 않는다).
-      */
       const assignee = values.picId?.trim();
       if (jobScope === 'mine' && assignee && assignee !== user?.esntlId) {
         toast('담당자를 다른 사람으로 지정해 「내 업무」 목록에는 보이지 않습니다. 「부서 전체」로 바꾸면 확인할 수 있습니다.', 'info');
       }
     } catch (error) {
-      // 필드 오류는 공용 폼이 귀속·focus 하도록 되돌린다.
       if (extractFieldErrors(error)) throw error;
       toast(failureMessage(error, '업무 등록에 실패했습니다.'), 'error');
     } finally {
@@ -213,26 +300,33 @@ export function DeptJobListSection({
     }
   };
 
-  /** 완료·완료 취소(행 액션). 할 일과 진행 중 사이의 변경은 상세에서 한다. */
+  /** 상태 변경(행 단추·인라인 3상태 메뉴 공용). */
   const handleChangeStatus = async (item: DeptJobVO, next: DeptJobStatusCode) => {
-    if (jobActionPendingRef.current) return;
+    if (jobActionPendingRef.current || item.deptTaskSttsCd === next) {
+      setStatusMenuSn(null);
+      return;
+    }
+    setStatusMenuSn(null);
     jobActionPendingRef.current = true;
     setJobAction({ type: 'status', id: item.deptTaskSn });
     try {
       if (item.version == null) throw new Error('업무 정보를 다시 불러옵니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.');
       await deptJobUserService.changeDeptJobStatus(item.deptTaskSn, next, item.version);
+      const nextLabel = DEPT_JOB_STATUS_OPTIONS.find((opt) => opt.value === next)?.label ?? next;
       toast(
         next === 'DONE'
           ? `'${item.deptTaskNm || '제목 없음'}' 업무를 완료했습니다. 완료 목록에서 되돌릴 수 있습니다.`
-          : `'${item.deptTaskNm || '제목 없음'}' 업무의 완료를 취소했습니다. 진행 중으로 바뀌었습니다.`,
+          : `'${item.deptTaskNm || '제목 없음'}' 업무의 상태를 '${nextLabel}'(으)로 바꿨습니다.`,
         'success',
       );
-      // 상태로 좁힌 목록에서는 이 행이 빠진다. 마지막 쪽의 마지막 행이었으면 앞 쪽으로 옮긴다.
-      if (jobStatus !== 'all' && jobs.length <= 1 && jobPage > 1) setJobPage(jobPage - 1);
+      if (jobStatus !== 'all' && next === 'DONE' && jobStatus === 'open' && jobs.length <= 1 && jobPage > 1) {
+        updateListState({ jobPage: jobPage - 1 });
+      } else if (jobStatus === 'done' && next !== 'DONE' && jobs.length <= 1 && jobPage > 1) {
+        updateListState({ jobPage: jobPage - 1 });
+      }
     } catch (error) {
       toast(extractErrorMessage(error, '상태를 바꾸지 못했습니다. 권한이 없거나 이미 삭제된 업무일 수 있습니다.'), 'error');
     } finally {
-      // 실패해도 다시 읽는다 — 다른 사람이 먼저 고쳤으면(409) 지금 행의 버전으로는 다시 눌러도 거부된다.
       void queryClient.invalidateQueries({ queryKey: deptJobKeys.detail(item.deptTaskSn) });
       await queryClient.invalidateQueries({ queryKey: deptJobKeys.jobsRoot });
       jobActionPendingRef.current = false;
@@ -240,16 +334,6 @@ export function DeptJobListSection({
     }
   };
 
-  /**
-   * 부서 업무 삭제(행 액션).
-   *
-   * 종전에는 업무 행에 '상세' 버튼 하나뿐이라, 업무 하나를 지우려면 상세로 들어갔다가
-   * 삭제 후 목록으로 튕겨 나와야 했다 — 그 왕복에서 조회 상태(검색어·페이지·조회범위·
-   * 페이지당 건수)가 통째로 초기화된다.
-   *
-   * [수정은 여기 두지 않는다] 수정의 정본은 상세 화면의 인라인 편집이고 그 화면은 모든
-   * 프로필에서 도달 가능하다(상세 버튼). 행 수정 모달을 더하면 진짜 중복 경로가 된다.
-   */
   const handleDeleteJob = async (item: { deptTaskSn: number; deptTaskNm?: string | null }) => {
     if (jobActionPendingRef.current) return;
     jobActionPendingRef.current = true;
@@ -273,49 +357,187 @@ export function DeptJobListSection({
     }
   };
 
+  const appliedBoxLabel =
+    deptTaskBoxSn > 0
+      ? boxLabelCache[deptTaskBoxSn] ?? storedBox?.deptTaskBoxNm ?? undefined
+      : undefined;
+
+  const draftBoxLabel =
+    draft.deptTaskBoxSn > 0
+      ? boxLabelCache[draft.deptTaskBoxSn]
+        ?? (draft.deptTaskBoxSn === deptTaskBoxSn ? storedBox?.deptTaskBoxNm : undefined)
+        ?? undefined
+      : undefined;
+
+  const activeBoxLabel =
+    deptTaskBoxSn === UNASSIGNED_BOX_SN
+      ? '업무함 미지정'
+      : deptTaskBoxSn > 0
+        ? appliedBoxLabel || `업무함 #${deptTaskBoxSn}`
+        : '';
+
+  const advancedAppliedCount =
+    (effectiveDeptId ? 1 : 0)
+    + (deptTaskBoxSn !== 0 ? 1 : 0)
+    + (priority ? 1 : 0)
+    + (taskStatus ? 1 : 0);
+
+  // 접힌 조회조건 바 아래에 노출되는 요약 칩. 해제 시 결과가 줄어드는 범위·상태는 제외한다.
+  const activeFilterChips: ActiveFilterChip[] = [];
+  if (effectiveDeptId) {
+    const deptName = departments.find((dept) => dept.ognzId === effectiveDeptId)?.ognzNm || effectiveDeptId;
+    activeFilterChips.push({
+      id: 'dept',
+      label: `부서: ${deptName}`,
+      onClear: () => updateListState({ deptId: '', jobPage: 1 }),
+    });
+  }
+  if (activeBoxLabel) {
+    activeFilterChips.push({
+      id: 'box',
+      label: `업무함: ${activeBoxLabel}`,
+      onClear: () => updateListState({ deptTaskBoxSn: 0, jobPage: 1 }),
+    });
+  }
+  if (urgentOnly) {
+    activeFilterChips.push({
+      id: 'urgent',
+      label: '기한 지남·임박만',
+      onClear: () => updateListState({ urgentOnly: 0, jobPage: 1 }),
+    });
+  }
+  if (priority) {
+    activeFilterChips.push({
+      id: 'priority',
+      label: `우선순위: ${PRIORITY_LABEL[priority] ?? priority}`,
+      onClear: () => updateListState({ priority: '', jobPage: 1 }),
+    });
+  }
+  if (taskStatus) {
+    const label = DEPT_JOB_STATUS_OPTIONS.find((opt) => opt.value === taskStatus)?.label ?? taskStatus;
+    activeFilterChips.push({
+      id: 'taskStatus',
+      label: `세부 상태: ${label}`,
+      onClear: () => updateListState({ taskStatus: '', jobPage: 1 }),
+    });
+  }
+  if (searchKeyword.trim()) {
+    activeFilterChips.push({
+      id: 'keyword',
+      label: `${searchConditionLabel(searchCondition)}: ${searchKeyword.trim()}`,
+      onClear: () => updateListState({ searchKeyword: '', jobPage: 1 }),
+    });
+  }
+
   const jobColumns: Column<DeptJobVO>[] = [
-    {
-      header: '번호',
-      accessor: (_, index) => <span className="font-mono text-xs font-bold text-muted-foreground">{jobRowNumberBase - (index ?? 0)}</span>,
-      className: 'w-16 text-center'
-    },
     {
       header: '업무명',
       accessor: (item) => (
-        <Link href={`/smart-toolkit/dept-job/${item.deptTaskSn}`} className="flex flex-col gap-1 py-1">
-          <span className="text-sm font-bold text-foreground group-hover:text-primary transition-colors tracking-tight">{item.deptTaskNm}</span>
-          <span className="flex flex-wrap gap-x-2 text-xs font-bold text-muted-foreground tracking-tight">
-            <span>{item.deptTaskBoxNm || '업무함 미지정'}</span>
-            <span>우선순위 {PRIORITY_LABEL[item.prrtyRnk ?? ''] ?? '미지정'}</span>
+        <div className="flex flex-col gap-1 py-1">
+          <Link
+            href={`/smart-toolkit/dept-job/${item.deptTaskSn}`}
+            className="w-fit max-w-full text-sm font-bold tracking-tight text-foreground transition-colors hover:text-primary hover:underline"
+          >
+            {item.deptTaskNm}
+          </Link>
+          <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            {typeof item.deptTaskBoxSn === 'number' ? (
+              <button
+                type="button"
+                onClick={() => handleFilterByBox(item)}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-semibold transition-colors',
+                  'hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+                  deptTaskBoxSn === item.deptTaskBoxSn
+                    ? 'border-primary/50 bg-primary/10 font-bold text-foreground'
+                    : 'border-border bg-muted/60 text-foreground',
+                )}
+              >
+                <Folder className="size-3 shrink-0" aria-hidden="true" />
+                {item.deptTaskBoxNm || `업무함 #${item.deptTaskBoxSn}`}
+              </button>
+            ) : (
+              <span className="font-semibold text-muted-foreground">업무함 미지정</span>
+            )}
+            {item.prrtyRnk === '1' && (
+              <Badge size="sm" variant="destructive-soft" className="font-bold">높음</Badge>
+            )}
+            {item.prrtyRnk === '3' && (
+              <span className="font-medium text-muted-foreground">낮음</span>
+            )}
           </span>
-        </Link>
+        </div>
       ),
-      className: 'min-w-40'
+      className: 'min-w-44',
     },
     {
       header: '담당자',
-      accessor: (item) => <span className="text-xs font-bold text-muted-foreground tracking-tight">{item.picNm || '미지정'}</span>,
-      className: 'w-28'
+      accessor: (item) => <span className="text-xs font-bold tracking-tight text-muted-foreground">{item.picNm || '미지정'}</span>,
+      className: 'w-28',
     },
     {
       header: '상태',
-      accessor: (item) => <DeptJobStatusBadge code={item.deptTaskSttsCd} />,
-      className: 'w-24'
+      accessor: (item) => {
+        if (!(canUpdateJob && item.editable)) {
+          return <DeptJobStatusBadge code={item.deptTaskSttsCd} />;
+        }
+        const currentLabel = DEPT_JOB_STATUS_OPTIONS.find((opt) => opt.value === item.deptTaskSttsCd)?.label ?? '-';
+        return (
+          <Popover open={statusMenuSn === item.deptTaskSn} onOpenChange={(open) => setStatusMenuSn(open ? item.deptTaskSn : null)}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                disabled={jobAction !== null}
+                aria-haspopup="menu"
+                aria-expanded={statusMenuSn === item.deptTaskSn}
+                aria-label={`${item.deptTaskNm || '업무'} 상태 변경 (현재 ${currentLabel})`}
+                className="inline-flex items-center gap-0.5 rounded focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              >
+                <DeptJobStatusBadge code={item.deptTaskSttsCd} />
+                <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-36 p-1">
+              <div role="menu" aria-label="업무 상태 선택" className="flex flex-col gap-0.5">
+                {DEPT_JOB_STATUS_OPTIONS.map((opt) => {
+                  const selected = item.deptTaskSttsCd === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      onClick={() => void handleChangeStatus(item, opt.value)}
+                      className={cn(
+                        'flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-muted hover:text-foreground',
+                        selected ? 'bg-primary/10 font-bold text-foreground' : 'font-medium text-foreground',
+                      )}
+                    >
+                      <span>{opt.label}</span>
+                      {selected && <Check className="size-3.5 shrink-0 text-primary" aria-hidden="true" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </PopoverContent>
+          </Popover>
+        );
+      },
+      className: 'w-28',
     },
     {
       header: '마감일',
       accessor: (item) => <DeptJobDeadline job={item} />,
-      className: 'w-44'
+      className: 'w-44',
     },
     {
-      // 상세는 열람·수정의 정본 경로(공유 가능한 URL)이고, 삭제는 목록을 떠나지 않고 끝낸다.
       header: '관리',
       accessor: (item) => (
         <div className="flex justify-end gap-1">
           <Button
             variant="ghost"
             size="sm"
-            className="font-bold h-[var(--control-h)]"
+            className="h-[var(--control-h)] font-bold"
             aria-label={`${item.deptTaskNm || '업무'} 상세 보기`}
             disabled={jobAction !== null}
             onClick={() => router.push(`/smart-toolkit/dept-job/${item.deptTaskSn}`)}
@@ -323,81 +545,145 @@ export function DeptJobListSection({
             상세
           </Button>
           {canUpdateJob && item.editable ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="font-bold h-[var(--control-h)]"
-            aria-label={`${item.deptTaskNm || '업무'} ${item.deptTaskSttsCd === 'DONE' ? '완료 취소' : '완료'}`}
-            aria-busy={jobAction?.type === 'status' && jobAction.id === item.deptTaskSn || undefined}
-            disabled={jobAction !== null}
-            onClick={() => handleChangeStatus(item, item.deptTaskSttsCd === 'DONE' ? 'DOING' : 'DONE')}
-          >
-            {item.deptTaskSttsCd === 'DONE' ? '완료 취소' : '완료'}
-          </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-[var(--control-h)] font-bold"
+              aria-label={`${item.deptTaskNm || '업무'} ${item.deptTaskSttsCd === 'DONE' ? '완료 취소' : '완료'}`}
+              aria-busy={jobAction?.type === 'status' && jobAction.id === item.deptTaskSn || undefined}
+              disabled={jobAction !== null}
+              onClick={() => void handleChangeStatus(item, item.deptTaskSttsCd === 'DONE' ? 'DOING' : 'DONE')}
+            >
+              {item.deptTaskSttsCd === 'DONE' ? '완료 취소' : '완료'}
+            </Button>
           ) : null}
-          {/* 삭제는 서버가 이 행을 지울 수 있다고 판정한 사람에게만 보인다(담당자, 공석이면 등록자, 또는 관리 권한) —
-              누구에게나 보이면 남의 업무에서 확인까지 거친 뒤에야 거절을 만난다. */}
           {item.deletable ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            data-testid="job-delete"
-            aria-label={`${item.deptTaskNm || '업무'} ${jobAction?.type === 'delete' && jobAction.id === item.deptTaskSn ? '삭제 중' : '삭제'}`}
-            aria-busy={jobAction?.type === 'delete' && jobAction.id === item.deptTaskSn || undefined}
-            disabled={jobAction !== null}
-            /* 상태색은 하드코딩 팔레트(rose)가 아니라 시맨틱 토큰을 쓴다 — design-tokens.md 의
-               치환 지침 `red·rose → destructive(강조는 -emphasis)`. */
-            className="px-3 font-bold text-destructive-emphasis hover:bg-destructive hover:text-destructive-foreground h-[var(--control-h)]"
-            onClick={() => handleDeleteJob(item)}
-          >
-            삭제
-          </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              data-testid="job-delete"
+              aria-label={`${item.deptTaskNm || '업무'} ${jobAction?.type === 'delete' && jobAction.id === item.deptTaskSn ? '삭제 중' : '삭제'}`}
+              aria-busy={jobAction?.type === 'delete' && jobAction.id === item.deptTaskSn || undefined}
+              disabled={jobAction !== null}
+              className="h-[var(--control-h)] px-3 font-bold text-destructive-emphasis hover:bg-destructive hover:text-destructive-foreground"
+              onClick={() => void handleDeleteJob(item)}
+            >
+              삭제
+            </Button>
           ) : null}
         </div>
       ),
-      className: 'w-52 text-right'
-    }
+      className: 'w-52 text-right',
+    },
   ];
 
   const statusWord = jobStatus === 'open' ? '미완료 ' : jobStatus === 'done' ? '완료한 ' : '';
-  const jobTable = (
-    <StandardDataTable
-      columns={jobColumns}
-      data={jobs}
-      accessibleLabel="부서 업무 목록"
-      loading={isJobLoading}
-      refreshing={isPlaceholderData && isFetching}
-      // 목록이 '내 업무'나 상태로 좁혀진 상태의 빈 화면은 데이터 유실처럼 보이기 쉽다.
-      // 왜 비었는지와 다음 행동을 문구로 알려 준다.
-      emptyMessage={
-        jobScope === 'mine'
-          ? `내가 담당자인 ${statusWord}업무가 없습니다. 부서 전체를 보려면 조회 범위에서 '부서 전체'를 선택해 주세요.`
-          : emptyResultMessage(searchKeyword, statusWord ? `${statusWord}업무가 없습니다.` : '등록된 업무가 없습니다.')
-      }
-      error={isJobError ? (jobError instanceof Error ? jobError : new Error('업무 목록을 불러오지 못했습니다.')) : null}
-      onRetry={() => void refetchJobs()}
-      pagination={{
-        currentPage: jobPage,
-        totalPages: Math.max(1, jobTotalPages),
-        onPageChange: setJobPage,
-        // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
-        pageSize: pageUnit,
-        onPageSizeChange: (size) => { setPageUnit(size); setJobPage(1); },
-      }}
-    />
+  const hasAnyFilter = Boolean(
+    searchKeyword.trim()
+    || effectiveDeptId
+    || deptTaskBoxSn !== 0
+    || urgentOnly
+    || priority
+    || taskStatus
+    || jobScope === 'mine'
+    || jobStatus !== 'all',
   );
+  const emptyMessage = searchKeyword.trim()
+    ? emptyResultMessage(searchKeyword, '검색 결과가 없습니다.')
+    : hasAnyFilter
+      ? `현재 조회 조건에 맞는 ${statusWord}업무가 없습니다.`
+      : '등록된 업무가 없습니다.';
+
+  const showEmptyRecovery = !isJobLoading && !isJobError && jobs.length === 0 && hasAnyFilter;
+  const canPrefillBox = deptTaskBoxSn > 0 && Boolean(appliedBoxLabel);
+
+  const jobTable = (
+    <div className="space-y-3">
+      <StandardDataTable
+        columns={jobColumns}
+        data={jobs}
+        accessibleLabel="부서 업무 목록"
+        loading={isJobLoading}
+        refreshing={isPlaceholderData && isFetching}
+        emptyMessage={emptyMessage}
+        error={isJobError ? (jobError instanceof Error ? jobError : new Error('업무 목록을 불러오지 못했습니다.')) : null}
+        onRetry={() => void refetchJobs()}
+        pagination={{
+          currentPage: jobPage,
+          totalPages: Math.max(1, jobTotalPages),
+          onPageChange: (page) => updateListState({ jobPage: page }),
+          pageSize: pageUnit,
+          onPageSizeChange: (size) => updateListState({ pageUnit: size, jobPage: 1 }),
+        }}
+      />
+      {showEmptyRecovery && (
+        <div
+          role="group"
+          aria-label="조회 조건 넓히기"
+          className="flex flex-wrap items-center justify-center gap-2 rounded-md border border-dashed border-border bg-muted/30 px-4 py-3"
+        >
+          {jobScope === 'mine' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => updateListState({ jobScope: 'dept', jobPage: 1 })}
+            >
+              부서 전체에서 다시 찾기
+            </Button>
+          )}
+          {searchKeyword.trim() && searchCondition !== '1' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => updateListState({ searchCondition: '1', jobPage: 1 })}
+            >
+              업무 내용으로 찾기
+            </Button>
+          )}
+          {searchKeyword.trim() && searchCondition !== '2' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => updateListState({ searchCondition: '2', jobPage: 1 })}
+            >
+              담당자로 찾기
+            </Button>
+          )}
+          {deptTaskBoxSn !== 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => updateListState({ deptTaskBoxSn: 0, jobPage: 1 })}
+            >
+              전체 업무함에서 찾기
+            </Button>
+          )}
+          <Button type="button" variant="ghost" size="sm" onClick={handleResetAllFilters}>
+            전체 조건 초기화
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+
+  const scopeSummary = jobScope === 'mine' ? '내 업무' : '부서 전체';
+  const statusSummary = jobStatus === 'open' ? '미완료' : jobStatus === 'done' ? '완료' : '전체';
 
   return (
     <>
       <WorkListPage
         title="업무 관리"
-        description="부서 업무의 상태·마감일·담당자를 조회합니다."
         breadcrumbItems={breadcrumbItems}
+        navigation={tabs.strip}
         filterStateKey={filterStateKey}
+        activeFilters={activeFilterChips}
         totalCount={isJobError ? undefined : jobData?.total}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {tabs.strip}
             {canManageBoxes && (
               <Button size="sm" variant="outline" onClick={() => setBoxManageOpen(true)}>
                 <FolderCog size={16} aria-hidden="true" /> 업무함 관리
@@ -415,66 +701,80 @@ export function DeptJobListSection({
           </div>
         }
         filter={
-          <KeywordFilter
-            /*
-              [2026-08-29] 라벨은 실제 검색 축이다. 서버가 붙일 수 있는 축은 업무명·내용·
-              담당자ID 셋인데 담당자 축은 이름이 아니라 picId(계정 식별자)다. 이름으로 찾으리라
-              기대하면 계속 0건이 나오므로 약속하지 않는다. 지금 보내는 축은 업무명이다.
-            */
-            label="업무명"
-            placeholder="검색어를 입력해 주세요"
-            value={searchKeyword}
-            onSearch={(keyword) => { setSearchKeyword(keyword); setJobPage(1); }}
-          >
-            <div className="space-y-1">
-              <span id="job-scope-label" className="block text-[length:var(--font-size-body)] font-medium">조회 범위</span>
-              <div role="group" aria-labelledby="job-scope-label" className={SEGMENT_LIST_CLASS}>
-                {(['mine', 'dept'] as const).map((scope) => (
-                  <button
-                    key={scope}
-                    type="button"
-                    aria-pressed={jobScope === scope}
-                    onClick={() => { setJobScope(scope); setJobPage(1); }}
-                    className={segmentItemClass(jobScope === scope)}
-                  >
-                    {scope === 'mine' ? '내 업무' : '부서 전체'}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="space-y-1">
-              <span id="job-status-label" className="block text-[length:var(--font-size-body)] font-medium">상태</span>
-              <div role="group" aria-labelledby="job-status-label" className={SEGMENT_LIST_CLASS}>
-                {LIST_STATUS_OPTIONS.map(({ value, label }) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={jobStatus === value}
-                    onClick={() => { setJobStatus(value); setJobPage(1); }}
-                    className={segmentItemClass(jobStatus === value)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </KeywordFilter>
+          <DeptJobFilterBar
+            jobScope={jobScope}
+            jobStatus={jobStatus}
+            urgentOnly={urgentOnly}
+            draft={draft}
+            isDirty={isDraftDirty(draft, {
+              searchKeyword,
+              searchCondition,
+              deptTaskBoxSn,
+              deptId: effectiveDeptId,
+              priority,
+              taskStatus,
+            })}
+            selectedBoxLabel={draftBoxLabel}
+            canUpdateAll={canUpdateAll}
+            canReadBoxes={canManageBoxes}
+            canReadDepts={canReadDepts}
+            departments={departments}
+            advancedAppliedCount={advancedAppliedCount}
+            onScopeChange={(nextScope) => {
+              if (nextScope === 'mine') {
+                setDraft((prev) => (prev.deptId ? { ...prev, deptId: '' } : prev));
+              }
+              updateListState({
+                jobScope: nextScope,
+                ...(nextScope === 'mine' ? { deptId: '' } : {}),
+                jobPage: 1,
+              });
+            }}
+            onStatusChange={(nextStatus) => {
+              if (nextStatus === 'done') {
+                setDraft((prev) => (prev.taskStatus ? { ...prev, taskStatus: '' } : prev));
+              }
+              updateListState({
+                jobStatus: nextStatus,
+                ...(nextStatus === 'done' ? { taskStatus: '' } : {}),
+                jobPage: 1,
+              });
+            }}
+            onUrgentToggle={() => updateListState({ urgentOnly: urgentOnly ? 0 : 1, jobPage: 1 })}
+            onDraftChange={(patch, meta) => {
+              if (meta !== undefined) rememberBoxMeta(meta);
+              setDraft((prev) => ({ ...prev, ...patch }));
+            }}
+            onSubmit={handleSubmitFilters}
+            onReset={handleResetAllFilters}
+          />
         }
         toolbarActions={
-          /* 지표 카드 3장을 한 줄 요약으로 수렴한다. */
-          <span className="text-[length:var(--font-size-body)] text-muted-foreground">
-            {jobScope === 'mine' ? `내가 담당인 ${statusWord}업무` : `부서 전체 ${statusWord}업무`}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[length:var(--font-size-body)] text-muted-foreground">
+              {scopeSummary} · {statusSummary}
+            </span>
+            <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="sr-only">정렬 기준</span>
+              <NativeSelect
+                aria-label="정렬 기준"
+                value={sortKey}
+                onChange={(event) => updateListState({ sortKey: event.target.value, jobPage: 1 })}
+                className="h-[var(--control-h-sm)] px-2.5 text-xs font-medium"
+              >
+                {DEPT_JOB_SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value || 'default'} value={opt.value}>
+                    {opt.value ? opt.label : `${opt.label} (${defaultSortLabel(jobStatus)})`}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+          </div>
         }
       >
-        {/*
-          탭 패널은 **탭 줄이 실재할 때만** 그린다. 탭 버튼들이 aria-controls="work-hub-tabpanel" 로 이 영역을 가리키지만,
-          기여 탭이 없는 구성에는 탭 줄 자체가 없으므로 가리키는 탭이 없는 tabpanel 을 남기지 않는다(도우미가 판정한다).
-        */}
         {tabs.panel(jobTable)}
       </WorkListPage>
 
-      {/* 업무 등록 다이얼로그 — 열릴 때만 마운트해 담당자 피커의 조회 훅이 목록 렌더에 끼지 않게 한다. */}
       {canCreateJob && isJobModalOpen && (
         <StandardModal
           isOpen
@@ -485,6 +785,7 @@ export function DeptJobListSection({
         >
           <DeptJobForm
             mode="create"
+            initialData={canPrefillBox ? { deptTaskBoxSn, deptTaskBoxNm: appliedBoxLabel } : undefined}
             onSubmit={handleSubmitJob}
             onCancel={requestCloseJob}
             onEditStateChange={handleJobEditState}
@@ -493,7 +794,6 @@ export function DeptJobListSection({
         </StandardModal>
       )}
 
-      {/* 열릴 때만 마운트한다 — 닫으면 폼·선택 상태가 함께 버려지고, 다이얼로그의 조회 훅이 목록 렌더에 끼지 않는다. */}
       {canManageBoxes && boxManageOpen && (
         <DeptJobBoxManageDialog isOpen onClose={() => setBoxManageOpen(false)} />
       )}

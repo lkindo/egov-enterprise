@@ -132,7 +132,7 @@ export const getDeptJobListOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: null,
-  querySchema: z.object({ "deptId": z.string().optional(), "deptTaskBoxSn": z.number().int().optional(), "searchCondition": z.string().optional(), "searchWrd": z.string().optional(), "scope": z.string().optional(), "status": z.enum(["open","done","all"]).optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
+  querySchema: z.object({ "deptId": z.string().optional(), "deptTaskBoxSn": z.number().int().optional(), "unassignedBox": z.boolean().optional(), "searchCondition": z.enum(["0","1","2"]).optional(), "searchWrd": z.string().optional(), "scope": z.string().optional(), "status": z.enum(["open","done","all"]).optional(), "dueState": z.enum(["urgent","OVERDUE","TODAY","TOMORROW"]).optional(), "priority": z.enum(["1","2","3"]).optional(), "taskStatus": z.enum(["TODO","DOING","DONE"]).optional(), "sortBy": z.enum(["ddlnYmd","deptTaskSn"]).optional(), "sortDir": z.enum(["asc","desc"]).optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
   requestSchema: null,
   responseSchema: z.lazy(() => PageResponseDeptJobDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponseDeptJobDtoResponseSchema,

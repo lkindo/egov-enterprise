@@ -30,13 +30,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "7b3623566e0c69d7bb2cb7d7dd8f8575a6b85bbe01a6d83811d004eea355978d"
+    "inventoryHash": "b0dca1fed2e968d22d425a9c94f6ea9dc92538644de2ac33b9a7f69322982a99"
   },
   "summary": {
-    "records": 537,
-    "syntaxOccurrences": 635,
-    "ambiguousRecords": 487,
-    "unverifiedRecords": 537,
+    "records": 538,
+    "syntaxOccurrences": 636,
+    "ambiguousRecords": 488,
+    "unverifiedRecords": 538,
     "exactPopulations": {
       "filesystemRoutes": 120,
       "dynamicRoutePatterns": 13,
@@ -46,7 +46,7 @@
     "byKind": {
       "config-redirect": 11,
       "dynamic-segment": 13,
-      "form-producer": 75,
+      "form-producer": 76,
       "navigation-producer": 263,
       "page-redirect": 15,
       "query-builder": 30,
@@ -56,7 +56,7 @@
       "url-observer": 4
     },
     "bySurface": {
-      "navigation": 529,
+      "navigation": 530,
       "request-telemetry": 8
     }
   },
@@ -20357,6 +20357,45 @@
       },
       "evidence": {
         "source": "frontend/src/components/business/deptJob/DeptJobCommentSection.tsx",
+        "detector": "jsx-form",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-315ED5A4237388",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "intercepted-submit",
+      "source": "frontend/src/components/business/deptJob/DeptJobFilterBar.tsx",
+      "producerFile": "frontend/src/components/business/deptJob/DeptJobFilterBar.tsx",
+      "consumerFile": null,
+      "routePattern": "unresolved",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form submission is intercepted before native navigation (prevent-default); no URL state is emitted.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved",
+        "route-context-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "unverified",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/components/business/deptJob/DeptJobFilterBar.tsx",
         "detector": "jsx-form",
         "occurrenceCount": 1
       }

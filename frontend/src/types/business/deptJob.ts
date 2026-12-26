@@ -20,6 +20,21 @@ export type DeptJobStatusCode = z.infer<typeof DeptJobStatusRequestRequestSchema
 /** 목록의 상태 구분 — 미완료(마감 빠른 순)·완료(최근 완료 순)·전체(최근 등록 순). */
 export type DeptJobListStatus = 'open' | 'done' | 'all';
 
+/** 목록 검색 기준 — 0(업무명)·1(업무 내용)·2(담당자 이름·로그인 ID·고유 ID). */
+export type DeptJobSearchCondition = '0' | '1' | '2';
+
+/** 목록 기한 필터(한국 날짜 기준, 완료 업무 제외). */
+export type DeptJobDueFilter = 'urgent' | 'OVERDUE' | 'TODAY' | 'TOMORROW';
+
+/** 목록 우선순위 필터 — 1(높음)·2(보통)·3(낮음). */
+export type DeptJobPriorityCode = '1' | '2' | '3';
+
+/** 목록 서버 정렬 허용 기준(DEC-OPS-433, 인덱스 열). */
+export type DeptJobSortBy = 'ddlnYmd' | 'deptTaskSn';
+
+/** 목록 서버 정렬 방향. */
+export type DeptJobSortDir = 'asc' | 'desc';
+
 /** 업무 댓글 한 건. 쓴 사람의 계정이 삭제됐으면 이름이 없다. */
 export type DeptJobCommentVO = z.output<typeof DeptJobCommentDtoResponseSchema>;
 

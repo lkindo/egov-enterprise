@@ -297,11 +297,11 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
       title="업무 보고"
       description={description}
       breadcrumbItems={[{ label: '나의 업무' }, { label: '업무 보고' }]}
+      navigation={tabs.strip}
       filterStateKey="work-hub"
       totalCount={isReportError ? undefined : reportData?.total}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          {tabs.strip}
           {/* [게이트] 링크 기여는 라우트 게이트와 같은 판정(visibleWhen 의 page)으로만 보인다 — 라우트는 막는데 화면만 보이는
               비대칭은 조용히 죽는 결함이다. */}
           {links.map(({ id, href, label, icon: Icon }) => (

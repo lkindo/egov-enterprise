@@ -50,8 +50,15 @@ vi.mock('next/link', () => ({
 }));
 
 vi.mock('lucide-react', () => ({
-  Plus: () => <span aria-hidden="true" />,
+  AlertCircle: () => <span aria-hidden="true" />,
+  Check: () => <span aria-hidden="true" />,
+  ChevronDown: () => <span aria-hidden="true" />,
+  Flame: () => <span aria-hidden="true" />,
+  Folder: () => <span aria-hidden="true" />,
   FolderCog: () => <span aria-hidden="true" />,
+  Plus: () => <span aria-hidden="true" />,
+  SlidersHorizontal: () => <span aria-hidden="true" />,
+  X: () => <span aria-hidden="true" />,
 }));
 
 vi.mock('@tanstack/react-query', () => ({
@@ -59,7 +66,11 @@ vi.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: string[] }) => ({
     data: queryKey[0] === 'work-jobs'
       ? { list: mocks.jobRows, totalPage: 1, total: mocks.jobRows.length, page: 1, size: 10, ...mocks.jobPageInfo }
-      : { list: [], totalPage: 1, total: 0 },
+      : queryKey[0] === 'dept-tree-for-job-filter'
+        ? []
+        : queryKey[0] === 'dept-job-boxes' && queryKey[1] === 'detail'
+          ? undefined
+          : { list: [], totalPage: 1, total: 0 },
     isLoading: false,
     isError: false,
     error: null,
@@ -68,8 +79,12 @@ vi.mock('@tanstack/react-query', () => ({
 }));
 
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ actions, children }: { actions: React.ReactNode; children: React.ReactNode }) => (
-    <main>{actions}{children}</main>
+  WorkListPage: ({ navigation, actions, children }: { navigation?: React.ReactNode; actions: React.ReactNode; children: React.ReactNode }) => (
+    <main>
+      <div data-testid="work-list-navigation">{navigation}</div>
+      <div data-testid="work-list-actions">{actions}</div>
+      {children}
+    </main>
   ),
 }));
 
@@ -82,11 +97,13 @@ vi.mock('@/app/components/patterns/empty-result-message', () => ({
 }));
 
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ columns, data }: { columns: Array<{ accessor: (item: Record<string, unknown>, index: number) => React.ReactNode }>; data: Array<Record<string, unknown>> }) => (
+  StandardDataTable: ({ columns, data }: { columns: Array<{ header: string; accessor: (item: Record<string, unknown>, index: number) => React.ReactNode }>; data: Array<Record<string, unknown>> }) => (
     <div data-testid="data-table">
       {data.map((item, rowIndex) => (
         <div key={rowIndex}>
-          {columns.map((column, columnIndex) => <React.Fragment key={columnIndex}>{column.accessor(item, rowIndex)}</React.Fragment>)}
+          {columns.map((column, columnIndex) => (
+            <span key={columnIndex} data-col={column.header}>{column.accessor(item, rowIndex)}</span>
+          ))}
         </div>
       ))}
     </div>
@@ -424,12 +441,10 @@ describe('DeptJobListSection composed write contract', () => {
   });
 
   /*
-    번호는 쪽마다 01 부터 다시 세지 않고 전체 건수에서 거꾸로 센다(서버 기본 정렬이 최신순). 기준은 행과 같은 응답의
-    total·page·size 다 — 화면의 요청 쪽은 1 이지만 응답이 2쪽이면 2쪽 번호를 그린다. 요청 값으로 세면 쪽을 옮기는 사이
-    이전 쪽 행에 새 쪽 번호가 섞여 0·음수가 나온다. 응답의 쪽당 건수(20)를 화면이 요청한 쪽당 건수(기본 10)와 다르게 둬
-    응답 쪽에 요청 쪽당 건수를 섞어 세도 붉어지게 한다.
+    A1 G4: 번호(역순 행 번호) 열을 걷어내고 첫 열을 업무명 상세 링크로 둔다.
+    목록에서 행 번호는 식별자가 아니며, 사용자가 가장 먼저 찾는 업무 제목이 첫 열에 와야 한다.
   */
-  it('번호는 같은 응답의 전체 건수·쪽·쪽당 건수로 거꾸로 센다', () => {
+  it('번호 열을 두지 않고 첫 열을 업무명 상세 링크로 그린다', () => {
     mocks.jobRows = [
       { deptTaskSn: 92, deptTaskNm: '둘째 쪽 첫 업무', deptTaskBoxNm: null, picNm: null, prrtyRnk: '2', deletable: false },
       { deptTaskSn: 91, deptTaskNm: '둘째 쪽 둘째 업무', deptTaskBoxNm: null, picNm: null, prrtyRnk: '2', deletable: false },
@@ -437,8 +452,11 @@ describe('DeptJobListSection composed write contract', () => {
     mocks.jobPageInfo = { total: 22, page: 2, size: 20, totalPage: 2 };
     render(<DeptJobListSection />);
 
-    const rowNumbers = Array.from(screen.getByTestId('data-table').children).map((row) => row.firstElementChild?.textContent);
-    expect(rowNumbers).toEqual(['2', '1']);
+    const rows = Array.from(screen.getByTestId('data-table').children);
+    expect(rows.map((row) => row.firstElementChild?.getAttribute('data-col'))).toEqual(['업무명', '업무명']);
+    expect(rows[0]?.querySelector('[data-col="번호"]')).toBeNull();
+    expect(screen.getByRole('link', { name: '둘째 쪽 첫 업무' })).toHaveAttribute('href', '/smart-toolkit/dept-job/92');
+    expect(screen.getByRole('link', { name: '둘째 쪽 둘째 업무' })).toHaveAttribute('href', '/smart-toolkit/dept-job/91');
   });
 });
 
@@ -473,11 +491,13 @@ describe('DeptJobListSection 탭 줄', () => {
     expect(screen.getByTestId('data-table')).toBeInTheDocument();
   });
 
-  it('기여 탭이 있으면 업무 관리가 선택된 탭 줄을 액션 영역에 그리고 tabpanel 로 받는다', () => {
+  it('기여 탭이 있으면 업무 관리가 선택된 탭 줄을 navigation 영역에 그리고 tabpanel 로 받는다', () => {
     mocks.shellLinks = [[REPORT_TAB]];
     render(<DeptJobListSection />);
-    const tabs = within(screen.getByRole('tablist', { name: '업무 영역 선택' })).getAllByRole('tab');
+    const navigation = screen.getByTestId('work-list-navigation');
+    const tabs = within(within(navigation).getByRole('tablist', { name: '업무 영역 선택' })).getAllByRole('tab');
     expect(tabs.map(tab => [tab.textContent, tab.getAttribute('aria-selected')])).toEqual([['업무 관리', 'true'], ['업무 보고', 'false']]);
+    expect(within(screen.getByTestId('work-list-actions')).queryByRole('tablist')).not.toBeInTheDocument();
     // 탭이 aria-controls 로 가리키는 패널이 실제로 존재해야 한다.
     expect(screen.getByRole('tabpanel')).toHaveAttribute('id', 'work-hub-tabpanel');
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'work-hub-tab-job');
