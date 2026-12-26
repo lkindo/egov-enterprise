@@ -40,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -164,7 +165,7 @@ class SmsServiceTest {
         Pageable pageable = PageRequest.of(0, 10);
         Page<Sms> page = new PageImpl<>(List.of(sms(101L, "01011112222", "Hello"), sms(102L, "01011112222", "Bye")),
                 pageable, 2);
-        when(smsRepository.searchSms(anyString(), anyString(), nullable(String.class), any(Pageable.class))).thenReturn(page);
+        when(smsRepository.searchSms(anyString(), nullable(String.class), nullable(String.class), any(Pageable.class))).thenReturn(page);
         when(smsRecptnRepository.countByResult(List.of(101L, 102L))).thenReturn(List.of(
                 resultCount(101L, "S", 2), resultCount(101L, "F", 1), resultCount(101L, "P", 1)));
 
@@ -184,7 +185,7 @@ class SmsServiceTest {
         Sms sms = sms(101L, "01011112222", "Secret Body");
         ReflectionTestUtils.setField(sms, "frstRgtrId", "sender01");
         Pageable pageable = PageRequest.of(0, 10);
-        when(smsRepository.searchSms(anyString(), anyString(), eq("other_admin"), any(Pageable.class)))
+        when(smsRepository.searchSms(anyString(), nullable(String.class), eq("other_admin"), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(sms), pageable, 1));
         when(smsRepository.findById(101L)).thenReturn(Optional.of(sms));
 
@@ -195,7 +196,7 @@ class SmsServiceTest {
         assertThat(listRow.getSndngCn()).isNull();
         assertThat(detail.getSndngTelno()).isEqualTo("010****2222");
         assertThat(detail.getSndngCn()).isNull();
-        verify(smsRepository).searchSms(eq("1"), eq(""), eq("other_admin"), eq(pageable));
+        verify(smsRepository).searchSms(eq("1"), isNull(), eq("other_admin"), eq(pageable));
     }
 
     private static SmsRecptnRepository.ResultCount resultCount(Long sn, String code, long cnt) {
@@ -540,11 +541,29 @@ class SmsServiceTest {
     @DisplayName("SMS 목록 조회 - 조건부 검색")
     void getSmsList_WithCondition() {
         Pageable pageable = PageRequest.of(0, 10);
-        when(smsRepository.searchSms(anyString(), anyString(), nullable(String.class), any())).thenReturn(Page.empty());
+        when(smsRepository.searchSms(eq("0"), eq("01012345678"), nullable(String.class), eq(pageable))).thenReturn(Page.empty());
 
-        smsService.getSmsList("2", "key", pageable);
+        smsService.getSmsList("0", "01012345678", pageable);
 
-        verify(smsRepository).searchSms(eq("2"), eq("key"), isNull(), eq(pageable));
+        verify(smsRepository).searchSms(eq("0"), eq("01012345678"), isNull(), eq(pageable));
+    }
+
+    @Test
+    @DisplayName("SMS 목록 조회 - 미지원 searchCondition 또는 조건 누락 키워드는 400 으로 거부한다")
+    void getSmsList_rejectsUnknownOrMissingSearchCondition() {
+        Pageable pageable = PageRequest.of(0, 10);
+        for (String invalid : List.of("2", "invalid")) {
+            assertThatThrownBy(() -> smsService.getSmsList(invalid, "key", pageable))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        }
+        assertThatThrownBy(() -> smsService.getSmsList(null, "key", pageable))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThatThrownBy(() -> smsService.getSmsList("   ", "key", pageable))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        verifyNoInteractions(smsRepository);
     }
 
     @Test

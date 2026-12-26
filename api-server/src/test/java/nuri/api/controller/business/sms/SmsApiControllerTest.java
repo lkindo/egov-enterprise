@@ -59,6 +59,22 @@ class SmsApiControllerTest extends ControllerTestSupport {
 
     @Test
     @WithMockCustomUser
+    @DisplayName("SMS 발송 내역 조회 - 잘못된 검색 조건은 400 을 반환한다")
+    void getSmsListRejectsInvalidSearchCondition() throws Exception {
+        given(smsService.getSmsList(
+                org.mockito.ArgumentMatchers.eq("2"),
+                org.mockito.ArgumentMatchers.eq("key"),
+                any()))
+                .willThrow(new nuri.foundation.core.exception.BusinessException(
+                        nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,
+                        "검색 조건은 0(수신번호) 또는 1(내용) 중 하나여야 합니다."));
+
+        mockMvc.perform(get("/api/v1/admin/operation/sms").param("searchCondition", "2").param("searchKeyword", "key"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockCustomUser
     @DisplayName("SMS 상세 조회")
     void getSms() throws Exception {
         SmsResponseDto dto = SmsResponseDto.builder()

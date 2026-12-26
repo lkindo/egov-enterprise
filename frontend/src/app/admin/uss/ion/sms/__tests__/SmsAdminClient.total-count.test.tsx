@@ -73,6 +73,7 @@ function renderList(initialSmsList: PageResponse<SmsDto> | null = null) {
 
 describe('문자 발송 이력 — 셸 툴바의 총 건수', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     vi.clearAllMocks();
     window.localStorage.clear();
     mocks.pagination = undefined;

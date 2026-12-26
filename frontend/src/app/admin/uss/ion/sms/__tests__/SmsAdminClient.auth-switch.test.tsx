@@ -106,6 +106,7 @@ function deferred<T>() {
 
 describe('문자 발송 이력 — 화면이 떠 있는 채 계정이 바뀔 때', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     vi.clearAllMocks();
     mocks.getCurrentUser.mockResolvedValue(alice);
     mocks.getDeliveryStatus.mockResolvedValue({ deliveryConfigured: false, defaultSenderTelno: null });

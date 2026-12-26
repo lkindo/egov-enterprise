@@ -96,6 +96,8 @@ public class MailService {
 
     /** 발송 결과 조건의 어휘. 이력 행의 {@code dsptch_rslt_cd} 값과 같다. */
     private static final Set<String> RESULT_CODES = Set.of("P", "S", "F", "U");
+    /** 검색 조건의 어휘 — 1(제목), 2(본문, 발신자 본인 한정), 3(발신자). */
+    private static final Set<String> SEARCH_CONDITIONS = Set.of("1", "2", "3");
 
     /**
      * 발신 이력을 조회한다. {@code resultCode} 로 발송 결과를 좁힐 수 있다 — 실패한 메일을 찾으려고
@@ -103,6 +105,16 @@ public class MailService {
      */
     public Page<SentMailDto> getSentMailList(String searchCondition, String searchKeyword, String resultCode,
             Pageable pageable) {
+        searchCondition = hasText(searchCondition) ? searchCondition.trim() : null;
+        searchKeyword = hasText(searchKeyword) ? searchKeyword.trim() : null;
+        if (searchCondition != null && !SEARCH_CONDITIONS.contains(searchCondition)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "검색 조건은 1(제목), 2(본문), 3(발신자) 중 하나여야 합니다.");
+        }
+        if (searchKeyword != null && searchCondition == null) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "검색어를 입력할 때는 검색 조건(1: 제목, 2: 본문, 3: 발신자)을 지정해야 합니다.");
+        }
         String result = hasText(resultCode) ? resultCode.trim() : null;
         if (result != null && !RESULT_CODES.contains(result)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "발송 결과 조건은 P, S, F, U 중 하나여야 합니다.");

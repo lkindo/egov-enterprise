@@ -30,10 +30,6 @@ vi.mock('@/app/components/ui/confirm-modal', () => ({
   useConfirm: () => mocks.confirm,
 }));
 
-vi.mock('@/lib/hooks/use-debounced-value', () => ({
-  useDebouncedValue: (value: string) => value,
-}));
-
 // 발송·삭제 버튼은 그 동작의 기능 권한으로 보인다 — 기본은 두 권한을 가진 관리자이고, 표시 판정 테스트만 권한을 줄인다.
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: auth.permissions, authorizationVersion: 'v1' } }) }));
@@ -329,6 +325,8 @@ describe('MailHistoryHubClient A2 master-detail 계약', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '메일 검색' }), {
       target: { value: '장애' },
     });
+    expect(screen.getByText('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.')).toBeVisible();
+    fireEvent.keyDown(screen.getByRole('textbox', { name: '메일 검색' }), { key: 'Enter' });
     expectEmptyDetailGuide();
     expect(screen.queryByRole('heading', { level: 3, name: '월간 운영 보고' })).toBeNull();
     await waitFor(() => expect(mocks.getSentMails).toHaveBeenLastCalledWith({
@@ -410,6 +408,7 @@ describe('MailHistoryHubClient A2 master-detail 계약', () => {
 
     fireEvent.change(screen.getByRole('combobox', { name: '검색 대상' }), { target: { value: '3' } });
     fireEvent.change(screen.getByRole('textbox', { name: '메일 검색' }), { target: { value: '홍' } });
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
     await waitFor(() => expect(mocks.getSentMails).toHaveBeenLastCalledWith({
       page: 1,
       size: 20,
@@ -501,6 +500,53 @@ describe('MailHistoryHubClient A2 master-detail 계약', () => {
     expect(searchWrapper).not.toContainElement(searchFieldSelect);
     expect(searchWrapper).not.toContainElement(resultFilterSelect);
     expect(searchWrapper?.children).toHaveLength(2);
+  });
+
+  it('초안 배너·X 지우기·IME 보호 Esc·0건 EmptyRecoveryBar 복구를 제공한다', async () => {
+    mocks.getSentMails.mockResolvedValue({ list: sentMails, total: 3, totalPage: 1 });
+    renderClient();
+    await screen.findByRole('button', { name: '월간 운영 보고 발신 이력 상세 열기' });
+    const initialCalls = mocks.getSentMails.mock.calls.length;
+
+    const searchInput = screen.getByRole('textbox', { name: '메일 검색' });
+    fireEvent.change(screen.getByRole('combobox', { name: '검색 대상' }), { target: { value: '3' } });
+    fireEvent.change(searchInput, { target: { value: '없는발신자' } });
+    expect(screen.getByText('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.')).toBeVisible();
+    expect(mocks.getSentMails).toHaveBeenCalledTimes(initialCalls);
+
+    // IME 조합 중 Esc 는 초기화하지 않는다.
+    fireEvent.keyDown(searchInput, { key: 'Escape', isComposing: true });
+    expect(searchInput).toHaveValue('없는발신자');
+
+    mocks.getSentMails.mockResolvedValue({ list: [], total: 0, totalPage: 0 });
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+    await waitFor(() => expect(mocks.getSentMails).toHaveBeenLastCalledWith({
+      page: 1,
+      size: 20,
+      searchKeyword: '없는발신자',
+      searchCondition: '3',
+    }));
+    expect(await screen.findByText('"없는발신자"에 대한 검색 결과가 없습니다.')).toBeInTheDocument();
+    const recovery = await screen.findByTestId('empty-recovery-bar');
+    fireEvent.click(within(recovery).getByRole('button', { name: '제목으로 검색' }));
+    await waitFor(() => expect(mocks.getSentMails).toHaveBeenLastCalledWith({
+      page: 1,
+      size: 20,
+      searchKeyword: '없는발신자',
+      searchCondition: '1',
+    }));
+
+    fireEvent.click(screen.getByRole('button', { name: '검색어 지우기' }));
+    expect(searchInput).toHaveValue('');
+    expect(searchInput).toHaveFocus();
+
+    fireEvent.keyDown(searchInput, { key: 'Escape' });
+    await waitFor(() => expect(mocks.getSentMails).toHaveBeenLastCalledWith({
+      page: 1,
+      size: 20,
+      searchKeyword: '',
+      searchCondition: '1',
+    }));
   });
 });
 

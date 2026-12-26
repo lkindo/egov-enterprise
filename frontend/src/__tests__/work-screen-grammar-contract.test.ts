@@ -133,7 +133,6 @@ const CONTROL_HEIGHT_OVERRIDES: Readonly<Record<string, number>> = {
   'app/admin/collaboration/mail-send/MailSendHubClient.tsx': 1,
   'app/admin/survey/components/SurveyQuestionCard.tsx': 2,
   'app/admin/survey/components/SurveyQuestionsPanel.tsx': 1,
-  'app/admin/uss/ion/sms/SmsAdminClient.tsx': 1,
   'app/components/dashboard/BannerSlider.tsx': 1,
   'app/global-error.tsx': 1,
 };
