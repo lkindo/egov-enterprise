@@ -134,6 +134,7 @@ export function KeywordFilter({
     || advanced !== undefined
     || showDraftNotice
     || footer !== undefined;
+  const canClear = clearable && draft.length > 0;
   const inlineSearch = !searchConditions && !showLabel;
   const rowAlignment = searchConditions || (inlineSearch && !children) ? 'items-center' : 'items-end';
   const effectiveDirty = Boolean(showDraftNotice && (draft.trim() !== value.trim() || isDirty));
@@ -172,22 +173,22 @@ export function KeywordFilter({
       maxLength={maxLength}
       className={cn(
         searchConditions && 'h-[var(--control-h)] rounded-none border-0 bg-transparent px-2 shadow-none focus-visible:ring-0 focus-visible:-outline-offset-2',
-        clearable && draft && !inlineSearch && 'pr-9',
+        canClear && !inlineSearch && 'pr-9',
       )}
     />
   );
 
-  const onClear = clearable && draft ? () => {
+  const handleClear = () => {
     setDraft('');
     inputRef.current?.focus();
-  } : undefined;
+  };
 
   const fieldInput = clearable ? (
     <div className={cn('relative flex items-center', searchConditions && 'min-w-0 flex-1')}>
       {inputElement}
-      {onClear && (
+      {canClear && (
         <div className="absolute inset-y-0.5 right-0.5">
-          <ClearSearchButton onClear={onClear} />
+          <ClearSearchButton onClear={handleClear} />
         </div>
       )}
     </div>
@@ -250,7 +251,7 @@ export function KeywordFilter({
       inputId={inputId}
       label={label}
       hint={searchHint}
-      onClear={onClear}
+      onClear={canClear ? handleClear : undefined}
       className="min-w-[min(15rem,100%)] flex-1"
     >
       {inputElement}
