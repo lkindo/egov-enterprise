@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
 import { KeywordFilter } from '../keyword-filter';
 
 /**
@@ -50,5 +51,133 @@ describe('KeywordFilter 컨트롤 높이 균형', () => {
       expect(button).toHaveClass('h-[var(--control-h)]');
       expect(button).not.toHaveAttribute('data-size', 'sm');
     }
+  });
+});
+
+describe('KeywordFilter opt-in 하이브리드 확장', () => {
+  it('clearable 은 입력값이 있을 때만 지우기 버튼을 보이고 포커스를 입력창으로 돌려준다', async () => {
+    const user = userEvent.setup();
+    render(<KeywordFilter label="제목" value="" clearable onSearch={() => undefined} />);
+
+    expect(screen.queryByRole('button', { name: '검색어 지우기' })).not.toBeInTheDocument();
+    const input = screen.getByLabelText('제목');
+    await user.type(input, '민원');
+    const clearButton = screen.getByRole('button', { name: '검색어 지우기' });
+    await user.click(clearButton);
+
+    expect(input).toHaveValue('');
+    expect(input).toHaveFocus();
+  });
+
+  it('resetOnEscape 는 IME 조합(isComposing·keyCode 229)·defaultPrevented Esc 를 무시하고 조합 종료 후 Esc 로 초기화한다', async () => {
+    const onReset = vi.fn();
+    render(
+      <div
+        onKeyDownCapture={(event) => {
+          if (event.currentTarget.dataset.blockEscape === 'true') event.preventDefault();
+        }}
+        data-block-escape="false"
+      >
+        <KeywordFilter label="제목" value="예산" resetOnEscape onSearch={() => undefined} onReset={onReset} />
+      </div>,
+    );
+
+    const input = screen.getByLabelText('제목');
+    const wrapper = input.closest('[data-block-escape]') as HTMLElement;
+
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
+    expect(onReset).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: 'Escape', keyCode: 229 });
+    expect(onReset).not.toHaveBeenCalled();
+
+    wrapper.dataset.blockEscape = 'true';
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: false });
+    expect(onReset).not.toHaveBeenCalled();
+
+    wrapper.dataset.blockEscape = 'false';
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: false });
+    expect(onReset).toHaveBeenCalledTimes(1);
+    expect(input).toHaveValue('');
+  });
+
+  it('resetToken 이 올라가면 적용 value 가 이미 빈 문자열이어도 미제출 초안을 지운다', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <KeywordFilter label="제목" value="" resetToken={0} showDraftNotice onSearch={() => undefined} />,
+    );
+
+    const input = screen.getByLabelText('제목');
+    await user.type(input, '민원');
+    expect(input).toHaveValue('민원');
+    expect(screen.getByRole('status')).toHaveTextContent('아직 적용하지 않은 조건이 있습니다.');
+
+    rerender(<KeywordFilter label="제목" value="" resetToken={1} showDraftNotice onSearch={() => undefined} />);
+    expect(input).toHaveValue('');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('showDraftNotice 는 live region 을 항상 마운트하고 미적용 변경 시 문구와 aria-describedby 로 알리며 조회 이름은 유지한다', async () => {
+    const user = userEvent.setup();
+    render(<KeywordFilter label="제목" value="기존" showDraftNotice onSearch={() => undefined} />);
+
+    const status = screen.getByRole('status');
+    expect(status).toBeEmptyDOMElement();
+    await user.type(screen.getByLabelText('제목'), ' 추가');
+
+    const submit = screen.getByRole('button', { name: '조회' });
+    expect(submit).toHaveAccessibleDescription('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.');
+    expect(status).toHaveTextContent('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.');
+  });
+
+  it('isDirty 만 참이어도 미적용 배너를 표시한다', () => {
+    render(<KeywordFilter label="제목" value="" showDraftNotice isDirty onSearch={() => undefined} />);
+
+    const submit = screen.getByRole('button', { name: '조회' });
+    expect(submit).toHaveAccessibleDescription('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.');
+  });
+
+  it('leading·searchConditions·advanced·footer 를 opt-in 으로 렌더하고 접이식 상세 조건을 토글한다', async () => {
+    const user = userEvent.setup();
+    const onConditionChange = vi.fn();
+    render(
+      <KeywordFilter
+        label="업무명"
+        value=""
+        onSearch={() => undefined}
+        leading={<span data-testid="leading-slot">범위</span>}
+        searchConditions={{
+          value: '0',
+          options: [
+            { value: '0', label: '업무명' },
+            { value: '1', label: '내용' },
+          ],
+          onChange: onConditionChange,
+        }}
+        advanced={<span>상세 필터 항목</span>}
+        advancedAppliedCount={0}
+        footer={<span>보조 안내</span>}
+      />,
+    );
+
+    expect(screen.getByTestId('leading-slot')).toBeInTheDocument();
+    expect(screen.getByText('보조 안내')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('검색 기준'), '1');
+    expect(onConditionChange).toHaveBeenCalledWith('1');
+
+    expect(screen.queryByRole('group', { name: '상세 조회 조건' })).not.toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: '상세 조건' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('group', { name: '상세 조회 조건' })).toHaveTextContent('상세 필터 항목');
+  });
+
+  it('기본 모드에서는 신규 opt-in DOM 을 전혀 만들지 않는다', () => {
+    render(<KeywordFilter label="제목" value="검색어" onSearch={() => undefined} />);
+
+    expect(screen.queryByRole('button', { name: '검색어 지우기' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /상세 조건/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

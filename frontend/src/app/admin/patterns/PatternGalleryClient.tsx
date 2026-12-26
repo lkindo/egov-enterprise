@@ -1,11 +1,14 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { useId, useMemo, useRef, useState } from 'react';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
+import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
+import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
 import {
   Select,
   SelectContent,
@@ -13,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useFilterDraft } from '@/lib/hooks/use-filter-draft';
 import MasterDetailSample from './MasterDetailSample';
 import ReportSample from './ReportSample';
 
@@ -88,46 +92,113 @@ const columns: Column<SampleRequest>[] = [
   },
 ];
 
+const DEPT_OPTIONS = Array.from(new Set(SAMPLE_ROWS.map((row) => row.dept)));
+
 const DEFAULT_PAGE_SIZE = 10;
 
 export default function PatternGalleryClient() {
-  const [keywordDraft, setKeywordDraft] = useState('');
+  const deptSelectId = useId();
+  const keywordInputRef = useRef<HTMLInputElement>(null);
   const [keyword, setKeyword] = useState('');
-  const [statusDraft, setStatusDraft] = useState('ALL');
+  const [resetToken, setResetToken] = useState(0);
   const [status, setStatus] = useState('ALL');
+  const [dept, setDept] = useState('ALL');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+
+  const { draft, isDirty, updateDraft, resetDraft } = useFilterDraft({ status, dept });
 
   const filtered = useMemo(() => {
     const needle = keyword.trim();
     return SAMPLE_ROWS.filter((row) => {
       const matchesStatus = status === 'ALL' || row.status === status;
+      const matchesDept = dept === 'ALL' || row.dept === dept;
       const matchesKeyword = needle === ''
         || row.title.includes(needle)
         || row.dept.includes(needle)
         || row.reqNo.includes(needle);
-      return matchesStatus && matchesKeyword;
+      return matchesStatus && matchesDept && matchesKeyword;
     });
-  }, [keyword, status]);
+  }, [keyword, status, dept]);
 
   const totalPages = Math.max(Math.ceil(filtered.length / pageSize), 1);
   const currentPage = Math.min(page, totalPages);
   const rows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-  const applySearch = () => {
-    setKeyword(keywordDraft);
-    setStatus(statusDraft);
+  const applySearch = (nextKeyword: string) => {
+    setKeyword(nextKeyword);
+    setStatus(draft.status);
+    setDept(draft.dept);
     setPage(1);
   };
 
   const resetSearch = () => {
-    setKeywordDraft('');
     setKeyword('');
-    setStatusDraft('ALL');
+    setResetToken((prev) => prev + 1);
     setStatus('ALL');
+    setDept('ALL');
+    resetDraft({ status: 'ALL', dept: 'ALL' });
     setPageSize(DEFAULT_PAGE_SIZE);
     setPage(1);
   };
+
+  const advancedAppliedCount = dept !== 'ALL' ? 1 : 0;
+  const hasAnyFilter = Boolean(keyword.trim() || status !== 'ALL' || dept !== 'ALL');
+
+  const activeFilters: ActiveFilterChip[] = [];
+  if (status !== 'ALL') {
+    const label = STATUS_OPTIONS.find((opt) => opt.value === status)?.label ?? status;
+    activeFilters.push({
+      id: 'status',
+      label: `상태: ${label}`,
+      onClear: () => {
+        setStatus('ALL');
+        setPage(1);
+      },
+    });
+  }
+  if (dept !== 'ALL') {
+    activeFilters.push({
+      id: 'dept',
+      label: `담당부서: ${dept}`,
+      onClear: () => {
+        setDept('ALL');
+        setPage(1);
+      },
+    });
+  }
+  if (keyword.trim()) {
+    activeFilters.push({
+      id: 'keyword',
+      label: `검색어: ${keyword.trim()}`,
+      onClear: () => {
+        setKeyword('');
+        setPage(1);
+      },
+    });
+  }
+
+  const recoveryActions: EmptyRecoveryAction[] = [];
+  if (status !== 'ALL') {
+    recoveryActions.push({
+      id: 'clear-status',
+      label: '전체 상태에서 찾기',
+      onClick: () => {
+        setStatus('ALL');
+        setPage(1);
+      },
+    });
+  }
+  if (dept !== 'ALL') {
+    recoveryActions.push({
+      id: 'clear-dept',
+      label: '전체 부서에서 찾기',
+      onClick: () => {
+        setDept('ALL');
+        setPage(1);
+      },
+    });
+  }
 
   return (
     <div className="space-y-10">
@@ -152,6 +223,7 @@ export default function PatternGalleryClient() {
         headingLevel={2}
         description="A1 조회형 목록 archetype — 페이지 헤더 → 조회 조건 → 결과 툴바 → 표 순서를 고정합니다."
         filterStateKey="pattern-gallery-work-list"
+        activeFilters={activeFilters}
         showBreadcrumb={false}
         totalCount={filtered.length}
         actions={
@@ -160,32 +232,46 @@ export default function PatternGalleryClient() {
           </Button>
         }
         filter={
-          // G2 — 조회 조건은 상단 고정 영역이고, Enter 로 조회된다(A1 키보드 계약).
-          <form
-            className="grid gap-[var(--form-gap)] sm:grid-cols-[1fr_12rem_auto]"
-            onSubmit={(event) => {
-              event.preventDefault();
-              applySearch();
-            }}
+          // G2 — 공용 KeywordFilter opt-in 하이브리드 바 표본(초안 알림·지우기·Esc·접이식 상세 조건).
+          <KeywordFilter
+            label="검색어"
+            landmarkLabel="업무 요청 조회 조건"
+            placeholder="제목·부서·요청번호"
+            value={keyword}
+            resetToken={resetToken}
+            inputRef={keywordInputRef}
+            onSearch={applySearch}
+            onReset={resetSearch}
+            clearable
+            resetOnEscape
+            showDraftNotice
+            isDirty={isDirty}
+            advancedAppliedCount={advancedAppliedCount}
+            advanced={
+              <div className="flex items-center gap-2">
+                <label htmlFor={deptSelectId} className="whitespace-nowrap text-xs font-semibold text-foreground">
+                  담당부서
+                </label>
+                <NativeSelect
+                  id={deptSelectId}
+                  value={draft.dept}
+                  onChange={(event) => updateDraft({ dept: event.target.value })}
+                >
+                  <option value="ALL">전체 부서</option>
+                  {DEPT_OPTIONS.map((name) => (
+                    <option key={name} value={name}>{name}</option>
+                  ))}
+                </NativeSelect>
+              </div>
+            }
           >
-            <div className="space-y-1">
-              <label htmlFor="pattern-gallery-keyword" className="text-[length:var(--font-size-body)] font-medium">
-                검색어
-              </label>
-              <Input
-                id="pattern-gallery-keyword"
-                value={keywordDraft}
-                onChange={(event) => setKeywordDraft(event.target.value)}
-                placeholder="제목·부서·요청번호"
-              />
-            </div>
-            <div className="space-y-1">
+            <div className="w-full space-y-1 sm:w-44">
               <label htmlFor="pattern-gallery-status" className="text-[length:var(--font-size-body)] font-medium">
                 상태
               </label>
               <Select
-                value={statusDraft}
-                onValueChange={setStatusDraft}
+                value={draft.status}
+                onValueChange={(value) => updateDraft({ status: value })}
               >
                 <SelectTrigger id="pattern-gallery-status" className="w-full">
                   <SelectValue />
@@ -197,33 +283,41 @@ export default function PatternGalleryClient() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex items-end gap-2">
-              <Button type="submit">조회</Button>
-              <Button type="button" variant="outline" onClick={resetSearch}>초기화</Button>
-            </div>
-          </form>
+          </KeywordFilter>
         }
       >
-        <StandardDataTable<SampleRequest>
-          accessibleLabel="업무 요청 표본 목록"
-          columns={columns}
-          data={rows}
-          keyField="reqNo"
-          emptyMessage="조회 조건에 맞는 요청이 없습니다."
-          stickyHeader
-          rowTestId="pattern-gallery-row"
-          pagination={{
-            currentPage,
-            totalPages,
-            onPageChange: setPage,
-            pageSize,
-            onPageSizeChange: (size) => {
-              setPageSize(size);
-              setPage(1);
-            },
-            pageSizeOptions: [10, 20, 50],
-          }}
-        />
+        <div className="space-y-3">
+          <StandardDataTable<SampleRequest>
+            accessibleLabel="업무 요청 표본 목록"
+            columns={columns}
+            data={rows}
+            keyField="reqNo"
+            emptyMessage={emptyResultMessage(
+              keyword,
+              hasAnyFilter ? '조회 조건에 맞는 요청이 없습니다.' : '등록된 요청이 없습니다.',
+            )}
+            stickyHeader
+            rowTestId="pattern-gallery-row"
+            pagination={{
+              currentPage,
+              totalPages,
+              onPageChange: setPage,
+              pageSize,
+              onPageSizeChange: (size) => {
+                setPageSize(size);
+                setPage(1);
+              },
+              pageSizeOptions: [10, 20, 50],
+            }}
+          />
+          {filtered.length === 0 && hasAnyFilter && (
+            <EmptyRecoveryBar
+              actions={recoveryActions}
+              onResetAll={resetSearch}
+              focusTargetRef={keywordInputRef}
+            />
+          )}
+        </div>
       </WorkListPage>
 
       <MasterDetailSample />
