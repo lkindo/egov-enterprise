@@ -261,7 +261,7 @@ test.describe('쪽지함 및 협업 허브 쪽지 과업 여정', () => {
                 expect(refetched.status()).toBe(200);
                 await expect(page.getByText(laterSubject, { exact: true })).toBeVisible();
 
-                const searchInput = page.getByPlaceholder('쪽지 검색어를 입력하세요');
+                const searchInput = page.getByRole('textbox', { name: '쪽지 제목·내용', exact: true });
                 await searchInput.fill(laterSubject);
                 await page.getByRole('button', { name: '조회', exact: true }).click();
                 await expect(page.getByText(laterSubject, { exact: true })).toBeVisible();
@@ -276,7 +276,7 @@ test.describe('쪽지함 및 협업 허브 쪽지 과업 여정', () => {
                 await expect(notesTab).toHaveAttribute('aria-selected', 'true');
                 await expect(page.getByText(firstSubject, { exact: true })).toBeVisible();
 
-                const searchInput = page.getByPlaceholder('쪽지 검색어를 입력하세요');
+                const searchInput = page.getByRole('textbox', { name: '쪽지 제목·내용', exact: true });
                 await searchInput.fill(firstSubject);
                 await page.getByRole('button', { name: '조회', exact: true }).click();
                 await expect(page.getByText(firstSubject, { exact: true })).toBeVisible();

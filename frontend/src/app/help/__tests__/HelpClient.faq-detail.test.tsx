@@ -89,6 +89,7 @@ describe('HelpClient FAQ detail', () => {
     render(<HelpClient />);
 
     const search = screen.getByRole('textbox', { name: '도움말 키워드 검색' });
+    expect(search).toHaveAccessibleDescription('제목에서 대소문자를 구분해 검색합니다.');
     await user.type(search, '계정');
     await user.click(await screen.findByRole('button', { name: /계정 잠금은 어떻게 해제하나요/ }));
 

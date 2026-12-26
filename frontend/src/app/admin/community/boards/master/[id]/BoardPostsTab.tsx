@@ -470,6 +470,7 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
         <KeywordFilter
           label="검색어"
           placeholder={`${searchLabel} 검색`}
+          searchHint={searchLabel}
           value={applied.searchWrd}
           onSearch={(keyword) => applyFilter({
             searchWrd: keyword,

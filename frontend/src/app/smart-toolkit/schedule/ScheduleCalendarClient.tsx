@@ -351,7 +351,8 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
         <KeywordFilter
           label="일정명·장소·작성자"
           landmarkLabel="월간 일정 조회 조건"
-          placeholder="이 달 일정에서 검색해 주세요"
+          placeholder="일정명, 장소 또는 작성자"
+          searchHint="선택한 달의 일정명, 장소, 작성자를 함께 검색합니다."
           value={searchKeyword}
           resetToken={resetToken}
           inputRef={keywordInputRef}

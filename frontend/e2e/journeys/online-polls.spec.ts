@@ -250,7 +250,13 @@ test.describe('Public Engagement & Experience', () => {
         const polls = '/api/v1/polls';
         const sent = (method: string, path: string) => page.waitForResponse(response =>
             new URL(response.url()).pathname === path && response.request().method() === method, RESPONSE_WAIT);
-        await page.goto('/admin/survey/hub?tab=manage');
+        // 상세 진입 직후 문서를 새로 고치므로 이전 문서의 공통 메뉴 조회를 먼저 끝낸다.
+        const [bookmarkStatus] = await Promise.all([
+            sent('GET', '/api/v1/menus/bookmarks/status'),
+            page.goto('/admin/survey/hub?tab=manage'),
+        ]);
+        expect(bookmarkStatus.status()).toBe(200);
+        expect(await bookmarkStatus.finished()).toBeNull();
         await page.getByRole('button', { name: '여론조사 등록' }).click();
         await dialog.locator('#pollNm').fill(name);
         const startDate = screenDate(-2);

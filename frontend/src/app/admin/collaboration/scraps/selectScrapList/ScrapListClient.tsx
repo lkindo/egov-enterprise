@@ -263,7 +263,7 @@ const ScrapListClient = () => {
             filter={(
                 <KeywordFilter
                     label="스크랩명·URL·설명"
-                    placeholder="스크랩명, URL 또는 설명 검색"
+                    placeholder="스크랩명, URL 또는 설명"
                     maxLength={100}
                     value={searchWrd}
                     resetToken={resetToken}

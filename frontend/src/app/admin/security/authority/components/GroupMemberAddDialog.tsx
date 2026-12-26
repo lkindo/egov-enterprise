@@ -127,7 +127,7 @@ export function GroupMemberAddDialog({ code, name, onClose }: { code: string; na
             <TabsTrigger value="department" className="flex-none px-3">부서</TabsTrigger>
           </TabsList>
           <TabsContent value="search" className="space-y-3">
-            <KeywordFilter label="추가할 사용자 이름·로그인 ID" value={keyword} onSearch={(next) => { setKeyword(next); setPage(1); }} />
+            <KeywordFilter label="추가할 사용자 이름·로그인 ID" placeholder="이름 또는 로그인 ID" value={keyword} onSearch={(next) => { setKeyword(next); setPage(1); }} />
             {(users.isPending || recoveringUsers) && <p role="status">사용자를 불러오는 중입니다…</p>}
             {users.isError && <p role="alert">{extractErrorMessage(users.error, '사용자를 불러오지 못했습니다.')}</p>}
             {users.isSuccess && !recoveringUsers && users.data.list.length === 0 && <p role="status">{emptyResultMessage(keyword, '조회된 사용자가 없습니다.')}</p>}

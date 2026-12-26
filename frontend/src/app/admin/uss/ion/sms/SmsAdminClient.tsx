@@ -503,6 +503,7 @@ export default function SmsAdminClient({
           */
           <KeywordFilter
             label="문자 발송 이력 검색어"
+            searchHint={filterDraft.draft.searchCondition === '0' ? '수신번호' : '전송 내용'}
             placeholder={filterDraft.draft.searchCondition === '0' ? '수신번호 검색' : '전송 내용 검색'}
             value={searchKeyword}
             resetToken={resetToken}

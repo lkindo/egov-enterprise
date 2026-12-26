@@ -226,7 +226,7 @@ test.describe('운영 신호와 활동 기록', () => {
     await readData(adminApi, prefix + '/users/me');
     await openScreen(page, '/admin/system/logs');
     await tab(page, '사용자 활동');
-    const fld = page.getByPlaceholder('검색어를 입력하세요');
+    const fld = page.getByRole('textbox', { name: '사용자 활동 검색어', exact: true });
     await expect(button(page, /상세 열기/).first()).toBeVisible();
     await search(fld, 'rv' + uniqueSuffix());
     await expect(button(page, /상세 열기/)).toHaveCount(0);

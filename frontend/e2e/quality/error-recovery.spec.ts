@@ -31,8 +31,7 @@ test.describe('오류 피드백', () => {
                 });
             });
             console.log('>>> Step 3: Triggering Refresh/Search to cause failure');
-            // Use a more specific locator to avoid announcer or other inputs
-            const searchInput = page.locator('input[placeholder*="identity"], input[placeholder*="검색"]').first();
+            const searchInput = page.getByRole('textbox', { name: '사용자 검색', exact: true });
             await expect(searchInput).toBeVisible({ timeout: 20000 });
             // 하이드레이션 전 입력은 React 가 되돌린다 — 아래에서 검색이 만든 목록 상태를 단언하므로 먼저 기다린다.
             await waitForHydration(searchInput);

@@ -556,7 +556,7 @@ export default function EventManagementClient() {
         */
         <KeywordFilter
           label="행사 명칭 · 상세 내용"
-          placeholder="행사 명칭 또는 상세 내용으로 검색"
+          placeholder="행사 명칭 또는 상세 내용"
           value={searchWrd}
           onSearch={handleSearchChange}
         />
