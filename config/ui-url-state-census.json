@@ -30,13 +30,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "b0dca1fed2e968d22d425a9c94f6ea9dc92538644de2ac33b9a7f69322982a99"
+    "inventoryHash": "97552bdaadd1a17405163de1c6e7e441904fbd6ba0b560001cab0b9fcd1ee962"
   },
   "summary": {
-    "records": 538,
-    "syntaxOccurrences": 636,
-    "ambiguousRecords": 488,
-    "unverifiedRecords": 538,
+    "records": 536,
+    "syntaxOccurrences": 634,
+    "ambiguousRecords": 486,
+    "unverifiedRecords": 536,
     "exactPopulations": {
       "filesystemRoutes": 120,
       "dynamicRoutePatterns": 13,
@@ -46,7 +46,7 @@
     "byKind": {
       "config-redirect": 11,
       "dynamic-segment": 13,
-      "form-producer": 76,
+      "form-producer": 74,
       "navigation-producer": 263,
       "page-redirect": 15,
       "query-builder": 30,
@@ -56,7 +56,7 @@
       "url-observer": 4
     },
     "bySurface": {
-      "navigation": 530,
+      "navigation": 528,
       "request-telemetry": 8
     }
   },
@@ -8225,44 +8225,6 @@
       },
       "evidence": {
         "source": "frontend/src/app/admin/patterns/MasterDetailSample.tsx",
-        "detector": "jsx-form",
-        "occurrenceCount": 1
-      }
-    },
-    {
-      "id": "URL-7FB4D816E80E2D",
-      "surface": "navigation",
-      "kind": "form-producer",
-      "operation": "intercepted-submit",
-      "source": "frontend/src/app/admin/patterns/PatternGalleryClient.tsx",
-      "producerFile": "frontend/src/app/admin/patterns/PatternGalleryClient.tsx",
-      "consumerFile": null,
-      "routePattern": "/admin/patterns",
-      "targetCandidate": null,
-      "stateItems": [],
-      "currentBehavior": "Form submission is intercepted before native navigation (prevent-default); no URL state is emitted.",
-      "riskSignals": [],
-      "ambiguityReasons": [
-        "producer-consumer-join-unresolved"
-      ],
-      "resolutionStatus": "ambiguous",
-      "canonical": {
-        "routeCandidate": null,
-        "status": "unverified"
-      },
-      "authorizationBoundary": {
-        "shellAccessEvidence": "admin-system",
-        "capabilityRoles": "unverified",
-        "objectAuthorization": "unverified"
-      },
-      "review": {
-        "status": "unverified",
-        "decisionSafe": false,
-        "owner": "security/privacy + FE/domain owner",
-        "reviewBy": "2026-12-31"
-      },
-      "evidence": {
-        "source": "frontend/src/app/admin/patterns/PatternGalleryClient.tsx",
         "detector": "jsx-form",
         "occurrenceCount": 1
       }
@@ -20357,45 +20319,6 @@
       },
       "evidence": {
         "source": "frontend/src/components/business/deptJob/DeptJobCommentSection.tsx",
-        "detector": "jsx-form",
-        "occurrenceCount": 1
-      }
-    },
-    {
-      "id": "URL-315ED5A4237388",
-      "surface": "navigation",
-      "kind": "form-producer",
-      "operation": "intercepted-submit",
-      "source": "frontend/src/components/business/deptJob/DeptJobFilterBar.tsx",
-      "producerFile": "frontend/src/components/business/deptJob/DeptJobFilterBar.tsx",
-      "consumerFile": null,
-      "routePattern": "unresolved",
-      "targetCandidate": null,
-      "stateItems": [],
-      "currentBehavior": "Form submission is intercepted before native navigation (prevent-default); no URL state is emitted.",
-      "riskSignals": [],
-      "ambiguityReasons": [
-        "producer-consumer-join-unresolved",
-        "route-context-unresolved"
-      ],
-      "resolutionStatus": "ambiguous",
-      "canonical": {
-        "routeCandidate": null,
-        "status": "unverified"
-      },
-      "authorizationBoundary": {
-        "shellAccessEvidence": "unverified",
-        "capabilityRoles": "unverified",
-        "objectAuthorization": "unverified"
-      },
-      "review": {
-        "status": "unverified",
-        "decisionSafe": false,
-        "owner": "security/privacy + FE/domain owner",
-        "reviewBy": "2026-12-31"
-      },
-      "evidence": {
-        "source": "frontend/src/components/business/deptJob/DeptJobFilterBar.tsx",
         "detector": "jsx-form",
         "occurrenceCount": 1
       }
