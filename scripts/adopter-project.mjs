@@ -185,6 +185,24 @@ function readDomainTree(directory, module, parts = []) {
   return packages;
 }
 
+// 사전 확인과 복사 직전에 같은 경로 검사를 한다. created를 넘긴 복사 단계에서만 폴더를 만든다.
+function domainDestination(root, { module, pkg }, created) {
+  const base = `${module}/src/main/java`;
+  let directory = root;
+  for (const segment of [...base.split('/'), ...pkg.split('.')]) {
+    directory = resolve(directory, segment);
+    if (!existsSync(directory)) {
+      check(directory.startsWith(resolve(root, base) + sep), `Missing ${module} Java source directory`);
+      if (!created) return;
+      mkdirSync(directory);
+      created.push(directory);
+    }
+    check(lstatSync(directory).isDirectory(), `Domain destination must not traverse symbolic links (${module}: ${pkg})`);
+  }
+  check(!readdirSync(directory).length, `Domain package already exists (${module}: ${pkg})`);
+  return directory;
+}
+
 /** 여러 패키지를 한 번에 등록한다. 일부만 남으면 패키지 사이 참조가 끊어진다. */
 export function addIndependentDomain(root, source, reason, moduleSources = [], trees = []) {
   check(upstreamRelinquished(root), 'Independent domains require upstream relinquishment');
@@ -202,24 +220,14 @@ export function addIndependentDomain(root, source, reason, moduleSources = [], t
   check(packages.length, 'Specify --from, --from-module or --from-tree with Java sources');
   check(new Set(packages.map(entry => entry.pkg)).size === packages.length,
     'Specify distinct Java packages');
+  for (const entry of packages) domainDestination(root, entry);
   const created = [];
   const copied = [];
   try {
     // 부모를 먼저 복사해야 새 하위 패키지를 기존 파일로 오인하지 않는다.
-    for (const { module, pkg, sources } of packages.sort((a, b) => a.pkg.length - b.pkg.length)) {
-      const base = `${module}/src/main/java`;
-      let directory = root;
-      for (const segment of [...base.split('/'), ...pkg.split('.')]) {
-        directory = resolve(directory, segment);
-        if (!existsSync(directory)) {
-          check(directory.startsWith(resolve(root, base) + sep), `Missing ${module} Java source directory`);
-          mkdirSync(directory);
-          created.push(directory);
-        }
-        check(lstatSync(directory).isDirectory(), 'Domain destination must not traverse symbolic links');
-      }
-      check(!readdirSync(directory).length, 'Domain package already exists');
-      for (const { name, content } of sources) {
+    for (const entry of packages.sort((a, b) => a.pkg.length - b.pkg.length)) {
+      const directory = domainDestination(root, entry, created);
+      for (const { name, content } of entry.sources) {
         const target = resolve(directory, name);
         writeFileSync(target, content, { flag: 'wx' });
         copied.push(target);

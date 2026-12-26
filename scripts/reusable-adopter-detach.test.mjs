@@ -353,7 +353,16 @@ test('결속 해제 뒤에는 기존 소스를 고치면서 새 Java를 차례�
   const saved = [get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)];
   assert.throws(() => batch(), /Specify --from/);
   assert.throws(() => batch('rules', 'rules'), /distinct Java packages/);
-  assert.throws(() => batch('rules', 'incoming'), /exists/i);
+  const writes = t.mock.method(fs, 'writeFileSync');
+  try {
+    syncBuiltinESMExports();
+    assert.throws(() => addIndependentDomain(root, [file('rules'), file('incoming')], importArgs.at(-1)), /exists/i);
+    assert.equal(writes.mock.callCount(), 0, '뒤쪽 패키지가 겹치면 앞쪽 소스도 쓰지 않는다');
+  } finally {
+    writes.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.throws(() => batch('rules', 'incoming'), /already exists.*business-app.*local\.forms/);
   assert.equal(existsSync(file(java('rules/Rule'))), false);
   assert.deepEqual([get(HARNESS_PROFILE_PATH), get(MANIFEST_PATH)], saved);
   assert.deepEqual(batch('rules', 'queries').addedSources.map(row => row.type).sort(), ['local.queries.Lookup', 'local.rules.Rule']);
