@@ -434,6 +434,7 @@ export function SmartNotificationHub({ headerActions }: SmartNotificationHubProp
       filter={(
         <KeywordFilter
           label="알림 검색어"
+          searchHint="알림 제목 또는 내용"
           placeholder="알림 제목 또는 내용 검색"
           value={keyword}
           resetToken={resetToken}
