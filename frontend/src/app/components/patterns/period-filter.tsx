@@ -110,11 +110,11 @@ export function PeriodFilter({ value, onChange, label, showLabel = true, presets
   const basis = label.replace(/^(?:조회 )?기간\((.+)\)$/, '$1');
 
   return (
-    <div className="min-w-0 max-w-full space-y-1 max-sm:w-full">
-      <div className="flex flex-wrap items-center gap-2">
+    <div data-slot="period-filter" className="min-w-0 max-w-full space-y-1 max-sm:w-full">
+      <div className="flex flex-wrap items-center gap-1.5 max-sm:gap-2">
         <div role="group" aria-label={`${label} 프리셋`} className={cn(SEGMENT_LIST_CLASS, 'max-sm:w-full')}>
           {showLabel && (
-            <span aria-hidden="true" className="mr-0.5 flex items-center whitespace-nowrap rounded-l border-r border-border bg-muted px-2 text-xs font-semibold text-muted-foreground max-sm:px-1.5">
+            <span aria-hidden="true" className="mr-0.5 flex items-center whitespace-nowrap rounded-l border-r border-border bg-muted px-1.5 text-xs font-semibold text-muted-foreground">
               {basis}
             </span>
           )}
@@ -125,7 +125,7 @@ export function PeriodFilter({ value, onChange, label, showLabel = true, presets
               aria-label={preset.days === null ? preset.label : `최근 ${preset.label}`}
               aria-pressed={activePreset === preset.key}
               onClick={() => onChange(presetToPeriod(preset.key, koreanToday()))}
-              className={cn(segmentItemClass(activePreset === preset.key), 'px-2 max-sm:grow max-sm:justify-center max-sm:px-1.5')}
+              className={cn(segmentItemClass(activePreset === preset.key), 'max-sm:grow max-sm:justify-center max-sm:px-1.5', showLabel ? 'sm:px-1' : 'sm:px-2')}
             >
               <span>
                 {preset.days !== null && <span className={showLabel ? 'max-[390px]:sr-only' : undefined}>최근 </span>}
@@ -135,12 +135,12 @@ export function PeriodFilter({ value, onChange, label, showLabel = true, presets
           ))}
         </div>
 
-        <div className="flex w-full max-w-full flex-wrap items-center gap-1 sm:w-[19rem]">
+        <div className="flex w-full max-w-full flex-wrap items-center gap-1 sm:w-[16.5rem]">
           <label htmlFor={fromId} className="sr-only">{`${label} 시작일`}</label>
           <Input
             id={fromId}
             type="date"
-            className="min-w-[7rem] flex-1 px-2 text-sm max-[390px]:px-1 max-[360px]:text-xs"
+            className="min-w-[7rem] flex-1 px-1.5 text-sm max-[390px]:px-1 max-[360px]:text-xs"
             value={value.from}
             max={value.to || undefined}
             onChange={(event) => onChange({ ...value, from: event.target.value })}
@@ -153,7 +153,7 @@ export function PeriodFilter({ value, onChange, label, showLabel = true, presets
             <Input
               id={toId}
               type="date"
-              className="flex-1 px-2 text-sm max-[390px]:px-1 max-[360px]:text-xs"
+              className="flex-1 px-1.5 text-sm max-[390px]:px-1 max-[360px]:text-xs"
               value={value.to}
               min={value.from || undefined}
               onChange={(event) => onChange({ ...value, to: event.target.value })}

@@ -252,7 +252,7 @@ export function KeywordFilter({
       label={label}
       hint={searchHint}
       onClear={canClear ? handleClear : undefined}
-      className="min-w-[min(15rem,100%)] flex-1"
+      className="min-w-[min(15rem,100%)] flex-1 has-[+[data-slot=period-filter]]:min-w-[min(14rem,100%)]"
     >
       {inputElement}
     </InlineSearchField>
