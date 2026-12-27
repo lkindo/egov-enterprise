@@ -130,7 +130,7 @@ test('documents become requirements, deliverables and stories through the studio
     await page.getByText(/나중에 읽었다고 최신 결정은 아닙니다/).waitFor();
     await audit(page, 'studio-conflict');
     await page.getByRole('button', { name: '지금 내용 유지', exact: true }).click();
-    await page.getByText('지금 내용을 유지하기로 기록했습니다. 나머지 내용은 변경 제안으로 남겼습니다.').waitFor();
+    await page.getByText('지금 내용을 유지하기로 기록했습니다. 나머지 내용은 변경 제안으로 남겼습니다. 고르지 않은 내용이 섞여 있지 않은지 보고 반영해 주세요.').waitFor();
     await page.locator('.st-warn').getByText(receipt, { exact: true }).waitFor();
     await page.getByRole('button', { name: '반영', exact: true }).click();
     await page.getByText('변경 제안을 반영했습니다.').waitFor();

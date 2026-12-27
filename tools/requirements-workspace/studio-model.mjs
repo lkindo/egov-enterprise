@@ -332,18 +332,19 @@ function propose(studio, target, fields, evidence, now) {
   studio.proposals.push({ id: nextId(studio, 'PRP'), itemId: target.id, fields, evidence, createdAt: now });
 }
 /**
- * What a conflicting document says beyond the statement in dispute and the record does not hold yet, or null. The
- * model may quote several entries of the disputed field as one statement, so an entry inside the quotation is part of
- * the dispute. Nothing is cut to the room the record has: a proposal that does not fit waits until there is room.
+ * What a conflicting document says beyond the statement in dispute and the record does not hold yet, or null. Only an
+ * entry of the disputed field that is the quoted statement to the letter is left out. The model may quote a part of an
+ * entry or join several, and guessing which entries it meant drops or cuts what nobody declined; the rest is offered as
+ * the document wrote it and the person is told to look. Nothing is cut to the room the record has either: a proposal
+ * that does not fit waits until there is room.
  */
 function beyondDispute(item, issue) {
   const rest = {};
   for (const spec of fieldsOf(item.kind)) {
-    const held = item.fields[spec.key], offered = issue.fields[spec.key];
-    if (spec.type === 'text') { if (!held && offered && offered !== issue.incoming) rest[spec.key] = offered; continue; }
+    const held = item.fields[spec.key], offered = issue.fields[spec.key], declined = !issue.field || issue.field === spec.key ? issue.incoming : undefined;
+    if (spec.type === 'text') { if (!held && offered && offered !== declined) rest[spec.key] = offered; continue; }
     const identity = entry => spec.type === 'list' ? entry.toLowerCase() : rowKey(spec, entry), known = new Set(held.map(identity));
-    const disputed = entry => spec.type === 'list' && (entry === issue.incoming || (spec.key === issue.field && issue.incoming.includes(entry)));
-    rest[spec.key] = offered.filter(entry => !known.has(identity(entry)) && !disputed(entry));
+    rest[spec.key] = offered.filter(entry => !known.has(identity(entry)) && entry !== declined);
   }
   return Object.values(rest).some(isFilled) ? normalizeFields(item.kind, rest) : null;
 }

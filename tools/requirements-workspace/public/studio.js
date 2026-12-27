@@ -126,7 +126,8 @@ const elapsedSince = since => clock(Math.max(0, (Date.now() - Date.parse(since))
 // assistive technology, which would otherwise announce it every second.
 const ticking = since => `<span class="st-num" data-since="${esc(since)}" aria-hidden="true">${elapsedSince(since)}</span>`;
 const FILE_STATUS = { waiting: ['대기', 'outline'], reading: ['읽는 중', 'blue'], done: ['완료', 'green'], failed: ['실패', 'red'] };
-const fileRows = files => `<ul class="st-files" data-keep-scroll="files">${files.map(file => `<li><span class="st-name">${esc(file.name)}</span>${badge(FILE_STATUS[file.status][0], FILE_STATUS[file.status][1])}<span class="muted st-small">${esc(file.note)}</span></li>`).join('')}</ul>`;
+// The place is kept within one registration; the list of the next one starts at the top.
+const fileRows = ({ files, startedAt }) => `<ul class="st-files" data-keep-scroll="files-${esc(startedAt)}">${files.map(file => `<li><span class="st-name">${esc(file.name)}</span>${badge(FILE_STATUS[file.status][0], FILE_STATUS[file.status][1])}<span class="muted st-small">${esc(file.note)}</span></li>`).join('')}</ul>`;
 /** What is being registered right now, file by file, and what the last registration ended with. */
 function uploadPanel() {
   if (uploading) {
@@ -134,13 +135,13 @@ function uploadPanel() {
     return `<section class="panel panel-body st-stack"><div class="st-spread"><h2>문서 등록 — ${finished} / ${uploading.files.length}건 끝남</h2>${badge('진행 중', 'blue')}</div>
       <div class="st-row">${meter(Math.round(finished / uploading.files.length * 100))}<span class="muted st-small">전체 경과 ${ticking(uploading.startedAt)}</span></div>
       <p><strong>지금 읽는 문서:</strong> ${esc(current.name)} — ${esc(current.note)} <span class="muted st-small">(이 문서 ${ticking(uploading.fileStartedAt)})</span></p>
-      ${fileRows(uploading.files)}
+      ${fileRows(uploading)}
       <p class="muted st-small">이 창을 닫거나 새로 고치면 남은 문서는 등록되지 않습니다. 다른 단계를 둘러보는 것은 괜찮습니다.</p></section>`;
   }
   if (!lastUpload) return '';
   const failed = lastUpload.files.filter(file => file.status === 'failed');
   return `<section class="panel panel-body st-stack"><div class="st-spread"><h2>문서 등록 결과</h2>${badge(failed.length ? `완료 ${lastUpload.files.length - failed.length}건 · 실패 ${failed.length}건` : `완료 ${lastUpload.files.length}건`, failed.length ? 'amber' : 'green')}</div>
-    <p class="muted st-small">걸린 시간 ${clock(lastUpload.seconds)}${failed.length ? ' · 실패한 문서는 원인을 고친 뒤 다시 넣을 수 있습니다.' : ''}</p>${fileRows(lastUpload.files)}</section>`;
+    <p class="muted st-small">걸린 시간 ${clock(lastUpload.seconds)}${failed.length ? ' · 실패한 문서는 원인을 고친 뒤 다시 넣을 수 있습니다.' : ''}</p>${fileRows(lastUpload)}</section>`;
 }
 function jobPanel() {
   const job = lastJob();
@@ -645,7 +646,7 @@ async function upload(files, options) {
       } catch (error) { entry.status = 'failed'; entry.note = error.message; }
       render();
     }
-  } finally { lastUpload = { files: uploading.files, seconds: (Date.now() - Date.parse(uploading.startedAt)) / 1000 }; uploading = null; }
+  } finally { lastUpload = { files: uploading.files, startedAt: uploading.startedAt, seconds: (Date.now() - Date.parse(uploading.startedAt)) / 1000 }; uploading = null; }
   try { view = await request('/api/studio'); } catch { /* The page keeps the last view. */ }
   render();
   const failed = lastUpload.files.filter(file => file.status === 'failed').length;
@@ -684,7 +685,7 @@ async function handle(action, value, shown = {}) {
     case 'proposal-accept': await act('studio.proposal', { id: value, accept: true }, '변경 제안을 반영했습니다.'); break;
     case 'proposal-reject': await act('studio.proposal', { id: value, accept: false }, '반영하지 않았습니다.'); break;
     case 'issue-keep': case 'issue-adopt': { const target = view.issues.find(entry => entry.id === value)?.itemId, offered = proposalsOf(target).length;
-      if (await act('studio.issue', { id: value, choice: action.slice('issue-'.length) })) toast(`${action === 'issue-keep' ? '지금 내용을 유지하기로 기록했습니다.' : '다른 문서의 내용을 반영했습니다.'}${proposalsOf(target).length > offered ? ' 나머지 내용은 변경 제안으로 남겼습니다.' : ''}`);
+      if (await act('studio.issue', { id: value, choice: action.slice('issue-'.length) })) toast(`${action === 'issue-keep' ? '지금 내용을 유지하기로 기록했습니다.' : '다른 문서의 내용을 반영했습니다.'}${proposalsOf(target).length > offered ? ' 나머지 내용은 변경 제안으로 남겼습니다. 고르지 않은 내용이 섞여 있지 않은지 보고 반영해 주세요.' : ''}`);
       break; }
     case 'issue-dismiss': { const issue = view.issues.find(entry => entry.id === value);
       if (!issue) break;

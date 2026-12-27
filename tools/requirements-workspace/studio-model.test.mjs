@@ -624,19 +624,44 @@ test('deciding a conflict leaves the rest of the document as a proposal, whichev
   }
 });
 
+test('only the declined statement itself is left out of what a conflict leaves, and everything else is offered as the document wrote it', () => {
+  const left = (kind, held, incomingFields, decision, choice = 'keep', edit = () => {}) => {
+    const studio = initialStudio(), target = createItem(studio, { kind, name: '이용료 결제', fields: held, evidence: cite('C-1') });
+    const added = addCandidate(studio, { kind, name: target.name, fields: incomingFields, evidence: cite('C-3'), questions: [] });
+    settleCandidate(studio, added.id, { action: 'conflict', target: target.id, note: '다르다', ...decision }, NOW);
+    edit(target);
+    resolveIssue(studio, studio.issues[0].id, { choice });
+    assert.equal(validateStudio(studio), true);
+    return studio.proposals.map(entry => entry.fields);
+  };
+  const details = (held, entries, incoming, ...rest) => left('requirement', { category: 'SFR', definition: '정의', details: [held] }, { category: 'SFR', definition: '정의', details: entries }, { field: 'details', existing: held, incoming }, ...rest).flatMap(fields => fields.details);
+  const held = '승인 후 24시간 안에 결제한다.', incoming = '승인 후 48시간 안에 결제한다.';
+  assert.deepEqual(details(held, [incoming, '영수증을 보낸다.'], incoming), ['영수증을 보낸다.']);
+  // Entries that only look like the quotation are somebody else's words: none is dropped or cut.
+  assert.deepEqual(details('양식 9', ['양식 1-1', '양식 11'], '양식 11'), ['양식 1-1']);
+  assert.deepEqual(details('시스템 담당자', ['부서 관리자', '관리자'], '부서 관리자'), ['관리자']);
+  assert.deepEqual(details('C로 구현한다.', ['Java로 구현한다. .NET 8과 연동한다.'], 'Java로 구현한다.'), ['Java로 구현한다. .NET 8과 연동한다.']);
+  assert.deepEqual(details(held, [`${incoming} 미납 시 예약을 취소한다.`], incoming), [`${incoming} 미납 시 예약을 취소한다.`]);
+  // The person reworded the statement after the conflict was raised: adopting takes the whole entry, and it is not offered once more.
+  assert.deepEqual(details('방문 접수를 받지 않는다.', ['방문 접수를 허용한다. 접수증을 발급한다.'], '방문 접수를 허용한다.', 'adopt', target => { target.fields.details = ['방문 접수는 하지 않는다.']; }), []);
+  // The dispute is about one field; the same words in another field stand on their own.
+  const process = left('process-def', { actor: '시스템 관리자' }, { actor: '부서 관리자', inputs: ['부서', '관리자', '부서 관리자'] }, { field: 'actor', existing: '시스템 관리자', incoming: '부서 관리자' });
+  assert.deepEqual(process.map(fields => [fields.actor, fields.inputs]), [['', ['부서', '관리자', '부서 관리자']]]);
+});
+
 test('what a decided conflict leaves is offered whole even when the record has no room, and nothing is offered when nothing is left', () => {
   const studio = initialStudio(), full = requirement(studio, '가득 찬 요구', Array.from({ length: FIELD_LIMITS.listItems }, (unused, index) => `조건 ${index}`));
   const conflict = (target, details, decision) => { settleCandidate(studio, candidate(studio, target.name, details).id, { action: 'conflict', target: target.id, field: 'details', note: '다르다', ...decision }, NOW); return studio.issues.at(-1); };
   resolveIssue(studio, conflict(full, ['다른 조건', '새 조건 하나', '새 조건 둘'], { existing: '조건 0', incoming: '다른 조건' }).id, { choice: 'keep' });
   assert.deepEqual(studio.proposals.map(entry => entry.fields.details), [['새 조건 하나', '새 조건 둘']]);
-  // The quoted statement may join several entries of the document; none of them comes back.
+  // A quotation that joins several entries matches none of them, so the person decides on each.
   const joined = requirement(studio, '묶인 요구', ['사진은 옮기지 않는다.']);
   resolveIssue(studio, conflict(joined, ['사진은 모두 옮긴다.', '첨부는 옮기지 않는다.'], { existing: '사진은 옮기지 않는다.', incoming: '사진은 모두 옮긴다.; 첨부는 옮기지 않는다.' }).id, { choice: 'keep' });
-  assert.equal(studio.proposals.length, 1);
+  assert.deepEqual(studio.proposals.map(entry => entry.fields.details), [['새 조건 하나', '새 조건 둘'], ['사진은 모두 옮긴다.', '첨부는 옮기지 않는다.']]);
   // The program's own notice of a full field shows everything it could not add, so keeping the record as it is declines all of it.
   settleCandidate(studio, candidate(studio, full.name, ['넘치는 조건']).id, { action: 'same', target: full.id }, NOW);
   resolveIssue(studio, studio.issues.at(-1).id, { choice: 'keep' });
-  assert.equal(studio.proposals.length, 1);
+  assert.equal(studio.proposals.length, 2);
   assert.equal(validateStudio(studio), true);
 });
 
