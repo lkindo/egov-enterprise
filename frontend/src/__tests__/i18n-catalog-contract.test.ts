@@ -111,9 +111,6 @@ const LANGUAGE_NEUTRAL_IMPORTS: Record<string, Record<string, string>> = {
   'src/services/business/memoreport/memoReportService.ts': {
     memoReportService: '메모/보고 조회 BFF 서비스 — 데이터만 반환하고 고정 UI 문구를 돌려주지 않는다',
   },
-  'src/lib/survey-status.ts': {
-    getSurveyStatus: '설문 상태 코드 판정 helper — 상태 키만 반환한다',
-  },
   'src/services/foundation/survey/SurveyParticipationService.ts': {
     surveyParticipationService: '설문 참여 조회 BFF 서비스 — 데이터만 반환한다',
   },
