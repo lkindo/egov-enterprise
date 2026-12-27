@@ -360,9 +360,9 @@ export default function IntelligenceHubClient({
       }
       filter={
         <div className="space-y-2">
-          <div className="flex flex-wrap items-end gap-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {activeTab === 'USER_STATS' && <UserSeriesPicker value={userSeries} onChange={setUserSeries} />}
-            <PeriodFilter label="집계 기간" value={period} onChange={setPeriod} presets={['1d', '1w', '1m']} />
+            <PeriodFilter label="집계 기간" showLabel={false} value={period} onChange={setPeriod} presets={['1d', '1w', '1m']} />
           </div>
           {periodTooLong && (
             <p role="status" className="text-xs text-destructive-emphasis">
@@ -454,21 +454,18 @@ function NavButton({ icon, label, active, onClick }: { icon: React.ReactNode, la
 /** 사용자 활동의 계열 고르기. 차트·표·요약·반출이 함께 따른다(조회 조건 슬롯 하나 — A7). */
 function UserSeriesPicker({ value, onChange }: { value: UserSeriesKey; onChange: (next: UserSeriesKey) => void }) {
   return (
-    <div className="space-y-1">
-      <span className="block text-[length:var(--font-size-body)] font-medium">요청 구분</span>
-      <div role="group" aria-label="요청 구분" className={SEGMENT_LIST_CLASS}>
-        {USER_SERIES.map((series) => (
-          <button
-            key={series.key}
-            type="button"
-            aria-pressed={value === series.key}
-            onClick={() => onChange(series.key)}
-            className={segmentItemClass(value === series.key)}
-          >
-            {series.label}
-          </button>
-        ))}
-      </div>
+    <div role="group" aria-label="요청 구분" className={cn(SEGMENT_LIST_CLASS, 'max-sm:w-full')}>
+      {USER_SERIES.map((series) => (
+        <button
+          key={series.key}
+          type="button"
+          aria-pressed={value === series.key}
+          onClick={() => onChange(series.key)}
+          className={cn(segmentItemClass(value === series.key), 'px-2 max-sm:flex-1 max-sm:justify-center max-sm:px-0.5')}
+        >
+          {series.label}
+        </button>
+      ))}
     </div>
   );
 }
