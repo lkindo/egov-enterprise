@@ -476,7 +476,7 @@ export default function SmsAdminClient({
     <WorkListPage
         title="문자 메시지 발송 관리"
         description="시스템 알림·인증 문자 발송 이력을 조회하고 새 메시지를 발송합니다."
-        breadcrumbItems={[{ label: '메시지·연락처' }, { label: '문자메시지' }]}
+        breadcrumbItems={[{ label: '소통·지식' }, { label: '메시지·연락처' }, { label: '문자메시지' }]}
         filterStateKey="uss-sms"
         activeFilters={activeFilters}
         totalCount={isError || data === undefined ? undefined : totalCount}

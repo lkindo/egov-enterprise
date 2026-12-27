@@ -6,7 +6,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 /** 상세를 불러오지 못한 이유를 나눠 말한다 — 일시적 실패를 '삭제됨'으로 보이면 사용자가 다시 시도하지 않는다. */
 const mocks = vi.hoisted(() => ({ getDeptJob: vi.fn() }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
+  usePathname: () => '/smart-toolkit/dept-job/1',
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('@/services/business/user/MenuService', () => ({ menuService: { getHeadMenus: async () => [] } }));
 vi.mock('@/contexts/AuthContext', () => {
   const auth = () => ({ user: { permissions: ['DEPT_JOB_UPDATE'], authorizationVersion: 'v1' } });
   return { useAuth: auth, useOptionalAuth: auth };

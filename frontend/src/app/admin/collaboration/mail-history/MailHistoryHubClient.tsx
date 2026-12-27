@@ -283,9 +283,9 @@ export default function MailHistoryHubClient() {
       title="메일 발신 이력 관리"
       description="발송 결과를 조회하고 선택한 메일의 전송 정보를 확인합니다."
       breadcrumbItems={[
-        { label: '협업관리' },
-        { label: '메시징' },
-        { label: '발신 이력' },
+        { label: '소통·지식' },
+        { label: '메시지·연락처' },
+        { label: '메일 발송 이력' },
       ]}
       actions={(
         <>

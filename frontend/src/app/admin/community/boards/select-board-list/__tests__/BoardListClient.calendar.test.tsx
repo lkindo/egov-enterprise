@@ -47,6 +47,7 @@ vi.mock('../components/BoardTemplates', () => {
   };
 });
 vi.mock('@tanstack/react-query', () => ({
+  useQuery: () => ({ data: undefined }),
   useQueryClient: () => ({ cancelQueries: vi.fn(), getQueryData: vi.fn(), invalidateQueries: vi.fn(), setQueryData: vi.fn() }),
   useMutation: () => ({ isPending: false, mutateAsync: vi.fn(), mutate: vi.fn() }),
 }));

@@ -38,8 +38,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'use-intl';
 import { useQuery } from '@tanstack/react-query';
 import { useMenuAuthorizationScope } from '@/hooks/api/use-menu-authorization-scope';
-import { menuKeys } from '@/queries/menu-keys';
-import { menuService } from '@/services/business/user/MenuService';
+import { headMenuQuery } from '@/queries/head-menu-query';
 import { MenuInfo } from '@/types/foundation/menu';
 import { openableMenus } from '@/lib/navigation/openable-menus';
 import { HeaderSearchParamSync } from './HeaderSearchParamSync';
@@ -203,11 +202,9 @@ export function Header({
   // 기존에는 서버가 준 값을 그대로 쓰기만 해(const menus = resolvedMenus) 복구 수단이 전혀 없었다.
   // Sidebar 와 동일한 queryKey 를 사용하므로 캐시를 공유하며 중복 요청은 발생하지 않는다.
   const { data: assignedMenus = NO_MENUS } = useQuery({
-    queryKey: menuKeys.head(menuAuthorization.scope),
-    queryFn: () => menuService.getHeadMenus(),
+    ...headMenuQuery(menuAuthorization.scope),
     initialData: menuAuthorization.acceptsInitialMenus && resolvedMenus.length > 0 ? resolvedMenus : undefined,
     enabled: menuAuthorization.authenticated,
-    staleTime: 5 * 60 * 1000,
   });
   // [2026-10-01] 배정된 영역 가운데 열 수 있는 메뉴가 남은 것만 보인다(openableMenus 주석). 사이드바와 같은 판정이다.
   const menus = useMemo(() => openableMenus(assignedMenus, user), [assignedMenus, user]);

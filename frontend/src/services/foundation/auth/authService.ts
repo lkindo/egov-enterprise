@@ -23,6 +23,8 @@ import {
 
 export interface LogoutOptions {
   localOnly?: boolean;
+  /** 탭 사이에서만 전달하는 종료 안내 사유. 서버로 보내지 않는다. */
+  reason?: 'replaced';
 }
 
 export type LoginResponse = AuthLoginData;

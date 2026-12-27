@@ -79,7 +79,8 @@ describe('지식 허브 동등성(허브 분해 전)', () => {
     for (const [search, label, bbsId] of cases) {
       const view = renderHub(search);
       expect(tabState()).toEqual(selected(label));
-      expect(screen.getByRole('heading', { level: 1, name: label })).toBeInTheDocument();
+      const menuTitle = bbsId === WIKI_BOARD_ID ? '엔터프라이즈 위키' : label;
+      expect(screen.getByRole('heading', { level: 1, name: menuTitle })).toBeInTheDocument();
       await queriedBoard(bbsId);
       view.unmount();
       mocks.getArticles.mockClear();

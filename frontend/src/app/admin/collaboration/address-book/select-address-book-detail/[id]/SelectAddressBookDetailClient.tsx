@@ -375,7 +375,7 @@ const SelectAddressBookDetailClient = () => {
         <div className="flex flex-col gap-6 max-w-4xl mx-auto w-full">
             <PageHeader
                 title="주소록 상세"
-                breadcrumbs={[{ label: '협업관리' }, { label: '주소록', href: LIST_PATH }, { label: '상세' }]}
+                breadcrumbs={[{ label: '소통·지식' }, { label: '메시지·연락처' }, { label: '주소록', href: LIST_PATH }, { label: '상세' }]}
             />
 
             {isLoading ? (

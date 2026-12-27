@@ -3,6 +3,7 @@
 import { useEffect, type ComponentType } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { useAuth } from '@/contexts/AuthContext';
+import { signedOutLoginPath } from '@/lib/auth/sign-out-state';
 import { useRouter } from 'next/navigation';
 import { contentLang } from '@/i18n/content-lang';
 import { DashboardSkeleton } from '@/app/components/dashboard/DashboardSkeleton';
@@ -65,7 +66,7 @@ export default function UnifiedDashboardClient() {
   // Enrollment revokes the ordinary session; keep its header challenge mounted while hiding home data.
   useEffect(() => {
     if (!loading && !user && !mfaPending) {
-      router.replace('/login');
+      router.replace(signedOutLoginPath());
     }
   }, [user, loading, mfaPending, router]);
 

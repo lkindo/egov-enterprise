@@ -174,7 +174,7 @@ export default function CommunityDetailHubClient({
       <div className="space-y-[var(--gap-hub-section)] pb-24">
         <PageHeader
           title={community.cmntyNm}
-          breadcrumbs={[{ label: '협업 서비스' }, { label: '커뮤니티 공간', href: '/cop/cmy/selectCommunityList' }, { label: '상세 정보' }]}
+          breadcrumbs={[{ label: '소통·지식' }, { label: '커뮤니티', href: '/admin/help?tab=COMMUNITY' }, { label: '커뮤니티 목록', href: '/cop/cmy/selectCommunityList' }, { label: '상세 정보' }]}
           actions={
             <div className="flex items-center gap-2">
               <BackToListButton

@@ -47,12 +47,12 @@ export default function SurveyResponseDetailClient({ srvyRspnsSn }: { srvyRspnsS
     }
 
     return (
-        <div className="container mx-auto py-8 max-w-4xl space-y-8">
-            <div className="flex items-center gap-4">
-                <Button variant="ghost" size="icon" aria-label="목록으로" onClick={returnToList} className="rounded-lg">
-                    <ArrowLeft className="h-5 w-5" />
+        <div className="space-y-8 pb-8">
+            <div className="flex items-start justify-between gap-3">
+                <h1 className="text-xl font-bold tracking-tight">설문 응답 상세</h1>
+                <Button variant="outline" size="sm" onClick={returnToList} className="shrink-0">
+                    <ArrowLeft aria-hidden="true" /> 목록으로
                 </Button>
-                <h1 className="text-3xl font-bold tracking-tight">설문 응답 상세</h1>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

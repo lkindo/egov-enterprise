@@ -7,14 +7,10 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'use-intl';
 import { Home, ChevronRight } from 'lucide-react';
 import { contentLang } from '@/i18n/content-lang';
-import { menuService } from '@/services/business/user/MenuService';
-import { menuKeys } from '@/queries/menu-keys';
+import { observeHeadMenus } from '@/queries/head-menu-query';
 import { cn } from '@/lib/utils';
-import { findActiveMenu } from '@/lib/navigation/active-menu';
-import {
-  normalizeInternalRoute,
-  resolveMenuInternalRoute,
-} from '@/lib/navigation/internal-route';
+import { activeMenuTrail } from '@/lib/navigation/active-menu';
+import { normalizeInternalRoute } from '@/lib/navigation/internal-route';
 
 interface BreadcrumbItem {
   name: string;
@@ -36,78 +32,18 @@ export function DynamicBreadcrumb({ customItems = [], currentLabel }: { customIt
   // [2026-10-26] 조회 조건은 값으로 비교한다. 객체로 비교하면 렌더마다 새 객체를 주는 호출자(시험 대역 등)에서 메뉴 조회가 끝없이
   //   다시 돌았다 — 같은 주소면 다시 읽지 않는다.
   const searchKey = searchParams?.toString() ?? '';
-  const [items, setItems] = useState<BreadcrumbItem[]>([]);
-  // 메뉴 트리에서 찾은 경로가 현재 화면 자체(정확 일치)인지, 그 상위 메뉴인지.
-  const [exactMatch, setExactMatch] = useState(false);
+  const [{ items, exactMatch }, setTrail] = useState<ReturnType<typeof activeMenuTrail>>({ items: [], exactMatch: false });
 
-  // [2026-11-25 품질 평가] 머리글·사이드바가 쓰는 메뉴 조회 캐시를 함께 쓴다 — 종전에는 주소가 바뀔 때마다 따로 읽었다. 그 조회의 키에는
-  //   사용자·인가 버전이 들어가므로 키를 다시 만들지 않고, 지금 켜져 있는(관찰자가 있는) 머리글 메뉴 조회를 찾아 그 키로 읽는다. 없으면
-  //   (로그인 전·공급자 없는 렌더) 종전처럼 직접 읽는다. 늦게 도착한 이전 주소의 응답은 버린다 — 빠르게 옮기면 이전 경로가 덮어썼다.
-  //   클라이언트는 컨텍스트가 아니라 앱 공급자가 기억한 것을 읽는다(react-query 를 대역으로 바꾼 화면 시험이 그대로 돌게).
-  //   클라이언트는 공급자가 기억한 것을 구독한다 — 첫 마운트에서는 자식(브레드크럼) 효과가 공급자 효과보다 먼저 돌아 아직 없을 수 있다.
+  // 앱 공급자가 기억한 클라이언트를 구독한다. 자식 효과가 먼저 실행될 때는 클라이언트가 아직 없을 수 있다.
   const queryClient = useSyncExternalStore(subscribeBrowserQueryClient, browserQueryClient, () => undefined);
 
-  useEffect(() => {
-    let cancelled = false;
-    // 같은 효과 안에서도 가장 나중의 계산만 반영한다 — 느린 직접 조회가 그 뒤의 캐시 갱신을 옛 이름으로 덮지 않게(Codex 2차 검토).
-    let latest = 0;
-    const applyMenus = (menus: unknown) => {
-      if (!Array.isArray(menus)) {
-        setItems([]);
-        return;
-      }
-      const path: BreadcrumbItem[] = [];
-      const match = findActiveMenu(menus, pathname || '', new URLSearchParams(searchKey));
-      for (const menu of match?.path ?? []) {
-        path.push({ name: menu.menuNm, href: resolveMenuInternalRoute(menu) ?? undefined });
-      }
-      const lastHref = path.at(-1)?.href;
-      const lastPath = lastHref ? new URL(lastHref, 'https://egov.invalid').pathname.replace(/\/+$/, '') || '/' : null;
-      const currentPath = (pathname || '').replace(/\/+$/, '') || '/';
-      setItems(path);
-      setExactMatch(lastPath === currentPath);
-    };
-    const loadMenus = () => {
-      const shared = queryClient?.getQueryCache().findAll({ queryKey: menuKeys.headAll(), type: 'active' })
-        .sort((left, right) => right.state.dataUpdatedAt - left.state.dataUpdatedAt)[0];
-      return queryClient && shared
-        ? queryClient.fetchQuery({
-          queryKey: shared.queryKey,
-          queryFn: () => menuService.getHeadMenus(),
-          staleTime: 5 * 60 * 1000,
-        })
-        : menuService.getHeadMenus();
-    };
-    const fetchPath = async () => {
-      const mine = ++latest;
-      try {
-        const menus = await loadMenus() || [];
-        if (!cancelled && mine === latest) applyMenus(menus);
-      } catch {
-        if (!cancelled && mine === latest) setItems([]);
-      }
-    };
-
-    void fetchPath();
-    // 같은 주소에서 사용자·인가 버전이 바뀌면 머리글 메뉴 조회가 새 값으로 바뀐다 — 그 캐시 값으로 경로를 다시 계산한다(Codex 검토: 종전에는
-    //   이전 메뉴 이름·링크가 남았다). 진행 중인 직접 조회는 이 계산보다 오래됐으므로 버린다.
-    const unsubscribe = queryClient?.getQueryCache().subscribe((event) => {
-      const key = event.query.queryKey;
-      if (key[0] !== menuKeys.all[0] || key[1] !== menuKeys.headAll()[1]) return;
-      if (event.type === 'updated' && event.action.type === 'success' && event.query.isActive()) {
-        latest += 1;
-        if (!cancelled) applyMenus(event.query.state.data);
-      }
-    });
-    return () => {
-      cancelled = true;
-      unsubscribe?.();
-    };
-  }, [pathname, searchKey, queryClient]);
+  useEffect(() => observeHeadMenus(queryClient, (menus) => {
+    setTrail(activeMenuTrail(menus, pathname || '', searchKey));
+  }), [pathname, searchKey, queryClient]);
 
   // 하위 화면의 마지막 한 단계 — 화면 제목이 있으면 그것을, 없으면 화면이 넘긴 경로의 마지막 항목을 쓴다.
   const lastStep = currentLabel ? { name: currentLabel } : customItems.at(-1);
-  const resolved = items.length === 0
+  const resolved: BreadcrumbItem[] = items.length === 0
     ? customItems
     : exactMatch || !lastStep || lastStep.name === items.at(-1)?.name
       ? items
