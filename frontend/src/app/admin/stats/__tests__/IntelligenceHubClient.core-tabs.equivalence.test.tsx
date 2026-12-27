@@ -271,6 +271,9 @@ describe('통계 허브 공통 탭', () => {
       renderRoute(UserStatsPage, '/admin/stats/user');
 
       const picker = screen.getByRole('group', { name: '요청 구분' });
+      expect(screen.queryByText('요청 구분')).not.toBeInTheDocument();
+      expect(screen.queryByText('집계 기간')).not.toBeInTheDocument();
+      expect(screen.getByRole('group', { name: '집계 기간 프리셋' })).toBeVisible();
       expect(within(picker).getAllByRole('button').map((button) => button.textContent)).toEqual(['조회 요청', '등록 요청', '수정 요청', '삭제 요청']);
       expect(within(picker).getByRole('button', { name: '조회 요청' })).toHaveAttribute('aria-pressed', 'true');
       await waitFor(() => expect(tableRows()).toEqual([['2026-10-01', '120'], ['2026-10-02', '40']]));

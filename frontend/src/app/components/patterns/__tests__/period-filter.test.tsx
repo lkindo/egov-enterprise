@@ -63,6 +63,16 @@ describe('PeriodFilter', () => {
     expect(screen.getByRole('button', { name: '최근 1개월' })).toBeInTheDocument();
   });
 
+  it.each(['발생일자', '로그인 일자', '조회일시', '접속일시'])('날짜 기준 %s만 기간 버튼 옆에 표시하고 날짜의 전체 이름을 유지한다', (basis) => {
+    const label = `조회 기간(${basis})`;
+    render(<PeriodFilter label={label} value={EMPTY_PERIOD} onChange={() => {}} />);
+    const presets = screen.getByRole('group', { name: `${label} 프리셋` });
+    expect(presets).toContainElement(screen.getByText(basis));
+    expect(screen.queryByText(label)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(`${label} 시작일`)).toBeVisible();
+    expect(screen.getByLabelText(`${label} 종료일`)).toBeVisible();
+  });
+
   it('한쪽만 입력하면 적용되지 않는다고 알리고 입력칸에 연결한다', () => {
     render(<Harness initial={{ from: '2026-09-01', to: '' }} />);
     const hint = screen.getByRole('status');

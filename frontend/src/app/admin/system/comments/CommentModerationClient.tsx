@@ -303,7 +303,7 @@ export default function CommentModerationClient() {
           <KeywordFilter
             label="글 번호"
             showLabel
-            placeholder="글 번호(숫자)"
+            placeholder="숫자 입력"
             value={postNumber}
             resetToken={resetToken}
             inputRef={postNumberInputRef}
