@@ -37,6 +37,15 @@ describe('survey query ownership', () => {
     await searched.queryFn?.({ queryKey: searched.queryKey, signal } as never);
 
     expect(service.getSurveys).toHaveBeenLastCalledWith({ page: 1, size: 10, keyword: '만족도' }, { signal });
+
+    service.getSurveys.mockResolvedValueOnce({ list: [], total: 0 });
+    const filtered = surveyListOptions(1, 20, '만족도', 'ACTIVE', false);
+    expect(filtered.queryKey).toEqual(['surveys', 'list', { page: 1, size: 20, keyword: '만족도', status: 'ACTIVE', responded: false }]);
+    await filtered.queryFn?.({ queryKey: filtered.queryKey, signal } as never);
+    expect(service.getSurveys).toHaveBeenLastCalledWith(
+      { page: 1, size: 20, keyword: '만족도', status: 'ACTIVE', responded: false },
+      { signal },
+    );
   });
 
   it('[2026-11-14] 응답 뒤에는 통계·상세와 함께 목록(응답함)·홈 카드·내 응답 목록도 무효화한다', () => {

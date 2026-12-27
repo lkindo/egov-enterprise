@@ -1589,7 +1589,9 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "dynamic": false,
     "demo": false,
     "entry": {"permissions":[],"mode":"ANY"},
-    "permissions": []
+    "permissions": [
+      {"code":"SURVEY_UPDATE_ALL","action":"UPDATE_ALL","source":"display"}
+    ]
   },
   {
     "route": "/survey/[id]",

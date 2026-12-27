@@ -28297,6 +28297,8 @@ export interface operations {
                 keyword?: string;
                 /** @description 종류(SATISFACTION 만족도 조사 · POLL 온라인 투표, 비우면 전부) */
                 kind?: string;
+                /** @description 진행 상태(ACTIVE 진행중 · SCHEDULED 예정 · CLOSED 종료 · SUSPENDED 중지, 비우면 전부) */
+                status?: string;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
@@ -33020,6 +33022,10 @@ export interface operations {
         parameters: {
             query?: {
                 keyword?: string;
+                /** @description 진행 상태(ACTIVE 진행중 · SCHEDULED 예정 · CLOSED 종료 · DRAFT 작성 중, 비우면 전부) */
+                status?: string;
+                /** @description 현재 사용자의 응답 여부(true 응답 완료 · false 미응답, 비우면 전부) */
+                responded?: boolean;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
@@ -33142,6 +33148,10 @@ export interface operations {
         parameters: {
             query?: {
                 keyword?: string;
+                /** @description 진행 상태(ACTIVE 진행중 · SCHEDULED 예정 · CLOSED 종료 · DRAFT 작성 중, 비우면 전부) */
+                status?: string;
+                /** @description 현재 사용자의 응답 여부(true 응답 완료 · false 미응답, 비우면 전부) */
+                responded?: boolean;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */

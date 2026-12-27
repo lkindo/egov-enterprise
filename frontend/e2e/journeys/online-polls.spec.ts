@@ -72,7 +72,7 @@ test.describe('Public Engagement & Experience', () => {
                 ]);
                 expect(listed.status(), '여론조사 통계 검색이 성공해야 한다').toBe(200);
             };
-            const total = main.getByText('전체 여론조사', { exact: true }).locator('xpath=following-sibling::p[1]');
+            const total = main.getByText('조건에 맞는 여론조사', { exact: true }).locator('xpath=following-sibling::p[1]');
             await searchStats(surveyTitle);
             const row = main.getByRole('row').filter({ hasText: surveyTitle });
             await expect(row, '검색한 여론조사 한 건만 남아야 한다').toHaveCount(1);

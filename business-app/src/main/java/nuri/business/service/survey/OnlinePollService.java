@@ -18,8 +18,11 @@ import nuri.foundation.core.validation.Ymd;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,13 +50,19 @@ public class OnlinePollService {
 
     /** 만족도 조사의 종류 코드 — 만족도 조사 관리 화면이 등록하는 값이다(001 일반 설문·002 투표). */
     public static final List<String> SATISFACTION_KIND_CODES = List.of("001", "002");
+    private static final Set<String> POLL_STATUSES = Set.of("ACTIVE", "SCHEDULED", "CLOSED", "SUSPENDED");
 
     /**
      * 투표 목록. kind 가 SATISFACTION 이면 만족도 조사만, POLL 이면 온라인 투표만, 비면 전부다 — 두 관리 화면이 같은 표를
      * 쓰므로 kind 로 갈라 서로의 항목이 섞이지 않게 한다.
      */
     public Page<OnlinePollManageDto> getPollList(String keyword, String kind, Pageable request) {
-        Page<OnlinePollManage> entities = loadPollPage(keyword, kind,
+        return getPollList(keyword, kind, null, request);
+    }
+
+    public Page<OnlinePollManageDto> getPollList(String keyword, String kind, String status, Pageable request) {
+        String today = SurveyService.todaySeoulYmd();
+        Page<OnlinePollManage> entities = loadPollPage(keyword, kind, status, today,
                 SurveyPageSort.newestFirst(Objects.requireNonNull(request), "pollSn"));
 
         // from() 은 스칼라 필드만 채우고, 항목(pollArticles)은 OnlinePollArticleMapper 로 매핑한다.
@@ -81,7 +90,6 @@ public class OnlinePollService {
         // 득표수 은닉에만 쓰인다 — 두 축을 묶으면 관리자의 hasVoted 가 항상 false 인 거짓이 된다.
         Set<Long> votedPollSns = findVotedPollSns(dtoPage.getContent(), currentLoginId);
 
-        String today = SurveyService.todaySeoulYmd();
         Map<Long, OnlinePollManage> entityByPollSn = new HashMap<>();
         entities.getContent().forEach(entity -> entityByPollSn.put(entity.getPollSn(), entity));
 
@@ -96,17 +104,80 @@ public class OnlinePollService {
         return dtoPage;
     }
 
-    private Page<OnlinePollManage> loadPollPage(String keyword, String kind, Pageable pageable) {
+    private Page<OnlinePollManage> loadPollPage(String keyword, String kind, String status, String today, Pageable pageable) {
         String searchKeyword = (keyword == null) ? "" : keyword;
-        if (kind != null && !kind.isBlank()) {
-            if (!"SATISFACTION".equals(kind) && !"POLL".equals(kind)) {
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "종류 조건은 SATISFACTION 또는 POLL 이어야 합니다.");
-            }
-            return pollManageRepository.findByKind("SATISFACTION".equals(kind), SATISFACTION_KIND_CODES, searchKeyword, pageable);
+        if (kind != null && !kind.isBlank() && !"SATISFACTION".equals(kind) && !"POLL".equals(kind)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "종류 조건은 SATISFACTION 또는 POLL 이어야 합니다.");
         }
-        return searchKeyword.isEmpty()
-                ? pollManageRepository.findAll(pageable)
-                : pollManageRepository.findByPollNmContaining(searchKeyword, pageable);
+        String normalizedStatus = normalizePollStatus(status);
+        boolean hasLikeWildcard = searchKeyword.indexOf('%') >= 0
+                || searchKeyword.indexOf('_') >= 0
+                || searchKeyword.indexOf('\\') >= 0;
+        if (normalizedStatus == null && !hasLikeWildcard) {
+            if (kind != null && !kind.isBlank()) {
+                return pollManageRepository.findByKind("SATISFACTION".equals(kind), SATISFACTION_KIND_CODES, searchKeyword, pageable);
+            }
+            return searchKeyword.isEmpty()
+                    ? pollManageRepository.findAll(pageable)
+                    : pollManageRepository.findByPollNmContaining(searchKeyword, pageable);
+        }
+        String normalizedKind = (kind != null && !kind.isBlank()) ? kind : null;
+        return pollManageRepository.findAll(
+                buildPollSpec(searchKeyword, normalizedKind, normalizedStatus, today), pageable);
+    }
+
+    private static String normalizePollStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return null;
+        }
+        String normalized = status.trim().toUpperCase(Locale.ROOT);
+        if (!POLL_STATUSES.contains(normalized)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "상태 조건은 ACTIVE, SCHEDULED, CLOSED, SUSPENDED 중 하나여야 합니다.");
+        }
+        return normalized;
+    }
+
+    static Specification<OnlinePollManage> buildPollSpec(String keyword, String kind, String status, String today) {
+        return (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if ("SATISFACTION".equals(kind)) {
+                predicates.add(root.get("pollKndCd").in(SATISFACTION_KIND_CODES));
+            } else if ("POLL".equals(kind)) {
+                predicates.add(cb.or(
+                        cb.isNull(root.get("pollKndCd")),
+                        cb.not(root.get("pollKndCd").in(SATISFACTION_KIND_CODES))));
+            }
+            if (keyword != null && !keyword.isEmpty()) {
+                predicates.add(cb.like(cb.lower(root.get("pollNm")),
+                        SurveyDateSpecs.containsPattern(keyword.toLowerCase(Locale.ROOT)), '\\'));
+            }
+            Expression<String> dsuse = root.get("pollDsuseYn");
+            Expression<String> bgng = root.get("pollBgngYmd");
+            Expression<String> end = root.get("pollEndYmd");
+            if (status != null) {
+                if ("SUSPENDED".equals(status)) {
+                    predicates.add(cb.equal(dsuse, "Y"));
+                } else {
+                    predicates.add(cb.or(cb.isNull(dsuse), cb.notEqual(dsuse, "Y")));
+                    predicates.add(SurveyDateSpecs.isValidYmd8(cb, bgng));
+                    predicates.add(SurveyDateSpecs.isValidYmd8(cb, end));
+                    switch (status) {
+                        case "ACTIVE" -> {
+                            predicates.add(cb.lessThanOrEqualTo(bgng, today));
+                            predicates.add(cb.greaterThanOrEqualTo(end, today));
+                        }
+                        case "SCHEDULED" -> predicates.add(cb.greaterThan(bgng, today));
+                        case "CLOSED" -> {
+                            predicates.add(cb.lessThanOrEqualTo(bgng, today));
+                            predicates.add(cb.lessThan(end, today));
+                        }
+                        default -> throw new IllegalStateException("Unexpected poll status: " + status);
+                    }
+                }
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
     }
 
     private Set<Long> findVotedPollSns(List<OnlinePollManageDto> content, String currentLoginId) {

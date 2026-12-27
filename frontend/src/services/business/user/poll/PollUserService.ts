@@ -26,6 +26,7 @@ export class PollUserService extends ApiService {
         ...(params.size !== undefined ? { size: params.size } : {}),
         keyword: params.searchKeyword || '',
         ...(params.kind ? { kind: params.kind } : {}),
+        ...(params.status ? { status: params.status } : {}),
       },
       config,
     }) as Promise<PageResponse<OnlinePollManageDetailVO>>;

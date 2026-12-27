@@ -126,7 +126,7 @@ public class SurveyApiControllerTest extends BaseControllerTest {
                 .build();
         Page<SurveyInfoDto> page = new PageImpl<>(Collections.singletonList(dto), PageRequest.of(0, 10), 1);
 
-        when(surveyService.getSurveyList(eq("상반기"), any(Pageable.class))).thenReturn(page);
+        when(surveyService.getSurveyList(eq("상반기"), eq(null), eq(null), any(Pageable.class))).thenReturn(page);
 
         mockMvc.perform(get("/api/v1/admin/system/surveys")
                 .param("keyword", "상반기")
@@ -135,6 +135,16 @@ public class SurveyApiControllerTest extends BaseControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.list[0].srvySn").value(201))
                 .andExpect(jsonPath("$.data.list[0].srvyTtl").value("2026년 상반기 임직원 만족도 조사"));
+
+        when(surveyService.getSurveyList(eq("상반기"), eq("ACTIVE"), eq(Boolean.FALSE), any(Pageable.class))).thenReturn(page);
+        mockMvc.perform(get("/api/v1/admin/system/surveys")
+                .param("keyword", "상반기")
+                .param("status", "ACTIVE")
+                .param("responded", "false")
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.list[0].srvySn").value(201));
+        verify(surveyService).getSurveyList(eq("상반기"), eq("ACTIVE"), eq(Boolean.FALSE), any(Pageable.class));
     }
 
     @Test

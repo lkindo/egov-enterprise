@@ -4,6 +4,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,7 +14,7 @@ import java.util.Collection;
 import java.util.Optional;
 
 @Repository
-public interface OnlinePollManageRepository extends JpaRepository<OnlinePollManage, Long> {
+public interface OnlinePollManageRepository extends JpaRepository<OnlinePollManage, Long>, JpaSpecificationExecutor<OnlinePollManage> {
     /** 항목 수정과 투표가 같은 부모 잠금을 써 응답 확인 뒤 새 투표가 끼어들지 못하게 한다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM OnlinePollManage p WHERE p.pollSn = :pollSn")

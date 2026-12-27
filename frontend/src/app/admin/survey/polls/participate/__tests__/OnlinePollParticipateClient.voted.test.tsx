@@ -1,6 +1,7 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 
@@ -38,6 +39,7 @@ vi.mock('@/services/business/user/poll/PollUserService', () => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: mocks.auth, loading: false }) }));
 beforeEach(() => {
+  window.sessionStorage.clear();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-09-26T12:00:00+09:00'));
 });
@@ -150,10 +152,32 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
     mocks.getPollList.mockRejectedValueOnce(new Error('down'));
     render(<OnlinePollParticipateClient />);
 
-    expect(screen.getByRole('heading', { level: 1, name: '투표 목록을 불러오는 중' })).toBeInTheDocument();
-    expect(await screen.findByText('투표 목록을 불러오지 못했습니다.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: '투표 참여' })).toBeInTheDocument();
+    expect(screen.getByText('투표를 불러오는 중입니다…')).toBeInTheDocument();
+    expect(await screen.findByText('투표 목록을 불러오지 못했습니다.')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: '현재 위치' })).toHaveTextContent('커뮤니티 / 투표 참여');
+  });
+
+  it('상태 칩으로 재조회하는 동안에도 조회 바와 미적용 검색어 초안을 유지한다', async () => {
+    const user = userEvent.setup();
+    const pending = deferred<{ list: []; total: number }>();
+    mocks.getPollList
+      .mockResolvedValueOnce({ list: [], total: 0 })
+      .mockReturnValueOnce(pending.promise);
+    render(<OnlinePollParticipateClient />);
+
+    expect(await screen.findByText('등록된 투표가 없습니다')).toBeInTheDocument();
+    const input = screen.getByLabelText('투표명');
+    await user.type(input, '점심');
+    await user.click(screen.getByRole('button', { name: '진행중' }));
+
+    expect(screen.getByText('투표를 불러오는 중입니다…')).toBeInTheDocument();
+    expect(screen.getByText('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.')).toBeVisible();
+    expect(screen.getByRole('button', { name: '진행중' })).toHaveFocus();
+    expect(screen.getByLabelText('투표명')).toHaveValue('점심');
+
+    await act(async () => pending.resolve({ list: [], total: 0 }));
+    expect(await screen.findByText('선택한 상태의 투표가 없습니다.')).toBeInTheDocument();
   });
 
   it('투표 후 늦은 항목 재조회가 새로 연 다른 투표의 항목과 모드를 덮어쓰지 않는다', async () => {

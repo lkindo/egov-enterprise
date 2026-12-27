@@ -89,6 +89,7 @@ const ADOPTER_SCREENS = [
   'src/app/smart-toolkit/schedule/dept/ScheduleDeptClient.tsx',
   'src/app/smart-toolkit/work-report/WorkReportClient.tsx',
   'src/app/survey/SurveyClient.tsx',
+  'src/app/survey/response/SurveyResponseClient.tsx',
 ];
 const DIRECT_ONLY_SCREENS: string[] = [];
 const inProjectionScreens = (screens: string[]) => keepInProjection(screens, (screen) => join(FRONTEND_DIR, screen));

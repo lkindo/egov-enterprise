@@ -35,8 +35,10 @@ public class PollApiController {
             @RequestParam(required = false) String keyword,
             @io.swagger.v3.oas.annotations.Parameter(description = "종류(SATISFACTION 만족도 조사 · POLL 온라인 투표, 비우면 전부)")
             @RequestParam(required = false) String kind,
+            @io.swagger.v3.oas.annotations.Parameter(description = "진행 상태(ACTIVE 진행중 · SCHEDULED 예정 · CLOSED 종료 · SUSPENDED 중지, 비우면 전부)")
+            @RequestParam(required = false) String status,
             @PageableDefault(size = 10) Pageable pageable) {
-        Page<OnlinePollManageDto> page = pollService.getPollList(keyword, kind, pageable);
+        Page<OnlinePollManageDto> page = pollService.getPollList(keyword, kind, status, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(page)));
     }
 
