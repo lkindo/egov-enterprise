@@ -998,7 +998,8 @@ jobs:
     needs: change-scope
     if: needs.change-scope.outputs.frontend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 러너에 따라 같은 시험이 11~20분 걸린다. 시험이 모두 통과한 뒤 커버리지를 정리하다 끊기지 않게 여유를 둔다.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
