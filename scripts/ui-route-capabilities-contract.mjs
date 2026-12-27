@@ -527,7 +527,7 @@ export function validatePageAuthorizationBinding(proxySource, helperSource) {
   }
   // [2026-11-08] /admin 전체와, /admin 밖이라도 기능권한이 등록된 화면(설문 응답 관리)을 같은 분기로 막는다.
   const guardedBranch = `constnormalizedPath=pathname.toLowerCase();if(matchesPrefix(normalizedPath,${literalToken('/admin')})||requiresRegisteredPermission(pathname)){`
-    + 'constauthorization=accessToken?awaitloadPageAuthorization(accessToken,userSubject):null;'
+    + 'constauthorization=accessToken?awaitloadPageAuthorization(accessToken,userSubject,request.headers):null;'
     + 'if(!authorization||!canEnterRegisteredPage(pathname,authorization)){'
     + `constfallbackUrl=newURL(${literalToken('/')},request.url);`
     + `fallbackUrl.searchParams.set(${literalToken('auth_error')},${literalToken('unauthorized')});`

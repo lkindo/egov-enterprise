@@ -2,26 +2,31 @@
 // into requirements, deliverable items, and stories. State lives in the
 // workspace; the model is a stateless worker called with bounded requests, and
 // every finished request is committed at once, so stopping loses one request.
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assertExternalWorkspace } from './store.mjs';
 import { aiEffortForPhase, createCliRunner, findAiExecutable, resolveAiConfig } from './ai-cli.mjs';
 import { collectSensitivityWarnings } from './privacy-warnings.mjs';
-import { ARTIFACT_IDS, ARTIFACT_TYPES, DERIVED_DOCUMENTS, REQUIREMENT_CATEGORIES, REQUIREMENT_FIELDS, REQUIREMENT_KIND, fieldConflicts, fieldLabels, isFilled, isKind, mergeFieldsAdditive } from './studio-catalog.mjs';
+import { ABSENT, ARTIFACT_IDS, ARTIFACT_TYPES, DERIVED_DOCUMENTS, REQUIREMENT_CATEGORIES, REQUIREMENT_FIELDS, REQUIREMENT_KIND, fieldConflicts, fieldLabels, isFilled, isKind, mergeFieldsAdditive, normalizeFields, requirementLines } from './studio-catalog.mjs';
 import { createIndex, similarity } from './studio-index.mjs';
-import { DEVELOPMENT_CATEGORIES, QUALITY_CATEGORIES, STUDIO_LIMITS, addCandidate, applyStories, applyTag, baselineContent, clauseKey, clauseMap, confirmShown, createRelations, crossChecks, decideProposal, demoteProgramConflicts, failTag, groupQuestion, initialStudio, itemById, itemReady, itemScore, label, markExtracted, meaningHash, missingFields, neighborIndex, orphanStories, pendingWork, planTargets, raiseQuestions, recordBaseline, removeOrphanStories, resolveIssue, saveItem, searchParts, setItemStatus, settleCandidate, splitQuestion, standsAlone, startJob, ungroupedQuestions, variantCurrent } from './studio-model.mjs';
-import { describeEvidence, documentList, renderDocument } from './studio-render.mjs';
+import { DEVELOPMENT_CATEGORIES, QUALITY_CATEGORIES, DRAWN_KIND, STUDIO_LIMITS, acceptDrawing, acceptProposals, addCandidate, applyChecks, applyTag, baselineContent, clauseKey, clauseMap, confirmShown, contentHash, crossChecks, decideProposal, demoteProgramConflicts, drawingState, failTag, groupQuestion, initialStudio, itemById, itemReady, itemScore, keepProcedure, keepTermUses, label, layoutOf, leftOut, markExtracted, meaningHash, missingFields, neighborIndex, partItems, renewSources, pendingWork, PROCEDURE_KIND, procedureState, raiseQuestions, recordBaseline, removeCheck, removeDrawing, removeTerm, resolveIssue, saveCheck, saveItem, saveLayout, saveCover, saveTerm, saveWork, searchParts, setDrawing, setItemStatus, setProcedure, settleCandidate, splitQuestion, stageTables, standsAlone, startJob, termReport, ungroupedQuestions, variantCurrent } from './studio-model.mjs';
+import { createRelations, holdsNumber } from './studio-relations.mjs';
+import { buildDocument, clauseDates, describeEvidence, designsOf, documentFile, documentList, placeOf } from './studio-render.mjs';
+import { CHECKS, scopeIds } from './studio-design.mjs';
 import { studioHandoffSummary } from './studio-handoff.mjs';
-import { CLAUSE_BATCH, GROUP_BATCH, GROUP_NEAR, MERGE_BATCH, PLAN_BATCH, REQUEST_LIMIT, STUDIO_PROMPT_VERSION, batchClauses, classifyRequest, enrichRequest, extractRequest, fitted, groupRequest, mergeRequest, planRequest, readClassify, readEnrich, readExtract, readGroup, readMerge, readPlan, studioPrompts } from './studio-tasks.mjs';
+import { CLAUSE_BATCH, GROUP_BATCH, GROUP_NEAR, MERGE_BATCH, REQUEST_LIMIT, STUDIO_PROMPT_VERSION, batchClauses, batchLines, classifyRequest, compareRequest, drawRequest, enrichRequest, extractRequest, fitted, groupRequest, mergeRequest, procedureRequest, readClassify, readCompare, readDrawing, readEnrich, readExtract, readGroup, readMerge, readProcedure, studioPrompts } from './studio-tasks.mjs';
 
 const fail = code => { throw Object.assign(new Error(code), { code }); };
 const exact = (value, keys) => { if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !keys.includes(key))) fail('INVALID_REQUEST'); };
 const CONSENT = ['consent', 'model', 'sensitivityAcknowledged'];
 // Failures of the CLI itself stop a run; a reply that cannot be used only costs that one request.
 // A state the store refuses to save is a defect in this tool, so it stops the run as well instead of being counted away.
-const FATAL = /^(AI_CLI_UNAVAILABLE|AI_PROVIDER_UNSUPPORTED|AI_CLI_FAILED|AI_MODEL_MISMATCH|AI_TIMEOUT|AI_CONFIGURATION_INVALID|STUDIO_CAPACITY|STUDIO_ISSUE_CAPACITY|STUDIO_CALL_CAPACITY|STUDIO_STATE_INVALID|INVALID_METADATA|INVALID_REQUEST|BACKLOG_INVALID|REQUIREMENTS_[A-Z_]+|WORKSPACE_REVISION_CONFLICT)$/;
-const STAGES = { classify: '조각 분류와 요구사항 후보 추출', extract: '켜 둔 산출물의 항목 추출', settle: '기존 요구사항·항목과 대조', gather: '같은 질문 묶기' };
+const FATAL = /^(AI_CLI_UNAVAILABLE|AI_PROVIDER_UNSUPPORTED|AI_CLI_FAILED|AI_MODEL_MISMATCH|AI_TIMEOUT|AI_CONFIGURATION_INVALID|STUDIO_CAPACITY|STUDIO_ISSUE_CAPACITY|STUDIO_CALL_CAPACITY|STUDIO_STATE_INVALID|STUDIO_DRAWING_CHANGED|INVALID_METADATA|INVALID_REQUEST|BACKLOG_INVALID|REQUIREMENTS_[A-Z_]+|WORKSPACE_REVISION_CONFLICT)$/;
+const STAGES = { classify: '조각 분류와 요구사항 후보 추출', extract: '켜 둔 산출물의 항목 추출', settle: '기존 요구사항·항목과 대조', gather: '같은 질문 묶기', draw: '화면 그리기', compare: '요구사항과 대조', procedure: '처리 절차 정리' };
+/** How many requirements a screen is compared with. Ones a person linked to it are compared even beyond that. */
+const COMPARED_REQUIREMENTS = 16;
 const errorCode = error => /^[A-Z][A-Z0-9_]{2,80}$/.test(error?.code ?? '') ? error.code : 'STUDIO_RUN_FAILED';
 
 async function pool(tasks, width, run) {
@@ -30,8 +35,11 @@ async function pool(tasks, width, run) {
   await Promise.all(Array.from({ length: Math.min(width, tasks.length) }, worker));
 }
 
+/** An untouched workspace holds a sentence that asks for the name and the institution. It is no value, so it is shown and printed as empty. */
+const projectOf = ({ backlog: { project } }) => ({ ...project, ...Object.fromEntries(['name', 'institution'].filter(key => /입력하십시오$/.test(project[key] ?? '')).map(key => [key, ''])) });
+
 export function createStudio({ store, commit, runner = createCliRunner(), now = () => new Date().toISOString(), blocked = () => null, concurrency = 2, maxCalls = 600 }) {
-  let active, closed = false, available = false, advisories = { revision: null, list: [] };
+  let active, closed = false, available = false, advisories = { revision: null, list: [] }, replaced = { revision: null, list: [] };
   const snapshotStudio = snapshot => snapshot.metadata.studio ?? initialStudio();
   /** Every change is one checked commit against the latest revision; a throwing mutation commits nothing. */
   function update(mutate) {
@@ -316,7 +324,7 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
       if (!target || target.status !== 'draft' || target.rev !== item.rev) fail('STUDIO_ITEM_CONFLICT');
       const before = JSON.stringify(target.fields);
       // The reply only offers empty fields, so this fills gaps and replaces nothing.
-      for (const [key, value] of Object.entries(result.fields)) if (isFilled(value) && !isFilled(target.fields[key])) target.fields[key] = value;
+      target.fields = normalizeFields(target.kind, { ...result.fields, ...Object.fromEntries(Object.entries(target.fields).filter(([, value]) => isFilled(value))) });
       if (JSON.stringify(target.fields) !== before) {
         const seen = new Set(target.evidence.map(entry => clauseKey(entry.s, entry.c)));
         for (const entry of result.evidence) if (!seen.has(clauseKey(entry.s, entry.c)) && target.evidence.length < 40) target.evidence.push(entry);
@@ -328,39 +336,107 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
       job.done = 1;
     });
   }
-  async function plan(context) {
-    let remaining = planTargets(current().studio).map(item => item.id);
-    stage(context, '스토리와 인수조건 작성', remaining.length);
-    // Stories of requirements that were excluded or returned to draft no longer describe confirmed scope.
-    context.step((draft, job) => { const removed = removeOrphanStories(draft, now()); if (removed) tally(job, 'removed', removed); });
-    while (remaining.length) {
-      if (context.signal.aborted) fail('AI_CANCELLED');
-      const { studio } = current(), related = createRelations(studio);
-      const entries = remaining.slice(0, PLAN_BATCH).map(id => itemById(studio, id)).filter(Boolean).map(requirement => ({ requirement, related: related(requirement).filter(item => item.kind !== REQUIREMENT_KIND) }));
-      if (!entries.length) { remaining = remaining.slice(PLAN_BATCH); continue; }
-      // Only the few epics that resemble these requirements are sent, so the request does not grow with the plan.
-      const epics = studio.plan?.epics ?? [], epicIndex = createIndex(epics.map(epic => ({ id: epic.id, parts: [[epic.name, 1]] })));
-      const nearEpics = group => { const ids = new Set(epicIndex.search(group.flatMap(entry => [[entry.requirement.name, 2], [entry.requirement.fields.definition, 1]]), 12, 0).map(hit => hit.id)); return epics.filter(epic => ids.has(epic.id)); };
-      let used = 1;
-      try {
-        const built = fitted(group => planRequest(group, nearEpics(group)), entries);
-        used = built.used;
-        const ids = entries.slice(0, used).map(entry => entry.requirement.id), drafts = readPlan(await call(context, built));
-        context.step((draft, job) => {
-          // A requirement edited while its stories were being written is left for the next run.
-          const unchanged = ids.filter(id => { const live = itemById(draft, id), sent = entries.find(entry => entry.requirement.id === id).requirement; return live?.status === 'confirmed' && meaningHash(live) === meaningHash(sent); });
-          const result = applyStories(draft, unchanged, drafts, now());
-          tally(job, 'stories', result.written.length); job.failures += ids.length - result.written.length; job.done += ids.length;
-        });
-        context.streak = 0;
-      } catch (error) {
-        if (stops(context, error)) throw error;
-        context.step((draft, job) => { job.failures += used; job.done += used; });
-      }
-      remaining = remaining.slice(used);
+  /** What a screen is drawn from and compared with, most relevant first. */
+  function screenInputs(studio, backlog, item) {
+    const clauses = clauseMap(backlog), related = createRelations(studio, clauses)(item), linked = new Set((item.links ?? []).filter(id => related.some(other => other.id === id))), about = searchParts(item.kind, item.name, item.fields);
+    const ranked = (list, limit) => {
+      const index = createIndex(list.map(other => ({ id: other.id, parts: searchParts(other.kind, other.name, other.fields) }))), scores = new Map(index.search(about, list.length || 1, 0).map(hit => [hit.id, hit.score]));
+      // What a person linked by hand comes first, then what reads most like the screen.
+      return [...list].sort((left, right) => Number(linked.has(right.id)) - Number(linked.has(left.id)) || (scores.get(right.id) ?? 0) - (scores.get(left.id) ?? 0)).slice(0, limit);
+    };
+    // Citing the same clause relates a screen to many requirements that have little to do with it, and leaves out some that do. The
+    // comparison takes what a person linked and the closest of the rest, and names the related ones it left out.
+    const requirement = studio.items.filter(other => other.kind === REQUIREMENT_KIND && other.status !== 'retired'), citing = new Set(related.map(other => other.id));
+    const similar = new Set(createIndex(requirement.map(other => ({ id: other.id, parts: searchParts(other.kind, other.name, other.fields) }))).search(about, 6, 0.15).map(hit => hit.id));
+    const near = ranked(requirement.filter(other => citing.has(other.id) || similar.has(other.id))), requirements = near.filter((other, index) => linked.has(other.id) || index < COMPARED_REQUIREMENTS), taking = new Set(requirements.map(other => other.id));
+    const far = near.filter(other => citing.has(other.id) && !taking.has(other.id)).map(other => other.id), rest = ranked(related.filter(other => ![REQUIREMENT_KIND, DRAWN_KIND, 'as-is'].includes(other.kind)), 24);
+    const screens = studio.items.filter(other => other.id !== item.id && other.status !== 'retired' && (other.kind === DRAWN_KIND || (other.kind === 'program-list' && /화면/.test(other.fields.programType))));
+    const taken = new Set(), order = [];
+    const add = entries => { for (const entry of entries) { const clause = clauses.get(clauseKey(entry.s, entry.c)); if (clause && !taken.has(clause.key)) { taken.add(clause.key); order.push(clause); } } };
+    add(item.evidence);
+    for (const other of [...requirements, ...rest]) if (linked.has(other.id)) add(other.evidence);
+    const tagged = [...clauses.values()].filter(clause => { const tag = studio.tags[clause.key]; return !taken.has(clause.key) && tag?.h === clause.hash && (tag.r === 1 || tag.a.includes(item.kind)); });
+    order.push(...createIndex(tagged.map(clause => ({ id: clause.key, parts: [[clause.text, 1]] }))).search(about, 24, 0.05).map(hit => clauses.get(hit.id)));
+    return { item, requirements, far, related: rest, clauses: order, screens: ranked(screens, 30).map(other => ({ name: other.name, ...(other.fields.code || other.fields.screen ? { code: other.fields.code || other.fields.screen } : {}), does: other.fields.description.slice(0, 80) })) };
+  }
+  /** Draws one screen, then compares it. The picture is saved as soon as it is drawn, so stopping during the comparison keeps it. */
+  async function draw(context, itemId, { redraw, wish }) {
+    if (redraw) {
+      stage(context, STAGES.draw, 1);
+      const { studio, backlog } = current(), inputs = screenInputs(studio, backlog, itemById(studio, itemId)), built = drawRequest({ ...inputs, wish }, inputs.clauses);
+      const { layout, dropped, questions } = readDrawing(await call(context, built), built);
+      context.step((draft, job) => {
+        const target = itemById(draft, itemId);
+        if (target?.status !== 'draft' || target.rev !== inputs.item.rev) fail('STUDIO_DRAWING_CHANGED');
+        setDrawing(draft, target, layout, questions, now());
+        job.done = 1; job.failures += dropped; tally(job, 'parts', layout.parts.length);
+      });
     }
+    await compare(context, itemId);
+  }
+  /**
+   * Compares a drawn screen with every statement of its requirements, a few
+   * statements at a time. What a person edits meanwhile wins: a finding about a
+   * layout that is no longer there is not recorded, and the run stops.
+   */
+  async function compare(context, itemId) {
+    const { studio, backlog } = current(), inputs = { ...screenInputs(studio, backlog, itemById(studio, itemId)), asked: studio.issues.filter(issue => issue.open && issue.kind === 'question' && issue.itemId === itemId).map(issue => issue.text).slice(0, 20) }, { drawing } = inputs.item, layout = JSON.stringify([drawing.states, drawing.areas, drawing.parts]);
+    const lines = inputs.requirements.flatMap(requirement => requirementLines(requirement).map(text => ({ r: requirement.id, title: `${requirement.number ?? requirement.id} ${requirement.name}`, text })));
+    const left = new Map(inputs.requirements.map(requirement => [requirement.id, lines.filter(line => line.r === requirement.id).length])), hashes = new Map(inputs.requirements.map(requirement => [requirement.id, meaningHash(requirement)]));
+    const batches = batchLines(lines), short = new Set();
+    stage(context, STAGES.compare, batches.length);
+    await pool(batches, concurrency, batch => unit(context, async () => {
+      const found = readCompare(await call(context, compareRequest(inputs, batch, inputs.clauses)), batch, drawing);
+      context.step((draft, job) => {
+        const target = itemById(draft, itemId), live = target?.drawing;
+        if (!live || target.status !== 'draft' || JSON.stringify([live.states, live.areas, live.parts]) !== layout) fail('STUDIO_DRAWING_CHANGED');
+        // A requirement edited while it was being read is left for the next comparison.
+        const lines = batch.filter(line => { const requirement = itemById(draft, line.r); return requirement && meaningHash(requirement) === hashes.get(line.r); }), usable = new Set(lines.map(line => line.r));
+        for (const line of lines) left.set(line.r, left.get(line.r) - 1);
+        for (const id of applyChecks(draft, target, { lines, found: found.filter(check => usable.has(check.r)), compared: [...usable].filter(id => left.get(id) === 0 && !short.has(id)).map(id => ({ i: id, h: hashes.get(id) })), far: inputs.far, cut: [...short] }, now())) short.add(id);
+        job.done += 1; tally(job, 'compared', lines.length);
+      });
+    }));
   }
 
+  /** Clauses a procedure is put in order from: the sections of the documents under its own number first, then its evidence and clauses tagged for processes, the most alike first. */
+  function procedureClauses(studio, backlog, item) {
+    const clauses = clauseMap(backlog), numbers = item.fields.refs ?? [], about = searchParts(item.kind, item.name, item.fields), taken = new Set();
+    const own = new Set(item.evidence.map(entry => clauseKey(entry.s, entry.c))), pick = list => list.filter(clause => !taken.has(clause.key)).map(clause => { taken.add(clause.key); return clause; });
+    const ranked = list => { const index = createIndex(list.map(clause => ({ id: clause.key, parts: [[clause.text, 1]] }))); return index.search(about, list.length || 1, 0).map(hit => clauses.get(hit.id)); };
+    const all = [...clauses.values()], tagged = clause => { const tag = studio.tags[clause.key]; return tag?.h === clause.hash && (tag.a.includes(PROCEDURE_KIND) || tag.a.includes('business-flow')); };
+    return [...pick(all.filter(clause => numbers.some(number => holdsNumber(clause.section, number)))), ...pick(ranked(all.filter(clause => own.has(clause.key)))), ...pick(ranked(all.filter(tagged)).slice(0, 8))];
+  }
+  /**
+   * Puts the procedures of the named processes in order, one after another. Each is saved as soon as it is read. What a
+   * person changed since asking for the run wins, whether its turn had come or not: it is left as it is and counted.
+   */
+  async function putInOrder(context, shown, wish) {
+    stage(context, STAGES.procedure, shown.length);
+    for (const { id, rev } of shown) await unit(context, async () => {
+      if (context.signal.aborted) fail('AI_CANCELLED');
+      const { studio, backlog } = current(), item = itemById(studio, id), asSeen = entry => entry?.status === 'draft' && entry.rev === rev;
+      if (!asSeen(item)) { context.step((draft, job) => { job.done += 1; tally(job, 'skipped'); }); return; }
+      const numbers = new Set(item.fields.refs ?? []), flows = studio.items.filter(other => other.kind === 'business-flow' && other.status !== 'retired' && (other.fields.refs ?? []).some(number => numbers.has(number)));
+      const screens = createRelations(studio, clauseMap(backlog))(item).filter(other => other.kind === DRAWN_KIND);
+      const built = procedureRequest({ item, flows, screens, wish }, procedureClauses(studio, backlog, item)), result = readProcedure(await call(context, built), built, item);
+      context.step((draft, job) => {
+        const target = itemById(draft, id);
+        job.done += 1;
+        if (!asSeen(target)) { tally(job, 'skipped'); return; }
+        setProcedure(draft, target, result, now());
+        tally(job, 'procedures'); if (result.dropped) job.failures += result.dropped;
+      });
+    });
+  }
+
+  /** Records a request names as the screen showed them, each once and with its revision. */
+  function shownItems(shown) {
+    if (!Array.isArray(shown) || !shown.length || shown.length > STUDIO_LIMITS.items) fail('INVALID_REQUEST');
+    for (const entry of shown) { exact(entry, ['id', 'rev']); if (typeof entry.id !== 'string' || !Number.isInteger(entry.rev)) fail('INVALID_REQUEST'); }
+    if (new Set(shown.map(entry => entry.id)).size !== shown.length) fail('INVALID_REQUEST');
+    return shown;
+  }
   function action(revision, name, payload) {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) fail('INVALID_REQUEST');
     switch (name) {
@@ -377,10 +453,59 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
         if (item.status !== 'draft') fail('STUDIO_ITEM_CONFIRMED');
         begin('enrich', context => enrich(context, item.id), item.id); break;
       }
-      case 'studio.plan': {
-        exact(payload, CONSENT); requireConsent(payload);
-        if (!planTargets(current().studio).length && !orphanStories(current().studio).length) fail('STUDIO_NOTHING_TO_DO');
-        begin('plan', plan); break;
+      case 'studio.draw': {
+        exact(payload, ['itemId', 'rev', 'redraw', 'wish', ...CONSENT]); requireConsent(payload);
+        const item = itemById(current().studio, payload.itemId), wish = typeof payload.wish === 'string' ? payload.wish.trim() : '';
+        if (!item || item.kind !== DRAWN_KIND) fail('STUDIO_ITEM_NOT_FOUND');
+        if (item.status !== 'draft') fail('STUDIO_ITEM_CONFIRMED');
+        if (typeof payload.redraw !== 'boolean' || wish.length > 1000) fail('INVALID_REQUEST');
+        if (!payload.redraw && !item.drawing) fail('STUDIO_DRAWING_NOT_FOUND');
+        // Drawing again takes the place of the picture the person was looking at, not of one changed since.
+        if (payload.rev !== item.rev) fail('STUDIO_ITEM_CONFLICT');
+        begin('draw', context => draw(context, item.id, { redraw: payload.redraw, wish }), item.id); break;
+      }
+      case 'studio.procedure': {
+        exact(payload, ['items', 'wish', ...CONSENT]); requireConsent(payload);
+        const shown = shownItems(payload.items), wish = typeof payload.wish === 'string' ? payload.wish.trim() : '', { studio } = current();
+        if (wish.length > 1000) fail('INVALID_REQUEST');
+        for (const { id, rev } of shown) {
+          const item = itemById(studio, id);
+          if (item?.kind !== PROCEDURE_KIND) fail('STUDIO_ITEM_NOT_FOUND');
+          if (item.status !== 'draft') fail('STUDIO_ITEM_CONFIRMED');
+          if (item.rev !== rev) fail('STUDIO_ITEM_CONFLICT');
+        }
+        begin('procedure', context => putInOrder(context, shown, wish), shown.length === 1 ? shown[0].id : undefined); break;
+      }
+      case 'studio.procedure.keep': {
+        exact(payload, ['itemId', 'rev']);
+        update(studio => { keepProcedure(studio, payload); }); break;
+      }
+      case 'studio.drawing.save': {
+        exact(payload, ['itemId', 'rev', 'layout']);
+        update(studio => { saveLayout(studio, payload); }); break;
+      }
+      case 'studio.drawing.check': {
+        exact(payload, ['itemId', 'rev', 'id', 'r', 'text', 'result', 'parts', 'note']);
+        update(studio => { saveCheck(studio, payload, now()); }); break;
+      }
+      case 'studio.drawing.uncheck': {
+        exact(payload, ['itemId', 'rev', 'id']);
+        update(studio => { removeCheck(studio, payload); }); break;
+      }
+      case 'studio.drawing.accept': {
+        exact(payload, ['itemId', 'rev']);
+        update(studio => { acceptDrawing(studio, payload, createRelations(studio, clauseMap(current().backlog))); }); break;
+      }
+      case 'studio.drawing.remove': {
+        exact(payload, ['itemId', 'rev']);
+        update(studio => { removeDrawing(studio, payload); }); break;
+      }
+      case 'studio.work.save': {
+        exact(payload, ['id', 'round', 'owner', 'state', 'before']);
+        if (['id', 'round', 'owner', 'state'].some(key => typeof payload[key] !== 'string')) fail('INVALID_REQUEST');
+        exact(payload.before, ['round', 'owner', 'state', 'at']);
+        const { studio, backlog } = current(), clauses = clauseMap(backlog), known = designsOf(studio, { related: createRelations(studio, clauses), held: stageTables(clauses), clauses }).works.map(work => work.id);
+        update(draft => { saveWork(draft, payload, now(), known); }); break;
       }
       case 'studio.cancel': {
         exact(payload, ['jobId']);
@@ -401,6 +526,16 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
         if (payload.id === undefined && !isKind(payload.kind)) fail('STUDIO_KIND_INVALID');
         update(studio => { saveItem(studio, payload); }); break;
       }
+      case 'studio.item.part': {
+        exact(payload, ['id', 'from', 'rev', 'apart']);
+        if (typeof payload.id !== 'string' || typeof payload.apart !== 'boolean') fail('INVALID_REQUEST');
+        update((studio, next) => { partItems(studio, payload, clauseMap(next.backlog)); }); break;
+      }
+      case 'studio.item.sources': {
+        exact(payload, ['id', 'rev']);
+        // The person compared the record with the documents as this revision holds them.
+        updateAt(revision, (studio, next) => { renewSources(studio, payload, clauseMap(next.backlog)); }); break;
+      }
       case 'studio.item.status': {
         exact(payload, ['id', 'status', 'rev']);
         if (!Number.isInteger(payload.rev)) fail('INVALID_REQUEST');
@@ -410,12 +545,15 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
         exact(payload, ['kind', 'items']);
         if (!isKind(payload.kind)) fail('STUDIO_KIND_INVALID');
         // The request names the drafts the screen showed as ready, each with its revision.
-        const shown = payload.items;
-        if (!Array.isArray(shown) || !shown.length || shown.length > STUDIO_LIMITS.items) fail('INVALID_REQUEST');
-        for (const entry of shown) { exact(entry, ['id', 'rev']); if (typeof entry.id !== 'string' || !Number.isInteger(entry.rev)) fail('INVALID_REQUEST'); }
-        if (new Set(shown.map(entry => entry.id)).size !== shown.length) fail('INVALID_REQUEST');
+        const shown = shownItems(payload.items);
         update(studio => { confirmShown(studio, payload.kind, shown); });
         break;
+      }
+      case 'studio.proposals.accept': {
+        exact(payload, ['itemId', 'ids']);
+        const { itemId, ids } = payload;
+        if (typeof itemId !== 'string' || !Array.isArray(ids) || !ids.length || ids.length > STUDIO_LIMITS.proposals || new Set(ids).size !== ids.length || ids.some(id => typeof id !== 'string')) fail('INVALID_REQUEST');
+        updateAt(revision, studio => { acceptProposals(studio, itemId, ids); }); break;
       }
       case 'studio.proposal': {
         exact(payload, ['id', 'accept']);
@@ -429,6 +567,23 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
       case 'studio.issue.split': {
         exact(payload, ['id']);
         updateAt(revision, studio => { splitQuestion(studio, payload.id); }); break;
+      }
+      case 'studio.cover.save': {
+        exact(payload, ['writer', 'approver']);
+        updateAt(revision, studio => { saveCover(studio, payload); }); break;
+      }
+      case 'studio.term.save': {
+        exact(payload, ['id', 'old', 'now', 'note']);
+        updateAt(revision, studio => { saveTerm(studio, payload, now()); }); break;
+      }
+      case 'studio.term.remove': {
+        exact(payload, ['id']);
+        updateAt(revision, studio => { removeTerm(studio, payload.id); }); break;
+      }
+      case 'studio.term.keep': {
+        exact(payload, ['id', 'items']);
+        const shown = shownItems(payload.items);
+        updateAt(revision, studio => { keepTermUses(studio, payload.id, shown); }); break;
       }
       case 'studio.baseline': {
         exact(payload, ['name']);
@@ -447,8 +602,21 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
     return view(store.read());
   }
 
+  /** Both sides of an open conflict with the dates their clauses mention, so a person can tell which was decided later. */
+  function conflictSources(studio, issue, clauses) {
+    const dated = evidence => describeEvidence(evidence, clauses).map((source, index) => ({ ...source, dates: clauseDates(clauses.get(clauseKey(evidence[index].s, evidence[index].c))?.text ?? '') }));
+    const incoming = new Set(issue.evidence.map(entry => clauseKey(entry.s, entry.c)));
+    return { sources: dated(issue.evidence), existingSources: dated(itemById(studio, issue.itemId).evidence.filter(entry => !incoming.has(clauseKey(entry.s, entry.c)))) };
+  }
+  /** Where the parts of a drawing were found: the names of the requirements and the places in documents they cite. */
+  function citedNames(studio, drawing, clauses) {
+    return Object.fromEntries([...new Set(drawing.parts.flatMap(part => part.at))].map(at => {
+      const clause = clauses.get(at), requirement = clause ? null : itemById(studio, at);
+      return [at, clause ? clause.locator.startsWith(clause.title) ? clause.locator : `${clause.title} ${clause.locator}`.trim() : requirement ? `${requirement.number ?? requirement.id} ${requirement.name}` : '찾을 수 없는 근거'];
+    }));
+  }
   function view(snapshot) {
-    const studio = snapshotStudio(snapshot), clauses = clauseMap(snapshot.backlog), work = pendingWork(studio, snapshot.backlog), checks = crossChecks(studio);
+    const studio = snapshotStudio(snapshot), clauses = clauseMap(snapshot.backlog), work = pendingWork(studio, snapshot.backlog), related = createRelations(studio, clauses), held = stageTables(clauses), checks = crossChecks(studio, related, held);
     const sources = (snapshot.backlog.sources ?? []).map(source => {
       const own = [...clauses.values()].filter(clause => clause.sourceId === source.id), tagged = own.filter(clause => studio.tags[clause.key]?.h === clause.hash), artifacts = {};
       for (const clause of tagged) for (const type of studio.tags[clause.key].a) artifacts[type] = (artifacts[type] ?? 0) + 1;
@@ -456,28 +624,58 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
     });
     const waiting = Object.fromEntries(ARTIFACT_IDS.map(type => [type, 0]));
     for (const clause of clauses.values()) { const tag = studio.tags[clause.key]; if (tag?.h === clause.hash) for (const type of tag.a) if (!tag.x.includes(type)) waiting[type] += 1; }
-    const related = createRelations(studio);
-    const items = studio.items.map(item => ({ ...item, score: itemScore(studio, item), missing: missingFields(item), ready: itemReady(studio, item), sources: describeEvidence(item.evidence, clauses), related: related(item).map(other => other.id) }));
-    const orphans = new Set(orphanStories(studio).map(story => story.id));
-    const stories = (studio.plan?.stories ?? []).map(story => ({ ...story, stale: orphans.has(story.id) || story.hash !== meaningHash(itemById(studio, story.reqId)) }));
+    const live = new Map(studio.items.filter(item => item.status !== 'retired').map(item => [item.id, item]));
+    const items = studio.items.map(item => {
+      const others = related(item);
+      return { ...item, score: itemScore(studio, item), missing: missingFields(item), ready: itemReady(studio, item), sources: describeEvidence(item.evidence, clauses), related: others.map(other => other.id), near: related.near(item).filter(other => item.kind !== REQUIREMENT_KIND && other.kind === REQUIREMENT_KIND).map(other => other.id),
+        ...(item.kind === PROCEDURE_KIND ? { procedure: procedureState(item, held(item)), left: leftOut(item) } : {}),
+        ...(item.drawing ? { drawn: { ...drawingState(item, others, live), cited: citedNames(studio, item.drawing, clauses) } } : {}) };
+    });
     // Scanning every record for sensitive patterns is skipped while a run is committing every few seconds.
-    if (!active && advisories.revision !== snapshot.revision) advisories = { revision: snapshot.revision, list: collectSensitivityWarnings({ items: studio.items.map(item => ({ name: item.name, fields: item.fields })), stories: studio.plan?.stories ?? [] }, 'workspace') };
+    if (!active && advisories.revision !== snapshot.revision) advisories = { revision: snapshot.revision, list: collectSensitivityWarnings({ items: studio.items.map(item => ({ name: item.name, fields: item.fields, ...(item.drawing ? { data: item.drawing.parts.map(part => [part.name, part.act, ...part.samples].join(' ')) } : {}) })), stories: studio.plan?.stories ?? [] }, 'workspace') };
+    if (replaced.revision !== snapshot.revision) replaced = { revision: snapshot.revision, list: termReport(studio) };
     if (!available) { try { findAiExecutable(); available = true; } catch { /* Shown as unavailable; probed again on the next view. */ } }
+    const designs = designsOf(studio, { related, held, clauses, terms: replaced.list });
     return {
-      revision: snapshot.revision, project: snapshot.backlog.project, model: activeModel(), available, readOnly: Boolean(store.readOnly), promptVersion: STUDIO_PROMPT_VERSION, requestLimit: REQUEST_LIMIT,
-      catalog: { categories: REQUIREMENT_CATEGORIES, requirementFields: REQUIREMENT_FIELDS, types: ARTIFACT_TYPES, derived: DERIVED_DOCUMENTS, development: DEVELOPMENT_CATEGORIES, quality: QUALITY_CATEGORIES },
+      revision: snapshot.revision, project: projectOf(snapshot), model: activeModel(), available, readOnly: Boolean(store.readOnly), promptVersion: STUDIO_PROMPT_VERSION, requestLimit: REQUEST_LIMIT,
+      catalog: { categories: REQUIREMENT_CATEGORIES, requirementFields: REQUIREMENT_FIELDS, types: ARTIFACT_TYPES, derived: DERIVED_DOCUMENTS, development: DEVELOPMENT_CATEGORIES, quality: QUALITY_CATEGORIES, checks: CHECKS, absent: ABSENT },
       sources, imports: (snapshot.metadata.imports ?? []).slice(-30).map(job => ({ requestId: job.requestId, filename: job.filename, status: job.status, errorCode: job.errorCode, sourceId: job.sourceId, readingProgress: job.readingProgress })),
       enabled: studio.enabled, items, proposals: studio.proposals.map(proposal => ({ ...proposal, sources: describeEvidence(proposal.evidence, clauses) })),
-      issues: studio.issues.map(issue => ({ ...issue, ...(issue.open && issue.kind === 'variant' ? { current: variantCurrent(studio, issue) } : {}), sources: describeEvidence(issue.evidence, clauses) })), baselines: studio.baselines.map(({ ref, ...baseline }) => baseline),
-      plan: studio.plan ? { epics: studio.plan.epics, stories, updatedAt: studio.plan.updatedAt } : null, planTargets: planTargets(studio).map(item => item.id), planOrphans: orphans.size,
+      issues: studio.issues.map(issue => ({ ...issue, ...(issue.open && issue.kind === 'variant' ? { current: variantCurrent(studio, issue) } : {}), sources: describeEvidence(issue.evidence, clauses), ...(issue.open && issue.kind === 'conflict' ? conflictSources(studio, issue, clauses) : {}) })), baselines: studio.baselines.map(({ ref, ...baseline }) => baseline),
+      designs: designs.list.map(design => ({ id: design.id, passed: design.passed, ok: design.ok, gates: design.gates, scope: scopeIds(design), units: design.scope.units.map(unit => unit.id) })), work: designs.works, oldStories: studio.plan?.stories.length ?? 0,
       pending: { classify: work.classify.length, extract: Object.fromEntries(Object.entries(work.extract).map(([type, list]) => [type, list.length])), merge: work.merge, questions: work.questions, waiting },
-      checks, documents: documentList(studio), jobs: studio.jobs, active: active?.id ?? null, prompts: studioPrompts(),
+      checks, terms: replaced.list, cover: studio.cover ?? {}, documents: documentList(studio), jobs: studio.jobs, active: active?.id ?? null, prompts: studioPrompts(),
       sensitivityWarnings: advisories.list, handoff: studioHandoffSummary(snapshot),
     };
   }
-  function document(id) {
-    const snapshot = store.read();
-    return renderDocument(snapshotStudio(snapshot), id, { project: snapshot.backlog.project, clauses: clauseMap(snapshot.backlog), now: now() });
+  /** What each baseline holds of one kind of record and how that differs from the baseline before it. */
+  function historyOf(studio) {
+    let archives = null;
+    return kind => {
+      archives ??= studio.baselines.map(baseline => new Map(JSON.parse(store.readArchive(baseline.ref)).items.map(item => [item.id, [item.kind, contentHash(item)]])));
+      return studio.baselines.map(({ id, name, createdAt }, index) => {
+        const held = at => new Map([...archives[at] ?? []].filter(([, [own]]) => own === kind)), now = held(index), before = held(index - 1);
+        return { id, name, createdAt, total: now.size, added: [...now.keys()].filter(key => !before.has(key)).length, changed: [...now].filter(([key, [, hash]]) => before.has(key) && before.get(key)[1] !== hash).length, removed: [...before.keys()].filter(key => !now.has(key)).length };
+      });
+    };
+  }
+  /** A document as headings, tables and pictures, for reading it on the screen. `digest` names what it holds, the pictures of its screens included. */
+  function document(id, { review = false } = {}) {
+    const snapshot = store.read(), studio = snapshotStudio(snapshot), built = buildDocument(studio, id, { project: projectOf(snapshot), clauses: clauseMap(snapshot.backlog), now: now(), review, history: historyOf(studio) });
+    const drawings = [...new Set((built.blocks ?? []).filter(block => block.screen).map(block => block.screen.item))].map(own => layoutOf(itemById(studio, own).drawing));
+    return { ...built, digest: createHash('sha256').update(JSON.stringify([built, drawings])).digest('hex').slice(0, 16), revision: snapshot.revision };
+  }
+  /** A registered document as the clauses it was split into, for reading what a record was drawn from. */
+  function source(id) {
+    const own = [...clauseMap(store.read().backlog).values()].filter(clause => clause.sourceId === id);
+    if (!own.length) fail('STUDIO_SOURCE_NOT_FOUND');
+    return { id, title: own[0].title, clauses: own.map(clause => ({ id: clause.clauseId, section: clause.section, at: placeOf(clause), text: clause.text })) };
+  }
+  /** The same document as the file that is handed over: the one the person was shown, or none. Pictures of screens are drawn by the page and come with the request. */
+  async function file(id, { review = false, digest, pictures = {} }) {
+    const made = document(id, { review });
+    if (made.digest !== digest) fail('STUDIO_DOCUMENT_CHANGED');
+    return documentFile(made, pictures);
   }
 
   const initial = store.read();
@@ -485,5 +683,5 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
     // A run that was in flight when the launcher stopped is never resumed on its own.
     commit(initial.revision, next => { for (const job of next.metadata.studio.jobs) if (job.status === 'running') Object.assign(job, { status: 'interrupted', completedAt: now() }); });
   }
-  return { action, view, document, get active() { return Boolean(active); }, async waitForIdle() { while (active) await active.promise; }, async close() { closed = true; active?.controller.abort(); while (active) await active.promise; } };
+  return { action, view, document, source, file, get active() { return Boolean(active); }, async waitForIdle() { while (active) await active.promise; }, async close() { closed = true; active?.controller.abort(); while (active) await active.promise; } };
 }

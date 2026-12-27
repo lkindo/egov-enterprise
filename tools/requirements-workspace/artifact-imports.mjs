@@ -149,7 +149,6 @@ export function createArtifactImports({ store, commit, extractor = extractArtifa
       });
       return;
     }
-    const project = JSON.stringify(snapshot.backlog.project);
     const initialSource = withAI ? snapshot.backlog.sources.find(source => source.fileSha256 === sha(bytes) && source.classification === payload.classification && source.sourceType === payload.sourceType) : null;
     const initialSourceDigest = initialSource ? sourceStateDigest(initialSource) : null;
     const job = { requestId: payload.requestId, requestDigest, sha256: sha(bytes), filename: payload.filename, status: 'extracting', startedAt: now(), sensitivityWarnings: collectSensitivityWarnings({ filename: payload.filename }), ...(initialSource ? { sourceId: initialSource.id } : {}), ...(withAI ? { readWithAI: true, promptVersion: PROMPT_VERSION, readingProgress: { stage: 'preparing', completed: 0, total: 1 } } : {}) };
@@ -178,7 +177,6 @@ export function createArtifactImports({ store, commit, extractor = extractArtifa
         if (result.sha256 !== sha(bytes) || result.filename !== payload.filename || !Array.isArray(result.segments) || !result.segments.length || result.segments.some(segment => typeof segment.text !== 'string' || !segment.text.trim() || segment.text.length > 1800 || typeof segment.locator !== 'string' || !segment.locator.trim())) fail('FILE_EXTRACTION_FAILED');
         const sensitivityWarnings = mergeSensitivityWarnings(result.sensitivityWarnings, collectSensitivityWarnings({ filename: payload.filename, summary: result.summary, units: result.segments }));
         const live = store.read();
-        if (JSON.stringify(live.backlog.project) !== project) { mark(job.requestId, item => { item.status = 'stale'; item.completedAt = now(); }); return; }
         const liveSource = withAI ? live.backlog.sources.find(source => source.fileSha256 === sha(bytes) && source.classification === payload.classification && source.sourceType === payload.sourceType) : null;
         if (withAI && (Boolean(liveSource) !== Boolean(initialSource) || liveSource && (liveSource.id !== initialSource.id || sourceStateDigest(liveSource) !== initialSourceDigest))) { mark(job.requestId, item => { item.status = 'stale'; item.completedAt = now(); }); return; }
         if (withAI && (result.method !== 'ai-document' || result.reading?.originalSha256 !== sha(bytes) || result.reading?.promptVersion !== PROMPT_VERSION || !result.summary?.trim())) fail('AI_DOCUMENT_OUTPUT_INVALID');

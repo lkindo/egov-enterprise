@@ -333,6 +333,14 @@ API와 frontend는 `2f2d57a2d` 이미지, API는 합성 계정을 둔 `e2e` 설�
 
 거부 응답 4건은 모두 `LOGIN_RATE_LIMITED`였고 그중 edge의 요청 제한 기록은 2건이었다. [ADR-0059](../02-architecture/decisions/ADR-0059-edge-login-rate-limit.md)의 버스트와 API 한도 차이에 부합한다. 운영 LB의 헤더 처리·TLS 설정, 호스트 방화벽과 내부 컨테이너의 Next 직접 접근, 내부 구간의 IPv6 전송은 검증하지 않았다.
 
+### 운영 경로의 접속 주소 기록
+
+2026-12-26에 실제 서비스에서 `X-Forwarded-For`(주소 하나·둘), `X-Real-IP`, `Forwarded`에 가짜 주소를 실은 익명 조회 5건을 보냈다. 웹 로그에는 모두 실제 접속 주소가 남았고, 로그인 로그의 주소도 실제 주소였다.
+
+같은 확인에서 화면 진입을 판정하는 권한 조회(`GET /auth/me`)만 접속 주소를 넘기지 않는 결함을 찾았다. 그 시점 웹 로그의 절반가량(8,796건 중 4,283건)이 Next 컨테이너 주소로 남아 있었고, 이 요청들은 백엔드의 요청 한도를 모든 사용자가 함께 썼다. [페이지 인가 함수](../../frontend/src/lib/auth/page-authorization.ts)가 다른 서버 쪽 호출과 같은 헬퍼를 쓰도록 고쳤고, [신뢰 경계 계약](../../scripts/edge-trust-boundary-contract.mjs)이 이 호출 방식도 검사한다. 이미 남은 기록은 고치지 않는다.
+
+로그인 횟수 제한을 실제로 넘기는 시험, 내부 컨테이너에서 Next로 직접 접근하는 경로와 IPv6 접속은 운영에서 확인하지 않았다.
+
 ## ZAP 주간 스캔 경고 분류
 
 주간 실행 `35489408892`(2026-09-20, 리포트 아티팩트 `zap_baseline_frontend`·`zap_fullscan_api`)의

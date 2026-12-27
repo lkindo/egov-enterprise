@@ -149,6 +149,11 @@
       "coveredBy": "원본 저장소의 test:operational-contracts 및 test:requirements-workspace 에서 계속 실행한다"
     },
     {
+      "file": "tools/requirements-workspace/studio-drawing.test.mjs",
+      "reason": "로컬 요구사항 스튜디오 전용 계약·UI 시험으로 생성 프로젝트에서 제외된다.",
+      "coveredBy": "원본 저장소의 test:operational-contracts 및 test:requirements-workspace 에서 계속 실행한다"
+    },
+    {
       "file": "tools/requirements-workspace/studio-model.test.mjs",
       "reason": "로컬 요구사항 스튜디오 전용 계약·UI 시험으로 생성 프로젝트에서 제외된다.",
       "coveredBy": "원본 저장소의 test:operational-contracts 및 test:requirements-workspace 에서 계속 실행한다"

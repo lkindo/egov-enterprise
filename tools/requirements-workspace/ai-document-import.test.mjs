@@ -248,6 +248,21 @@ test('a human edit during AI re-reading makes that result stale instead of repla
   assert.equal(state.backlog.sources[0].title, '사람이 변경한 제목'); assert.equal(state.backlog.sources[0].summary, saved.summary);
 });
 
+test('saving the project details while a document is being read keeps the reading', async t => {
+  let entered, release;
+  const started = new Promise(resolve => { entered = resolve; });
+  const app = setup(t, async (...args) => { entered(); await new Promise(resolve => { release = resolve; }); return successfulReader(...args); });
+  t.after(() => release?.());
+  await app.act('source.ingest', upload()); await started;
+  const project = { code: 'SYNTHETIC', name: '읽는 동안 입력한 사업 이름', institution: '', baselineProfile: '' };
+  await app.act('project.save', project);
+  release(); await app.engine.waitForImports();
+  const state = await app.engine.state();
+  assert.equal(state.imports.jobs.at(-1).status, 'ready');
+  assert.equal(state.backlog.sources.length, 1);
+  assert.deepEqual(state.backlog.project, project);
+});
+
 test('changing coverage disposition alone preserves the reusable original-reading evidence', async t => {
   let calls = 0;
   const app = setup(t, async (...args) => { calls++; return successfulReader(...args); });
