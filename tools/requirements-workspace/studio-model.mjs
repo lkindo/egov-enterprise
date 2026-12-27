@@ -325,6 +325,29 @@ export function variantCurrent(studio, issue) {
   return match ? fieldText(spec, [match]) : '';
 }
 
+/** Leaves content as a change proposal for a person to take or decline. The same offer is not made twice. */
+function propose(studio, target, fields, evidence, now) {
+  if (studio.proposals.some(proposal => proposal.itemId === target.id && same(proposal.fields, fields) && same(proposal.evidence, evidence))) return;
+  if (studio.proposals.length >= STUDIO_LIMITS.proposals) fail('STUDIO_CAPACITY');
+  studio.proposals.push({ id: nextId(studio, 'PRP'), itemId: target.id, fields, evidence, createdAt: now });
+}
+/**
+ * What a conflicting document says beyond the statement in dispute and the record does not hold yet, or null. The
+ * model may quote several entries of the disputed field as one statement, so an entry inside the quotation is part of
+ * the dispute. Nothing is cut to the room the record has: a proposal that does not fit waits until there is room.
+ */
+function beyondDispute(item, issue) {
+  const rest = {};
+  for (const spec of fieldsOf(item.kind)) {
+    const held = item.fields[spec.key], offered = issue.fields[spec.key];
+    if (spec.type === 'text') { if (!held && offered && offered !== issue.incoming) rest[spec.key] = offered; continue; }
+    const identity = entry => spec.type === 'list' ? entry.toLowerCase() : rowKey(spec, entry), known = new Set(held.map(identity));
+    const disputed = entry => spec.type === 'list' && (entry === issue.incoming || (spec.key === issue.field && issue.incoming.includes(entry)));
+    rest[spec.key] = offered.filter(entry => !known.has(identity(entry)) && !disputed(entry));
+  }
+  return Object.values(rest).some(isFilled) ? normalizeFields(item.kind, rest) : null;
+}
+
 /**
  * Applies one merge decision. The model only judges identity and names a
  * conflict; what is merged is always the candidate's own extracted content.
@@ -351,6 +374,7 @@ export function settleCandidate(studio, candidateId, decision, now) {
     const existing = clean(decision.existing, FIELD_LIMITS.text), known = spec && (spec.type === 'text' ? target.fields[spec.key] === existing : spec.type === 'list' && target.fields[spec.key].includes(existing));
     raiseConflict(studio, target, { text: clean(decision.note, 1000) || `‘${candidate.name}’의 내용이 기존 내용과 다릅니다.`, field: known ? spec.key : undefined, existing: known ? existing : undefined,
       incoming: clean(decision.incoming, FIELD_LIMITS.text), fields: candidate.fields, evidence: candidate.evidence }, now);
+    raiseQuestions(studio, target, candidate.questions, candidate.evidence, now);
     return { outcome: 'conflict', item: target, conflicts: 0 };
   }
   const merged = mergeFieldsAdditive(target.kind, target.fields, candidate.fields);
@@ -363,11 +387,7 @@ export function settleCandidate(studio, candidateId, decision, now) {
   const cited = new Set(target.evidence.map(entry => clauseKey(entry.s, entry.c))), fresh = candidate.evidence.filter(entry => !cited.has(clauseKey(entry.s, entry.c)));
   if (!merged.changed.length && (!fresh.length || target.status !== 'confirmed')) { addEvidence(target, fresh); return { outcome: 'duplicate', item: target, conflicts, variants }; }
   if (target.status === 'confirmed' || decision.review === true) {
-    const fields = normalizeFields(target.kind, merged.added);
-    if (!studio.proposals.some(proposal => proposal.itemId === target.id && same(proposal.fields, fields) && same(proposal.evidence, candidate.evidence))) {
-      if (studio.proposals.length >= STUDIO_LIMITS.proposals) fail('STUDIO_CAPACITY');
-      studio.proposals.push({ id: nextId(studio, 'PRP'), itemId: target.id, fields, evidence: candidate.evidence, createdAt: now });
-    }
+    propose(studio, target, normalizeFields(target.kind, merged.added), candidate.evidence, now);
     return { outcome: 'proposed', item: target, conflicts, variants };
   }
   target.fields = merged.fields; addEvidence(target, candidate.evidence); target.flags.enriched = 1; touch(target);
@@ -503,7 +523,10 @@ function withAnswer(item, answer) {
  * statement an issue quoted is replaced while it is still there, and a table
  * row replaces the row of the same name. Otherwise it only adds and
  * replaces nothing, so a text the person rewrote since stays as written; an
- * addition that does not fit whole closes nothing. A question is closed with the person's answer, or dismissed;
+ * addition that does not fit whole closes nothing. A conflict is about one
+ * statement: whichever side is chosen, what else the document said is left as a
+ * proposal, since a document that is wrong on one point may be right on others.
+ * A question is closed with the person's answer, or dismissed;
  * the questions grouped with it ask the same thing and close with it, and the
  * answer is added once to every record they are attached to. Several questions
  * close only when `group` names exactly them: a person decides about the
@@ -556,7 +579,10 @@ export function resolveIssue(studio, id, { choice, note, group }) {
       }
       addEvidence(item, issue.evidence); touch(item);
     }
-    issue.resolution = clean([choice === 'adopt' ? '새 문서의 내용을 반영' : '기존 내용 유지', answer].filter(Boolean).join(' — '), FIELD_LIMITS.text);
+    // Without a quoted statement the whole content was on screen, and the choice was about all of it.
+    const rest = issue.kind === 'conflict' && issue.incoming && issue.fields ? beyondDispute(item, issue) : null;
+    if (rest) propose(studio, item, rest, issue.evidence, issue.createdAt);
+    issue.resolution = clean([choice === 'adopt' ? '다른 문서의 내용을 반영' : '기존 내용 유지', answer].filter(Boolean).join(' — '), FIELD_LIMITS.text);
   }
   issue.open = 0;
   return item;

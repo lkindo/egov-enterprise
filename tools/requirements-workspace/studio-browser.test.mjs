@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { startRequirementsServer } from './server.mjs';
 import { context } from './test-fixtures/ai.mjs';
 import { pipelineReply } from './test-fixtures/pipeline.mjs';
-import { STUDIO_MODEL, extractReply, studioRunner } from './test-fixtures/studio.mjs';
+import { STUDIO_MODEL, classifyReply, extractReply, mergeReply, studioRunner } from './test-fixtures/studio.mjs';
 
 const require = createRequire(new URL('../../frontend/package.json', import.meta.url));
 const { chromium } = require('@playwright/test');
@@ -22,18 +22,22 @@ async function audit(page, label) {
   }
 }
 const first = ['[SFR:시설 예약 신청] 시민은 시설을 검색하고 예약을 신청한다. <function-tree:예약 신청> <screen-def:예약 신청 화면>', '<entity-def:예약> 예약 정보를 관리한다. 속성(예약번호, 이용 일시)', '[SFR:이용료 결제] 승인 후 24시간 안에 결제한다. <process-def:결제 처리>', '[PER:응답 시간] 조회는 3초 안에 응답한다.'].join('\n\n');
-const second = ['[SFR:시설 예약 신청] 예약은 이용일 30일 전부터 신청한다.', '[SFR:예약 현황 통계] (미정) 담당자가 이용 현황을 조회한다.', '<entity-def:예약> 예약 식별 방법을 정한다.'].join('\n\n');
+const second = ['[SFR:시설 예약 신청] 예약은 이용일 30일 전부터 신청한다.', '[SFR:예약 현황 통계] (미정) 담당자가 이용 현황을 조회한다.', '<entity-def:예약> 예약 식별 방법을 정한다.', '[SFR:이용료 결제] 승인 후 48시간 안에 결제한다.'].join('\n\n');
 // One open point that a requirement, a function and an entity all carry.
 const third = ['[SFR:알림 발송] (미결:알림 수단) 예약이 승인되면 알린다. <function-tree:알림 발송>', '<entity-def:알림> (미결:알림 수단) 알림 이력을 관리한다. 속성(알림번호)'].join('\n\n');
 // The two documents name the identifier of the same entity differently.
 const worded = request => { const reply = extractReply(request); for (const item of reply.items) if (item.name === '예약') item.fields.identifier = request.data.clauses.some(clause => clause.text.includes('식별 방법')) ? '예약ID' : '예약번호'; return reply; };
+// The second document contradicts the first on when to pay, and also says something the first does not.
+const receipt = '결제하면 영수증을 보낸다.';
+const receipted = request => { const reply = classifyReply(request); for (const candidate of reply.candidates) if (candidate.details[0].includes('48시간')) candidate.details.push(receipt); return reply; };
+const contradicted = request => { const reply = mergeReply(request); for (const decision of reply.decisions) if (request.data.candidates.find(candidate => candidate.k === decision.k).name === '이용료 결제' && decision.target) Object.assign(decision, { action: 'conflict', field: 'details', existing: '승인 후 24시간 안에 결제한다.', incoming: '승인 후 48시간 안에 결제한다.', note: '결제 기한이 다릅니다.' }); return reply; };
 const file = (name, text) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
 
 test('documents become requirements, deliverables and stories through the studio screen', async () => {
   const workspace = mkdtempSync(join(tmpdir(), 'synthetic-studio-browser-'));
   let app, browser;
   try {
-    const studio = studioRunner({ overrides: { 'studio-extract': worded } }), reading = { calls: 0, hold: false, release: null };
+    const studio = studioRunner({ overrides: { 'studio-classify': receipted, 'studio-extract': worded, 'studio-merge': contradicted } }), reading = { calls: 0, hold: false, release: null };
     app = await startRequirementsServer({ workspace, port: 0, contextProvider: async () => ({ ...context, screens: [{ route: '/reservations' }] }), aiRunner: async input => {
       if (input.request.phase !== 'reading') return studio(input);
       reading.calls += 1;
@@ -93,7 +97,7 @@ test('documents become requirements, deliverables and stories through the studio
     await page.getByRole('button', { name: /^1\. 자료함/ }).click();
     // With the option off the model reads the file. While that takes its time the screen says which file is being read
     // and for how long, and the other stages show that registration is under way.
-    await add('합성-회의록.txt', second, /^2\. 요구사항 확정 1 \/ 4건 · 쟁점 1/, async () => {
+    await add('합성-회의록.txt', second, /^2\. 요구사항 확정 1 \/ 4건 · 쟁점 2/, async () => {
       await page.getByRole('heading', { name: '문서 등록 — 0 / 1건 끝남', exact: true }).waitFor();
       await page.getByText(/AI가 문서를 읽는 중/).first().waitFor();
       await page.locator('.st-files').getByText('읽는 중', { exact: true }).waitFor();
@@ -115,11 +119,23 @@ test('documents become requirements, deliverables and stories through the studio
     });
     assert.equal(await page.locator('#activity').isHidden(), true);
     await page.getByRole('button', { name: /^2\. 요구사항/ }).click();
-    await page.getByRole('button', { name: /^확인할 것 2$/ }).click();
+    await page.getByRole('button', { name: /^확인할 것 3$/ }).click();
     await page.getByRole('button', { name: /^시설 예약 신청 SFR-001/ }).click();
     await page.getByText('예약은 이용일 30일 전부터 신청한다.').first().waitFor();
     await page.getByRole('button', { name: '반영', exact: true }).click();
     await page.getByText('변경 제안을 반영했습니다.').waitFor();
+    // Keeping the present statement in a conflict does not lose what else the other document said.
+    await page.getByRole('button', { name: /^이용료 결제 초안/ }).click();
+    await page.getByText('결제 기한이 다릅니다.', { exact: true }).waitFor();
+    await page.getByText(/나중에 읽었다고 최신 결정은 아닙니다/).waitFor();
+    await audit(page, 'studio-conflict');
+    await page.getByRole('button', { name: '지금 내용 유지', exact: true }).click();
+    await page.getByText('지금 내용을 유지하기로 기록했습니다. 나머지 내용은 변경 제안으로 남겼습니다.').waitFor();
+    await page.locator('.st-warn').getByText(receipt, { exact: true }).waitFor();
+    await page.getByRole('button', { name: '반영', exact: true }).click();
+    await page.getByText('변경 제안을 반영했습니다.').waitFor();
+    for (const line of ['승인 후 24시간 안에 결제한다.', receipt]) await page.locator('.st-spec').getByRole('listitem').getByText(line, { exact: true }).waitFor();
+    assert.equal(await page.getByText('승인 후 48시간 안에 결제한다.', { exact: true }).count(), 0, 'the declined statement does not come back');
     await page.getByRole('button', { name: /^예약 현황 통계 초안/ }).click();
     assert.equal(await page.getByRole('button', { name: '확정', exact: true }).isDisabled(), true, 'an open question blocks confirmation');
     await page.getByRole('button', { name: '답변하기', exact: true }).click();
@@ -184,7 +200,7 @@ test('documents become requirements, deliverables and stories through the studio
     await page.getByRole('button', { name: /^예약 /, exact: false }).first().click();
     assert.equal(await page.locator('details[data-notes]').getAttribute('open'), '', 'the unfolded note survives a redraw');
     await page.getByRole('button', { name: '다른 문서의 내용으로 바꿈', exact: true }).click();
-    await page.getByText('새 문서의 내용을 반영했습니다.').waitFor();
+    await page.getByText('다른 문서의 내용을 반영했습니다.').waitFor();
     await page.getByRole('cell', { name: '예약ID', exact: true }).waitFor();
     await page.getByRole('button', { name: '수정', exact: true }).click();
     await page.getByLabel('속성 *', { exact: true }).fill('예약번호 | 승인\\|반려 | VARCHAR(10) | 예');

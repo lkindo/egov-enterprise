@@ -198,9 +198,9 @@ function variantNotes(item) {
 }
 function issueNotes(item) {
   return openIssues(item.id).map(issue => issue.kind === 'conflict'
-    ? `<div class="st-note st-bad"><strong>문서 사이의 충돌</strong><span>${esc(issue.text)}</span>${issue.existing ? `<div><span class="st-small">지금 내용</span><blockquote>${esc(issue.existing)}</blockquote></div>` : ''}${issue.incoming ? `<div><span class="st-small">새 문서의 내용</span><blockquote>${esc(issue.incoming)}</blockquote></div>` : ''}
-        ${!issue.incoming && issue.fields ? `<div><span class="st-small">새 문서에서 나온 내용</span><table class="st-spec">${fieldsOf(item.kind).filter(spec => spec.key !== 'category' && filled(issue.fields[spec.key])).map(spec => `<tr><th>${esc(spec.label)}</th><td>${fieldValue(spec, issue.fields[spec.key])}</td></tr>`).join('')}</table></div>` : ''}<div>${sourceLines(issue.sources)}</div>
-        <div class="row-actions"><button type="button" class="button small secondary" data-a="issue-keep" data-v="${esc(issue.id)}">지금 내용 유지</button><button type="button" class="button small" data-a="issue-adopt" data-v="${esc(issue.id)}">새 문서의 내용으로 ${issue.existing ? '바꿈' : '추가'}</button></div></div>`
+    ? `<div class="st-note st-bad"><strong>문서 사이의 충돌</strong><span>${esc(issue.text)}</span>${issue.existing ? `<div><span class="st-small">지금 내용</span><blockquote>${esc(issue.existing)}</blockquote></div>` : ''}${issue.incoming ? `<div><span class="st-small">나중에 읽은 문서의 내용</span><blockquote>${esc(issue.incoming)}</blockquote></div><span class="st-small">나중에 읽었다고 최신 결정은 아닙니다. 출처에서 언제 정한 내용인지 확인하고 고르세요. 이 문서에 다른 내용이 더 있으면 변경 제안으로 남습니다.</span>` : ''}
+        ${!issue.incoming && issue.fields ? `<div><span class="st-small">나중에 읽은 문서에서 나온 내용</span><table class="st-spec">${fieldsOf(item.kind).filter(spec => spec.key !== 'category' && filled(issue.fields[spec.key])).map(spec => `<tr><th>${esc(spec.label)}</th><td>${fieldValue(spec, issue.fields[spec.key])}</td></tr>`).join('')}</table></div>` : ''}<div>${sourceLines(issue.sources)}</div>
+        <div class="row-actions"><button type="button" class="button small secondary" data-a="issue-keep" data-v="${esc(issue.id)}">지금 내용 유지</button><button type="button" class="button small" data-a="issue-adopt" data-v="${esc(issue.id)}">나중에 읽은 문서의 내용으로 ${issue.existing ? '바꿈' : '추가'}</button></div></div>`
     : questionNote(issue, item)).join('');
 }
 const itemChips = (ids, limit) => `${ids.slice(0, limit).map(itemOf).filter(Boolean).map(other => itemButton(other, other.kind === 'requirement' ? 'go-requirement' : 'go-item')).join('')}${ids.length > limit ? `<span class="muted st-small">외 ${ids.length - limit}건</span>` : ''}`;
@@ -225,7 +225,7 @@ function questionPanel() {
 }
 function proposalNotes(item) {
   return proposalsOf(item.id).map(proposal => { const rows = fieldsOf(item.kind).filter(spec => filled(proposal.fields[spec.key])); return `<div class="st-note st-warn"><strong>변경 제안</strong>
-    <span class="st-small">${item.status === 'confirmed' ? '새 문서에서 나온 내용입니다. 확정된 기록이라 바로 더하지 않았습니다.' : '새 문서에서 나온 내용입니다. 비교할 때 내용 전체를 보지 못해 바로 더하지 않았습니다.'} ${rows.length ? '반영하면 아래 내용과 출처가 더해집니다.' : '내용은 그대로 두고 아래 출처만 더합니다.'}</span>
+    <span class="st-small">${item.status === 'confirmed' ? '새 문서에서 나온 내용입니다. 확정된 기록이라 바로 더하지 않았습니다.' : '새 문서에서 나온 내용입니다. 비교할 때 내용 전체를 보지 못했거나 충돌을 정리하고 남은 내용이라 바로 더하지 않았습니다.'} ${rows.length ? '반영하면 아래 내용과 출처가 더해집니다.' : '내용은 그대로 두고 아래 출처만 더합니다.'}</span>
     ${rows.length ? `<table class="st-spec">${rows.map(spec => `<tr><th>${esc(spec.label)}</th><td>${fieldValue(spec, proposal.fields[spec.key])}</td></tr>`).join('')}</table>` : ''}<div>${sourceLines(proposal.sources)}</div>
     <div class="row-actions"><button type="button" class="button small" data-a="proposal-accept" data-v="${esc(proposal.id)}">반영</button><button type="button" class="button small secondary" data-a="proposal-reject" data-v="${esc(proposal.id)}">반영하지 않음</button></div></div>`; }).join('');
 }
@@ -683,8 +683,9 @@ async function handle(action, value, shown = {}) {
     case 'new-item': editDialog(null, value); break;
     case 'proposal-accept': await act('studio.proposal', { id: value, accept: true }, '변경 제안을 반영했습니다.'); break;
     case 'proposal-reject': await act('studio.proposal', { id: value, accept: false }, '반영하지 않았습니다.'); break;
-    case 'issue-keep': await act('studio.issue', { id: value, choice: 'keep' }, '지금 내용을 유지하기로 기록했습니다.'); break;
-    case 'issue-adopt': await act('studio.issue', { id: value, choice: 'adopt' }, '새 문서의 내용을 반영했습니다.'); break;
+    case 'issue-keep': case 'issue-adopt': { const target = view.issues.find(entry => entry.id === value)?.itemId, offered = proposalsOf(target).length;
+      if (await act('studio.issue', { id: value, choice: action.slice('issue-'.length) })) toast(`${action === 'issue-keep' ? '지금 내용을 유지하기로 기록했습니다.' : '다른 문서의 내용을 반영했습니다.'}${proposalsOf(target).length > offered ? ' 나머지 내용은 변경 제안으로 남겼습니다.' : ''}`);
+      break; }
     case 'issue-dismiss': { const issue = view.issues.find(entry => entry.id === value);
       if (!issue) break;
       const capturedRevision = view.revision;
