@@ -165,12 +165,12 @@ const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 const EVENT_MANAGE_DEFAULTS = { searchWrd: '', status: 'ALL', size: DEFAULT_PAGE_SIZE };
 const STATUS_OPTIONS: ReadonlyArray<{ value: EventStatusFilter; label: string }> = [
   { value: 'ALL', label: '전체' },
-  { value: 'RECRUITING', label: '신청 접수 중' },
+  { value: 'RECRUITING', label: '신청 기간 중' },
   { value: 'CLOSED', label: '신청 마감' },
   { value: 'OFFLINE', label: '신청 미운영' },
 ];
 const STATUS_LABEL_MAP: Record<Exclude<EventStatusFilter, 'ALL'>, string> = {
-  RECRUITING: '신청 접수 중',
+  RECRUITING: '신청 기간 중',
   CLOSED: '신청 마감',
   OFFLINE: '신청 미운영',
 };
