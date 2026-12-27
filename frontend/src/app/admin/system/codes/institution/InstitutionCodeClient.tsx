@@ -75,9 +75,16 @@ export default function InstitutionCodeClient({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [resetToken, setResetToken] = useState(0);
   const [embeddedTab, setEmbeddedTab] = useState<InstitutionTab>('list');
-  const activeTab: InstitutionTab = embedded
-    ? embeddedTab
-    : (searchParams.get('tab') === 'reception' ? 'reception' : 'list');
+  const urlTab: InstitutionTab = searchParams.get('tab') === 'reception' ? 'reception' : 'list';
+  const [syncedUrlTab, setSyncedUrlTab] = useState<InstitutionTab>(urlTab);
+  const [pendingTab, setPendingTab] = useState<InstitutionTab | null>(null);
+  // 단독 화면의 router.replace 는 RSC 왕복 뒤 비동기로 반영된다. 탭 전환 직후 입력한 검색어가
+  // 지연된 탭 전환으로 지워지지 않도록 즉시 전환하고, URL 이 따라오거나 뒤로가기로 바뀌면 동기화한다.
+  if (urlTab !== syncedUrlTab) {
+    setSyncedUrlTab(urlTab);
+    setPendingTab(null);
+  }
+  const activeTab: InstitutionTab = embedded ? embeddedTab : (pendingTab ?? urlTab);
   // 세션 저장소 키는 `size` 로 두어 표 pagination 의 `pageSize` 가 queryKey 와 올바르게 대조되도록 한다.
   const [listState, updateListState] = useSessionListState('system-codes-institution', {
     listKeyword: '',
@@ -184,12 +191,13 @@ export default function InstitutionCodeClient({
       setEmbeddedTab(tab);
       return;
     }
+    setPendingTab(tab === urlTab ? null : tab);
     const params = pickAllowedParams(searchParams, STANDALONE_PARAM_KEYS);
     if (tab === 'reception') params.set('tab', 'reception');
     else params.delete('tab');
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  }, [embedded, pathname, router, searchParams]);
+  }, [embedded, pathname, router, searchParams, urlTab]);
 
   const hasListFilter = Boolean(listKeyword.trim() || listAblYn);
   const hasReceptionFilter = Boolean(receptionKeyword.trim() || receptionProcSe);

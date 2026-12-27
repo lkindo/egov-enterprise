@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,7 +55,7 @@ function renderClient() {
     mocks.search = next.search.replace(/^\?/, '');
     view.rerender(tree());
   });
-  return view;
+  return { ...view, rerenderTree: () => view.rerender(tree()) };
 }
 
 describe('InstitutionCodeClient 조회·탭 슬롯·복구 UX', () => {
@@ -106,5 +106,47 @@ describe('InstitutionCodeClient 조회·탭 슬롯·복구 UX', () => {
 
     await user.click(screen.getByRole('button', { name: '전체 상태로 보기' }));
     expect(await screen.findByText('부산광역시')).toBeInTheDocument();
+  });
+
+  it('비동기 router.replace 반영 전에 탭을 바꾸고 검색어를 입력해도 입력값이 유지되고 뒤로가기 시 URL 탭으로 돌아간다', async () => {
+    const user = userEvent.setup();
+    const view = renderClient();
+    let commitNavigation: (() => void) | null = null;
+    mocks.replace.mockImplementation((url: string) => {
+      const next = new URL(url, 'http://localhost');
+      commitNavigation = () => {
+        mocks.search = next.search.replace(/^\?/, '');
+        view.rerenderTree();
+      };
+    });
+
+    const tablist = screen.getByRole('tablist', { name: '기관코드 화면 전환' });
+    const searchInput = () => screen.getByRole('textbox', { name: '기관명 · 코드' });
+    await user.type(searchInput(), '점검원장44{Enter}');
+    await waitFor(() => expect(mocks.getList).toHaveBeenLastCalledWith(
+      expect.objectContaining({ searchKeyword: '점검원장44', page: 1, size: 10 }),
+    ));
+
+    await user.click(within(tablist).getByRole('tab', { name: /수신 이력/ }));
+    expect(within(tablist).getByRole('tab', { name: /수신 이력/ })).toHaveAttribute('aria-selected', 'true');
+    expect(searchInput()).toHaveValue('');
+
+    await user.type(searchInput(), '점검수신44');
+    expect(commitNavigation).not.toBeNull();
+    act(() => {
+      commitNavigation?.();
+    });
+
+    expect(searchInput()).toHaveValue('점검수신44');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(mocks.getReceptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ searchKeyword: '점검수신44', page: 1, size: 10 }),
+    ));
+
+    act(() => {
+      mocks.search = '';
+      view.rerenderTree();
+    });
+    expect(within(tablist).getByRole('tab', { name: /기관 목록/ })).toHaveAttribute('aria-selected', 'true');
   });
 });
