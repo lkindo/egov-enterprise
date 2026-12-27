@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import nuri.business.domain.report.WorkReport;
-import nuri.business.domain.report.WorkReportReceiver;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.user.NotificationReceivers;

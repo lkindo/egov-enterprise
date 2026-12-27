@@ -3,7 +3,6 @@ package nuri.api.controller.business.sms;
 
 import nuri.business.service.sms.SmsService;
 import nuri.business.service.sms.SmsUserRateLimiter;
-import nuri.business.service.sms.dto.SmsDto;
 import nuri.business.service.sms.dto.SmsRecptnDto;
 import nuri.business.service.sms.dto.SmsRecptnResponseDto;
 import nuri.business.service.sms.dto.SmsResponseDto;
