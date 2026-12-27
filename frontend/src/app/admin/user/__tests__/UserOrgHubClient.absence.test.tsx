@@ -58,11 +58,8 @@ vi.mock('@dnd-kit/sortable', () => ({
 vi.mock('@dnd-kit/utilities', () => ({ CSS: { Translate: { toString: () => '' } } }));
 
 vi.mock('@/components/ui/input', () => ({ Input: (props: any) => <input {...props} /> }));
-vi.mock('@/components/ui/button', () => ({
-  Button: ({ children, onClick, disabled, type: _t, variant: _v, size: _s, className: _c, ...rest }: any) => (
-    <button type="button" onClick={onClick} disabled={disabled} {...rest}>{children}</button>
-  ),
-}));
+// 조회 조건의 체크 표시와 선택 스타일은 실제 아이콘과 Button으로 확인한다.
+vi.unmock('lucide-react');
 vi.mock('@/components/ui/tooltip', () => ({
   TooltipProvider: ({ children }: any) => <>{children}</>,
   Tooltip: ({ children }: any) => <>{children}</>,
@@ -207,12 +204,22 @@ describe('UserOrgHubClient 부재 관리 배선', () => {
     renderAbsenceTab();
     await waitForRows();
     const toggle = screen.getByRole('checkbox', { name: '부재자만 보기' });
+    expect(toggle).toHaveTextContent('부재자만 보기');
+    expect(toggle).toHaveAttribute('type', 'button');
+    expect(toggle).not.toBeChecked();
+    expect(toggle.querySelector('svg')).toHaveClass('lucide-square');
     await user.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(toggle.querySelector('svg')).toHaveClass('lucide-square-check');
+    expect(toggle).toHaveClass('bg-primary/10', 'font-bold', 'text-foreground');
     await waitFor(() => expect(userAdminService.getUserList).toHaveBeenLastCalledWith(
       expect.objectContaining({ page: 1, absentOnly: true }),
     ));
     expect(screen.queryByText('전체 사용자')).not.toBeInTheDocument();
-    await user.click(toggle);
+    expect(toggle).toHaveFocus();
+    await user.keyboard(' ');
+    expect(toggle).not.toBeChecked();
+    expect(toggle).not.toHaveClass('bg-primary/10');
     await waitFor(() => expect(userAdminService.getUserList).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ absentOnly: true }),
     ));

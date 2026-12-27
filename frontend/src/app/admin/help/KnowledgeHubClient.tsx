@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Plus, Square, SquareCheck,
+  Plus,
   Library, BookOpen, MessageCircleQuestion,
   TrendingUp, History,
   User, Eye, Settings2, AlertTriangle, RefreshCcw, ChevronRight, List,
@@ -34,6 +34,7 @@ import { visibleEntries, type HubTabViews } from '@/extensions/slots';
 import { hubTabsKnowledge } from '@/extensions/generated-hub-tabs-knowledge';
 import { userFacingErrorMessage } from '@/lib/safe-error-log';
 import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
+import { FilterToggle } from '@/app/components/patterns/filter-toggle';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { ResultSort } from '@/app/components/patterns/result-sort';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
@@ -430,16 +431,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
             onReset={handleResetFilters}
           >
             {activeCategory === 'QNA' && (
-              <Button
-                type="button"
-                variant="outline"
-                aria-pressed={unsolvedOnly}
-                onClick={toggleUnsolvedOnly}
-                className="gap-1.5 aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:font-bold aria-pressed:text-foreground"
-              >
-                {unsolvedOnly ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />}
-                미해결만
-              </Button>
+              <FilterToggle ariaRole="button" label="미해결만" checked={unsolvedOnly} onCheckedChange={toggleUnsolvedOnly} />
             )}
           </KeywordFilter>
         }

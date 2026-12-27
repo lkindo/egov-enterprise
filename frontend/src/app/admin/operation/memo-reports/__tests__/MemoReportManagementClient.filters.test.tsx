@@ -78,7 +78,10 @@ describe('메모 보고 목록 — A1 navigation·G4 열·하이브리드 필터
     await waitFor(() => expect(mocks.getReceivedReports).toHaveBeenLastCalledWith(
       expect.objectContaining({ searchKeyword: '', instructed: true, page: 1, size: 10 }),
     ));
-    fireEvent.click(screen.getByRole('checkbox', { name: '미열람만' }));
+    const toggle = screen.getByRole('checkbox', { name: '미열람만' });
+    expect(toggle).toHaveTextContent('미열람만');
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
     await waitFor(() => expect(mocks.getReceivedReports).toHaveBeenLastCalledWith(
       expect.objectContaining({ searchKeyword: '', unreadOnly: true, instructed: true, page: 1, size: 10 }),
     ));
