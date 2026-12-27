@@ -299,6 +299,8 @@ describe('게시판과 메뉴 연결', () => {
     mocks.meta = { requiredEditPermissions: [], bbsTtl: '내부 게시판' };
     renderSubject({ bbsId });
     expect(screen.getByRole('heading', { level: 1, name: `${name} 글쓰기` })).toBeVisible();
+    expect(screen.getByText('내부 게시판')).not.toBeVisible();
+    fireEvent.click(screen.getByText('게시 위치 확인'));
     expect(screen.getByText('내부 게시판')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '목록으로' }));
     expect(mocks.push).toHaveBeenCalledWith(href);

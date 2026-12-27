@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 /**
@@ -17,6 +17,10 @@ import { describe, expect, it, vi } from 'vitest';
 // 업무 데이터를 미리 채우는 서버 자식은 이 계약의 대상이 아니다. 끝나지 않는 서버 자식으로 바꿔, 안내가 그 대기와 무관하게
 // 그려지는지 본다(Phase 2 9단계 — page 본문은 searchParams 만 기다린다).
 const boundary = vi.hoisted(() => ({ calls: 0 }));
+const session = vi.hoisted(() => ({
+  user: {} as object | null, loading: false, checkAuth: vi.fn(async () => {}),
+}));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => session }));
 vi.mock('../home-data-boundary', () => ({
   HomeDataBoundary: ({ children }: { children: unknown }) => {
     boundary.calls += 1;
@@ -39,10 +43,27 @@ const { default: UnifiedDashboardPage } = await import('../page');
 
 async function renderRoot(params: Record<string, string>) {
   const element = await UnifiedDashboardPage({ searchParams: Promise.resolve(params) });
-  return render(element);
+  await act(async () => { render(element); });
 }
 
 describe('권한 부족 되돌림 안내', () => {
+  it('다른 곳 로그인 등으로 세션이 끝나면 권한 부족 안내를 먼저 띄우지 않는다', async () => {
+    let finish!: () => void;
+    session.checkAuth.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    const element = await UnifiedDashboardPage({ searchParams: Promise.resolve({ auth_error: 'unauthorized' }) });
+    const { rerender } = render(element);
+    expect(screen.queryByTestId('dashboard-auth-error')).toBeNull();
+    try {
+      session.user = null;
+      const next = await UnifiedDashboardPage({ searchParams: Promise.resolve({ auth_error: 'unauthorized' }) });
+      rerender(next);
+      await act(async () => { finish(); });
+      expect(screen.queryByTestId('dashboard-auth-error')).toBeNull();
+    } finally {
+      session.user = {};
+    }
+  });
+
   it('auth_error=unauthorized 로 되돌려지면 이유를 말한다', async () => {
     await renderRoot({ auth_error: 'unauthorized' });
 
@@ -86,7 +107,7 @@ describe('권한 부족 되돌림 안내', () => {
     boundary.calls = 0;
     const element = await UnifiedDashboardPage({ searchParams: Promise.resolve({ auth_error: 'unauthorized' }) });
     expect(boundary.calls).toBe(0);
-    render(element);
+    await act(async () => { render(element); });
     expect(screen.getByTestId('dashboard-auth-error')).toHaveTextContent('접근 권한이 없어 홈으로 이동했습니다.');
 
     const source = readFileSync(join(process.cwd(), 'src', 'app', 'page.tsx'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');

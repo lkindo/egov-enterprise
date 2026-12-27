@@ -43,7 +43,7 @@
     "authenticated": "Signed in",
     "verifying": "Checking your sign-in details...",
     "redirecting": "Opening your workspace...",
-    "sessionExpired": "Your session expired. Please sign in again.",
+    "sessionExpired": "Your session ended. Please sign in again.",
     "sessionReplacedTitle": "Your account was used to sign in elsewhere",
     "sessionReplaced": "Your session on this device ended. Sign in again to continue.",
     "userIdPlaceholder": "Enter your user ID",

@@ -30,13 +30,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "41382c405f5ca473085367c6f7122f287042d128699ae2f6b0f84898a32922cd"
+    "inventoryHash": "668cd12f2dd97d93781d90938ab6279a7e52b1b14a3b64d09bbf8d1d5b940fe8"
   },
   "summary": {
-    "records": 562,
-    "syntaxOccurrences": 649,
-    "ambiguousRecords": 511,
-    "unverifiedRecords": 562,
+    "records": 564,
+    "syntaxOccurrences": 651,
+    "ambiguousRecords": 513,
+    "unverifiedRecords": 564,
     "exactPopulations": {
       "filesystemRoutes": 124,
       "dynamicRoutePatterns": 14,
@@ -47,7 +47,7 @@
       "config-redirect": 11,
       "dynamic-segment": 14,
       "form-producer": 79,
-      "navigation-producer": 280,
+      "navigation-producer": 282,
       "page-redirect": 15,
       "query-builder": 31,
       "query-consumer": 66,
@@ -56,7 +56,7 @@
       "url-observer": 4
     },
     "bySurface": {
-      "navigation": 554,
+      "navigation": 556,
       "request-telemetry": 8
     }
   },
@@ -16160,6 +16160,44 @@
       }
     },
     {
+      "id": "URL-4B83C73D39B731",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "href-field",
+      "source": "frontend/src/app/approvals/draft/page.tsx",
+      "producerFile": "frontend/src/app/approvals/draft/page.tsx",
+      "consumerFile": null,
+      "routePattern": "/approvals/draft",
+      "targetCandidate": "/approvals",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/approvals",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/approvals/draft/page.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
       "id": "URL-207A415BD65B5B",
       "surface": "navigation",
       "kind": "navigation-producer",
@@ -17656,6 +17694,53 @@
       "evidence": {
         "source": "frontend/src/app/components/ui/user-picker.tsx",
         "detector": "jsx-form",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-F53DD5A14C04DF",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "href-field",
+      "source": "frontend/src/app/cop/cmy/selectCommunityDetail/[id]/CommunityDetailHubClient.tsx",
+      "producerFile": "frontend/src/app/cop/cmy/selectCommunityDetail/[id]/CommunityDetailHubClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/cop/cmy/selectCommunityDetail/[id]",
+      "targetCandidate": "/admin/help?tab=COMMUNITY",
+      "stateItems": [
+        {
+          "name": "tab",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/admin/help",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/cop/cmy/selectCommunityDetail/[id]/CommunityDetailHubClient.tsx",
+        "detector": "href-navigation",
         "occurrenceCount": 1
       }
     },

@@ -321,7 +321,13 @@ export function BoardRegistClient({ initialData, bbsId, pstSn, opening }: BoardR
         <Button type="button" variant="outline" size="sm" onClick={returnToList} disabled={isSubmitting} className="shrink-0">
           <List aria-hidden="true" /> 목록으로
         </Button>
-        {boardName && boardName !== menu.name && (
+        {boardName && menu.name && boardName !== menu.name && (
+          <details className="col-span-2 text-sm text-muted-foreground">
+            <summary className="w-fit cursor-pointer hover:text-foreground">게시 위치 확인</summary>
+            <p className="mt-1 break-words text-foreground">{boardName}</p>
+          </details>
+        )}
+        {boardName && !menu.name && (
           <p className="col-span-2 text-xs text-muted-foreground">게시 위치 <span>{boardName}</span></p>
         )}
         {audience && (

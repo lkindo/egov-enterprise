@@ -427,13 +427,14 @@ describe('세션 만료 안내', () => {
     mockSearchParams.set('redirect', '/admin/work-hub');
   });
 
-  it('expired=true 로 들어오면 만료 사실을 말한다', async () => {
+  it('expired=true 는 종료 원인을 단정하지 않고 재로그인을 안내한다', async () => {
     mockSearchParams.set('expired', 'true');
 
     await act(async () => { render(<LoginPage />); });
 
     const banner = screen.getByTestId('login-session-expired');
-    expect(banner).toHaveTextContent('세션이 만료되었습니다. 다시 로그인해 주세요.');
+    expect(banner).toHaveTextContent('세션이 종료되었습니다. 다시 로그인해 주세요.');
+    expect(banner).not.toHaveTextContent('만료');
     expect(banner).not.toHaveTextContent('다른 곳');
     expect(banner).toHaveClass('text-secondary-foreground');
     expect(banner).not.toHaveClass('text-secondary');
