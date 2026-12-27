@@ -26250,6 +26250,16 @@
           {
             "name": "searchWrd",
             "in": "query",
+            "description": "행사 명칭·상세 내용 검색어(비우면 전체)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "온라인 신청 상태(RECRUITING 신청 접수 중 · CLOSED 신청 마감 · OFFLINE 신청 미운영, 비우면 전체)",
             "required": false,
             "schema": {
               "type": "string"
@@ -32927,6 +32937,24 @@
         "description": "신청 마감일이 오늘이거나 그 뒤인 행사와, 내가 신청한 적이 있고 아직 끝나지 않은 행사입니다. 마감일을 정하지 않은 행사는 내 신청이 있을 때만 나옵니다. 정원·자리 수·신청을 받는지·내 신청 상태를 함께 싣습니다.",
         "operationId": "getOpenEvents",
         "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "description": "행사명·내용 검색어(대소문자 무시, 비우면 전체)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "조회 범위(OPEN 신청 접수 중 · MINE 내 신청, 비우면 전체)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "page",
             "in": "query",

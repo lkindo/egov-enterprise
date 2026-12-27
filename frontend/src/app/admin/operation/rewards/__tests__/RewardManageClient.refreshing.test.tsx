@@ -35,7 +35,7 @@ vi.mock('@/services/foundation/operation/RewardAdminService', () => ({
   rewardAdminService: { getRewardList: mocks.getRewardList },
 }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ children }: React.PropsWithChildren) => <main>{children}</main>,
+  WorkListPage: ({ filter, children }: React.PropsWithChildren<{ filter?: React.ReactNode }>) => <main>{filter}{children}</main>,
 }));
 
 const { default: RewardManageClient } = await import('../RewardManageClient');
@@ -78,12 +78,13 @@ const listTable = () => screen.getByRole('table', { name: '포상 기록 목록'
 describe('포상 기록 목록 — 쪽을 옮기는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     nav.params = new URLSearchParams();
     nav.listener = undefined;
     nav.replace.mockImplementation((url: string) => {
       const qs = url.includes('?') ? url.slice(url.indexOf('?') + 1) : '';
       nav.params = new URLSearchParams(qs);
-      nav.listener?.();
+      queueMicrotask(() => nav.listener?.());
     });
   });
 
@@ -107,5 +108,29 @@ describe('포상 기록 목록 — 쪽을 옮기는 동안의 갱신 표시', ()
     expect(await screen.findByText('둘째 쪽 포상')).toBeInTheDocument();
     expect(listTable()).not.toHaveAttribute('aria-busy');
     expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
+  });
+
+  it('?page=3 에서 검색해도 낡은 3쪽을 새 검색어로 조회하지 않고, 1쪽 도달 후 2쪽 조회가 정상 동작하며 0건 시 복구 막대를 표시한다', async () => {
+    const user = userEvent.setup();
+    nav.params = new URLSearchParams('page=3');
+    mocks.getRewardList.mockImplementation(({ name, page }: { name?: string; page: number }) => (
+      name === '대상'
+        ? Promise.resolve({ list: [], total: 0, page, size: 10, totalPage: 0 })
+        : Promise.resolve(pageOf(page, '초기 포상'))
+    ));
+    renderList(pageOf(1, '초기 포상'));
+    await waitFor(() => expect(mocks.getRewardList).toHaveBeenCalledWith(expect.objectContaining({ page: 3 })));
+    mocks.getRewardList.mockClear();
+
+    await user.type(screen.getByRole('textbox', { name: '포상 명칭' }), '대상');
+    await user.click(screen.getByRole('button', { name: '조회' }));
+    expect(mocks.getRewardList).not.toHaveBeenCalledWith(expect.objectContaining({ page: 3, name: '대상' }));
+    await waitFor(() => expect(mocks.getRewardList).toHaveBeenCalledWith(expect.objectContaining({ page: 1, name: '대상' })));
+    expect(await screen.findByTestId('empty-recovery-bar')).toBeInTheDocument();
+
+    mocks.getRewardList.mockClear();
+    nav.params = new URLSearchParams('page=2');
+    nav.listener?.();
+    await waitFor(() => expect(mocks.getRewardList).toHaveBeenCalledWith(expect.objectContaining({ page: 2, name: '대상' })));
   });
 });

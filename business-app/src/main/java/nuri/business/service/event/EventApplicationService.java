@@ -6,6 +6,7 @@ import nuri.business.domain.event.EventApplicationRepository;
 import nuri.business.domain.event.EventApplicationStatus;
 import nuri.business.domain.event.EventInfo;
 import nuri.business.domain.event.EventInfoRepository;
+import nuri.business.domain.event.EventInfoSpecs;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
@@ -27,9 +28,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.data.jpa.domain.Specification;
 
 /**
  * 행사 참가 신청·정원 마감(V2_152).
@@ -49,6 +53,7 @@ public class EventApplicationService {
 
     private static final DateTimeFormatter YMD = DateTimeFormatter.BASIC_ISO_DATE;
     private static final int MAX_PAGE_SIZE = 100;
+    private static final Set<String> OPEN_SCOPES = Set.of("OPEN", "MINE");
 
     private final EventInfoRepository eventInfoRepository;
     private final EventApplicationRepository applicationRepository;
@@ -60,11 +65,22 @@ public class EventApplicationService {
      * 끝나지 않은 행사. 마감일이 없고 내가 신청한 적도 없는 행사(기존 행사 포함)는 나오지 않는다. 자리 수와 내 신청 상태를 함께 싣는다.
      */
     public Page<OpenEventDto> getOpenEvents(Pageable pageable) {
+        return getOpenEvents(null, null, pageable);
+    }
+
+    public Page<OpenEventDto> getOpenEvents(String keyword, String scope, Pageable pageable) {
         String today = today();
         Pageable page = PageRequest.of(pageable.getPageNumber(), Math.min(Math.max(pageable.getPageSize(), 1), MAX_PAGE_SIZE),
                 Sort.by(Sort.Order.asc("evntBgngYmd"), Sort.Order.asc("evntSn")));
+        // H3: 신청자 범위(MINE)는 항상 인증 주체의 esntlId 로 고정한다(요청 파라미터로 받지 않는다).
         String me = currentApplicant();
-        Page<EventInfo> events = eventInfoRepository.findOpenForApplication(today, me, page);
+        String normalizedScope = normalizeOpenScope(scope);
+        String trimmedKeyword = keyword == null ? null : keyword.trim();
+        boolean hasKeyword = trimmedKeyword != null && !trimmedKeyword.isEmpty();
+        Page<EventInfo> events = (normalizedScope == null && !hasKeyword)
+                ? eventInfoRepository.findOpenForApplication(today, me, page)
+                : eventInfoRepository.findAll(
+                        buildOpenEventsSpec(today, me, hasKeyword ? trimmedKeyword : null, normalizedScope), page);
         if (events.isEmpty()) return events.map(event -> toOpenEvent(event, 0, null, today));
         List<Long> ids = events.stream().map(EventInfo::getEvntSn).toList();
         Map<Long, Long> seats = applicationRepository.countSeatsByEvent(ids).stream()
@@ -73,6 +89,23 @@ public class EventApplicationService {
                 .collect(Collectors.toMap(EventApplication::getEvntSn, application -> application));
         return events.map(event -> toOpenEvent(event, seats.getOrDefault(event.getEvntSn(), 0L),
                 mine.get(event.getEvntSn()), today));
+    }
+
+    private static String normalizeOpenScope(String scope) {
+        if (scope == null || scope.isBlank()) {
+            return null;
+        }
+        String normalized = scope.trim().toUpperCase(Locale.ROOT);
+        if (!OPEN_SCOPES.contains(normalized)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "조회 범위는 OPEN 또는 MINE 이어야 합니다.");
+        }
+        return normalized;
+    }
+
+    static Specification<EventInfo> buildOpenEventsSpec(String today, String applicantId,
+            String keyword, String scope) {
+        return EventInfoSpecs.openEvents(today, applicantId, keyword, scope);
     }
 
     /**

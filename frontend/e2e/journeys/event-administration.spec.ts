@@ -108,7 +108,7 @@ test.describe('행사 목록과 신청 결과', () => {
   }
   async function openPanel(page: Page, name: string) {
     await page.goto('/admin/operation/events');
-    await page.getByLabel('행사 명칭 · 상세 내용').fill(name);
+    await page.getByRole('textbox', { name: '행사 명칭 · 상세 내용', exact: true }).fill(name);
     await page.getByRole('button', { name: '조회', exact: true }).click();
     await page.getByRole('button', { name: name + ' 신청자', exact: true }).click();
     const region = page.getByRole('dialog').getByRole('region', { name: name + ' 신청자' });
@@ -124,7 +124,7 @@ test.describe('행사 목록과 신청 결과', () => {
     try {
       for (let k = 0; k < 11; k++) ids.push(await create(admin, marker + ' 건' + k, 1));
       await page.goto('/admin/operation/events');
-      const field = page.getByLabel('행사 명칭 · 상세 내용');
+      const field = page.getByRole('textbox', { name: '행사 명칭 · 상세 내용', exact: true });
       const search = page.getByRole('button', { name: '조회', exact: true });
       await field.fill(marker);
       await search.click();

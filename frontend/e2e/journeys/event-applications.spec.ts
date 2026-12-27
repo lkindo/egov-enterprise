@@ -99,7 +99,7 @@ test.describe('행사 참가 신청', () => {
 
       // 6. 담당자가 관리 화면의 신청자 창에서 남은 신청을 승인한다.
       await page.goto('/admin/operation/events');
-      await page.getByLabel('행사 명칭 · 상세 내용').fill(name);
+      await page.getByRole('textbox', { name: '행사 명칭 · 상세 내용', exact: true }).fill(name);
       await page.getByRole('button', { name: '조회', exact: true }).click();
       await page.getByRole('button', { name: `${name} 신청자`, exact: true }).click();
       const applicants = page.getByRole('dialog').getByRole('region', { name: `${name} 신청자` });

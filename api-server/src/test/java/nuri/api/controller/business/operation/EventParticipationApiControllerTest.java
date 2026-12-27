@@ -45,11 +45,16 @@ class EventParticipationApiControllerTest {
     @Test
     void getOpenEventsReturnsPagedEvents() throws Exception {
         OpenEventDto event = mock(OpenEventDto.class);
-        when(applicationService.getOpenEvents(any())).thenReturn(new PageImpl<>(List.of(event)));
+        when(applicationService.getOpenEvents(any(), any(), any())).thenReturn(new PageImpl<>(List.of(event)));
 
         mvc.perform(get("/api/v1/events"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(1));
+
+        mvc.perform(get("/api/v1/events").param("keyword", "워크숍").param("scope", "MINE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1));
+        verify(applicationService).getOpenEvents(eq("워크숍"), eq("MINE"), any());
     }
 
     @Test

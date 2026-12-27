@@ -9,10 +9,11 @@ if (typeof window !== 'undefined' && !window.PointerEvent) {
 }
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
+import { operationKeys } from '@/queries/operation-keys';
 import type { ExternalHrListItem } from '@/services/foundation/operation/ExternalHrAdminService';
 import type { PageResponse } from '@/types/foundation/system';
 
@@ -24,20 +25,25 @@ import type { PageResponse } from '@/types/foundation/system';
  * 첫 쪽은 서버가 미리 채운 값(initialPage)이고, 쪽 번호는 주소에 실려 가짜 라우터로는 바뀌지 않는다 — 화면 상태인 페이지당 건수로
  * 조회 키를 바꾼다.
  */
-const mocks = vi.hoisted(() => ({ getExternalHrList: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getExternalHrList: vi.fn(), getEvents: vi.fn() }));
 const auth = vi.hoisted(() => ({ id: 'operator', version: 'v1', permissions: ['EXT_HR_READ'] as string[] }));
+const nav = vi.hoisted(() => ({
+  params: new URLSearchParams(''),
+  replace: vi.fn(),
+  listener: undefined as (() => void) | undefined,
+}));
 
-// 행사 조회 권한이 없으면 행사 선택지 조회는 부르지 않는다 — 이 시험은 표의 목록 조회만 본다.
+// 행사 조회 권한이 없으면 행사 선택지 조회는 부르지 않는다 — 권한을 준 시험만 행사 선택지를 다룬다.
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: auth.id, permissions: auth.permissions, authorizationVersion: auth.version } }) }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/operation/external-hr',
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(''),
+  useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
+  useSearchParams: () => nav.params,
 }));
 vi.mock('next/dynamic', () => ({ default: () => () => null }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
-vi.mock('@/services/foundation/operation/eventService', () => ({ eventService: { getEvents: vi.fn() } }));
+vi.mock('@/services/foundation/operation/eventService', () => ({ eventService: { getEvents: mocks.getEvents } }));
 vi.mock('@/services/foundation/operation/ExternalHrAdminService', () => ({
   externalHrAdminService: { getExternalHrList: mocks.getExternalHrList },
 }));
@@ -79,9 +85,17 @@ const listTable = () => screen.getByRole('table', { name: '외부 인사 목록'
 describe('외부 인사 목록 — 조회 조건을 바꾸는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     auth.id = 'operator';
     auth.version = 'v1';
     auth.permissions = ['EXT_HR_READ'];
+    nav.params = new URLSearchParams('');
+    nav.listener = undefined;
+    nav.replace.mockImplementation((url: string) => {
+      const qs = url.includes('?') ? url.slice(url.indexOf('?') + 1) : '';
+      nav.params = new URLSearchParams(qs);
+      queueMicrotask(() => nav.listener?.());
+    });
   });
 
   it('페이지당 건수를 바꾼 뒤 응답을 기다리는 동안 서버가 미리 채운 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {
@@ -130,5 +144,81 @@ describe('외부 인사 목록 — 조회 조건을 바꾸는 동안의 갱신 �
 
     await waitFor(() => expect(screen.getByLabelText('인사 성명')).toHaveValue(''));
     await waitFor(() => expect(mocks.getExternalHrList).toHaveBeenLastCalledWith(expect.objectContaining({ name: '', page: 1, size: 10 })));
+  });
+
+  it('PII 검색어는 sessionStorage 에 저장하지 않고 0건 조회 시 복구 막대를 보인다', async () => {
+    mocks.getExternalHrList.mockResolvedValue({ list: [], total: 0, page: 1, size: 10, totalPage: 0 });
+    renderList(pageOf('초기 인사', 10));
+
+    const searchInput = await screen.findByLabelText('인사 성명');
+    fireEvent.change(searchInput, { target: { value: '김철수' } });
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+
+    expect(await screen.findByTestId('empty-recovery-bar')).toBeInTheDocument();
+    expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it('선택한 행사가 재조회 결과에서 삭제되면 필터를 전체로 해제하고 1쪽으로 이동한다', async () => {
+    auth.permissions = ['EXT_HR_READ', 'EVENT_READ'];
+    mocks.getEvents
+      .mockResolvedValueOnce({
+        list: [{ evntSn: 1, evntNm: '봄 행사' }, { evntSn: 2, evntNm: '가을 행사' }],
+        total: 2,
+        page: 1,
+        size: 100,
+        totalPage: 1,
+      })
+      .mockResolvedValueOnce({
+        list: [{ evntSn: 2, evntNm: '가을 행사' }],
+        total: 1,
+        page: 1,
+        size: 100,
+        totalPage: 1,
+      });
+    mocks.getExternalHrList.mockImplementation(({ page }: { page: number }) => Promise.resolve({
+      list: [{ evntSn: 2, otsdHrId: `HR-${page}`, otsdHrNm: `인사 ${page}` }],
+      total: 25,
+      page,
+      size: 10,
+      totalPage: 3,
+    }));
+
+    const client = createAppQueryClient();
+    // initialPage 가 채운 1쪽 캐시(staleTime 60초) 대신 삭제 후 1쪽 재조회 인자를 확인한다.
+    client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false, staleTime: 0 } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <ExternalHrClient initialPage={pageOf('초기 인사', 10)} />
+      </QueryClientProvider>,
+    );
+    nav.listener = () => view.rerender(
+      <QueryClientProvider client={client}>
+        <ExternalHrClient initialPage={pageOf('초기 인사', 10)} />
+      </QueryClientProvider>,
+    );
+
+    const select = await screen.findByLabelText('참여 행사 필터');
+    await waitFor(() => expect(screen.getByRole('option', { name: '봄 행사' })).toBeInTheDocument());
+    fireEvent.change(select, { target: { value: '1' } });
+    await waitFor(() => expect(mocks.getExternalHrList).toHaveBeenCalledWith(expect.objectContaining({ evntSn: 1, page: 1 })));
+
+    act(() => {
+      nav.params = new URLSearchParams('page=2');
+      nav.listener?.();
+    });
+    await waitFor(() => expect(mocks.getExternalHrList).toHaveBeenCalledWith(expect.objectContaining({ evntSn: 1, page: 2 })));
+    mocks.getExternalHrList.mockClear();
+    nav.replace.mockClear();
+
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: operationKeys.externalHrEventOptions });
+    });
+
+    await waitFor(() => expect(screen.getByLabelText('참여 행사 필터')).toHaveValue(''));
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/admin/operation/external-hr', { scroll: false }));
+    expect(mocks.getExternalHrList).not.toHaveBeenCalledWith(expect.objectContaining({ page: 2, evntSn: undefined }));
+    await waitFor(() => {
+      expect(mocks.getExternalHrList).toHaveBeenCalledWith({ name: '', page: 1, size: 10 });
+    });
   });
 });

@@ -571,4 +571,49 @@ class EventInfoServiceTest {
         verify(eventInfoRepository, org.mockito.Mockito.never()).delete(any(EventInfo.class));
         org.mockito.Mockito.verifyNoInteractions(externalHrRepository, eventApplicationRepository);
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("관리자 행사 목록 필터 — 어휘 밖 status 는 400 이고, RECRUITING/CLOSED/OFFLINE 및 와일드카드는 Specification 경로를 탄다")
+    void getEventList_statusValidationAndSpecBranches() {
+        Pageable pageable = PageRequest.of(0, 10);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> eventInfoService.getEventList(null, "INVALID", pageable))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+
+        given(eventInfoRepository.findAll(
+                org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<EventInfo>>any(),
+                any(Pageable.class))).willReturn(Page.empty(pageable));
+        assertThat(eventInfoService.getEventList("100%_test", null, pageable)).isEmpty();
+        assertThat(eventInfoService.getEventList(null, "recruiting", pageable)).isEmpty();
+        verify(eventInfoRepository, times(2)).findAll(
+                org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<EventInfo>>any(),
+                any(Pageable.class));
+
+        for (String status : List.of("RECRUITING", "CLOSED", "OFFLINE")) {
+            var cb = org.mockito.Mockito.mock(jakarta.persistence.criteria.CriteriaBuilder.class,
+                    org.mockito.Mockito.RETURNS_DEEP_STUBS);
+            jakarta.persistence.criteria.Root<EventInfo> root = org.mockito.Mockito.mock(
+                    jakarta.persistence.criteria.Root.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+            jakarta.persistence.criteria.CriteriaQuery<EventInfo> query = org.mockito.Mockito.mock(
+                    jakarta.persistence.criteria.CriteriaQuery.class);
+            assertThat(EventInfoService.buildAdminEventSpec("a%b_c\\d", status, "20261227")
+                    .toPredicate(root, query, cb)).isNotNull();
+            verify(cb, times(2)).like(any(), org.mockito.ArgumentMatchers.eq("%a\\%b\\_c\\\\d%"),
+                    org.mockito.ArgumentMatchers.eq('\\'));
+            if ("RECRUITING".equals(status)) {
+                verify(cb).greaterThanOrEqualTo(
+                        org.mockito.ArgumentMatchers.<jakarta.persistence.criteria.Expression<String>>any(),
+                        org.mockito.ArgumentMatchers.eq("20261227"));
+            }
+            if ("CLOSED".equals(status)) {
+                verify(cb).lessThan(
+                        org.mockito.ArgumentMatchers.<jakarta.persistence.criteria.Expression<String>>any(),
+                        org.mockito.ArgumentMatchers.eq("20261227"));
+            }
+            if ("OFFLINE".equals(status)) {
+                verify(cb).trim(org.mockito.ArgumentMatchers.<jakarta.persistence.criteria.Expression<String>>any());
+            }
+        }
+    }
 }

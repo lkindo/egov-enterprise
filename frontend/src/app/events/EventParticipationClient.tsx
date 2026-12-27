@@ -1,17 +1,23 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { operationKeys } from '@/queries/operation-keys';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, RefreshCcw, Users } from 'lucide-react';
 import { PageHeader } from '@/app/components/layout/page-header';
+import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
+import { toDisplayYmd } from '@/lib/format-date';
+import { cn } from '@/lib/utils';
 import { PagePagination } from '@/components/common/PagePagination';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import {
   EVENT_APPLICATION_STATUS_LABELS,
   eventParticipationService,
@@ -19,10 +25,17 @@ import {
   type OpenEvent,
 } from '@/services/foundation/operation/eventParticipationService';
 
+type EventScopeFilter = 'ALL' | 'OPEN' | 'MINE';
+
 const openEventsKey = operationKeys.openEvents;
 const PAGE_SIZE = 20;
-
-const formatYmd = (ymd?: string | null) => (ymd && ymd.length === 8 ? `${ymd.slice(0, 4)}.${ymd.slice(4, 6)}.${ymd.slice(6, 8)}` : '-');
+const EVENTS_DEFAULTS = { keyword: '', scope: 'ALL', page: 1 };
+const SCOPE_OPTIONS: ReadonlyArray<{ value: EventScopeFilter; label: string }> = [
+  { value: 'ALL', label: '전체' },
+  { value: 'OPEN', label: '신청 접수 중' },
+  { value: 'MINE', label: '내 신청' },
+];
+const VALID_SCOPES = new Set<string>(SCOPE_OPTIONS.map((option) => option.value));
 
 /**
  * [V2_152] 사용자 행사 신청. 신청을 받는 행사(담당자가 정한 마감일이 오늘 이후)를 보이고 신청·취소한다. 자리 수·마감·내 신청
@@ -34,20 +47,61 @@ export default function EventParticipationClient() {
   const queryClient = useQueryClient();
   const requestFlight = useSingleFlight<number>();
   // 같은 프레임의 두 번 누름도 한 번만 보낸다 — 상태 갱신은 다음 렌더에야 보이므로 ref 로 먼저 잠근다.
-  const [page, setPage] = useState(1);
+  const [listState, updateListState] = useSessionListState('events-participation', EVENTS_DEFAULTS);
+  const [resetToken, setResetToken] = useState(0);
   const [expandedId, setExpandedId] = useState<number | null>(null);
-  const keyForPage = (next: number) => [...openEventsKey, next] as const;
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const keyword = listState.keyword;
+  const scope: EventScopeFilter = VALID_SCOPES.has(listState.scope) ? (listState.scope as EventScopeFilter) : 'ALL';
+  const scopeParam = scope === 'ALL' ? undefined : scope;
+  const page = Number.isSafeInteger(listState.page) && listState.page > 0 ? listState.page : 1;
+
+  const keyForPage = (next: number) => [...openEventsKey, next, keyword, scope] as const;
   const events = useQuery({
     queryKey: keyForPage(page),
-    queryFn: () => eventParticipationService.getOpenEvents({ page, size: PAGE_SIZE }),
+    // 같은 검색어·범위의 쪽 이동에서만 이전 쪽과 페이지네이션 초점을 유지한다. 조건을 바꾸면 이전 결과를 즉시 지운다.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[3] === keyword && previousQuery?.queryKey[4] === scope ? previous : undefined,
+    queryFn: () => eventParticipationService.getOpenEvents({
+      page,
+      size: PAGE_SIZE,
+      ...(keyword ? { keyword } : {}),
+      ...(scopeParam ? { scope: scopeParam } : {}),
+    }),
   });
-  const recovering = useQueryPageClamp({ query: events, page, size: PAGE_SIZE, keyForPage, onPageChange: setPage });
+  const recovering = useQueryPageClamp({
+    query: events,
+    page,
+    size: PAGE_SIZE,
+    keyForPage,
+    onPageChange: (nextPage) => updateListState({ page: nextPage }),
+  });
   const refresh = (_data: unknown, _error: unknown, evntSn: number) => Promise.all([
     queryClient.invalidateQueries({ queryKey: openEventsKey }),
     queryClient.invalidateQueries({ queryKey: operationKeys.eventApplications(evntSn) }),
   ]);
   const apply = useMutation({ mutationFn: (evntSn: number) => eventParticipationService.apply(evntSn), onSettled: refresh });
   const cancel = useMutation({ mutationFn: (evntSn: number) => eventParticipationService.cancel(evntSn), onSettled: refresh });
+
+  const handleResetAll = () => {
+    setResetToken((token) => token + 1);
+    updateListState({ keyword: '', scope: 'ALL', page: 1 });
+  };
+  const clearKeyword = () => {
+    setResetToken((token) => token + 1);
+    updateListState({ keyword: '', page: 1 });
+  };
+  const clearScope = () => {
+    updateListState({ scope: 'ALL', page: 1 });
+  };
+  const hasActiveFilter = keyword !== '' || scope !== 'ALL';
+  const recoveryActions = keyword !== '' && scope !== 'ALL'
+    ? [
+        { id: 'clear-keyword', label: '검색어 없이 찾기', onClick: clearKeyword },
+        { id: 'all-scope', label: '전체 행사 보기', onClick: clearScope },
+      ]
+    : [];
 
   const run = async (event: OpenEvent, action: 'apply' | 'cancel') => {
     const { evntSn } = event;
@@ -69,18 +123,81 @@ export default function EventParticipationClient() {
   };
 
   const list = events.data?.list ?? [];
+  const isListLoading = events.isPending || recovering;
+  const showRecovery = !isListLoading && !events.isPlaceholderData && !events.isError
+    && events.data !== undefined && list.length === 0 && hasActiveFilter;
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader title="행사 참가" breadcrumbs={[{ label: '참여' }, { label: '행사 참가' }]} />
-      {events.isPending || recovering ? (
-        <p role="status" className="text-sm text-muted-foreground">신청을 받는 행사를 불러오는 중입니다.</p>
+      <div className="rounded-md border border-border bg-card px-query-x py-query-y">
+        <KeywordFilter
+          label="행사명 · 내용"
+          searchHint="행사명과 내용에서 대소문자 구분 없이 검색합니다."
+          placeholder="행사명 또는 내용으로 검색"
+          value={keyword}
+          resetToken={resetToken}
+          inputRef={searchInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          leading={
+            <div role="group" aria-label="행사 범위" className="flex flex-wrap items-center gap-1">
+              {SCOPE_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={scope === option.value}
+                  onClick={() => updateListState({ scope: option.value, page: 1 })}
+                  className={cn(
+                    'h-[var(--control-h)] whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+                    scope === option.value
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          }
+          onSearch={(next) => updateListState({ keyword: next, page: 1 })}
+          onReset={handleResetAll}
+        />
+      </div>
+      <p
+        aria-live="polite"
+        className={!isListLoading && !events.isError && events.data !== undefined
+          ? 'text-[length:var(--font-size-body)] text-muted-foreground'
+          : 'sr-only'}
+      >
+        {!isListLoading && !events.isError && events.data !== undefined && (
+          <>총 <span className="font-bold text-foreground">{(events.data.total ?? 0).toLocaleString('ko-KR')}</span>건</>
+        )}
+      </p>
+      {isListLoading ? (
+        <p role="status" className="rounded-md border border-border bg-card p-6 text-sm text-muted-foreground">
+          신청을 받는 행사를 불러오는 중입니다.
+        </p>
       ) : events.isError ? (
         <div role="alert" className="space-y-2 rounded-md border border-destructive/30 p-4 text-sm">
           <p>행사 목록을 불러오지 못했습니다.</p>
           <Button type="button" variant="outline" onClick={() => void events.refetch()}><RefreshCcw aria-hidden="true" /> 다시 시도</Button>
         </div>
       ) : list.length === 0 ? (
-        <p className="rounded-md border border-border p-6 text-sm text-muted-foreground">지금 신청을 받는 행사가 없습니다.</p>
+        <div className="space-y-3">
+          <p className="rounded-md border border-border p-6 text-sm text-muted-foreground">
+            {hasActiveFilter
+              ? emptyResultMessage(keyword, '선택한 조건에 맞는 행사가 없습니다.')
+              : '지금 신청을 받는 행사가 없습니다.'}
+          </p>
+          {showRecovery && (
+            <EmptyRecoveryBar
+              focusTargetRef={searchInputRef}
+              actions={recoveryActions}
+              onResetAll={handleResetAll}
+            />
+          )}
+        </div>
       ) : (
         <ul className="grid gap-4 md:grid-cols-2" aria-label="신청을 받는 행사">
           {list.map(event => {
@@ -106,9 +223,9 @@ export default function EventParticipationClient() {
                   )}
                 </div>
                 <dl className="grid grid-cols-2 gap-2 text-sm">
-                  <div><dt className="flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays size={14} aria-hidden="true" /> 기간</dt><dd>{formatYmd(event.evntBgngYmd)} ~ {formatYmd(event.evntEndYmd)}</dd></div>
+                  <div><dt className="flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays size={14} aria-hidden="true" /> 기간</dt><dd>{toDisplayYmd(event.evntBgngYmd)} ~ {toDisplayYmd(event.evntEndYmd)}</dd></div>
                   <div><dt className="flex items-center gap-1 text-xs text-muted-foreground"><Users size={14} aria-hidden="true" /> 자리</dt><dd>{seats}</dd></div>
-                  <div><dt className="text-xs text-muted-foreground">신청 마감</dt><dd>{formatYmd(event.aplyDdlnYmd)}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">신청 마감</dt><dd>{toDisplayYmd(event.aplyDdlnYmd)}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">내 신청</dt><dd>{status ? EVENT_APPLICATION_STATUS_LABELS[status] : '신청 안 함'}</dd></div>
                 </dl>
                 <div className="flex justify-end gap-2">
@@ -136,7 +253,9 @@ export default function EventParticipationClient() {
           })}
         </ul>
       )}
-      <PagePagination total={events.data?.total ?? 0} page={page} size={PAGE_SIZE} onPageChange={setPage} />
+      {!isListLoading && !events.isError && (
+        <PagePagination total={events.data?.total ?? 0} page={page} size={PAGE_SIZE} onPageChange={(nextPage) => updateListState({ page: nextPage })} />
+      )}
     </div>
   );
 }

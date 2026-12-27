@@ -93,6 +93,7 @@ export class OpsDetailPage {
                 break;
             }
             console.log(`>>> [OpsDetail] Event not found in search, retrying (${i+1}/3)...`);
+            await this.page.evaluate(() => window.sessionStorage.removeItem('egov.list-session.v1:operation-events'));
             await this.page.reload();
             await this.page.waitForLoadState('networkidle');
         }

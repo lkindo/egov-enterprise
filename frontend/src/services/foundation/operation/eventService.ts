@@ -37,7 +37,7 @@ export interface PageResponse<T> {
 }
 
 export const eventService = {
-  getEvents: async (params: { searchWrd?: string; page?: number; size?: number } = {}) => {
+  getEvents: async (params: { searchWrd?: string; status?: 'RECRUITING' | 'CLOSED' | 'OFFLINE'; page?: number; size?: number } = {}) => {
     return executeGeneratedOperation(getEventListOperation, { query: params }) as
       Promise<PageResponse<EventInfo>>;
   },

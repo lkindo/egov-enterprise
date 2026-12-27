@@ -88,6 +88,7 @@ async function goToSecondPage() {
 describe('포상 — 셸 툴바의 총 건수', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     mocks.pagination = undefined;
     nav.params = new URLSearchParams();
     nav.listener = undefined;

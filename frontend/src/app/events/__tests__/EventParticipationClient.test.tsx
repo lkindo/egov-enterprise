@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import EventParticipationClient from '../EventParticipationClient';
 
@@ -43,6 +44,7 @@ function renderClient(staleTime = 0) {
 describe('EventParticipationClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     mocks.getOpenEvents.mockResolvedValue({ list: [open, mine, full, rejected], total: 4 });
     mocks.apply.mockResolvedValue({});
     mocks.cancel.mockResolvedValue(undefined);
@@ -84,7 +86,7 @@ describe('EventParticipationClient', () => {
     renderClient();
     const card = await screen.findByRole('listitem', { name: '가을 워크숍' });
     expect(within(card).getByText('1/2명')).toBeInTheDocument();
-    expect(within(card).getByText('2026.11.30')).toBeInTheDocument();
+    expect(within(card).getByText('2026-11-30')).toBeInTheDocument();
     expect(within(card).getByText('신청 안 함')).toBeInTheDocument();
 
     await user.click(within(card).getByRole('button', { name: '가을 워크숍 참가 신청' }));
@@ -215,6 +217,56 @@ describe('EventParticipationClient', () => {
     expect(mocks.cancel).not.toHaveBeenCalled();
     expect(cancelBtn).toBeEnabled();
     expect(applyBtn).toBeEnabled();
+  });
+
+  it('범위 칩 재조회 중에도 조회 바와 미적용 검색어 초안을 유지하고 0건 시 복구 막대를 표시한다', async () => {
+    const user = userEvent.setup();
+    let resolvePending!: (val: { list: []; total: number }) => void;
+    mocks.getOpenEvents
+      .mockResolvedValueOnce({ list: [open], total: 1 })
+      .mockReturnValueOnce(new Promise((resolve) => { resolvePending = resolve; }));
+    const appClient = createAppQueryClient();
+    appClient.setDefaultOptions({ queries: { ...appClient.getDefaultOptions().queries, retry: false } });
+    render(<QueryClientProvider client={appClient}><EventParticipationClient /></QueryClientProvider>);
+    await screen.findByRole('listitem', { name: '가을 워크숍' });
+
+    const input = screen.getByLabelText('행사명 · 내용');
+    await user.type(input, '신년');
+    await user.click(screen.getByRole('button', { name: '내 신청' }));
+
+    expect(screen.queryByRole('listitem', { name: '가을 워크숍' })).not.toBeInTheDocument();
+    expect(screen.getByText('신청을 받는 행사를 불러오는 중입니다.')).toBeInTheDocument();
+    expect(screen.getByLabelText('행사명 · 내용')).toHaveValue('신년');
+    expect(screen.getByRole('button', { name: '내 신청' })).toHaveFocus();
+    expect(mocks.getOpenEvents).toHaveBeenLastCalledWith({ page: 1, size: 20, scope: 'MINE' });
+
+    await act(async () => { resolvePending({ list: [], total: 0 }); });
+    expect(await screen.findByText('선택한 조건에 맞는 행사가 없습니다.')).toBeInTheDocument();
+    expect(screen.getByTestId('empty-recovery-bar')).toBeInTheDocument();
+  });
+
+  it('같은 검색어·범위의 쪽 이동 중에는 이전 쪽 카드와 페이지네이션 버튼 초점을 유지한다', async () => {
+    const user = userEvent.setup();
+    let resolvePage2!: (val: { list: Array<typeof open>; total: number }) => void;
+    mocks.getOpenEvents
+      .mockResolvedValueOnce({ list: [open], total: 21 })
+      .mockReturnValueOnce(new Promise((resolve) => { resolvePage2 = resolve; }));
+    const appClient = createAppQueryClient();
+    appClient.setDefaultOptions({ queries: { ...appClient.getDefaultOptions().queries, retry: false } });
+    render(<QueryClientProvider client={appClient}><EventParticipationClient /></QueryClientProvider>);
+    await screen.findByRole('listitem', { name: '가을 워크숍' });
+
+    const page2Btn = screen.getByRole('button', { name: '2' });
+    await user.click(page2Btn);
+
+    expect(screen.getByRole('listitem', { name: '가을 워크숍' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2' })).toHaveFocus();
+    expect(mocks.getOpenEvents).toHaveBeenLastCalledWith({ page: 2, size: 20 });
+
+    await act(async () => {
+      resolvePage2({ list: [{ ...open, evntSn: 51, evntNm: '둘째 쪽 행사' }], total: 21 });
+    });
+    expect(await screen.findByRole('listitem', { name: '둘째 쪽 행사' })).toBeInTheDocument();
   });
 
 });

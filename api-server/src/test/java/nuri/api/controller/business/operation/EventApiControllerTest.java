@@ -65,9 +65,15 @@ class EventApiControllerTest {
     @Test
     @DisplayName("행사 목록 조회 - 성공")
     void getEventList_success() throws Exception {
-        when(eventService.getEventList(any(), any())).thenReturn(new PageImpl<>(Collections.emptyList()));
+        when(eventService.getEventList(any(), any(), any())).thenReturn(new PageImpl<>(Collections.emptyList()));
 
         eventMockMvc.perform(get("/api/v1/admin/operation/events")).andExpect(status().isOk());
+
+        eventMockMvc.perform(get("/api/v1/admin/operation/events")
+                .param("searchWrd", "워크숍")
+                .param("status", "RECRUITING"))
+                .andExpect(status().isOk());
+        verify(eventService).getEventList(eq("워크숍"), eq("RECRUITING"), any());
     }
 
     @Test

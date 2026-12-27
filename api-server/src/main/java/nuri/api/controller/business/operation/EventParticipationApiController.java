@@ -1,6 +1,7 @@
 package nuri.api.controller.business.operation;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import nuri.business.service.event.EventApplicationService;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -36,8 +38,12 @@ public class EventParticipationApiController {
     @GetMapping
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.EventParticipationApiController#getOpenEvents')")
     public ResponseEntity<ApiResponse<PageResponse<OpenEventDto>>> getOpenEvents(
+            @Parameter(description = "행사명·내용 검색어(대소문자 무시, 비우면 전체)")
+            @RequestParam(required = false) String keyword,
+            @Parameter(description = "조회 범위(OPEN 신청 접수 중 · MINE 내 신청, 비우면 전체)")
+            @RequestParam(required = false) String scope,
             @org.springframework.data.web.PageableDefault(size = 20) Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.success(PageResponse.of(applicationService.getOpenEvents(pageable))));
+        return ResponseEntity.ok(ApiResponse.success(PageResponse.of(applicationService.getOpenEvents(keyword, scope, pageable))));
     }
 
     @Operation(summary = "행사 참가 신청",

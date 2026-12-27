@@ -39,7 +39,7 @@ test.describe('Operational Extension & Uncovered Modules', () => {
         await operationalPage.gotoRewards();
         await operationalPage.searchRewards(originalName);
         await expect(operationalPage.page.getByTestId('work-list-toolbar')).toContainText('총');
-        await expect(operationalPage.page.getByText(originalName)).toBeVisible();
+        await expect(operationalPage.page.getByText(originalName, { exact: true })).toBeVisible();
         // 목록은 수상자를 식별자가 아니라 이름으로 보이고, 식별자는 보조로 둔다.
         const row = operationalPage.page.getByRole('row').filter({ hasText: originalName });
         await expect(row).toContainText(me.userNm!);
@@ -55,7 +55,7 @@ test.describe('Operational Extension & Uncovered Modules', () => {
             rwrdSn, rwardNm: renamed, rwardwnrId: me.esntlId, rwardCode: 'E2E', rwardDe: '20260905', pblenCn: 'e2e 정정 경로 검증',
         });
         await operationalPage.searchRewards(renamed);
-        await expect(operationalPage.page.getByText(renamed)).toBeVisible();
+        await expect(operationalPage.page.getByText(renamed, { exact: true })).toBeVisible();
         await operationalPage.deleteReward(renamed);
         await operationalPage.searchRewards(renamed);
         // 표의 '결과 없음' 문구는 검색어를 그대로 싣는다(G15: "<검색어>"에 대한 검색 결과가 없습니다).
