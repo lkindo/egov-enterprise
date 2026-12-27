@@ -32,8 +32,9 @@ type ExtendFailure = 'retryable' | 'expired' | 'replaced';
 /** Route Handler 가 내려주는 실패 코드(SESSION_EXPIRED / SESSION_REPLACED / REISSUE_RATE_LIMITED / REISSUE_PROXY_ERROR). */
 function reissueFailureCode(error: unknown): string | undefined {
   if (!error || typeof error !== 'object') return undefined;
-  const response = (error as { response?: { data?: { code?: unknown } } }).response;
+  const response = (error as { response?: { status?: number; data?: { code?: unknown } } }).response;
   const code = response?.data?.code;
+  if (code === 'SESSION_REPLACED' && response?.status !== 401) return undefined;
   return typeof code === 'string' ? code : undefined;
 }
 
@@ -137,7 +138,7 @@ export function SessionExpiryWarning() {
     if (loggingOutRef.current) return;
     loggingOutRef.current = true;
     setShowWarning(false);
-    await (reason === 'replaced' ? logout({ localOnly: true }) : logout());
+    await (reason === 'replaced' ? logout({ localOnly: true, reason }) : logout());
     window.location.href = reason === 'manual'
       ? '/login'
       : `/login?expired=${reason === 'replaced' ? 'replaced' : 'true'}&redirect=${encodeURIComponent(loginReturnPath(window.location.pathname, window.location.search))}`;

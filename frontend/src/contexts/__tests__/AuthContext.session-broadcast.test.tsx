@@ -67,6 +67,36 @@ describe('AuthContext — 실제 탭 사이 알림으로 로그인·로그아웃
     Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
   });
 
+  it('대체 세션의 로컬 정리는 다른 탭에도 확인된 사유를 알린다', async () => {
+    mocks.getCurrentUser.mockResolvedValue(alice);
+    const { result, unmount } = renderAuth(alice);
+    const observer = observeBroadcast();
+    try {
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      await act(async () => { await result.current.logout({ localOnly: true, reason: 'replaced' }); });
+      await waitFor(() => expect(observer.seen).toEqual([expect.objectContaining({ type: 'signed-out', reason: 'replaced' })]));
+    } finally {
+      observer.close();
+      unmount();
+    }
+  });
+
+  it('다른 탭에서 세션 대체를 확인한 경우에만 로그인 화면으로 종료 사유를 전달한다', async () => {
+    mocks.getCurrentUser.mockResolvedValue(alice);
+    const { result, unmount } = renderAuth(alice);
+    const channel = new BroadcastChannel('egov-auth-session');
+    try {
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      channel.postMessage({ type: 'signed-out', reason: 'replaced' });
+      await waitFor(() => expect(result.current.user).toBeNull());
+      expect(replace).toHaveBeenCalledWith('/login?expired=replaced');
+      expect(mocks.logout).not.toHaveBeenCalled();
+    } finally {
+      channel.close();
+      unmount();
+    }
+  });
+
   it('이 탭이 보낸 로그인 알림에 밀리지 않고 로그인을 마친다 — 현재 사용자 확인도 로그인의 것 한 번이다', async () => {
     mocks.getCurrentUser.mockResolvedValueOnce(null);
     const { result, unmount } = renderAuth(null);

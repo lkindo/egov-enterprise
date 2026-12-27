@@ -142,6 +142,15 @@ describe('SessionExpiryWarning', () => {
         expect(screen.getByRole('button', { name: '다시 로그인' })).toBeInTheDocument();
     });
 
+    it('일시 장애 응답은 세션 대체로 안내하지 않고 다시 시도할 수 있다', async () => {
+        setSessionExp(3 * 60 * 1000);
+        reissueMock.mockRejectedValue({ response: { status: 503, data: { code: 'SESSION_REPLACED' } } });
+        render(<SessionExpiryWarning />);
+        await userEvent.click(await screen.findByRole('button', { name: '세션 연장' }));
+        expect(screen.queryByText('다른 곳에서 로그인됨')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+    });
+
     it('다른 곳에서 로그인해 연장할 수 없으면 모달 제목·배지·본문을 교체 사유로 전환하고 연장 권유 문구를 감춘다', async () => {
         setSessionExp(3 * 60 * 1000);
         reissueMock.mockRejectedValue({
@@ -194,7 +203,7 @@ describe('SessionExpiryWarning', () => {
             await userEvent.click(await screen.findByRole('button', { name: '다시 로그인' }));
 
             await waitFor(() => expect(logoutMock).toHaveBeenCalledTimes(1));
-            expect(logoutMock).toHaveBeenCalledWith({ localOnly: true });
+            expect(logoutMock).toHaveBeenCalledWith({ localOnly: true, reason: 'replaced' });
             expect(fakeLocation.href).toContain('/login?expired=replaced&redirect=');
         } finally {
             Object.defineProperty(window, 'location', { value: originalLocation, configurable: true, writable: true });
@@ -323,7 +332,7 @@ describe('SessionExpiryWarning', () => {
 
                 await act(() => vi.advanceTimersByTimeAsync(4000));
 
-                await waitFor(() => expect(logoutMock).toHaveBeenCalledWith({ localOnly: true }));
+                await waitFor(() => expect(logoutMock).toHaveBeenCalledWith({ localOnly: true, reason: 'replaced' }));
                 expect(fakeLocation.href).toContain('/login?expired=replaced&redirect=');
             } finally {
                 Object.defineProperty(window, 'location', { value: originalLocation, configurable: true, writable: true });

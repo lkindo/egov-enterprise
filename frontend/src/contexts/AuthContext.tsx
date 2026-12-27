@@ -7,7 +7,7 @@ import { useTranslations } from 'use-intl';
 import { SITE_IDENTITY } from '@/config/site-identity';
 import { contentLang } from '@/i18n/content-lang';
 import { authService, type LogoutOptions, UserInfo } from '@/services/foundation/auth/authService';
-import { advanceAuthorizationRequestEpoch, AUTHORIZATION_CHANGED_EVENT, markSignedIn, markSignedOut } from '@/lib/auth/authorization-state';
+import { advanceAuthorizationRequestEpoch, AUTHORIZATION_CHANGED_EVENT, markSignedIn, markSignedOut, signedOutLoginPath } from '@/lib/auth/authorization-state';
 import { runBeforeSignOut, runOnSessionLost } from '@/lib/auth/before-sign-out';
 import type { AuthLoginData } from '@/lib/auth/auth-bff-contract';
 import { LOGIN_UNAVAILABLE_MESSAGE, loginErrorMessage } from '@/lib/auth/login-error';
@@ -313,7 +313,7 @@ export function AuthProvider({
    * 세션이 끝났을 때의 정리 — 이 탭의 로그아웃이 끝날 때와 다른 탭의 로그아웃 알림을 받았을 때 같다. 그 전에 시작된 확인은 아직 끝나지 않은
    * 세션으로 이전 사용자를 돌려줄 수 있으므로 거두고, 이미 확정했으면 다시 비워 로그인 화면으로 보낸다.
    */
-  const settleSignedOut = useCallback(() => {
+  const settleSignedOut = useCallback((reason?: 'replaced') => {
     // 지금 사용자가 없어도 진행 중인 확인이 이전 사용자를 되살리지 않게 먼저 무효화한다.
     invalidateAuthCheck();
     // 세션은 이미 끝났다 — 사용자 재확인이 먼저 실패해 사용자가 비었어도 보낼 수 없는 대기 일을 거두고 다시 로그인할 때 볼 안내를 남긴다
@@ -333,11 +333,11 @@ export function AuthProvider({
       setLoading(false);
       return;
     }
-    markSignedOut();
+    markSignedOut(reason);
     advanceAuthorizationRequestEpoch();
     commitUser(null);
     if (pendingSignIn) fetchedWithOtherSession();
-    window.location.replace('/login');
+    window.location.replace(signedOutLoginPath());
   }, [commitUser, invalidateAuthCheck, queryClient]);
 
   const signOut = useCallback(async (options?: LogoutOptions) => {
@@ -348,7 +348,7 @@ export function AuthProvider({
     mfaPending.current = false;
     setMfaPending(false);
     // 캐시를 비우기 전에 막는다 — 비운 순간 다시 렌더되는 화면의 조회가 여기서 취소된다(DIP B4).
-    markSignedOut();
+    markSignedOut(options?.reason);
     advanceAuthorizationRequestEpoch();
     ++requestEpoch.current;
     inFlightCheck.current = null;
@@ -374,9 +374,9 @@ export function AuthProvider({
       purgeSessionListState();
       // 로그아웃 요청 중에 시작된 확인(창 복귀 등)은 그때 아직 끝나지 않은 세션으로 이전 사용자를 돌려줄 수 있다 — 로그아웃이 끝나는 지금
       //   거둔다. 이 탭이 보낸 알림을 받을 때만 하면 알림이 없는 브라우저에서는 하지 못한다.
-      settleSignedOut();
+      settleSignedOut(options?.reason);
       ownSignOutNotices.current += 1;
-      announceSession({ type: 'signed-out' });
+      announceSession(options?.reason === 'replaced' ? { type: 'signed-out', reason: 'replaced' } : { type: 'signed-out' });
     }
   }, [clearTransientRetry, commitUser, settleSignedOut]);
 
@@ -437,7 +437,7 @@ export function AuthProvider({
         if (ownSignOutNotices.current === 0) return;
         ownSignOutNotices.current -= 1;
       }
-      settleSignedOut();
+      settleSignedOut(message.reason);
     });
     window.addEventListener('focus', refreshAuthorization);
     window.addEventListener('online', refreshAuthorization);

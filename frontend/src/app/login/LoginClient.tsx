@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
-import { User, Lock, LogIn, Loader2, ShieldCheck, Zap } from "lucide-react";
+import { User, Lock, LogIn, Loader2, MonitorSmartphone, ShieldCheck, Zap } from "lucide-react";
 
 import { loginErrorKind, type LoginErrorKind } from '@/lib/auth/login-error';
 import { useTranslations } from 'use-intl';
@@ -301,9 +301,19 @@ function LoginContent() {
                                     id="login-session-notice"
                                     role="status"
                                     data-testid="login-session-expired"
-                                    className="text-sm text-center text-secondary-foreground bg-muted/40 p-3 rounded-[var(--radius-hub-item)] border border-border"
+                                    className={sessionReplaced
+                                        ? 'flex items-start gap-2 rounded-[var(--radius-hub-item)] border border-warning/40 bg-warning/10 p-3 text-sm text-foreground break-keep'
+                                        : 'text-sm text-center text-secondary-foreground bg-muted/40 p-3 rounded-[var(--radius-hub-item)] border border-border'}
                                 >
-                                    {sessionReplaced ? t('sessionReplaced') : t('sessionExpired')}
+                                    {sessionReplaced ? (
+                                        <>
+                                            <MonitorSmartphone aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                                            <div>
+                                                <strong className="block font-semibold">{t('sessionReplacedTitle')}</strong>
+                                                <p className="mt-1">{t('sessionReplaced')}</p>
+                                            </div>
+                                        </>
+                                    ) : t('sessionExpired')}
                                 </div>
                             )}
 

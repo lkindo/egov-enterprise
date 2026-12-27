@@ -15,7 +15,13 @@
  */
 const CHANNEL = 'egov-auth-session';
 
-export type SessionMessage = { type: 'signed-out' } | { type: 'signed-in' };
+export type SessionMessage = { type: 'signed-out'; reason?: 'replaced' } | { type: 'signed-in' };
+
+function sessionSignal(message: SessionMessage): SessionMessage {
+  return message.type === 'signed-out' && message.reason === 'replaced'
+    ? { type: 'signed-out', reason: 'replaced' }
+    : { type: message.type };
+}
 
 let documentSender: string | null = null;
 
@@ -44,7 +50,7 @@ export function announceSession(message: SessionMessage) {
   if (typeof BroadcastChannel === 'undefined') return;
   try {
     const channel = new BroadcastChannel(CHANNEL);
-    channel.postMessage({ type: message.type, sender: senderOfThisDocument() });
+    channel.postMessage({ ...sessionSignal(message), sender: senderOfThisDocument() });
     channel.close();
   } catch {
     // 알림 실패는 종전 동작(다음 요청에서 알게 된다)으로 남는다.
@@ -64,7 +70,7 @@ export function listenSession(handler: (message: SessionMessage, sentByThisDocum
   channel.onmessage = (event: MessageEvent) => {
     const data: unknown = event.data;
     if (!isSessionMessage(data)) return;
-    handler({ type: data.type }, (event.data as { sender?: unknown }).sender === self);
+    handler(sessionSignal(data), (event.data as { sender?: unknown }).sender === self);
   };
   return () => channel.close();
 }

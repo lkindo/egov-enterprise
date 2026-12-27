@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomeSection, SlotContributions } from '@/extensions/slots';
+import { markSignedIn, markSignedOut } from '@/lib/auth/authorization-state';
 
 /**
  * 업무 홈 셸(core, Phase 2 9단계). 셸은 home-sections 레지스트리의 보이는 항목을 배치마다 순서대로 그리기만 한다 — 이 시험은 레지스트리를
@@ -61,6 +62,19 @@ describe('업무 홈 셸', () => {
     session.mfaPending = false;
     session.replace.mockClear();
     session.registry = [];
+  });
+
+  it('세션이 대체된 직후 홈이 다시 그려져도 로그인 이동 사유를 지우지 않는다', async () => {
+    session.user = null;
+    markSignedOut('replaced');
+    try {
+      await renderShell();
+      expect(session.replace).toHaveBeenCalledWith('/login?expired=replaced');
+    } finally {
+      markSignedIn();
+    }
+    await renderShell();
+    expect(session.replace).toHaveBeenLastCalledWith('/login');
   });
 
   it('등록된 기여가 없으면(core) 판정 없이 제목·인사만 그리고, 활동 구역은 두지 않는다', async () => {

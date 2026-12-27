@@ -62,11 +62,16 @@ export function assertCurrentAuthorizationRequest(epoch: number | undefined): vo
  * 정상 로그아웃을 '세션 만료' 처럼 보이게 했다. 서버의 익명 허용 API 는 인증 경로와 health 뿐이라, 로그아웃
  * 상태의 다른 요청은 어차피 401 이다 — 네트워크에 보내기 전에 취소한다.
  */
-let signedOut = false;
+let signedOut: boolean | 'replaced' = false;
 const SIGNED_OUT_ALLOWED_URL = /(?:^|\/)(?:auth\/|health(?:$|\?))/;
 
-export function markSignedOut(): void {
-  if (typeof window !== 'undefined') signedOut = true;
+export function markSignedOut(reason?: 'replaced'): void {
+  if (typeof window !== 'undefined') signedOut = reason ?? true;
+}
+
+/** 로그인으로 이동하는 도중 홈이 다시 그려져도 서버가 확인한 종료 사유가 사라지지 않게 한다. */
+export function signedOutLoginPath(): '/login' | '/login?expired=replaced' {
+  return signedOut === 'replaced' ? '/login?expired=replaced' : '/login';
 }
 
 export function markSignedIn(): void {
@@ -74,7 +79,7 @@ export function markSignedIn(): void {
 }
 
 export function isSignedOut(): boolean {
-  return typeof window !== 'undefined' && signedOut;
+  return typeof window !== 'undefined' && signedOut !== false;
 }
 
 /*

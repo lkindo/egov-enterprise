@@ -433,7 +433,8 @@ describe('세션 만료 안내', () => {
     await act(async () => { render(<LoginPage />); });
 
     const banner = screen.getByTestId('login-session-expired');
-    expect(banner).toHaveTextContent('다른 곳에서 로그인했거나 세션이 만료되었습니다');
+    expect(banner).toHaveTextContent('세션이 만료되었습니다. 다시 로그인해 주세요.');
+    expect(banner).not.toHaveTextContent('다른 곳');
     expect(banner).toHaveClass('text-secondary-foreground');
     expect(banner).not.toHaveClass('text-secondary');
     // 진입 초점은 아이디 칸이다 — 처음부터 있는 status 는 낭독되지 않을 수 있어 그 칸의 설명으로 잇는다.
@@ -446,7 +447,9 @@ describe('세션 만료 안내', () => {
     await act(async () => { render(<LoginPage />); });
 
     const banner = screen.getByTestId('login-session-expired');
-    expect(banner).toHaveTextContent('다른 곳에서 같은 계정으로 로그인하여 이전 세션이 종료되었습니다');
+    expect(banner.querySelector('strong')).toHaveTextContent('다른 곳에서 같은 계정으로 로그인했습니다');
+    expect(banner).toHaveTextContent('이 기기의 세션이 종료되었습니다. 계속하려면 다시 로그인해 주세요.');
+    expect(screen.getByRole('textbox', { name: '아이디' })).toHaveAccessibleDescription(/다른 곳에서 같은 계정으로 로그인했습니다/);
     expect(banner).toHaveAttribute('role', 'status');
     expect(screen.getByRole('textbox', { name: '아이디' })).toHaveAccessibleDescription(/세션/);
   });
