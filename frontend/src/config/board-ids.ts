@@ -61,3 +61,18 @@ export const KNOWLEDGE_FAQ_BOARD_ID = FREE_BOARD_ID;
 
 /** 지식 허브 COMMUNITY 카테고리 게시판 — 업무게시판(CCCC)과 같은 인스턴스다. */
 export const COMMUNITY_BOARD_ID = TASK_BOARD_ID;
+
+/** 공통 메뉴 탐색과 선택 기능인 지식 허브가 공유하는 탭별 게시판 번호. */
+export const KNOWLEDGE_TAB_BOARD_IDS = {
+  WIKI: WIKI_BOARD_ID,
+  FAQ: HELP_FAQ_BOARD_ID,
+  QNA: QNA_BOARD_ID,
+  COMMUNITY: COMMUNITY_BOARD_ID,
+} as const;
+
+export function knowledgeTabBoard(tab: string | null | undefined): string | null {
+  const key = tab?.toUpperCase();
+  return key && Object.hasOwn(KNOWLEDGE_TAB_BOARD_IDS, key)
+    ? KNOWLEDGE_TAB_BOARD_IDS[key as keyof typeof KNOWLEDGE_TAB_BOARD_IDS]
+    : null;
+}

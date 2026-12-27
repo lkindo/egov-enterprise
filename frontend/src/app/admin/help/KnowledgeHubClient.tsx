@@ -64,7 +64,7 @@ type KnowledgeTab = { readonly id: string; readonly label: string } & HubTabView
 // 첫 탭(위키)은 열 탭을 찾지 못했을 때의 기본 탭이라, 비지 않은 튜플로 적어 SHELL_TABS[0] 이 늘 있음을 타입에 드러낸다.
 const SHELL_TABS: readonly [KnowledgeTab, ...KnowledgeTab[]] = [
   // 탭 → 게시판 대응은 게시판 운영 화면의 메뉴 연결 판정과 공유한다(knowledge-tab-boards.ts, ADR-0040 결정 8).
-  { id: 'WIKI', label: '위키', description: '기술 사양', icon: Library, bbsId: KNOWLEDGE_SHELL_TAB_BOARDS.WIKI },
+  { id: 'WIKI', label: '엔터프라이즈 위키', description: '기술 사양', icon: Library, bbsId: KNOWLEDGE_SHELL_TAB_BOARDS.WIKI },
   { id: 'FAQ', label: '자주 묻는 질문', description: '빠른 답변', icon: BookOpen, bbsId: KNOWLEDGE_SHELL_TAB_BOARDS.FAQ },
   { id: 'QNA', label: '질의응답', description: '질문과 답변', icon: MessageCircleQuestion, bbsId: KNOWLEDGE_SHELL_TAB_BOARDS.QNA },
 ];
@@ -376,7 +376,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
   return (
     <>
       <WorkListPage
-        title={activeTab.id === 'WIKI' ? '엔터프라이즈 위키' : activeTab.label}
+        title={activeTab.label}
         // [2026-10-26 ADR-0043 NAV-01 A안] 탭 이름과 실제 게시판 이름이 다를 수 있다('자주 묻는 질문' 탭 = 공지사항 게시판). 탭 머리에서
         //   이 탭이 어느 게시판의 글인지 함께 말한다. 메타를 받지 못하면 이름을 지어내지 않고 종전 설명만 둔다.
         description={boardLabel
@@ -412,7 +412,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
           <TabList aria-label="지식 카테고리" className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
             {/* 건수는 집계 API 가 없어 표기하지 않는다(종전 142/28/567/12 는 하드코딩이었다). */}
             {tabs.map((tab) => (
-              <CategoryTab key={tab.id} id={knowledgeTabId(tab.id)} title={tab.label} desc={tab.description} icon={tab.icon} active={activeCategory === tab.id} onClick={() => selectCategory(tab.id)} />
+              <CategoryTab key={tab.id} id={knowledgeTabId(tab.id)} title={tab.id === 'WIKI' ? '위키' : tab.label} desc={tab.description} icon={tab.icon} active={activeCategory === tab.id} onClick={() => selectCategory(tab.id)} />
             ))}
           </TabList>
         }

@@ -1,8 +1,7 @@
 import type { MenuInfo } from '@/types/foundation/menu';
 import { resolveMenuInternalRoute } from './internal-route';
 /* reusable-base:board:start */
-import { knowledgeTabBoard } from '@/app/admin/help/knowledge-tab-boards';
-import { TAB_HUB } from '@/app/admin/help/knowledge-tabs';
+import { knowledgeTabBoard } from '@/config/board-ids';
 /* reusable-base:board:end */
 
 /** ReadonlyURLSearchParams와 URLSearchParams가 공유하는 읽기 계약. */
@@ -60,14 +59,13 @@ export function findActiveMenu(menus: readonly MenuInfo[], pathname: string, sea
       const path = routePath(url.pathname);
       const expectedBoard = url.searchParams.get('bbsId');
       // 게시판 번호가 명시된 메뉴가 같은 게시판의 허브 탭보다 우선한다.
-      let boardPriority = currentBoard && expectedBoard === currentBoard ? 2 : 0;
-      /* reusable-base:board:start */
-      if (currentBoard && !expectedBoard && (TAB_HUB.routes as readonly string[]).includes(path)
-        && ['/admin/community/boards/detail', '/admin/community/boards/insert-board-article', '/admin/community/boards/select-board-list'].includes(currentPath)
-        && knowledgeTabBoard(url.searchParams.get('tab')) === currentBoard) {
-        boardPriority = 1;
-      }
-      /* reusable-base:board:end */
+      const boardPriority = currentBoard && expectedBoard === currentBoard ? 2
+        /* reusable-base:board:start */
+        : currentBoard && !expectedBoard && ['/admin/help', '/admin/help/faq', '/admin/help/qna'].includes(path)
+          && ['/admin/community/boards/detail', '/admin/community/boards/insert-board-article', '/admin/community/boards/select-board-list'].includes(currentPath)
+          && knowledgeTabBoard(url.searchParams.get('tab')) === currentBoard ? 1
+        /* reusable-base:board:end */
+        : 0;
       const boardMatch = boardPriority > 0;
       const exactPath = path === currentPath;
       const pathMatch = exactPath || (path !== '/' && currentPath.startsWith(`${path}/`));
@@ -88,4 +86,16 @@ export function findActiveMenu(menus: readonly MenuInfo[], pathname: string, sea
     }
   }
   return best?.match ?? null;
+}
+
+/** 메뉴 자체를 연 경우와 그 아래의 작성·상세 화면을 구분한다. 하위 화면만 마지막 단계를 덧붙인다. */
+export function activeMenuTrail(menus: readonly MenuInfo[], pathname: string, search: string) {
+  const match = findActiveMenu(menus, pathname, new URLSearchParams(search));
+  const items = (match?.path ?? []).map((menu) => ({
+    name: menu.menuNm,
+    href: resolveMenuInternalRoute(menu) ?? undefined,
+  }));
+  const href = items.at(-1)?.href;
+  const exactMatch = !!href && routePath(new URL(href, 'https://egov.invalid').pathname) === routePath(pathname || '/');
+  return { items, exactMatch };
 }

@@ -4,8 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMenuAuthorizationScope } from '@/hooks/api/use-menu-authorization-scope';
 import { findActiveMenu } from '@/lib/navigation/active-menu';
 import { resolveMenuInternalRoute } from '@/lib/navigation/internal-route';
-import { menuKeys } from '@/queries/menu-keys';
-import { menuService } from '@/services/business/user/MenuService';
+import { headMenuQuery } from '@/queries/head-menu-query';
 import { TAB_HUB } from '@/app/admin/help/knowledge-tabs';
 
 /** 운영 게시물 탭·댓글 관리·문의 내역에서 온 경우에도 목록 조건과 스크롤을 복원한다. */
@@ -24,8 +23,7 @@ export const BOARD_LIST_ORIGINS = [
 export function useBoardMenu(bbsId: string | null | undefined) {
   const { scope } = useMenuAuthorizationScope();
   const { data: menus } = useQuery({
-    queryKey: menuKeys.head(scope),
-    queryFn: () => menuService.getHeadMenus(),
+    ...headMenuQuery(scope),
     enabled: false,
     placeholderData: undefined,
   });
