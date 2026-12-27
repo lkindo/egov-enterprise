@@ -6,18 +6,18 @@ type FilterToggleProps = {
   label: string;
   checked: boolean;
   onCheckedChange: (next: boolean) => void;
-  role?: 'checkbox' | 'button';
+  ariaRole?: 'checkbox' | 'button';
 };
 
 /** 조회 조건 한 개를 즉시 켜고 끈다. 체크박스와 누름 단추의 기존 키보드 동작과 상태 읽기를 구분한다. */
-export function FilterToggle({ label, checked, onCheckedChange, role = 'checkbox' }: FilterToggleProps) {
-  const isCheckbox = role === 'checkbox';
+export function FilterToggle({ label, checked, onCheckedChange, ariaRole = 'checkbox' }: FilterToggleProps) {
+  const isCheckbox = ariaRole === 'checkbox';
   const Icon = checked ? SquareCheck : Square;
   return (
     <Button
       type="button"
       variant="outline"
-      role={role}
+      role={ariaRole}
       aria-label={label}
       aria-checked={isCheckbox ? checked : undefined}
       aria-pressed={isCheckbox ? undefined : checked}

@@ -431,7 +431,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
             onReset={handleResetFilters}
           >
             {activeCategory === 'QNA' && (
-              <FilterToggle role="button" label="미해결만" checked={unsolvedOnly} onCheckedChange={toggleUnsolvedOnly} />
+              <FilterToggle ariaRole="button" label="미해결만" checked={unsolvedOnly} onCheckedChange={toggleUnsolvedOnly} />
             )}
           </KeywordFilter>
         }
