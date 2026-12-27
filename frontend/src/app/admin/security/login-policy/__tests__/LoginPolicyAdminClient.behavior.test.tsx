@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import LoginPolicyAdminClient from '../LoginPolicyAdminClient';
@@ -43,14 +43,24 @@ vi.mock('@/components/ui/hub/HubSectionCard', () => ({
 vi.mock('@/components/ui/hub/HubStatusBadge', () => ({ HubStatusBadge: () => <span /> }));
 vi.mock('@/app/components/ui/standard-data-table', () => ({
   // 표 이름(accessibleLabel)은 실제 표에서 caption·스크롤 영역 이름이 된다 — mock 은 그 값을 영역 이름으로 옮겨 보인다.
-  StandardDataTable: ({ columns, data, accessibleLabel }: {
+  StandardDataTable: ({ columns, data, accessibleLabel, emptyMessage, serverSort }: {
     columns: Array<{ accessor: (item: Record<string, unknown>) => ReactNode }>;
     data: Array<Record<string, unknown>>;
     accessibleLabel?: string;
+    emptyMessage?: string;
+    serverSort?: { sortBy?: string; sortDir?: 'asc' | 'desc'; onSortChange: (next: { sortBy?: string; sortDir?: 'asc' | 'desc' }) => void };
   }) => (
-    <section aria-label={accessibleLabel}>{data.map((item, row) => columns.map((column, index) => (
-      <div key={`${row}-${index}`}>{column.accessor(item)}</div>
-    )))}</section>
+    <section aria-label={accessibleLabel}>
+      {serverSort ? (
+        <button type="button" data-testid="mock-sort-name" onClick={() => serverSort.onSortChange({ sortBy: 'userNm', sortDir: 'desc' })}>
+          성명 내림차순 정렬
+        </button>
+      ) : null}
+      {data.length === 0 && emptyMessage ? <p data-testid="mock-empty-message">{emptyMessage}</p> : null}
+      {data.map((item, row) => columns.map((column, index) => (
+        <div key={`${row}-${index}`}>{column.accessor(item)}</div>
+      )))}
+    </section>
   ),
 }));
 vi.mock('@/components/ui/dialog', () => ({
@@ -345,5 +355,60 @@ describe('LoginPolicyAdminClient validation behavior', () => {
     expect(await screen.findByRole('button', { name: '신규 사용자 로그인 정책 수정' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '테스트 사용자 로그인 정책 수정' })).toBeNull();
     expect(screen.queryByRole('button', { name: '테스트 사용자 로그인 정책 해제' })).toBeNull();
+  });
+
+  it('정책 상태·계정 제한 필터와 허용목록 서버 정렬(userNm)을 전달하고 칩·복구 막대로 해제한다', async () => {
+    renderClient();
+    await screen.findByText('테스트 사용자');
+
+    fireEvent.change(screen.getByRole('combobox', { name: '정책 상태' }), { target: { value: 'Y' } });
+    fireEvent.change(screen.getByRole('combobox', { name: '계정 제한' }), { target: { value: 'N' } });
+    await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, regYn: 'Y', lmtYn: 'N' }),
+    ));
+
+    fireEvent.click(screen.getByTestId('mock-sort-name'));
+    await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, regYn: 'Y', lmtYn: 'N', sortBy: 'userNm', sortDir: 'desc' }),
+    ));
+
+    const details = screen.getByTestId('work-list-filter') as HTMLDetailsElement;
+    fireEvent.click(details.querySelector('summary')!);
+    expect(details.open).toBe(false);
+    const chipList = screen.getByTestId('work-list-active-filters');
+    fireEvent.click(within(chipList).getByRole('button', { name: '정책 상태: 설정됨 해제' }));
+    await waitFor(() => {
+      const last = mocks.list.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+      expect(last).not.toHaveProperty('regYn');
+      expect(last).toMatchObject({ page: 1, lmtYn: 'N', sortBy: 'userNm', sortDir: 'desc' });
+    });
+
+    fireEvent.click(details.querySelector('summary')!);
+    mocks.list.mockResolvedValue({ list: [], total: 0, totalPage: 0 });
+    fireEvent.change(screen.getByRole('textbox', { name: '사용자 ID 또는 성명 검색' }), { target: { value: 'none' } });
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+
+    const bar = await screen.findByTestId('empty-recovery-bar');
+    expect(within(bar).getByRole('button', { name: '검색어만 해제' })).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: '필터 조건만 해제' })).toBeInTheDocument();
+    fireEvent.click(within(bar).getByRole('button', { name: '조건 모두 지우기' }));
+    await waitFor(() => {
+      const last = mocks.list.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+      expect(last).toMatchObject({ page: 1, searchKeyword: '', sortBy: 'userNm', sortDir: 'desc' });
+      expect(last).not.toHaveProperty('regYn');
+      expect(last).not.toHaveProperty('lmtYn');
+    });
+  });
+
+  it('검색어 없이 필터만 걸어 0건이면 기간이 아니라 조건에 맞는 사용자가 없다고 알린다', async () => {
+    renderClient();
+    await screen.findByText('테스트 사용자');
+
+    mocks.list.mockResolvedValue({ list: [], total: 0, totalPage: 0 });
+    fireEvent.change(screen.getByRole('combobox', { name: '계정 제한' }), { target: { value: 'Y' } });
+
+    const msg = await screen.findByTestId('mock-empty-message');
+    expect(msg).toHaveTextContent('조건에 맞는 사용자가 없습니다.');
+    expect(msg).not.toHaveTextContent('기간');
   });
 });

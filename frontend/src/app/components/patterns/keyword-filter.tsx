@@ -131,6 +131,11 @@ export function KeywordFilter({
     setDraft(value);
   }
 
+  const hasCustomRowLayout = Boolean(className)
+    && leading === undefined
+    && searchConditions === undefined
+    && advanced === undefined
+    && footer === undefined;
   const isHybrid =
     leading !== undefined
     || searchConditions !== undefined
@@ -263,7 +268,7 @@ export function KeywordFilter({
       // 조회 조건이다 — 저장할 변경이 아니므로 모달의 미저장 확인이 이 입력을 세지 않는다(useUnsavedCloseGuard).
       role="search"
       aria-label={landmarkLabel}
-      className={cn(isHybrid ? 'flex flex-col gap-2' : 'flex flex-wrap items-end gap-2', className)}
+      className={cn(isHybrid ? 'flex flex-col gap-2' : 'flex flex-wrap items-end gap-2', !(isHybrid && hasCustomRowLayout) && className)}
       onSubmit={(event) => {
         event.preventDefault();
         onSearch(draft.trim());
@@ -271,6 +276,13 @@ export function KeywordFilter({
     >
       {isHybrid ? (
         <>
+          {hasCustomRowLayout ? (
+            <div className={cn('flex flex-wrap items-end gap-2', className)}>
+              {keywordControl}
+              {children}
+              {submitActions}
+            </div>
+          ) : (
           <div className={cn('flex flex-wrap gap-2', rowAlignment)}>
             {leading}
             {/* 검색창과 단추가 함께 다음 줄로 넘어가되, 그보다 좁은 창에서는 묶음 안에서도 줄을 바꾼다. */}
@@ -304,6 +316,7 @@ export function KeywordFilter({
               {submitActions}
             </div>
           </div>
+          )}
 
           {advanced && advancedOpen && (
             <div

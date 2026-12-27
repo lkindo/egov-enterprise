@@ -58,6 +58,7 @@ const listTable = () => screen.getByRole('table', { name: '사용자 분류 그�
 describe('사용자 분류 그룹 목록 — 쪽을 옮기는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
   });
 
   it('다음 쪽 응답을 기다리는 동안 직전 쪽 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {

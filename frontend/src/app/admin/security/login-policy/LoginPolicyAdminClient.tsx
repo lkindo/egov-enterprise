@@ -1,20 +1,22 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
-import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
+import { StandardDataTable, Column, type ServerSortState } from '@/app/components/ui/standard-data-table';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { isConflictError } from '@/lib/query/list-query-defaults';
 import { loginPolicyAdminService, LoginPolicy } from '@/services/foundation/system/LoginPolicyAdminService';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-;
 import { Switch } from '@/components/ui/switch';
 import { Clock, Globe, RefreshCcw, Settings2, Timer, Trash2, User } from 'lucide-react';
 import { useAppForm } from '@/hooks/useAppForm';
@@ -146,9 +148,23 @@ export default function LoginPolicyAdminClient() {
    * '데이터 없음'으로 위장됐다(토스트만 뜨고 화면은 정상처럼 보임).
    */
   const [searchKeyword, setSearchKeyword] = useState('');
+  const [resetToken, setResetToken] = useState(0);
+  // PII 화면(사용자 ID·성명): 검색어와 조건은 sessionStorage 에 저장하지 않고 메모리에만 둔다.
+  const [regYnFilter, setRegYnFilter] = useState<'Y' | 'N' | ''>('');
+  const [lmtYnFilter, setLmtYnFilter] = useState<'Y' | 'N' | ''>('');
+  const [sortState, setSortState] = useState<ServerSortState>({});
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [page, setPage] = useState(1);
   /** 페이지당 건수(A1 필수). 크기는 반드시 queryKey 에 실어야 컨트롤이 조용히 죽지 않는다. */
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
+  const hasFilter = Boolean(regYnFilter || lmtYnFilter);
+  const handleResetAll = () => {
+    setSearchKeyword('');
+    setRegYnFilter('');
+    setLmtYnFilter('');
+    setResetToken((prev) => prev + 1);
+    setPage(1);
+  };
 
   const form = useAppForm<typeof loginPolicySchema>(loginPolicySchema, {
     defaultValues: {
@@ -170,13 +186,25 @@ export default function LoginPolicyAdminClient() {
    * 목록 조회. 서버는 @ModelAttribute BaseSearchDto(page 1부터 / size / searchKeyword)로 받는다(ADR-0036).
    * 표의 번호를 그대로 보낸다.
    */
-  const { data: pageData, isPending: isListPending, error, refetch, isPlaceholderData, isFetching } = useQuery({
-    queryKey: [...LOGIN_POLICIES_QUERY_KEY, page, searchKeyword, pageSize],
+  const { data: pageData, isPending: isListPending, isSuccess, error, refetch, isPlaceholderData, isFetching } = useQuery({
+    queryKey: [...LOGIN_POLICIES_QUERY_KEY, page, searchKeyword, pageSize, regYnFilter, lmtYnFilter, sortState.sortBy ?? '', sortState.sortDir ?? ''],
     queryFn: () => loginPolicyAdminService.getLoginPolicyList({
       page,
       size: pageSize,
       searchKeyword,
+      ...(regYnFilter ? { regYn: regYnFilter } : {}),
+      ...(lmtYnFilter ? { lmtYn: lmtYnFilter } : {}),
+      ...(sortState.sortBy === 'userId' || sortState.sortBy === 'userNm'
+        ? { sortBy: sortState.sortBy, sortDir: sortState.sortDir ?? 'asc' }
+        : {}),
     }),
+  });
+  const isClamping = useQueryPageClamp({
+    query: { data: pageData, isSuccess, isFetching, isPlaceholderData },
+    page,
+    size: pageSize,
+    keyForPage: (targetPage) => [...LOGIN_POLICIES_QUERY_KEY, targetPage, searchKeyword, pageSize, regYnFilter, lmtYnFilter, sortState.sortBy ?? '', sortState.sortDir ?? ''],
+    onPageChange: setPage,
   });
 
   const data: LoginPolicy[] = pageData?.list || [];
@@ -279,12 +307,14 @@ export default function LoginPolicyAdminClient() {
     {
       header: '사용자명',
       sortKey: 'userNm',
+      serverSortKey: 'userNm',
       className: 'w-32',
       accessor: (item) => <span className="font-semibold text-foreground">{item.userNm || '-'}</span>,
     },
     {
       header: '사용자 ID',
       sortKey: 'userId',
+      serverSortKey: 'userId',
       className: 'w-40',
       accessor: (item) => <span className="tabular-nums text-muted-foreground">{item.userId}</span>,
     },
@@ -373,6 +403,43 @@ export default function LoginPolicyAdminClient() {
 
   const otpEnabledCount = data.filter(p => p.otpUseYn === 'Y').length;
   const restrictedCount = data.filter(p => p.lmtYn === 'Y').length;
+  const trimmedKeyword = searchKeyword.trim();
+  const activeFilters: ActiveFilterChip[] = [];
+  if (trimmedKeyword) {
+    activeFilters.push({
+      id: 'keyword',
+      label: `검색: ${trimmedKeyword}`,
+      onClear: () => { setSearchKeyword(''); setResetToken((prev) => prev + 1); setPage(1); },
+    });
+  }
+  if (regYnFilter) {
+    activeFilters.push({
+      id: 'regYn',
+      label: `정책 상태: ${regYnFilter === 'Y' ? '설정됨' : '미설정'}`,
+      onClear: () => { setRegYnFilter(''); setPage(1); },
+    });
+  }
+  if (lmtYnFilter) {
+    activeFilters.push({
+      id: 'lmtYn',
+      label: `계정 제한: ${lmtYnFilter === 'Y' ? '제한됨' : '정상'}`,
+      onClear: () => { setLmtYnFilter(''); setPage(1); },
+    });
+  }
+  const showEmptyRecovery = !isListPending && !error && !isClamping && data.length === 0 && (Boolean(trimmedKeyword) || hasFilter);
+  const recoveryActions: EmptyRecoveryAction[] = [];
+  if (showEmptyRecovery && trimmedKeyword && hasFilter) {
+    recoveryActions.push({
+      id: 'clear-keyword',
+      label: '검색어만 해제',
+      onClick: () => { setSearchKeyword(''); setResetToken((prev) => prev + 1); setPage(1); },
+    });
+    recoveryActions.push({
+      id: 'clear-filters',
+      label: '필터 조건만 해제',
+      onClick: () => { setRegYnFilter(''); setLmtYnFilter(''); setPage(1); },
+    });
+  }
 
   return (
     <WorkListPage
@@ -380,15 +447,50 @@ export default function LoginPolicyAdminClient() {
       description="사이트 전체의 2단계 인증과 사용자별 접속 IP·허용 시간대·접속 제한을 관리합니다. 목록은 전체 사용자이며 정책이 설정된 계정만 해제할 수 있습니다."
       scopeSettings={<MfaSitePolicyCard />}
       breadcrumbItems={[{ label: '권한 보안' }, { label: '로그인 정책 관리' }]}
+      filterStateKey="security-login-policy"
       totalCount={countsKnown ? total : undefined}
+      activeFilters={activeFilters}
       filter={(
         // ⚠ 이 접근 이름은 e2e(security-administration)가 셀렉터로 쓴다 — 보이는 라벨과 같게 둔다(WCAG 2.5.3).
         <KeywordFilter
           label="사용자 ID 또는 성명 검색"
           placeholder="사용자 ID 또는 성명"
           value={searchKeyword}
+          resetToken={resetToken}
+          inputRef={searchInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
           onSearch={(next) => { setSearchKeyword(next); setPage(1); }}
-        />
+          onReset={handleResetAll}
+        >
+          <FilterSelect
+            label="정책 상태"
+            value={regYnFilter}
+            onChange={(event) => {
+              const next = event.target.value;
+              setRegYnFilter(next === 'Y' || next === 'N' ? next : '');
+              setPage(1);
+            }}
+          >
+            <option value="">전체</option>
+            <option value="Y">설정됨</option>
+            <option value="N">미설정</option>
+          </FilterSelect>
+          <FilterSelect
+            label="계정 제한"
+            value={lmtYnFilter}
+            onChange={(event) => {
+              const next = event.target.value;
+              setLmtYnFilter(next === 'Y' || next === 'N' ? next : '');
+              setPage(1);
+            }}
+          >
+            <option value="">전체</option>
+            <option value="Y">제한됨</option>
+            <option value="N">정상</option>
+          </FilterSelect>
+        </KeywordFilter>
       )}
       toolbarActions={(
         <>
@@ -425,7 +527,8 @@ export default function LoginPolicyAdminClient() {
         error={error as Error | null}
         onRetry={() => refetch()}
         keyField="userId"
-        emptyMessage={emptyResultMessage(searchKeyword, '조회된 사용자가 없습니다.')}
+        emptyMessage={hasFilter && !searchKeyword.trim() ? '조건에 맞는 사용자가 없습니다.' : emptyResultMessage(searchKeyword, '조회된 사용자가 없습니다.')}
+        serverSort={{ ...sortState, onSortChange: (next) => { setSortState(next); setPage(1); } }}
         // 업무형 화면은 표 진입 애니메이션을 두지 않는다(카탈로그 §3 금지 목록).
         // ⚠ 총 건수는 셸의 결과 툴바가 단독으로 소유한다 — 여기 totalCount 를 다시 넘기면
         //   같은 수치가 표 위아래로 두 번 나온다(work-list-adoption-census 가 red 로 막는다).
@@ -438,6 +541,13 @@ export default function LoginPolicyAdminClient() {
           onPageChange: (p) => setPage(p),
         }}
       />
+      {showEmptyRecovery && (
+        <EmptyRecoveryBar
+          actions={recoveryActions}
+          onResetAll={handleResetAll}
+          focusTargetRef={searchInputRef}
+        />
+      )}
 
       {/* Edit Modal */}
       <Dialog
@@ -471,14 +581,14 @@ export default function LoginPolicyAdminClient() {
           </div>
 
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onFormSubmit)} className="p-10 space-y-8" noValidate>
+            <form onSubmit={form.handleSubmit(onFormSubmit)} className="space-y-5 p-6" noValidate>
               <FormErrorSummary labels={LOGIN_POLICY_FORM_LABELS} onNavigate={form.focusError} />
-              <div className="grid grid-cols-2 gap-8">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="ipAddr"
                   render={({ field }) => (
-                    <FormItem className="col-span-2">
+                    <FormItem className="sm:col-span-2">
                       <FormLabel className="text-xs font-bold">접속 제한 IP</FormLabel>
                       <div className="relative group">
                         <Globe className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors" size={18} />
@@ -526,7 +636,7 @@ export default function LoginPolicyAdminClient() {
                   )}
                 />
 
-                <div className="col-span-2 p-6 rounded-lg bg-muted border border-border space-y-6">
+                <div className="space-y-6 rounded-lg border border-border bg-muted p-6 sm:col-span-2">
                   <FormField
                     control={form.control}
                     name="lmtYn"

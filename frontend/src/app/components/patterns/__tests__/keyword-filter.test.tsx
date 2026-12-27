@@ -187,6 +187,51 @@ describe('KeywordFilter opt-in 하이브리드 확장', () => {
     expect(submit).toHaveAccessibleDescription('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.');
   });
 
+  it('showDraftNotice 와 커스텀 className 을 함께 주면 행 배치 클래스는 입력·추가 조건·단추 묶음에 유지하고 알림은 그 아래에 둔다', async () => {
+    const user = userEvent.setup();
+    render(
+      <KeywordFilter
+        label="사용자 검색"
+        value=""
+        className="grid grid-cols-2"
+        showDraftNotice
+        onSearch={() => undefined}
+      >
+        <select aria-label="계정 상태">
+          <option value="">전체</option>
+        </select>
+      </KeywordFilter>,
+    );
+
+    const form = screen.getByRole('search');
+    const row = form.firstElementChild as HTMLElement;
+    expect(row).toHaveClass('grid', 'grid-cols-2');
+    expect(row).toContainElement(screen.getByRole('textbox', { name: '사용자 검색' }));
+    expect(row).toContainElement(screen.getByRole('combobox', { name: '계정 상태' }));
+    expect(row).toContainElement(screen.getByRole('button', { name: '조회' }));
+    expect(form).not.toHaveClass('grid-cols-2');
+    const status = screen.getByRole('status');
+    expect(row).not.toContainElement(status);
+    await user.type(screen.getByRole('textbox', { name: '사용자 검색' }), 'kim');
+    expect(status).toHaveTextContent('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.');
+  });
+
+  it('footer 와 className 을 함께 주면 className(@container 등)을 폼에 그대로 유지한다', () => {
+    render(
+      <KeywordFilter
+        label="성명"
+        value=""
+        className="@container"
+        footer={<span>보조 안내</span>}
+        onSearch={() => undefined}
+      />,
+    );
+
+    const form = screen.getByRole('search');
+    expect(form).toHaveClass('@container', 'flex', 'flex-col', 'gap-2');
+    expect(screen.getByText('보조 안내')).toBeInTheDocument();
+  });
+
   it('leading·searchConditions·advanced·footer 를 opt-in 으로 렌더하고 접이식 상세 조건을 토글한다', async () => {
     const user = userEvent.setup();
     const onConditionChange = vi.fn();

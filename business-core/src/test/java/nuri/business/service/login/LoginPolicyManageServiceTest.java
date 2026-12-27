@@ -86,7 +86,7 @@ class LoginPolicyManageServiceTest {
         nuri.business.domain.login.LoginPolicySearchResult res2 = nuri.business.domain.login.LoginPolicySearchResult.builder()
                 .userId("USER2").userNm("Name2").regYn("N").build();
         
-        given(loginPolicyRepository.searchLoginPolicies(any(), any(Pageable.class))).willReturn(new PageImpl<>(List.of(res1, res2)));
+        given(loginPolicyRepository.searchLoginPolicies(any(), any(), any(Pageable.class))).willReturn(new PageImpl<>(List.of(res1, res2)));
 
         List<LoginPolicyDto> result = loginPolicyManageService.selectLoginPolicyList(searchVO);
 
@@ -1407,15 +1407,36 @@ class LoginPolicyManageServiceTest {
         BaseSearchDto vo = new BaseSearchDto();
         vo.setPageIndex(3);
         vo.setPageUnit(0);
-        given(loginPolicyRepository.searchLoginPolicies(any(), any(Pageable.class)))
+        given(loginPolicyRepository.searchLoginPolicies(any(), any(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of()));
 
         loginPolicyManageService.selectLoginPolicyList(vo);
 
         org.mockito.ArgumentCaptor<Pageable> captor = org.mockito.ArgumentCaptor.forClass(Pageable.class);
-        verify(loginPolicyRepository).searchLoginPolicies(any(), captor.capture());
+        verify(loginPolicyRepository).searchLoginPolicies(any(), any(), captor.capture());
         assertEquals(2, captor.getValue().getPageNumber(), "1-based 3페이지는 0-based 2");
         assertEquals(10, captor.getValue().getPageSize(), "pageUnit 0 이면 기본 10");
+    }
+
+    @Test
+    @DisplayName("목록 조회: 필터와 허용목록 정렬을 저장소에 그대로 전달한다")
+    void selectLoginPolicyPagePassesFilterAndSort() {
+        BaseSearchDto vo = new BaseSearchDto();
+        vo.setPage(2);
+        vo.setSize(20);
+        vo.setSearchKeyword("kim");
+        var filter = nuri.business.domain.login.LoginPolicyListFilter.of("Y", "N");
+        var sort = org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "userNm");
+        given(loginPolicyRepository.searchLoginPolicies(eq("kim"), eq(filter), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of()));
+
+        loginPolicyManageService.selectLoginPolicyPage(vo, filter, sort);
+
+        org.mockito.ArgumentCaptor<Pageable> captor = org.mockito.ArgumentCaptor.forClass(Pageable.class);
+        verify(loginPolicyRepository).searchLoginPolicies(eq("kim"), eq(filter), captor.capture());
+        assertEquals(1, captor.getValue().getPageNumber());
+        assertEquals(20, captor.getValue().getPageSize());
+        assertEquals(sort, captor.getValue().getSort());
     }
 
     /** [V2_155] 버전을 싣지 않은 수정 요청에 저장된 행과 같은 버전(0)을 싣는다 — 버전 대조는 전용 시험이 본다. */

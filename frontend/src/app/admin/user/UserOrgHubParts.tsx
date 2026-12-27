@@ -552,7 +552,7 @@ function formatUserGroups(detailQuery: {
 export const COMMON_USER_COLUMNS: Column<UserManage>[] = [
   {
     header: '이름',
-    // 사용자 탭은 서버가 목록 전체로 정렬한다(Wave 4). 부재 탭은 서버 정렬을 주지 않아 현재 페이지 정렬이다.
+    // 사용자·부재 탭 모두 서버가 목록 전체로 정렬한다(userId·userNm 공통, crtDt 는 사용자 탭 전용).
     sortKey: 'userNm',
     serverSortKey: 'userNm',
     className: 'break-keep [overflow-wrap:anywhere]',
