@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ createDraft: vi.fn(), resubmit: vi.fn(), getDetail: vi.fn(), getTaskTypes: vi.fn(), getForms: vi.fn(), getLineSuggestions: vi.fn(), checkApprovers: vi.fn(),
   listTemporaryDrafts: vi.fn(), getTemporaryDraft: vi.fn(), createTemporaryDraft: vi.fn(), updateTemporaryDraft: vi.fn(), deleteTemporaryDraft: vi.fn(),
@@ -62,7 +62,10 @@ const chooseForm = async (value: string) => {
 };
 
 describe('결재 입력 양식', () => {
+  afterEach(() => { vi.useRealTimers(); });
   beforeEach(() => {
+    // 최종 확인에는 오늘이 기안일로 함께 나온다. 오늘이 양식의 날짜와 같으면 같은 글이 두 번 나와 어느 쪽인지 가릴 수 없다.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T12:00:00+09:00') });
     for (const mock of Object.values(mocks)) mock.mockReset();
     mocks.getTaskTypes.mockResolvedValue([{ dtlCd: '01', dtlCdNm: '일반', useYn: 'Y' }]);
     mocks.getForms.mockResolvedValue([LEAVE]);
