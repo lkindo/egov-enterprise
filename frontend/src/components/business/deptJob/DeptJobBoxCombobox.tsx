@@ -111,8 +111,8 @@ export function DeptJobBoxCombobox({
           aria-expanded={open}
           data-testid="dept-job-box-combobox"
           className={cn(
-            'inline-flex h-[var(--control-h)] min-w-[11rem] max-w-[16rem] items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-[length:var(--font-size-body)] font-medium text-foreground shadow-xs transition-colors',
-            'hover:bg-muted focus-visible:outline-hidden focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]',
+            'inline-flex h-full min-w-0 flex-1 items-center justify-between gap-2 bg-background px-2 text-[length:var(--font-size-body)] font-medium text-foreground transition-colors',
+            'hover:bg-muted focus-visible:outline-hidden focus-visible:-outline-offset-2',
           )}
         >
           <span className="truncate">{triggerText}</span>

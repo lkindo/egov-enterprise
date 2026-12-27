@@ -41,6 +41,8 @@ export interface KeywordFilterProps {
   /** 입력 라벨. 무엇으로 검색되는지 적는다(예: `제목·작성자`). */
   label: string;
   placeholder?: string;
+  /** 추가 조건에 맞춘 폼 배치. */
+  className?: string;
   /** 검색 대상이나 일치 방식에 추가 설명이 필요한 경우에만 지정한다. */
   searchHint?: string;
   /** 글 번호처럼 숫자만으로 의미를 구분하기 어려운 조건은 라벨을 계속 표시한다. */
@@ -88,6 +90,7 @@ export interface KeywordFilterProps {
 export function KeywordFilter({
   label,
   placeholder,
+  className,
   searchHint,
   showLabel = false,
   maxLength,
@@ -262,7 +265,7 @@ export function KeywordFilter({
       // 조회 조건이다 — 저장할 변경이 아니므로 모달의 미저장 확인이 이 입력을 세지 않는다(useUnsavedCloseGuard).
       role="search"
       aria-label={landmarkLabel}
-      className={isHybrid ? 'flex flex-col gap-2' : 'flex flex-wrap items-end gap-2'}
+      className={cn(isHybrid ? 'flex flex-col gap-2' : 'flex flex-wrap items-end gap-2', className)}
       onSubmit={(event) => {
         event.preventDefault();
         onSearch(draft.trim());

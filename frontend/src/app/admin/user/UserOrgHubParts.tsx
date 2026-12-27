@@ -22,7 +22,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { type LucideIcon, Building2, ChevronRight, GripVertical, Info, RefreshCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
 import { useOverflowRegion } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import type { UserManage } from '@/types/foundation/user';
@@ -508,7 +508,6 @@ export const USER_LOCK_FILTER_OPTIONS = [
   { value: 'Y', label: '잠김' },
   { value: 'N', label: '잠기지 않음' },
 ] as const;
-const FILTER_SELECT_CLASS = 'px-2';
 
 export function formatDeptMembersLabel(deptMembersQuery: {
   isError: boolean;
@@ -650,47 +649,41 @@ export function UserListFilterFields({
 }) {
   return (
     <>
-      <div className="space-y-1">
-        <label htmlFor={`${userFilterId}-status`} className="block text-[length:var(--font-size-body)] font-medium">계정 상태</label>
-        <NativeSelect
-          id={`${userFilterId}-status`}
-          value={userFilters.userSttsCd}
-          onChange={(event) => onChangeFilter({ userSttsCd: event.target.value })}
-          className={FILTER_SELECT_CLASS}
-        >
-          <option value="">전체</option>
-          {Object.entries(USER_STATUS_LABELS).map(([code, status]) => (
-            <option key={code} value={code}>{status.label}</option>
-          ))}
-        </NativeSelect>
-      </div>
-      <div className="space-y-1">
-        <label htmlFor={`${userFilterId}-dept`} className="block text-[length:var(--font-size-body)] font-medium">소속 부서</label>
-        <NativeSelect
-          id={`${userFilterId}-dept`}
-          value={userFilters.ognzId}
-          onChange={(event) => onChangeFilter({ ognzId: event.target.value })}
-          className={cn(FILTER_SELECT_CLASS, 'max-w-[14rem]')}
-        >
-          <option value="">전체</option>
-          {(departments || []).filter((dept) => dept?.ognzId).map((dept) => (
-            <option key={dept.ognzId} value={dept.ognzId}>{dept.ognzNm || dept.ognzId}</option>
-          ))}
-        </NativeSelect>
-      </div>
-      <div className="space-y-1">
-        <label htmlFor={`${userFilterId}-lock`} className="block text-[length:var(--font-size-body)] font-medium">로그인 잠금</label>
-        <NativeSelect
-          id={`${userFilterId}-lock`}
-          value={userFilters.lckYn}
-          onChange={(event) => onChangeFilter({ lckYn: event.target.value })}
-          className={FILTER_SELECT_CLASS}
-        >
-          {USER_LOCK_FILTER_OPTIONS.map((option) => (
-            <option key={option.value || 'all'} value={option.value}>{option.label}</option>
-          ))}
-        </NativeSelect>
-      </div>
+      <FilterSelect
+        label="계정 상태"
+        className="@max-[31rem]:col-span-full"
+        id={`${userFilterId}-status`}
+        value={userFilters.userSttsCd}
+        onChange={(event) => onChangeFilter({ userSttsCd: event.target.value })}
+      >
+        <option value="">전체</option>
+        {Object.entries(USER_STATUS_LABELS).map(([code, status]) => (
+          <option key={code} value={code}>{status.label}</option>
+        ))}
+      </FilterSelect>
+      <FilterSelect
+        label="소속 부서"
+        className="@max-[31rem]:col-span-full"
+        id={`${userFilterId}-dept`}
+        value={userFilters.ognzId}
+        title={userFilters.ognzId ? departmentLabel(userFilters.ognzId, departments) : undefined}
+        onChange={(event) => onChangeFilter({ ognzId: event.target.value })}
+      >
+        <option value="">전체</option>
+        {(departments || []).filter((dept) => dept?.ognzId).map((dept) => (
+          <option key={dept.ognzId} value={dept.ognzId}>{dept.ognzNm || dept.ognzId}</option>
+        ))}
+      </FilterSelect>
+      <FilterSelect
+        label="로그인 잠금"
+        id={`${userFilterId}-lock`}
+        value={userFilters.lckYn}
+        onChange={(event) => onChangeFilter({ lckYn: event.target.value })}
+      >
+        {USER_LOCK_FILTER_OPTIONS.map((option) => (
+          <option key={option.value || 'all'} value={option.value}>{option.label}</option>
+        ))}
+      </FilterSelect>
     </>
   );
 }

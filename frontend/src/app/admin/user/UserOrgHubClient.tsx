@@ -44,7 +44,7 @@ import {
   buildStandardUserColumns, COMMON_USER_COLUMNS, EMPTY_USER_FILTERS, OrgPolicyPanel,
   USER_LOCK_FILTER_OPTIONS, USER_STATUS_LABELS, UserListFilterFields, UserOrgDetailPanel, type UserListFilters,
 } from './UserOrgHubParts';
-import { UserOrgFilterBar, UserOrgTabNav } from './UserOrgListControls';
+import { USER_FILTER_LAYOUT, UserOrgFilterBar, UserOrgTabNav } from './UserOrgListControls';
 import { UserOrgHeaderAction, UserOrgToolbarActions } from './UserOrgToolbarActions';
 import { useDeptTree } from './useDeptTree';
 import { useUserOrgAbsences } from './useUserOrgAbsences';
@@ -521,6 +521,8 @@ export default function UserOrgHubClient({
           <KeywordFilter
             label={isDeptTab ? '부서 검색' : '사용자 검색'}
             searchHint={isDeptTab ? '부서명' : '사용자 이름·로그인 ID'}
+            placeholder={activeTab === 'USERS' ? '이름·로그인 ID' : undefined}
+            className={activeTab === 'USERS' ? USER_FILTER_LAYOUT : undefined}
             value={searchKeyword}
             onSearch={(next) => { setSearchKeyword(next); if (isDeptTab) setSelectedItemId(null); if (userPage !== 1) goToPage(1); }}
             onReset={() => { setSearchKeyword(''); if (activeTab === 'ABSENCES') setFilterAbsent(false); if (isDeptTab) setSelectedItemId(null); else setUserFilters(EMPTY_USER_FILTERS); if (userPage !== 1) goToPage(1); }}

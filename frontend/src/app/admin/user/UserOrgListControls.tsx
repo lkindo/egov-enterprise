@@ -1,5 +1,6 @@
 import { Network, ShieldCheck, UserMinus, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { cn } from '@/lib/utils';
 import { NavButton } from './UserOrgHubParts';
 import type { UserOrgTab } from './user-org-prefetch';
 
@@ -17,6 +18,18 @@ export function UserOrgTabNav({ activeTab, onTabChange }: { activeTab: UserOrgTa
   );
 }
 
+// 검색어와 세 조건이 한 줄에 들어가지 않으면 검색창부터 독립된 행으로 옮긴다.
+export const USER_FILTER_LAYOUT = cn(
+  'grid grid-cols-1 items-center [&>:first-child]:min-w-0 @max-[56rem]:[&>:first-child]:col-span-full',
+  '@min-[19rem]:grid-cols-[minmax(0,1fr)_auto] @min-[31rem]:grid-cols-2',
+  '@min-[43rem]:grid-cols-[max-content_minmax(0,1fr)_max-content_auto]',
+  '@min-[56rem]:grid-cols-[minmax(0,1fr)_max-content_min(22%,16rem)_max-content_auto]',
+  '@max-[43rem]:[&>div>label:not(.sr-only)]:w-[4.75rem] @max-[43rem]:[&>div>label:not(.sr-only)]:px-1.5',
+  '@max-[31rem]:[&_select]:text-xs',
+  '@max-[43rem]:[&>:last-child>button]:flex-1 @max-[43rem]:[&>:last-child>button]:px-2',
+  '@max-[43rem]:[&>:last-child>button]:text-[length:var(--font-size-body)]',
+);
+
 /** 조회 조건의 배치와 부서 탭의 검색 안내. */
 export function UserOrgFilterBar({ isDeptTab, children }: { isDeptTab: boolean; children: ReactNode }) {
   return (
@@ -24,7 +37,7 @@ export function UserOrgFilterBar({ isDeptTab, children }: { isDeptTab: boolean; 
           {/* ⚠ min-width 는 sm 이상에서만 건다 — 320px 뷰포트에서 14rem(224px) 하한이 flex-shrink 를
               무력화해 조회조건 영역이 가로로 넘친다(ui-ux-task-flow-optimization 가이드의 320px 무넘침
               의무). 종전 검색 입력에는 하한이 없었다. */}
-          <div className="min-w-0 flex-1 sm:min-w-[14rem]">
+          <div className="@container min-w-0 flex-1 sm:min-w-[14rem]">
             {children}
           </div>
           {/* 안내는 라벨·placeholder 로 알 수 없는 사실이 있을 때만 둔다 — 사용자 탭의

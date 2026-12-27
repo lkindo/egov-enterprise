@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { MessageSquare, RefreshCcw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
@@ -323,18 +323,16 @@ export default function CommentModerationClient() {
             }}
             onReset={handleResetAll}
           >
-            <div className="space-y-1">
-              <label htmlFor="comment-board-filter" className="block text-[length:var(--font-size-body)] font-medium">게시판</label>
-              <NativeSelect
-                id="comment-board-filter"
-                value={draft.boardId}
-                onChange={(event) => updateDraft({ boardId: event.target.value })}
-                className="max-w-xs bg-card"
-              >
-                <option value="">전체 게시판</option>
-                {boardChoices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-              </NativeSelect>
-            </div>
+            <FilterSelect
+              label="게시판"
+              className="max-w-[min(20rem,100%)]"
+              id="comment-board-filter"
+              value={draft.boardId}
+              onChange={(event) => updateDraft({ boardId: event.target.value })}
+            >
+              <option value="">전체 게시판</option>
+              {boardChoices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+            </FilterSelect>
           </KeywordFilter>
           {postNumberError && <p role="alert" className="text-[length:var(--font-size-body)] text-destructive-emphasis">{postNumberError}</p>}
         </div>

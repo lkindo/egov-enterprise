@@ -7,7 +7,7 @@ import { RefreshCcw, RotateCcw } from 'lucide-react';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -182,22 +182,18 @@ export default function DurableJobsClient() {
         </Button>
       }
       filter={
-        <div className="min-w-48 space-y-1">
-          <label htmlFor="durable-job-status-filter" className="text-[length:var(--font-size-body)] font-medium">
-            처리 상태
-          </label>
-          <NativeSelect
-            id="durable-job-status-filter"
-            value={statusFilter ?? ''}
-            onChange={(event) => changeStatusFilter(event.target.value)}
-            className="w-full rounded-lg text-sm"
-          >
-            <option value="">전체 상태</option>
-            {Object.entries(STATUS_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </NativeSelect>
-        </div>
+        <FilterSelect
+          label="처리 상태"
+          className="w-full sm:w-64"
+          id="durable-job-status-filter"
+          value={statusFilter ?? ''}
+          onChange={(event) => changeStatusFilter(event.target.value)}
+        >
+          <option value="">전체 상태</option>
+          {Object.entries(STATUS_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </FilterSelect>
       }
     >
       <StandardDataTable

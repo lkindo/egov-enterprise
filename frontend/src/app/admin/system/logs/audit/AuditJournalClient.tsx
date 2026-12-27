@@ -19,7 +19,7 @@ import { StandardModal } from '@/app/components/ui/standard-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { FormErrorSummary } from '@/components/ui/form';
-import { NativeSelect } from '@/components/ui/native-select';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
 import { Textarea } from '@/components/ui/textarea';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
@@ -240,18 +240,16 @@ export default function AuditJournalClient() {
           onSearch={(keyword) => { setActorId(keyword.trim()); setPage(1); }}
           onReset={() => { setActorId(''); setOperation(''); setPeriod(EMPTY_PERIOD); setPage(1); }}
         >
-          <div className="min-w-0 max-w-full space-y-1">
-            <label htmlFor={operationId} className="text-[length:var(--font-size-body)] font-medium">작업 종류</label>
-            <NativeSelect
-              id={operationId}
-              value={operation}
-              onChange={(event) => { setOperation(event.target.value); setPage(1); }}
-              className="block w-full max-w-xs text-sm"
-            >
-              <option value="">전체 작업</option>
-              {operationOptions.map((name) => <option key={name} value={name}>{name}</option>)}
-            </NativeSelect>
-          </div>
+          <FilterSelect
+            label="작업 종류"
+            className="max-w-[min(20rem,100%)]"
+            id={operationId}
+            value={operation}
+            onChange={(event) => { setOperation(event.target.value); setPage(1); }}
+          >
+            <option value="">전체 작업</option>
+            {operationOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+          </FilterSelect>
           <PeriodFilter label="기간(작업 일시)" value={period} onChange={(next) => { setPeriod(next); setPage(1); }} />
         </KeywordFilter>
       }

@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Muta
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
 import { Textarea } from '@/components/ui/textarea';
 import { FormErrorSummary } from '@/components/ui/form';
 import { Check, X, Plus, Trash2, MessageSquareReply, Copy, PencilLine } from 'lucide-react';
@@ -637,22 +637,19 @@ export default function ApprovalHubClient() {
           >
             <PeriodFilter label="요청일" value={period} onChange={(next) => applyListFilter(() => setPeriod(next))} />
             {activeTab !== 'PENDING' && (
-              <div className="space-y-1">
-                <label htmlFor={statusFilterId} className="block text-[length:var(--font-size-body)] font-medium">문서 상태</label>
-                <NativeSelect
-                  id={statusFilterId}
-                  value={statusFilter}
-                  onChange={(event) => {
-                    const next = event.target.value as '' | SanctionStatusCode;
-                    applyListFilter(() => setStatusFilter(next));
-                  }}
-                  className="px-2"
-                >
-                  {STATUS_FILTER_OPTIONS.map((option) => (
-                    <option key={option.value || 'all'} value={option.value}>{option.label}</option>
-                  ))}
-                </NativeSelect>
-              </div>
+              <FilterSelect
+                label="문서 상태"
+                id={statusFilterId}
+                value={statusFilter}
+                onChange={(event) => {
+                  const next = event.target.value as '' | SanctionStatusCode;
+                  applyListFilter(() => setStatusFilter(next));
+                }}
+              >
+                {STATUS_FILTER_OPTIONS.map((option) => (
+                  <option key={option.value || 'all'} value={option.value}>{option.label}</option>
+                ))}
+              </FilterSelect>
             )}
           </KeywordFilter>
           {bulkEligible.length > 1 && (

@@ -3,7 +3,7 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { WORK_FILL_REGION_CLASS } from '@/app/components/patterns/work-fill';
@@ -175,13 +175,15 @@ export function OperationPermissionMatrix({
           <span className="shrink-0">기능 검색</span>
           <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="업무 영역·코드·권한 이름" className="h-[var(--control-h-sm)] w-52" />
         </label>
-        <label className="flex items-center gap-2 text-sm">
-          <span className="shrink-0">업무 분류</span>
-          <NativeSelect className="block h-[var(--control-h-sm)] px-2 text-sm" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
-            <option value="">전체 분류</option>
-            {categories.map((category) => <option key={category.key} value={category.key}>{category.label}</option>)}
-          </NativeSelect>
-        </label>
+        <FilterSelect
+          label="업무 분류"
+          className="h-[var(--control-h-sm)]"
+          value={categoryFilter}
+          onChange={(event) => setCategoryFilter(event.target.value)}
+        >
+          <option value="">전체 분류</option>
+          {categories.map((category) => <option key={category.key} value={category.key}>{category.label}</option>)}
+        </FilterSelect>
         {/* [2026-10-05 반박 리뷰 반영] 도구 줄을 한 줄로 — 결과 수는 거를 때만(거르지 않으면 표시 수와 전체 수가 같다), '보호' 표시의
             뜻은 '이 표 읽는 법'으로 옮겼다. 표가 남은 높이를 더 받는다. */}
         {(query.trim() !== '' || categoryFilter !== '') && <span className="text-sm text-muted-foreground">표시 {visibleRows.length} / 전체 {totalRows}개 영역</span>}
