@@ -4723,6 +4723,7 @@
     {
       "target": "DurableJobAdministrationService#getJobs",
       "policy": "ADMIN_OR_SYSTEM",
+      "parameterCount": 4,
       "mechanisms": [
         {
           "helper": "assertPermission",

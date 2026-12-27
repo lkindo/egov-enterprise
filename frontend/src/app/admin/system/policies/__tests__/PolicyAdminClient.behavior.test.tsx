@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PolicyAdminClient from '../PolicyAdminClient';
 
@@ -65,6 +66,15 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+function renderClient() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <PolicyAdminClient />
+    </QueryClientProvider>,
+  );
+}
+
 describe('PolicyAdminClient validation behavior', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -77,7 +87,7 @@ describe('PolicyAdminClient validation behavior', () => {
 
   it('빈 목록에서 유형 코드·제목·내용으로 첫 정책을 등록하고 다시 조회한다', async () => {
     mocks.getPolicies.mockResolvedValueOnce([]).mockResolvedValueOnce([policy]);
-    render(<PolicyAdminClient />);
+    renderClient();
     await waitFor(() => expect(mocks.getPolicies).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('button', { name: '새 정책 등록' }));
     fireEvent.change(screen.getByRole('textbox', { name: /^정책 유형 코드/ }), { target: { value: 'PRIVACY' } });
@@ -95,7 +105,7 @@ describe('PolicyAdminClient validation behavior', () => {
     const initialRequest = deferred<Array<typeof policy>>();
     const savedPolicy = { ...policy, plcyTtl: '저장된 최신 정책', plcyCn: '<p>저장된 최신 본문</p>' };
     mocks.getPolicies.mockReturnValueOnce(initialRequest.promise).mockResolvedValueOnce([savedPolicy]);
-    render(<PolicyAdminClient />);
+    renderClient();
     await waitFor(() => expect(mocks.getPolicies).toHaveBeenCalledTimes(1));
 
     fireEvent.click(screen.getByRole('button', { name: '새 정책 등록' }));
@@ -116,7 +126,7 @@ describe('PolicyAdminClient validation behavior', () => {
   it('화면을 떠난 뒤 이전 정책 조회가 실패해도 오류 알림을 띄우지 않는다', async () => {
     const request = deferred<Array<typeof policy>>();
     mocks.getPolicies.mockReturnValueOnce(request.promise);
-    const view = render(<PolicyAdminClient />);
+    const view = renderClient();
     await waitFor(() => expect(mocks.getPolicies).toHaveBeenCalledTimes(1));
 
     view.unmount();
@@ -128,7 +138,7 @@ describe('PolicyAdminClient validation behavior', () => {
   it('새 유형의 형식 오류를 막고 중복 응답 뒤 입력을 보존한다', async () => {
     mocks.getPolicies.mockResolvedValue([]);
     mocks.create.mockRejectedValueOnce(new Error('duplicate'));
-    render(<PolicyAdminClient />);
+    renderClient();
     fireEvent.click(await screen.findByRole('button', { name: '새 정책 등록' }));
     const code = screen.getByRole('textbox', { name: /^정책 유형 코드/ });
     fireEvent.change(code, { target: { value: 'privacy' } });
@@ -147,7 +157,7 @@ describe('PolicyAdminClient validation behavior', () => {
 
   it('정책 읽기 권한만 있으면 상세 조회만 보이고 생성·수정 동작을 표시하지 않는다', async () => {
     mocks.permissions = ['POLICY_READ'];
-    render(<PolicyAdminClient />);
+    renderClient();
     expect(await screen.findByText('PRIVACY')).toBeVisible();
     expect(screen.getByRole('button', { name: '개인정보 처리방침 정책 상세' })).toBeVisible();
     expect(screen.queryByRole('button', { name: '새 정책 등록' })).toBeNull();
@@ -161,7 +171,7 @@ describe('PolicyAdminClient validation behavior', () => {
       mdfcnDt: '2026-11-28T09:00:00',
       lastMdfrId: 'admin01',
     });
-    render(<PolicyAdminClient />);
+    renderClient();
     const opener = await screen.findByRole('button', { name: '개인정보 처리방침 정책 상세' });
     opener.focus();
     fireEvent.click(opener);
@@ -184,7 +194,7 @@ describe('PolicyAdminClient validation behavior', () => {
   });
 
   it('invalid 수정 요청을 write하지 않고 summary와 첫 필드로 연결한다', async () => {
-    render(<PolicyAdminClient />);
+    renderClient();
     fireEvent.click(await screen.findByRole('button', { name: '개인정보 처리방침 정책 수정' }));
     const title = screen.getByRole('textbox', { name: /^정책 제목/ });
     fireEvent.change(title, { target: { value: '' } });
@@ -204,7 +214,7 @@ describe('PolicyAdminClient validation behavior', () => {
     mocks.update.mockRejectedValueOnce({
       response: { data: { errors: [{ field: 'plcyTtl', message }] } },
     });
-    render(<PolicyAdminClient />);
+    renderClient();
     fireEvent.click(await screen.findByRole('button', { name: '개인정보 처리방침 정책 수정' }));
     const title = screen.getByRole('textbox', { name: /^정책 제목/ });
     fireEvent.change(title, { target: { value: '사용자가 수정한 정책 제목' } });
@@ -223,7 +233,7 @@ describe('PolicyAdminClient validation behavior', () => {
     mocks.getPolicies.mockResolvedValue([{ ...policy, version: 4 }]);
     const conflict = '다른 사용자가 먼저 수정했습니다. 저장하지 않았으니 최신 내용을 다시 불러온 뒤 고쳐 주세요.';
     mocks.update.mockRejectedValueOnce({ response: { status: 409, data: { success: false, message: conflict } } });
-    render(<PolicyAdminClient />);
+    renderClient();
     fireEvent.click(await screen.findByRole('button', { name: '개인정보 처리방침 정책 수정' }));
     fireEvent.change(screen.getByRole('textbox', { name: /^정책 제목/ }), { target: { value: '고친 제목' } });
     const listReads = mocks.getPolicies.mock.calls.length;

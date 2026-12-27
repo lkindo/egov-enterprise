@@ -7,6 +7,7 @@ import nuri.business.service.promotion.banner.BannerService;
 import nuri.business.service.promotion.banner.dto.BannerDto;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -32,8 +33,10 @@ public class BannerApiController {
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.admin.content.banner.BannerApiController#getBanners')")
     public ResponseEntity<ApiResponse<PageResponse<BannerDto>>> getBanners(
             @RequestParam(required = false) String keyword,
+            @Parameter(description = "게시 상태 (Y=게시 중, N=대기 중)", schema = @Schema(allowableValues = {"Y", "N"}))
+            @RequestParam(required = false) String rfltYn,
             @PageableDefault(size = 10) Pageable pageable) {
-        Page<BannerDto> pageResult = bannerService.getBannerList(keyword, pageable);
+        Page<BannerDto> pageResult = bannerService.getBannerList(keyword, rfltYn, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(pageResult)));
     }
 

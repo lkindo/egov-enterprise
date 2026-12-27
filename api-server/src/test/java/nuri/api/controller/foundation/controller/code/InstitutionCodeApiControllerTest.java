@@ -52,13 +52,13 @@ class InstitutionCodeApiControllerTest {
     @Test
     @DisplayName("기관코드 목록 조회")
     void getInstitutionCodeList() throws Exception {
-        // 총건수는 목록과 같은 Page 에서 나온다. 검색을 무시하던 별도 count() 경로는 제거됐다.
         Page<InstitutionCodeDto> page = new PageImpl<>(List.of(new InstitutionCodeDto()), PageRequest.of(0, 10), 42);
-        when(institutionCodeService.selectInstitutionCodeList(any(BaseSearchDto.class))).thenReturn(page);
+        when(institutionCodeService.selectInstitutionCodeList(any(BaseSearchDto.class), eq("0"))).thenReturn(page);
 
         mockMvc.perform(get("/api/v1/admin/system/codes/institution")
                 .param("page", "1")
                 .param("size", "10")
+                .param("ablYn", "0")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(42));
@@ -80,19 +80,38 @@ class InstitutionCodeApiControllerTest {
     @Test
     @DisplayName("기관코드 수신 내역 조회")
     void getInstitutionCodeRecptnList() throws Exception {
-        // 종전에는 서버가 전량을 내려주고 컨트롤러가 list.size() 를 총건수로 썼다 —
-        // 화면은 그 값으로 도달할 수 없는 페이지 번호를 그렸다.
         Page<InstitutionCodeRecptnDto> page = new PageImpl<>(
                 List.of(new InstitutionCodeRecptnDto()), PageRequest.of(0, 10), 37);
-        when(institutionCodeService.selectInstitutionCodeRecptnList(any(BaseSearchDto.class))).thenReturn(page);
+        when(institutionCodeService.selectInstitutionCodeRecptnList(any(BaseSearchDto.class), eq("1"))).thenReturn(page);
 
         mockMvc.perform(get("/api/v1/admin/system/codes/institution/receptions")
                 .param("page", "1")
-                .param("processSe", "1")
+                .param("procSe", "1")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.list.length()").value(1))
                 .andExpect(jsonPath("$.data.total").value(37));
+    }
+
+    @Test
+    @DisplayName("기관코드 목록/수신 이력은 잘못된 필터 값을 400 으로 응답한다")
+    void rejectsInvalidFilterValues() throws Exception {
+        when(institutionCodeService.selectInstitutionCodeList(any(BaseSearchDto.class), eq("Y")))
+                .thenThrow(new nuri.foundation.core.exception.BusinessException(
+                        nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE, "invalid"));
+        when(institutionCodeService.selectInstitutionCodeRecptnList(any(BaseSearchDto.class), eq("9")))
+                .thenThrow(new nuri.foundation.core.exception.BusinessException(
+                        nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE, "invalid"));
+
+        mockMvc.perform(get("/api/v1/admin/system/codes/institution")
+                .param("ablYn", "Y")
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/v1/admin/system/codes/institution/receptions")
+                .param("procSe", "9")
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

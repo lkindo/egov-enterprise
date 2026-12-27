@@ -2,6 +2,7 @@ import type { PropsWithChildren } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
 import DurableJobsClient from '../DurableJobsClient';
 
 /**
@@ -46,6 +47,8 @@ function renderList() {
 describe('후속 작업 상태 — 셸 툴바의 총 건수', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    purgeSessionListState();
+    window.sessionStorage.clear();
   });
 
   it('조회가 끝나기 전에는 총 건수를 내지 않는다 — 0건이라고 말하지 않는다', async () => {

@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import DurableJobsClient from '../DurableJobsClient';
 
@@ -50,6 +51,8 @@ function renderClient(client = new QueryClient({ defaultOptions: { queries: { re
 describe('DurableJobsClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    purgeSessionListState();
+    window.sessionStorage.clear();
     nav.params = new URLSearchParams();
     mocks.permissions = ['DWORK_READ'];
     mocks.getDurableJobs.mockResolvedValue(JOBS);
@@ -57,16 +60,17 @@ describe('DurableJobsClient', () => {
 
   it('작업 종류와 상태를 사람이 읽는 말로 보이고, 재처리 권한이 없으면 버튼을 두지 않는다', async () => {
     renderClient();
-    expect(await screen.findByText('알림 전달')).toBeInTheDocument();
-    expect(screen.getByText('첨부 파일 삭제')).toBeInTheDocument();
-    // 상태 필터의 선택지에도 같은 말이 있다 — 표의 상태만 본다.
-    expect(screen.getByText('실패', { ignore: 'option, script, style' })).toBeInTheDocument();
+    const table = screen.getByRole('table', { name: '후속 작업 목록' });
+    expect(await within(table).findByText('알림 전달')).toBeInTheDocument();
+    expect(within(table).getByText('첨부 파일 삭제')).toBeInTheDocument();
+    expect(within(table).getByText('실패')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /다시 처리/ })).toBeNull();
   });
 
   it('메뉴 밖 화면이라 쓰는 고정 이동 경로는 지금의 메뉴 영역 이름으로 시작한다', async () => {
     renderClient();
-    expect(await screen.findByText('알림 전달')).toBeInTheDocument();
+    const table = screen.getByRole('table', { name: '후속 작업 목록' });
+    expect(await within(table).findByText('알림 전달')).toBeInTheDocument();
     expect(screen.getByText('관리 센터')).toBeInTheDocument();
     expect(screen.queryByText('시스템관리')).toBeNull();
   });
@@ -81,18 +85,20 @@ describe('DurableJobsClient', () => {
       totalPages: 1,
     });
     renderClient();
-    expect(await screen.findByText('메일 발송')).toBeInTheDocument();
-    expect(screen.getByText('2026-10-01 01:00:00')).toBeInTheDocument();
-    expect(screen.getByText('2026-10-01 01:00:05')).toBeInTheDocument();
-    expect(screen.queryByText('2026-10-01 10:00:00')).toBeNull();
-    expect(screen.queryByText('2026-10-01 10:00:05')).toBeNull();
+    const table = screen.getByRole('table', { name: '후속 작업 목록' });
+    expect(await within(table).findByText('메일 발송')).toBeInTheDocument();
+    expect(within(table).getByText('2026-10-01 01:00:00')).toBeInTheDocument();
+    expect(within(table).getByText('2026-10-01 01:00:05')).toBeInTheDocument();
+    expect(within(table).queryByText('2026-10-01 10:00:00')).toBeNull();
+    expect(within(table).queryByText('2026-10-01 10:00:05')).toBeNull();
   });
 
   it('다음 시도는 처리를 기다리는 작업에만 보인다 — 실패·완료한 작업에 남은 마지막 예약 시각은 다시 돈다는 뜻이 아니다', async () => {
     renderClient();
-    expect(await screen.findByText('알림 전달')).toBeInTheDocument();
-    expect(screen.queryByText('2026-10-01 01:00:00')).toBeNull();
-    expect(screen.getByText('2026-10-01 01:00:05')).toBeInTheDocument();
+    const table = screen.getByRole('table', { name: '후속 작업 목록' });
+    expect(await within(table).findByText('알림 전달')).toBeInTheDocument();
+    expect(within(table).queryByText('2026-10-01 01:00:00')).toBeNull();
+    expect(within(table).getByText('2026-10-01 01:00:05')).toBeInTheDocument();
   });
 
   it('주소를 지운 메일 실패처럼 서버가 재처리 불가로 판정한 작업에는 단추 대신 새로 보내라고 말한다', async () => {
@@ -106,10 +112,11 @@ describe('DurableJobsClient', () => {
       totalPages: 1,
     });
     renderClient();
-    expect(await screen.findByText('메일 발송')).toBeInTheDocument();
-    expect(screen.getByText('문자 발송')).toBeInTheDocument();
-    expect(screen.getByText('재시도 대기', { ignore: 'option, script, style' })).toBeInTheDocument();
-    expect(screen.getByText('새로 보내야 함')).toBeInTheDocument();
+    const table = screen.getByRole('table', { name: '후속 작업 목록' });
+    expect(await within(table).findByText('메일 발송')).toBeInTheDocument();
+    expect(within(table).getByText('문자 발송')).toBeInTheDocument();
+    expect(within(table).getByText('재시도 대기')).toBeInTheDocument();
+    expect(within(table).getByText('새로 보내야 함')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /다시 처리/ })).toBeNull();
   });
 
@@ -213,17 +220,17 @@ describe('DurableJobsClient', () => {
       view.rerender(<QueryClientProvider client={client}><DurableJobsClient /></QueryClientProvider>);
     });
     const table = () => screen.getByRole('table', { name: '후속 작업 목록' });
-    expect(await screen.findByText('알림 전달')).toBeInTheDocument();
+    expect(await within(table()).findByText('알림 전달')).toBeInTheDocument();
     expect(table()).not.toHaveAttribute('aria-busy');
 
     await user.click(screen.getByRole('button', { name: '다음 페이지' }));
 
     await waitFor(() => expect(table()).toHaveAttribute('aria-busy', 'true'));
-    expect(screen.getByText('알림 전달')).toBeInTheDocument();
+    expect(within(table()).getByText('알림 전달')).toBeInTheDocument();
     expect(screen.getByText((_, element) => element?.textContent === busyText)).not.toHaveClass('sr-only');
 
     resolveNextPage({ list: [{ ...JOBS.list[0]!, id: '41', type: 'MAIL_DELIVERY' }], total: 45, totalPages: 3 });
-    expect(await screen.findByText('메일 발송')).toBeInTheDocument();
+    expect(await within(table()).findByText('메일 발송')).toBeInTheDocument();
     expect(table()).not.toHaveAttribute('aria-busy');
     expect(screen.queryByText((_, element) => element?.textContent === busyText)).not.toBeInTheDocument();
   });
@@ -235,14 +242,48 @@ describe('DurableJobsClient', () => {
     nav.params = new URLSearchParams('status=FAILED');
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const invalidate = vi.spyOn(client, 'invalidateQueries');
-    client.setQueryData(['admin-durable-jobs', 'ALL', 1, 20], JOBS);
-    client.setQueryData(['admin-durable-jobs', 'FAILED', 1, 20], JOBS);
+    client.setQueryData(['admin-durable-jobs', 'ALL', 'ALL', 1, 20], JOBS);
+    client.setQueryData(['admin-durable-jobs', 'FAILED', 'ALL', 1, 20], JOBS);
     renderClient(client);
 
     fireEvent.click(await screen.findByRole('button', { name: /다시 처리/ }));
 
     await waitFor(() => expect(mocks.retryDurableJob).toHaveBeenCalledWith('11'));
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['admin-durable-jobs'] }));
-    expect(client.getQueryState(['admin-durable-jobs', 'ALL', 1, 20])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(['admin-durable-jobs', 'ALL', 'ALL', 1, 20])?.isInvalidated).toBe(true);
+  });
+
+  it('첫 열 제목은 작업 ID 이고, 작업 유형을 고를 때만 4인자로 조회하며 0건 복구 막대로 해제한다', async () => {
+    const user = userEvent.setup();
+    mocks.getDurableJobs.mockImplementation((_page: number, _size: number, status?: string, type?: string) => (
+      status === 'FAILED' && type === 'MAIL_DELIVERY'
+        ? Promise.resolve({ list: [], total: 0, totalPages: 1 })
+        : Promise.resolve(JOBS)
+    ));
+    nav.params = new URLSearchParams('status=FAILED');
+    renderClient();
+
+    expect(await screen.findByRole('columnheader', { name: '작업 ID' })).toBeInTheDocument();
+    expect(mocks.getDurableJobs).toHaveBeenCalledWith(1, 20, 'FAILED');
+
+    const typeSelect = screen.getByLabelText('작업 유형');
+    await user.selectOptions(typeSelect, 'MAIL_DELIVERY');
+    await waitFor(() => expect(mocks.getDurableJobs).toHaveBeenLastCalledWith(1, 20, 'FAILED', 'MAIL_DELIVERY'));
+    expect(await screen.findByText('메일 발송 · 실패 상태인 후속 작업이 없습니다.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '전체 유형으로 보기' }));
+    await waitFor(() => expect(mocks.getDurableJobs).toHaveBeenLastCalledWith(1, 20, 'FAILED'));
+  });
+
+  it('작업 유형은 세션 저장소에 저장된 값이 있어도 홈의 ?status=FAILED 진입 결과를 가리지 않는다', async () => {
+    window.sessionStorage.setItem(
+      'egov.list-session.v1:system-durable-jobs',
+      JSON.stringify({ jobType: 'FILE_DELETE', size: 20 }),
+    );
+    nav.params = new URLSearchParams('status=FAILED');
+    renderClient();
+
+    await waitFor(() => expect(mocks.getDurableJobs).toHaveBeenCalledWith(1, 20, 'FAILED'));
+    expect(screen.getByLabelText('작업 유형')).toHaveValue('');
   });
 });

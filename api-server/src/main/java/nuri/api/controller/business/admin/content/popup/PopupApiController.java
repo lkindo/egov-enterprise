@@ -8,6 +8,7 @@ import nuri.business.service.promotion.popup.dto.PopupDto;
 import nuri.business.service.promotion.popup.dto.PopupSaveRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -31,8 +32,12 @@ public class PopupApiController {
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.admin.content.popup.PopupApiController#getPopups')")
     public ResponseEntity<ApiResponse<PageResponse<PopupDto>>> getPopups(
             @RequestParam(required = false) String searchWrd,
+            @Parameter(
+                    description = "게시 상태 (LIVE=게시 중, SCHEDULED=게시 예정, ENDED=게시 종료, OFF=대기 중, NO_PERIOD=기간 미지정)",
+                    schema = @Schema(allowableValues = {"LIVE", "SCHEDULED", "ENDED", "OFF", "NO_PERIOD"}))
+            @RequestParam(required = false) String postingState,
             @PageableDefault(size = 10) Pageable pageable) {
-        Page<PopupDto> page = popupService.getPopupList(searchWrd, pageable);
+        Page<PopupDto> page = popupService.getPopupList(searchWrd, postingState, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(page)));
     }
 

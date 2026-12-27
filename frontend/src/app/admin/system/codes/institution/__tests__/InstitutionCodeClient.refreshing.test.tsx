@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import type { InstitutionCode, InstitutionCodeRecptn } from '@/services/foundation/system/CodeAdminService';
 import type { PageResponse } from '@/types/foundation/system';
@@ -36,9 +37,8 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
 vi.mock('@/app/components/ui/data-export-excel', () => ({ DataExportExcel: () => null }));
-// 탭은 머리글 동작(actions)에 있다 — 셸 대역은 그것과 본문만 그린다.
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ actions, children }: React.PropsWithChildren<{ actions?: React.ReactNode }>) => <main>{actions}{children}</main>,
+  WorkListPage: ({ actions, navigation, children }: React.PropsWithChildren<{ actions?: React.ReactNode; navigation?: React.ReactNode }>) => <main>{actions}{navigation}{children}</main>,
 }));
 
 const { default: InstitutionCodeClient } = await import('../InstitutionCodeClient');
@@ -89,6 +89,8 @@ function renderClient() {
 describe('기관코드 — 쪽을 옮기는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    purgeSessionListState();
+    window.sessionStorage.clear();
     nav.params = new URLSearchParams();
     nav.listener = undefined;
     nav.replace.mockImplementation((url: string) => {
