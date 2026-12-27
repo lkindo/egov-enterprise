@@ -597,7 +597,7 @@ test.describe('지식 분류와 안내 페이지', () => {
     const refreshed = await waitForAction(page, boards + '/' + id, () => click(page, '지식 문서 목록 새로고침'));
     expect(new URL(refreshed.url()).searchParams.get('page')).toBe('2');
     await expect(list).toContainText(tag + '00');
-    await click(page, '조회순');
+    await click(page, '조회수순');
     await expect(list.locator('tr')).toHaveCount(20);
     await click(page, '최신순');
     await expect(list).toContainText(tag + '20');
@@ -630,8 +630,8 @@ test.describe('지식 분류와 안내 페이지', () => {
     await expect(keyword).toHaveValue('');
     await expect(list.locator('tr')).toHaveCount(20);
     await expect(list).toContainText(tag + '20');
-    await click(page, '조회순');
-    await expect(button(page, '조회순')).toHaveAttribute('aria-pressed', 'true');
+    await click(page, '조회수순');
+    await expect(button(page, '조회수순')).toHaveAttribute('aria-pressed', 'true');
     await expect(list).toContainText(tag);
 
     const line = page.locator('summary').filter({ hasText: '게시판 이용 현황' });

@@ -49,12 +49,16 @@ describe('knowledge list server pagination', () => {
     fireEvent.click(screen.getByRole('button', { name: '2' }));
     await screen.findByText('date-페이지-2');
     expect(mocks.getArticles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, size: 20, orderBy: 'date' }));
-    fireEvent.click(screen.getByRole('button', { name: '조회순' }));
+    const input = screen.getByRole('textbox', { name: '지식 검색어' });
+    fireEvent.change(input, { target: { value: '검색어' } });
+    fireEvent.click(screen.getByRole('button', { name: '조회수순' }));
     await screen.findByText('views-페이지-1');
-    expect(mocks.getArticles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, orderBy: 'views' }));
+    expect(mocks.getArticles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, orderBy: 'views', searchWrd: undefined }));
+    expect(input).toHaveValue('검색어');
     fireEvent.click(screen.getByRole('button', { name: '3' }));
     await screen.findByText('views-페이지-3');
-    fireEvent.change(screen.getByRole('textbox', { name: '지식 검색어' }), { target: { value: '검색어' } });
+    fireEvent.click(screen.getByRole('button', { name: '조회수순', pressed: true }));
+    expect(screen.getByText('views-페이지-3')).toBeVisible();
     // [DIP C9] 검색어는 조회 버튼이나 Enter 로 적용한다.
     fireEvent.click(screen.getByRole('button', { name: '조회' }));
     await waitFor(() => expect(mocks.getArticles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, searchWrd: '검색어', orderBy: 'views' })));
@@ -63,13 +67,13 @@ describe('knowledge list server pagination', () => {
     expect(screen.queryByText('views-페이지-3')).not.toBeInTheDocument();
   });
 
-  it('뒤쪽에서 조회순으로 바꿨다가 최신순으로 돌아와도 첫 쪽을 보인다', async () => {
+  it('뒤쪽에서 조회수순으로 바꿨다가 최신순으로 돌아와도 첫 쪽을 보인다', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><KnowledgeHubClient defaultTab="FAQ" /></QueryClientProvider>);
     await screen.findByRole('button', { name: 'date-페이지-1 상세 보기' });
     fireEvent.click(screen.getByRole('button', { name: '2' }));
     await screen.findByText('date-페이지-2');
-    fireEvent.click(screen.getByRole('button', { name: '조회순' }));
+    fireEvent.click(screen.getByRole('button', { name: '조회수순' }));
     await screen.findByText('views-페이지-1');
     fireEvent.click(screen.getByRole('button', { name: '최신순' }));
     await screen.findByRole('button', { name: 'date-페이지-1 상세 보기' });

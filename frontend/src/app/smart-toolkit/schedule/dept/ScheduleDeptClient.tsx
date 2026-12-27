@@ -6,7 +6,7 @@ import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import { ResultSort } from '@/app/components/patterns/result-sort';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
 import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
@@ -314,18 +314,15 @@ export default function ScheduleDeptClient() {
           />
         ) : undefined}
         toolbarActions={canReadSchedules ? (
-          <NativeSelect
-            aria-label="정렬 기준"
+          <ResultSort
+            label="정렬 기준"
             value={appliedSortDir}
-            onChange={(event) => updateListState({
-              sortDir: event.target.value === 'desc' ? 'desc' : 'asc',
-              page: 1,
-            })}
-            className="h-[var(--control-h-sm)] text-xs"
-          >
-            <option value="asc">시작일 빠른 순</option>
-            <option value="desc">시작일 최신 순</option>
-          </NativeSelect>
+            options={[
+              { value: 'asc', label: '시작일 빠른 순' },
+              { value: 'desc', label: '시작일 최신 순' },
+            ]}
+            onChange={(sortDir) => updateListState({ sortDir, page: 1 })}
+          />
         ) : undefined}
       >
         {!permissionPending && !canReadSchedules ? (

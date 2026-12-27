@@ -6,22 +6,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Calendar as CalendarIcon, Search, ArrowUpDown, X } from "lucide-react";
+import { Calendar as CalendarIcon, Search, X } from "lucide-react";
 import { formatYmdDash } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 
 const Calendar = dynamic(() => import("@/components/ui/calendar").then((m) => m.Calendar), { ssr: false });
 
 const SEARCH_CND_LABELS: Record<string, string> = { '0': '제목', '1': '내용', '2': '작성자' };
-const ORDER_BY_LABELS: Record<string, string> = { date: '최신순', views: '조회수순', comments: '댓글순' };
 
 interface BoardListFiltersProps {
   searchWrd: string;
   setSearchWrd: (val: string) => void;
   searchCnd: string;
   setSearchCnd: (val: string) => void;
-  orderBy: string;
-  setOrderBy: (val: string) => void;
   startDate?: Date;
   setStartDate: (date?: Date) => void;
   endDate?: Date;
@@ -40,8 +37,6 @@ export const BoardListFilters = ({
   setSearchWrd,
   searchCnd,
   setSearchCnd,
-  orderBy,
-  setOrderBy,
   startDate,
   setStartDate,
   endDate,
@@ -96,9 +91,8 @@ export const BoardListFilters = ({
           </div>
         </div>
 
-        <div className="flex min-w-0 grow flex-col items-center gap-2 md:flex-row">
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 md:w-auto md:grow">
-            {showPeriod && (
+        <div className="flex min-w-0 flex-col items-center gap-2 md:flex-row">
+          {showPeriod && (
             <Popover>
                 <PopoverTrigger asChild>
                   <Button
@@ -163,20 +157,7 @@ export const BoardListFilters = ({
                   </div>
                 </PopoverContent>
             </Popover>
-            )}
-
-            <Select value={orderBy} onValueChange={setOrderBy}>
-                <SelectTrigger data-testid="board-sort-select" className="w-full md:w-36 !h-[var(--filter-control-h)] rounded-lg border border-input bg-card font-bold shadow-sm text-sm flex items-center leading-none" aria-label="정렬 방식 선택">
-                  <ArrowUpDown className="mr-2 h-3.5 w-3.5 text-primary opacity-50 shrink-0" />
-                  <SelectValue placeholder="정렬 방식">{ORDER_BY_LABELS[orderBy]}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="date">최신순</SelectItem>
-                  <SelectItem value="views">조회수순</SelectItem>
-                  <SelectItem value="comments">댓글순</SelectItem>
-                </SelectContent>
-            </Select>
-          </div>
+          )}
 
           <div className="flex gap-2 w-full md:w-auto">
              {/* 색·호버는 다른 화면의 조회 막대(KeywordFilter)와 같은 버튼 변형이 정한다 — 높이만 이 막대의 입력 칸에 맞춘다. */}

@@ -2,14 +2,13 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { BoardListFilters } from '../BoardListFilters';
+import { BoardListToolbar } from '../BoardListToolbar';
 
 const props = {
   searchWrd: '',
   setSearchWrd: vi.fn(),
   searchCnd: '0',
   setSearchCnd: vi.fn(),
-  orderBy: 'date',
-  setOrderBy: vi.fn(),
   setStartDate: vi.fn(),
   setEndDate: vi.fn(),
   onSearch: vi.fn(),
@@ -17,21 +16,30 @@ const props = {
 };
 
 describe('BoardListFilters SSR first DOM', () => {
-  it('mount effect를 기다리지 않고 검색·기간·정렬 제어를 모두 제공한다', () => {
+  it('첫 화면에서 조회 조건과 목록 정렬을 구분한다', () => {
     render(<BoardListFilters {...props} />);
 
     expect(screen.getByRole('combobox', { name: '검색 조건 선택' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '기간 선택' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: '정렬 방식 선택' })).toBeInTheDocument();
+    expect(screen.queryByText('최신순')).not.toBeInTheDocument();
+    render(<BoardListToolbar orderBy="date" onChange={vi.fn()} total={0} />);
+    const sort = screen.getByRole('group', { name: '게시글 정렬' });
+    expect(within(sort).getByRole('button', { name: '최신순', pressed: true })).toBeInTheDocument();
+    expect(within(sort).getAllByRole('button')).toHaveLength(3);
   });
 
   // [2026-10-26 ADR-0043 UX-13] 캘린더는 달 이동이 곧 기간이다 — 기간 선택의 시작일이 보이는 달을 바꿔 두 조작이 서로 덮었다.
   it('기간 선택을 끄면(캘린더) 기간 단추가 없고 검색·정렬은 그대로다', () => {
-    render(<BoardListFilters {...props} showPeriod={false} />);
+    render(<>
+      <BoardListFilters {...props} showPeriod={false} />
+      <BoardListToolbar orderBy="comments" onChange={vi.fn()} total={3} isCalendar />
+    </>);
 
     expect(screen.queryByRole('button', { name: '기간 선택' })).toBeNull();
     expect(screen.getByRole('combobox', { name: '검색 조건 선택' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: '정렬 방식 선택' })).toBeInTheDocument();
+    const tools = screen.getByRole('group', { name: '결과 도구' });
+    expect(tools).toHaveTextContent('이 달의 일정 3건');
+    expect(within(tools).getByRole('button', { name: '댓글순', pressed: true })).toBeInTheDocument();
   });
 
   // [2026-10-26 ADR-0043 UX-15] 이름 없이 나란히 놓인 두 달력은 어느 쪽이 시작일인지 알 수 없었다.
@@ -63,8 +71,11 @@ describe('BoardListFilters SSR first DOM', () => {
   });
 
   it('SSR 정적 마크업(첫 페인트)에 선택된 검색 조건과 정렬 방식 라벨이 비어 있지 않다', () => {
-    const html = renderToStaticMarkup(<BoardListFilters {...props} searchCnd="1" orderBy="views" />);
+    const html = renderToStaticMarkup(<>
+      <BoardListFilters {...props} searchCnd="1" />
+      <BoardListToolbar orderBy="views" onChange={vi.fn()} total={3} />
+    </>);
     expect(html).toContain('내용');
-    expect(html).toContain('조회수순');
+    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>조회수순<\/button>/);
   });
 });

@@ -389,12 +389,13 @@ describe('SmartNotificationHub', () => {
     renderHub();
     await screen.findByText('결재 요청');
 
-    const sortSelect = screen.getByRole('combobox', { name: '정렬 기준' });
-    await user.selectOptions(sortSelect, 'asc');
+    const sort = within(screen.getByRole('group', { name: '정렬 기준' }));
+    await user.click(sort.getByRole('button', { name: '오래된순', pressed: false }));
     await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
       .toEqual({ query: { sortBy: 'crtDt', sortDir: 'asc', page: 1, size: 20 }, config: { suppressErrorToast: true } }));
 
-    await user.selectOptions(sortSelect, 'desc');
+    expect(sort.getByRole('button', { name: '오래된순', pressed: true })).toBeInTheDocument();
+    await user.click(sort.getByRole('button', { name: '최신순', pressed: false }));
     await waitFor(() => expect(calls('getNotifications').at(-1)?.[1])
       .toEqual({ query: { page: 1, size: 20 }, config: { suppressErrorToast: true } }));
   });

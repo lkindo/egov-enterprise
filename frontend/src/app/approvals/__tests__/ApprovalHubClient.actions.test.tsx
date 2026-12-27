@@ -100,18 +100,20 @@ vi.mock('@/app/components/patterns/master-detail-page', () => ({
     detail,
     detailActions,
     master,
+    masterTools,
     navigation,
   }: {
     actions?: React.ReactNode;
     detail?: React.ReactNode;
     detailActions?: React.ReactNode;
     master?: React.ReactNode;
+    masterTools?: React.ReactNode;
     navigation?: React.ReactNode;
   }) => (
     <main>
       {actions}
       {navigation}
-      <aside>{master}</aside>
+      <aside><header>{masterTools}</header>{master}</aside>
       <section>
         {detailActions}
         {detail}
@@ -236,12 +238,16 @@ describe('ApprovalHubClient handleAction pending contract', () => {
   it('[Wave 4] 정렬은 서버에 결재번호 방향으로 보내고 1페이지로 돌아가며, 탭을 옮겨도 이어진다', async () => {
     renderClient();
     await screen.findByText('휴가 신청');
-    fireEvent.change(screen.getByLabelText('정렬'), { target: { value: 'asc' } });
+    const order = screen.getByRole('group', { name: '결재 문서 정렬' });
+    expect(order.closest('header')).not.toBeNull();
+    expect(screen.queryByText('정렬')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '오래된순', pressed: false }));
     await waitFor(() => expect(mocks.getPending).toHaveBeenCalledWith(expect.objectContaining({ page: 1, sortDir: 'asc' })));
 
     fireEvent.click(screen.getByRole('tab', { name: '내가 올린 결재' }));
     await waitFor(() => expect(mocks.getMyHistory).toHaveBeenCalledWith(expect.objectContaining({ sortDir: 'asc' })));
-    fireEvent.change(screen.getByLabelText('정렬'), { target: { value: '' } });
+    expect(screen.getByRole('button', { name: '오래된순', pressed: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '최신순', pressed: false }));
     await waitFor(() => expect(mocks.getMyHistory).toHaveBeenLastCalledWith(expect.not.objectContaining({ sortDir: expect.anything() })));
   });
 
