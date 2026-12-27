@@ -701,6 +701,8 @@ test.describe('지식 분류와 안내 페이지', () => {
     await click(page, tag + '수정 삭제');
     await waitForAction(page, /manuals/, () => click(dialog(page), '삭제'), 'DELETE');
     await openScreen(page, '/admin/uss/olh/online-manual');
+    // 앞 단계 검색어가 세션에서 복원되므로 하이드레이션과 세션 동기화가 끝난 뒤 다시 검색한다.
+    await expect(page.getByRole('textbox', { name: '매뉴얼 명' })).toHaveValue(tag);
     await s.searchManual(tag);
     await expect(button(page, tag + '수정 삭제')).toHaveCount(0);
   });
