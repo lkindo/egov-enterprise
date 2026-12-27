@@ -78,7 +78,7 @@ describe('page permission mapping', () => {
   it('matches the JWT essential ID when the backend login ID differs, with no-store and no redirect forwarding', async () => {
     const fetchMock = vi.fn().mockResolvedValue(upstream(current));
     vi.stubGlobal('fetch', fetchMock);
-    await expect(loadPageAuthorization('test-token', SUBJECT)).resolves.toEqual({
+    await expect(loadPageAuthorization('test-token', SUBJECT, new Headers())).resolves.toEqual({
       groups: ['USER'], permissions: [], authorizationVersion: 'v1',
     });
     expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/auth\/me$/), expect.objectContaining({
@@ -95,11 +95,11 @@ describe('page permission mapping', () => {
     { ...current, groups: undefined },
   ])('rejects a mismatched or incomplete snapshot', async (data) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(upstream(data)));
-    await expect(loadPageAuthorization('test-token', SUBJECT)).resolves.toBeNull();
+    await expect(loadPageAuthorization('test-token', SUBJECT, new Headers())).resolves.toBeNull();
   });
 
   it('does not grant access when the current-authority service fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('unavailable')));
-    await expect(loadPageAuthorization('test-token', SUBJECT)).resolves.toBeNull();
+    await expect(loadPageAuthorization('test-token', SUBJECT, new Headers())).resolves.toBeNull();
   });
 });
