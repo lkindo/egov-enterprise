@@ -12,6 +12,7 @@ import { canPermission } from '@/lib/auth/permissions';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 import { MenuByAuthority } from '@/types/foundation/security';
 import { menuKeys } from '@/queries/menu-keys';
+import { FilterSelectFrame } from '@/app/components/patterns/filter-select';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -291,13 +292,9 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
       )}
       filter={(
         <div className="flex flex-wrap items-end gap-2">
-          <div className="min-w-0 flex-1 sm:max-w-sm">
-            {/* 이 접근 이름은 e2e(06-ops-governance)가 combobox 셀렉터로 쓴다 — 정확히 권한 그룹. */}
-            <label htmlFor="authority-select" className="mb-1 block text-xs font-medium text-muted-foreground">
-              권한 그룹
-            </label>
+          <FilterSelectFrame htmlFor="authority-select" label="권한 그룹" className="flex-1 sm:max-w-sm">
             <Select value={selectedAuthority} onValueChange={setSelectedAuthority}>
-              <SelectTrigger id="authority-select" className="text-[length:var(--font-size-body)]">
+              <SelectTrigger id="authority-select" className="min-w-0 flex-1 rounded-none border-0 px-2 text-[length:var(--font-size-body)] shadow-none focus-visible:ring-0 focus-visible:-outline-offset-2 data-[size=default]:h-full">
                 <SelectValue placeholder="권한 그룹을 선택하세요" />
               </SelectTrigger>
               <SelectContent>
@@ -308,7 +305,7 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </FilterSelectFrame>
           {/* 권한 목록 조회가 실패한 동안의 개수는 0 이 아니라 '알 수 없음'이다 — 사유는 아래 경고가 말한다. */}
           {!authorityErrorMessage && (
             <p className="basis-full text-xs text-muted-foreground">

@@ -7,7 +7,7 @@ import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
-import { NativeSelect } from '@/components/ui/native-select';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
 import { useFilterDraft } from '@/lib/hooks/use-filter-draft';
 import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { StandardDataTable } from '@/app/components/ui/standard-data-table';
@@ -437,20 +437,17 @@ export default function TemplateAdminClient({
           onSearch={(keyword) => updateListState({ keyword, category: draft.category })}
           onReset={handleResetAll}
         >
-          <div className="space-y-1">
-            <label htmlFor="template-category-filter" className="block text-[length:var(--font-size-body)] font-medium">구분</label>
-            <NativeSelect
-              id="template-category-filter"
-              value={draft.category}
-              onChange={(event) => updateDraft({ category: event.target.value })}
-              className="bg-card"
-            >
-              <option value="">전체</option>
-              {categoryOptions.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </NativeSelect>
-          </div>
+          <FilterSelect
+            label="구분"
+            id="template-category-filter"
+            value={draft.category}
+            onChange={(event) => updateDraft({ category: event.target.value })}
+          >
+            <option value="">전체</option>
+            {categoryOptions.map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
+          </FilterSelect>
         </KeywordFilter>
       }
       actions={

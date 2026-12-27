@@ -28,7 +28,7 @@ import { useRecipientAddressBook } from '@/app/components/ui/recipient-picker-so
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog,
@@ -522,24 +522,19 @@ export default function SmsAdminClient({
               <p className="text-xs text-muted-foreground">검색은 내가 발송한 문자만 조회합니다.</p>
             )}
           >
-            <div className="space-y-1">
-              <label htmlFor="sms-search-condition" className="text-[length:var(--font-size-body)] font-medium">
-                조회 조건
-              </label>
-              <NativeSelect
-                id="sms-search-condition"
-                aria-label="문자 발송 이력 검색 조건"
-                className="block rounded-[var(--radius-control)] bg-card px-2"
-                value={filterDraft.draft.searchCondition}
-                onChange={(e) => {
-                  const next: '0' | '1' = e.target.value === '0' ? '0' : '1';
-                  filterDraft.updateDraft({ searchCondition: next });
-                }}
-              >
-                <option value="1">내용</option>
-                <option value="0">수신번호</option>
-              </NativeSelect>
-            </div>
+            <FilterSelect
+              label="조회 조건"
+              id="sms-search-condition"
+              aria-label="문자 발송 이력 검색 조건"
+              value={filterDraft.draft.searchCondition}
+              onChange={(e) => {
+                const next: '0' | '1' = e.target.value === '0' ? '0' : '1';
+                filterDraft.updateDraft({ searchCondition: next });
+              }}
+            >
+              <option value="1">내용</option>
+              <option value="0">수신번호</option>
+            </FilterSelect>
           </KeywordFilter>
         }
       >

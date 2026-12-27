@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import { Plus, ArrowRight, Zap, Lock, Loader2 } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { NativeSelect } from "@/components/ui/native-select";
+import { FilterSelect } from '@/app/components/patterns/filter-select';
 import { cn } from "@/lib/utils";
 import {
   boardAdminService,
@@ -476,30 +476,24 @@ export function BoardMasterListClient() {
             })}
             onReset={handleResetAll}
           >
-            <div className="space-y-1">
-              <label htmlFor="board-master-use-filter" className="block text-[length:var(--font-size-body)] font-medium">게시판 사용</label>
-              <NativeSelect
-                id="board-master-use-filter"
-                value={draft.useFilter}
-                onChange={(event) => updateDraft({ useFilter: asUseFilter(event.target.value) })}
-                className="bg-card"
-              >
-                {USE_FILTER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </NativeSelect>
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="board-master-menu-filter" className="block text-[length:var(--font-size-body)] font-medium">메뉴 연결</label>
-              <NativeSelect
-                id="board-master-menu-filter"
-                value={menuFilterUnavailable ? '' : draft.menuFilter}
-                onChange={(event) => updateDraft({ menuFilter: asMenuFilter(event.target.value) })}
-                disabled={menuFilterUnavailable}
-                aria-describedby="board-master-menu-filter-help"
-                className="bg-card disabled:opacity-60"
-              >
-                {MENU_FILTER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </NativeSelect>
-            </div>
+            <FilterSelect
+              label="게시판 사용"
+              id="board-master-use-filter"
+              value={draft.useFilter}
+              onChange={(event) => updateDraft({ useFilter: asUseFilter(event.target.value) })}
+            >
+              {USE_FILTER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </FilterSelect>
+            <FilterSelect
+              label="메뉴 연결"
+              id="board-master-menu-filter"
+              value={menuFilterUnavailable ? '' : draft.menuFilter}
+              onChange={(event) => updateDraft({ menuFilter: asMenuFilter(event.target.value) })}
+              disabled={menuFilterUnavailable}
+              aria-describedby="board-master-menu-filter-help"
+            >
+              {MENU_FILTER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </FilterSelect>
           </KeywordFilter>
           <p id="board-master-menu-filter-help" className="text-xs text-muted-foreground">
             {menuFilterUnavailable ? '메뉴 원장을 볼 권한이 없어 거를 수 없습니다.' : '메뉴 연결 조건은 현재 페이지의 게시판만 거릅니다.'}

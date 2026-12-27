@@ -7,6 +7,7 @@ import { Check, ChevronDown, Flame, Folder, FolderCog, Plus } from 'lucide-react
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
+import { FilterSelect, FilterSelectFrame } from '@/app/components/patterns/filter-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
@@ -878,30 +879,24 @@ export function DeptJobListSection({
             advanced={
               <>
                 {showDeptFilter && (
-                  <div className="flex max-w-full items-center gap-2">
-                    <label htmlFor={deptSelectId} className="whitespace-nowrap text-xs font-semibold text-foreground">
-                      부서
-                    </label>
-                    <NativeSelect
-                      id={deptSelectId}
-                      value={draft.deptId}
-                      onChange={(event) => {
-                        // 부서를 바꾸면 기존 업무함 선택은 소속이 어긋날 수 있으므로 함께 비운다.
-                        updateDraft({ deptId: event.target.value, deptTaskBoxSn: 0 });
-                      }}
-                    >
-                      <option value="">전체 부서</option>
-                      {departments.map((dept) => (
-                        <option key={dept.ognzId} value={dept.ognzId}>{dept.ognzNm || dept.ognzId}</option>
-                      ))}
-                    </NativeSelect>
-                  </div>
+                  <FilterSelect
+                    label="부서"
+                    className="max-w-[min(19rem,100%)]"
+                    id={deptSelectId}
+                    value={draft.deptId}
+                    onChange={(event) => {
+                      // 부서를 바꾸면 기존 업무함 선택은 소속이 어긋날 수 있으므로 함께 비운다.
+                      updateDraft({ deptId: event.target.value, deptTaskBoxSn: 0 });
+                    }}
+                  >
+                    <option value="">전체 부서</option>
+                    {departments.map((dept) => (
+                      <option key={dept.ognzId} value={dept.ognzId}>{dept.ognzNm || dept.ognzId}</option>
+                    ))}
+                  </FilterSelect>
                 )}
 
-                <div className="flex max-w-full items-center gap-2">
-                  <label htmlFor={boxComboId} className="whitespace-nowrap text-xs font-semibold text-foreground">
-                    업무함
-                  </label>
+                <FilterSelectFrame htmlFor={boxComboId} label="업무함" className="w-[min(18rem,100%)]">
                   <DeptJobBoxCombobox
                     id={boxComboId}
                     value={draft.deptTaskBoxSn}
@@ -914,44 +909,36 @@ export function DeptJobListSection({
                       updateDraft({ deptTaskBoxSn: boxSn });
                     }}
                   />
-                </div>
+                </FilterSelectFrame>
 
-                <div className="flex items-center gap-2">
-                  <label htmlFor={prioritySelectId} className="whitespace-nowrap text-xs font-semibold text-foreground">
-                    우선순위
-                  </label>
-                  <NativeSelect
-                    id={prioritySelectId}
-                    value={draft.priority}
-                    onChange={(event) =>
-                      updateDraft({ priority: normalizePriorityFilter(event.target.value) as DeptJobPriorityCode | '' })
-                    }
-                  >
-                    {DEPT_JOB_PRIORITY_FILTER_OPTIONS.map((item) => (
-                      <option key={item.value || 'all'} value={item.value}>{item.label}</option>
-                    ))}
-                  </NativeSelect>
-                </div>
+                <FilterSelect
+                  label="우선순위"
+                  id={prioritySelectId}
+                  value={draft.priority}
+                  onChange={(event) =>
+                    updateDraft({ priority: normalizePriorityFilter(event.target.value) as DeptJobPriorityCode | '' })
+                  }
+                >
+                  {DEPT_JOB_PRIORITY_FILTER_OPTIONS.map((item) => (
+                    <option key={item.value || 'all'} value={item.value}>{item.label}</option>
+                  ))}
+                </FilterSelect>
 
-                <div className="flex items-center gap-2">
-                  <label htmlFor={taskStatusSelectId} className="whitespace-nowrap text-xs font-semibold text-foreground">
-                    세부 상태
-                  </label>
-                  <NativeSelect
-                    id={taskStatusSelectId}
-                    value={jobStatus === 'done' ? '' : draft.taskStatus}
-                    disabled={jobStatus === 'done'}
-                    onChange={(event) => {
-                      const raw = event.target.value;
-                      const next: DeptJobStatusCode | '' = raw === 'TODO' || raw === 'DOING' ? raw : '';
-                      updateDraft({ taskStatus: next });
-                    }}
-                  >
-                    {DEPT_JOB_TASK_STATUS_FILTER_OPTIONS.map((item) => (
-                      <option key={item.value || 'all'} value={item.value}>{item.label}</option>
-                    ))}
-                  </NativeSelect>
-                </div>
+                <FilterSelect
+                  label="세부 상태"
+                  id={taskStatusSelectId}
+                  value={jobStatus === 'done' ? '' : draft.taskStatus}
+                  disabled={jobStatus === 'done'}
+                  onChange={(event) => {
+                    const raw = event.target.value;
+                    const next: DeptJobStatusCode | '' = raw === 'TODO' || raw === 'DOING' ? raw : '';
+                    updateDraft({ taskStatus: next });
+                  }}
+                >
+                  {DEPT_JOB_TASK_STATUS_FILTER_OPTIONS.map((item) => (
+                    <option key={item.value || 'all'} value={item.value}>{item.label}</option>
+                  ))}
+                </FilterSelect>
               </>
             }
             footer={
