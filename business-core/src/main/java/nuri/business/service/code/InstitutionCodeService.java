@@ -1,7 +1,8 @@
 package nuri.business.service.code;
+import java.util.Locale;
 import nuri.business.domain.code.exception.CodeErrorCode;
-
 import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.business.core.service.BaseAbstractService;
 import nuri.business.domain.code.InstitutionCode;
 import nuri.business.domain.code.InstitutionCodeRecptnLog;
@@ -46,9 +47,15 @@ public class InstitutionCodeService extends BaseAbstractService {
     /** 기관코드 목록을 검색 조건과 함께 한 페이지 조회한다 — 목록과 총건수를 한 {@link Page} 에서 얻어 둘이 어긋나지 않는다. */
     @Transactional(readOnly = true)
     public Page<InstitutionCodeDto> selectInstitutionCodeList(@NonNull BaseSearchDto searchVO) {
+        return selectInstitutionCodeList(searchVO, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<InstitutionCodeDto> selectInstitutionCodeList(@NonNull BaseSearchDto searchVO, String ablYn) {
         Pageable pageable = required(searchVO.toPageable(CODE_ORDER), "pageable 는 null 일 수 없습니다");
+        String normalizedAblYn = normalizeFlag01(ablYn, "폐지 여부는 0(사용 중) 또는 1(폐지)이어야 합니다.");
         return institutionCodeRepository.searchInstitutionCodes(
-                searchVO.getSearchCondition(), searchVO.getSearchKeyword(), pageable)
+                searchVO.getSearchKeyword(), normalizedAblYn, pageable)
                 .map(this::toDto);
     }
 
@@ -86,12 +93,34 @@ public class InstitutionCodeService extends BaseAbstractService {
     /** 수신 이력을 검색 조건과 함께 한 페이지 조회한다. */
     @Transactional(readOnly = true)
     public Page<InstitutionCodeRecptnDto> selectInstitutionCodeRecptnList(@NonNull BaseSearchDto searchVO) {
+        return selectInstitutionCodeRecptnList(searchVO, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<InstitutionCodeRecptnDto> selectInstitutionCodeRecptnList(@NonNull BaseSearchDto searchVO, String procSe) {
         Pageable pageable = required(searchVO.toPageable(RECEPTION_ORDER), "pageable 는 null 일 수 없습니다");
-        String keyword = searchVO.getSearchKeyword() == null ? "" : searchVO.getSearchKeyword();
-        // 목록 탭과 같은 검색창을 쓰므로 검색 범위도 같아야 한다(기관명 또는 코드).
+        String normalizedProcSe = normalizeFlag01(procSe, "처리 상태는 0(대기) 또는 1(완료)이어야 합니다.");
+        String rawKeyword = searchVO.getSearchKeyword();
+        String trimmed = (rawKeyword == null || rawKeyword.isBlank()) ? null : rawKeyword.trim();
+        String pattern = trimmed == null ? null : "%" + escapeLike(trimmed.toLowerCase(Locale.ROOT)) + "%";
         return institutionCodeRecptnLogRepository
-                .findByAllInstNmContainingOrIdInstCdContainingIgnoreCase(keyword, keyword, pageable)
+                .searchReceptions(pattern, normalizedProcSe, pageable)
                 .map(this::toLogDto);
+    }
+
+    private static String normalizeFlag01(String value, String message) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (!"0".equals(trimmed) && !"1".equals(trimmed)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, message);
+        }
+        return trimmed;
+    }
+
+    private static String escapeLike(String raw) {
+        return raw.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     public InstitutionCodeDto selectInstitutionCodeDetail(InstitutionCodeDto dto) {

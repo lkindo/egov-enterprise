@@ -33277,6 +33277,8 @@ export interface operations {
         parameters: {
             query?: {
                 searchWrd?: string;
+                /** @description 게시 상태 (LIVE=게시 중, SCHEDULED=게시 예정, ENDED=게시 종료, OFF=대기 중, NO_PERIOD=기간 미지정) */
+                postingState?: "LIVE" | "SCHEDULED" | "ENDED" | "OFF" | "NO_PERIOD";
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
@@ -34788,6 +34790,10 @@ export interface operations {
                 size?: number;
                 searchKeywordFrom?: string;
                 searchKeywordTo?: string;
+                /** @description 행정구역 구분 (1=법정동, 2=행정동) */
+                admdstSeCd?: "1" | "2";
+                /** @description 사용 여부 (Y=활성, N=중단) */
+                useYn?: "Y" | "N";
             };
             header?: never;
             path?: never;
@@ -35321,6 +35327,8 @@ export interface operations {
         parameters: {
             query?: {
                 keyword?: string;
+                /** @description 게시 상태 (Y=게시 중, N=대기 중) */
+                rfltYn?: "Y" | "N";
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
@@ -45634,6 +45642,8 @@ export interface operations {
                 size?: number;
                 /** @description 처리 상태(PENDING·RETRY·RUNNING·SUCCEEDED·FAILED). 비우면 전체 */
                 status?: string;
+                /** @description 작업 유형(FILE_DELETE·NOTIFICATION_DELIVERY·MAIL_DELIVERY·SMS_DELIVERY·SMS_EXHAUSTION_NOTICE·SANCTION_EXTERNAL_NOTIFICATION). 비우면 전체 */
+                type?: string;
             };
             header?: never;
             path?: never;
@@ -46039,6 +46049,8 @@ export interface operations {
                 size?: number;
                 searchKeywordFrom?: string;
                 searchKeywordTo?: string;
+                /** @description 폐지 여부 (0=사용 중, 1=폐지) */
+                ablYn?: "0" | "1";
             };
             header?: never;
             path?: never;
@@ -46172,6 +46184,8 @@ export interface operations {
                 size?: number;
                 searchKeywordFrom?: string;
                 searchKeywordTo?: string;
+                /** @description 처리 상태 (0=대기, 1=완료) */
+                procSe?: "0" | "1";
             };
             header?: never;
             path?: never;

@@ -22,7 +22,9 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -50,17 +52,41 @@ public class PopupService {
     private static final Sort LIST_ORDER =
             Sort.by(Sort.Order.desc("ntceBgnde").nullsLast(), Sort.Order.desc("popupSn"));
 
+    static final Set<String> POSTING_STATES = Set.of("LIVE", "SCHEDULED", "ENDED", "OFF", "NO_PERIOD");
+
     private final PopupDomainRepository popupRepository;
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
 
     public Page<PopupDto> getPopupList(String keyword, Pageable pageable) {
+        return getPopupList(keyword, null, pageable);
+    }
+
+    public Page<PopupDto> getPopupList(String keyword, String postingState, Pageable pageable) {
         Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
                 pageable.getSort().and(LIST_ORDER));
-        if (keyword == null || keyword.isEmpty()) {
+        String normalizedState = normalizePostingState(postingState);
+        String trimmed = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
+        if (trimmed == null && normalizedState == null) {
             return popupRepository.findAll(ordered).map(PopupDto::from);
         }
-        return popupRepository.findByPopupTtlNmContaining(keyword, ordered)
+        String pattern = trimmed == null ? null : "%" + escapeLike(trimmed.toLowerCase(Locale.ROOT)) + "%";
+        return popupRepository.searchPopups(pattern, normalizedState, LocalDate.now(ServiceTime.clock()), ordered)
                 .map(PopupDto::from);
+    }
+
+    private static String normalizePostingState(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String normalized = value.trim().toUpperCase(Locale.ROOT);
+        if (!POSTING_STATES.contains(normalized)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "알 수 없는 팝업 게시 상태입니다: " + value);
+        }
+        return normalized;
+    }
+
+    private static String escapeLike(String raw) {
+        return raw.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     /**

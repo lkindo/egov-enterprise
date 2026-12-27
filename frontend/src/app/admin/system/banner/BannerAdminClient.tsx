@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useCallback } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { Banner, Popup } from '@/types/foundation/banner';
 import { Image as ImageIcon, Monitor } from 'lucide-react';
 import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
@@ -73,7 +74,10 @@ export default function BannerAdminClient({
   const setTab = useCallback((tab: PromotionAssetKind) => syncUrl(tab, 1), [syncUrl]);
   const setPage = useCallback((nextPage: number) => syncUrl(activeTab, nextPage), [syncUrl, activeTab]);
 
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  // 세션 저장소 키는 `size` 로 두어 표 pagination 의 `pageSize` 가 queryKey 와 올바르게 대조되도록 한다.
+  const [listState, updateListState] = useSessionListState('system-banner', { size: DEFAULT_PAGE_SIZE });
+  const pageSize = listState.size;
+  const setPageSize = useCallback((size: number) => updateListState({ size }), [updateListState]);
   // 배너·팝업 어느 쪽이든 쓰기(검증·저장·삭제)는 한 번에 하나다 — 셸이 두 패널의 잠금과 삭제 중 표시를 잇는다.
   const coordination = usePromotionWriteCoordination();
   const shared = { page, pageSize, onPageChange: setPage, changePageSize: setPageSize, coordination };
@@ -103,46 +107,51 @@ export default function BannerAdminClient({
         breadcrumbItems={[{ label: '시스템 설정' }, { label: '배너 및 팝업 관리' }]}
         filterStateKey="system-banner"
         filter={activeAssets.filter}
+        activeFilters={activeAssets.activeFilters}
         totalCount={activeAssets.canRead && !activeAssets.error ? activeAssets.total : undefined}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {/*
+        navigation={
+          /*
             토글 시맨틱은 aria-pressed 다. role="tab" 으로 바꾸지 않는다 —
             e2e POM(PromotionPage.ts)이 getByRole('button', {name:/배너 설정/}) 로 잡고 있어
             역할을 바꾸면 타 소유 파일까지 동반 수정해야 한다.
-          */}
-            <div className={SEGMENT_LIST_CLASS}>
-              <button
-                type="button"
-                aria-pressed={activeTab === 'banner'}
-                onClick={() => setTab('banner')}
-                className={segmentItemClass(activeTab === 'banner')}
-              >
-                <ImageIcon size={14} aria-hidden="true" /> 배너 설정
-              </button>
-              <button
-                type="button"
-                aria-pressed={activeTab === 'popup'}
-                onClick={() => setTab('popup')}
-                className={segmentItemClass(activeTab === 'popup')}
-              >
-                <Monitor size={14} aria-hidden="true" /> 팝업 설정
-              </button>
-            </div>
-            {activeAssets.createButton}
+          */
+          <div className={SEGMENT_LIST_CLASS}>
+            <button
+              type="button"
+              aria-pressed={activeTab === 'banner'}
+              onClick={() => setTab('banner')}
+              className={segmentItemClass(activeTab === 'banner')}
+            >
+              <ImageIcon size={14} aria-hidden="true" /> 배너 설정
+            </button>
+            <button
+              type="button"
+              aria-pressed={activeTab === 'popup'}
+              onClick={() => setTab('popup')}
+              className={segmentItemClass(activeTab === 'popup')}
+            >
+              <Monitor size={14} aria-hidden="true" /> 팝업 설정
+            </button>
           </div>
         }
+        actions={activeAssets.createButton}
         toolbarActions={
           /* 지표 카드 4장을 한 줄 요약으로 수렴한다. '전체 자산'(단순 합)과 장식 카드는 제거했고,
              서버 집계가 없는 '예약 자산'은 현재 페이지 기준임을 문구로 밝힌다. */
           summaryUnknown ? undefined : (
           <span className="text-[length:var(--font-size-body)] text-muted-foreground">
             {bannerAssets.canRead && (
-              <>배너 <span className="font-bold text-foreground">{bannerCount}</span></>
+              <>
+                배너 <span className="font-bold text-foreground">{bannerCount}</span>
+                {activeTab !== 'banner' && bannerAssets.hasActiveFilter && ' (조건 적용)'}
+              </>
             )}
             {bannerAssets.canRead && popupAssets.canRead && ' · '}
             {popupAssets.canRead && (
-              <>팝업 <span className="font-bold text-foreground">{popupCount}</span></>
+              <>
+                팝업 <span className="font-bold text-foreground">{popupCount}</span>
+                {activeTab !== 'popup' && popupAssets.hasActiveFilter && ' (조건 적용)'}
+              </>
             )}
             {/* 게시 예정 수는 '게시 여부' 열과 같은 판정·같은 오늘로 센다. 오늘을 모르는 서버 렌더에서는 요약을 두지 않는다. */}
             {activeTab === 'popup' && popupAssets.canRead && popupAssets.scheduledOnPage !== null && (

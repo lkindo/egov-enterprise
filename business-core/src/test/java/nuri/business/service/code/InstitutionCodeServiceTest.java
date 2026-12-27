@@ -64,22 +64,32 @@ class InstitutionCodeServiceTest {
     @Test
     @DisplayName("기관코드 목록 조회")
     void selectInstitutionCodeList() {
-        // given
         InstitutionCode entity = InstitutionCode.builder().instCd("INST1").allInstNm("Inst 1").build();
         Page<InstitutionCode> page = new PageImpl<>(List.of(entity));
-        when(institutionCodeRepository.searchInstitutionCodes(any(), any(), any())).thenReturn(page);
+        when(institutionCodeRepository.searchInstitutionCodes(any(), any(), any(Pageable.class))).thenReturn(page);
 
-        // when
         BaseSearchDto searchDto = new BaseSearchDto();
         searchDto.setPageIndex(1);
         searchDto.setPageUnit(10);
         Page<InstitutionCodeDto> result = institutionCodeService.selectInstitutionCodeList(searchDto);
 
-        // then — 내용과 총건수가 같은 질의에서 나온다. 검색을 무시한 별도 count() 는 더 이상 없다.
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0).getInstCd()).isEqualTo("INST1");
         assertThat(result.getTotalElements()).isEqualTo(1);
         verify(institutionCodeRepository, never()).count();
+    }
+
+    @Test
+    @DisplayName("기관코드 목록/수신 이력은 허용되지 않은 ablYn·procSe 값을 400 으로 거부한다")
+    void rejectsInvalidAblYnAndProcSe() {
+        BaseSearchDto searchDto = new BaseSearchDto();
+        assertThatThrownBy(() -> institutionCodeService.selectInstitutionCodeList(searchDto, "Y"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE));
+        assertThatThrownBy(() -> institutionCodeService.selectInstitutionCodeRecptnList(searchDto, "2"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE));
+        verifyNoInteractions(institutionCodeRepository, institutionCodeRecptnLogRepository);
     }
 
     @Test
@@ -116,41 +126,29 @@ class InstitutionCodeServiceTest {
     @Test
     @DisplayName("기관코드 수신 내역 조회")
     void selectInstitutionCodeRecptnList() {
-        // given
         InstitutionCodeRecptnLogId id = new InstitutionCodeRecptnLogId("20240101", "I1", 1L);
         InstitutionCodeRecptnLog entity = InstitutionCodeRecptnLog.builder().id(id).frstRgtrId("loader").build();
         when(institutionCodeRecptnLogRepository
-                .findByAllInstNmContainingOrIdInstCdContainingIgnoreCase(any(), any(), any()))
+                .searchReceptions(any(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(entity)));
 
-        // when
         BaseSearchDto searchDto = new BaseSearchDto();
-        searchDto.setSearchKeyword("서울");
-        Page<InstitutionCodeRecptnDto> result = institutionCodeService.selectInstitutionCodeRecptnList(searchDto);
+        searchDto.setSearchKeyword(" 서울_100% ");
+        Page<InstitutionCodeRecptnDto> result = institutionCodeService.selectInstitutionCodeRecptnList(searchDto, "0");
 
-        // then — 전량 findAll() 로 되돌아가면 red 다. 그 형태가 화면에 거짓 페이지 번호를 그렸다.
         assertThat(result.getContent()).hasSize(1);
         verify(institutionCodeRecptnLogRepository, never()).findAll();
-        // 응답 계약에 있는 등록일시·등록자를 행에서 옮긴다 — 빠지면 늘 null 로 나가 화면이 받은 값을 쓸 수 없다.
         assertThat(result.getContent().getFirst().getCrtDt()).isEqualTo(entity.getCrtDt()).isNotNull();
         assertThat(result.getContent().getFirst().getFrstRgtrId()).isEqualTo("loader");
 
-        /*
-         * 검색어는 기관명과 코드 두 자리에 같은 값으로 실려야 한다. 수신 이력은 목록 탭과
-         * 같은 검색창을 공유하므로, 한쪽만 코드를 찾으면 탭을 옮기는 것만으로 같은 검색어가
-         * 다른 뜻이 된다. 기관명 한정으로 되돌아가면 red 다.
-         */
-        ArgumentCaptor<String> name = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> code = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> pattern = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> procSe = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         verify(institutionCodeRecptnLogRepository)
-                .findByAllInstNmContainingOrIdInstCdContainingIgnoreCase(
-                        name.capture(), code.capture(), pageable.capture());
-        assertThat(name.getValue()).isEqualTo("서울");
-        assertThat(code.getValue()).isEqualTo("서울");
+                .searchReceptions(pattern.capture(), procSe.capture(), pageable.capture());
+        assertThat(pattern.getValue()).isEqualTo("%서울!_100!%%");
+        assertThat(procSe.getValue()).isEqualTo("0");
         assertThat(pageable.getValue().getPageSize()).isEqualTo(10);
-        // 최근 발생일이 먼저이고 복합키 세 열을 모두 싣는다 — 정렬이 빠지거나 한 열이라도 빠지면 쪽 사이 순서가 정해지지
-        //   않아 같은 행이 두 쪽에 나오거나 빠진다.
         assertThat(pageable.getValue().getSort()).isEqualTo(Sort.by(
                 Sort.Order.desc("id.ocrnYmd"), Sort.Order.asc("id.instCd"), Sort.Order.desc("id.jobSn")));
     }
@@ -310,7 +308,7 @@ class InstitutionCodeServiceTest {
                 .instCycl(7)
                 .build();
         given(institutionCodeRecptnLogRepository
-                .findByAllInstNmContainingOrIdInstCdContainingIgnoreCase(any(), any(), any()))
+                .searchReceptions(any(), any(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(entity)));
 
         InstitutionCodeRecptnDto result = institutionCodeService

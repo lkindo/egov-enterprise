@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -39,9 +40,18 @@ vi.mock('@/app/components/patterns/work-list-page', () => ({
     </main>
   ),
 }));
-// 오류 상태에 실제로 닿았는지 기다릴 수 있게 표에 넘긴 오류만 드러낸다.
+// 오류 상태와 새로고침 중 표시(refreshing)를 드러낸다.
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ error }: { error?: Error | null }) => <div data-testid="table-error">{error ? '오류' : ''}</div>,
+  StandardDataTable: ({ data, error, refreshing }: {
+    data: Array<{ plcyTypeCd: string }>;
+    error?: Error | null;
+    refreshing?: boolean;
+  }) => (
+    <div data-testid="table-state" data-refreshing={String(Boolean(refreshing))}>
+      <div data-testid="table-error">{error ? '오류' : ''}</div>
+      {data.map((row) => <span key={row.plcyTypeCd}>{row.plcyTypeCd}</span>)}
+    </div>
+  ),
 }));
 
 const { default: PolicyAdminClient } = await import('../PolicyAdminClient');
@@ -55,6 +65,15 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+function renderClient() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <PolicyAdminClient />
+    </QueryClientProvider>,
+  );
+}
+
 describe('시스템 정책 — 셸 툴바의 총 건수', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -62,7 +81,7 @@ describe('시스템 정책 — 셸 툴바의 총 건수', () => {
 
   it('조회가 끝나기 전에는 총 건수를 내지 않는다 — 0건이라고 말하지 않는다', async () => {
     mocks.getPolicies.mockReturnValue(new Promise(() => undefined));
-    render(<PolicyAdminClient />);
+    renderClient();
 
     await waitFor(() => expect(mocks.getPolicies).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId('shell-total-count')).toHaveTextContent('없음');
@@ -70,30 +89,34 @@ describe('시스템 정책 — 셸 툴바의 총 건수', () => {
 
   it('조회가 끝나면 받은 정책 수를 낸다', async () => {
     mocks.getPolicies.mockResolvedValue([policy, terms]);
-    render(<PolicyAdminClient />);
+    renderClient();
 
     await waitFor(() => expect(screen.getByTestId('shell-total-count')).toHaveTextContent('2'));
   });
 
   it('조회가 실패하면 총 건수를 내지 않는다', async () => {
     mocks.getPolicies.mockRejectedValue(new Error('정책 조회 실패'));
-    render(<PolicyAdminClient />);
+    renderClient();
 
     await waitFor(() => expect(screen.getByTestId('table-error')).toHaveTextContent('오류'));
     expect(screen.getByTestId('shell-total-count')).toHaveTextContent('없음');
   });
 
-  it('새로고침하는 동안에는 마지막으로 받은 수를 두고, 새 응답이 오면 그 수로 바꾼다', async () => {
+  it('새로고침하는 동안에는 마지막으로 받은 수와 행을 유지하며 refreshing 을 알리고, 새 응답이 오면 거둔다', async () => {
     const refresh = deferred<Array<typeof policy>>();
     mocks.getPolicies.mockResolvedValueOnce([policy]).mockReturnValueOnce(refresh.promise);
-    render(<PolicyAdminClient />);
+    renderClient();
     await waitFor(() => expect(screen.getByTestId('shell-total-count')).toHaveTextContent('1'));
+    expect(screen.getByTestId('table-state')).toHaveAttribute('data-refreshing', 'false');
 
     fireEvent.click(screen.getByRole('button', { name: '새로고침' }));
     await waitFor(() => expect(mocks.getPolicies).toHaveBeenCalledTimes(2));
     expect(screen.getByTestId('shell-total-count')).toHaveTextContent('1');
+    expect(screen.getByText('PRIVACY')).toBeInTheDocument();
+    expect(screen.getByTestId('table-state')).toHaveAttribute('data-refreshing', 'true');
 
     await act(async () => { refresh.resolve([policy, terms]); });
-    expect(screen.getByTestId('shell-total-count')).toHaveTextContent('2');
+    await waitFor(() => expect(screen.getByTestId('shell-total-count')).toHaveTextContent('2'));
+    expect(screen.getByTestId('table-state')).toHaveAttribute('data-refreshing', 'false');
   });
 });

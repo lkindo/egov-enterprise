@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { codeAdminService, InstitutionCode, InstitutionCodeRecptn } from '@/services/foundation/system/CodeAdminService';
 import { PageResponse } from '@/types/foundation/system';
@@ -21,8 +23,10 @@ import {
   MonitorCheck,
   CheckCircle2
 } from 'lucide-react';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -48,6 +52,16 @@ export const INSTITUTION_EMPTY_MESSAGE =
 export const RECEPTION_EMPTY_MESSAGE =
   '수신 내역이 없습니다. 이 제품은 기관 코드 변경을 받아 오지 않아, 수신 내역도 데이터베이스에 직접 넣어야 들어옵니다.';
 
+const INSTITUTION_STATUS_LABELS: Record<string, string> = {
+  '0': '사용 중',
+  '1': '폐지',
+};
+
+const RECEPTION_STATUS_LABELS: Record<string, string> = {
+  '0': '대기',
+  '1': '완료',
+};
+
 export default function InstitutionCodeClient({
   initialData,
   embedded = false,
@@ -58,74 +72,116 @@ export default function InstitutionCodeClient({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const [resetToken, setResetToken] = useState(0);
   const [embeddedTab, setEmbeddedTab] = useState<InstitutionTab>('list');
   const activeTab: InstitutionTab = embedded
     ? embeddedTab
     : (searchParams.get('tab') === 'reception' ? 'reception' : 'list');
-  /** [2026-09-26 DIP C9] 검색어는 `조회`/Enter 로 적용된 값이다(카탈로그 G2). 종전에는 타이핑을 디바운스해 조회했다. */
-  const [keyword, setKeyword] = useState('');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  // 세션 저장소 키는 `size` 로 두어 표 pagination 의 `pageSize` 가 queryKey 와 올바르게 대조되도록 한다.
+  const [listState, updateListState] = useSessionListState('system-codes-institution', {
+    listKeyword: '',
+    listAblYn: '',
+    listPage: 1,
+    receptionKeyword: '',
+    receptionProcSe: '',
+    receptionPage: 1,
+    size: DEFAULT_PAGE_SIZE,
+  });
+  const listKeyword = listState.listKeyword;
+  const listAblYn = listState.listAblYn === '0' || listState.listAblYn === '1' ? listState.listAblYn : '';
+  const listPage = listState.listPage;
+  const receptionKeyword = listState.receptionKeyword;
+  const receptionProcSe = listState.receptionProcSe === '0' || listState.receptionProcSe === '1' ? listState.receptionProcSe : '';
+  const receptionPage = listState.receptionPage;
+  const pageSize = listState.size;
+  const keyword = activeTab === 'list' ? listKeyword : receptionKeyword;
+  const page = activeTab === 'list' ? listPage : receptionPage;
   const { toast } = useToast();
   const confirm = useConfirm();
-  // [2026-10-01] 처리 완료 버튼은 그 동작의 기능 권한(INST_CODE_IMPORT)으로 보인다 — 조회 권한만으로는 눌러도 403 이다(표시 판정일 뿐 서버 인가는 그대로다).
   const { user } = useAuth();
   const canProcessReception = canPermission(user, 'INST_CODE_IMPORT');
-  // 처리 완료는 한 번에 수신 한 건만 — 확인 창부터 재조회까지 잠그고, 누른 건(receptionKey)만 진행 중으로 알린다.
   const processFlight = useSingleFlight<string>();
 
   /** SSR 초기 목록. 1페이지·무검색 첫 진입에서만 자리표시자로 쓴다. */
   const seedList: InstitutionCode[] = initialData?.list ?? [];
-  // 서버가 받은 첫 페이지면 비어 있어도 쓴다(확인된 0건) — 선조회 실패는 null 이다.
   const hasSeed = initialData != null;
 
   const listQuery = useQuery({
-    queryKey: ['institution-codes', keyword, page, pageSize],
-    // 서버(BaseSearchDto)가 읽는 키는 searchKeyword·page(1부터)·size 다(ADR-0036).
-    // 종전에는 서버가 읽지 않는 검색어·페이지 이름을 보내 셋 다 통째로 무시됐다.
+    queryKey: ['institution-codes', listKeyword, listAblYn, listPage, pageSize],
     queryFn: () => codeAdminService.getInstitutionCodeList({
-      searchKeyword: keyword,
-      page,
+      searchKeyword: listKeyword,
+      ...(listAblYn ? { ablYn: listAblYn } : {}),
+      page: listPage,
       size: pageSize,
     }),
     enabled: activeTab === 'list',
     placeholderData: (prev) => prev ?? (
-      page === 1 && keyword === '' && hasSeed
+      listPage === 1 && listKeyword === '' && listAblYn === '' && hasSeed
         ? { list: seedList, total: initialData?.total ?? seedList.length, page: 1, size: pageSize, totalPage: 1 }
         : undefined
     ),
   });
 
   const receptionQuery = useQuery({
-    queryKey: ['institution-code-receptions', keyword, page, pageSize],
+    queryKey: ['institution-code-receptions', receptionKeyword, receptionProcSe, receptionPage, pageSize],
     queryFn: () => codeAdminService.getInstitutionCodeRecptnList({
-      searchKeyword: keyword,
-      page,
+      searchKeyword: receptionKeyword,
+      ...(receptionProcSe ? { procSe: receptionProcSe } : {}),
+      page: receptionPage,
       size: pageSize,
     }),
     enabled: activeTab === 'reception',
     placeholderData: (prev) => prev,
   });
 
-  /*
-   * [P1-1] 실패는 빈 목록으로 위장하지 않는다.
-   * error 가 있으면 StandardDataTable 이 데이터보다 error 를 우선 렌더한다.
-   */
+  const isListClamping = useQueryPageClamp({
+    query: listQuery,
+    page: listPage,
+    size: pageSize,
+    keyForPage: (p) => ['institution-codes', listKeyword, listAblYn, p, pageSize],
+    onPageChange: (p) => updateListState({ listPage: p }),
+    enabled: activeTab === 'list',
+  });
+  const isReceptionClamping = useQueryPageClamp({
+    query: receptionQuery,
+    page: receptionPage,
+    size: pageSize,
+    keyForPage: (p) => ['institution-code-receptions', receptionKeyword, receptionProcSe, p, pageSize],
+    onPageChange: (p) => updateListState({ receptionPage: p }),
+    enabled: activeTab === 'reception',
+  });
+
   const listData: InstitutionCode[] = listQuery.data?.list ?? [];
   const receptionData: InstitutionCodeRecptn[] = receptionQuery.data?.list ?? [];
   const total = (activeTab === 'list' ? listQuery.data?.total : receptionQuery.data?.total) ?? 0;
   const activeQuery = activeTab === 'list' ? listQuery : receptionQuery;
 
-  /** [P1-8] 검색어가 바뀌면 페이지를 1로 되돌린다(3페이지에서 검색하면 빈 화면이 되던 결함). */
   const handleKeywordChange = useCallback((value: string) => {
-    setKeyword(value);
-    setPage(1);
-  }, []);
+    if (activeTab === 'list') {
+      updateListState({ listKeyword: value, listPage: 1 });
+    } else {
+      updateListState({ receptionKeyword: value, receptionPage: 1 });
+    }
+  }, [activeTab, updateListState]);
+
+  const handleResetAll = useCallback(() => {
+    if (activeTab === 'list') {
+      updateListState({ listKeyword: '', listAblYn: '', listPage: 1 });
+    } else {
+      updateListState({ receptionKeyword: '', receptionProcSe: '', receptionPage: 1 });
+    }
+    setResetToken((token) => token + 1);
+  }, [activeTab, updateListState]);
+
+  const setActivePage = useCallback((nextPage: number) => {
+    if (activeTab === 'list') updateListState({ listPage: nextPage });
+    else updateListState({ receptionPage: nextPage });
+  }, [activeTab, updateListState]);
 
   const handleTabChange = useCallback((tab: InstitutionTab) => {
     if (embedded) {
       setEmbeddedTab(tab);
-      setPage(1);
       return;
     }
     const params = pickAllowedParams(searchParams, STANDALONE_PARAM_KEYS);
@@ -133,8 +189,33 @@ export default function InstitutionCodeClient({
     else params.delete('tab');
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-    setPage(1);
   }, [embedded, pathname, router, searchParams]);
+
+  const hasListFilter = Boolean(listKeyword.trim() || listAblYn);
+  const hasReceptionFilter = Boolean(receptionKeyword.trim() || receptionProcSe);
+  const hasActiveFilter = activeTab === 'list' ? hasListFilter : hasReceptionFilter;
+  const activeFilters: ActiveFilterChip[] = activeTab === 'list'
+    ? [
+        ...(listKeyword.trim() ? [{ id: 'search', label: `검색어: ${listKeyword.trim()}`, onClear: () => { updateListState({ listKeyword: '', listPage: 1 }); setResetToken((t) => t + 1); } }] : []),
+        ...(listAblYn ? [{ id: 'ablYn', label: `상태: ${INSTITUTION_STATUS_LABELS[listAblYn] ?? listAblYn}`, onClear: () => updateListState({ listAblYn: '', listPage: 1 }) }] : []),
+      ]
+    : [
+        ...(receptionKeyword.trim() ? [{ id: 'search', label: `검색어: ${receptionKeyword.trim()}`, onClear: () => { updateListState({ receptionKeyword: '', receptionPage: 1 }); setResetToken((t) => t + 1); } }] : []),
+        ...(receptionProcSe ? [{ id: 'procSe', label: `처리 상태: ${RECEPTION_STATUS_LABELS[receptionProcSe] ?? receptionProcSe}`, onClear: () => updateListState({ receptionProcSe: '', receptionPage: 1 }) }] : []),
+      ];
+  const recoveryActions: EmptyRecoveryAction[] = activeTab === 'list'
+    ? (listAblYn ? [{ id: 'clear-ablYn', label: '전체 상태로 보기', onClick: () => updateListState({ listAblYn: '', listPage: 1 }) }] : [])
+    : (receptionProcSe ? [{ id: 'clear-procSe', label: '전체 상태로 보기', onClick: () => updateListState({ receptionProcSe: '', receptionPage: 1 }) }] : []);
+  const listEmptyMessage = listKeyword.trim()
+    ? emptyResultMessage(listKeyword, INSTITUTION_EMPTY_MESSAGE)
+    : hasListFilter
+      ? '조건에 맞는 공공기관 코드가 없습니다.'
+      : INSTITUTION_EMPTY_MESSAGE;
+  const receptionEmptyMessage = receptionKeyword.trim()
+    ? emptyResultMessage(receptionKeyword, RECEPTION_EMPTY_MESSAGE)
+    : hasReceptionFilter
+      ? '조건에 맞는 수신 내역이 없습니다.'
+      : RECEPTION_EMPTY_MESSAGE;
 
   /**
    * 수신 내역을 '처리 완료'로 표시한다.
@@ -339,10 +420,11 @@ export default function InstitutionCodeClient({
       description={activeTab === 'list' ? '공공기관 코드 목록을 조회합니다.' : '기관코드 변동 수신 이력을 조회합니다.'}
       breadcrumbItems={[{ label: '시스템 관리' }, { label: '코드 관리' }, { label: '기관 코드' }]}
       filterStateKey="system-codes-institution"
+      activeFilters={activeFilters}
       // 지금 탭의 조회가 받은 값(자리표시자 포함)이 없거나 실패하면 총 건수는 0 이 아니라 '알 수 없음'이다.
       totalCount={activeQuery.error || activeQuery.data === undefined ? undefined : total}
-      actions={
-        /* 탭은 조회 조건이 아니라 조회 대상 전환이라 헤더에 둔다. */
+      navigation={
+        /* 탭은 조회 대상 전환이라 주요 액션이 아닌 navigation 슬롯에 둔다. */
         <TabList aria-label="기관코드 화면 전환" className={SEGMENT_LIST_CLASS}>
           <Tab
             id="institution-tab-list"
@@ -364,11 +446,44 @@ export default function InstitutionCodeClient({
       }
       filter={
         <KeywordFilter
+          key={activeTab}
           label="기관명 · 코드"
           placeholder="기관명 또는 코드"
           value={keyword}
+          resetToken={resetToken}
+          inputRef={searchInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
           onSearch={handleKeywordChange}
-        />
+          onReset={hasActiveFilter ? handleResetAll : undefined}
+        >
+          {activeTab === 'list' ? (
+            <FilterSelect
+              label="상태"
+              id="institution-abl-filter"
+              value={listAblYn}
+              onChange={(event) => updateListState({ listAblYn: event.target.value, listPage: 1 })}
+              className="w-full sm:w-36"
+            >
+              <option value="">전체 상태</option>
+              <option value="0">사용 중</option>
+              <option value="1">폐지</option>
+            </FilterSelect>
+          ) : (
+            <FilterSelect
+              label="처리 상태"
+              id="institution-proc-filter"
+              value={receptionProcSe}
+              onChange={(event) => updateListState({ receptionProcSe: event.target.value, receptionPage: 1 })}
+              className="w-full sm:w-40"
+            >
+              <option value="">전체 상태</option>
+              <option value="0">대기</option>
+              <option value="1">완료</option>
+            </FilterSelect>
+          )}
+        </KeywordFilter>
       }
       toolbarActions={
         /*
@@ -415,43 +530,63 @@ export default function InstitutionCodeClient({
         aria-labelledby={activeTab === 'list' ? 'institution-tab-list' : 'institution-tab-reception'}
       >
         {activeTab === 'list' ? (
-          <StandardDataTable<InstitutionCode>
-            accessibleLabel="공공기관 코드 목록"
-            columns={listColumns}
-            data={listData}
-            loading={listQuery.isPending}
-            refreshing={listQuery.isPlaceholderData && listQuery.isFetching}
-            error={listQuery.error}
-            onRetry={() => listQuery.refetch()}
-            keyField="instCd"
-            emptyMessage={emptyResultMessage(keyword, INSTITUTION_EMPTY_MESSAGE)}
-            pagination={{
-              currentPage: page,
-              totalPages: Math.max(Math.ceil(total / pageSize), 1),
-              onPageChange: setPage,
-              pageSize,
-              onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
-            }}
-          />
+          <>
+            <StandardDataTable<InstitutionCode>
+              accessibleLabel="공공기관 코드 목록"
+              columns={listColumns}
+              data={listData}
+              loading={listQuery.isPending}
+              refreshing={listQuery.isPlaceholderData && listQuery.isFetching}
+              error={listQuery.error}
+              onRetry={() => listQuery.refetch()}
+              keyField="instCd"
+              emptyMessage={listEmptyMessage}
+              pagination={{
+                currentPage: page,
+                totalPages: Math.max(Math.ceil(total / pageSize), 1),
+                onPageChange: setActivePage,
+                pageSize,
+                onPageSizeChange: (size) => updateListState({ size, listPage: 1, receptionPage: 1 }),
+              }}
+            />
+            {!listQuery.isPending && !listQuery.error && !isListClamping && listData.length === 0 && hasListFilter && (
+              <EmptyRecoveryBar
+                actions={recoveryActions}
+                onResetAll={handleResetAll}
+                focusTargetRef={searchInputRef}
+                className="mt-3"
+              />
+            )}
+          </>
         ) : (
-          <StandardDataTable<InstitutionCodeRecptn>
-            accessibleLabel="기관코드 수신 이력"
-            columns={receptionColumns}
-            data={receptionData}
-            loading={receptionQuery.isPending}
-            refreshing={receptionQuery.isPlaceholderData && receptionQuery.isFetching}
-            error={receptionQuery.error}
-            onRetry={() => receptionQuery.refetch()}
-            keyField="receptionKey"
-            emptyMessage={emptyResultMessage(keyword, RECEPTION_EMPTY_MESSAGE)}
-            pagination={{
-              currentPage: page,
-              totalPages: Math.max(Math.ceil(total / pageSize), 1),
-              onPageChange: setPage,
-              pageSize,
-              onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
-            }}
-          />
+          <>
+            <StandardDataTable<InstitutionCodeRecptn>
+              accessibleLabel="기관코드 수신 이력"
+              columns={receptionColumns}
+              data={receptionData}
+              loading={receptionQuery.isPending}
+              refreshing={receptionQuery.isPlaceholderData && receptionQuery.isFetching}
+              error={receptionQuery.error}
+              onRetry={() => receptionQuery.refetch()}
+              keyField="receptionKey"
+              emptyMessage={receptionEmptyMessage}
+              pagination={{
+                currentPage: page,
+                totalPages: Math.max(Math.ceil(total / pageSize), 1),
+                onPageChange: setActivePage,
+                pageSize,
+                onPageSizeChange: (size) => updateListState({ size, listPage: 1, receptionPage: 1 }),
+              }}
+            />
+            {!receptionQuery.isPending && !receptionQuery.error && !isReceptionClamping && receptionData.length === 0 && hasReceptionFilter && (
+              <EmptyRecoveryBar
+                actions={recoveryActions}
+                onResetAll={handleResetAll}
+                focusTargetRef={searchInputRef}
+                className="mt-3"
+              />
+            )}
+          </>
         )}
       </TabPanel>
     </WorkListPage>

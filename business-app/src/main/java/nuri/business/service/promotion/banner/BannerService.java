@@ -18,6 +18,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -37,13 +38,35 @@ public class BannerService {
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
 
     public Page<BannerDto> getBannerList(String keyword, Pageable pageable) {
+        return getBannerList(keyword, null, pageable);
+    }
+
+    public Page<BannerDto> getBannerList(String keyword, String rfltYn, Pageable pageable) {
         Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
                 pageable.getSort().and(LIST_ORDER));
-        if (keyword == null || keyword.isEmpty()) {
+        String normalizedRfltYn = normalizeRfltYn(rfltYn);
+        String trimmed = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
+        if (trimmed == null && normalizedRfltYn == null) {
             return bannerRepository.findAll(ordered).map(bannerMapper::toDto);
         }
-        return bannerRepository.findByBnrNmContaining(keyword, ordered)
+        String pattern = trimmed == null ? null : "%" + escapeLike(trimmed.toLowerCase(Locale.ROOT)) + "%";
+        return bannerRepository.searchBanners(pattern, normalizedRfltYn, ordered)
                 .map(bannerMapper::toDto);
+    }
+
+    private static String normalizeRfltYn(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String normalized = value.trim().toUpperCase(Locale.ROOT);
+        if (!"Y".equals(normalized) && !"N".equals(normalized)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "게시 상태는 Y 또는 N이어야 합니다.");
+        }
+        return normalized;
+    }
+
+    private static String escapeLike(String raw) {
+        return raw.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     public BannerDto getBanner(Long bnrSn) {

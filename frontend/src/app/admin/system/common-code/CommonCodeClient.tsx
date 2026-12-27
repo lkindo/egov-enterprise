@@ -1,9 +1,10 @@
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 import { CodeHierarchyTree } from './CodeHierarchyExplorer';
 import { useCommonCodeNavigation } from './use-common-code-navigation';
-import { Search, SearchSlash, Settings, Trash2, Save, Loader2 } from 'lucide-react';
+import { Search, SearchSlash, Settings, Trash2, Save, Loader2, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useRouter } from 'next/navigation';
@@ -67,6 +68,7 @@ export default function CommonCodeClient({
   const [editingDetail, setEditingDetail] = useState<CmmnDetailCode | null>(null);
   const [modalTargetGroup, setModalTargetGroup] = useState<Pick<GroupCode, 'cdId' | 'cdIdNm'> | null>(null);
   const structureModalRef = useRef<CommonCodeStructureModalHandle>(null);
+  const masterSearchInputRef = useRef<HTMLInputElement>(null);
   const [isStructureFormPending, setIsStructureFormPending] = useState(false);
   const [historyTarget, setHistoryTarget] = useState<CodeChangeHistoryTarget | null>(null);
 
@@ -331,12 +333,38 @@ export default function CommonCodeClient({
             <div className="relative">
               <Search size={16} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
+                ref={masterSearchInputRef}
                 placeholder="분류·그룹명 또는 코드로 검색"
                 aria-label="분류·그룹명 또는 코드로 검색"
                 value={searchQuery}
                 onChange={(event) => handleSearchChange(event.target.value)}
-                className="pl-10"
+                onKeyDown={(event) => {
+                  if (
+                    event.key === 'Escape'
+                    && !event.defaultPrevented
+                    && !event.nativeEvent.isComposing
+                    && event.nativeEvent.keyCode !== 229
+                    && searchQuery
+                  ) {
+                    event.preventDefault();
+                    handleSearchChange('');
+                  }
+                }}
+                className={cn('pl-10', searchQuery && 'pr-9')}
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="검색어 지우기"
+                  onClick={() => {
+                    handleSearchChange('');
+                    masterSearchInputRef.current?.focus();
+                  }}
+                  className="absolute right-2 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              )}
             </div>
             {searchQuery && canUpdateCode && (
               <p className="text-xs text-muted-foreground">검색 중에는 코드 그룹의 소속 분류를 변경할 수 없습니다.</p>
@@ -352,6 +380,19 @@ export default function CommonCodeClient({
                       ? '검색 결과가 없습니다'
                       : '등록된 코드 분류·그룹이 없습니다.'}
                 </p>
+                {!loadFailed && searchQuery && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      handleSearchChange('');
+                      requestAnimationFrame(() => masterSearchInputRef.current?.focus());
+                    }}
+                  >
+                    검색어 지우기
+                  </Button>
+                )}
               </div>
             ) : (
               <CodeHierarchyTree

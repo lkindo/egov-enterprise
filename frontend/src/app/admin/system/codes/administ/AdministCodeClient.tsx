@@ -10,9 +10,13 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { isConflictError } from '@/lib/query/list-query-defaults';
 import { Plus, MapPin, RefreshCcw, Pencil, Trash2 } from 'lucide-react';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { HubStatusBadge } from '@/components/ui/hub/HubStatusBadge';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -70,6 +74,16 @@ const DEFAULT_PAGE_SIZE = 10;
 export const ADMINIST_EMPTY_MESSAGE =
   '등록된 행정 구역 코드가 없습니다. 법정동 코드 파일을 한꺼번에 가져오는 기능은 없어, 코드 등록 권한으로 이 화면에서 한 건씩 등록하거나 데이터베이스에 직접 넣어야 합니다.';
 
+const SECTION_FILTER_LABELS: Record<string, string> = {
+  '1': '법정동',
+  '2': '행정동',
+};
+
+const USE_YN_FILTER_LABELS: Record<string, string> = {
+  Y: '활성',
+  N: '중단',
+};
+
 export default function AdministCodeClient({
  initialData,
  embedded = false,
@@ -80,11 +94,10 @@ export default function AdministCodeClient({
  const [isModalOpen, setIsModalOpen] = useState(false);
  const [registerLoading, setRegisterLoading] = useState(false);
  const registerSubmitLock = useRef(false);
+ const searchInputRef = useRef<HTMLInputElement>(null);
+ const [resetToken, setResetToken] = useState(0);
  /*
-   [2026-09-08] 정정 경로. 종전에는 등록만 있어 코드나 명칭을 잘못 넣으면 되돌릴 방법이
-   없었다(operation-consumer-census 축 2 가 updateAdministCode·deleteAdministCode 를 화면
-   호출부 0 으로 지목). 수정은 등록 모달을 재사용하되 식별 코드는 잠근다 — 그것을 바꾸는
-   것은 다른 코드를 만드는 일이지 이 코드를 고치는 일이 아니다.
+   정정 경로. 수정은 등록 모달을 재사용하되 식별 코드는 PK 라 잠근다.
  */
  const [editingCode, setEditingCode] = useState<AdministCode | null>(null);
  const [deletingCode, setDeletingCode] = useState<string | null>(null);
@@ -92,16 +105,24 @@ export default function AdministCodeClient({
  const { toast } = useToast();
  const confirm = useConfirm();
  const queryClient = useQueryClient();
- // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 조회 권한(ADMCODE_READ)만으로 들어와 폼을 채운 뒤에야 403 을 만나지 않게 한다(표시 판정일 뿐 서버 인가는 그대로다).
  const { user } = useAuth();
  const canCreateCode = canPermission(user, 'ADMCODE_CREATE');
  const canReadCode = canPermission(user, 'ADMCODE_READ');
  const canUpdateCode = canPermission(user, 'ADMCODE_UPDATE');
  const canDeleteCode = canPermission(user, 'ADMCODE_DELETE');
- /** 실제 서버에 제출된 검색어. 입력 중 값은 KeywordFilter 가 소유한다(제출형 검색). */
- const [appliedSearch, setAppliedSearch] = useState('');
- const [pageNumber, setPageNumber] = useState(1);
- const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+ // 세션 저장소 키는 `size` 로 두어 표 pagination 의 `pageSize` 가 queryKey 와 올바르게 대조되도록 한다.
+ const [listState, updateListState] = useSessionListState('system-codes-administ', {
+   searchKeyword: '',
+   admdstSeCd: '',
+   useYn: '',
+   page: 1,
+   size: DEFAULT_PAGE_SIZE,
+ });
+ const appliedSearch = listState.searchKeyword;
+ const admdstSeCd = listState.admdstSeCd === '1' || listState.admdstSeCd === '2' ? listState.admdstSeCd : '';
+ const useYn = listState.useYn === 'Y' || listState.useYn === 'N' ? listState.useYn : '';
+ const pageNumber = listState.page;
+ const pageSize = listState.size;
 
  const form = useAppForm(administCodeSchema, {
    defaultValues: {
@@ -127,6 +148,23 @@ export default function AdministCodeClient({
   * useQuery 로 옮겨 error/refetch 를 StandardDataTable 에 그대로 전달한다.
   */
  const seedList: AdministCode[] = initialData?.list ?? [];
+ const listQuery = useQuery({
+ queryKey: ['administ-codes', appliedSearch, admdstSeCd, useYn, pageNumber, pageSize],
+ enabled: canReadCode,
+ queryFn: () => codeAdminService.getAdministCodeList({
+ searchKeyword: appliedSearch,
+ ...(admdstSeCd ? { admdstSeCd } : {}),
+ ...(useYn ? { useYn } : {}),
+ page: pageNumber,
+ size: pageSize,
+ }),
+ placeholderData: (prev) => prev ?? (
+ // 서버가 받은 첫 페이지면 비어 있어도 쓴다(확인된 0건) — 선조회 실패는 null 이다.
+ pageNumber === 1 && appliedSearch === '' && admdstSeCd === '' && useYn === '' && initialData != null
+ ? { list: seedList, total: initialData?.total ?? seedList.length, page: 1, size: pageSize, totalPage: 1 }
+ : undefined
+ ),
+ });
  const {
  data: pageData,
  isPending: isListPending,
@@ -134,33 +172,44 @@ export default function AdministCodeClient({
  refetch,
  isPlaceholderData,
  isFetching,
- } = useQuery({
- queryKey: ['administ-codes', appliedSearch, pageNumber, pageSize],
- enabled: canReadCode,
- // 서버(AdministCodeApiController)는 BaseSearchDto 의 searchKeyword·page(1부터)·size 만 읽는다(ADR-0036).
- // 종전에는 서버가 읽지 않는 검색어·페이지 이름을 보내 **셋 다 통째로 무시**됐다 —
- // 검색어를 넣어도 목록이 그대로였고 2페이지를 눌러도 늘 1페이지 10건만 나왔다.
- queryFn: () => codeAdminService.getAdministCodeList({
- searchKeyword: appliedSearch,
- page: pageNumber,
- size: pageSize,
- }),
- placeholderData: (prev) => prev ?? (
- // 서버가 받은 첫 페이지면 비어 있어도 쓴다(확인된 0건) — 선조회 실패는 null 이다.
- pageNumber === 1 && appliedSearch === '' && initialData != null
- ? { list: seedList, total: initialData?.total ?? seedList.length, page: 1, size: pageSize, totalPage: 1 }
- : undefined
- ),
+ } = listQuery;
+
+ const isClamping = useQueryPageClamp({
+   query: listQuery,
+   page: pageNumber,
+   size: pageSize,
+   keyForPage: (p) => ['administ-codes', appliedSearch, admdstSeCd, useYn, p, pageSize],
+   onPageChange: (p) => updateListState({ page: p }),
+   enabled: canReadCode,
  });
 
  const data: AdministCode[] = pageData?.list ?? [];
  const total = pageData?.total ?? 0;
 
- /** [P1-8] 검색 실행 시 페이지를 1로 되돌린다(3페이지에서 검색하면 빈 화면이 되던 결함). */
  const handleSearchSubmit = useCallback((keyword: string) => {
- setAppliedSearch(keyword);
- setPageNumber(1);
- }, []);
+   updateListState({ searchKeyword: keyword, page: 1 });
+ }, [updateListState]);
+
+ const handleResetAll = useCallback(() => {
+   updateListState({ searchKeyword: '', admdstSeCd: '', useYn: '', page: 1 });
+   setResetToken((token) => token + 1);
+ }, [updateListState]);
+
+ const hasActiveFilter = Boolean(appliedSearch.trim() || admdstSeCd || useYn);
+ const activeFilters: ActiveFilterChip[] = [
+   ...(appliedSearch.trim() ? [{ id: 'search', label: `검색어: ${appliedSearch.trim()}`, onClear: () => { updateListState({ searchKeyword: '', page: 1 }); setResetToken((t) => t + 1); } }] : []),
+   ...(admdstSeCd ? [{ id: 'se', label: `구분: ${SECTION_FILTER_LABELS[admdstSeCd] ?? admdstSeCd}`, onClear: () => updateListState({ admdstSeCd: '', page: 1 }) }] : []),
+   ...(useYn ? [{ id: 'useYn', label: `상태: ${USE_YN_FILTER_LABELS[useYn] ?? useYn}`, onClear: () => updateListState({ useYn: '', page: 1 }) }] : []),
+ ];
+ const recoveryActions: EmptyRecoveryAction[] = [
+   ...(admdstSeCd ? [{ id: 'clear-se', label: '전체 구분으로 보기', onClick: () => updateListState({ admdstSeCd: '', page: 1 }) }] : []),
+   ...(useYn ? [{ id: 'clear-use', label: '전체 상태로 보기', onClick: () => updateListState({ useYn: '', page: 1 }) }] : []),
+ ];
+ const emptyMessage = appliedSearch.trim()
+   ? emptyResultMessage(appliedSearch, ADMINIST_EMPTY_MESSAGE)
+   : hasActiveFilter
+     ? '조건에 맞는 행정 구역 코드가 없습니다.'
+     : ADMINIST_EMPTY_MESSAGE;
 
  const onRegisterSubmit = async (values: AdministCodeFormValues) => {
    if (registerSubmitLock.current) return;
@@ -180,7 +229,7 @@ export default function AdministCodeClient({
      }
      toast(editing ? '행정 구역 코드가 수정되었습니다.' : '행정 구역 코드가 등록되었습니다.', 'success');
      closeFormModal(true);
-     if (!editing) setPageNumber(1);
+     if (!editing) updateListState({ page: 1 });
      if (canReadCode) void queryClient.invalidateQueries({ queryKey: ['administ-codes'] });
    } catch (error) {
      // 다른 관리자가 먼저 고쳤다(409). 목록을 다시 읽어, 창을 닫고 다시 열면 지금 버전으로 고칠 수 있게 한다. 입력은 창에 둔다.
@@ -333,6 +382,7 @@ export default function AdministCodeClient({
  description="법정동·행정동 코드 체계를 조회·등록하고 정정합니다."
  breadcrumbItems={[{ label: '시스템 관리' }, { label: '코드 관리' }, { label: '행정 구역' }]}
  filterStateKey="system-codes-administ"
+ activeFilters={canReadCode ? activeFilters : undefined}
  // 받은 값(서버 첫 페이지 자리표시자 포함)이 없거나 조회가 실패하면 총 건수는 0 이 아니라 '알 수 없음'이다.
  totalCount={!canReadCode || error || pageData === undefined ? undefined : total}
  actions={
@@ -359,13 +409,43 @@ export default function AdministCodeClient({
  filter={canReadCode ? (
  <KeywordFilter
  label="행정구역명"
- placeholder="행정구역명을 입력하세요"
+ placeholder="행정구역명 또는 코드를 입력하세요"
  value={appliedSearch}
+ resetToken={resetToken}
+ inputRef={searchInputRef}
+ clearable
+ resetOnEscape
+ showDraftNotice
  onSearch={handleSearchSubmit}
- />
+ onReset={hasActiveFilter ? handleResetAll : undefined}
+ >
+ <FilterSelect
+ label="구분"
+ id="administ-se-filter"
+ value={admdstSeCd}
+ onChange={(event) => updateListState({ admdstSeCd: event.target.value, page: 1 })}
+ className="w-full sm:w-36"
+ >
+ <option value="">전체 구분</option>
+ <option value="1">법정동</option>
+ <option value="2">행정동</option>
+ </FilterSelect>
+ <FilterSelect
+ label="상태"
+ id="administ-use-filter"
+ value={useYn}
+ onChange={(event) => updateListState({ useYn: event.target.value, page: 1 })}
+ className="w-full sm:w-36"
+ >
+ <option value="">전체 상태</option>
+ <option value="Y">활성</option>
+ <option value="N">중단</option>
+ </FilterSelect>
+ </KeywordFilter>
  ) : undefined}
  >
  {canReadCode ? (
+ <>
  <StandardDataTable<AdministCode>
  accessibleLabel="행정 구역 코드 목록"
  columns={columns}
@@ -375,15 +455,24 @@ export default function AdministCodeClient({
  error={error}
  onRetry={() => refetch()}
  keyField="admdstCd"
- emptyMessage={emptyResultMessage(appliedSearch, ADMINIST_EMPTY_MESSAGE)}
+ emptyMessage={emptyMessage}
  pagination={{
  currentPage: pageNumber,
  totalPages: Math.max(Math.ceil(total / pageSize), 1),
- onPageChange: setPageNumber,
+ onPageChange: (next) => updateListState({ page: next }),
  pageSize,
-          onPageSizeChange: (size) => { setPageSize(size); setPageNumber(1); },
+ onPageSizeChange: (size) => updateListState({ size, page: 1 }),
  }}
  />
+ {!isListPending && !error && !isClamping && data.length === 0 && hasActiveFilter && (
+ <EmptyRecoveryBar
+ actions={recoveryActions}
+ onResetAll={handleResetAll}
+ focusTargetRef={searchInputRef}
+ className="mt-3"
+ />
+ )}
+ </>
  ) : (
  <p role="status" className="rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
  {canCreateCode

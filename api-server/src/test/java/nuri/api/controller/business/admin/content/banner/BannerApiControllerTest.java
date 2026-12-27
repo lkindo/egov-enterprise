@@ -35,8 +35,11 @@ class BannerApiControllerTest extends BaseControllerTest {
     @Test
     @DisplayName("배너 목록 조회 - 성공")
     void getBanners_success() throws Exception {
-        when(bannerService.getBannerList(any(), any())).thenReturn(new PageImpl<>(Collections.emptyList()));
-        mockMvc.perform(get("/api/v1/admin/system/banners").param("keyword", "test")).andExpect(status().isOk());
+        when(bannerService.getBannerList(eq("test"), eq("Y"), any())).thenReturn(new PageImpl<>(Collections.emptyList()));
+        mockMvc.perform(get("/api/v1/admin/system/banners")
+                .param("keyword", "test")
+                .param("rfltYn", "Y"))
+                .andExpect(status().isOk());
     }
 
     @Test
