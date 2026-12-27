@@ -410,6 +410,10 @@ describe('BoardMasterListClient', () => {
       expect(help).not.toBeNull();
       expect(menuSelect).toHaveAccessibleDescription('메뉴 연결 조건은 현재 페이지의 게시판만 거릅니다.');
       expect(menuField).not.toContainElement(help);
+      for (const field of [useField, menuField]) {
+        expect(field).toHaveClass('flex', 'items-center', 'border-input');
+        expect(field?.querySelector('label')).toBeVisible();
+      }
       expect(menuField?.children).toHaveLength(useField?.children.length ?? 0);
       expect(screen.getByRole('search')).not.toContainElement(help);
     });

@@ -17,7 +17,7 @@ import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { NativeSelect } from '@/components/ui/native-select';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PagePagination } from '@/components/common/PagePagination';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
@@ -141,12 +141,15 @@ export function GroupMemberAddDialog({ code, name, onClose }: { code: string; na
             <PagePagination total={users.data?.total ?? 0} page={page} size={PAGE_SIZE} onPageChange={setPage} />
           </TabsContent>
           <TabsContent value="department" className="space-y-3">
-            <label className="block space-y-1 text-sm">부서
-              <NativeSelect className="block w-full max-w-md" value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
-                <option value="">부서를 선택하세요</option>
-                {(departments.data ?? []).map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
-              </NativeSelect>
-            </label>
+            <FilterSelect
+              label="부서"
+              className="w-full max-w-[min(28rem,100%)]"
+              value={departmentId}
+              onChange={(event) => setDepartmentId(event.target.value)}
+            >
+              <option value="">부서를 선택하세요</option>
+              {(departments.data ?? []).map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+            </FilterSelect>
             {departments.isError && <p role="alert">{extractErrorMessage(departments.error, '부서를 불러오지 못했습니다.')}</p>}
             {departmentId && roster.isPending && <p role="status">부서 구성원을 불러오는 중입니다…</p>}
             {roster.isError && <p role="alert">{extractErrorMessage(roster.error, '부서 구성원을 불러오지 못했습니다.')}</p>}

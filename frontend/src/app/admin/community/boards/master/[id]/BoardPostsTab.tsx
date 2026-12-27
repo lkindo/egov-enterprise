@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { CalendarClock, CalendarX, History, Loader2, MessageSquare, Pin, PinOff, Plus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
 import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
@@ -544,40 +544,31 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
           })}
           onReset={handleResetAll}
         >
-          <div className="flex items-center gap-1.5">
-            <label htmlFor="board-posts-status-filter" className="shrink-0 text-xs font-medium text-muted-foreground">게시 상태</label>
-            <NativeSelect
-              id="board-posts-status-filter"
-              value={draft.postingStatus}
-              onChange={(event) => updateDraft({ postingStatus: asPostingStatus(event.target.value) })}
-              className="bg-card"
-            >
-              {POSTING_STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </NativeSelect>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <label htmlFor="board-posts-pinned-filter" className="shrink-0 text-xs font-medium text-muted-foreground">상단 고정</label>
-            <NativeSelect
-              id="board-posts-pinned-filter"
-              value={draft.pinned}
-              onChange={(event) => updateDraft({ pinned: asPinned(event.target.value) })}
-              className="bg-card"
-            >
-              {PINNED_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </NativeSelect>
-          </div>
+          <FilterSelect
+            label="게시 상태"
+            id="board-posts-status-filter"
+            value={draft.postingStatus}
+            onChange={(event) => updateDraft({ postingStatus: asPostingStatus(event.target.value) })}
+          >
+            {POSTING_STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </FilterSelect>
+          <FilterSelect
+            label="상단 고정"
+            id="board-posts-pinned-filter"
+            value={draft.pinned}
+            onChange={(event) => updateDraft({ pinned: asPinned(event.target.value) })}
+          >
+            {PINNED_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </FilterSelect>
           {isQna && (
-            <div className="flex items-center gap-1.5">
-              <label htmlFor="board-posts-qna-status-filter" className="shrink-0 text-xs font-medium text-muted-foreground">해결 상태</label>
-              <NativeSelect
-                id="board-posts-qna-status-filter"
-                value={draft.qnaStatus}
-                onChange={(event) => updateDraft({ qnaStatus: asQnaStatus(event.target.value) })}
-                className="bg-card"
-              >
-                {QNA_STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </NativeSelect>
-            </div>
+            <FilterSelect
+              label="해결 상태"
+              id="board-posts-qna-status-filter"
+              value={draft.qnaStatus}
+              onChange={(event) => updateDraft({ qnaStatus: asQnaStatus(event.target.value) })}
+            >
+              {QNA_STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </FilterSelect>
           )}
         </KeywordFilter>
       }

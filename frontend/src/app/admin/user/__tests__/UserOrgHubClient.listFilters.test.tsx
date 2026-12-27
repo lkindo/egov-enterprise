@@ -224,15 +224,25 @@ describe('UserOrgHubClient — 사용자 목록 조건·열·부서 소속 인�
     expect(await screen.findByRole('table', { name: '사용자 목록' })).toBeInTheDocument();
   });
 
-  it('조건 라벨은 선택 상자 위 한 줄에 둔다', async () => {
+  it('선택 상자 안의 항목명을 누르면 해당 조건으로 초점이 이동한다', async () => {
+    const user = userEvent.setup();
     renderHub();
     await screen.findByText('김대기');
 
     for (const name of ['계정 상태', '소속 부서', '로그인 잠금']) {
-      const select = screen.getByLabelText(name);
-      const label = document.querySelector(`label[for="${select.id}"]`);
-      expect(label).toHaveClass('block');
+      const select = screen.getByRole('combobox', { name });
+      const label = within(select.parentElement!).getByText(name);
+      expect(label).toHaveAttribute('for', select.id);
+      expect(label).toBeVisible();
+      expect(select.parentElement).toHaveClass('flex', 'items-center', 'border-input');
+      expect(select).toHaveDisplayValue('전체');
+      await user.click(label);
+      expect(select).toHaveFocus();
     }
+
+    const search = screen.getByRole('textbox', { name: '사용자 검색' });
+    expect(search).toHaveAttribute('placeholder', '이름·로그인 ID');
+    expect(search).toHaveAccessibleDescription('사용자 이름·로그인 ID');
   });
 
   it('조건은 서버 쿼리 이름 그대로 나가고 1페이지로 돌아가며, 초기화는 조건을 모두 푼다', async () => {
@@ -247,6 +257,12 @@ describe('UserOrgHubClient — 사용자 목록 조건·열·부서 소속 인�
     await user.selectOptions(screen.getByLabelText('소속 부서'), 'ORG_B');
     await user.selectOptions(screen.getByLabelText('로그인 잠금'), 'Y');
     await waitFor(() => expect(lastListQuery()).toMatchObject({ page: 1, userSttsCd: 'A', ognzId: 'ORG_B', lckYn: 'Y' }));
+    for (const [name, value] of [['계정 상태', '승인 대기'], ['소속 부서', '기획팀'], ['로그인 잠금', '잠김']] as const) {
+      const select = screen.getByRole('combobox', { name });
+      expect(select).toHaveDisplayValue(value);
+      if (name === '소속 부서') expect(select).toHaveAttribute('title', '기획팀 (ORG_B)');
+      expect(within(select.parentElement!).getByText(name)).toBeVisible();
+    }
 
     await user.click(screen.getByRole('button', { name: '초기화' }));
     await waitFor(() => {
@@ -256,6 +272,8 @@ describe('UserOrgHubClient — 사용자 목록 조건·열·부서 소속 인�
       expect(query).not.toHaveProperty('lckYn');
     });
     expect(screen.getByLabelText('계정 상태')).toHaveValue('');
+    expect(screen.getByLabelText('소속 부서')).toHaveDisplayValue('전체');
+    expect(screen.getByLabelText('로그인 잠금')).toHaveDisplayValue('전체');
   });
 
   it('조건 결과가 없으면 데이터가 없다고 말하지 않는다(G15)', async () => {

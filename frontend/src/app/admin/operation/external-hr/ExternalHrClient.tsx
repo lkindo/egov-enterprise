@@ -26,6 +26,7 @@ import { isConflictError, keepPreviousPageData } from '@/lib/query/list-query-de
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
 import { z } from 'zod';
 import { useAppForm } from '@/hooks/useAppForm';
 import {
@@ -133,6 +134,7 @@ const EMPTY_FORM: ExternalHrFormValues = {
   brdtYmd: '',
 };
 
+const EVENT_FILTER_UNAVAILABLE = '행사를 볼 권한이 없어 행사로 거를 수 없습니다';
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
@@ -754,6 +756,10 @@ export default function ExternalHrClient({
         <KeywordFilter
           key={authPrincipalKey}
           label="인사 성명"
+          className="@container"
+          footer={!canReadEvents ? (
+            <p className="text-xs text-muted-foreground @min-[26rem]:hidden">{EVENT_FILTER_UNAVAILABLE}</p>
+          ) : undefined}
           searchHint="인사 성명에서 검색합니다."
           placeholder="인사 성명으로 검색"
           value={searchKeyword}
@@ -765,36 +771,33 @@ export default function ExternalHrClient({
           onSearch={handleSearch}
           onReset={handleResetAll}
         >
-          <div className="min-w-48 space-y-1">
-            <label htmlFor="external-hr-event-filter" className="text-[length:var(--font-size-body)] font-medium">
-              참여 행사
-            </label>
-            <NativeSelect
-              id="external-hr-event-filter"
-              aria-label="참여 행사 필터"
-              value={selectedEvntSn ?? ''}
-              onChange={(event) => {
-                const raw = event.target.value;
-                const nextEvnt = raw ? Number(raw) : undefined;
-                setSelectedEvntSn(nextEvnt);
-                if (page !== 1) {
-                  setPendingResetFilterKey(`${nextEvnt ?? ''}|${searchKeyword}|${pageSize}`);
-                  setPage(1);
-                }
-              }}
-              className="w-full rounded-lg text-sm"
-              disabled={!canReadEvents}
-            >
-              {/* 권한이 없으면 닫힌 선택기에서도 거를 수 없는 이유가 보이게 그 문구를 첫 선택지로 둔다. */}
-              <option value="">{canReadEvents ? '전체 행사' : '행사를 볼 권한이 없어 행사로 거를 수 없습니다'}</option>
-              {eventsError ? <option value="" disabled>행사 목록을 불러오지 못했습니다</option> : null}
-              {eventOptions.map((ev) => (
-                <option key={ev.evntSn} value={String(ev.evntSn)}>
-                  {ev.evntNm}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
+          <FilterSelect
+            label="참여 행사"
+            className="min-w-[min(15rem,100%)] max-w-[min(26rem,100%)]"
+            id="external-hr-event-filter"
+            aria-label="참여 행사 필터"
+            title={selectedEvntSn ? eventNameBySn.get(selectedEvntSn) ?? undefined : undefined}
+            value={selectedEvntSn ?? ''}
+            onChange={(event) => {
+              const raw = event.target.value;
+              const nextEvnt = raw ? Number(raw) : undefined;
+              setSelectedEvntSn(nextEvnt);
+              if (page !== 1) {
+                setPendingResetFilterKey(`${nextEvnt ?? ''}|${searchKeyword}|${pageSize}`);
+                setPage(1);
+              }
+            }}
+            disabled={!canReadEvents}
+          >
+            {/* 권한이 없으면 닫힌 선택기에서도 거를 수 없는 이유가 보이게 그 문구를 첫 선택지로 둔다. */}
+            <option value="">{canReadEvents ? '전체 행사' : EVENT_FILTER_UNAVAILABLE}</option>
+            {eventsError ? <option value="" disabled>행사 목록을 불러오지 못했습니다</option> : null}
+            {eventOptions.map((ev) => (
+              <option key={ev.evntSn} value={String(ev.evntSn)}>
+                {ev.evntNm}
+              </option>
+            ))}
+          </FilterSelect>
         </KeywordFilter>
       }
     >
