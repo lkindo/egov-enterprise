@@ -36,9 +36,9 @@ export const EMPTY_PERIOD: PeriodValue = { from: '', to: '' };
 
 /** 프리셋 라벨. 순서가 화면 간 드리프트하지 않도록 여기서 고정한다. */
 const PRESETS: Array<{ key: PeriodPreset; label: string; days: number | null }> = [
-  { key: '1d', label: '최근 1일', days: 1 },
-  { key: '1w', label: '최근 1주', days: 7 },
-  { key: '1m', label: '최근 1개월', days: 30 },
+  { key: '1d', label: '1일', days: 1 },
+  { key: '1w', label: '1주', days: 7 },
+  { key: '1m', label: '1개월', days: 30 },
   { key: 'all', label: '전체', days: null },
 ];
 
@@ -69,6 +69,8 @@ export interface PeriodFilterProps {
   onChange: (next: PeriodValue) => void;
   /** 조회 조건 라벨. 화면마다 기준 컬럼이 다르므로 무엇의 기간인지 적는다(예: `발생일자`). */
   label: string;
+  /** 집계 기간처럼 날짜와 버튼만으로 기준이 분명한 경우에도 접근 가능한 이름은 유지한다. */
+  showLabel?: boolean;
   /**
    * 보일 프리셋(기본: 전부). '전체'(조건 없음)가 그 화면에서 전체 기간을 뜻하지 않을 때 뺀다 — 예: 통계 API 는 기간이
    * 없으면 서버 기본값(최근 1개월)을 집계하므로 '전체' 라는 이름이 거짓이 된다(2026-09-26 DIP B5 F6).
@@ -99,55 +101,66 @@ export function periodProblem(value: PeriodValue): string | null {
   return null;
 }
 
-export function PeriodFilter({ value, onChange, label, presets }: PeriodFilterProps) {
+export function PeriodFilter({ value, onChange, label, showLabel = true, presets }: PeriodFilterProps) {
   const fromId = useId();
   const toId = useId();
   const hintId = useId();
   const activePreset = activePresetOf(value, koreanToday());
   const problem = periodProblem(value);
+  const basis = label.replace(/^(?:조회 )?기간\((.+)\)$/, '$1');
 
   return (
-    <div className="space-y-1">
-      <span className="block text-[length:var(--font-size-body)] font-medium">{label}</span>
+    <div className="min-w-0 max-w-full space-y-1 max-sm:w-full">
       <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label={`${label} 프리셋`} className={SEGMENT_LIST_CLASS}>
+        <div role="group" aria-label={`${label} 프리셋`} className={cn(SEGMENT_LIST_CLASS, 'max-sm:w-full')}>
+          {showLabel && (
+            <span aria-hidden="true" className="mr-0.5 flex items-center whitespace-nowrap rounded-l border-r border-border bg-muted px-2 text-xs font-semibold text-muted-foreground max-sm:px-1.5">
+              {basis}
+            </span>
+          )}
           {PRESETS.filter((preset) => !presets || presets.includes(preset.key)).map((preset) => (
             <button
               key={preset.key}
               type="button"
+              aria-label={preset.days === null ? preset.label : `최근 ${preset.label}`}
               aria-pressed={activePreset === preset.key}
               onClick={() => onChange(presetToPeriod(preset.key, koreanToday()))}
-              className={cn(segmentItemClass(activePreset === preset.key), 'px-2')}
+              className={cn(segmentItemClass(activePreset === preset.key), 'px-2 max-sm:grow max-sm:justify-center max-sm:px-1.5')}
             >
-              {preset.label}
+              <span>
+                {preset.days !== null && <span className={showLabel ? 'max-[390px]:sr-only' : undefined}>최근 </span>}
+                {preset.label}
+              </span>
             </button>
           ))}
         </div>
 
-        <label htmlFor={fromId} className="sr-only">{`${label} 시작일`}</label>
-        <Input
-          id={fromId}
-          type="date"
-          className="w-40 md:w-36 md:px-2"
-          value={value.from}
-          max={value.to || undefined}
-          onChange={(event) => onChange({ ...value, from: event.target.value })}
-          aria-describedby={problem ? hintId : undefined}
-        />
-        {/* '~' 가 시작일 뒤에 홀로 남지 않도록 종료일과 한 묶음으로 줄을 바꾼다. 시작~종료 전체를 묶으면 좁은 칸에서 넘친다. */}
-        <span className="flex items-center gap-2">
-          <span aria-hidden="true" className="text-muted-foreground">~</span>
-          <label htmlFor={toId} className="sr-only">{`${label} 종료일`}</label>
+        <div className="flex w-full max-w-full flex-wrap items-center gap-1 sm:w-[19rem]">
+          <label htmlFor={fromId} className="sr-only">{`${label} 시작일`}</label>
           <Input
-            id={toId}
+            id={fromId}
             type="date"
-            className="w-40 md:w-36 md:px-2"
-            value={value.to}
-            min={value.from || undefined}
-            onChange={(event) => onChange({ ...value, to: event.target.value })}
+            className="min-w-[7rem] flex-1 px-2 text-sm max-[390px]:px-1 max-[360px]:text-xs"
+            value={value.from}
+            max={value.to || undefined}
+            onChange={(event) => onChange({ ...value, from: event.target.value })}
             aria-describedby={problem ? hintId : undefined}
           />
-        </span>
+          {/* 날짜 두 칸이 들어가지 않는 폭에서도 구분 기호를 종료일과 함께 옮긴다. */}
+          <span className="flex min-w-[8rem] flex-[1_1_1rem] items-center gap-1">
+            <span aria-hidden="true" className="text-xs text-muted-foreground">~</span>
+            <label htmlFor={toId} className="sr-only">{`${label} 종료일`}</label>
+            <Input
+              id={toId}
+              type="date"
+              className="flex-1 px-2 text-sm max-[390px]:px-1 max-[360px]:text-xs"
+              value={value.to}
+              min={value.from || undefined}
+              onChange={(event) => onChange({ ...value, to: event.target.value })}
+              aria-describedby={problem ? hintId : undefined}
+            />
+          </span>
+        </div>
       </div>
       {problem && (
         <p id={hintId} role="status" className="text-xs text-destructive-emphasis">{problem}</p>

@@ -44,9 +44,19 @@ describe('KeywordFilter 검색 범위 안내', () => {
     expect(input).toHaveAccessibleDescription('부서명');
   });
 
-  it('숫자처럼 구분이 필요한 조건은 레이블을 계속 표시한다', () => {
-    render(<KeywordFilter label="글 번호" showLabel value="123" onSearch={vi.fn()} />);
-    expect(screen.getByText('글 번호')).not.toHaveClass('sr-only');
+  it('글 번호는 입력한 뒤에도 칸 안에 보이고 항목명을 누르면 입력으로 돌아간다', async () => {
+    const user = userEvent.setup();
+    render(<KeywordFilter label="글 번호" showLabel clearable value="123" onSearch={vi.fn()} />);
+    const label = screen.getByText('글 번호');
+    const input = screen.getByRole('textbox', { name: '글 번호' });
+    expect(label).not.toHaveClass('sr-only');
+    expect(label.parentElement).toHaveClass('flex', 'items-center', 'border-input');
+    expect(label.parentElement).toContainElement(input);
+    await user.click(label);
+    expect(input).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: '검색어 지우기' }));
+    expect(input).toHaveValue('');
+    expect(input).toHaveFocus();
     expect(screen.queryByRole('button', { name: '검색 범위 안내' })).not.toBeInTheDocument();
   });
 
