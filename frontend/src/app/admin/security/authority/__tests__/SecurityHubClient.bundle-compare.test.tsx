@@ -215,7 +215,11 @@ describe('그룹 비교(G3)', () => {
   it('차이만 보기는 다른 줄과 그 상위만 남기고, 같은 그룹을 고르면 안내만 한다', async () => {
     const section = await openComparison();
     expect(within(section).getByRole('row', { name: /^행정 표준코드 관리/ })).toBeInTheDocument();
-    await userEvent.click(within(section).getByRole('checkbox', { name: '차이만 보기' }));
+    const toggle = within(section).getByRole('checkbox', { name: '차이만 보기' });
+    expect(within(section).getByLabelText('차이만 보기')).toBe(toggle);
+    expect(toggle).toHaveTextContent('차이만 보기');
+    await userEvent.click(toggle);
+    expect(toggle).toBeChecked();
     expect(within(section).queryByRole('row', { name: /^행정 표준코드 관리/ })).toBeNull();
     expect(within(section).getByRole('row', { name: /^관리/ })).toBeInTheDocument();
     await userEvent.selectOptions(within(section).getByRole('combobox', { name: 'B 그룹' }), 'CONTENT');

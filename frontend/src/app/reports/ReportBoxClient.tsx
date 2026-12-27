@@ -12,7 +12,7 @@ import { StandardDataTable, type Column } from '@/app/components/ui/standard-dat
 import { ReportBoxDetailDialog, opinionLabel } from '@/components/business/report/ReportBoxDetailDialog';
 import { ReportBoxNav } from '@/components/business/report/ReportBoxNav';
 import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
+import { FilterToggle } from '@/app/components/patterns/filter-toggle';
 import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { toDisplayYmd } from '@/lib/format-date';
@@ -224,10 +224,11 @@ export default function ReportBoxClient({ box }: { box: ReportBox }) {
                 ))}
               </div>
               {received && (
-                <label className="flex items-center gap-2 whitespace-nowrap text-sm">
-                  <Checkbox checked={unread} onCheckedChange={(checked) => updateListState({ unread: checked === true ? 'Y' : 'N', page: 1 })} />
-                  안 읽은 것만
-                </label>
+                <FilterToggle
+                  label="안 읽은 것만"
+                  checked={unread}
+                  onCheckedChange={(checked) => updateListState({ unread: checked ? 'Y' : 'N', page: 1 })}
+                />
               )}
             </div>
           )}

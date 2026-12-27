@@ -6,7 +6,7 @@ import { Activity, Network, UserMinus } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
-import { Checkbox } from '@/components/ui/checkbox';
+import { FilterToggle } from '@/app/components/patterns/filter-toggle';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { MasterDetailLayout } from '@/app/components/patterns/master-detail-page';
 import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
@@ -526,10 +526,7 @@ export default function UserOrgHubClient({
             onReset={() => { setSearchKeyword(''); if (activeTab === 'ABSENCES') setFilterAbsent(false); if (isDeptTab) setSelectedItemId(null); else setUserFilters(EMPTY_USER_FILTERS); if (userPage !== 1) goToPage(1); }}
           >
             {canFilterAbsent && (
-              <label className="flex cursor-pointer items-center gap-2">
-                <Checkbox checked={absentOnly} onCheckedChange={(value) => applyAbsenceFilter(value === true)} />
-                부재자만 보기
-              </label>
+              <FilterToggle label="부재자만 보기" checked={absentOnly} onCheckedChange={applyAbsenceFilter} />
             )}
             {activeTab === 'USERS' && (
               <UserListFilterFields

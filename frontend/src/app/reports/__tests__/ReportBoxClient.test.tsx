@@ -97,7 +97,10 @@ describe('보고함', () => {
   it('안 읽은 것만 고르면 첫 쪽부터 다시 읽는다', async () => {
     show('RECEIVED');
     await screen.findByText('주간 업무');
-    fireEvent.click(screen.getByRole('checkbox', { name: '안 읽은 것만' }));
+    const toggle = screen.getByRole('checkbox', { name: '안 읽은 것만' });
+    expect(toggle).toHaveTextContent('안 읽은 것만');
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
     await waitFor(() => expect(mocks.getReports).toHaveBeenLastCalledWith(expect.objectContaining({ unread: true, page: 1 })));
   });
 
