@@ -246,7 +246,23 @@ class CommunityServiceImplTest {
 
         org.mockito.ArgumentCaptor<BooleanBuilder> captor = org.mockito.ArgumentCaptor.forClass(BooleanBuilder.class);
         verify(jpaQuery).where(captor.capture());
-        return String.valueOf(captor.getValue());
+        return describeExpression(captor.getValue().getValue());
+    }
+
+    private static String describeExpression(Expression<?> expr) {
+        if (expr == null) {
+            return "";
+        }
+        if (expr instanceof com.querydsl.core.types.SubQueryExpression<?> subQuery) {
+            var meta = subQuery.getMetadata();
+            return "SUBQUERY(from=" + meta.getJoins() + ", where=" + describeExpression(meta.getWhere()) + ")";
+        }
+        if (expr instanceof com.querydsl.core.types.Operation<?> operation) {
+            return operation.getOperator() + "(" + operation.getArgs().stream()
+                    .map(CommunityServiceImplTest::describeExpression)
+                    .collect(java.util.stream.Collectors.joining(", ")) + ")";
+        }
+        return String.valueOf(expr);
     }
 
     @Test
@@ -255,7 +271,7 @@ class CommunityServiceImplTest {
         String predicate = capturedWherePredicate(
                 () -> communityService.getActiveCommunityList(null, null, PageRequest.of(0, 10)));
 
-        assertThat(predicate).contains("useYn = Y");
+        assertThat(predicate).contains("community.useYn, Y");
     }
 
     /** 관리자는 중지된 커뮤니티를 되살리거나 정리해야 하므로 전체를 본다(H3 — 의미 보존). */
@@ -278,6 +294,59 @@ class CommunityServiceImplTest {
         String introPredicate = capturedWherePredicate(
                 () -> communityService.getCommunityList("1", "소통", PageRequest.of(0, 10)));
         assertThat(introPredicate).contains("cmntyIntroCn").contains("소통");
+    }
+
+    @Test
+    @DisplayName("managed=true 는 활성·정식 커뮤니티 안에서 개설자 또는 승인 운영자 조건을 적용한다")
+    void getActiveCommunityList_managedFiltersByCreatorOrActiveOperator() {
+        String predicate = capturedWherePredicate(
+                () -> communityService.getActiveCommunityList(null, null, false, true, PageRequest.of(0, 10)));
+
+        assertThat(predicate)
+                .contains("community.regSeCd, REGC01")
+                .contains("community.useYn, Y")
+                .contains("OR(EQ(community.frstRgtrId, fixture), IN(community.cmntySn, SUBQUERY(")
+                .contains("operatorMembership.id.userId, FIXTURE_ESNTL")
+                .contains("operatorMembership.mbrSttsCd, P")
+                .contains("operatorMembership.mngrYn, Y");
+    }
+
+    @Test
+    @DisplayName("managed=true 와 joined=true 를 함께 쓰면 서로 다른 별칭으로 두 서브쿼리 조건을 모두 건다")
+    void getActiveCommunityList_joinedAndManagedUseDistinctAliases() {
+        String predicate = capturedWherePredicate(
+                () -> communityService.getActiveCommunityList(null, null, true, true, PageRequest.of(0, 10)));
+
+        assertThat(predicate)
+                .contains("communityUser.id.userId, FIXTURE_ESNTL")
+                .contains("communityUser.mbrSttsCd, P")
+                .contains("operatorMembership.id.userId, FIXTURE_ESNTL")
+                .contains("operatorMembership.mngrYn, Y");
+    }
+
+    @Test
+    @DisplayName("managed=true 는 미인증 주체에서 질의 없이 빈 페이지를 반환한다(fail-closed)")
+    void getActiveCommunityList_managedWithoutAuthenticationReturnsEmpty() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+
+        Page<CommunityDto> result = communityService.getActiveCommunityList(
+                null, null, false, true, PageRequest.of(0, 10));
+
+        assertThat(result.getContent()).isEmpty();
+        assertThat(result.getTotalElements()).isZero();
+        org.mockito.Mockito.verifyNoInteractions(queryFactory);
+    }
+
+    @Test
+    @DisplayName("커뮤니티 검색어는 %, _, ! 를 이스케이프하고 공백만 있는 검색어는 무시한다")
+    void getActiveCommunityList_escapesLikeWildcardsAndIgnoresBlankKeyword() {
+        String escaped = capturedWherePredicate(
+                () -> communityService.getActiveCommunityList("0", " 100%_! ", false, false, PageRequest.of(0, 10)));
+        assertThat(escaped).contains("LIKE_ESCAPE").contains("%100!%!_!!%").contains(", !");
+
+        String blank = capturedWherePredicate(
+                () -> communityService.getActiveCommunityList("1", "   ", false, false, PageRequest.of(0, 10)));
+        assertThat(blank).doesNotContain("cmntyIntroCn").doesNotContain("cmntyNm");
     }
     
     @Test

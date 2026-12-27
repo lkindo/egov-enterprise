@@ -72,6 +72,7 @@ function renderList() {
 describe('게시판 관리 — 셸 툴바의 총 건수와 이 페이지 수', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
   });
 
   it('조회가 끝나기 전에는 총 건수와 이 페이지 수를 내지 않는다 — 0건이라고 말하지 않는다', async () => {

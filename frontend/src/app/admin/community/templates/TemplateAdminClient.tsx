@@ -1,8 +1,15 @@
 'use client';
 
-import { useRef, useState, use } from 'react';
+import { useMemo, useRef, useState, use } from 'react';
 import { z } from 'zod';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
+import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
+import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
+import { NativeSelect } from '@/components/ui/native-select';
+import { useFilterDraft } from '@/lib/hooks/use-filter-draft';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { StandardDataTable } from '@/app/components/ui/standard-data-table';
 import { templateAdminService, TmplatInfo } from '@/services/foundation/system/TemplateAdminService';
 import {
@@ -94,6 +101,20 @@ const templateValidationLabels = {
 
 /** 템플릿 분류 코드의 표시 이름. 목록 밖 코드는 원문 그대로 보인다(DIP V9). */
 const TEMPLATE_CATEGORY_LABEL: Record<string, string> = { TMPT01: '게시판', TMPT02: '커뮤니티', TMPT03: '일반' };
+const BASE_CATEGORY_CODES = ['TMPT01', 'TMPT02', 'TMPT03'] as const;
+type TemplateUseFilter = '' | 'Y' | 'N';
+const USE_FILTER_OPTIONS: readonly { value: TemplateUseFilter; label: string }[] = [
+  { value: '', label: '전체' },
+  { value: 'Y', label: '활성' },
+  { value: 'N', label: '비활성' },
+];
+const TEMPLATE_LIST_DEFAULTS = {
+  keyword: '',
+  category: '',
+  useYn: '',
+};
+const asUseFilter = (value: string): TemplateUseFilter => (value === 'Y' || value === 'N' ? value : '');
+
 export default function TemplateAdminClient({
   templatesPromise
 }: {
@@ -125,6 +146,73 @@ export default function TemplateAdminClient({
   const deleteFlight = useSingleFlight<string>();
   const confirm = useConfirm();
   const validation = useManualFormValidation(templateFormSchema, { labels: templateValidationLabels });
+  const [listState, updateListState] = useSessionListState('community-templates', TEMPLATE_LIST_DEFAULTS);
+  const appliedKeyword = listState.keyword;
+  const appliedCategory = listState.category;
+  const appliedUseYn = asUseFilter(listState.useYn);
+  const { draft, isDirty, updateDraft, resetDraft } = useFilterDraft({ category: appliedCategory });
+  const [resetToken, setResetToken] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const categoryOptions = useMemo(() => {
+    const extras = [...new Set([
+      ...templates.map((item) => item.tmpltSeCd),
+      ...(appliedCategory ? [appliedCategory] : []),
+    ].filter((code): code is string => Boolean(code) && !(BASE_CATEGORY_CODES as readonly string[]).includes(code)))].sort();
+    return [...BASE_CATEGORY_CODES, ...extras].map((code) => ({
+      value: code,
+      label: TEMPLATE_CATEGORY_LABEL[code] ?? code,
+    }));
+  }, [templates, appliedCategory]);
+
+  const filteredTemplates = useMemo(() => {
+    const needle = appliedKeyword.trim().toLowerCase();
+    return templates.filter((item) => {
+      if (appliedUseYn && item.useYn !== appliedUseYn) return false;
+      if (appliedCategory && item.tmpltSeCd !== appliedCategory) return false;
+      if (needle) {
+        const hay = `${item.tmpltId ?? ''} ${item.tmpltNm ?? ''} ${item.tmpltPath ?? ''}`.toLowerCase();
+        if (!hay.includes(needle)) return false;
+      }
+      return true;
+    });
+  }, [templates, appliedUseYn, appliedCategory, appliedKeyword]);
+
+  const handleResetAll = () => {
+    resetDraft({ category: '' });
+    setResetToken((token) => token + 1);
+    updateListState({ keyword: '', category: '', useYn: '' });
+  };
+
+  const activeFilters: ActiveFilterChip[] = [
+    ...(appliedUseYn
+      ? [{
+          id: 'useYn',
+          label: `사용 여부: ${USE_FILTER_OPTIONS.find((option) => option.value === appliedUseYn)?.label ?? appliedUseYn}`,
+          onClear: () => updateListState({ useYn: '' }),
+        }]
+      : []),
+    ...(appliedCategory
+      ? [{
+          id: 'category',
+          label: `구분: ${TEMPLATE_CATEGORY_LABEL[appliedCategory] ?? appliedCategory}`,
+          onClear: () => updateListState({ category: '' }),
+        }]
+      : []),
+    ...(appliedKeyword
+      ? [{
+          id: 'keyword',
+          label: `검색어: ${appliedKeyword}`,
+          onClear: () => {
+            updateListState({ keyword: '' });
+            setResetToken((token) => token + 1);
+          },
+        }]
+      : []),
+  ];
+  const hasNonKeywordFilter = appliedUseYn !== '' || appliedCategory !== '';
+  const hasAnyFilter = hasNonKeywordFilter || appliedKeyword !== '';
+  const showRecovery = !loading && !loadError && filteredTemplates.length === 0 && hasAnyFilter;
 
   const handleRefresh = async () => {
     setLoading(true);
@@ -230,11 +318,9 @@ export default function TemplateAdminClient({
     {
       header: '템플릿 명',
       accessor: (item: TmplatInfo) => (
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 shrink-0 rounded-lg bg-surface-inverse flex items-center justify-center text-surface-inverse-foreground shadow-md">
-            <Layout size={14} />
-          </div>
-          <span className="break-keep font-bold tracking-tighter text-foreground">{item.tmpltNm}</span>
+        <div className="flex items-center gap-2">
+          <Layout size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="break-keep font-medium text-foreground">{item.tmpltNm}</span>
         </div>
       )
     },
@@ -316,7 +402,57 @@ export default function TemplateAdminClient({
       title="템플릿 관리"
       description="커뮤니티 등이 참조하는 템플릿 원장을 관리합니다. 게시판의 구현된 기본 레이아웃과는 별개이며, 경로를 등록해도 새 화면이 자동 생성되지 않습니다."
       breadcrumbItems={[{ label: '시스템관리' }, { label: '커뮤니티관리' }, { label: '템플릿관리' }]}
-      totalCount={loadError ? undefined : templates.length}
+      filterStateKey="community-templates"
+      activeFilters={activeFilters}
+      totalCount={loadError ? undefined : filteredTemplates.length}
+      filter={
+        <KeywordFilter
+          label="템플릿 검색"
+          placeholder="ID·명칭·경로 검색"
+          value={appliedKeyword}
+          resetToken={resetToken}
+          inputRef={searchInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          isDirty={isDirty}
+          leading={
+            <div className="space-y-1">
+              <span className="block text-[length:var(--font-size-body)] font-medium">사용 여부</span>
+              <div role="group" aria-label="사용 여부" className={SEGMENT_LIST_CLASS}>
+                {USE_FILTER_OPTIONS.map((option) => (
+                  <button
+                    key={option.value || 'all'}
+                    type="button"
+                    aria-pressed={appliedUseYn === option.value}
+                    onClick={() => updateListState({ useYn: option.value })}
+                    className={segmentItemClass(appliedUseYn === option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          }
+          onSearch={(keyword) => updateListState({ keyword, category: draft.category })}
+          onReset={handleResetAll}
+        >
+          <div className="space-y-1">
+            <label htmlFor="template-category-filter" className="block text-[length:var(--font-size-body)] font-medium">구분</label>
+            <NativeSelect
+              id="template-category-filter"
+              value={draft.category}
+              onChange={(event) => updateDraft({ category: event.target.value })}
+              className="bg-card"
+            >
+              <option value="">전체</option>
+              {categoryOptions.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </NativeSelect>
+          </div>
+        </KeywordFilter>
+      }
       actions={
         <>
           <Button
@@ -351,18 +487,47 @@ export default function TemplateAdminClient({
       {/* reusable-base:board:end */}
       <StandardDataTable
         accessibleLabel="템플릿 목록"
+        keyField="tmpltId"
         columns={columns}
-        data={templates}
+        data={filteredTemplates}
         loading={loading}
         error={loadError}
         onRetry={() => void handleRefresh()}
-        emptyMessage="등록된 템플릿이 없습니다."
+        emptyMessage={emptyResultMessage(
+          appliedKeyword,
+          hasNonKeywordFilter ? '조건에 맞는 템플릿이 없습니다.' : '등록된 템플릿이 없습니다.',
+        )}
       />
+      {showRecovery && (
+        <EmptyRecoveryBar
+          className="mt-3"
+          focusTargetRef={searchInputRef}
+          onResetAll={handleResetAll}
+          actions={[
+            ...(appliedUseYn
+              ? [{ id: 'all-use', label: '전체 사용 여부로 보기', onClick: () => updateListState({ useYn: '' }) }]
+              : []),
+            ...(appliedCategory
+              ? [{ id: 'all-category', label: '전체 구분으로 보기', onClick: () => updateListState({ category: '' }) }]
+              : []),
+            ...(appliedKeyword
+              ? [{
+                  id: 'clear-keyword',
+                  label: '검색어 없이 찾기',
+                  onClick: () => {
+                    updateListState({ keyword: '' });
+                    setResetToken((token) => token + 1);
+                  },
+                }]
+              : []),
+          ]}
+        />
+      )}
 
       <Dialog open={isAddOpen} onOpenChange={handleAddOpenChange}>
         <DialogContent className="sm:max-w-[500px] rounded-lg p-10 border-none shadow-2xl bg-card">
           <DialogHeader className="space-y-4">
-            <div className="w-16 h-11 bg-primary text-white rounded-lg flex items-center justify-center shadow-2xl shadow-primary/20 mx-auto">
+            <div className="w-16 h-11 bg-primary text-primary-foreground rounded-lg flex items-center justify-center shadow-2xl shadow-primary/20 mx-auto">
               {editingId ? <Pencil size={28} aria-hidden="true" /> : <Plus size={28} aria-hidden="true" />}
             </div>
             <DialogTitle className="text-3xl font-bold text-foreground tracking-tighter text-center">{editingId ? '템플릿 수정' : '신규 템플릿 원장 등록'}</DialogTitle>
@@ -461,8 +626,7 @@ export default function TemplateAdminClient({
             <div className="space-y-3">
               <label htmlFor="tmplt-path" className="text-xs font-bold text-muted-foreground tracking-tight ml-2">소스 경로<span aria-hidden="true" className="ml-1 text-destructive-emphasis">*</span></label>
               <div className="relative">
-                {/* palette-frozen: text-slate-300 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계) */}
-                <Code className="absolute left-6 top-1/2 -translate-y-1/2 text-slate-300" size={18} aria-hidden="true" />
+                <Code className="absolute left-6 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} aria-hidden="true" />
                 <Input
                   id="tmplt-path"
                   {...validation.fieldProps('tmpltPath')}

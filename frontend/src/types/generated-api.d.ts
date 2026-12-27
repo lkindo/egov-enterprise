@@ -4958,7 +4958,7 @@ export interface paths {
         };
         /**
          * 커뮤니티 목록 조회
-         * @description 사용 중인 커뮤니티 목록을 페이징하여 조회합니다. 관리자가 사용 중지한 커뮤니티는 제외됩니다. joined=true 면 내가 승인된 회원인 커뮤니티만 돌려줍니다(신청·탈퇴 제외).
+         * @description 사용 중인 커뮤니티 목록을 페이징하여 조회합니다. 관리자가 사용 중지한 커뮤니티는 제외됩니다. searchCnd 가 1 이면 소개에서, 비우거나 0(기본)이면 커뮤니티명에서 찾습니다. joined=true 면 내가 승인된 회원인 커뮤니티만 돌려줍니다(신청·탈퇴 제외). managed=true 면 내가 개설했거나 승인된 운영자인 커뮤니티만 돌려줍니다.
          */
         get: operations["getCommunities_1"];
         put?: never;
@@ -41597,6 +41597,7 @@ export interface operations {
                 searchCnd?: string;
                 searchWrd?: string;
                 joined?: boolean;
+                managed?: boolean;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */

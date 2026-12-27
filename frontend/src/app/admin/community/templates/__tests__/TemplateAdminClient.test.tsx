@@ -104,6 +104,8 @@ describe('게시판 미리보기 안내', () => {
 describe('TemplateAdminClient validation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     auth.permissions = FULL_PERMISSIONS;
     mocks.createTemplate.mockResolvedValue(undefined);
     mocks.getTemplateList.mockResolvedValue([]);
@@ -228,6 +230,8 @@ describe('TemplateAdminClient 수정·삭제', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     auth.permissions = FULL_PERMISSIONS;
     mocks.getTemplateList.mockResolvedValue([ROW]);
     mocks.updateTemplate.mockResolvedValue({ ...ROW, tmpltNm: '새 이름' });
@@ -240,8 +244,9 @@ describe('TemplateAdminClient 수정·삭제', () => {
     mocks.getTemplateList.mockResolvedValue(rows);
     renderClient(rows);
 
-    expect(await screen.findByText('LEGACY9')).toBeInTheDocument();
-    expect(screen.getByText('게시판')).toBeInTheDocument();
+    const table = await screen.findByRole('table', { name: '템플릿 목록' });
+    expect(within(table).getByText('LEGACY9')).toBeInTheDocument();
+    expect(within(table).getByText('게시판')).toBeInTheDocument();
   });
 
   it('수정을 누르면 값이 채워진 다이얼로그가 열리고 템플릿 ID 는 잠기며, 저장은 update 를 경로 ID 로 부른다', async () => {
@@ -339,5 +344,76 @@ describe('TemplateAdminClient 수정·삭제', () => {
     expect(await screen.findByRole('button', { name: '공지 템플릿 수정' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '신규 템플릿 등록' })).toBeNull();
     expect(screen.queryByRole('button', { name: '공지 템플릿 삭제' })).toBeNull();
+  });
+
+  it('사용 여부 즉시 필터, 구분 제출 필터·초안 배너, ID·명칭·경로 검색, Esc, 접힘 칩, 0건 복구 막대를 제공한다', async () => {
+    const user = userEvent.setup();
+    const rows: TemplateRow[] = [
+      ROW,
+      { tmpltId: 'TMPLT_2', tmpltNm: '커뮤니티 카드', tmpltSeCd: 'TMPT02', tmpltPath: '/t/comm.html', useYn: 'N', version: 1 },
+      { tmpltId: 'TMPLT_3', tmpltNm: '레거시 스킨', tmpltSeCd: 'LEGACY9', tmpltPath: '/t/legacy.html', useYn: 'Y', version: 0 },
+    ];
+    renderClient(rows);
+    expect(await screen.findByText('공지 템플릿')).toBeInTheDocument();
+
+    // 레거시 구분 코드가 필터 옵션에 원문으로 노출된다(DIP V9).
+    const categorySelect = screen.getByRole('combobox', { name: '구분' });
+    expect(within(categorySelect).getByRole('option', { name: 'LEGACY9' })).toBeInTheDocument();
+
+    // 사용 여부 세그먼트 즉시 적용
+    const useGroup = screen.getByRole('group', { name: '사용 여부' });
+    await user.click(within(useGroup).getByRole('button', { name: '비활성' }));
+    expect(screen.getByText('커뮤니티 카드')).toBeInTheDocument();
+    expect(screen.queryByText('공지 템플릿')).toBeNull();
+
+    // 구분 선택만으로 적용되지 않고 초안 배너가 노출된다.
+    await user.selectOptions(categorySelect, 'TMPT01');
+    expect(screen.getByText('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.')).toBeInTheDocument();
+    expect(screen.getByText('커뮤니티 카드')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '조회' }));
+    expect(screen.getByText('조건에 맞는 템플릿이 없습니다.')).toBeInTheDocument();
+    expect(screen.getByTestId('empty-recovery-bar')).toBeInTheDocument();
+
+    // 접힘 칩 확인 및 복구 액션
+    const filterDetails = screen.getByTestId('work-list-filter') as HTMLDetailsElement;
+    filterDetails.open = false;
+    fireEvent(filterDetails, new Event('toggle'));
+    expect(window.localStorage.getItem('work-list-filter-open:community-templates')).toBe('false');
+    expect(within(screen.getByTestId('work-list-active-filters')).getByText('구분: 게시판')).toBeInTheDocument();
+    await user.click(within(screen.getByTestId('empty-recovery-bar')).getByRole('button', { name: '전체 구분으로 보기' }));
+    expect(screen.getByText('커뮤니티 카드')).toBeInTheDocument();
+
+    // 경로 키워드 검색 + IME 보호 Esc 초기화
+    filterDetails.open = true;
+    const input = screen.getByRole('textbox', { name: '템플릿 검색' });
+    await user.type(input, 'legacy.html{Enter}');
+    expect(screen.getByText('"legacy.html"에 대한 검색 결과가 없습니다.')).toBeInTheDocument();
+    await user.click(within(useGroup).getByRole('button', { name: '전체' }));
+    expect(screen.getByText('레거시 스킨')).toBeInTheDocument();
+    expect(screen.queryByText('공지 템플릿')).toBeNull();
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
+    expect(screen.queryByText('공지 템플릿')).toBeNull();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.getByText('공지 템플릿')).toBeInTheDocument();
+    expect(screen.getByText('커뮤니티 카드')).toBeInTheDocument();
+
+    // 새로고침 실패 시 0건 복구 막대를 숨긴다.
+    await user.type(input, '없음{Enter}');
+    expect(screen.getByTestId('empty-recovery-bar')).toBeInTheDocument();
+    mocks.getTemplateList.mockRejectedValueOnce(new Error('조회 실패'));
+    await user.click(screen.getByRole('button', { name: '템플릿 목록 새로고침' }));
+    expect(await screen.findByRole('button', { name: /^다시 시도/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('empty-recovery-bar')).toBeNull();
+
+    // 적용 중인 레거시 구분 코드가 목록에서 사라져도 선택 상자에 남아 있어야 한다.
+    fireEvent.keyDown(input, { key: 'Escape' });
+    await user.selectOptions(screen.getByRole('combobox', { name: '구분' }), 'LEGACY9');
+    await user.click(screen.getByRole('button', { name: '조회' }));
+    mocks.getTemplateList.mockResolvedValueOnce([ROW]);
+    await user.click(screen.getByRole('button', { name: '템플릿 목록 새로고침' }));
+    await screen.findByText('조건에 맞는 템플릿이 없습니다.');
+    const refreshedCategory = screen.getByRole('combobox', { name: '구분' });
+    expect(refreshedCategory).toHaveValue('LEGACY9');
+    expect(within(refreshedCategory).getByRole('option', { name: 'LEGACY9' })).toBeInTheDocument();
   });
 });

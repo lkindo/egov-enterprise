@@ -62,6 +62,8 @@ function renderScreen(query = '') {
 describe('댓글 및 평가 관리', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     auth.permissions = FULL_PERMISSIONS;
     mocks.query = '';
     mocks.exported = undefined;
@@ -345,5 +347,60 @@ describe('댓글 및 평가 관리', () => {
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({
       message: expect.stringContaining('댓글(작성자: 홍길동)'),
     })));
+  });
+
+  it('filterStateKey, 미적용 초안 배너, IME 보호 Esc 초기화, 접힘 칩, 0건 복구 막대를 제공한다', async () => {
+    auth.permissions = [...FULL_PERMISSIONS, 'BOARD_READ'];
+    mocks.comments.mockResolvedValue({ list: [], total: 0, totalPage: 1 });
+    renderScreen('bbsId=BBSMSTR_AAAAAAAAAAAA&pstSn=7');
+    await waitFor(() => expect(mocks.comments).toHaveBeenCalledWith({ page: 1, size: 50, bbsId: 'BBSMSTR_AAAAAAAAAAAA', pstSn: 7 }));
+
+    const filterDetails = screen.getByTestId('work-list-filter') as HTMLDetailsElement;
+    filterDetails.open = false;
+    fireEvent(filterDetails, new Event('toggle'));
+    expect(window.localStorage.getItem('work-list-filter-open:system-comments')).toBe('false');
+    await waitFor(() => expect(within(screen.getByTestId('work-list-active-filters')).getByText('게시판: 공지사항')).toBeInTheDocument());
+    expect(within(screen.getByTestId('work-list-active-filters')).getByText('글 번호: 7')).toBeInTheDocument();
+
+    const recovery = await screen.findByTestId('empty-recovery-bar');
+    fireEvent.click(within(recovery).getByRole('button', { name: '전체 게시판에서 찾기' }));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin/system/comments?pstSn=7', { scroll: false }));
+
+    filterDetails.open = true;
+    await waitFor(() => expect(screen.getByRole('option', { name: '업무게시판' })).toBeInTheDocument());
+    fireEvent.change(screen.getByRole('combobox', { name: '게시판' }), { target: { value: 'BBSMSTR_BBBBBBBBBBBB' } });
+    expect(screen.getByText('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.')).toBeInTheDocument();
+
+    const input = screen.getByRole('textbox', { name: '글 번호' });
+    mocks.replace.mockClear();
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
+    expect(mocks.replace).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin/system/comments', { scroll: false }));
+  });
+
+  it('댓글 조회가 실패하면 0건 복구 막대를 숨긴다', async () => {
+    mocks.comments.mockResolvedValueOnce({ list: [], total: 0, totalPage: 1 });
+    renderScreen('pstSn=99');
+    expect(await screen.findByTestId('empty-recovery-bar')).toBeInTheDocument();
+
+    // 캐시된 0건 데이터가 남은 상태에서 재조회가 실패하면 !isError 가드가 복구 막대를 숨긴다.
+    mocks.comments.mockRejectedValueOnce(new Error('재조회 실패'));
+    fireEvent.click(screen.getByRole('button', { name: '목록 새로고침' }));
+    expect(await screen.findByRole('button', { name: /^다시 시도/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('empty-recovery-bar')).toBeNull();
+  });
+
+  it('페이지당 건수는 세션 목록 상태에 저장해 재마운트 후 복원한다', async () => {
+    const first = renderScreen();
+    expect(await screen.findByText('삭제할 댓글')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('페이지당 항목 수'));
+    fireEvent.click(await screen.findByRole('option', { name: '20개씩' }));
+    await waitFor(() => expect(mocks.comments).toHaveBeenLastCalledWith({ page: 1, size: 20 }));
+    first.unmount();
+
+    mocks.comments.mockClear();
+    renderScreen();
+    await waitFor(() => expect(mocks.comments).toHaveBeenCalledWith({ page: 1, size: 20 }));
   });
 });

@@ -95,6 +95,14 @@ describe('communityUserService 목록·상세 generated contract', () => {
     expect(client.getRaw).toHaveBeenCalledWith('communities', { params: { page: 1 } });
   });
 
+  it('managed=true 는 그대로 전달하고 managed=false 는 생략한다', async () => {
+    await communityUserService.getCommunityList({ page: 1, managed: true });
+    await communityUserService.getCommunityList({ page: 1, managed: false });
+
+    expect(client.getRaw).toHaveBeenNthCalledWith(1, 'communities', { params: { page: 1, managed: true } });
+    expect(client.getRaw).toHaveBeenNthCalledWith(2, 'communities', { params: { page: 1 } });
+  });
+
   it('페이지 필수 필드가 빠진 응답은 fail-closed한다', async () => {
     client.getRaw.mockResolvedValueOnce(success({ list: [] }));
 

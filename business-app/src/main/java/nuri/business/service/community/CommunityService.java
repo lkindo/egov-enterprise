@@ -110,21 +110,43 @@ public class CommunityService {
      */
     public Page<CommunityDto> getActiveCommunityList(String searchCnd, String searchWrd, boolean joinedOnly,
             @NonNull Pageable pageable) {
-        if (!joinedOnly) {
-            return searchCommunities(searchCnd, searchWrd, pageable, true, null);
+        return getActiveCommunityList(searchCnd, searchWrd, joinedOnly, false, pageable);
+    }
+
+    /**
+     * 일반 사용자용 목록에 가입(joinedOnly)·관리 중(managedOnly) 서버 필터를 더한다.
+     * 가입은 승인 회원(P), 관리 중은 개설자(frstRgtrId) 또는 승인 운영자(P + mngrYn='Y') 기준이며
+     * 미인증 주체는 질의 없이 빈 페이지를 돌려준다(fail-closed).
+     */
+    public Page<CommunityDto> getActiveCommunityList(String searchCnd, String searchWrd, boolean joinedOnly,
+            boolean managedOnly, @NonNull Pageable pageable) {
+        String joinedEsntlId = null;
+        if (joinedOnly) {
+            joinedEsntlId = SecurityUtil.getCurrentEsntlId().orElse(null);
+            if (joinedEsntlId == null) {
+                return new PageImpl<>(List.of(), pageable, 0);
+            }
         }
-        return SecurityUtil.getCurrentEsntlId()
-                .map(esntlId -> searchCommunities(searchCnd, searchWrd, pageable, true, esntlId))
-                .orElseGet(() -> new PageImpl<>(List.of(), pageable, 0));
+        String managedLoginId = null;
+        String managedEsntlId = null;
+        if (managedOnly) {
+            managedLoginId = SecurityUtil.getCurrentLoginId().orElse(null);
+            managedEsntlId = SecurityUtil.getCurrentEsntlId().orElse(null);
+            if (managedLoginId == null && managedEsntlId == null) {
+                return new PageImpl<>(List.of(), pageable, 0);
+            }
+        }
+        return searchCommunities(searchCnd, searchWrd, pageable, true, joinedEsntlId, managedOnly, managedLoginId, managedEsntlId);
     }
 
     private Page<CommunityDto> searchCommunities(String searchCnd, String searchWrd,
             Pageable pageable, boolean activeOnly) {
-        return searchCommunities(searchCnd, searchWrd, pageable, activeOnly, null);
+        return searchCommunities(searchCnd, searchWrd, pageable, activeOnly, null, false, null, null);
     }
 
     private Page<CommunityDto> searchCommunities(String searchCnd, String searchWrd,
-            Pageable pageable, boolean activeOnly, String joinedEsntlId) {
+            Pageable pageable, boolean activeOnly, String joinedEsntlId,
+            boolean managedOnly, String managedLoginId, String managedEsntlId) {
         QCommunity qCommunity = QCommunity.community;
         BooleanBuilder builder = new BooleanBuilder();
 
@@ -138,12 +160,29 @@ public class CommunityService {
                     .where(membership.id.userId.eq(joinedEsntlId),
                             membership.mbrSttsCd.eq(CommunityMemberStatus.APPROVED.code()))));
         }
+        if (managedOnly) {
+            BooleanBuilder managedPredicate = new BooleanBuilder();
+            if (managedLoginId != null) {
+                managedPredicate.or(qCommunity.frstRgtrId.eq(managedLoginId));
+            }
+            if (managedEsntlId != null) {
+                // joined 서브쿼리와 동시 사용될 때 별칭이 겹치지 않도록 별도 Q 인스턴스를 쓴다.
+                QCommunityUser operatorMembership = new QCommunityUser("operatorMembership");
+                managedPredicate.or(qCommunity.cmntySn.in(JPAExpressions.select(operatorMembership.id.cmntySn)
+                        .from(operatorMembership)
+                        .where(operatorMembership.id.userId.eq(managedEsntlId),
+                                operatorMembership.mbrSttsCd.eq(CommunityMemberStatus.APPROVED.code()),
+                                operatorMembership.mngrYn.eq("Y"))));
+            }
+            builder.and(managedPredicate);
+        }
 
-        if (searchWrd != null && !searchWrd.isEmpty()) {
+        if (searchWrd != null && !searchWrd.isBlank()) {
+            String likePattern = "%" + escapeLike(searchWrd.trim()) + "%";
             if ("1".equals(searchCnd)) {
-                builder.and(qCommunity.cmntyIntroCn.contains(searchWrd));
+                builder.and(qCommunity.cmntyIntroCn.like(likePattern, '!'));
             } else {
-                builder.and(qCommunity.cmntyNm.contains(searchWrd));
+                builder.and(qCommunity.cmntyNm.like(likePattern, '!'));
             }
         }
 
@@ -567,6 +606,10 @@ public class CommunityService {
         if (communityUserRepository.countOperators(cmntySn) <= 1) {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE, message);
         }
+    }
+
+    private static String escapeLike(String raw) {
+        return raw.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     private static String today() {

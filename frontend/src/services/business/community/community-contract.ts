@@ -22,6 +22,7 @@ export function toCommunityListQuery(params: CommunitySearchParams): CommunityLi
     ...(searchCnd === undefined ? {} : { searchCnd }),
     ...(searchWrd === undefined ? {} : { searchWrd }),
     ...(params.joined === true ? { joined: true } : {}),
+    ...(params.managed === true ? { managed: true } : {}),
   };
 }
 

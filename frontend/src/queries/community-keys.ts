@@ -21,8 +21,8 @@ export const communityKeys = {
   /** 커뮤니티 한 곳의 귀속 게시판 목록. */
   boards: (cmntySn: number) => [...communityKeys.boardsRoot, cmntySn] as const,
   /**
-   * 사용자 커뮤니티 목록 뿌리 — 새로고침과 관리 화면의 변경 뒤 전체를 무효화한다. 목록 화면은 이 뿌리 뒤에 권한 범위·검색어·쪽·
-   * 쪽당 건수·가입 여부를 배열로 직접 펼친다(쪽당 건수 census 가 화면의 queryKey 배열을 읽는다).
+   * 사용자 커뮤니티 목록 뿌리 — 새로고침과 관리 화면의 변경 뒤 전체를 무효화한다. 목록 화면은 이 뿌리 뒤에 권한 범위·검색 기준·검색어·쪽·
+   * 쪽당 건수·조회 범위를 배열로 직접 펼친다(쪽당 건수 census 가 화면의 queryKey 배열을 읽는다).
    */
   listRoot: ['communities'] as const,
   /**

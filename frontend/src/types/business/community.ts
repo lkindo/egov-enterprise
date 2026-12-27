@@ -25,5 +25,7 @@ export interface CommunitySearchParams {
   searchKeyword?: string;
   /** [GAP-CMTY-001] true 면 내가 승인된 회원인 커뮤니티만(서버 필터 — 신청·탈퇴 제외). */
   joined?: boolean;
+  /** true 면 내가 개설했거나 승인된 운영자인 커뮤니티만(서버 필터). */
+  managed?: boolean;
   [key: string]: unknown;
 }

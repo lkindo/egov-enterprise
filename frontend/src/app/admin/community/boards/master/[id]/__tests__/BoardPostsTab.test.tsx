@@ -59,7 +59,7 @@ function renderTab(detail: Record<string, unknown> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   const { unmount } = render(<QueryClientProvider client={client}><BoardPostsTab detail={{ ...DETAIL, ...detail } as never} /></QueryClientProvider>);
-  return { invalidate, unmount };
+  return { client, invalidate, unmount };
 }
 
 /** [ADR-0043 1차 OPS-10] 유효 고정 수 조회(같은 목록 API 의 pinned=true·크기 1) — 목록 조회와 나눠 센다. */
@@ -79,6 +79,7 @@ describe('BoardPostsTab', () => {
     vi.clearAllMocks();
     // 조회 조건·쪽은 세션 목록 상태에 남는다 — 시험끼리 섞이지 않게 비운다.
     window.sessionStorage.clear();
+    window.localStorage.clear();
     mocks.permissions = ['BBS_MST_READ', 'BOARD_READ_ALL', 'BOARD_UPDATE_ALL'];
     mocks.requiredEditPermissions = [];
     mocks.getPosts.mockImplementation(async (_bbsId: string, params: Record<string, unknown>) => (isPinCountCall(params)
@@ -544,5 +545,54 @@ describe('BoardPostsTab', () => {
     renderTab();
     await screen.findByText('연차 안내');
     expect(screen.queryAllByRole('link', { name: /댓글 관리/ })).toHaveLength(0);
+  });
+
+  it('미적용 초안 배너, IME 보호 Esc 초기화, 접힘 칩, 0건 복구 막대를 제공하고 조회 오류 시 복구 막대를 숨긴다', async () => {
+    mocks.getPosts.mockImplementation(async (_bbsId: string, params: Record<string, unknown>) => (isPinCountCall(params)
+      ? { list: [], total: 0, totalPage: 0 }
+      : { list: [], total: 0, totalPage: 1 }));
+    const { client } = renderTab();
+    await waitFor(() => expect(listCalls()).toHaveLength(1));
+
+    // filterStateKey 연결 확인
+    const filterDetails = screen.getByTestId('work-list-filter') as HTMLDetailsElement;
+    filterDetails.open = false;
+    fireEvent(filterDetails, new Event('toggle'));
+    expect(window.localStorage.getItem('work-list-filter-open:board-operations-posts')).toBe('false');
+    filterDetails.open = true;
+
+    // 미적용 초안 배너
+    fireEvent.change(screen.getByRole('combobox', { name: '게시 상태' }), { target: { value: 'SCHEDULED' } });
+    expect(screen.getByText('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+    await waitFor(() => expect(lastListCall()?.[1]).toMatchObject({ postingStatus: 'SCHEDULED' }));
+
+    // 0건 복구 막대 + 접힘 칩
+    const recovery = await screen.findByTestId('empty-recovery-bar');
+    expect(within(recovery).getByRole('button', { name: '전체 게시 상태로 보기' })).toBeInTheDocument();
+    const chips = screen.getByTestId('work-list-active-filters');
+    expect(within(chips).getByText('게시 상태: 예약')).toBeInTheDocument();
+
+    // 캐시된 0건 데이터가 남은 상태에서 같은 키 재조회가 실패하면 !isError 가드가 복구 막대를 숨긴다.
+    mocks.getPosts.mockImplementation(async (_bbsId: string, params: Record<string, unknown>) => {
+      if (isPinCountCall(params)) return { list: [], total: 0, totalPage: 0 };
+      throw new Error('재조회 실패');
+    });
+    await act(async () => { await client.refetchQueries(); });
+    expect(await screen.findByRole('button', { name: /^다시 시도/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('empty-recovery-bar')).toBeNull();
+
+    // 복구 후 IME 조합 중 Esc 무시, 일반 Esc 초기화
+    mocks.getPosts.mockImplementation(async (_bbsId: string, params: Record<string, unknown>) => (isPinCountCall(params)
+      ? { list: [], total: 0, totalPage: 0 }
+      : { list: [], total: 0, totalPage: 1 }));
+    await act(async () => { await client.refetchQueries(); });
+    await screen.findByTestId('empty-recovery-bar');
+    const input = screen.getByRole('textbox', { name: '검색어' });
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
+    expect(lastListCall()?.[1]).toMatchObject({ postingStatus: 'SCHEDULED' });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    await waitFor(() => expect(lastListCall()).toEqual([BBS_ID, { page: 1, size: 20 }]));
+    expect(screen.queryByTestId('empty-recovery-bar')).toBeNull();
   });
 });

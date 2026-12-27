@@ -317,6 +317,7 @@ test.describe('게시판 운영과 게시 기간', () => {
     expect(await record(keep)).toBe('Y');
 
     await openScreen(page, '/admin/community/boards/master');
+    await expect(page.getByRole('search').getByRole('textbox', { name: '게시판명', exact: true })).toHaveValue(tag);
     await b.search(name);
     await page.locator('#board-master-use-filter').selectOption('N');
     await click(page, '조회');
@@ -330,6 +331,9 @@ test.describe('게시판 운영과 게시 기간', () => {
     expect(await record(keep)).toBe('Y');
 
     await openScreen(page, '/admin/community/boards/master');
+    await expect(page.locator('#board-master-use-filter')).toHaveValue('N');
+    await click(page, '초기화');
+    await expect(page.locator('#board-master-use-filter')).toHaveValue('');
     await b.search(name);
     await click(row(page, name), /이용 화면 열기/);
     await expect(page).toHaveURL(new RegExp(id));
