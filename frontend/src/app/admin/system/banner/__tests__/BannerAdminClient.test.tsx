@@ -2,6 +2,7 @@ import { Component, useState, type ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import BannerAdminClient from '../BannerAdminClient';
 import type { fileAdminService } from '@/services/foundation/system/FileAdminService';
@@ -233,6 +234,8 @@ function deferred<T>() {
 describe('BannerAdminClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    purgeSessionListState();
+    window.sessionStorage.clear();
     auth.permissions = FULL_PERMISSIONS;
     mocks.query = '';
     mocks.confirm.mockResolvedValue(true);
@@ -339,7 +342,7 @@ describe('BannerAdminClient', () => {
 
     expect(await screen.findByText('긴급 공지')).toBeInTheDocument();
     expect(screen.getByText(/500px x 400px/)).toBeInTheDocument();
-    expect(screen.getByText('대기 중')).toBeInTheDocument();
+    expect(screen.getByText('대기 중', { ignore: 'option, script, style' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '긴급 공지 팝업 수정' }));
     expect(screen.getByRole('region', { name: '팝업 설정 수정' })).toHaveTextContent('/api/v1/files/88');

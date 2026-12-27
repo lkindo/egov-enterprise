@@ -94,21 +94,28 @@ class BannerServiceTest {
     @Test
     @DisplayName("배너 목록 조회 - 키워드 있음")
     void getBannerList_WithKeyword() {
-        // given
-        String keyword = "Test";
+        String keyword = " Test_100% ";
         Pageable pageable = PageRequest.of(0, 10);
         Banner banner = Banner.builder().bnrSn(1L).bnrNm("Test Banner").build();
         Page<Banner> page = new PageImpl<>(List.of(banner));
 
-        given(bannerRepository.findByBnrNmContaining(keyword, ORDERED_FIRST_PAGE)).willReturn(page);
+        given(bannerRepository.searchBanners("%test!_100!%%", "Y", ORDERED_FIRST_PAGE)).willReturn(page);
 
-        // when
-        Page<BannerDto> result = bannerService.getBannerList(keyword, pageable);
+        Page<BannerDto> result = bannerService.getBannerList(keyword, "y", pageable);
 
-        // then
         assertThat(result).isNotNull();
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0).getBnrNm()).isEqualTo("Test Banner");
+        verify(bannerRepository).searchBanners("%test!_100!%%", "Y", ORDERED_FIRST_PAGE);
+    }
+
+    @Test
+    @DisplayName("배너 목록 조회 - 허용되지 않은 rfltYn 값은 400으로 거부한다")
+    void getBannerList_RejectsInvalidRfltYn() {
+        assertThatThrownBy(() -> bannerService.getBannerList(null, "X", PageRequest.of(0, 10)))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        verifyNoInteractions(bannerRepository);
     }
 
     @Test
@@ -503,7 +510,7 @@ class BannerServiceTest {
 
         assertThat(result.getContent()).hasSize(1);
         verify(bannerRepository).findAll(ORDERED_FIRST_PAGE);
-        verify(bannerRepository, org.mockito.Mockito.never()).findByBnrNmContaining(any(), any());
+        verify(bannerRepository, org.mockito.Mockito.never()).searchBanners(any(), any(), any());
     }
 
     @Test

@@ -1,11 +1,13 @@
 package nuri.business.service.code;
 
 import nuri.business.domain.code.AdministCode;
+import nuri.business.domain.code.AdministCodeListFilter;
 import nuri.business.repository.code.AdministCodeRepository;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.code.dto.AdministCodeDto;
 import nuri.business.domain.code.exception.CodeErrorCode;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
@@ -36,15 +38,30 @@ public class AdministCodeService {
     private final AdministCodeRepository administCodeRepository;
 
     public Page<AdministCodeDto> getAdministCodeList(String searchWrd, Pageable pageable) {
+        return getAdministCodeList(searchWrd, AdministCodeListFilter.empty(), pageable);
+    }
+
+    public Page<AdministCodeDto> getAdministCodeList(
+            String searchWrd,
+            AdministCodeListFilter filter,
+            Pageable pageable) {
         Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
                 pageable.getSort().and(LIST_ORDER));
+        AdministCodeListFilter effective = filter == null ? AdministCodeListFilter.empty() : filter;
+        String trimmed = (searchWrd == null || searchWrd.isBlank()) ? null : searchWrd.trim();
         Page<AdministCode> entities;
-        if (searchWrd != null && !searchWrd.isEmpty()) {
-            entities = administCodeRepository.findByAdmdstZoneNmContaining(searchWrd, ordered);
-        } else {
+        if (trimmed == null && effective.isEmpty()) {
             entities = administCodeRepository.findAll(ordered);
+        } else {
+            String pattern = trimmed == null ? null : "%" + escapeLike(trimmed.toLowerCase(Locale.ROOT)) + "%";
+            entities = administCodeRepository.searchAdministCodes(
+                    pattern, effective.admdstSeCd(), effective.useYn(), ordered);
         }
         return entities.map(this::convertToDto);
+    }
+
+    private static String escapeLike(String raw) {
+        return raw.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     public AdministCodeDto getAdministCodeDetail(String code) {

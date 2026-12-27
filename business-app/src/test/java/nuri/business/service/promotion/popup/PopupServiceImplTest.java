@@ -92,18 +92,52 @@ class PopupServiceImplTest {
     @Test
     @DisplayName("팝업 목록 조회 - 키워드 있음")
     void getPopupList_WithKeyword() {
-        // given
         Pageable pageable = PageRequest.of(0, 10);
         Popup popup = Popup.builder().popupSn(1L).popupTtlNm("팝업검색").build();
-        given(popupRepository.findByPopupTtlNmContaining(eq("검색"), any(Pageable.class)))
+        given(popupRepository.searchPopups(eq("%검색%"), eq("LIVE"), any(LocalDate.class), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(popup)));
 
-        // when
-        Page<PopupDto> result = popupService.getPopupList("검색", pageable);
+        Page<PopupDto> result = popupService.getPopupList(" 검색 ", "live", pageable);
 
-        // then
         assertThat(result.getContent()).hasSize(1);
-        verify(popupRepository, times(1)).findByPopupTtlNmContaining("검색", ORDERED_FIRST_PAGE);
+        verify(popupRepository, times(1))
+                .searchPopups(eq("%검색%"), eq("LIVE"), any(LocalDate.class), eq(ORDERED_FIRST_PAGE));
+    }
+
+    @Test
+    @DisplayName("팝업 목록 조회 - 허용되지 않은 postingState 는 400으로 거부한다")
+    void getPopupList_RejectsInvalidPostingState() {
+        assertThatThrownBy(() -> popupService.getPopupList(null, "UNKNOWN", PageRequest.of(0, 10)))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        verifyNoInteractions(popupRepository);
+    }
+
+    @Test
+    @DisplayName("JVM 기본 시간대가 UTC 여도 getPopupList postingState 필터는 Asia/Seoul 기준 오늘을 전달한다")
+    void getPopupList_usesAsiaSeoulTodayWhenJvmIsUtc() {
+        java.util.TimeZone previous = java.util.TimeZone.getDefault();
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
+        java.time.Instant kstNextDayUtc = java.time.Instant.parse("2026-11-21T16:00:00Z");
+        java.time.Clock fixedKst = java.time.Clock.fixed(kstNextDayUtc, java.time.ZoneId.of("Asia/Seoul"));
+        try (org.mockito.MockedStatic<nuri.foundation.core.util.ServiceTime> serviceTime =
+                     mockStatic(nuri.foundation.core.util.ServiceTime.class)) {
+            serviceTime.when(nuri.foundation.core.util.ServiceTime::clock).thenReturn(fixedKst);
+            PopupDomainRepository localRepo = mock(PopupDomainRepository.class);
+            given(localRepo.searchPopups(any(), any(), any(LocalDate.class), any(Pageable.class)))
+                    .willReturn(Page.empty());
+            PopupService localService = new PopupService(localRepo, null);
+
+            localService.getPopupList("Ab_%", "SCHEDULED", PageRequest.of(0, 10));
+
+            verify(localRepo).searchPopups(
+                    eq("%ab!_!%%"),
+                    eq("SCHEDULED"),
+                    eq(LocalDate.of(2026, 11, 22)),
+                    eq(ORDERED_FIRST_PAGE));
+        } finally {
+            java.util.TimeZone.setDefault(previous);
+        }
     }
 
     @Test
@@ -810,7 +844,7 @@ class PopupServiceImplTest {
 
         assertThat(result.getContent()).hasSize(1);
         verify(popupRepository).findAll(ORDERED_FIRST_PAGE);
-        verify(popupRepository, never()).findByPopupTtlNmContaining(anyString(), any());
+        verify(popupRepository, never()).searchPopups(any(), any(), any(), any());
     }
 
     @Test

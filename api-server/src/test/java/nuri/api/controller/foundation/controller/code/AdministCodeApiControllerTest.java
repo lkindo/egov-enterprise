@@ -1,5 +1,6 @@
 package nuri.api.controller.foundation.controller.code;
 
+import nuri.business.domain.code.AdministCodeListFilter;
 import nuri.foundation.core.exception.GlobalExceptionHandler;
 import nuri.foundation.security.service.CustomUserDetails;
 import nuri.business.service.code.AdministCodeService;
@@ -57,15 +58,35 @@ class AdministCodeApiControllerTest {
     @DisplayName("행정코드 목록 조회")
     void getAdministCodeList() throws Exception {
         Page<AdministCodeDto> page = new PageImpl<>(List.of(new AdministCodeDto()));
-        when(administCodeService.getAdministCodeList(anyString(), any(PageRequest.class))).thenReturn(page);
+        when(administCodeService.getAdministCodeList(
+                eq("test"), eq(AdministCodeListFilter.of("1", "Y")), any(PageRequest.class)))
+                .thenReturn(page);
 
         mockMvc.perform(get("/api/v1/admin/system/codes/administ")
                 .param("page", "1")
                 .param("size", "10")
                 .param("searchKeyword", "test")
+                .param("admdstSeCd", "1")
+                .param("useYn", "Y")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
+    @DisplayName("행정코드 목록 조회 - 허용되지 않은 구분/사용 여부는 서비스 호출 전 400")
+    void getAdministCodeListRejectsInvalidFilter() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/system/codes/administ")
+                        .param("admdstSeCd", "9")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/v1/admin/system/codes/administ")
+                        .param("useYn", "Z")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(administCodeService);
     }
 
     @Test

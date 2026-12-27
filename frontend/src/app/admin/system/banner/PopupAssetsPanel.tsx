@@ -3,7 +3,11 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
 import { popupPostingState, POPUP_POSTING_LABEL } from '@/lib/popup-status';
 import { isStorageYmd } from '@/lib/format-date';
@@ -21,7 +25,6 @@ import {
   Loader2,
   Monitor,
   Calendar,
-  Zap,
   Settings,
   SearchCode,
 } from 'lucide-react';
@@ -48,6 +51,7 @@ import {
   AssetUploadField,
   useAssetUpload,
   numberInputProps,
+  type PromotionActiveFilterChip,
   type PromotionAssetPanel,
   type PromotionAssetPanelProps,
 } from './promotion-asset-form';
@@ -147,6 +151,18 @@ function previewPopupOf(values: Partial<Record<keyof PopupFormValues, unknown>>,
   };
 }
 
+const POPUP_FILTER_OPTIONS = [
+  { value: 'LIVE', label: '게시 중' },
+  { value: 'SCHEDULED', label: '게시 예정' },
+  { value: 'ENDED', label: '게시 종료' },
+  { value: 'OFF', label: '대기 중' },
+  { value: 'NO_PERIOD', label: '기간 미지정' },
+] as const;
+
+const POPUP_FILTER_LABELS: Record<string, string> = Object.fromEntries(
+  POPUP_FILTER_OPTIONS.map((option) => [option.value, option.label]),
+);
+
 export function usePopupAssetsPanel({
   active,
   page,
@@ -174,7 +190,23 @@ export function usePopupAssetsPanel({
 
   const todayYmd = useTodayStorageYmd();
   const [isModalOpen, setIsOpen] = useState(false);
-  const [keyword, setKeyword] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const [resetToken, setResetToken] = useState(0);
+  const [filterState, updateFilterState] = useSessionListState('system-popup-list', {
+    keyword: '',
+    postingState: '',
+  });
+  const keyword = filterState.keyword;
+  const postingState = POPUP_FILTER_OPTIONS.find((option) => option.value === filterState.postingState)?.value ?? '';
+  const [pendingResetFilterKey, setPendingResetFilterKey] = useState<string | null>(null);
+  if (page === 1 && pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+  const filterKey = `${keyword}|${postingState}|${pageSize}`;
+  // URL ?page=1 반영 전 낡은 쪽 번호로 새 필터를 조회하거나 보정이 page=1 을 덮지 않게 막는다.
+  const awaitingPageReset = active && page !== 1 && pendingResetFilterKey === filterKey;
+  const resetToFirstPage = (nextKey: string) => {
+    if (page > 1) setPendingResetFilterKey(nextKey);
+    onPageChange(1);
+  };
   const [editingItem, setEditingItem] = useState<Popup | null>(null);
   const { canUploadFile, formFiles, setFormFiles, uploadSelection } = useAssetUpload();
   /*
@@ -251,24 +283,68 @@ export function usePopupAssetsPanel({
   const popupPage = active ? page : 1;
 
   /* 배너/팝업 컨트롤러는 모두 page(1부터)·size 만 읽는다(ADR-0036). */
-  const { data: popupPageData, isPending: isPopupsLoading, error: popupError, refetch: refetchPopups, isPlaceholderData, isFetching } = useQuery({
-    queryKey: ['admin-popups', popupPage, pageSize, keyword],
-    enabled: canReadPopups,
-    queryFn: () => popupAdminService.getPopupList({ page: popupPage, size: pageSize, ...(keyword ? { searchWrd: keyword } : {}) }),
+  const popupQuery = useQuery({
+    queryKey: ['admin-popups', popupPage, pageSize, keyword, postingState],
+    enabled: canReadPopups && !awaitingPageReset,
+    queryFn: () => popupAdminService.getPopupList({
+      page: popupPage,
+      size: pageSize,
+      ...(keyword ? { searchWrd: keyword } : {}),
+      ...(postingState ? { postingState } : {}),
+    }),
     /*
      * 활성 탭의 조회는 이 화면의 주 목록이라 최초 5xx 를 전역 규칙대로 오류 경계로 올린다. 비활성 탭의 조회는 툴바 요약의
      * 건수만 채우고 실패는 그 요약이 '조회 실패'로 알리므로 올리지 않는다. undefined 를 넘기면 전역 기본값을 덮어 조건부로만 지정한다.
      */
     ...(active ? {} : { throwOnError: false }),
   });
+  const {
+    data: popupPageData,
+    isPending: isPopupsLoading,
+    error: popupError,
+    refetch: refetchPopups,
+    isPlaceholderData,
+    isFetching,
+  } = popupQuery;
+
+  const isClamping = useQueryPageClamp({
+    query: popupQuery,
+    page: popupPage,
+    size: pageSize,
+    keyForPage: (p) => ['admin-popups', p, pageSize, keyword, postingState],
+    onPageChange: (next) => {
+      if (pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+      onPageChange(next);
+    },
+    enabled: active && canReadPopups && !awaitingPageReset,
+  });
 
   /*
-   * [P1-1] 조회 실패 시에는 SSR 초기값으로 되돌아가 "데이터가 있는 척" 하지 않는다.
-   * 실패는 StandardDataTable 의 error/onRetry 로 화면에 드러낸다. SSR 초기값은 1쪽이라 다른 쪽을 조회하는 동안에는 쓰지 않는다.
+   * 조회 실패 시에는 SSR 초기값으로 되돌아가 "데이터가 있는 척" 하지 않는다.
    */
-  const popups: Popup[] = popupPageData?.list ?? (popupError || popupPage !== 1 || keyword !== '' ? [] : initialPopups);
+  const popups: Popup[] = popupPageData?.list ?? (popupError || popupPage !== 1 || keyword !== '' || postingState !== '' ? [] : initialPopups);
   /** 지표는 현재 페이지 길이가 아니라 서버가 내려준 전체 건수(total)를 쓴다. 첫 응답 전에는 서버 렌더의 총계이고, 그것도 없으면 모른다. */
-  const popupTotal = popupPageData?.total ?? (popupError || keyword !== '' ? undefined : initialPopupTotal ?? undefined);
+  const popupTotal = popupPageData?.total ?? (popupError || keyword !== '' || postingState !== '' ? undefined : initialPopupTotal ?? undefined);
+
+  const handleResetAll = () => {
+    updateFilterState({ keyword: '', postingState: '' });
+    setResetToken((token) => token + 1);
+    resetToFirstPage(`||${pageSize}`);
+  };
+
+  const hasActiveFilter = Boolean(keyword.trim() || postingState);
+  const activeFilters: PromotionActiveFilterChip[] = [
+    ...(keyword.trim() ? [{ id: 'search', label: `검색어: ${keyword.trim()}`, onClear: () => { updateFilterState({ keyword: '' }); setResetToken((t) => t + 1); resetToFirstPage(`|${postingState}|${pageSize}`); } }] : []),
+    ...(postingState ? [{ id: 'postingState', label: `게시 여부: ${POPUP_FILTER_LABELS[postingState] ?? postingState}`, onClear: () => { updateFilterState({ postingState: '' }); resetToFirstPage(`${keyword}||${pageSize}`); } }] : []),
+  ];
+  const recoveryActions: EmptyRecoveryAction[] = [
+    ...(postingState ? [{ id: 'clear-postingState', label: '전체 상태로 보기', onClick: () => { updateFilterState({ postingState: '' }); resetToFirstPage(`${keyword}||${pageSize}`); } }] : []),
+  ];
+  const emptyMessage = keyword.trim()
+    ? emptyResultMessage(keyword, '등록된 팝업이 없습니다.')
+    : hasActiveFilter
+      ? '조건에 맞는 팝업이 없습니다.'
+      : '등록된 팝업이 없습니다.';
 
   const openModal = (item: Popup | null) => {
     setEditingItem(item);
@@ -475,25 +551,38 @@ export function usePopupAssetsPanel({
   ) : null;
 
   const table = canReadPopups ? (
-    <StandardDataTable<Popup>
-      accessibleLabel="팝업 목록"
-      columns={popupColumns}
-      data={popups}
-      loading={isPopupsLoading}
-      refreshing={isPlaceholderData && isFetching}
-      error={popupError}
-      onRetry={() => { if (canReadPopups) void refetchPopups(); }}
-      keyField="popupSn"
-      emptyMessage={emptyResultMessage(keyword, '등록된 팝업이 없습니다.')}
-      pagination={{
-        currentPage: page,
-        totalPages: popupPageData?.totalPage || 1,
-        // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
-        pageSize,
-        onPageSizeChange: (size) => { changePageSize(size); onPageChange(1); },
-        onPageChange
-      }}
-    />
+    <>
+      <StandardDataTable<Popup>
+        accessibleLabel="팝업 목록"
+        columns={popupColumns}
+        data={popups}
+        loading={isPopupsLoading}
+        refreshing={(isPlaceholderData && isFetching) || awaitingPageReset}
+        error={popupError}
+        onRetry={() => { if (canReadPopups) void refetchPopups(); }}
+        keyField="popupSn"
+        emptyMessage={emptyMessage}
+        pagination={{
+          currentPage: page,
+          totalPages: popupPageData?.totalPage || 1,
+          // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
+          pageSize,
+          onPageSizeChange: (size) => { changePageSize(size); resetToFirstPage(`${keyword}|${postingState}|${size}`); },
+          onPageChange: (next) => {
+            if (pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+            onPageChange(next);
+          }
+        }}
+      />
+      {!isPopupsLoading && !popupError && !isClamping && popups.length === 0 && hasActiveFilter && (
+        <EmptyRecoveryBar
+          actions={recoveryActions}
+          onResetAll={handleResetAll}
+          focusTargetRef={searchInputRef}
+          className="mt-3"
+        />
+      )}
+    </>
   ) : (
     <p role="status" className="rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
       팝업 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
@@ -519,14 +608,14 @@ export function usePopupAssetsPanel({
             aria-busy={isAssetSubmitting || undefined}
             className="flex-[2]"
           >
-            <Zap size={16} className="mr-2" aria-hidden="true" /> {isAssetSubmitting ? (editingItem ? '수정 중…' : '등록 중…') : editingItem ? '자산 수정' : '팝업 등록'}
+            {isAssetSubmitting ? (editingItem ? '수정 중…' : '등록 중…') : editingItem ? '자산 수정' : '팝업 등록'}
           </Button>
         </div>
       }
     >
-      <div className="pt-4 p-4">
+      <div className="pt-2">
         <Form {...popupForm}>
-          <form noValidate onSubmit={submitPopupForm} className="space-y-12">
+          <form noValidate onSubmit={submitPopupForm} className="space-y-[var(--form-gap)]">
             <FormErrorSummary
               labels={{
                 popupTtlNm: '팝업 타이틀',
@@ -542,29 +631,29 @@ export function usePopupAssetsPanel({
               onNavigate={popupForm.focusError}
             />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-8">
+              <div className="space-y-4">
                 <ShadcnFormField
                   control={popupForm.control}
                   name="popupTtlNm"
                   required
                   render={({ field }) => (
-                    <FormItem className="space-y-1.5 p-0.5">
-                      <FormLabel className="flex items-center gap-1.5 text-[length:var(--font-size-body)] font-medium text-foreground">팝업 타이틀</FormLabel>
+                    <FormItem className="space-y-1.5">
+                      <FormLabel className="text-[length:var(--font-size-body)] font-medium text-foreground">팝업 타이틀</FormLabel>
                       <FormControl>
-                        <Input {...field} maxLength={100} className="rounded-lg text-md font-bold tracking-tight shadow-inner" placeholder="팝업 제목 입력" />
+                        <Input {...field} maxLength={100} className="h-[var(--control-h)]" placeholder="팝업 제목 입력" />
                       </FormControl>
-                      <FormMessage className="mt-1 px-1 text-xs text-destructive-emphasis" />
+                      <FormMessage className="text-xs text-destructive-emphasis" />
                     </FormItem>
                   )}
                 />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-muted border-2 border-dashed border-border rounded-lg shadow-inner">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3 bg-muted/40 border border-border rounded-md">
                   <ShadcnFormField
                     control={popupForm.control}
                     name="ntceBgnde"
                     required
                     render={({ field }) => (
-                      <FormItem className="min-w-0 space-y-1.5 p-0.5">
-                        <FormLabel className="flex items-center gap-1.5 text-[length:var(--font-size-body)] font-medium text-foreground">게시 시작 시점</FormLabel>
+                      <FormItem className="min-w-0 space-y-1.5">
+                        <FormLabel className="text-[length:var(--font-size-body)] font-medium text-foreground">게시 시작 시점</FormLabel>
                         <FormControl>
                           <Input
                             {...field}
@@ -576,10 +665,10 @@ export function usePopupAssetsPanel({
                               const masked = maskIsoDateTyping(e.target.value);
                               if (masked !== null) field.onChange(masked);
                             }}
-                            className="min-w-0 rounded-lg text-xs font-bold tabular-nums shadow-sm"
+                            className="h-[var(--control-h)] min-w-0 tabular-nums"
                           />
                         </FormControl>
-                        <FormMessage className="mt-1 px-1 text-xs text-destructive-emphasis" />
+                        <FormMessage className="text-xs text-destructive-emphasis" />
                       </FormItem>
                     )}
                   />
@@ -588,8 +677,8 @@ export function usePopupAssetsPanel({
                     name="ntceEndde"
                     required
                     render={({ field }) => (
-                      <FormItem className="min-w-0 space-y-1.5 p-0.5">
-                        <FormLabel className="flex items-center gap-1.5 text-[length:var(--font-size-body)] font-medium text-foreground">게시 종료 시점</FormLabel>
+                      <FormItem className="min-w-0 space-y-1.5">
+                        <FormLabel className="text-[length:var(--font-size-body)] font-medium text-foreground">게시 종료 시점</FormLabel>
                         <FormControl>
                           <Input
                             {...field}
@@ -601,26 +690,26 @@ export function usePopupAssetsPanel({
                               const masked = maskIsoDateTyping(e.target.value);
                               if (masked !== null) field.onChange(masked);
                             }}
-                            className="min-w-0 rounded-lg text-xs font-bold tabular-nums shadow-sm"
+                            className="h-[var(--control-h)] min-w-0 tabular-nums"
                           />
                         </FormControl>
-                        <FormMessage className="mt-1 px-1 text-xs text-destructive-emphasis" />
+                        <FormMessage className="text-xs text-destructive-emphasis" />
                       </FormItem>
                     )}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-8">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <ShadcnFormField
                     control={popupForm.control}
                     name="popupWdthPstn"
                     required
                     render={({ field }) => (
-                      <FormItem className="space-y-1.5 p-0.5">
-                        <FormLabel className="flex items-center gap-1.5 text-[length:var(--font-size-body)] font-medium text-foreground">가로 좌표</FormLabel>
+                      <FormItem className="space-y-1.5">
+                        <FormLabel className="text-[length:var(--font-size-body)] font-medium text-foreground">가로 좌표</FormLabel>
                         <FormControl>
                           <Input {...field} {...numberInputProps(field, 0, POPUP_NUMBER_MAX)} />
                         </FormControl>
-                        <FormMessage className="mt-1 px-1 text-xs text-destructive-emphasis" />
+                        <FormMessage className="text-xs text-destructive-emphasis" />
                       </FormItem>
                     )}
                   />
@@ -629,17 +718,17 @@ export function usePopupAssetsPanel({
                     name="popupVrtcPstn"
                     required
                     render={({ field }) => (
-                      <FormItem className="space-y-1.5 p-0.5">
-                        <FormLabel className="flex items-center gap-1.5 text-[length:var(--font-size-body)] font-medium text-foreground">세로 좌표</FormLabel>
+                      <FormItem className="space-y-1.5">
+                        <FormLabel className="text-[length:var(--font-size-body)] font-medium text-foreground">세로 좌표</FormLabel>
                         <FormControl>
                           <Input {...field} {...numberInputProps(field, 0, POPUP_NUMBER_MAX)} />
                         </FormControl>
-                        <FormMessage className="mt-1 px-1 text-xs text-destructive-emphasis" />
+                        <FormMessage className="text-xs text-destructive-emphasis" />
                       </FormItem>
                     )}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-8">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <ShadcnFormField
                     control={popupForm.control}
                     name="popupWdthSz"
@@ -767,8 +856,31 @@ export function usePopupAssetsPanel({
       label="팝업 제목"
       placeholder="팝업 제목을 입력하세요"
       value={keyword}
-      onSearch={(next) => { setKeyword(next); onPageChange(1); }}
-    />
+      resetToken={resetToken}
+      inputRef={searchInputRef}
+      clearable
+      resetOnEscape
+      showDraftNotice
+      onSearch={(next) => { updateFilterState({ keyword: next }); resetToFirstPage(`${next}|${postingState}|${pageSize}`); }}
+      onReset={hasActiveFilter ? handleResetAll : undefined}
+    >
+      <FilterSelect
+        label="게시 여부"
+        id="popup-posting-state-filter"
+        value={postingState}
+        onChange={(event) => {
+          const next = event.target.value;
+          updateFilterState({ postingState: next });
+          resetToFirstPage(`${keyword}|${next}|${pageSize}`);
+        }}
+        className="w-full sm:w-44"
+      >
+        <option value="">전체 상태</option>
+        {POPUP_FILTER_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>{option.label}</option>
+        ))}
+      </FilterSelect>
+    </KeywordFilter>
   ) : undefined;
 
   return {
@@ -777,6 +889,8 @@ export function usePopupAssetsPanel({
     error: canReadPopups ? popupError : null,
     createButton,
     filter,
+    activeFilters: canReadPopups ? activeFilters : undefined,
+    hasActiveFilter: canReadPopups && hasActiveFilter,
     table,
     modal,
     scheduledOnPage,

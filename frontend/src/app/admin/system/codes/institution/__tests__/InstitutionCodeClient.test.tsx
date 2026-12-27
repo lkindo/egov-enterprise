@@ -22,6 +22,7 @@ import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
 
 // 초점 복귀는 실제 Radix 대화상자의 닫힘 처리(onCloseAutoFocus)를 거쳐야 보인다.
 vi.unmock('@/components/ui/dialog');
@@ -66,9 +67,9 @@ vi.mock('@/app/components/ui/confirm-modal', async (importOriginal) => {
   };
 });
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ title, actions, filter, toolbarActions, children }: {
-    title: string; actions?: ReactNode; filter?: ReactNode; toolbarActions?: ReactNode; children: ReactNode;
-  }) => <main><h1>{title}</h1>{actions}{filter}{toolbarActions}{children}</main>,
+  WorkListPage: ({ title, actions, navigation, filter, toolbarActions, children }: {
+    title: string; actions?: ReactNode; navigation?: ReactNode; filter?: ReactNode; toolbarActions?: ReactNode; children: ReactNode;
+  }) => <main><h1>{title}</h1>{actions}{navigation}{filter}{toolbarActions}{children}</main>,
 }));
 // 현재 쪽 반출 단추가 받은 값만 본다 — 파일 쓰기는 그 부품의 시험이 본다.
 const exportHarness = vi.hoisted(() => ({ props: {} as Record<string, { disabled?: boolean; data?: unknown[] }> }));
@@ -110,7 +111,11 @@ import InstitutionCodeClient, { INSTITUTION_EMPTY_MESSAGE, RECEPTION_EMPTY_MESSA
 import { ConfirmProvider } from '@/app/components/ui/confirm-modal';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-beforeEach(() => { confirmMode.real = false; });
+beforeEach(() => {
+  confirmMode.real = false;
+  purgeSessionListState();
+  window.sessionStorage.clear();
+});
 
 const RECEPTION = {
   receptionKey: '20260828:A001:1',
@@ -424,7 +429,7 @@ describe('기관코드 수신 처리 — 없는 원장 반영을 약속하지 �
     renderClient();
     await openReceptionTab();
 
-    expect(screen.getByText('대기')).toBeInTheDocument();
+    expect(screen.getByText('대기', { ignore: 'option, script, style' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: BUTTON_NAME })).not.toBeInTheDocument();
   });
 });

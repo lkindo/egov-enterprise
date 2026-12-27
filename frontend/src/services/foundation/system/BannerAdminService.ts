@@ -16,11 +16,13 @@ import {
 } from '@/types/generated-operations';
 
 type BannerListQuery = NonNullable<operations['getBanners']['parameters']['query']>;
+type BannerListParams = SearchParams & Pick<BannerListQuery, 'rfltYn'>;
 
-function toBannerListQuery(params?: SearchParams): BannerListQuery {
+function toBannerListQuery(params?: BannerListParams): BannerListQuery {
  if (!params) return { keyword: '' };
  return {
  keyword: params.keyword || params.searchKeyword || params.searchWrd || '',
+ ...(params.rfltYn ? { rfltYn: params.rfltYn } : {}),
  ...toAdminPageQuery(params),
  };
 }
@@ -30,7 +32,10 @@ function toBannerListQuery(params?: SearchParams): BannerListQuery {
  */
 class BannerAdminService extends ApiService {
  /** 배너 목록 조회 */
- async getBannerList(params?: SearchParams, config?: AxiosRequestConfig): Promise<PageResponse<Banner>> {
+ async getBannerList(
+ params?: BannerListParams,
+ config?: AxiosRequestConfig,
+ ): Promise<PageResponse<Banner>> {
  const response = await this.executeGenerated(getBannersOperation, {
  query: toBannerListQuery(params),
  config,

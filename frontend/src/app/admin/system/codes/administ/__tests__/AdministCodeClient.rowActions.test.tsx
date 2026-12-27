@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
 import AdministCodeClient, { ADMINIST_EMPTY_MESSAGE } from '../AdministCodeClient';
 
 /**
@@ -115,6 +116,8 @@ function renderClient() {
 describe('AdministCodeClient 정정 경로', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    purgeSessionListState();
+    window.sessionStorage.clear();
     auth.permissions = FULL_PERMISSIONS;
     mocks.getAdministCodeList.mockResolvedValue({ list: [SEOUL], total: 1, page: 1, size: 10, totalPage: 1 });
     mocks.updateAdministCode.mockResolvedValue(undefined);

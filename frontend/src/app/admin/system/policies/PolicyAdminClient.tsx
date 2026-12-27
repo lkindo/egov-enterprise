@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { sanitizePolicyHtml } from '@/lib/sanitize-html';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
@@ -9,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import dynamic from 'next/dynamic';
-import { Settings, Edit2, Eye, CheckCircle2 } from 'lucide-react';
+import { Settings, Edit2, Eye, CheckCircle2, RefreshCcw } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { RICH_TEXT_CONTENT_CLASSES } from '@/lib/rich-text-styles';
@@ -89,13 +90,7 @@ export default function PolicyAdminClient() {
   const { user } = useAuth();
   const canWrite = canPermission(user, 'POLICY_UPDATE');
   const { toast } = useToast();
-  const [policies, setPolicies] = useState<SystemPolicy[]>([]);
-  const [loading, setLoading] = useState(true);
-  const policyRequestRef = useRef(0);
-  // 조회 실패를 "등록된 정책 없음"으로 위장하지 않기 위해 실패 사유를 목록 영역에 그대로 노출한다.
-  const [error, setError] = useState<Error | null>(null);
-  // 목록 응답 수신 전·실패 뒤에는 총 건수를 0으로 표시하지 않고, 새로고침 중에는 마지막으로 받은 건수를 유지한다.
-  const [policiesReceived, setPoliciesReceived] = useState(false);
+  const queryClient = useQueryClient();
   const [selectedPolicy, setSelectedPolicy] = useState<SystemPolicy | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [detailPolicy, setDetailPolicy] = useState<SystemPolicy | null>(null);
@@ -109,43 +104,29 @@ export default function PolicyAdminClient() {
       plcyCn: ''
     }
   });
-  // [2026-10-01] 폼에 입력이 있으면 Esc·배경·X 닫기 전에 확인한다(StandardModal 과 같은 보호). 저장 중에는 닫지 않는다.
+  // 폼에 입력이 있으면 Esc·배경·X 닫기 전에 확인한다(StandardModal 과 같은 보호). 저장 중에는 닫지 않는다.
   const unsavedGuard = useUnsavedCloseGuard({
     isOpen: isEditModalOpen,
     onClose: () => setIsEditModalOpen(false),
     closeDisabled: form.formState.isSubmitting,
   });
 
-  const runFetchPolicies = useCallback(async (requestId: number) => {
-    try {
-      const data = await policyAdminService.getPolicies();
-      if (requestId !== policyRequestRef.current) return;
-      setPolicies(data);
-      setPoliciesReceived(true);
-      setError(null);
-    } catch (err) {
-      if (requestId !== policyRequestRef.current) return;
-      setError(toError(err));
-      setPolicies([]);
-      setPoliciesReceived(false);
-      toast('정책 목록을 불러오는 데 실패했습니다.', 'error');
-    } finally {
-      if (requestId === policyRequestRef.current) setLoading(false);
-    }
-  }, [toast]);
-
-  const fetchPolicies = useCallback(async () => {
-    const requestId = ++policyRequestRef.current;
-    setLoading(true);
-    setError(null);
-    await runFetchPolicies(requestId);
-  }, [runFetchPolicies]);
-
-  useEffect(() => {
-    const requestId = ++policyRequestRef.current;
-    void runFetchPolicies(requestId);
-    return () => { policyRequestRef.current += 1; };
-  }, [runFetchPolicies]);
+  const {
+    data: policiesData,
+    isPending,
+    isFetching,
+    error: queryError,
+    refetch,
+  } = useQuery({
+    queryKey: ['system-policies'],
+    queryFn: ({ signal }) => policyAdminService.getPolicies({ signal }),
+  });
+  const refreshPolicies = () => {
+    void queryClient.cancelQueries({ queryKey: ['system-policies'] })
+      .then(() => queryClient.invalidateQueries({ queryKey: ['system-policies'] }));
+  };
+  const policies = policiesData ?? [];
+  const error = queryError ? toError(queryError) : null;
 
   const handleEdit = (policy: SystemPolicy) => {
     if (!canWrite) return;
@@ -188,10 +169,10 @@ export default function PolicyAdminClient() {
       } else await policyAdminService.createPolicy(type, payload);
       toast(selectedPolicy ? '정책이 성공적으로 수정되었습니다' : '정책을 등록했습니다.', 'success');
       setIsEditModalOpen(false);
-      fetchPolicies();
+      refreshPolicies();
     } catch (error: unknown) {
       // 다른 관리자가 먼저 고쳤다(409). 목록을 다시 읽어, 창을 닫고 다시 열면 지금 버전으로 고칠 수 있게 한다. 입력은 창에 둔다.
-      if (isConflictError(error)) void fetchPolicies();
+      if (isConflictError(error)) refreshPolicies();
       if (!form.applyServerErrors(error)) {
         // 동시 수정(409)처럼 칸에 붙지 않는 거절은 서버가 준 안내를 그대로 보인다.
         toast(extractErrorMessage(error, '정책 저장에 실패했습니다. 입력값은 유지됩니다.'), 'error');
@@ -293,11 +274,19 @@ export default function PolicyAdminClient() {
       title="시스템 정책 관리"
       description="정책을 등록·수정합니다. 등록된 정책은 로그인한 사용자가 일반 열람 경로에서 볼 수 있습니다."
       breadcrumbItems={[{ label: '시스템관리' }, { label: '정책 관리' }]}
-      totalCount={error || !policiesReceived ? undefined : policies.length}
+      totalCount={error || policiesData === undefined ? undefined : policies.length}
       actions={
         <div className="flex gap-2">
           {canWrite && <Button type="button" onClick={handleCreate}>새 정책 등록</Button>}
-          <Button ref={refreshButtonRef} onClick={fetchPolicies} variant="outline" size="sm">
+          <Button
+            ref={refreshButtonRef}
+            onClick={() => { void refetch(); }}
+            disabled={isFetching}
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+          >
+            <RefreshCcw size={14} aria-hidden="true" className={cn(isFetching && 'animate-spin')} />
             새로고침
           </Button>
         </div>
@@ -307,9 +296,10 @@ export default function PolicyAdminClient() {
         accessibleLabel="시스템 정책 목록"
         columns={columns}
         data={policies}
-        loading={loading}
+        loading={isPending}
+        refreshing={!isPending && isFetching}
         error={error}
-        onRetry={fetchPolicies}
+        onRetry={() => { void refetch(); }}
         keyField="plcyTypeCd"
         emptyMessage="등록된 시스템 정책이 없습니다."
       />

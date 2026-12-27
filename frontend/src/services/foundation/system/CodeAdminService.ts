@@ -366,9 +366,17 @@ class CodeAdminService extends ApiService {
     }
 
     // --- 행정코드 (Administrative Code) ---
-    async getAdministCodeList(params?: SearchParams, config?: AxiosRequestConfig): Promise<PageResponse<AdministCode>> {
+    async getAdministCodeList(
+        params?: SearchParams & { admdstSeCd?: '1' | '2'; useYn?: 'Y' | 'N' },
+        config?: AxiosRequestConfig,
+    ): Promise<PageResponse<AdministCode>> {
+        const { admdstSeCd, useYn, ...searchParams } = params ?? {};
         const response = await this.executeGenerated(getAdministCodeListOperation, {
-            query: toCodeSearchQuery(params),
+            query: {
+                ...toCodeSearchQuery(searchParams),
+                ...(admdstSeCd ? { admdstSeCd } : {}),
+                ...(useYn ? { useYn } : {}),
+            },
             config,
         });
         const page = copyPageResponse(response, '코드');
@@ -407,9 +415,16 @@ class CodeAdminService extends ApiService {
     }
 
     // --- 기관코드 (Institution Code) ---
-    async getInstitutionCodeList(params?: SearchParams, config?: AxiosRequestConfig): Promise<PageResponse<InstitutionCode>> {
+    async getInstitutionCodeList(
+        params?: SearchParams & { ablYn?: '0' | '1' },
+        config?: AxiosRequestConfig,
+    ): Promise<PageResponse<InstitutionCode>> {
+        const { ablYn, ...searchParams } = params ?? {};
         const response = await this.executeGenerated(getInstitutionCodeListOperation, {
-            query: toCodeSearchQuery(params),
+            query: {
+                ...toCodeSearchQuery(searchParams),
+                ...(ablYn ? { ablYn } : {}),
+            },
             config,
         });
         const page = copyPageResponse(response, '코드');
@@ -417,9 +432,16 @@ class CodeAdminService extends ApiService {
     }
 
     /** 기관코드 수신 내역 조회 */
-    async getInstitutionCodeRecptnList(params?: SearchParams & { processSe?: string }, config?: AxiosRequestConfig): Promise<PageResponse<InstitutionCodeRecptn>> {
+    async getInstitutionCodeRecptnList(
+        params?: SearchParams & { procSe?: '0' | '1' },
+        config?: AxiosRequestConfig,
+    ): Promise<PageResponse<InstitutionCodeRecptn>> {
+        const { procSe, ...searchParams } = params ?? {};
         const response = await this.executeGenerated(getInstitutionCodeRecptnListOperation, {
-            query: toCodeSearchQuery(params),
+            query: {
+                ...toCodeSearchQuery(searchParams),
+                ...(procSe ? { procSe } : {}),
+            },
             config,
         });
         const page = copyPageResponse(response, '코드');

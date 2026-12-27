@@ -4,10 +4,13 @@ import { useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCcw, RotateCcw } from 'lucide-react';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
 import { Button } from '@/components/ui/button';
 import { FilterSelect } from '@/app/components/patterns/filter-select';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -81,17 +84,34 @@ export default function DurableJobsClient() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const statusSelectRef = useRef<HTMLSelectElement>(null);
   // 상태 필터는 주소 파생값이다 — 관리자 홈의 '실패한 후속 작업' 신호가 ?status=FAILED 로 이 목록을 연다.
   const statusFilter = parseStatusFilter(searchParams.get('status'));
   const page = parsePositivePage(searchParams.get('page'));
-  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
+  // 작업 유형은 세션에 저장하지 않는다 — 홈의 '실패한 후속 작업'(?status=FAILED) 진입 시 이전 유형이 실패 건수를 가리지 않게 한다.
+  const [jobTypeFilter, setJobTypeFilter] = useState('');
+  const [listState, updateListState] = useSessionListState('system-durable-jobs', {
+    size: PAGE_SIZE_OPTIONS[0],
+  });
+  const pageSize = PAGE_SIZE_OPTIONS.includes(listState.size) ? listState.size : PAGE_SIZE_OPTIONS[0];
+  const [pendingResetFilterKey, setPendingResetFilterKey] = useState<string | null>(null);
+  if (page === 1 && pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+  const filterKey = `${jobTypeFilter}|${pageSize}`;
+  // URL ?page=1 반영 전 낡은 쪽 번호로 새 필터를 조회하거나 보정이 page=1 을 덮지 않게 막는다.
+  const awaitingPageReset = page !== 1 && pendingResetFilterKey === filterKey;
   const retryLockRef = useRef(false);
   const [pendingRetryId, setPendingRetryId] = useState<string | null>(null);
 
-  const { data, isPending: isListPending, error, refetch, isPlaceholderData, isFetching } = useQuery({
-    queryKey: ['admin-durable-jobs', statusFilter ?? 'ALL', page, pageSize],
-    queryFn: () => operationsRecordAdminService.getDurableJobs(page, pageSize, statusFilter),
+  const jobsQuery = useQuery({
+    queryKey: ['admin-durable-jobs', statusFilter ?? 'ALL', jobTypeFilter || 'ALL', page, pageSize],
+    enabled: !awaitingPageReset,
+    queryFn: () => (
+      jobTypeFilter
+        ? operationsRecordAdminService.getDurableJobs(page, pageSize, statusFilter, jobTypeFilter)
+        : operationsRecordAdminService.getDurableJobs(page, pageSize, statusFilter)
+    ),
   });
+  const { data, isPending: isListPending, error, refetch, isPlaceholderData, isFetching } = jobsQuery;
   const total = data?.total ?? 0;
 
   const setPage = (nextPage: number) => {
@@ -102,12 +122,57 @@ export default function DurableJobsClient() {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
 
+  const isClamping = useQueryPageClamp({
+    query: jobsQuery,
+    page,
+    size: pageSize,
+    keyForPage: (p) => ['admin-durable-jobs', statusFilter ?? 'ALL', jobTypeFilter || 'ALL', p, pageSize],
+    onPageChange: (next) => {
+      if (pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+      setPage(next);
+    },
+    enabled: !awaitingPageReset,
+  });
+
   const changeStatusFilter = (next: string) => {
     const params = new URLSearchParams();
     if (next) params.set('status', next);
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
+
+  const changeJobTypeFilter = (next: string) => {
+    setJobTypeFilter(next);
+    if (page > 1) {
+      setPendingResetFilterKey(`${next}|${pageSize}`);
+      setPage(1);
+    }
+  };
+
+  const handleResetAll = () => {
+    setJobTypeFilter('');
+    if (page > 1) setPendingResetFilterKey(`|${pageSize}`);
+    if (statusFilter || page > 1) {
+      changeStatusFilter('');
+    }
+  };
+
+  const hasActiveFilter = Boolean(statusFilter || jobTypeFilter);
+  const activeFilters: ActiveFilterChip[] = [
+    ...(statusFilter ? [{ id: 'status', label: `처리 상태: ${STATUS_LABELS[statusFilter] ?? statusFilter}`, onClear: () => changeStatusFilter('') }] : []),
+    ...(jobTypeFilter ? [{ id: 'type', label: `작업 유형: ${TYPE_LABELS[jobTypeFilter] ?? jobTypeFilter}`, onClear: () => changeJobTypeFilter('') }] : []),
+  ];
+  const recoveryActions: EmptyRecoveryAction[] = [
+    ...(statusFilter ? [{ id: 'clear-status', label: '전체 상태로 보기', onClick: () => changeStatusFilter('') }] : []),
+    ...(jobTypeFilter ? [{ id: 'clear-type', label: '전체 유형으로 보기', onClick: () => changeJobTypeFilter('') }] : []),
+  ];
+  const emptyMessage = statusFilter && jobTypeFilter
+    ? `${TYPE_LABELS[jobTypeFilter] ?? jobTypeFilter} · ${STATUS_LABELS[statusFilter]} 상태인 후속 작업이 없습니다.`
+    : statusFilter
+      ? `${STATUS_LABELS[statusFilter]} 상태인 후속 작업이 없습니다.`
+      : jobTypeFilter
+        ? `${TYPE_LABELS[jobTypeFilter] ?? jobTypeFilter} 작업이 없습니다.`
+        : '기록된 후속 작업이 없습니다.';
 
   const handleRetry = async (job: DurableJobStatus) => {
     if (!job.id || retryLockRef.current) return;
@@ -135,7 +200,8 @@ export default function DurableJobsClient() {
   };
 
   const columns: Column<DurableJobStatus>[] = [
-    { header: '번호', accessor: (row) => <span className="font-mono text-xs tabular-nums">{row.id ?? '-'}</span>, className: 'w-24' },
+    // 첫 열은 행 순번이 아니라 작업 식별자(job_sn)다.
+    { header: '작업 ID', accessor: (row) => <span className="font-mono text-xs tabular-nums">{row.id ?? '-'}</span>, className: 'w-24' },
     { header: '작업', accessor: (row) => (row.type ? TYPE_LABELS[row.type] ?? row.type : '-') },
     {
       header: '상태',
@@ -144,7 +210,7 @@ export default function DurableJobsClient() {
         : (row.status ? STATUS_LABELS[row.status] ?? row.status : '-')),
       className: 'w-24',
     },
-    { header: '시도 횟수', accessor: (row) => (row.attempts ?? '-'), className: 'w-20' },
+    { header: '시도 횟수', accessor: (row) => <span className="tabular-nums">{row.attempts ?? '-'}</span>, className: 'w-24 text-right' },
     // 다음 시도는 처리를 기다리는 작업(대기·재시도 대기)에만 있다. 끝난 작업에도 마지막 예약 시각이 남지만 다시 돌지 않는다.
     { header: '다음 시도', accessor: (row) => <span className="font-mono text-xs tabular-nums">{row.status === 'PENDING' || row.status === 'RETRY' ? formatDateTime(row.availableAt) : '-'}</span>, className: 'w-44' },
     { header: '완료', accessor: (row) => <span className="font-mono text-xs tabular-nums">{formatDateTime(row.completedAt)}</span>, className: 'w-44' },
@@ -174,26 +240,49 @@ export default function DurableJobsClient() {
       title="후속 작업 상태"
       description={DURABLE_JOBS_DESCRIPTION}
       breadcrumbItems={[{ label: '관리 센터' }, { label: '후속 작업 상태' }]}
+      filterStateKey="system-durable-jobs"
+      activeFilters={activeFilters}
       // 받은 값이 없거나 조회가 실패하면 총 건수는 0 이 아니라 '알 수 없음'이다.
       totalCount={error || data === undefined ? undefined : total}
       actions={
-        <Button type="button" variant="outline" size="sm" aria-label="목록 새로고침" onClick={() => { void refetch(); }} disabled={isFetching}>
+        <Button type="button" variant="outline" size="sm" aria-label="목록 새로고침" onClick={() => { void refetch(); }} disabled={isFetching} className="gap-1.5">
           <RefreshCcw size={16} aria-hidden="true" />
+          새로고침
         </Button>
       }
       filter={
-        <FilterSelect
-          label="처리 상태"
-          className="w-full sm:w-64"
-          id="durable-job-status-filter"
-          value={statusFilter ?? ''}
-          onChange={(event) => changeStatusFilter(event.target.value)}
-        >
-          <option value="">전체 상태</option>
-          {Object.entries(STATUS_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
-          ))}
-        </FilterSelect>
+        <div className="flex flex-wrap items-center gap-2">
+          <FilterSelect
+            ref={statusSelectRef}
+            label="처리 상태"
+            className="w-full sm:w-52"
+            id="durable-job-status-filter"
+            value={statusFilter ?? ''}
+            onChange={(event) => changeStatusFilter(event.target.value)}
+          >
+            <option value="">전체 상태</option>
+            {Object.entries(STATUS_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </FilterSelect>
+          <FilterSelect
+            label="작업 유형"
+            className="w-full sm:w-64"
+            id="durable-job-type-filter"
+            value={jobTypeFilter}
+            onChange={(event) => changeJobTypeFilter(event.target.value)}
+          >
+            <option value="">전체 유형</option>
+            {Object.entries(TYPE_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </FilterSelect>
+          {hasActiveFilter && (
+            <Button type="button" variant="ghost" size="sm" onClick={handleResetAll}>
+              초기화
+            </Button>
+          )}
+        </div>
       }
     >
       <StandardDataTable
@@ -201,20 +290,37 @@ export default function DurableJobsClient() {
         columns={columns}
         data={data?.list ?? []}
         loading={isListPending}
-        refreshing={isPlaceholderData && isFetching}
+        refreshing={(isPlaceholderData && isFetching) || awaitingPageReset}
         error={error}
         onRetry={() => refetch()}
-        emptyMessage={statusFilter ? `${STATUS_LABELS[statusFilter]} 상태인 후속 작업이 없습니다.` : '기록된 후속 작업이 없습니다.'}
+        emptyMessage={emptyMessage}
         keyField="id"
         pagination={{
           currentPage: page,
           totalPages: Math.max(1, data?.totalPages ?? 1),
-          onPageChange: setPage,
+          onPageChange: (next) => {
+            if (pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+            setPage(next);
+          },
           pageSize,
-          onPageSizeChange: (size: number) => { setPageSize(size); setPage(1); },
+          onPageSizeChange: (size: number) => {
+            updateListState({ size });
+            if (page > 1) {
+              setPendingResetFilterKey(`${jobTypeFilter}|${size}`);
+              setPage(1);
+            }
+          },
           pageSizeOptions: PAGE_SIZE_OPTIONS,
         }}
       />
+      {!isListPending && !error && !isClamping && (data?.list ?? []).length === 0 && hasActiveFilter && (
+        <EmptyRecoveryBar
+          actions={recoveryActions}
+          onResetAll={handleResetAll}
+          focusTargetRef={statusSelectRef}
+          className="mt-3"
+        />
+      )}
     </WorkListPage>
   );
 }

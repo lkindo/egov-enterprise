@@ -8,6 +8,8 @@ import nuri.business.service.code.InstitutionCodeService;
 import nuri.business.service.code.dto.InstitutionCodeDto;
 import nuri.business.service.code.dto.InstitutionCodeRecptnDto;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,10 +33,11 @@ public class InstitutionCodeApiController {
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.InstitutionCodeApiController#getInstitutionCodeList')")
     public ResponseEntity<ApiResponse<PageResponse<InstitutionCodeDto>>> getInstitutionCodeList(
-            @Valid @ModelAttribute BaseSearchDto searchDto) {
+            @Valid @ModelAttribute BaseSearchDto searchDto,
+            @Parameter(description = "폐지 여부 (0=사용 중, 1=폐지)", schema = @Schema(allowableValues = {"0", "1"}))
+            @RequestParam(required = false) String ablYn) {
 
-        // 목록과 총건수를 한 질의에서 얻는다. 종전에는 총건수가 검색을 무시한 전체 count() 였다.
-        Page<InstitutionCodeDto> page = institutionCodeService.selectInstitutionCodeList(searchDto);
+        Page<InstitutionCodeDto> page = institutionCodeService.selectInstitutionCodeList(searchDto, ablYn);
 
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(page)));
     }
@@ -51,11 +54,11 @@ public class InstitutionCodeApiController {
     @GetMapping("/receptions")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.InstitutionCodeApiController#getInstitutionCodeRecptnList')")
     public ResponseEntity<ApiResponse<PageResponse<InstitutionCodeRecptnDto>>> getInstitutionCodeRecptnList(
-            @Valid @ModelAttribute BaseSearchDto searchDto) {
+            @Valid @ModelAttribute BaseSearchDto searchDto,
+            @Parameter(description = "처리 상태 (0=대기, 1=완료)", schema = @Schema(allowableValues = {"0", "1"}))
+            @RequestParam(required = false) String procSe) {
 
-        // 종전 `totCnt = list.size()` 는 전량 조회 결과의 개수라 페이지 크기와 무관했고,
-        // 화면은 그 값으로 도달할 수 없는 페이지 번호를 그렸다.
-        Page<InstitutionCodeRecptnDto> page = institutionCodeService.selectInstitutionCodeRecptnList(searchDto);
+        Page<InstitutionCodeRecptnDto> page = institutionCodeService.selectInstitutionCodeRecptnList(searchDto, procSe);
 
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(page)));
     }

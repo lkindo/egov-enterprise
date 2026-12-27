@@ -87,4 +87,27 @@ class DurableJobAdministrationServiceTest {
 
         verifyNoInteractions(repository);
     }
+
+    @Test
+    @DisplayName("작업 유형 단독 필터와 상태·유형 조합 필터가 각각 맞는 저장소 메서드를 호출한다")
+    void filtersByTypeAndCombinedStatusAndType() {
+        given(repository.findByJobSeNm("FILE_DELETE", NEWEST_FIRST)).willReturn(Page.empty());
+        given(repository.findByPrcsSttsNmAndJobSeNm("FAILED", "MAIL_DELIVERY", NEWEST_FIRST)).willReturn(Page.empty());
+
+        service.getJobs(0, 20, null, " file_delete ");
+        service.getJobs(0, 20, "failed", "mail_delivery");
+
+        verify(repository).findByJobSeNm("FILE_DELETE", NEWEST_FIRST);
+        verify(repository).findByPrcsSttsNmAndJobSeNm("FAILED", "MAIL_DELIVERY", NEWEST_FIRST);
+    }
+
+    @Test
+    @DisplayName("어휘 밖의 작업 유형은 400 으로 거부한다")
+    void rejectsUnknownType() {
+        assertThatThrownBy(() -> service.getJobs(0, 20, null, "UNKNOWN_JOB"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE));
+
+        verifyNoInteractions(repository);
+    }
 }
