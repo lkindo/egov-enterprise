@@ -286,6 +286,10 @@ describe('SmsAdminClient send validation', () => {
     const sender = within(screen.getByRole('dialog')).getByRole('textbox', { name: /발신 번호/ });
     expect(sender).toHaveValue('1588-0000');
     expect(screen.getByText('기본값은 이 배포에 등록된 발신 번호입니다.')).toBeInTheDocument();
+    expect(sender).toHaveAccessibleDescription('기본값은 이 배포에 등록된 발신 번호입니다.');
+    expect(fields.recipient).toHaveAccessibleDescription(/수신자별 결과/);
+    expect(fields.content).toHaveAccessibleDescription(/입력 한도/);
+    expect(fields.submit).toHaveClass('bg-primary', 'text-primary-foreground', 'hover:bg-primary-hover');
     await user.type(fields.recipient, '010-1234-5678');
     await user.type(fields.content, '안내 문자');
 
