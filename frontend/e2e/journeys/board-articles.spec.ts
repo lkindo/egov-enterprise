@@ -1066,12 +1066,12 @@ test.describe('게시판 필터와 댓글 관리', () => {
     await search(input, tag);
     await expect(visibleText(page, tag).first()).toBeVisible();
     await expect(visibleText(page, /^기타/)).toHaveCount(0);
-    const order = labelled(page, '정렬 방식 선택').first();
-    if ((await order.evaluate((e) => e.tagName)) === 'SELECT') await order.selectOption({ label: '조회수순' });
-    else {
-      await order.click();
-      await page.getByRole('option', { name: '조회수순' }).click();
-    }
+    await input.fill('미적용 검색어');
+    await click(page, '조회수순');
+    await expect(button(page, '조회수순')).toHaveAttribute('aria-pressed', 'true');
+    await expect(input).toHaveValue('미적용 검색어');
+    expect(new URL(page.url()).searchParams.get('searchWrd')).toBe(tag);
+    await input.fill(tag);
     await expect(visibleText(page, tag).first()).toBeVisible();
     await click(page, '기간 선택');
     await button(page, /^1 일 /)

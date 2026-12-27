@@ -44,6 +44,8 @@ describe('지식 허브 Q&A·커뮤니티', () => {
     mocks.tab = 'QNA';
     renderHub();
     const toggle = await screen.findByRole('button', { name: '미해결만' });
+    expect(screen.getByTestId('work-list-filter')).toContainElement(toggle);
+    expect(screen.getByRole('group', { name: '문서 정렬' })).not.toContainElement(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
 
     fireEvent.click(toggle);

@@ -114,8 +114,8 @@ describe('KnowledgeHubClient accessibility semantics', () => {
     const toolbar = screen.getByTestId('work-list-toolbar');
     expect(toolbar).toHaveTextContent('총 1건');
     expect(toolbar.querySelector('p[aria-live="polite"]')).toHaveClass('text-muted-foreground');
-    expect(screen.getByRole('button', { name: '최신순' }))
-      .toHaveClass('text-primary-foreground');
+    expect(screen.getByRole('button', { name: '최신순', pressed: true }))
+      .toHaveClass('bg-primary/10', 'text-foreground', 'font-bold');
     /*
      * [2026-08-29] 종전에는 FAQ 행의 '공개' 배지 대비를 검사했다. 그 배지는 어떤 조건도 보지
      * 않는 고정 문자열이었다 — 읽던 필드 `statusCd` 는 이 제품의 백엔드에 존재하지 않아
@@ -212,17 +212,22 @@ describe('KnowledgeHubClient accessibility semantics', () => {
     expect(within(screen.getByRole('alert')).getByText('권한이 없습니다.')).toBeInTheDocument();
   });
 
-  it('정렬 버튼은 대형 필터 높이(--filter-control-h) 대신 기본 컨트롤 높이(--control-h)를 쓰고 라벨 아래 그룹으로 배치된다', () => {
-    render(<KnowledgeHubClient defaultTab="FAQ" />);
+  it('커뮤니티의 조회 조건을 접어도 결과 도구에서 정렬과 새로고침을 함께 쓴다', () => {
+    render(<KnowledgeHubClient defaultTab="COMMUNITY" />);
 
-    const sortGroup = screen.getByRole('group', { name: '문서 정렬' });
-    const latestButton = within(sortGroup).getByRole('button', { name: '최신순' });
-    const viewsButton = within(sortGroup).getByRole('button', { name: '조회순' });
-
-    expect(latestButton).toHaveClass('h-[var(--control-h)]');
-    expect(viewsButton).toHaveClass('h-[var(--control-h)]');
-    expect(latestButton).not.toHaveClass('h-[var(--filter-control-h)]');
-    expect(viewsButton).not.toHaveClass('h-[var(--filter-control-h)]');
-    expect(sortGroup.previousElementSibling).toHaveTextContent('정렬');
+    const filters = screen.getByTestId('work-list-filter');
+    expect(within(filters).queryByText('정렬')).not.toBeInTheDocument();
+    filters.removeAttribute('open');
+    const tools = within(screen.getByRole('group', { name: '결과 도구' }));
+    const sort = within(tools.getByRole('group', { name: '문서 정렬' }));
+    expect(sort.getAllByRole('button')).toHaveLength(2);
+    expect(sort.getByRole('button', { name: '최신순', pressed: true })).toHaveClass('font-bold');
+    expect(sort.getByRole('button', { name: '조회수순', pressed: false })).toHaveClass('font-medium');
+    for (const button of sort.getAllByRole('button')) {
+      expect(button.className).toContain('--control-h-sm');
+      expect(button.className).not.toContain('--filter-control-h');
+      expect(button).toHaveAttribute('type', 'button');
+    }
+    expect(tools.getByRole('button', { name: '지식 문서 목록 새로고침' })).toBeVisible();
   });
 });

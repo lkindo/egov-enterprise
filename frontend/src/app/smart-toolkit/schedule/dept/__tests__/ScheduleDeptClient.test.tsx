@@ -270,7 +270,8 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     await screen.findByText('등록된 부서 일정이 존재하지 않습니다.');
 
     // 정렬 즉시 적용
-    await user.selectOptions(screen.getByRole('combobox', { name: '정렬 기준' }), 'desc');
+    expect(screen.getByRole('button', { name: '시작일 빠른 순', pressed: true })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '시작일 최신 순', pressed: false }));
     await waitFor(() => expect(harness.getDeptScheduleList).toHaveBeenLastCalledWith(
       expect.objectContaining({ sortBy: 'schdlBgngYmd', sortDir: 'desc', page: 1 }),
     ));

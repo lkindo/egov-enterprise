@@ -11,7 +11,7 @@ import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import { ResultSort } from '@/app/components/patterns/result-sort';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
@@ -99,27 +99,6 @@ function CategoryFilter({
         ))}
       </SelectContent>
     </Select>
-  );
-}
-
-/** 목록 정렬 기준 선택 — 읽기 전용 조회 조건이므로 본문 쓰기 경계와 분리해 둔다. */
-function SortOrderFilter({
-  value,
-  onChange,
-}: {
-  value: SortDir;
-  onChange: (sortDir: SortDir) => void;
-}) {
-  return (
-    <NativeSelect
-      aria-label="정렬 기준"
-      value={value}
-      className="w-28"
-      onChange={(event) => onChange(event.target.value === 'asc' ? 'asc' : 'desc')}
-    >
-      <option value="desc">최신순</option>
-      <option value="asc">오래된순</option>
-    </NativeSelect>
   );
 }
 
@@ -471,30 +450,37 @@ export function SmartNotificationHub({ headerActions }: SmartNotificationHubProp
       )}
       toolbarActions={(
         <div className="flex flex-wrap items-center gap-2">
-          <SortOrderFilter
+          <ResultSort
+            label="정렬 기준"
             value={sortDir}
+            options={[
+              { value: 'desc', label: '최신순' },
+              { value: 'asc', label: '오래된순' },
+            ]}
             onChange={(next) => updateListState({ sortDir: next, page: 1 })}
           />
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="gap-2"
-            disabled={pendingAction !== null || unreadCount === 0}
-            aria-busy={pendingAction === 'read-all'}
-            onClick={() => void handleMarkAllRead()}
-          >
-            <CheckCheck size={16} aria-hidden="true" /> 받은 알림 모두 읽음
-          </Button>
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="outline"
-            aria-label="알림 목록 새로고침"
-            onClick={refresh}
-          >
-            <RefreshCw size={16} aria-hidden="true" />
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="gap-2"
+              disabled={pendingAction !== null || unreadCount === 0}
+              aria-busy={pendingAction === 'read-all'}
+              onClick={() => void handleMarkAllRead()}
+            >
+              <CheckCheck size={16} aria-hidden="true" /> 받은 알림 모두 읽음
+            </Button>
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="outline"
+              aria-label="알림 목록 새로고침"
+              onClick={refresh}
+            >
+              <RefreshCw size={16} aria-hidden="true" />
+            </Button>
+          </div>
         </div>
       )}
     >
