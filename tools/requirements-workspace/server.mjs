@@ -16,9 +16,12 @@ const STATIC = {
   '/app.js': ['app.js', 'text/javascript;charset=utf-8'], '/styles.css': ['styles.css', 'text/css;charset=utf-8'],
   '/tokens.css': ['tokens.css', 'text/css;charset=utf-8'], '/fonts/PretendardVariable.woff2': ['fonts/PretendardVariable.woff2', 'font/woff2'],
   '/studio.html': ['studio.html', 'text/html;charset=utf-8'], '/studio.js': ['studio.js', 'text/javascript;charset=utf-8'],
+  '/studio-drawing.mjs': ['studio-drawing.mjs', 'text/javascript;charset=utf-8'], '/studio-flow.mjs': ['studio-flow.mjs', 'text/javascript;charset=utf-8'], '/studio-diagram.mjs': ['studio-diagram.mjs', 'text/javascript;charset=utf-8'], '/studio-drawing.css': ['studio-drawing.css', 'text/css;charset=utf-8'],
 };
 const fail = (code, status = 400) => { throw Object.assign(new Error(code), { code, status }); };
 const equal = (a, b) => typeof a === 'string' && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+// Every state of every drawn screen can be in one request; a picture is about a tenth of a megabyte.
+const PICTURE_BODY = 120 * 1024 ** 2;
 const json = (response, status, value) => { response.writeHead(status, { 'Content-Type': 'application/json;charset=utf-8' }); response.end(JSON.stringify(value)); };
 function secureHeaders(response) {
   for (const [name, value] of Object.entries({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Resource-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'" })) response.setHeader(name, value);
@@ -103,7 +106,7 @@ const messages = {
   STUDIO_ITEM_NOT_FOUND: '항목을 찾지 못했습니다. 화면을 새로 고쳐 주세요.',
   STUDIO_CATEGORY_LOCKED: '고유번호를 받은 요구사항은 분류를 바꿀 수 없습니다. 제외한 뒤 새 요구사항으로 작성해 주세요.',
   STUDIO_NAME_REQUIRED: '이름을 입력해 주세요.',
-  STUDIO_FIELD_TOO_LONG: '칸에 담을 수 있는 길이나 개수를 넘었습니다. 이름은 120자, 글 칸은 2,000자, 목록은 30줄, 표는 60행과 칸마다 300자까지입니다. 항목을 나누어 적어 주세요. 입력한 내용은 화면에 남아 있습니다.',
+  STUDIO_FIELD_TOO_LONG: '칸에 담을 수 있는 길이나 개수를 넘었습니다. 이름은 120자, 글 칸은 2,000자, 목록은 60줄, 표는 60행과 칸마다 300자까지입니다. 항목을 나누어 적어 주세요. 입력한 내용은 화면에 남아 있습니다.',
   STUDIO_ANSWER_TOO_LONG: '답변은 400자까지 입력할 수 있습니다. 내용을 줄여 다시 제출해 주세요.',
   STUDIO_ANSWER_REQUIRED: '질문에 대한 답을 입력해 주세요.',
   STUDIO_ANSWER_NO_ROOM: '답을 적을 자리가 없는 항목이 있습니다(세부 내용과 메모가 모두 한도에 찼습니다). 아무것도 닫지 않았습니다. 그 항목을 정리한 뒤 다시 답해 주세요.',
@@ -114,14 +117,28 @@ const messages = {
   STUDIO_HANDOFF_STALE: '인계한 뒤 관련 입력이나 저장소 원장이 바뀌었습니다. 최신 조건을 확인해 주세요.',
   STUDIO_HANDOFF_ACTIVE: '진행 중인 인계를 먼저 마치거나 보류해 주세요.',
   STUDIO_HANDOFF_PAUSED: '인계가 정지되어 있습니다. 재개한 뒤 시작해 주세요.',
-  STUDIO_HANDOFF_DEPENDENCY_CYCLE: '선행 스토리가 서로를 기다립니다. 순서를 다시 확인해 주세요.',
-  STUDIO_HANDOFF_STORY_NOT_FOUND: '현재 스토리를 찾지 못했습니다. 목록을 새로 불러와 주세요.',
-  STUDIO_HANDOFF_NOT_ACTIVE: '이 스토리의 활성 인계가 없습니다. 현재 스토리를 확인해 주세요.',
+  STUDIO_HANDOFF_DEPENDENCY_CYCLE: '선행 작업이 서로를 기다립니다. 순서를 다시 확인해 주세요.',
+  STUDIO_HANDOFF_STORY_NOT_FOUND: '이 작업을 찾지 못했습니다. 요구사항이 확정 상태인지 확인하고 목록을 새로 불러와 주세요.',
+  STUDIO_HANDOFF_NOT_ACTIVE: '이 작업의 활성 인계가 없습니다. 지금 인계 중인 작업을 확인해 주세요.',
   STUDIO_HANDOFF_OUTPUT_PENDING: '승인한 신규 대상이 저장소 원장에 등록된 뒤 결과를 기록해 주세요.',
   STUDIO_HANDOFF_REPORTED: '현재 버전의 개발 결과가 이미 기록되었습니다.',
   STUDIO_HANDOFF_INVALID: '저장된 개발 인계 자료의 형식을 확인하지 못했습니다.',
+  STUDIO_DRAWING_NOT_FOUND: '이 화면에는 그림이 없습니다. 먼저 화면을 그려 주세요.',
+  STUDIO_DRAWING_INVALID: '그림에 담을 수 있는 길이나 개수를 넘었거나 빈 이름이 있습니다. 이름은 80자, 예시 값은 6개까지 160자씩, 동작은 400자, 근거는 300자이고 상황 10개, 영역 24개, 요소 80개까지입니다.',
+  STUDIO_CHECK_CONFIRMED: '확정한 화면에는 ‘확인 필요’를 새로 둘 수 없습니다. 확정을 취소해 초안으로 되돌린 뒤 판정을 바꿔 주세요.',
+  STUDIO_CHECK_PARTS: '‘반영’으로 기록하려면 그 내용이 보이는 화면 요소를 하나 이상 골라 주세요.',
+  STUDIO_TERM_TOO_SHORT: '찾을 말을 두 글자 이상 입력해 주세요.',
+  STUDIO_TERM_TOO_LONG: '길이를 넘었습니다. 찾을 말은 60자, 바뀐 말은 120자, 메모는 400자까지입니다.',
+  STUDIO_TERM_SAME: '찾을 말과 바뀐 말이 같습니다. 바뀐 말을 다시 확인해 주세요.',
+  STUDIO_TERM_EXISTS: '이미 등록한 말입니다(띄어쓰기와 대소문자는 구분하지 않습니다). 목록에서 고쳐 주세요.',
+  STUDIO_TERM_NOT_FOUND: '등록한 말을 찾지 못했습니다. 화면을 새로 고쳐 주세요.',
+  STUDIO_TERM_CAPACITY: '등록할 수 있는 말의 수(200개)를 넘었습니다. 정리가 끝난 말을 지워 주세요.',
+  STUDIO_DOCUMENT_CHANGED: '문서를 연 뒤에 내용이 바뀌었습니다. 바뀐 문서를 확인한 뒤 다시 내려받아 주세요.',
+  STUDIO_WORK_CHANGED: '이 작업의 상태가 다른 곳에서 바뀌었습니다. 지금 내용을 확인한 뒤 다시 저장해 주세요.',
+  STUDIO_WORK_NOT_FOUND: '설계 완료 점검을 통과한 개발 작업이 아닙니다. 목록을 새로 불러와 주세요.',
   STUDIO_BASELINE_EMPTY: '확정된 요구사항이 있어야 기준선을 만들 수 있습니다.',
   STUDIO_CAPACITY: '작업공간 하나에 담을 수 있는 항목 수를 넘었습니다. 업무 범위를 나누어 별도 작업공간에서 진행해 주세요.',
+  STUDIO_SOURCE_NOT_FOUND: '문서를 찾지 못했습니다. 화면을 새로 고쳐 주세요.',
   STUDIO_DOCUMENT_NOT_FOUND: '지금은 만들 수 없는 문서입니다. 해당 산출물을 켰는지 확인해 주세요.',
   STUDIO_STATE_INVALID: '저장된 요구사항·산출물 자료의 형식을 확인하지 못했습니다. 작업공간 파일을 보존하고 백업과 비교해 주세요.',
 };
@@ -172,8 +189,16 @@ export async function startRequirementsServer({ workspace, root = ROOT, port = 8
       if (!equal(request.headers['x-workspace-token'], token)) fail('SESSION_REQUIRED', 403);
       if (request.method === 'GET' && url.pathname === '/api/state') { json(response, 200, await engine.state()); return; }
       if (request.method === 'GET' && url.pathname === '/api/studio') { json(response, 200, engine.studio.view()); return; }
-      const studioDocument = url.pathname.match(/^\/api\/studio\/documents\/([A-Za-z0-9-]{1,80})$/);
-      if (request.method === 'GET' && studioDocument) { json(response, 200, await engine.studio.document(studioDocument[1])); return; }
+      const studioDocument = url.pathname.match(/^\/api\/studio\/documents\/([A-Za-z0-9-]{1,80})(\/review)?$/);
+      if (request.method === 'GET' && studioDocument) { json(response, 200, await engine.studio.document(studioDocument[1], { review: Boolean(studioDocument[2]) })); return; }
+      const studioSource = url.pathname.match(/^\/api\/studio\/sources\/([A-Za-z0-9_.:-]{1,100})$/);
+      if (request.method === 'GET' && studioSource) { json(response, 200, engine.studio.source(studioSource[1])); return; }
+      if (request.method === 'POST' && url.pathname === '/api/studio/files') {
+        const input = await readBody(request, PICTURE_BODY), plain = value => value && typeof value === 'object' && !Array.isArray(value);
+        if (!plain(input) || Object.keys(input).some(key => !['id', 'review', 'digest', 'pictures'].includes(key)) || typeof input.id !== 'string' || typeof input.digest !== 'string' || typeof input.review !== 'boolean' || !plain(input.pictures)) fail('INVALID_REQUEST');
+        const file = await engine.studio.file(input.id, input);
+        response.writeHead(200, { 'Content-Type': file.type, 'Content-Length': file.bytes.length }); response.end(file.bytes); return;
+      }
       const artifact = url.pathname.match(/^\/api\/artifacts\/([a-zA-Z0-9-]+)$/);
       if (request.method === 'GET' && artifact) { json(response, 200, engine.artifact(artifact[1])); return; }
       if (!['/api/action', '/api/ingest'].includes(url.pathname)) fail('NOT_FOUND', 404);
@@ -214,7 +239,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     }
     if (!options['--workspace']) fail('WORKSPACE_REQUIRED');
     const app = await startRequirementsServer({ workspace: resolve(options['--workspace']), port: options['--port'] === undefined ? 8792 : Number(options['--port']) });
-    console.log(`요구사항 스튜디오(문서 → 요구사항 → 산출물 → 스토리): ${app.studioUrl}\n이전 화면(검수·감리 포함): ${app.launchUrl}\n서버 작업자료는 지정한 외부 작업공간에 저장합니다. 다운로드 파일은 브라우저 저장 위치를 확인하세요. 종료: Ctrl+C`);
+    console.log(`요구사항 스튜디오(문서 → 요구사항 → 산출물 → 개발 작업): ${app.studioUrl}\n이전 화면(검수·감리 포함): ${app.launchUrl}\n서버 작업자료는 지정한 외부 작업공간에 저장합니다. 다운로드 파일은 브라우저 저장 위치를 확인하세요. 종료: Ctrl+C`);
     for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { void app.close().then(() => { process.exitCode = 0; }); });
   } catch (error) {
     console.error(`시작하지 못했습니다. 오류 코드: ${/^[A-Z][A-Z0-9_]+$/.test(error.code ?? '') ? error.code : 'START_FAILED'}\n사용법: node tools/requirements-workspace/server.mjs --workspace <Git 밖 경로> [--port 8792]`);

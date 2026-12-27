@@ -61,7 +61,7 @@
 | [ADR-0052](ADR-0052-ai-document-to-development-plan.md) | AI 원본 판독·상황별 프롬프트·통합 분석·계획 초안·한 번의 최종 확인 | Accepted — 일부 ADR-0055로 대체 |
 | [ADR-0053](ADR-0053-private-analysis-sensitivity-advisories.md) | 비공개 원문 분석은 민감정보 패턴을 별도 안내하고 완료하며 공개 검증은 유지 | Accepted |
 | [ADR-0054](ADR-0054-production-overlay-mfa-default-and-preflight.md) | 운영 오버레이 보호계정 MFA 기본 강제·배포 전 키링 선검증과 스모크 경계 | Accepted — 일부 ADR-0065로 대체 |
-| [ADR-0055](ADR-0055-requirements-item-store.md) | 요구사항·산출물 항목 저장소, 조각 단위 점진 분석, 요청 크기 상한, 사람의 확정·기준선 | Accepted — 일부 ADR-0056·ADR-0058로 대체 |
+| [ADR-0055](ADR-0055-requirements-item-store.md) | 요구사항·산출물 항목 저장소, 조각 단위 점진 분석, 요청 크기 상한, 사람의 확정·기준선 | Accepted — 일부 ADR-0056·ADR-0058·ADR-0081로 대체 |
 | [ADR-0056](ADR-0056-requirements-wording-notes.md) | 요구사항 스튜디오의 문서마다 다른 표기는 확정을 막지 않는 참고, 모델이 판정한 충돌·질문만 쟁점 | Accepted |
 | [ADR-0057](ADR-0057-adopter-java-and-permission-registration.md) | 원본 인증·승인 기록을 보존하는 생성 프로젝트 Java·미배정 권한 추가분 등록과 별도 기술 검증 | Accepted — 일부 ADR-0066으로 대체 |
 | [ADR-0058](ADR-0058-requirements-question-groups.md) | 요구사항 스튜디오의 같은 것을 묻는 질문은 한 묶음으로 한 번만 답하고, 확정을 막는 기준은 그대로 | Accepted |
@@ -85,3 +85,6 @@
 | [ADR-0076](ADR-0076-integrated-search-over-work-and-post-body.md) | 태그를 걷은 본문 열로 게시글 본문까지 찾고, 업무·일정·결재·보고는 업무마다 자기 권한과 범위 그대로의 검색을 통합 검색 화면에 꽂는다 | Accepted |
 | [ADR-0077](ADR-0077-post-edit-history.md) | 게시판 설정으로 켠 곳에서만 글의 이전 제목과 본문을 남기고, 작성자와 그 내용을 고친 사람만 보고 수정 화면에 불러와 되돌린다 | Accepted |
 | [ADR-0078](ADR-0078-work-request-desks.md) | 업무 요청은 사람이 아니라 창구로 받고, 요청한 사람과 그 창구의 담당자만 보며, 누가 한 번 맡으면 내용과 첨부를 고정한다 | Accepted |
+| [ADR-0079](ADR-0079-requirements-replaced-words.md) | 요구사항 스튜디오에서 바뀐 결정이 남은 항목은 사람이 등록한 말로 찾고, 내용은 사람이 고친다 | Accepted |
+| [ADR-0080](ADR-0080-requirements-screen-drawings.md) | 요구사항 스튜디오의 화면 그림은 영역·요소·상황 자료로 저장해 프로그램이 그리고, 요구사항 문장마다 반영 여부를 남긴다 | Accepted |
+| [ADR-0081](ADR-0081-requirements-office-files-and-work.md) | 요구사항 스튜디오의 산출물은 순서도·구조도·화면을 담은 Word·Excel 파일로 내고, 프로세스는 한 벌로 정리한 절차만 그리며, 개발 작업은 업무마다 14개 항목의 설계 완료 점검을 모두 통과해야 화면 단위로 생긴다 | Accepted |

@@ -266,9 +266,9 @@ export function evaluateEdgeTrustBoundary(files) {
   for (const [path, raw] of Object.entries(files)) {
     if (!path.startsWith(`${PATHS.frontendSource}/`) || AUTH_BFF_ROUTES.includes(path) || path === PATHS.clientInterceptor) continue;
     const source = stripTsComments(raw);
-    if (/BACKEND_API_URL/.test(source) && /\baxios\.(get|post|put|patch|delete|request)\s*\(/.test(source)
-        && !source.includes(FORWARD_HELPER)) {
-      errors.push(`${path} 가 백엔드를 axios 로 직접 부르면서 사용자 IP 헬퍼를 거치지 않습니다 — 공용 클라이언트를 쓰거나 헬퍼를 싣고 AUTH_BFF_ROUTES 에 등록하세요`);
+    if (/BACKEND_API_URL/.test(source) && /\b(axios\.(get|post|put|patch|delete|request)|executeGeneratedFetchOperation)\s*\(/.test(source)
+        && !source.includes(`${FORWARD_HELPER}(`)) {
+      errors.push(`${path} 가 백엔드를 직접 부르면서 사용자 IP 헬퍼를 거치지 않습니다 — 공용 클라이언트를 쓰거나 헬퍼를 싣고 AUTH_BFF_ROUTES 에 등록하세요`);
     }
   }
   return errors;

@@ -362,6 +362,7 @@ describe('TemplateAdminClient 수정·삭제', () => {
 
     // 사용 여부 세그먼트 즉시 적용
     const useGroup = screen.getByRole('group', { name: '사용 여부' });
+    expect(within(screen.getByRole('search')).queryByText('사용 여부')).not.toBeInTheDocument();
     await user.click(within(useGroup).getByRole('button', { name: '비활성' }));
     expect(screen.getByText('커뮤니티 카드')).toBeInTheDocument();
     expect(screen.queryByText('공지 템플릿')).toBeNull();

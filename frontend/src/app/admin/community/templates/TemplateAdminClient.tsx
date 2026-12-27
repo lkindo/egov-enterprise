@@ -417,21 +417,18 @@ export default function TemplateAdminClient({
           showDraftNotice
           isDirty={isDirty}
           leading={
-            <div className="space-y-1">
-              <span className="block text-[length:var(--font-size-body)] font-medium">사용 여부</span>
-              <div role="group" aria-label="사용 여부" className={SEGMENT_LIST_CLASS}>
-                {USE_FILTER_OPTIONS.map((option) => (
-                  <button
-                    key={option.value || 'all'}
-                    type="button"
-                    aria-pressed={appliedUseYn === option.value}
-                    onClick={() => updateListState({ useYn: option.value })}
-                    className={segmentItemClass(appliedUseYn === option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
+            <div role="group" aria-label="사용 여부" className={SEGMENT_LIST_CLASS}>
+              {USE_FILTER_OPTIONS.map((option) => (
+                <button
+                  key={option.value || 'all'}
+                  type="button"
+                  aria-pressed={appliedUseYn === option.value}
+                  onClick={() => updateListState({ useYn: option.value })}
+                  className={segmentItemClass(appliedUseYn === option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
             </div>
           }
           onSearch={(keyword) => updateListState({ keyword, category: draft.category })}

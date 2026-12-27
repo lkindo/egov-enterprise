@@ -11,13 +11,9 @@ import {
   Send,
   ArrowLeft,
   User,
-  Zap,
-  Search,
   AlertTriangle,
   X,
   Plus,
-  Mail,
-  Layers
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -31,7 +27,6 @@ import { mailService } from '@/services/business/mail/MailService';
 import { cn } from '@/lib/utils';
 import { mailHistoryKeys } from '@/queries/mail-keys';
 import { MailRecipientDtoSchema, SentMailDtoSchema } from '@/types/generated-zod';
-import { Badge } from '@/components/ui/badge';
 import { RecipientPicker, recipientKey, type RecipientSelection } from '@/app/components/ui/recipient-picker';
 import { useRecipientDepartmentSource } from '@/app/components/ui/recipient-department-source';
 import { useRecipientAddressBook } from '@/app/components/ui/recipient-picker-sources';
@@ -199,31 +194,22 @@ export default function MailSendHubClient() {
     }
   };
 
+  const recipientField = validation.fieldProps('recipients');
+
   return (
-    <div className="max-w-4xl mx-auto space-y-12 pb-24">
-      {/* 1. Header Section */}
-      <div className="flex items-center gap-8 px-2">
-        <Button
-          variant="outline"
-          aria-label="이전 화면으로 이동"
-          onClick={() => router.back()}
-          size="icon"
-          className="rounded-lg border-2 group transition-colors shadow-xl bg-card"
-        >
-          <ArrowLeft />
+    <div className="space-y-4">
+      <header className="flex items-center gap-2">
+        <Button type="button" variant="ghost" size="icon" aria-label="이전 화면으로 이동" onClick={() => router.back()}>
+          <ArrowLeft aria-hidden="true" />
         </Button>
-        <div className="space-y-2">
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-bold tracking-tight text-primary leading-none px-3 py-1 bg-primary/5 rounded-lg border border-primary/10">통합 메일 시스템</span>
-          </div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground">
-            메일 <span className="text-primary">작성</span>
-          </h1>
-        </div>
-      </div>
+        <h1 className="text-xl font-bold tracking-tight text-foreground">메일 작성</h1>
+      </header>
 
-      <form onSubmit={handleSend} noValidate className="space-y-10 px-2">
-
+      <form
+        onSubmit={handleSend}
+        noValidate
+        className="space-y-[var(--form-gap)] rounded-lg border border-border bg-card p-[var(--form-gap)]"
+      >
         <FormErrorSummary
           errors={validation.errors}
           labels={mailValidationLabels}
@@ -268,125 +254,107 @@ export default function MailSendHubClient() {
           })()
         ) : null}
 
-        {/* 2. Recipient Selection */}
-        <div className="hub-card-premium p-10 bg-card border-2 border-border shadow-2xl relative overflow-hidden group rounded-lg">
-          <div className="absolute top-0 right-0 p-12 opacity-[0.03] pointer-events-none group-focus-within:opacity-10 transition-opacity">
-            <User size={140} className="rotate-12 text-foreground" />
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Label htmlFor="mail-recipient-search" className="text-[length:var(--font-size-body)] font-semibold leading-normal">
+              수신자 선택 <span aria-hidden="true" className="text-destructive-emphasis">*</span>
+            </Label>
+            {selectedRecipients.length > 0 && (
+              <span className="text-xs text-muted-foreground">{selectedRecipients.length}명 선택됨</span>
+            )}
           </div>
-          <div className="relative z-10 space-y-8">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
-                  <Search size={20} />
-                </div>
-                <Label htmlFor="mail-recipient-search" className="text-xs font-bold tracking-tight text-muted-foreground">
-                  수신자 선택 <span aria-hidden="true" className="text-destructive-emphasis">*</span>
-                </Label>
-              </div>
-              <div className="flex items-center gap-3">
-                {selectedRecipients.length > 0 && (
-                  <Badge variant="success" size="sm" className="animate-in zoom-in duration-300">
-                    {selectedRecipients.length}명 선택됨
-                  </Badge>
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  data-testid="mail-recipient-picker-btn"
-                  onClick={() => setIsPickerOpen(true)}
-                  className="px-4 rounded-lg gap-2"
-                >
-                  <User size={16} aria-hidden="true" /> 수신자 찾기
-                </Button>
-              </div>
-            </div>
-
-            <div className="relative">
-              <div className="space-y-4">
-                {selectedRecipients.length > 0 && (
-                  <div
-                    className="flex flex-wrap gap-2 mb-4 p-4 bg-surface-inverse rounded-lg shadow-inner min-h-[60px] items-center"
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+            <Input
+              id="mail-recipient-search"
+              {...recipientField}
+              aria-describedby={['mail-recipient-hint', recipientField['aria-describedby']].filter(Boolean).join(' ')}
+              data-testid="mail-recipient-input"
+              inputMode="email"
+              placeholder="이메일 주소"
+              value={recipientSearch}
+              onChange={(e) => {
+                validation.clearError('recipients');
+                setRecipientSearch(e.target.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  handleAddRecipient();
+                }
+              }}
+              maxLength={320}
+              required
+            />
+            <Button
+              type="button"
+              variant="outline"
+              data-testid="mail-recipient-add-btn"
+              onClick={handleAddRecipient}
+              className="max-sm:px-2.5"
+            >
+              <Plus aria-hidden="true" /> 추가
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              data-testid="mail-recipient-picker-btn"
+              onClick={() => setIsPickerOpen(true)}
+              className="max-sm:col-span-full"
+            >
+              <User aria-hidden="true" /> 수신자 찾기
+            </Button>
+          </div>
+          {recipientLimitExceeded && (
+            <p role="alert" className="text-xs font-medium text-destructive-emphasis">
+              선택한 수신자가 1회 한도를 초과했습니다. {maxRecipients}명 이하로 줄여 주세요.
+            </p>
+          )}
+          {validation.errors.recipients ? (
+            <p {...validation.messageProps('recipients')} className="text-xs font-medium text-destructive-emphasis" />
+          ) : null}
+          {selectedRecipients.length > 0 && (
+            <ul aria-label="선택한 수신자" className="flex flex-wrap gap-2">
+              {selectedRecipients.map((recipient) => {
+                const key = recipientKey(recipient);
+                const detail = recipient.kind === 'user'
+                  ? (recipient.deptNm || '사용자')
+                  : (recipient.email && recipient.email !== recipient.name ? recipient.email : null);
+                return (
+                  <li
+                    key={key}
+                    data-testid="selected-recipient-badge"
+                    data-recipient-kind={recipient.kind}
+                    className="flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border bg-muted/40 py-0.5 pl-2 pr-1 text-sm"
                   >
-                    {selectedRecipients.map((recipient) => {
-                      const key = recipientKey(recipient);
-                      const detail = recipient.kind === 'user'
-                        ? (recipient.deptNm || '사용자')
-                        : (recipient.email && recipient.email !== recipient.name ? recipient.email : null);
-                      return (
-                      <div
-                        key={key}
-                        data-testid="selected-recipient-badge"
-                        data-recipient-kind={recipient.kind}
-                        className="flex items-center gap-2 pl-3 pr-1.5 py-1.5 bg-white/10 hover:bg-white/20 text-surface-inverse-foreground rounded-lg border border-white/10 transition-colors group"
-                      >
-                        <span className="text-xs font-bold">{recipient.name}</span>
-                        {detail && <span className="text-[10px] text-surface-inverse-foreground/70">{detail}</span>}
-                        <button
-                          type="button"
-                          aria-label={`${recipient.name} 수신자 제외`}
-                          onClick={() => {
-                            validation.clearError('recipients');
-                            setSelectedRecipients(prev => prev.filter((r) => recipientKey(r) !== key));
-                          }}
-                          // palette-frozen: bg-rose-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-                          className="w-5 h-5 rounded-md flex items-center justify-center hover:bg-rose-500 transition-colors"
-                        >
-                          <X size={12} />
-                        </button>
-                      </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <div className="flex gap-3">
-                  <Input
-                    id="mail-recipient-search"
-                    {...validation.fieldProps('recipients')}
-                    data-testid="mail-recipient-input"
-                    placeholder={`이메일 주소를 직접 입력하거나 ‘수신자 찾기’로 ${pickerSourceLabel}에서 고르세요`}
-                    className="font-bold tracking-tight transition-all placeholder:text-muted-foreground"
-                    value={recipientSearch}
-                    onChange={(e) => {
-                      validation.clearError('recipients');
-                      setRecipientSearch(e.target.value);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault();
-                        handleAddRecipient();
-                      }
-                    }}
-                    maxLength={320}
-                    required
-                  />
-                  <Button
-                    type="button"
-                    data-testid="mail-recipient-add-btn"
-                    onClick={handleAddRecipient}
-                    className="px-6 rounded-lg shrink-0"
-                  >
-                    <Plus size={16} className="mr-2" /> 추가
-                  </Button>
-                </div>
-                {canSendMail && deliveryStatus?.dispatchesPerHour ? (
-                  <p className="text-xs text-muted-foreground">
-                    1회 최대 {maxRecipients}명 · 시간당 {deliveryStatus.dispatchesPerHour}건 한도입니다. 이미 보낸 수신자 수만큼 보낼 수 있는 건수가 줄어듭니다.
-                  </p>
-                ) : null}
-                {recipientLimitExceeded && (
-                  <p role="alert" className="text-xs font-bold text-destructive-emphasis">
-                    선택한 수신자가 1회 한도를 초과했습니다. {maxRecipients}명 이하로 줄여 주세요.
-                  </p>
-                )}
-                {validation.errors.recipients ? (
-                  <p {...validation.messageProps('recipients')} className="text-xs font-bold text-destructive-emphasis" />
-                ) : null}
-                <p className="text-xs text-muted-foreground font-medium">
-                  사용자를 고르면 등록된 이메일로 발송됩니다. 주소는 화면과 발송 이력에 남지 않고, 이력에는 이름이 표시됩니다. 수신자마다 발송 이력이 따로 남습니다.
-                </p>
-              </div>
-            </div>
+                    <span className="min-w-0 wrap-anywhere">
+                      {recipient.name}
+                      {detail && <span className="text-xs text-muted-foreground"> {detail}</span>}
+                    </span>
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label={`${recipient.name} 수신자 제외`}
+                      onClick={() => {
+                        validation.clearError('recipients');
+                        setSelectedRecipients(prev => prev.filter((r) => recipientKey(r) !== key));
+                      }}
+                    >
+                      <X aria-hidden="true" />
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="space-y-1 text-xs leading-relaxed text-muted-foreground">
+            <p id="mail-recipient-hint">이메일 주소를 직접 입력하거나 ‘수신자 찾기’로 {pickerSourceLabel}에서 고르세요.</p>
+            {canSendMail && deliveryStatus?.dispatchesPerHour ? (
+              <p>
+                1회 최대 {maxRecipients}명 · 시간당 {deliveryStatus.dispatchesPerHour}건 한도입니다. 이미 보낸 수신자 수만큼 보낼 수 있는 건수가 줄어듭니다.
+              </p>
+            ) : null}
+            <p>사용자를 고르면 등록된 이메일로 발송됩니다. 주소는 화면과 발송 이력에 남지 않고, 이력에는 이름이 표시됩니다. 수신자마다 발송 이력이 따로 남습니다.</p>
           </div>
         </div>
 
@@ -401,51 +369,32 @@ export default function MailSendHubClient() {
           />
         )}
 
-        {/* 3. Subject */}
-        <div className="hub-card-premium p-10 bg-muted border-none shadow-2xl relative overflow-hidden group rounded-lg">
-          <div className="absolute top-0 right-0 p-12 opacity-[0.05] pointer-events-none group-focus-within:opacity-10 transition-opacity">
-            <Zap size={140} className="rotate-12 text-foreground" />
-          </div>
-          <div className="relative z-10 space-y-6">
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
-                <Mail size={20} />
-              </div>
-              <Label htmlFor="mail-subject" className="text-xs font-bold tracking-tight text-muted-foreground">
-                메일 제목 <span aria-hidden="true" className="text-destructive-emphasis">*</span>
-              </Label>
-            </div>
-            <Input
-              id="mail-subject"
-              {...validation.fieldProps('sj')}
-              data-testid="mail-subject-input"
-              value={form.sj}
-              onChange={(e) => {
-                validation.clearError('sj');
-                setForm({ ...form, sj: e.target.value });
-              }}
-              className="text-foreground font-bold tracking-tight"
-              placeholder="제목을 입력하세요."
-              maxLength={256}
-              required
-            />
-            {validation.errors.sj ? (
-              <p {...validation.messageProps('sj')} className="text-xs font-bold text-destructive-emphasis" />
-            ) : null}
-            <div className="h-[1px] w-full bg-gradient-to-r from-primary/40 to-transparent" />
-          </div>
+        <div className="space-y-2">
+          <Label htmlFor="mail-subject" className="block text-[length:var(--font-size-body)] font-semibold leading-normal">
+            메일 제목 <span aria-hidden="true" className="text-destructive-emphasis">*</span>
+          </Label>
+          <Input
+            id="mail-subject"
+            {...validation.fieldProps('sj')}
+            data-testid="mail-subject-input"
+            value={form.sj}
+            onChange={(e) => {
+              validation.clearError('sj');
+              setForm({ ...form, sj: e.target.value });
+            }}
+            placeholder="제목을 입력하세요."
+            maxLength={256}
+            required
+          />
+          {validation.errors.sj ? (
+            <p {...validation.messageProps('sj')} className="text-xs font-medium text-destructive-emphasis" />
+          ) : null}
         </div>
 
-        {/* 4. Content Area */}
-        <div className="space-y-6">
-          <div className="flex items-center justify-between px-2">
-            <div className="flex items-center gap-3">
-              <Layers size={18} className="text-primary" />
-              <Label htmlFor="mail-content" className="text-sm font-bold text-foreground tracking-tight transition-colors">
-                메일 본문 <span aria-hidden="true" className="text-destructive-emphasis">*</span>
-              </Label>
-            </div>
-          </div>
+        <div className="space-y-2">
+          <Label htmlFor="mail-content" className="block text-[length:var(--font-size-body)] font-semibold leading-normal">
+            메일 본문 <span aria-hidden="true" className="text-destructive-emphasis">*</span>
+          </Label>
           <Textarea
             id="mail-content"
             {...validation.fieldProps('emailCn')}
@@ -455,52 +404,37 @@ export default function MailSendHubClient() {
               validation.clearError('emailCn');
               setForm({ ...form, emailCn: e.target.value });
             }}
-            className="min-h-[300px] p-10 text-lg font-medium leading-relaxed bg-card border-2 border-input rounded-lg shadow-xl focus-visible:ring-primary/20 transition-all placeholder:text-muted-foreground"
+            className="min-h-[180px] resize-y p-3 leading-relaxed sm:min-h-[240px]"
             placeholder="전달할 상세 내용을 입력하세요."
             maxLength={4000}
             required
           />
           {validation.errors.emailCn ? (
-            <p {...validation.messageProps('emailCn')} className="text-xs font-bold text-destructive-emphasis" />
+            <p {...validation.messageProps('emailCn')} className="text-xs font-medium text-destructive-emphasis" />
           ) : null}
-          <p className="text-xs text-muted-foreground font-medium">
+          <p className="text-xs text-muted-foreground">
             본문은 서식 없이 입력한 글자 그대로 보냅니다. 파일 첨부는 지원하지 않습니다.
           </p>
         </div>
 
-        {/* 5. Bottom Actions */}
-        {/* [2026-09-26 DIP B5 F7] '현재 시각' 장식을 걷었다 — 1초마다 작성 화면 전체를 다시 그렸고 전달하는 정보가 없었다. */}
-        <div className="flex flex-col sm:flex-row items-center justify-end gap-8 pt-8 border-t border-border">
-
-          <div className="flex items-center gap-4 w-full sm:w-auto">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => router.back()}
-              className="flex-1 sm:flex-none px-10 rounded-lg border-2 font-bold tracking-tight text-xs hover:bg-muted hover:text-foreground transition-all bg-card"
-            >
-              취소
-            </Button>
-            {canSendMail ? (
+        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-[var(--form-gap)]">
+          <Button type="button" variant="outline" onClick={() => router.back()} className="max-sm:flex-1">
+            취소
+          </Button>
+          {canSendMail ? (
             <Button
               type="submit"
               data-testid="mail-send-btn"
               disabled={isSubmitting || recipientLimitExceeded}
-              className="flex-1 sm:flex-none px-12 rounded-lg bg-surface-inverse text-surface-inverse-foreground hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground font-bold tracking-tight text-xs transition-colors shadow-2xl gap-3 group"
+              aria-busy={isSubmitting}
+              className="max-sm:flex-1"
             >
-              {isSubmitting ? (
-                <span className="animate-pulse">발송 중...</span>
-              ) : (
-                <>
-                  <Send size={18} /> 메일 발송
-                </>
-              )}
+              {isSubmitting ? '발송 중...' : <><Send aria-hidden="true" /> 메일 발송</>}
             </Button>
-            ) : (
-              <p role="status" className="text-sm text-muted-foreground">메일을 보낼 권한이 없습니다.</p>
-            )}
-          </div>
-        </div>
+          ) : (
+            <p role="status" className="text-sm text-muted-foreground">메일을 보낼 권한이 없습니다.</p>
+          )}
+        </footer>
       </form>
     </div>
   );

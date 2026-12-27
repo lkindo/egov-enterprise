@@ -497,7 +497,7 @@ export async function proxy(request: NextRequest) {
   let signedVerifiedUser: string | undefined;
   const normalizedPath = pathname.toLowerCase();
   if (matchesPrefix(normalizedPath, '/admin') || requiresRegisteredPermission(pathname)) {
-    const authorization = accessToken ? await loadPageAuthorization(accessToken, userSubject) : null;
+    const authorization = accessToken ? await loadPageAuthorization(accessToken, userSubject, request.headers) : null;
     // Next 라우트의 대소문자는 보존한다. insertScrap 같은 등록된 경로를 소문자로 바꾸지 않는다.
     if (!authorization || !canEnterRegisteredPage(pathname, authorization)) {
         const fallbackUrl = new URL('/', request.url);

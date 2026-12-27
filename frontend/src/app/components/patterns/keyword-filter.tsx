@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
+import { FilterSelectFrame } from './filter-select';
 import { ClearSearchButton, InlineSearchField } from './inline-search-field';
 
 export interface KeywordFilterConditionOption {
@@ -179,7 +180,7 @@ export function KeywordFilter({
       aria-describedby={inlineSearch && searchHint ? `${inputId}-hint` : undefined}
       maxLength={maxLength}
       className={cn(
-        searchConditions && 'h-[var(--control-h)] rounded-none border-0 bg-transparent px-2 shadow-none focus-visible:ring-0 focus-visible:-outline-offset-2',
+        !inlineSearch && 'h-[var(--control-h)] rounded-none border-0 bg-transparent px-2 shadow-none focus-visible:ring-0 focus-visible:-outline-offset-2',
         canClear && !inlineSearch && 'pr-9',
       )}
     />
@@ -191,7 +192,7 @@ export function KeywordFilter({
   };
 
   const fieldInput = clearable ? (
-    <div className={cn('relative flex items-center', searchConditions && 'min-w-0 flex-1')}>
+    <div className={cn('relative flex items-center', !inlineSearch && 'min-w-0 flex-1')}>
       {inputElement}
       {canClear && (
         <div className="absolute inset-y-0.5 right-0.5">
@@ -246,12 +247,9 @@ export function KeywordFilter({
       {fieldInput}
     </div>
   ) : showLabel ? (
-    <div className="min-w-[min(15rem,100%)] flex-1 space-y-1">
-      <label htmlFor={inputId} className="text-[length:var(--font-size-body)] font-medium">
-        {label}
-      </label>
+    <FilterSelectFrame htmlFor={inputId} label={label} className="min-w-[min(15rem,100%)] flex-1">
       {fieldInput}
-    </div>
+    </FilterSelectFrame>
   ) : (
     /* 하한은 입력을 단추와 다른 줄로 내리되 그릇 폭은 넘지 않는다. */
     <InlineSearchField
@@ -259,7 +257,7 @@ export function KeywordFilter({
       label={label}
       hint={searchHint}
       onClear={canClear ? handleClear : undefined}
-      className="min-w-[min(15rem,100%)] flex-1"
+      className="min-w-[min(15rem,100%)] flex-1 has-[+[data-slot=period-filter]]:min-w-[min(14rem,100%)]"
     >
       {inputElement}
     </InlineSearchField>

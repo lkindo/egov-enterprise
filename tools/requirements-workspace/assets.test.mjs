@@ -23,9 +23,11 @@ test('requirements workspace CSS comes from current theme tokens and checked-in 
     assert.ok(!expected.includes('\r'), name);
     assert.doesNotMatch(expected, /[\t ]+$/m, `${name}: generated assets have no trailing whitespace`);
   }
-  const inputs = await readFile(join(here, 'public/styles.input.css'), 'utf8');
-  assert.doesNotMatch(inputs, /#[0-9a-f]{3,8}\b/iu, 'workspace colors use existing semantic tokens');
-  assert.doesNotMatch(inputs, /@import\b|url\(\s*["']?(?:https?:)?\/\//iu, 'CSS assets stay local');
+  for (const name of ['styles.input.css', 'studio-drawing.css']) {
+    const inputs = await readFile(join(here, 'public', name), 'utf8');
+    assert.doesNotMatch(inputs, /#[0-9a-f]{3,8}\b/iu, 'workspace colors use existing semantic tokens');
+    assert.doesNotMatch(inputs, /@import\b|url\(\s*["']?(?:https?:)?\/\//iu, 'CSS assets stay local');
+  }
 });
 
 test('a stale stylesheet makes --check red without rewriting customer-facing assets', async (t) => {
@@ -92,12 +94,12 @@ test('static document parsing rejects mixed-case inline scripts, unquoted remote
 test('the studio page follows the same static rules and its script builds no inline styles or handlers', async () => {
   const html = await readFile(join(here, 'public/studio.html'), 'utf8');
   // The only link out of the page is the earlier screen served by the same launcher.
-  assertStaticDocument(html, '/studio.js', ['/']);
+  assertStaticDocument(html, '/studio.js', ['/', '/studio-drawing.css']);
   for (const appended of ['<script>void 0</script>', '<script src="/app.js"></script>', '<a href="https://evil.invalid/">x</a>', '<p style="color:red">synthetic</p>']) {
-    assert.throws(() => assertStaticDocument(html + appended, '/studio.js', ['/']), undefined, appended);
+    assert.throws(() => assertStaticDocument(html + appended, '/studio.js', ['/', '/studio-drawing.css']), undefined, appended);
   }
   // The server's CSP refuses inline styles and handlers, so markup the script generates must not rely on them.
-  const script = await readFile(join(here, 'public/studio.js'), 'utf8');
+  const script = `${await readFile(join(here, 'public/studio.js'), 'utf8')}\n${await readFile(join(here, 'public/studio-drawing.mjs'), 'utf8')}`;
   assert.doesNotMatch(script, /\sstyle="|\son[a-z]+="/u);
   assert.doesNotMatch(script, /\binnerHTML\s*\+=|document\.write|\beval\(|new Function\(/u);
 });
