@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { boardUserService } from '@/services/business/user/board/BoardUserService';
@@ -23,7 +23,11 @@ import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
 import { canEditConfiguredBoard } from '@/lib/auth/board-edit-permissions';
 import { DynamicBreadcrumb } from '@/app/components/layout/DynamicBreadcrumb';
-import { BoardPost } from '@/types/business/board';
+import { BoardPost, type BoardPostingStatus } from '@/types/business/board';
+import { QNA_STATUS_LABELS, type QnaStatusCode } from '@/lib/board/qna-status';
+import { FilterToggle } from '@/app/components/patterns/filter-toggle';
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/segment-styles';
+import { cn } from '@/lib/utils';
 import { useToast } from '@/app/components/ui/toast';
 import { NOTICE_BOARD_ID } from '@/config/board-ids';
 
@@ -113,8 +117,11 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  //   지워 버린다(게시판 마스터 생성 마법사 진입이 e2e 로 잡혔던 것과 같은 결함).
  // [2026-09-26 DIP B4 P1] 라우트 게이트와 같은 판정(canOpenPage)을 쓴다.
  const canReadBoardMasters = canOpenPage(user, '/admin/community/boards/master');
+ const canReadAllBoards = canPermission(user, 'BOARD_READ_ALL');
  const bbsId = searchParams.get('bbsId') || (typeof initialParams.bbsId === 'string' ? initialParams.bbsId : undefined) || NOTICE_BOARD_ID;
  const router = useRouter();
+ const searchInputRef = useRef<HTMLInputElement>(null);
+ const chipRegionRef = useRef<HTMLDivElement>(null);
 
  /**
   * 이 목록 라우트가 URL 에서 읽는 파라미터 **전수**(2026-09-04 실측).
@@ -133,7 +140,8 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  // 조회와 입력 복원 모두 검증을 통과한 URL 조건만 쓴다.
  const querySearchWrd = searchParams.get('searchWrd') || "";
  const querySearchCnd = searchParams.get('searchCnd') || "0";
- const queryOrderBy = searchParams.get('orderBy') || "date";
+ const rawOrderBy = searchParams.get('orderBy');
+ const queryOrderBy = rawOrderBy === 'views' || rawOrderBy === 'comments' ? rawOrderBy : 'date';
  const queryPage = Number(searchParams.get('page')) || 1;
  const queryStartDateValue = fromQueryDate(searchParams.get('startDate'));
  const queryEndDateValue = fromQueryDate(searchParams.get('endDate'));
@@ -146,6 +154,17 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  const [searchCnd, setSearchCnd] = useState(querySearchCnd);
  const [startDate, setStartDate] = useState(queryStartDateValue);
  const [endDate, setEndDate] = useState(queryEndDateValue);
+ // ADR-0009 URL 핀 보존을 위해 추가 즉시 필터(고정·Q&A·게시 상태)는 비-URL 상태로 유지하고 게시판 전환 시 초기화한다.
+ const [pinnedOnly, setPinnedOnly] = useState(false);
+ const [qnaStatus, setQnaStatus] = useState<'ALL' | QnaStatusCode>('ALL');
+ const [postingStatus, setPostingStatus] = useState<'ALL' | BoardPostingStatus>('ALL');
+ const [prevBbsId, setPrevBbsId] = useState(bbsId);
+ if (bbsId !== prevBbsId) {
+   setPrevBbsId(bbsId);
+   setPinnedOnly(false);
+   setQnaStatus('ALL');
+   setPostingStatus('ALL');
+ }
  const filterKey = JSON.stringify([bbsId, querySearchWrd, querySearchCnd, queryStartDate, queryEndDate]);
  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
  if (filterKey !== prevFilterKey) {
@@ -155,6 +174,13 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
    setStartDate(queryStartDateValue);
    setEndDate(queryEndDateValue);
  }
+ const draftStartDate = startDate ? toQueryDate(startDate) : null;
+ const draftEndDate = endDate ? toQueryDate(endDate) : null;
+ const hasPendingDraft =
+   searchWrd !== querySearchWrd
+   || searchCnd !== querySearchCnd
+   || draftStartDate !== queryStartDate
+   || draftEndDate !== queryEndDate;
 
  /*
    [2026-09-04] 목록 URL 조립을 이 헬퍼 하나로 모았다(ADR-0009).
@@ -195,7 +221,10 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
    "히스토리를 오염시키지 않고"). 이 화면만 예외였다.
    대가: 뒤로가기가 이전 조건으로 돌아가지 않고 목록을 벗어난다 — 로그 화면과 같은 동작이다.
  */
- const handleSearch = (e?: React.FormEvent) => {
+ const handleSearch = (
+   e?: React.FormEvent,
+   overrides?: Partial<Record<(typeof LIST_PARAM_KEYS)[number], string | undefined>>,
+ ) => {
    if (e) e.preventDefault();
    const params = buildListParams({
      bbsId,
@@ -205,6 +234,7 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
      startDate: startDate ? toQueryDate(startDate) : undefined,
      endDate: endDate ? toQueryDate(endDate) : undefined,
      page: '1', // 검색 시 1페이지로 이동
+     ...overrides,
    });
    router.replace(`${pathname}?${params.toString()}`);
  };
@@ -214,6 +244,9 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
    setSearchCnd("0");
    setStartDate(undefined);
    setEndDate(undefined);
+   setPinnedOnly(false);
+   setQnaStatus('ALL');
+   setPostingStatus('ALL');
    router.replace(`${pathname}?bbsId=${encodeURIComponent(bbsId)}`);
  };
 
@@ -240,17 +273,15 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  const tmpltId = masterInfo?.tmpltId || 'TMPLT_LIST';
 
  // 필터가 적용된 상태인지 확인 (SSR 캐시 무효화 판단용)
- const hasFilter = !!querySearchWrd || querySearchCnd !== '0' || queryOrderBy !== 'date' || queryHasPeriod;
-  
- /*
-   [2026-09-26 DIP V6] 캘린더 템플릿은 보이는 달을 **행사일 기준**으로 조회한다.
-
-   종전에는 달 이동이 시작일만 URL 에 실어 "작성일이 그 뒤인 글" 을 10건씩 받았고 칸 배치만 행사일로
-   했다 — 지난달에 등록한 이달 행사는 달력에서 사라지고 11번째 일정부터는 보이지 않았다. 달의 첫날~
-   마지막 날을 행사일(없으면 작성일)로 걸러 한 번에 CALENDAR_MONTH_LIMIT 건까지 받는다.
-   SSR 첫 목록은 달 단위 조회가 아니므로 캘린더에는 쓰지 않는다.
- */
  const isCalendar = tmpltId === 'TMPLT_CALENDAR';
+ const effectiveQnaStatus = tmpltId === 'TMPLT_QNA' && qnaStatus !== 'ALL' ? qnaStatus : undefined;
+ const effectivePostingStatus = canReadAllBoards && !isCalendar && postingStatus !== 'ALL' ? postingStatus : undefined;
+ const effectivePinned = !isCalendar && pinnedOnly ? true : undefined;
+ const hasExtraFilter = Boolean(effectivePinned || effectiveQnaStatus || effectivePostingStatus);
+ const hasFilter = !!querySearchWrd || querySearchCnd !== '0' || queryOrderBy !== 'date' || queryHasPeriod || hasExtraFilter;
+ // 필터를 한 번이라도 쓴 뒤에는 오래된 SSR 첫 목록이 새 응답 없이 60초간 재사용되지 않게 한다.
+ const [hadFilter, setHadFilter] = useState(hasFilter);
+ if (hasFilter && !hadFilter) setHadFilter(true);
  const calendarMonth = queryStartDateValue ?? koreanToday();
  const listParams: BoardListParams = isCalendar
   ? {
@@ -273,17 +304,21 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
     orderBy: queryOrderBy,
     startDate: queryStartDate || undefined,
     endDate: queryEndDate || undefined,
+    ...(effectiveQnaStatus ? { qnaStatus: effectiveQnaStatus } : {}),
+    ...(effectivePostingStatus ? { postingStatus: effectivePostingStatus } : {}),
+    ...(effectivePinned ? { pinned: true } : {}),
   };
  const queryKey = boardPostKeys.list(bbsId, listParams);
  // 서버 첫 목록은 그것을 계산한 계정·권한의 것이다(서버가 사용자별 추천 여부와 볼 수 있는 글을 계산한다). 지금 사용자와 다르거나 화면이
  //   떠 있는 동안 계정·권한이 바뀌면 첫 목록과 그 실패 사유를 쓰지 않고 지금 인증으로 다시 읽는다(useServerInitialData).
  const serverInitial = useServerInitialData(initialPrincipal, user);
 
+ // SSR 첫 목록은 달 단위 조회가 아니므로 캘린더에는 쓰지 않는다.
  // useQuery는 URL 파라미터가 변경될 때만 실행됨 (조회 버튼 클릭 시 router.replace 로 트리거)
  // 감사 P1-1: isError/error/refetch 를 구조분해해 조회 실패를 "게시글 0건"으로 위장하지 않는다.
  const boardList = useBoardList(
   listParams,
-  hasFilter || isCalendar ? undefined : serverInitial.initialData(initialData),
+  hasFilter || hadFilter || isCalendar ? undefined : serverInitial.initialData(initialData),
  );
 
  const { data, isError, error, refetch } = boardList;
@@ -381,6 +416,71 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  });
  const loading = boardList.isPending || recovering;
 
+ const clearSearchCondition = () => {
+   setSearchWrd('');
+   setSearchCnd('0');
+   handleSearch(undefined, {
+     searchWrd: undefined,
+     searchCnd: undefined,
+     startDate: queryStartDate ?? undefined,
+     endDate: queryEndDate ?? undefined,
+   });
+ };
+ const clearPeriodCondition = () => {
+   setStartDate(undefined);
+   setEndDate(undefined);
+   handleSearch(undefined, {
+     searchWrd: querySearchWrd || undefined,
+     searchCnd: querySearchCnd !== '0' ? querySearchCnd : undefined,
+     startDate: undefined,
+     endDate: undefined,
+   });
+ };
+ const clearExtraFilters = () => {
+   setPinnedOnly(false);
+   setQnaStatus('ALL');
+   setPostingStatus('ALL');
+   if (queryPage !== 1) handlePageChange(1);
+ };
+ const applyInstantFilter = (update: () => void) => {
+   update();
+   if (queryPage !== 1) handlePageChange(1);
+ };
+ const activeFilterChips: Array<{ id: string; label: string; ariaLabel: string; onClear: () => void }> = [
+   ...(querySearchWrd ? [{
+     id: 'keyword',
+     label: `${querySearchCnd === '1' ? '내용' : querySearchCnd === '2' ? '작성자' : '제목'}: ${querySearchWrd}`,
+     ariaLabel: '검색어 조건 해제',
+     onClear: clearSearchCondition,
+   }] : []),
+   ...(queryHasPeriod && !isCalendar ? [{
+     id: 'period',
+     label: `기간: ${queryStartDate ?? '처음'} ~ ${queryEndDate ?? '오늘'}`,
+     ariaLabel: '기간 조건 해제',
+     onClear: clearPeriodCondition,
+   }] : []),
+   ...(effectivePinned ? [{
+     id: 'pinned',
+     label: '상단 고정만',
+     ariaLabel: '상단 고정만 조건 해제',
+     onClear: () => applyInstantFilter(() => setPinnedOnly(false)),
+   }] : []),
+   ...(effectiveQnaStatus ? [{
+     id: 'qnaStatus',
+     label: `질문 상태: ${QNA_STATUS_LABELS[effectiveQnaStatus]}`,
+     ariaLabel: '질문 상태 조건 해제',
+     onClear: () => applyInstantFilter(() => setQnaStatus('ALL')),
+   }] : []),
+   ...(effectivePostingStatus ? [{
+     id: 'postingStatus',
+     label: `게시 상태: ${effectivePostingStatus === 'SCHEDULED' ? '예약' : effectivePostingStatus === 'ENDED' ? '게시 종료' : '게시 중'}`,
+     ariaLabel: '게시 상태 조건 해제',
+     onClear: () => applyInstantFilter(() => setPostingStatus('ALL')),
+   }] : []),
+ ];
+ const showAnyEmptyFilter = Boolean(querySearchWrd || queryHasPeriod || hasExtraFilter);
+ const activeCategoryCount = (querySearchWrd ? 1 : 0) + (queryHasPeriod && !isCalendar ? 1 : 0) + (hasExtraFilter ? 1 : 0);
+
  const renderTemplate = () => {
    if (loading) {
      return (
@@ -421,24 +521,59 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
        <div className="overflow-hidden rounded-md border border-border bg-card">
          <div className="flex flex-col items-center justify-center gap-3 px-[var(--filter-pad)] py-10 text-muted-foreground">
            <MessageSquare size={24} aria-hidden="true" />
-           {/* [2026-09-27 DIP B5 F9] 검색어·기간 어느 쪽이든 조건이 걸린 0건은 '조건에 맞는 글 없음' 이다(G15). 초기화는 하나다. */}
-           {querySearchWrd || queryHasPeriod ? (
+           {/* [2026-09-27 DIP B5 F9] 검색어·기간·추가 조건 어느 쪽이든 조건이 걸린 0건은 '조건에 맞는 글 없음' 이다(G15). 초기화는 하나다. */}
+           {showAnyEmptyFilter ? (
              <div className="space-y-1 text-center">
                <p className="text-[length:var(--font-size-body)] font-semibold text-foreground">
                  {querySearchWrd
                    ? <>&ldquo;<span className="text-primary">{querySearchWrd}</span>&rdquo;에 대한 검색 결과가 없습니다.</>
-                   : '선택한 기간에 해당하는 게시글이 없습니다.'}
+                   : queryHasPeriod
+                     ? '선택한 기간에 해당하는 게시글이 없습니다.'
+                     : '선택한 조건에 해당하는 게시글이 없습니다.'}
                </p>
                <p className="text-xs text-muted-foreground">
-                 {querySearchWrd ? '다른 검색어를 시도하거나, 필터 조건을 변경해 보세요.' : '기간을 넓히거나 필터를 초기화해 보세요.'}
+                 {querySearchWrd ? '다른 검색어를 시도하거나, 필터 조건을 변경해 보세요.' : '필터 조건을 완화하거나 초기화해 보세요.'}
                </p>
-               <button
-                 onClick={handleReset}
-                 className="mx-auto mt-2 inline-flex h-[var(--control-h-sm)] items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[length:var(--font-size-body)] font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                 aria-label="필터 초기화"
-               >
-                 <X size={14} aria-hidden="true" /> 필터 초기화
-               </button>
+               <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                 {activeCategoryCount >= 2 && querySearchWrd ? (
+                   <button
+                     type="button"
+                     onClick={() => {
+                       clearSearchCondition();
+                       searchInputRef.current?.focus();
+                     }}
+                     className="inline-flex h-[var(--control-h-sm)] items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[length:var(--font-size-body)] font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                   >
+                     검색어 없이 찾기
+                   </button>
+                 ) : null}
+                 {activeCategoryCount >= 2 && queryHasPeriod && !isCalendar ? (
+                   <button
+                     type="button"
+                     onClick={clearPeriodCondition}
+                     className="inline-flex h-[var(--control-h-sm)] items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[length:var(--font-size-body)] font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                   >
+                     기간 해제
+                   </button>
+                 ) : null}
+                 {activeCategoryCount >= 2 && hasExtraFilter ? (
+                   <button
+                     type="button"
+                     onClick={clearExtraFilters}
+                     className="inline-flex h-[var(--control-h-sm)] items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[length:var(--font-size-body)] font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                   >
+                     추가 필터 해제
+                   </button>
+                 ) : null}
+                 <button
+                   type="button"
+                   onClick={handleReset}
+                   className="inline-flex h-[var(--control-h-sm)] items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[length:var(--font-size-body)] font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                   aria-label="필터 초기화"
+                 >
+                   <X size={14} aria-hidden="true" /> 필터 초기화
+                 </button>
+               </div>
              </div>
            ) : (
              <p className="text-[length:var(--font-size-body)] font-semibold text-foreground">게시글이 아직 없습니다.</p>
@@ -543,16 +678,106 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
    setEndDate={setEndDate}
    onSearch={handleSearch}
    onReset={handleReset}
+   searchInputRef={searchInputRef}
+   hasPendingDraft={hasPendingDraft}
+   leading={!isCalendar ? (
+     <>
+       {!isCalendar && (
+         <FilterToggle
+           label="상단 고정만"
+           checked={pinnedOnly}
+           ariaRole="button"
+           onCheckedChange={(next) => applyInstantFilter(() => setPinnedOnly(next))}
+         />
+       )}
+       {tmpltId === 'TMPLT_QNA' && (
+         <div role="group" aria-label="질문 상태" className={SEGMENT_LIST_CLASS}>
+           {([
+             { value: 'ALL', label: '전체' },
+             { value: 'OPEN', label: QNA_STATUS_LABELS.OPEN },
+             { value: 'SOLVED', label: QNA_STATUS_LABELS.SOLVED },
+           ] as const).map((option) => (
+             <button
+               key={option.value}
+               type="button"
+               aria-pressed={qnaStatus === option.value}
+               onClick={() => {
+                 if (qnaStatus !== option.value) applyInstantFilter(() => setQnaStatus(option.value));
+               }}
+               className={cn(
+                 segmentItemClass(qnaStatus === option.value),
+                 'h-[calc(var(--control-h-sm)-6px)] min-h-[26px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+               )}
+             >
+               {option.label}
+             </button>
+           ))}
+         </div>
+       )}
+       {canReadAllBoards && !isCalendar && (
+         <div role="group" aria-label="게시 상태" className={SEGMENT_LIST_CLASS}>
+           {([
+             { value: 'ALL', label: '전체' },
+             { value: 'POSTING', label: '게시 중' },
+             { value: 'SCHEDULED', label: '예약' },
+             { value: 'ENDED', label: '게시 종료' },
+           ] as const).map((option) => (
+             <button
+               key={option.value}
+               type="button"
+               aria-pressed={postingStatus === option.value}
+               onClick={() => {
+                 if (postingStatus !== option.value) applyInstantFilter(() => setPostingStatus(option.value));
+               }}
+               className={cn(
+                 segmentItemClass(postingStatus === option.value),
+                 'h-[calc(var(--control-h-sm)-6px)] min-h-[26px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+               )}
+             >
+               {option.label}
+             </button>
+           ))}
+         </div>
+       )}
+     </>
+   ) : undefined}
    // [2026-10-26 ADR-0043 UX-13] 캘린더는 달 이동이 기간이다 — 목록용 기간 선택을 함께 두면 고른 시작일이 보이는 달을 바꿔 버린다.
    showPeriod={!isCalendar}
  />
+ {activeFilterChips.length > 0 && (
+   <div ref={chipRegionRef} role="region" aria-label="적용된 조회 조건" className="flex flex-wrap items-center gap-1.5">
+     {activeFilterChips.map((chip) => (
+       <span
+         key={chip.id}
+         className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 pl-2.5 pr-1 py-0.5 text-xs text-foreground"
+       >
+         <span className="max-w-60 truncate">{chip.label}</span>
+         <button
+           type="button"
+           onClick={() => {
+             chip.onClear();
+             requestAnimationFrame(() => {
+               const nextBtn = chipRegionRef.current?.querySelector<HTMLButtonElement>('button');
+               if (nextBtn) nextBtn.focus();
+               else searchInputRef.current?.focus();
+             });
+           }}
+           aria-label={chip.ariaLabel}
+           className="inline-flex min-h-6 min-w-6 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+         >
+           <X size={12} aria-hidden="true" />
+         </button>
+       </span>
+     ))}
+   </div>
+ )}
  <BoardListToolbar
    orderBy={queryOrderBy}
    onChange={(orderBy) => handlePageChange(1, orderBy)}
    total={loading || data === undefined ? undefined : totalCount}
    hasError={Boolean(listError)}
    isCalendar={isCalendar}
-   hasSearch={Boolean(querySearchWrd || queryHasPeriod)}
+   hasSearch={Boolean(querySearchWrd || queryHasPeriod || hasExtraFilter)}
  />
 
  {/* 템플릿 렌더링 영역 */}

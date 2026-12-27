@@ -41,11 +41,31 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: 'USER
 vi.mock('@/services/business/user/board/BoardUserService', () => ({ boardUserService: { likePost: mocks.likeArticle } }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/app/components/layout/DynamicBreadcrumb', () => ({ DynamicBreadcrumb: () => <nav /> }));
+const useBoardListMock = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/api/use-board-list', () => ({
-  useBoardList: () => mocks.boardList,
+  useBoardList: (...args: unknown[]) => useBoardListMock(...args),
 }));
 vi.mock('../components/BoardListFilters', () => ({
-  BoardListFilters: ({ onReset }: { onReset: () => void }) => <button onClick={onReset}>조건 지우기</button>,
+  BoardListFilters: ({
+    onReset,
+    leading,
+    setSearchWrd,
+    setSearchCnd,
+    setStartDate,
+  }: {
+    onReset: () => void;
+    leading?: React.ReactNode;
+    setSearchWrd?: (val: string) => void;
+    setSearchCnd?: (val: string) => void;
+    setStartDate?: (date?: Date) => void;
+  }) => (
+    <div>
+      {leading}
+      <button type="button" onClick={() => setStartDate?.(new Date(2026, 9, 5))}>기간 초안 입력</button>
+      <button type="button" onClick={() => { setSearchCnd?.('2'); setSearchWrd?.('미제출 작성자'); }}>검색어 초안 입력</button>
+      <button onClick={onReset}>조건 지우기</button>
+    </div>
+  ),
 }));
 vi.mock('../components/BoardPagination', () => ({ BoardPagination: () => <div /> }));
 vi.mock('../components/BoardTemplates', () => {
@@ -105,12 +125,12 @@ vi.mock('@tanstack/react-query', () => ({
 
 import { BoardListClient } from '../BoardListClient';
 
-async function renderList(requiredEditPermissions: string[] = [], inUse = true) {
+async function renderList(requiredEditPermissions: string[] = [], inUse = true, tmpltId = 'TMPLT_LIST') {
   const initialData = {
     list: [],
     total: 0,
     totalPage: 0,
-    masterInfo: { bbsTtl: '테스트 게시판', tmpltId: 'TMPLT_LIST', requiredEditPermissions, inUse },
+    masterInfo: { bbsTtl: '테스트 게시판', tmpltId, requiredEditPermissions, inUse },
     fetchError: null,
   };
   let result!: ReturnType<typeof render>;
@@ -130,6 +150,7 @@ describe('BoardListClient empty state (DIP B5 F9 · G15)', () => {
     vi.clearAllMocks();
     mocks.params = new Map([['bbsId', 'BBS-1']]);
     mocks.boardList = loadedEmptyList();
+    useBoardListMock.mockImplementation(() => mocks.boardList);
   });
 
   // [2026-10-23 ADR-0040 결정 1] 사용 안 함 게시판의 목록은 조회 대행 권한자에게만 열린다 — 이용자 화면과 구별되게 알린다.
@@ -261,5 +282,63 @@ describe('BoardListClient empty state (DIP B5 F9 · G15)', () => {
     expect(alert).toHaveTextContent('게시글 목록을 불러오지 못했습니다.');
     expect(alert).not.toHaveTextContent('Network Error');
     expect(screen.getByText('게시글 수를 확인할 수 없습니다.')).toBeInTheDocument();
+  });
+
+  it('어휘 밖 orderBy URL 값은 기본 최신순(date)으로 정규화한다', async () => {
+    mocks.params.set('orderBy', 'bogus');
+    await renderList();
+    expect(useBoardListMock.mock.calls.at(-1)?.[0]).toMatchObject({ orderBy: 'date' });
+    expect(screen.getByRole('button', { name: '최신순', pressed: true })).toBeInTheDocument();
+  });
+
+  it('상단 고정만·Q&A 미해결·게시 상태 필터를 전달하고 조건별 해제 칩 및 G15 빈 상태를 표시한다', async () => {
+    mocks.permissions = ['BOARD_READ', 'BOARD_READ_ALL'];
+    await renderList([], true, 'TMPLT_QNA');
+
+    fireEvent.click(screen.getByRole('button', { name: '상단 고정만' }));
+    expect(useBoardListMock.mock.calls.at(-1)?.[0]).toMatchObject({ pinned: true });
+    expect(screen.getByText('선택한 조건에 해당하는 게시글이 없습니다.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '미해결' }));
+    expect(useBoardListMock.mock.calls.at(-1)?.[0]).toMatchObject({ qnaStatus: 'OPEN', pinned: true });
+
+    fireEvent.click(screen.getByRole('button', { name: '예약' }));
+    expect(useBoardListMock.mock.calls.at(-1)?.[0]).toMatchObject({
+      qnaStatus: 'OPEN',
+      pinned: true,
+      postingStatus: 'SCHEDULED',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '질문 상태 조건 해제' }));
+    expect(useBoardListMock.mock.calls.at(-1)?.[0]?.qnaStatus).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', { name: '상단 고정만 조건 해제' }));
+    expect(useBoardListMock.mock.calls.at(-1)?.[0]?.pinned).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', { name: '게시 상태 조건 해제' }));
+    expect(useBoardListMock.mock.calls.at(-1)?.[0]?.postingStatus).toBeUndefined();
+  });
+
+  it('일반 게시판(TMPLT_LIST)은 질문 상태를 노출하지 않고 권한 없는 사용자는 게시 상태를 노출하지 않는다', async () => {
+    mocks.permissions = ['BOARD_READ'];
+    await renderList([], true, 'TMPLT_LIST');
+    expect(screen.queryByRole('group', { name: '질문 상태' })).toBeNull();
+    expect(screen.queryByRole('group', { name: '게시 상태' })).toBeNull();
+  });
+
+  it('다른 칸에 미제출 초안이 있을 때 검색어·기간 칩을 해제해도 그 초안은 URL 에 적용되지 않는다', async () => {
+    mocks.params = new Map([['bbsId', 'BBS-1'], ['searchWrd', '예산']]);
+    const first = await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '기간 초안 입력' }));
+    fireEvent.click(screen.getByRole('button', { name: '검색어 조건 해제' }));
+    const afterKeywordClear = new URL(mocks.replace.mock.calls.at(-1)![0], 'https://example.test');
+    expect(Object.fromEntries(afterKeywordClear.searchParams)).toEqual({ bbsId: 'BBS-1', page: '1' });
+
+    first.unmount();
+    mocks.params = new Map([['bbsId', 'BBS-1'], ['startDate', '2026-09-01']]);
+    mocks.replace.mockClear();
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '검색어 초안 입력' }));
+    fireEvent.click(screen.getByRole('button', { name: '기간 조건 해제' }));
+    const afterPeriodClear = new URL(mocks.replace.mock.calls.at(-1)![0], 'https://example.test');
+    expect(Object.fromEntries(afterPeriodClear.searchParams)).toEqual({ bbsId: 'BBS-1', page: '1' });
   });
 });

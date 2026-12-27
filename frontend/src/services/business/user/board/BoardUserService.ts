@@ -43,6 +43,8 @@ export type BoardRevision = components['schemas']['BoardRevisionDto'];
 export type BoardRevisionDetail = components['schemas']['BoardRevisionDetailDto'];
 
 export type BoardSearchResultItem = components['schemas']['BoardSearchItemResponse'];
+/** 게시글 목록 정렬 기준(허용 값 외 400). */
+export type BoardOrderBy = 'date' | 'views' | 'comments';
 
 class BoardUserService extends ApiService {
   /**
@@ -67,7 +69,7 @@ class BoardUserService extends ApiService {
     size?: number;
     searchWrd?: string;
     searchCnd?: string;
-    orderBy?: string;
+    orderBy?: BoardOrderBy;
     startDate?: string;
     endDate?: string;
     qnaStatus?: string;

@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Calendar as CalendarIcon, Search, X } from "lucide-react";
+import { AlertCircle, Calendar as CalendarIcon, Search, X } from "lucide-react";
 import { formatYmdDash } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +30,12 @@ interface BoardListFiltersProps {
    * 보이는 달을 바꿔 두 조작이 서로 덮었다.
    */
   showPeriod?: boolean;
+  /** 즉시 적용 토글·세그먼트 영역(폼 상단 슬림 줄). */
+  leading?: React.ReactNode;
+  /** 아직 '조회'/Enter 로 적용되지 않은 검색어·조건·기간 변경 여부. */
+  hasPendingDraft?: boolean;
+  /** 복구 액션 뒤 검색 입력창 초점 이동용 ref. */
+  searchInputRef?: React.RefObject<HTMLInputElement | null>;
 }
 
 export const BoardListFilters = ({
@@ -44,13 +50,34 @@ export const BoardListFilters = ({
   onSearch,
   onReset,
   showPeriod = true,
+  leading,
+  hasPendingDraft = false,
+  searchInputRef,
 }: BoardListFiltersProps) => {
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (
+      event.key === 'Escape'
+      && !event.defaultPrevented
+      && !event.nativeEvent.isComposing
+      && event.nativeEvent.keyCode !== 229
+    ) {
+      event.preventDefault();
+      onReset();
+    }
+  };
+
   return (
-    <div className="mb-4 bg-muted/50 px-query-x py-query-y rounded-lg border border-border shadow-inner">
-      <form onSubmit={onSearch} className="flex flex-col gap-2 md:flex-row md:flex-wrap">
+    <div className="mb-3 rounded-md border border-border bg-card px-query-x py-query-y">
+      <form onSubmit={onSearch} className="flex flex-col gap-2">
+        {leading ? (
+          <div className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-2">
+            {leading}
+          </div>
+        ) : null}
+        <div className="flex flex-col gap-2 md:flex-row md:flex-wrap">
         <div className="flex min-w-0 flex-col items-center gap-2 md:flex-[1_1_21rem] md:flex-row">
           <Select value={searchCnd} onValueChange={setSearchCnd}>
-              <SelectTrigger className="w-full md:w-28 !h-[var(--filter-control-h)] rounded-lg border border-input bg-card font-bold shadow-sm flex items-center leading-none" aria-label="검색 조건 선택">
+              <SelectTrigger className="w-full md:w-28 !h-[var(--filter-control-h)] rounded-md border border-input bg-background font-medium flex items-center leading-none" aria-label="검색 조건 선택">
                 <SelectValue placeholder="검색 조건">{SEARCH_CND_LABELS[searchCnd]}</SelectValue>
               </SelectTrigger>
               {/*
@@ -66,15 +93,17 @@ export const BoardListFilters = ({
               </SelectContent>
           </Select>
           <div className="relative w-full min-w-0 md:flex-1 group !h-[var(--filter-control-h)]">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground z-10 group-focus-within:text-primary transition-colors" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground z-10 group-focus-within:text-primary transition-colors" aria-hidden="true" />
             <Input
+              ref={searchInputRef}
               id="board-search-input"
               data-testid="board-search-input"
               type="text"
-              className="pl-12 pr-10 !h-[var(--filter-control-h)] text-sm border border-input bg-card shadow-sm rounded-lg focus-visible:ring-primary/20 transition-all font-bold leading-none flex items-center"
+              className="pl-10 pr-10 !h-[var(--filter-control-h)] text-sm border border-input bg-background rounded-md focus-visible:ring-primary/20 transition-all leading-none flex items-center"
               placeholder="어떤 정보를 찾으시나요?"
               value={searchWrd}
               onChange={(e) => setSearchWrd(e.target.value)}
+              onKeyDown={handleKeyDown}
               aria-label="검색어 입력"
             />
             {/* [2026-10-01] '⌘K' 배지를 걷었다 — 그 단축키는 이 검색칸이 아니라 전역 명령 센터를 연다. */}
@@ -82,10 +111,10 @@ export const BoardListFilters = ({
               <button
                 type="button"
                 onClick={() => setSearchWrd("")}
-                className="absolute right-4 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-muted-foreground transition-colors"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground transition-colors"
                 aria-label="검색어 초기화"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -98,12 +127,12 @@ export const BoardListFilters = ({
                   <Button
                     variant="outline"
                     className={cn(
-                      "!h-[var(--filter-control-h)] px-3 justify-start text-left font-bold rounded-lg border border-border bg-card shadow-sm w-full md:w-60 flex items-center leading-none",
+                      "!h-[var(--filter-control-h)] px-3 justify-start text-left font-medium rounded-md border border-border bg-background w-full md:w-60 flex items-center leading-none",
                       !startDate && "text-muted-foreground"
                     )}
                     aria-label="기간 선택"
                   >
-                    <CalendarIcon className="h-4 w-4 text-primary opacity-50 shrink-0" />
+                    <CalendarIcon className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
                     <span className="text-sm truncate">
                       {startDate ? (
                         endDate ? (
@@ -117,17 +146,17 @@ export const BoardListFilters = ({
                     </span>
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-auto p-0 rounded-lg overflow-hidden border-none shadow-2xl" align="start">
+                <PopoverContent className="w-auto p-0 rounded-lg overflow-hidden border border-border shadow-lg" align="start">
                   <div className="p-3 bg-card border-b flex items-center justify-between">
-                    <span className="font-bold text-foreground text-sm">기간 설정</span>
+                    <span className="font-semibold text-foreground text-sm">기간 설정</span>
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={() => { setStartDate(undefined); setEndDate(undefined); }}
-                      className="!h-[var(--control-h-sm)] px-2 text-xs font-bold text-muted-foreground hover:text-destructive-emphasis"
+                      className="!h-[var(--control-h-sm)] px-2 text-xs font-medium text-muted-foreground hover:text-destructive-emphasis"
                       aria-label="기간 초기화"
                     >
-                      <X size={12} className="mr-1" /> 초기화
+                      <X size={12} className="mr-1" aria-hidden="true" /> 초기화
                     </Button>
                   </div>
                   {/*
@@ -164,11 +193,26 @@ export const BoardListFilters = ({
              <Button type="button" variant="outline" size="lg" onClick={onReset} className="!h-[var(--filter-control-h)] px-4" aria-label="필터 초기화">
                초기화
              </Button>
-             <Button type="submit" size="lg" className="flex-1 md:flex-none !h-[var(--filter-control-h)] px-4">
+             <Button type="submit" size="lg" className="relative flex-1 md:flex-none !h-[var(--filter-control-h)] px-4">
                <Search className="w-4 h-4 shrink-0" aria-hidden="true" /> 조회
+               {hasPendingDraft ? (
+                 <span aria-hidden="true" className="ml-0.5 size-1.5 rounded-full bg-primary-foreground" />
+               ) : null}
              </Button>
           </div>
         </div>
+        </div>
+        <p
+          role="status"
+          className={hasPendingDraft ? 'flex items-center gap-1.5 text-xs text-muted-foreground' : 'sr-only'}
+        >
+          {hasPendingDraft ? (
+            <>
+              <AlertCircle className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+              변경된 조회 조건이 아직 적용되지 않았습니다. ‘조회’ 또는 Enter로 적용하세요.
+            </>
+          ) : null}
+        </p>
       </form>
     </div>
   );

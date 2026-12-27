@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { boardUserService } from '@/services/business/user/board/BoardUserService';
-import { BoardPost } from '@/types/business/board';
+import { boardUserService, type BoardOrderBy } from '@/services/business/user/board/BoardUserService';
+import { BoardPost, type BoardPostingStatus } from '@/types/business/board';
 import { boardPostKeys } from '@/queries/board-post-keys';
 import { keepCachedPreviousPageData } from '@/lib/query/list-query-defaults';
 
@@ -12,11 +12,17 @@ export interface BoardListParams {
   size: number;
   searchWrd: string;
   searchCnd: string;
-  orderBy: string;
+  orderBy: BoardOrderBy;
   startDate?: string;
   endDate?: string;
   /** 기간 기준(DIP V6). 캘린더 템플릿은 'EVENT' 로 행사일 기준 월 범위를 조회한다. */
   dateBasis?: 'CREATED' | 'EVENT';
+  /** Q&A 해결 상태(TMPLT_QNA 전용 — 다른 게시판에서는 보내지 않는다). */
+  qnaStatus?: string;
+  /** 게시 상태(서버 기준일 판정). */
+  postingStatus?: BoardPostingStatus;
+  /** 상단 고정만 보기(서버 기준일 판정). */
+  pinned?: boolean;
 }
 
 type BoardListPage = { list: BoardPost[]; total: number; totalPage: number };
@@ -28,7 +34,7 @@ export const useBoardList = (params: BoardListParams, initialData?: BoardListPag
     queryKey: boardPostKeys.list(bbsId, params),
     initialData,
     queryFn: async () => {
-      const { page, size, searchWrd, searchCnd, orderBy, startDate, endDate, dateBasis } = params;
+      const { page, size, searchWrd, searchCnd, orderBy, startDate, endDate, dateBasis, qnaStatus, postingStatus, pinned } = params;
 
       const data = await boardUserService.getPosts(bbsId, {
         // BoardListClient 는 URL 의 page(1부터)를 그대로 넘기고, 서버도 같은 번호를 받는다(ADR-0036) — 변환하지 않는다.
@@ -41,6 +47,9 @@ export const useBoardList = (params: BoardListParams, initialData?: BoardListPag
         startDate,
         endDate,
         ...(dateBasis ? { dateBasis } : {}),
+        ...(qnaStatus ? { qnaStatus } : {}),
+        ...(postingStatus ? { postingStatus } : {}),
+        ...(pinned !== undefined ? { pinned } : {}),
       });
 
       return {

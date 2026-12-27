@@ -1,8 +1,9 @@
 import { ResultSort } from '@/app/components/patterns/result-sort';
+import type { BoardOrderBy } from '@/services/business/user/board/BoardUserService';
 
 interface BoardListToolbarProps {
   orderBy: string;
-  onChange: (value: string) => void;
+  onChange: (value: BoardOrderBy) => void;
   total?: number;
   hasError?: boolean;
   isCalendar?: boolean;

@@ -58,6 +58,8 @@ public class BoardApiController {
             @Parameter(description = "게시판 ID", example = "BBS_000000000001") @PathVariable String bbsId,
             @RequestParam(required = false, defaultValue = "0") String searchCnd,
             @RequestParam(required = false, defaultValue = "") String searchWrd,
+            @Parameter(description = "정렬 기준(date 최신순 · views 조회수순 · comments 댓글순, 비우면 date, 그 밖의 값은 400)",
+                    schema = @Schema(allowableValues = { "date", "views", "comments" }))
             @RequestParam(required = false) String orderBy,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,

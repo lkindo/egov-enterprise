@@ -166,6 +166,21 @@ class BoardPostingStatusTest {
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
     }
 
+    @Test
+    @DisplayName("목록의 정렬 기준: 비면 null, date/views/comments 허용, 어휘 밖은 400")
+    void orderByParsing() {
+        assertThat(BoardPolicySupport.parseOrderBy(null)).isNull();
+        assertThat(BoardPolicySupport.parseOrderBy("   ")).isNull();
+        assertThat(BoardPolicySupport.parseOrderBy("date")).isEqualTo("date");
+        assertThat(BoardPolicySupport.parseOrderBy(" views ")).isEqualTo("views");
+        assertThat(BoardPolicySupport.parseOrderBy("comments")).isEqualTo("comments");
+        for (String invalid : new String[]{"latest", "invalid", "DATE"}) {
+            assertThatThrownBy(() -> BoardPolicySupport.parseOrderBy(invalid))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        }
+    }
+
     // ── 상단 고정(ADR-0040 결정 5) ────────────────────────────────────────────────
 
     @ParameterizedTest(name = "고정 {0} · 종료 {1} → {2}")
