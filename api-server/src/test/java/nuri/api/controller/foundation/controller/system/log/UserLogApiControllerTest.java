@@ -12,6 +12,7 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -20,6 +21,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -49,7 +51,7 @@ class UserLogApiControllerTest {
     @DisplayName("사용자 활동 로그는 명시적 조회 권한으로 허용하고 무권한 그룹은 거부한다")
     void userLogListRequiresUserLogRead() throws Exception {
         nuri.security.support.MethodPermissionContract.assertOperation(UserLogApiController.class
-                .getDeclaredMethod("getUserLogList", nuri.business.domain.common.BaseSearchDto.class), "USER_LOG_READ", false);
+                .getDeclaredMethod("getUserLogList", nuri.business.domain.common.BaseSearchDto.class, String.class, String.class), "USER_LOG_READ", false);
     }
 
     /**
@@ -67,7 +69,7 @@ class UserLogApiControllerTest {
                 .mthdNm("selectUserList")
                 .crtCnt(1).mdfcnCnt(2).inqCnt(30).delCnt(0).otptCnt(4).errCnt(5)
                 .build();
-        when(userLogManageService.selectUserLogList(any()))
+        when(userLogManageService.selectUserLogList(any(), any()))
                 .thenReturn(new PageImpl<>(List.of(dto), PageRequest.of(0, 10), 1));
 
         mockMvc.perform(get("/api/v1/admin/system/logs/user").param("page", "1"))
@@ -83,7 +85,7 @@ class UserLogApiControllerTest {
     @Test
     @DisplayName("검색어가 서비스 계층까지 전달된다 — 파라미터 유실 차단")
     void testSearchKeywordReachesService() throws Exception {
-        when(userLogManageService.selectUserLogList(any()))
+        when(userLogManageService.selectUserLogList(any(), any()))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
 
         mockMvc.perform(get("/api/v1/admin/system/logs/user")
@@ -92,7 +94,53 @@ class UserLogApiControllerTest {
                 .andExpect(status().isOk());
 
         var captor = ArgumentCaptor.forClass(nuri.business.domain.common.BaseSearchDto.class);
-        verify(userLogManageService).selectUserLogList(captor.capture());
+        var sortCaptor = ArgumentCaptor.forClass(Sort.class);
+        verify(userLogManageService).selectUserLogList(captor.capture(), sortCaptor.capture());
         assertThat(captor.getValue().getSearchKeyword()).isEqualTo("홍길동");
+        assertThat(sortCaptor.getValue()).isEqualTo(Sort.unsorted());
+    }
+
+    @Test
+    @DisplayName("허용된 ocrnYmd 오름차순/내림차순 정렬 파라미터를 서비스로 전달한다")
+    void testAllowedSortReachesService() throws Exception {
+        when(userLogManageService.selectUserLogList(any(), any()))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
+
+        mockMvc.perform(get("/api/v1/admin/system/logs/user")
+                        .param("page", "1")
+                        .param("sortBy", "ocrnYmd")
+                        .param("sortDir", "asc"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/admin/system/logs/user")
+                        .param("page", "1")
+                        .param("sortBy", "ocrnYmd")
+                        .param("sortDir", "desc"))
+                .andExpect(status().isOk());
+
+        var sortCaptor = ArgumentCaptor.forClass(Sort.class);
+        verify(userLogManageService, org.mockito.Mockito.times(2)).selectUserLogList(any(), sortCaptor.capture());
+        assertThat(sortCaptor.getAllValues().get(0).getOrderFor("ocrnYmd").isAscending()).isTrue();
+        assertThat(sortCaptor.getAllValues().get(1).getOrderFor("ocrnYmd").isDescending()).isTrue();
+    }
+
+    @Test
+    @DisplayName("허용 목록 밖 sortBy·고아 sortDir·잘못된 sortDir 는 400 으로 거부한다")
+    void testInvalidSortParametersRejected() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/system/logs/user")
+                        .param("page", "1")
+                        .param("sortBy", "userNm")
+                        .param("sortDir", "asc"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/admin/system/logs/user")
+                        .param("page", "1")
+                        .param("sortDir", "asc"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/admin/system/logs/user")
+                        .param("page", "1")
+                        .param("sortBy", "ocrnYmd")
+                        .param("sortDir", "sideways"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(userLogManageService);
     }
 }

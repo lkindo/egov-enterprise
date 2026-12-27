@@ -1,11 +1,12 @@
 'use client';
 
-import { useMemo, useState, use } from 'react';
+import { useMemo, useRef, useState, use } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { systemLogAdminService } from '@/services/foundation/system/SystemLogAdminService';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
-import { PeriodFilter, EMPTY_PERIOD, periodToParams, hasAppliedPeriod } from '@/app/components/patterns/period-filter';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
+import { PeriodFilter, EMPTY_PERIOD, periodToParams, hasAppliedPeriod, type PeriodValue } from '@/app/components/patterns/period-filter';
 import { useRememberedListConditions } from '@/lib/hooks/use-remembered-list-conditions';
 import { exportCapExceededMessage, isOverExportCap, requestFullExport } from '@/app/components/patterns/full-result-export';
 import { LogExportReasonDialog } from '@/app/components/patterns/log-export-reason-dialog';
@@ -134,7 +135,48 @@ export default function LogDashboardClient({
     pageSizeOptions: PAGE_SIZE_OPTIONS,
   });
   const [searchKeyword, setSearchKeyword] = useState('');
-  // [2026-09-26 DIP C6] 통합 조회에도 개별 로그 화면과 같은 기간 조건을 둔다 — 네 분류 모두 서버가 기간을 받는다.
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const [resetToken, setResetToken] = useState(0);
+  const [pendingResetFilterKey, setPendingResetFilterKey] = useState<string | null>(null);
+  const [syncedCategory, setSyncedCategory] = useState<LogCategoryId>(activeCategory);
+  const [pendingNavigationCategory, setPendingNavigationCategory] = useState<LogCategoryId | null>(null);
+  if (activeCategory !== syncedCategory) {
+    setSyncedCategory(activeCategory);
+    setPendingNavigationCategory(null);
+  }
+  const makeFilterKey = (nextCategory: LogCategoryId, nextKeyword: string, nextPeriod: PeriodValue, nextSize: number) =>
+    JSON.stringify([
+      nextCategory,
+      nextKeyword,
+      nextPeriod.from && nextPeriod.to ? nextPeriod.from : '',
+      nextPeriod.from && nextPeriod.to ? nextPeriod.to : '',
+      nextSize,
+    ]);
+  const filterKey = makeFilterKey(activeCategory, searchKeyword, period, pageSize);
+  if (page === 1 && pendingResetFilterKey !== null) {
+    setPendingResetFilterKey(null);
+  }
+  const resetToPageOne = (nextFilterKey: string) => {
+    setPendingNavigationCategory(null);
+    if (page > 1) setPendingResetFilterKey(nextFilterKey);
+    setPage(1);
+  };
+  const awaitingCategorySwitch = pendingNavigationCategory !== null && pendingNavigationCategory !== activeCategory;
+  const awaitingPageReset = page > 1 && pendingResetFilterKey === filterKey;
+  const handleSelectCategory = (nextCategory: LogCategoryId) => {
+    if (nextCategory === activeCategory) {
+      if (pendingNavigationCategory !== null) {
+        setPendingNavigationCategory(null);
+        // setActiveCategory 가 TAB_RESET_PARAMS(['page']) 로 page=1 로 되돌리므로 2쪽 이상에서는 대기 잠금을 맞춘다.
+        if (page > 1) setPendingResetFilterKey(filterKey);
+        setActiveCategory(nextCategory);
+      }
+      return;
+    }
+    setPendingResetFilterKey(null);
+    setPendingNavigationCategory(nextCategory);
+    setActiveCategory(nextCategory);
+  };
   const { toast } = useToast();
   const [exportOpen, setExportOpen] = useState(false);
   const [selectedLog, setSelectedLog] = useState<{
@@ -144,7 +186,7 @@ export default function LogDashboardClient({
 
   const { data: queriedData, isPending: isListPending, isFetching, isPlaceholderData, error, refetch } = useQuery<PageResponse<IntegratedLogRow>>({
     queryKey: ['admin-logs-integrated', activeCategory, page, searchKeyword, pageSize, periodToParams(period)],
-    enabled: readableCategory !== null,
+    enabled: readableCategory !== null && !awaitingPageReset && !awaitingCategorySwitch,
     queryFn: async () => {
       // 시스템/로그인 로그 서비스는 `searchWrd`, 나머지는 `searchKeyword` 를 읽는다.
       // 둘 다 실어 보내야 카테고리 전환 후에도 검색어가 유실되지 않는다.
@@ -175,6 +217,7 @@ export default function LogDashboardClient({
   const data = readableCategory === null ? undefined : queriedData;
 
   const handleFullExport = () => {
+    if (awaitingPageReset || awaitingCategorySwitch) return;
     if (isOverExportCap(data?.total)) {
       toast(exportCapExceededMessage(data!.total), 'error');
       return;
@@ -212,6 +255,54 @@ export default function LogDashboardClient({
   const totalPages = Number(data?.totalPage || 1);
   const category = logCategories.find((c) => c.id === activeCategory);
   const activeLabel = category?.label ?? '';
+  const hasPeriod = hasAppliedPeriod(period);
+  const hasActiveFilter = Boolean(searchKeyword || hasPeriod);
+  const handleResetAll = () => {
+    setSearchKeyword('');
+    setPeriod(EMPTY_PERIOD);
+    setResetToken((token) => token + 1);
+    resetToPageOne(makeFilterKey(activeCategory, '', EMPTY_PERIOD, pageSize));
+  };
+  const activeFilters: ActiveFilterChip[] = [
+    ...(searchKeyword ? [{
+      id: 'keyword',
+      label: `검색어: ${searchKeyword}`,
+      onClear: () => {
+        setSearchKeyword('');
+        setResetToken((token) => token + 1);
+        resetToPageOne(makeFilterKey(activeCategory, '', period, pageSize));
+      },
+    }] : []),
+    ...(hasPeriod ? [{
+      id: 'period',
+      label: `기간: ${period.from} ~ ${period.to}`,
+      onClear: () => {
+        setPeriod(EMPTY_PERIOD);
+        resetToPageOne(makeFilterKey(activeCategory, searchKeyword, EMPTY_PERIOD, pageSize));
+      },
+    }] : []),
+  ];
+  const recoveryActions: EmptyRecoveryAction[] = searchKeyword && hasPeriod
+    ? [
+        {
+          id: 'clear-keyword',
+          label: '검색어 지우기',
+          onClick: () => {
+            setSearchKeyword('');
+            setResetToken((token) => token + 1);
+            resetToPageOne(makeFilterKey(activeCategory, '', period, pageSize));
+          },
+        },
+        {
+          id: 'clear-period',
+          label: '기간 필터 해제',
+          onClick: () => {
+            setPeriod(EMPTY_PERIOD);
+            resetToPageOne(makeFilterKey(activeCategory, searchKeyword, EMPTY_PERIOD, pageSize));
+          },
+        },
+      ]
+    : [];
 
   const columns = useMemo(() => {
     const commonCols: Column<IntegratedLogRow>[] = [
@@ -318,51 +409,55 @@ export default function LogDashboardClient({
       description="보안·접속·행동·웹 요청 로그를 한 화면에서 조회합니다."
       breadcrumbItems={[{ label: '시스템관리' }, { label: '로그관리' }]}
       filterStateKey="system-logs-dashboard"
+      activeFilters={activeFilters}
       totalCount={error || data === undefined ? undefined : totalCount}
+      navigation={
+        <TabList
+          aria-label="로그 카테고리"
+          id="log-categories"
+          className={SEGMENT_LIST_CLASS}
+        >
+          {visibleCategories.map((cat) => (
+            <Tab
+              key={cat.id}
+              id={`log-tab-${cat.id}`}
+              selected={activeCategory === cat.id}
+              aria-controls="log-tabpanel"
+              onClick={() => handleSelectCategory(cat.id)}
+              className={segmentItemClass(activeCategory === cat.id)}
+            >
+              {cat.label}
+            </Tab>
+          ))}
+        </TabList>
+      }
       actions={
         <>
-          <TabList
-            aria-label="로그 카테고리"
-            id="log-categories"
-            className={SEGMENT_LIST_CLASS}
-          >
-            {visibleCategories.map((cat) => (
-              <Tab
-                key={cat.id}
-                id={`log-tab-${cat.id}`}
-                selected={activeCategory === cat.id}
-                aria-controls="log-tabpanel"
-                onClick={() => setActiveCategory(cat.id)}
-                className={segmentItemClass(activeCategory === cat.id)}
-              >
-                {cat.label}
-              </Tab>
-            ))}
-          </TabList>
-          {/*
-            기존 '상세 검색' 버튼은 onClick 이 없는 死버튼이었다(고급 검색 화면 부재).
-            삭제하고, 실제로 동작하는 재조회 버튼만 남긴다.
-          */}
           {/* refetch() 는 enabled 를 보지 않고 요청한다 — 읽을 수 없는 분류에서는 새로고침 단추를 두지 않는다. */}
           {readableCategory !== null && (
             <Button
               variant="outline"
               size="sm"
               onClick={() => refetch()}
-              disabled={isFetching}
+              disabled={isFetching || awaitingPageReset || awaitingCategorySwitch}
               className="gap-2"
             >
               <RefreshCcw size={16} className={cn(isFetching && 'animate-spin')} aria-hidden="true" /> 새로고침
             </Button>
           )}
-          {/* [2026-09-26 DIP C6] 전체 결과 xlsx — 개별 로그 화면과 같은 서버 export 를 지금 분류·검색어·기간으로 요청한다. */}
           {/* 반출은 주소 이동이라, 지금 분류의 반출 권한이 없으면 사유까지 적은 뒤 서버의 거부 응답 화면으로 떠난다 — 그 단추를 내지 않는다. */}
           {canExportByCategory[activeCategory] && (
-            <Button variant="outline" size="sm" onClick={handleFullExport} className="gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleFullExport}
+              disabled={awaitingPageReset || awaitingCategorySwitch}
+              className="gap-2"
+            >
               <FileDown size={16} aria-hidden="true" /> 전체 결과 엑셀 다운로드
             </Button>
           )}
-          {/* [2026-10-01 결정 19] 민감 작업 감사 원장·후속 작업 상태는 권한이 따로 있어 들어갈 수 있을 때만 보인다. */}
+          {/* 민감 작업 감사 원장·후속 작업 상태는 권한이 따로 있어 들어갈 수 있을 때만 보인다. */}
           {canOpenPage(user, '/admin/system/logs/audit') && (
             <Button asChild variant="outline" size="sm">
               <Link href="/admin/system/logs/audit">민감 작업 감사 원장</Link>
@@ -380,13 +475,18 @@ export default function LogDashboardClient({
           label={`${activeLabel} 검색어`}
           searchHint={category?.scope}
           value={searchKeyword}
-          onSearch={(keyword) => { setSearchKeyword(keyword); setPage(1); }}
-          onReset={() => { setSearchKeyword(''); setPeriod(EMPTY_PERIOD); setPage(1); }}
+          resetToken={resetToken}
+          inputRef={searchInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          onSearch={(keyword) => { setSearchKeyword(keyword); resetToPageOne(makeFilterKey(activeCategory, keyword, period, pageSize)); }}
+          onReset={() => { setSearchKeyword(''); setPeriod(EMPTY_PERIOD); setResetToken((token) => token + 1); resetToPageOne(makeFilterKey(activeCategory, '', EMPTY_PERIOD, pageSize)); }}
         >
           <PeriodFilter
             label={activeCategory === 'LGN' ? '조회 기간(로그인 일자)' : '조회 기간(발생일자)'}
             value={period}
-            onChange={(next) => { setPeriod(next); setPage(1); }}
+            onChange={(next) => { setPeriod(next); resetToPageOne(makeFilterKey(activeCategory, searchKeyword, next, pageSize)); }}
           />
         </KeywordFilter>
       }
@@ -397,27 +497,44 @@ export default function LogDashboardClient({
           실패는 오류 상태 + 다시 시도 버튼으로 노출한다.
         */}
         {readableCategory !== null ? (
-          <StandardDataTable
-            accessibleLabel={`${activeLabel} 목록`}
-            columns={columns}
-            data={logs}
-            loading={isListPending}
-            refreshing={isPlaceholderData && isFetching}
-            error={error}
-            onRetry={() => refetch()}
-            onRowClick={(item) => setSelectedLog({ category: activeCategory, row: item })}
-            rowActionLabel={(item) => `${activeLabel} ${getLogIdentifier(item, activeCategory)} 상세 열기`}
-            rowActionText="상세 열기"
-            // 분류 이름 끝의 받침이 섞여 있어(사용자 활동·웹 로그) 조사를 이름에 붙이지 않는다.
-            emptyMessage={emptyResultMessage(searchKeyword, `조회된 ${activeLabel} 기록이 없습니다.`, hasAppliedPeriod(period))}
-            pagination={{
-              currentPage: page,
-              totalPages: Math.max(totalPages, 1),
-              onPageChange: setPage,
-              pageSize,
-            onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
-            }}
-          />
+          <>
+            <StandardDataTable
+              accessibleLabel={`${activeLabel} 목록`}
+              columns={columns}
+              data={logs}
+              loading={isListPending || awaitingPageReset || awaitingCategorySwitch}
+              refreshing={(isPlaceholderData && isFetching) || awaitingPageReset || awaitingCategorySwitch}
+              error={error}
+              onRetry={() => refetch()}
+              onRowClick={(item) => setSelectedLog({ category: activeCategory, row: item })}
+              rowActionLabel={(item) => `${activeLabel} ${getLogIdentifier(item, activeCategory)} 상세 열기`}
+              rowActionText="상세 열기"
+              // 분류 이름 끝의 받침이 섞여 있어(사용자 활동·웹 로그) 조사를 이름에 붙이지 않는다.
+              emptyMessage={emptyResultMessage(searchKeyword, `조회된 ${activeLabel} 기록이 없습니다.`, hasPeriod)}
+              pagination={{
+                currentPage: page,
+                totalPages: Math.max(totalPages, 1),
+                onPageChange: (nextPage) => {
+                  setPendingResetFilterKey(null);
+                  setPendingNavigationCategory(null);
+                  setPage(nextPage);
+                },
+                pageSize,
+                onPageSizeChange: (size) => {
+                  setPageSize(size);
+                  resetToPageOne(makeFilterKey(activeCategory, searchKeyword, period, size));
+                },
+              }}
+            />
+            {readableCategory !== null && !isListPending && !error && !awaitingPageReset && !awaitingCategorySwitch && data !== undefined && logs.length === 0 && totalCount === 0 && hasActiveFilter && (
+              <EmptyRecoveryBar
+                actions={recoveryActions}
+                onResetAll={handleResetAll}
+                focusTargetRef={searchInputRef}
+                className="mt-3"
+              />
+            )}
+          </>
         ) : permissionPending ? (
           // 사용자를 확인하는 동안에는 권한을 아직 모른다 — 권한이 없다고 말하지 않는다.
           <div aria-busy="true" />

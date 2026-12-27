@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.common.BaseSearchDto;
+import nuri.business.domain.common.ServerSortWhitelist;
 import nuri.business.service.log.UserLogManageService;
 import nuri.business.service.log.dto.UserLogDto;
 import nuri.foundation.core.annotation.PrivacyAccess;
@@ -20,6 +21,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import java.util.List;
+import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -46,13 +48,22 @@ public class UserLogApiController {
 
     private final UserLogManageService userLogManageService;
 
+    /** 사용자 로그 정렬 허용 목록 — 복합 기본키 선두({@code pk_tb_user_log})인 발생일자만 허용하고 나머지 키는 같은 방향으로 동시 반전한다. */
+    private static final ServerSortWhitelist USER_LOG_SORT =
+            ServerSortWhitelist.of(Map.of("ocrnYmd", "ocrnYmd"));
+
     @Operation(summary = "사용자 활동 로그 목록",
-            description = "사용자명 부분일치 검색과 페이징을 지원한다. 검색 대상은 연관 사용자의 이름이다.")
+            description = "사용자명 부분일치 검색과 페이징을 지원한다. 검색 대상은 연관 사용자의 이름이다. "
+                    + "정렬은 sortBy=ocrnYmd(발생일자)와 sortDir(asc·desc)로 목록 전체에 걸리며 복합 기본키 4개 열을 같은 방향으로 정렬한다. "
+                    + "비우면 발생일자 최신순이고 그 밖의 값은 400 입니다.")
     @GetMapping
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.UserLogApiController#getUserLogList')")
     public ResponseEntity<ApiResponse<PageResponse<UserLogDto>>> getUserLogList(
-            @Valid @ModelAttribute BaseSearchDto searchDto) {
-        Page<UserLogDto> page = userLogManageService.selectUserLogList(searchDto);
+            @Valid @ModelAttribute BaseSearchDto searchDto,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDir) {
+        Page<UserLogDto> page = userLogManageService.selectUserLogList(
+                searchDto, USER_LOG_SORT.resolve(sortBy, sortDir));
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(page)));
     }
 
