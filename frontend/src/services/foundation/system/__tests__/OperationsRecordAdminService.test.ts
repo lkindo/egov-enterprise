@@ -31,13 +31,60 @@ describe('OperationsRecordAdminService — 페이지 계약(ADR-0036)', () => {
       .rejects.toThrow('후속 작업 페이지 응답이 필수 계약과 일치하지 않습니다.');
   });
 
-  it('감사 원장 목록은 page(1부터)·size 를 그대로 보낸다', async () => {
+  it('감사 원장 목록은 page(1부터)·size 와 단계·허용 정렬을 그대로 보낸다', async () => {
     vi.mocked(executeGeneratedOperation).mockResolvedValue({ list: [], total: 0, page: 1, size: 20, totalPage: 0 });
 
-    await operationsRecordAdminService.getAuditJournal({ actorId: 'admin', page: 1, size: 20 });
+    await operationsRecordAdminService.getAuditJournal({
+      actorId: 'admin',
+      stage: 'FAILED',
+      sortBy: 'adtDt',
+      sortDir: 'asc',
+      page: 1,
+      size: 20,
+    });
+    expect(executeGeneratedOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'auditJournalList' }),
+      { query: { actorId: 'admin', stage: 'FAILED', sortBy: 'adtDt', sortDir: 'asc', page: 1, size: 20 } },
+    );
+
+    vi.mocked(executeGeneratedOperation).mockClear();
+    await operationsRecordAdminService.getAuditJournal({
+      actorId: 'admin',
+      sortDir: 'desc',
+      page: 1,
+      size: 20,
+    });
     expect(executeGeneratedOperation).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'auditJournalList' }),
       { query: { actorId: 'admin', page: 1, size: 20 } },
+    );
+  });
+
+  it('감사 원장 내보내기는 단계를 포함해 목록과 같은 조건과 사유를 보낸다', async () => {
+    const file = new Blob(['xlsx']);
+    vi.mocked(executeGeneratedOperation).mockResolvedValue(file);
+
+    await expect(operationsRecordAdminService.exportAuditJournal({
+      actorId: 'admin',
+      operation: 'ADMIN_PASSWORD_RESET',
+      stage: 'PREPARED',
+      fromDate: '2026-12-01',
+      toDate: '2026-12-02',
+      reason: '월간 점검',
+    })).resolves.toBe(file);
+
+    expect(executeGeneratedOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'exportAuditJournal' }),
+      {
+        query: {
+          actorId: 'admin',
+          operation: 'ADMIN_PASSWORD_RESET',
+          stage: 'PREPARED',
+          fromDate: '2026-12-01',
+          toDate: '2026-12-02',
+          reason: '월간 점검',
+        },
+      },
     );
   });
 });

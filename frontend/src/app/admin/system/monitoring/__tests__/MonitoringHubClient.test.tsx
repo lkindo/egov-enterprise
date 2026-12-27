@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
+import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
 import MonitoringHubClient from '../MonitoringHubClient';
 
 // [허브 분해 H6] 댓글 탭의 시험(검색 없음·확인 후 영구 삭제·동기 선점·삭제 대행 권한 표시)은 댓글 기능의 독립 화면 시험으로 옮겼다
@@ -188,6 +189,8 @@ function changePermissions(hub: ReturnType<typeof renderHub>, permissions: strin
 describe('MonitoringHubClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    purgeSessionListState();
+    window.sessionStorage.clear();
     exported.props = undefined;
     auth.permissions = READ_ONLY_PERMISSIONS;
     auth.version = 'v1';

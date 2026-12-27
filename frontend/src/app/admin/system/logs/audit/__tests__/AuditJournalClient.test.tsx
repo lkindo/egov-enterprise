@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
+import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
 import AuditJournalClient, { normalizeExportReason } from '../AuditJournalClient';
 
 /** 민감 작업 감사 원장(2026-10-01 결정 19, 2026-10-20 작업 종류·내보내기). */
@@ -40,7 +41,11 @@ function renderClient() {
   return view;
 }
 
-beforeEach(() => { mocks.search = ''; });
+beforeEach(() => {
+  mocks.search = '';
+  purgeSessionListState();
+  window.sessionStorage.clear();
+});
 
 const ROW = {
   id: '7', requestId: 'r-1', stage: 'COMMITTED', operation: 'ADMIN_PASSWORD_RESET', actorId: 'admin',
@@ -74,7 +79,7 @@ describe('AuditJournalClient', () => {
     renderClient();
     expect(await screen.findByText('ADMIN_PASSWORD_RESET', { selector: 'code' })).toBeInTheDocument();
     expect(screen.getByText('민감 작업')).toBeInTheDocument();
-    expect(screen.getByText('반영')).toBeInTheDocument();
+    expect(within(screen.getByRole('table', { name: '민감 작업 감사 원장' })).getByText('반영')).toBeInTheDocument();
     const targetCell = screen.getByText('USR_1');
     expect(targetCell).toHaveClass('break-all');
     expect(targetCell).not.toHaveClass('truncate');
