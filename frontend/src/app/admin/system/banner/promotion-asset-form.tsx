@@ -58,6 +58,12 @@ export interface PromotionAssetPanelProps<T> {
   coordination: PromotionWriteCoordination;
 }
 
+export interface PromotionActiveFilterChip {
+  id: string;
+  label: string;
+  onClear: () => void;
+}
+
 /** 자산 패널이 셸에 돌려주는 것 — 셸이 한 업무 목록(WorkListPage)에 조립한다. */
 export interface PromotionAssetPanel {
   /** 이 자산의 조회 권한을 보유하는가. */
@@ -67,6 +73,8 @@ export interface PromotionAssetPanel {
   error: unknown;
   createButton: React.ReactNode;
   filter?: React.ReactNode;
+  activeFilters?: readonly PromotionActiveFilterChip[];
+  hasActiveFilter?: boolean;
   table: React.ReactNode;
   modal: React.ReactNode;
 }

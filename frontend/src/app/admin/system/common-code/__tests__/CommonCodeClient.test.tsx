@@ -805,4 +805,32 @@ describe('CommonCodeClient', () => {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
   });
+
+  it('검색 입력이 비어 있으면 지우기 단추가 없고, 입력 후 IME 조합 외 Esc·X·빈 상태 복구 단추로 지운다', () => {
+    renderClient();
+    const input = screen.getByRole('textbox', { name: '분류·그룹명 또는 코드로 검색' });
+    expect(screen.queryByRole('button', { name: '검색어 지우기' })).not.toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: '사용자' } });
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
+    expect(input).toHaveValue('사용자');
+
+    fireEvent.keyDown(input, { key: 'Escape', keyCode: 229 });
+    expect(input).toHaveValue('사용자');
+
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input).toHaveValue('');
+
+    fireEvent.change(input, { target: { value: '없는코드' } });
+    const clearButtons = screen.getAllByRole('button', { name: '검색어 지우기' });
+    expect(clearButtons).toHaveLength(2);
+    fireEvent.click(clearButtons[1]!);
+    expect(input).toHaveValue('');
+    expect(screen.getByRole('button', { name: '사용자 상태 GRP1 선택' })).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: '사용자' } });
+    fireEvent.click(screen.getByRole('button', { name: '검색어 지우기' }));
+    expect(input).toHaveValue('');
+    expect(input).toHaveFocus();
+  });
 });

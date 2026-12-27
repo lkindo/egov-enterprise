@@ -47,6 +47,41 @@ class PopupActiveQueryTest extends PersistenceTestSupport {
                 PREFIX + "IN_PERIOD", PREFIX + "STARTS_TODAY", PREFIX + "ENDS_TODAY");
     }
 
+    @Test
+    @DisplayName("searchPopups 는 5종 postingState 와 대소문자 무시 제목·LIKE 이스케이프를 정확히 구분한다")
+    void searchesByPostingStateAndEscapedTitle() {
+        save("ALPHA_LIVE", "Y", TODAY.minusDays(1), TODAY.plusDays(1));
+        save("BETA_SCHED%", "Y", TODAY.plusDays(2), TODAY.plusDays(5));
+        save("GAMMA_ENDED", "Y", TODAY.minusDays(5), TODAY.minusDays(2));
+        save("DELTA_OFF", "N", TODAY.minusDays(1), TODAY.plusDays(1));
+        save("EPSILON_NO_END", "Y", TODAY.minusDays(1), null);
+        save("ZETA_NO_START", "Y", null, TODAY.plusDays(1));
+        popupRepository.flush();
+
+        var page = org.springframework.data.domain.PageRequest.of(0, 20);
+        assertThat(titlesFor(popupRepository.searchPopups(null, "LIVE", TODAY, page)))
+                .containsExactly(PREFIX + "ALPHA_LIVE");
+        assertThat(titlesFor(popupRepository.searchPopups(null, "SCHEDULED", TODAY, page)))
+                .containsExactly(PREFIX + "BETA_SCHED%");
+        assertThat(titlesFor(popupRepository.searchPopups(null, "ENDED", TODAY, page)))
+                .containsExactly(PREFIX + "GAMMA_ENDED");
+        assertThat(titlesFor(popupRepository.searchPopups(null, "OFF", TODAY, page)))
+                .containsExactly(PREFIX + "DELTA_OFF");
+        assertThat(titlesFor(popupRepository.searchPopups(null, "NO_PERIOD", TODAY, page)))
+                .containsExactlyInAnyOrder(PREFIX + "EPSILON_NO_END", PREFIX + "ZETA_NO_START");
+        assertThat(titlesFor(popupRepository.searchPopups("%sched!%%", "SCHEDULED", TODAY, page)))
+                .containsExactly(PREFIX + "BETA_SCHED%");
+        assertThat(titlesFor(popupRepository.searchPopups("%alpha_live%", "ENDED", TODAY, page)))
+                .isEmpty();
+    }
+
+    private List<String> titlesFor(org.springframework.data.domain.Page<Popup> result) {
+        return result.getContent().stream()
+                .map(Popup::getPopupTtlNm)
+                .filter(title -> title.startsWith(PREFIX))
+                .toList();
+    }
+
     private void save(String name, String ntceYn, LocalDate begin, LocalDate end) {
         popupRepository.save(Popup.builder()
                 .popupTtlNm(PREFIX + name)

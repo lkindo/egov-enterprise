@@ -32,13 +32,12 @@ class PopupApiControllerTest extends ControllerTestSupport {
     @DisplayName("팝업 목록 조회 성공")
     @WithMockCustomUser
     void getPopups_Success() throws Exception {
-        // given
-        given(popupService.getPopupList(anyString(), any(Pageable.class)))
+        given(popupService.getPopupList(org.mockito.ArgumentMatchers.eq("test"), org.mockito.ArgumentMatchers.eq("LIVE"), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(PopupDto.builder().popupSn(1L).build())));
 
-        // when & then
         mockMvc.perform(get("/api/v1/admin/system/popups")
-                        .param("searchWrd", "test"))
+                        .param("searchWrd", "test")
+                        .param("postingState", "LIVE"))
                 .andExpect(status().isOk());
     }
 

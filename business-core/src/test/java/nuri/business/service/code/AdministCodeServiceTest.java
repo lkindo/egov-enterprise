@@ -1,6 +1,7 @@
 package nuri.business.service.code;
 
 import nuri.business.domain.code.AdministCode;
+import nuri.business.domain.code.AdministCodeListFilter;
 import nuri.business.repository.code.AdministCodeRepository;
 import nuri.business.service.code.dto.AdministCodeDto;
 import org.junit.jupiter.api.AfterEach;
@@ -98,21 +99,42 @@ class AdministCodeServiceTest {
     @Test
     @DisplayName("행정코드 검색 조회 성공")
     void getAdministCodeList_WithSearch_Success() {
-        // given
         PageRequest pageable = PageRequest.of(0, 10);
         AdministCode entity = AdministCode.builder()
                 .admdstCd("1100000000")
                 .admdstZoneNm("서울특별시")
                 .build();
         Page<AdministCode> page = new PageImpl<>(Collections.singletonList(entity));
-        given(administCodeRepository.findByAdmdstZoneNmContaining("서울", ORDERED_FIRST_PAGE)).willReturn(page);
- 
-        // when
-        Page<AdministCodeDto> result = administCodeService.getAdministCodeList("서울", pageable);
- 
-        // then
+        given(administCodeRepository.searchAdministCodes("%서울%", null, null, ORDERED_FIRST_PAGE)).willReturn(page);
+
+        Page<AdministCodeDto> result = administCodeService.getAdministCodeList(" 서울 ", pageable);
+
         assertThat(result.getContent()).hasSize(1);
-        verify(administCodeRepository).findByAdmdstZoneNmContaining("서울", ORDERED_FIRST_PAGE);
+        verify(administCodeRepository).searchAdministCodes("%서울%", null, null, ORDERED_FIRST_PAGE);
+    }
+
+    @Test
+    @DisplayName("행정코드 구분·사용 여부 필터와 LIKE 이스케이프 패턴을 저장소에 전달한다")
+    void getAdministCodeList_ForwardsFilterAndEscapesWildcards() {
+        PageRequest pageable = PageRequest.of(0, 10);
+        given(administCodeRepository.searchAdministCodes("%ab!_!%!!!%%", "2", "N", ORDERED_FIRST_PAGE))
+                .willReturn(Page.empty());
+
+        administCodeService.getAdministCodeList(" Ab_%!% ", AdministCodeListFilter.of("2", "n"), pageable);
+
+        verify(administCodeRepository).searchAdministCodes("%ab!_!%!!!%%", "2", "N", ORDERED_FIRST_PAGE);
+    }
+
+    @Test
+    @DisplayName("공백 검색어와 빈 필터는 findAll 경로를 사용한다")
+    void getAdministCodeList_BlankKeywordAndEmptyFilterUsesFindAll() {
+        PageRequest pageable = PageRequest.of(0, 10);
+        given(administCodeRepository.findAll(ORDERED_FIRST_PAGE)).willReturn(Page.empty());
+
+        administCodeService.getAdministCodeList("   ", AdministCodeListFilter.empty(), pageable);
+
+        verify(administCodeRepository).findAll(ORDERED_FIRST_PAGE);
+        verify(administCodeRepository, never()).searchAdministCodes(any(), any(), any(), any());
     }
 
     @Test

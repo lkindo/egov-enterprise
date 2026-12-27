@@ -4,12 +4,14 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
+import nuri.business.domain.code.AdministCodeListFilter;
 import nuri.business.domain.common.BaseSearchDto;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.code.AdministCodeService;
 import nuri.business.service.code.dto.AdministCodeDto;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,10 +35,17 @@ public class AdministCodeApiController {
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.AdministCodeApiController#getAdministCodeList')")
     public ResponseEntity<ApiResponse<PageResponse<AdministCodeDto>>> getAdministCodeList(
-            @Valid @ModelAttribute BaseSearchDto searchDto) {
+            @Valid @ModelAttribute BaseSearchDto searchDto,
+            @Parameter(description = "행정구역 구분 (1=법정동, 2=행정동)", schema = @Schema(allowableValues = {"1", "2"}))
+            @RequestParam(required = false) String admdstSeCd,
+            @Parameter(description = "사용 여부 (Y=활성, N=중단)", schema = @Schema(allowableValues = {"Y", "N"}))
+            @RequestParam(required = false) String useYn) {
 
         var pageable = searchDto.toPageable();
-        Page<AdministCodeDto> pageResult = administCodeService.getAdministCodeList(searchDto.getSearchKeyword(), pageable);
+        Page<AdministCodeDto> pageResult = administCodeService.getAdministCodeList(
+                searchDto.getSearchKeyword(),
+                AdministCodeListFilter.of(admdstSeCd, useYn),
+                pageable);
 
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(pageResult)));
     }

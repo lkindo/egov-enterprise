@@ -4,7 +4,11 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { FilterSelect } from '@/app/components/patterns/filter-select';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { HubStatusBadge } from '@/components/ui/hub/HubStatusBadge';
 import dynamic from 'next/dynamic';
 const StandardModal = dynamic(() => import('@/app/components/ui/standard-modal').then(mod => mod.StandardModal), { ssr: false });
@@ -19,7 +23,6 @@ import {
   ExternalLink,
   Trash2,
   Loader2,
-  Zap,
   Settings,
   SearchCode,
   Link as LinkIcon
@@ -47,6 +50,7 @@ import {
   AssetUploadField,
   useAssetUpload,
   numberInputProps,
+  type PromotionActiveFilterChip,
   type PromotionAssetPanel,
   type PromotionAssetPanelProps,
 } from './promotion-asset-form';
@@ -102,7 +106,23 @@ export function useBannerAssetsPanel({
   const canDeleteBanner = canPermission(user, 'BANNER_DELETE');
 
   const [isModalOpen, setIsOpen] = useState(false);
-  const [keyword, setKeyword] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const [resetToken, setResetToken] = useState(0);
+  const [filterState, updateFilterState] = useSessionListState('system-banner-list', {
+    keyword: '',
+    rfltYn: '',
+  });
+  const keyword = filterState.keyword;
+  const rfltYn = filterState.rfltYn === 'Y' || filterState.rfltYn === 'N' ? filterState.rfltYn : '';
+  const [pendingResetFilterKey, setPendingResetFilterKey] = useState<string | null>(null);
+  if (page === 1 && pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+  const filterKey = `${keyword}|${rfltYn}|${pageSize}`;
+  // URL ?page=1 반영 전 낡은 쪽 번호로 새 필터를 조회하거나 보정이 page=1 을 덮지 않게 막는다.
+  const awaitingPageReset = active && page !== 1 && pendingResetFilterKey === filterKey;
+  const resetToFirstPage = (nextKey: string) => {
+    if (page > 1) setPendingResetFilterKey(nextKey);
+    onPageChange(1);
+  };
   const [editingItem, setEditingItem] = useState<Banner | null>(null);
   const { canUploadFile, formFiles, setFormFiles, uploadSelection } = useAssetUpload();
 
@@ -149,24 +169,68 @@ export function useBannerAssetsPanel({
    * 종전의 pageUnit:999 는 바인딩 대상이 아니라 그대로 무시됐고, 실제로는 서버 기본값(size=10)만
    * 내려와 11번째 자산부터는 수정·게시중단이 UI 상 불가능했다. 정상 페이징 + 페이저 연결로 정정한다.
    */
-  const { data: bannerPageData, isPending: isBannersLoading, error: bannerError, refetch: refetchBanners, isPlaceholderData, isFetching } = useQuery({
-    queryKey: ['admin-banners', bannerPage, pageSize, keyword],
-    enabled: canReadBanners,
-    queryFn: () => bannerAdminService.getBannerList({ page: bannerPage, size: pageSize, keyword }),
+  const bannerQuery = useQuery({
+    queryKey: ['admin-banners', bannerPage, pageSize, keyword, rfltYn],
+    enabled: canReadBanners && !awaitingPageReset,
+    queryFn: () => bannerAdminService.getBannerList({
+      page: bannerPage,
+      size: pageSize,
+      keyword,
+      ...(rfltYn ? { rfltYn } : {}),
+    }),
     /*
      * 활성 탭의 조회는 이 화면의 주 목록이라 최초 5xx 를 전역 규칙대로 오류 경계로 올린다. 비활성 탭의 조회는 툴바 요약의
      * 건수만 채우고 실패는 그 요약이 '조회 실패'로 알리므로 올리지 않는다. undefined 를 넘기면 전역 기본값을 덮어 조건부로만 지정한다.
      */
     ...(active ? {} : { throwOnError: false }),
   });
+  const {
+    data: bannerPageData,
+    isPending: isBannersLoading,
+    error: bannerError,
+    refetch: refetchBanners,
+    isPlaceholderData,
+    isFetching,
+  } = bannerQuery;
+
+  const isClamping = useQueryPageClamp({
+    query: bannerQuery,
+    page: bannerPage,
+    size: pageSize,
+    keyForPage: (p) => ['admin-banners', p, pageSize, keyword, rfltYn],
+    onPageChange: (next) => {
+      if (pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+      onPageChange(next);
+    },
+    enabled: active && canReadBanners && !awaitingPageReset,
+  });
 
   /*
-   * [P1-1] 조회 실패 시에는 SSR 초기값으로 되돌아가 "데이터가 있는 척" 하지 않는다.
-   * 실패는 StandardDataTable 의 error/onRetry 로 화면에 드러낸다. SSR 초기값은 1쪽이라 다른 쪽을 조회하는 동안에는 쓰지 않는다.
+   * 조회 실패 시에는 SSR 초기값으로 되돌아가 "데이터가 있는 척" 하지 않는다.
    */
-  const banners: Banner[] = bannerPageData?.list ?? (bannerError || bannerPage !== 1 || keyword !== '' ? [] : initialBanners);
+  const banners: Banner[] = bannerPageData?.list ?? (bannerError || bannerPage !== 1 || keyword !== '' || rfltYn !== '' ? [] : initialBanners);
   /** 지표는 현재 페이지 길이가 아니라 서버가 내려준 전체 건수(total)를 쓴다. 첫 응답 전에는 서버 렌더의 총계이고, 그것도 없으면 모른다. */
-  const bannerTotal = bannerPageData?.total ?? (bannerError || keyword !== '' ? undefined : initialBannerTotal ?? undefined);
+  const bannerTotal = bannerPageData?.total ?? (bannerError || keyword !== '' || rfltYn !== '' ? undefined : initialBannerTotal ?? undefined);
+
+  const handleResetAll = () => {
+    updateFilterState({ keyword: '', rfltYn: '' });
+    setResetToken((token) => token + 1);
+    resetToFirstPage(`||${pageSize}`);
+  };
+
+  const hasActiveFilter = Boolean(keyword.trim() || rfltYn);
+  const activeFilters: PromotionActiveFilterChip[] = [
+    ...(keyword.trim() ? [{ id: 'search', label: `검색어: ${keyword.trim()}`, onClear: () => { updateFilterState({ keyword: '' }); setResetToken((t) => t + 1); resetToFirstPage(`|${rfltYn}|${pageSize}`); } }] : []),
+    ...(rfltYn ? [{ id: 'rfltYn', label: `게시 상태: ${rfltYn === 'Y' ? '게시 중' : '대기 중'}`, onClear: () => { updateFilterState({ rfltYn: '' }); resetToFirstPage(`${keyword}||${pageSize}`); } }] : []),
+  ];
+  const recoveryActions: EmptyRecoveryAction[] = [
+    ...(rfltYn ? [{ id: 'clear-rfltYn', label: '전체 상태로 보기', onClick: () => { updateFilterState({ rfltYn: '' }); resetToFirstPage(`${keyword}||${pageSize}`); } }] : []),
+  ];
+  const emptyMessage = keyword.trim()
+    ? emptyResultMessage(keyword, '등록된 배너가 없습니다.')
+    : hasActiveFilter
+      ? '조건에 맞는 배너가 없습니다.'
+      : '등록된 배너가 없습니다.';
 
   const handleCreate = () => {
     if (writeLocked() || isModalOpen) return;
@@ -317,9 +381,9 @@ export function useBannerAssetsPanel({
     {
       header: '우선순위',
       accessor: (item: Banner) => (
-        <div className="w-12 h-12 rounded-lg bg-muted border-2 border-border flex items-center justify-center shadow-inner group-hover:bg-surface-inverse group-hover:text-surface-inverse-foreground transition-all duration-500">
-          <span className="font-bold text-lg font-mono tabular-nums leading-none">{item.sortOrdr}</span>
-        </div>
+        <span className="inline-flex min-w-8 items-center justify-center rounded border border-border bg-muted px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-foreground">
+          {item.sortOrdr}
+        </span>
       ),
       className: 'w-24 text-center'
     },
@@ -370,25 +434,38 @@ export function useBannerAssetsPanel({
   ) : null;
 
   const table = canReadBanners ? (
-    <StandardDataTable<Banner>
-      accessibleLabel="배너 목록"
-      columns={bannerColumns}
-      data={banners}
-      loading={isBannersLoading}
-      refreshing={isPlaceholderData && isFetching}
-      error={bannerError}
-      onRetry={() => { if (canReadBanners) void refetchBanners(); }}
-      keyField="bnrSn"
-      emptyMessage={emptyResultMessage(keyword, '등록된 배너가 없습니다.')}
-      pagination={{
-        currentPage: page,
-        totalPages: bannerPageData?.totalPage || 1,
-        // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
-        pageSize,
-        onPageSizeChange: (size) => { changePageSize(size); onPageChange(1); },
-        onPageChange
-      }}
-    />
+    <>
+      <StandardDataTable<Banner>
+        accessibleLabel="배너 목록"
+        columns={bannerColumns}
+        data={banners}
+        loading={isBannersLoading}
+        refreshing={(isPlaceholderData && isFetching) || awaitingPageReset}
+        error={bannerError}
+        onRetry={() => { if (canReadBanners) void refetchBanners(); }}
+        keyField="bnrSn"
+        emptyMessage={emptyMessage}
+        pagination={{
+          currentPage: page,
+          totalPages: bannerPageData?.totalPage || 1,
+          // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
+          pageSize,
+          onPageSizeChange: (size) => { changePageSize(size); resetToFirstPage(`${keyword}|${rfltYn}|${size}`); },
+          onPageChange: (next) => {
+            if (pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+            onPageChange(next);
+          }
+        }}
+      />
+      {!isBannersLoading && !bannerError && !isClamping && banners.length === 0 && hasActiveFilter && (
+        <EmptyRecoveryBar
+          actions={recoveryActions}
+          onResetAll={handleResetAll}
+          focusTargetRef={searchInputRef}
+          className="mt-3"
+        />
+      )}
+    </>
   ) : (
     <p role="status" className="rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
       배너 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
@@ -411,14 +488,14 @@ export function useBannerAssetsPanel({
             aria-busy={isAssetSubmitting || undefined}
             className="flex-[2]"
           >
-            <Zap size={16} className="mr-2" aria-hidden="true" /> {isAssetSubmitting ? (editingItem ? '수정 중…' : '등록 중…') : editingItem ? '자산 수정' : '배너 등록'}
+            {isAssetSubmitting ? (editingItem ? '수정 중…' : '등록 중…') : editingItem ? '자산 수정' : '배너 등록'}
           </Button>
         </div>
       }
     >
-      <div className="pt-4 p-4">
+      <div className="pt-2">
         <Form {...bannerForm}>
-          <form noValidate onSubmit={submitBannerForm} className="space-y-12">
+          <form noValidate onSubmit={submitBannerForm} className="space-y-[var(--form-gap)]">
             <FormErrorSummary
               labels={{
                 bnrNm: '배너 명칭',
@@ -429,20 +506,20 @@ export function useBannerAssetsPanel({
               }}
               onNavigate={bannerForm.focusError}
             />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-              <div className="space-y-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-4">
                 <ShadcnFormField
                   control={bannerForm.control}
                   name="bnrNm"
                   required
                   render={({ field }) => (
-                    <FormItem className="space-y-1.5 p-0.5">
-                      <FormLabel className="flex items-center gap-1.5 text-[length:var(--font-size-body)] font-medium text-foreground">배너 명칭</FormLabel>
+                    <FormItem className="space-y-1.5">
+                      <FormLabel className="text-[length:var(--font-size-body)] font-medium text-foreground">배너 명칭</FormLabel>
                       <FormControl>
-                        <Input {...field} maxLength={100} className="rounded-lg text-md font-bold tracking-tight shadow-inner" placeholder="배너 이름 입력" />
+                        <Input {...field} maxLength={100} className="h-[var(--control-h)]" placeholder="배너 이름 입력" />
                       </FormControl>
-                      <p className="text-xs font-bold text-muted-foreground px-1 mt-1 leading-relaxed">관리용 명칭입니다</p>
-                      <FormMessage className="mt-1 px-1 text-xs text-destructive-emphasis" />
+                      <p className="text-xs text-muted-foreground">관리용 명칭입니다</p>
+                      <FormMessage className="text-xs text-destructive-emphasis" />
                     </FormItem>
                   )}
                 />
@@ -450,35 +527,33 @@ export function useBannerAssetsPanel({
                   control={bannerForm.control}
                   name="linkUrl"
                   render={({ field }) => (
-                    <FormItem className="space-y-1.5 p-0.5">
-                      <FormLabel className="flex items-center gap-1.5 text-[length:var(--font-size-body)] font-medium text-foreground">랜딩 페이지</FormLabel>
-                      <div className="relative group/link">
+                    <FormItem className="space-y-1.5">
+                      <FormLabel className="text-[length:var(--font-size-body)] font-medium text-foreground">랜딩 페이지</FormLabel>
+                      <div className="relative">
                         <LinkIcon size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                         <FormControl>
-                          <Input {...field} maxLength={512} className="pl-16 rounded-lg font-mono text-xs font-bold shadow-inner" placeholder="/..." />
+                          <Input {...field} maxLength={512} className="h-[var(--control-h)] pl-9 font-mono text-xs" placeholder="/..." />
                         </FormControl>
                       </div>
-                      {/* [2026-10-26 ADR-0042] 대시보드 배너(BannerSlider)가 실제로 그리는 값만 안내한다 — 그 밖의 값은 링크가 보이지 않는다.
-                          입력의 aria-describedby 가 가리키는 설명으로 둔다(종전 문단은 id 가 없어 연결이 비어 있었다). */}
-                      <FormDescription className="text-xs font-bold text-muted-foreground px-1 mt-1 leading-relaxed">
+                      <FormDescription className="text-xs text-muted-foreground leading-relaxed">
                         사이트 안 주소(/ 로 시작) 또는 http://, https:// 주소를 넣습니다. 사이트 안 주소는 같은 창, 외부 주소는 새 창으로 열립니다.
                       </FormDescription>
-                      <FormMessage className="mt-1 px-1 text-xs text-destructive-emphasis" />
+                      <FormMessage className="text-xs text-destructive-emphasis" />
                     </FormItem>
                   )}
                 />
-                <div className="grid grid-cols-2 gap-8">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <ShadcnFormField
                     control={bannerForm.control}
                     name="sortOrdr"
                     required
                     render={({ field }) => (
-                      <FormItem className="space-y-1.5 p-0.5">
-                        <FormLabel className="flex items-center gap-1.5 text-[length:var(--font-size-body)] font-medium text-foreground">노출 순서</FormLabel>
+                      <FormItem className="space-y-1.5">
+                        <FormLabel className="text-[length:var(--font-size-body)] font-medium text-foreground">노출 순서</FormLabel>
                         <FormControl>
                           <Input {...field} {...numberInputProps(field, 0)} />
                         </FormControl>
-                        <FormMessage className="mt-1 px-1 text-xs text-destructive-emphasis" />
+                        <FormMessage className="text-xs text-destructive-emphasis" />
                       </FormItem>
                     )}
                   />
@@ -487,20 +562,20 @@ export function useBannerAssetsPanel({
                     name="rfltYn"
                     required
                     render={({ field }) => (
-                      <FormItem className="space-y-1.5 p-0.5">
-                        <FormLabel className="flex items-center gap-1.5 text-[length:var(--font-size-body)] font-medium text-foreground">자산 로드 상태</FormLabel>
+                      <FormItem className="space-y-1.5">
+                        <FormLabel className="text-[length:var(--font-size-body)] font-medium text-foreground">자산 로드 상태</FormLabel>
                         <Select onValueChange={field.onChange} value={field.value}>
                           <FormControl>
-                            <SelectTrigger className="h-[var(--control-h)] rounded-md border border-input bg-muted text-[length:var(--font-size-body)]">
+                            <SelectTrigger className="h-[var(--control-h)] rounded-md border border-input bg-background text-[length:var(--font-size-body)]">
                               <SelectValue />
                             </SelectTrigger>
                           </FormControl>
-                          <SelectContent className="rounded-lg shadow-2xl">
+                          <SelectContent>
                             <SelectItem value="Y" className="text-[length:var(--font-size-body)]">게시 중</SelectItem>
                             <SelectItem value="N" className="text-[length:var(--font-size-body)]">대기</SelectItem>
                           </SelectContent>
                         </Select>
-                        <FormMessage className="mt-1 px-1 text-xs text-destructive-emphasis" />
+                        <FormMessage className="text-xs text-destructive-emphasis" />
                       </FormItem>
                     )}
                   />
@@ -509,12 +584,12 @@ export function useBannerAssetsPanel({
                   control={bannerForm.control}
                   name="bnrExpln"
                   render={({ field }) => (
-                    <FormItem className="space-y-1.5 p-0.5">
-                      <FormLabel className="flex items-center gap-1.5 text-[length:var(--font-size-body)] font-medium text-foreground">설명</FormLabel>
+                    <FormItem className="space-y-1.5">
+                      <FormLabel className="text-[length:var(--font-size-body)] font-medium text-foreground">설명</FormLabel>
                       <FormControl>
-                        <textarea {...field} maxLength={4000} className="w-full min-h-[120px] p-6 rounded-lg border-2 border-input bg-muted text-xs font-bold focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden resize-none shadow-inner" placeholder="배너 자산 용도 및 노출 조건 설명" />
+                        <textarea {...field} maxLength={4000} className="w-full min-h-[120px] p-3 rounded-md border border-input bg-background text-[length:var(--font-size-body)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden resize-y" placeholder="배너 자산 용도 및 노출 조건 설명" />
                       </FormControl>
-                      <FormMessage className="mt-1 px-1 text-xs text-destructive-emphasis" />
+                      <FormMessage className="text-xs text-destructive-emphasis" />
                     </FormItem>
                   )}
                 />
@@ -545,8 +620,30 @@ export function useBannerAssetsPanel({
       label="배너 명칭"
       placeholder="배너 명칭을 입력하세요"
       value={keyword}
-      onSearch={(next) => { setKeyword(next); onPageChange(1); }}
-    />
+      resetToken={resetToken}
+      inputRef={searchInputRef}
+      clearable
+      resetOnEscape
+      showDraftNotice
+      onSearch={(next) => { updateFilterState({ keyword: next }); resetToFirstPage(`${next}|${rfltYn}|${pageSize}`); }}
+      onReset={hasActiveFilter ? handleResetAll : undefined}
+    >
+      <FilterSelect
+        label="게시 상태"
+        id="banner-rflt-filter"
+        value={rfltYn}
+        onChange={(event) => {
+          const next = event.target.value;
+          updateFilterState({ rfltYn: next });
+          resetToFirstPage(`${keyword}|${next}|${pageSize}`);
+        }}
+        className="w-full sm:w-40"
+      >
+        <option value="">전체 상태</option>
+        <option value="Y">게시 중</option>
+        <option value="N">대기 중</option>
+      </FilterSelect>
+    </KeywordFilter>
   ) : undefined;
 
   return {
@@ -555,6 +652,8 @@ export function useBannerAssetsPanel({
     error: canReadBanners ? bannerError : null,
     createButton,
     filter,
+    activeFilters: canReadBanners ? activeFilters : undefined,
+    hasActiveFilter: canReadBanners && hasActiveFilter,
     table,
     modal,
   };

@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
 import BannerAdminClient from '../BannerAdminClient';
 import { NOTICE_POPUP_FRAME_CLASS, NOTICE_POPUP_PANEL_CLASS } from '@/app/components/dashboard/PopupManager';
 import type { Popup } from '@/types/foundation/banner';
@@ -126,6 +127,8 @@ const frame = (id: 'desktop' | 'phone') => screen.getByTestId(`popup-preview-${i
 describe('팝업 편집 미리보기', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    purgeSessionListState();
+    window.sessionStorage.clear();
     mocks.getBanners.mockResolvedValue(EMPTY_PAGE);
     mocks.getPopups.mockResolvedValue({ ...EMPTY_PAGE, list: [SAVED_POPUP], total: 1 });
     mocks.requestRaw.mockImplementation(async (request: { method: string }) => ({

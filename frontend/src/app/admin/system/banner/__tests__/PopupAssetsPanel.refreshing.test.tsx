@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import type { Popup } from '@/types/foundation/banner';
 import type { PageResponse } from '@/types/foundation/system';
@@ -75,6 +76,8 @@ const listTable = () => screen.getByRole('table', { name: '팝업 목록' });
 describe('팝업 목록 — 쪽을 옮기는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    purgeSessionListState();
+    window.sessionStorage.clear();
   });
 
   it('다음 쪽 응답을 기다리는 동안 직전 쪽 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {

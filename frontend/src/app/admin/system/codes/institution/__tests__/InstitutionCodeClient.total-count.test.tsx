@@ -2,6 +2,7 @@ import type { PropsWithChildren, ReactNode } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
 import InstitutionCodeClient from '../InstitutionCodeClient';
 
 /**
@@ -32,12 +33,12 @@ vi.mock('@/services/foundation/system/CodeAdminService', () => ({
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['INST_CODE_READ'], authorizationVersion: 'v1' } }) }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
-// 셸과 표의 계약은 각자의 시험이 본다. 여기서는 이 화면이 셸에 넘기는 총 건수만 본다(탭 전환 단추는 actions 에 있다).
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ totalCount, actions, children }: PropsWithChildren<{ totalCount?: number; actions?: ReactNode }>) => (
+  WorkListPage: ({ totalCount, actions, navigation, children }: PropsWithChildren<{ totalCount?: number; actions?: ReactNode; navigation?: ReactNode }>) => (
     <main>
       <output data-testid="shell-total-count">{totalCount === undefined ? '없음' : String(totalCount)}</output>
       {actions}
+      {navigation}
       {children}
     </main>
   ),
@@ -67,6 +68,8 @@ function renderList(initialData?: Parameters<typeof InstitutionCodeClient>[0]['i
 describe('공공기관 코드 — 셸 툴바의 총 건수', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    purgeSessionListState();
+    window.sessionStorage.clear();
     nav.params = new URLSearchParams();
     nav.listener = undefined;
     nav.replace.mockImplementation((url: string) => {

@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
 import BannerAdminClient from '../BannerAdminClient';
 
 /*
@@ -172,6 +173,8 @@ function deferred<T>() {
 describe('BannerAdminClient useAppForm 소비', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    purgeSessionListState();
+    window.sessionStorage.clear();
     mocks.query = '';
     mocks.confirm.mockResolvedValue(true);
     mocks.getBanners.mockResolvedValue(EMPTY_PAGE);

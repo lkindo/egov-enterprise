@@ -2,6 +2,7 @@ import { AxiosRequestConfig } from 'axios';
 import { ApiService } from '@/services/core/ApiService';
 import { PageResponse, SearchParams } from '@/types/foundation/system';
 import { Popup } from '@/types/foundation/banner';
+import type { operations } from '@/types/generated-api';
 import type { GeneratedOperationRequest } from '@/types/generated-operations';
 import {
   createPopupOperation,
@@ -14,12 +15,17 @@ import {
 /** 저장 입력은 조회 식별자·감사 필드를 제외한 생성 요청 계약을 따른다. */
 export type PopupInput = GeneratedOperationRequest<'createPopup'>;
 
+type PopupListParams = SearchParams & Pick<NonNullable<operations['getPopups']['parameters']['query']>, 'postingState'>;
+
 /**
  * 팝업창 관리 서비스 (Admin)
  */
 class PopupAdminService extends ApiService {
   /** 팝업창 목록 조회 */
-  async getPopupList(params?: SearchParams, config?: AxiosRequestConfig): Promise<PageResponse<Popup>> {
+  async getPopupList(
+    params?: PopupListParams,
+    config?: AxiosRequestConfig,
+  ): Promise<PageResponse<Popup>> {
     const generatedConfig = config ? { ...config } : undefined;
     if (generatedConfig) delete generatedConfig.params;
     return this.executeGenerated(getPopupsOperation, {
@@ -27,6 +33,7 @@ class PopupAdminService extends ApiService {
         ...(params?.searchWrd !== undefined || params?.searchKeyword !== undefined || params?.keyword !== undefined
           ? { searchWrd: params.searchWrd ?? params.searchKeyword ?? params.keyword }
           : {}),
+        ...(params?.postingState ? { postingState: params.postingState } : {}),
         ...(params?.page !== undefined ? { page: params.page } : {}),
         ...(params?.size !== undefined ? { size: params.size } : {}),
       },

@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { purgeSessionListState } from '@/lib/hooks/use-session-list-state';
 import AdministCodeClient from '../AdministCodeClient';
 
 const mocks = vi.hoisted(() => ({
@@ -139,6 +140,8 @@ function deferred<T>() {
 describe('AdministCodeClient useAppForm 소비', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    purgeSessionListState();
+    window.sessionStorage.clear();
     mocks.query = '';
     mocks.confirm.mockResolvedValue(true);
     mocks.createAdministCode.mockResolvedValue({});
@@ -238,8 +241,8 @@ describe('AdministCodeClient useAppForm 소비', () => {
     try {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
-      queryClient.setQueryData(['administ-codes', '', 1, 10], EMPTY_PAGE);
-      queryClient.setQueryData(['administ-codes', '', 2, 10], EMPTY_PAGE);
+      queryClient.setQueryData(['administ-codes', '', '', '', 1, 10], EMPTY_PAGE);
+      queryClient.setQueryData(['administ-codes', '', '', '', 2, 10], EMPTY_PAGE);
       render(<QueryClientProvider client={queryClient}><AdministCodeClient initialData={EMPTY_PAGE} /></QueryClientProvider>);
 
       fireEvent.click(screen.getByRole('button', { name: /신규 등록/ }));
@@ -248,7 +251,7 @@ describe('AdministCodeClient useAppForm 소비', () => {
 
       await waitFor(() => expect(mocks.createAdministCode).toHaveBeenCalledTimes(1));
       await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['administ-codes'] }));
-      expect(queryClient.getQueryState(['administ-codes', '', 2, 10])?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(['administ-codes', '', '', '', 2, 10])?.isInvalidated).toBe(true);
     } finally {
       mocks.permissions = ['ADMCODE_CREATE', 'ADMCODE_UPDATE', 'ADMCODE_DELETE'];
     }
