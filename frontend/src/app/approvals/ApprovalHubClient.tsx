@@ -23,6 +23,7 @@ import { MasterDetailPage } from '@/app/components/patterns/master-detail-page';
 import { TabPanel } from '@/app/components/ui/standard-tabs';
 import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { ResultSort } from '@/app/components/patterns/result-sort';
 import { PeriodFilter, EMPTY_PERIOD, type PeriodValue } from '@/app/components/patterns/period-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { ApprovalDraftDialog } from './ApprovalDraftDialog';
@@ -293,7 +294,6 @@ function useApprovalQueue({
  */
 export default function ApprovalHubClient() {
   const statusFilterId = useId();
-  const sortId = useId();
   const { toast } = useToast();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
@@ -590,6 +590,17 @@ export default function ApprovalHubClient() {
         />
       )}
       masterTitle={TAB_LABELS[activeTab]}
+      masterTools={canReadApprovals && (
+        <ResultSort
+          label="결재 문서 정렬"
+          value={sortDir === 'asc' ? 'asc' : ''}
+          options={[
+            { value: '', label: '최신순' },
+            { value: 'asc', label: '오래된순' },
+          ]}
+          onChange={(next) => applyListFilter(() => setSortDir(next))}
+        />
+      )}
       masterDescription={
         !canReadApprovals
           ? undefined
@@ -643,21 +654,6 @@ export default function ApprovalHubClient() {
                 </NativeSelect>
               </div>
             )}
-            <div className="space-y-1">
-              <label htmlFor={sortId} className="block text-[length:var(--font-size-body)] font-medium">정렬</label>
-              <NativeSelect
-                id={sortId}
-                value={sortDir}
-                onChange={(event) => {
-                  const next = event.target.value as '' | 'asc' | 'desc';
-                  applyListFilter(() => setSortDir(next));
-                }}
-                className="px-2"
-              >
-                <option value="">최신 문서 먼저</option>
-                <option value="asc">오래된 문서 먼저</option>
-              </NativeSelect>
-            </div>
           </KeywordFilter>
           {bulkEligible.length > 1 && (
             <section className="space-y-2 rounded-md border border-border p-3" aria-label="여러 건 승인">

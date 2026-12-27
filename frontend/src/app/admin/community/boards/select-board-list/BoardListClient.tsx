@@ -29,6 +29,7 @@ import { NOTICE_BOARD_ID } from '@/config/board-ids';
 
 // Import refactored components
 import { BoardListFilters } from './components/BoardListFilters';
+import { BoardListToolbar } from './components/BoardListToolbar';
 import { BoardPagination } from './components/BoardPagination';
 import { 
   HubTemplate, 
@@ -129,25 +130,31 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  const { toast } = useToast();
  const likeFlight = useSingleFlight<number>();
 
- // 필터 로컬 상태 관리 (사용자 입력용)
- const [searchWrd, setSearchWrd] = useState(searchParams.get('searchWrd') || "");
- const [searchCnd, setSearchCnd] = useState(searchParams.get('searchCnd') || "0");
- const [orderBy, setOrderBy] = useState(searchParams.get('orderBy') || "date");
+ // 조회와 입력 복원 모두 검증을 통과한 URL 조건만 쓴다.
+ const querySearchWrd = searchParams.get('searchWrd') || "";
+ const querySearchCnd = searchParams.get('searchCnd') || "0";
+ const queryOrderBy = searchParams.get('orderBy') || "date";
+ const queryPage = Number(searchParams.get('page')) || 1;
+ const queryStartDateValue = fromQueryDate(searchParams.get('startDate'));
+ const queryEndDateValue = fromQueryDate(searchParams.get('endDate'));
+ const queryStartDate = queryStartDateValue ? toQueryDate(queryStartDateValue) : null;
+ const queryEndDate = queryEndDateValue ? toQueryDate(queryEndDateValue) : null;
+ const queryHasPeriod = Boolean(queryStartDate || queryEndDate);
 
- const [startDate, setStartDate] = useState<Date | undefined>(fromQueryDate(searchParams.get('startDate')));
- const [endDate, setEndDate] = useState<Date | undefined>(fromQueryDate(searchParams.get('endDate')));
-
-  // URL 파라미터 변경 시 렌더 도중 로컬 상태 동기화
-  const searchParamsString = searchParams.toString();
-  const [prevParamsString, setPrevParamsString] = useState(searchParamsString);
-  if (searchParamsString !== prevParamsString) {
-    setPrevParamsString(searchParamsString);
-    setSearchWrd(searchParams.get('searchWrd') || "");
-    setSearchCnd(searchParams.get('searchCnd') || "0");
-    setOrderBy(searchParams.get('orderBy') || "date");
-    setStartDate(fromQueryDate(searchParams.get('startDate')));
-    setEndDate(fromQueryDate(searchParams.get('endDate')));
-  }
+ // 정렬이나 쪽만 바뀌면 아직 조회하지 않은 입력을 유지한다.
+ const [searchWrd, setSearchWrd] = useState(querySearchWrd);
+ const [searchCnd, setSearchCnd] = useState(querySearchCnd);
+ const [startDate, setStartDate] = useState(queryStartDateValue);
+ const [endDate, setEndDate] = useState(queryEndDateValue);
+ const filterKey = JSON.stringify([bbsId, querySearchWrd, querySearchCnd, queryStartDate, queryEndDate]);
+ const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+ if (filterKey !== prevFilterKey) {
+   setPrevFilterKey(filterKey);
+   setSearchWrd(querySearchWrd);
+   setSearchCnd(querySearchCnd);
+   setStartDate(queryStartDateValue);
+   setEndDate(queryEndDateValue);
+ }
 
  /*
    [2026-09-04] 목록 URL 조립을 이 헬퍼 하나로 모았다(ADR-0009).
@@ -194,7 +201,7 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
      bbsId,
      searchWrd,
      searchCnd: searchCnd !== '0' ? searchCnd : undefined,
-     orderBy: orderBy !== 'date' ? orderBy : undefined,
+     orderBy: queryOrderBy !== 'date' ? queryOrderBy : undefined,
      startDate: startDate ? toQueryDate(startDate) : undefined,
      endDate: endDate ? toQueryDate(endDate) : undefined,
      page: '1', // 검색 시 1페이지로 이동
@@ -205,14 +212,13 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  const handleReset = () => {
    setSearchWrd("");
    setSearchCnd("0");
-   setOrderBy("date");
    setStartDate(undefined);
    setEndDate(undefined);
    router.replace(`${pathname}?bbsId=${encodeURIComponent(bbsId)}`);
  };
 
- const handlePageChange = (page: number) => {
-   const params = buildListParams({ page: page.toString() });
+ const handlePageChange = (page: number, orderBy = queryOrderBy) => {
+   const params = buildListParams({ bbsId, page: page.toString(), orderBy: orderBy !== 'date' ? orderBy : undefined });
    router.replace(`${pathname}?${params.toString()}`);
  };
 
@@ -233,27 +239,8 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  const likesOpen = canPermission(user, 'BOARD_LIKE') && masterInfo?.inUse !== false && masterInfo?.rcmdtnUseYn !== 'N';
  const tmpltId = masterInfo?.tmpltId || 'TMPLT_LIST';
 
- // 실제 API 요청에 사용할 파라미터들 (URL 파라미터를 최우선으로 함)
- const querySearchWrd = searchParams.get('searchWrd') || "";
- const querySearchCnd = searchParams.get('searchCnd') || "0";
- const queryOrderBy = searchParams.get('orderBy') || "date";
- const queryPage = Number(searchParams.get('page')) || 1;
- // [2026-09-27 DIP B5 F9] 기간만 고른 0건도 '조건에 맞는 글 없음' 이다(G15). 목록 조회와 같은 판정으로 읽는다.
- const queryHasPeriod = Boolean(fromQueryDate(searchParams.get('startDate')) || fromQueryDate(searchParams.get('endDate')));
- /*
-   [2026-09-05] 서버로 보내는 값도 **검증을 통과한 것만** 쓴다.
-
-   종전에는 화면 상태(startDate)와 조회 조건(queryStartDate)이 URL 을 각자 읽었다. 검증을
-   화면 쪽에만 넣으면 `?startDate=bogus` 에서 **필터 칩은 비어 있는데 조회는 400** 이 되어
-   사용자가 이유를 알 수 없는 상태가 된다. 한 번 검증해 두 경로가 같은 값을 쓴다.
- */
- const queryStartDateValue = fromQueryDate(searchParams.get('startDate'));
- const queryEndDateValue = fromQueryDate(searchParams.get('endDate'));
- const queryStartDate = queryStartDateValue ? toQueryDate(queryStartDateValue) : null;
- const queryEndDate = queryEndDateValue ? toQueryDate(queryEndDateValue) : null;
-
  // 필터가 적용된 상태인지 확인 (SSR 캐시 무효화 판단용)
- const hasFilter = !!querySearchWrd || querySearchCnd !== '0' || queryOrderBy !== 'date' || !!queryStartDate || !!queryEndDate;
+ const hasFilter = !!querySearchWrd || querySearchCnd !== '0' || queryOrderBy !== 'date' || queryHasPeriod;
   
  /*
    [2026-09-26 DIP V6] 캘린더 템플릿은 보이는 달을 **행사일 기준**으로 조회한다.
@@ -506,8 +493,7 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  ]}
  />
 
- {/* 골격 G1 — 제목·설명·총계·주요 액션을 헤더 한 겹이 소유한다(카탈로그 §3).
-     종전에는 같은 게시판 이름을 페이지 제목과 카드 제목이 각각 크게 두 번 찍었다. */}
+ {/* 게시판 이름과 주요 동작은 머리에 한 번만 두고, 건수는 목록의 정렬 도구 옆에 둔다. */}
  <div className="flex flex-col gap-3 border-b border-border pb-4 md:flex-row md:items-start md:justify-between">
    <div className="min-w-0 space-y-1">
      <div className="flex flex-wrap items-center gap-2">
@@ -525,20 +511,6 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
          사용 안 함 게시판입니다. 이용자에게 닫혀 있고, 운영자는 글을 정리할 수 있습니다.
        </p>
      )}
-     {/* 감사 P1-5: 조회가 실패한 상태에서 "총 0개"라고 단정하지 않는다. 받은 값이 없을 때(필터·캘린더 첫 조회 중, 오프라인 멈춤)도
-         수를 모르므로 숫자 문장을 내지 않는다.
-         [2026-10-26 ADR-0043 UX-15] 조건(검색어·기간)이 걸린 수는 게시판 전체가 아니라 검색 결과다. 캘린더는 보이는 달의 일정 수다. */}
-     <p className="text-xs text-muted-foreground">
-       {listError
-         ? '게시글 수를 확인할 수 없습니다.'
-         : loading || data === undefined
-           ? null
-           : isCalendar
-             ? <>이 달의 일정 <span className="font-semibold tabular-nums text-foreground">{(totalCount || 0).toLocaleString()}건</span></>
-             : querySearchWrd || queryHasPeriod
-               ? <>검색 결과 <span className="font-semibold tabular-nums text-foreground">{(totalCount || 0).toLocaleString()}건</span></>
-               : <>총 <span className="font-semibold tabular-nums text-foreground">{(totalCount || 0).toLocaleString()}개</span>의 게시글이 등록되어 있습니다.</>}
-     </p>
    </div>
    {/* [2026-10-26 ADR-0043 UX-15] 이동 동작은 링크 하나다 — 종전에는 링크 안에 단추를 넣어(Link > button) 키보드 초점이 두 번 걸리고
        보조기술이 같은 동작을 두 겹으로 읽었다. */}
@@ -565,8 +537,6 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
    setSearchWrd={setSearchWrd}
    searchCnd={searchCnd}
    setSearchCnd={setSearchCnd}
-   orderBy={orderBy}
-   setOrderBy={setOrderBy}
    startDate={startDate}
    setStartDate={setStartDate}
    endDate={endDate}
@@ -576,7 +546,14 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
    // [2026-10-26 ADR-0043 UX-13] 캘린더는 달 이동이 기간이다 — 목록용 기간 선택을 함께 두면 고른 시작일이 보이는 달을 바꿔 버린다.
    showPeriod={!isCalendar}
  />
-
+ <BoardListToolbar
+   orderBy={queryOrderBy}
+   onChange={(orderBy) => handlePageChange(1, orderBy)}
+   total={loading || data === undefined ? undefined : totalCount}
+   hasError={Boolean(listError)}
+   isCalendar={isCalendar}
+   hasSearch={Boolean(querySearchWrd || queryHasPeriod)}
+ />
 
  {/* 템플릿 렌더링 영역 */}
  {renderTemplate()}

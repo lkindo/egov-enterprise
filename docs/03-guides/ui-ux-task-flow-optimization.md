@@ -33,7 +33,7 @@ flowchart TD
 | UX01 로그인 분리 | 업무 내비게이션을 마운트하지 않는 전용 레이아웃, 페이지 초점 흐름 | ApplicationFrame·LoginClient |
 | UX02 셸 치수 | 헤더 56px, 데스크톱 사이드바 256px, 동일 높이 변수로 본문 배치 | header·sidebar·globals.css |
 | UX03 이름과 동작 | 업무/일정·사용자/부서/부재·통계·모니터링 제목을 현재 작업에 맞춤. 부재 화면에서 사용자 등록 제거 | 나의 업무(`frontend/src/app/admin/work-hub/page.tsx`·[탭 줄](../../frontend/src/components/business/work-hub/work-hub-tabs.tsx), 2026-10-12 업무 허브 분해로 `WorkHubClient` 를 나눴다)·UserOrgHubClient·IntelligenceHubClient·MonitoringHubClient |
-| UX04 지식 탐색 | 20건 단위 페이지 이동, 조회순을 서버 전체 정렬로 요청, 검색·정렬 변경 시 첫 페이지 | KnowledgeHubClient·knowledgeService |
+| UX04 지식 탐색 | 20건 단위 페이지 이동, 조회수순을 서버 전체 정렬로 요청, 검색·정렬 변경 시 첫 페이지 | KnowledgeHubClient·knowledgeService |
 | UX05 편집 손실 | 그룹·사용자 선택, 권한 영역 전환, 메뉴·링크·라우터·브라우저 이동 보호 | UnsavedChangesContext·권한 편집기 |
 | UX06 기안 모달 | 상신 중 StandardModal의 `closeDisabled` 연결 | ApprovalDraftDialog |
 | UX07 권한 화면 | 탐색을 조회 조건에서 분리. 기본정보와 기능/메뉴를 별도 저장 단위로 명시. 하단 저장 영역. 2026-10-02부터 영역 바로가기 대신 작업대 탭(화면별 권한·기능별 권한·구성원·기본 정보·변경 이력)으로 나눈다(§2.1) | AuthorizationGroupEditor |

@@ -138,6 +138,21 @@ describe('BoardListClient empty state (DIP B5 F9 · G15)', () => {
     expect(screen.getByRole('note')).toHaveTextContent('사용 안 함 게시판입니다. 이용자에게 닫혀 있고, 운영자는 글을 정리할 수 있습니다.');
   });
 
+  it('게시글 정렬은 적용된 조회 조건을 보존하고 첫 쪽으로 이동한다', async () => {
+    mocks.params.set('searchWrd', '적용됨');
+    mocks.params.set('startDate', '2026-09-01');
+    mocks.params.set('page', '3');
+    mocks.params.set('orderBy', 'views');
+    mocks.boardList.data = { list: [{ pstSn: 1 }], total: 25, totalPage: 3 };
+    await renderList();
+    expect(screen.getByRole('button', { name: '조회수순', pressed: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '댓글순' }));
+    const target = new URL(mocks.replace.mock.calls.at(-1)![0], 'https://example.test');
+    expect(Object.fromEntries(target.searchParams)).toEqual({
+      bbsId: 'BBS-1', searchWrd: '적용됨', startDate: '2026-09-01', page: '1', orderBy: 'comments',
+    });
+  });
+
   it.each(['조건 지우기', '필터 초기화'])('%s는 게시판 ID만 한 값으로 보존한다', async name => {
     const id = '게시판&tab=review#1+2';
     mocks.params.set('bbsId', id);
@@ -203,7 +218,7 @@ describe('BoardListClient empty state (DIP B5 F9 · G15)', () => {
   it('조건 없이 0건이면 게시글이 아직 없다고 말한다', async () => {
     await renderList();
     expect(screen.getByText('게시글이 아직 없습니다.')).toBeInTheDocument();
-    expect(screen.getByText(/게시글이 등록되어 있습니다/)).toHaveTextContent('총 0개의 게시글이 등록되어 있습니다.');
+    expect(screen.getByRole('group', { name: '결과 도구' })).toHaveTextContent('총 0개의 게시글이 등록되어 있습니다.');
   });
 
   it('기간만 고른 0건은 조건에 맞는 글이 없다고 말하고 필터 초기화를 준다', async () => {

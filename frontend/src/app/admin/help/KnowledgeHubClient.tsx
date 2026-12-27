@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Plus,
+  Plus, Square, SquareCheck,
   Library, BookOpen, MessageCircleQuestion,
   TrendingUp, History,
   User, Eye, Settings2, AlertTriangle, RefreshCcw, ChevronRight, List,
@@ -35,6 +35,7 @@ import { hubTabsKnowledge } from '@/extensions/generated-hub-tabs-knowledge';
 import { userFacingErrorMessage } from '@/lib/safe-error-log';
 import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { ResultSort } from '@/app/components/patterns/result-sort';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
@@ -428,23 +429,44 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
             onSearch={setSearchQuery}
             onReset={handleResetFilters}
           >
-            <div className="space-y-1">
-              <span className="block text-[length:var(--font-size-body)] font-medium">정렬</span>
-              <div role="group" aria-label="문서 정렬" className="flex flex-wrap items-center gap-2">
-                <FilterButton active={sortBy === 'latest'} onClick={() => setSortBy('latest')} label="최신순" />
-                <FilterButton active={sortBy === 'views'} onClick={() => setSortBy('views')} label="조회순" />
-                {activeCategory === 'QNA' && <FilterButton active={unsolvedOnly} onClick={toggleUnsolvedOnly} label="미해결만" />}
-              </div>
-            </div>
+            {activeCategory === 'QNA' && (
+              <Button
+                type="button"
+                variant="outline"
+                aria-pressed={unsolvedOnly}
+                onClick={toggleUnsolvedOnly}
+                className="gap-1.5 aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:font-bold aria-pressed:text-foreground"
+              >
+                {unsolvedOnly ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />}
+                미해결만
+              </Button>
+            )}
           </KeywordFilter>
         }
         toolbarActions={
-          <div className="flex items-center gap-2">
-            <span role="status" className="text-[length:var(--font-size-body)] text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-2">
+            <span role="status" className="text-[length:var(--font-size-body)] text-muted-foreground empty:sr-only">
               {isArticlesError ? '조회 실패' : isSearching ? '검색 중…' : ''}
             </span>
-            <Button variant="outline" size="sm" aria-label="지식 문서 목록 새로고침" onClick={() => void refetchArticles()}>
-              <RefreshCcw size={14} aria-hidden="true" /> 새로고침
+            <ResultSort
+              label="문서 정렬"
+              value={sortBy}
+              options={[
+                { value: 'latest', label: '최신순' },
+                { value: 'views', label: '조회수순' },
+              ]}
+              onChange={setSortBy}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="max-sm:size-[var(--control-h-sm)]"
+              aria-label="지식 문서 목록 새로고침"
+              onClick={() => void refetchArticles()}
+            >
+              <RefreshCcw size={14} aria-hidden="true" />
+              <span className="max-sm:sr-only">새로고침</span>
             </Button>
           </div>
         }
@@ -647,24 +669,6 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
       </WorkListPage>
 
     </>
-  );
-}
-
-function FilterButton({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "h-[var(--control-h)] rounded-md border px-3 text-[length:var(--font-size-body)] font-medium transition-colors",
-        active
-          ? "border-primary bg-primary text-primary-foreground"
-          : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
-      )}
-    >
-      {label}
-    </button>
   );
 }
 
