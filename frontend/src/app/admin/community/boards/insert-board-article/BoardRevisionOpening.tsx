@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
+import { useBoardMenu } from '../use-board-menu';
 import { useAutoSaveDraft } from '@/hooks/use-auto-save-draft';
 import { removeMissingBoardMedia } from '@/lib/attachments/board-media';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
@@ -38,6 +39,7 @@ export function BoardRevisionOpening({ initialData, bbsId, pstSn, pstRvsnSn }: {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const menu = useBoardMenu(bbsId);
   const userKey = user?.esntlId ?? user?.id;
   const atchFileSn = initialData.atchFileSn ?? undefined;
   const draftScope = useMemo(() => (userKey
@@ -97,7 +99,7 @@ export function BoardRevisionOpening({ initialData, bbsId, pstSn, pstRvsnSn }: {
   };
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold tracking-tight text-foreground">게시글 수정</h1>
+      <h1 className="text-xl font-bold tracking-tight text-foreground">{menu.name ? `${menu.name} 글 수정` : '게시글 수정'}</h1>
       {userKey && choice === null ? (
         <BoardRevisionDraftPrompt onCancel={back} onDraft={() => setChoice('draft')} onRevision={() => setChoice('revision')} />
       ) : content.isError && !content.isFetching ? (

@@ -27,7 +27,13 @@ const mocks = vi.hoisted(() => ({
   signedOut: false,
 }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }), notFound: mocks.notFound }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mocks.push }),
+  usePathname: () => '/survey/1',
+  useSearchParams: () => new URLSearchParams(),
+  notFound: mocks.notFound,
+}));
+vi.mock('@/services/business/user/MenuService', () => ({ menuService: { getHeadMenus: async () => [] } }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
     user: mocks.authLoading || mocks.signedOut ? null : { id: 'tester', permissions: mocks.permissions, authorizationVersion: 'test' },
@@ -758,8 +764,8 @@ describe('설문 상세 서버 초기 조회', () => {
       expect(mocks.getQuestions).toHaveBeenCalledWith(1);
       resolveQuestions(QUESTIONS);
       resolveSurvey(OPEN_SURVEY);
-      const page = await pending;
-
+      const [breadcrumb, page] = (await pending).props.children;
+      expect(breadcrumb.props.currentLabel).toBe('설문 응답');
       expect(page.type).toBe(SurveyDetailClient);
       // 첫 자료와 같은 요청의 사용자를 함께 넘긴다 — 화면은 지금 사용자와 다르면 첫 자료를 쓰지 않는다.
       expect(page.props).toEqual({
@@ -779,9 +785,11 @@ describe('설문 상세 서버 초기 조회', () => {
     else mocks.getQuestions.mockRejectedValueOnce(new Error('server questions unavailable'));
 
     const page = await SurveyDetailPage({ params: Promise.resolve({ id: '1' }) });
-    expect(page.props.initialSurvey).toEqual(failed === 'survey' ? undefined : OPEN_SURVEY);
-    expect(page.props.initialQuestions).toEqual(failed === 'questions' ? undefined : QUESTIONS);
-    expect(page.props.srvySn).toBe(1);
+    const [, detail] = page.props.children;
+    expect(detail.type).toBe(SurveyDetailClient);
+    expect(detail.props.initialSurvey).toEqual(failed === 'survey' ? undefined : OPEN_SURVEY);
+    expect(detail.props.initialQuestions).toEqual(failed === 'questions' ? undefined : QUESTIONS);
+    expect(detail.props.srvySn).toBe(1);
 
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     if (failed === 'questions') {

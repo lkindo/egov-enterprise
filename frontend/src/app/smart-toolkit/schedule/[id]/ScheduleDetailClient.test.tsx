@@ -7,7 +7,12 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(), confirm: vi.fn(), toast: vi.fn(), get: vi.fn(), update: vi.fn(), remove: vi.fn(), removeFollowing: vi.fn(), permissions: [] as string[],
 }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, back: vi.fn() }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mocks.push, back: vi.fn() }),
+  usePathname: () => '/smart-toolkit/schedule/1',
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('@/services/business/user/MenuService', () => ({ menuService: { getHeadMenus: async () => [] } }));
 vi.mock('@/contexts/AuthContext', () => {
   const auth = () => ({ user: { id: 'me', permissions: mocks.permissions, authorizationVersion: 'v1' } });
   return { useAuth: auth, useOptionalAuth: auth };

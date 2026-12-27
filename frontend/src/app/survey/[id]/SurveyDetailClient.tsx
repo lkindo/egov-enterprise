@@ -2,9 +2,8 @@
 
 import { useRef, useState } from 'react';
 import { getHttpStatus, isConflictError } from '@/lib/query/list-query-defaults';
-import { useRouter } from 'next/navigation';
+import { BackToListButton } from '@/app/components/navigation/BackToListButton';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
@@ -70,7 +69,6 @@ export default function SurveyDetailClient({
   initialPrincipal?: InitialDataPrincipal | null;
   initialTodayYmd?: string;
 }) {
-  const router = useRouter();
   const { toast } = useToast();
   const { user, loading: authLoading } = useAuth();
   /*
@@ -266,13 +264,10 @@ export default function SurveyDetailClient({
   };
 
   return (
-    <div className="container mx-auto py-8 max-w-5xl space-y-6">
-      <div className="flex items-center space-x-4">
-        <Button variant="ghost" size="icon" aria-label="설문 목록으로" onClick={() => router.push('/survey')}>
-          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-        </Button>
+    <div className="space-y-6 pb-8">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-3xl font-bold tracking-tight">설문 응답</h1>
+          <h1 className="text-xl font-bold tracking-tight">설문 응답</h1>
           {/* 종전에는 제목 자리에 일련번호만 있었다 — 사용자는 어떤 설문인지 번호로 알 수 없다. */}
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {isSurveyLoading ? (
@@ -299,6 +294,7 @@ export default function SurveyDetailClient({
             )}
           </p>
         </div>
+        <BackToListButton fallback="/survey" origins={['/survey']} size="sm" className="shrink-0" />
       </div>
 
       <section aria-labelledby="survey-response-heading" className="space-y-4">

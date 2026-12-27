@@ -437,7 +437,7 @@ export default function NoteHubClient() {
     <WorkListPage
       title="쪽지함"
       description={canSend ? '받은 쪽지와 보낸 쪽지를 조회하고 새 쪽지를 보냅니다.' : '받은 쪽지와 보낸 쪽지를 조회합니다.'}
-      breadcrumbItems={[{ label: '협업지원' }, { label: '쪽지관리' }]}
+      breadcrumbItems={[{ label: '소통·지식' }, { label: '메시지·연락처' }, { label: '쪽지함' }]}
       filterStateKey="note-hub"
       activeFilters={activeFilters}
       totalCount={knownTotal}

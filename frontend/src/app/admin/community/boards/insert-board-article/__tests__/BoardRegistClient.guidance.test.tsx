@@ -10,6 +10,10 @@ import { boardPostKeys } from '@/queries/board-post-keys';
 import { commentKeys } from '@/queries/comment-query-options';
 import { communityKeys } from '@/queries/community-keys';
 import { knowledgeKeys } from '@/queries/knowledge-keys';
+import { menuKeys } from '@/queries/menu-keys';
+import { COMMUNITY_BOARD_ID, HELP_FAQ_BOARD_ID, QNA_BOARD_ID, WIKI_BOARD_ID } from '@/config/board-ids';
+import { findActiveMenu } from '@/lib/navigation/active-menu';
+import { recordRoute, resetRouteHistory } from '@/lib/navigation/previous-route';
 
 /**
  * [2026-10-26 ADR-0043 1차 UX-06·07·08·09] 작성 화면의 안내와 미저장 보호.
@@ -112,6 +116,7 @@ vi.mock('@/app/components/ui/standard-file-uploader', () => ({
 
 function renderSubject(props: Partial<React.ComponentProps<typeof BoardRegistClient>> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(menuKeys.head(['writer', 'test-v1']), hubMenus);
   return render(
     <QueryClientProvider client={client}>
       <BoardRegistClient bbsId="BBSMSTR_GUIDE_TEST" {...props} />
@@ -271,6 +276,56 @@ describe('UX-08 본문 상한과 첨부 총량', () => {
   it('첨부 안내가 저장 한 번의 전체 크기 상한을 말한다', () => {
     renderSubject();
     expect(screen.getByText(/한 번 저장할 때 새로 올리는 파일은 본문 이미지·영상을 합쳐 모두 50MB까지입니다/)).toBeInTheDocument();
+  });
+});
+
+const destinations = [
+  [COMMUNITY_BOARD_ID, '커뮤니티', '/admin/help?tab=COMMUNITY'],
+  [QNA_BOARD_ID, '질의응답', '/admin/help/faq?tab=QNA'],
+  [HELP_FAQ_BOARD_ID, '자주 묻는 질문', '/admin/help/faq?tab=FAQ'],
+  [WIKI_BOARD_ID, '엔터프라이즈 위키', '/admin/help/faq?tab=WIKI'],
+] as const;
+const hubMenus = destinations.map(([, menuNm, modernRoute], index) => ({
+  menuNo: index + 1, menuNm, modernRoute, upMenuSn: 0, menuOrdr: index + 1,
+}));
+
+describe('게시판과 메뉴 연결', () => {
+  it.each(destinations)('%s 작성과 상세가 같은 메뉴를 가리키고 직접 연 화면에서도 목록으로 간다', (bbsId, name, href) => {
+    resetRouteHistory();
+    const query = new URLSearchParams({ bbsId });
+    for (const page of ['detail', 'insert-board-article', 'select-board-list']) {
+      expect(findActiveMenu(hubMenus, `/admin/community/boards/${page}`, query)?.path.at(-1)?.menuNm).toBe(name);
+    }
+    mocks.meta = { requiredEditPermissions: [], bbsTtl: '내부 게시판' };
+    renderSubject({ bbsId });
+    expect(screen.getByRole('heading', { level: 1, name: `${name} 글쓰기` })).toBeVisible();
+    expect(screen.getByText('내부 게시판')).not.toBeVisible();
+    fireEvent.click(screen.getByText('게시 위치 확인'));
+    expect(screen.getByText('내부 게시판')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '목록으로' }));
+    expect(mocks.push).toHaveBeenCalledWith(href);
+    expect(mocks.back).not.toHaveBeenCalled();
+  });
+
+  it('질의응답 목록에서 열었다면 검색 조건이 남은 이전 화면으로 돌아간다', () => {
+    try {
+      recordRoute('/admin/help/faq');
+      recordRoute('/admin/community/boards/insert-board-article');
+      renderSubject({ bbsId: QNA_BOARD_ID });
+      fireEvent.click(screen.getByRole('button', { name: '취소' }));
+      expect(mocks.back).toHaveBeenCalledOnce();
+    } finally {
+      resetRouteHistory();
+    }
+  });
+
+  it('직접 연결된 메뉴가 우선이고 다른 화면이나 중지된 메뉴에는 지식 탭을 연결하지 않는다', () => {
+    const page = '/admin/community/boards/detail';
+    const query = new URLSearchParams({ bbsId: HELP_FAQ_BOARD_ID });
+    const direct = { menuNo: 10, menuOrdr: 10, menuNm: '공지사항', modernRoute: `/admin/community/boards/select-board-list?${query}` };
+    expect(findActiveMenu([...hubMenus, direct], page, query)?.menuNo).toBe(10);
+    expect(findActiveMenu(hubMenus, '/other', query)).toBeNull();
+    expect(findActiveMenu(hubMenus.map(item => ({ ...item, useYn: 'N' })), page, query)).toBeNull();
   });
 });
 

@@ -34,6 +34,7 @@ import SatisfactionSection from '@/components/features/satisfaction/Satisfaction
 
 import { CommentVO } from '@/types/business/comment';
 import { useReturnToList } from '@/lib/navigation/use-return-to-list';
+import { BOARD_LIST_ORIGINS, useBoardMenu } from '../use-board-menu';
 import { matchesRoute, previousRoute } from '@/lib/navigation/previous-route';
 import { qnaCategoryLabel, qnaStatusLabel } from '@/lib/board/qna-status';
 import { boardMasterKeys } from '@/queries/board-master-query-options';
@@ -48,24 +49,6 @@ import { useServerInitialData } from '@/hooks/api/use-server-initial-data';
 import type { InitialDataPrincipal } from '@/lib/auth/initial-data-principal';
 import { BOARD_DETAIL_ERROR, BOARD_DETAIL_FORBIDDEN } from './board-detail-messages';
 import { BoardRevisionsDialog } from './BoardRevisionsDialog';
-
-/**
- * 게시글 상세로 들어오는 목록 화면들. 여기서 왔으면 뒤로 가서 목록의 조건·스크롤을 살린다.
- * [2026-10-26 ADR-0043 1차 OPS-01·OPS-06] 운영 화면 게시물 탭(`/admin/community/boards/master/{bbsId}?tab=posts`)과 댓글 관리
- * (`/admin/system/comments`)도 이 상세를 연다 — 거기서 왔으면 그 화면으로 돌아간다. 운영 탭은 조건·쪽을 세션 목록 상태로, 댓글 관리는
- * 주소(page·bbsId·pstSn)로 되살린다.
- */
-const BOARD_LIST_ORIGINS = [
-  '/admin/community/boards/select-board-list',
-  '/admin/help',
-  '/cop/cmy/selectCommunityDetail/*',
-  '/search',
-  '/admin/community/board',
-  '/admin/community/boards/master/*',
-  '/admin/system/comments',
-  // [2026-10-26 ADR-0043 1차 UX-04] 도움말 센터의 1:1 문의 내역도 이 상세를 연다 — 탭·쪽·검색어는 세션 목록 상태로 되살린다.
-  '/help',
-] as const;
 
 interface BoardDetailClientProps {
   dataPromise: Promise<{
@@ -110,8 +93,8 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
   const bbsId = normalizeRouteKey(searchParams.get('bbsId'));
   // [2026-10-01] '목록으로' — 게시판 목록·지식 허브·커뮤니티·통합 검색에서 왔으면 뒤로 가 조건을 살리고,
   //   딥링크·새 탭이면 이 글의 게시판 목록으로 간다. 방문 기록 밖으로 나가는 router.back() 을 직접 부르지 않는다.
-  const listFallback = bbsId ? `/admin/community/boards/select-board-list?bbsId=${encodeURIComponent(bbsId)}` : '/admin/help';
-  const returnToList = useReturnToList({ fallback: listFallback, origins: BOARD_LIST_ORIGINS });
+  const menu = useBoardMenu(bbsId);
+  const returnToList = useReturnToList({ fallback: menu.list, origins: BOARD_LIST_ORIGINS });
   /*
     [2026-10-26 ADR-0043 1차 OPS-01·UX-16] 삭제한 뒤의 복귀 — '목록으로' 와 같은 판정이다. 목록(운영 게시물 탭 포함)에서 왔으면 뒤로 가
     그 목록의 조건·쪽을 살린다. 아니면 이 글의 게시판 목록으로 가되, 지운 글의 상세를 방문 기록에 남기지 않게 바꿔 끼운다(replace) —
@@ -123,8 +106,9 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
       router.back();
       return;
     }
-    // 목적지를 글자로 적는다 — URL 상태 census 가 목적지와 그 키(bbsId)를 읽는다(종전 push 와 같은 목적지).
-    if (bbsId) router.replace(`/admin/community/boards/select-board-list?bbsId=${encodeURIComponent(bbsId)}`);
+    if (menu.name) router.replace(menu.list);
+    // 일반 게시판의 복귀 주소와 식별자는 URL 상태 원장이 검증할 수 있도록 명시한다.
+    else if (bbsId) router.replace(`/admin/community/boards/select-board-list?bbsId=${encodeURIComponent(bbsId)}`);
     else router.replace('/admin/help');
   };
   // [PD-UX-002 Q4] 서버와 같은 키 공간을 읽는다.
@@ -445,7 +429,7 @@ export function BoardDetailClient({ dataPromise, initialPrincipal }: BoardDetail
 
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="outline" className="border-primary/30 bg-primary/15 text-xs font-medium text-foreground">
-              {masterInfo?.bbsTtl || '게시판'}
+              {menu.name || masterInfo?.bbsTtl || '게시판'}
             </Badge>
             <span className="text-xs tabular-nums text-muted-foreground">게시글 번호: {pstSn}</span>
           </div>

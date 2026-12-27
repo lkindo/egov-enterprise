@@ -97,6 +97,7 @@ vi.mock('../components/BoardTemplates', () => {
   };
 });
 vi.mock('@tanstack/react-query', () => ({
+  useQuery: () => ({ data: undefined }),
   useQueryClient: () => ({
     cancelQueries: mocks.cancelQueries,
     getQueryData: mocks.getQueryData,

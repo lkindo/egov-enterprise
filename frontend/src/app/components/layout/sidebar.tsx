@@ -11,6 +11,7 @@ import { menuService } from '@/services/business/user/MenuService';
 import { useLayout } from '@/contexts/LayoutContext';
 import { useMenuAuthorizationScope } from '@/hooks/api/use-menu-authorization-scope';
 import { menuKeys } from '@/queries/menu-keys';
+import { headMenuQuery } from '@/queries/head-menu-query';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import type { MenuInfo } from '@/types/foundation/menu';
@@ -79,11 +80,9 @@ export function Sidebar({
 
   // initialData가 실제로 있을 때만 주입한다. 빈 배열을 데이터로 확정하면 복구 query가 실행되지 않는다.
   const { data: assignedTopMenus = NO_MENUS, isError: topMenusFailed, isSuccess: topMenusLoaded, isFetching: topMenusFetching, refetch: refetchTopMenus } = useQuery({
-    queryKey: menuKeys.head(menuAuthorization.scope),
-    queryFn: () => menuService.getHeadMenus(),
+    ...headMenuQuery(menuAuthorization.scope),
     initialData: menuAuthorization.acceptsInitialMenus && resolvedMenus.length > 0 ? resolvedMenus : undefined,
     enabled: menuAuthorization.authenticated,
-    staleTime: 5 * 60 * 1000,
     placeholderData: undefined,
     throwOnError: false,
   });

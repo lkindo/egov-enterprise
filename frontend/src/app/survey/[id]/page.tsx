@@ -5,6 +5,7 @@ import { initialDataPrincipalOf } from '@/lib/auth/initial-data-principal';
 import { getServerUser } from '@/lib/auth/server-user';
 import { surveyParticipationService } from '@/services/foundation/survey/SurveyParticipationService';
 import SurveyDetailClient from './SurveyDetailClient';
+import { PageBreadcrumbSlot } from '@/app/components/patterns/page-breadcrumb-slot';
 import { notFound } from 'next/navigation';
 
 export const metadata: Metadata = {
@@ -26,12 +27,15 @@ export default async function SurveyDetailPage({ params }: { params: Promise<{ i
     getServerUser(),
   ]);
   return (
-    <SurveyDetailClient
-      srvySn={srvySn}
-      initialSurvey={survey.status === 'fulfilled' ? survey.value : undefined}
-      initialQuestions={questions.status === 'fulfilled' ? questions.value : undefined}
-      initialPrincipal={initialDataPrincipalOf(serverUser.status === 'fulfilled' ? serverUser.value : null)}
-      initialTodayYmd={getTodayYmd()}
-    />
+    <div className="container mx-auto max-w-5xl space-y-4">
+      <PageBreadcrumbSlot items={[{ label: '설문 참여', href: '/survey' }, { label: '설문 응답' }]} currentLabel="설문 응답" />
+      <SurveyDetailClient
+        srvySn={srvySn}
+        initialSurvey={survey.status === 'fulfilled' ? survey.value : undefined}
+        initialQuestions={questions.status === 'fulfilled' ? questions.value : undefined}
+        initialPrincipal={initialDataPrincipalOf(serverUser.status === 'fulfilled' ? serverUser.value : null)}
+        initialTodayYmd={getTodayYmd()}
+      />
+    </div>
   );
 }

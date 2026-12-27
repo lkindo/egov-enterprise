@@ -91,6 +91,12 @@
     "rbacMatrix": null,
     "markerBlocks": [
       {
+        "file": "src/lib/navigation/active-menu.ts",
+        "blocks": 2,
+        "step": "지식 메뉴와 게시판 하위 화면 연결",
+        "reason": "게시판을 포함하는 구성에서만 지식 허브의 탭과 게시판 번호를 대조한다."
+      },
+      {
         "file": "src/app/admin/community/templates/TemplateAdminClient.tsx",
         "blocks": 2,
         "step": "게시판 미리보기 안내",

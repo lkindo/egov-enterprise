@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { PageBreadcrumbSlot } from '@/app/components/patterns/page-breadcrumb-slot';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
@@ -30,12 +30,8 @@ export default function ScheduleDetailClient({ schdlSn }: { schdlSn: number }) {
   const deleting = editor.pendingAction?.type === 'delete';
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-6">
-      <nav aria-label="현재 위치" className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Link href={CALENDAR} className="hover:underline">일정</Link>
-        <span aria-hidden="true">/</span>
-        <span className="font-medium text-foreground">일정 상세</span>
-      </nav>
+    <div className="mx-auto max-w-4xl space-y-4 pb-6">
+      <PageBreadcrumbSlot items={[{ label: '일정', href: CALENDAR }, { label: '일정 상세' }]} currentLabel="일정 상세" />
       <Card className="border-border shadow-sm">
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4 border-b border-border pb-6">
           <h1 className="min-w-0 break-words text-xl font-bold tracking-tight">{schedule ? schedule.schdlNm || '(제목 없음)' : '일정 상세'}</h1>
