@@ -54,7 +54,7 @@ final class BoardPolicySupport {
         condition.setUseYn("Y");
         condition.setSearchCnd(searchCnd);
         condition.setSearchWrd(searchWrd);
-        condition.setOrderBy(orderBy);
+        condition.setOrderBy(parseOrderBy(orderBy));
         condition.setQnaSttsCd(qnaStatus);
         condition.setQnaCatCd(qnaCategory);
         condition.setEventDateBasis(parseDateBasis(dateBasis));
@@ -66,6 +66,19 @@ final class BoardPolicySupport {
         condition.setEndDate(parseFilterDate(endDate, "endDate", date -> date.atTime(LocalTime.MAX)));
         condition.validateDates();
         return condition;
+    }
+
+    /** 정렬 기준 허용 어휘(date·views·comments). 비면 null(기본 최신순), 그 밖의 값은 400. */
+    static String parseOrderBy(String orderBy) {
+        if (!StringUtils.hasText(orderBy)) {
+            return null;
+        }
+        String normalized = orderBy.trim();
+        return switch (normalized) {
+            case "date", "views", "comments" -> normalized;
+            default -> throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "정렬 기준은 date, views, comments 중 하나여야 합니다.");
+        };
     }
 
     static BoardSearchCondition buildGlobalSearchCondition(String trimmed, String today) {

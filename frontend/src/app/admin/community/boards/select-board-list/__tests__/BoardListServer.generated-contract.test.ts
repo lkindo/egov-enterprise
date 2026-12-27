@@ -72,7 +72,7 @@ describe('BoardListServer generated 경계', () => {
       page: 2,
       searchWrd: '검색',
       searchCnd: '0',
-      orderBy: 'latest',
+      orderBy: 'date',
     })).resolves.toStrictEqual({
       list: [],
       total: 0,
@@ -88,7 +88,7 @@ describe('BoardListServer generated 경계', () => {
         size: 10,
         searchWrd: '검색',
         searchCnd: '0',
-        orderBy: 'latest',
+        orderBy: 'date',
       },
     });
     expect(boardUserService.getBoardMeta).toHaveBeenCalledWith(
@@ -120,7 +120,7 @@ describe('BoardListServer generated 경계', () => {
   });
 
   it('목록 조회 실패는 서버가 준 사유만 넘기고, 그 밖의 오류 원문은 고정 문장으로 바꾼다', async () => {
-    const params = { bbsId: 'BBS_1', page: 1, searchWrd: '', searchCnd: '', orderBy: '' };
+    const params = { bbsId: 'BBS_1', page: 1, searchWrd: '', searchCnd: '', orderBy: 'date' as const };
     boardUserService.getBoardMeta.mockResolvedValue(null);
 
     client.getRaw.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 403'), {
@@ -143,7 +143,7 @@ describe('BoardListServer generated 경계', () => {
       page: 1,
       searchWrd: '',
       searchCnd: '',
-      orderBy: '',
+      orderBy: 'date',
     })).resolves.toStrictEqual({
       list: [],
       total: 0,

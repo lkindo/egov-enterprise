@@ -1085,7 +1085,7 @@ class BoardServiceTest {
         given(boardRepository.searchArticles(any(), any())).willReturn(Page.empty());
 
         // when
-        boardService.getBoardPosts(bbsId, "0", "word", "regDate", "2023-01-01", "2023-12-31", null, null, null, pageable, BoardPostListFilter.NONE);
+        boardService.getBoardPosts(bbsId, "0", "word", "date", "2023-01-01", "2023-12-31", null, null, null, pageable, BoardPostListFilter.NONE);
 
         // then
         verify(boardRepository)
@@ -1110,7 +1110,7 @@ class BoardServiceTest {
         given(boardMasterRepository.findById(bbsId)).willReturn(Optional.of(master));
 
         BusinessException thrown = assertThrows(BusinessException.class, () -> boardService.getBoardPosts(
-                bbsId, "0", "word", "regDate", "invalid-date", "invalid-date", null, null, null, pageable, BoardPostListFilter.NONE));
+                bbsId, "0", "word", "date", "invalid-date", "invalid-date", null, null, null, pageable, BoardPostListFilter.NONE));
 
         assertEquals(CommonErrorCode.INVALID_INPUT_VALUE, thrown.getErrorCode());
         assertTrue(thrown.getMessage().contains("yyyy-MM-dd"), "형식을 알려 주지 않으면 고칠 수 없다");
@@ -1127,7 +1127,7 @@ class BoardServiceTest {
         given(boardMasterRepository.findById(bbsId)).willReturn(Optional.of(master));
         given(boardRepository.searchArticles(any(), any())).willReturn(Page.empty());
 
-        boardService.getBoardPosts(bbsId, "0", "", "regDate", "2026-08-01", "2026-08-31", null, null, null, pageable, BoardPostListFilter.NONE);
+        boardService.getBoardPosts(bbsId, "0", "", "date", "2026-08-01", "2026-08-31", null, null, null, pageable, BoardPostListFilter.NONE);
 
         verify(boardRepository).searchArticles(argThat(cond ->
                 cond.getStartDate() != null

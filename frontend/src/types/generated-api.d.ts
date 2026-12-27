@@ -42089,7 +42089,8 @@ export interface operations {
             query?: {
                 searchCnd?: string;
                 searchWrd?: string;
-                orderBy?: string;
+                /** @description 정렬 기준(date 최신순 · views 조회수순 · comments 댓글순, 비우면 date, 그 밖의 값은 400) */
+                orderBy?: "date" | "views" | "comments";
                 startDate?: string;
                 endDate?: string;
                 qnaStatus?: string;

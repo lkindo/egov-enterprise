@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { executeGeneratedOperation } from '@/lib/api/generated-api-client';
 import { NOTICE_BOARD_ID } from '@/config/board-ids';
-import { boardUserService, type BoardMeta } from '@/services/business/user/board/BoardUserService';
+import { boardUserService, type BoardMeta, type BoardOrderBy } from '@/services/business/user/board/BoardUserService';
 import { getPostsOperation } from '@/types/generated-operations';
 import { logErrorSafely } from '@/lib/safe-error-log';
 import type { BoardPost } from '@/types/business/board';
@@ -78,7 +78,7 @@ export const getInitialBoardData = async (params: {
   page: number;
   searchWrd: string;
   searchCnd: string;
-  orderBy: string;
+  orderBy: BoardOrderBy;
   startDate?: string;
   endDate?: string;
 }): Promise<InitialBoardData> => {

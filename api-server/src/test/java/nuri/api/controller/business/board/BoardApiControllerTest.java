@@ -445,6 +445,28 @@ class BoardApiControllerTest extends ControllerTestSupport {
     }
 
     @Test
+    @DisplayName("목록의 정렬 기준(orderBy)을 서비스에 전달하고, 서비스의 INVALID_INPUT_VALUE 는 400 응답으로 매핑한다")
+    void getPosts_passesOrderByAndMapsInvalidInputToBadRequest() throws Exception {
+        given(boardService.getBoardPosts(eq("BBS_001"), any(), any(), eq("views"), any(), any(), any(), any(), any(), any(Pageable.class), any()))
+                .willReturn(new PageImpl<>(List.of()));
+
+        mockMvc.perform(get("/api/v1/boards/BBS_001").param("orderBy", "views")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+        verify(boardService).getBoardPosts(eq("BBS_001"), any(), any(), eq("views"), any(), any(), any(), any(), any(),
+                any(Pageable.class), any());
+
+        given(boardService.getBoardPosts(eq("BBS_001"), any(), any(), eq("invalid"), any(), any(), any(), any(), any(), any(Pageable.class), any()))
+                .willThrow(new nuri.foundation.core.exception.BusinessException(
+                        nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,
+                        "정렬 기준은 date, views, comments 중 하나여야 합니다."));
+
+        mockMvc.perform(get("/api/v1/boards/BBS_001").param("orderBy", "invalid")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("[ADR-0040 결정 5] 목록의 상단 고정 조건은 서비스까지 그대로 가고, 응답은 서버 판정 고정 여부와 종료일을 싣는다")
     void getPosts_passesPinnedFilterAndCarriesPinState() throws Exception {
         given(boardService.getBoardPosts(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class), any()))

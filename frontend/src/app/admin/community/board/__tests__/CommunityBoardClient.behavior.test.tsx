@@ -28,9 +28,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => ({ get: (key: string) => mocks.params.get(key) ?? null }),
+  usePathname: () => '/admin/community/board',
+  useSearchParams: () => ({ get: (key: string) => mocks.params.get(key) ?? null, toString: () => '' }),
   useRouter: () => ({ push: mocks.push, replace: vi.fn(), refresh: vi.fn() }),
 }));
+vi.mock('@/app/components/layout/DynamicBreadcrumb', () => ({ DynamicBreadcrumb: () => <nav aria-label="현재 위치" /> }));
 vi.mock('@/services/business/user/board/BoardUserService', () => ({ boardUserService: { getPosts: mocks.getPosts } }));
 vi.mock('@/hooks/api/use-board-options', () => ({
   useBoardOptions: () => mocks.boardOptions,
@@ -51,6 +53,7 @@ const lastQuery = () => mocks.getPosts.mock.calls.at(-1);
 
 describe('게시글 모아보기 동등성', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     mocks.params.clear();
     mocks.push.mockReset();
     mocks.getPosts.mockReset();
@@ -269,5 +272,68 @@ describe('게시글 모아보기 동등성', () => {
     fireEvent.change(screen.getByLabelText('제목'), { target: { value: '예산' } });
     fireEvent.click(screen.getByRole('button', { name: '조회' }));
     expect(await screen.findByText('"예산"에 대한 검색 결과가 없습니다.')).toBeInTheDocument();
+  });
+
+  it('검색 기준(내용·작성자)·정렬·상단 고정만 토글·페이지당 건수를 전달하고 0건 시 복구 막대를 표시한다', async () => {
+    mocks.getPosts.mockResolvedValue({ list: [], total: 0 });
+    renderScreen();
+    await screen.findByText('선택한 게시판에 등록된 게시글이 없습니다.');
+
+    fireEvent.change(screen.getByLabelText('검색 기준'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('내용'), { target: { value: '안내' } });
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+    await waitFor(() => expect(lastQuery()).toEqual([
+      'BBSMSTR_AAAAAAAAAAAA',
+      expect.objectContaining({ searchCnd: '1', searchWrd: '안내', orderBy: 'date', page: 1, size: 10 }),
+    ]));
+    expect(await screen.findByTestId('empty-recovery-bar')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '상단 고정만' }));
+    await waitFor(() => expect(lastQuery()).toEqual([
+      'BBSMSTR_AAAAAAAAAAAA',
+      expect.objectContaining({ pinned: true, searchCnd: '1', searchWrd: '안내', page: 1 }),
+    ]));
+
+    fireEvent.click(screen.getByRole('button', { name: '조회수순' }));
+    await waitFor(() => expect(lastQuery()).toEqual([
+      'BBSMSTR_AAAAAAAAAAAA',
+      expect.objectContaining({ orderBy: 'views', pinned: true, page: 1 }),
+    ]));
+
+    fireEvent.change(screen.getByLabelText('페이지당 항목 수'), { target: { value: '20' } });
+    await waitFor(() => expect(lastQuery()).toEqual([
+      'BBSMSTR_AAAAAAAAAAAA',
+      expect.objectContaining({ size: 20, page: 1 }),
+    ]));
+  });
+
+  it('검색 조건을 세션에서 복원한다', async () => {
+    window.sessionStorage.setItem(
+      'egov.list-session.v1:community-board-all',
+      JSON.stringify({ bbsId: 'BBSMSTR_CCCCCCCCCCCC', searchWrd: '복원어', searchCnd: '2', orderBy: 'comments', pinned: 'pinned', page: 2, size: 20 }),
+    );
+    renderScreen();
+    await waitFor(() => expect(lastQuery()).toEqual([
+      'BBSMSTR_CCCCCCCCCCCC',
+      { page: 2, size: 20, searchWrd: '복원어', searchCnd: '2', orderBy: 'comments', pinned: true },
+    ]));
+  });
+
+  it('상단 고정·비밀글·예약 상태 배지를 목록 행에 표시한다', async () => {
+    mocks.getPosts.mockResolvedValue({
+      list: [{
+        ...post(11, '상태 글'),
+        pinned: true,
+        scrtYn: 'Y',
+        postingStatus: 'SCHEDULED',
+        pstBgngYmd: '20261231',
+      }],
+      total: 1,
+    });
+    renderScreen();
+    expect(await screen.findByText('상태 글')).toBeInTheDocument();
+    expect(screen.getByText('상단 고정')).toBeInTheDocument();
+    expect(screen.getByText('비밀글')).toBeInTheDocument();
+    expect(screen.getByText('예약')).toBeInTheDocument();
   });
 });

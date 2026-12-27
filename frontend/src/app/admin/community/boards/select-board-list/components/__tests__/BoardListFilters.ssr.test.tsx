@@ -78,4 +78,29 @@ describe('BoardListFilters SSR first DOM', () => {
     expect(html).toContain('내용');
     expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>조회수순<\/button>/);
   });
+
+  it('미적용 초안 배너·leading 슬롯·IME 조합 보호 Esc 초기화를 제공한다', () => {
+    const onReset = vi.fn();
+    render(
+      <BoardListFilters
+        {...props}
+        onReset={onReset}
+        hasPendingDraft
+        leading={<button type="button">상단 고정만</button>}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '상단 고정만' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('변경된 조회 조건이 아직 적용되지 않았습니다.');
+
+    const input = screen.getByRole('textbox', { name: '검색어 입력' });
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true });
+    expect(onReset).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: 'Escape', keyCode: 229 });
+    expect(onReset).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
 });

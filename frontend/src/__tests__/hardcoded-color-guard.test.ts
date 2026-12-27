@@ -28,7 +28,6 @@ const colorSources = () => productionSourceFiles(SRC, ['.tsx', '.jsx']);
  */
 const MUTED_OPACITY = /\btext-muted-foreground\/[1-6]0\b/g;
 const MUTED_OPACITY_BASELINE: Record<string, number> = {
-  'src/app/admin/community/board/CommunityBoardClient.tsx': 2, // 빈 상태 아이콘, 행 화살표(aria-hidden)
   'src/app/admin/survey/components/SurveyQuestionCard.tsx': 1, // 가운뎃점 구분자(aria-hidden)
   'src/app/admin/survey/components/SurveyQuestionsPanel.tsx': 1, // 빈 상태 아이콘(aria-hidden)
   'src/app/admin/survey/components/SurveyTemplatesPanel.tsx': 1, // 빈 상태 아이콘(aria-hidden)

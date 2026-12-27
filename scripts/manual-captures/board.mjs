@@ -227,7 +227,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
     // 3. board-user-community-all
     await userPage.goto(`${webUrl}/admin/community/board`, { waitUntil: 'load' });
     await userPage.getByRole('heading', { level: 1, name: '게시글 모아보기', exact: true }).waitFor({ state: 'visible', timeout: 20_000 });
-    await userPage.getByRole('combobox').first().selectOption('BBSMSTR_CCCCCCCCCCCC').catch(() => null);
+    await userPage.getByLabel('게시판 선택', { exact: true }).selectOption('BBSMSTR_CCCCCCCCCCCC').catch(() => null);
     await userPage.getByText('포털 매뉴얼 작성 협업 안내').first().waitFor({ state: 'visible', timeout: 20_000 });
     await captureShot(userPage, shotsDir, manifestShots, {
       id: 'board-user-community-all',
@@ -238,7 +238,7 @@ export async function run({ apiUrl, webUrl, chromium, credentials, shotsDir }) {
       expectRoute: { pathname: '/admin/community/board', heading: '게시글 모아보기' },
       fullPage: true,
       badges: [
-        { num: '①', locator: userPage.getByRole('combobox').first() },
+        { num: '①', locator: userPage.getByLabel('게시판 선택', { exact: true }) },
         { num: '②', locator: userPage.getByRole('textbox', { name: '제목', exact: true }).first() },
         { num: '③', locator: userPage.getByRole('button', { name: /새 게시글/ }).first(), anchor: 'top-right' },
       ],

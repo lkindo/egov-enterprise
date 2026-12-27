@@ -45,7 +45,8 @@ export default async function BoardListPage({ searchParams }: { searchParams: Bo
   const page = Number(toSingleString(resolvedSearchParams.page)) || 1;
   const searchWrd = toSingleString(resolvedSearchParams.searchWrd) || '';
   const searchCnd = toSingleString(resolvedSearchParams.searchCnd) || '0';
-  const orderBy = toSingleString(resolvedSearchParams.orderBy) || 'date';
+  const rawOrderBy = toSingleString(resolvedSearchParams.orderBy);
+  const orderBy = rawOrderBy === 'views' || rawOrderBy === 'comments' ? rawOrderBy : 'date';
   const startDate = toSingleString(resolvedSearchParams.startDate);
   const endDate = toSingleString(resolvedSearchParams.endDate);
 

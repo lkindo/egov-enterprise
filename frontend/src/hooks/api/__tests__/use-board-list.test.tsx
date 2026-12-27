@@ -31,7 +31,7 @@ describe('useBoardList Hook', () => {
     size: 10,
     searchWrd: '',
     searchCnd: '0',
-    orderBy: '',
+    orderBy: 'date' as const,
   };
 
   it('should fetch board post list successfully via MSW', async () => {

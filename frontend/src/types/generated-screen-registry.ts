@@ -324,7 +324,8 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "entry": {"permissions":[],"mode":"ANY"},
     "permissions": [
       {"code":"BOARD_CREATE","action":"CREATE","source":"display"},
-      {"code":"BOARD_LIKE","action":"LIKE","source":"write"}
+      {"code":"BOARD_LIKE","action":"LIKE","source":"write"},
+      {"code":"BOARD_READ_ALL","action":"READ_ALL","source":"display"}
     ]
   },
   {
