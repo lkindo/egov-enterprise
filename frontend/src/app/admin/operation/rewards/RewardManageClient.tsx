@@ -9,9 +9,10 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { rewardAdminService, type Reward } from '@/services/foundation/operation/RewardAdminService';
 import { operationKeys } from '@/queries/operation-keys';
@@ -44,6 +45,8 @@ import { canPermission } from '@/lib/auth/permissions';
 import { isConflictError } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
 import { toDisplayYmd } from '@/lib/format-date';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { parsePositivePage } from '@/lib/navigation/url-state-values';
 import { AttachmentFileList } from '@/app/components/ui/attachment-file-list';
@@ -52,6 +55,9 @@ import { fileService } from '@/services/foundation/file/FileService';
 import { useAttachmentSelection } from '@/lib/attachments/use-attachment-selection';
 
 const LIST_PARAM_KEYS = ['page'] as const;
+const DEFAULT_PAGE_SIZE = 10;
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
+const REWARD_DEFAULTS = { searchKeyword: '', size: DEFAULT_PAGE_SIZE };
 
 export const rewardSchema = RewardManageDtoSchema.extend({
   rwardNm: RewardManageDtoSchema.shape.rwardNm.trim().min(1),
@@ -129,14 +135,24 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }, [router, pathname, searchParams]);
-  const [searchKeyword, setSearchKeyword] = useState('');
+  const [listState, updateListState] = useSessionListState('operation-rewards', REWARD_DEFAULTS);
+  const [resetToken, setResetToken] = useState(0);
+  const [pendingResetFilterKey, setPendingResetFilterKey] = useState<string | null>(null);
+  if (page === 1 && pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const searchKeyword = listState.searchKeyword;
+  const size = PAGE_SIZE_OPTIONS.includes(listState.size) ? listState.size : (initialPage?.size || DEFAULT_PAGE_SIZE);
+  const filterKey = `${searchKeyword}|${size}`;
+  // URL ?page=1 이동이 비동기라 조건 변경 직후 낡은 ?page=3 으로 조회·보정이 먼저 나가지 않게 막는다.
+  const awaitingPageReset = page !== 1 && pendingResetFilterKey === filterKey;
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [registerLoading, setRegisterLoading] = useState(false);
   const registerSubmitLock = useRef(false);
   // 저장 실패 뒤의 초점은 입력 잠금이 풀린 커밋 뒤에 준다 — 아래 효과가 이 두 값을 소비한다.
   const serverErrorAfterUnlockRef = useRef<unknown>(undefined);
   const focusBeforeSubmitRef = useRef<Element | null>(null);
-  const [size, setSize] = useState(initialPage?.size || 10);
   const confirm = useConfirm();
   /** 수정 대상. null 이면 등록 모달이다(종전에는 등록만 되고 고칠 수 없었다, 감사 D11-01). */
   const [editing, setEditing] = useState<Reward | null>(null);
@@ -236,7 +252,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
     다시 시도할 경로도 화면에 없었다 — 사용자는 기록이 정말 없다고 결론 내린다.
     StandardDataTable 은 error·onRetry 를 이미 지원한다(standard-data-table.tsx:102-103).
   */
-  const { data, isPending: isListPending, isError, error: listError, refetch, isPlaceholderData, isFetching } = useQuery({
+  const rewardQuery = useQuery({
     queryKey: [...operationKeys.rewardsRoot, searchKeyword, page, size],
     // 서버 계약: name(포상명 부분일치) + page(1부터)·size(ADR-0036)
     queryFn: () => rewardAdminService.getRewardList({
@@ -244,14 +260,49 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
       page,
       size
     }),
+    enabled: !awaitingPageReset,
     // SSR 프리페치 결과는 검색어 없는 1페이지, 프리페치와 같은 쪽당 건수(page.tsx 10건)에 한해서만 초기값으로 사용한다.
     // 크기가 다른 키에 넣으면 그 값이 신선한 동안 다시 조회하지 않아 더 고른 행이 보이지 않는다.
     initialData: (!searchKeyword && page === 1 && size === 10 && initialPage) ? initialPage : undefined,
+  });
+  const { data, isPending: isListPending, isError, error: listError, refetch, isPlaceholderData, isFetching } = rewardQuery;
+  const isClamping = useQueryPageClamp({
+    query: rewardQuery,
+    page,
+    size,
+    keyForPage: (targetPage) => [...operationKeys.rewardsRoot, searchKeyword, targetPage, size],
+    onPageChange: (nextPage) => {
+      if (pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+      setPage(nextPage);
+    },
+    enabled: !awaitingPageReset,
   });
 
   const rewards = data?.list || [];
   const totalItems = data?.total || 0;
   const totalPages = data?.totalPage ?? Math.ceil(totalItems / size);
+
+  const handleSearch = (keyword: string) => {
+    updateListState({ searchKeyword: keyword });
+    if (page !== 1) {
+      setPendingResetFilterKey(`${keyword}|${size}`);
+      setPage(1);
+    }
+  };
+  const handleResetAll = () => {
+    setResetToken((token) => token + 1);
+    updateListState({ searchKeyword: '' });
+    if (page !== 1) {
+      setPendingResetFilterKey(`|${size}`);
+      setPage(1);
+    }
+  };
+  const activeFilters: ActiveFilterChip[] = [
+    ...(searchKeyword ? [{ id: 'keyword', label: `포상 명칭: ${searchKeyword}`, onClear: handleResetAll }] : []),
+  ];
+  const hasActiveFilter = Boolean(searchKeyword);
+  const showRecovery = !isListPending && !isClamping && !isPlaceholderData && !isError
+    && data !== undefined && rewards.length === 0 && hasActiveFilter;
 
   const onRegisterSubmit = async (values: RewardFormValues) => {
     if (isViewOnly) return;
@@ -342,15 +393,6 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
   // 컬럼 접근자는 백엔드 RewardManageDto 필드명(SSOT)만 사용한다.
   const columns: Column<Reward>[] = [
     {
-      header: '번호',
-      accessor: (_, index) => (
-        <span className="font-mono text-xs text-muted-foreground">
-          {index !== undefined ? (index + 1 + (page - 1) * size).toString().padStart(2, '0') : '-'}
-        </span>
-      ),
-      className: 'w-20 text-center'
-    },
-    {
       header: '포상 명칭',
       accessor: (item) => (
         <div className="flex flex-col gap-0.5">
@@ -428,6 +470,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
       description="조직 내 성과 및 공헌에 대한 포상 기록을 조회·등록합니다."
       breadcrumbItems={[{ label: '관리 센터' }, { label: '업무지원' }, { label: '포상 기록 관리' }]}
       filterStateKey="operation-rewards"
+      activeFilters={activeFilters}
       totalCount={isError || data === undefined ? undefined : totalItems}
       actions={
         <>
@@ -451,9 +494,16 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
       filter={
         <KeywordFilter
           label="포상 명칭"
+          searchHint="포상 명칭에서 검색합니다."
           placeholder="포상 명칭으로 검색"
           value={searchKeyword}
-          onSearch={(keyword) => { setPage(1); setSearchKeyword(keyword); }}
+          resetToken={resetToken}
+          inputRef={searchInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          onSearch={handleSearch}
+          onReset={handleResetAll}
         />
       }
     >
@@ -462,21 +512,37 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
         columns={columns}
         data={rewards}
         keyField="rwrdSn"
-        loading={isListPending}
-        refreshing={isPlaceholderData && isFetching}
+        loading={isListPending || isClamping}
+        refreshing={isPlaceholderData && (isFetching || awaitingPageReset)}
         error={isError ? listError : null}
         onRetry={() => { void refetch(); }}
         emptyMessage={emptyResultMessage(searchKeyword, '등록된 포상 기록이 없습니다.')}
         pagination={{
           currentPage: page,
           totalPages: totalPages,
-          onPageChange: (p) => setPage(p),
+          onPageChange: (p) => {
+            if (pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+            setPage(p);
+          },
           // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
           pageSize: size,
-          onPageSizeChange: (next) => { setSize(next); setPage(1); },
-          pageSizeOptions: [10, 20, 50],
+          onPageSizeChange: (next) => {
+            updateListState({ size: next });
+            if (page !== 1) {
+              setPendingResetFilterKey(`${searchKeyword}|${next}`);
+              setPage(1);
+            }
+          },
+          pageSizeOptions: PAGE_SIZE_OPTIONS,
         }}
       />
+      {showRecovery && (
+        <EmptyRecoveryBar
+          className="mt-3"
+          focusTargetRef={searchInputRef}
+          onResetAll={handleResetAll}
+        />
+      )}
 
       <StandardModal
         isOpen={isModalOpen}

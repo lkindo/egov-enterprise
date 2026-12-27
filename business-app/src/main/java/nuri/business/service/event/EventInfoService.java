@@ -6,6 +6,7 @@ import nuri.foundation.core.exception.BusinessException;
 import nuri.business.domain.event.EventApplicationRepository;
 import nuri.business.domain.event.EventInfo;
 import nuri.business.domain.event.EventInfoRepository;
+import nuri.business.domain.event.EventInfoSpecs;
 import nuri.business.domain.event.ExternalHrRepository;
 import nuri.business.service.event.dto.EventInfoDto;
 import nuri.business.service.event.dto.EventInfoMapper;
@@ -20,10 +21,13 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
  
 @Slf4j
 @Service
@@ -36,14 +40,29 @@ public class EventInfoService {
     private final EventInfoMapper eventInfoMapper;
     private final EventApplicationRepository eventApplicationRepository;
 
+    private static final Set<String> ADMIN_EVENT_STATUSES = Set.of("RECRUITING", "CLOSED", "OFFLINE");
+
     public Page<EventInfoDto> getEventList(String searchWrd, Pageable pageable) {
+        return getEventList(searchWrd, null, pageable);
+    }
+
+    public Page<EventInfoDto> getEventList(String searchWrd, String status, Pageable pageable) {
         log.debug("Fetching event list");
         Pageable raw = Objects.requireNonNull(pageable);
         Pageable ordered = raw.getSort().isSorted() ? raw
                 : PageRequest.of(raw.getPageNumber(), raw.getPageSize(), Sort.by(Sort.Direction.DESC, "evntSn"));
-        Page<EventInfo> page = (searchWrd == null || searchWrd.trim().isEmpty())
-                ? eventInfoRepository.findAll(ordered)
-                : eventInfoRepository.findBySearchWrd(searchWrd, ordered);
+        String normalizedStatus = normalizeAdminEventStatus(status);
+        boolean hasKeyword = searchWrd != null && !searchWrd.trim().isEmpty();
+        Page<EventInfo> page;
+        if (normalizedStatus == null && !EventInfoSpecs.hasLikeWildcard(searchWrd)) {
+            page = !hasKeyword
+                    ? eventInfoRepository.findAll(ordered)
+                    : eventInfoRepository.findBySearchWrd(searchWrd, ordered);
+        } else {
+            String today = LocalDate.now(ServiceTime.clock()).format(DateTimeFormatter.BASIC_ISO_DATE);
+            page = eventInfoRepository.findAll(
+                    buildAdminEventSpec(hasKeyword ? searchWrd : null, normalizedStatus, today), ordered);
+        }
         List<Long> ids = page.getContent().stream()
                 .map(EventInfo::getEvntSn)
                 .filter(Objects::nonNull)
@@ -64,6 +83,22 @@ public class EventInfoService {
             dto.setSeatsTaken(seatCounts.getOrDefault(entity.getEvntSn(), 0L));
             return dto;
         });
+    }
+
+    private static String normalizeAdminEventStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return null;
+        }
+        String normalized = status.trim().toUpperCase(Locale.ROOT);
+        if (!ADMIN_EVENT_STATUSES.contains(normalized)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "상태 조건은 RECRUITING, CLOSED, OFFLINE 중 하나여야 합니다.");
+        }
+        return normalized;
+    }
+
+    static Specification<EventInfo> buildAdminEventSpec(String searchWrd, String status, String today) {
+        return EventInfoSpecs.adminEvents(searchWrd, status, today);
     }
  
     public EventInfoDto getEvent(Long evntSn) {

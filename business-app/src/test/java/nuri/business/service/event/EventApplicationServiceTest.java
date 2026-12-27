@@ -260,4 +260,79 @@ class EventApplicationServiceTest {
                 .containsExactly("applicant", title, content, "/events");
         assertThat(sent.getValue().topic().code()).isEqualTo("EVNT_RESULT");
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("열린 행사 목록 필터 — 어휘 밖 scope 는 400 이고, OPEN/MINE/검색어는 Specification 경로로 인증 주체(esntlId)를 고정한다 (H3)")
+    void getOpenEvents_scopeValidationAndSpecPredicates() {
+        assertThatThrownBy(() -> service.getOpenEvents(null, "INVALID", PageRequest.of(0, 20)))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+
+        given(eventInfoRepository.findAll(
+                org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<EventInfo>>any(),
+                any(org.springframework.data.domain.Pageable.class)))
+                .willReturn(new PageImpl<>(List.of()));
+        assertThat(service.getOpenEvents("워크숍", "mine", PageRequest.of(0, 20)).getContent()).isEmpty();
+        ArgumentCaptor<org.springframework.data.jpa.domain.Specification<EventInfo>> specCaptor =
+                ArgumentCaptor.forClass(org.springframework.data.jpa.domain.Specification.class);
+        verify(eventInfoRepository).findAll(specCaptor.capture(), any(org.springframework.data.domain.Pageable.class));
+
+        // 서비스가 전달한 Specification 을 실행해 loginId("login-me") 가 아닌 esntlId("me") 가 바인딩되는지 검증한다.
+        var capturedCb = org.mockito.Mockito.mock(jakarta.persistence.criteria.CriteriaBuilder.class,
+                org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        jakarta.persistence.criteria.Root<EventInfo> capturedRoot = org.mockito.Mockito.mock(
+                jakarta.persistence.criteria.Root.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        jakarta.persistence.criteria.CriteriaQuery<EventInfo> capturedQuery = org.mockito.Mockito.mock(
+                jakarta.persistence.criteria.CriteriaQuery.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        jakarta.persistence.criteria.Subquery<Long> capturedSub = org.mockito.Mockito.mock(
+                jakarta.persistence.criteria.Subquery.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        jakarta.persistence.criteria.Root<EventApplication> capturedAppRoot = org.mockito.Mockito.mock(
+                jakarta.persistence.criteria.Root.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        given(capturedQuery.subquery(Long.class)).willReturn(capturedSub);
+        given(capturedSub.from(EventApplication.class)).willReturn(capturedAppRoot);
+        given(capturedSub.select(any())).willReturn(capturedSub);
+        assertThat(specCaptor.getValue().toPredicate(capturedRoot, capturedQuery, capturedCb)).isNotNull();
+        verify(capturedCb).equal(capturedAppRoot.get("aplcntId"), "me");
+        verify(capturedCb, never()).equal(capturedAppRoot.get("aplcntId"), "login-me");
+        verify(capturedCb).exists(capturedSub);
+
+        for (String scope : List.of("OPEN", "MINE")) {
+            var cb = org.mockito.Mockito.mock(jakarta.persistence.criteria.CriteriaBuilder.class,
+                    org.mockito.Mockito.RETURNS_DEEP_STUBS);
+            jakarta.persistence.criteria.Root<EventInfo> root = org.mockito.Mockito.mock(
+                    jakarta.persistence.criteria.Root.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+            jakarta.persistence.criteria.CriteriaQuery<EventInfo> query = org.mockito.Mockito.mock(
+                    jakarta.persistence.criteria.CriteriaQuery.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+            jakarta.persistence.criteria.Root<EventApplication> appRoot = null;
+            jakarta.persistence.criteria.Subquery<Long> sub = null;
+            if ("MINE".equals(scope)) {
+                sub = org.mockito.Mockito.mock(jakarta.persistence.criteria.Subquery.class,
+                        org.mockito.Mockito.RETURNS_DEEP_STUBS);
+                appRoot = org.mockito.Mockito.mock(jakarta.persistence.criteria.Root.class,
+                        org.mockito.Mockito.RETURNS_DEEP_STUBS);
+                given(query.subquery(Long.class)).willReturn(sub);
+                given(sub.from(EventApplication.class)).willReturn(appRoot);
+                given(sub.select(any())).willReturn(sub);
+            }
+
+            assertThat(EventApplicationService.buildOpenEventsSpec(TODAY, "me", "100%_a\\b", scope)
+                    .toPredicate(root, query, cb)).isNotNull();
+
+            verify(cb, org.mockito.Mockito.times(2)).like(any(), org.mockito.ArgumentMatchers.eq("%100\\%\\_a\\\\b%"),
+                    org.mockito.ArgumentMatchers.eq('\\'));
+            if ("MINE".equals(scope)) {
+                verify(cb).equal(appRoot.get("aplcntId"), "me");
+                verify(cb).exists(sub);
+            } else {
+                verify(query, never()).subquery(org.mockito.ArgumentMatchers.<Class<Object>>any());
+                verify(query, never()).subquery(
+                        org.mockito.ArgumentMatchers.<jakarta.persistence.metamodel.EntityType<Object>>any());
+                verify(cb, never()).exists(any());
+                verify(cb).greaterThanOrEqualTo(
+                        org.mockito.ArgumentMatchers.<jakarta.persistence.criteria.Expression<String>>any(),
+                        org.mockito.ArgumentMatchers.eq(TODAY));
+            }
+        }
+    }
 }

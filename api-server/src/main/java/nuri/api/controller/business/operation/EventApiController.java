@@ -33,9 +33,12 @@ public class EventApiController {
     @GetMapping
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.EventApiController#getEventList')")
     public ResponseEntity<ApiResponse<PageResponse<EventInfoDto>>> getEventList(
+            @Parameter(description = "행사 명칭·상세 내용 검색어(비우면 전체)")
             @RequestParam(required = false) String searchWrd,
+            @Parameter(description = "온라인 신청 상태(RECRUITING 신청 접수 중 · CLOSED 신청 마감 · OFFLINE 신청 미운영, 비우면 전체)")
+            @RequestParam(required = false) String status,
             @PageableDefault(size = 10) Pageable pageable) {
-        Page<EventInfoDto> result = eventInfoService.getEventList(searchWrd, pageable);
+        Page<EventInfoDto> result = eventInfoService.getEventList(searchWrd, status, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(result)));
     }
 

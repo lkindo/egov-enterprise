@@ -3,6 +3,7 @@ package nuri.business.domain.event;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.Lock;
 import jakarta.persistence.LockModeType;
@@ -11,7 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public interface EventInfoRepository extends JpaRepository<EventInfo, Long> {
+public interface EventInfoRepository extends JpaRepository<EventInfo, Long>, JpaSpecificationExecutor<EventInfo> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from EventInfo e where e.evntSn = :evntSn")
     Optional<EventInfo> findByIdForUpdate(@Param("evntSn") Long evntSn);

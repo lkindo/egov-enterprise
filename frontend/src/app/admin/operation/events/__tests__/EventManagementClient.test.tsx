@@ -30,10 +30,11 @@ const auth = vi.hoisted(() => ({ permissions: [] as string[], version: 'v1' }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'operator', permissions: auth.permissions, authorizationVersion: auth.version } }) }));
 beforeEach(() => { auth.permissions = FULL_PERMISSIONS; auth.version = 'v1'; });
 
+const nav = vi.hoisted(() => ({ params: new URLSearchParams() }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/operation/events',
   useRouter: () => ({ replace: mocks.replace }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => nav.params,
 }));
 
 vi.mock('@/services/foundation/operation/eventService', () => ({
@@ -129,6 +130,8 @@ async function enterValidEvent(user: ReturnType<typeof userEvent.setup>) {
 describe('EventManagementClient 셸 툴바의 총 건수', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    nav.params = new URLSearchParams();
   });
 
   it('행사 목록을 받기 전에는 총 건수를 내지 않는다', async () => {
@@ -150,6 +153,8 @@ describe('EventManagementClient 셸 툴바의 총 건수', () => {
 describe('EventManagementClient create validation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    nav.params = new URLSearchParams();
     mocks.confirm.mockResolvedValue(true);
     mocks.createEvent.mockResolvedValue(1);
     mocks.deleteEvent.mockResolvedValue(undefined);
@@ -544,5 +549,42 @@ describe('EventManagementClient 쓰기 권한 표시', () => {
     );
 
     await waitFor(() => expect(screen.queryByText('전사 행사 신청자')).not.toBeInTheDocument());
+  });
+
+  it('?page=3 에서 신청 상태 칩을 누르면 낡은 3쪽을 조회하지 않고, 1쪽 도달 후 2쪽 조회가 정상 동작한다', async () => {
+    const user = userEvent.setup();
+    auth.permissions = FULL_PERMISSIONS;
+    nav.params = new URLSearchParams('page=3');
+    mocks.getEvents.mockResolvedValue({ list: [], total: 0 });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <EventManagementClient />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mocks.getEvents).toHaveBeenCalledWith(expect.objectContaining({ page: 3 })));
+    mocks.getEvents.mockClear();
+
+    await user.click(screen.getByRole('button', { name: '신청 접수 중' }));
+    expect(mocks.replace).toHaveBeenLastCalledWith('/admin/operation/events', { scroll: false });
+    expect(mocks.getEvents).not.toHaveBeenCalledWith(expect.objectContaining({ page: 3, status: 'RECRUITING' }));
+
+    nav.params = new URLSearchParams('');
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <EventManagementClient />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mocks.getEvents).toHaveBeenCalledWith(expect.objectContaining({ page: 1, status: 'RECRUITING' })));
+    mocks.getEvents.mockClear();
+
+    // 1쪽에서 2쪽으로 URL 갱신 시 awaitingPageReset 이 남아 막히지 않아야 한다.
+    nav.params = new URLSearchParams('page=2');
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <EventManagementClient />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mocks.getEvents).toHaveBeenCalledWith(expect.objectContaining({ page: 2, status: 'RECRUITING' })));
   });
 });

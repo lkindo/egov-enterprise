@@ -2,9 +2,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import {
   externalHrAdminService,
@@ -46,6 +47,7 @@ const StandardModal = dynamic(() => import('@/app/components/ui/standard-modal')
 
 import { ExternalHrDtoRequestSchema } from '@/types/generated-zod';
 import { toDisplayYmd } from '@/lib/format-date';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -132,7 +134,7 @@ const EMPTY_FORM: ExternalHrFormValues = {
 };
 
 const DEFAULT_PAGE_SIZE = 10;
-const PAGE_SIZE_OPTIONS = [10, 20, 50];
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
 const rowKey = (item: Pick<ExternalHrListItem, 'evntSn' | 'otsdHrId'>) => `${item.evntSn}:${item.otsdHrId}`;
 
@@ -226,9 +228,35 @@ export default function ExternalHrClient({
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }, [router, pathname, searchParams]);
 
+  // PII 화면(@PrivacyAccess): 성명 검색어와 행사 필터는 sessionStorage 에 저장하지 않고 메모리 상태로만 유지한다.
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [selectedEvntSn, setSelectedEvntSn] = useState<number | undefined>(undefined);
   const [searchKeyword, setSearchKeyword] = useState('');
+  const [resetToken, setResetToken] = useState(0);
+  const [pendingResetFilterKey, setPendingResetFilterKey] = useState<string | null>(null);
+  const [pendingStaleEventPageReset, setPendingStaleEventPageReset] = useState(false);
+  if (page === 1 && pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+  if (page === 1 && pendingStaleEventPageReset) setPendingStaleEventPageReset(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  // 삭제된 행사가 선택 필터에 남아 0건에 갇히지 않도록 행사 목록 로드 후 없는 번호는 해제하고 1쪽으로 돌린다.
+  if (
+    selectedEvntSn !== undefined
+    && events !== undefined
+    && !eventsError
+    && !eventOptions.some((ev) => ev.evntSn === selectedEvntSn)
+  ) {
+    setSelectedEvntSn(undefined);
+    if (page !== 1) {
+      setPendingResetFilterKey(`|${searchKeyword}|${pageSize}`);
+      setPendingStaleEventPageReset(true);
+    }
+  }
+  useEffect(() => {
+    if (pendingStaleEventPageReset && page !== 1) setPage(1);
+  }, [pendingStaleEventPageReset, page, setPage]);
+  const filterKey = `${selectedEvntSn ?? ''}|${searchKeyword}|${pageSize}`;
+  // URL ?page=1 이동이 비동기라 조건 변경 직후 낡은 ?page=3 으로 조회·보정이 먼저 나가지 않게 막는다.
+  const awaitingPageReset = page !== 1 && pendingResetFilterKey === filterKey;
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [registerLoading, setRegisterLoading] = useState(false);
   const [loadingEditKey, setLoadingEditKey] = useState<string | null>(null);
@@ -402,9 +430,9 @@ export default function ExternalHrClient({
    * 화면의 페이지 번호(1부터)를 그대로 전송한다(ADR-0036).
    * 조회 실패는 삼키지 않고 StandardDataTable 의 error/onRetry 로 화면에 드러낸다.
    */
-  const { data, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
+  const listQuery = useQuery({
     queryKey: [...operationKeys.externalHrRoot, selectedEvntSn ?? null, searchKeyword, page, pageSize, authPrincipalKey],
-    enabled: canReadExternalHr,
+    enabled: canReadExternalHr && !awaitingPageReset,
     queryFn: () => externalHrAdminService.getExternalHrList({
       ...(selectedEvntSn !== undefined ? { evntSn: selectedEvntSn } : {}),
       name: searchKeyword,
@@ -429,6 +457,18 @@ export default function ExternalHrClient({
       ? initialPage
       : undefined,
   });
+  const { data, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = listQuery;
+  const isClamping = useQueryPageClamp({
+    query: listQuery,
+    page,
+    size: pageSize,
+    keyForPage: (targetPage) => [...operationKeys.externalHrRoot, selectedEvntSn ?? null, searchKeyword, targetPage, pageSize, authPrincipalKey],
+    onPageChange: (nextPage) => {
+      if (pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+      setPage(nextPage);
+    },
+    enabled: canReadExternalHr && !awaitingPageReset,
+  });
 
   const rows = useMemo<ExternalHrRow[]>(
     () => (canReadExternalHr ? (data?.list ?? []).map((item) => ({ ...item, rowKey: rowKey(item) })) : []),
@@ -439,9 +479,52 @@ export default function ExternalHrClient({
 
   const handleSearch = (keyword: string) => {
     // 3페이지에서 검색해 빈 화면이 되는 것을 막는다.
-    if (page !== 1) setPage(1);
     setSearchKeyword(keyword);
+    if (page !== 1) {
+      setPendingResetFilterKey(`${selectedEvntSn ?? ''}|${keyword}|${pageSize}`);
+      setPage(1);
+    }
   };
+  const clearKeyword = () => {
+    setResetToken((token) => token + 1);
+    setSearchKeyword('');
+    if (page !== 1) {
+      setPendingResetFilterKey(`${selectedEvntSn ?? ''}||${pageSize}`);
+      setPage(1);
+    }
+  };
+  const clearEvent = () => {
+    setSelectedEvntSn(undefined);
+    if (page !== 1) {
+      setPendingResetFilterKey(`|${searchKeyword}|${pageSize}`);
+      setPage(1);
+    }
+  };
+  const handleResetAll = () => {
+    setResetToken((token) => token + 1);
+    setSearchKeyword('');
+    setSelectedEvntSn(undefined);
+    if (page !== 1) {
+      setPendingResetFilterKey(`||${pageSize}`);
+      setPage(1);
+    }
+  };
+  const selectedEventLabel = selectedEvntSn !== undefined
+    ? (eventNameBySn.get(selectedEvntSn) ?? `행사 #${selectedEvntSn}`)
+    : undefined;
+  const activeFilters: ActiveFilterChip[] = [
+    ...(searchKeyword ? [{ id: 'keyword', label: `인사 성명: ${searchKeyword}`, onClear: clearKeyword }] : []),
+    ...(selectedEvntSn !== undefined ? [{ id: 'event', label: `참여 행사: ${selectedEventLabel}`, onClear: clearEvent }] : []),
+  ];
+  const hasActiveFilter = Boolean(searchKeyword) || selectedEvntSn !== undefined;
+  const showRecovery = canReadExternalHr && !isListPending && !isClamping && !isPlaceholderData && !isError
+    && data !== undefined && rows.length === 0 && hasActiveFilter;
+  const recoveryActions = searchKeyword && selectedEvntSn !== undefined
+    ? [
+        { id: 'clear-keyword', label: '검색어 없이 찾기', onClick: clearKeyword },
+        { id: 'all-events', label: '전체 행사 보기', onClick: clearEvent },
+      ]
+    : [];
 
   const onRegisterSubmit = async (values: ExternalHrFormValues) => {
     if (isViewOnly) return;
@@ -516,15 +599,6 @@ export default function ExternalHrClient({
   // 컬럼 접근자는 백엔드 ExternalHrListItemDto 필드명(SSOT)만 사용한다.
   const columns: Column<ExternalHrRow>[] = [
     {
-      header: '번호',
-      accessor: (_, index) => (
-        <span className="font-mono text-xs font-bold text-muted-foreground">
-          {(index !== undefined ? index + 1 + (page - 1) * pageSize : 0).toString().padStart(2, '0')}
-        </span>
-      ),
-      className: 'text-center whitespace-nowrap'
-    },
-    {
       header: '성명',
       className: 'whitespace-nowrap',
       accessor: (item) => (
@@ -589,7 +663,7 @@ export default function ExternalHrClient({
     {
       header: '생년월일',
       accessor: (item) => (
-        <span className="whitespace-nowrap text-xs font-bold text-muted-foreground tabular-nums tracking-widest">
+        <span className="whitespace-nowrap text-xs font-bold text-muted-foreground tabular-nums">
           {item.brdtYmd && /^\d{8}$/.test(item.brdtYmd) ? toDisplayYmd(item.brdtYmd) : (item.brdtYmd || '-')}
         </span>
       ),
@@ -652,6 +726,7 @@ export default function ExternalHrClient({
       description="행사에 참여하는 외부 인사의 연락처와 연결된 행사 정보를 관리합니다."
       breadcrumbItems={[{ label: '관리 센터' }, { label: '업무지원' }, { label: '행사 외부인사 관리' }]}
       filterStateKey="operation-external-hr"
+      activeFilters={activeFilters}
       // 조회 권한이 없거나 조회 실패·응답 부재일 때의 총 건수는 0 이 아니라 '알 수 없음'이다.
       totalCount={!canReadExternalHr || isError || data === undefined ? undefined : totalItems}
       actions={
@@ -679,14 +754,16 @@ export default function ExternalHrClient({
         <KeywordFilter
           key={authPrincipalKey}
           label="인사 성명"
+          searchHint="인사 성명에서 검색합니다."
           placeholder="인사 성명으로 검색"
           value={searchKeyword}
+          resetToken={resetToken}
+          inputRef={searchInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
           onSearch={handleSearch}
-          onReset={() => {
-            if (page !== 1) setPage(1);
-            setSearchKeyword('');
-            setSelectedEvntSn(undefined);
-          }}
+          onReset={handleResetAll}
         >
           <div className="min-w-48 space-y-1">
             <label htmlFor="external-hr-event-filter" className="text-[length:var(--font-size-body)] font-medium">
@@ -698,8 +775,12 @@ export default function ExternalHrClient({
               value={selectedEvntSn ?? ''}
               onChange={(event) => {
                 const raw = event.target.value;
-                if (page !== 1) setPage(1);
-                setSelectedEvntSn(raw ? Number(raw) : undefined);
+                const nextEvnt = raw ? Number(raw) : undefined;
+                setSelectedEvntSn(nextEvnt);
+                if (page !== 1) {
+                  setPendingResetFilterKey(`${nextEvnt ?? ''}|${searchKeyword}|${pageSize}`);
+                  setPage(1);
+                }
               }}
               className="w-full rounded-lg text-sm"
               disabled={!canReadEvents}
@@ -722,12 +803,13 @@ export default function ExternalHrClient({
           외부인사 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
         </p>
       ) : (
+      <>
       <StandardDataTable
         accessibleLabel="외부 인사 목록"
         columns={columns}
         data={rows}
-        loading={isListPending}
-        refreshing={isPlaceholderData && isFetching}
+        loading={isListPending || isClamping}
+        refreshing={isPlaceholderData && (isFetching || awaitingPageReset)}
         error={isError ? (error as Error) : null}
         onRetry={() => { if (canReadExternalHr) void refetch(); }}
         emptyMessage={emptyResultMessage(
@@ -741,11 +823,30 @@ export default function ExternalHrClient({
           totalPages: totalPages,
           // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
           pageSize,
-          onPageChange: setPage,
-          onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+          onPageChange: (nextPage) => {
+            if (pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+            if (pendingStaleEventPageReset) setPendingStaleEventPageReset(false);
+            setPage(nextPage);
+          },
+          onPageSizeChange: (size) => {
+            setPageSize(size);
+            if (page !== 1) {
+              setPendingResetFilterKey(`${selectedEvntSn ?? ''}|${searchKeyword}|${size}`);
+              setPage(1);
+            }
+          },
           pageSizeOptions: PAGE_SIZE_OPTIONS,
         }}
       />
+      {showRecovery && (
+        <EmptyRecoveryBar
+          className="mt-3"
+          focusTargetRef={searchInputRef}
+          actions={recoveryActions}
+          onResetAll={handleResetAll}
+        />
+      )}
+      </>
       )}
 
       <StandardModal
@@ -761,7 +862,7 @@ export default function ExternalHrClient({
               variant="outline"
               onClick={requestCloseRegisterModal}
               disabled={registerLoading || form.formState.isSubmitting}
-              className="flex-1 rounded-lg font-bold text-xs border-2"
+              className="flex-1"
             >
               {isViewOnly ? '닫기' : '취소'}
             </Button>
@@ -771,10 +872,9 @@ export default function ExternalHrClient({
               form="external-hr-register-form"
               disabled={registerLoading || form.formState.isSubmitting}
               aria-busy={registerLoading || undefined}
-              // surface-inverse 는 다크에서 창 바탕(card)과 같은 값이라 면이 사라진다 — 다크는 primary 면을 쓰고, 아이콘은 그 면 위 글자색으로 둔다.
-              className="flex-[2] bg-surface-inverse border-none text-surface-inverse-foreground rounded-lg font-bold text-xs shadow-2xl flex items-center justify-center gap-3 hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-colors group"
+              className="flex-[2] gap-2"
             >
-              <ShieldCheck size={18} strokeWidth={3} className="text-primary dark:text-primary-foreground group-hover:text-primary-foreground transition-colors" aria-hidden="true" />
+              <ShieldCheck size={16} aria-hidden="true" />
               {registerLoading ? (editing ? '저장 중…' : '등록 중…') : (editing ? '수정 저장' : '최종 등록')}
             </Button>
             )}
@@ -809,11 +909,7 @@ export default function ExternalHrClient({
               onNavigate={form.focusError}
             />
             {/*
-              [2026-08-28] 자유 숫자 입력 → 행사 선택.
-              종전에는 '행사 일련번호'를 손으로 치라고 요구했는데, **그 번호를 보여 주는 화면이
-              제품에 없었다** — 행사 목록의 '번호' 열은 행 순번(index+1)이고 evntSn 은 keyField·
-              삭제 인자로만 쓰여 화면에 렌더된 적이 없다(전 저장소 grep 실측). 스키마도 positive()
-              만 봐서 존재하지 않는 번호를 그대로 통과시켰다. 사용자가 맞힐 방법이 없는 입력이었다.
+              소속 행사는 행사 목록 선택지로 고른다(일련번호는 목록에 노출하지 않는다).
               행사 목록은 EVENT_READ 라 이 화면(EXT_HR_READ)과 따로 준다 — 권한이 없으면 선택지를 부르지 않고,
               등록 창이 그 사실을 알린다. 수정은 행사를 바꾸지 않으므로 연 행의 번호를 그대로 보인다.
             */}

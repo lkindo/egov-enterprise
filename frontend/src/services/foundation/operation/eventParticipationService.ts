@@ -30,7 +30,7 @@ interface Page<T> {
 }
 
 export const eventParticipationService = {
-  getOpenEvents: async (params: { page?: number; size?: number } = {}) =>
+  getOpenEvents: async (params: { keyword?: string; scope?: 'OPEN' | 'MINE'; page?: number; size?: number } = {}) =>
     executeGeneratedOperation(getOpenEventsOperation, { query: params }) as Promise<Page<OpenEvent>>,
   apply: async (evntSn: number) =>
     executeGeneratedOperation(applyForEventOperation, { path: { evntSn } }) as Promise<EventApplication>,

@@ -39,6 +39,8 @@ const ymdToInput = (value?: string) => {
   return ymd.length === 8 ? `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}` : '';
 };
 
+const formatEventYmd = (value?: string) => toDisplayYmd(value, value || '-');
+
 const isValidInputDate = (value: string): boolean => fromDateInputValue(value) !== '';
 
 const eventInputDate = (label: string, generated: z.ZodOptional<z.ZodString>) => z.string()
@@ -126,24 +128,21 @@ const EMPTY_EVENT_FORM: EventCreateFormInput = {
   pscpNope: '',
   aplyDdlnYmd: '',
 };
-
-/** 반대 방향 — 저장된 YYYYMMDD 를 사람이 읽는 형태로. 등록이 가능해지면서 실제로 노출된다. */
-const ymdToDisplay = (value?: string) => {
-  const ymd = inputToYmd(value);
-  return ymd.length === 8 ? `${ymd.slice(0, 4)}.${ymd.slice(4, 6)}.${ymd.slice(6, 8)}` : (value ?? '-');
-};
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { omitNulls } from '@/lib/api/omit-nulls';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUnsavedCloseGuard } from '@/hooks/useDirtyCloseGuard';
@@ -159,8 +158,23 @@ import { canPermission } from '@/lib/auth/permissions';
  */
 const LIST_PARAM_KEYS = ['page'] as const;
 
+type EventStatusFilter = 'ALL' | 'RECRUITING' | 'CLOSED' | 'OFFLINE';
+
 const DEFAULT_PAGE_SIZE = 10;
-const PAGE_SIZE_OPTIONS = [10, 20, 50];
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
+const EVENT_MANAGE_DEFAULTS = { searchWrd: '', status: 'ALL', size: DEFAULT_PAGE_SIZE };
+const STATUS_OPTIONS: ReadonlyArray<{ value: EventStatusFilter; label: string }> = [
+  { value: 'ALL', label: '전체' },
+  { value: 'RECRUITING', label: '신청 접수 중' },
+  { value: 'CLOSED', label: '신청 마감' },
+  { value: 'OFFLINE', label: '신청 미운영' },
+];
+const STATUS_LABEL_MAP: Record<Exclude<EventStatusFilter, 'ALL'>, string> = {
+  RECRUITING: '신청 접수 중',
+  CLOSED: '신청 마감',
+  OFFLINE: '신청 미운영',
+};
+const VALID_STATUSES = new Set<string>(STATUS_OPTIONS.map((option) => option.value));
 
 export default function EventManagementClient() {
   const { toast } = useToast();
@@ -198,9 +212,20 @@ export default function EventManagementClient() {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }, [router, pathname, searchParams]);
 
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [listState, updateListState] = useSessionListState('operation-events', EVENT_MANAGE_DEFAULTS);
+  const [resetToken, setResetToken] = useState(0);
+  const [pendingResetFilterKey, setPendingResetFilterKey] = useState<string | null>(null);
+  if (page === 1 && pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
   // [2026-09-26 DIP C9] 검색어는 `조회`/Enter 로 적용된 값이다(카탈로그 G2). 종전에는 타이핑을 디바운스해 조회했다.
-  const [searchWrd, setSearchWrd] = useState('');
+  const searchWrd = listState.searchWrd;
+  const status: EventStatusFilter = VALID_STATUSES.has(listState.status) ? (listState.status as EventStatusFilter) : 'ALL';
+  const statusParam = status === 'ALL' ? undefined : status;
+  const pageSize = PAGE_SIZE_OPTIONS.includes(listState.size) ? listState.size : DEFAULT_PAGE_SIZE;
+  const filterKey = `${searchWrd}|${status}|${pageSize}`;
+  // URL ?page=1 이동이 비동기라 조건 변경 직후 낡은 ?page=3 으로 조회·보정이 먼저 나가지 않게 막는다.
+  const awaitingPageReset = page !== 1 && pendingResetFilterKey === filterKey;
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [form, setForm] = useState<EventCreateFormInput>(EMPTY_EVENT_FORM);
   /**
@@ -230,9 +255,27 @@ export default function EventManagementClient() {
   const validation = useManualFormValidation(eventCreateSchema, { labels: eventValidationLabels });
 
   // --- Data Fetching ---
-  const { data: eventsData, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
-    queryKey: [...operationKeys.eventsRoot, searchWrd, page, pageSize],
-    queryFn: () => eventService.getEvents({ searchWrd, page, size: pageSize }),
+  const eventsQuery = useQuery({
+    queryKey: [...operationKeys.eventsRoot, searchWrd, page, pageSize, status],
+    queryFn: () => eventService.getEvents({
+      searchWrd,
+      page,
+      size: pageSize,
+      ...(statusParam ? { status: statusParam } : {}),
+    }),
+    enabled: !awaitingPageReset,
+  });
+  const { data: eventsData, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = eventsQuery;
+  const isClamping = useQueryPageClamp({
+    query: eventsQuery,
+    page,
+    size: pageSize,
+    keyForPage: (targetPage) => [...operationKeys.eventsRoot, searchWrd, targetPage, pageSize, status],
+    onPageChange: (nextPage) => {
+      if (pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+      setPage(nextPage);
+    },
+    enabled: !awaitingPageReset,
   });
 
   const displayItems: EventInfo[] = eventsData?.list ?? [];
@@ -402,10 +445,49 @@ export default function EventManagementClient() {
   const unsavedGuard = useUnsavedCloseGuard({ isOpen: isCreateModalOpen, onClose: () => handleCreateModalOpenChange(false) });
 
   const handleSearchChange = (value: string) => {
-    setSearchWrd(value);
+    updateListState({ searchWrd: value });
     // 3페이지에서 검색해 빈 화면이 되는 것을 막는다.
-    if (page !== 1) setPage(1);
+    if (page !== 1) {
+      setPendingResetFilterKey(`${value}|${status}|${pageSize}`);
+      setPage(1);
+    }
   };
+  const clearSearch = () => {
+    setResetToken((token) => token + 1);
+    updateListState({ searchWrd: '' });
+    if (page !== 1) {
+      setPendingResetFilterKey(`|${status}|${pageSize}`);
+      setPage(1);
+    }
+  };
+  const clearStatus = () => {
+    updateListState({ status: 'ALL' });
+    if (page !== 1) {
+      setPendingResetFilterKey(`${searchWrd}|ALL|${pageSize}`);
+      setPage(1);
+    }
+  };
+  const handleResetAll = () => {
+    setResetToken((token) => token + 1);
+    updateListState({ searchWrd: '', status: 'ALL' });
+    if (page !== 1) {
+      setPendingResetFilterKey(`|ALL|${pageSize}`);
+      setPage(1);
+    }
+  };
+  const activeFilters: ActiveFilterChip[] = [
+    ...(searchWrd ? [{ id: 'searchWrd', label: `행사 명칭 · 상세 내용: ${searchWrd}`, onClear: clearSearch }] : []),
+    ...(status !== 'ALL' ? [{ id: 'status', label: `상태: ${STATUS_LABEL_MAP[status]}`, onClear: clearStatus }] : []),
+  ];
+  const hasActiveFilter = Boolean(searchWrd) || status !== 'ALL';
+  const showRecovery = !isListPending && !isClamping && !isPlaceholderData && !isError
+    && eventsData !== undefined && displayItems.length === 0 && hasActiveFilter;
+  const recoveryActions = searchWrd && status !== 'ALL'
+    ? [
+        { id: 'clear-keyword', label: '검색어 없이 찾기', onClick: clearSearch },
+        { id: 'all-status', label: '전체 상태로 보기', onClick: clearStatus },
+      ]
+    : [];
 
   const handleDelete = async (event: EventInfo) => {
     const { evntSn, version } = event;
@@ -435,15 +517,6 @@ export default function EventManagementClient() {
   // --- DataTable Configuration ---
   const eventColumns: Column<EventInfo>[] = [
     {
-      header: '번호',
-      accessor: (_, index) => (
-        <span className="font-mono text-xs text-muted-foreground">
-          {index !== undefined ? (index + 1 + (page - 1) * pageSize).toString().padStart(2, '0') : '-'}
-        </span>
-      ),
-      className: 'w-20 text-center'
-    },
-    {
       header: '행사 명칭',
       accessor: (event) => (
         <div className="flex flex-col gap-0.5">
@@ -451,7 +524,7 @@ export default function EventManagementClient() {
             {event.evntNm}
           </span>
           <span className="text-xs tabular-nums text-muted-foreground">
-            {ymdToDisplay(event.evntBgngYmd)} ~ {ymdToDisplay(event.evntEndYmd)}
+            {formatEventYmd(event.evntBgngYmd)} ~ {formatEventYmd(event.evntEndYmd)}
           </span>
         </div>
       )
@@ -462,7 +535,7 @@ export default function EventManagementClient() {
         <div className="flex flex-col gap-0.5 text-xs">
           <span className="text-[length:var(--font-size-body)] tabular-nums text-foreground">{event.evntUseCnt}명</span>
           <span className="tabular-nums text-muted-foreground">
-            {event.aplyDdlnYmd ? `신청 ${event.seatsTaken ?? 0}${event.pscpNope ? `/${event.pscpNope}` : ''}명 · 마감 ${toDisplayYmd(event.aplyDdlnYmd)}` : '온라인 신청 미운영'}
+            {event.aplyDdlnYmd ? `신청 ${event.seatsTaken ?? 0}${event.pscpNope ? `/${event.pscpNope}` : ''}명 · 마감 ${formatEventYmd(event.aplyDdlnYmd)}` : '온라인 신청 미운영'}
           </span>
         </div>
       ),
@@ -540,6 +613,7 @@ export default function EventManagementClient() {
       description="사내 행사 및 캠페인을 조회·등록·수정합니다."
       breadcrumbItems={[{ label: '운영지원' }, { label: '행사관리' }]}
       filterStateKey="operation-events"
+      activeFilters={activeFilters}
       // 조회 실패 시 총 건수는 0 이 아니라 '알 수 없음'이다.
       totalCount={isError || eventsData === undefined ? undefined : totalItems}
       actions={canCreateEvent ? (
@@ -556,9 +630,42 @@ export default function EventManagementClient() {
         */
         <KeywordFilter
           label="행사 명칭 · 상세 내용"
+          searchHint="행사 명칭과 상세 내용에서 검색합니다."
           placeholder="행사 명칭 또는 상세 내용"
           value={searchWrd}
+          resetToken={resetToken}
+          inputRef={searchInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          leading={
+            <div role="group" aria-label="신청 상태" className="flex flex-wrap items-center gap-1">
+              {STATUS_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={status === option.value}
+                  onClick={() => {
+                    updateListState({ status: option.value });
+                    if (page !== 1) {
+                      setPendingResetFilterKey(`${searchWrd}|${option.value}|${pageSize}`);
+                      setPage(1);
+                    }
+                  }}
+                  className={cn(
+                    'h-[var(--control-h)] whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+                    status === option.value
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          }
           onSearch={handleSearchChange}
+          onReset={handleResetAll}
         />
       }
     >
@@ -566,22 +673,42 @@ export default function EventManagementClient() {
         accessibleLabel="행사 목록"
         columns={eventColumns}
         data={displayItems}
-        loading={isListPending}
-        refreshing={isPlaceholderData && isFetching}
+        loading={isListPending || isClamping}
+        refreshing={isPlaceholderData && (isFetching || awaitingPageReset)}
         error={isError ? (error as Error) : null}
         onRetry={() => refetch()}
-        emptyMessage={emptyResultMessage(searchWrd, '등록된 행사가 없습니다.')}
+        emptyMessage={emptyResultMessage(
+          searchWrd,
+          status !== 'ALL' ? '선택한 상태의 행사가 없습니다.' : '등록된 행사가 없습니다.',
+        )}
         keyField="evntSn"
         pagination={{
           currentPage: page,
           totalPages: totalPages,
           // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
           pageSize,
-          onPageChange: (p) => setPage(p),
-          onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+          onPageChange: (p) => {
+            if (pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+            setPage(p);
+          },
+          onPageSizeChange: (nextSize) => {
+            updateListState({ size: nextSize });
+            if (page !== 1) {
+              setPendingResetFilterKey(`${searchWrd}|${status}|${nextSize}`);
+              setPage(1);
+            }
+          },
           pageSizeOptions: PAGE_SIZE_OPTIONS,
         }}
       />
+      {showRecovery && (
+        <EmptyRecoveryBar
+          className="mt-3"
+          focusTargetRef={searchInputRef}
+          actions={recoveryActions}
+          onResetAll={handleResetAll}
+        />
+      )}
 
       {/* Creation Modal */}
       <Dialog open={isCreateModalOpen} onOpenChange={(open) => { if (open) handleCreateModalOpenChange(true); else unsavedGuard.requestClose(); }}>

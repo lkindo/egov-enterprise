@@ -51,11 +51,29 @@ class EventInfoRepositoryTest {
 
     private final List<Long> created = new ArrayList<>();
 
-    private EventInfo event(String name, String endYmd, String deadlineYmd) {
-        EventInfo saved = eventInfoRepository.saveAndFlush(EventInfo.builder().evntNm(name).evntBgngYmd("20261201")
-                .evntEndYmd(endYmd).aplyDdlnYmd(deadlineYmd).build());
+    private EventInfo event(String name, String content, String endYmd, String deadlineYmd) {
+        EventInfo saved = eventInfoRepository.saveAndFlush(EventInfo.builder().evntNm(name).evntCn(content)
+                .evntBgngYmd("20261201").evntEndYmd(endYmd).aplyDdlnYmd(deadlineYmd).build());
         created.add(saved.getEvntSn());
         return saved;
+    }
+
+    private EventInfo event(String name, String endYmd, String deadlineYmd) {
+        return event(name, null, endYmd, deadlineYmd);
+    }
+
+    private List<String> openSpecFor(String applicant, String keyword, String scope) {
+        return eventInfoRepository.findAll(
+                        EventInfoSpecs.openEvents(TODAY, applicant, keyword, scope),
+                        PageRequest.of(0, 100, Sort.by("evntSn")))
+                .getContent().stream().filter(event -> created.contains(event.getEvntSn())).map(EventInfo::getEvntNm).toList();
+    }
+
+    private List<String> adminSpecFor(String searchWrd, String status) {
+        return eventInfoRepository.findAll(
+                        EventInfoSpecs.adminEvents(searchWrd, status, TODAY),
+                        PageRequest.of(0, 100, Sort.by("evntSn")))
+                .getContent().stream().filter(event -> created.contains(event.getEvntSn())).map(EventInfo::getEvntNm).toList();
     }
 
     private void apply(EventInfo event, String applicant) {
@@ -83,5 +101,56 @@ class EventInfoRepositoryTest {
                 "종료일이 빈 문자열인 내 신청");
         assertThat(listedFor("STRANGER")).as("남의 신청은 마감 지난·마감일 없는 행사를 내 목록에 올리지 않는다")
                 .containsExactly("받는 중");
+    }
+
+    @Test
+    @DisplayName("사용자 행사 Specification — OPEN/MINE/검색어·와일드카드·손상 날짜를 실제 SQL 로 실행하고 종료일 기준 JPQL 과 일치시킨다")
+    void openEventsSpecFiltersOpenMineKeywordWildcardAndCorruptedDates() {
+        event("받는 중", "Alpha Workshop", "20261231", TODAY);
+        event("마감 지난 행사", "Alpha Closed", "20261231", "20261205");
+        event("손상 마감일 0231", "desc", "20261231", "20270231");
+        event("손상 마감일 하이픈", "desc", "20261231", "2026-05-");
+        apply(event("마감일 없는 내 신청", "desc", "20261231", null), "ME");
+        apply(event("종료일 null 내 신청", "desc", null, null), "ME");
+        apply(event("종료일 빈값 내 신청", "desc", "", null), "ME");
+        apply(event("손상 종료일 내 신청", "desc", "20270231", null), "ME");
+        apply(event("종료된 내 신청", "desc", "20261205", null), "ME");
+        apply(event("남의 신청", "desc", "20261231", null), "STRANGER");
+        event("특수 제목 100%_a\\b", "일반 내용", "20261231", TODAY);
+        event("일반 제목", "상세 100%_a\\b", "20261231", TODAY);
+        event("가짜 매칭 100XXaXb", "일반", "20261231", TODAY);
+
+        assertThat(openSpecFor("ME", null, "OPEN"))
+                .containsExactly("받는 중", "특수 제목 100%_a\\b", "일반 제목", "가짜 매칭 100XXaXb");
+        assertThat(openSpecFor("ME", null, "MINE"))
+                .containsExactly("마감일 없는 내 신청", "종료일 null 내 신청", "종료일 빈값 내 신청", "손상 종료일 내 신청");
+        assertThat(openSpecFor("STRANGER", null, "MINE")).containsExactly("남의 신청");
+        // 손상 종료일('20270231')도 기본 JPQL 과 MINE Specification 이 동일하게 포함한다.
+        assertThat(listedFor("ME")).contains("손상 종료일 내 신청");
+        assertThat(openSpecFor("ME", "alpha workshop", null)).containsExactly("받는 중");
+        assertThat(openSpecFor("ME", "100%_a\\b", null)).containsExactly("특수 제목 100%_a\\b", "일반 제목");
+    }
+
+    @Test
+    @DisplayName("관리자 행사 Specification — RECRUITING/CLOSED/OFFLINE 상태와 와일드카드 이스케이프를 실제 SQL 로 검증한다")
+    void adminEventsSpecFiltersStatusAndEscapesWildcards() {
+        event("접수중 정상", "내용", "20261231", TODAY);
+        event("접수마감 정상", "내용", "20261231", "20261205");
+        event("손상 미래 마감일", "내용", "20261231", "20270231");
+        event("손상 과거 마감일", "내용", "20261231", "20250231");
+        event("손상 하이픈 마감일", "내용", "20261231", "2026-05-");
+        event("오프라인 null", "내용", "20261231", null);
+        event("오프라인 빈값", "내용", "20261231", "");
+        event("오프라인 공백", "내용", "20261231", "   ");
+        event("이스케이프 100%_a\\b", "본문", "20261231", TODAY);
+        event("일반 본문", "이스케이프 100%_a\\b", "20261231", TODAY);
+        event("오탐 100ZZaZb", "일반", "20261231", TODAY);
+
+        assertThat(adminSpecFor(null, "RECRUITING"))
+                .containsExactly("접수중 정상", "이스케이프 100%_a\\b", "일반 본문", "오탐 100ZZaZb");
+        assertThat(adminSpecFor(null, "CLOSED")).containsExactly("접수마감 정상");
+        assertThat(adminSpecFor(null, "OFFLINE")).containsExactly("오프라인 null", "오프라인 빈값", "오프라인 공백");
+        assertThat(adminSpecFor("100%_a\\b", "RECRUITING"))
+                .containsExactly("이스케이프 100%_a\\b", "일반 본문");
     }
 }
