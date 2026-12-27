@@ -130,25 +130,31 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  const { toast } = useToast();
  const likeFlight = useSingleFlight<number>();
 
- // 필터 로컬 상태 관리 (사용자 입력용)
- const [searchWrd, setSearchWrd] = useState(searchParams.get('searchWrd') || "");
- const [searchCnd, setSearchCnd] = useState(searchParams.get('searchCnd') || "0");
+ // 조회와 입력 복원 모두 검증을 통과한 URL 조건만 쓴다.
+ const querySearchWrd = searchParams.get('searchWrd') || "";
+ const querySearchCnd = searchParams.get('searchCnd') || "0";
  const queryOrderBy = searchParams.get('orderBy') || "date";
+ const queryPage = Number(searchParams.get('page')) || 1;
+ const queryStartDateValue = fromQueryDate(searchParams.get('startDate'));
+ const queryEndDateValue = fromQueryDate(searchParams.get('endDate'));
+ const queryStartDate = queryStartDateValue ? toQueryDate(queryStartDateValue) : null;
+ const queryEndDate = queryEndDateValue ? toQueryDate(queryEndDateValue) : null;
+ const queryHasPeriod = Boolean(queryStartDate || queryEndDate);
 
- const [startDate, setStartDate] = useState<Date | undefined>(fromQueryDate(searchParams.get('startDate')));
- const [endDate, setEndDate] = useState<Date | undefined>(fromQueryDate(searchParams.get('endDate')));
-
-  // 결과의 순서나 쪽이 바뀌어도 아직 조회하지 않은 입력은 유지한다.
-  const filterKey = JSON.stringify([bbsId, searchParams.get('searchWrd'), searchParams.get('searchCnd'),
-    searchParams.get('startDate'), searchParams.get('endDate')]);
-  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
-  if (filterKey !== prevFilterKey) {
-    setPrevFilterKey(filterKey);
-    setSearchWrd(searchParams.get('searchWrd') || "");
-    setSearchCnd(searchParams.get('searchCnd') || "0");
-    setStartDate(fromQueryDate(searchParams.get('startDate')));
-    setEndDate(fromQueryDate(searchParams.get('endDate')));
-  }
+ // 정렬이나 쪽만 바뀌면 아직 조회하지 않은 입력을 유지한다.
+ const [searchWrd, setSearchWrd] = useState(querySearchWrd);
+ const [searchCnd, setSearchCnd] = useState(querySearchCnd);
+ const [startDate, setStartDate] = useState(queryStartDateValue);
+ const [endDate, setEndDate] = useState(queryEndDateValue);
+ const filterKey = JSON.stringify([bbsId, querySearchWrd, querySearchCnd, queryStartDate, queryEndDate]);
+ const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+ if (filterKey !== prevFilterKey) {
+   setPrevFilterKey(filterKey);
+   setSearchWrd(querySearchWrd);
+   setSearchCnd(querySearchCnd);
+   setStartDate(queryStartDateValue);
+   setEndDate(queryEndDateValue);
+ }
 
  /*
    [2026-09-04] 목록 URL 조립을 이 헬퍼 하나로 모았다(ADR-0009).
@@ -233,26 +239,8 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  const likesOpen = canPermission(user, 'BOARD_LIKE') && masterInfo?.inUse !== false && masterInfo?.rcmdtnUseYn !== 'N';
  const tmpltId = masterInfo?.tmpltId || 'TMPLT_LIST';
 
- // 실제 API 요청에 사용할 파라미터들 (URL 파라미터를 최우선으로 함)
- const querySearchWrd = searchParams.get('searchWrd') || "";
- const querySearchCnd = searchParams.get('searchCnd') || "0";
- const queryPage = Number(searchParams.get('page')) || 1;
- // [2026-09-27 DIP B5 F9] 기간만 고른 0건도 '조건에 맞는 글 없음' 이다(G15). 목록 조회와 같은 판정으로 읽는다.
- const queryHasPeriod = Boolean(fromQueryDate(searchParams.get('startDate')) || fromQueryDate(searchParams.get('endDate')));
- /*
-   [2026-09-05] 서버로 보내는 값도 **검증을 통과한 것만** 쓴다.
-
-   종전에는 화면 상태(startDate)와 조회 조건(queryStartDate)이 URL 을 각자 읽었다. 검증을
-   화면 쪽에만 넣으면 `?startDate=bogus` 에서 **필터 칩은 비어 있는데 조회는 400** 이 되어
-   사용자가 이유를 알 수 없는 상태가 된다. 한 번 검증해 두 경로가 같은 값을 쓴다.
- */
- const queryStartDateValue = fromQueryDate(searchParams.get('startDate'));
- const queryEndDateValue = fromQueryDate(searchParams.get('endDate'));
- const queryStartDate = queryStartDateValue ? toQueryDate(queryStartDateValue) : null;
- const queryEndDate = queryEndDateValue ? toQueryDate(queryEndDateValue) : null;
-
  // 필터가 적용된 상태인지 확인 (SSR 캐시 무효화 판단용)
- const hasFilter = !!querySearchWrd || querySearchCnd !== '0' || queryOrderBy !== 'date' || !!queryStartDate || !!queryEndDate;
+ const hasFilter = !!querySearchWrd || querySearchCnd !== '0' || queryOrderBy !== 'date' || queryHasPeriod;
   
  /*
    [2026-09-26 DIP V6] 캘린더 템플릿은 보이는 달을 **행사일 기준**으로 조회한다.

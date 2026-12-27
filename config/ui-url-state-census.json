@@ -30,11 +30,11 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "b08f55322d54e23c965183332c1ec4dd7e0ecd1488f65082940bde44c7b7a957"
+    "inventoryHash": "78abe128650bb4414ce5c2ec067b81946604ec0e4d64aa406e1c2549cf1da7df"
   },
   "summary": {
     "records": 553,
-    "syntaxOccurrences": 652,
+    "syntaxOccurrences": 640,
     "ambiguousRecords": 503,
     "unverifiedRecords": 553,
     "exactPopulations": {
@@ -5326,7 +5326,7 @@
       "evidence": {
         "source": "frontend/src/app/admin/community/boards/select-board-list/BoardListClient.tsx",
         "detector": "url-search-param-method",
-        "occurrenceCount": 4
+        "occurrenceCount": 1
       }
     },
     {
@@ -5373,7 +5373,7 @@
       "evidence": {
         "source": "frontend/src/app/admin/community/boards/select-board-list/BoardListClient.tsx",
         "detector": "url-search-param-method",
-        "occurrenceCount": 3
+        "occurrenceCount": 1
       }
     },
     {
@@ -5467,7 +5467,7 @@
       "evidence": {
         "source": "frontend/src/app/admin/community/boards/select-board-list/BoardListClient.tsx",
         "detector": "url-search-param-method",
-        "occurrenceCount": 3
+        "occurrenceCount": 1
       }
     },
     {
@@ -5516,7 +5516,7 @@
       "evidence": {
         "source": "frontend/src/app/admin/community/boards/select-board-list/BoardListClient.tsx",
         "detector": "url-search-param-method",
-        "occurrenceCount": 3
+        "occurrenceCount": 1
       }
     },
     {
@@ -5563,7 +5563,7 @@
       "evidence": {
         "source": "frontend/src/app/admin/community/boards/select-board-list/BoardListClient.tsx",
         "detector": "url-search-param-method",
-        "occurrenceCount": 4
+        "occurrenceCount": 1
       }
     },
     {
