@@ -322,7 +322,7 @@ describe('게시판과 메뉴 연결', () => {
   it('직접 연결된 메뉴가 우선이고 다른 화면이나 중지된 메뉴에는 지식 탭을 연결하지 않는다', () => {
     const page = '/admin/community/boards/detail';
     const query = new URLSearchParams({ bbsId: HELP_FAQ_BOARD_ID });
-    const direct = { ...hubMenus[0], menuNo: 10, menuNm: '공지사항', modernRoute: `/admin/community/boards/select-board-list?${query}` };
+    const direct = { menuNo: 10, menuOrdr: 10, menuNm: '공지사항', modernRoute: `/admin/community/boards/select-board-list?${query}` };
     expect(findActiveMenu([...hubMenus, direct], page, query)?.menuNo).toBe(10);
     expect(findActiveMenu(hubMenus, '/other', query)).toBeNull();
     expect(findActiveMenu(hubMenus.map(item => ({ ...item, useYn: 'N' })), page, query)).toBeNull();
