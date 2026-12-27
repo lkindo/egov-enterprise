@@ -109,15 +109,13 @@ describe('MailSendHubClient 발송 권한 표시', () => {
     expect(screen.queryByText('메일을 보낼 권한이 없습니다.')).not.toBeInTheDocument();
   });
 
-  it('발송 버튼은 평상 색을 바꾼 만큼 호버 면·호버 글자도 스스로 정한다 — 변형의 호버 면에 기대지 않는다', async () => {
+  it('메일 발송만 공통 주요 동작 색상과 호버를 쓰고 수신자 추가와 찾기는 보조 동작이다', () => {
     renderCompose();
 
     const send = screen.getByTestId('mail-send-btn');
-    // 라이트 평상은 역면 쌍이다 — 글자색을 빼면 변형의 글자(고른 브랜드 색의 전경)가 역면 위에 놓인다.
-    expect(send).toHaveClass('bg-surface-inverse', 'text-surface-inverse-foreground');
-    // 변형의 호버 면(--primary-hover)은 변형의 글자색과만 짝이 맞는다. 역면 글자를 쓰는 단추가 그 면을 받으면 고른 브랜드 색에 따라 대비가 깨진다.
-    expect(send).toHaveClass('hover:bg-primary', 'hover:text-primary-foreground', 'dark:bg-primary', 'dark:text-primary-foreground');
-    expect(send).not.toHaveClass('hover:bg-primary-hover');
+    expect(send).toHaveClass('bg-primary', 'text-primary-foreground', 'hover:bg-primary-hover');
+    expect(screen.getByTestId('mail-recipient-add-btn')).toHaveAttribute('data-variant', 'outline');
+    expect(screen.getByTestId('mail-recipient-picker-btn')).toHaveAttribute('data-variant', 'outline');
   });
 });
 
@@ -269,11 +267,12 @@ const addressBookInProjection = inProjection(ADDRESS_BOOK_CONTRIBUTION);
 describe('MailSendHubClient 재사용 base 조합 지점', () => {
   it('입력 안내는 수신자 찾기가 실제로 주는 출처만 말한다', () => {
     renderCompose();
-    const placeholder = screen.getByRole('textbox', { name: '수신자 선택' }).getAttribute('placeholder') ?? '';
+    const recipient = screen.getByRole('textbox', { name: '수신자 선택' });
+    expect(recipient).toHaveAttribute('placeholder', '이메일 주소');
 
     // 기대값은 정확한 문자열이다 — 주소록이 빠진 구성에서도 '주소록' 이 없다는 사실을 그대로 단언한다.
     const expectedSources = addressBookInProjection ? '사용자·주소록' : '사용자';
-    expect(placeholder).toBe(`이메일 주소를 직접 입력하거나 ‘수신자 찾기’로 ${expectedSources}에서 고르세요`);
+    expect(recipient).toHaveAccessibleDescription(`이메일 주소를 직접 입력하거나 ‘수신자 찾기’로 ${expectedSources}에서 고르세요.`);
   });
 
   it('메일 수신자 피커에는 주소록 기여가 있을 때만 그 출처를 넘긴다', async () => {
@@ -295,8 +294,9 @@ describe('MailSendHubClient 재사용 base 조합 지점', () => {
     mocks.pickerProps.addressBook = 'not-rendered';
     renderCompose();
 
-    const placeholder = screen.getByRole('textbox', { name: '수신자 선택' }).getAttribute('placeholder');
-    expect(placeholder).toBe('이메일 주소를 직접 입력하거나 ‘수신자 찾기’로 사용자에서 고르세요');
+    expect(screen.getByRole('textbox', { name: '수신자 선택' })).toHaveAccessibleDescription(
+      '이메일 주소를 직접 입력하거나 ‘수신자 찾기’로 사용자에서 고르세요.',
+    );
     await user.click(screen.getByRole('button', { name: '수신자 찾기' }));
     await screen.findByRole('button', { name: '피커 선택 확정' });
     expect(mocks.pickerProps.addressBook).toBeUndefined();
@@ -326,6 +326,7 @@ describe('MailSendHubClient validation', () => {
     await user.click(screen.getByRole('button', { name: /추가/ }));
 
     expect(await screen.findAllByText(/이메일 주소 형식이 아닙니다.*수신자 찾기/)).not.toHaveLength(0);
+    expect(recipient).toHaveAccessibleDescription(/이메일 주소를 직접 입력.*이메일 주소 형식이 아닙니다/);
     expect(screen.queryByText('1명 선택됨')).toBeNull();
   });
 

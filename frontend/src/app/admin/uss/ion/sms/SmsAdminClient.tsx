@@ -46,6 +46,7 @@ import { useAppForm } from '@/hooks/useAppForm';
 import {
   Form,
   FormControl,
+  FormDescription,
   FormErrorSummary,
   FormField,
   FormItem,
@@ -98,7 +99,7 @@ function SmsByteCounter({ text, usesSens }: { text: string; usesSens: boolean })
   const bytes = smsByteLength(text.trim());
   const over = bytes > SMS_SHORT_BYTE_LIMIT;
   return (
-    <p aria-live="polite" className={over ? 'text-xs text-destructive-emphasis ml-2' : 'text-xs text-muted-foreground ml-2'}>
+    <p aria-live="polite" className={over ? 'text-xs text-destructive-emphasis' : 'text-xs text-muted-foreground'}>
       {bytes} / {SMS_SHORT_BYTE_LIMIT}바이트
       {over && (usesSens
         ? ' · 단문 한도를 넘었습니다. 전송 가능한 내용은 장문으로 발송됩니다.'
@@ -598,38 +599,33 @@ export default function SmsAdminClient({
 
       {/* Send Message Composition Dialog */}
       <Dialog open={isSendOpen} onOpenChange={(open) => { if (open) handleSendOpenChange(true); else unsavedGuard.requestClose(); }}>
-        <DialogContent onInputCapture={unsavedGuard.trackInput} onChangeCapture={unsavedGuard.trackInput} className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto rounded-lg p-0 border-none bg-card/95 backdrop-blur-3xl">
+        <DialogContent
+          onInputCapture={unsavedGuard.trackInput}
+          onChangeCapture={unsavedGuard.trackInput}
+          className="grid-cols-1 p-[var(--form-gap)] sm:max-w-[550px]"
+        >
           <Form {...form}>
             <form
+              className="min-w-0 space-y-[var(--form-gap)]"
               noValidate
               onSubmit={(event) => {
                 void form.handleSubmit(handleSend)(event);
               }}
             >
-              <DialogHeader className="p-12 pb-0 space-y-6 relative z-10">
-                <div className="w-20 h-11 bg-surface-inverse text-surface-inverse-foreground rounded-lg flex items-center justify-center shadow-2xl shadow-primary/30 mx-auto border-4 border-white/20">
-                  <Send size={32} aria-hidden="true" />
-                </div>
-                <div className="text-center space-y-2">
-                  <DialogTitle className="text-4xl font-bold text-foreground tracking-tighter leading-none">메시지 작성</DialogTitle>
-                  <DialogDescription className="text-xs font-bold text-muted-foreground">
-                    발송할 문자 메시지를 구성합니다
-                  </DialogDescription>
-                </div>
+              <DialogHeader className="text-left">
+                <DialogTitle>메시지 작성</DialogTitle>
+                <DialogDescription className="sr-only">발송할 문자 메시지를 구성합니다</DialogDescription>
               </DialogHeader>
 
-              <div className="p-12 space-y-10 relative z-10 text-left">
+              <div className="space-y-[var(--form-gap)]">
                 <FormErrorSummary labels={smsValidationLabels} onNavigate={form.focusError} />
                 <FormField
                   control={form.control}
                   name="sndngTelno"
                   required
                   render={({ field }) => (
-                    <FormItem className="space-y-4">
-                      <FormLabel className="text-xs font-bold text-muted-foreground ml-2 flex items-center gap-3">
-                        <div className="w-1.5 h-1.5 bg-primary rounded-full" aria-hidden="true" />
-                        발신 번호
-                      </FormLabel>
+                    <FormItem className="min-w-0 grid-cols-1">
+                      <FormLabel className="text-[length:var(--font-size-body)] font-semibold leading-normal">발신 번호</FormLabel>
                       <FormControl>
                         <Input
                           {...field}
@@ -637,17 +633,17 @@ export default function SmsAdminClient({
                           maxLength={13}
                           readOnly={senderLocked}
                           placeholder="02-000-0000"
-                          className="font-bold tabular-nums transition-all tracking-wider read-only:bg-muted"
+                          className="tabular-nums read-only:bg-muted"
                         />
                       </FormControl>
-                      <p className="text-xs text-muted-foreground ml-2">
+                      <FormDescription className="text-xs leading-relaxed">
                         {senderLocked
                           ? '등록된 발신 번호로 고정되어 변경할 수 없습니다.'
                           : defaultSenderTelno
                             ? '기본값은 이 배포에 등록된 발신 번호입니다.'
                             : '이 배포에 등록된 기본 발신 번호가 없습니다. 보낼 번호를 입력하세요.'}
-                      </p>
-                      <FormMessage className="text-xs font-bold" />
+                      </FormDescription>
+                      <FormMessage className="text-xs" />
                     </FormItem>
                   )}
                 />
@@ -657,11 +653,43 @@ export default function SmsAdminClient({
                   name="rcptnTelno"
                   required={recipients.length === 0}
                   render={({ field }) => (
-                    <FormItem className="space-y-4">
-                      <FormLabel className="text-xs font-bold text-muted-foreground ml-2 flex items-center gap-3">
-                        <div className="w-1.5 h-1.5 bg-primary rounded-full" aria-hidden="true" />
-                        수신 번호
-                      </FormLabel>
+                    <FormItem className="min-w-0 grid-cols-1">
+                      <FormLabel className="text-[length:var(--font-size-body)] font-semibold leading-normal">수신 번호</FormLabel>
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+                        <FormControl>
+                          <Input
+                            {...field}
+                            inputMode="tel"
+                            maxLength={13}
+                            placeholder="010-0000-0000"
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') {
+                                event.preventDefault();
+                                handleAddNumber();
+                              }
+                            }}
+                            className="tabular-nums"
+                          />
+                        </FormControl>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={handleAddNumber}
+                          aria-label="수신 번호 추가"
+                          className="max-sm:px-2.5"
+                        >
+                          <Plus size={16} aria-hidden="true" /> 추가
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          data-testid="sms-recipient-picker-btn"
+                          onClick={() => setIsPickerOpen(true)}
+                          className="max-sm:col-span-full"
+                        >
+                          <Users size={16} aria-hidden="true" /> 수신자 찾기
+                        </Button>
+                      </div>
                       {recipients.length > 0 && (
                         <ul aria-label="선택한 수신자" className="flex flex-wrap gap-2">
                           {recipients.map((recipient) => {
@@ -671,61 +699,32 @@ export default function SmsAdminClient({
                                 key={key}
                                 data-testid="sms-recipient-chip"
                                 data-recipient-kind={recipient.kind}
-                                className="flex items-center gap-2 pl-3 pr-1.5 py-1.5 rounded-lg bg-muted text-xs font-bold"
+                                className="flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border bg-muted/40 py-0.5 pl-2 pr-1 text-sm"
                               >
-                                <span>{recipient.name}</span>
-                                {recipient.kind === 'user' && (
-                                  <span className="text-[10px] text-muted-foreground">{recipient.deptNm || '사용자'}</span>
-                                )}
-                                <button
+                                <span className="min-w-0 wrap-anywhere">
+                                  {recipient.name}
+                                  {recipient.kind === 'user' && (
+                                    <span className="ml-1 text-xs text-muted-foreground">{recipient.deptNm || '사용자'}</span>
+                                  )}
+                                </span>
+                                <Button
+                                  size="icon-xs"
+                                  variant="ghost"
                                   type="button"
                                   aria-label={`${recipient.name} 수신자 제외`}
                                   onClick={() => setRecipients((prev) => prev.filter((r) => recipientKey(r) !== key))}
-                                  className="min-h-6 min-w-6 rounded-md flex items-center justify-center hover:bg-destructive/10"
                                 >
-                                  <X size={12} aria-hidden="true" />
-                                </button>
+                                  <X aria-hidden="true" />
+                                </Button>
                               </li>
                             );
                           })}
                         </ul>
                       )}
-                      <div className="flex gap-2">
-                        <div className="relative group flex-1">
-                          <Phone className="absolute left-6 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors" size={20} aria-hidden="true" />
-                          <FormControl>
-                            <Input
-                              {...field}
-                              inputMode="tel"
-                              maxLength={13}
-                              placeholder="010-0000-0000"
-                              onKeyDown={(event) => {
-                                if (event.key === 'Enter') {
-                                  event.preventDefault();
-                                  handleAddNumber();
-                                }
-                              }}
-                              className="pl-16 pr-8 font-bold tabular-nums transition-all tracking-wider"
-                            />
-                          </FormControl>
-                        </div>
-                        <Button type="button" variant="outline" onClick={handleAddNumber} className="px-4 rounded-lg shrink-0" aria-label="수신 번호 추가">
-                          <Plus size={16} aria-hidden="true" /> 추가
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          data-testid="sms-recipient-picker-btn"
-                          onClick={() => setIsPickerOpen(true)}
-                          className="px-4 rounded-lg shrink-0 gap-2"
-                        >
-                          <Users size={16} aria-hidden="true" /> 수신자 찾기
-                        </Button>
-                      </div>
-                      <p className="text-xs text-muted-foreground ml-2">
+                      <FormDescription className="text-xs leading-relaxed">
                         사용자를 고르면 등록된 휴대전화 번호로 보냅니다. 번호는 이 작성 화면에 표시되지 않지만 발송 뒤 ‘수신자 결과’에는 수신 번호가 표시됩니다. 여러 명이면 수신자별 결과가 따로 남습니다. (1회 최대 {effectiveMaxRecipients}명{deliveryStatus && deliveryStatus.dispatchesPerHour < MAX_SMS_RECIPIENTS ? ` · 시간당 ${deliveryStatus.dispatchesPerHour}건 한도` : ''})
-                      </p>
-                      <FormMessage className="text-xs font-bold" />
+                      </FormDescription>
+                      <FormMessage className="text-xs" />
                     </FormItem>
                   )}
                 />
@@ -735,43 +734,38 @@ export default function SmsAdminClient({
                   name="sndngCn"
                   required
                   render={({ field }) => (
-                    <FormItem className="space-y-4">
-                      <FormLabel className="text-xs font-bold text-muted-foreground ml-2 flex items-center gap-3">
-                        <div className="w-1.5 h-1.5 bg-primary rounded-full" aria-hidden="true" />
-                        메시지 내용
-                      </FormLabel>
-                      <div className="relative">
-                        <FormControl>
-                          <Textarea
-                            {...field}
-                            maxLength={SMS_COMPOSE_MAX_LENGTH}
-                            placeholder="메시지 내용을 입력하세요..."
-                            className="min-h-[180px] p-8 text-base font-bold transition-all resize-none leading-relaxed"
-                          />
-                        </FormControl>
-                      </div>
-                      <p className="text-xs text-muted-foreground ml-2">
+                    <FormItem className="min-w-0 grid-cols-1">
+                      <FormLabel className="text-[length:var(--font-size-body)] font-semibold leading-normal">메시지 내용</FormLabel>
+                      <FormControl>
+                        <Textarea
+                          {...field}
+                          maxLength={SMS_COMPOSE_MAX_LENGTH}
+                          placeholder="메시지 내용을 입력하세요..."
+                          className="min-h-[120px] resize-y p-3 leading-relaxed"
+                        />
+                      </FormControl>
+                      <FormDescription className="text-xs leading-relaxed">
                         입력 한도 {field.value?.length ?? 0} / {SMS_COMPOSE_MAX_LENGTH}자 · 단문 기준은 아래 예상 바이트 수를 확인하세요.
-                      </p>
+                      </FormDescription>
                       <SmsByteCounter text={field.value ?? ''} usesSens={usesSens} />
                       {usesSens && (
                         <p className="text-xs text-muted-foreground">
                           EUC-KR로 표현할 수 없는 문자는 발송할 수 없습니다. 이모지 등은 빼 주세요.
                         </p>
                       )}
-                      <FormMessage className="text-xs font-bold" />
+                      <FormMessage className="text-xs" />
                     </FormItem>
                   )}
                 />
               </div>
 
-              <DialogFooter className="p-12 pt-0 relative z-10 gap-4 flex !justify-center">
+              <DialogFooter className="flex-row border-t border-border pt-[var(--form-gap)]">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => handleSendOpenChange(false)}
                   disabled={isSending || form.formState.isSubmitting}
-                  className="px-10 rounded-lg border-2 border-border font-bold text-xs hover:bg-muted hover:text-foreground transition-all hover:border-border"
+                  className="max-sm:flex-1"
                 >
                   취소
                 </Button>
@@ -779,7 +773,7 @@ export default function SmsAdminClient({
                   type="submit"
                   disabled={!canSendSms || isSending || form.formState.isSubmitting}
                   aria-busy={isSending || form.formState.isSubmitting}
-                  className="px-16 bg-surface-inverse border-none text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground rounded-lg font-bold text-xs shadow-2xl hover:bg-primary hover:text-primary-foreground transition-colors flex items-center gap-3 flex-1"
+                  className="max-sm:flex-1"
                 >
                   {isSending ? <RefreshCcw size={18} className="animate-spin" aria-hidden="true" /> : <Send size={18} aria-hidden="true" />}
                   {isSending ? '발송 중…' : '발송'}

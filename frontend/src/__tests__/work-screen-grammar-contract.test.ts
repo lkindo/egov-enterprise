@@ -126,11 +126,10 @@ const FIXED_HEIGHT = /^h-(\d+(\.\d+)?|px|\[[\d.]+(px|rem)\])$/;
 
 /**
  * 2026-09-23 동결. 남은 항목은 옮기지 않기로 판단한 것이다.
- * 테마 CSS 없이 뜨는 전역 오류 화면(토큰이 정의되지 않는다), 목록 안 소형 아이콘 버튼·수신자 칩 삭제·배너 점 같은
+ * 테마 CSS 없이 뜨는 전역 오류 화면(토큰이 정의되지 않는다), 목록 안 소형 아이콘 버튼·배너 점 같은
  * 의도적 소형. 새 항목은 넣지 않는다. 파일의 수가 줄면 여기서도 내리고, 0 이 되면 지운다.
  */
 const CONTROL_HEIGHT_OVERRIDES: Readonly<Record<string, number>> = {
-  'app/admin/collaboration/mail-send/MailSendHubClient.tsx': 1,
   'app/admin/survey/components/SurveyQuestionCard.tsx': 2,
   'app/admin/survey/components/SurveyQuestionsPanel.tsx': 1,
   'app/components/dashboard/BannerSlider.tsx': 1,
