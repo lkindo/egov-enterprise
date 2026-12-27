@@ -79,8 +79,12 @@ public class SurveyApiController {
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveyApiController#getSurveys')")
     public ResponseEntity<ApiResponse<PageResponse<SurveyInfoDto>>> getSurveys(
             @RequestParam(required = false) String keyword,
+            @io.swagger.v3.oas.annotations.Parameter(description = "진행 상태(ACTIVE 진행중 · SCHEDULED 예정 · CLOSED 종료 · DRAFT 작성 중, 비우면 전부)")
+            @RequestParam(required = false) String status,
+            @io.swagger.v3.oas.annotations.Parameter(description = "현재 사용자의 응답 여부(true 응답 완료 · false 미응답, 비우면 전부)")
+            @RequestParam(required = false) Boolean responded,
             @PageableDefault(size = 10) Pageable pageable) {
-        Page<SurveyInfoDto> page = surveyService.getSurveyList(keyword, pageable);
+        Page<SurveyInfoDto> page = surveyService.getSurveyList(keyword, status, responded, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(page)));
     }
 

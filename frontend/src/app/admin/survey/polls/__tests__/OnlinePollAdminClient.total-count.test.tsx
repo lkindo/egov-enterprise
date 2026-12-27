@@ -57,6 +57,7 @@ function renderList() {
 describe('온라인 투표 — 셸 툴바의 총 건수와 진행중·조회된 건수', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     window.localStorage.clear();
   });
 

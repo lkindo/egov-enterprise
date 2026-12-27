@@ -3,12 +3,24 @@ import { surveyParticipationService } from '@/services/foundation/survey/SurveyP
 import { homeKeys } from '@/queries/home-keys';
 import { surveyKeys } from '@/queries/survey-keys';
 
-export function surveyListOptions(page: number, size: number, keyword = '') {
+export function surveyListOptions(
+  page: number,
+  size: number,
+  keyword = '',
+  status: 'ALL' | 'ACTIVE' | 'SCHEDULED' | 'CLOSED' | 'DRAFT' = 'ALL',
+  responded?: boolean,
+) {
   const trimmed = keyword.trim();
   return queryOptions({
-    queryKey: surveyKeys.list(page, size, trimmed),
+    queryKey: surveyKeys.list(page, size, trimmed, status, responded),
     queryFn: ({ signal }) => surveyParticipationService.getSurveys(
-      { page, size, ...(trimmed ? { keyword: trimmed } : {}) },
+      {
+        page,
+        size,
+        ...(trimmed ? { keyword: trimmed } : {}),
+        ...(status !== 'ALL' ? { status } : {}),
+        ...(responded !== undefined ? { responded } : {}),
+      },
       { signal },
     ),
     // 표의 오류 안내와 재시도가 이 조회를 소유한다. 최초 5xx도 목록 안에서 복구한다.

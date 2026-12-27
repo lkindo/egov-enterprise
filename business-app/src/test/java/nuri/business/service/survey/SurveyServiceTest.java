@@ -1810,4 +1810,103 @@ class SurveyServiceTest {
                 .srvyArtclSn(402L).artclCn("기타").etcAnsYn("Y").srvyVersion(0).build());
         assertThat(dup2.getEtcAnsYn()).isEqualTo("Y");
     }
+
+    @Test
+    @DisplayName("설문 목록 필터 — 잘못된 상태는 400이고, 비편집자의 DRAFT 요청은 저장소 조회 없이 0건을 반환한다 (H3)")
+    void getSurveyList_statusValidationAndDraftVisibilityBoundary() {
+        Pageable pageable = PageRequest.of(0, 10);
+
+        assertThatThrownBy(() -> surveyService.getSurveyList(null, "INVALID", null, pageable))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+
+        // 비편집자(SURVEY_UPDATE_ALL 없음)는 DRAFT 요청 시 빈 페이지이며 저장소조차 호출하지 않는다.
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                nuri.business.support.AuthorizationTestPrincipal.authentication("user1", "USER1_ESNTL", "ROLE_USER"));
+        Page<SurveyInfoDto> draftForUser = surveyService.getSurveyList(null, "DRAFT", null, pageable);
+        assertThat(draftForUser.getContent()).isEmpty();
+        assertThat(draftForUser.getTotalElements()).isZero();
+        verify(infoRepository, never()).findAll(
+                org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<SurveyInfo>>any(),
+                any(Pageable.class));
+
+        // 익명 사용자의 responded=true 요청도 저장소 조회 없이 0건이다.
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        Page<SurveyInfoDto> respondedAnon = surveyService.getSurveyList(null, "ACTIVE", Boolean.TRUE, pageable);
+        assertThat(respondedAnon.getContent()).isEmpty();
+        verify(infoRepository, never()).findAll(
+                org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<SurveyInfo>>any(),
+                any(Pageable.class));
+
+        // 편집자는 DRAFT 및 ACTIVE + responded=false 필터를 Specification 경로로 조회한다.
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                nuri.business.support.AuthorizationTestPrincipal.authentication("admin1", "ADMIN1_ESNTL", "ROLE_ADMIN"));
+        SurveyInfo draftSurvey = SurveyInfo.builder().srvySn(501L).srvyTtl("초안").srvyTmpltSn(1L).build();
+        given(infoRepository.findAll(
+                org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<SurveyInfo>>any(),
+                eq(NEWEST_SURVEY)))
+                .willReturn(new PageImpl<>(List.of(draftSurvey), NEWEST_SURVEY, 1));
+        Page<SurveyInfoDto> draftForEditor = surveyService.getSurveyList("초안", "draft", Boolean.FALSE, pageable);
+        assertThat(draftForEditor.getContent()).hasSize(1);
+        verify(infoRepository).findAll(
+                org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<SurveyInfo>>any(),
+                eq(NEWEST_SURVEY));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("설문 목록 Specification — LIKE 이스케이프, 날짜 검증, 상태 분기(DRAFT/ACTIVE/SCHEDULED/CLOSED), 미응답 NOT EXISTS 서브쿼리")
+    void buildSurveySpec_allStatusBranchesLikeEscapeAndNotExistsSubquery() {
+        var cb = org.mockito.Mockito.mock(jakarta.persistence.criteria.CriteriaBuilder.class,
+                org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        jakarta.persistence.criteria.Root<SurveyInfo> root = org.mockito.Mockito.mock(
+                jakarta.persistence.criteria.Root.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        jakarta.persistence.criteria.CriteriaQuery<SurveyInfo> query = org.mockito.Mockito.mock(
+                jakarta.persistence.criteria.CriteriaQuery.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        jakarta.persistence.criteria.Subquery<Long> sub = org.mockito.Mockito.mock(
+                jakarta.persistence.criteria.Subquery.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        jakarta.persistence.criteria.Root<SurveyResult> resultRoot = org.mockito.Mockito.mock(
+                jakarta.persistence.criteria.Root.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        given(query.subquery(Long.class)).willReturn(sub);
+        given(sub.from(SurveyResult.class)).willReturn(resultRoot);
+        given(sub.select(any())).willReturn(sub);
+
+        SurveyService.buildSurveySpec(false, "100%_a\\b", "ACTIVE", Boolean.FALSE, "user1", "20261227")
+                .toPredicate(root, query, cb);
+
+        verify(cb).like(any(), eq("%100\\%\\_a\\\\b%"), eq('\\'));
+        // 비편집자 가드(rlsYn='Y') + ACTIVE 분기(rlsYn='Y') + 기간 검증(시작/종료 각 10회 between) + 미응답 NOT EXISTS
+        verify(cb, times(2)).equal(root.get("rlsYn"), "Y");
+        verify(cb, times(20)).between(
+                org.mockito.ArgumentMatchers.<jakarta.persistence.criteria.Expression<String>>any(),
+                any(String.class),
+                any(String.class));
+        verify(cb).exists(sub);
+        // invalid mmdd 부정(시작일·종료일 각 1회) + 미응답 NOT EXISTS(1회) = 3회
+        verify(cb, times(3)).not(any());
+
+        for (String status : List.of("DRAFT", "SCHEDULED", "CLOSED")) {
+            var branchCb = org.mockito.Mockito.mock(jakarta.persistence.criteria.CriteriaBuilder.class,
+                    org.mockito.Mockito.RETURNS_DEEP_STUBS);
+            jakarta.persistence.criteria.Root<SurveyInfo> branchRoot = org.mockito.Mockito.mock(
+                    jakarta.persistence.criteria.Root.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+            jakarta.persistence.criteria.CriteriaQuery<SurveyInfo> branchQuery = org.mockito.Mockito.mock(
+                    jakarta.persistence.criteria.CriteriaQuery.class);
+            assertThat(SurveyService.buildSurveySpec(true, null, status, null, null, "20261227")
+                    .toPredicate(branchRoot, branchQuery, branchCb)).isNotNull();
+            if ("DRAFT".equals(status)) {
+                verify(branchCb).equal(branchRoot.get("rlsYn"), "N");
+            }
+            if ("SCHEDULED".equals(status)) {
+                verify(branchCb).greaterThan(
+                        org.mockito.ArgumentMatchers.<jakarta.persistence.criteria.Expression<String>>any(),
+                        eq("20261227"));
+            }
+            if ("CLOSED".equals(status)) {
+                verify(branchCb).lessThan(
+                        org.mockito.ArgumentMatchers.<jakarta.persistence.criteria.Expression<String>>any(),
+                        eq("20261227"));
+            }
+        }
+    }
 }

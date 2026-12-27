@@ -32,7 +32,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Subquery;
+import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Set;
+import org.springframework.data.jpa.domain.Specification;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -139,18 +144,106 @@ public class SurveyService {
         tmplatRepository.deleteById(id);
     }
 
+    private static final Set<String> SURVEY_STATUSES = Set.of("ACTIVE", "SCHEDULED", "CLOSED", "DRAFT");
+
     // 설문 정보
     public Page<SurveyInfoDto> getSurveyList(String keyword, Pageable pageable) {
+        return getSurveyList(keyword, null, null, pageable);
+    }
+
+    public Page<SurveyInfoDto> getSurveyList(String keyword, String status, Boolean responded, Pageable pageable) {
         // 작성 중인 설문은 설문을 고치는 사람(SURVEY_UPDATE_ALL)에게만 보인다.
         boolean editor = canEditSurveys();
         boolean noKeyword = keyword == null || keyword.isEmpty();
         Pageable page0 = SurveyPageSort.newestFirst(Objects.requireNonNull(pageable), "srvySn");
-        Page<SurveyInfoDto> page = (editor
-                ? (noKeyword ? infoRepository.findAll(page0) : infoRepository.findBySrvyTtlContaining(keyword, page0))
-                : (noKeyword ? infoRepository.findByRlsYn("Y", page0) : infoRepository.findByRlsYnAndSrvyTtlContaining("Y", keyword, page0)))
-                .map(surveyInfoMapper::toDto);
+        String normalizedStatus = normalizeSurveyStatus(status);
+        if (normalizedStatus == null && responded == null) {
+            Page<SurveyInfoDto> page = (editor
+                    ? (noKeyword ? infoRepository.findAll(page0) : infoRepository.findBySrvyTtlContaining(keyword, page0))
+                    : (noKeyword ? infoRepository.findByRlsYn("Y", page0) : infoRepository.findByRlsYnAndSrvyTtlContaining("Y", keyword, page0)))
+                    .map(surveyInfoMapper::toDto);
+            markResponded(page.getContent());
+            return page;
+        }
+        // H3: 작성 중(DRAFT) 설문은 비편집자에게 목록·건수 모두 비워 존재 여부를 드러내지 않는다.
+        if (!editor && "DRAFT".equals(normalizedStatus)) {
+            return Page.empty(page0);
+        }
+        Optional<String> loginId = SecurityUtil.getCurrentLoginId();
+        if (Boolean.TRUE.equals(responded) && loginId.isEmpty()) {
+            return Page.empty(page0);
+        }
+        String today = todaySeoulYmd();
+        Specification<SurveyInfo> spec = buildSurveySpec(editor, noKeyword ? null : keyword,
+                normalizedStatus, responded, loginId.orElse(null), today);
+        Page<SurveyInfoDto> page = infoRepository.findAll(spec, page0).map(surveyInfoMapper::toDto);
         markResponded(page.getContent());
         return page;
+    }
+
+    private static String normalizeSurveyStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return null;
+        }
+        String normalized = status.trim().toUpperCase(Locale.ROOT);
+        if (!SURVEY_STATUSES.contains(normalized)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "상태 조건은 ACTIVE, SCHEDULED, CLOSED, DRAFT 중 하나여야 합니다.");
+        }
+        return normalized;
+    }
+
+    static Specification<SurveyInfo> buildSurveySpec(boolean editor, String keyword,
+            String status, Boolean responded, String loginId, String today) {
+        return (root, query, cb) -> {
+            List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
+            if (!editor) {
+                predicates.add(cb.equal(root.get("rlsYn"), "Y"));
+            }
+            if (keyword != null) {
+                predicates.add(cb.like(root.get("srvyTtl"), SurveyDateSpecs.containsPattern(keyword), '\\'));
+            }
+            if (status != null) {
+                Expression<String> bgng = root.get("srvyBgngYmd");
+                Expression<String> end = root.get("srvyEndYmd");
+                jakarta.persistence.criteria.Predicate openOrValidBgng = cb.or(
+                        SurveyDateSpecs.isBlank(cb, bgng),
+                        cb.and(SurveyDateSpecs.isValidYmd8(cb, bgng), cb.lessThanOrEqualTo(bgng, today)));
+                jakarta.persistence.criteria.Predicate openOrValidEnd = cb.or(
+                        SurveyDateSpecs.isBlank(cb, end),
+                        cb.and(SurveyDateSpecs.isValidYmd8(cb, end), cb.greaterThanOrEqualTo(end, today)));
+                switch (status) {
+                    case "DRAFT" -> predicates.add(cb.equal(root.get("rlsYn"), "N"));
+                    case "ACTIVE" -> {
+                        predicates.add(cb.equal(root.get("rlsYn"), "Y"));
+                        predicates.add(openOrValidBgng);
+                        predicates.add(openOrValidEnd);
+                    }
+                    case "SCHEDULED" -> {
+                        predicates.add(cb.equal(root.get("rlsYn"), "Y"));
+                        predicates.add(SurveyDateSpecs.isValidYmd8(cb, bgng));
+                        predicates.add(cb.greaterThan(bgng, today));
+                        predicates.add(cb.or(SurveyDateSpecs.isBlank(cb, end), SurveyDateSpecs.isValidYmd8(cb, end)));
+                    }
+                    case "CLOSED" -> {
+                        predicates.add(cb.equal(root.get("rlsYn"), "Y"));
+                        predicates.add(openOrValidBgng);
+                        predicates.add(SurveyDateSpecs.isValidYmd8(cb, end));
+                        predicates.add(cb.lessThan(end, today));
+                    }
+                    default -> throw new IllegalStateException("Unexpected survey status: " + status);
+                }
+            }
+            if (responded != null && loginId != null) {
+                Subquery<Long> sub = Objects.requireNonNull(query).subquery(Long.class);
+                var resultRoot = sub.from(SurveyResult.class);
+                sub.select(resultRoot.get("srvySn"))
+                        .where(cb.equal(resultRoot.get("srvySn"), root.get("srvySn")),
+                                cb.equal(resultRoot.get("frstRgtrId"), loginId));
+                predicates.add(responded ? cb.exists(sub) : cb.not(cb.exists(sub)));
+            }
+            return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
+        };
     }
 
     /**

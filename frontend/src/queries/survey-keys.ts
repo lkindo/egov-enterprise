@@ -34,7 +34,8 @@ export const surveyKeys = {
   myResponsesRoot: ['survey-responses'] as const,
   /** 설문 참여 목록 뿌리 — 응답 제출 뒤 목록('응답함' 표시)을 무효화한다. */
   listRoot: ['surveys'] as const,
-  list: (page: number, size: number, keyword = '') => [...surveyKeys.listRoot, 'list', { page, size, keyword }] as const,
+  list: (page: number, size: number, keyword = '', status = 'ALL', responded?: boolean) =>
+    [...surveyKeys.listRoot, 'list', { page, size, keyword, ...(status !== 'ALL' ? { status } : {}), ...(responded !== undefined ? { responded } : {}) }] as const,
   /** 설문 문항 목록 뿌리. */
   questionsRoot: ['survey-questions'] as const,
   questions: (srvySn: number) => [...surveyKeys.questionsRoot, srvySn] as const,
@@ -48,10 +49,12 @@ export const surveyKeys = {
   adminOnlinePollsRoot: ['admin-online-polls'] as const,
   /** 온라인 투표 참여 목록 뿌리. */
   pollParticipateRoot: ['polls', 'participate'] as const,
-  pollParticipateList: (page: number) => [...surveyKeys.pollParticipateRoot, 'list', page] as const,
+  pollParticipateList: (page: number, keyword = '', status = 'ALL') =>
+    [...surveyKeys.pollParticipateRoot, 'list', page, ...(keyword || status !== 'ALL' ? [keyword, status] : [])] as const,
   /** 관리자 여론조사(만족도) 결과 통계 목록 뿌리. */
   adminSurveyStatsRoot: ['admin-survey-stats'] as const,
-  adminSurveyStats: (page: number, keyword: string) => [...surveyKeys.adminSurveyStatsRoot, page, keyword] as const,
+  adminSurveyStats: (page: number, keyword: string, status = 'ALL') =>
+    [...surveyKeys.adminSurveyStatsRoot, page, keyword, ...(status !== 'ALL' ? [status] : [])] as const,
   /** 관리자 설문지 목록 뿌리 — 설문 등록·수정·삭제·공개전환·복제 뒤 허브 요약·문항 선택지·통계 탭을 함께 무효화한다. */
   adminSurveysRoot: ['admin-surveys'] as const,
   adminSurveysSummary: () => [...surveyKeys.adminSurveysRoot, 'summary'] as const,

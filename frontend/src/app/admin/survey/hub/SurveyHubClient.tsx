@@ -205,12 +205,10 @@ export function SurveyHubClient() {
         {hasError && (
           <div
             role="alert"
-            // palette-frozen: border-rose-500/20 bg-rose-500/5 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-            className="mx-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-lg border-2 border-rose-500/20 bg-rose-500/5 px-6 py-5"
+            className="mx-2 flex flex-col justify-between gap-4 rounded-md border border-destructive/40 bg-destructive/5 px-4 py-3 sm:flex-row sm:items-center"
           >
             <div className="flex items-start gap-3">
-              {/* palette-frozen: text-rose-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계) */}
-              <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive-emphasis" aria-hidden="true" />
               <div className="space-y-1">
                 <p className="text-sm font-bold text-foreground">요약 지표를 불러오지 못했습니다.</p>
                 <p className="text-xs font-medium text-muted-foreground">
@@ -222,8 +220,8 @@ export function SurveyHubClient() {
                 </p>
               </div>
             </div>
-            <Button variant="outline" onClick={retryFailed} className="px-6 rounded-lg font-bold text-xs gap-2 shrink-0">
-              <RefreshCcw size={14} /> 다시 시도
+            <Button variant="outline" size="sm" onClick={retryFailed} className="shrink-0 gap-2">
+              <RefreshCcw size={14} aria-hidden="true" /> 다시 시도
             </Button>
           </div>
         )}
@@ -236,7 +234,7 @@ export function SurveyHubClient() {
             </>
           ) : (
             <>
-              {canReadSurveys && <MetricCard label="등록된 설문지" value={totalSurveys} unit="건" icon={Layers} color="rose" />}
+              {canReadSurveys && <MetricCard label="등록된 설문지" value={totalSurveys} unit="건" icon={Layers} color="primary" />}
               {canReadStats && (
                 <>
                   <MetricCard label="총 사용자" value={totalUsers} unit="명" icon={Users} color="primary" />
@@ -268,30 +266,27 @@ function MetricCard({
   value: number | null;
   unit?: string;
   icon: React.ElementType;
-  color: 'rose' | 'emerald' | 'primary';
+  color: 'emerald' | 'primary';
 }) {
-  const colorMap: Record<string, string> = {
-    // palette-frozen: text-rose-500 bg-rose-500/5 border-rose-500/10 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-    rose: "text-rose-500 bg-rose-500/5 border-rose-500/10",
-    // palette-frozen: text-emerald-500 bg-emerald-500/5 border-emerald-500/10 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-    emerald: "text-emerald-500 bg-emerald-500/5 border-emerald-500/10",
-    primary: "text-primary bg-primary/5 border-primary/10"
+  const colorMap: Record<'emerald' | 'primary', string> = {
+    emerald: "text-success-emphasis bg-success/15 border-success/40",
+    primary: "text-primary bg-primary/10 border-primary/25",
   };
 
   return (
-    <div className="hub-glass-premium p-8 rounded-lg border-2 border-border/50 flex flex-col gap-4 group hover:ring-[20px] hover:ring-border/30 transition-all shadow-sm">
+    <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-4 shadow-xs">
       <div className="flex items-center justify-between">
-        <h3 className="text-xs font-bold text-muted-foreground tracking-tight">{label}</h3>
-        <div className={cn("p-2 rounded-lg border", colorMap[color])}>
-          <Icon size={14} />
+        <h3 className="text-xs font-semibold text-muted-foreground">{label}</h3>
+        <div className={cn("rounded-md border p-1.5", colorMap[color])}>
+          <Icon size={14} aria-hidden="true" />
         </div>
       </div>
       <div className="space-y-1">
-        <p className="text-3xl font-bold tracking-tighter text-foreground tabular-nums flex items-baseline gap-1.5">
+        <p className="flex items-baseline gap-1.5 text-2xl font-bold tracking-tight tabular-nums text-foreground">
           {value === null ? '—' : value.toLocaleString()}
-          {value !== null && unit && <span className="text-xs font-bold text-muted-foreground">{unit}</span>}
+          {value !== null && unit && <span className="text-xs font-semibold text-muted-foreground">{unit}</span>}
         </p>
-        <div className="h-[1px] w-full bg-muted" />
+        <div className="h-px w-full bg-border" />
       </div>
     </div>
   );
@@ -299,14 +294,14 @@ function MetricCard({
 
 function MetricCardSkeleton() {
   return (
-    <div className="hub-glass-premium p-8 rounded-lg border-2 border-border/50 flex flex-col gap-4">
+    <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
       <div className="flex items-center justify-between">
         <Skeleton className="h-3 w-20" />
-        <Skeleton className="h-8 w-8 rounded-lg" />
+        <Skeleton className="h-7 w-7 rounded-md" />
       </div>
-      <div className="space-y-2 pt-2">
-        <Skeleton className="h-9 w-24" />
-        <Skeleton className="h-[1px] w-full" />
+      <div className="space-y-2 pt-1">
+        <Skeleton className="h-8 w-24" />
+        <Skeleton className="h-px w-full" />
       </div>
     </div>
   );

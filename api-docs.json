@@ -15330,6 +15330,15 @@
             }
           },
           {
+            "name": "status",
+            "in": "query",
+            "description": "진행 상태(ACTIVE 진행중 · SCHEDULED 예정 · CLOSED 종료 · SUSPENDED 중지, 비우면 전부)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "description": "1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
@@ -21627,6 +21636,24 @@
             }
           },
           {
+            "name": "status",
+            "in": "query",
+            "description": "진행 상태(ACTIVE 진행중 · SCHEDULED 예정 · CLOSED 종료 · DRAFT 작성 중, 비우면 전부)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "responded",
+            "in": "query",
+            "description": "현재 사용자의 응답 여부(true 응답 완료 · false 미응답, 비우면 전부)",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "description": "1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정).",
@@ -21787,6 +21814,24 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "진행 상태(ACTIVE 진행중 · SCHEDULED 예정 · CLOSED 종료 · DRAFT 작성 중, 비우면 전부)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "responded",
+            "in": "query",
+            "description": "현재 사용자의 응답 여부(true 응답 완료 · false 미응답, 비우면 전부)",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {

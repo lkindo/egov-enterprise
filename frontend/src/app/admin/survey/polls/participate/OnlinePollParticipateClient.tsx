@@ -3,6 +3,9 @@
 import { useState, useEffect, useId, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '@/app/components/layout/page-header';
+import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { pollUserService } from '@/services/business/user/poll/PollUserService';
 import { OnlinePollManageDetailVO, OnlinePollItemVO } from '@/types/business/poll';
 import {
@@ -25,12 +28,23 @@ import { summarizeError } from '@/lib/safe-error-log';
 import { pollListKeys, surveyKeys } from '@/queries/survey-keys';
 import { PagePagination } from '@/components/common/PagePagination';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+
+type ParticipateStatusFilter = 'ALL' | 'ACTIVE' | 'SCHEDULED' | 'CLOSED';
 
 /** 이미 참여한 투표의 재제출을 거부하는 서버 코드(PollErrorCode.ALREADY_VOTED). */
 const POLL_ALREADY_VOTED = 'PL001';
 const PAGE_SIZE = 20;
+const PARTICIPATE_DEFAULTS = { keyword: '', status: 'ALL', page: 1 };
+const PARTICIPATE_STATUS_OPTIONS: ReadonlyArray<{ value: ParticipateStatusFilter; label: string }> = [
+  { value: 'ALL', label: '전체' },
+  { value: 'ACTIVE', label: '진행중' },
+  { value: 'SCHEDULED', label: '예정' },
+  { value: 'CLOSED', label: '종료' },
+];
+const VALID_PARTICIPATE_STATUSES = new Set<string>(PARTICIPATE_STATUS_OPTIONS.map((item) => item.value));
 
 export default function OnlinePollParticipateClient() {
   const toast = useToast();
@@ -67,16 +81,54 @@ export default function OnlinePollParticipateClient() {
   // 저장 포맷과 같은 'yyyyMMdd' 8자 기준일.
   const todayStr = useSurveyToday();
 
-  const [page, setPage] = useState(1);
+  const [listState, updateListState] = useSessionListState('survey-poll-participate', PARTICIPATE_DEFAULTS);
+  const [resetToken, setResetToken] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const keyword = listState.keyword;
+  const status: ParticipateStatusFilter = VALID_PARTICIPATE_STATUSES.has(listState.status)
+    ? (listState.status as ParticipateStatusFilter)
+    : 'ALL';
+  const statusParam = status === 'ALL' ? undefined : status;
+  const page = Number.isSafeInteger(listState.page) && listState.page > 0 ? listState.page : 1;
+
   const pollListQuery = useQuery({
-    queryKey: surveyKeys.pollParticipateList(page),
-    queryFn: () => pollUserService.getPollList({ page, size: PAGE_SIZE }),
+    queryKey: surveyKeys.pollParticipateList(page, keyword, status),
+    queryFn: () => pollUserService.getPollList({
+      page,
+      size: PAGE_SIZE,
+      ...(keyword ? { searchKeyword: keyword } : {}),
+      ...(statusParam ? { status: statusParam } : {}),
+    }),
     placeholderData: undefined,
     retry: false,
   });
   const recovering = useQueryPageClamp({
-    query: pollListQuery, page, size: PAGE_SIZE, keyForPage: surveyKeys.pollParticipateList, onPageChange: setPage,
+    query: pollListQuery,
+    page,
+    size: PAGE_SIZE,
+    keyForPage: (targetPage) => surveyKeys.pollParticipateList(targetPage, keyword, status),
+    onPageChange: (nextPage) => updateListState({ page: nextPage }),
   });
+
+  const handleResetAll = () => {
+    setResetToken((token) => token + 1);
+    updateListState({ keyword: '', status: 'ALL', page: 1 });
+  };
+  const clearKeyword = () => {
+    setResetToken((token) => token + 1);
+    updateListState({ keyword: '', page: 1 });
+  };
+  const clearStatus = () => {
+    updateListState({ status: 'ALL', page: 1 });
+  };
+  const hasActiveFilter = keyword !== '' || status !== 'ALL';
+  const recoveryActions = keyword !== '' && status !== 'ALL'
+    ? [
+        { id: 'clear-keyword', label: '검색어 없이 찾기', onClick: clearKeyword },
+        { id: 'all-status', label: '전체 상태로 보기', onClick: clearStatus },
+      ]
+    : [];
 
   const polls: OnlinePollManageDetailVO[] = (pollListQuery.data?.list || []).map((poll) => (
     poll.pollSn !== undefined && votedPollSns.includes(poll.pollSn)
@@ -298,16 +350,6 @@ export default function OnlinePollParticipateClient() {
     />
   ));
 
-  if (loading && viewMode === 'list') {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[200px] gap-3">
-        <h1 className="sr-only">투표 목록을 불러오는 중</h1>
-        <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-        <p className="text-muted-foreground text-[length:var(--font-size-body)]">투표를 불러오는 중입니다…</p>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-4 pb-8">
       <PageHeader
@@ -317,46 +359,110 @@ export default function OnlinePollParticipateClient() {
 
       <div className="space-y-4">
         {viewMode === 'list' && (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <h2 className="sr-only">투표 목록</h2>
-            {/* 오류를 빈 상태보다 **먼저** 판정한다 — 실패 시 목록이 비는 것이 보통이라 순서를
-     뒤집으면 오류 화면에 영영 도달하지 못한다. */}
-            {loadError ? (
-              <div className="col-span-full p-8 text-center bg-card rounded-lg border border-dashed border-border flex flex-col items-center gap-3">
-                <div className="space-y-2">
-                  <h3 className="text-xl font-bold tracking-tight text-foreground">{loadError}</h3>
-                  <p className="text-muted-foreground font-medium">
-                    투표가 없는 것이 아니라 <strong>조회에 실패</strong>했습니다. 진행 중인 투표가 있을 수 있습니다.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => { void fetchPolls(); }}
-                  className="h-[var(--control-h)] px-3 rounded-lg border border-border bg-card text-[length:var(--font-size-body)] font-medium hover:bg-muted transition-colors"
-                >
-                  다시 시도
-                </button>
-              </div>
-            ) : (polls || []).length === 0 ? (
-              <div className="col-span-full p-8 text-center bg-card rounded-lg border border-dashed border-border flex flex-col items-center gap-3">
-                <div className="h-8 w-8 bg-muted rounded-lg flex items-center justify-center text-muted-foreground">
-                  <Target size={18} />
-                </div>
-                <div className="space-y-2">
-                  <h3 className="text-xl font-bold tracking-tight text-foreground">진행 중인 투표가 없습니다</h3>
-                  <p className="text-muted-foreground font-medium">새 투표가 등록되면 여기에 표시됩니다.</p>
-                </div>
-              </div>
-            ) : (
-              (polls || []).map((poll) => (
-                <PollCard key={poll.pollSn} poll={poll} todayStr={todayStr} onSelect={() => handleSelectPoll(poll)} />
-              ))
+          <div className="space-y-3">
+            <div className="rounded-md border border-border bg-card px-query-x py-query-y">
+              <KeywordFilter
+                label="투표명"
+                searchHint="투표명에서 대소문자 구분 없이 검색합니다."
+                placeholder="투표명으로 검색"
+                value={keyword}
+                resetToken={resetToken}
+                inputRef={searchInputRef}
+                clearable
+                resetOnEscape
+                showDraftNotice
+                leading={
+                  <div role="group" aria-label="투표 상태" className="flex flex-wrap items-center gap-1">
+                    {PARTICIPATE_STATUS_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={status === option.value}
+                        onClick={() => updateListState({ status: option.value, page: 1 })}
+                        className={cn(
+                          'h-[var(--control-h)] whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+                          status === option.value
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+                        )}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                }
+                onSearch={(next) => updateListState({ keyword: next, page: 1 })}
+                onReset={handleResetAll}
+              />
+            </div>
+
+            {!loading && !loadError && pollListQuery.data !== undefined && (
+              <p aria-live="polite" className="text-[length:var(--font-size-body)] text-muted-foreground">
+                총 <span className="font-bold text-foreground">{(pollListQuery.data.total ?? 0).toLocaleString()}</span>건
+              </p>
             )}
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <h2 className="sr-only">투표 목록</h2>
+              {loading ? (
+                <div role="status" className="col-span-full flex min-h-[200px] flex-col items-center justify-center gap-3 rounded-lg border border-border bg-card p-8">
+                  <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-hidden="true" />
+                  <p className="text-[length:var(--font-size-body)] text-muted-foreground">투표를 불러오는 중입니다…</p>
+                </div>
+              ) : loadError ? (
+                <div className="col-span-full flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-card p-8 text-center">
+                  <div className="space-y-2">
+                    <h3 className="text-xl font-bold tracking-tight text-foreground">{loadError}</h3>
+                    <p className="font-medium text-muted-foreground">
+                      투표가 없는 것이 아니라 <strong>조회에 실패</strong>했습니다. 진행 중인 투표가 있을 수 있습니다.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { void fetchPolls(); }}
+                    className="h-[var(--control-h)] rounded-lg border border-border bg-card px-3 text-[length:var(--font-size-body)] font-medium transition-colors hover:bg-muted"
+                  >
+                    다시 시도
+                  </button>
+                </div>
+              ) : (polls || []).length === 0 ? (
+                <div className="col-span-full space-y-3">
+                  <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-card p-8 text-center">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                      <Target size={18} aria-hidden="true" />
+                    </div>
+                    <div className="space-y-2">
+                      <h3 className="text-xl font-bold tracking-tight text-foreground">
+                        {hasActiveFilter
+                          ? emptyResultMessage(keyword, '선택한 상태의 투표가 없습니다.')
+                          : '등록된 투표가 없습니다'}
+                      </h3>
+                      <p className="font-medium text-muted-foreground">
+                        {hasActiveFilter
+                          ? '다른 검색어나 상태로 다시 찾아 보세요.'
+                          : '새 투표가 등록되면 여기에 표시됩니다.'}
+                      </p>
+                    </div>
+                  </div>
+                  {hasActiveFilter && !pollListQuery.isPlaceholderData && (
+                    <EmptyRecoveryBar
+                      focusTargetRef={searchInputRef}
+                      actions={recoveryActions}
+                      onResetAll={handleResetAll}
+                    />
+                  )}
+                </div>
+              ) : (
+                (polls || []).map((poll) => (
+                  <PollCard key={poll.pollSn} poll={poll} todayStr={todayStr} onSelect={() => handleSelectPoll(poll)} />
+                ))
+              )}
+            </div>
           </div>
         )}
 
-        {viewMode === 'list' && !loadError && (
-          <PagePagination total={pollListQuery.data?.total} page={page} size={PAGE_SIZE} onPageChange={setPage} />
+        {viewMode === 'list' && !loading && !loadError && (
+          <PagePagination total={pollListQuery.data?.total} page={page} size={PAGE_SIZE} onPageChange={(nextPage) => updateListState({ page: nextPage })} />
         )}
 
         {(viewMode === 'vote' || viewMode === 'result') && selectedPoll && (

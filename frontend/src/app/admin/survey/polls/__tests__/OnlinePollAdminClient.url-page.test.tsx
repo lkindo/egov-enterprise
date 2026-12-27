@@ -1,4 +1,5 @@
-import { act, render, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import OnlinePollAdminClient from '../OnlinePollAdminClient';
@@ -26,7 +27,7 @@ vi.mock('@/services/business/user/poll/PollUserService', () => ({
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
+  WorkListPage: ({ children, filter }: { children: React.ReactNode; filter?: React.ReactNode }) => <main>{filter}{children}</main>,
 }));
 vi.mock('@/app/components/ui/standard-data-table', () => ({
   StandardDataTable: ({ pagination }: { pagination: Pagination }) => {
@@ -51,6 +52,7 @@ function renderClient() {
 describe('OnlinePollAdminClient — URL 페이지 번호(ADR-0036)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     mocks.query = '';
     mocks.pagination = undefined;
     mocks.list.mockResolvedValue({ list: [], total: 45 });
@@ -89,5 +91,42 @@ describe('OnlinePollAdminClient — URL 페이지 번호(ADR-0036)', () => {
 
     act(() => mocks.pagination?.onPageChange(1));
     expect(mocks.replace).toHaveBeenLastCalledWith('/admin/survey/polls', { scroll: false });
+  });
+
+  it('?page=3 에서 상태 칩을 누르면 1페이지 이동이 반영되기 전에 낡은 3쪽을 새 상태로 조회하지 않고, 1쪽 도달 후 2쪽 조회가 정상 동작한다', async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mocks.query = 'page=3';
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <OnlinePollAdminClient />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ page: 3 })));
+    mocks.list.mockClear();
+
+    await user.click(screen.getByRole('button', { name: '진행중' }));
+    expect(mocks.replace).toHaveBeenLastCalledWith('/admin/survey/polls', { scroll: false });
+    expect(mocks.list).not.toHaveBeenCalledWith(expect.objectContaining({ page: 3, status: 'ACTIVE' }));
+
+    // 라우터 이동 완료(URL page=1 반영) 후 1쪽이 조회되고, 이어서 2쪽을 누르면 2쪽이 정상 조회되어야 한다.
+    mocks.query = '';
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <OnlinePollAdminClient />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ page: 1, status: 'ACTIVE' })));
+    mocks.list.mockClear();
+
+    act(() => mocks.pagination?.onPageChange(2));
+    expect(mocks.replace).toHaveBeenLastCalledWith('/admin/survey/polls?page=2', { scroll: false });
+    mocks.query = 'page=2';
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <OnlinePollAdminClient />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ page: 2, status: 'ACTIVE' })));
   });
 });

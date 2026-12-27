@@ -3,10 +3,11 @@
 import { useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
-import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
+import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
 // 관리 화면도 /api/v1/polls 를 쓴다 — 같은 서비스를 감싸던 /admin/system/polls 컨트롤러는 제거됐다.
 import { pollUserService } from '@/services/business/user/poll/PollUserService';
 import type { OnlinePollDto } from '@/types/business/poll';
@@ -45,6 +46,8 @@ import {
   todayStorageYmd,
 } from '@/lib/format-date';
 import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { koreanDaysFromNow } from '@/lib/date/today-ymd';
 import { getPollStatus, POLL_STATUS_LABEL, type PollStatus } from '@/lib/poll-status';
 import { FormErrorSummary } from '@/components/ui/form';
@@ -67,8 +70,26 @@ import { pollListKeys, surveyKeys } from '@/queries/survey-keys';
  */
 const LIST_PARAM_KEYS = ['page'] as const;
 
+type PollStatusFilter = 'ALL' | 'ACTIVE' | 'SCHEDULED' | 'CLOSED' | 'SUSPENDED';
+
 /** 페이지당 건수 기본값(A1 필수 — 사용자가 바꿀 수 있다). URL 에는 싣지 않는다. */
 const DEFAULT_PAGE_SIZE = 10;
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
+const ONLINE_POLL_DEFAULTS = { keyword: '', status: 'ALL', size: DEFAULT_PAGE_SIZE };
+const STATUS_OPTIONS: ReadonlyArray<{ value: PollStatusFilter; label: string }> = [
+  { value: 'ALL', label: '전체' },
+  { value: 'ACTIVE', label: '진행중' },
+  { value: 'SCHEDULED', label: '예정' },
+  { value: 'CLOSED', label: '종료' },
+  { value: 'SUSPENDED', label: '중지' },
+];
+const STATUS_LABEL_MAP: Record<Exclude<PollStatusFilter, 'ALL'>, string> = {
+  ACTIVE: '진행중',
+  SCHEDULED: '예정',
+  CLOSED: '종료',
+  SUSPENDED: '중지',
+};
+const VALID_STATUSES = new Set<string>(STATUS_OPTIONS.map((item) => item.value));
 
 /**
  * 이 화면이 만드는 투표의 유형 코드. 서버는 유형이 여론조사(001·002)가 아니면 온라인 투표로 가른다 — 유형이 비어 있는 옛 투표를
@@ -92,12 +113,20 @@ export default function OnlinePollAdminClient() {
   const canDelete = canManagePoll(user, 'POLL_DELETE');
   const queryClient = useQueryClient();
   const confirm = useConfirm();
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [listState, updateListState] = useSessionListState('survey-polls', ONLINE_POLL_DEFAULTS);
+  const [resetToken, setResetToken] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const keyword = listState.keyword;
+  const status: PollStatusFilter = VALID_STATUSES.has(listState.status) ? (listState.status as PollStatusFilter) : 'ALL';
+  const statusParam = status === 'ALL' ? undefined : status;
+  const pageSize = (PAGE_SIZE_OPTIONS as readonly number[]).includes(listState.size)
+    ? listState.size
+    : DEFAULT_PAGE_SIZE;
 
   // 페이지는 URL 파생값이다 — 공유·새로고침·뒤로가기에서 위치가 복원된다(P1-7).
-  // ADR-0009는 URL 사용을 의무화하지 않는다. 이 화면은 검색어를 로컬 상태로 유지한다.
-  // [ADR-0036] `?page=` 는 1부터다 — 다른 목록 화면처럼 `?page=1`(또는 생략)이 첫 페이지이고 서버 page 와 같은 번호다.
-  //   종전에는 이 화면만 0부터라 `?page=1` 이 둘째 페이지였다.
+  // ADR-0009는 URL 사용을 의무화하지 않는다. 이 화면은 검색어를 세션 상태로 유지한다.
+  // [ADR-0036] `?page=` 는 1부터다.
   const pageParam = Number(searchParams.get('page') ?? '1');
   const page = Number.isFinite(pageParam) && pageParam >= 1 ? Math.floor(pageParam) : 1;
 
@@ -109,34 +138,84 @@ export default function OnlinePollAdminClient() {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
 
-  // [2026-09-26 DIP C9] 검색어는 `조회`/Enter 로 적용된 값이다(카탈로그 G2). 종전에는 타이핑을 디바운스해 조회했다.
-  const [keyword, setKeyword] = useState('');
-
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [pendingResetFilterKey, setPendingResetFilterKey] = useState<string | null>(null);
+  if (page === 1 && pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+  const filterKey = `${keyword}|${status}|${pageSize}`;
+  // URL ?page=1 이동이 비동기라 조건 변경 직후 낡은 ?page=3 으로 조회·보정이 먼저 나가지 않게 막는다.
+  const awaitingPageReset = page !== 1 && pendingResetFilterKey === filterKey;
 
   // 기간 기준일. 저장 포맷과 동일한 'yyyyMMdd' 문자열로 비교해야 상태 판정이 맞는다.
   const todayYmd = useTodayStorageYmd();
 
-  const { data, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
-    queryKey: [...surveyKeys.adminOnlinePollsRoot, page, keyword, pageSize],
-    // [결정 21] 온라인 투표만 — 여론조사는 여론조사 관리 화면이 소유한다.
-    queryFn: () => pollUserService.getPollList({ searchKeyword: keyword, page, size: pageSize, kind: 'POLL' }),
+  const pollQuery = useQuery({
+    queryKey: [...surveyKeys.adminOnlinePollsRoot, page, keyword, pageSize, status],
+    // 온라인 투표만 — 여론조사는 여론조사 관리 화면이 소유한다.
+    queryFn: () => pollUserService.getPollList({ searchKeyword: keyword, page, size: pageSize, kind: 'POLL', status: statusParam }),
+    enabled: !awaitingPageReset,
+  });
+  const { data, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = pollQuery;
+  const isClamping = useQueryPageClamp({
+    query: pollQuery,
+    page,
+    size: pageSize,
+    keyForPage: (targetPage) => [...surveyKeys.adminOnlinePollsRoot, targetPage, keyword, pageSize, status],
+    onPageChange: setPage,
+    enabled: !awaitingPageReset,
   });
 
   const polls: OnlinePollDto[] = data?.list || [];
   const totalCount = data?.total || 0;
-  // [2026-11-08 화면 용어 원장 후속] 받은 목록이 없으면(첫 조회 중·오프라인 멈춤·실패) 총 건수도 진행중·조회된 건수도 0 이 아니라 '알 수 없음'이다.
-  //   isLoading 이 아니라 data 로 본다 — 오프라인으로 멈춘 조회는 isLoading 이 false 다.
+  // 받은 목록이 없으면(첫 조회 중·오프라인 멈춤·실패) 총 건수도 진행중·조회된 건수도 0 이 아니라 '알 수 없음'이다.
   const listCountsUnknown = isError || data === undefined;
-  // 진행률 막대의 분모. 종전에는 '/100' 이라는 근거 없는 상수를 써서 101표부터 100% 로 고정됐다(P1-5).
+  // 진행률 막대의 분모.
   const maxVotesOnPage = polls.reduce((max, poll) => Math.max(max, totalVotesOf(poll)), 0);
 
   /** 검색어 변경 시 항상 1페이지로 되돌린다(P1-8) */
   const handleKeywordChange = (value: string) => {
-    setKeyword(value);
-    if (page !== 1) setPage(1);
+    updateListState({ keyword: value });
+    if (page !== 1) {
+      setPendingResetFilterKey(`${value}|${status}|${pageSize}`);
+      setPage(1);
+    }
   };
+  const clearKeyword = () => {
+    setResetToken((token) => token + 1);
+    updateListState({ keyword: '' });
+    if (page !== 1) {
+      setPendingResetFilterKey(`|${status}|${pageSize}`);
+      setPage(1);
+    }
+  };
+  const clearStatus = () => {
+    updateListState({ status: 'ALL' });
+    if (page !== 1) {
+      setPendingResetFilterKey(`${keyword}|ALL|${pageSize}`);
+      setPage(1);
+    }
+  };
+  const handleResetAll = () => {
+    setResetToken((token) => token + 1);
+    updateListState({ keyword: '', status: 'ALL' });
+    if (page !== 1) {
+      setPendingResetFilterKey(`|ALL|${pageSize}`);
+      setPage(1);
+    }
+  };
+  const activeFilters: ActiveFilterChip[] = [
+    ...(keyword ? [{ id: 'keyword', label: `설문명: ${keyword}`, onClear: clearKeyword }] : []),
+    ...(status !== 'ALL' ? [{ id: 'status', label: `상태: ${STATUS_LABEL_MAP[status]}`, onClear: clearStatus }] : []),
+  ];
+  const hasActiveFilter = activeFilters.length > 0;
+  const showRecovery = !isListPending && !isClamping && !isPlaceholderData && !isError
+    && data !== undefined && polls.length === 0 && hasActiveFilter;
+  const recoveryActions = activeFilters.length >= 2
+    ? [
+        ...(keyword ? [{ id: 'clear-keyword', label: '검색어 없이 찾기', onClick: clearKeyword }] : []),
+        ...(status !== 'ALL' ? [{ id: 'all-status', label: '전체 상태로 보기', onClick: clearStatus }] : []),
+      ]
+    : [];
 
   // 날짜는 varchar(8) / @Size(max = 8) 라 'yyyyMMdd' 8자로 저장한다(10자 전송은 400).
   // 등록 폼은 선택지 이름만 입력한다. 서버가 반환하는 비공개 득표수(null)는 입력값에 포함하지 않는다.
@@ -348,6 +427,7 @@ export default function OnlinePollAdminClient() {
       description="항목 하나를 고르는 온라인 투표를 조회·등록하고 참여 현황을 확인합니다. 문항형 설문조사는 설문 허브에서 관리합니다."
       breadcrumbItems={[{ label: '설문조사' }, { label: '온라인 투표 관리' }]}
       filterStateKey="survey-polls"
+      activeFilters={activeFilters}
       totalCount={listCountsUnknown ? undefined : totalCount}
       actions={
         <>
@@ -375,9 +455,42 @@ export default function OnlinePollAdminClient() {
       filter={
         <KeywordFilter
           label="설문명"
+          searchHint="설문명에서 대소문자 구분 없이 검색합니다."
           placeholder="설문명으로 검색"
           value={keyword}
+          resetToken={resetToken}
+          inputRef={searchInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          leading={
+            <div role="group" aria-label="투표 상태" className="flex flex-wrap items-center gap-1">
+              {STATUS_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={status === option.value}
+                  onClick={() => {
+                    updateListState({ status: option.value });
+                    if (page !== 1) {
+                      setPendingResetFilterKey(`${keyword}|${option.value}|${pageSize}`);
+                      setPage(1);
+                    }
+                  }}
+                  className={cn(
+                    'h-[var(--control-h)] whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+                    status === option.value
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          }
           onSearch={handleKeywordChange}
+          onReset={handleResetAll}
         />
       }
       toolbarActions={
@@ -400,23 +513,44 @@ export default function OnlinePollAdminClient() {
         accessibleLabel="온라인 투표 목록"
         columns={columns}
         data={polls}
-        loading={isListPending}
+        loading={isListPending || isClamping}
         refreshing={isPlaceholderData && isFetching}
         // 조회 실패를 '등록된 온라인 설문이 없습니다'로 위장하지 않는다(P1-1).
         error={isError ? error : null}
         onRetry={() => void refetch()}
         keyField="pollSn"
-        emptyMessage={emptyResultMessage(keyword, '등록된 온라인 투표가 없습니다.')}
+        emptyMessage={emptyResultMessage(
+          keyword,
+          status !== 'ALL' ? '선택한 상태의 온라인 투표가 없습니다.' : '등록된 온라인 투표가 없습니다.',
+        )}
         className="border-none bg-transparent"
         pagination={{
           currentPage: page,
           totalPages: Math.ceil(totalCount / pageSize),
-          onPageChange: (p) => setPage(p),
+          onPageChange: (p) => {
+            if (pendingResetFilterKey !== null) setPendingResetFilterKey(null);
+            setPage(p);
+          },
           // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
           pageSize,
-          onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+          pageSizeOptions: [...PAGE_SIZE_OPTIONS],
+          onPageSizeChange: (nextSize) => {
+            updateListState({ size: nextSize });
+            if (page !== 1) {
+              setPendingResetFilterKey(`${keyword}|${status}|${nextSize}`);
+              setPage(1);
+            }
+          },
         }}
       />
+      {showRecovery && (
+        <EmptyRecoveryBar
+          className="mt-3"
+          focusTargetRef={searchInputRef}
+          actions={recoveryActions}
+          onResetAll={handleResetAll}
+        />
+      )}
 
       <Dialog
         open={isAddOpen && canCreate}

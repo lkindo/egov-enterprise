@@ -159,7 +159,7 @@ describe('SurveyResponseClient destructive boundary', () => {
     expect(await screen.findByText('(설문 번호 202)의 응답만 보고 있습니다.', { exact: false })).toBeVisible();
     expect(screen.queryByText('만족도 조사')).toBeNull();
     expect(screen.queryByRole('button', { name: /전체 제출 취소$/ })).toBeNull();
-    expect(screen.getByText('응답 수를 확인하는 중…')).toBeVisible();
+    expect(screen.getByTestId('work-list-toolbar')).not.toHaveTextContent(/총\s*\d+건/);
 
     await act(async () => filtered.resolve({ list: [{ ...welfare, srvyTtl: '복지 수요 조사(개정)' }], total: 11, totalPage: 2 }));
     expect(await screen.findByRole('button', { name: '김영희 전체 제출 취소' })).toBeVisible();
@@ -192,13 +192,13 @@ describe('SurveyResponseClient destructive boundary', () => {
 
     expect(await screen.findByText('(설문 번호 202)의 응답만 보고 있습니다.', { exact: false })).toBeVisible();
     expect(mocks.getResponses).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('응답 수를 확인하는 중…')).toBeVisible();
-    expect(screen.getByText('데이터를 불러오는 중입니다...')).toBeVisible();
+    expect(screen.getByTestId('work-list-toolbar')).not.toHaveTextContent(/총\s*\d+건/);
+    expect(screen.getByRole('table', { name: '설문 응답 목록' })).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByText(/총 0건/)).toBeNull();
     expect(screen.queryByText('이 설문에 등록된 응답이 없습니다.')).toBeNull();
 
     act(() => onlineManager.setOnline(true));
-    expect(await screen.findByText('총 1건의 응답이 조회되었습니다.')).toBeVisible();
+    await waitFor(() => expect(screen.getByTestId('work-list-toolbar')).toHaveTextContent('총 1건'));
     expect(screen.getByRole('button', { name: '김영희 전체 제출 취소' })).toBeVisible();
     // 김영희 행은 처음 목록에도 있다 — 건수만 바뀌고 다른 설문의 행이 남는 경우를 가른다.
     expect(screen.queryByRole('button', { name: '홍길동 전체 제출 취소' })).toBeNull();
@@ -238,7 +238,8 @@ describe('SurveyResponseClient destructive boundary', () => {
     expect(mocks.getResponses).toHaveBeenLastCalledWith({ page: 1, size: 10, keyword: '', srvySn: 201 });
   });
 
-  it('검색어를 칠 때마다 조회하지 않고 조회를 누를 때 한 번 첫 쪽부터 찾는다', async () => {
+  it('검색어를 칠 때마다 조회하지 않고 조회를 누를 때 한 번 첫 쪽부터 찾으며, PII 조건을 sessionStorage 에 저장하지 않는다', async () => {
+    window.sessionStorage.clear();
     const user = userEvent.setup();
     renderSubject();
     await screen.findByText('홍길동');
@@ -250,6 +251,7 @@ describe('SurveyResponseClient destructive boundary', () => {
     await user.click(screen.getByRole('button', { name: '조회' }));
     await waitFor(() => expect(mocks.getResponses).toHaveBeenCalledTimes(2));
     expect(mocks.getResponses).toHaveBeenLastCalledWith({ page: 1, size: 10, keyword: '홍길' });
+    expect(window.sessionStorage.length).toBe(0);
   });
 
   it.each([['통계 보기', '/survey/stats'], ['홍길동 응답 상세보기', '/survey/response/7']])(
@@ -405,7 +407,7 @@ describe('SurveyResponseClient destructive boundary', () => {
     renderSubject();
 
     expect(await screen.findByText('응답 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.')).toBeInTheDocument();
-    expect(screen.getByText('응답 수를 확인하지 못했습니다.')).toBeInTheDocument();
+    expect(screen.getByTestId('work-list-toolbar')).not.toHaveTextContent(/총\s*\d+건/);
     expect(screen.queryByText(/총 0건/)).toBeNull();
     expect(screen.queryByText(/Request failed|연결 오류/)).toBeNull();
     expect(screen.getByRole('button', { name: '다시 불러오기' })).toBeEnabled();

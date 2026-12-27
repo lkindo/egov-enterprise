@@ -1,33 +1,53 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, RefreshCcw } from 'lucide-react';
 import { pollListKeys, surveyKeys } from '@/queries/survey-keys';
-import { Button } from "@/components/ui/button";
-import { Plus, RefreshCcw } from "lucide-react";
+import { Button } from '@/components/ui/button';
 import { SurveyFormDialog } from './SurveyFormDialog';
 import { getPollList } from '@/services/business/user/poll/PollUserService';
-import { OnlinePollManageVO } from '@/types/business/poll';
-import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import type { OnlinePollManageVO } from '@/types/business/poll';
+import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { toDisplayYmd } from '@/lib/format-date';
 import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { getPollStatus, POLL_STATUS_LABEL } from '@/lib/poll-status';
+import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canManagePoll } from '../poll-permissions';
 
-/** 페이지당 건수 기본값(A1 필수 — 사용자가 바꿀 수 있다). URL 에는 싣지 않는다. */
+type PollStatusFilter = 'ALL' | 'ACTIVE' | 'SCHEDULED' | 'CLOSED' | 'SUSPENDED';
+
 const DEFAULT_PAGE_SIZE = 10;
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
+const MANAGE_DEFAULTS = { keyword: '', status: 'ALL', size: DEFAULT_PAGE_SIZE };
+const STATUS_OPTIONS: ReadonlyArray<{ value: PollStatusFilter; label: string }> = [
+  { value: 'ALL', label: '전체' },
+  { value: 'ACTIVE', label: '진행중' },
+  { value: 'SCHEDULED', label: '예정' },
+  { value: 'CLOSED', label: '종료' },
+  { value: 'SUSPENDED', label: '중지' },
+];
+const STATUS_LABEL_MAP: Record<Exclude<PollStatusFilter, 'ALL'>, string> = {
+  ACTIVE: '진행중',
+  SCHEDULED: '예정',
+  CLOSED: '종료',
+  SUSPENDED: '중지',
+};
+const VALID_STATUSES = new Set<string>(STATUS_OPTIONS.map((item) => item.value));
 
 export default function SurveyManageClient({ embedded = false }: { embedded?: boolean }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  // [2026-09-26 DIP B4 P1] 상세 라우트는 목록보다 좁다(SURVEY_READ_ALL). 응답 열람 권한만 있는 사람에게 행 이동을
-  //   걸면 누르는 순간 홈으로 튕기므로, 라우트 게이트와 같은 판정으로만 행 이동을 둔다.
+  // 상세 라우트는 목록보다 좁다(SURVEY_READ_ALL). 응답 열람 권한만 있는 사람에게 행 이동을 걸면 홈으로 튕긴다.
   const { user } = useAuth();
   const canOpenDetail = canOpenPage(user, '/admin/survey/manage/[id]');
   const rowNavigation = canOpenDetail
@@ -38,110 +58,125 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
       }
     : { onRowClick: undefined };
   const canCreatePoll = canManagePoll(user, 'POLL_CREATE');
-  // 기준일은 저장 포맷과 동일한 'yyyyMMdd' 문자열로 고정한다.
   const [createOpen, setCreateOpen] = useState(false);
   const todayYmd = useTodayStorageYmd();
 
-  const [page, setPage] = useState(1); // 1부터 (표·서버 page 와 같은 번호, ADR-0036)
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  // [2026-09-26 DIP C9] 검색어는 KeywordFilter 의 `조회`/Enter 로 이미 확정된다. 그 뒤에 디바운스를 한 번 더 두어
-  //   조회가 300ms 늦었다(카탈로그 G2).
-  const [keyword, setKeyword] = useState('');
+  const [listState, updateListState] = useSessionListState('survey-manage', MANAGE_DEFAULTS);
+  const [page, setPage] = useState(1);
+  const [resetToken, setResetToken] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const { data, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
-    queryKey: [...surveyKeys.adminPollsRoot, page, keyword, pageSize] as const,
-    // [결정 21] 여론조사(유형 001·002)만 — 온라인 투표는 투표 관리 화면이 소유한다.
-    queryFn: () => getPollList({ page, size: pageSize, searchKeyword: keyword, kind: 'SATISFACTION' }),
+  const keyword = listState.keyword;
+  const status: PollStatusFilter = VALID_STATUSES.has(listState.status) ? (listState.status as PollStatusFilter) : 'ALL';
+  const statusParam = status === 'ALL' ? undefined : status;
+  const pageSize = (PAGE_SIZE_OPTIONS as readonly number[]).includes(listState.size)
+    ? listState.size
+    : DEFAULT_PAGE_SIZE;
+
+  const pollQuery = useQuery({
+    queryKey: [...surveyKeys.adminPollsRoot, page, keyword, pageSize, status] as const,
+    // 여론조사(유형 001·002)만 — 온라인 투표는 투표 관리 화면이 소유한다.
+    queryFn: () => getPollList({ page, size: pageSize, searchKeyword: keyword, kind: 'SATISFACTION', status: statusParam }),
+  });
+  const { data, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = pollQuery;
+  const isClamping = useQueryPageClamp({
+    query: pollQuery,
+    page,
+    size: pageSize,
+    keyForPage: (targetPage) => [...surveyKeys.adminPollsRoot, targetPage, keyword, pageSize, status] as const,
+    onPageChange: setPage,
   });
 
   const polls: OnlinePollManageVO[] = data?.list || [];
   const total = data?.total || 0;
 
-  /** 검색어 변경 시 페이지를 항상 1페이지로 되돌린다 — 3페이지에서 검색하면 빈 화면이 되던 결함(P1-8). */
   const handleKeywordChange = (value: string) => {
-    setKeyword(value);
+    updateListState({ keyword: value });
     setPage(1);
   };
+  const clearStatus = () => {
+    updateListState({ status: 'ALL' });
+    setPage(1);
+  };
+  const handleResetAll = () => {
+    setResetToken((token) => token + 1);
+    updateListState({ keyword: '', status: 'ALL' });
+    setPage(1);
+  };
+  const activeFilters: ActiveFilterChip[] = [
+    ...(keyword ? [{ id: 'keyword', label: `여론조사 제목: ${keyword}`, onClear: () => { setResetToken((token) => token + 1); updateListState({ keyword: '' }); setPage(1); } }] : []),
+    ...(status !== 'ALL' ? [{ id: 'status', label: `상태: ${STATUS_LABEL_MAP[status]}`, onClear: clearStatus }] : []),
+  ];
+  const hasActiveFilter = activeFilters.length > 0;
+  const showRecovery = !isListPending && !isClamping && !isPlaceholderData && !isError
+    && data !== undefined && polls.length === 0 && hasActiveFilter;
+  const recoveryActions = activeFilters.length >= 2
+    ? [
+        ...(keyword ? [{ id: 'clear-keyword', label: '검색어 없이 찾기', onClick: () => { setResetToken((token) => token + 1); updateListState({ keyword: '' }); setPage(1); } }] : []),
+        ...(status !== 'ALL' ? [{ id: 'all-status', label: '전체 상태로 보기', onClick: clearStatus }] : []),
+      ]
+    : [];
 
   const columns: Column<OnlinePollManageVO>[] = [
     {
-      header: '번호',
-      accessor: (_, index) => (
-        <span className="font-mono text-xs font-bold text-muted-foreground">
-          {(index !== undefined ? index + 1 + (page - 1) * pageSize : 0).toString().padStart(2, '0')}
-        </span>
-      ),
-      className: 'w-20 text-center'
-    },
-    {
       header: '여론조사 명칭',
       accessor: (poll) => (
-        <div className="flex flex-col gap-1 py-1">
-          <span className="text-sm font-bold text-foreground group-hover:text-primary transition-colors tracking-tight">
+        <div className="flex flex-col gap-0.5 py-0.5">
+          <span className="text-sm font-bold text-foreground transition-colors group-hover:text-primary">
             {poll.pollNm}
           </span>
-          <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">
+          <span className="text-xs font-medium tabular-nums text-muted-foreground">
             번호: {poll.pollSn}
           </span>
         </div>
-      )
+      ),
     },
     {
       header: '여론조사 기간',
       accessor: (poll) => (
-        <span className="text-xs font-bold text-muted-foreground tabular-nums tracking-tighter">
+        <span className="text-xs font-medium tabular-nums text-muted-foreground">
           {toDisplayYmd(poll.pollBgngYmd)} ~ {toDisplayYmd(poll.pollEndYmd)}
         </span>
       ),
-      className: 'w-48'
+      className: 'w-48',
     },
     {
       header: '상태',
       accessor: (poll) => {
-        // 저장값은 'yyyyMMdd' 8자다. new Date('20260722') 는 Invalid Date 라
-        // 종전 판정은 전건 '종료'로 무너져 있었다. 판정은 poll-status 유틸로 단일화한다.
-        const status = getPollStatus(poll, todayYmd);
-        // 자기 색 연한 틴트 위 글자는 대비가 계약된 토큰만 쓴다(emphasis 는 자기 틴트 위 4.5:1, 나머지는 foreground).
+        const pollStatus = getPollStatus(poll, todayYmd);
         const tone =
-          status === 'active'
+          pollStatus === 'active'
             ? 'border border-success/40 bg-success/15 text-success-emphasis'
-            : status === 'scheduled'
+            : pollStatus === 'scheduled'
               ? 'border border-warning/40 bg-warning/15 text-foreground'
-              : 'bg-muted text-muted-foreground border border-border';
+              : 'border border-border bg-muted text-muted-foreground';
         return (
-          <div className={`inline-flex items-center px-3 py-1 rounded-lg text-[10px] font-black tracking-widest uppercase transition-all ${tone}`}>
-            {POLL_STATUS_LABEL[status]}
+          <div className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold ${tone}`}>
+            {POLL_STATUS_LABEL[pollStatus]}
           </div>
         );
       },
-      className: 'w-32 text-center'
+      className: 'w-28 text-center',
     },
     {
       header: '등록자',
       accessor: (poll) => (
-        <span className="text-xs font-bold text-muted-foreground tracking-tight">{poll.frstRgtrId}</span>
+        <span className="text-xs font-medium text-muted-foreground">{poll.frstRgtrId}</span>
       ),
-      className: 'w-32 text-center'
+      className: 'w-32 text-center',
     },
     {
       header: '등록일',
       accessor: (poll) => (
-        <span className="text-xs font-bold text-muted-foreground tabular-nums tracking-widest uppercase">
-          {poll.crtDt?.slice(0, 10).replace(/-/g, '.')}
+        <span className="text-xs font-medium tabular-nums text-muted-foreground">
+          {toDisplayYmd(poll.crtDt?.slice(0, 10), '-')}
         </span>
       ),
-      className: 'w-32 text-right pr-8'
-    }
+      className: 'w-32 text-right pr-4',
+    },
   ];
 
   return (
-    /*
-     * [2026-08-28] 제목을 이 화면이 실제로 다루는 표에 맞춘다.
-     * 이 목록은 getPollList(tb_onln_poll_manage)이고, 같은 허브의 헤더 수치·문항·템플릿·응답자
-     * 탭은 tb_srvy(설문지)다. 둘 다 '설문 관리'라고 부르면 한 화면에서 같은 말이 서로 다른
-     * 엔티티를 가리킨다. '여론조사'는 저장소가 이미 쓰는 말이다
-     * (/admin/survey/polls/participate '여론조사 센터', lib/poll-status 주석).
-     */
     <WorkListPage
       title="여론조사 관리"
       headingLevel={embedded ? 2 : 1}
@@ -149,12 +184,10 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
       description="조직 내 의견 수렴·투표를 조회하고 등록합니다."
       breadcrumbItems={[{ label: '설문관리' }, { label: '여론조사' }]}
       filterStateKey="survey-manage"
+      activeFilters={activeFilters}
       totalCount={isError || data === undefined ? undefined : total}
       actions={
         <>
-          {/* 종전에는 setParams(prev => ({...prev})) 로 동일 내용 객체만 새로 만들었다.
-              React Query 는 queryKey 를 직렬화해 해시하므로 키가 그대로여서 **재요청이 없었다**(死버튼).
-              refetch() 로 배선한다(P1-6). */}
           <Button
             variant="outline"
             size="sm"
@@ -165,20 +198,49 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
             <RefreshCcw size={16} className={isListPending ? 'animate-spin' : undefined} aria-hidden="true" />
             새로고침
           </Button>
-          {/* [2026-09-12 §A3-1] 페이지 이동이 아니라 모달이다 — 검색어·페이지가 보존된다. */}
           {canCreatePoll && (
-          <Button size="sm" onClick={() => setCreateOpen(true)} className="gap-2">
-            <Plus size={16} aria-hidden="true" /> 여론조사 등록
-          </Button>
+            <Button size="sm" onClick={() => setCreateOpen(true)} className="gap-2">
+              <Plus size={16} aria-hidden="true" /> 여론조사 등록
+            </Button>
           )}
         </>
       }
       filter={
         <KeywordFilter
           label="여론조사 제목"
+          searchHint="여론조사 제목에서 대소문자 구분 없이 검색합니다."
           placeholder="여론조사 제목으로 검색"
           value={keyword}
-          onSearch={(next) => handleKeywordChange(next)}
+          resetToken={resetToken}
+          inputRef={searchInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          leading={
+            <div role="group" aria-label="여론조사 상태" className="flex flex-wrap items-center gap-1">
+              {STATUS_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={status === option.value}
+                  onClick={() => {
+                    updateListState({ status: option.value });
+                    setPage(1);
+                  }}
+                  className={cn(
+                    'h-[var(--control-h)] whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+                    status === option.value
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          }
+          onSearch={handleKeywordChange}
+          onReset={handleResetAll}
         />
       }
     >
@@ -186,27 +248,40 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
         accessibleLabel="여론조사 목록"
         columns={columns}
         data={polls}
-        loading={isListPending}
+        loading={isListPending || isClamping}
         refreshing={isPlaceholderData && isFetching}
-        // 조회 실패를 '데이터가 없습니다'로 위장하지 않는다(P1-1).
         error={isError ? error : null}
         onRetry={() => void refetch()}
         {...rowNavigation}
-        emptyMessage={emptyResultMessage(keyword, '등록된 여론조사가 없습니다.')}
+        emptyMessage={emptyResultMessage(
+          keyword,
+          status !== 'ALL' ? '선택한 상태의 여론조사가 없습니다.' : '등록된 여론조사가 없습니다.',
+        )}
         pagination={{
           currentPage: page,
           totalPages: Math.ceil(total / pageSize),
           onPageChange: (p) => setPage(p),
           pageSize,
-          onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+          pageSizeOptions: [...PAGE_SIZE_OPTIONS],
+          onPageSizeChange: (nextSize) => {
+            updateListState({ size: nextSize });
+            setPage(1);
+          },
         }}
       />
+      {showRecovery && (
+        <EmptyRecoveryBar
+          className="mt-3"
+          focusTargetRef={searchInputRef}
+          actions={recoveryActions}
+          onResetAll={handleResetAll}
+        />
+      )}
       {createOpen ? (
         <SurveyFormDialog
           isOpen
           mode="create"
           onClose={() => setCreateOpen(false)}
-          // 등록 후 목록만 다시 읽는다 — 현재 페이지·검색어가 보존되는 것이 이 이행의 실질이다.
           onSaved={() => {
             for (const queryKey of pollListKeys('SATISFACTION')) void queryClient.invalidateQueries({ queryKey });
           }}

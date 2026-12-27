@@ -44,7 +44,7 @@ class PollApiControllerTest extends ControllerTestSupport {
                 .pollNm("테스트 설문")
                 .build();
         Page<OnlinePollManageDto> page = new PageImpl<>(List.of(poll));
-        given(pollService.getPollList(anyString(), org.mockito.ArgumentMatchers.eq("POLL"), any(Pageable.class))).willReturn(page);
+        given(pollService.getPollList(anyString(), org.mockito.ArgumentMatchers.eq("POLL"), isNull(), any(Pageable.class))).willReturn(page);
  
         // When & Then
         mockMvc.perform(get("/api/v1/polls")
@@ -55,6 +55,15 @@ class PollApiControllerTest extends ControllerTestSupport {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.list[0].pollSn").value(1))
                 .andExpect(jsonPath("$.data.list[0].pollNm").value("테스트 설문"));
+
+        given(pollService.getPollList(anyString(), eq("POLL"), eq("ACTIVE"), any(Pageable.class))).willReturn(page);
+        mockMvc.perform(get("/api/v1/polls")
+                .param("keyword", "테스트")
+                .param("kind", "POLL")
+                .param("status", "ACTIVE")
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.list[0].pollSn").value(1));
     }
  
     @Test

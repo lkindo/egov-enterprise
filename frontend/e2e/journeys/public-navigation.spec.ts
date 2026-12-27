@@ -287,7 +287,7 @@ test.describe('설문 응답 생명주기', () => {
                     for (let page = 1; page <= pageCount; page++) {
                         await expect(main.getByText(`${page} / ${pageCount} 페이지`, { exact: true })).toBeVisible();
                         if (await detail.count()) break;
-                        if (page < pageCount) await main.getByRole('button', { name: '다음', exact: true }).click();
+                        if (page < pageCount) await main.getByRole('button', { name: '다음 페이지', exact: true }).click();
                     }
                     const row = main.getByRole('row').filter({ has: adminPage.locator(detailSelector) });
                     await expect(row).toBeVisible();
@@ -398,7 +398,7 @@ test.describe('설문 응답 생명주기', () => {
                 ]);
                 expect(searched.status(), '응답자 이름 검색이 성공해야 한다').toBe(200);
                 const respondentRows = responseMain.getByRole('row').filter({ hasText: respondentName });
-                await expect(responseMain.getByText('총 2건의 응답이 조회되었습니다.', { exact: true })).toBeVisible();
+                await expect(responseMain.getByTestId('work-list-toolbar')).toContainText('총 2건');
                 await expect(respondentRows).toHaveCount(2);
                 for (const { choiceLabel } of selectedAnswers) {
                     await expect(respondentRows.filter({ hasText: choiceLabel })).toHaveCount(1);
@@ -419,7 +419,7 @@ test.describe('설문 응답 생명주기', () => {
                 const { totalPage } = await readData<ResponsePage>(adminRequest, `${RESPONSES}?page=1&size=10`);
                 await expect(main.getByText(`1 / ${totalPage} 페이지`, { exact: true })).toBeVisible();
                 for (let page = 1; page < totalPage && await main.locator(selector).count() === 0; page++) {
-                    await main.getByRole('button', { name: '다음', exact: true }).click();
+                    await main.getByRole('button', { name: '다음 페이지', exact: true }).click();
                     await expect(main.getByText(`${page + 1} / ${totalPage} 페이지`, { exact: true })).toBeVisible();
                 }
                 const row = main.getByRole('row').filter({ has: adminPage.locator(selector) });

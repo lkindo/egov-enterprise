@@ -1249,4 +1249,96 @@ class OnlinePollServiceTest {
             assertThat(entity.getPollAtmcDsuseYn()).isEqualTo("N");
         }
     }
+
+    @Test
+    @DisplayName("투표 목록 상태 필터 — 어휘 밖 값은 400이고, 비관리자가 ACTIVE 로 조회해도 미투표 득표수는 null 로 은닉된다 (H3)")
+    void getPollList_statusValidationAndMasksVotesForActiveFilter() {
+        Pageable pageable = PageRequest.of(0, 10);
+
+        assertThatThrownBy(() -> onlinePollService.getPollList(null, "POLL", "UNKNOWN", pageable))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+
+        authenticatePermissions(List.of("POLL_READ"));
+        OnlinePollManage activePoll = OnlinePollManage.builder()
+                .pollSn(77L)
+                .pollNm("진행 중 투표")
+                .pollBgngYmd("20000101")
+                .pollEndYmd("29991231")
+                .pollKndCd("POLL01")
+                .pollDsuseYn("N")
+                .pollArticles(List.of(OnlinePollArticle.builder().pollArtclSn(701L).pollArtclNm("찬성").build()))
+                .build();
+        given(pollManageRepository.findAll(
+                org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<OnlinePollManage>>any(),
+                eq(NEWEST)))
+                .willReturn(new PageImpl<>(List.of(activePoll), NEWEST, 1));
+        given(pollResultRepository.countByPollArtclSnIn(List.of(701L)))
+                .willReturn(List.<Object[]>of(new Object[]{701L, 5L}));
+        given(pollResultRepository.findVotedPollSnsByLoginId(List.of(77L), "poll-editor"))
+                .willReturn(List.of());
+
+        Page<OnlinePollManageDto> result = onlinePollService.getPollList("투표", "POLL", "active", pageable);
+
+        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent().get(0).getHasVoted()).isFalse();
+        assertThat(result.getContent().get(0).getPollArticles().get(0).getPollIemCo()).isNull();
+        verify(pollManageRepository).findAll(
+                org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<OnlinePollManage>>any(),
+                eq(NEWEST));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("투표 목록 상태 Specification — LIKE 와일드카드 이스케이프와 손상 날짜 차단 조건이 Criteria 에 실린다")
+    void buildPollSpec_likeEscapeAndValidDateChecks() {
+        var cb = org.mockito.Mockito.mock(jakarta.persistence.criteria.CriteriaBuilder.class,
+                org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        jakarta.persistence.criteria.Root<OnlinePollManage> root = org.mockito.Mockito.mock(
+                jakarta.persistence.criteria.Root.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        jakarta.persistence.criteria.CriteriaQuery<OnlinePollManage> query = org.mockito.Mockito.mock(
+                jakarta.persistence.criteria.CriteriaQuery.class);
+
+        OnlinePollService.buildPollSpec("100%_test\\x", "POLL", "ACTIVE", "20261227")
+                .toPredicate(root, query, cb);
+
+        verify(cb).like(any(), eq("%100\\%\\_test\\\\x%"), eq('\\'));
+        // 8자리 숫자 검증(1..8) + 월(5,2) + 일(7,2) = 시작일·종료일 각각 10회 between 호출
+        verify(cb, times(20)).between(
+                org.mockito.ArgumentMatchers.<jakarta.persistence.criteria.Expression<String>>any(),
+                any(String.class),
+                any(String.class));
+        assertThat(SurveyDateSpecs.containsPattern("a%b_c\\d")).isEqualTo("%a\\%b\\_c\\\\d%");
+
+        for (String status : List.of("SCHEDULED", "CLOSED", "SUSPENDED")) {
+            var branchCb = org.mockito.Mockito.mock(jakarta.persistence.criteria.CriteriaBuilder.class,
+                    org.mockito.Mockito.RETURNS_DEEP_STUBS);
+            jakarta.persistence.criteria.Root<OnlinePollManage> branchRoot = org.mockito.Mockito.mock(
+                    jakarta.persistence.criteria.Root.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+            jakarta.persistence.criteria.CriteriaQuery<OnlinePollManage> branchQuery = org.mockito.Mockito.mock(
+                    jakarta.persistence.criteria.CriteriaQuery.class);
+            assertThat(OnlinePollService.buildPollSpec(null, "SATISFACTION", status, "20261227")
+                    .toPredicate(branchRoot, branchQuery, branchCb)).isNotNull();
+            if ("SCHEDULED".equals(status)) {
+                verify(branchCb).greaterThan(
+                        org.mockito.ArgumentMatchers.<jakarta.persistence.criteria.Expression<String>>any(),
+                        eq("20261227"));
+            }
+            if ("CLOSED".equals(status)) {
+                verify(branchCb).lessThan(
+                        org.mockito.ArgumentMatchers.<jakarta.persistence.criteria.Expression<String>>any(),
+                        eq("20261227"));
+            }
+            if ("SUSPENDED".equals(status)) {
+                verify(branchCb).equal(branchRoot.get("pollDsuseYn"), "Y");
+            }
+        }
+        // 상태 미지정이어도 LIKE 와일드카드(%, _, \) 검색어는 buildPollSpec 이스케이프 경로를 탄다.
+        authenticatePermissions(List.of("POLL_READ", "POLL_READ_ALL"));
+        given(pollManageRepository.findAll(
+                org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<OnlinePollManage>>any(),
+                eq(NEWEST)))
+                .willReturn(new PageImpl<>(List.of(), NEWEST, 0));
+        assertThat(onlinePollService.getPollList("100%_test", "POLL", null, PageRequest.of(0, 10)).getContent()).isEmpty();
+    }
 }

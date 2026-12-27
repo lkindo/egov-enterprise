@@ -74,4 +74,6 @@ export interface PollSearchParams {
    * 화면이 서로의 항목까지 보였다. 비우면 둘 다 나온다(참여 화면).
    */
   kind?: 'SATISFACTION' | 'POLL';
+  /** 진행 상태 필터(ACTIVE 진행중 · SCHEDULED 예정 · CLOSED 종료 · SUSPENDED 중지). */
+  status?: 'ACTIVE' | 'SCHEDULED' | 'CLOSED' | 'SUSPENDED';
 }

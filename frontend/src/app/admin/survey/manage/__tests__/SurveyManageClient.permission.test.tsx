@@ -6,8 +6,9 @@
  */
 
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SurveyManageClient from '../SurveyManageClient';
 import { getPollList } from '@/services/business/user/poll/PollUserService';
 
@@ -20,10 +21,10 @@ vi.mock('@/services/business/user/poll/PollUserService', () => ({
 }));
 // 셸과 표의 계약은 각자의 테스트가 본다. 여기서는 목록이 셸에 넘기는 액션만 본다.
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ actions, totalCount, children }: React.PropsWithChildren<{ actions?: React.ReactNode; totalCount?: number }>) => (
+  WorkListPage: ({ actions, filter, totalCount, children }: React.PropsWithChildren<{ actions?: React.ReactNode; filter?: React.ReactNode; totalCount?: number }>) => (
     <main>
       <output data-testid="shell-total-count">{totalCount === undefined ? '없음' : String(totalCount)}</output>
-      {actions}{children}
+      {actions}{filter}{children}
     </main>
   ),
 }));
@@ -51,6 +52,9 @@ function renderList() {
 }
 
 describe('여론조사 목록 — 등록 버튼은 등록 권한으로 보인다', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+  });
   it('등록 권한이 없으면 등록 버튼을 보이지 않는다 — 새로고침은 남는다', () => {
     auth.permissions = ['POLL_READ', 'POLL_READ_ALL', 'SURVEY_READ_ALL'];
     renderList();
@@ -121,5 +125,17 @@ describe('여론조사 목록 — 상태 열', () => {
       expect(chip(cell)).toHaveClass('text-[10px]');
       expect(chip(cell).className).not.toMatch(/\b(?:emerald|amber)-\d/);
     }
+  });
+
+  it('상태 칩을 고르면 SATISFACTION 종류와 status 파라미터로 1쪽을 조회한다', async () => {
+    const user = userEvent.setup();
+    auth.permissions = ['POLL_READ', 'SURVEY_READ_ALL'];
+    vi.mocked(getPollList).mockResolvedValue({ list: [], total: 0 } as never);
+    renderList();
+
+    await user.click(screen.getByRole('button', { name: '중지' }));
+    await waitFor(() => expect(getPollList).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, kind: 'SATISFACTION', status: 'SUSPENDED' }),
+    ));
   });
 });

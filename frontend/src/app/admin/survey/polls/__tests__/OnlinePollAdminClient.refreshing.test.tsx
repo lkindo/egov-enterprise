@@ -72,6 +72,7 @@ const listTable = () => screen.getByRole('table', { name: '온라인 투표 목�
 describe('온라인 투표 목록 — 쪽 크기를 바꾸는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
   });
 
   it('오프라인에서 처음 연 3쪽은 응답 전에 1쪽으로 돌아가지 않는다', async () => {

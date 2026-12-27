@@ -434,9 +434,15 @@ describe('app shell accessibility source contract', () => {
     );
     if (pollParticipate !== undefined) {
       const pollLoadingStart = pollParticipate.indexOf("if (loading && viewMode === 'list')");
-      const pollBranchReturnStart = pollParticipate.indexOf('\n return (', pollLoadingStart);
-      const pollLoadingEnd = pollParticipate.indexOf('\n return (', pollBranchReturnStart + 1);
-      expect(pollParticipate.slice(pollLoadingStart, pollLoadingEnd)).toMatch(/<h1\b/);
+      if (pollLoadingStart >= 0) {
+        const pollBranchReturnStart = pollParticipate.indexOf('\n  return (', pollLoadingStart);
+        const pollLoadingEnd = pollParticipate.indexOf('\n  return (', pollBranchReturnStart + 1);
+        expect(pollParticipate.slice(pollLoadingStart, pollLoadingEnd)).toMatch(/<h1\b/);
+      } else {
+        // 조기 반환을 제거한 구조에서는 목록 로딩 중에도 PageHeader(h1)가 항상 남아 있어야 한다.
+        expect(pollParticipate).toMatch(/<PageHeader\b/);
+        expect(pollParticipate).not.toMatch(/if\s*\(\s*(?:listL|l)oading\b/);
+      }
     }
 
     const responseDetail = readAppSourceInProjection('survey', 'response', '[id]', 'SurveyResponseDetailClient.tsx');

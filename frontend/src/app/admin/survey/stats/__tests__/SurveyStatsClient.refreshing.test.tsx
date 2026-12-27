@@ -64,6 +64,7 @@ const statsTable = () => screen.getByRole('table', { name: '여론조사별 응�
 describe('여론조사 통계 — 쪽을 옮기는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
   });
 
   it.each([null, undefined])('숨긴 득표수(%s)가 있으면 행과 페이지 합계를 0이나 부분 합계로 표시하지 않는다', async (count) => {
@@ -147,5 +148,19 @@ describe('여론조사 통계 — 쪽을 옮기는 동안의 갱신 표시', () 
     await waitFor(() => expect(mocks.getPollList).toHaveBeenCalledWith(expect.objectContaining({ page: 1, searchKeyword: '만족도' })));
     expect(mocks.getPollList.mock.calls.slice(before).map(([params]) => [params.page, params.searchKeyword]))
       .toEqual([[1, '만족도']]);
+  });
+
+  it('상태 칩을 고르면 status 파라미터를 전달하고 건수 라벨을 조건에 맞는 여론조사로 바꾼다', async () => {
+    const user = userEvent.setup();
+    mocks.getPollList.mockResolvedValue({ list: [], total: 2, page: 1, size: 10, totalPage: 1 });
+    renderStats();
+    await screen.findByText(/등록된 여론조사 2건/);
+
+    await user.click(screen.getByRole('button', { name: '중지' }));
+    await waitFor(() => expect(mocks.getPollList).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, kind: 'SATISFACTION', status: 'SUSPENDED' }),
+    ));
+    expect(await screen.findByText(/조건에 맞는 여론조사 2건/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '집계 요약' })).toHaveTextContent('조건에 맞는 여론조사2건');
   });
 });

@@ -1,5 +1,5 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const mocks = vi.hoisted(() => ({ getSurveys: vi.fn(), push: vi.fn(), permissions: ['SURVEY_SUBMIT'] }));
@@ -54,7 +54,7 @@ describe('설문 목록 탐색과 복구', () => {
     });
     renderPage();
     expect(await screen.findByText('작성 중')).toBeInTheDocument();
-    expect(screen.queryByText('진행중')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('table')).queryByText('진행중')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '1번째 설문 설문 상세 보기' }));
     expect(mocks.push).toHaveBeenCalledWith('/survey/1');
   });
@@ -97,7 +97,7 @@ describe('설문 목록 탐색과 복구', () => {
     expect(await screen.findByText('1번째 설문')).toBeInTheDocument();
     expect(screen.getAllByText('응답 완료')).toHaveLength(1);
     // 표 칸의 상태 표지는 연한 변형이다.
-    for (const badge of screen.getAllByText('진행중')) expect(badge).toHaveAttribute('data-variant', 'success-soft');
+    for (const badge of within(screen.getByRole('table')).getAllByText('진행중')) expect(badge).toHaveAttribute('data-variant', 'success-soft');
     // 접근 이름은 어느 설문인지까지 말하고, 단추에 보이는 글자는 짧은 동작만이다 — 긴 제목이 동작 칸을 밀어내지 않는다.
     expect(screen.getByRole('button', { name: '1번째 설문 설문 결과 보기' })).toHaveTextContent(/^결과 보기$/);
     expect(screen.getByRole('button', { name: '2번째 설문 설문 상세 보기' })).toHaveTextContent(/^상세 보기$/);
