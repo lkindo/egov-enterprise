@@ -223,14 +223,14 @@ export default function MailSendHubClient() {
               <div
                 role="status"
                 className={cn(
-                  'flex items-start gap-3 rounded-md border p-3',
+                  'flex items-start gap-3 rounded-lg border px-5 py-4',
                   isLoadingStatus ? 'border-border bg-muted/40' : 'border-warning/30 bg-warning/10',
                 )}
               >
                 {isLoadingStatus ? null : (
                   <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
                 )}
-                <div className="space-y-1 text-xs font-medium leading-relaxed text-foreground">
+                <div className="space-y-1 text-xs font-bold leading-relaxed text-foreground">
                   <p>
                     {deliveryStatus
                       ? '이 배포에는 메일 발송 설정(SMTP)이 없어 지금은 메일이 실제로 발송되지 않습니다.'
@@ -304,6 +304,14 @@ export default function MailSendHubClient() {
               <User aria-hidden="true" /> 수신자 찾기
             </Button>
           </div>
+          {recipientLimitExceeded && (
+            <p role="alert" className="text-xs font-medium text-destructive-emphasis">
+              선택한 수신자가 1회 한도를 초과했습니다. {maxRecipients}명 이하로 줄여 주세요.
+            </p>
+          )}
+          {validation.errors.recipients ? (
+            <p {...validation.messageProps('recipients')} className="text-xs font-medium text-destructive-emphasis" />
+          ) : null}
           {selectedRecipients.length > 0 && (
             <ul aria-label="선택한 수신자" className="flex flex-wrap gap-2">
               {selectedRecipients.map((recipient) => {
@@ -320,7 +328,7 @@ export default function MailSendHubClient() {
                   >
                     <span className="min-w-0 wrap-anywhere">
                       {recipient.name}
-                      {detail && <span className="ml-1 text-xs text-muted-foreground">{detail}</span>}
+                      {detail && <span className="text-xs text-muted-foreground"> {detail}</span>}
                     </span>
                     <Button
                       type="button"
@@ -339,14 +347,6 @@ export default function MailSendHubClient() {
               })}
             </ul>
           )}
-          {recipientLimitExceeded && (
-            <p role="alert" className="text-xs font-medium text-destructive-emphasis">
-              선택한 수신자가 1회 한도를 초과했습니다. {maxRecipients}명 이하로 줄여 주세요.
-            </p>
-          )}
-          {validation.errors.recipients ? (
-            <p {...validation.messageProps('recipients')} className="text-xs font-medium text-destructive-emphasis" />
-          ) : null}
           <div className="space-y-1 text-xs leading-relaxed text-muted-foreground">
             <p id="mail-recipient-hint">이메일 주소를 직접 입력하거나 ‘수신자 찾기’로 {pickerSourceLabel}에서 고르세요.</p>
             {canSendMail && deliveryStatus?.dispatchesPerHour ? (

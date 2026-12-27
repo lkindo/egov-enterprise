@@ -602,7 +602,7 @@ export default function SmsAdminClient({
         <DialogContent
           onInputCapture={unsavedGuard.trackInput}
           onChangeCapture={unsavedGuard.trackInput}
-          className="grid-cols-1 p-[var(--form-gap)] sm:max-w-[550px]"
+          className="grid-cols-1 px-[var(--form-gap)] pt-4 pb-[var(--form-gap)] sm:max-w-[550px]"
         >
           <Form {...form}>
             <form
@@ -612,7 +612,7 @@ export default function SmsAdminClient({
                 void form.handleSubmit(handleSend)(event);
               }}
             >
-              <DialogHeader className="text-left">
+              <DialogHeader className="min-h-[var(--control-h-sm)] justify-center pr-10 text-left">
                 <DialogTitle>메시지 작성</DialogTitle>
                 <DialogDescription className="sr-only">발송할 문자 메시지를 구성합니다</DialogDescription>
               </DialogHeader>
@@ -690,6 +690,7 @@ export default function SmsAdminClient({
                           <Users size={16} aria-hidden="true" /> 수신자 찾기
                         </Button>
                       </div>
+                      <FormMessage className="text-xs" />
                       {recipients.length > 0 && (
                         <ul aria-label="선택한 수신자" className="flex flex-wrap gap-2">
                           {recipients.map((recipient) => {
@@ -704,7 +705,7 @@ export default function SmsAdminClient({
                                 <span className="min-w-0 wrap-anywhere">
                                   {recipient.name}
                                   {recipient.kind === 'user' && (
-                                    <span className="ml-1 text-xs text-muted-foreground">{recipient.deptNm || '사용자'}</span>
+                                    <span className="text-xs text-muted-foreground"> {recipient.deptNm || '사용자'}</span>
                                   )}
                                 </span>
                                 <Button
@@ -724,7 +725,6 @@ export default function SmsAdminClient({
                       <FormDescription className="text-xs leading-relaxed">
                         사용자를 고르면 등록된 휴대전화 번호로 보냅니다. 번호는 이 작성 화면에 표시되지 않지만 발송 뒤 ‘수신자 결과’에는 수신 번호가 표시됩니다. 여러 명이면 수신자별 결과가 따로 남습니다. (1회 최대 {effectiveMaxRecipients}명{deliveryStatus && deliveryStatus.dispatchesPerHour < MAX_SMS_RECIPIENTS ? ` · 시간당 ${deliveryStatus.dispatchesPerHour}건 한도` : ''})
                       </FormDescription>
-                      <FormMessage className="text-xs" />
                     </FormItem>
                   )}
                 />
