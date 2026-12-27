@@ -23,6 +23,7 @@ import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
 import { canEditConfiguredBoard } from '@/lib/auth/board-edit-permissions';
 import { DynamicBreadcrumb } from '@/app/components/layout/DynamicBreadcrumb';
+import { useBoardMenu } from '../use-board-menu';
 import { BoardPost, type BoardPostingStatus } from '@/types/business/board';
 import { QNA_STATUS_LABELS, type QnaStatusCode } from '@/lib/board/qna-status';
 import { FilterToggle } from '@/app/components/patterns/filter-toggle';
@@ -119,6 +120,7 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  const canReadBoardMasters = canOpenPage(user, '/admin/community/boards/master');
  const canReadAllBoards = canPermission(user, 'BOARD_READ_ALL');
  const bbsId = searchParams.get('bbsId') || (typeof initialParams.bbsId === 'string' ? initialParams.bbsId : undefined) || NOTICE_BOARD_ID;
+ const menu = useBoardMenu(bbsId);
  const router = useRouter();
  const searchInputRef = useRef<HTMLInputElement>(null);
  const chipRegionRef = useRef<HTMLDivElement>(null);
@@ -624,7 +626,7 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
  <DynamicBreadcrumb 
  customItems={[
  { name: pathname?.includes('/admin/system') ? '시스템 관리' : '커뮤니티 및 콘텐츠' },
- { name: masterInfo?.bbsTtl || (bbsId?.includes('NOTICE') ? '공지사항' : '게시판') }
+ { name: menu.name || masterInfo?.bbsTtl || (bbsId?.includes('NOTICE') ? '공지사항' : '게시판') }
  ]}
  />
 
@@ -633,7 +635,7 @@ export const BoardListClient = ({ initialData, initialPrincipal, params: initial
    <div className="min-w-0 space-y-1">
      <div className="flex flex-wrap items-center gap-2">
        <h1 className="text-xl font-bold tracking-tight text-foreground">
-         {masterInfo?.bbsTtl || (bbsId?.includes('NOTICE') ? '공지사항' : '게시판')}
+         {menu.name || masterInfo?.bbsTtl || (bbsId?.includes('NOTICE') ? '공지사항' : '게시판')}
        </h1>
        {tmpltId === 'TMPLT_HUB' && <Badge variant="secondary">지식 허브</Badge>}
      </div>

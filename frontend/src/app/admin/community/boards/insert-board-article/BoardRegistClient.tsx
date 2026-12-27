@@ -6,7 +6,9 @@ import { useRouter } from 'next/navigation';
 /* reusable-base:help:start */
 import Link from 'next/link';
 /* reusable-base:help:end */
-import { ArrowLeft, Save, Loader2, Calendar } from 'lucide-react';
+import { List, Save, Loader2, Calendar } from 'lucide-react';
+import { useReturnToList } from '@/lib/navigation/use-return-to-list';
+import { BOARD_LIST_ORIGINS, useBoardMenu } from '../use-board-menu';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -62,6 +64,12 @@ function selectReferencedMediaFiles(pendingFiles: File[], html: string): File[] 
 
 export function BoardRegistClient({ initialData, bbsId, pstSn, opening }: BoardRegistClientProps) {
   const router = useRouter();
+  const menu = useBoardMenu(bbsId);
+  const returnToList = useReturnToList({ fallback: menu.list, origins: BOARD_LIST_ORIGINS });
+  const cancelEdit = useReturnToList({
+    fallback: menu.list,
+    origins: pstSn ? [...BOARD_LIST_ORIGINS, '/admin/community/boards/detail'] : BOARD_LIST_ORIGINS,
+  });
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -284,7 +292,7 @@ export function BoardRegistClient({ initialData, bbsId, pstSn, opening }: BoardR
         clearDraft();
         savedRef.current = true;
         toast(pstSn ? '게시글을 수정했습니다.' : '게시글을 등록했습니다.', 'success');
-        router.replace(result.redirect || `/admin/community/boards/select-board-list?bbsId=${bbsId}`);
+        router.replace(result.redirect || menu.list);
       } else if (!form.applyServerErrors(result)) {
         toast(result.message
           ? `${result.message} 입력 내용은 유지됩니다.`
@@ -306,35 +314,33 @@ export function BoardRegistClient({ initialData, bbsId, pstSn, opening }: BoardR
 
   return (
     <div className="mx-auto max-w-[var(--page-max-w)] space-y-4 pb-6">
-      <div className="flex items-start gap-2">
-        <Button variant="outline" size="icon" onClick={() => router.back()} className="size-8 shrink-0" aria-label="뒤로 가기">
-          <ArrowLeft className="size-4" aria-hidden="true" />
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1">
+        <h1 className="break-keep [overflow-wrap:anywhere] text-balance text-xl font-bold tracking-tight text-foreground">
+          {menu.name ? `${menu.name} ${pstSn ? '글 수정' : '글쓰기'}` : pstSn ? '게시글 수정' : '새 게시글 작성'}
+        </h1>
+        <Button type="button" variant="outline" size="sm" onClick={returnToList} disabled={isSubmitting} className="shrink-0">
+          <List aria-hidden="true" /> 목록으로
         </Button>
-        <div className="min-w-0 space-y-1">
-          {boardName && (
-            <span className="inline-block max-w-full truncate rounded border border-primary/30 bg-primary/15 px-2 py-0.5 text-xs text-foreground">
-              {boardName}
-            </span>
-          )}
-          <h1 className="text-xl font-bold tracking-tight text-foreground">{pstSn ? '게시글 수정' : '새 게시글 작성'}</h1>
-          {audience && (
-            <p className="text-[length:var(--font-size-body)] text-muted-foreground" data-testid="article-audience">
-              이 글은 {audience} 봅니다.
-              {/* reusable-base:help:start */}
-              {/* Q&A 화면 유형(TMPLT_QNA)의 공개 글에만 둔다 — 도움말이 빠진 구성에서 block 단위로 제거한다. */}
-              {boardMeta?.tmpltId === 'TMPLT_QNA' && privatePostPolicy !== 'REQUIRED' && !secretSelected && (
-                <>
-                  {' '}나만 볼 문의는{' '}
-                  <Link href="/help" className="font-medium text-primary underline underline-offset-2 hover:text-primary/80">
-                    도움말 1:1 문의
-                  </Link>
-                  를 쓰세요.
-                </>
-              )}
-              {/* reusable-base:help:end */}
-            </p>
-          )}
-        </div>
+        {boardName && boardName !== menu.name && (
+          <p className="col-span-2 text-xs text-muted-foreground">게시 위치 <span>{boardName}</span></p>
+        )}
+        {audience && (
+          <p className="col-span-2 break-keep [overflow-wrap:anywhere] text-[length:var(--font-size-body)] text-muted-foreground" data-testid="article-audience">
+            이 글은 {audience} 봅니다.
+            {/* reusable-base:help:start */}
+            {/* Q&A 화면 유형(TMPLT_QNA)의 공개 글에만 둔다 — 도움말이 빠진 구성에서 block 단위로 제거한다. */}
+            {boardMeta?.tmpltId === 'TMPLT_QNA' && privatePostPolicy !== 'REQUIRED' && !secretSelected && (
+              <>
+                {' '}나만 볼 문의는{' '}
+                <Link href="/help" className="font-medium text-primary underline underline-offset-2 hover:text-primary/80">
+                  도움말 1:1 문의
+                </Link>
+                를 쓰세요.
+              </>
+            )}
+            {/* reusable-base:help:end */}
+          </p>
+        )}
       </div>
 
       <Form {...form}>
@@ -475,7 +481,7 @@ export function BoardRegistClient({ initialData, bbsId, pstSn, opening }: BoardR
 
             <div className="flex flex-col items-center justify-end gap-3 border-t border-border pt-4 sm:flex-row">
               <div className="flex w-full items-center gap-2 sm:w-auto">
-                <Button type="button" variant="outline" onClick={() => router.back()} className="flex-1 sm:flex-none" aria-label="취소">
+                <Button type="button" variant="outline" onClick={cancelEdit} className="flex-1 sm:flex-none" aria-label="취소">
                   취소
                 </Button>
                 <Button type="submit" disabled={isSubmitting} aria-busy={isSubmitting} className="flex-1 gap-2 sm:flex-none">

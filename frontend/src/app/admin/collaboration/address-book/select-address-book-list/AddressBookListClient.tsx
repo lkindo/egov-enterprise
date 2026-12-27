@@ -461,7 +461,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
       description={activeScope === 'all'
         ? '전체 활성 주소록을 조회합니다. 다른 사용자의 개인 주소록 포함 여부에 주의하세요.'
         : '내가 등록한 연락처 목록입니다. 다른 사용자에게는 공유되지 않습니다.'}
-      breadcrumbItems={[{ label: '협업관리' }, { label: '주소록' }]}
+      breadcrumbItems={[{ label: '소통·지식' }, { label: '메시지·연락처' }, { label: '주소록' }]}
       filterStateKey="collaboration-address-book"
       activeFilters={activeFilters}
       // 조회 실패·권한 불일치·전환 중에는 총 건수를 '알 수 없음'으로 둔다.

@@ -91,6 +91,13 @@ beforeEach(() => {
  * 폼은 그대로 두고 버튼 자리에 사유를 보인다.
  */
 describe('MailSendHubClient 발송 권한 표시', () => {
+  it('바로 연 메일 작성 화면에서 발송 이력으로 돌아갈 수 있다', () => {
+    renderCompose();
+    fireEvent.click(screen.getByRole('button', { name: '발송 이력' }));
+    expect(mocks.push).toHaveBeenCalledWith('/admin/collaboration/mail-history');
+    expect(mocks.back).not.toHaveBeenCalled();
+  });
+
   it('발송 권한이 없으면 발송 버튼 대신 사유를 보인다 — 폼은 그대로 있다', async () => {
     auth.permissions = [];
     renderCompose();

@@ -47,17 +47,16 @@ export default function DeptJobCreateClient() {
   };
 
   return (
-    <div className="p-6 max-w-3xl mx-auto space-y-8">
-      <Button variant="ghost" onClick={() => router.push('/smart-toolkit/dept-job')} className="rounded-lg font-bold gap-2">
-        <ArrowLeft aria-hidden="true" className="w-4 h-4" /> 목록으로
-      </Button>
-
+    <div className="pb-6">
       <Card className="border-border shadow-sm">
-        <CardHeader className="border-b border-border pb-6">
+        <CardHeader className="flex flex-row items-center justify-between gap-3 border-b border-border pb-6">
           <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
             <Briefcase size={20} aria-hidden="true" />
             부서 업무 등록
           </h1>
+          <Button variant="outline" size="sm" onClick={() => router.push('/smart-toolkit/dept-job')} className="shrink-0">
+            <ArrowLeft aria-hidden="true" /> 목록으로
+          </Button>
         </CardHeader>
         <CardContent className="pt-6">
           {canCreateJob ? (

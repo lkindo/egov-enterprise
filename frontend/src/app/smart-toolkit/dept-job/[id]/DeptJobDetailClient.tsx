@@ -3,11 +3,11 @@
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import { useReturnToList } from '@/lib/navigation/use-return-to-list';
-import Link from 'next/link';
+import { PageBreadcrumbSlot } from '@/app/components/patterns/page-breadcrumb-slot';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { deptJobKeys } from '@/queries/dept-job-keys';
 import { useToast } from '@/app/components/ui/toast';
-import { ArrowLeft, ChevronRight, Home, Pencil, Trash2, User, Flag, Inbox } from 'lucide-react';
+import { ArrowLeft, Pencil, Trash2, User, Flag, Inbox } from 'lucide-react';
 
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -273,16 +273,11 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
     }
 
     return (
-        <div className="p-6 md:p-10 space-y-8 max-w-4xl mx-auto">
-            <nav className="flex items-center gap-2 text-xs font-bold text-muted-foreground">
-                <Home size={14} />
-                <ChevronRight size={12} />
-                <Link href="/smart-toolkit/dept-job" className="hover:text-primary transition-colors">
-                    업무 워크플로우
-                </Link>
-                <ChevronRight size={12} />
-                <span className="text-foreground">{isEditing ? '업무 수정' : '업무 상세'}</span>
-            </nav>
+        <div className="mx-auto max-w-4xl space-y-4 pb-6">
+            <PageBreadcrumbSlot
+                items={[{ label: '업무 관리', href: '/smart-toolkit/dept-job' }, { label: isEditing ? '업무 수정' : '업무 상세' }]}
+                currentLabel={isEditing ? '업무 수정' : '업무 상세'}
+            />
 
             <Card className="border-border shadow-sm">
                 <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-6">

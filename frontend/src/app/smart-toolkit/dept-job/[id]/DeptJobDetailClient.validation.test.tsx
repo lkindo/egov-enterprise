@@ -20,7 +20,12 @@ const mocks = vi.hoisted(() => ({
   jobResponse: {} as Record<string, unknown>,
 }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.routerPush }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mocks.routerPush }),
+  usePathname: () => '/smart-toolkit/dept-job/1',
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('@/services/business/user/MenuService', () => ({ menuService: { getHeadMenus: async () => [] } }));
 vi.mock('@/contexts/AuthContext', () => {
   const auth = () => ({ user: { permissions: ['DEPT_JOB_UPDATE'], authorizationVersion: 'v1' } });
   return { useAuth: auth, useOptionalAuth: auth };

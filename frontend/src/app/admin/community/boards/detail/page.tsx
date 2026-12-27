@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { SITE_IDENTITY } from '@/config/site-identity';
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
+import { PageBreadcrumbSlot } from '@/app/components/patterns/page-breadcrumb-slot';
 import { initialDataPrincipalOf } from '@/lib/auth/initial-data-principal';
 import { getServerUser } from '@/lib/auth/server-user';
 import { BoardDetailClient } from './BoardDetailClient';
@@ -37,8 +38,14 @@ export default async function BoardDetailPage({
   const initialPrincipal = initialDataPrincipalOf(await getServerUser());
 
   return (
-    <Suspense fallback={<BoardDetailSkeleton />}>
-      <BoardDetailClient dataPromise={dataPromise} initialPrincipal={initialPrincipal} />
-    </Suspense>
+    <div className="mx-auto max-w-[var(--page-max-w)] space-y-4">
+      <PageBreadcrumbSlot
+        items={[{ label: '게시판', href: bbsId ? `/admin/community/boards/select-board-list?bbsId=${encodeURIComponent(bbsId)}` : undefined }, { label: '글 상세' }]}
+        currentLabel="글 상세"
+      />
+      <Suspense fallback={<BoardDetailSkeleton />}>
+        <BoardDetailClient dataPromise={dataPromise} initialPrincipal={initialPrincipal} />
+      </Suspense>
+    </div>
   );
 }

@@ -376,7 +376,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
   return (
     <>
       <WorkListPage
-        title={activeTab.label}
+        title={activeTab.id === 'WIKI' ? '엔터프라이즈 위키' : activeTab.label}
         // [2026-10-26 ADR-0043 NAV-01 A안] 탭 이름과 실제 게시판 이름이 다를 수 있다('자주 묻는 질문' 탭 = 공지사항 게시판). 탭 머리에서
         //   이 탭이 어느 게시판의 글인지 함께 말한다. 메타를 받지 못하면 이름을 지어내지 않고 종전 설명만 둔다.
         description={boardLabel

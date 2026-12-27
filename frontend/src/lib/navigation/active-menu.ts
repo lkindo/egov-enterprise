@@ -1,5 +1,9 @@
 import type { MenuInfo } from '@/types/foundation/menu';
 import { resolveMenuInternalRoute } from './internal-route';
+/* reusable-base:board:start */
+import { knowledgeTabBoard } from '@/app/admin/help/knowledge-tab-boards';
+import { TAB_HUB } from '@/app/admin/help/knowledge-tabs';
+/* reusable-base:board:end */
 
 /** ReadonlyURLSearchParams와 URLSearchParams가 공유하는 읽기 계약. */
 export type QueryParams = { get(name: string): string | null; toString(): string };
@@ -55,7 +59,16 @@ export function findActiveMenu(menus: readonly MenuInfo[], pathname: string, sea
       const url = new URL(href, 'https://egov.invalid');
       const path = routePath(url.pathname);
       const expectedBoard = url.searchParams.get('bbsId');
-      const boardMatch = !!currentBoard && expectedBoard === currentBoard;
+      // 게시판 번호가 명시된 메뉴가 같은 게시판의 허브 탭보다 우선한다.
+      let boardPriority = currentBoard && expectedBoard === currentBoard ? 2 : 0;
+      /* reusable-base:board:start */
+      if (currentBoard && !expectedBoard && (TAB_HUB.routes as readonly string[]).includes(path)
+        && ['/admin/community/boards/detail', '/admin/community/boards/insert-board-article', '/admin/community/boards/select-board-list'].includes(currentPath)
+        && knowledgeTabBoard(url.searchParams.get('tab')) === currentBoard) {
+        boardPriority = 1;
+      }
+      /* reusable-base:board:end */
+      const boardMatch = boardPriority > 0;
       const exactPath = path === currentPath;
       const pathMatch = exactPath || (path !== '/' && currentPath.startsWith(`${path}/`));
       const queryMatches = [...url.searchParams].every(([key, value]) =>
@@ -63,7 +76,7 @@ export function findActiveMenu(menus: readonly MenuInfo[], pathname: string, sea
         (boardMatch && key === 'tab') || searchParams.get(key) === value);
 
       if ((boardMatch || pathMatch) && queryMatches) {
-        const score = [Number(boardMatch), Number(exactPath), path.length, url.searchParams.size, ancestors.length];
+        const score = [boardPriority, Number(exactPath), path.length, url.searchParams.size, ancestors.length];
         const firstDifference = best ? score.findIndex((value, index) => value !== best!.score[index]) : -1;
         // 처음 다른 항목에서 큰 쪽이 앞선다. 다른 항목이 없으면(-1) 두 값이 모두 없어 바꾸지 않는다 — 종전 `>= 0` 검사와 같다.
         const ours = score[firstDifference];

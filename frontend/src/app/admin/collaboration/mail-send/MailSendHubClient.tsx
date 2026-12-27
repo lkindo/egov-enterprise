@@ -4,12 +4,13 @@ import React, { useRef, useState } from 'react';
 import * as z from 'zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
+import { useReturnToList } from '@/lib/navigation/use-return-to-list';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import {
   Send,
-  ArrowLeft,
+  History,
   User,
   AlertTriangle,
   X,
@@ -77,6 +78,10 @@ function toRequestRecipient(recipient: RecipientSelection): z.infer<typeof MailR
 
 export default function MailSendHubClient() {
   const router = useRouter();
+  const returnToHistory = useReturnToList({
+    fallback: '/admin/collaboration/mail-history',
+    origins: ['/admin/collaboration/mail-history'],
+  });
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -198,11 +203,11 @@ export default function MailSendHubClient() {
 
   return (
     <div className="space-y-4">
-      <header className="flex items-center gap-2">
-        <Button type="button" variant="ghost" size="icon" aria-label="이전 화면으로 이동" onClick={() => router.back()}>
-          <ArrowLeft aria-hidden="true" />
-        </Button>
+      <header className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-bold tracking-tight text-foreground">메일 작성</h1>
+        <Button type="button" variant="outline" size="sm" onClick={returnToHistory}>
+          <History aria-hidden="true" /> 발송 이력
+        </Button>
       </header>
 
       <form
@@ -418,7 +423,7 @@ export default function MailSendHubClient() {
         </div>
 
         <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-[var(--form-gap)]">
-          <Button type="button" variant="outline" onClick={() => router.back()} className="max-sm:flex-1">
+          <Button type="button" variant="outline" onClick={returnToHistory} className="max-sm:flex-1">
             취소
           </Button>
           {canSendMail ? (

@@ -6,7 +6,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { InlineSearchField } from '@/app/components/patterns/inline-search-field';
-import { Loader2, ArrowLeft } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { BackToListButton } from '@/app/components/navigation/BackToListButton';
 import { SurveyStatsPanel } from '../components/SurveyStatsPanel';
 import { surveyParticipationService } from '@/services/foundation/survey/SurveyParticipationService';
 import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
@@ -35,15 +36,13 @@ function StatsContent() {
   const hasSelection = Number.isSafeInteger(initialSrvySn) && initialSrvySn > 0;
 
   return (
-    <div className="container mx-auto py-8 max-w-5xl space-y-6">
-      <div className="flex items-center space-x-4">
-        <Button variant="ghost" size="icon" aria-label="설문 목록으로 이동" onClick={() => router.push('/survey')}>
-          <ArrowLeft className="h-5 w-5" />
-        </Button>
+    <div className="space-y-6 pb-8">
+      <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">설문 결과 통계</h1>
+          <h1 className="text-xl font-bold tracking-tight">설문 결과 통계</h1>
           <p className="text-muted-foreground mt-1">설문 조사 결과를 시각화하여 분석합니다.</p>
         </div>
+        <BackToListButton fallback="/survey" origins={['/survey']} size="sm" className="shrink-0" />
       </div>
 
       <details open={!hasSelection} className="rounded-lg border bg-card">

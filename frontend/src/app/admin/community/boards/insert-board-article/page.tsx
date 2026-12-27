@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PageBreadcrumbSlot } from '@/app/components/patterns/page-breadcrumb-slot';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
@@ -25,7 +26,12 @@ export default async function InsertBoardArticlePage({ searchParams }: PageProps
     공지사항에 썼고 그 밖의 사용자는 쓸 수 없는 화면에 닿았다. 글 번호만 있는 주소는 어느 게시판의 글인지 알 수 없으므로 고쳐 쓰는
     화면을 열지 않고 같은 선택에서 시작한다(게시판을 추정해 엉뚱한 글을 고치지 않는다 — H4).
   */
-  if (!bbsId) return <BoardWritePicker />;
+  if (!bbsId) return (
+    <div className="mx-auto max-w-[var(--page-max-w)] space-y-4">
+      <PageBreadcrumbSlot items={[{ label: '게시판 선택' }]} currentLabel="게시판 선택" />
+      <BoardWritePicker />
+    </div>
+  );
   const pstSn = positiveInteger(params.pstSn);
   const pstRvsnSn = positiveInteger(params.revision);
 
@@ -44,16 +50,17 @@ export default async function InsertBoardArticlePage({ searchParams }: PageProps
     }
   }
 
-  if (initialData && pstSn && pstRvsnSn) {
-    return <BoardRevisionOpening key={pstRvsnSn} initialData={initialData} bbsId={bbsId} pstSn={pstSn} pstRvsnSn={pstRvsnSn} />;
-  }
-
+  const action = pstSn ? '글 수정' : '글쓰기';
   return (
-    <BoardRegistClient
-      initialData={initialData}
-      bbsId={bbsId}
-      pstSn={pstSn}
-    />
+    <div className="mx-auto max-w-[var(--page-max-w)] space-y-4">
+      <PageBreadcrumbSlot
+        items={[{ label: '게시판', href: `/admin/community/boards/select-board-list?bbsId=${encodeURIComponent(bbsId)}` }, { label: action }]}
+        currentLabel={action}
+      />
+      {initialData && pstSn && pstRvsnSn
+        ? <BoardRevisionOpening key={pstRvsnSn} initialData={initialData} bbsId={bbsId} pstSn={pstSn} pstRvsnSn={pstRvsnSn} />
+        : <BoardRegistClient initialData={initialData} bbsId={bbsId} pstSn={pstSn} />}
+    </div>
   );
 }
 
