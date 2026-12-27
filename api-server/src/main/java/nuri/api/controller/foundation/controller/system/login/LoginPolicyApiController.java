@@ -4,15 +4,21 @@ import jakarta.validation.Valid;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.domain.common.BaseSearchDto;
+import nuri.business.domain.common.ServerSortWhitelist;
+import nuri.business.domain.login.LoginPolicyListFilter;
 import nuri.business.service.login.LoginPolicyManageService;
 import nuri.business.service.login.dto.LoginPolicyDto;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 로그인 정책 관리를 위한 REST API 컨트롤러.
@@ -39,12 +45,30 @@ public class LoginPolicyApiController {
 
     private final LoginPolicyManageService loginPolicyManageService;
 
-    @Operation(summary = "로그인 정책 목록 조회")
+    /** 로그인 정책 목록 서버 정렬 허용 목록 — tb_user_info 인덱스 열(userId uk·userNm ix)만 연다. */
+    private static final ServerSortWhitelist LOGIN_POLICY_SORT =
+            ServerSortWhitelist.of(Map.of("userId", "userId", "userNm", "userNm"));
+
+    @Operation(summary = "로그인 정책 목록 조회", description = "전체 사용자와 로그인 정책을 페이징하여 조회합니다. "
+            + "정책 설정 여부(regYn: Y 설정됨·N 미설정)와 접속 제한 여부(lmtYn: Y 제한됨·N 정상)로 좁힐 수 있고, "
+            + "정렬은 sortBy(userId 로그인 ID·userNm 성명, 인덱스가 받치는 열만)와 sortDir(asc·desc)로 목록 전체에 걸립니다. "
+            + "비우면 로그인 ID 오름차순이며 어휘 밖 값은 400 입니다.")
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.login.LoginPolicyApiController#getLoginPolicyList')")
     public ResponseEntity<ApiResponse<PageResponse<LoginPolicyDto>>> getLoginPolicyList(
-            @Valid @ModelAttribute BaseSearchDto searchDto) {
-        return ResponseEntity.ok(ApiResponse.success(PageResponse.of(loginPolicyManageService.selectLoginPolicyPage(searchDto))));
+            @Valid @ModelAttribute BaseSearchDto searchDto,
+            @Parameter(description = "정책 설정 여부(Y 설정됨·N 미설정)", schema = @Schema(allowableValues = { "Y", "N" }))
+            @RequestParam(required = false) String regYn,
+            @Parameter(description = "접속 제한 여부(Y 제한됨·N 정상)", schema = @Schema(allowableValues = { "Y", "N" }))
+            @RequestParam(required = false) String lmtYn,
+            @Parameter(description = "정렬 기준(userId 로그인 ID·userNm 성명)", schema = @Schema(allowableValues = { "userId", "userNm" }))
+            @RequestParam(required = false) String sortBy,
+            @Parameter(description = "정렬 방향(asc·desc)", schema = @Schema(allowableValues = { "asc", "desc" }))
+            @RequestParam(required = false) String sortDir) {
+        Sort sort = LOGIN_POLICY_SORT.resolve(sortBy, sortDir);
+        LoginPolicyListFilter filter = LoginPolicyListFilter.of(regYn, lmtYn);
+        return ResponseEntity.ok(ApiResponse.success(
+                PageResponse.of(loginPolicyManageService.selectLoginPolicyPage(searchDto, filter, sort))));
     }
 
     @Operation(summary = "로그인 정책 상세 조회")

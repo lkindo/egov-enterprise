@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -135,6 +136,73 @@ class LoginPolicyRepositoryTest extends PersistenceTestSupport {
         assertThat(second.getContent()).extracting(LoginPolicySearchResult::getUserId)
                 .containsExactly("c_match");
         assertThat(second.getTotalElements()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("대소문자 무시 검색·정책 상태(regYn)·접속 제한(lmtYn)·허용목록 정렬(userId/userNm)과 타이브레이커가 목록과 건수에 함께 적용된다")
+    void filtersAndSortsWithTieBreaker() {
+        saveUser("u_b", "김민수");
+        saveUser("u_a", "김민수");
+        saveUser("u_c", "박지영");
+        saveUser("u_d", "안영희");
+        loginPolicyRepository.save(LoginPolicy.builder().userId("u_b").lmtYn("Y").build());
+        loginPolicyRepository.save(LoginPolicy.builder().userId("u_a").lmtYn("N").build());
+        loginPolicyRepository.save(LoginPolicy.builder().userId("u_c").lmtYn(null).build());
+
+        // 대소문자 무시 검색
+        Page<LoginPolicySearchResult> caseInsensitive = loginPolicyRepository.searchLoginPolicies(
+                "U_A", LoginPolicyListFilter.empty(), PageRequest.of(0, 10));
+        assertThat(caseInsensitive.getContent()).extracting(LoginPolicySearchResult::getUserId).containsExactly("u_a");
+
+        // regYn=Y / N
+        Page<LoginPolicySearchResult> registered = loginPolicyRepository.searchLoginPolicies(
+                null, LoginPolicyListFilter.of("Y", null), PageRequest.of(0, 10));
+        assertThat(registered.getTotalElements()).isEqualTo(3);
+        assertThat(registered.getContent()).extracting(LoginPolicySearchResult::getUserId)
+                .containsExactly("u_a", "u_b", "u_c");
+
+        Page<LoginPolicySearchResult> unregistered = loginPolicyRepository.searchLoginPolicies(
+                null, LoginPolicyListFilter.of("N", null), PageRequest.of(0, 10));
+        assertThat(unregistered.getTotalElements()).isEqualTo(1);
+        assertThat(unregistered.getContent()).extracting(LoginPolicySearchResult::getUserId).containsExactly("u_d");
+
+        // lmtYn=Y / N (미등록 사용자 및 lmtYn NULL 포함)
+        Page<LoginPolicySearchResult> limited = loginPolicyRepository.searchLoginPolicies(
+                null, LoginPolicyListFilter.of(null, "Y"), PageRequest.of(0, 10));
+        assertThat(limited.getTotalElements()).isEqualTo(1);
+        assertThat(limited.getContent()).extracting(LoginPolicySearchResult::getUserId).containsExactly("u_b");
+
+        Page<LoginPolicySearchResult> normal = loginPolicyRepository.searchLoginPolicies(
+                null, LoginPolicyListFilter.of(null, "N"), PageRequest.of(0, 10));
+        assertThat(normal.getTotalElements()).isEqualTo(3);
+        assertThat(normal.getContent()).extracting(LoginPolicySearchResult::getUserId)
+                .containsExactly("u_a", "u_c", "u_d");
+
+        // 조합 모순(미등록 + 제한됨) = 0건
+        Page<LoginPolicySearchResult> impossible = loginPolicyRepository.searchLoginPolicies(
+                null, LoginPolicyListFilter.of("N", "Y"), PageRequest.of(0, 10));
+        assertThat(impossible.getTotalElements()).isZero();
+        assertThat(impossible.getContent()).isEmpty();
+
+        // userId ASC vs DESC 반전
+        assertThat(loginPolicyRepository.searchLoginPolicies(
+                null, LoginPolicyListFilter.empty(), PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "userId")))
+                .getContent()).extracting(LoginPolicySearchResult::getUserId)
+                .containsExactly("u_a", "u_b", "u_c", "u_d");
+        assertThat(loginPolicyRepository.searchLoginPolicies(
+                null, LoginPolicyListFilter.empty(), PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "userId")))
+                .getContent()).extracting(LoginPolicySearchResult::getUserId)
+                .containsExactly("u_d", "u_c", "u_b", "u_a");
+
+        // userNm ASC vs DESC 반전 + 동명 타이브레이커(userId ASC)
+        assertThat(loginPolicyRepository.searchLoginPolicies(
+                null, LoginPolicyListFilter.empty(), PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "userNm")))
+                .getContent()).extracting(LoginPolicySearchResult::getUserId)
+                .containsExactly("u_a", "u_b", "u_c", "u_d");
+        assertThat(loginPolicyRepository.searchLoginPolicies(
+                null, LoginPolicyListFilter.empty(), PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "userNm")))
+                .getContent()).extracting(LoginPolicySearchResult::getUserId)
+                .containsExactly("u_d", "u_c", "u_a", "u_b");
     }
 
     private void saveUser(String id, String name) {

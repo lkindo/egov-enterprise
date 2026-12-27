@@ -9,19 +9,17 @@ import {
   Loader2,
   Users,
   RefreshCcw,
-  Zap,
   Fingerprint,
   Binary,
-  Calendar,
   Settings
 } from "lucide-react";
 import { groupAdminService } from '@/services/foundation/system/GroupAdminService';
 import { GroupManage } from '@/types/foundation/security';
 import { SearchParams } from '@/types/foundation/system';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
-;
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -32,13 +30,14 @@ import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { GroupManageDtoSchema } from '@/types/generated-zod';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { isConflictError } from '@/lib/query/list-query-defaults';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { FormErrorSummary } from '@/components/ui/form';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
-;
 
 /** 이 화면이 소유한 쿼리 키. 새로고침/무효화는 반드시 이 범위로만 좁힌다. */
 const GROUPS_QUERY_KEY = ['admin-groups'] as const;
@@ -68,19 +67,20 @@ export default function SecurityGroupClient() {
   const canDeleteGroup = canPermission(user, 'CLASS_GRP_DELETE');
   const submitPendingRef = useRef(false);
   const deletePendingRef = useRef(false);
-  const [page, setPage] = useState(1);
-  /**
-   * [2026-09-26 DIP C9] 검색어는 `조회`/Enter 로 적용된 값이다(카탈로그 G2). 종전에는 타이핑을 디바운스해 조회했고,
-   * 그 전에는 한 글자마다 요청이 나갔다.
-   */
-  const [searchKeyword, setSearchKeyword] = useState('');
-  /**
-   * 페이지당 건수(A1 필수). URL 에는 싣지 않는다.
-   * [ADR-0036] 표의 번호(1부터)와 건수를 그대로 서버에 보낸다 — 종전에는 서비스가 size 를 버리고 서버도 10 으로 고정해
-   * 이 선택이 서버에 닿지 않았다.
-   */
-  const [pageSize, setPageSize] = useState(10);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const [resetToken, setResetToken] = useState(0);
+  // 비-PII 분류 코드 화면이라 이 탭 안에서 검색어·쪽·건수를 기억한다(로그아웃/계정 전환 시 자동 정리).
+  const [listState, updateListState] = useSessionListState('security-group', {
+    searchKeyword: '',
+    page: 1,
+    size: 10,
+  });
+  const { page, searchKeyword, size: pageSize } = listState;
   const params: SearchParams = { page, size: pageSize, searchKeyword };
+  const handleReset = () => {
+    setResetToken((prev) => prev + 1);
+    updateListState({ searchKeyword: '', page: 1 });
+  };
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<GroupManage | null>(null);
   const [deletingGroupId, setDeletingGroupId] = useState<string | null>(null);
@@ -93,9 +93,16 @@ export default function SecurityGroupClient() {
   const validation = useManualFormValidation(securityGroupFormSchema, { labels: validationLabels });
 
   // 조회 실패를 '데이터 없음'으로 위장하지 않는다 — error/onRetry 를 테이블까지 내려보낸다.
-  const { data, isPending: isListPending, error, refetch, isPlaceholderData, isFetching } = useQuery({
+  const { data, isPending: isListPending, isSuccess, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: [...GROUPS_QUERY_KEY, page, searchKeyword, pageSize],
     queryFn: () => groupAdminService.getGroupList(params),
+  });
+  const isClamping = useQueryPageClamp({
+    query: { data, isSuccess, isFetching, isPlaceholderData },
+    page,
+    size: pageSize,
+    keyForPage: (nextPage) => [...GROUPS_QUERY_KEY, nextPage, searchKeyword, pageSize],
+    onPageChange: (nextPage) => updateListState({ page: nextPage }),
   });
 
   const groups: GroupManage[] = data?.list || [];
@@ -259,59 +266,47 @@ export default function SecurityGroupClient() {
   const columns: Column<GroupManage>[] = [
     {
       header: '도메인 그룹 ID',
-      // 셀 밀도: td 가 이미 --cell-px/--cell-py 토큰을 소비하므로 accessor 내부의 추가 py 를 두지 않는다.
       accessor: (item: GroupManage) => (
-        <div className="flex items-center gap-4">
-          <div className="w-10 h-10 rounded-lg bg-surface-inverse flex items-center justify-center text-surface-inverse-foreground shadow-xl">
-            <Fingerprint size={18} className="text-primary" />
-          </div>
-          <div className="flex flex-col">
-            <span className="text-xs font-bold text-muted-foreground tracking-tight leading-none mb-1">그룹 ID</span>
-            <span className="font-mono text-xs font-bold text-foreground">{item.groupId}</span>
-          </div>
-        </div>
+        <span className="font-mono text-xs font-semibold text-foreground">{item.groupId}</span>
       ),
-      className: 'w-64'
+      className: 'w-52'
     },
     {
       header: '그룹 이름',
       accessor: (item: GroupManage) => (
         <div className="flex flex-col gap-0.5">
-          <span className="font-bold text-foreground tracking-tight text-md leading-none mb-1">{item.groupNm}</span>
-          <span className="text-xs font-bold text-muted-foreground truncate block max-w-[300px] leading-none">{item.groupDc || '설명 없음'}</span>
+          <span className="text-[length:var(--font-size-body)] font-semibold text-foreground">{item.groupNm}</span>
+          <span className="block max-w-[300px] truncate text-xs text-muted-foreground">{item.groupDc || '설명 없음'}</span>
         </div>
       )
     },
     {
       header: '등록일',
       accessor: (item: GroupManage) => (
-        <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground font-mono tracking-tighter">
-          <Calendar size={12} className="opacity-40" />
-          {item.groupCrtDt || '-'}
-        </div>
+        <span className="text-xs tabular-nums text-muted-foreground">{item.groupCrtDt || '-'}</span>
       ),
-      className: 'w-48'
+      className: 'w-44'
     },
     // 수정·삭제 권한이 하나도 없으면 관리 열을 두지 않는다.
     ...(canUpdateGroup || canDeleteGroup ? [{
       header: '관리',
-      className: 'text-right w-32',
+      className: 'text-right w-28',
       accessor: (item: GroupManage) => (
-        <div className="flex justify-end gap-2 pr-4">
+        <div className="flex justify-end gap-1">
           {canUpdateGroup && (
-            <Button variant="ghost" size="icon" disabled={isDeletePending || isSubmitPending} onClick={() => handleEdit(item)} aria-label={`${item.groupNm || item.groupId} 그룹 수정`} className="bg-muted hover:bg-surface-inverse hover:text-surface-inverse-foreground rounded-lg border border-border transition-all font-bold shadow-sm group">
+            <Button variant="ghost" size="icon-sm" disabled={isDeletePending || isSubmitPending} onClick={() => handleEdit(item)} aria-label={`${item.groupNm || item.groupId} 그룹 수정`}>
               <Settings size={16} aria-hidden="true" />
             </Button>
           )}
           {canDeleteGroup && (
             <Button
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               disabled={isDeletePending || isSubmitPending}
               aria-busy={deletingGroupId === item.groupId || undefined}
               onClick={() => { void handleDelete(item); }}
               aria-label={`${item.groupNm || item.groupId} 그룹 ${deletingGroupId === item.groupId ? '삭제 중' : '삭제'}`}
-              className="text-destructive-emphasis bg-destructive/10 hover:bg-destructive hover:text-destructive-foreground border border-destructive/20 rounded-lg transition-all shadow-sm"
+              className="text-destructive-emphasis hover:bg-destructive/10"
             >
               {deletingGroupId === item.groupId
                 ? <Loader2 size={16} aria-hidden="true" className="animate-spin" />
@@ -323,6 +318,12 @@ export default function SecurityGroupClient() {
     }] : []),
   ];
 
+  const trimmedKeyword = searchKeyword.trim();
+  const activeFilters: ActiveFilterChip[] = trimmedKeyword
+    ? [{ id: 'keyword', label: `검색: ${trimmedKeyword}`, onClear: handleReset }]
+    : [];
+  const showEmptyRecovery = !isListPending && !error && !isClamping && groups.length === 0 && Boolean(trimmedKeyword);
+
   return (
     <WorkListPage
       title="사용자 분류 그룹"
@@ -330,6 +331,7 @@ export default function SecurityGroupClient() {
       breadcrumbItems={[{ label: '관리 센터' }, { label: '사용자 분류 그룹' }]}
       filterStateKey="security-group"
       totalCount={error ? undefined : data?.total}
+      activeFilters={activeFilters}
       actions={
         <>
           <Button
@@ -356,7 +358,13 @@ export default function SecurityGroupClient() {
           placeholder="이름 앞부분으로 검색"
           searchHint="분류 그룹 이름의 앞부분을 검색합니다."
           value={searchKeyword}
-          onSearch={(next) => { setSearchKeyword(next); setPage(1); }}
+          resetToken={resetToken}
+          inputRef={searchInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          onSearch={(next) => updateListState({ searchKeyword: next, page: 1 })}
+          onReset={handleReset}
         />
       }
     >
@@ -385,11 +393,17 @@ export default function SecurityGroupClient() {
         pagination={{
           currentPage: page,
           totalPages: data?.totalPage ?? 1,
-          onPageChange: (p) => setPage(p),
+          onPageChange: (p) => updateListState({ page: p }),
           pageSize: data?.size ?? pageSize,
-          onPageSizeChange: (size: number) => { setPageSize(size); setPage(1); },
+          onPageSizeChange: (size: number) => updateListState({ size, page: 1 }),
         }}
       />
+      {showEmptyRecovery && (
+        <EmptyRecoveryBar
+          onResetAll={handleReset}
+          focusTargetRef={searchInputRef}
+        />
+      )}
 
       {/* Group Configuration Modal */}
       <StandardModal
@@ -399,18 +413,16 @@ export default function SecurityGroupClient() {
         maxWidth="xl"
         closeDisabled={isSubmitPending || isDeletePending}
       >
-        {/* 본문 간격을 좁게 둔다 — 오류 요약이 뜨면 그만큼 바닥 단추가 창 아래로 밀린다. 두 칸은 sm 미만에서 한 열로 쌓는다
-            — 좁은 창에서 두 열이면 입력 칸의 글자 영역이 몇 글자로 줄어든다. */}
-        <div className="p-4 space-y-6">
+        <div className="space-y-4 p-4">
           <FormErrorSummary
             errors={validation.errors}
             labels={validationLabels}
             onNavigate={(name) => { validation.focusError(name); }}
           />
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-10">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormField htmlFor="groupId" label="분류 그룹 ID" required error={validation.errors.groupId} description="다른 분류 그룹과 겹치지 않는 식별자입니다. 등록 뒤에는 바꿀 수 없습니다.">
-              <div className="relative group/id">
-                <Fingerprint size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground opacity-30 group-focus-within/id:opacity-100 transition-opacity" />
+              <div className="relative">
+                <Fingerprint size={16} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   id="groupId"
                   {...validation.fieldProps('groupId')}
@@ -423,14 +435,14 @@ export default function SecurityGroupClient() {
                   readOnly={isSubmitPending}
                   required
                   maxLength={20}
-                  className="pl-10 rounded-lg border-2 text-md font-bold shadow-inner"
+                  className="pl-9 font-mono"
                   placeholder="그룹 식별자"
                 />
               </div>
             </FormField>
             <FormField htmlFor="groupNm" label="분류 그룹 이름" required error={validation.errors.groupNm} description="목록과 사용자 등록 화면의 선택지에 보이는 이름입니다.">
-              <div className="relative group/nm">
-                <Users size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground opacity-30 group-focus-within/nm:opacity-100 transition-opacity" />
+              <div className="relative">
+                <Users size={16} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   id="groupNm"
                   {...validation.fieldProps('groupNm')}
@@ -444,7 +456,7 @@ export default function SecurityGroupClient() {
                   readOnly={isSubmitPending}
                   required
                   maxLength={100}
-                  className="pl-10 rounded-lg border-2 text-md font-bold tracking-tight shadow-inner"
+                  className="pl-9"
                   placeholder="그룹 명칭 입력"
                 />
               </div>
@@ -453,8 +465,8 @@ export default function SecurityGroupClient() {
 
           <FormField htmlFor="groupDc" label="분류 기준 설명" error={validation.errors.groupDc} description="사용자를 분류하는 목적과 기준을 입력하세요. 접근권한은 별도로 설정합니다.">
             {/* 아이콘 자리를 비우는 pl 은 p 뒤에 둔다 — cn(twMerge)은 뒤의 p 가 앞의 pl 을 지워 아이콘이 글자와 겹친다. */}
-            <div className="relative group/dc">
-              <Binary size={18} className="absolute left-3 top-4 text-muted-foreground opacity-30 group-focus-within/dc:opacity-100 transition-opacity" />
+            <div className="relative">
+              <Binary size={16} aria-hidden="true" className="absolute left-3 top-3 text-muted-foreground" />
               <Textarea
                 id="groupDc"
                 {...validation.fieldProps('groupDc')}
@@ -465,24 +477,24 @@ export default function SecurityGroupClient() {
                 }}
                 readOnly={isSubmitPending}
                 maxLength={4000}
-                className="min-h-[160px] p-4 pl-10 rounded-lg border-2 bg-muted/50 text-xs font-bold focus:ring-8 focus:ring-primary/5 outline-none transition-all resize-none shadow-inner"
+                className="min-h-[140px] resize-none p-3 pl-9"
                 placeholder="상세 설명 입력..."
               />
             </div>
           </FormField>
 
-          <div className="flex gap-6 pt-4">
+          <div className="flex gap-3 pt-2">
             <button
               type="button"
               onClick={handleRequestCloseDialog}
               disabled={isSubmitPending || isDeletePending}
-              className="flex-1 h-[var(--control-h)] rounded-lg font-bold text-xs border border-border text-muted-foreground bg-card hover:bg-muted hover:text-foreground transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer flex items-center justify-center"
+              className="flex-1 h-[var(--control-h)] rounded-md font-medium text-sm border border-border text-muted-foreground bg-card hover:bg-muted hover:text-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer flex items-center justify-center"
             >
               취소
             </button>
-            <Button onClick={handleSubmit} aria-busy={isSubmitPending || undefined} disabled={isSubmitPending || isDeletePending} className="flex-[2] rounded-lg bg-surface-inverse border-none text-surface-inverse-foreground font-bold text-xs shadow-2xl hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-colors group">
-              {isSubmitPending ? <Loader2 size={18} className="animate-spin" /> : <Zap size={18} />}
-              <span className="ml-2">{editingGroup ? '그룹 수정' : '그룹 등록'}</span>
+            <Button onClick={handleSubmit} aria-busy={isSubmitPending || undefined} disabled={isSubmitPending || isDeletePending} className="flex-[2]">
+              {isSubmitPending ? <Loader2 size={16} aria-hidden="true" className="animate-spin" /> : null}
+              <span>{editingGroup ? '그룹 수정' : '그룹 등록'}</span>
             </Button>
           </div>
         </div>

@@ -153,6 +153,7 @@ function deferred<T>() {
 describe('SecurityGroupClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
     realUi.on = false;
     auth.permissions = FULL_PERMISSIONS;
     mocks.confirm.mockResolvedValue(true);
@@ -465,7 +466,7 @@ describe('SecurityGroupClient', () => {
     fireEvent.click(screen.getByRole('button', { name: '관리자 그룹 그룹 수정' }));
     fireEvent.change(screen.getByPlaceholderText('그룹 명칭 입력'), { target: { value: '수정 관리자' } });
     const listReads = mocks.list.mock.calls.length;
-    fireEvent.click(screen.getByRole('button', { name: 'Zap그룹 수정' }));
+    fireEvent.click(screen.getByRole('button', { name: '그룹 수정' }));
 
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('GROUP_ADMIN',
       expect.objectContaining({ groupNm: '수정 관리자', version: 3 })));
@@ -483,7 +484,7 @@ describe('SecurityGroupClient', () => {
     expect(screen.getByRole('region', { name: '분류 그룹 수정' })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('그룹 식별자')).toBeDisabled();
     fireEvent.change(screen.getByPlaceholderText('그룹 명칭 입력'), { target: { value: '수정 관리자' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Zap그룹 수정' }));
+    fireEvent.click(screen.getByRole('button', { name: '그룹 수정' }));
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith('GROUP_ADMIN', expect.objectContaining({ groupNm: '수정 관리자' })));
     // 권한 그룹과 헷갈리지 않게 이 화면의 대상은 늘 '분류 그룹'으로 부른다.
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('분류 그룹을 수정했습니다.', 'success'));
@@ -614,5 +615,42 @@ describe('SecurityGroupClient', () => {
     expect(screen.queryByRole('button', { name: /분류 그룹 등록/ })).toBeNull();
     expect(screen.queryByRole('button', { name: '관리자 그룹 그룹 삭제' })).toBeNull();
     expect(screen.queryByRole('button', { name: '선택 그룹 삭제' })).toBeNull();
+  });
+
+  it('검색 조건을 세션에 복원하고, 0건 복구 막대(조건 모두 지우기)로 초기화한다', async () => {
+    const first = renderClient();
+    await screen.findByText('관리자 그룹');
+
+    fireEvent.change(screen.getByRole('textbox', { name: '분류 그룹 이름' }), { target: { value: '없는그룹' } });
+    mocks.list.mockResolvedValue({ list: [], page: 1, size: 10, total: 0, totalPage: 0 });
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+
+    const bar = await screen.findByTestId('empty-recovery-bar');
+    first.unmount();
+
+    // 재마운트해도 검색어가 세션에서 복원되고 요약 칩 해제·복구 막대 모두 동작한다.
+    renderClient();
+    await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith({ page: 1, size: 10, searchKeyword: '없는그룹' }));
+    const barAfter = await screen.findByTestId('empty-recovery-bar');
+    expect(bar).not.toBe(barAfter);
+    const chipList = screen.getByTestId('work-list-active-filters');
+    expect(within(chipList).getByText('검색: 없는그룹')).toBeInTheDocument();
+    mocks.list.mockResolvedValue({ list: [group], page: 1, size: 10, total: 1, totalPage: 1 });
+    fireEvent.click(within(barAfter).getByRole('button', { name: '조건 모두 지우기' }));
+    await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith({ page: 1, size: 10, searchKeyword: '' }));
+    expect(screen.queryByTestId('work-list-active-filters')).toBeNull();
+  });
+
+  it('요약 칩의 해제 버튼으로 검색어를 지우면 1페이지로 재조회한다', async () => {
+    renderClient();
+    await screen.findByText('관리자 그룹');
+    fireEvent.change(screen.getByRole('textbox', { name: '분류 그룹 이름' }), { target: { value: '관리' } });
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+    const details = screen.getByTestId('work-list-filter') as HTMLDetailsElement;
+    fireEvent.click(details.querySelector('summary')!);
+    expect(details.open).toBe(false);
+    const chipList = await screen.findByTestId('work-list-active-filters');
+    fireEvent.click(within(chipList).getByRole('button', { name: '검색: 관리 해제' }));
+    await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith({ page: 1, size: 10, searchKeyword: '' }));
   });
 });

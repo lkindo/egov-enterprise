@@ -82,7 +82,14 @@ vi.mock('@/app/components/ui/standard-modal', () => ({ StandardModal: () => null
 
 // 부재 상태·조치는 표의 열 accessor 안에 산다 — 열을 실제로 렌더하는 표 mock 이어야 보인다.
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ columns, data }: any) => (
+  StandardDataTable: ({ columns, data, serverSort }: any) => (
+    <div>
+    {serverSort ? (
+      <>
+        <button type="button" data-testid="absence-sort-name" onClick={() => serverSort.onSortChange({ sortBy: 'userNm', sortDir: 'asc' })}>이름 정렬</button>
+        <button type="button" data-testid="absence-sort-crt" onClick={() => serverSort.onSortChange({ sortBy: 'crtDt', sortDir: 'desc' })}>등록일 정렬</button>
+      </>
+    ) : null}
     <table>
       <tbody>
         {(data ?? []).map((item: any, rowIndex: number) => (
@@ -98,6 +105,7 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
         ))}
       </tbody>
     </table>
+    </div>
   ),
 }));
 
@@ -413,6 +421,31 @@ describe('UserOrgHubClient 부재 관리 배선', () => {
     expect(within(table).queryByText('부재')).toBeNull();
     expect(within(table).queryByText('정상')).toBeNull();
     expect(userAbsenceAdminService.getAbsences).not.toHaveBeenCalled();
+  });
+
+  it('부재 탭은 userId·userNm 서버 정렬만 전달하고 crtDt 는 제외하며 부재자만 0건 시 전체 사용자 복구를 제공한다', async () => {
+    const user = userEvent.setup();
+    renderAbsenceTab();
+    await waitForRows();
+
+    await user.click(screen.getByTestId('absence-sort-name'));
+    await waitFor(() => expect(userAdminService.getUserList).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sortBy: 'userNm', sortDir: 'asc' }),
+    ));
+
+    await user.click(screen.getByTestId('absence-sort-crt'));
+    await waitFor(() => {
+      const last = vi.mocked(userAdminService.getUserList).mock.calls.at(-1)?.[0];
+      expect(last).not.toHaveProperty('sortBy');
+    });
+
+    vi.mocked(userAdminService.getUserList).mockResolvedValue({ list: [], total: 0, page: 1, size: 10, totalPage: 0 } as never);
+    await user.click(screen.getByRole('checkbox', { name: '부재자만 보기' }));
+    const bar = await screen.findByTestId('empty-recovery-bar');
+    await user.click(within(bar).getByRole('button', { name: '전체 사용자에서 찾기' }));
+    await waitFor(() => expect(userAdminService.getUserList).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ absentOnly: true }),
+    ));
   });
 });
 

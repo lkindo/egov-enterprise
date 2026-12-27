@@ -367,7 +367,7 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     expect(screen.getByRole('heading', { level: 1, name: '부서 및 조직 관리' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '부서 조직 구조' })).toBeInTheDocument();
     // 상세는 lg 미만에서 목록 아래로 쌓인다 — 안내는 위치어 대신 대상 이름(조직 구조)으로 가리킨다.
-    const emptySelection = screen.getByRole('status');
+    const emptySelection = within(layout).getByRole('status');
     expect(emptySelection).toHaveTextContent('조직 구조에서 확인하거나 편집할 부서를 선택하세요.');
     expect(emptySelection).not.toHaveTextContent(/왼쪽|오른쪽/);
 

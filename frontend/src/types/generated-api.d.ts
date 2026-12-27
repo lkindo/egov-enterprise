@@ -6076,7 +6076,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 로그인 정책 목록 조회 */
+        /**
+         * 로그인 정책 목록 조회
+         * @description 전체 사용자와 로그인 정책을 페이징하여 조회합니다. 정책 설정 여부(regYn: Y 설정됨·N 미설정)와 접속 제한 여부(lmtYn: Y 제한됨·N 정상)로 좁힐 수 있고, 정렬은 sortBy(userId 로그인 ID·userNm 성명, 인덱스가 받치는 열만)와 sortDir(asc·desc)로 목록 전체에 걸립니다. 비우면 로그인 ID 오름차순이며 어휘 밖 값은 400 입니다.
+         */
         get: operations["getLoginPolicyList"];
         put?: never;
         post?: never;
@@ -45560,6 +45563,14 @@ export interface operations {
                 size?: number;
                 searchKeywordFrom?: string;
                 searchKeywordTo?: string;
+                /** @description 정책 설정 여부(Y 설정됨·N 미설정) */
+                regYn?: "Y" | "N";
+                /** @description 접속 제한 여부(Y 제한됨·N 정상) */
+                lmtYn?: "Y" | "N";
+                /** @description 정렬 기준(userId 로그인 ID·userNm 성명) */
+                sortBy?: "userId" | "userNm";
+                /** @description 정렬 방향(asc·desc) */
+                sortDir?: "asc" | "desc";
             };
             header?: never;
             path?: never;

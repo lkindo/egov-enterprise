@@ -49,7 +49,7 @@ class LoginPolicyApiControllerTest {
     void testGetLoginPolicyList() throws Exception {
         // Given
         LoginPolicyDto row = LoginPolicyDto.builder().userId("user01").userNm("사용자1").regYn("Y").build();
-        when(loginPolicyManageService.selectLoginPolicyPage(any())).thenReturn(
+        when(loginPolicyManageService.selectLoginPolicyPage(any(), any(), any())).thenReturn(
                 new org.springframework.data.domain.PageImpl<>(
                         java.util.List.of(row), org.springframework.data.domain.PageRequest.of(0, 10), 1));
 
@@ -62,8 +62,45 @@ class LoginPolicyApiControllerTest {
                 .andExpect(jsonPath("$.data.page").value(1))
                 .andExpect(jsonPath("$.data.list[0].userId").value("user01"));
 
-        verify(loginPolicyManageService).selectLoginPolicyPage(any());
+        verify(loginPolicyManageService).selectLoginPolicyPage(
+                any(),
+                eq(nuri.business.domain.login.LoginPolicyListFilter.empty()),
+                eq(org.springframework.data.domain.Sort.unsorted()));
         verify(loginPolicyManageService, never()).selectLoginPolicyListTotCnt(any());
+    }
+
+    @Test
+    @DisplayName("로그인 정책 목록 조회는 필터와 허용 정렬(userId/userNm)을 전달하고 어휘 밖 값은 400 으로 거부한다")
+    void testGetLoginPolicyList_validatesFiltersAndSort() throws Exception {
+        when(loginPolicyManageService.selectLoginPolicyPage(any(), any(), any())).thenReturn(
+                new org.springframework.data.domain.PageImpl<>(
+                        Collections.emptyList(), org.springframework.data.domain.PageRequest.of(0, 10), 0));
+
+        mockMvc.perform(get("/api/v1/admin/system/login-policies")
+                .param("regYn", "Y")
+                .param("lmtYn", "N")
+                .param("sortBy", "userNm")
+                .param("sortDir", "desc"))
+                .andExpect(status().isOk());
+
+        verify(loginPolicyManageService).selectLoginPolicyPage(
+                any(),
+                eq(nuri.business.domain.login.LoginPolicyListFilter.of("Y", "N")),
+                eq(org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "userNm")));
+
+        clearInvocations(loginPolicyManageService);
+        for (String[] invalid : new String[][] {
+                { "regYn", "X" },
+                { "lmtYn", "y" },
+                { "sortBy", "lmtYn" },
+                { "sortBy", "userId", "sortDir", "sideways" },
+                { "sortDir", "asc" },
+        }) {
+            var req = get("/api/v1/admin/system/login-policies");
+            for (int i = 0; i < invalid.length; i += 2) req = req.param(invalid[i], invalid[i + 1]);
+            mockMvc.perform(req).andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(loginPolicyManageService);
     }
 
     @Test
