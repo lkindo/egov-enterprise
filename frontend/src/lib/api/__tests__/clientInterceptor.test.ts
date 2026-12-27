@@ -384,7 +384,7 @@ describe('API 클라이언트 인터셉터', () => {
 
       await expect(captured.responseErr!({ config: initial, response: { status: 401 } })).rejects.toBe(replaced);
       expect(win.location.href).toContain('/login?expired=replaced');
-      const { signedOutLoginPath } = await import('@/lib/auth/authorization-state');
+      const { signedOutLoginPath } = await import('@/lib/auth/sign-out-state');
       expect(signedOutLoginPath()).toBe('/login?expired=replaced');
       const lateResult = await captured.responseErr!({ config: inFlight, response: { status: 401 } }).catch((error: unknown) => error);
       const authCheck = await captured.requestOk!({ url: '/auth/me', headers: {} });

@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { isSignedOut } from './sign-out-state';
+
+export { isSignedOut, markSignedIn, markSignedOut } from './sign-out-state';
 
 const identifier = z.string().min(1).refine((value) => value === value.trim());
 const identifiers = z.array(identifier).refine((values) => new Set(values).size === values.length);
@@ -62,25 +65,7 @@ export function assertCurrentAuthorizationRequest(epoch: number | undefined): vo
  * 정상 로그아웃을 '세션 만료' 처럼 보이게 했다. 서버의 익명 허용 API 는 인증 경로와 health 뿐이라, 로그아웃
  * 상태의 다른 요청은 어차피 401 이다 — 네트워크에 보내기 전에 취소한다.
  */
-let signedOut: boolean | 'replaced' = false;
 const SIGNED_OUT_ALLOWED_URL = /(?:^|\/)(?:auth\/|health(?:$|\?))/;
-
-export function markSignedOut(reason?: 'replaced'): void {
-  if (typeof window !== 'undefined') signedOut = reason ?? true;
-}
-
-/** 로그인으로 이동하는 도중 홈이 다시 그려져도 서버가 확인한 종료 사유가 사라지지 않게 한다. */
-export function signedOutLoginPath(): '/login' | '/login?expired=replaced' {
-  return signedOut === 'replaced' ? '/login?expired=replaced' : '/login';
-}
-
-export function markSignedIn(): void {
-  signedOut = false;
-}
-
-export function isSignedOut(): boolean {
-  return typeof window !== 'undefined' && signedOut !== false;
-}
 
 /*
  * [2026-10-24] 일반 세션을 스스로 폐기하는 요청(추가 인증 등록 시작)이 진행 중인 동안의 표지. 서버는 그 요청을 처리하는 순간 세션을

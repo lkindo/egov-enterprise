@@ -3,7 +3,7 @@
 import { useEffect, type ComponentType } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import { useAuth } from '@/contexts/AuthContext';
-import { signedOutLoginPath } from '@/lib/auth/authorization-state';
+import { signedOutLoginPath } from '@/lib/auth/sign-out-state';
 import { useRouter } from 'next/navigation';
 import { contentLang } from '@/i18n/content-lang';
 import { DashboardSkeleton } from '@/app/components/dashboard/DashboardSkeleton';
