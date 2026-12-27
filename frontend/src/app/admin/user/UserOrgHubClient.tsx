@@ -6,6 +6,7 @@ import { Activity, Network, UserMinus } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { FilterToggle } from '@/app/components/patterns/filter-toggle';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { MasterDetailLayout } from '@/app/components/patterns/master-detail-page';
@@ -18,6 +19,7 @@ import { DepartmentForm, type DeptFormValues } from '@/components/admin/user/Dep
 import { UserManageForm, type UserFormValues } from '@/components/admin/user/UserManageForm';
 import { useAuth } from '@/contexts/AuthContext';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
@@ -106,10 +108,19 @@ function useUserOrgUsers({ activeTab, searchKeyword, userPage, userPageSize, ini
   const [userFilters, setUserFilters] = useState<UserListFilters>(EMPTY_USER_FILTERS);
   const [userSort, setUserSort] = useState<ServerSortState>({});
   const appliedUserFilters = activeTab === 'USERS' ? userFilters : EMPTY_USER_FILTERS;
-  const appliedUserSort = activeTab === 'USERS' ? userSort : {};
+  const appliedUserSort: ServerSortState = activeTab === 'USERS'
+    ? userSort
+    : activeTab === 'ABSENCES' && (userSort.sortBy === 'userId' || userSort.sortBy === 'userNm')
+      ? userSort
+      : {};
   const hasUserFilter = Boolean(absentOnly || appliedUserFilters.userSttsCd || appliedUserFilters.ognzId || appliedUserFilters.lckYn);
   const usersEnabled = activeTab === 'USERS' || activeTab === 'ABSENCES';
-  const { data: usersData, isPending: usersPending, isError: isUsersError, error: usersError, refetch: refetchUsers, isPlaceholderData: isUsersPlaceholderData, isFetching: isUsersFetching } = useQuery({
+  const isDefaultUserQuery = userPage === 1 && userPageSize === 10 && !searchKeyword && !hasUserFilter && !appliedUserSort.sortBy;
+  const [hadUserQueryChange, setHadUserQueryChange] = useState(false);
+  if (!isDefaultUserQuery && !hadUserQueryChange) setHadUserQueryChange(true);
+  const userQueryKeyForPage = (targetPage: number) =>
+    [...userOrgKeys.users.all, searchKeyword, targetPage, userPageSize, appliedUserFilters, appliedUserSort, absentOnly] as const;
+  const { data: usersData, isPending: usersPending, isSuccess: isUsersSuccess, isError: isUsersError, error: usersError, refetch: refetchUsers, isPlaceholderData: isUsersPlaceholderData, isFetching: isUsersFetching } = useQuery({
     queryKey: [...userOrgKeys.users.all, searchKeyword, userPage, userPageSize, appliedUserFilters, appliedUserSort, absentOnly] as const,
     queryFn: () => userAdminService.getUserList({
       page: userPage, size: userPageSize, searchKeyword,
@@ -120,13 +131,13 @@ function useUserOrgUsers({ activeTab, searchKeyword, userPage, userPageSize, ini
       ...(appliedUserSort.sortBy ? { sortBy: appliedUserSort.sortBy, sortDir: appliedUserSort.sortDir ?? 'asc' } : {}),
     }),
     enabled: usersEnabled,
-    initialData: (userPage === 1 && userPageSize === 10 && !searchKeyword && !hasUserFilter && !appliedUserSort.sortBy)
-      ? (initialUsers ?? undefined) : undefined,
+    // 필터·정렬·쪽을 바꾼 뒤에는 오래된 SSR 첫 목록이 새 응답처럼 재사용되지 않게 한다.
+    initialData: (isDefaultUserQuery && !hadUserQueryChange) ? (initialUsers ?? undefined) : undefined,
   });
   const users = useMemo(() => (Array.isArray(usersData?.list) ? usersData.list.filter(Boolean) : []) as UserManage[], [usersData]);
 
   const isUsersLoading = usersEnabled && usersPending;
-  return { userFilters, setUserFilters, userSort, setUserSort, hasUserFilter, usersData, isUsersLoading, isUsersPlaceholderData, isUsersFetching, isUsersError, usersError, refetchUsers, users };
+  return { userFilters, setUserFilters, userSort, setUserSort, appliedUserSort, hasUserFilter, userQueryKeyForPage, usersData, isUsersLoading, isUsersSuccess, isUsersPlaceholderData, isUsersFetching, isUsersError, usersError, refetchUsers, users };
 }
 
 /** URL 상태 census 는 파일 단위로 세므로 페이지·탭 이동 코드를 이 파일에 둔다. */
@@ -193,6 +204,8 @@ export default function UserOrgHubClient({
 
   const [filterAbsent, setFilterAbsent] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState('');
+  const [resetToken, setResetToken] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [selectedItemId, setSelectedItemId] = useState<string | number | null>(null);
   const { isPending, activeTab, router, userPage, userPageSize, goToPage, handleTabChange, handlePageSizeChange } = useUserOrgNavigation({ defaultTab, setSelectedItemId });
   const dialogs = useUserOrgDialogs(actionRequestRef, selectedItemId);
@@ -208,14 +221,17 @@ export default function UserOrgHubClient({
     setSelectedItemId(null);
     if (userPage !== 1) goToPage(1);
   };
-  const { userFilters, setUserFilters, userSort, setUserSort, hasUserFilter, usersData, isUsersLoading, isUsersPlaceholderData, isUsersFetching, isUsersError, usersError, refetchUsers, users } = useUserOrgUsers({
+  const { userFilters, setUserFilters, userSort, setUserSort, appliedUserSort, hasUserFilter, userQueryKeyForPage, usersData, isUsersLoading, isUsersSuccess, isUsersPlaceholderData, isUsersFetching, isUsersError, usersError, refetchUsers, users } = useUserOrgUsers({
     activeTab, searchKeyword, userPage, userPageSize, initialUsers, absentOnly,
   });
-  // 마지막 행을 복귀시키면 현재 쪽이 사라질 수 있다.
-  const lastPage = usersData?.totalPage || 1;
-  useEffect(() => {
-    if (absentOnly && usersData && !isUsersPlaceholderData && !isUsersFetching && userPage > lastPage) goToPage(lastPage);
-  }, [absentOnly, usersData, isUsersPlaceholderData, isUsersFetching, userPage, lastPage, goToPage]);
+  const isUsersClamping = useQueryPageClamp({
+    query: { data: usersData, isSuccess: isUsersSuccess, isFetching: isUsersFetching, isPlaceholderData: isUsersPlaceholderData },
+    page: userPage,
+    size: userPageSize,
+    keyForPage: userQueryKeyForPage,
+    onPageChange: goToPage,
+    enabled: activeTab === 'USERS' || activeTab === 'ABSENCES',
+  });
   const userFilterId = useId();
   const applyUserFilter = (patch: Partial<UserListFilters>) => { setUserFilters((prev) => ({ ...prev, ...patch })); if (userPage !== 1) goToPage(1); };
 
@@ -227,6 +243,24 @@ export default function UserOrgHubClient({
     enabled: activeTab === 'DEPTS' || activeTab === 'USERS' || dialogs.isBulkMoveModalOpen || isUserModalOpen,
   });
   const { isDeptsLoading, isDeptsError, refetchDepts, departments, deptTotal, flattenedDepts, hasDeptChanges } = deptTree;
+  // 삭제된 부서가 필터에 남아 0건에 갇히지 않도록 부서 목록이 정상 조회된 뒤 없는 ID는 자동 해제한다.
+  const [pendingStaleDeptReset, setPendingStaleDeptReset] = useState(false);
+  if (userPage === 1 && pendingStaleDeptReset) setPendingStaleDeptReset(false);
+  if (
+    activeTab === 'USERS'
+    && userFilters.ognzId
+    && !isDeptsLoading
+    && !isDeptsError
+    && deptTotal !== undefined
+    && departments.length > 0
+    && !departments.some((dept) => dept.ognzId === userFilters.ognzId)
+  ) {
+    setUserFilters((prev) => ({ ...prev, ognzId: '' }));
+    if (userPage !== 1) setPendingStaleDeptReset(true);
+  }
+  useEffect(() => {
+    if (pendingStaleDeptReset && userPage !== 1) goToPage(1);
+  }, [pendingStaleDeptReset, userPage, goToPage]);
 
   const { deptMembersLabel, selectedDept, selectedFlatDept, selectedDeptParentId, selectedItem, selectedUserDetail, displayedUser, isSelectedUserDetailFetching } = useUserOrgSelection({
     activeTab, selectedItemId, users, departments, flattenedDepts,
@@ -508,6 +542,37 @@ export default function UserOrgHubClient({
     }
   }
 
+  const resetAllConditions = () => {
+    setSearchKeyword('');
+    setResetToken((prev) => prev + 1);
+    if (activeTab === 'ABSENCES') setFilterAbsent(false);
+    if (isDeptTab) setSelectedItemId(null);
+    else setUserFilters(EMPTY_USER_FILTERS);
+    if (userPage !== 1) goToPage(1);
+  };
+
+  const userSelectionScope = `${activeTab}|${searchKeyword}|${userFilters.userSttsCd}|${userFilters.ognzId}|${userFilters.lckYn}|${absentOnly}|${appliedUserSort.sortBy ?? ''}|${appliedUserSort.sortDir ?? ''}|${userPageSize}`;
+  const showUserEmptyRecovery = !isDeptTab && !isPolicies && !isUsersLoading && !isUsersError && !isUsersClamping
+    && users.length === 0 && (hasUserFilter || Boolean(searchKeyword.trim()));
+  const userRecoveryActions: EmptyRecoveryAction[] = [];
+  if (showUserEmptyRecovery) {
+    if (activeTab === 'ABSENCES' && absentOnly) {
+      userRecoveryActions.push({ id: 'all-users', label: '전체 사용자에서 찾기', onClick: () => applyAbsenceFilter(false) });
+    }
+    if (activeTab === 'USERS' && Boolean(searchKeyword.trim()) && hasUserFilter) {
+      userRecoveryActions.push({
+        id: 'clear-keyword',
+        label: '검색어만 해제',
+        onClick: () => { setSearchKeyword(''); setResetToken((prev) => prev + 1); if (userPage !== 1) goToPage(1); },
+      });
+      userRecoveryActions.push({
+        id: 'clear-filters',
+        label: '필터 조건만 해제',
+        onClick: () => { setUserFilters(EMPTY_USER_FILTERS); if (userPage !== 1) goToPage(1); },
+      });
+    }
+  }
+
   return (
     <WorkListPage
       title={meta.title} description={meta.description}
@@ -524,8 +589,13 @@ export default function UserOrgHubClient({
             placeholder={activeTab === 'USERS' ? '이름·로그인 ID' : undefined}
             className={activeTab === 'USERS' ? USER_FILTER_LAYOUT : undefined}
             value={searchKeyword}
+            resetToken={resetToken}
+            inputRef={searchInputRef}
+            clearable
+            resetOnEscape
+            showDraftNotice
             onSearch={(next) => { setSearchKeyword(next); if (isDeptTab) setSelectedItemId(null); if (userPage !== 1) goToPage(1); }}
-            onReset={() => { setSearchKeyword(''); if (activeTab === 'ABSENCES') setFilterAbsent(false); if (isDeptTab) setSelectedItemId(null); else setUserFilters(EMPTY_USER_FILTERS); if (userPage !== 1) goToPage(1); }}
+            onReset={resetAllConditions}
           >
             {canFilterAbsent && (
               <FilterToggle label="부재자만 보기" checked={absentOnly} onCheckedChange={applyAbsenceFilter} />
@@ -568,6 +638,7 @@ export default function UserOrgHubClient({
                   deptTree={deptTree} deptKeyword={deptKeyword} selectedItemId={selectedItemId} onSelectDept={setSelectedItemId}
                 />
               ) : (
+                <>
                 <StandardDataTable<UserManage>
                   accessibleLabel="사용자 목록"
                   columns={userColumns as Column<UserManage>[]} data={users} loading={isUsersLoading}
@@ -584,10 +655,19 @@ export default function UserOrgHubClient({
                   rowActionLabel={(item) => `${item.userNm || item.userId || '사용자'} 상세 열기`} rowActionText="상세 열기" keyField="userId"
                   emptyMessage={hasUserFilter && !searchKeyword.trim() ? '조건에 맞는 사용자가 없습니다.' : emptyResultMessage(searchKeyword, '데이터가 존재하지 않습니다.')}
                   enableSelection={canChangeUserStatus || canMoveUserDept || canDeleteUser}
+                  selectionScope={userSelectionScope}
                   bulkActions={userBulkActions} className="border-none shadow-none bg-transparent"
-                  serverSort={activeTab === 'USERS' ? { ...userSort, onSortChange: (next) => { setUserSort(next); if (userPage !== 1) goToPage(1); } } : undefined}
+                  serverSort={activeTab === 'USERS' || activeTab === 'ABSENCES' ? { ...appliedUserSort, onSortChange: (next) => { setUserSort(next); if (userPage !== 1) goToPage(1); } } : undefined}
                   pagination={{ currentPage: userPage, totalPages: usersData?.totalPage || 1, pageSize: userPageSize, onPageSizeChange: handlePageSizeChange, pageSizeOptions: USER_PAGE_SIZE_OPTIONS, onPageChange: goToPage }}
                 />
+                {showUserEmptyRecovery && (
+                  <EmptyRecoveryBar
+                    actions={userRecoveryActions}
+                    onResetAll={resetAllConditions}
+                    focusTargetRef={searchInputRef}
+                  />
+                )}
+                </>
               )}
             </div>
             <div ref={detailPaneRef} data-a2-detail={activeTab === 'DEPTS' ? '' : undefined} tabIndex={isDeptTab ? -1 : undefined} className={cn('min-w-0', isDeptTab ? 'h-full' : !selectedItem && 'hidden')}>

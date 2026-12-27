@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.auth.RefreshTokenRepository;
 import nuri.business.domain.common.BaseSearchDto;
 import nuri.business.domain.login.LoginPolicy;
+import nuri.business.domain.login.LoginPolicyListFilter;
 import nuri.business.domain.login.LoginPolicyRepository;
 import nuri.business.domain.login.LoginPolicySearchResult;
 import nuri.business.domain.user.entity.User;
@@ -27,6 +28,7 @@ import nuri.foundation.security.net.IpAddressCanonicalizer;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -81,8 +83,17 @@ public class LoginPolicyManageService {
     }
 
     public Page<LoginPolicyDto> selectLoginPolicyPage(BaseSearchDto searchVO) {
-        Pageable pageable = searchVO.toPageable();
-        return loginPolicyRepository.searchLoginPolicies(searchVO.getSearchKeyword(), pageable)
+        return selectLoginPolicyPage(searchVO, LoginPolicyListFilter.empty(), Sort.unsorted());
+    }
+
+    public Page<LoginPolicyDto> selectLoginPolicyPage(
+            BaseSearchDto searchVO,
+            LoginPolicyListFilter filter,
+            Sort sort) {
+        Sort effectiveSort = sort != null ? sort : Sort.unsorted();
+        Pageable pageable = searchVO.toPageable(effectiveSort);
+        LoginPolicyListFilter effectiveFilter = filter != null ? filter : LoginPolicyListFilter.empty();
+        return loginPolicyRepository.searchLoginPolicies(searchVO.getSearchKeyword(), effectiveFilter, pageable)
                 .map(this::toListDto);
     }
 

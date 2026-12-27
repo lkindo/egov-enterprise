@@ -50,11 +50,11 @@ class LoginPolicyMethodAuthorizationTest {
     void directControllerInvocationRequiresTheSamePermission() throws Exception {
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
                 nuri.business.support.AuthorizationTestPrincipal.authentication("ordinary", "USR_ORDINARY", "USER"));
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.getLoginPolicyList(new nuri.business.domain.common.BaseSearchDto()))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.getLoginPolicyList(new nuri.business.domain.common.BaseSearchDto(), null, null, null, null))
                 .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
                 nuri.business.support.AuthorizationTestPrincipal.authentication("operator", "USR_OPERATOR", "ADMIN"));
-        org.assertj.core.api.Assertions.assertThat(controller.getLoginPolicyList(new nuri.business.domain.common.BaseSearchDto()).getStatusCode().value())
+        org.assertj.core.api.Assertions.assertThat(controller.getLoginPolicyList(new nuri.business.domain.common.BaseSearchDto(), null, null, null, null).getStatusCode().value())
                 .isEqualTo(200);
     }
 

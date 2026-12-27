@@ -17,6 +17,7 @@ import UserOrgHubClient from '../UserOrgHubClient';
 import { OrgPolicyPanel } from '../UserOrgHubParts';
 import { userAdminService } from '@/services/foundation/system/UserAdminService';
 import { userAbsenceAdminService } from '@/services/foundation/system/UserAbsenceAdminService';
+import { userOrgKeys } from '@/queries/user-org-keys';
 
 const { mockToast, mockConfirm } = vi.hoisted(() => ({
   mockToast: vi.fn(),
@@ -80,7 +81,13 @@ vi.mock('@/app/components/ui/standard-modal', () => ({ StandardModal: () => null
 
 // 부재 상태·조치는 표의 열 accessor 안에 산다 — 열을 실제로 렌더하는 표 mock 이어야 보인다.
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ columns, data, emptyMessage, accessibleLabel, onRowClick, rowActionLabel, rowActionText }: any) => (
+  StandardDataTable: ({ columns, data, emptyMessage, accessibleLabel, onRowClick, rowActionLabel, rowActionText, selectionScope, serverSort }: any) => (
+    <div data-testid="table-wrap" data-selection-scope={selectionScope ?? ''}>
+    {serverSort ? (
+      <button type="button" data-testid="mock-sort-name" onClick={() => serverSort.onSortChange({ sortBy: 'userNm', sortDir: 'asc' })}>
+        이름 정렬
+      </button>
+    ) : null}
     <table aria-label={accessibleLabel}>
       <thead>
         <tr>{(columns ?? []).map((column: any, index: number) => <th key={index}>{column.header}</th>)}</tr>
@@ -111,6 +118,7 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
         ))}
       </tbody>
     </table>
+    </div>
   ),
 }));
 
@@ -440,5 +448,95 @@ describe('UserOrgHubClient — 사용자 목록 조건·열·부서 소속 인�
     expect(nameText).not.toHaveClass('whitespace-nowrap');
     expect(idText).toHaveClass('break-all');
     expect(idText).not.toHaveClass('whitespace-nowrap');
+  });
+
+  it('USERS 탭은 showDraftNotice 와 USER_FILTER_LAYOUT 5열 그리드 배치를 함께 유지한다', async () => {
+    const user = userEvent.setup();
+    renderHub('USERS');
+    await screen.findByText('김대기');
+
+    const form = screen.getByRole('search');
+    const row = form.firstElementChild as HTMLElement;
+    expect(row).toHaveClass('grid');
+    expect(row).toContainElement(screen.getByRole('textbox', { name: '사용자 검색' }));
+    expect(row).toContainElement(screen.getByRole('combobox', { name: '계정 상태' }));
+    const status = screen.getByRole('status');
+    expect(status).toBeEmptyDOMElement();
+    await user.type(screen.getByRole('textbox', { name: '사용자 검색' }), 'kim');
+    expect(status).toHaveTextContent('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.');
+  });
+
+  it('필터·정렬이 바뀌면 selectionScope 가 바뀌고, 검색어와 필터가 함께 0건이면 원클릭 복구 막대를 보인다', async () => {
+    const user = userEvent.setup();
+    renderHub('USERS');
+    await screen.findByText('김대기');
+
+    const scope = () => screen.getByTestId('table-wrap').getAttribute('data-selection-scope');
+    const initial = scope();
+    await user.click(screen.getByTestId('mock-sort-name'));
+    await waitFor(() => expect(lastListQuery()).toMatchObject({ sortBy: 'userNm', sortDir: 'asc' }));
+    expect(scope()).not.toBe(initial);
+
+    vi.mocked(userAdminService.getUserList).mockResolvedValue({ list: [], total: 0, page: 1, size: 10, totalPage: 0 } as any);
+    await user.selectOptions(screen.getByLabelText('로그인 잠금'), 'Y');
+    await user.type(screen.getByRole('textbox', { name: '사용자 검색' }), '없는사용자{Enter}');
+
+    const bar = await screen.findByTestId('empty-recovery-bar');
+    expect(await within(bar).findByRole('button', { name: '검색어만 해제' })).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: '필터 조건만 해제' })).toBeInTheDocument();
+    await user.click(within(bar).getByRole('button', { name: '조건 모두 지우기' }));
+    await waitFor(() => {
+      const q = lastListQuery() as Record<string, unknown>;
+      expect(q.searchKeyword).toBe('');
+      expect(q).not.toHaveProperty('lckYn');
+    });
+  });
+
+  it('삭제된 소속 부서 필터는 부서 목록 갱신 뒤 자동으로 해제한다', async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Suspense fallback={<div>loading</div>}>
+          <UserOrgHubClient defaultTab="USERS" usersPromise={resolvedThenable(null)} deptsPromise={resolvedThenable(null)} />
+        </Suspense>
+      </QueryClientProvider>,
+    );
+    await screen.findByText('김대기');
+    await waitFor(() => expect(screen.getByRole('option', { name: '기획팀' })).toBeInTheDocument());
+
+    await user.selectOptions(screen.getByLabelText('소속 부서'), 'ORG_B');
+    await waitFor(() => expect(lastListQuery()).toMatchObject({ ognzId: 'ORG_B' }));
+
+    vi.mocked(deptAdminService.getDeptTree).mockResolvedValue([{ ognzId: 'ORG_C', ognzNm: '총무팀' }]);
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: userOrgKeys.depts.all });
+    });
+
+    await waitFor(() => expect(lastListQuery()).not.toHaveProperty('ognzId'));
+    expect(screen.getByLabelText('소속 부서')).toHaveValue('');
+  });
+
+  it('필터를 한 번 사용한 뒤 기본 조건으로 돌아오면 오래된 SSR initialData 대신 서버를 다시 조회한다', async () => {
+    const user = userEvent.setup();
+    const staleSsr = { list: [{ userId: 'old01', userNm: '오래된초기사용자', esntlId: 'E-OLD', userSttsCd: 'P', lckYn: 'N' }], total: 1, page: 1, size: 10, totalPage: 1 };
+    const freshList = { list: [{ userId: 'new01', userNm: '최신서버사용자', esntlId: 'E-NEW', userSttsCd: 'P', lckYn: 'N' }], total: 1, page: 1, size: 10, totalPage: 1 };
+    vi.mocked(userAdminService.getUserList).mockResolvedValue(freshList as any);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000, gcTime: 0 } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Suspense fallback={<div>loading</div>}>
+          <UserOrgHubClient defaultTab="USERS" usersPromise={resolvedThenable(staleSsr as any)} deptsPromise={resolvedThenable(null)} />
+        </Suspense>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('오래된초기사용자')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('로그인 잠금'), 'Y');
+    await waitFor(() => expect(lastListQuery()).toMatchObject({ lckYn: 'Y' }));
+
+    await user.selectOptions(screen.getByLabelText('로그인 잠금'), '');
+    await waitFor(() => expect(screen.getByText('최신서버사용자')).toBeInTheDocument());
+    expect(screen.queryByText('오래된초기사용자')).toBeNull();
   });
 });

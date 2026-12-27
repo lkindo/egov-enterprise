@@ -25,12 +25,19 @@ export interface LoginPolicy {
   version?: number | null;
 }
 
+export interface LoginPolicySearchParams extends SearchParams {
+  regYn?: 'Y' | 'N' | '';
+  lmtYn?: 'Y' | 'N' | '';
+  sortBy?: 'userId' | 'userNm';
+  sortDir?: 'asc' | 'desc';
+}
+
 /**
  * 로그인 정책 관리 서비스 (Admin)
  */
 class LoginPolicyAdminService extends ApiService {
   /** 로그인 정책 목록 조회 */
-  async getLoginPolicyList(params?: SearchParams, config?: AxiosRequestConfig): Promise<PageResponse<LoginPolicy>> {
+  async getLoginPolicyList(params?: LoginPolicySearchParams, config?: AxiosRequestConfig): Promise<PageResponse<LoginPolicy>> {
     // page(1부터)·size 는 서버 이름·기준 그대로 넘긴다(ADR-0036).
     const page = params?.page ?? 1;
     const size = params?.size;
@@ -42,6 +49,9 @@ class LoginPolicyAdminService extends ApiService {
         ...(size !== undefined ? { size } : {}),
         ...(params?.searchCondition !== undefined ? { searchCondition: params.searchCondition } : {}),
         searchKeyword: params?.searchKeyword || params?.searchWrd || '',
+        ...(params?.regYn ? { regYn: params.regYn } : {}),
+        ...(params?.lmtYn ? { lmtYn: params.lmtYn } : {}),
+        ...(params?.sortBy ? { sortBy: params.sortBy, sortDir: params.sortDir ?? 'asc' } : {}),
       },
       config: generatedConfig,
     }) as Promise<PageResponse<LoginPolicy>>;
