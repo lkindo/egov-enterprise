@@ -31,12 +31,29 @@ async function withJsonErrorBody(error: unknown): Promise<unknown> {
 export type AuditJournalEntry = z.output<typeof AuditJournalEntryResponseSchema>;
 export type DurableJobStatus = z.output<typeof StatusResponseSchema>;
 
+export type AuditJournalStage =
+  | 'ATTEMPTED'
+  | 'PREPARED'
+  | 'COMMITTED'
+  | 'SUCCEEDED'
+  | 'FAILED'
+  | 'DENIED'
+  | 'INTERRUPTED'
+  | 'NOT_MODIFIED';
+export type AuditJournalSortBy = 'adtDt' | 'logSn';
+export type AuditJournalSortDir = 'asc' | 'desc';
+
 export interface AuditJournalQuery {
   actorId?: string;
   /** 작업 이름(원장의 작업 종류 값 그대로). */
   operation?: string;
+  /** 처리 단계(허용 8종). */
+  stage?: AuditJournalStage;
   fromDate?: string;
   toDate?: string;
+  /** 허용 정렬 기준(인덱스 열). */
+  sortBy?: AuditJournalSortBy;
+  sortDir?: AuditJournalSortDir;
   /** 1부터 세는 페이지 번호(ADR-0036). */
   page: number;
   size: number;
@@ -48,7 +65,10 @@ export const operationsRecordAdminService = {
       query: {
         ...(query.actorId ? { actorId: query.actorId } : {}),
         ...(query.operation ? { operation: query.operation } : {}),
+        ...(query.stage ? { stage: query.stage } : {}),
         ...(query.fromDate && query.toDate ? { fromDate: query.fromDate, toDate: query.toDate } : {}),
+        ...(query.sortBy ? { sortBy: query.sortBy } : {}),
+        ...(query.sortBy && query.sortDir ? { sortDir: query.sortDir } : {}),
         page: query.page,
         size: query.size,
       },
@@ -57,18 +77,19 @@ export const operationsRecordAdminService = {
   },
 
   /**
-   * [2026-10-20] 감사 원장 전체 결과 xlsx. 목록과 같은 조건(행위자·작업·기간)과 사유(필수)를 싣는다.
+   * 감사 원장 전체 결과 xlsx. 목록과 같은 조건(행위자·작업·단계·기간)과 사유(필수)를 싣는다.
    *
    * <p>다른 로그 내보내기는 브라우저 이동으로 받지만, 이 내보내기는 사유를 받는 폼이라 서버 거부(사유·상한 400, 권한 403)를
    * 폼이 말해야 한다. 그래서 인증 요청으로 Blob 을 받는다. 상한(10만 행)이 있어 메모리 부담이 작다. 오류 본문도 Blob 으로
    * 오므로 JSON 으로 다시 읽어 필드 오류(`errors`)와 서버 문구를 호출부가 그대로 쓰게 한다.
    */
-  async exportAuditJournal(query: Omit<AuditJournalQuery, 'page' | 'size'> & { reason: string }): Promise<Blob> {
+  async exportAuditJournal(query: Omit<AuditJournalQuery, 'page' | 'size' | 'sortBy' | 'sortDir'> & { reason: string }): Promise<Blob> {
     try {
       const result = await executeGeneratedOperation(exportAuditJournalOperation, {
         query: {
           ...(query.actorId ? { actorId: query.actorId } : {}),
           ...(query.operation ? { operation: query.operation } : {}),
+          ...(query.stage ? { stage: query.stage } : {}),
           ...(query.fromDate && query.toDate ? { fromDate: query.fromDate, toDate: query.toDate } : {}),
           reason: query.reason,
         },

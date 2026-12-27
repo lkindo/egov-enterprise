@@ -6018,7 +6018,7 @@ export interface paths {
         };
         /**
          * 민감 작업 감사 원장 목록
-         * @description 최신순이다. 행위자 로그인 ID·작업 이름은 정확히 일치하는 값으로, 기간은 시작·종료를 함께 주어야 거른다.
+         * @description 행위자 로그인 ID·작업 이름·단계(stage)는 정확히 일치하는 값으로, 기간은 시작·종료를 함께 주어야 거른다. 정렬은 sortBy=adtDt|logSn 과 sortDir(asc·desc)로 목록 전체에 걸리며 비우면 일련번호 최신순이고 허용되지 않은 값은 400 입니다.
          */
         get: operations["auditJournalList"];
         put?: never;
@@ -6058,7 +6058,7 @@ export interface paths {
         };
         /**
          * 민감 작업 감사 원장 전체 결과 xlsx 내보내기
-         * @description 조건(행위자 로그인 ID·작업 이름·기간)은 목록과 같다. 사유(reason, 2~200자)가 필수이고 내보내기 시도와 사유가 원장에 남는다. 조건 일치 전체 결과를 xlsx 로 스트리밍하며 행 수가 상한을 넘으면 400 이다.
+         * @description 조건(행위자 로그인 ID·작업 이름·단계(stage)·기간)은 목록과 같다. 사유(reason, 2~200자)가 필수이고 내보내기 시도와 사유가 원장에 남는다. 조건 일치 전체 결과를 xlsx 로 스트리밍하며 행 수가 상한을 넘으면 400 이다.
          */
         get: operations["exportAuditJournal"];
         put?: never;
@@ -45380,8 +45380,11 @@ export interface operations {
             query?: {
                 actorId?: string;
                 operation?: string;
+                stage?: string;
                 fromDate?: string;
                 toDate?: string;
+                sortBy?: string;
+                sortDir?: string;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
@@ -45501,6 +45504,7 @@ export interface operations {
             query: {
                 actorId?: string;
                 operation?: string;
+                stage?: string;
                 fromDate?: string;
                 toDate?: string;
                 /** @description 내보내기 사유(2~200자). 원장의 내보내기 기록에 함께 남는다. */

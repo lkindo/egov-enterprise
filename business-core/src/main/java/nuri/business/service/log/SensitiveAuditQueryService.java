@@ -24,6 +24,8 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.IntConsumer;
 import com.querydsl.core.types.Predicate;
 
@@ -39,18 +41,22 @@ import com.querydsl.core.types.Predicate;
 @Transactional(readOnly = true)
 public class SensitiveAuditQueryService {
     public static final int DEFAULT_MAX_EXPORT_ROWS = 100_000;
+    public static final Set<String> ALLOWED_STAGES = Set.of(
+            "ATTEMPTED", "PREPARED", "SUCCEEDED", "DENIED",
+            "FAILED", "INTERRUPTED", "NOT_MODIFIED", "COMMITTED");
     private static final int MAX_PAGE_SIZE = 100;
 
     private final SensitiveAuditLogRepository repository;
     private final ObjectMapper objectMapper;
 
-    public Page<AuditJournalEntry> search(String actorId, String operation, String fromDate, String toDate, int page, int size) {
+    public Page<AuditJournalEntry> search(String actorId, String operation, String stage,
+                                          String fromDate, String toDate, int page, int size, Sort sort) {
         SecurityUtil.assertPermission("ADT_LOG_READ");
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
         }
-        return repository.findAll(condition(actorId, operation, fromDate, toDate),
-                PageRequest.of(page, size, NEWEST_FIRST)).map(this::toEntry);
+        return repository.findAll(condition(actorId, operation, stage, fromDate, toDate),
+                PageRequest.of(page, size, effectiveSort(sort))).map(this::toEntry);
     }
 
     /**
@@ -58,14 +64,15 @@ public class SensitiveAuditQueryService {
      * 다른 파일을 받는다. 행 수를 먼저 세어 {@code withinCap} 이 상한을 판정한 뒤, {@code maxRows + 1} 건까지만
      * 페이지 조회로 읽어 TOCTOU 증가분도 힙 고갈 없이 {@code withinCap} 으로 거부한다.
      */
-    public List<AuditJournalEntry> exportEntries(String actorId, String operation, String fromDate, String toDate,
+    public List<AuditJournalEntry> exportEntries(String actorId, String operation, String stage,
+                                                 String fromDate, String toDate,
                                                  int maxRows, IntConsumer withinCap) {
         SecurityUtil.assertPermission("ADT_LOG_READ");
         if (maxRows < 0) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
         }
         IntConsumer capCheck = Objects.requireNonNull(withinCap, "withinCap");
-        Predicate where = condition(actorId, operation, fromDate, toDate);
+        Predicate where = condition(actorId, operation, stage, fromDate, toDate);
         long total = repository.count(where);
         capCheck.accept((int) Math.min(total, Integer.MAX_VALUE));
         int readLimit = maxRows == Integer.MAX_VALUE ? Integer.MAX_VALUE : maxRows + 1;
@@ -87,8 +94,22 @@ public class SensitiveAuditQueryService {
 
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "logSn");
 
-    /** 목록·내보내기 공통 조건. 행위자는 로그인 ID, 작업은 작업 이름과 정확히 같은 값으로, 기간은 시작·종료를 함께 주어야 거른다. */
-    private static Predicate condition(String actorId, String operation, String fromDate, String toDate) {
+    private static Sort effectiveSort(Sort sort) {
+        if (sort == null || sort.isUnsorted()) {
+            return NEWEST_FIRST;
+        }
+        if (sort.getOrderFor("logSn") != null) {
+            return sort;
+        }
+        Sort.Order adtOrder = sort.getOrderFor("adtDt");
+        if (adtOrder != null) {
+            return sort.and(Sort.by(adtOrder.getDirection(), "logSn"));
+        }
+        return sort.and(NEWEST_FIRST);
+    }
+
+    /** 목록·내보내기 공통 조건. 행위자·작업·단계는 정확히 일치하는 값으로, 기간은 시작·종료를 함께 주어야 거른다. */
+    private static Predicate condition(String actorId, String operation, String stage, String fromDate, String toDate) {
         if ((actorId != null && actorId.length() > 20) || (operation != null && operation.length() > 100)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
         }
@@ -96,6 +117,14 @@ public class SensitiveAuditQueryService {
         BooleanBuilder where = new BooleanBuilder();
         if (actorId != null && StringUtils.hasText(actorId)) where.and(log.frstRgtrId.eq(actorId.trim()));
         if (operation != null && StringUtils.hasText(operation)) where.and(log.jobNm.eq(operation.trim()));
+        if (stage != null && StringUtils.hasText(stage)) {
+            String normalizedStage = stage.trim();
+            if (!ALLOWED_STAGES.contains(normalizedStage)) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                        "처리 단계가 올바르지 않습니다. 허용: " + String.join(", ", new TreeSet<>(ALLOWED_STAGES)));
+            }
+            where.and(log.prcsSttsNm.eq(normalizedStage));
+        }
         boolean hasFrom = StringUtils.hasText(fromDate);
         boolean hasTo = StringUtils.hasText(toDate);
         if (hasFrom != hasTo) {

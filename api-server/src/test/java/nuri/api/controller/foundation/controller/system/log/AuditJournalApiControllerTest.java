@@ -11,6 +11,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -30,6 +31,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -97,30 +99,46 @@ class AuditJournalApiControllerTest {
     }
 
     @Test
-    @DisplayName("목록의 조건(행위자·작업·기간)이 서비스까지 그대로 간다")
+    @DisplayName("목록의 조건(행위자·작업·단계·기간)과 허용 정렬이 서비스까지 그대로 간다")
     void listConditionsReachTheService() throws Exception {
-        when(service.search(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt()))
+        when(service.search(any(), any(), any(), any(), any(),
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(), any()))
                 .thenReturn(org.springframework.data.domain.Page.empty());
 
         mvc.perform(get("/api/v1/admin/system/logs/audit")
-                        .param("actorId", "admin").param("operation", "ADMIN_PASSWORD_RESET")
-                        .param("fromDate", "2026-10-01").param("toDate", "2026-10-20"))
+                        .param("actorId", "admin").param("operation", "ADMIN_PASSWORD_RESET").param("stage", "PREPARED")
+                        .param("fromDate", "2026-10-01").param("toDate", "2026-10-20")
+                        .param("sortBy", "adtDt").param("sortDir", "asc"))
                 .andExpect(status().isOk());
 
-        verify(service).search("admin", "ADMIN_PASSWORD_RESET", "2026-10-01", "2026-10-20", 0, 20);
+        verify(service).search("admin", "ADMIN_PASSWORD_RESET", "PREPARED",
+                "2026-10-01", "2026-10-20", 0, 20, Sort.by(Sort.Direction.ASC, "adtDt"));
     }
 
     @Test
-    @DisplayName("내보내기는 같은 조건으로 행을 받아 첨부 xlsx 로 내려 주고, 설명(사유 포함)을 열에 싣는다")
+    @DisplayName("허용 목록 밖의 정렬 기준·방향이나 기준 없는 정렬 방향은 400 으로 거부한다")
+    void rejectsInvalidSortParameters() throws Exception {
+        mvc.perform(get("/api/v1/admin/system/logs/audit").param("sortBy", "operation").param("sortDir", "asc"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/admin/system/logs/audit").param("sortBy", "adtDt").param("sortDir", "up"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/admin/system/logs/audit").param("sortDir", "desc"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @DisplayName("내보내기는 같은 조건(단계 포함)으로 행을 받아 첨부 xlsx 로 내려 주고, 설명(사유 포함)을 열에 싣는다")
     void exportStreamsTheListConditionAsAttachment() throws Exception {
         AuditJournalEntry entry = new AuditJournalEntry("7", "req-7", "SUCCEEDED", "AuditJournalApiController#exportAuditJournal",
                 "auditor", LocalDateTime.of(2026, 10, 20, 9, 30), null, "10.0.0.9",
                 "민감 작업 감사 원장 내보내기 — 사유: 월간 점검", 200);
-        when(service.exportEntries(eq("auditor"), isNull(), eq("2026-10-01"), eq("2026-10-20"),
+        when(service.exportEntries(eq("auditor"), isNull(), eq("SUCCEEDED"), eq("2026-10-01"), eq("2026-10-20"),
                 eq(XlsxExport.MAX_EXPORT_ROWS), any())).thenReturn(List.of(entry));
 
         MvcResult started = mvc.perform(get("/api/v1/admin/system/logs/audit/export.xlsx")
-                        .param("actorId", "auditor").param("fromDate", "2026-10-01").param("toDate", "2026-10-20")
+                        .param("actorId", "auditor").param("stage", "SUCCEEDED")
+                        .param("fromDate", "2026-10-01").param("toDate", "2026-10-20")
                         .param("reason", "월간 점검"))
                 .andExpect(request().asyncStarted())
                 .andReturn();
@@ -144,10 +162,10 @@ class AuditJournalApiControllerTest {
     @DisplayName("상한은 로그 내보내기와 같은 행 상한이다 — 넘으면 파일을 만들기 전에 400 이다")
     void exportUsesTheSharedRowCap() throws Exception {
         doAnswer(invocation -> {
-            IntConsumer withinCap = invocation.getArgument(5);
+            IntConsumer withinCap = invocation.getArgument(6);
             withinCap.accept(XlsxExport.MAX_EXPORT_ROWS + 1);
             return List.of();
-        }).when(service).exportEntries(any(), any(), any(), any(), eq(XlsxExport.MAX_EXPORT_ROWS), any());
+        }).when(service).exportEntries(any(), any(), any(), any(), any(), eq(XlsxExport.MAX_EXPORT_ROWS), any());
 
         mvc.perform(get("/api/v1/admin/system/logs/audit/export.xlsx").param("reason", "월간 점검"))
                 .andExpect(request().asyncNotStarted())
@@ -157,7 +175,7 @@ class AuditJournalApiControllerTest {
     @Test
     @DisplayName("잘못된 조건은 서비스가 거부한 대로 400 이다")
     void exportRejectsInvalidConditions() throws Exception {
-        when(service.exportEntries(any(), any(), eq("2026-10-01"), isNull(),
+        when(service.exportEntries(any(), any(), any(), eq("2026-10-01"), isNull(),
                 eq(XlsxExport.MAX_EXPORT_ROWS), any()))
                 .thenThrow(new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "조회 기간은 시작일과 종료일을 함께 입력하세요."));
 

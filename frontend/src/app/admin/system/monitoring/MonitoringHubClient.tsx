@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useTransition, type ComponentProps } from 'react';
+import { useState, useMemo, useRef, useTransition, type ComponentProps } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { RefreshCcw, Download } from 'lucide-react';
@@ -10,11 +10,14 @@ import { monitoringKeys, monitoringQueryOptions } from '@/queries/monitoring-que
 import { attachmentIntegrityService } from '@/services/foundation/system/AttachmentIntegrityService';
 import type { SysLog, LoginLog } from '@/types/foundation/system';
 import type { AuditLog } from '@/services/foundation/system/AuditAdminService';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { PeriodFilter, EMPTY_PERIOD, hasAppliedPeriod, periodToParams, type PeriodValue } from '@/app/components/patterns/period-filter';
 import { StandardDataTable } from '@/app/components/ui/standard-data-table';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { NavButton } from './components/MonitoringPanels';
 import { LOGIN_LOG_EXPORT_HEADERS } from './log-export-headers';
@@ -41,6 +44,7 @@ function renderLogTable<T extends object>(
   config: BaseListTabConfig<T>,
   opts: {
     isPending: boolean;
+    awaitingPageReset: boolean;
     searchKeyword: string;
     period: PeriodValue;
     onSelectRow: (id: string | number) => void;
@@ -52,7 +56,7 @@ function renderLogTable<T extends object>(
       accessibleLabel={`${config.label} 목록`}
       columns={config.columns}
       data={config.data}
-      loading={config.loading || opts.isPending}
+      loading={config.loading || opts.isPending || opts.awaitingPageReset}
       refreshing={config.refreshing}
       error={config.error}
       onRetry={config.refetch}
@@ -75,6 +79,7 @@ const HUB_PARAM_KEYS = ['tab', 'page'] as const;
 const LIST_TABS: readonly string[] = ['SECURITY', 'SYSTEM', 'LOGIN'];
 
 /** 페이지당 건수 기본값. 사용자가 바꾸면 화면 상태가 이긴다(A1 필수 — 페이지당 건수 선택). */
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
 const DEFAULT_PAGE_SIZE = 50;
 
 /**
@@ -128,11 +133,31 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   // 리포트는 화면이 받은 목록 쪽으로 만든다 — 조회 권한이 있는 목록 탭만 리포트 안내에 이름을 올린다.
   const reportableTabs = MONITORING_NAV_ITEMS.filter((item) => LIST_TABS.includes(item.tab) && canReadTab[item.tab]);
 
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [isPending, startTransition] = useTransition();
   const [searchKeyword, setSearchKeyword] = useState('');
   const [period, setPeriod] = useState<PeriodValue>(EMPTY_PERIOD);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [resetToken, setResetToken] = useState(0);
+  const [pendingResetFilterKey, setPendingResetFilterKey] = useState<string | null>(null);
+  // 검색어(LOGIN 탭의 개인정보 포함)·기간은 저장하지 않고 비개인정보 보기 설정(쪽 크기)만 세션에 유지한다.
+  const [listState, updateListState] = useSessionListState('system-monitoring', { size: DEFAULT_PAGE_SIZE });
+  const pageSize = (PAGE_SIZE_OPTIONS as readonly number[]).includes(listState.size) ? listState.size : DEFAULT_PAGE_SIZE;
   const [selectedItemId, setSelectedItemId] = useState<string | number | null>(null);
+
+  const makeFilterKey = (nextTab: MonitoringTab, nextKeyword: string, nextPeriod: PeriodValue, nextSize: number) =>
+    JSON.stringify([nextTab, nextKeyword, nextPeriod.from && nextPeriod.to ? nextPeriod.from : '', nextPeriod.from && nextPeriod.to ? nextPeriod.to : '', nextSize]);
+  const filterKey = makeFilterKey(activeTab, searchKeyword, period, pageSize);
+  if (page === 1 && pendingResetFilterKey !== null) {
+    setPendingResetFilterKey(null);
+  }
+  const [syncedTab, setSyncedTab] = useState<MonitoringTab>(activeTab);
+  const [pendingNavigationTab, setPendingNavigationTab] = useState<MonitoringTab | null>(null);
+  if (activeTab !== syncedTab) {
+    setSyncedTab(activeTab);
+    setPendingNavigationTab(null);
+  }
+  const awaitingTabSwitch = pendingNavigationTab !== null && pendingNavigationTab !== activeTab;
+  const awaitingPageReset = page > 1 && pendingResetFilterKey === filterKey;
 
   const updateQuery = (updates: Record<string, string | null>) => {
     const params = pickAllowedParams(searchParams, HUB_PARAM_KEYS);
@@ -151,22 +176,34 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   };
 
   const setActiveTab = (tab: string) => {
+    const nextTab = parseMonitoringTab(tab) ?? fallbackTab;
     setSelectedItemId(null);
     setSearchKeyword('');
     setPeriod(EMPTY_PERIOD);
+    setResetToken((token) => token + 1);
+    setPendingResetFilterKey(null);
+    setPendingNavigationTab(nextTab === activeTab ? null : nextTab);
     updateQuery({ tab: tab.toUpperCase() === fallbackTab ? null : tab.toLowerCase(), page: null });
   };
 
   const setPage = (nextPage: number) => {
+    setPendingNavigationTab(null);
     updateQuery({ page: nextPage <= 1 ? null : String(nextPage) });
+  };
+
+  const requestPageReset = (nextFilterKey: string) => {
+    if (page > 1) {
+      setPendingResetFilterKey(nextFilterKey);
+      setPage(1);
+    }
   };
 
   const handleSearchKeywordChange = (value: string) => {
     setSearchKeyword(value);
-    if (page !== 1) setPage(1);
+    requestPageReset(makeFilterKey(activeTab, value, period, pageSize));
   };
 
-  const { data: auditData, isPending: isAuditLoading, isPlaceholderData: isAuditPlaceholder, isFetching: isAuditFetching, error: auditError, refetch: refetchAudit } = useQuery({
+  const auditQuery = useQuery({
     queryKey: [...monitoringKeys.auditLogsRoot, searchKeyword, page, pageSize, periodToParams(period)],
     queryFn: () => auditAdminService.getAuditLogs({
       page,
@@ -174,11 +211,12 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
       searchKeyword,
       ...periodToParams(period),
     }),
-    enabled: readableTab === 'SECURITY',
+    enabled: readableTab === 'SECURITY' && !awaitingPageReset && !awaitingTabSwitch,
   });
+  const { data: auditData, isPending: isAuditLoading, isPlaceholderData: isAuditPlaceholder, isFetching: isAuditFetching, error: auditError, refetch: refetchAudit } = auditQuery;
   const auditLogs = useMemo(() => auditData?.list || [], [auditData]);
 
-  const { data: systemLogData, isPending: isSystemLoading, isPlaceholderData: isSystemPlaceholder, isFetching: isSystemFetching, error: systemLogError, refetch: refetchSystemLogs } = useQuery({
+  const systemQuery = useQuery({
     queryKey: [...monitoringKeys.systemLogsRoot, searchKeyword, page, pageSize, periodToParams(period)],
     queryFn: () => systemLogAdminService.getSystemLogs({
       page,
@@ -186,11 +224,12 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
       searchWrd: searchKeyword,
       ...periodToParams(period),
     }),
-    enabled: readableTab === 'SYSTEM',
+    enabled: readableTab === 'SYSTEM' && !awaitingPageReset && !awaitingTabSwitch,
   });
+  const { data: systemLogData, isPending: isSystemLoading, isPlaceholderData: isSystemPlaceholder, isFetching: isSystemFetching, error: systemLogError, refetch: refetchSystemLogs } = systemQuery;
   const systemLogs = useMemo(() => systemLogData?.list || [], [systemLogData]);
 
-  const { data: loginLogData, isPending: isLoginLoading, isPlaceholderData: isLoginPlaceholder, isFetching: isLoginFetching, error: loginLogError, refetch: refetchLoginLogs } = useQuery({
+  const loginQuery = useQuery({
     queryKey: [...monitoringKeys.loginLogsRoot, searchKeyword, page, pageSize, periodToParams(period)],
     queryFn: () => systemLogAdminService.getLoginLogs({
       page,
@@ -198,9 +237,34 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
       searchWrd: searchKeyword,
       ...periodToParams(period),
     }),
-    enabled: readableTab === 'LOGIN',
+    enabled: readableTab === 'LOGIN' && !awaitingPageReset && !awaitingTabSwitch,
   });
+  const { data: loginLogData, isPending: isLoginLoading, isPlaceholderData: isLoginPlaceholder, isFetching: isLoginFetching, error: loginLogError, refetch: refetchLoginLogs } = loginQuery;
   const loginLogs = useMemo(() => loginLogData?.list || [], [loginLogData]);
+
+  const activeListQuery = readableTab === 'SYSTEM'
+    ? systemQuery
+    : readableTab === 'LOGIN'
+      ? loginQuery
+      : auditQuery;
+  const isClamping = useQueryPageClamp({
+    query: activeListQuery,
+    page,
+    size: pageSize,
+    enabled: readableTab !== null && LIST_TABS.includes(readableTab) && !isPending && !awaitingPageReset && !awaitingTabSwitch,
+    keyForPage: (p) => {
+      if (readableTab === 'SYSTEM') return [...monitoringKeys.systemLogsRoot, searchKeyword, p, pageSize, periodToParams(period)];
+      if (readableTab === 'LOGIN') return [...monitoringKeys.loginLogsRoot, searchKeyword, p, pageSize, periodToParams(period)];
+      return [...monitoringKeys.auditLogsRoot, searchKeyword, p, pageSize, periodToParams(period)];
+    },
+    onPageChange: (nextPage) => {
+      setPendingResetFilterKey(null);
+      setPage(nextPage);
+    },
+  });
+  if (isClamping && pendingResetFilterKey !== null) {
+    setPendingResetFilterKey(null);
+  }
 
   const { data: healthData, error: healthError, isLoading: isHealthLoading, refetch: refetchHealth, dataUpdatedAt: healthUpdatedAt } = useQuery({
     ...monitoringQueryOptions.health(),
@@ -256,8 +320,8 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               columns: buildSystemLogColumns(selectedItemId),
               data: systemLogs,
               loading: isSystemLoading,
-              isPlaceholderData: isSystemPlaceholder,
-              refreshing: isSystemPlaceholder && isSystemFetching,
+              isPlaceholderData: isSystemPlaceholder || awaitingPageReset,
+              refreshing: (isSystemPlaceholder && isSystemFetching) || awaitingPageReset,
               error: systemLogError,
               refetch: () => { void refetchSystemLogs(); },
               keyField: 'sysLogSn',
@@ -276,8 +340,8 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               columns: buildLoginLogColumns(selectedItemId),
               data: loginLogs,
               loading: isLoginLoading,
-              isPlaceholderData: isLoginPlaceholder,
-              refreshing: isLoginPlaceholder && isLoginFetching,
+              isPlaceholderData: isLoginPlaceholder || awaitingPageReset,
+              refreshing: (isLoginPlaceholder && isLoginFetching) || awaitingPageReset,
               error: loginLogError,
               refetch: () => { void refetchLoginLogs(); },
               keyField: 'lgnSn',
@@ -297,8 +361,8 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               columns: buildAuditColumns(selectedItemId),
               data: auditLogs,
               loading: isAuditLoading,
-              isPlaceholderData: isAuditPlaceholder,
-              refreshing: isAuditPlaceholder && isAuditFetching,
+              isPlaceholderData: isAuditPlaceholder || awaitingPageReset,
+              refreshing: (isAuditPlaceholder && isAuditFetching) || awaitingPageReset,
               error: auditError,
               refetch: () => { void refetchAudit(); },
               keyField: 'sysLogSn',
@@ -331,12 +395,58 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
     .map((item) => item.label)
     .join('·');
 
+  const hasActiveFilter = Boolean(searchKeyword.trim() || hasAppliedPeriod(period));
+  const activeFilters: ActiveFilterChip[] | undefined = LIST_TABS.includes(activeTab)
+    ? [
+        ...(searchKeyword.trim() ? [{
+          id: 'search',
+          label: `검색어: ${searchKeyword.trim()}`,
+          onClear: () => {
+            setSearchKeyword('');
+            setResetToken((token) => token + 1);
+            requestPageReset(makeFilterKey(activeTab, '', period, pageSize));
+          },
+        }] : []),
+        ...(hasAppliedPeriod(period) ? [{
+          id: 'period',
+          label: `기간: ${period.from} ~ ${period.to}`,
+          onClear: () => {
+            setPeriod(EMPTY_PERIOD);
+            requestPageReset(makeFilterKey(activeTab, searchKeyword, EMPTY_PERIOD, pageSize));
+          },
+        }] : []),
+      ]
+    : undefined;
+  const recoveryActions: EmptyRecoveryAction[] = hasAppliedPeriod(period)
+    ? [{
+        id: 'clear-period',
+        label: '기간 필터 해제',
+        onClick: () => {
+          setPeriod(EMPTY_PERIOD);
+          requestPageReset(makeFilterKey(activeTab, searchKeyword, EMPTY_PERIOD, pageSize));
+        },
+      }]
+    : [];
+
+  const handleResetAll = () => {
+    setPeriod(EMPTY_PERIOD);
+    setSearchKeyword('');
+    setResetToken((token) => token + 1);
+    requestPageReset(makeFilterKey(activeTab, '', EMPTY_PERIOD, pageSize));
+  };
+
   const tablePagination = listConfig ? {
     currentPage: page,
     totalPages: listConfig.totalPage,
     pageSize,
-    onPageSizeChange: (size: number) => { setPageSize(size); setPage(1); },
-    onPageChange: setPage,
+    onPageSizeChange: (size: number) => {
+      updateListState({ size });
+      requestPageReset(makeFilterKey(activeTab, searchKeyword, period, size));
+    },
+    onPageChange: (nextPage: number) => {
+      setPendingResetFilterKey(null);
+      setPage(nextPage);
+    },
   } : undefined;
 
   return (
@@ -346,29 +456,28 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
         description={TAB_DESCRIPTION[activeTab]}
         breadcrumbItems={[{ label: '시스템관리' }, { label: MONITORING_NAV_ITEMS.find((item) => item.tab === activeTab)?.label ?? '시스템 모니터링' }]}
         filterStateKey="system-monitoring"
+        activeFilters={activeFilters}
         totalCount={listConfig && !listConfig.error ? listConfig.totalCount : undefined}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <TabList
-              aria-label="모니터링 허브 영역 선택"
-              className={SEGMENT_LIST_CLASS}
-            >
-              {navItems.map((item) => (
-                <NavButton
-                  key={item.tab}
-                  tab={item.tab}
-                  icon={item.icon}
-                  label={item.label}
-                  active={activeTab === item.tab}
-                  onClick={() => setActiveTab(item.tab)}
-                />
-              ))}
-            </TabList>
-            {reportableTabs.length > 0 && (
-              <ReportSnapshotControl listConfig={listConfig} listTabLabels={listTabLabels} />
-            )}
-          </div>
+        navigation={
+          <TabList
+            aria-label="모니터링 허브 영역 선택"
+            className={SEGMENT_LIST_CLASS}
+          >
+            {navItems.map((item) => (
+              <NavButton
+                key={item.tab}
+                tab={item.tab}
+                icon={item.icon}
+                label={item.label}
+                active={activeTab === item.tab}
+                onClick={() => setActiveTab(item.tab)}
+              />
+            ))}
+          </TabList>
         }
+        actions={reportableTabs.length > 0 ? (
+          <ReportSnapshotControl listConfig={listConfig} listTabLabels={listTabLabels} />
+        ) : undefined}
         // 조회 조건은 목록 탭이면 읽을 수 없어도 둔다 — 셸은 조건 영역의 저장한 접힘 상태를 마운트 때 한 번 복원하므로,
         // 목록 탭을 오가는 동안 영역이 그대로 있어야 한다.
         filter={
@@ -377,13 +486,18 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               label={activeTab === 'LOGIN' ? '로그인 ID · 접속 IP' : '서비스명 · 요청ID'}
               placeholder={activeTab === 'LOGIN' ? '로그인 ID, 접속 IP 검색' : '서비스명, 요청ID 검색'}
               value={searchKeyword}
+              resetToken={resetToken}
+              inputRef={searchInputRef}
+              clearable
+              resetOnEscape
+              showDraftNotice
               onSearch={handleSearchKeywordChange}
-              onReset={() => { handleSearchKeywordChange(''); setPeriod(EMPTY_PERIOD); setPage(1); }}
+              onReset={() => { setPeriod(EMPTY_PERIOD); setSearchKeyword(''); setResetToken((token) => token + 1); requestPageReset(makeFilterKey(activeTab, '', EMPTY_PERIOD, pageSize)); }}
             >
               <PeriodFilter
                 label={activeTab === 'LOGIN' ? '조회 기간(로그인 일자)' : '조회 기간(발생일자)'}
                 value={period}
-                onChange={(next) => { setPeriod(next); setPage(1); }}
+                onChange={(next) => { setPeriod(next); requestPageReset(makeFilterKey(activeTab, searchKeyword, next, pageSize)); }}
               />
             </KeywordFilter>
           ) : undefined
@@ -394,6 +508,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               variant="outline"
               size="sm"
               aria-label="현재 탭 새로고침"
+              disabled={awaitingPageReset || awaitingTabSwitch}
               onClick={handleRefreshActiveTab}
             >
               <RefreshCcw size={16} aria-hidden="true" />
@@ -429,10 +544,18 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
           ) : listConfig ? (
             <>
               {listConfig.kind === 'SYSTEM'
-                ? renderLogTable(listConfig, { isPending, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })
+                ? renderLogTable(listConfig, { isPending, awaitingPageReset: awaitingPageReset || awaitingTabSwitch, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })
                 : listConfig.kind === 'LOGIN'
-                  ? renderLogTable(listConfig, { isPending, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })
-                  : renderLogTable(listConfig, { isPending, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })}
+                  ? renderLogTable(listConfig, { isPending, awaitingPageReset: awaitingPageReset || awaitingTabSwitch, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })
+                  : renderLogTable(listConfig, { isPending, awaitingPageReset: awaitingPageReset || awaitingTabSwitch, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })}
+
+              {!listConfig.loading && !isPending && !listConfig.error && !isClamping && !awaitingPageReset && listConfig.data.length === 0 && hasActiveFilter && (
+                <EmptyRecoveryBar
+                  actions={recoveryActions}
+                  onResetAll={handleResetAll}
+                  focusTargetRef={searchInputRef}
+                />
+              )}
 
               <MonitoringSelectedItemDetail
                 selectedItem={selectedItem}

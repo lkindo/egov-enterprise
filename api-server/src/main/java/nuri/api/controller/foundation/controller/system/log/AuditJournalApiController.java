@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import nuri.api.support.UnsortedPageable;
 import nuri.api.support.XlsxExport;
+import nuri.business.domain.common.ServerSortWhitelist;
 import nuri.business.service.log.SensitiveAuditQueryService;
 import nuri.business.service.log.dto.AuditJournalEntry;
 import nuri.foundation.core.annotation.PrivacyAccess;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 민감 작업 감사 원장 열람 API(2026-10-01 결정 19).
@@ -39,21 +41,30 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AuditJournalApiController {
 
+    /** 감사 원장 정렬 허용 목록 — 인덱스 컬럼({@code ix_tb_sys_adt_log_adt_dt}, PK {@code log_sn})만 허용한다. */
+    private static final ServerSortWhitelist AUDIT_JOURNAL_SORT =
+            ServerSortWhitelist.of(Map.of("adtDt", "adtDt", "logSn", "logSn"));
+
     private final SensitiveAuditQueryService service;
 
     @Operation(operationId = "auditJournalList", summary = "민감 작업 감사 원장 목록",
-            description = "최신순이다. 행위자 로그인 ID·작업 이름은 정확히 일치하는 값으로, 기간은 시작·종료를 함께 주어야 거른다.")
+            description = "행위자 로그인 ID·작업 이름·단계(stage)는 정확히 일치하는 값으로, 기간은 시작·종료를 함께 주어야 거른다. "
+                    + "정렬은 sortBy=adtDt|logSn 과 sortDir(asc·desc)로 목록 전체에 걸리며 비우면 일련번호 최신순이고 허용되지 않은 값은 400 입니다.")
     @SensitiveOperation("민감 작업 감사 원장 조회")
     @GetMapping
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.AuditJournalApiController#getAuditJournal')")
     public ResponseEntity<ApiResponse<PageResponse<AuditJournalEntry>>> getAuditJournal(
             @RequestParam(required = false) String actorId,
             @RequestParam(required = false) String operation,
+            @RequestParam(required = false) String stage,
             @RequestParam(required = false) String fromDate,
             @RequestParam(required = false) String toDate,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDir,
             @PageableDefault(size = 20) @UnsortedPageable Pageable page) {
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(
-                service.search(actorId, operation, fromDate, toDate, page.getPageNumber(), page.getPageSize()))));
+                service.search(actorId, operation, stage, fromDate, toDate, page.getPageNumber(), page.getPageSize(),
+                        AUDIT_JOURNAL_SORT.resolve(sortBy, sortDir)))));
     }
 
     /** [2026-10-20] 조건 검색의 '작업 종류' 선택지 — 원장에 실제로 남은 작업 이름이다. 개인정보가 없어 원장에 남기지 않는다. */
@@ -75,7 +86,7 @@ public class AuditJournalApiController {
      * [헌법 제6조 3항] binary/stream 예외의 세 조건(attachment · 명시 produces · 허용 census)을 따른다.
      */
     @Operation(operationId = "exportAuditJournal", summary = "민감 작업 감사 원장 전체 결과 xlsx 내보내기",
-            description = "조건(행위자 로그인 ID·작업 이름·기간)은 목록과 같다. 사유(reason, 2~200자)가 필수이고 내보내기 시도와 사유가 "
+            description = "조건(행위자 로그인 ID·작업 이름·단계(stage)·기간)은 목록과 같다. 사유(reason, 2~200자)가 필수이고 내보내기 시도와 사유가 "
                     + "원장에 남는다. 조건 일치 전체 결과를 xlsx 로 스트리밍하며 행 수가 상한을 넘으면 400 이다.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
             description = "xlsx 바이너리 스트림",
@@ -87,12 +98,13 @@ public class AuditJournalApiController {
     public ResponseEntity<StreamingResponseBody> exportAuditJournal(
             @RequestParam(required = false) String actorId,
             @RequestParam(required = false) String operation,
+            @RequestParam(required = false) String stage,
             @RequestParam(required = false) String fromDate,
             @RequestParam(required = false) String toDate,
             @Parameter(description = "내보내기 사유(2~200자). 원장의 내보내기 기록에 함께 남는다.")
             @RequestParam String reason) {
         List<AuditJournalEntry> rows = service.exportEntries(
-                actorId, operation, fromDate, toDate, XlsxExport.MAX_EXPORT_ROWS, XlsxExport::assertWithinCap);
+                actorId, operation, stage, fromDate, toDate, XlsxExport.MAX_EXPORT_ROWS, XlsxExport::assertWithinCap);
         return XlsxExport.attachment("audit-journal.xlsx", "audit-journal",
                 new String[]{"일련번호", "일시", "작업", "설명", "단계", "행위자 로그인 ID", "대상", "접속 IP", "응답 상태", "요청 ID"},
                 rows,
