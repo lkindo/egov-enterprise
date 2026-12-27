@@ -113,9 +113,10 @@ function validateJson(value, depth = 0, seen = new Set()) {
   if (Array.isArray(value) && Object.keys(value).length !== value.length) fail('INVALID_JSON', '빈 배열 인덱스는 지원하지 않습니다.');
   seen.delete(value);
 }
-function serialize(value, limit = MAX_BYTES) {
+/** The exchange files are laid out for people to read; the tool's own record is not, since the layout would take over a third of its size limit. */
+function serialize(value, limit = MAX_BYTES, indent = 2) {
   validateJson(value);
-  const bytes = `${JSON.stringify(value, null, 2)}\n`;
+  const bytes = `${JSON.stringify(value, null, indent)}\n`;
   if (Buffer.byteLength(bytes) > limit) fail('TOO_LARGE', '작업공간 파일의 크기 제한을 초과했습니다.');
   return bytes;
 }
@@ -399,7 +400,7 @@ export function createRequirementsStore({ workspace, initialBacklog, initialMeta
         }
         const after = {
           backlog: before.backlog ?? serialize(initialBacklog),
-          metadata: serialize({ schemaVersion: 1, revision: 0, metadata }),
+          metadata: serialize({ schemaVersion: 1, revision: 0, metadata }, MAX_BYTES, 0),
           context: before.context ?? (metadata.context ? serialize(metadata.context) : null),
         };
         requireContextAgreement(after);
@@ -461,7 +462,7 @@ export function createRequirementsStore({ workspace, initialBacklog, initialMeta
             if (!isObject(next) || Object.keys(next).some((key) => !['backlog', 'metadata'].includes(key))) fail('INVALID_MUTATION', '지원하지 않는 저장 변경입니다.');
             const after = {
               backlog: serialize(next.backlog),
-              metadata: serialize({ schemaVersion: 1, revision: state.sequence + 1, metadata: next.metadata }),
+              metadata: serialize({ schemaVersion: 1, revision: state.sequence + 1, metadata: next.metadata }, MAX_BYTES, 0),
               context: next.metadata?.context ? serialize(next.metadata.context) : before.context,
             };
             requireContextAgreement(after);

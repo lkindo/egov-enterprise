@@ -443,5 +443,5 @@ export function createRequirementsEngine({ store, contextProvider, root, aiRunne
     validateRequirementsMetadata(meta);
     store.transact(previous.revision, draft => { draft.backlog = next.backlog; draft.metadata = meta; }, { refreshContext: actionName === 'context.refresh' });
   }
-  return { state, action, artifact, sourceFile: imports.sourceFile, waitForAi: workflow.waitForIdle, waitForImports: imports.waitForIdle, studio: { view: () => studio.view(readSnapshot()), document: id => id.startsWith('handoff-') ? handoff.document(id.slice('handoff-'.length)) : studio.document(id), waitForIdle: studio.waitForIdle }, async close() { await imports.close(); await workflow.close(); await studio.close(); } };
+  return { state, action, artifact, sourceFile: imports.sourceFile, waitForAi: workflow.waitForIdle, waitForImports: imports.waitForIdle, studio: { view: () => studio.view(readSnapshot()), source: studio.source, document: (id, edition) => id.startsWith('handoff-') ? handoff.document(id.slice('handoff-'.length)) : studio.document(id, edition), file: (id, options) => studio.file(id, options), waitForIdle: studio.waitForIdle }, async close() { await imports.close(); await workflow.close(); await studio.close(); } };
 }
