@@ -2,6 +2,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { menuService } from '@/services/business/user/MenuService';
 import { expectNoAxeViolations } from '@/test-utils/axe';
+import { inProjection } from '@/test-utils/projection';
 
 const harness = vi.hoisted(() => ({
   push: vi.fn(),
@@ -212,8 +213,13 @@ describe('KnowledgeHubClient accessibility semantics', () => {
     expect(within(screen.getByRole('alert')).getByText('권한이 없습니다.')).toBeInTheDocument();
   });
 
-  it('커뮤니티의 조회 조건을 접어도 결과 도구에서 정렬과 새로고침을 함께 쓴다', () => {
-    render(<KnowledgeHubClient defaultTab="COMMUNITY" />);
+  it.each([
+    ['FAQ', '자주 묻는 질문'],
+    ...(inProjection('frontend/src/extensions/community/hub-tabs-knowledge.ts') ? [['COMMUNITY', '커뮤니티']] : []),
+  ])('%s의 조회 조건을 접어도 결과 도구에서 정렬과 새로고침을 함께 쓴다', (tab, title) => {
+    harness.search = `tab=${tab}`;
+    render(<KnowledgeHubClient />);
+    expect(screen.getByRole('heading', { level: 1, name: title })).toBeVisible();
 
     const filters = screen.getByTestId('work-list-filter');
     expect(within(filters).queryByText('정렬')).not.toBeInTheDocument();
