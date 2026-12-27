@@ -850,7 +850,7 @@ async function partsOf(bytes) {
     const xml = parts[name] = await file.async('string'), open = [];
     assert.doesNotMatch(xml, /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/, name);
     for (const [, close, tag, own] of xml.replace(/^<\?xml[^>]*\?>/, '').matchAll(/<(\/?)([\w:]+)(?:\s[\w:]+="[^"<]*")*\s*(\/?)>/g)) if (close) assert.equal(open.pop(), tag, name); else if (!own) open.push(tag);
-    assert.deepEqual([open, xml.replace(/<[^<>]*>/g, '').match(/[<>]|&(?!(?:amp|lt|gt|quot);)/)], [[], null], name);
+    assert.deepEqual([open, xml.split(/<[^<>]*>/).filter(text => /[<>]|&(?!(?:amp|lt|gt|quot);)/.test(text))], [[], []], name);
   }
   return parts;
 }
