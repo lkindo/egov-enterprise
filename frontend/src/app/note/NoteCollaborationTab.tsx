@@ -125,7 +125,7 @@ export function NoteCollaborationTab() {
       filter={
         <KeywordFilter
           label="쪽지 제목·내용"
-          placeholder="쪽지 검색어를 입력하세요"
+          placeholder="쪽지 제목 또는 내용"
           value={searchKeyword}
           resetToken={resetToken}
           inputRef={keywordInputRef}

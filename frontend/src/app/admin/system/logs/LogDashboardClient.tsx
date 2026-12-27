@@ -40,10 +40,10 @@ import { toDisplayYmd, toSeoulDisplayDateTime } from '@/lib/format-date';
 import { SEGMENT_LIST_CLASS, segmentItemClass, Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
 
 const logCategories = [
-  { id: 'SYS', label: '시스템로그', icon: <Terminal size={20} />, description: '서비스 및 메소드 수행 이력' },
-  { id: 'LGN', label: '로그인로그', icon: <Lock size={20} />, description: '사용자 접속 및 인증 기록' },
-  { id: 'USR', label: '사용자 활동', icon: <UserCheck size={20} />, description: '데이터 변경 및 권한 추적' },
-  { id: 'WEB', label: '웹 로그', icon: <Globe size={20} />, description: 'HTTP 요청 및 처리 분석' },
+  { id: 'SYS', label: '시스템로그', scope: '서비스명 또는 요청 ID', icon: <Terminal size={20} />, description: '서비스 및 메소드 수행 이력' },
+  { id: 'LGN', label: '로그인로그', scope: '로그인 ID 또는 접속 IP', icon: <Lock size={20} />, description: '사용자 접속 및 인증 기록' },
+  { id: 'USR', label: '사용자 활동', scope: '요청자명', icon: <UserCheck size={20} />, description: '데이터 변경 및 권한 추적' },
+  { id: 'WEB', label: '웹 로그', scope: 'URL 또는 IP', icon: <Globe size={20} />, description: 'HTTP 요청 및 처리 분석' },
 ] as const;
 
 type LogCategoryId = (typeof logCategories)[number]['id'];
@@ -210,7 +210,8 @@ export default function LogDashboardClient({
   const logs = data?.list ?? [];
   const totalCount = Number(data?.total || 0);
   const totalPages = Number(data?.totalPage || 1);
-  const activeLabel = logCategories.find((c) => c.id === activeCategory)?.label ?? '';
+  const category = logCategories.find((c) => c.id === activeCategory);
+  const activeLabel = category?.label ?? '';
 
   const columns = useMemo(() => {
     const commonCols: Column<IntegratedLogRow>[] = [
@@ -377,7 +378,7 @@ export default function LogDashboardClient({
       filter={
         <KeywordFilter
           label={`${activeLabel} 검색어`}
-          placeholder="검색어를 입력하세요"
+          searchHint={category?.scope}
           value={searchKeyword}
           onSearch={(keyword) => { setSearchKeyword(keyword); setPage(1); }}
           onReset={() => { setSearchKeyword(''); setPeriod(EMPTY_PERIOD); setPage(1); }}

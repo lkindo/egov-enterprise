@@ -302,6 +302,7 @@ export default function CommentModerationClient() {
         <div className="space-y-2">
           <KeywordFilter
             label="글 번호"
+            showLabel
             placeholder="글 번호(숫자)"
             value={postNumber}
             resetToken={resetToken}

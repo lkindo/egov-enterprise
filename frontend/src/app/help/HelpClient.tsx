@@ -21,6 +21,7 @@ import { StandardDataTable } from '@/app/components/ui/standard-data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { InlineSearchField } from '@/app/components/patterns/inline-search-field';
 import { PagePagination } from '@/components/common/PagePagination';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { EmptyStateDisplay, ErrorStateDisplay } from '@/app/components/ui/status-displays';
@@ -350,22 +351,25 @@ export default function HelpClient() {
         </TabList>
       }
       filter={
-        <div className="min-w-[min(15rem,100%)] max-w-xl space-y-1">
-          <label htmlFor="help-search" className="text-[length:var(--font-size-body)] font-medium">
-            도움말 키워드
-          </label>
+        <InlineSearchField
+          inputId="help-search"
+          label="도움말 키워드"
+          hint="제목에서 대소문자를 구분해 검색합니다."
+          className="min-w-[min(15rem,100%)] max-w-xl"
+        >
           <Input
             id="help-search"
             type="text"
             aria-label="도움말 키워드 검색"
-            placeholder="제목 키워드로 검색 (대소문자 구분)"
+            aria-describedby="help-search-hint"
+            placeholder="제목 검색(대소문자 구분)"
             value={searchKeyword}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
               updateListState({ keyword: e.target.value, page: 1 });
               setExpandedFaq(null);
             }}
           />
-        </div>
+        </InlineSearchField>
       }
     >
       <nav aria-label="이용 정책" className="flex flex-wrap items-center gap-x-4 gap-y-1">

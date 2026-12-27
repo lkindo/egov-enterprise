@@ -439,7 +439,7 @@ test('기관 코드 전용 화면과 공통코드 탭에서 원장과 수신 이
       expect(origin.total).toBe(3);
       await openScreen(page, route);
       if (numberId === 45) await tab(page, '기관 코드');
-      const input = page.getByPlaceholder('기관명 또는 코드를 입력하세요');
+      const input = page.getByRole('textbox', { name: '기관명 · 코드', exact: true });
       const find = async (mode: string, keyword: string) => {
         const [result] = await Promise.all([
           page.waitForResponse(

@@ -171,8 +171,8 @@ test.describe('메뉴 변경과 화면 목록', () => {
   test('트리에서 없는 메뉴를 검색한 뒤 초기화하고 다른 메뉴의 이름을 확인한다', async ({ adminPage: page }) => {
     await openScreen(page, '/admin/system/menus');
     const nodes = page.getByRole('button', { name: /메뉴 ID:/ });
-    const ct = await nodes.count();
-    expect(ct).toBeGreaterThan(1);
+    // 화면의 main이 먼저 보일 수 있어 검색 전에도 초기화 후와 같은 트리 준비 조건을 기다린다.
+    await expect.poll(() => nodes.count()).toBeGreaterThan(1);
     const field = labelled(page, '메뉴 검색');
     await field.fill('절대미존재' + uniqueSuffix());
     await expect(page.locator('[data-search-count]')).toContainText('일치 0개');

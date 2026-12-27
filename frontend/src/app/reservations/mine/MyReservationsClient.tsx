@@ -149,7 +149,7 @@ export default function MyReservationsClient() {
       filter={(
         <KeywordFilter
           label="자원·목적"
-          placeholder="자원명 또는 사용 목적 검색"
+          placeholder="자원명 또는 사용 목적"
           maxLength={100}
           value={keyword}
           resetToken={resetToken}

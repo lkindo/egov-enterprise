@@ -385,7 +385,7 @@ export default function LoginPolicyAdminClient() {
         // ⚠ 이 접근 이름은 e2e(security-administration)가 셀렉터로 쓴다 — 보이는 라벨과 같게 둔다(WCAG 2.5.3).
         <KeywordFilter
           label="사용자 ID 또는 성명 검색"
-          placeholder="사용자 ID 또는 성명 검색..."
+          placeholder="사용자 ID 또는 성명"
           value={searchKeyword}
           onSearch={(next) => { setSearchKeyword(next); setPage(1); }}
         />

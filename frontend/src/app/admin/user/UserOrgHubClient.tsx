@@ -518,10 +518,9 @@ export default function UserOrgHubClient({
       navigation={<UserOrgTabNav activeTab={activeTab} onTabChange={(tab) => { openedTriggerRef.current = null; openedUserIdRef.current = null; openedRowLabelRef.current = null; handleTabChange(tab); }} />}
       filter={isPolicies ? undefined : (
         <UserOrgFilterBar isDeptTab={isDeptTab}>
-          {/* 보이는 라벨과 접근 이름을 같게 둔다(WCAG 2.5.3). */}
           <KeywordFilter
             label={isDeptTab ? '부서 검색' : '사용자 검색'}
-            placeholder="검색어를 입력하세요..."
+            searchHint={isDeptTab ? '부서명' : '사용자 이름·로그인 ID'}
             value={searchKeyword}
             onSearch={(next) => { setSearchKeyword(next); if (isDeptTab) setSelectedItemId(null); if (userPage !== 1) goToPage(1); }}
             onReset={() => { setSearchKeyword(''); if (activeTab === 'ABSENCES') setFilterAbsent(false); if (isDeptTab) setSelectedItemId(null); else setUserFilters(EMPTY_USER_FILTERS); if (userPage !== 1) goToPage(1); }}

@@ -124,7 +124,11 @@ describe('일정 화면 동등성', () => {
     const filter = screen.getByTestId('work-list-filter');
     expect(within(filter).getByRole('group', { name: '일정 구분' })).toBeInTheDocument();
     expect(within(filter).getByRole('button', { name: '참석 요청' })).toBeInTheDocument();
-    expect(within(filter).getByPlaceholderText('이 달 일정에서 검색해 주세요')).toBeInTheDocument();
+    const input = within(filter).getByRole('textbox', { name: '일정명·장소·작성자' });
+    expect(input).toHaveAttribute('placeholder', '일정명, 장소 또는 작성자');
+    fireEvent.click(within(filter).getByRole('button', { name: '검색 범위 안내' }));
+    expect(await screen.findByRole('dialog', { name: '검색 범위' }))
+      .toHaveTextContent('선택한 달의 일정명, 장소, 작성자를 함께 검색합니다.');
     expect(screen.queryByRole('button', { name: '보고 등록' })).toBeNull();
     expect(screen.queryByRole('link', { name: '메모보고 관리' })).toBeNull();
     expect(screen.queryByRole('button', { name: '업무함 관리' })).toBeNull();
@@ -153,7 +157,7 @@ describe('일정 화면 동등성', () => {
     expect(screen.getByText('부서 워크숍')).toBeInTheDocument();
 
     // 키워드 필터 0건 복구
-    const input = screen.getByPlaceholderText('이 달 일정에서 검색해 주세요');
+    const input = screen.getByRole('textbox', { name: '일정명·장소·작성자' });
     fireEvent.change(input, { target: { value: '없는 일정' } });
     fireEvent.submit(input.closest('form')!);
     expect(screen.getByText('"없는 일정"에 대한 검색 결과가 없습니다.')).toBeInTheDocument();

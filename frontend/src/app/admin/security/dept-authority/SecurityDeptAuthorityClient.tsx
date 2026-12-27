@@ -15,6 +15,7 @@ import { FormErrorSummary } from '@/components/ui/form';
 import { MasterDetailLayout } from '@/app/components/patterns/master-detail-page';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { InlineSearchField } from '@/app/components/patterns/inline-search-field';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
@@ -44,7 +45,17 @@ export default function SecurityDeptAuthorityClient() {
   return (
     <WorkListPage title="부서별 그룹 배정" description="부서 구성원을 확인한 뒤 선택한 사용자에게 그룹을 추가하거나 회수합니다." breadcrumbItems={[{ label: '보안' }, { label: '부서별 권한 그룹' }]}
       actions={<Button type="button" variant="outline" onClick={() => void refresh()}>새로 조회</Button>}
-      filter={<label className="block max-w-sm space-y-1 text-sm">부서 검색<Input value={filter} onChange={(event) => setFilter(event.target.value)} /></label>}>
+      filter={
+        <InlineSearchField inputId="department-search" label="부서 검색" hint="부서명 또는 부서 ID" className="max-w-sm">
+          <Input
+            id="department-search"
+            aria-describedby="department-search-hint"
+            placeholder="부서명 또는 부서 ID"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+          />
+        </InlineSearchField>
+      }>
       {!canRead ? <p role="alert">권한 관리 조회 권한이 없습니다.</p> : <>
         {error && <p role="alert" className="mb-4 text-destructive-emphasis">{extractErrorMessage(error, '전체 부서 명부를 불러오지 못했습니다.')}</p>}
         <MasterDetailLayout>

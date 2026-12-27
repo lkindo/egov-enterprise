@@ -128,7 +128,7 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
       filter={
         <KeywordFilter
           label="여론조사명"
-          placeholder="분석할 여론조사명을 입력하세요"
+          placeholder="여론조사명 검색"
           value={keyword}
           onSearch={(next) => handleKeywordChange(next)}
         />

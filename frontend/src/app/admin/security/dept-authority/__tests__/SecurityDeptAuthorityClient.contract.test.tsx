@@ -90,7 +90,13 @@ describe('department multi-group assignment', () => {
     await act(async () => { await client.invalidateQueries(); });
     await within(departmentList).findByRole('button', { name: '기획부' });
     expect(within(departmentList).queryByRole('status')).not.toBeInTheDocument();
-    await userEvent.type(screen.getByRole('textbox', { name: '부서 검색' }), '없는부서');
+    const search = screen.getByRole('textbox', { name: '부서 검색' });
+    expect(search).toHaveAttribute('placeholder', '부서명 또는 부서 ID');
+    expect(search).toHaveAccessibleDescription('부서명 또는 부서 ID');
+    await userEvent.type(search, 'd1');
+    expect(within(departmentList).getByRole('button', { name: '기획부' })).toBeInTheDocument();
+    await userEvent.clear(search);
+    await userEvent.type(search, '없는부서');
     expect(within(departmentList).getByRole('status')).toHaveTextContent('"없는부서"에 대한 검색 결과가 없습니다.');
   });
   it('공백만 넣은 검색어는 조건이 없는 것으로 보고 부서 목록을 그대로 보인다', async () => {
