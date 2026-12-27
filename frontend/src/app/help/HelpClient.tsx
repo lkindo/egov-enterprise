@@ -5,7 +5,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { helpKeys } from '@/queries/help-keys';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { helpUserService, FAQ, QNA, type HelpGuide } from '@/services/business/user/help/HelpUserService';
 import type { PageResponse } from '@/types/foundation/system';
 import { isQnaSolved, QNA_STATUS_LABELS } from '@/lib/board/qna-status';
@@ -120,6 +121,7 @@ export default function HelpClient() {
   const [askOpen, setAskOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const askingRef = useRef(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const askForm = useAppForm(askSchema, { defaultValues: { pstTtl: '', pstCn: '' } });
 
@@ -183,6 +185,15 @@ export default function HelpClient() {
   const guides: HelpGuide[] = (tab === 'guide' || tab === 'manual') && activeData
     ? ((activeData.list as HelpGuide[] | undefined) ?? [])
     : [];
+  const trimmedKeyword = searchKeyword.trim();
+  const handleClearSearch = () => {
+    updateListState({ keyword: '', page: 1 });
+    setExpandedFaq(null);
+    searchInputRef.current?.focus();
+  };
+  const activeFilters: ActiveFilterChip[] = trimmedKeyword
+    ? [{ id: 'keyword', label: `검색어: ${trimmedKeyword}`, onClear: handleClearSearch }]
+    : [];
 
   const changeTab = (nextTab: HelpTab) => {
     if (nextTab === tab) return;
@@ -202,6 +213,9 @@ export default function HelpClient() {
         ? 'Q&A 문의 내역을 불러오지 못했습니다.'
         : GUIDE_TAB_COPY[tab].loadError)
     : null;
+  const currentListLength = tab === 'faq' ? faqs.length : tab === 'qna' ? qnas.length : guides.length;
+  const showRecovery = !loading && !currentLoadError && activeData !== null
+    && currentListLength === 0 && trimmedKeyword !== '';
 
   const openAsk = () => {
     askForm.reset({ pstTtl: '', pstCn: '' });
@@ -318,7 +332,9 @@ export default function HelpClient() {
       description="자주 묻는 질문·도움말·온라인 매뉴얼을 읽거나 1:1 문의 내역을 조회합니다."
       breadcrumbItems={[{ label: '지원서비스' }, { label: '도움말' }]}
       filterStateKey="help-center"
-      actions={
+      activeFilters={activeFilters}
+      totalCount={loading || currentLoadError ? undefined : activeData?.total}
+      navigation={
         <TabList aria-label="도움말 구분" className={SEGMENT_LIST_CLASS}>
           <TabButton
             id={helpTabId('faq')}
@@ -355,9 +371,11 @@ export default function HelpClient() {
           inputId="help-search"
           label="도움말 키워드"
           hint="제목에서 대소문자를 구분해 검색합니다."
+          onClear={searchKeyword.length > 0 ? handleClearSearch : undefined}
           className="min-w-[min(15rem,100%)] max-w-xl"
         >
           <Input
+            ref={searchInputRef}
             id="help-search"
             type="text"
             aria-label="도움말 키워드 검색"
@@ -367,6 +385,17 @@ export default function HelpClient() {
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
               updateListState({ keyword: e.target.value, page: 1 });
               setExpandedFaq(null);
+            }}
+            onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
+              if (
+                e.key === 'Escape'
+                && !e.defaultPrevented
+                && !e.nativeEvent.isComposing
+                && e.nativeEvent.keyCode !== 229
+              ) {
+                e.preventDefault();
+                handleClearSearch();
+              }
             }}
           />
         </InlineSearchField>
@@ -395,26 +424,26 @@ export default function HelpClient() {
         ) : tab === 'faq' ? (
           <div key="faq-content" className="space-y-6">
             {currentLoadError ? (
-              <ErrorStateDisplay error={currentLoadError} onRetry={retryLoad} className="bg-card border-2 border-dashed border-border" />
+              <ErrorStateDisplay error={currentLoadError} onRetry={retryLoad} className="bg-card border border-dashed border-border" />
             ) : loading ? (
               <p role="status" className="py-12 text-center text-sm text-muted-foreground">자주 묻는 질문을 불러오는 중…</p>
             ) : faqs.length === 0 ? (
-              <EmptyStateDisplay message={emptyResultMessage(searchKeyword, "등록된 자주 묻는 질문이 없습니다.")} className="bg-card border-2 border-dashed border-border" />
+              <EmptyStateDisplay message={emptyResultMessage(searchKeyword, "등록된 자주 묻는 질문이 없습니다.")} className="bg-card border border-dashed border-border" />
             ) : (
               faqs.map((faq) => (
-                <div key={faq.faqId} className="bg-card border-2 border-border/40 rounded-lg overflow-hidden transition-colors hover:border-primary/20">
+                <div key={faq.faqId} className="overflow-hidden rounded-lg border border-border bg-card transition-colors hover:border-primary/40">
                   <button
                     id={`faq-question-${faq.faqId}`}
                     aria-controls={`faq-answer-${faq.faqId}`}
                     aria-expanded={expandedFaq === faq.faqId}
                     onClick={() => toggleFaq(faq.faqId)}
-                    className="w-full px-4 py-4 sm:px-12 sm:py-10 flex items-center justify-between group text-left"
+                    className="group flex w-full items-center justify-between gap-4 px-5 py-4 text-left"
                   >
-                    <span className="font-bold text-lg sm:text-2xl text-foreground group-hover:text-primary transition-colors flex items-start gap-4 tracking-tighter">
+                    <span className="flex items-start gap-3 text-base font-semibold text-foreground transition-colors group-hover:text-primary sm:text-lg">
                       <span className="text-primary text-3xl">Q.</span> {faq.qstnTtl}
                     </span>
-                    <div className={cn("w-12 h-12 shrink-0 rounded-lg flex items-center justify-center transition-all", expandedFaq === faq.faqId ? "bg-primary text-white rotate-180" : "bg-muted font-bold text-muted-foreground group-hover:bg-accent")}>
-                      <ChevronDown size={24} />
+                    <div className={cn("flex size-9 shrink-0 items-center justify-center rounded-md transition-all", expandedFaq === faq.faqId ? "rotate-180 bg-primary text-primary-foreground" : "bg-muted text-muted-foreground group-hover:bg-accent")}>
+                      <ChevronDown size={20} aria-hidden="true" />
                     </div>
                   </button>
                   {expandedFaq === faq.faqId && (
@@ -422,12 +451,12 @@ export default function HelpClient() {
                       id={`faq-answer-${faq.faqId}`}
                       role="region"
                       aria-labelledby={`faq-question-${faq.faqId}`}
-                      className="px-4 pb-4 pt-2 sm:px-12 sm:pb-12"
+                      className="px-5 pb-5 pt-1"
                     >
                       <div
-                        className="p-4 sm:p-10 bg-accent/30 rounded-lg border-2 border-accent/50 text-foreground/80 font-bold leading-[1.8] text-base sm:text-lg flex items-start gap-4 shadow-inner"
+                        className="flex items-start gap-3 rounded-md border border-border bg-accent/30 p-4 text-sm leading-relaxed text-foreground sm:text-base"
                       >
-                        <span className="text-primary text-3xl font-bold shrink-0 pt-1">A.</span>
+                        <span className="text-primary text-3xl font-bold shrink-0 pt-0.5">A.</span>
                         <FaqAnswer
                           state={faqDetails[faq.faqId] ?? { status: 'loading' }}
                           onRetry={() => void loadFaqDetail(faq.faqId)}
@@ -442,9 +471,9 @@ export default function HelpClient() {
         ) : (
           <div
             key="qna-content"
-            className="space-y-8 bg-card p-4 sm:p-12 rounded-lg border-2 border-border/40 shadow-xl overflow-hidden"
+            className="space-y-4 overflow-hidden rounded-lg border border-border bg-card p-5"
           >
-              <div className="flex justify-between items-center pb-8 border-b border-border/40 gap-6">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
                   <div className="space-y-1">
                       {/*
                         종전 제목은 '나의 문의 내역' 이었다. 목록은 그렇게 좁혀지지 않는다 —
@@ -452,7 +481,7 @@ export default function HelpClient() {
                         (BoardPredicate: scrtYn='N' OR userId=나). 개인 목록으로 부르면
                         남의 공개 문의가 내 것처럼 읽힌다.
                       */}
-                      <h3 className="text-2xl font-bold tracking-tight">문의 내역</h3>
+                      <h3 className="text-lg font-semibold tracking-tight">문의 내역</h3>
                       <p className="text-xs font-medium text-muted-foreground">
                         내가 남긴 1:1 문의와 공개된 문의를 함께 보여 줍니다. 1:1 문의는 작성자와 관리자만 볼 수 있습니다.
                         제목을 누르면 문의와 답변을 봅니다.
@@ -547,6 +576,13 @@ export default function HelpClient() {
                 </Form>
               </StandardModal>
           </div>
+        )}
+        {showRecovery && (
+          <EmptyRecoveryBar
+            className="mt-3"
+            focusTargetRef={searchInputRef}
+            onResetAll={handleClearSearch}
+          />
         )}
         {!loading && !currentLoadError && (
           <PagePagination

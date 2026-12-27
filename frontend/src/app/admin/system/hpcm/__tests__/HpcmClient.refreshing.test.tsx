@@ -65,6 +65,8 @@ const listTable = () => screen.getByRole('table', { name: '도움말 콘텐츠 �
 
 describe('도움말 콘텐츠 목록 — 쪽을 옮기는 동안의 갱신 표시', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     vi.clearAllMocks();
   });
 

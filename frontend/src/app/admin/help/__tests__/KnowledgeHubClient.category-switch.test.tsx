@@ -51,6 +51,8 @@ function renderHub() {
 
 describe('지식 허브 — 분류를 바꾸는 동안의 목록과 최근 활동', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     vi.clearAllMocks();
     mocks.query = 'tab=FAQ';
   });

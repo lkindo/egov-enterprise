@@ -45,7 +45,7 @@ test.describe('공개 포털', () => {
                 const adminSearch = adminPage.locator('input[placeholder*="검색"]').first();
                 await adminSearch.fill(faqQuestion);
                 await adminPage.keyboard.press('Enter');
-                await expect(adminPage.getByText(faqQuestion).first()).toBeVisible({ timeout: 15000 });
+                await expect(adminPage.getByRole('button', { name: `${faqQuestion} 상세 보기`, exact: true })).toBeVisible({ timeout: 15000 });
             });
             await test.step('User: Verify FAQ Visibility', async () => {
                 console.log(`>>> Verifying FAQ visibility for: ${faqQuestion}`);
@@ -55,7 +55,7 @@ test.describe('공개 포털', () => {
                 await expect(faqTab).toBeVisible({ timeout: 15000 });
                 await faqTab.click();
                 console.log(`>>> [FAQ] Checking visibility for: ${faqQuestion}`);
-                const faqItem = userPage.getByText(faqQuestion).first();
+                const faqItem = userPage.getByRole('button', { name: faqQuestion });
                 // Eventual consistency retry loop
                 for (let i = 0; i < 5; i++) {
                     const faqVisible = await faqItem
@@ -243,7 +243,7 @@ test.describe('도움말 관리', () => {
             });
             await test.step('Admin: Search and Verify', async () => {
                 await supportPage.searchManual(manualTitle);
-                await expect(page.getByText(manualTitle).first()).toBeVisible({ timeout: 15000 });
+                await expect(button(page, `${manualTitle} 수정`)).toBeVisible({ timeout: 15000 });
             });
         });
         test("질의응답을 등록하고 관리자 목록에서 검색한다", async ({ page }) => {
@@ -258,7 +258,7 @@ test.describe('도움말 관리', () => {
                 const searchInput = page.locator('input[placeholder*="검색"]').first();
                 await searchInput.fill(qnaTitle);
                 await page.keyboard.press('Enter');
-                await expect(page.getByText(qnaTitle).first()).toBeVisible({ timeout: 15000 });
+                await expect(page.getByRole('button', { name: `${qnaTitle} 상세 보기`, exact: true })).toBeVisible({ timeout: 15000 });
             });
         });
         // 도움말 콘텐츠(HPCM) 관리 화면의 목록·검색·새로고침·등록·수정·삭제를 화면에서 하고 서버 값으로 확인한다.
@@ -504,7 +504,7 @@ test.describe('콘텐츠 페이지', () => {
                 search.getByRole('button', { name: '조회' }).click(),
             ]);
             expect(filteredResponse.ok()).toBeTruthy();
-            await expect(userPage.getByText(`"${title}" 검색 결과 1건`, { exact: true })).toBeVisible();
+            await expect(userPage.getByTestId('work-list-toolbar')).toContainText('총 1건');
             await expect(userPage.getByRole('link', { name: title })).toBeVisible();
         });
         await test.step('Admin: 목록에서 주소로 찾아 그 페이지를 다시 고른다', async () => {

@@ -46,7 +46,7 @@ interface HelpGuideListProps {
 export function HelpGuideList({ tab, guides, loading, error, onRetry, searchKeyword }: HelpGuideListProps) {
   const copy = GUIDE_TAB_COPY[tab];
   if (error) {
-    return <ErrorStateDisplay error={error} onRetry={onRetry} className="bg-card border-2 border-dashed border-border" />;
+    return <ErrorStateDisplay error={error} onRetry={onRetry} className="bg-card border border-dashed border-border" />;
   }
   if (loading) {
     return <p role="status" className="py-12 text-center text-sm text-muted-foreground">{copy.loading}</p>;
@@ -55,17 +55,17 @@ export function HelpGuideList({ tab, guides, loading, error, onRetry, searchKeyw
     return (
       <EmptyStateDisplay
         message={emptyResultMessage(searchKeyword, copy.empty)}
-        className="bg-card border-2 border-dashed border-border"
+        className="bg-card border border-dashed border-border"
       />
     );
   }
   return (
-    <ul aria-label={copy.listLabel} className="space-y-4">
+    <ul aria-label={copy.listLabel} className="space-y-3">
       {guides.map((guide) => (
         <li key={guide.id}>
           <article
             aria-labelledby={`${tab}-title-${guide.id}`}
-            className="space-y-3 rounded-lg border-2 border-border/40 bg-card p-6"
+            className="space-y-2 rounded-lg border border-border bg-card p-5"
           >
             <h3 id={`${tab}-title-${guide.id}`} className="text-lg font-bold text-foreground">
               {guide.title}

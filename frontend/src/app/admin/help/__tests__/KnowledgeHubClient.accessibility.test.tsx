@@ -88,6 +88,8 @@ import KnowledgeHubClient from '../KnowledgeHubClient';
 
 describe('KnowledgeHubClient accessibility semantics', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     vi.clearAllMocks();
     harness.search = 'tab=FAQ';
     harness.statsLoading = false;

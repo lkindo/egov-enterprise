@@ -20,7 +20,11 @@ const READ_ONLY_PERMISSIONS = ['HELP_READ'];
 const FULL_PERMISSIONS = [...READ_ONLY_PERMISSIONS, 'HELP_CREATE', 'HELP_UPDATE', 'HELP_DELETE'];
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: auth.permissions, authorizationVersion: 'v1' } }) }));
-beforeEach(() => { auth.permissions = FULL_PERMISSIONS; });
+beforeEach(() => {
+  window.sessionStorage.clear();
+  window.localStorage.clear();
+  auth.permissions = FULL_PERMISSIONS;
+});
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: mocks.replace }),
@@ -48,16 +52,24 @@ vi.mock('@/services/foundation/system/HpcmAdminService', () => ({
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ title, actions, filter, totalCount, children }: {
+  WorkListPage: ({ title, actions, filter, totalCount, activeFilters = [], children }: {
     title: string;
     actions?: ReactNode;
     filter?: ReactNode;
     totalCount?: number;
+    activeFilters?: Array<{ id: string; label: string; onClear: () => void }>;
     children: ReactNode;
   }) => (
     <main>
       <h1>{title}</h1>
       <span data-testid="total-count">{totalCount === undefined ? '없음' : String(totalCount)}</span>
+      {activeFilters.length > 0 && (
+        <div data-testid="work-list-active-filters">
+          {activeFilters.map((chip) => (
+            <button key={chip.id} type="button" onClick={chip.onClear}>{chip.label}</button>
+          ))}
+        </div>
+      )}
       {actions}{filter}{children}
     </main>
   ),
@@ -115,11 +127,12 @@ function fillValidForm() {
 
 const renderClient = (props: Partial<Parameters<typeof HpcmClient>[0]> = {}) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const result = render(
     <QueryClientProvider client={client}>
       <HpcmClient initialData={{ list: [], total: 0 }} {...props} />
     </QueryClientProvider>,
   );
+  return { ...result, client };
 };
 
 describe('HpcmClient validation behavior', () => {
@@ -376,6 +389,46 @@ describe('도움말 콘텐츠 — 목록 조회', () => {
       const last = mocks.list.mock.calls[mocks.list.mock.calls.length - 1]![0];
       expect(last).toMatchObject({ keyword: '게시판', page: 1 });
     });
+  });
+
+  it('초안 배너·칩·IME 보호 Esc 초기화·세션 복원을 제공하고 0건 캐시 재조회 실패 시 복구 막대를 숨긴다', async () => {
+    mocks.list.mockResolvedValue({ list: [], total: 0, totalPage: 1 });
+    const { client, unmount } = renderClient({ initialData: { list: [ROW], total: 1 } });
+
+    const input = await screen.findByRole('textbox', { name: '도움말 명칭' });
+    fireEvent.change(input, { target: { value: '없는 도움말' } });
+    expect(screen.getByText('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+
+    await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: '없는 도움말', page: 1 })));
+    expect(within(screen.getByTestId('work-list-active-filters')).getByText('도움말 명칭: 없는 도움말')).toBeInTheDocument();
+    await screen.findByTestId('empty-recovery-bar');
+
+    // 캐시된 0건 데이터가 남은 상태에서 같은 키 재조회가 실패하면 !listError 가드가 복구 막대를 숨긴다.
+    // 앞서 캐시된 빈 검색어 쿼리가 단건 실패를 소비하지 않도록 활성 키만 정확히 재조회한다.
+    const activeListKey = ['admin-hpcm', '없는 도움말', 1, 10] as const;
+    mocks.list.mockRejectedValueOnce(new Error('재조회 실패'));
+    await act(async () => { await client.refetchQueries({ queryKey: activeListKey, exact: true }); });
+    const alert = await screen.findByText('재조회 실패');
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(screen.queryByTestId('empty-recovery-bar')).toBeNull();
+
+    // 복구 후 재마운트 시 세션 검색어가 복원된다.
+    mocks.list.mockResolvedValue({ list: [], total: 0, totalPage: 1 });
+    await act(async () => { await client.refetchQueries({ queryKey: activeListKey, exact: true }); });
+    await screen.findByTestId('empty-recovery-bar');
+    unmount();
+
+    renderClient({ initialData: { list: [ROW], total: 1 } });
+    const restoredInput = await screen.findByRole('textbox', { name: '도움말 명칭' });
+    expect(restoredInput).toHaveValue('없는 도움말');
+
+    // IME 조합 중 Esc 무시, 일반 Esc 초기화
+    fireEvent.keyDown(restoredInput, { key: 'Escape', isComposing: true });
+    expect(restoredInput).toHaveValue('없는 도움말');
+    fireEvent.keyDown(restoredInput, { key: 'Escape' });
+    await waitFor(() => expect(restoredInput).toHaveValue(''));
+    expect(screen.queryByTestId('empty-recovery-bar')).toBeNull();
   });
 });
 

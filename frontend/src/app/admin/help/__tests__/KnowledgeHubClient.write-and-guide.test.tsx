@@ -67,6 +67,8 @@ const writeEntry = () => screen.queryByText('글쓰기')?.closest('a, button') ?
 const metaSettled = () => waitFor(() => expect(mocks.getBoardMeta).toHaveBeenCalled());
 
 beforeEach(() => {
+  window.sessionStorage.clear();
+  window.localStorage.clear();
   vi.clearAllMocks();
   mocks.user = { id: 'u', permissions: ['BOARD_READ', 'BOARD_CREATE'], authorizationVersion: 'v1' };
   mocks.getArticles.mockResolvedValue({ list: [], total: 0 });
