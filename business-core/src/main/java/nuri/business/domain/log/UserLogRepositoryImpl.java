@@ -14,6 +14,7 @@ import nuri.foundation.core.persistence.VendorSqlDialect.UpsertColumn;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
@@ -103,9 +104,15 @@ public class UserLogRepositoryImpl implements UserLogRepositoryCustom {
         }
 
         cq.where(predicates.toArray(new Predicate[0]));
-        // pk_tb_user_log(ocrn_ymd, dmnd_user_id, mthd_nm, srvc_nm) 순서를 맞춰 페이지 경계를 고정한다.
-        cq.orderBy(cb.desc(root.get("ocrnYmd")), cb.desc(root.get("dmndUserId")),
-                cb.desc(root.get("mthdNm")), cb.desc(root.get("srvcNm")));
+        // pk_tb_user_log(ocrn_ymd, dmnd_user_id, mthd_nm, srvc_nm) 네 키를 같은 방향으로 함께 정렬해 페이지 경계를 고정한다.
+        Sort.Order ocrnYmdOrder = pageable.getSort().getOrderFor("ocrnYmd");
+        if (ocrnYmdOrder != null && ocrnYmdOrder.isAscending()) {
+            cq.orderBy(cb.asc(root.get("ocrnYmd")), cb.asc(root.get("dmndUserId")),
+                    cb.asc(root.get("mthdNm")), cb.asc(root.get("srvcNm")));
+        } else {
+            cq.orderBy(cb.desc(root.get("ocrnYmd")), cb.desc(root.get("dmndUserId")),
+                    cb.desc(root.get("mthdNm")), cb.desc(root.get("srvcNm")));
+        }
 
         TypedQuery<UserLog> query = entityManager.createQuery(cq);
         query.setFirstResult((int) offset);

@@ -27,12 +27,13 @@ export function useFullLogExportDialog(totalCount: number, onError: (message: st
 /**
  * 로그 목록 툴바의 '전체 결과 엑셀 다운로드' 버튼.
  */
-export function FullLogExportButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+export function FullLogExportButton({ onClick, disabled, children }: { onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
     <Button
       type="button"
       variant="outline"
       size="sm"
+      disabled={disabled}
       onClick={onClick}
       className="gap-2 border-primary/40 text-xs font-bold text-primary hover:bg-primary/5 hover:text-primary"
     >

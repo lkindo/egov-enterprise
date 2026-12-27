@@ -5824,7 +5824,7 @@ export interface paths {
         };
         /**
          * 사용자 활동 로그 목록
-         * @description 사용자명 부분일치 검색과 페이징을 지원한다. 검색 대상은 연관 사용자의 이름이다.
+         * @description 사용자명 부분일치 검색과 페이징을 지원한다. 검색 대상은 연관 사용자의 이름이다. 정렬은 sortBy=ocrnYmd(발생일자)와 sortDir(asc·desc)로 목록 전체에 걸리며 복합 기본키 4개 열을 같은 방향으로 정렬한다. 비우면 발생일자 최신순이고 그 밖의 값은 400 입니다.
          */
         get: operations["getUserLogList"];
         put?: never;
@@ -44711,6 +44711,8 @@ export interface operations {
                 size?: number;
                 searchKeywordFrom?: string;
                 searchKeywordTo?: string;
+                sortBy?: string;
+                sortDir?: string;
             };
             header?: never;
             path?: never;

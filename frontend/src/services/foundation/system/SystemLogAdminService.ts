@@ -68,7 +68,7 @@ class SystemLogAdminService extends ApiService {
       query: {
         ...normalizeLogSearchParams(search as SearchParams),
         ...(sortBy ? { sortBy } : {}),
-        ...(sortDir ? { sortDir } : {}),
+        ...(sortBy && sortDir ? { sortDir } : {}),
       },
       config,
     });
@@ -83,11 +83,7 @@ class SystemLogAdminService extends ApiService {
   }
 
   /**
-   * 로그인 로그 목록 조회
-   */
-  /**
-   * 로그인 로그 목록. [Wave 4 GAP-UI-001] `sortDir` 을 주면 접속일시(sortBy=crtDt)로 서버가 목록 전체를 정렬한다 — 주지 않으면
-   * 최신순이다. 다른 로그 목록은 서버 정렬을 받지 않는다.
+   * 로그인 로그 목록 조회. `sortDir` 을 주면 접속일시(sortBy=crtDt)로 서버가 목록 전체를 정렬하며, 주지 않으면 최신순이다.
    */
   async getLoginLogs(
     params: ({ page?: number; size?: number; searchWrd?: string } | SearchParams) & { sortDir?: 'asc' | 'desc' },
@@ -120,7 +116,7 @@ class SystemLogAdminService extends ApiService {
       query: {
         ...normalizeLogSearchParams(search),
         ...(sortBy ? { sortBy } : {}),
-        ...(sortDir ? { sortDir } : {}),
+        ...(sortBy && sortDir ? { sortDir } : {}),
       },
       config,
     });
@@ -130,9 +126,17 @@ class SystemLogAdminService extends ApiService {
   /**
    * 사용자 로그 목록 조회 (관리자용)
    */
-  async getUserLogs(params: SearchParams, config?: AxiosRequestConfig): Promise<PageResponse<UserLog>> {
+  async getUserLogs(
+    params: SearchParams & { sortBy?: 'ocrnYmd'; sortDir?: 'asc' | 'desc' },
+    config?: AxiosRequestConfig,
+  ): Promise<PageResponse<UserLog>> {
+    const { sortBy, sortDir, ...search } = params;
     const response = await this.executeGenerated(getUserLogListOperation, {
-      query: normalizeLogSearchParams(params),
+      query: {
+        ...normalizeLogSearchParams(search),
+        ...(sortBy ? { sortBy } : {}),
+        ...(sortBy && sortDir ? { sortDir } : {}),
+      },
       config,
     });
     return requirePageResponse<UserLog>(response, '로그');
@@ -150,7 +154,7 @@ class SystemLogAdminService extends ApiService {
       query: {
         ...normalizeLogSearchParams(search),
         ...(sortBy ? { sortBy } : {}),
-        ...(sortDir ? { sortDir } : {}),
+        ...(sortBy && sortDir ? { sortDir } : {}),
       },
       config,
     });

@@ -119,6 +119,12 @@ describe('SystemLogAdminService pagination contract', () => {
       'inqDt',
       'asc',
     ],
+    [
+      'user',
+      () => systemLogAdminService.getUserLogs({ page: 1, size: 10, sortBy: 'ocrnYmd', sortDir: 'asc' }),
+      'ocrnYmd',
+      'asc',
+    ],
   ])('forwards server sort parameters for %s logs', async (path, invoke, sortBy, sortDir) => {
     await invoke();
 
@@ -131,6 +137,20 @@ describe('SystemLogAdminService pagination contract', () => {
         }),
       }),
     );
+  });
+
+  it.each([
+    ['system', () => systemLogAdminService.getSystemLogs({ page: 1, size: 10, sortDir: 'asc' })],
+    ['web', () => systemLogAdminService.getWebLogs({ page: 1, size: 10, sortDir: 'desc' })],
+    ['privacy', () => systemLogAdminService.getPrivacyLogs({ page: 1, size: 10, sortDir: 'asc' })],
+    ['user', () => systemLogAdminService.getUserLogs({ page: 1, size: 10, sortDir: 'asc' })],
+  ])('omits orphan sortDir without sortBy for %s logs', async (path, invoke) => {
+    await invoke();
+
+    const [url, config] = clientGet.mock.calls[0] as [string, { params: Record<string, unknown> }];
+    expect(url).toBe(`admin/system/logs/${path}`);
+    expect(config.params).not.toHaveProperty('sortBy');
+    expect(config.params).not.toHaveProperty('sortDir');
   });
 
   it('uses the detail endpoints without list normalization', async () => {

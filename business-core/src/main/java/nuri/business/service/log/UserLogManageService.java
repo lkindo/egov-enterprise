@@ -6,6 +6,7 @@ import nuri.business.domain.log.UserLogRepository;
 import nuri.business.service.log.dto.UserLogDto;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,9 +37,13 @@ public class UserLogManageService extends BaseAbstractService {
      * — 여기서 버리면 화면이 보낸 기간이 조용히 무시된다.
      */
     public Page<UserLogDto> selectUserLogList(@NonNull BaseSearchDto searchDto) {
+        return selectUserLogList(searchDto, Sort.unsorted());
+    }
+
+    public Page<UserLogDto> selectUserLogList(@NonNull BaseSearchDto searchDto, @NonNull Sort sort) {
         // toPageable() 은 pageUnit 0 이하를 기본값 10 으로 수렴시켜, 잘못된 질의 파라미터 하나로 PageRequest 가 예외(500)를
         //   던지지 않게 한다.
-        Pageable pageable = searchDto.toPageable();
+        Pageable pageable = searchDto.toPageable(sort);
         return userLogRepository
                 .searchUserLogs(searchDto.getSearchKeyword(),
                         searchDto.getSearchKeywordFrom(), searchDto.getSearchKeywordTo(), pageable)

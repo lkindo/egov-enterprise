@@ -415,7 +415,8 @@ const CLUSTER_CASES: ClusterCase[] = [
     Component: SystemLogsUserClient,
     row: USER_ROW,
     method: 'getUserLogs',
-    sortKeys: { 발생일자: 'ocrnYmd', 요청자: 'dmndUserId', 서비스설명: 'srvcNm' },
+    sortKeys: { 요청자: 'dmndUserId', 서비스설명: 'srvcNm' },
+    serverSortKeys: { 발생일자: 'ocrnYmd' },
   },
   {
     name: 'WEB',
@@ -525,6 +526,7 @@ describe('logs cluster modernization (m-1): page-size opt-in and current-page so
 
   it.each([
     ['SYS', SystemLogsSystemClient, SYSTEM_ROW, 'getSystemLogs', 'ocrnYmd'],
+    ['USR', SystemLogsUserClient, USER_ROW, 'getUserLogs', 'ocrnYmd'],
     ['WEB', SystemLogsWebClient, WEB_ROW, 'getWebLogs', 'occrYmd'],
     ['PRV', SystemLogsPrivacyClient, PRIVACY_ROW, 'getPrivacyLogs', 'inqDt'],
   ] as const)(

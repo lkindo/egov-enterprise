@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -129,6 +130,47 @@ class UserLogRepositoryTest extends PersistenceTestSupport {
                         tuple("LOG_ALPHA", "betaMethod", "BetaService"));
         assertThat(third).extracting(UserLog::getDmndUserId, UserLog::getMthdNm, UserLog::getSrvcNm)
                 .containsExactly(tuple("LOG_ALPHA", "alphaMethod", "AlphaService"));
+    }
+
+    @Test
+    @DisplayName("발생일자 오름차순 정렬은 복합 기본키 네 열을 모두 같은 방향으로 반전한다")
+    void sortByOcrnYmdAscendingReversesAllFourPrimaryKeyColumns() {
+        entityManager.persist(User.builder().userId("alpha").userNm("Alpha").pswd("password")
+                .esntlId("LOG_ALPHA").build());
+        entityManager.persist(User.builder().userId("beta").userNm("Beta").pswd("password")
+                .esntlId("LOG_BETA").build());
+        userLogRepository.save(UserLog.builder().ocrnYmd("20261119").dmndUserId("LOG_ALPHA")
+                .srvcNm("AlphaService").mthdNm("alphaMethod").crtCnt(1).build());
+        logOnSameDay("LOG_ALPHA", "AlphaService", "alphaMethod");
+        logOnSameDay("LOG_BETA", "BetaService", "alphaMethod");
+        logOnSameDay("LOG_ALPHA", "BetaService", "betaMethod");
+        logOnSameDay("LOG_BETA", "BetaService", "betaMethod");
+        logOnSameDay("LOG_BETA", "AlphaService", "betaMethod");
+        entityManager.flush();
+        entityManager.clear();
+
+        Page<UserLog> desc = userLogRepository.searchUserLogs(
+                null, "2026-11-19", "2026-11-20", PageRequest.of(0, 10));
+        Page<UserLog> asc = userLogRepository.searchUserLogs(
+                null, "2026-11-19", "2026-11-20",
+                PageRequest.of(0, 10, Sort.by(Sort.Order.asc("ocrnYmd"))));
+
+        assertThat(desc).extracting(UserLog::getOcrnYmd, UserLog::getDmndUserId, UserLog::getMthdNm, UserLog::getSrvcNm)
+                .containsExactly(
+                        tuple("20261120", "LOG_BETA", "betaMethod", "BetaService"),
+                        tuple("20261120", "LOG_BETA", "betaMethod", "AlphaService"),
+                        tuple("20261120", "LOG_BETA", "alphaMethod", "BetaService"),
+                        tuple("20261120", "LOG_ALPHA", "betaMethod", "BetaService"),
+                        tuple("20261120", "LOG_ALPHA", "alphaMethod", "AlphaService"),
+                        tuple("20261119", "LOG_ALPHA", "alphaMethod", "AlphaService"));
+        assertThat(asc).extracting(UserLog::getOcrnYmd, UserLog::getDmndUserId, UserLog::getMthdNm, UserLog::getSrvcNm)
+                .containsExactly(
+                        tuple("20261119", "LOG_ALPHA", "alphaMethod", "AlphaService"),
+                        tuple("20261120", "LOG_ALPHA", "alphaMethod", "AlphaService"),
+                        tuple("20261120", "LOG_ALPHA", "betaMethod", "BetaService"),
+                        tuple("20261120", "LOG_BETA", "alphaMethod", "BetaService"),
+                        tuple("20261120", "LOG_BETA", "betaMethod", "AlphaService"),
+                        tuple("20261120", "LOG_BETA", "betaMethod", "BetaService"));
     }
 
     @Test
