@@ -97,7 +97,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 | [quality-evaluation-rubric.md](03-guides/quality-evaluation-rubric.md) | 소스 실측 품질 평가의 고정 채점표(분야·가중치·종합식·도메인 표)와 감점 전에 대조할 판정 목록(결함 아님·알려진 한계·하지 않기로 한 것·실측 사실), 보고 형식 |
 | [harness-improvement-pilot.md](03-guides/harness-improvement-pilot.md) | 통합 검증 비용 비교와 시각 회귀 사례의 행동 평가 방법·한계 |
 | [design-to-deliverables-guide.md](03-guides/design-to-deliverables-guide.md) | 설계 검토 예산·패턴 갤러리·토큰 키트·등록 점검기·감리·검수 입력 자료 초안 내보내기의 쓰임과 증거 경계, 공공 SW 규범 대응, 앞단 요구사항 작업공간(`P0~P5`)·에이전트 지시 플레이북 |
-| [requirements-workspace-guide.md](03-guides/requirements-workspace-guide.md) | 요구사항 스튜디오(문서 → 요구사항 → 산출물 → 스토리)와 이전 화면의 AI 판독·검수·복구 경계(ADR-0050~0053·0055·0056·0058) |
+| [requirements-workspace-guide.md](03-guides/requirements-workspace-guide.md) | 요구사항 스튜디오(문서 → 요구사항 → 산출물 → 개발 작업)와 이전 화면의 AI 판독·검수·복구 경계(ADR-0050~0053·0055·0056·0058) |
 | [governance-review-lifecycle.md](03-guides/governance-review-lifecycle.md) | 실제 시계 검토 보고, 기관 도입 preflight, 프로필 원장·메모리 투영과 무결성, 독립 이관 검증 |
 | [testing-guide.md](03-guides/testing-guide.md) | **테스트 SSOT** — 단위/통합/E2E 전략 |
 | [e2e-test-guide.md](03-guides/e2e-test-guide.md) | E2E 운영 Runbook |

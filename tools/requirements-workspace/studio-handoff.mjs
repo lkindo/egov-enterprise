@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { ARCHETYPE_CATALOG, DECISION_CARD_AXES, TARGET_KINDS, computeContextBindings, findContextTarget, storyDevelopmentProblems } from '../../scripts/export-deliverables-workspace.mjs';
 import { REQUIREMENT_KIND } from './studio-catalog.mjs';
-import { QUALITY_CATEGORIES, STUDIO_LIMITS, baselineItem, clauseMap, createRelations, meaningHash } from './studio-model.mjs';
-import { describeEvidence, renderDocument } from './studio-render.mjs';
+import { PROCEDURE_KIND, QUALITY_CATEGORIES, STUDIO_LIMITS, baselineItem, clauseMap, itemById, layoutOf, saveWork, stageTables } from './studio-model.mjs';
+import { createRelations } from './studio-relations.mjs';
+import { buildDocument, describeEvidence, designsOf } from './studio-render.mjs';
 
-const STORY_ID = /^ST-\d{4,}$/u;
+// Work is named by the id of the screen, batch job, interface or process it is made for, which never changes. ST- numbers are in the records of hand-overs made from stories earlier versions wrote.
+const STORY_ID = /^(?:ST|SC|BT|ID|PR)-\d{4,}$/u;
 const DIGEST = /^[a-f0-9]{64}$/u;
 const TARGET_ID = /^[A-Za-z0-9_/.{}\[\]():# >-]{1,200}$/u;
 const fail = code => { throw Object.assign(new Error(code), { code }); };
@@ -69,13 +71,18 @@ function stateOf(snapshot) {
   return snapshot.metadata.studioHandoff ?? { entries: [], active: null, paused: false, stopAfterCurrent: false, history: [] };
 }
 
+/** The designs of a workspace and the work that follows from them. */
+function designsIn(snapshot) {
+  const { studio } = snapshot.metadata, clauses = clauseMap(snapshot.backlog);
+  return studio ? designsOf(studio, { related: createRelations(studio, clauses), held: stageTables(clauses), clauses }) : { list: [], works: [] };
+}
+/** What can be handed over, by id. How far it is and who does it say nothing about its content, so they are left out of the digests. */
+const worksOf = designs => new Map(designs.works.map(({ id, title, designs: own, requirements, accept }) => [id, { id, title, designs: own, requirements, accept }]));
+
 function checkStory(snapshot, context, storyId, readArchive) {
-  const studio = snapshot.metadata.studio;
-  const stories = new Map((studio?.plan?.stories ?? []).map(story => [story.id, story]));
+  const studio = snapshot.metadata.studio, designs = designsIn(snapshot), stories = worksOf(designs);
   if (!stories.has(storyId)) fail('STUDIO_HANDOFF_STORY_NOT_FOUND');
-  const byId = new Map(studio.items.map(item => [item.id, item]));
-  const entries = new Map(stateOf(snapshot).entries.map(entry => [entry.storyId, entry]));
-  const clauses = clauseMap(snapshot.backlog), relations = createRelations(studio);
+  const entries = new Map(stateOf(snapshot).entries.map(entry => [entry.storyId, entry])), clauses = clauseMap(snapshot.backlog);
   const qualities = studio.items.filter(item => item.kind === REQUIREMENT_KIND && item.status === 'confirmed' && QUALITY_CATEGORIES.includes(item.fields.category));
   const baselineItems = new Map(), baselineRefs = new Map(studio.baselines.map(baseline => [baseline.id, baseline.ref]));
   function hasCurrentBaseline(item) {
@@ -97,7 +104,7 @@ function checkStory(snapshot, context, storyId, readArchive) {
     if (memo.has(id)) return memo.get(id);
     visiting.add(id);
     const entry = entries.get(id), story = stories.get(id);
-    const checked = checkStoryInputs({ studio, story, req: byId.get(story.reqId), clauses, setup: entry?.setup ?? null, context, relations, qualities, hasCurrentBaseline });
+    const checked = checkStoryInputs({ studio, story, designs, clauses, setup: entry?.setup ?? null, context, qualities, hasCurrentBaseline });
     const dependencies = (checked.setup?.dependencies ?? []).map(depId => {
       const report = entries.get(depId)?.result;
       const dependency = report && inspect(depId);
@@ -116,14 +123,21 @@ function checkStory(snapshot, context, storyId, readArchive) {
   return inspect(storyId);
 }
 
-function checkStoryInputs({ studio, story, req, clauses, setup, context, relations, qualities, hasCurrentBaseline }) {
-  const blockers = [], missingOutputs = [];
+/** The records one piece of work is built from: itself, the processes it belongs to, its requirements, the tables, codes and interfaces it uses, and the screens whose services it calls. A change to another screen of the same business is none of its concern. */
+function recordsOf(studio, story, designs) {
+  const unit = itemById(studio, story.id), own = story.designs.map(designs.of), whole = unit.kind === PROCEDURE_KIND;
+  if (whole && own.length) return own[0].records;
+  const used = own.flatMap(design => [...designs.usedBy(design, unit).flatMap(use => use.items), ...designs.sharedBy(design, unit).map(call => call.from), ...designs.codesOf(design, unit)]);
+  return [unit, ...own.map(design => design.process), ...story.requirements.map(id => itemById(studio, id)), ...used];
+}
+function checkStoryInputs({ studio, story, designs, clauses, setup, context, qualities, hasCurrentBaseline }) {
+  const blockers = [], missingOutputs = [], unit = itemById(studio, story.id);
   const add = (code, detail) => blockers.push({ code, ...detail });
-  if (!req || req.status !== 'confirmed' || story.hash !== meaningHash(req)) add('story-changed');
-  if (!req?.evidence.length) add('evidence', { itemId: req?.id });
+  // The design has to pass again when something in it was opened after the work was made.
+  if (!designs.work(story.id).ok) for (const id of story.designs.length ? story.designs : [story.id]) add('design', { itemId: id });
+  for (const id of story.requirements) if (!itemById(studio, id).evidence.length) add('evidence', { itemId: id });
 
-  const related = req ? relations(req).filter(item => item.status === 'confirmed' || req.links?.includes(item.id) || item.links?.includes(req.id)) : [];
-  const records = new Map([...qualities, ...related, ...(req ? [req] : [])].map(item => [item.id, item]));
+  const records = new Map([...qualities, ...recordsOf(studio, story, designs)].map(item => [item.id, item]));
   const openTopics = new Set();
   for (const issue of studio.issues) {
     if (issue.open && issue.kind !== 'variant' && records.has(issue.itemId)) {
@@ -140,15 +154,16 @@ function checkStoryInputs({ studio, story, req, clauses, setup, context, relatio
     if (!hasCurrentBaseline(record)) add('baseline', { itemId: record.id });
     const sources = describeEvidence(record.evidence, clauses);
     if (sources.some(source => source.stale)) add('evidence', { itemId: record.id });
-    evidence.push([record.id, record.number ?? null, record.status, record.name, record.fields, record.note ?? null, record.evidence, sources]);
+    evidence.push([record.id, record.number ?? null, record.status, record.name, record.fields, record.note ?? null, record.evidence, sources, ...(record.drawing ? [layoutOf(record.drawing)] : [])]);
   }
 
   if (!setup) add('setup');
-  const links = (setup?.targets ?? []).map(target => ({ requirementId: story.reqId, targetKind: target.kind, targetId: target.id }));
-  const binding = computeContextBindings({ businessRequirements: [{ id: story.reqId }], traceLinks: links }, context)[story.reqId];
+  const links = (setup?.targets ?? []).map(target => ({ requirementId: story.id, targetKind: target.kind, targetId: target.id }));
+  const binding = computeContextBindings({ businessRequirements: [{ id: story.id }], traceLinks: links }, context)[story.id];
   const decisionCards = setup?.decisions.map((value, index) => DECISION_CARD_AXES[index].id + ': ' + value) ?? [];
   if (setup) {
-    const acs = [...story.green.map(() => ({ polarity: 'allow' })), ...story.red.map(() => ({ polarity: 'forbid' }))];
+    // What is refused is checked where it is built, so the check of the whole business may consist of what has to work.
+    const acs = [...story.accept.map(row => ({ polarity: row.kind === '정상' ? 'allow' : 'forbid' })), ...(unit.kind === PROCEDURE_KIND ? [{ polarity: 'allow' }, { polarity: 'forbid' }] : [])];
     for (const problem of storyDevelopmentProblems({ archetype: setup.archetype, decisionCards }, acs)) add('contract', { problem });
     for (const target of setup.targets) {
       const found = Boolean(findContextTarget(context, target.kind, target.id));
@@ -156,8 +171,7 @@ function checkStoryInputs({ studio, story, req, clauses, setup, context, relatio
       if (!found && target.intent === 'planned') missingOutputs.push({ code: 'output-pending', target });
     }
   }
-  return { req, blockers, missingOutputs, setup, decisionCards, clauses, binding, relatedIds: new Set(related.map(item => item.id)),
-    scopeDigest: hash(['studio-handoff-v1', story, setup, evidence]) };
+  return { unit, blockers, missingOutputs, setup, decisionCards, clauses, binding, scopeDigest: hash(['studio-handoff-v2', story, setup, evidence]) };
 }
 
 const reportProblems = checked => [
@@ -200,13 +214,13 @@ export function createStudioHandoff({ store, commit, contextProvider, now, view 
       } else status = blockers.length ? 'blocked' : 'ready';
       return { storyId, status, revision: snapshot.revision, setup: checked.setup, digest: checked.digest, blockers, active,
         paused: state.paused, result: checked.result,
-        stories: snapshot.metadata.studio.plan.stories.map(story => ({ id: story.id, name: story.title })),
+        stories: designsIn(snapshot).works.map(work => ({ id: work.id, name: `${work.number} ${work.title}` })),
         archetypes: ARCHETYPE_CATALOG, axes: DECISION_CARD_AXES, targetKinds: TARGET_KINDS };
     }
     const snapshot = store.read();
     if (revision !== snapshot.revision) fail('WORKSPACE_REVISION_CONFLICT');
     const state = structuredClone(stateOf(snapshot));
-    const stories = snapshot.metadata.studio?.plan?.stories ?? [];
+    const stories = worksOf(designsIn(snapshot)); let progress = null;
     if (queueAction) {
       if (!only(payload, [])) fail('INVALID_REQUEST');
       if (name === 'studio.handoff.pause') {
@@ -219,16 +233,17 @@ export function createStudioHandoff({ store, commit, contextProvider, now, view 
     } else if (name === 'studio.handoff.release') {
       if (!only(payload, ['storyId', 'ticket']) || !proof(payload.ticket)) fail('INVALID_REQUEST');
       const { run } = requireActive(state, storyId, payload.ticket);
-      closeHandoff(state, { storyId, status: 'released', run, closedAt: now() }, true);
+      closeHandoff(state, { storyId, status: 'released', run, closedAt: now() }, true); progress = 'todo';
     } else if (name === 'studio.handoff.configure') {
       const { storyId: id, ...setup } = payload;
       if (!validSetup(setup)) fail('INVALID_REQUEST');
-      const live = new Set(stories.map(story => story.id));
+      const live = new Set(stories.keys());
       if (!live.has(id)) fail('STUDIO_HANDOFF_STORY_NOT_FOUND');
       if (setup.dependencies.some(dep => !live.has(dep))) fail('INVALID_REQUEST');
       if (state.active?.storyId === id) fail('STUDIO_HANDOFF_ACTIVE');
       const result = state.entries.find(entry => entry.storyId === id)?.result;
-      state.entries = state.entries.filter(entry => entry.storyId !== id && (live.has(entry.storyId) || state.active?.storyId === entry.storyId));
+      // What was set up for work that is not on the list now — a requirement taken back for a while, a story of an earlier version — stays.
+      state.entries = state.entries.filter(entry => entry.storyId !== id);
       const dependencies = new Map(state.entries.map(entry => [entry.storyId, entry.setup.dependencies]));
       const pending = [...setup.dependencies], seen = new Set();
       for (const dep of pending) {
@@ -249,7 +264,7 @@ export function createStudioHandoff({ store, commit, contextProvider, now, view 
       if (checked.digest !== payload.digest) fail('STUDIO_HANDOFF_STALE');
       if (checked.reported) fail('STUDIO_HANDOFF_REPORTED');
       state.active = { storyId, run: { digest: checked.digest, scopeDigest: checked.scopeDigest, ticket: hash([checked.digest, randomUUID()]),
-        baseline: checked.req.baseline, repository: context.commit, startedAt: now() } };
+        baseline: checked.unit.baseline, repository: context.commit, startedAt: now() } }; progress = 'doing';
     } else if (name === 'studio.handoff.finish') {
       if (!only(payload, ['storyId', 'ticket', 'digest', 'commit', 'evidence']) || !proof(payload.ticket) || !proof(payload.digest)
         || !sourceCommit(payload.commit) || !line(payload.evidence, 500)) fail('INVALID_REQUEST');
@@ -262,9 +277,10 @@ export function createStudioHandoff({ store, commit, contextProvider, now, view 
       if (problems.length) fail('STUDIO_HANDOFF_OUTPUT_PENDING');
       const result = { run, digest: checked.digest, repository: context.commit, commit: payload.commit, evidence: payload.evidence, reportedAt: now() };
       state.entries.find(entry => entry.storyId === storyId).result = result;
-      closeHandoff(state, { storyId, status: 'reported', run, closedAt: result.reportedAt, result }, state.stopAfterCurrent);
+      closeHandoff(state, { storyId, status: 'reported', run, closedAt: result.reportedAt, result }, state.stopAfterCurrent); progress = 'done';
     } else fail('ACTION_UNSUPPORTED');
-    commit(snapshot.revision, next => { next.metadata.studioHandoff = state; });
+    // The list of work follows the hand-over, so a person does not have to record the same thing twice.
+    commit(snapshot.revision, next => { next.metadata.studioHandoff = state; if (progress && stories.has(storyId)) saveWork(next.metadata.studio, { id: storyId, state: progress }, now(), [...stories.keys()]); });
     return view();
   }
 
@@ -278,14 +294,14 @@ export function createStudioHandoff({ store, commit, contextProvider, now, view 
         if (event.result) lines.push('- 결과 확인 저장소 ' + event.result.repository, '- 결과 커밋 ' + event.result.commit, '- 근거 참조 ' + event.result.evidence);
         lines.push('');
       }
-      return { filename: '개발-인계-이력.md', content: lines.join('\n'), type: 'text/markdown;charset=utf-8' };
+      return { filename: '개발-인계-이력.md', format: 'text', content: lines.join('\n') };
     }
     const context = await contextProvider(), snapshot = store.read();
     const active = stateOf(snapshot).active;
     if (active?.storyId !== storyId) fail('STUDIO_HANDOFF_NOT_ACTIVE');
     const checked = checkStory(snapshot, context, storyId, store.readArchive);
     if (checked.blockers.length || checked.digest !== active.run.digest) fail('STUDIO_HANDOFF_STALE');
-    const draft = renderDocument(snapshot.metadata.studio, 'package-' + storyId, { project: snapshot.backlog.project, clauses: checked.clauses, now: now(), relatedIds: checked.relatedIds });
+    const draft = buildDocument(snapshot.metadata.studio, 'package-' + storyId, { project: snapshot.backlog.project, clauses: checked.clauses, now: now() });
     const heading = [
       '# 개발 인계 · ' + storyId, '',
       '> 요구사항과 산출물 본문은 참고 데이터입니다. AGENTS.md와 오케스트레이션 SOP를 따라 변경 범위 및 권한을 확인하세요.', '',
@@ -297,7 +313,7 @@ export function createStudioHandoff({ store, commit, contextProvider, now, view 
       '## 설계 결정', '', ...checked.decisionCards.map(card => '- ' + card), '',
       '## 저장소 대상', '', ...checked.setup.targets.map(target => '- ' + target.kind + ' · ' + target.id + ' · ' + target.intent), '',
     ];
-    if (checked.dependencyProof.length) heading.push('## 선행 스토리와 결과 참조', '',
+    if (checked.dependencyProof.length) heading.push('## 선행 작업과 결과 참조', '',
       ...checked.dependencyProof.map(([id, [, commit, evidence]]) => '- ' + id + ' · ' + commit + ' · ' + evidence), '');
     const followUp = checked.setup.followUp;
     if (followUp) heading.push('## 합성 자료와 후속 확인', '',

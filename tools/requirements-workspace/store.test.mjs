@@ -153,6 +153,12 @@ test('a process interruption between file replacements recovers the complete tra
   assert.equal(existsSync(join(workspace, '.requirements-ui.transaction.json')), false);
 });
 
+test('the tool\'s own record is stored without layout, while the exchange file stays readable', (t) => {
+  const { workspace } = fixture(t), lines = name => readFileSync(join(workspace, name), 'utf8').trim().split('\n').length;
+  assert.equal(lines('requirements-ui.json'), 1);
+  assert.ok(lines('backlog.json') > 1);
+});
+
 test('recovery refuses unrelated edits instead of erasing them', (t) => {
   const { workspace, store } = fixture(t);
   store.close();

@@ -125,7 +125,7 @@ test('page admission binding rejects old prefix bypass, wrong casing input, disa
     ['!canEnterRegisteredPage(pathname, authorization)', '(!isUserAccessible && !canEnterRegisteredPage(pathname, authorization))'],
     ['canEnterRegisteredPage(pathname, authorization)', 'canEnterRegisteredPage(normalizedPath, authorization)'],
     ['return denied;', 'return nextWithCsp();'],
-    ['await loadPageAuthorization(accessToken, userSubject)', 'cachedAuthorization'],
+    ['await loadPageAuthorization(accessToken, userSubject, request.headers)', 'cachedAuthorization'],
     // [2026-11-08] /admin 밖의 권한 등록 화면을 게이트에서 빼거나, 편입 판정을 가져오지 않으면 막는다.
     [' || requiresRegisteredPermission(pathname)', ''],
     ['loadPageAuthorization, requiresRegisteredPermission }', 'loadPageAuthorization }'],
