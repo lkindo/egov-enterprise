@@ -1,4 +1,5 @@
 import { Page, expect } from '@playwright/test';
+import { waitForHydration } from '../fixtures/hydration';
 
 export class SupportPage {
     constructor(private page: Page) {}
@@ -52,6 +53,7 @@ export class SupportPage {
 
     async searchManual(keyword: string) {
         const searchInput = this.page.locator('input[placeholder*="검색"]').first();
+        await waitForHydration(searchInput);
         await searchInput.fill(keyword);
         await this.page.keyboard.press('Enter');
         await expect(searchInput).toHaveValue(keyword);

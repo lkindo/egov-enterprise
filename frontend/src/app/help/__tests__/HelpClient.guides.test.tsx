@@ -144,4 +144,41 @@ describe('HelpClient 도움말·온라인 매뉴얼 열람', () => {
     release();
     expect(await screen.findByText('아직 등록된 온라인 매뉴얼이 없습니다.')).toBeInTheDocument();
   });
+
+  it('도움말 탭은 navigation 슬롯에 있고 지우기 버튼·IME 보호 Esc·접힘 칩·0건 복구 막대를 제공하며 오류 시 복구 막대를 숨긴다', async () => {
+    harness.getHelpGuides.mockResolvedValue(page([]));
+    const user = userEvent.setup();
+    render(<HelpClient />);
+
+    const tablist = screen.getByRole('tablist', { name: '도움말 구분' });
+    expect(tablist.closest('header')).toBeNull();
+    await user.click(within(tablist).getByRole('tab', { name: /^도움말$/ }));
+    expect(await screen.findByText('아직 등록된 도움말이 없습니다.')).toBeInTheDocument();
+
+    const searchInput = screen.getByRole('textbox', { name: '도움말 키워드 검색' });
+    fireEvent.change(searchInput, { target: { value: '결재' } });
+    await waitFor(() => expect(harness.getHelpGuides).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: '결재' })));
+    expect(within(screen.getByTestId('work-list-active-filters')).getByText('검색어: 결재')).toBeInTheDocument();
+    expect(await screen.findByTestId('empty-recovery-bar')).toBeInTheDocument();
+
+    // IME 조합 중 Esc 무시
+    fireEvent.keyDown(searchInput, { key: 'Escape', isComposing: true });
+    expect(searchInput).toHaveValue('결재');
+
+    // 일반 Esc 초기화
+    fireEvent.keyDown(searchInput, { key: 'Escape' });
+    await waitFor(() => expect(searchInput).toHaveValue(''));
+    expect(screen.queryByTestId('empty-recovery-bar')).toBeNull();
+
+    // 지우기 버튼 클릭
+    fireEvent.change(searchInput, { target: { value: '오류' } });
+    await user.click(screen.getByRole('button', { name: '검색어 지우기' }));
+    expect(searchInput).toHaveValue('');
+
+    // 조회 오류 시 0건 복구 막대를 숨긴다.
+    harness.getHelpGuides.mockRejectedValueOnce(new Error('조회 실패'));
+    fireEvent.change(searchInput, { target: { value: '장애' } });
+    expect(await screen.findByText('도움말을 불러오지 못했습니다.')).toBeInTheDocument();
+    expect(screen.queryByTestId('empty-recovery-bar')).toBeNull();
+  });
 });

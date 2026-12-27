@@ -4,9 +4,12 @@ import { useCallback, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { helpKeys } from '@/queries/help-keys';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { hpcmAdminService, Hpcm } from '@/services/foundation/system/HpcmAdminService';
 import { Plus, BookOpen, ShieldCheck, Edit2, Trash2, Loader2 } from 'lucide-react';
@@ -82,6 +85,8 @@ const HPCM_FORM_LABELS = {
 type HpcmFormValues = z.infer<typeof hpcmSchema>;
 
 const DEFAULT_PAGE_SIZE = 10;
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
+const HPCM_LIST_DEFAULTS = { keyword: '', pageUnit: DEFAULT_PAGE_SIZE };
 
 /**
  * 목록 정렬 키.
@@ -126,8 +131,13 @@ export default function HpcmClient({
   const deletingRef = useRef(false);
   const [deletingSn, setDeletingSn] = useState<number | null>(null);
 
-  const [keyword, setKeyword] = useState('');
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [listState, updateListState] = useSessionListState('system-hpcm', HPCM_LIST_DEFAULTS);
+  const keyword = listState.keyword;
+  const pageSize = (PAGE_SIZE_OPTIONS as readonly number[]).includes(listState.pageUnit)
+    ? listState.pageUnit
+    : DEFAULT_PAGE_SIZE;
+  const [resetToken, setResetToken] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [page, setPage] = useState(() => {
     const raw = Number(searchParams.get('page'));
     return Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 1;
@@ -143,7 +153,7 @@ export default function HpcmClient({
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  const { data, isPending: isListPending, isError, error, refetch, isFetching, isPlaceholderData } = useQuery({
+  const hpcmQuery = useQuery({
     queryKey: ['admin-hpcm', keyword, page, pageSize],
     // 서버는 1부터 세는 page 를 읽는다(ADR-0036).
     queryFn: () => hpcmAdminService.getHpcmList({
@@ -170,6 +180,14 @@ export default function HpcmClient({
         }
       : undefined,
   });
+  const { data, isPending: isListPending, isError, error, refetch, isFetching, isPlaceholderData } = hpcmQuery;
+  const isClamping = useQueryPageClamp({
+    query: hpcmQuery,
+    page,
+    size: pageSize,
+    keyForPage: (targetPage) => ['admin-hpcm', keyword, targetPage, pageSize] as const,
+    onPageChange: goToPage,
+  });
 
   const hpcmList = data?.list ?? [];
   // 서버 렌더의 실패는 화면이 다시 조회해 결과를 얻기 전까지만 쓴다 — 계속 앞세우면 다시 불러온 목록 위에 오류가 남는다.
@@ -177,6 +195,16 @@ export default function HpcmClient({
     ? (error as Error)
     : (data === undefined && !isListPending && fetchError ? new Error(fetchError) : null);
   const isWritePending = savePending || deletingSn !== null;
+  const handleResetAll = () => {
+    setResetToken((token) => token + 1);
+    updateListState({ keyword: '' });
+    goToPage(1);
+  };
+  const activeFilters: ActiveFilterChip[] = keyword
+    ? [{ id: 'keyword', label: `도움말 명칭: ${keyword}`, onClear: handleResetAll }]
+    : [];
+  const showRecovery = !isListPending && !isClamping && !isPlaceholderData && !listError
+    && data !== undefined && hpcmList.length === 0 && keyword !== '';
 
   const form = useAppForm(hpcmSchema, {
     defaultValues: {
@@ -283,15 +311,13 @@ export default function HpcmClient({
     {
       header: '콘텐츠 설명',
       accessor: (item) => (
-        <div className="flex items-center gap-5 py-4">
-          <div className="w-12 h-12 rounded-lg bg-surface-inverse flex items-center justify-center text-white/40 shadow-xl">
-            <BookOpen size={18} aria-hidden="true" />
-          </div>
-          <div className="flex flex-col gap-1 text-left">
-            <span className="px-3 py-1 bg-muted text-foreground rounded-lg text-xs font-bold tracking-tight border border-border w-fit">
+        <div className="flex items-center gap-3 py-1">
+          <BookOpen size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+          <div className="flex min-w-0 flex-col gap-1 text-left">
+            <span className="w-fit rounded border border-border bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
               {item.hlpSeCd || 'SYSTEM'}
             </span>
-            <span className="font-bold tracking-tighter text-foreground text-md uppercase leading-tight mt-1">{item.hlpDfn}</span>
+            <span className="font-semibold leading-snug text-foreground">{item.hlpDfn}</span>
           </div>
         </div>
       )
@@ -299,11 +325,11 @@ export default function HpcmClient({
     {
       header: 'ID / 레퍼런스',
       accessor: (item) => (
-        <span className="text-xs font-bold text-muted-foreground tracking-[0.3em] font-mono ">
+        <span className="whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground">
           SN: {item.hlpSn}
         </span>
       ),
-      className: 'w-48'
+      className: 'w-40'
     },
     {
       header: '요약 설명',
@@ -359,6 +385,7 @@ export default function HpcmClient({
       description="시스템 가이드와 도움말 콘텐츠를 등록·관리합니다. 등록한 도움말은 로그인한 사용자 누구나 도움말 화면의 도움말 탭에서 읽습니다."
       breadcrumbItems={[{ label: '관리 센터' }, { label: '콘텐츠 운영' }, { label: '도움말 콘텐츠 관리' }]}
       filterStateKey="system-hpcm"
+      activeFilters={activeFilters}
       // 종전에는 현재 페이지의 행 수(항상 10)를 총건수로 내놨다. 서버가 주는 전체 건수를 쓴다.
       totalCount={listError ? undefined : data?.total}
       actions={
@@ -384,10 +411,16 @@ export default function HpcmClient({
         // 서버는 hlpDfn(도움말 명칭)만 검색한다 — 라벨이 그 범위를 그대로 말한다(카탈로그 G15).
         <KeywordFilter
           label="도움말 명칭"
+          searchHint="도움말 명칭에서 대소문자를 구분해 검색합니다."
           placeholder="도움말 명칭으로 검색"
           value={keyword}
-          onSearch={(next) => { setKeyword(next); goToPage(1); }}
-          onReset={() => { setKeyword(''); goToPage(1); }}
+          resetToken={resetToken}
+          inputRef={searchInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
+          onSearch={(next) => { updateListState({ keyword: next }); goToPage(1); }}
+          onReset={handleResetAll}
         />
       }
     >
@@ -395,7 +428,7 @@ export default function HpcmClient({
         accessibleLabel="도움말 콘텐츠 목록"
         columns={columns}
         data={hpcmList}
-        loading={isListPending}
+        loading={isListPending || isClamping}
         refreshing={isPlaceholderData && isFetching}
         error={listError}
         onRetry={() => { void refetch(); }}
@@ -405,10 +438,18 @@ export default function HpcmClient({
           currentPage: page,
           totalPages: data?.totalPage || 1,
           pageSize,
-          onPageSizeChange: (size) => { setPageSize(size); goToPage(1); },
+          pageSizeOptions: [...PAGE_SIZE_OPTIONS],
+          onPageSizeChange: (size) => { updateListState({ pageUnit: size }); goToPage(1); },
           onPageChange: goToPage,
         }}
       />
+      {showRecovery && (
+        <EmptyRecoveryBar
+          className="mt-3"
+          focusTargetRef={searchInputRef}
+          onResetAll={handleResetAll}
+        />
+      )}
 
       <StandardModal
         isOpen={isModalOpen}
@@ -416,16 +457,16 @@ export default function HpcmClient({
         title={mode === 'edit' ? '도움말 콘텐츠 수정' : '도움말 콘텐츠 등록'}
         maxWidth="xl"
         footer={
-          <div className="flex w-full gap-4">
-            <Button variant="outline" type="button" disabled={savePending} onClick={closeModal} className="flex-1 rounded-lg font-bold text-xs border-2">취소</Button>
+          <div className="flex w-full justify-end gap-2">
+            <Button variant="outline" type="button" disabled={savePending} onClick={closeModal}>취소</Button>
             <Button
               type="submit"
               form="hpcm-create-form"
               disabled={savePending}
               aria-busy={savePending || undefined}
-              className="flex-[2] bg-surface-inverse border-none text-surface-inverse-foreground rounded-lg font-bold text-xs shadow-2xl flex items-center justify-center gap-3 hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-colors group"
+              className="gap-2"
             >
-              <ShieldCheck size={18} strokeWidth={3} aria-hidden="true" className="text-primary dark:text-primary-foreground group-hover:text-primary-foreground transition-colors" />
+              <ShieldCheck size={16} aria-hidden="true" />
               {savePending
                 ? (mode === 'edit' ? '수정 중…' : '등록 중…')
                 : (mode === 'edit' ? '수정 저장' : '최종 등록')}

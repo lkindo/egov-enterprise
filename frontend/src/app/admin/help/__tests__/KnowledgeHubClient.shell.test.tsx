@@ -50,6 +50,8 @@ const tabNames = () => within(screen.getByRole('tablist', { name: '지식 카테
   .map((element) => [element.querySelector('span span')?.textContent, element.getAttribute('aria-selected')]);
 
 beforeEach(() => {
+  window.sessionStorage.clear();
+  window.localStorage.clear();
   vi.clearAllMocks();
   mocks.getArticles.mockResolvedValue({ list: [], total: 0 });
   mocks.getHotArticles.mockResolvedValue({ list: [] });

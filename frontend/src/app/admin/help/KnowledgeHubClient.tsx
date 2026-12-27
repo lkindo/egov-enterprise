@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -28,13 +28,15 @@ import { PostStateBadges } from '@/app/admin/community/boards/select-board-list/
 import { Button } from '@/components/ui/button';
 import { PagePagination } from '@/components/common/PagePagination';
 import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
 import { visibleEntries, type HubTabViews } from '@/extensions/slots';
 import { hubTabsKnowledge } from '@/extensions/generated-hub-tabs-knowledge';
 import { userFacingErrorMessage } from '@/lib/safe-error-log';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
@@ -71,6 +73,7 @@ function ContributedActions({ view: { Actions } }: { view: HubTabViews['knowledg
 }
 
 const PAGE_SIZE = 20;
+const KNOWLEDGE_LIST_DEFAULTS = { category: '', searchQuery: '', sortBy: 'latest', unsolvedOnly: 0, page: 1 };
 
 /** 이용 화면 경로(게시판 전체 화면). 허브 탭 하나는 그 게시판의 제목 목록만 보인다. */
 const BOARD_LIST_ROUTE = '/admin/community/boards/select-board-list';
@@ -103,15 +106,14 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
     () => [...SHELL_TABS, ...contributedTabs.map(({ id, label, view }) => ({ id, label, ...view }))],
     [contributedTabs],
   );
-  // [2026-09-26 DIP C9] 검색어는 `조회`/Enter 로 적용된 값이다(카탈로그 G2). 종전에는 타이핑을 디바운스해 조회했다.
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'latest' | 'views'>('latest');
-  // [2026-10-01 결정 20] Q&A 탭에서만 '미해결만'(OPEN) 으로 좁힌다. 미해결 값은 V2_116 이 OPEN 하나로 맞췄다.
-  const [unsolvedOnly, setUnsolvedOnly] = useState(false);
+  const [listState, updateListState] = useSessionListState('knowledge-hub', KNOWLEDGE_LIST_DEFAULTS);
+  const [resetToken, setResetToken] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const bbsId = searchParams.get('bbsId');
 
   const resolveCategory = (): string => {
     // `?bbsId=` 진입은 그 게시판을 보여 주는 탭을 연다(탭 값보다 먼저 본다). 이 구성에 그 탭이 없으면 탭 값으로 간다.
-    const bbsId = searchParams.get('bbsId');
     const byBoard = tabs.find((tab) => tab.bbsId === bbsId);
     if (byBoard) return byBoard.id;
 
@@ -123,14 +125,41 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
   // 카테고리는 URL 파생값이다. 상태를 따로 두면 공유·새로고침·뒤로가기에서 복원되지 않는다.
   const activeCategory = resolveCategory();
   const activeTab = tabs.find((tab) => tab.id === activeCategory) ?? SHELL_TABS[0];
+  // 세션 조건은 같은 탭으로 복귀할 때만 복원하고, 다른 탭 진입·전환에서는 기본값으로 연다.
+  const isStateForTab = listState.category === activeCategory;
+  const searchQuery = isStateForTab ? listState.searchQuery : '';
+  const sortBy: 'latest' | 'views' = isStateForTab && listState.sortBy === 'views' ? 'views' : 'latest';
+  const unsolvedOnly = activeCategory === 'QNA' && isStateForTab && listState.unsolvedOnly === 1;
+  const page = isStateForTab && Number.isSafeInteger(listState.page) && listState.page > 0 ? listState.page : 1;
   const qnaStatus = activeCategory === 'QNA' && unsolvedOnly ? 'OPEN' as const : undefined;
-  const pageContext = JSON.stringify([activeCategory, searchQuery, sortBy, qnaStatus ?? '']);
-  const [pagination, setPagination] = useState({ context: pageContext, page: 1 });
-  // 조건을 되돌려도 이전 쪽이 되살아나지 않도록 적용된 조건이 바뀔 때 쪽 번호도 초기화한다.
-  if (pagination.context !== pageContext) setPagination({ context: pageContext, page: 1 });
-  const page = pagination.context === pageContext ? pagination.page : 1;
+
+  const updateTabState = (patch: Partial<typeof KNOWLEDGE_LIST_DEFAULTS>) => {
+    updateListState({
+      category: activeCategory,
+      searchQuery,
+      sortBy,
+      unsolvedOnly: unsolvedOnly ? 1 : 0,
+      page,
+      ...patch,
+    });
+  };
+  const setSearchQuery = (nextQuery: string) => updateTabState({ searchQuery: nextQuery, page: 1 });
+  const setSortBy = (nextSort: 'latest' | 'views') => updateTabState({ sortBy: nextSort, page: 1 });
+  const toggleUnsolvedOnly = () => updateTabState({ unsolvedOnly: unsolvedOnly ? 0 : 1, page: 1 });
+  const clearUnsolvedOnly = () => updateTabState({ unsolvedOnly: 0, page: 1 });
+  const handleResetFilters = () => {
+    setResetToken((token) => token + 1);
+    updateTabState({ searchQuery: '', unsolvedOnly: 0, page: 1 });
+  };
+  const handleClearKeyword = () => {
+    setResetToken((token) => token + 1);
+    updateTabState({ searchQuery: '', page: 1 });
+  };
 
   const selectCategory = (next: string) => {
+    if (next === activeCategory && isStateForTab && !bbsId) return;
+    setResetToken((token) => token + 1);
+    updateListState({ category: next, searchQuery: '', sortBy: 'latest', unsolvedOnly: 0, page: 1 });
     const params = pickAllowedParams(searchParams, HUB_PARAM_KEYS);
     params.set('tab', next);
     // bbsId 로 진입했어도 카테고리를 바꾸면 버린다 — tab 이 우선 해석되지만 둘이 함께 남으면 링크가 혼란스럽다.
@@ -193,7 +222,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
 
   // --- Data Fetching ---
   const keyForPage = (next: number) => [...knowledgeKeys.articlesRoot, activeCategory, searchQuery, sortBy, next, qnaStatus ?? 'ALL'] as const;
-  const changePage = (next: number) => setPagination({ context: pageContext, page: next });
+  const changePage = (next: number) => updateTabState({ page: next });
   const articles = useQuery({
     queryKey: keyForPage(page),
     queryFn: () => knowledgeService.getArticles({
@@ -211,7 +240,15 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
       previousQuery?.queryKey[knowledgeKeys.articlesRoot.length] === activeCategory ? keepPreviousPageData(previous) : undefined,
   });
 
-  const { data: articlesData, isPending: articlesPending, isFetching, isError: isArticlesError, error: articlesError, refetch: refetchArticles } = articles;
+  const {
+    data: articlesData,
+    isPending: articlesPending,
+    isFetching,
+    isPlaceholderData: isArticlesPlaceholderData,
+    isError: isArticlesError,
+    error: articlesError,
+    refetch: refetchArticles,
+  } = articles;
   const recovering = useQueryPageClamp({ query: articles, page, size: PAGE_SIZE, keyForPage, onPageChange: changePage });
 
   // 인기 문서·통계는 보조 패널이다. 실패는 패널 안('인기 문서를 불러오지 못했습니다'·'조회 실패')이 알리고 그 자리의 '다시 시도'가
@@ -261,6 +298,17 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
   });
 
   const displayItems: KnowledgeRow[] = articlesData?.list || [];
+  const hasActiveFilter = searchQuery !== '' || (activeCategory === 'QNA' && unsolvedOnly);
+  const showRecovery = !articlesPending && !recovering && !isArticlesPlaceholderData && !isArticlesError
+    && articlesData !== undefined && displayItems.length === 0 && hasActiveFilter;
+  const activeFilters: ActiveFilterChip[] = [
+    ...(searchQuery
+      ? [{ id: 'keyword', label: `제목: ${searchQuery}`, onClear: handleClearKeyword }]
+      : []),
+    ...(activeCategory === 'QNA' && unsolvedOnly
+      ? [{ id: 'unsolved', label: '상태: 미해결만', onClear: clearUnsolvedOnly }]
+      : []),
+  ];
 
   const hotItems: KnowledgeDto[] = hotData?.list || [];
   const isSearching = isFetching;
@@ -333,6 +381,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
           ? `${boardLabel}의 글을 보여 줍니다. 제목으로 검색할 수 있습니다.`
           : '문서를 검색하고 필요한 내용을 확인하세요.'}
         filterStateKey="knowledge-hub"
+        activeFilters={activeFilters}
         // 조회 실패 시에는 총계를 말하지 않는다 — '총 0건' 은 "없다" 라는 사실 주장이 된다.
         totalCount={isArticlesError ? undefined : articlesData?.total}
         actions={
@@ -366,13 +415,25 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
           </TabList>
         }
         filter={
-          <KeywordFilter label="지식 검색어" searchHint="제목" placeholder="제목 검색..." value={searchQuery} onSearch={setSearchQuery}>
+          <KeywordFilter
+            label="지식 검색어"
+            searchHint="제목"
+            placeholder="제목 검색..."
+            value={searchQuery}
+            resetToken={resetToken}
+            inputRef={searchInputRef}
+            clearable
+            resetOnEscape
+            showDraftNotice
+            onSearch={setSearchQuery}
+            onReset={handleResetFilters}
+          >
             <div className="space-y-1">
               <span className="block text-[length:var(--font-size-body)] font-medium">정렬</span>
               <div role="group" aria-label="문서 정렬" className="flex flex-wrap items-center gap-2">
                 <FilterButton active={sortBy === 'latest'} onClick={() => setSortBy('latest')} label="최신순" />
                 <FilterButton active={sortBy === 'views'} onClick={() => setSortBy('views')} label="조회순" />
-                {activeCategory === 'QNA' && <FilterButton active={unsolvedOnly} onClick={() => setUnsolvedOnly((value) => !value)} label="미해결만" />}
+                {activeCategory === 'QNA' && <FilterButton active={unsolvedOnly} onClick={toggleUnsolvedOnly} label="미해결만" />}
               </div>
             </div>
           </KeywordFilter>
@@ -440,9 +501,28 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
                 data={displayItems}
                 keyField="pstSn"
                 loading={articlesPending || recovering}
+                refreshing={isArticlesPlaceholderData && isFetching}
                 accessibleLabel={`${activeTab.label} 문서 목록`}
-                emptyMessage={emptyResultMessage(searchQuery, '등록된 지식 문서가 없습니다.')}
+                emptyMessage={emptyResultMessage(
+                  searchQuery,
+                  activeCategory === 'QNA' && unsolvedOnly ? '미해결 질문이 없습니다.' : '등록된 지식 문서가 없습니다.',
+                )}
               />
+              {showRecovery && (
+                <EmptyRecoveryBar
+                  className="mt-3"
+                  focusTargetRef={searchInputRef}
+                  onResetAll={handleResetFilters}
+                  actions={[
+                    ...(activeCategory === 'QNA' && unsolvedOnly
+                      ? [{ id: 'all-qna', label: '해결된 글 포함해서 보기', onClick: clearUnsolvedOnly }]
+                      : []),
+                    ...(searchQuery
+                      ? [{ id: 'clear-keyword', label: '검색어 없이 찾기', onClick: handleClearKeyword }]
+                      : []),
+                  ]}
+                />
+              )}
               <PagePagination total={articlesData?.total ?? 0} page={page} size={PAGE_SIZE} onPageChange={changePage} />
             </>
           )}

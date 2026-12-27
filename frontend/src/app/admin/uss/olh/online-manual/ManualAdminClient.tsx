@@ -4,9 +4,12 @@ import { useCallback, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { helpKeys } from '@/queries/help-keys';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { EmptyRecoveryBar } from '@/app/components/patterns/empty-recovery-bar';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
+import { useSessionListState } from '@/lib/hooks/use-session-list-state';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { manualAdminService, ManualDto } from '@/services/foundation/user/ManualAdminService';
 import { PageResponse } from '@/types/foundation/system';
@@ -68,6 +71,8 @@ const manualValidationLabels: Record<string, string> = {
 
 /** 페이지당 건수 기본값(A1 필수 — 사용자가 바꿀 수 있다). URL 에는 싣지 않는다. */
 const DEFAULT_PAGE_SIZE = 10;
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
+const MANUAL_LIST_DEFAULTS = { keyword: '', pageUnit: DEFAULT_PAGE_SIZE };
 
 export default function ManualAdminClient({
   initialManuals
@@ -91,14 +96,18 @@ export default function ManualAdminClient({
   const savePendingRef = useRef(false);
   const deletePendingRef = useRef(false);
   const [deletingManualId, setDeletingManualId] = useState<number | null>(null);
-  /** [2026-09-26 DIP C9] 검색어는 `조회`/Enter 로 적용된 값이다(카탈로그 G2). 종전에는 타이핑을 디바운스해 조회했다. */
-  const [searchKeyword, setSearchKeyword] = useState('');
+  const [listState, updateListState] = useSessionListState('uss-online-manual', MANUAL_LIST_DEFAULTS);
+  const searchKeyword = listState.keyword;
+  const pageSize = (PAGE_SIZE_OPTIONS as readonly number[]).includes(listState.pageUnit)
+    ? listState.pageUnit
+    : DEFAULT_PAGE_SIZE;
+  const [resetToken, setResetToken] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [page, setPage] = useState(() => {
     const raw = Number(searchParams.get('page'));
     return Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 1;
   });
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [mode, setMode] = useState<'create' | 'edit'>('create');
@@ -114,7 +123,7 @@ export default function ManualAdminClient({
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  const { data, isPending: isListPending, isError, error, refetch, isFetching, isPlaceholderData } = useQuery({
+  const manualQuery = useQuery({
     queryKey: ['admin-manuals', searchKeyword, page, pageSize],
     // 서버는 1부터 세는 page 를 읽는다(ADR-0036).
     queryFn: () => manualAdminService.getManualList({
@@ -126,8 +135,26 @@ export default function ManualAdminClient({
     // 크기가 다른 키에 넣으면 그 값이 신선한 동안 다시 조회하지 않아 더 고른 행이 보이지 않는다.
     initialData: (page === 1 && pageSize === 10 && !searchKeyword) ? (initialManuals ?? undefined) : undefined,
   });
+  const { data, isPending: isListPending, isError, error, refetch, isFetching, isPlaceholderData } = manualQuery;
+  const isClamping = useQueryPageClamp({
+    query: manualQuery,
+    page,
+    size: pageSize,
+    keyForPage: (targetPage) => ['admin-manuals', searchKeyword, targetPage, pageSize] as const,
+    onPageChange: goToPage,
+  });
 
   const manuals = data?.list ?? [];
+  const handleResetAll = () => {
+    setResetToken((token) => token + 1);
+    updateListState({ keyword: '' });
+    if (page !== 1) goToPage(1);
+  };
+  const activeFilters: ActiveFilterChip[] = searchKeyword
+    ? [{ id: 'keyword', label: `매뉴얼 명: ${searchKeyword}`, onClear: handleResetAll }]
+    : [];
+  const showRecovery = !isListPending && !isClamping && !isPlaceholderData && !isError
+    && data !== undefined && manuals.length === 0 && searchKeyword !== '';
 
   const form = useAppForm<typeof manualSchema>(manualSchema, {
     defaultValues: {
@@ -242,15 +269,15 @@ export default function ManualAdminClient({
     {
       header: '매뉴얼 명칭',
       accessor: (item: ManualDto) => (
-        <div className="flex items-center gap-4 py-2">
-          <div className="w-10 h-10 rounded-lg bg-primary/5 flex items-center justify-center text-primary border border-primary/10 shadow-inner">
-            <FileText size={18} aria-hidden="true" />
+        <div className="flex items-center gap-3 py-1">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
+            <FileText size={16} aria-hidden="true" />
           </div>
-          <div className="flex flex-col text-left">
-            <span className="font-bold text-foreground tracking-tighter">
+          <div className="flex min-w-0 flex-col text-left">
+            <span className="font-semibold text-foreground">
               {item.onlnMnlNm}
             </span>
-            <span className="text-xs font-bold text-muted-foreground mt-1 tracking-widest">
+            <span className="font-mono text-xs tabular-nums text-muted-foreground">
               SN: {item.onlnMnlSn}
             </span>
           </div>
@@ -300,8 +327,7 @@ export default function ManualAdminClient({
             aria-busy={deletingManualId === item.onlnMnlSn || undefined}
             disabled={isWritePending}
             onClick={() => handleDelete(item)}
-            // palette-frozen: text-rose-400 text-rose-600 bg-rose-500/10 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-            className="rounded-lg text-rose-400 hover:text-rose-600 hover:bg-rose-500/10 transition-all"
+            className="rounded-lg text-destructive-emphasis hover:bg-destructive/10 transition-colors"
           >
             {deletingManualId === item.onlnMnlSn
               ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
@@ -319,6 +345,7 @@ export default function ManualAdminClient({
       description="온라인 매뉴얼 항목을 등록·관리합니다. 등록한 매뉴얼은 로그인한 사용자 누구나 도움말 화면의 온라인 매뉴얼 탭에서 읽습니다."
       breadcrumbItems={[{ label: '소통·지식' }, { label: '온라인 매뉴얼 관리' }]}
       filterStateKey="uss-online-manual"
+      activeFilters={activeFilters}
       totalCount={isError ? undefined : data?.total}
       actions={
         <>
@@ -343,12 +370,19 @@ export default function ManualAdminClient({
         // 검색 시 1페이지로 되돌린다 — 3페이지에서 검색하면 빈 화면이 되던 결함(감사 P1-8).
         <KeywordFilter
           label="매뉴얼 명"
+          searchHint="매뉴얼 명에서 대소문자를 구분해 검색합니다."
           placeholder="매뉴얼 검색"
           value={searchKeyword}
+          resetToken={resetToken}
+          inputRef={searchInputRef}
+          clearable
+          resetOnEscape
+          showDraftNotice
           onSearch={(next) => {
-            setSearchKeyword(next);
+            updateListState({ keyword: next });
             if (page !== 1) goToPage(1);
           }}
+          onReset={handleResetAll}
         />
       }
     >
@@ -356,7 +390,7 @@ export default function ManualAdminClient({
         accessibleLabel="온라인 매뉴얼 목록"
         columns={columns}
         data={manuals}
-        loading={isListPending}
+        loading={isListPending || isClamping}
         refreshing={isPlaceholderData && isFetching}
         error={isError ? (error as Error) : null}
         onRetry={() => refetch()}
@@ -367,14 +401,22 @@ export default function ManualAdminClient({
           totalPages: data?.totalPage || 1,
           // totalCount 는 셸 툴바가 소유한다(표 하단 중복 표기 방지).
           pageSize,
-          onPageSizeChange: (size) => { setPageSize(size); goToPage(1); },
+          pageSizeOptions: [...PAGE_SIZE_OPTIONS],
+          onPageSizeChange: (size) => { updateListState({ pageUnit: size }); goToPage(1); },
           onPageChange: goToPage,
         }}
       />
+      {showRecovery && (
+        <EmptyRecoveryBar
+          className="mt-3"
+          focusTargetRef={searchInputRef}
+          onResetAll={handleResetAll}
+        />
+      )}
 
 
       <Dialog open={isFormOpen} onOpenChange={(open) => { if (open) handleFormOpenChange(true); else unsavedGuard.requestClose(); }}>
-        <DialogContent onInputCapture={unsavedGuard.trackInput} onChangeCapture={unsavedGuard.trackInput} className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto border-none shadow-2xl rounded-lg p-0 bg-card">
+        <DialogContent onInputCapture={unsavedGuard.trackInput} onChangeCapture={unsavedGuard.trackInput} className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto rounded-lg border border-border bg-card p-0 shadow-lg">
           <Form {...form}>
             <form
               noValidate
@@ -382,38 +424,37 @@ export default function ManualAdminClient({
                 void form.handleSubmit(onFormSubmit)(event);
               }}
             >
-              <DialogHeader className="p-8 pb-0 space-y-4">
-                <div className="w-16 h-11 bg-primary text-white rounded-lg flex items-center justify-center shadow-2xl shadow-primary/30 mx-auto">
-                  {mode === 'edit' ? <Edit2 size={28} aria-hidden="true" /> : <Plus size={28} aria-hidden="true" />}
+              <DialogHeader className="space-y-3 p-6 pb-0">
+                <div className="mx-auto flex size-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                  {mode === 'edit' ? <Edit2 size={20} aria-hidden="true" /> : <Plus size={20} aria-hidden="true" />}
                 </div>
-                <div className="text-center space-y-2">
-                  <DialogTitle className="text-3xl font-bold text-foreground tracking-tighter text-center">
+                <div className="space-y-1 text-center">
+                  <DialogTitle className="text-center text-lg font-semibold text-foreground">
                     {mode === 'edit' ? '매뉴얼 수정' : '매뉴얼 등록'}
                   </DialogTitle>
-                  <DialogDescription className="text-center font-bold text-muted-foreground text-xs tracking-widest">
+                  <DialogDescription className="text-center text-xs text-muted-foreground">
                     사용자 교육을 위한 지식 자산을 {mode === 'edit' ? '수정' : '정의'}합니다
                   </DialogDescription>
                 </div>
               </DialogHeader>
 
-              <div className="p-8 space-y-8 text-left">
+              <div className="space-y-4 p-6 text-left">
                 <FormErrorSummary labels={manualValidationLabels} onNavigate={form.focusError} />
                 <FormField
                   control={form.control}
                   name="onlnMnlNm"
                   required
                   render={({ field }) => (
-                    <FormItem className="space-y-3">
-                      <FormLabel className="text-xs font-bold text-muted-foreground ml-2">매뉴얼 명칭</FormLabel>
+                    <FormItem className="space-y-2">
+                      <FormLabel className="text-sm font-medium text-foreground">매뉴얼 명칭</FormLabel>
                       <FormControl>
                         <Input
                           {...field}
                           maxLength={100}
                           placeholder="매뉴얼 명을 입력하세요..."
-                          className="px-8 rounded-lg border-2 border-input bg-muted/50 font-bold focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all shadow-inner"
                         />
                       </FormControl>
-                      <FormMessage className="text-xs font-bold" />
+                      <FormMessage className="text-xs font-medium" />
                     </FormItem>
                   )}
                 />
@@ -423,17 +464,17 @@ export default function ManualAdminClient({
                   name="onlnMnlSeCd"
                   required
                   render={({ field }) => (
-                    <FormItem className="space-y-3">
-                      <FormLabel className="text-xs font-bold text-muted-foreground ml-2">매뉴얼 구분 코드</FormLabel>
+                    <FormItem className="space-y-2">
+                      <FormLabel className="text-sm font-medium text-foreground">매뉴얼 구분 코드</FormLabel>
                       <FormControl>
                         <Input
                           {...field}
                           maxLength={12}
                           placeholder="예: GNR"
-                          className="px-8 rounded-lg border-2 border-input bg-muted/50 font-mono text-sm font-bold focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all shadow-inner"
+                          className="font-mono text-sm"
                         />
                       </FormControl>
-                      <FormMessage className="text-xs font-bold" />
+                      <FormMessage className="text-xs font-medium" />
                     </FormItem>
                   )}
                 />
@@ -442,17 +483,17 @@ export default function ManualAdminClient({
                   control={form.control}
                   name="onlnMnlDfn"
                   render={({ field }) => (
-                    <FormItem className="space-y-3">
-                      <FormLabel className="text-xs font-bold text-muted-foreground ml-2">리소스 경로</FormLabel>
+                    <FormItem className="space-y-2">
+                      <FormLabel className="text-sm font-medium text-foreground">리소스 경로</FormLabel>
                       <FormControl>
                         <Input
                           {...field}
                           maxLength={1000}
                           placeholder="/src/docs/manuals/..."
-                          className="px-8 rounded-lg border-2 border-input bg-muted/50 font-mono text-sm font-bold focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all shadow-inner"
+                          className="font-mono text-sm"
                         />
                       </FormControl>
-                      <FormMessage className="text-xs font-bold" />
+                      <FormMessage className="text-xs font-medium" />
                     </FormItem>
                   )}
                 />
@@ -461,29 +502,28 @@ export default function ManualAdminClient({
                   control={form.control}
                   name="onlnMnlExpln"
                   render={({ field }) => (
-                    <FormItem className="space-y-3">
-                      <FormLabel className="text-xs font-bold text-muted-foreground ml-2">상세 설명</FormLabel>
+                    <FormItem className="space-y-2">
+                      <FormLabel className="text-sm font-medium text-foreground">상세 설명</FormLabel>
                       <FormControl>
                         <Textarea
                           {...field}
                           maxLength={4000}
                           placeholder="매뉴얼 설명을 입력하세요..."
-                          className="min-h-[120px] p-8 rounded-lg border-2 border-input bg-muted/50 text-sm font-bold outline-none focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all resize-none shadow-inner"
+                          className="min-h-[120px] resize-y text-sm"
                         />
                       </FormControl>
-                      <FormMessage className="text-xs font-bold" />
+                      <FormMessage className="text-xs font-medium" />
                     </FormItem>
                   )}
                 />
               </div>
 
-              <DialogFooter className="p-8 pt-0 gap-3">
+              <DialogFooter className="gap-2 p-6 pt-0">
                 <Button
                   type="button"
                   variant="outline"
                   disabled={isWritePending}
                   onClick={() => unsavedGuard.requestClose()}
-                  className="px-10 rounded-lg border-2 border-border font-bold text-xs tracking-[0.2em] hover:bg-muted hover:text-foreground transition-all flex-1"
                 >
                   취소
                 </Button>
@@ -491,7 +531,6 @@ export default function ManualAdminClient({
                   type="submit"
                   disabled={isWritePending || form.formState.isSubmitting}
                   aria-busy={isSaving || undefined}
-                  className="px-16 bg-surface-inverse border-none text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground rounded-lg font-bold text-xs tracking-[0.3em] shadow-2xl hover:bg-primary hover:text-primary-foreground transition-colors flex-1"
                 >
                   {isSaving ? (mode === 'edit' ? '매뉴얼 수정 중…' : '매뉴얼 등록 중…') : mode === 'edit' ? '수정 완료' : '등록 완료'}
                 </Button>

@@ -80,6 +80,7 @@ const ADOPTER_SCREENS = [
   'src/app/cop/cmy/selectCommunityList/CommunityHubClient.tsx',
   'src/app/help/HelpClient.tsx',
   'src/app/note/NoteHubClient.tsx',
+  'src/app/pages/PublishedPagesClient.tsx',
   'src/app/reports/ReportBoxClient.tsx',
   'src/app/requests/MyRequestsClient.tsx',
   'src/app/requests/desk/RequestInboxClient.tsx',

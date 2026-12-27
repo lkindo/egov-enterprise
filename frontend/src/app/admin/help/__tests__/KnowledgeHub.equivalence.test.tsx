@@ -61,6 +61,8 @@ const queriedBoard = async (bbsId: string) =>
   waitFor(() => expect(mocks.getArticles).toHaveBeenCalledWith(expect.objectContaining({ bbsId, page: 1 })));
 
 beforeEach(() => {
+  window.sessionStorage.clear();
+  window.localStorage.clear();
   vi.clearAllMocks();
   mocks.permissions = ['BOARD_READ'];
   mocks.getArticles.mockResolvedValue({ list: [], total: 0 });

@@ -17,6 +17,20 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   toast: vi.fn(),
   updateManual: vi.fn(),
+  queryState: {
+    isPending: false,
+    isSuccess: true,
+    isPlaceholderData: false,
+    isError: false,
+    error: null,
+  } as {
+    isPending: boolean;
+    isSuccess: boolean;
+    isPlaceholderData: boolean;
+    isError: boolean;
+    error: Error | null;
+    total?: number;
+  },
 }));
 
 // 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 기본은 쓰기 권한을 모두 가진 관리자이고, 표시 판정 테스트만 권한을 줄인다.
@@ -24,7 +38,12 @@ const READ_ONLY_PERMISSIONS = ['HELP_READ'];
 const FULL_PERMISSIONS = [...READ_ONLY_PERMISSIONS, 'HELP_CREATE', 'HELP_UPDATE', 'HELP_DELETE'];
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: auth.permissions, authorizationVersion: 'v1' } }) }));
-beforeEach(() => { auth.permissions = FULL_PERMISSIONS; });
+beforeEach(() => {
+  window.sessionStorage.clear();
+  window.localStorage.clear();
+  auth.permissions = FULL_PERMISSIONS;
+  mocks.queryState = { isPending: false, isSuccess: true, isPlaceholderData: false, isError: false, error: null, total: undefined };
+});
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/uss/olh/online-manual',
@@ -37,10 +56,13 @@ vi.mock('@tanstack/react-query', () => ({
   useQuery: (options: { queryKey: unknown[]; initialData?: unknown }) => {
     mocks.listQueryOptions = options;
     return {
-      data: { list: mocks.manuals, total: mocks.manuals.length, totalPage: 1 },
+      data: { list: mocks.manuals, total: mocks.queryState.total ?? mocks.manuals.length, totalPage: 1 },
       isLoading: false,
-      isError: false,
-      error: null,
+      isPending: mocks.queryState.isPending,
+      isSuccess: mocks.queryState.isSuccess,
+      isPlaceholderData: mocks.queryState.isPlaceholderData,
+      isError: mocks.queryState.isError,
+      error: mocks.queryState.error,
       refetch: mocks.refetch,
       isFetching: false,
     };
@@ -60,8 +82,21 @@ vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.to
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/app/components/patterns/empty-result-message', () => ({ emptyResultMessage: (_value: string, fallback: string) => fallback }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ actions, filter, children }: React.PropsWithChildren<{ actions?: React.ReactNode; filter?: React.ReactNode }>) => (
-    <main>{actions}{filter}{children}</main>
+  WorkListPage: ({ actions, filter, activeFilters = [], children }: React.PropsWithChildren<{
+    actions?: React.ReactNode;
+    filter?: React.ReactNode;
+    activeFilters?: Array<{ id: string; label: string; onClear: () => void }>;
+  }>) => (
+    <main>
+      {activeFilters.length > 0 && (
+        <div data-testid="work-list-active-filters">
+          {activeFilters.map((chip) => (
+            <button key={chip.id} type="button" onClick={chip.onClear}>{chip.label}</button>
+          ))}
+        </div>
+      )}
+      {actions}{filter}{children}
+    </main>
   ),
 }));
 vi.mock('@/app/components/ui/standard-data-table', () => ({
@@ -423,6 +458,7 @@ describe('ManualAdminClient 서버 렌더 선채움 재사용 범위', () => {
     expect(mocks.replace).toHaveBeenCalledWith('/admin/uss/olh/online-manual', { scroll: false });
 
     mocks.replace.mockClear();
+    mocks.queryState.total = 60;
     mocks.searchParams = new URLSearchParams('page=3');
     const view = render(<ManualAdminClient initialManuals={null} />);
     expect(mocks.listQueryOptions?.queryKey).toContain(3);
@@ -446,5 +482,35 @@ describe('ManualAdminClient 서버 렌더 선채움 재사용 범위', () => {
       onlnMnlNm: '자주 묻는 질문',
       onlnMnlSeCd: 'FAQ',
     })));
+  });
+
+  it('초안 배너·칩·IME 보호 Esc 초기화·세션 복원을 제공하고 오류·자리표시 중 복구 막대를 숨긴다', () => {
+    const view = renderClient();
+    const input = screen.getByRole('textbox', { name: '매뉴얼 명' });
+    fireEvent.change(input, { target: { value: '결재' } });
+    expect(screen.getByText('아직 적용하지 않은 조건이 있습니다. 조회를 눌러 주세요.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+
+    expect(within(screen.getByTestId('work-list-active-filters')).getByText('매뉴얼 명: 결재')).toBeInTheDocument();
+    expect(screen.getByTestId('empty-recovery-bar')).toBeInTheDocument();
+
+    mocks.queryState = { isPending: false, isSuccess: true, isPlaceholderData: true, isError: false, error: null };
+    view.rerender(<ManualAdminClient initialManuals={null} />);
+    expect(screen.queryByTestId('empty-recovery-bar')).toBeNull();
+
+    mocks.queryState = { isPending: false, isSuccess: false, isPlaceholderData: false, isError: true, error: new Error('실패') };
+    view.rerender(<ManualAdminClient initialManuals={null} />);
+    expect(screen.queryByTestId('empty-recovery-bar')).toBeNull();
+
+    mocks.queryState = { isPending: false, isSuccess: true, isPlaceholderData: false, isError: false, error: null, total: undefined };
+    view.unmount();
+    renderClient();
+    const restoredInput = screen.getByRole('textbox', { name: '매뉴얼 명' });
+    expect(restoredInput).toHaveValue('결재');
+    fireEvent.keyDown(restoredInput, { key: 'Escape', isComposing: true });
+    expect(restoredInput).toHaveValue('결재');
+    fireEvent.keyDown(restoredInput, { key: 'Escape' });
+    expect(restoredInput).toHaveValue('');
+    expect(screen.queryByTestId('empty-recovery-bar')).toBeNull();
   });
 });

@@ -19,6 +19,8 @@ vi.mock('@/services/business/knowledge/knowledgeService', async (importOriginal)
 
 describe('knowledge list server pagination', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
+    window.localStorage.clear();
     mocks.getArticles.mockReset().mockImplementation(async ({ page, orderBy }) => ({
       list: [{ pstSn: (page - 1) * 20 + 1, bbsId: 'BBSMSTR_AAAAAAAAAAAA', pstTtl: `${orderBy}-페이지-${page}`, inqCnt: 1 }], total: 41,
     }));
