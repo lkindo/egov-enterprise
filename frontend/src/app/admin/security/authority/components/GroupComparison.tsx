@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -9,7 +9,7 @@ import { PERMISSION_MATRIX_COLUMNS, PERMISSION_MATRIX_OTHER_COLUMN_LABEL, permis
 import { authorizationAdminService } from '@/services/foundation/system/AuthorizationAdminService';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { FilterToggle } from '@/app/components/patterns/filter-toggle';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useOverflowRegion } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -70,7 +70,6 @@ export function GroupComparison({ selection, onSelectionChange, onEdit }: {
   onEdit: (groupCode: string, target: ComparisonEditTarget) => void;
 }) {
   const { user } = useAuth();
-  const id = useId();
   const scope = authorizationKeys.scope(user?.id, user?.authorizationVersion);
   const canRead = canPermission(user, 'AUTHRT_READ');
   const canEdit = canPermission(user, 'AUTHRT_GRANT');
@@ -136,10 +135,11 @@ export function GroupComparison({ selection, onSelectionChange, onEdit }: {
             {groups.map((group) => <option key={group.code} value={group.code}>{group.name} ({group.code})</option>)}
           </NativeSelect>
         </label>
-        <span className="flex items-center gap-2 text-sm">
-          <Checkbox id={`${id}-only-differences`} checked={onlyDifferences} onCheckedChange={(next) => update({ onlyDifferences: next === true })} />
-          <label htmlFor={`${id}-only-differences`}>차이만 보기</label>
-        </span>
+        <FilterToggle
+          label="차이만 보기"
+          checked={onlyDifferences}
+          onCheckedChange={(next) => update({ onlyDifferences: next })}
+        />
       </div>
       {matrix.data.catalogVersion !== catalog.data.catalogVersion && <p role="status" className="text-sm text-muted-foreground">기능 목록이 바뀌어 비교가 최신이 아닐 수 있습니다. &apos;새로 조회&apos;를 눌러 다시 읽어 주세요.</p>}
       {!groupA || !groupB ? <p role="status" className="text-sm">비교할 A 그룹과 B 그룹을 고르세요.</p>

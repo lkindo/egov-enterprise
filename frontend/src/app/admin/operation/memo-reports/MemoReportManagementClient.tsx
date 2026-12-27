@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { memoReportService, MemoReportInfo } from '@/services/business/memoreport/memoReportService';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { FilterToggle } from '@/app/components/patterns/filter-toggle';
 import { Input } from '@/components/ui/input';
 import { EmptyRecoveryBar, type EmptyRecoveryAction } from '@/app/components/patterns/empty-recovery-bar';
 import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
@@ -761,16 +761,14 @@ export default function MemoReportManagementClient() {
                   </button>
                 ))}
               </div>
-              <label className="flex items-center gap-2 whitespace-nowrap text-sm">
-                <Checkbox
-                  checked={unreadOnly}
-                  onCheckedChange={(checked) => {
-                    updateListState({ unreadOnly: checked === true ? 'Y' : 'N' });
-                    if (page !== 1) updateUrl({ page: 1 });
-                  }}
-                />
-                미열람만
-              </label>
+              <FilterToggle
+                label="미열람만"
+                checked={unreadOnly}
+                onCheckedChange={(checked) => {
+                  updateListState({ unreadOnly: checked ? 'Y' : 'N' });
+                  if (page !== 1) updateUrl({ page: 1 });
+                }}
+              />
             </div>
           )}
         />
