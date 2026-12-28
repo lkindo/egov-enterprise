@@ -20,7 +20,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -134,8 +133,8 @@ public class SensitiveAuditQueryService {
         if (hasFrom) {
             LogSearchPeriod.requireOrdered(fromDate, toDate, "fromDate", "toDate");
             LocalDateTime start = LogSearchPeriod.toLocalDate(fromDate, "fromDate").atStartOfDay();
-            LocalDateTime end = LogSearchPeriod.toLocalDate(toDate, "toDate").atTime(LocalTime.MAX);
-            where.and(log.adtDt.between(start, end));
+            LocalDateTime endExclusive = LogSearchPeriod.toLocalDate(toDate, "toDate").plusDays(1).atStartOfDay();
+            where.and(log.adtDt.goe(start).and(log.adtDt.lt(endExclusive)));
         }
         return where;
     }

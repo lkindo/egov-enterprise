@@ -75,7 +75,7 @@ egov-enterprise/
 - **Administrative Tools**: 공통코드, 메뉴 관리, 화면 관리(앱 화면 목록·진입 권한·연결 메뉴), 로그(시스템/웹/개인정보 등) 관리.
 - **Security & IAM**: 권한 관리, 롤 관리, 그룹 관리 등 정교한 RBAC 시스템.
 - **Collaboration Suite**: 공지사항, 갤러리 게시판, 동호회 관리, 주소록.
-- **Operational Support**: 부서/개인 일정 관리, 개인 업무 보고 기록(승인·수신자 없음), 온라인 설문 참여 및 결과 조회.
+- **Operational Support**: 부서/개인 일정 관리, 업무 보고(수신자 없이 개인 기록으로 저장하거나 수신자를 지정해 보고함에서 의견 교환), 온라인 설문 참여 및 결과 조회.
 - **Analytics Dashboard**: User/Screen 방문 정보 시각화(자체 차트 컴포넌트).
 - **CI/CD & DevOps**: GitHub Actions 통합 파이프라인, Docker Compose 개발/운영 환경.
 

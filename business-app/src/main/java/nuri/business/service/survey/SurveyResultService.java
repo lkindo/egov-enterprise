@@ -378,7 +378,7 @@ public class SurveyResultService {
                     .srvyArtclSn(a.srvyArtclSn())
                     .rspdntAnsCn(writtenAnswer)
                     .rspnsNm(respondentName)
-                    .etcAnsCn(a.etcAnsCn())
+                    .etcAnsCn(etcAnswer ? a.etcAnsCn() : null)
                     .build());
         }
         return rows;

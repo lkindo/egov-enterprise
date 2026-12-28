@@ -1048,18 +1048,22 @@ class BoardMasterServiceTest {
     }
 
     @Test
-    @DisplayName("[ADR-0043 결정 3] 한 쪽의 요약은 커뮤니티마다 한 번만 묻고 귀속이 없는 게시판은 건너뛴다")
-    void communitiesOf_asksOncePerCommunity() {
+    @DisplayName("[ADR-0043 결정 3] 한 쪽의 요약은 한 번에 묻고 귀속이 없는 게시판은 건너뛴다")
+    void communitiesOf_batchesDistinctCommunityIds() {
         var port = mock(nuri.foundation.core.community.CommunityBoardAccessPort.class);
-        given(port.summary(anyLong())).willReturn(Optional.of(
+        var ids = java.util.Set.of(7L, 8L);
+        given(port.summaries(ids)).willReturn(java.util.Map.of(7L,
                 new nuri.foundation.core.community.CommunityBoardAccessPort.CommunitySummary("모임", true)));
         java.util.List<Long> cmntySns = new java.util.ArrayList<>(java.util.Arrays.asList(7L, null, 7L, 8L));
 
         var communities = serviceWithCommunityPort(port).communitiesOf(cmntySns);
 
         assertThat(communities).containsOnlyKeys(7L, 8L);
-        verify(port).summary(7L);
-        verify(port).summary(8L);
+        assertThat(communities.get(7L)).isEqualTo(new nuri.business.service.board.dto.BoardMasterCommunity(7L, "모임", true));
+        assertThat(communities.get(8L)).isEqualTo(nuri.business.service.board.dto.BoardMasterCommunity.unknown(8L));
+        assertThat(serviceWithCommunityPort(null).communitiesOf(cmntySns).values())
+                .allMatch(summary -> summary.inUse() == null && summary.cmntyNm() == null);
+        verify(port).summaries(ids);
         verifyNoMoreInteractions(port);
     }
 

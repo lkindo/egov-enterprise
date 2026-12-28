@@ -619,6 +619,23 @@ describe('SMS 발송 결과 고지', () => {
     expect(source).toContain('결과 새로고침');
   });
 
+  it.each([
+    ['2026-03-08T02:30:00', '2026-03-08', '02:30:00'],
+    ['2026-03-07T17:30:00Z', '2026-03-08', '02:30:00'],
+  ])('발송 일시 %s는 브라우저 시간대와 무관하게 한국 시각으로 표시한다', (crtDt, date, time) => {
+    mocks.listData = {
+      list: [{ smsTrsmSn: 1, sndngCn: '안내', crtDt, recptnCnt: 1, successCnt: 1, failureCnt: 0, pendingCnt: 0 }],
+      total: 1, totalPage: 1,
+    };
+    try {
+      render(<SmsAdminClient initialSmsList={null} />);
+      expect(screen.getByText(date)).toBeVisible();
+      expect(screen.getByText(time)).toBeVisible();
+    } finally {
+      mocks.listData = undefined;
+    }
+  });
+
   it('동일한 마스킹 수신 번호가 중복 렌더링되어도 React duplicate key 경고가 발생하지 않는다 (MF-046)', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {

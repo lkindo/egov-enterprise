@@ -34,7 +34,8 @@ const SystemLogsWebClient = () => {
     });
     const [searchKeyword, setSearchKeyword] = useState('');
     // 반출은 주소 이동이라, 반출 권한이 없으면 사유까지 적은 뒤 서버의 거부 응답 화면으로 떠난다 — 그 단추를 내지 않는다.
-    const canExport = canPermission(useAuth().user, 'WEB_LOG_EXPORT');
+    const { user } = useAuth();
+    const canExport = canPermission(user, 'WEB_LOG_EXPORT');
     const [sort, setSort] = useState<ServerSortState>({});
     const searchInputRef = useRef<HTMLInputElement>(null);
     const [resetToken, setResetToken] = useState(0);
@@ -75,7 +76,7 @@ const SystemLogsWebClient = () => {
 
     const logs = data?.list ?? [];
     const totalPageCount = data?.totalPage || 1;
-    const totalCount = Number(data?.total || 0);
+    const totalCount = error || isPlaceholderData || awaitingPageReset ? undefined : data?.total;
     const hasPeriod = hasAppliedPeriod(period);
     const hasActiveFilter = Boolean(searchKeyword || hasPeriod);
     const handleResetAll = () => {
@@ -124,10 +125,10 @@ const SystemLogsWebClient = () => {
             },
         ]
         : [];
-    const { exportOpen, openExport: handleFullExport, closeExport } = useFullLogExportDialog(
-        totalCount,
-        (message) => toast(message, 'error'),
-    );
+    const { exportScope, exportOpen, openExport: handleFullExport, closeExport } = useFullLogExportDialog({
+        totalCount, userId: user?.id, filterKey, canExport,
+        onError: (message) => toast(message, 'error'),
+    });
 
     /** 전체 결과 xlsx 요청. 상한 초과는 다운로드를 시작하지 않고 즉시 알린다(서버도 같은 상한으로 400). */
     const confirmFullExport = (reason: string) => {
@@ -215,10 +216,10 @@ const SystemLogsWebClient = () => {
             filterStateKey="system-logs-web"
             activeFilters={activeFilters}
             // 조회 실패 시 총 건수는 0 이 아니라 '알 수 없음'이다.
-            totalCount={error || data === undefined ? undefined : totalCount}
+            totalCount={totalCount}
             toolbarActions={
                 /* 전체 결과 xlsx — 서버 스트리밍 export. 조건 일치 전량이라 현재 페이지 반출과 다르다. */
-                canExport ? <FullLogExportButton onClick={handleFullExport} disabled={awaitingPageReset}>전체 결과 엑셀 다운로드</FullLogExportButton> : undefined
+                canExport ? <FullLogExportButton onClick={handleFullExport} disabled={totalCount === undefined}>전체 결과 엑셀 다운로드</FullLogExportButton> : undefined
             }
             filter={
                 <KeywordFilter
@@ -285,7 +286,9 @@ const SystemLogsWebClient = () => {
             )}
 
             <LogExportReasonDialog
+                key={exportScope}
                 isOpen={exportOpen}
+                blocked={totalCount === undefined}
                 onClose={closeExport}
                 title="웹 로그 내보내기"
                 totalCount={totalCount}

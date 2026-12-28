@@ -27,7 +27,7 @@ vi.mock('@/services/business/user/ReportService', () => ({
   reportService: { getReports: mocks.getReports, createReport: vi.fn(), updateReport: vi.fn(), deleteReport: vi.fn() },
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
-vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn().mockResolvedValue(true) }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
   WorkListPage: ({ children }: React.PropsWithChildren) => <main>{children}</main>,
 }));
@@ -71,6 +71,21 @@ describe('업무 보고 목록 — 쪽을 옮기는 동안의 갱신 표시', ()
     vi.clearAllMocks();
     window.sessionStorage.clear();
     window.localStorage.clear();
+  });
+
+  it('2쪽의 마지막 업무 보고 삭제 후 첫 쪽을 다시 읽는다', async () => {
+    const user = userEvent.setup();
+    mocks.getReports
+      .mockResolvedValueOnce({ ...pageOf(1, '처음'), total: 11, totalPage: 2 })
+      .mockResolvedValueOnce({ ...pageOf(2, '마지막'), total: 11, totalPage: 2,
+        list: [{ rptpSn: 2, rptTtl: '마지막', rptYmd: '20261211', deletable: true, version: 1 }] })
+      .mockResolvedValueOnce({ ...pageOf(2, ''), list: [], total: 10, totalPage: 1 })
+      .mockResolvedValueOnce({ ...pageOf(1, '복귀'), total: 10, totalPage: 1 });
+    renderScreen();
+    await user.click(await screen.findByRole('button', { name: '다음 페이지' }));
+    await user.click(await screen.findByRole('button', { name: '마지막 보고 삭제' }));
+    expect(await screen.findByText('복귀')).toBeVisible();
+    expect(mocks.getReports).toHaveBeenLastCalledWith(mocks.getReports.mock.calls[0]![0]);
   });
 
   it('다음 쪽 응답을 기다리는 동안 직전 쪽 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {

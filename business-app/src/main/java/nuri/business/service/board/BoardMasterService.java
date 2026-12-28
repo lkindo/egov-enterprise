@@ -142,13 +142,19 @@ public class BoardMasterService extends BaseAbstractService {
         return BoardMasterCommunity.of(cmntySn, communityBoardAccess);
     }
 
-    /** 한 쪽의 게시판들이 귀속된 커뮤니티 요약 — 커뮤니티마다 한 번만 묻는다. 귀속이 없는 게시판은 담지 않는다. */
+    /** 한 쪽의 게시판들이 귀속된 커뮤니티 요약 — 중복을 제거하고 한 번에 조회한다. 귀속이 없는 게시판은 담지 않는다. */
     public Map<Long, BoardMasterCommunity> communitiesOf(Collection<Long> cmntySns) {
         Map<Long, BoardMasterCommunity> communities = new HashMap<>();
-        for (Long cmntySn : cmntySns) {
-            if (cmntySn != null) {
-                communities.computeIfAbsent(cmntySn, this::communityOf);
-            }
+        Set<Long> ids = cmntySns.stream().filter(Objects::nonNull).collect(Collectors.toSet());
+        if (ids.isEmpty()) {
+            return communities;
+        }
+        Map<Long, CommunityBoardAccessPort.CommunitySummary> summaries = communityBoardAccess == null
+                ? Map.of() : communityBoardAccess.summaries(ids);
+        for (Long id : ids) {
+            var summary = summaries.get(id);
+            communities.put(id, summary == null ? BoardMasterCommunity.unknown(id)
+                    : new BoardMasterCommunity(id, summary.cmntyNm(), summary.inUse()));
         }
         return communities;
     }

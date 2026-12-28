@@ -1,21 +1,4 @@
-/**
- * 외부인사 목록 — 어느 행사 소속인지 화면이 말한다.
- *
- * ── 무엇이 틀려 있었나 ──────────────────────────────────────────────────────────
- * 등록할 때는 '소속 행사' 를 **필수로 고르게** 해 놓고, 목록에는 그 값을 보여 주는 열이 없었다
- * (번호·성명·소속기관·연락처·이메일·생년월일 6개뿐). 관리자는 자기가 방금 어느 행사에 등록한
- * 사람인지 목록에서 확인할 수 없었다.
- *
- * 새 API 는 필요 없었다 — 조인에 필요한 두 축이 이미 화면 안에 있다. 목록 행이 `evntSn` 을
- * 싣고 오고(`ExternalHrService.convertToDto`), 행사 이름 목록은 '소속 행사' 선택지용 쿼리가
- * 이미 들고 있다.
- *
- * ── 폴백이 중요한 이유 ──────────────────────────────────────────────────────────
- * 이름이 사전에 없을 때 '미지정' 이라고 쓰면 **거짓말**이다. 물리 FK(V2_80)가 행사의 실재를
- * 보장하므로, 이름이 안 잡히는 것은 "행사가 없다" 가 아니라 "이 화면이 아직 이름을 모른다"
- * 다(선택지 조회가 200건 한 페이지라 그 밖의 행사는 사전에 없다). 번호를 그대로 보여 주면
- * 사용자가 행사 관리 화면에서 대조할 수 있다.
- */
+/** 목록의 행사명은 선택지의 현재 쪽과 독립적이다. 이름을 모르는 행에서는 식별자를 보존한다. */
 
 import type { ReactNode } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -117,21 +100,19 @@ describe('외부인사 목록 — 소속 행사 열', () => {
     expect(mocks.getEvents).not.toHaveBeenCalledWith(expect.objectContaining({ size: 200 }));
   });
 
-  it('행사가 100건을 넘으면 다음 페이지까지 읽어 101번째 행사 이름도 보여 준다(ADR-0036)', async () => {
-    const firstPage = Array.from({ length: 100 }, (_, index) => ({ evntSn: 1000 + index, evntNm: `행사 ${index + 1}` }));
-    mocks.getExternalHrList.mockResolvedValue(page([{ ...PERSON, evntSn: 9101 }]));
-    mocks.getEvents
-      .mockResolvedValueOnce({ list: firstPage, total: 101, totalPage: 2 })
-      .mockResolvedValueOnce({ list: [{ evntSn: 9101, evntNm: '백한 번째 행사' }], total: 101, totalPage: 2 });
+  it('5,001건에서도 다른 쪽의 행사명을 표시하고 요청한 첫 쪽만 읽는다', async () => {
+    const person = { ...PERSON, evntSn: 9101, evntNm: '백한 번째 행사' };
+    mocks.getExternalHrList.mockResolvedValue(page([person]));
+    mocks.getEvents.mockResolvedValue({ list: [{ evntSn: 1, evntNm: '첫 행사' }], total: 5001 });
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <ExternalHrClient initialPage={page([{ ...PERSON, evntSn: 9101 }]) as never} />
+        <ExternalHrClient initialPage={page([person]) as never} />
       </QueryClientProvider>,
     );
 
     expect(await screen.findByText('백한 번째 행사')).toBeVisible();
-    expect(mocks.getEvents).toHaveBeenNthCalledWith(1, { page: 1, size: 100 });
-    expect(mocks.getEvents).toHaveBeenNthCalledWith(2, { page: 2, size: 100 });
+    expect(mocks.getEvents).toHaveBeenCalledWith({ page: 1, size: 100 });
+    expect(mocks.getEvents).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('행사 #9101')).not.toBeInTheDocument();
   });
 
@@ -166,7 +147,7 @@ describe('외부인사 목록 — 소속 행사 열', () => {
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <ExternalHrClient
           initialPage={page([PERSON]) as never}
-          initialEvents={[{ evntSn: 7, evntNm: 'SSR 워크숍', evntCn: '', evntBgngYmd: '20261201', evntEndYmd: '20261202', evntUseCnt: 10 }]}
+          initialEvents={{ list: [{ evntSn: 7, evntNm: 'SSR 워크숍' }], total: 1 }}
         />
       </QueryClientProvider>,
     );

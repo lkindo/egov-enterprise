@@ -37,6 +37,7 @@ export interface LogExportReasonDialogProps {
   onClose: () => void;
   title: string;
   totalCount?: number;
+  blocked?: boolean;
   onConfirm: (reason: string) => void | Promise<void>;
 }
 
@@ -48,6 +49,7 @@ export function LogExportReasonDialog({
   onClose,
   title,
   totalCount,
+  blocked = false,
   onConfirm,
 }: LogExportReasonDialogProps) {
   const reasonId = useId();
@@ -71,7 +73,7 @@ export function LogExportReasonDialog({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pendingRef.current) return;
+    if (pendingRef.current || blocked) return;
     const validated = validation.validate({ reason });
     if (!validated) return;
     pendingRef.current = true;
@@ -101,7 +103,7 @@ export function LogExportReasonDialog({
       footer={
         <div className="flex w-full justify-end gap-2">
           <Button type="button" variant="outline" onClick={handleClose} disabled={submitting}>취소</Button>
-          <Button type="submit" form={`${reasonId}-export-form`} className="gap-2" disabled={submitting} aria-busy={submitting || undefined}>
+          <Button type="submit" form={`${reasonId}-export-form`} className="gap-2" disabled={submitting || blocked} aria-busy={submitting || undefined}>
             <Download size={16} aria-hidden="true" /> {submitting ? '내보내는 중…' : '내보내기'}
           </Button>
         </div>
@@ -119,7 +121,9 @@ export function LogExportReasonDialog({
         <p className="text-sm text-muted-foreground">
           {typeof totalCount === 'number'
             ? `지금 조건에 맞는 ${totalCount.toLocaleString('ko-KR')}건을 xlsx 파일로 내려받습니다.`
-            : '지금 조건에 맞는 전체 결과를 xlsx 파일로 내려받습니다.'}
+            : blocked
+              ? '건수를 확인할 수 없습니다. 목록 조회가 완료된 뒤 내보낼 수 있습니다.'
+              : '건수를 확인할 수 없습니다. 지금 조건에 맞는 전체 결과를 xlsx 파일로 내려받습니다.'}
           {' '}내보내기와 그 사유는 감사 원장에 남습니다.
         </p>
         <div className="space-y-1">

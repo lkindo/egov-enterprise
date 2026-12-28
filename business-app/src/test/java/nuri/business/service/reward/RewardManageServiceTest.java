@@ -565,7 +565,10 @@ class RewardManageServiceTest {
                 .rwardwnrId("U1").rwardCode("R01").rwardNm("Cleared").clearAttachment(true).version(0).build());
         assertThat(entity.getAtchFileSn()).isNull();
         assertThat(updated.getAtchFileSn()).isNull();
-        verify(attachmentAssignmentPolicy).releaseIfUnreferenced(100L);
+        var order = org.mockito.Mockito.inOrder(attachmentAssignmentPolicy, rewardManageRepository);
+        order.verify(attachmentAssignmentPolicy).lockForRelease(100L);
+        order.verify(rewardManageRepository).flush();
+        order.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(100L);
     }
 
     @Test
@@ -615,6 +618,7 @@ class RewardManageServiceTest {
         rewardManageService.deleteReward(8L, 0);
 
         org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(rewardManageRepository, attachmentAssignmentPolicy);
+        inOrder.verify(attachmentAssignmentPolicy).lockForRelease(501L);
         inOrder.verify(rewardManageRepository).delete(entity);
         inOrder.verify(rewardManageRepository).flush();
         inOrder.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(501L);

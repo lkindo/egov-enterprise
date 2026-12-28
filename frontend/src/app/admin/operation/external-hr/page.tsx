@@ -6,8 +6,7 @@ import {
     externalHrAdminService,
     type ExternalHrListItem,
 } from '@/services/foundation/operation/ExternalHrAdminService';
-import { eventService, type EventInfo } from '@/services/foundation/operation/eventService';
-import { fetchAllPages } from '@/lib/api/fetch-all-pages';
+import { loadEventOptions, type EventOptionPage } from './event-options';
 import type { PageResponse } from '@/types/foundation/system';
 import ExternalHrClient from './ExternalHrClient';
 
@@ -28,12 +27,12 @@ export default async function ExternalHrPage() {
             ? externalHrAdminService.getExternalHrList({ page: 1, size: PAGE_SIZE })
             : Promise.resolve(null),
         canPermission(serverUser, 'EVENT_READ')
-            ? fetchAllPages((page, size) => eventService.getEvents({ page, size }))
+            ? loadEventOptions(1)
             : Promise.resolve(null),
     ]);
     // null 시드는 클라이언트 재조회와 기존 오류 상태를 유지한다.
     const initialPage: PageResponse<ExternalHrListItem> | null = pageResult.status === 'fulfilled' ? pageResult.value : null;
-    const initialEvents: EventInfo[] | null = eventsResult.status === 'fulfilled' ? eventsResult.value : null;
+    const initialEvents: EventOptionPage | null = eventsResult.status === 'fulfilled' ? eventsResult.value : null;
 
     return (
         <Suspense fallback={<div className="flex items-center justify-center min-h-[400px]"><h1 className="sr-only">행사 외부인사 관리를 불러오는 중</h1>불러오는 중…</div>}>

@@ -12,6 +12,7 @@ interface MockColumn {
 }
 
 interface MockTableProps {
+  keyField?: string;
   columns: MockColumn[];
   data: Array<Record<string, unknown>>;
   onRowClick?: (item: Record<string, unknown>) => void;
@@ -28,6 +29,7 @@ const dashboardHarness = vi.hoisted(() => ({
   activeCategory: 'SYS' as Category,
   page: 1,
   queryData: undefined as unknown,
+  placeholder: false,
   latestQueryOptions: undefined as unknown,
   latestTableProps: undefined as unknown,
   setCategory: vi.fn(),
@@ -59,6 +61,7 @@ vi.mock('@tanstack/react-query', () => ({
     dashboardHarness.latestQueryOptions = options;
     return {
       data: dashboardHarness.queryData,
+      isPlaceholderData: dashboardHarness.placeholder,
       error: null,
       isFetching: false,
       isLoading: false,
@@ -264,10 +267,59 @@ describe('integrated log dashboard contracts', () => {
     dashboardHarness.activeCategory = 'SYS';
     dashboardHarness.page = 1;
     dashboardHarness.queryData = pageOf(SYSTEM_ROW);
+    dashboardHarness.placeholder = false;
     dashboardHarness.latestQueryOptions = undefined;
     dashboardHarness.authLoading = false;
     dashboardHarness.user = { ...dashboardHarness.user, permissions: [...READ_ALL], authorizationVersion: 'v1' };
     vi.clearAllMocks();
+  });
+
+  it('이전 조건의 건수로 반출을 시작하지 않고, 사유 입력 중 전환하더라도 사유를 보존한다', async () => {
+    dashboardHarness.user.permissions = ['SYS_LOG_READ', 'SYS_LOG_EXPORT'];
+    dashboardHarness.placeholder = true;
+    const view = await renderDashboard();
+    expect(screen.getByRole('button', { name: /전체 결과 엑셀 다운로드/ })).toBeDisabled();
+    dashboardHarness.placeholder = false;
+    await view.rerender();
+    fireEvent.click(screen.getByRole('button', { name: /전체 결과 엑셀 다운로드/ }));
+    fireEvent.change(screen.getByLabelText('내보내기 사유'), { target: { value: '월간 점검' } });
+    dashboardHarness.queryData = undefined;
+    await view.rerender();
+    expect(screen.getByRole('button', { name: '내보내기' })).toBeDisabled();
+    expect(screen.getByLabelText('내보내기 사유')).toHaveValue('월간 점검');
+    expect(screen.queryByText(/0건을 xlsx/)).toBeNull();
+  });
+
+  it('사유 입력 중 분류가 바뀌면 다른 분류로 반출하지 않는다', async () => {
+    dashboardHarness.user.permissions = [...READ_ALL, 'SYS_LOG_EXPORT', 'LOGIN_LOG_EXPORT'];
+    const view = await renderDashboard();
+    fireEvent.click(screen.getByRole('button', { name: /전체 결과 엑셀 다운로드/ }));
+    fireEvent.change(screen.getByLabelText('내보내기 사유'), { target: { value: '시스템 점검' } });
+    dashboardHarness.activeCategory = 'LGN';
+    dashboardHarness.queryData = pageOf(LOGIN_ROW);
+    await view.rerender();
+    expect(screen.queryByLabelText('내보내기 사유')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /전체 결과 엑셀 다운로드/ }));
+    expect(screen.getByLabelText('내보내기 사유')).toHaveValue('');
+    expect(dashboardHarness.requestFullExport).not.toHaveBeenCalled();
+  });
+
+  it('사용자 활동 키는 같은 날의 서비스와 메서드를 구분하며 행 순서가 바뀌어도 유지된다', async () => {
+    dashboardHarness.activeCategory = 'USR';
+    const list = [USER_ROW, { ...USER_ROW, srvcNm: USER_ROW.srvcNm + ':x' },
+      { ...USER_ROW, mthdNm: 'x:' + USER_ROW.mthdNm }];
+    dashboardHarness.queryData = { ...pageOf(USER_ROW), list, total: list.length };
+    const view = await renderDashboard();
+    const keys = () => {
+      const props = dashboardHarness.latestTableProps as MockTableProps;
+      expect(props.keyField).toBe('rowKey');
+      return props.data.map(row => row.rowKey);
+    };
+    const initial = keys();
+    expect(new Set(initial).size).toBe(3);
+    dashboardHarness.queryData = { ...pageOf(USER_ROW), list: [...list].reverse(), total: list.length };
+    await view.rerender();
+    expect(keys()).toEqual([...initial].reverse());
   });
 
   it('감사 원장·후속 작업 상태는 권한이 있을 때만 진입 링크를 보인다 (결정 19)', async () => {
@@ -552,6 +604,7 @@ describe('integrated log dashboard contracts', () => {
       expect(screen.getByRole('tab', { name: '시스템로그' })).toHaveAttribute('aria-selected', 'true');
       expect(screen.getByRole('dialog', { name: '시스템로그 내보내기' })).toBeInTheDocument();
       expect(screen.getByLabelText('내보내기 사유')).toHaveValue('월간 점검');
+      expect(screen.getByText(/건수를 확인할 수 없습니다/)).toBeVisible();
 
       fireEvent.click(screen.getByRole('button', { name: '내보내기' }));
 

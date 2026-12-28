@@ -9,6 +9,7 @@ import { runCommand, verifyReusableArtifact } from './verify-reusable-artifact.m
 import { normalizeBackendLayout } from './reusable-layout.mjs';
 import { projectionLedgerCoverageErrors } from './reusable-projection-ledger.mjs';
 import { isCopyableSourceFile, trackedAndUntrackedFiles } from './reusable-source-tree.mjs';
+import { COMPOSER_POSTGRES_IMAGE, ownedContainerId } from './project-composer-postgres.mjs';
 import { ensureQueued } from './heavy-run-queue.mjs';
 import { verifyReusableRuntime } from './reusable-runtime-scenarios.mjs';
 
@@ -66,13 +67,12 @@ export async function verifyReusableBase({ root, profile, layout = 'multi-module
   try {
     // No ports and no persistent/shared volumes. Password goes through the child environment only.
     container = docker(['run', '--detach', '--name', name, '--label', `${label}=${token}`,
-      '--env', 'POSTGRES_USER=verify', '--env', 'POSTGRES_DB=verify', '--env', 'POSTGRES_PASSWORD', 'postgres:17-alpine'],
+      '--env', 'POSTGRES_USER=verify', '--env', 'POSTGRES_DB=verify', '--env', 'POSTGRES_PASSWORD', COMPOSER_POSTGRES_IMAGE],
     { env: { ...process.env, POSTGRES_PASSWORD: randomBytes(32).toString('hex') } }).trim();
-    if (!/^[a-f0-9]{64}$/.test(container)) throw new Error('Docker did not return a container identity');
+    if (!ownedContainerId(container)) throw new Error('Docker did not return a container identity');
     let ready = false;
     for (let attempt = 0; attempt < 60; attempt += 1) {
-      // The image's initialization server only opens a Unix socket and stops before
-      // the final server starts. TCP readiness excludes that temporary server.
+      // TCP readiness excludes the temporary Unix-socket-only initialization server.
       try { docker(['exec', container, 'pg_isready', '-h', '127.0.0.1', '-p', '5432', '-U', 'verify', '-d', 'verify']); ready = true; break; }
       catch { await new Promise(resolve => setTimeout(resolve, 500)); }
     }
@@ -91,10 +91,10 @@ export async function verifyReusableBase({ root, profile, layout = 'multi-module
     run('pnpm', ['-C', 'frontend', 'install', '--frozen-lockfile'], { root: output });
     report = verify({ root: output });
   } finally {
-    if (container && /^[a-f0-9]{64}$/.test(container)) {
+    if (ownedContainerId(container)) {
       const owned = docker(['inspect', '--format', `{{ index .Config.Labels "${label}" }}`, container]).trim();
       if (owned !== token) throw new Error('container ownership changed; refusing cleanup');
-      docker(['rm', '--force', container]);
+      docker(['rm', '--force', '--volumes', container]);
     }
   }
   const reports = resolve(root, 'build/reports/reusable-base');

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { visibleEntries } from '@/extensions/slots';
@@ -58,6 +58,28 @@ describe('오늘 일정 카드의 내용', () => {
     vi.setSystemTime(new Date(2026, 9, 20, 9, 0, 0));
   });
   afterEach(() => vi.useRealTimers());
+
+  it('한국 연말 자정에는 새 달을 한 번 조회하고 탭 복귀 시 같은 달의 오늘 목록을 갱신한다', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-31T14:59:59Z'));
+    api.getDeptScheduleMonthList.mockResolvedValue([
+      { schdlSn: 1, schdlNm: '신년 회의', schdlBgngYmd: '20270101' },
+      { schdlSn: 2, schdlNm: '둘째 날 회의', schdlBgngYmd: '20270102' },
+    ]);
+    renderCard();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(api.getDeptScheduleMonthList).toHaveBeenCalledWith({ yearMonth: '202612' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(api.getDeptScheduleMonthList).toHaveBeenLastCalledWith({ yearMonth: '202701' });
+    expect(screen.getByText(/신년 회의/)).toBeVisible();
+    vi.setSystemTime(new Date('2027-01-01T15:00:01Z'));
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(screen.getByText(/둘째 날 회의/)).toBeVisible();
+    expect(screen.queryByText(/신년 회의/)).toBeNull();
+    expect(api.getDeptScheduleMonthList).toHaveBeenCalledTimes(2);
+  });
 
   it('이번 달 월별 조회에서 오늘이 기간 안에 드는 일정만 세고 제목 두 건을 덧붙인다', async () => {
     api.getDeptScheduleMonthList.mockResolvedValue([

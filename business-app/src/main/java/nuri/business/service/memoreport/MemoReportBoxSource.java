@@ -88,8 +88,9 @@ public class MemoReportBoxSource implements ReportBoxSource {
         }
         MemoReportDto memo = memoReportService.getMemoReport(reportSn);
         boolean received = me().equals(parties.recipientId());
-        // 지시 화면과 같다 — 첨부까지 읽어 확인값을 받은 때에만 지시한다.
-        boolean answerable = received && Boolean.TRUE.equals(memo.getInstructable()) && memo.getInstructionReadToken() != null;
+        // 보고함의 의견 권한과 메모 자체의 지시 조건을 모두 만족할 때만 확인값을 제공한다.
+        boolean answerable = received && SecurityUtil.hasPermission("WORK_RPT_UPDATE")
+                && Boolean.TRUE.equals(memo.getInstructable()) && memo.getInstructionReadToken() != null;
         List<ReportBoxDetail.Attachment> attachments = memo.getAttachments() == null ? null : memo.getAttachments().stream()
                 .map(file -> new ReportBoxDetail.Attachment(file.getFileSn(), file.getOrignlFileNm(), file.getFileMg())).toList();
         return Optional.of(new ReportBoxDetail(ReportBoxKind.MEMO, reportSn, memo.getRptTtl(), memo.getMemoRptYmd(), memo.getRptCn(),

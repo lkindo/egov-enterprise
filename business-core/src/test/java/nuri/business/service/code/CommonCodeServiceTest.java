@@ -129,7 +129,7 @@ class CommonCodeServiceTest {
         given(commonCodeCategoryRepository.searchCommonCodeCategories(any(), any(), any(Pageable.class)))
                 .willReturn(page);
 
-        List<CmmnClCodeDto> result = commonCodeService.selectCmmnClCodeList(searchVO);
+        List<CmmnClCodeDto> result = commonCodeService.selectCmmnClCodeList(searchVO).getContent();
 
         assertEquals(1, result.size());
         assertEquals("CL1", result.get(0).getClsfCd());
@@ -171,7 +171,7 @@ class CommonCodeServiceTest {
         given(commonCodeGroupRepository.searchCommonCodeGroups(any(), any(), any(Pageable.class)))
                 .willReturn(page);
 
-        List<CmmnCodeDto> result = commonCodeService.selectCmmnCodeList(searchVO);
+        List<CmmnCodeDto> result = commonCodeService.selectCmmnCodeList(searchVO).getContent();
 
         assertEquals(1, result.size());
         assertEquals("GRP1", result.get(0).getCdId());
@@ -188,7 +188,7 @@ class CommonCodeServiceTest {
         given(commonCodeRepository.searchCommonCodeDetails(any(), any(), any(Pageable.class)))
                 .willReturn(page);
 
-        List<CmmnDetailCodeDto> result = commonCodeService.selectCmmnDetailCodeList(searchVO);
+        List<CmmnDetailCodeDto> result = commonCodeService.selectCmmnDetailCodeList(searchVO).getContent();
         assertNotNull(result);
     }
 
@@ -196,13 +196,11 @@ class CommonCodeServiceTest {
     @DisplayName("공통분류코드 전체 건수 조회")
     void selectCmmnClCodeListTotCntTest() {
         BaseSearchDto searchVO = new BaseSearchDto();
-        @SuppressWarnings("unchecked")
-        Page<CommonCodeCategory> page = mock(Page.class);
-        given(page.getTotalElements()).willReturn(10L);
+        Page<CommonCodeCategory> page = new PageImpl<>(List.of(), PageRequest.of(0, 1), 10);
         given(commonCodeCategoryRepository.searchCommonCodeCategories(any(), any(), any(Pageable.class)))
                 .willReturn(page);
 
-        int count = commonCodeService.selectCmmnClCodeListTotCnt(searchVO);
+        long count = commonCodeService.selectCmmnClCodeList(searchVO).getTotalElements();
         assertEquals(10, count);
     }
 
@@ -422,12 +420,10 @@ class CommonCodeServiceTest {
     @DisplayName("공통상세코드 전체 건수 조회")
     void selectCmmnDetailCodeListTotCntTest() {
         BaseSearchDto searchVO = new BaseSearchDto();
-        @SuppressWarnings("unchecked")
-        Page<nuri.business.domain.code.CommonCodeDetailProjection> page = mock(Page.class);
-        given(page.getTotalElements()).willReturn(20L);
+        Page<nuri.business.domain.code.CommonCodeDetailProjection> page = new PageImpl<>(List.of(), PageRequest.of(0, 1), 20);
         given(commonCodeRepository.searchCommonCodeDetails(any(), any(), any(Pageable.class))).willReturn(page);
 
-        int count = commonCodeService.selectCmmnDetailCodeListTotCnt(searchVO);
+        long count = commonCodeService.selectCmmnDetailCodeList(searchVO).getTotalElements();
         assertEquals(20, count);
     }
 
@@ -824,7 +820,7 @@ class CommonCodeServiceTest {
 
         given(commonCodeRepository.searchCommonCodeDetails(any(), any(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of()));
-        List<CmmnDetailCodeDto> result = commonCodeService.selectCmmnDetailCodeList(vo);
+        List<CmmnDetailCodeDto> result = commonCodeService.selectCmmnDetailCodeList(vo).getContent();
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(commonCodeRepository).searchCommonCodeDetails(any(), any(), captor.capture());
@@ -841,8 +837,7 @@ class CommonCodeServiceTest {
     void codeGroupTotalCountReflectsRepository() {
         given(commonCodeGroupRepository.searchCommonCodeGroups(any(), any(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(), PageRequest.of(0, 1), 137));
-        // `replaced int return with 0` 뮤턴트는 여기서 죽는다.
-        assertEquals(137, commonCodeService.selectCmmnCodeListTotCnt(new BaseSearchDto()));
+        assertEquals(137, commonCodeService.selectCmmnCodeList(new BaseSearchDto()).getTotalElements());
     }
 
     // ── [2026-10-18] 낙관적 잠금 버전과 없는 대상 ──
@@ -922,8 +917,8 @@ class CommonCodeServiceTest {
         given(commonCodeRepository.searchCommonCodeDetails(any(), any(), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(new CommonCodeDetailProjection("GRP1", "그룹", "CD1", "코드", null, "Y", 4))));
 
-        assertEquals(7, commonCodeService.selectCmmnCodeList(new BaseSearchDto()).getFirst().getVersion());
-        assertEquals(4, commonCodeService.selectCmmnDetailCodeList(new BaseSearchDto()).getFirst().getVersion());
+        assertEquals(7, commonCodeService.selectCmmnCodeList(new BaseSearchDto()).getContent().getFirst().getVersion());
+        assertEquals(4, commonCodeService.selectCmmnDetailCodeList(new BaseSearchDto()).getContent().getFirst().getVersion());
     }
 
     @Test
@@ -934,7 +929,7 @@ class CommonCodeServiceTest {
                         new CommonCodeGroupProjection("GRP1", "읽는 그룹", null, "CL1", "분류", "Y", 0),
                         new CommonCodeGroupProjection("GRP9", "레거시 그룹", null, "CL1", "분류", "Y", 0))));
 
-        List<CmmnCodeDto> result = commonCodeService.selectCmmnCodeList(new BaseSearchDto());
+        List<CmmnCodeDto> result = commonCodeService.selectCmmnCodeList(new BaseSearchDto()).getContent();
 
         assertEquals(List.of("결재 업무 구분 선택지"), result.get(0).getUsages());
         // 읽지 않는 그룹도 null 이 아니라 빈 목록이다 — 화면이 '읽지 않음'을 판정할 근거가 응답에 있다.

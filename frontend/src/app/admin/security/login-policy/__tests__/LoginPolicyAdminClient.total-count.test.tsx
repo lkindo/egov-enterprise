@@ -97,7 +97,7 @@ describe('로그인 정책 — 셸 툴바의 총 건수', () => {
     renderList();
 
     await waitFor(() => expect(screen.getByTestId('shell-total-count')).toHaveTextContent('7'));
-    expect(screen.getByTestId('shell-toolbar')).toHaveTextContent('현재 페이지 · 2단계 인증 0건 · 접속 제한 1건');
+    expect(screen.getByTestId('shell-toolbar')).toHaveTextContent('현재 페이지 · 기존 OTP 설정 0건 · 접속 제한 1건');
   });
 
   it('조회가 실패하면 총 건수와 현재 페이지 건수를 내지 않는다', async () => {

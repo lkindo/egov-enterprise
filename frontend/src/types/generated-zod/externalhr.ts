@@ -50,6 +50,7 @@ export type ApiResponsePageResponseExternalHrListItemDto = z.infer<typeof ApiRes
 
 export const ExternalHrListItemDtoSchema = /*#__PURE__*/ (() => z.object({
   evntSn: z.number().int(),
+  evntNm: z.string().optional(),
   otsdHrId: z.string(),
   gndrCd: z.string().optional(),
   otsdHrNm: z.string().optional(),
@@ -153,6 +154,7 @@ export const ApiResponsePageResponseExternalHrListItemDtoResponseSchema = /*#__P
 
 export const ExternalHrListItemDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   evntSn: z.number().int(),
+  evntNm: z.string().optional(),
   otsdHrId: z.string(),
   gndrCd: z.string().optional(),
   otsdHrNm: z.string().optional(),
@@ -168,6 +170,7 @@ export const ExternalHrListItemDtoRequestSchema = /*#__PURE__*/ (() => z.object(
 
 export const ExternalHrListItemDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   evntSn: z.number().int(),
+  evntNm: z.string().optional().nullable(),
   otsdHrId: z.string(),
   gndrCd: z.string().optional().nullable(),
   otsdHrNm: z.string().optional().nullable(),

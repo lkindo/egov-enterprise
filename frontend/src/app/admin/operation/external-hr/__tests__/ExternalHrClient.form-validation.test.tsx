@@ -162,6 +162,23 @@ describe('ExternalHrClient useAppForm 소비', () => {
     expect(mocks.createExternalHr).not.toHaveBeenCalled();
   });
 
+  it('등록 창의 검색은 선택한 행사를 보존하고 검색 버튼은 등록을 실행하지 않는다', async () => {
+    mocks.getEvents.mockResolvedValueOnce({ list: [{ evntSn: 1, evntNm: '첫 행사' }], total: 5001 })
+      .mockResolvedValueOnce({ list: [{ evntSn: 5001, evntNm: '마지막 행사' }], total: 1 });
+    renderWithClient(<ExternalHrClient initialPage={EMPTY_PAGE} />);
+    fireEvent.click(screen.getByRole('button', { name: /인사 등록/ }));
+    const select = screen.getByRole('combobox', { name: /소속 행사/ });
+    const search = await screen.findByLabelText('소속 행사 검색어');
+    fireEvent.change(select, { target: { value: '1' } });
+    fireEvent.change(search, { target: { value: '마지막' } });
+    fireEvent.click(screen.getByRole('button', { name: '소속 행사 검색' }));
+    await screen.findByRole('option', { name: '마지막 행사' });
+    expect(select).toHaveValue('1');
+    fireEvent.change(select, { target: { value: '5001' } });
+    expect(select).toHaveDisplayValue('마지막 행사');
+    expect(mocks.createExternalHr).not.toHaveBeenCalled();
+  });
+
   it('행사 목록 조회가 실패하면 "행사 없음" 대신 조회 실패와 다시 불러오기를 보인다', async () => {
     mocks.getEvents.mockRejectedValue(new Error('network'));
     renderWithClient(<ExternalHrClient initialPage={EMPTY_PAGE} />);

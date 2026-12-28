@@ -358,8 +358,10 @@ describe('Wave 3-C 로그 6화면 UX·경합 회귀', () => {
     const input = screen.getByRole('textbox', { name: '시스템로그 검색어' });
     fireEvent.change(input, { target: { value: '경합검색' } });
     fireEvent.click(screen.getByRole('button', { name: '조회' }));
-    expect(screen.getByRole('button', { name: '전체 결과 엑셀 다운로드' })).toBeEnabled();
+    // 새 조회가 끝날 때까지 이전 조건의 건수로 반출을 열지 않는다. 응답 후에는 탭 이동 잠금도 풀려야 한다.
+    expect(screen.getByRole('button', { name: '전체 결과 엑셀 다운로드' })).toBeDisabled();
     await waitFor(() => expect(mocks.getSystemLogs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, searchKeyword: '경합검색' })));
+    await waitFor(() => expect(screen.getByRole('button', { name: '전체 결과 엑셀 다운로드' })).toBeEnabled());
 
     // L-2: 2페이지에서 조건 변경 대기 중 현재 탭(시스템로그)을 다시 눌러도 구 page=2 재조회가 일어나지 않는다.
     mocks.page = 2;

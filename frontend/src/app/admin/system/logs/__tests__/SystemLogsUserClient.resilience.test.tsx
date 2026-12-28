@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({
+  userId: 'admin',
   getUserLogs: vi.fn(),
   setPage: vi.fn(),
 }));
@@ -14,7 +15,7 @@ vi.mock('@/services/foundation/system/SystemLogAdminService', () => ({
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'admin', permissions: [], authorizationVersion: 'v1' } }),
+  useAuth: () => ({ user: { id: harness.userId, permissions: ['USER_LOG_READ', 'USER_LOG_EXPORT'], authorizationVersion: 'v1' } }),
 }));
 vi.mock('@/app/admin/system/logs/use-log-url-state', () => ({
   usePageParam: () => [1, harness.setPage],
@@ -56,6 +57,7 @@ function renderWithQueryClient(children: ReactNode) {
 
 describe('SystemLogsUserClient scoped error recovery', () => {
   beforeEach(() => {
+    harness.userId = 'admin';
     failureProbeAttempts = 0;
     harness.setPage.mockReset();
     harness.getUserLogs.mockReset();
@@ -83,11 +85,28 @@ describe('SystemLogsUserClient scoped error recovery', () => {
     queryClient?.clear();
   });
 
+  it('사용자가 바뀌면 이전 사용자가 쓰던 반출 사유를 비우고 창을 닫는다', async () => {
+    const user = userEvent.setup();
+    const view = renderWithQueryClient(<SystemLogsUserClient />);
+    await screen.findAllByText('SyntheticService');
+    const open = () => user.click(screen.getByRole('button', { name: /전체 결과 엑셀 다운로드/ }));
+    await open();
+    await user.type(screen.getByLabelText('내보내기 사유'), '통계 확인');
+    harness.userId = 'other';
+    view.rerender(<QueryClientProvider client={queryClient}><SystemLogsUserClient /></QueryClientProvider>);
+    expect(screen.queryByLabelText('내보내기 사유')).toBeNull();
+    await open();
+    expect(screen.getByLabelText('내보내기 사유')).toHaveValue('');
+  });
+
   it('keeps the submitted filter and recovers through the table-scoped retry instead of the route boundary', async () => {
     const user = userEvent.setup();
     renderWithQueryClient(<SystemLogsUserClient />);
 
+    const exportButton = screen.getByRole('button', { name: /전체 결과 엑셀 다운로드/ });
+    expect(exportButton).toBeDisabled();
     await screen.findAllByText('SyntheticService');
+    expect(exportButton).toBeEnabled();
     // [2026-08-24 A1 이행] 조회 조건이 표 내부 검색창에서 WorkListPage 의 조회 조건 영역으로
     //   올라갔다(카탈로그 G2). 검사 대상은 여전히 "제출한 조건이 오류·재시도를 건너뛰고 살아남는가"다
     //   — 셀렉터만 새 조회 조건(라벨 '요청자명', 실행 버튼 '조회')으로 옮긴다.
@@ -101,11 +120,13 @@ describe('SystemLogsUserClient scoped error recovery', () => {
     //   단일 표 트리로 바뀌어 정확히 1벌이다 — 계약 완화가 아니라 실제 DOM 수의 정정이다.
     expect(screen.getAllByTestId('error-state-display')).toHaveLength(1);
 
+    expect(exportButton).toBeDisabled();
     await user.click(retryButtons[0]!);
 
     await waitFor(() => expect(failureProbeAttempts).toBe(2));
     await screen.findAllByText(`"${FAILURE_PROBE}"에 대한 검색 결과가 없습니다.`);
     expect(input).toHaveValue(FAILURE_PROBE);
+    expect(exportButton).toBeEnabled();
     expect(screen.queryByTestId('error-state-display')).not.toBeInTheDocument();
   });
 });

@@ -38,7 +38,6 @@ import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.util.EntityVersions;
 import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -149,19 +148,12 @@ public class CommonCodeService extends BaseAbstractService {
 
         // --- 공통분류코드 (CmmnClCode) ---
 
-        public List<CmmnClCodeDto> selectCmmnClCodeList(@NonNull BaseSearchDto searchVO) {
+        public Page<CmmnClCodeDto> selectCmmnClCodeList(@NonNull BaseSearchDto searchVO) {
                 Pageable pageable = searchVO.toPageable();
                 Page<CommonCodeCategory> page = commonCodeCategoryRepository.searchCommonCodeCategories(
                                 searchVO.getSearchCondition(), searchVO.getSearchKeyword(),
                                 required(pageable, "pageable 는 null 일 수 없습니다"));
-                return page.getContent().stream().map(this::toDto).collect(Collectors.toList());
-        }
-
-        public int selectCmmnClCodeListTotCnt(@NonNull BaseSearchDto searchVO) {
-                Pageable pageable = PageRequest.of(0, 1);
-                return (int) commonCodeCategoryRepository.searchCommonCodeCategories(
-                                searchVO.getSearchCondition(), searchVO.getSearchKeyword(), pageable)
-                                .getTotalElements();
+                return page.map(this::toDto);
         }
 
         public CmmnClCodeDto selectCmmnClCodeDetail(@NonNull CmmnClCodeDto dto) {
@@ -248,20 +240,13 @@ public class CommonCodeService extends BaseAbstractService {
 
         // --- 공통코드 (CmmnCode) ---
 
-        public List<CmmnCodeDto> selectCmmnCodeList(@NonNull BaseSearchDto searchVO) {
+        public Page<CmmnCodeDto> selectCmmnCodeList(@NonNull BaseSearchDto searchVO) {
                 Pageable pageable = searchVO.toPageable();
                 Page<CommonCodeGroupProjection> page = commonCodeGroupRepository
                                 .searchCommonCodeGroups(
                                                 searchVO.getSearchCondition(), searchVO.getSearchKeyword(),
                                                 required(pageable, "pageable 는 null 일 수 없습니다"));
-                return page.getContent().stream().map(this::toDto).collect(Collectors.toList());
-        }
-
-        public int selectCmmnCodeListTotCnt(@NonNull BaseSearchDto searchVO) {
-                Pageable pageable = PageRequest.of(0, 1);
-                return (int) commonCodeGroupRepository.searchCommonCodeGroups(
-                                searchVO.getSearchCondition(), searchVO.getSearchKeyword(), pageable)
-                                .getTotalElements();
+                return page.map(this::toDto);
         }
 
         public CmmnCodeDto selectCmmnCodeDetail(@NonNull CmmnCodeDto dto) {
@@ -455,20 +440,13 @@ public class CommonCodeService extends BaseAbstractService {
 
         // --- 공통상세코드 (CmmnDetailCode) ---
 
-        public List<CmmnDetailCodeDto> selectCmmnDetailCodeList(@NonNull BaseSearchDto searchVO) {
+        public Page<CmmnDetailCodeDto> selectCmmnDetailCodeList(@NonNull BaseSearchDto searchVO) {
                 Pageable pageable = searchVO.toPageable();
                 Page<CommonCodeDetailProjection> page = commonCodeRepository
                                 .searchCommonCodeDetails(
                                                 searchVO.getSearchCondition(), searchVO.getSearchKeyword(),
                                                 required(pageable, "pageable 는 null 일 수 없습니다"));
-                return page.getContent().stream().map(this::toDto).collect(Collectors.toList());
-        }
-
-        public int selectCmmnDetailCodeListTotCnt(@NonNull BaseSearchDto searchVO) {
-                Pageable pageable = PageRequest.of(0, 1);
-                return (int) commonCodeRepository.searchCommonCodeDetails(
-                                searchVO.getSearchCondition(), searchVO.getSearchKeyword(), pageable)
-                                .getTotalElements();
+                return page.map(this::toDto);
         }
 
         public CmmnDetailCodeDto selectCmmnDetailCodeDetail(@NonNull CmmnDetailCodeDto dto) {
