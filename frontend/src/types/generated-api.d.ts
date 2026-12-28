@@ -13709,7 +13709,7 @@ export interface components {
             delDt?: string;
             /**
              * Format: date-time
-             * @description 저절로 지워지는 때. 휴지통에 있을 때만 싣는다
+             * @description 휴지통에 두는 기한. 지나면 다음 새벽에 지운다. 휴지통에 있을 때만 싣는다
              */
             purgeDt?: string;
         };
@@ -13788,7 +13788,7 @@ export interface components {
             delDt?: string;
             /**
              * Format: date-time
-             * @description 저절로 지워지는 때. 휴지통에 있을 때만 싣는다
+             * @description 휴지통에 두는 기한. 지나면 다음 새벽에 지운다. 휴지통에 있을 때만 싣는다
              */
             purgeDt?: string;
             /** @description 내가 쓰기 대상이고 문서함이 사용 중인가 */
@@ -21759,7 +21759,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
-            /** @description 맨 위 폴더이거나 사용하지 않는 문서함임 (code: C014) */
+            /** @description 읽은 버전과 다름 (code: C013), 맨 위 폴더이거나 사용하지 않는 문서함임 (code: C014) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -21839,7 +21839,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
-            /** @description 폴더 안에 문서나 폴더가 있음, 맨 위 폴더임, 사용하지 않는 문서함임 (code: C014) */
+            /** @description 읽은 버전과 다름 (code: C013), 폴더 안에 문서나 폴더가 있음, 맨 위 폴더임, 사용하지 않는 문서함임 (code: C014) */
             409: {
                 headers: {
                     [name: string]: unknown;
