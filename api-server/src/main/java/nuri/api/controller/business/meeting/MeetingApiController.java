@@ -21,6 +21,7 @@ import nuri.business.service.meeting.dto.MeetingRequests.MeetingRoundRequest;
 import nuri.business.service.meeting.dto.MeetingRequests.MeetingTodoCompletionRequest;
 import nuri.business.service.meeting.dto.MeetingSaveRequest;
 import nuri.business.service.meeting.dto.MeetingSummaryDto;
+import nuri.foundation.core.annotation.PrivacyAccess;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import org.springframework.data.domain.Pageable;
@@ -73,6 +74,7 @@ public class MeetingApiController {
 
     @Operation(summary = "회의록 상세", description = "작성자이거나 참석자이거나 전체 조회 권한이 있어야 합니다. 첨부는 작성자와 참석자에게만 싣습니다.")
     @GetMapping("/{mtgSn}")
+    @PrivacyAccess("회의록 참석자(성명·부서)")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.meeting.MeetingApiController#getMeeting')")
     public ResponseEntity<ApiResponse<MeetingDto>> getMeeting(@PathVariable Long mtgSn) {
         return ResponseEntity.ok(ApiResponse.success(meetings.getMeeting(mtgSn)));

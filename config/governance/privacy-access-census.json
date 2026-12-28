@@ -73,6 +73,10 @@
     {
       "controller": "nuri.api.controller.foundation.controller.system.service.survey.SurveyResponseAdminApiController",
       "method": "getResponse"
+    },
+    {
+      "controller": "nuri.api.controller.business.meeting.MeetingApiController",
+      "method": "getMeeting"
     }
   ],
   "sensitiveGetExemptions": [
