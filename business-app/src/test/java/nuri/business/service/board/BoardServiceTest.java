@@ -3,7 +3,6 @@ import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.business.domain.user.exception.UserErrorCode;
 
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Timer;
 import nuri.business.domain.board.*;
 import nuri.business.domain.board.exception.BoardErrorCode;
 import nuri.business.service.board.dto.BoardDto;
@@ -71,10 +70,6 @@ class BoardServiceTest {
     private nuri.business.domain.board.BoardRevisionRepository revisionRepository;
     @Mock
     private BoardChangeRecorder changeRecorder;
-    @Mock
-    private Timer timer;
-    @Mock
-    private Timer.Sample sample;
 
     private MockedStatic<nuri.business.security.util.SecurityUtil> securityUtilMock;
 

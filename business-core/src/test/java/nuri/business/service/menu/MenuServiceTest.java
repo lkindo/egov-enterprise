@@ -112,15 +112,6 @@ class MenuServiceTest {
         });
     }
 
-    private void stubGeneratedMenuId(Long generatedId) {
-        when(menuRepository.save(any(Menu.class))).thenAnswer(invocation -> {
-            Menu row = invocation.getArgument(0);
-            assertThat(row.getMenuSn()).as("create payload ID must not reach the repository").isNull();
-            org.springframework.test.util.ReflectionTestUtils.setField(row, "menuSn", generatedId);
-            return row;
-        });
-    }
-
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();

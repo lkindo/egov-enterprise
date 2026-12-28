@@ -1,6 +1,5 @@
 package nuri.business.service.informalsanction;
 
-import jakarta.persistence.LockModeType;
 import nuri.business.domain.informalsanction.ApprovalStageKind;
 import nuri.business.domain.informalsanction.ApprovalStatus;
 import nuri.business.domain.informalsanction.InformalSanction;

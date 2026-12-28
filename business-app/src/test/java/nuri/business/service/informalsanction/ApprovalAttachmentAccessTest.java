@@ -2,7 +2,6 @@ package nuri.business.service.informalsanction;
 
 import nuri.business.domain.file.FileMaster;
 import nuri.business.security.authorization.PermissionCodes;
-import nuri.business.service.file.AttachmentSource;
 import nuri.business.service.file.AttachmentSourceContributor;
 import nuri.business.service.file.FileAccessPolicy;
 import nuri.business.service.file.JdbcAttachmentReferenceResolver;

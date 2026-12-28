@@ -1250,7 +1250,7 @@ class BoardRepositoryTest {
         Board postingEnded = savePinPost(bbs, "pin posting ended", "N", null, "20261001");
         Board scheduled = savePinPost(bbs, "pin scheduled", "N", "20261120", null);
         Board deleted = savePinPost(bbs, "pin deleted", "N", null, null);
-        Board unpinned = savePinPost(bbs, "not pinned", "N", null, null);
+        savePinPost(bbs, "not pinned", "N", null, null);
         Board otherBoard = savePinPost("BBS_PIN_OTHER", "pin other board", "N", null, null);
         em.flush();
         markPinned(endsToday, "Y", TODAY);
