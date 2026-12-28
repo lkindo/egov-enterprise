@@ -381,7 +381,7 @@ test('엑셀 파일로 부서와 사용자를 한꺼번에 등록하고, 받은 
             expect((await registered).status()).toBe(200);
             await expect(dialog).toBeHidden();
             const found = await request.get('/api/v1/admin/system/departments', { headers: auth, params: { keyword: suffix, size: 10 } });
-            const saved = (await found.json()).data.content as { ognzId: string; ognzNm: string; upOgnzId: string | null }[];
+            const saved = (await found.json()).data.list as { ognzId: string; ognzNm: string; upOgnzId: string | null }[];
             // 아래 부서를 먼저 지워야 위 부서를 지울 수 있다.
             for (const name of [child, parent]) {
                 const row = saved.find((candidate) => candidate.ognzNm === name);
